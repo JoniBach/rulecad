@@ -38,6 +38,7 @@ import { designFrames, framesContext } from './frames.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
+import { plainName, isObjectRefName } from './names.mjs';
 
 const require = createRequire(import.meta.url);
 const jscad = require('@jscad/modeling');
@@ -51,7 +52,7 @@ export function locate(ref) {
   if (!base.includes(path.sep) || !host.exists(`${base}.json`)) {
     const [project, name] = ref.split('/');
     if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
-    base = path.join(paths.project(project), 'objects', name);
+    base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
   }
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
   const dir = path.dirname(path.dirname(base));
@@ -67,11 +68,15 @@ export const isObjectRef = (u) => String(u).includes('/');
 const building = new Set();
 export async function objectSets(d, object, { trusted = false } = {}) {
   const refs = (object.uses || []).filter(isObjectRef), sets = {}, extra = {};
+  // Its rule sets (the entries without a slash) become paths, rules/<name>.json: plain names only, said with the file they're in
+  for (const u of object.uses || []) if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
   if (!refs.length) return { sets, extra };
   const self = `${d.project}/${d.name}`;
   building.add(self);
   try {
     for (const u of refs) {
+      // (from the object's file: a design reference, never a path that locate() would also take)
+      if (!isObjectRefName(u)) throw new Error(`${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`);
       const [ref, want] = u.split('@'), exact = /^\d+\.\d+\.\d+$/.test(want || '');
       if (building.has(ref)) throw new Error(`${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`);
       const base = locate(ref), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
@@ -182,7 +187,7 @@ export function fixingsContext(d) {
   for (const f of host.list(dir).filter((x) => x.endsWith('.json')).sort()) {
     try { const raw = host.readText(path.join(dir, f)), s = JSON.parse(raw); if (s && s.rules && typeof s.rules === 'object') { sets[s.name ?? f.slice(0, -5)] = s; text.push(raw); } } catch {} // (a broken set is cad check's to name, where a design uses it)
   }
-  const name = printerOf(d.project), peek = (n) => { const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x)); if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`); return readJson(f); };
+  const name = printerOf(d.project), peek = (n) => { plainName(n, 'rule set name'); const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x)); if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`); return readJson(f); };
   let printer = null;
   try { // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
     const set = peek(name), values = resolveWith({ uses: [name] }, { load: peek }).values[name];

@@ -137,7 +137,7 @@ else the current folder:
 ```
 
 - `printer`: the rule set prints are checked against (bed, overhang, layer, bridge, support_gap); a project.json's
-  `printer` wins.
+  `printer` wins. Either is a rule set's plain name (letters, digits, `-` and `_`; see Variables).
 - `targets`: optional. `show` puts a model on display: a module of yours, exporting `show({ title, ttl, mesh, card })`
   (lib/targets.mjs describes it): a smart mirror, a second screen, a slicer. `shorten` stores a link's data for
   short links (`gist`: a secret Gist, through the `gh` command). Leave one out and `cad show` says so, and links stay
@@ -243,6 +243,12 @@ own copy anywhere and name it in `viewUrl`.
   share-alike) carries over to boards made from it: keep such a rule set apart from your others.
 - An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions (`mx_switch.housing_top`),
   since a hyphen there is a minus.
+- Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting
+  with a letter or digit (`x1c`, `m1_6`, `profile-2020-bosch`). Each becomes part of a file's name (`rules/x1c.json`,
+  `projects/keyboard/`), so a name with a space, a dot, a slash or a backslash is refused, with the file and field it
+  was read from (`projects/p/project.json: the "printer" field "../x" is not a plain name`): a workspace's own files
+  cannot make the tool read or write anywhere but where it means to. In `"uses"`, another object is
+  `<project>/<object>`, optionally with `:<variant>` and `@<version>`, never a path to a file.
 - Rules carry `kind`: spec (manufacturer), default (slicer), community (rule of thumb) or measured (your own test
   print, which beats the rest), plus `source` and `checked`.
 

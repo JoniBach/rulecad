@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { host, readJson } from './host.mjs';
 import { paths, printerOf } from './workspace.mjs';
+import { plainName } from './names.mjs';
 import { resolve, evaluate } from './rules.mjs';
 import { located } from './errors.mjs';
 import { discretise, optimise, outlines, surface, area, bounds, resultant, printable, refine, despike, reduce, undercuts, voids, grey, featureCells, thin } from '@rulecad/topopt';
@@ -20,7 +21,7 @@ import { threadsBackend } from '@rulecad/fea/threads'; // the solver's products 
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 
 const VERSION = 2, source = (m) => fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8'); // the solver's code: a change remakes results
-export const problemFile = (project, name) => path.join(paths.project(project), 'problems', `${name}.json`);
+export const problemFile = (project, name) => path.join(paths.project(project), 'problems', `${plainName(name, 'problem name')}.json`); // (a name from a design's file: never ../)
 export const hasProblem = (project, ref) => host.exists(problemFile(project, String(ref).split(':')[0]));
 
 /**

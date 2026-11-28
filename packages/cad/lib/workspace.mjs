@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
 import { fileURLToPath } from 'node:url';
+import { plainName } from './names.mjs';
 
 export const TOOL = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -37,17 +38,20 @@ export const RULE_DIRS = [...new Set([path.join(WS, 'rules'), path.dirname(fileU
 
 export const paths = {
   projects: path.join(WS, 'projects'),
-  project: (p) => path.join(WS, 'projects', p),
+  project: (p) => path.join(WS, 'projects', plainName(p, 'project name')), // (a name from a file or the command line: never ../)
   cache: (...p) => path.join(WS, '.cache', ...p),
   preview: (...p) => path.join(WS, '.preview', ...p),
   exports: (...p) => path.join(WS, 'exports', ...p),
   versions: (...p) => path.join(WS, '.versions', ...p),
 };
 
-// The printer a project's prints are checked against
+// The printer a project's prints are checked against: project.json's "printer", else cad.config.json's. Either is a
+// rule set's name, which becomes part of a path (rules/<printer>.json, and the kit's), so it must be a plain name.
 export const printerOf = (project) => {
   const f = project && path.join(paths.project(project), 'project.json');
-  return (f && host.exists(f) && readJson(f).printer) || config.printer;
+  const own = f && host.exists(f) && readJson(f).printer;
+  if (own) return plainName(own, '"printer" field', path.relative(WS, f));
+  return plainName(config.printer, '"printer" field', 'cad.config.json');
 };
 
 // Trust: a workspace that turns the design sandbox off ("sandbox": false), runs code of its own as a target (any

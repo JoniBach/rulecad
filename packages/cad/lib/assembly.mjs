@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { paths, printerOf } from './workspace.mjs';
+import { plainName, isPlainName } from './names.mjs';
 import { locate, build, readObject, jscad } from './design.mjs';
 import { materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
@@ -64,8 +65,8 @@ import { frameSquareChecks, frameBuild } from './framebuild.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
 
-export const assemblyPath = (ref) => { const [project, name] = String(ref).split('/'); return path.join(paths.project(project || ''), 'assemblies', `${name || ''}.json`); };
-export const isAssembly = (ref) => String(ref).includes('/') && host.exists(assemblyPath(ref.split('@')[0]));
+export const assemblyPath = (ref) => { const [project, name] = String(ref).split('/'); return path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`); };
+export const isAssembly = (ref) => { const [project, name] = String(ref).split('@')[0].split('/'); return isPlainName(project) && isPlainName(name) && host.exists(assemblyPath(`${project}/${name}`)); }; // (a path or a name that climbs is not an assembly: locate() says what it is)
 
 export { satisfies }; // from @rulecad/versions
 

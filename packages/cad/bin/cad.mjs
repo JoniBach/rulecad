@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fmt, loadRuleSet } from '../lib/rules.mjs';
 import { WS, TOOL, paths, config, configError, printerOf, asks, trust, trusted } from '../lib/workspace.mjs';
+import { isPlainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
 import { locate, build, pick, lint, readObject, printer, pcbEngine, objectSets } from '../lib/design.mjs';
@@ -1069,7 +1070,7 @@ function projectFile(project) {
   return pj;
 }
 // The workspace's projects: the folders under projects/ that hold a project.json (not a stray file, such as .DS_Store)
-const projects = () => (fs.existsSync(paths.projects) ? fs.readdirSync(paths.projects).filter((p) => fs.existsSync(path.join(paths.project(p), 'project.json'))).sort() : []);
+const projects = () => (fs.existsSync(paths.projects) ? fs.readdirSync(paths.projects).filter((p) => isPlainName(p) && fs.existsSync(path.join(paths.project(p), 'project.json'))).sort() : []); // (a folder whose name isn't plain is not a project the tool can name)
 
 async function releaseProject(project) {
   const message = opt('m');
