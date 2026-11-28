@@ -21,10 +21,19 @@ function home(name) {
   return null;
 }
 
-let project = '', homes = {};
+// What a file of each package may import by name: the allowed packages and what its package.json says it depends on
+function needs(url) {
+  try {
+    const j = JSON.parse(fs.readFileSync(new URL('package.json', url), 'utf8'));
+    return [...ALLOWED, ...['dependencies', 'peerDependencies', 'optionalDependencies'].flatMap((k) => Object.keys(j[k] || {}))];
+  } catch { return ALLOWED; }
+}
+
+let project = '', homes = {}, deps = {};
 export async function initialize(data) {
   project = data?.project || '';
   homes = Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
+  deps = Object.fromEntries(ALLOWED.filter((a) => homes[a]).map((a) => [a, needs(homes[a])]));
 }
 
 const deny = (spec, why) => Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
@@ -32,11 +41,29 @@ const deny = (spec, why) => Object.assign(new Error(`designs can't import "${spe
 // The same check, for in-thread hooks (synchronous) and worker hooks (async)
 export function resolveHook(spec, context, next) {
   const fromDesign = check(spec, context), r = next(spec, context);
-  return fromDesign ? after(spec, r) : r;
+  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
 }
 export async function resolve(spec, context, next) {
   const fromDesign = check(spec, context), r = await next(spec, context);
-  return fromDesign ? after(spec, r) : r;
+  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
+}
+// A design may reach any file of an allowed package, and such a file isn't the design's, so it is free of the rules
+// above: one that imports something the package doesn't depend on would hand that to the design. @jscad/modeling's
+// own tests require('ava'), and an "ava" the workspace installs (a file: dependency, say) may do anything. So a file
+// of an allowed package (not of a package kept in its node_modules) may import only the allowed packages, what its
+// package.json depends on, and its own files.
+const packageAt = (url) => ALLOWED.find((a) => homes[a] && url?.startsWith(homes[a]) && !url.slice(homes[a].length).split('/').some((s) => s.toLowerCase() === 'node_modules'));
+// (before Node looks for a name, and after it finds a relative file)
+function packageCheck(spec, context) {
+  const name = packageAt(context.parentURL);
+  if (name && !isRelative(spec) && (spec.startsWith('node:') || builtinModules.includes(spec) || !deps[name].some((d) => spec === d || spec.startsWith(`${d}/`)))) {
+    throw deny(spec, `${fileURLToPath(context.parentURL)} would import it, and its package ${name} doesn't depend on it (a design may use a package's own files, not the tools its tests use)`);
+  }
+}
+function inPackage(spec, context, r) {
+  const name = isRelative(spec) && packageAt(context.parentURL);
+  if (name && !r.url.startsWith(homes[name])) throw deny(spec, `${fileURLToPath(context.parentURL)} would reach outside its package, ${name}`);
+  return r;
 }
 const isRelative = (spec) => spec.startsWith('./') || spec.startsWith('../');
 const packageOf = (spec) => ALLOWED.find((a) => spec === a || spec.startsWith(`${a}/`));
@@ -57,17 +84,20 @@ const after = (spec, r) => {
   return r;
 };
 // A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters, and
-// never in the package's own node_modules (another package, which may read files: a nested graceful-fs, say)
-const climbs = (spec, name) => /[\\%]/.test(spec) || spec.slice(name.length + 1).split('/').some((s) => s === '.' || s === '..' || s.toLowerCase() === 'node_modules');
+// never in the package's own node_modules (another package, which may read files: a nested graceful-fs, say). Windows
+// drops a name's trailing dots and spaces and knows NODE_M~1 for node_modules, so those spellings are refused too.
+const odd = (s) => { const t = s.replace(/[. ]+$/, '').toLowerCase(); return t === '' || t === 'node_modules' || s.includes('~'); };
+const climbs = (spec, name) => /[\\%]/.test(spec) || (spec !== name && spec.slice(name.length + 1).split('/').some(odd));
 // Everything under the project is the design's code, a node_modules folder there included
 function check(spec, context) {
   const fromDesign = project && context.parentURL?.startsWith(project);
+  if (!fromDesign) packageCheck(spec, context);
   if (fromDesign) {
     if (spec.startsWith('node:') || builtinModules.includes(spec)) throw deny(spec, 'a design only makes shapes (no files, network or programs)');
     if (!isRelative(spec)) {
       const name = packageOf(spec);
       if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
-      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, node_modules, backslashes or "%"`);
+      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, node_modules, backslashes, "%" or "~", and no folder whose name ends in a dot or a space`);
     }
   }
   return fromDesign;

@@ -384,8 +384,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   temporary folders through `/tmp` and `/var`, is refused by name: make the link with the real path). To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings` and files in its own project (no `node:` modules).
   An import of a package must lead inside that package: a file of it is named by its path there
-  (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash or `%`, and the file it finds must be
+  (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or `~`, and the file it finds must be
   the package's own, as rulecad finds it, or one in the project, so no path or link climbs out of it to another file.
+  A file of such a package may in turn import only what that package depends on (its own tests' tools are refused).
   `fetch` and its kin are gone, and it is
   started with none of your environment (no tokens). Those shut the ordinary roads to the network, not every one:
   before Node 25 the permission model doesn't cover the network, so a design written to get round them might still

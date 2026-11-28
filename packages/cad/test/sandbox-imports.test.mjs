@@ -45,6 +45,11 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
       // another package kept in the allowed one's own node_modules is not that package's file (refused before Node looks)
       nested: '@jscad/modeling/node_modules/graceful-fs/graceful-fs.js',
       nestedCase: '@jscad/modeling/Node_Modules/graceful-fs/graceful-fs.js',
+      // Windows drops a folder's trailing dots and spaces, and knows node_modules by a short name too: refused everywhere
+      trailingDot: '@jscad/modeling/node_modules./graceful-fs/graceful-fs.js',
+      trailingSpace: '@jscad/modeling/.. /.. /graceful-fs/graceful-fs.js',
+      shortName: '@jscad/modeling/NODE_M~1/graceful-fs/graceful-fs.js',
+      empty: '@jscad/modeling//../graceful-fs/graceful-fs.js',
     };
     const said = Object.fromEntries(Object.entries(tries).map(([name, spec]) => {
       object(ws, `demo/${name}`, { variables: vars }, design(spec));
@@ -83,5 +88,42 @@ import { size } from '@rulecad/shapes'
 export function main (v) { return transforms.translate([0, 0, v.w / 2], primitives.cuboid({ size: [v.w, v.w, typeof size === 'function' ? v.w : 1] })) }
 `);
     assert.match(cad('check', 'demo/deep'), /fits the bed/);
+  } finally { done(); }
+});
+
+test('sandbox imports: a file of an allowed package may import only what that package depends on', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // @jscad/modeling's own tests are files of the package, and each requires 'ava', which the package doesn't depend
+    // on: a workspace that installs an "ava" of its own (a file: dependency, a folder of the repository) would have it
+    // run free of the filter, network and all. The file is refused before Node looks for ava, wherever it is.
+    const test = `import jscad from '@jscad/modeling'
+export async function main (v) {
+  await import('@jscad/modeling/src/connectors/transform.test.js')
+  return jscad.primitives.cuboid({ size: [v.w, v.w, v.w] })
+}
+`;
+    object(ws, 'demo/tests', { variables: vars }, test);
+    // The same through require, from a CommonJS file of the project
+    fs.writeFileSync(path.join(ws, 'projects/demo/objects/load.cjs'), "require('@jscad/modeling/src/connectors/transform.test.js')\n");
+    object(ws, 'demo/required', { variables: vars }, test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"));
+    for (const name of ['tests', 'required']) {
+      const said = cad('check', `demo/${name}`);
+      assert.match(said, /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/, `${name}: ${said}`);
+      assert.doesNotMatch(said, /Cannot find module/, `${name}: refused before Node looked for it`);
+    }
+    // Every allowed package still loads what it depends on (frames reaches @rulecad/fixings and @rulecad/rules, say)
+    object(ws, 'demo/all', { variables: vars }, `import jscad from '@jscad/modeling'
+import '@rulecad/shapes'
+import '@rulecad/flexures'
+import '@rulecad/frames'
+import '@rulecad/fixings'
+import '@rulecad/motors'
+import '@rulecad/motors/diagram'
+import '@rulecad/gears'
+import '@rulecad/gears/diagram'
+export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }
+`);
+    assert.match(cad('check', 'demo/all'), /fits the bed/);
   } finally { done(); }
 });
