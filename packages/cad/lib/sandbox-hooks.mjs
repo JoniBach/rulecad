@@ -1,11 +1,32 @@
 // The sandbox's import hook: code in the design's project may import @jscad/modeling, @rulecad/shapes, @rulecad/flexures, @rulecad/gears, @rulecad/motors, @rulecad/frames, @rulecad/fixings and files of
 // its own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
+// An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
+// otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
+import fs from 'node:fs';
+import path from 'node:path';
 import { builtinModules } from 'node:module';
-
-let project = '';
-export async function initialize(data) { project = data?.project || ''; }
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ALLOWED = ['@jscad/modeling', '@rulecad/shapes', '@rulecad/flexures', '@rulecad/gears', '@rulecad/motors', '@rulecad/frames', '@rulecad/fixings'];
+
+// Each allowed package's real folder, as the tool itself finds it (from its entry up to the package.json of that
+// name: exports may hide that file), found once; null where the tool can't find the package
+function home(name) {
+  try {
+    for (let d = path.dirname(fileURLToPath(import.meta.resolve(name))); path.dirname(d) !== d; d = path.dirname(d)) {
+      const pj = path.join(d, 'package.json');
+      if (fs.existsSync(pj) && JSON.parse(fs.readFileSync(pj, 'utf8')).name === name) return pathToFileURL(fs.realpathSync(d) + path.sep).href;
+    }
+  } catch { /* not where the tool can find it */ }
+  return null;
+}
+
+let project = '', homes = {};
+export async function initialize(data) {
+  project = data?.project || '';
+  homes = Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
+}
+
 const deny = (spec, why) => Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
 // The same check, for in-thread hooks (synchronous) and worker hooks (async)
@@ -18,18 +39,34 @@ export async function resolve(spec, context, next) {
   return fromDesign ? after(spec, r) : r;
 }
 const isRelative = (spec) => spec.startsWith('./') || spec.startsWith('../');
+const packageOf = (spec) => ALLOWED.find((a) => spec === a || spec.startsWith(`${a}/`));
 // A design's own files are its project's. A path that leaves it is refused wherever it leads: into the workspace's
-// node_modules, say, where any package may be. (The allowed packages are named bare, and may live anywhere.)
+// node_modules, say, where any package may be. An allowed package must lead into its own folder, the one the tool
+// uses, or a copy in the project: not through a link out of the project to some other folder of the same name.
 const after = (spec, r) => {
-  if (isRelative(spec) && !r.url.startsWith(project)) throw deny(spec, 'it is outside the project');
+  if (isRelative(spec)) {
+    if (!r.url.startsWith(project)) throw deny(spec, 'it is outside the project');
+    return r;
+  }
+  const name = packageOf(spec), inside = homes[name];
+  if (!r.url.startsWith(project) && !(inside && r.url.startsWith(inside))) {
+    const to = r.url.startsWith('file:') ? fileURLToPath(r.url) : r.url;
+    throw deny(spec, `it leads outside the package ${name}, to ${to}`);
+  }
   return r;
 };
+// A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters
+const climbs = (spec, name) => /[\\%]/.test(spec) || spec.slice(name.length + 1).split('/').some((s) => s === '.' || s === '..');
 // Everything under the project is the design's code, a node_modules folder there included
 function check(spec, context) {
   const fromDesign = project && context.parentURL?.startsWith(project);
   if (fromDesign) {
     if (spec.startsWith('node:') || builtinModules.includes(spec)) throw deny(spec, 'a design only makes shapes (no files, network or programs)');
-    if (!isRelative(spec) && !ALLOWED.some((a) => spec === a || spec.startsWith(`${a}/`))) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
+    if (!isRelative(spec)) {
+      const name = packageOf(spec);
+      if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
+      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, backslashes or "%"`);
+    }
   }
   return fromDesign;
 }

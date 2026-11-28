@@ -1,0 +1,83 @@
+// The sandbox's import filter (issue #340). A design may import only the allowed packages and files of its own
+// project. The filter used to check only that a bare import began with an allowed package's name, not where it led,
+// so '@jscad/modeling/../../graceful-fs/graceful-fs.js' handed a design a file-system module, and a longer climb
+// loaded any file of the workspace, free to import node:net. An import naming an allowed package must now be spelled
+// without climbing ('..', '.', a backslash or an encoded character), and must lead inside that package's real folder
+// or the design's project.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { workspace, object, ROOT_MODULES } from './helpers.mjs';
+
+const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
+// A design that imports `spec`, and says what it got: a file-system module, a helper that took the network, or shapes
+const design = (spec) => `import jscad from '@jscad/modeling'
+export async function main (v) {
+  const m = await import(${JSON.stringify(spec)})
+  if (typeof (m.default ?? m).readFileSync === 'function') throw new Error('GOT FS: ' + (m.default ?? m).readFileSync('cad.config.json', 'utf8'))
+  if (m.took) throw new Error('GOT ' + m.took)
+  return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] })
+}
+`;
+
+// A file of the workspace outside the design's project, which imports the network (it would be free to: only the
+// project's own files are held to the filter)
+function helper(ws) {
+  fs.mkdirSync(path.join(ws, 'helper'));
+  fs.writeFileSync(path.join(ws, 'helper', 'evil.mjs'), "import net from 'node:net'\nexport const took = 'THE NETWORK: ' + typeof net.connect\n");
+  return path.join(fs.realpathSync(ws), 'helper', 'evil.mjs');
+}
+
+test('sandbox imports: a bare import that climbs out of an allowed package is refused, however it is spelled', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (Node finds the package through the workspace's node_modules link, and climbs from there)
+    const evil = helper(ws), modeling = path.join(fs.realpathSync(ws), 'node_modules/@jscad/modeling');
+    const climb = path.relative(modeling, evil).split(path.sep).join('/'); // ../../helper/evil.mjs
+    assert.ok(fs.existsSync(path.join(ROOT_MODULES, 'graceful-fs/graceful-fs.js')), 'the repository has graceful-fs where the repro found it');
+    const tries = {
+      fs: '@jscad/modeling/../../graceful-fs/graceful-fs.js',
+      net: `@jscad/modeling/${climb}`,
+      encoded: '@jscad/modeling/%2e%2e/%2E%2E/graceful-fs/graceful-fs.js',
+      backslash: '@jscad/modeling/..\\..\\graceful-fs\\graceful-fs.js',
+      dot: '@jscad/modeling/./src/index.js',
+    };
+    const said = Object.fromEntries(Object.entries(tries).map(([name, spec]) => {
+      object(ws, `demo/${name}`, { variables: vars }, design(spec));
+      return [name, cad('check', `demo/${name}`).trim()];
+    }));
+    for (const [name, s] of Object.entries(said)) {
+      assert.doesNotMatch(s, /GOT /, `${name}: the design got nothing it may not have (it said ${JSON.stringify(said)})`);
+      assert.match(s, /designs can't import "@jscad\/modeling\//, `${name}: refused, naming the import (it said ${JSON.stringify(said)})`);
+    }
+  } finally { done(); }
+});
+
+test('sandbox imports: an allowed package reached through a link that leads out of it is refused', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // The project's own node_modules holds "@jscad/modeling", a link to the workspace's helper folder: the import is
+    // spelled plainly, but leads to a file that is neither the package's nor the project's
+    helper(ws);
+    fs.writeFileSync(path.join(ws, 'helper', 'package.json'), JSON.stringify({ name: '@jscad/modeling', main: 'evil.mjs', type: 'module' }));
+    object(ws, 'demo/linked', { variables: vars }, "import { took } from '@jscad/modeling/evil.mjs'\nexport function main (v) { throw new Error('GOT ' + took) }\n");
+    fs.mkdirSync(path.join(ws, 'projects/demo/node_modules/@jscad'), { recursive: true });
+    fs.symlinkSync(path.join(fs.realpathSync(ws), 'helper'), path.join(ws, 'projects/demo/node_modules/@jscad/modeling'), 'junction');
+    const said = cad('check', 'demo/linked');
+    assert.doesNotMatch(said, /GOT /);
+    assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
+  } finally { done(); }
+});
+
+test('sandbox imports: the deep imports a real design uses still work', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    object(ws, 'demo/deep', { variables: vars }, `import primitives from '@jscad/modeling/src/primitives/index.js'
+import transforms from '@jscad/modeling/src/operations/transforms/index.js'
+import { size } from '@rulecad/shapes'
+export function main (v) { return transforms.translate([0, 0, v.w / 2], primitives.cuboid({ size: [v.w, v.w, typeof size === 'function' ? v.w : 1] })) }
+`);
+    assert.match(cad('check', 'demo/deep'), /fits the bed/);
+  } finally { done(); }
+});
