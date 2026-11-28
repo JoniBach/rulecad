@@ -42,6 +42,9 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
       encoded: '@jscad/modeling/%2e%2e/%2E%2E/graceful-fs/graceful-fs.js',
       backslash: '@jscad/modeling/..\\..\\graceful-fs\\graceful-fs.js',
       dot: '@jscad/modeling/./src/index.js',
+      // another package kept in the allowed one's own node_modules is not that package's file (refused before Node looks)
+      nested: '@jscad/modeling/node_modules/graceful-fs/graceful-fs.js',
+      nestedCase: '@jscad/modeling/Node_Modules/graceful-fs/graceful-fs.js',
     };
     const said = Object.fromEntries(Object.entries(tries).map(([name, spec]) => {
       object(ws, `demo/${name}`, { variables: vars }, design(spec));
@@ -67,6 +70,7 @@ test('sandbox imports: an allowed package reached through a link that leads out 
     const said = cad('check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
     assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
+    assert.match(said, /npm ls @jscad\/modeling/, 'the message says what to do');
   } finally { done(); }
 });
 

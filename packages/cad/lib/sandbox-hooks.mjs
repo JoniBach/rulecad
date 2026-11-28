@@ -51,12 +51,14 @@ const after = (spec, r) => {
   const name = packageOf(spec), inside = homes[name];
   if (!r.url.startsWith(project) && !(inside && r.url.startsWith(inside))) {
     const to = r.url.startsWith('file:') ? fileURLToPath(r.url) : r.url;
-    throw deny(spec, `it leads outside the package ${name}, to ${to}`);
+    const own = inside ? ` (${fileURLToPath(inside)})` : '';
+    throw deny(spec, `it leads outside the package ${name}, to ${to}. A design may use only the copy rulecad itself uses${own} or one inside its project: if the workspace installs another copy, give it the version rulecad uses (npm ls ${name} lists the copies)`);
   }
   return r;
 };
-// A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters
-const climbs = (spec, name) => /[\\%]/.test(spec) || spec.slice(name.length + 1).split('/').some((s) => s === '.' || s === '..');
+// A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters, and
+// never in the package's own node_modules (another package, which may read files: a nested graceful-fs, say)
+const climbs = (spec, name) => /[\\%]/.test(spec) || spec.slice(name.length + 1).split('/').some((s) => s === '.' || s === '..' || s.toLowerCase() === 'node_modules');
 // Everything under the project is the design's code, a node_modules folder there included
 function check(spec, context) {
   const fromDesign = project && context.parentURL?.startsWith(project);
@@ -65,7 +67,7 @@ function check(spec, context) {
     if (!isRelative(spec)) {
       const name = packageOf(spec);
       if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
-      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, backslashes or "%"`);
+      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, node_modules, backslashes or "%"`);
     }
   }
   return fromDesign;
