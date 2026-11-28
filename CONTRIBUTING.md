@@ -141,6 +141,12 @@ tests on every platform (Linux on Node 20 and 24, macOS, Windows) passed, so the
 parts are called. A failed or cancelled one blocks the merge. Where the ruleset isn't set up yet, keep to the same
 rule by hand: never merge with a check that failed or was cancelled.
 
+## Security problems
+
+A way round the design sandbox or the trust list, a model link that does more than show a model, or anything else
+that could harm someone using rulecad: report it privately, not in an issue or a pull request.
+[SECURITY.md](SECURITY.md) says how, what it covers and how soon a reply comes.
+
 ## Conduct
 
 Be kind, and assume good intent. Help people who are new to this; most of the people who'll use rulecad are.
