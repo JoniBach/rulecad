@@ -53,7 +53,7 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
     };
     const said = Object.fromEntries(Object.entries(tries).map(([name, spec]) => {
       object(ws, `demo/${name}`, { variables: vars }, design(spec));
-      return [name, cad('check', `demo/${name}`).trim()];
+      return [name, cad.refused(/designs can't import/, 'check', `demo/${name}`).trim()];
     }));
     for (const [name, s] of Object.entries(said)) {
       assert.doesNotMatch(s, /GOT /, `${name}: the design got nothing it may not have (it said ${JSON.stringify(said)})`);
@@ -72,7 +72,7 @@ test('sandbox imports: an allowed package reached through a link that leads out 
     object(ws, 'demo/linked', { variables: vars }, "import { took } from '@jscad/modeling/evil.mjs'\nexport function main (v) { throw new Error('GOT ' + took) }\n");
     fs.mkdirSync(path.join(ws, 'projects/demo/node_modules/@jscad'), { recursive: true });
     fs.symlinkSync(path.join(fs.realpathSync(ws), 'helper'), path.join(ws, 'projects/demo/node_modules/@jscad/modeling'), 'junction');
-    const said = cad('check', 'demo/linked');
+    const said = cad.refused(/designs can't import/, 'check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
     assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
     assert.match(said, /npm ls @jscad\/modeling/, 'the message says what to do');
@@ -108,7 +108,7 @@ export async function main (v) {
     fs.writeFileSync(path.join(ws, 'projects/demo/objects/load.cjs'), "require('@jscad/modeling/src/connectors/transform.test.js')\n");
     object(ws, 'demo/required', { variables: vars }, test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"));
     for (const name of ['tests', 'required']) {
-      const said = cad('check', `demo/${name}`);
+      const said = cad.refused(/designs can't import/, 'check', `demo/${name}`);
       assert.match(said, /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/, `${name}: ${said}`);
       assert.doesNotMatch(said, /Cannot find module/, `${name}: refused before Node looked for it`);
     }
