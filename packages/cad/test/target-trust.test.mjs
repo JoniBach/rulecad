@@ -11,14 +11,13 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspace } from './helpers.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/cad.mjs', import.meta.url));
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
 // A workspace holding a module that leaves a mark when it loads, so a test can tell whether it ran
 const MODULE = (mark) => `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(mark)}, 'ran');\nexport async function show() {}\nexport async function shorten() { return 'id'; }\n`;
-// (helpers.mjs's workspace(), with a probe and a cad() that throws, both run with CAD_TRUST cleared)
+// (helpers.mjs's workspace(), with a probe and its cad(), which fails the test on a failed run, both run with CAD_TRUST cleared)
 function targetWorkspace(targets) {
-  const { ws } = workspace({ targets });
+  const { ws, cad: inWs } = workspace({ targets });
   const env = { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json'), CAD_TRUST: '' };
   // What the workspace asks for, and what loading its target does: { asks, code, message } (code null: it loaded)
   const probe = (kind) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
@@ -28,7 +27,7 @@ function targetWorkspace(targets) {
     try { await target(${JSON.stringify(kind)}); } catch (e) { code = e.code || 'other'; message = e.message; }
     console.log(JSON.stringify({ asks: asks(), code, message }));
   `], { cwd: ws, encoding: 'utf8', env }));
-  const cad = (...a) => execFileSync(process.execPath, [BIN, ...a], { cwd: ws, encoding: 'utf8', env });
+  const cad = inWs.with({ env: { CAD_WORKSPACE: ws, CAD_TRUST: '' } });
   return { ws, probe, cad, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
 }
 
