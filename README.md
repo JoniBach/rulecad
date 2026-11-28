@@ -84,6 +84,9 @@ with it, no permission needed. If you improve it, sharing back is welcome, never
 See [CONTRIBUTING.md](CONTRIBUTING.md). The most useful contribution is a measurement: if a rule is wrong for your
 printer or parts, the "Correct a rule" issue form takes a minute.
 
+Something went wrong, or a print did not match the design? There is an issue form for each
+([CONTRIBUTING.md](CONTRIBUTING.md) links them). Everyone here keeps to the [code of conduct](CODE_OF_CONDUCT.md).
+
 **Found a security problem?** Report it privately, never in a public issue: [SECURITY.md](SECURITY.md) says how.
 
 **Releasing:** pull requests add change notes (`packages/<name>/changes/*.md`), never versions; a release pull request
