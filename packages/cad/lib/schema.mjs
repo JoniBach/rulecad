@@ -37,7 +37,8 @@ export function validate(value, s, root = s, at = '') {
     if (!types.some((t) => fits(value, t))) return [{ path: here, message: `should be ${types.join(' or ')}, not ${typeOf(value)}` }];
   }
   if (s.enum && !s.enum.includes(value)) out.push({ path: here, message: `should be one of ${s.enum.map((x) => JSON.stringify(x)).join(', ')} (got ${JSON.stringify(value)})` });
-  if (s.pattern && typeof value === 'string' && !new RegExp(s.pattern).test(value)) out.push({ path: here, message: `"${value}" isn't in the expected form (${s.pattern})` });
+  // (a pattern with a description says what it wants in words; one without, the pattern itself)
+  if (s.pattern && typeof value === 'string' && !new RegExp(s.pattern).test(value)) out.push({ path: here, message: `"${value}" isn't in the expected form: ${s.description || s.pattern}` });
   if (typeOf(value) === 'object') {
     for (const k of s.required || []) if (!(k in value)) out.push({ path: here, message: `needs "${k}"` });
     const props = s.properties || {};

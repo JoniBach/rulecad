@@ -108,13 +108,19 @@ test('in an object\'s uses, another object (project/object, with a variant or a 
     let r = w.cad('check', 'p/lid');
     assert.equal(r.status, 0, r.said);
     assert.match(r.said, /lid 0\.1\.0/);
-    for (const [uses, field] of [[['../../x1c'], '"uses"'], [['x1c\\..\\..\\m3'], '"uses"'], [['p/../../block'], '"uses"'], [['p/block/../../x'], '"uses"']]) {
+    for (const uses of [['../../x1c'], ['x1c\\..\\..\\m3'], ['p/../../block'], ['p/block/../../x']]) {
       object(w.ws, 'p/lid', { uses, variables: SIZE }, CUBE);
+      // cad check reads the file against its schema first, which says what a "uses" entry may be, in words
       r = w.cad('check', 'p/lid');
       assert.notEqual(r.status, 0, `${uses}: ${r.said}`);
-      assert.match(r.said, /not a plain name|not a design reference/, `${uses}: ${r.said}`);
-      assert.match(r.said, new RegExp(field), `${uses}: ${r.said}`);
+      assert.match(r.said, /lid\.json: uses\[0\]: .* isn't in the expected form: a rule set's plain name/, `${uses}: ${r.said}`);
+      assert.doesNotMatch(r.said, /\^\[A-Za-z/, `${uses}: the schema's pattern is not shown to a person`);
+      // the other commands build it without that check: the build itself refuses, naming the file and its "uses"
+      r = w.cad('values', 'p/lid');
+      assert.notEqual(r.status, 0, `${uses}: ${r.said}`);
+      assert.match(r.said, /lid\.json(, in its "uses": the rule set name .* is not a plain name|: .* in its "uses" is not a design reference)/, `${uses}: ${r.said}`);
     }
+    assert.equal(fs.existsSync(path.join(w.ws, 'rules', 'm3.json')), false);
   } finally { w.done(); }
 });
 
@@ -127,6 +133,21 @@ test('project and object names given on the command line are held to the same ru
       assert.notEqual(r.status, 0, `${ref}: ${r.said}`);
       assert.match(r.said, /is not a plain name/, `${ref}: ${r.said}`);
     }
+  } finally { w.done(); }
+});
+
+test('a rule set or a design named on the command line to be written is held to the same rule, and nothing is written', () => {
+  const w = scratchWorkspace(1);
+  try {
+    project(w.ws, { printer: 'x1c' });
+    const before = filesUnder(w.scratch);
+    let r = w.cad('rules', 'draft', 'profile', '../outside');
+    assert.notEqual(r.status, 0, r.said);
+    assert.match(r.said, /the rule set name "\.\.\/outside" is not a plain name/, r.said);
+    r = w.cad('set', 'p/..\\..\\x', 'title=x'); // (a backslash climbs on Windows)
+    assert.notEqual(r.status, 0, r.said);
+    assert.match(r.said, /is not a plain name/, r.said);
+    assert.deepEqual(filesUnder(w.scratch).filter((f) => !f.startsWith(path.join(w.ws, '.cache'))), before, 'no new file');
   } finally { w.done(); }
 });
 
