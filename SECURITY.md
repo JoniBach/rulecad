@@ -43,10 +43,11 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 
 ## Out of scope
 
-- **Trusted workspaces run code by design.** A design is a program. Once you run `cad trust` in a workspace, set
-  `"sandbox": false`, set `CAD_TRUST=1`, or call `build` with `{ trusted: true }`, its designs, its own targets and its
-  board designs run with your rights. That they can then do anything you can is not a fault: run only designs you
-  trust.
+- **Trusted workspaces run code by design.** A design is a program. Once you have run `cad trust` in a workspace
+  (which is what lets its `"sandbox": false`, its own targets and its board designs take effect), set `CAD_TRUST=1`
+  yourself, or called `build` with `{ trusted: true }`, its designs run with your rights. That they can then do
+  anything you can is not a fault: run only designs you trust. A workspace that gets any of this without `cad trust`
+  having been run in it is a fault: please report it.
 - What the cad README already says the sandbox does not shut, such as the network before Node 25, unless you find a
   way through that it does not describe.
 - Faults in Node, JSCAD, a browser or another project rulecad uses: please report those to that project (tell us too
