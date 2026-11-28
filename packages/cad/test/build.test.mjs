@@ -23,8 +23,9 @@ test('building it: the order worked out and refused when nothing reaches a part;
     const write = (name, a) => fs.writeFileSync(path.join(ws, `projects/home/assemblies/${name}.json`), JSON.stringify(a));
     write('pile', pile);
     const order = JSON.parse(cad('order', 'home/pile', '--json'));
-    const pictures = cad('order', 'home/pile', '--preview');
-    if (!/no Chrome|Chrome took|Chrome made/.test(pictures)) { assert.match(pictures, /pile-step-03\.png/, pictures); assert.ok(fs.existsSync(path.join(ws, '.preview/home/pile-step-01.png')), 'each step an exploded picture'); }
+    // a machine whose Chrome is missing or too slow to draw the steps says so and exits 1; anywhere else it must succeed
+    const shot = cad.run('order', 'home/pile', '--preview'), pictures = shot.out;
+    if (!/no Chrome|Chrome took|Chrome made/.test(pictures)) { assert.equal(shot.status, 0, pictures); assert.match(pictures, /pile-step-03\.png/, pictures); assert.ok(fs.existsSync(path.join(ws, '.preview/home/pile-step-01.png')), 'each step an exploded picture'); }
     assert.deepEqual(order.steps.map((x) => x.items[0]), ['cup', 'nut', 'lid'], JSON.stringify(order.steps));
     assert.match(order.steps[2].text, /The lid, on two screws \(2 × M3x10\)/, 'its fasteners named from the fit');
     assert.deepEqual(order.steps[2].dir, [0, 0, 1], 'and it comes down from above');
