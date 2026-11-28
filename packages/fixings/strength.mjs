@@ -324,15 +324,19 @@ export function screwGroup(places, o = {}) {
  * internal thread strips, and the clamped parts slip, at its preload. The screw takes its preload and the whole pull
  * on it (a printed part is far softer than a steel screw, so little of the pull goes into easing the clamp), with
  * its shear, against its proof load; the thread takes the same pull and preload against its stripping load; the clamp
- * is eased by the whole pull for slipping, the safe side each time. With no torque given, the preload is the most that
- * leaves the thread twice the pull, within the seat and three quarters of the proof load, and the torque for it is said.
+ * is eased by the whole pull for slipping, the safe side each time. The thread's margin is its stripping load over the
+ * preload and the pull together. With no torque given, the preload is the most that leaves the thread fixings.load_margin
+ * times the preload and the pull, within the seat's take over fixings.load_margin and three quarters of the proof
+ * load, and the torque for it is said: a stripping load is an estimate, and the clamp a torque gives scatters by a
+ * quarter to a third, so the preload is held to at most half the stripping load.
  * @param {Fixing | string} m @param {{ tension?: number, shear?: number, depth?: number, material?: string | object, end?: string, torque?: number, most?: number, K?: number, friction?: number, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   tension, shear: the screw's share, in N; depth and material: the thread engaged and what it is in (a pilot, tap or
  *   printed thread), or end: 'insert' or 'nut' where the thread is metal; torque: the tightening torque given, N·m;
  *   most: the most clamp force the seat under the head takes, N; friction: between the clamped parts (default fixings.clamp_friction)
  * @returns {{ thread: string, tension: number, shear: number, preload: { force: number, torque: number, given: boolean }, proof: number, strip: number | null,
  *   margins: { screw: number, thread: number | null, slip: number | null }, margin: number, governs: string, rests: object[], findings: object[] }}
- *   margins: how many times the load each holds (null: not checked); margin: the least of the screw's and the thread's
+ *   margins: how many times the load each holds, the thread's counting the preload with the pull (null: not checked);
+ *   margin: the least of the screw's and the thread's
  */
 export function screwLoad(m, o = {}) {
   const what = 'screwLoad';
@@ -347,16 +351,16 @@ export function screwLoad(m, o = {}) {
   let pre;
   if (o.torque != null) { const p = preload(fx, { torque: positive(what, 'torque (in N·m)', o.torque), K: o.K, screw: o.screw, proof: o.proof, sets: o.sets }); pre = { force: p.force, torque: p.torque, given: true }; }
   else {
-    const F = Math.max(0, Math.min(o.most ?? Infinity, DEFAULTS.preload_share.value * P, st ? st.strip - want * T : Infinity)), t = Math.floor((K * d * F) / 1000 * 100 + 1e-9) / 100;
+    const F = Math.max(0, Math.min((o.most ?? Infinity) / want, DEFAULTS.preload_share.value * P, st ? st.strip / want - T : Infinity)), t = Math.floor((K * d * F) / 1000 * 100 + 1e-9) / 100; // (the thread left want times the preload and the pull: at most half its stripping load; the torque rounded down)
     pre = { force: n1((t * 1000) / (K * d)), torque: t, given: false };
   }
   const Fp = pre.force, a2 = T * T + 3 * S * S, b2 = 2 * Fp * T, c2 = Fp * Fp - P * P;
   const screwK = Fp >= P ? 0 : a2 > 0 ? (-b2 + Math.sqrt(b2 * b2 - 4 * a2 * c2)) / (2 * a2) : Infinity;
-  const threadK = !st ? null : Fp >= st.strip ? 0 : T > 0 ? (st.strip - Fp) / T : Infinity, slipK = S > 0 ? (mu * Fp) / (S + mu * T) : null;
+  const threadK = !st ? null : Fp + T > 0 ? st.strip / (Fp + T) : Infinity, slipK = S > 0 ? (mu * Fp) / (S + mu * T) : null;
   const margin = Math.min(screwK, threadK ?? Infinity), governs = threadK != null && threadK <= screwK ? 'thread' : 'screw', k2 = (x) => (x === Infinity ? 'any number of' : mm(n2(x)));
   const level = margin < 1 ? 'fail' : margin < want ? 'warn' : 'pass', load = `${mm(n1(T))} N of pull and ${mm(n1(S))} N of shear`;
-  const clamp = `clamped with ${mm(Fp)} N (${mm(pre.torque)} N·m${pre.given ? '' : ', the torque to tighten to'}, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''})`;
-  const threadSays = st ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear), ${Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times this pull over the preload`}`
+  const clamp = `clamped with ${mm(Fp)} N (${mm(pre.torque)} N·m${pre.given ? '' : ', the torque to tighten to'}, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by a quarter to a third${pre.given || !st ? '' : ', so the preload is held to at most the thread\'s stripping load over fixings.load_margin'})`;
+  const threadSays = st ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear), ${Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times the preload and this pull together`}`
     : o.end === 'insert' ? 'its thread is in a brass insert, whose hold in the plastic is its maker\'s figure and not checked here' : o.end === 'nut' ? 'its thread is in a steel nut, not checked here: the screw\'s proof load stands for it' : 'nothing says what its thread is in, so the thread is not checked';
   const out = [finding(level, `${a(fx.thread)} screw with ${load}, ${clamp}: ${threadSays}; the screw yields at ${k2(screwK)} times it (proof load ${mm(P)} N). ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times the load, the ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`,
     'screwLoad.margin', { values: { tension: n1(T), shear: n1(S), preload: Fp, torque: pre.torque, proof: P, strip: st?.strip ?? null, screw: screwK === Infinity ? null : n2(screwK), thread: threadK == null || threadK === Infinity ? null : n2(threadK), margin: margin === Infinity ? null : n2(margin) } })];

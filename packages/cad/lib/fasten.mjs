@@ -896,6 +896,15 @@ export function fastenOf(s, worlds, opts = {}) {
           }
         }
       }
+      // a screw into a thread in plastic (a pilot, a tapped or a printed thread): the torque to tighten to also keeps its
+      // preload to the thread's stripping load over fixings.load_margin, as screwLoad does. A stripping load is an
+      // estimate and a torque's clamp scatters by a quarter to a third, so the seat alone may ask more than the thread takes
+      if (sc.most != null && !fx.printed && ['pilot', 'tap', 'thread'].includes(sc.endKind) && sc.intoMaterial && sc.engaged > 0) {
+        let strip = null;
+        try { strip = F.stripping(fx, { depth: sc.engaged, material: sc.intoMaterial }).strip; } catch { strip = null; }
+        const capped = strip != null ? Math.floor(((DEFAULTS.nut_factor.value * fx.major * strip) / DEFAULTS.load_margin.value / 1000) * 100 + 1e-9) / 100 : null; // (rounded down to the hundredth, as screwLoad's)
+        if (capped != null && capped < sc.most) { sc.most = capped; sc.mostBy = 'thread'; }
+      }
 
       // The hardware, each piece where it sits: its own frame, the item it moves with, the way it comes out, what it may overlap
       const host = (r) => r.parts[0], up = D.map((c) => -c), piece = (kind, m, o, P, Z, r, lift, allow, X) => sc.hardware.push({ kind, shape: shapeOf(F, kind, m, o), M: standing(P, Z, X), host: host(r), lift, allow });
@@ -932,9 +941,11 @@ export function fastenOf(s, worlds, opts = {}) {
     }
     const names = new Map();
     for (const h of hardware.filter((o) => o.fasten === k)) names.set(h.name, (names.get(h.name) ?? 0) + 1);
-    // the screws' lines carry the key that turns them and how tight: the torque given, or the most the seat under the head takes
+    // the screws' lines carry the key that turns them and how tight: the torque given, or the most the seat under the head
+    // takes, held to half what a thread in plastic strips at
     const keys = [...new Set(rel.screws.map((sc) => sc.tool).filter(Boolean))], most = rel.screws.map((sc) => sc.most).filter((t) => t != null);
-    const tighten = torque != null ? { torque, given: true, ...(fx.printed ? { hand: true } : {}) } : most.length ? { torque: Math.min(...most), given: false } : null;
+    const least = most.length ? Math.min(...most) : null, byThread = least != null && rel.screws.some((sc) => sc.most === least && sc.mostBy === 'thread'); // (the least of the seats' and the threads' takes)
+    const tighten = torque != null ? { torque, given: true, ...(fx.printed ? { hand: true } : {}) } : least != null ? { torque: least, given: false, ...(byThread ? { thread: true } : {}) } : null;
     const lines = [...names].map(([fastener, n]) => ({ fastener, count: n, ...(rel.screws.some((sc) => sc.model?.name === fastener) ? { ...(keys.length ? { key: keys.join(' or ') } : {}), ...(tighten ? { tighten } : {}) } : {}) }));
     through.forEach((t, j) => fits.push({ a: t, b: slotAt ? slotAt.item : x.into, fastens: true, silent: true, fasten: k, note: x.note || `${t} fastened to ${x.into}`, ...(j === 0 && lines[0] ? lines[0] : {}) }));
     if (!through.length && lines[0]) fits.push({ a: x.into, b: x.into, silent: true, fasten: k, note: label, ...lines[0] });
@@ -1003,7 +1014,8 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     return { sc, tension: pick.tension, shear: pick.shear, r };
   });
   const share = torques.length ? Math.max(...screwGroup(places, { moment: [0, 0, torques.reduce((t, q) => t + q.about, 0)] }).screws.map((x) => x.shear)) : null;
-  const worst = screws.reduce((a, b) => (b.r.margin < a.r.margin ? b : a)), slip = screws.filter((x) => x.r.margins.slip != null).reduce((a, b) => (!a || b.r.margins.slip < a.r.margins.slip ? b : a), null);
+  // (worst: at the same margin, the screw pulled harder, since a thread's margin counts its preload and an unloaded screw can tie)
+  const worst = screws.reduce((a, b) => (b.r.margin < a.r.margin || (b.r.margin === a.r.margin && b.tension > a.tension) ? b : a)), slip = screws.filter((x) => x.r.margins.slip != null).reduce((a, b) => (!a || b.r.margins.slip < a.r.margins.slip ? b : a), null);
   const tighten = rel.torque == null && !fx.printed ? Math.min(...screws.map((x) => x.r.preload.torque)) : null; // (a printed bolt is done up by hand)
   const rests = [...new Map(screws.flatMap((x) => x.r.rests).filter((q) => q.kind === 'estimate' || q.kind === 'community').map((q) => [q.name, q])).values()].map((q) => q.name);
   return { beyond: [...beyond].filter((k) => k >= 0).map((k) => ids[k]), kg, hung: hung.length, force: Fw, torques, share, screws, worst, slip, tighten, rests, line: cases[0].line, turns: cases.map((gp) => gp.turns).find((t) => t != null) ?? null };

@@ -48,6 +48,7 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `variables` | `{ object, sets, set }` for `resolve()` | the error's code (`var.unknown`, …) at `fail` if it refuses, else `var.resolved` (`pass`, the values as text) |
 | `lint` | `{ source }`, a design's code | `lint.number` (`fail`, text `line <n>: <number>`) for each raw number, else `lint.clean` (`pass`) |
 | `keyboard-layout` | `{ layout }` for `keys()` | `layout.refused` (`fail`) if it refuses the layout, else `layout.keys` (`pass`, each key's place as text) |
+| `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
 
 The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }`.
 
