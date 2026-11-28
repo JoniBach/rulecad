@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspace, object, BIN } from './helpers.mjs';
@@ -80,4 +81,43 @@ test('checkReply takes the replies the runner makes, stage keys as the stage cac
   const dir = path.join(path.sep, 'w', '.cache', 'stages');
   assert.equal(stageFile(dir, `physics-${hex}`), path.join(dir, `physics-${hex}.json`));
   for (const k of ['../../x', '../stages/../../x', '/etc/x', 'a/../../b', 'sub/x', '']) assert.equal(stageFile(dir, k), null, k);
+});
+
+// A workspace cloned from elsewhere can hold links of its own in .cache/: a stage file that is a link (or a hard link)
+// to the trust list, a stages folder that is a link to a folder outside, or a build's cache file (its name is known
+// for a given version of the kit) linked to the trust list. The reply's stages, and the build it made, are written
+// only to plain cache files of the workspace, never through a link.
+const linkOr = (make) => { try { make(); return true; } catch (e) { if (e.code === 'EPERM') return false; throw e; } }; // (Windows without developer mode can't make file links)
+
+test('a stage file the workspace holds as a link to the trust list is not written through, and the next run is still sandboxed', (t) => {
+  const key = `physics-${'a'.repeat(64)}`;
+  for (const kind of ['symbolic', 'hard']) {
+    const w = forged(({ ws }) => ({ parts: [], read: [], stages: { [key]: JSON.stringify({ [ws]: ['designs run outside the sandbox'], [fs.realpathSync(ws)]: ['designs run outside the sandbox'] }) } }));
+    try {
+      const stages = path.join(w.ws, '.cache', 'stages'); fs.mkdirSync(stages, { recursive: true });
+      if (!linkOr(() => (kind === 'hard' ? fs.linkSync : fs.symlinkSync)(w.trustFile, path.join(stages, `${key}.json`)))) { t.diagnostic(`no ${kind} links here`); continue; }
+      w.cad('check', 'p/a');
+      assert.equal(fs.readFileSync(w.trustFile, 'utf8'), w.before, `the trust list is as it was (${kind} link)`);
+      const second = spawnSync(process.execPath, [BIN, 'check', 'p/a'], { cwd: w.ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
+      assert.doesNotMatch(second.stdout + second.stderr, /UNSANDBOXED/, `the second run is still in the sandbox (${kind} link)`);
+    } finally { w.done(); }
+  }
+});
+
+test('a stages folder the workspace holds as a link to a folder outside gets no files, and a build cache file linked to the trust list is left alone', () => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-outside-')), key = `physics-${'b'.repeat(64)}`;
+  const w = forged({ parts: [], read: [], stages: { [key]: '{}' } });
+  try {
+    fs.mkdirSync(path.join(w.ws, '.cache'));
+    fs.symlinkSync(outside, path.join(w.ws, '.cache', 'stages'), 'junction');
+    w.cad('check', 'p/a');
+    assert.deepEqual(fs.readdirSync(outside), [], 'nothing was written in the folder the link points to');
+    const builds = path.join(w.ws, '.cache', 'builds'), [made] = fs.readdirSync(builds);
+    assert.ok(made, 'the build was cached');
+    fs.rmSync(path.join(builds, made));
+    if (!linkOr(() => fs.symlinkSync(w.trustFile, path.join(builds, made)))) return;
+    const env = { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' };
+    spawnSync(process.execPath, [BIN, 'check', 'p/a'], { cwd: w.ws, encoding: 'utf8', env });
+    assert.equal(fs.readFileSync(w.trustFile, 'utf8'), w.before, 'the trust list is as it was');
+  } finally { w.done(); fs.rmSync(outside, { recursive: true, force: true }); }
 });

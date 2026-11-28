@@ -143,12 +143,28 @@ const own = crypto.createHash('sha256').update(source(import.meta.url) + source(
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes them
 const STAGES = paths.cache('stages'), stageSalt = crypto.createHash('sha256').update(helperSources(flexuresDir) + helperSources(feaDir)).digest('hex');
+// A workspace cloned from elsewhere may hold links of its own in .cache/: a cache file that is a link to a file outside
+// (the trust list, say) would have the tool write what a sandboxed design handed back through it, and a cache folder
+// that is a link would have cache files written, and pruned, somewhere else. So a cache file is written only when it
+// and every folder between it and the workspace are a plain file and plain folders, or not there yet.
+function ownCacheFile(file, root = WS) {
+  if (host.name === 'memory') return true; // (held in memory: nothing on disk to follow)
+  const top = path.resolve(root);
+  let p = path.resolve(file);
+  if (!p.startsWith(top + path.sep)) return false;
+  for (let first = true; p !== top; p = path.dirname(p), first = false) {
+    let st;
+    try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') continue; return false; }
+    if (first ? !(st.isFile() && st.nlink === 1) : !st.isDirectory()) return false;
+  }
+  return true;
+}
 const stageStore = () => ({
   salt: stageSalt,
   // (stageFile: a key that would put its file anywhere but directly in .cache/stages/ has none, a second guard after the
   // sandbox's own check of the keys a design hands back)
   get: (k) => { const f = stageFile(STAGES, k); if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
-  put: (k, text) => { const f = stageFile(STAGES, k); if (!f) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
+  put: (k, text) => { const f = stageFile(STAGES, k); if (!f || !ownCacheFile(f)) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
@@ -309,7 +325,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     if (df.used()) fixings = df.found();
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
-  try {
+  if (ownCacheFile(hit)) try {
     prune();
     host.writeText(hit, JSON.stringify({ used: entries.filter((e) => e.used).map((e) => e.name), parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })), ...(board || {}), ...(mechanism ? { mechanism } : {}), ...(fixings || mounted ? { fixed: fixed().hash } : {}), ...(fixings ? { fixings } : {}) }));
   } catch {} // a cache that can't be written is only slower
