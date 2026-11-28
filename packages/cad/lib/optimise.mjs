@@ -65,7 +65,7 @@ async function readOne(project, ref, link) {
   const designs = new Map();
   const design = (object, what) => { // (the build kept as it starts: regions are read side by side)
     if (!designs.has(object)) designs.set(object, (async () => {
-      const { build, locate, readObject } = await import('./design.mjs'), d = locate(`${project}/${object}`);
+      const { build, locateIn, readObject } = await import('./design.mjs'), d = locateIn(project, object, `${path.basename(file)}: ${what}`);
       const own = Object.entries(readObject(d).variables || {}).find(([, v]) => v.type === 'problem' && String(v.value).split(':')[0] === name);
       if (own) throw new Error(`${path.basename(file)}: ${what} is on ${object}, which is built from this problem (its variable ${own[0]}): name a part or anchor of what it is fixed to instead`);
       const chain = reading.getStore(); // this problem's place on the chain names the design it reads
@@ -113,12 +113,12 @@ async function readOne(project, ref, link) {
   const inAssembly = (what) => {
     if (!p.in) throw new Error(`${fileName}: ${what} needs the problem placed in an assembly: "in": { "assembly": "<name>", "item": "<the item it is drawn in>" }`);
     return (placing ||= (async () => {
-      const { buildAssembly, assemblyPath } = await import('./assembly.mjs'), { locate, readObject } = await import('./design.mjs');
+      const { buildAssembly, assemblyPath } = await import('./assembly.mjs'), { locateIn, readObject } = await import('./design.mjs');
       const ref = `${project}/${p.in.assembly}`, overrides = {};
       if (!host.exists(assemblyPath(ref))) throw new Error(`${fileName}: no assembly "${p.in.assembly}" to place the problem in (projects/${project}/assemblies/${p.in.assembly}.json)`);
       for (const it of readJson(assemblyPath(ref)).items || []) if (typeof it.object === 'string') {
         let vars = {};
-        try { vars = readObject(locate(`${project}/${it.object.split(/[:@]/)[0]}`)).variables || {}; } catch { continue; }
+        try { vars = readObject(locateIn(project, it.object.split(/[:@]/)[0])).variables || {}; } catch { continue; }
         for (const [k, v] of Object.entries(vars)) if (v.type === 'problem' && (it.id === p.in.item || String(it.set?.[k] ?? v.value).split(':')[0] === name)) (overrides[it.id] ||= {})[k] = 'none';
       }
       const chain = reading.getStore();

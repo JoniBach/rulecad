@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fmt, loadRuleSet } from '../lib/rules.mjs';
+import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
 import { WS, TOOL, paths, config, configError, printerOf, asks, trust, trusted } from '../lib/workspace.mjs';
 import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
-import { locate, build, pick, lint, readObject, printer, pcbEngine, objectSets } from '../lib/design.mjs';
+import { locate, locateIn, build, pick, lint, readObject, printer, pcbEngine, objectSets } from '../lib/design.mjs';
 import { git, tags, bump, bigger, newer, compare, snapshot, materialise, files, prints, printsFile, engineId } from '../lib/versions.mjs';
 import { check } from '@rulecad/printcheck';
 import { preview } from '../lib/preview.mjs';
@@ -457,7 +457,7 @@ function ruleSheets(what, names) {
   if (!name) throw new Error(`usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>` : ''}`);
   if (what === 'draw') { const to = opt('out') || `${name}.svg`; fs.writeFileSync(to, drawSet(name)); return console.log(`drew ${to}: compare it with the datasheet`); }
   const save = (as, set) => {
-    const to = path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`); // (from the command line: never ../)
+    const to = insideWorkspace(path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`)); // (from the command line: never ../, nor through a link out of rules/)
     if (fs.existsSync(to) && !opt('force')) throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
     fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, JSON.stringify(set, null, 2) + '\n');
     return to;
@@ -1078,7 +1078,7 @@ async function releaseProject(project) {
   const dir = paths.project(project), pj = projectFile(project);
   const p = JSON.parse(fs.readFileSync(pj, 'utf8')), manifest = {};
   for (const name of p.objects) {
-    const d = locate(`${project}/${name}`), s = await since(d);
+    const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`), s = await since(d);
     if (!s.last) throw new Error(`${name} has no release yet: cad release ${project}/${name} -m "…"`);
     if (s.kind) throw new Error(`${name} has changes since ${s.last.version}: release it first`);
     manifest[name] = s.last.version;
@@ -1113,7 +1113,7 @@ async function releaseProject(project) {
 async function releaseAll(project) {
   const pj = JSON.parse(fs.readFileSync(projectFile(project), 'utf8'));
   const changed = [];
-  for (const n of pj.objects) { const d = locate(`${project}/${n}`); if ((await since(d)).kind) changed.push(d); }
+  for (const n of pj.objects) { const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`); if ((await since(d)).kind) changed.push(d); }
   const allowed = new Set([`projects/${project}/project.json`, `projects/${project}/CHANGELOG.md`, `projects/${project}/prints.jsonl`,
     ...changed.flatMap((d) => files(d, readObject(d)))]);
   onlyChanged([...allowed]);
@@ -1149,7 +1149,7 @@ async function status(project) {
     const pj = JSON.parse(fs.readFileSync(projectFile(p), 'utf8'));
     console.log(`${p}${pj.version ? `@${pj.version}` : ''}`);
     for (const name of pj.objects) {
-      const s = await since(locate(`${p}/${name}`));
+      const s = await since(locateIn(p, name, `projects/${p}/project.json, its "objects"`));
       console.log(`  ${name.padEnd(16)} ${s.last ? s.last.version.padEnd(8) : 'unreleased'} ${s.kind === 'first' ? '' : s.kind ? `changed since: needs a ${s.kind} release` : 'up to date'}`);
     }
   }

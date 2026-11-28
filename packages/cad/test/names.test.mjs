@@ -159,3 +159,54 @@ test('the name check itself: plain names pass, anything that could climb out of 
   for (const r of ['p/o', 'p/o:var', 'p/o@^0.2.0', 'p/o@1.2.3', 'p/o:var@>=1 <2']) assert.equal(isObjectRefName(r), true, r);
   for (const r of ['p/../o', '../p/o', 'p/o/x', 'p/o.json', '/abs/p', 'p\\o/x', 'p/o@1/../x']) assert.equal(isObjectRefName(r), false, r);
 });
+
+// Ways round the fix found by trying to break it. An object named in an assembly's item or a project's "objects" went
+// to locate(), which also takes a path from the command line: "../../outside/x/objects/evil", read from where the
+// person stands (projects/, where the project's folder is), reached a design outside the workspace.
+const outsideDesign = (w) => {
+  const dir = path.join(w.scratch, 'outside', 'x', 'objects');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'evil.json'), JSON.stringify({ title: 'Outside', version: '9.9.9', variables: SIZE }));
+  fs.writeFileSync(path.join(dir, 'evil.js'), CUBE);
+  // from <ws>/projects: p/.. is projects/, then the workspace, then each folder up to the scratch folder
+  return `${'../'.repeat(path.relative(w.scratch, w.ws).split(path.sep).length + 1)}outside/x/objects/evil`;
+};
+const cadIn = (w, cwd, ...a) => { const r = spawnSync(process.execPath, [BIN, ...a], { cwd, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(w.scratch, 'trusted.json'), CAD_WORKSPACE: '' } }); return { status: r.status, said: `${r.stdout}${r.stderr}` }; };
+
+test('an object named in an assembly\'s item or a project\'s "objects" is a plain name, never a path to a design outside the workspace', () => {
+  const w = scratchWorkspace();
+  try {
+    project(w.ws, { printer: 'x1c' });
+    const climb = outsideDesign(w), cwd = path.join(w.ws, 'projects');
+    fs.writeFileSync(path.join(w.ws, 'cad.config.json'), JSON.stringify({ printer: 'x1c' })); // (so the workspace is found from projects/)
+    fs.mkdirSync(path.join(w.ws, 'projects/p/assemblies'));
+    fs.writeFileSync(path.join(w.ws, 'projects/p/assemblies/a.json'), JSON.stringify({ title: 'A', kind: 'fit', items: [{ id: 'x', object: climb }, { id: 'y', object: 'block', at: [50, 0, 0] }] }));
+    let r = cadIn(w, cwd, 'check', 'p/a');
+    assert.notEqual(r.status, 0, r.said);
+    assert.match(r.said, /projects\/p\/assemblies\/a\.json, item x's "object": the object name .* is not a plain name/, r.said);
+    assert.doesNotMatch(r.said, /outside[\\/]x[\\/]objects[\\/]evil\.js/, 'the design outside is not reached');
+    project(w.ws, { objects: ['block', climb] });
+    r = cadIn(w, cwd, 'status', 'p');
+    assert.notEqual(r.status, 0, r.said);
+    assert.match(r.said, /project\.json, its "objects": the object name .* is not a plain name/, r.said);
+    assert.doesNotMatch(r.said, /evil\s+(unreleased|9\.9\.9)/, "the design outside is not listed");
+  } finally { w.done(); }
+});
+
+test('a rule set is not copied through a link: rules/ linking to a folder elsewhere, or rules/<name>.json to a file not yet made', () => {
+  for (const at of ['rules', 'rules/x1c.json']) {
+    const w = scratchWorkspace();
+    try {
+      project(w.ws, { printer: 'x1c' });
+      const victim = path.join(w.scratch, 'victim');
+      fs.mkdirSync(victim);
+      fs.mkdirSync(path.join(w.ws, path.dirname(at)), { recursive: true });
+      fs.symlinkSync(at === 'rules' ? victim : path.join(victim, 'mcp.json'), path.join(w.ws, at));
+      const r = w.cad('check', 'p/block');
+      assert.notEqual(r.status, 0, `${at}: ${r.said}`);
+      assert.match(r.said, new RegExp(`${at.replace('/', '[\\\\/]').replace('.', '\\.')} is a link to somewhere else, so nothing was written`), `${at}: ${r.said}`);
+      assert.doesNotMatch(r.said, /copied the/);
+      assert.deepEqual(fs.readdirSync(victim), [], `${at}: nothing written outside the workspace`);
+    } finally { w.done(); }
+  }
+});

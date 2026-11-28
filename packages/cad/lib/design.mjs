@@ -54,9 +54,22 @@ export function locate(ref) {
     if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
     base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
   }
+  return designAt(base, variant);
+}
+const designAt = (base, variant) => {
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
   const dir = path.dirname(path.dirname(base));
   return { project: path.basename(dir), name: path.basename(base), js: `${base}.js`, json: `${base}.json`, dir, ...(variant ? { variant } : {}) };
+};
+/**
+ * A design named in a workspace's own file (an assembly's item, a project's "objects", a problem's): `name` is an
+ * object of `project`, optionally with :<variant>, and only ever a plain name. Never a path, as locate() also takes
+ * from the command line: "../../elsewhere/x" in a file would otherwise read a design outside the workspace.
+ * @param {string} project @param {string} name @param {string} [where] the file and field it was read from
+ */
+export function locateIn(project, name, where) {
+  const [plain, variant] = String(name).split(':');
+  return designAt(path.join(paths.project(project), 'objects', plainName(plain, 'object name', where)), variant);
 }
 
 // ---------- objects that read each other ----------
@@ -79,7 +92,7 @@ export async function objectSets(d, object, { trusted = false } = {}) {
       if (!isObjectRefName(u)) throw new Error(`${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`);
       const [ref, want] = u.split('@'), exact = /^\d+\.\d+\.\d+$/.test(want || '');
       if (building.has(ref)) throw new Error(`${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`);
-      const base = locate(ref), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
+      const base = locateIn(...ref.split('/')), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
       if (want && !exact && !satisfies(version, want)) throw new Error(`${self} uses ${ref} ${want}, but ${ref} is ${version}: change the range, or the design to suit ${version}`);
       const units = Object.fromEntries(Object.entries(b.object.variables || {}).map(([k, x]) => [k, x.unit]));
       const rules = {};
