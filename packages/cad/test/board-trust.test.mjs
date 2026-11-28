@@ -8,11 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspace } from './helpers.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/cad.mjs', import.meta.url));
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
 // A board design that leaves a mark when it loads, so a test can tell whether it ran
@@ -23,13 +22,13 @@ export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: 
 const BOARD_JSON = { name: 'b', title: 'Board', version: '0.1.0', engine: 'pcb', role: 'board', uses: ['jlcpcb'], parts: { board: { label: 'PCB' } },
   variables: { w: { value: 30, unit: 'mm', rule: 'Width' }, d: { value: 20, unit: 'mm', rule: 'Depth' }, thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' } } };
 
-// (helpers.mjs's workspace(), with a project for boards and a cad() that keeps the exit status, run with CAD_TRUST cleared)
+// (helpers.mjs's workspace(), with a project for boards, its cad() run with CAD_TRUST cleared: cad.run keeps the exit status)
 function boardWorkspace() {
-  const { ws } = workspace({});
+  const { ws, cad: inWs } = workspace({});
   fs.mkdirSync(path.join(ws, 'projects/p/objects'), { recursive: true });
   fs.writeFileSync(path.join(ws, 'projects/p/project.json'), JSON.stringify({ name: 'p', objects: ['b'] }));
   const env = { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json'), CAD_TRUST: '', CAD_NO_CACHE: '1' };
-  const cad = (...a) => spawnSync(process.execPath, [BIN, ...a], { cwd: ws, encoding: 'utf8', env });
+  const cad = inWs.with({ env: { CAD_WORKSPACE: ws, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
   const board = (name, mark) => {
     fs.writeFileSync(path.join(ws, `projects/p/objects/${name}.json`), JSON.stringify({ ...BOARD_JSON, name }));
     fs.writeFileSync(path.join(ws, `projects/p/objects/${name}.js`), BOARD(mark));
@@ -42,7 +41,7 @@ test('an untrusted board design is refused and runs nothing; cad trust lists it,
   try {
     const mark = path.join(w.ws, 'ran.txt');
     w.board('b', mark);
-    const before = w.cad('check', 'p/b');
+    const before = w.cad.run('check', 'p/b');
     assert.notEqual(before.status, 0, before.stdout);
     const said = before.stdout + before.stderr;
     assert.match(said, /board designs run outside the sandbox/);
@@ -51,14 +50,14 @@ test('an untrusted board design is refused and runs nothing; cad trust lists it,
     assert.match(said, /cad trust/);
     assert.ok(!fs.existsSync(mark), 'the board design did not run before the workspace was trusted');
     const trusted = w.cad('trust');
-    assert.match(trusted.stdout, /trusted .* for board designs run outside the sandbox/);
+    assert.match(trusted, /trusted .* for board designs run outside the sandbox/);
     assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(w.ws, '.trusted.json'), 'utf8'))), [['board designs run outside the sandbox']], 'what cad trust records');
-    const after = w.cad('check', 'p/b');
+    const after = w.cad.run('check', 'p/b');
     assert.equal(after.status, 0, after.stdout + after.stderr);
     assert.ok(fs.existsSync(mark), 'once trusted, it builds');
     // a second board design later is covered by the same answer: the question is whether the workspace's boards run
     w.board('c', path.join(w.ws, 'ran-c.txt'));
-    assert.equal(w.cad('check', 'p/c').status, 0);
+    assert.equal(w.cad.run('check', 'p/c').status, 0);
   } finally { w.done(); }
 });
 
@@ -66,7 +65,7 @@ test('a workspace with no board design asks nothing for boards', () => {
   const w = boardWorkspace();
   try {
     fs.writeFileSync(path.join(w.ws, 'projects/p/objects/plain.json'), JSON.stringify({ name: 'plain', version: '0.1.0', variables: {} }));
-    assert.match(w.cad('trust').stdout, /nothing to trust/);
+    assert.match(w.cad('trust'), /nothing to trust/);
   } finally { w.done(); }
 });
 
@@ -126,14 +125,14 @@ test('a trusted workspace does not run a board design from outside its folder', 
   const w = boardWorkspace(), other = boardWorkspace();
   try {
     w.board('b', path.join(w.ws, 'ran.txt'));
-    assert.equal(w.cad('trust').status, 0);
+    assert.equal(w.cad.run('trust').status, 0);
     const mark = path.join(other.ws, 'ran.txt');
     other.board('b', mark);
-    const r = w.cad('check', path.relative(w.ws, path.join(other.ws, 'projects/p/objects/b.json'))); // (by a path from the workspace: a Windows path's drive letter reads as a variant, C:…)
+    const r = w.cad.run('check', path.relative(w.ws, path.join(other.ws, 'projects/p/objects/b.json'))); // (by a path from the workspace: a Windows path's drive letter reads as a variant, C:…)
     assert.notEqual(r.status, 0, r.stdout);
     assert.match(r.stdout + r.stderr, /outside this workspace/);
     assert.ok(!fs.existsSync(mark), 'the other workspace\'s board did not run under this one\'s trust');
-    assert.equal(w.cad('check', path.join('projects', 'p', 'objects', 'b.json')).status, 0, 'its own board, by its path, still runs');
+    assert.equal(w.cad.run('check', path.join('projects', 'p', 'objects', 'b.json')).status, 0, 'its own board, by its path, still runs');
   } finally { w.done(); other.done(); }
 });
 
@@ -152,7 +151,7 @@ test('a board design linked into a trusted workspace from elsewhere is elsewhere
   const w = boardWorkspace(), other = boardWorkspace();
   try {
     w.board('b', path.join(w.ws, 'ran.txt'));
-    assert.equal(w.cad('trust').status, 0);
+    assert.equal(w.cad.run('trust').status, 0);
     const mark = path.join(other.ws, 'ran.txt');
     other.board('b', mark);
     fs.symlinkSync(path.join(other.ws, 'projects/p'), path.join(w.ws, 'projects/q'), 'junction'); // a whole project linked in
@@ -161,7 +160,7 @@ test('a board design linked into a trusted workspace from elsewhere is elsewhere
     let fileLinks = true;
     try { fs.symlinkSync(path.join(other.ws, 'projects/p/objects/b.js'), path.join(w.ws, 'projects/r/objects/b.js')); } catch (e) { if (e.code !== 'EPERM') throw e; fileLinks = false; } // (Windows makes a file link only with developer mode on)
     for (const ref of fileLinks ? ['q/b', 'r/b'] : ['q/b']) {
-      const r = w.cad('check', ref);
+      const r = w.cad.run('check', ref);
       assert.notEqual(r.status, 0, r.stdout);
       assert.match(r.stdout + r.stderr, /outside this workspace/, ref);
     }
