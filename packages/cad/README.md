@@ -386,7 +386,10 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   started with none of your environment (no tokens). Those shut the ordinary roads to the network, not every one:
   before Node 25 the permission model doesn't cover the network, so a design written to get round them might still
   reach it. Run only designs you trust. It gets its values as data and returns its parts; what it prints
-  (`console.log`) comes out on stderr. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
+  (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
+  written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
+  only files written from a reply are the cache's slow stages, each directly in `.cache/stages/` under a name of the
+  form the cache makes. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
   (or `CAD_TRUST=1`). Board designs (`"engine": "pcb"` in the object's JSON) run in the tool's process, with the board
   engine, not in the sandbox, so a workspace with any is asked about first (below).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:

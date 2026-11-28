@@ -58,8 +58,69 @@ function refused(e) {
     : `the design's sandbox was refused ${res}: a design may read only its workspace and the packages it uses. Keep what it needs inside the workspace, ${trust}`;
 }
 
+// The child's reply is untrusted input. The design shares the runner's process, so it can print anything on the
+// stdout the reply is read from, and end the process before the runner prints the real one. So every field is checked
+// before it is used (checkReply), and the only thing written from it is a stage of the cache: under a key of the form
+// the stage cache makes (@rulecad/flexures cache.mjs: `${name}-${sha256 hex}`, a name such as "physics" or "flood
+// probe"), as a file directly in the stages folder (stageFile). A reply that is not one the runner makes is refused
+// whole, with nothing written.
+
+/** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
+export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
+
+/**
+ * The file a stage of the cache is kept in, or null when its key would put it anywhere but directly in `dir`.
+ * @param {string} dir the stages folder @param {unknown} key @returns {string | null}
+ */
+export function stageFile(dir, key) {
+  if (typeof key !== 'string' || !key) return null;
+  const file = path.resolve(dir, `${key}.json`), rel = path.relative(path.resolve(dir), file);
+  return rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && path.basename(rel) === rel ? file : null;
+}
+
+const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype;
+const point = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === 'number' && Number.isFinite(n));
+const faceList = (x) => Array.isArray(x) && x.every((f) => Array.isArray(f) && f.every(point));
+const PART = { name: 'string', role: 'string', label: 'string', filament: 'string', mirror: 'boolean' }, PART_FACES = ['solid', 'polygons', 'triangles'];
+const REPLY = ['parts', 'read', 'mechanism', 'fixings', 'stages'], ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
+const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
+
+/**
+ * What is wrong with a reply from the sandbox's runner, in a few words, or null when it is one the runner makes:
+ * `{ parts, read, mechanism?, fixings?, stages? }`, or `{ error }`.
+ * @param {unknown} r the child's stdout, parsed @returns {string | null}
+ */
+export function checkReply(r) {
+  if (!plain(r)) return 'it is not an object';
+  if ('error' in r) {
+    if (Object.keys(r).length !== 1 || !plain(r.error)) return 'its error is not one the runner makes';
+    const bad = fields(r.error, ERROR);
+    return bad ? `its error's ${bad[0]} is not one the runner makes` : typeof r.error.message !== 'string' ? 'its error has no message' : null;
+  }
+  const extra = Object.keys(r).find((k) => !REPLY.includes(k));
+  if (extra) return `it has a field "${extra}" the runner doesn't send`;
+  if (!Array.isArray(r.parts)) return 'it has no list of parts';
+  for (const p of r.parts) {
+    if (!plain(p)) return 'a part is not an object';
+    const bad = Object.entries(p).find(([k, x]) => !(PART_FACES.includes(k) ? faceList(x) : k in PART && typeof x === PART[k]));
+    if (bad) return `a part's ${bad[0]} is not one the runner makes`;
+    if (typeof p.name !== 'string' || PART_FACES.some((k) => !(k in p))) return 'a part has no name or no faces';
+  }
+  if (!Array.isArray(r.read) || !r.read.every((n) => typeof n === 'string')) return 'what it read is not a list of names';
+  if (r.mechanism != null && !plain(r.mechanism)) return 'its mechanism is not an object';
+  if (r.fixings != null && !(Array.isArray(r.fixings) && r.fixings.every(plain))) return 'its fixings are not a list of findings';
+  if (r.stages != null) {
+    if (!plain(r.stages)) return 'its stages are not an object';
+    const bad = Object.entries(r.stages).find(([k, text]) => !STAGE_KEY.test(k) || typeof text !== 'string');
+    if (bad) return STAGE_KEY.test(bad[0]) ? 'a stage is not text' : 'a stage\'s key is not one the stage cache makes';
+  }
+  return null;
+}
+
 /**
  * Run a design's main(values) in the sandbox: { parts, read } as the build makes them.
+ * The design shares the runner's process and can print anything, so every field of the reply is checked as untrusted
+ * input (checkReply), and only stage files of the cache are written from it.
  * @param {{ js: string }} d the design @param {object} values @param {object} meta the .json's parts @param {'jscad' | 'manifold'} [engine] v.ops's booleans
  * @param {string[]} [optional] names main may read that aren't among the values (the display's own inputs)
  * @param {{ salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [stages] where a lamina's slow stages are kept: the child reads them from the cache (it may read the workspace) and hands back what it made, which is written here
@@ -84,6 +145,8 @@ export function runSandboxed(d, values, meta, engine = 'jscad', optional = [], s
         return reject(located(new Error(`the design's sandbox stopped: ${Buffer.concat(err).toString('utf8').trim().split('\n').slice(-3).join(' ') || 'no output'}`), d.js, 'design.sandbox'));
       }
       if (err.length) process.stderr.write(Buffer.concat(err)); // what the design printed
+      const wrong = checkReply(r); // (every field is untrusted: see checkReply)
+      if (wrong) return reject(located(new Error(`the design's reply was not one rulecad makes (${wrong}), so none of it was used and nothing it sent was written. A design gives back its shapes from main(v); one that writes to the process's output itself or ends the process is refused`), d.js, 'design.sandbox'));
       if (r.error) return reject(located(Object.assign(new Error(refused(r.error)), { code: r.error.code, ...(r.error.line ? { line: r.error.line } : {}), ...(r.error.syntax ? { name: 'SyntaxError' } : {}) }), d.js, r.error.code || 'design.run'));
       if (stages) for (const [k, text] of Object.entries(r.stages || {})) stages.put(k, text);
       resolve({ parts: r.parts.map(({ solid, ...p }) => ({ ...p, geometry: fromFaces(solid) })), read: new Set(r.read), mechanism: r.mechanism || null, fixings: r.fixings || null });

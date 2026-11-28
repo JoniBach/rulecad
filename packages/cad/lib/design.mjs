@@ -19,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
-import { runSandboxed, sandboxed } from './sandbox.mjs';
+import { runSandboxed, sandboxed, stageFile } from './sandbox.mjs';
 export { polygons };
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,8 +145,10 @@ const own = crypto.createHash('sha256').update(source(import.meta.url) + source(
 const STAGES = paths.cache('stages'), stageSalt = crypto.createHash('sha256').update(helperSources(flexuresDir) + helperSources(feaDir)).digest('hex');
 const stageStore = () => ({
   salt: stageSalt,
-  get: (k) => { const f = path.join(STAGES, `${k}.json`); if (process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
-  put: (k, text) => { try { prune(STAGES, STAGES_KEEP); host.writeText(path.join(STAGES, `${k}.json`), text); } catch {} }, // (a cache that can't be written is only slower)
+  // (stageFile: a key that would put its file anywhere but directly in .cache/stages/ has none, a second guard after the
+  // sandbox's own check of the keys a design hands back)
+  get: (k) => { const f = stageFile(STAGES, k); if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
+  put: (k, text) => { const f = stageFile(STAGES, k); if (!f) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
