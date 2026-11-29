@@ -7,7 +7,7 @@
 //     viewUrl   the model page that links open (the public one by default: it reads links as data, nothing is uploaded)
 //     targets   optional extras: show (put a model on display: a module of your own) and shorten (short links: "gist")
 //     designTimeout, designMemory   how long a design may run in the sandbox (seconds) and the memory it may hold
-//               (megabytes): sandbox.mjs designLimits
+//               (megabytes): sandbox.mjs designLimits; above the defaults, only once the workspace is trusted
 import fs from 'node:fs';
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
@@ -77,12 +77,29 @@ export const OWN_TARGETS = Object.freeze(
 );
 /** Whether a target name in cad.config.json is one of the kit's own (exactly a key of OWN_TARGETS). */
 export const isOwnTarget = (name) => typeof name === 'string' && Object.hasOwn(OWN_TARGETS, name);
-/** What this workspace asks to run outside the sandbox: [] when nothing. */
+/** The time a design may run in the sandbox unless the workspace says otherwise, in seconds (sandbox.mjs designLimits). */
+export const DESIGN_TIMEOUT = 3600;
+/** The memory a design's JavaScript may hold in the sandbox unless the workspace says otherwise, in megabytes. */
+export const DESIGN_MEMORY = 4096;
+// A design's limits raised above these by cad.config.json are asked about too: a workspace cloned from elsewhere could
+// otherwise take the limits away (a month, a million megabytes) and have a design fill the machine on its first command
+const above = (v, limit) => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) && n > limit ? n : null;
+};
+/** What this workspace asks to run outside the sandbox, or past the sandbox's limits: [] when nothing. */
 export function asks(cfg = config) {
   const own = Object.entries(cfg.targets || {})
     .filter(([, v]) => v && !isOwnTarget(v))
     .map(([k, v]) => `the ${k} target ${typeof v === 'string' ? v : JSON.stringify(v)}`);
-  return [...(cfg.sandbox === false ? ['designs run outside the sandbox'] : []), ...own].sort();
+  const time = above(cfg.designTimeout, DESIGN_TIMEOUT),
+    memory = above(cfg.designMemory, DESIGN_MEMORY);
+  return [
+    ...(cfg.sandbox === false ? ['designs run outside the sandbox'] : []),
+    ...(time != null ? [`designs run for up to ${time} s`] : []),
+    ...(memory != null ? [`designs use up to ${memory} MB`] : []),
+    ...own,
+  ].sort();
 }
 const trustList = () => {
   try {

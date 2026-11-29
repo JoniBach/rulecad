@@ -12,7 +12,15 @@ bump: minor
   ended with a few lines of Node's own crash report.
 - `"designTimeout"` (seconds) and `"designMemory"` (megabytes) in cad.config.json change the limits for a workspace;
   `CAD_DESIGN_TIMEOUT` and `CAD_DESIGN_MEMORY` change them for one run, and win. A value that is not a number is
-  refused with a `design.limit` message saying where it was, never taken as no limit.
+  refused with a `design.limit` message saying where it was, never taken as no limit. A value in cad.config.json
+  above the default is used once the workspace is trusted (`cad trust` lists it); until then the default holds.
+- The memory limit covers the design's whole process too: 512 MB more than its JavaScript's limit, for Node itself
+  and what lies outside the JavaScript (typed arrays, WebAssembly memory, output not yet sent), looked at four times
+  a second. What a design sends back is kept only up to its memory limit and what it prints only its last
+  megabyte, so it can't fill the tool's own process instead.
+- A board design's solid, which the tool drills from the holes the design gives back, is made within the same time
+  and memory limits: drilling takes far longer the more holes there are (1000 holes, nearly two minutes), so a board
+  with thousands of holes kept the tool busy for hours after the design itself had ended.
 
 ### Changed
 

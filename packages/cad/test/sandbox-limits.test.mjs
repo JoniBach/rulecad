@@ -81,7 +81,13 @@ test('sandbox limits: a design inside both limits builds as before', { skip }, (
 
 test('sandbox limits: the limits come from the environment, then cad.config.json, then the defaults', () => {
   assert.deepEqual(designLimits({}, {}), { timeout: DESIGN_TIMEOUT, memory: DESIGN_MEMORY });
-  assert.deepEqual(designLimits({}, { designTimeout: 900, designMemory: 6144 }), { timeout: 900, memory: 6144 });
+  assert.deepEqual(
+    designLimits({}, { designTimeout: 900, designMemory: 6144 }, () => true),
+    {
+      timeout: 900,
+      memory: 6144,
+    },
+  );
   assert.deepEqual(designLimits({ CAD_DESIGN_TIMEOUT: '5', CAD_DESIGN_MEMORY: '256' }, { designTimeout: 900 }), {
     timeout: 5,
     memory: 256,
@@ -99,3 +105,127 @@ test('sandbox limits: the limits come from the environment, then cad.config.json
       (e) => e.code === 'design.limit' && where.test(e.message) && /should be a number/.test(e.message),
     );
 });
+
+// Ways round the limits, found by trying to break them (#350): memory outside the JavaScript, output sent to the tool's
+// own process, and a cloned workspace's cad.config.json taking the limits away
+
+test(
+  'sandbox limits: memory held outside the JavaScript (typed arrays) is stopped too, with design.memory',
+  { skip },
+  () => {
+    const { ws, done } = workspace();
+    try {
+      // 1.5 GB of typed arrays at most (so a missed stop ends by itself), with 64 MB for its JavaScript
+      object(
+        ws,
+        'p/typed',
+        { variables: {} },
+        'export function main () { const a = []; for (let i = 0; i < 24; i++) { const b = new Float64Array(8e6); b.fill(i + 0.5); a.push(b); const t = Date.now(); while (Date.now() - t < 100) {} } return [] }\n',
+      );
+      const r = checked(ws, 'p/typed', { CAD_DESIGN_MEMORY: '64', CAD_DESIGN_TIMEOUT: '60' });
+      assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
+      assert.equal(r.json?.error?.code, 'design.memory', r.out);
+      assert.equal(r.json.error.file, 'projects/p/objects/typed.js');
+      assert.match(r.json.error.message, /more than 576 MB in all/);
+    } finally {
+      done();
+    }
+  },
+);
+
+test('sandbox limits: what a design prints or sends back is kept only up to a bound', { skip }, () => {
+  const { ws, done } = workspace();
+  try {
+    // 300 MB sent back, waiting each time until it has gone: kept, it would be in the tool's own memory
+    object(
+      ws,
+      'p/sends',
+      { variables: {} },
+      "export async function main () { const s = 'x'.repeat(1e6); for (let i = 0; i < 300; i++) await new Promise((r) => process.stdout.write(s, r)); return [] }\n",
+    );
+    const r = checked(ws, 'p/sends', { CAD_DESIGN_MEMORY: '64', CAD_DESIGN_TIMEOUT: '60' });
+    assert.equal(r.json?.error?.code, 'design.memory', r.out);
+    assert.match(r.json.error.message, /sent back more than 64 MB/);
+    // 200 MB printed: the build goes on, and only the last of it is passed on
+    object(
+      ws,
+      'p/prints',
+      { variables: {} },
+      "export async function main () { const s = 'y'.repeat(1e6); for (let i = 0; i < 200; i++) await new Promise((r) => process.stderr.write(s, r)); return [] }\n",
+    );
+    const p = checked(ws, 'p/prints', { CAD_DESIGN_TIMEOUT: '60' });
+    assert.equal(p.json?.error?.code, 'design.empty', p.out);
+    assert.ok(p.stderr.length < 4 << 20, `${p.stderr.length} bytes passed on`);
+    assert.match(p.stderr, /printed \d+ bytes more before this, not kept/);
+  } finally {
+    done();
+  }
+});
+
+test("sandbox limits: a workspace's raised limits wait until it is trusted", { skip }, () => {
+  const { ws, cad, done } = workspace({ designTimeout: 2592000, designMemory: 1e7 });
+  try {
+    // untrusted: the defaults hold (the environment's own limit, lower, still counts)
+    assert.deepEqual(
+      designLimits({}, { designTimeout: 2592000, designMemory: 1e7 }, () => false),
+      {
+        timeout: DESIGN_TIMEOUT,
+        memory: DESIGN_MEMORY,
+        held: { timeout: 2592000, memory: 1e7 },
+      },
+    );
+    assert.deepEqual(designLimits({ CAD_DESIGN_MEMORY: '8192' }, { designMemory: 1e7 }, () => false).memory, 8192);
+    assert.deepEqual(
+      designLimits({}, { designTimeout: 60 }, () => false),
+      { timeout: 60, memory: DESIGN_MEMORY },
+    );
+    // cad trust lists what it asks, as it does "sandbox": false, and asks again when it asks for more
+    assert.match(cad('trust'), /for designs run for up to 2592000 s and designs use up to 10000000 MB/);
+    fs.writeFileSync(path.join(ws, 'cad.config.json'), JSON.stringify({ designTimeout: 2592001 }));
+    assert.match(cad('trust'), /for designs run for up to 2592001 s/);
+    // limits at or below the defaults ask for nothing
+    fs.writeFileSync(path.join(ws, 'cad.config.json'), JSON.stringify({ designTimeout: 60, designMemory: 4096 }));
+    assert.match(cad('trust'), /asks for nothing/);
+  } finally {
+    done();
+  }
+});
+
+test(
+  "sandbox limits: a board design's solid, made by the tool from the holes it gives back, keeps to the time limit",
+  { skip },
+  () => {
+    // The design ends at once, but drilling 1500 holes takes the tool itself minutes (twice the holes, some six times
+    // as long): before, the tool went on with that after the design's own process had ended inside its limit
+    const { ws, done } = workspace({});
+    try {
+      fs.mkdirSync(path.join(ws, 'projects/p/objects'), { recursive: true });
+      fs.writeFileSync(path.join(ws, 'projects/p/project.json'), JSON.stringify({ name: 'p', objects: ['b'] }));
+      const mm = (value) => ({ value, unit: 'mm', rule: 'A test board' });
+      fs.writeFileSync(
+        path.join(ws, 'projects/p/objects/b.json'),
+        JSON.stringify({
+          name: 'b',
+          title: 'Board',
+          version: '0.1.0',
+          engine: 'pcb',
+          role: 'board',
+          uses: ['jlcpcb'],
+          parts: { board: { label: 'PCB' } },
+          variables: { w: mm(170), d: mm(170), thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' } },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(ws, 'projects/p/objects/b.js'),
+        "export function main (v) { const holes = []; for (let i = 0; i < 1500; i++) holes.push(v.pcb.mount('M2', (i % 39) * 4 - 78, Math.floor(i / 39) * 4 - 78)); return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes } }\n",
+      );
+      const r = checked(ws, 'p/b', { CAD_DESIGN_TIMEOUT: '15', CAD_WORKSPACE: ws, CAD_TRUST: '', CAD_NO_CACHE: '1' });
+      assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
+      assert.equal(r.json?.error?.code, 'design.time', r.out);
+      assert.equal(r.json.error.file, 'projects/p/objects/b.js');
+      assert.match(r.json.error.message, /longer than 15 s[^]*board's solid/);
+    } finally {
+      done();
+    }
+  },
+);

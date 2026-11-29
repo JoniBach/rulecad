@@ -20,7 +20,8 @@ import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
-import { sandboxed, canSandbox, stageFile, ROUTE_KEY } from './sandbox.mjs';
+import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
+import { Worker } from 'node:worker_threads';
 export { polygons };
 import fs from 'node:fs';
 import path from 'node:path';
@@ -481,7 +482,10 @@ function mayRunHere(d, trusted) {
 // fetched into the workspace's models/: a design never reads files; cad does). The circuit may be a sandboxed design's
 // reply, so a model is read only from a plain relative .json path inside the workspace, and only where it really is
 // inside it: a link in the workspace (models/part.json leading to a file of the user's elsewhere) is not followed out.
-function boardBuild(pcb, board, values, object, d) {
+// For a sandboxed design (until: when its time limit ends, as Date.now()), the solid is made in a thread of its own,
+// under the design's limits (boardSolids): drilling a board takes far longer the more holes it has, and the circuit
+// is the design's to say.
+async function boardBuild(pcb, board, values, object, d, until = null) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
   const meshes = {};
   const inWs = (file) => {
@@ -503,12 +507,58 @@ function boardBuild(pcb, board, values, object, d) {
       f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
     meshes[f] = plainPath && host.exists(file) && inWs(file) ? JSON.parse(host.readText(file)).triangles : null;
   }
-  const made = pcb.solids(board.circuit, { thickness: values.thickness, smooth: values.smooth, models: meshes });
+  const options = { thickness: values.thickness, smooth: values.smooth, models: meshes };
+  const made = until == null ? pcb.solids(board.circuit, options) : await boardSolids(board.circuit, options, d, until);
   try {
     return named(made, object.parts || {});
   } catch (e) {
     throw located(e, d.js, 'design.run');
   }
+}
+
+// A sandboxed board design's solid, made from its circuit in a thread (board-solids.mjs) that is stopped once the
+// design's time limit ends (until), with design.time, and may hold no more memory than the design may, or design.memory
+function boardSolids(circuit, options, d, until) {
+  const limits = designLimits();
+  return new Promise((done, reject) => {
+    const worker = new Worker(new URL('./board-solids.mjs', import.meta.url), {
+      workerData: { circuit, ...options },
+      execArgv: [], // (none of this process's own flags: --input-type, say, stops a thread starting)
+      resourceLimits: { maxOldGenerationSizeMb: limits.memory },
+    });
+    let over = null;
+    const timer = setTimeout(
+      () => {
+        over = 'time';
+        worker.terminate();
+      },
+      Math.max(0, Math.min(until - Date.now(), 2 ** 31 - 1)),
+    );
+    const stopped = (e) => {
+      clearTimeout(timer);
+      if (over === 'time' || e?.code === 'ERR_WORKER_OUT_OF_MEMORY')
+        reject(
+          located(
+            new Error(
+              over === 'time'
+                ? `the design ran for longer than ${limits.timeout} s, so it was stopped: the board's solid, drilled with the holes it gave back, was still being made. If it is only slow, raise the limit: "designTimeout" (seconds) in cad.config.json, or CAD_DESIGN_TIMEOUT`
+                : `the design used more than the ${limits.memory} MB of memory it may, so it was stopped: the board's solid, drilled with the holes it gave back, was being made. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY`,
+            ),
+            d.js,
+            over === 'time' ? 'design.time' : 'design.memory',
+          ),
+        );
+      else
+        reject(e || located(new Error("the board's solid could not be made: its thread stopped"), d.js, 'design.run'));
+    };
+    worker.once('message', (made) => {
+      clearTimeout(timer);
+      done(made);
+      worker.terminate();
+    });
+    worker.once('error', stopped);
+    worker.once('exit', () => stopped(null));
+  });
 }
 
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
@@ -627,6 +677,12 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   const stages = stageStore();
   if (!runsHere(trusted)) {
+    let until; // (the design's time limit, here as in its sandbox, where a limit that isn't a number is refused)
+    try {
+      until = Date.now() + designLimits().timeout * 1000;
+    } catch (e) {
+      throw located(e, d.js, 'design.limit');
+    }
     const r = await host
       .runDesign({
         d,
@@ -645,7 +701,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     if (pcb) {
       board = r.board;
       mounted = r.mounted;
-      parts = boardBuild(pcb, board, values, object, d);
+      parts = await boardBuild(pcb, board, values, object, d, until);
     }
   } else {
     mayRunHere(d, trusted);
@@ -697,7 +753,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       // a circuit board: tscircuit builds it, and the bare board is its one part
       const { board: b, matrix, clone } = made && made.board ? made : { board: made }; // clone: a cloned board's { circuit, arranged }, for its checks
       board = { circuit: await pcb.render(b), ...(matrix ? { matrix } : {}), ...(clone ? { source: clone } : {}) };
-      parts = boardBuild(pcb, board, values, object, d);
+      parts = await boardBuild(pcb, board, values, object, d);
     } else
       try {
         parts = named(made, object.parts || {});
