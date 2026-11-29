@@ -355,7 +355,23 @@ shorter.
 **What a check finds** (`beam.op`): a hole wider than a slot's opening, which breaks into its lips (and the far slot's,
 right through); a hole that cuts into the side of a bore; a tap deeper than the bore runs, or taps from both ends that
 meet; a hole that crosses a tapped thread; a hole whose edge leaves less than half its diameter of metal to an end
-(`OP_DEFAULTS.edge`, warn), or runs off it (fail). Thread engagement is `@rulecad/fixings`' `engagement` in the beam's
+(`OP_DEFAULTS.edge`, warn), or runs off it (fail). These fail as well:
+
+- a hole, pocket or notch that runs past an end's cut. A mitred end is measured from the slanted cut itself, square to
+  it, over the whole hole (its depth too) or pocket (by its outline, rounded corners as cut): on a 2020 mitred 45°
+  about top, the cut crosses the top's centre line 10 mm from the end and the front 20 mm from it, so a Ø5 hole at
+  `top@8` or `front@15` is in the air. The finding says how far along the beam to move it. The mitre may be listed
+  before or after the hole;
+- a pocket wider than its face (measured across the face from the section's outline), or deeper than the beam is
+  through from that face;
+- a hole (drilled, access or counterbored, its seat included) deeper than the beam is through on its line;
+- two holes or pockets on one face that overlap, neither wholly inside the other: holes that overlap, a hole across a
+  pocket's edge, two pockets that run into each other (side by side on one line too). A hole wholly inside a pocket
+  (through its floor), or a smaller hole wholly inside a larger one (a step), passes. A counterbore is drawn by its
+  seat; notches are not compared.
+
+Each names the operation by its place in the list and its address (`refs: { op, at }`, and `with` for the other of
+two that cross). Thread engagement is `@rulecad/fixings`' `engagement` in the beam's
 alloy: a thread tapped in a 1.9 mm slot floor gets a warning that aluminium wants 2 diameters. Refused by name: an
 operation the kit does not have, a key it does not take, an address of the wrong kind, a tap in a profile with no end
 bore, a thread too small for the bore, two cuts at one end, a mitre that leaves no short side, and an operation on a

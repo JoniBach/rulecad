@@ -1,0 +1,8 @@
+{
+  "check": "beam-ops",
+  "about": "the same hole 20 mm from the mitred end is clear of the cut by more than half its diameter",
+  "finding": "frames-structure-4",
+  "code": "beam.ops.clean",
+  "level": "pass",
+  "must_not": ["beam.op"]
+}

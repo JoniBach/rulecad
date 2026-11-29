@@ -51,6 +51,7 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `keyboard-layout` | `{ layout }` for `keys()` | `layout.refused` (`fail`) if it refuses the layout, else `layout.keys` (`pass`, each key's place as text) |
 | `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
 | `lamina` | a spec for `lamina()` from `@rulecad/flexures`, built by an `.mjs` case | `lamina()`'s own: `lamina.frame`, `lamina.room`, … with `pass`, `warn` or `fail` (a check that takes a minute or two: the physics runs, so its cases are in `test/defects-slow.test.mjs`) |
+| `beam-ops` | `{ profile, length, ops }` for `@rulecad/frames`' `beamModel` | its own `beam.op` findings at `warn` or `fail`, else `beam.ops.clean` (`pass`) |
 
 The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }` (or a
 promise of them). A check whose cases take a minute or more each goes in `SLOW` in `_run.mjs`, the runner both test

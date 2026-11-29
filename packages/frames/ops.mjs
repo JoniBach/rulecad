@@ -11,7 +11,7 @@ import { fixingModel, holeModel, counterboreModel, engagement } from '@rulecad/f
 import { outline } from './profile.mjs';
 
 const { cylinder, cuboid, polygon, roundedRectangle } = jscad.primitives, { extrudeLinear } = jscad.extrusions;
-const { transform, rotateX, translate } = jscad.transforms, { union } = jscad.booleans;
+const { transform, rotateX, translate } = jscad.transforms, { union } = jscad.booleans, { geom2 } = jscad.geometries;
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const shown = (v) => { const s = v === undefined ? 'nothing' : JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}...` : s; };
 const mm = (x) => String(+Number(x).toFixed(2));
@@ -89,6 +89,7 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
   if (!Array.isArray(list)) throw new Error(`${what} is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(list)})`);
   if (list.length && p.family === 'printed' && !printed) throw new Error(`${what}: ${p.name} is a printed profile: a beam of it is printed ({ printed: true }), and its operations are features of the print`);
   const loops = outline(p).loops, cls = classOf(b.material);
+  const cuts = []; // what each hole, pocket and notch takes out, in its face's frame, for the checks once every op is known: [index, op, shape]
   list.forEach((o, i) => {
     const w = `${what}[${i}]`;
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error(`${w} is an operation, { op, at } (got ${shown(o)})`);
@@ -153,6 +154,8 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
       op.walls = runs.map(([t0, t1]) => [r3(t0), r3(t1)]);
       const wall = runs.length ? runs[0][1] : 0, right = runs.length ? runs.at(-1)[1] : 0;
       const sideOf = (x) => (x === 'beam' ? right : wall);
+      // the section from this place: how far the beam goes in along the hole's line, and across the face either side
+      const thru = extent(loops, place.at, d)[1], [c0, c1] = extent(loops, place.at, [place.normal[1], -place.normal[0]]);
       if (o.op === 'access' || o.op === 'drill' || o.op === 'counterbore') {
         const thread = o.thread ?? null;
         if (thread != null && typeof thread !== 'string') throw new Error(`${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`);
@@ -199,6 +202,10 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
           for (const f of e.findings) if (f.level !== 'pass') findings.push({ ...f, text: `${b.name}: the tapped hole at ${at}: ${f.text}`, refs: { ...f.refs, op: i, at } });
         }
         holeChecks(b, op, i, findings, seat ? seat.diameter : diameter, place);
+        // no hole deeper than the metal it is drilled in (a counterbore's seat included)
+        const reach = Math.max(op.depth, seat ? seat.depth : 0);
+        if (reach > thru + 1e-6) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the ${o.op} at ${at} is ${mm(reach)} mm deep, and the beam is ${mm(thru)} mm through on its line: a hole cannot go deeper than the metal it is drilled in. Make it ${mm(thru)} mm deep or less${o.op === 'counterbore' ? '' : ", or give through: 'beam' for a hole right through"}`, values: { depth: r3(reach), through: r3(thru) }, refs: { op: i, at } });
+        cuts.push([i, op, { round: [...(seat ? [[seat.diameter / 2, seat.depth]] : []), [diameter / 2, op.depth]] }]);
       }
       if (o.op === 'pocket') {
         const depth = num('depth', { need: true }), radius = o.radius != null ? num('radius', { min: 0, open: false }) : OP_DEFAULTS.radius.value;
@@ -209,14 +216,19 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
         const along = o.size ? o.size[0] : Math.max(...o.outline.map((q) => q[0])) - Math.min(...o.outline.map((q) => q[0]));
         Object.assign(op, { depth, ...(o.size ? { size: [...o.size], radius } : { outline: o.outline.map((q) => [...q]) }), along });
         op.line = `pocket ${o.size ? `${mm(o.size[0])} x ${mm(o.size[1])} mm, corners R${mm(radius)},` : 'by outline,'} ${mm(depth)} mm deep in ${place.name}, centred ${mm(z)} mm from end a`;
-        nearEnd(b, op, i, findings, along / 2, true);
+        // its extent across the face, from its address
+        const [v0, v1] = o.size ? [-o.size[1] / 2, o.size[1] / 2] : [Math.min(...o.outline.map((q) => q[1])), Math.max(...o.outline.map((q) => q[1]))];
+        const over = Math.max(c0 - v0, v1 - c1);
+        if (over > 1e-6) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the pocket at ${at} is ${mm(v1 - v0)} mm across, and the ${place.face} face is ${mm(c1 - c0)} mm wide: it runs ${mm(over)} mm off ${Math.abs((c0 - v0) - (v1 - c1)) < 1e-6 ? 'each side' : 'one side'}. Make it narrower, or move it across the face`, values: { across: r3(v1 - v0), width: r3(c1 - c0), over: r3(over) }, refs: { op: i, at } });
+        if (depth > thru + 1e-6) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the pocket at ${at} is ${mm(depth)} mm deep, and the beam is ${mm(thru)} mm through there: a pocket cannot go deeper than the beam. Make it ${mm(thru)} mm deep or less`, values: { depth, through: r3(thru) }, refs: { op: i, at } });
+        cuts.push([i, op, { outline: pocketOutline(op), depth, plain: true }]);
       }
       if (o.op === 'notch') {
         if (!place.slot) throw new Error(`${ow}: a notch cuts a slot's lips away, and ${place.name} is a closed face: name a face's place with a slot`);
         const s = p.slots[place.slot], length = num('length', { need: true }), depth = r3(s.lip + ((s.cavityWidth - s.opening) / 2) * Math.tan((s.lipAngle * Math.PI) / 180));
         Object.assign(op, { length, width: s.cavityWidth, depth });
         op.line = `notch ${place.name}'s lips ${mm(length)} mm long, ${mm(s.cavityWidth)} mm across and ${mm(depth)} mm deep, centred ${mm(z)} mm from end a`;
-        nearEnd(b, op, i, findings, length / 2, true);
+        cuts.push([i, op, { outline: [[-length / 2, -s.cavityWidth / 2], [length / 2, -s.cavityWidth / 2], [length / 2, s.cavityWidth / 2], [-length / 2, s.cavityWidth / 2]], depth, plain: true }]);
       }
     }
     out.push(op);
@@ -238,6 +250,9 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
     for (const m of mitres) { m.length = L; m.shortLength = r3(mitres.length === 2 && mitres[0].axis !== mitres[1].axis ? L - m.cut : short); m.line = `mitre end ${m.end} ${mm(m.angle)}° about ${m.about}: the ${m.long} is the long side, ${mm(L)} mm (the length); the ${m.short} is ${mm(m.shortLength)} mm`; }
     findings.push({ level: 'info', code: 'beam.op', text: `${b.name}: its ${mm(L)} mm is measured on the long side, ${mitres[0].long}; mitred, the ${mitres[0].short} is ${mm(mitres[0].shortLength)} mm`, values: { long: L, short: mitres[0].shortLength } });
   }
+  // each hole, pocket and notch against the ends as they are cut (a mitre's slant included), and against each other
+  for (const [i, op, shape] of cuts) nearEnd(b, op, i, findings, shape, endPlanes(b, mitres));
+  crossings(b, cuts, findings);
   // what a hole near an end tap does to the thread, once both are known
   for (const [i, x] of out.entries()) if (x.diameter != null && x.face) for (const t of out.filter((y) => y.op === 'tap')) {
     const zs = t.end === 'a' ? [0, t.depth] : [L - t.depth, L], R = (x.seat?.diameter ?? x.diameter) / 2;
@@ -261,10 +276,9 @@ function fixFigures(thread) {
   return { set: fx.set, figures: fx.figures, major: fx.major, pitch: fx.pitch, key: v('head_key') };
 }
 
-// A hole across the beam: too near an end, past the slot's lips, into the side of a bore
+// A hole across the beam: past the slot's lips, into the side of a bore (how near an end it comes is nearEnd's, once every op is known)
 function holeChecks(b, op, i, findings, D, place) {
-  const p = b.profile, r = D / 2;
-  nearEnd(b, op, i, findings, r);
+  const p = b.profile;
   if (place.slot) {
     const s = p.slots[place.slot];
     if (D > s.opening + 1e-9) findings.push({ level: 'warn', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} (Ø${mm(D)} mm) is wider than ${place.name}'s slot opening (${mm(s.opening)} mm): it breaks into the slot's lips, and a nut there loses its grip. A smaller hole, or a notch if that is meant`, values: { diameter: D, opening: s.opening }, refs: { op: i, at: op.at, slot: place.slot } });
@@ -283,12 +297,91 @@ function holeChecks(b, op, i, findings, D, place) {
 function farSlot(b, place) {
   return b.places.find((q) => q.slot && Math.abs(q.normal[0] + place.normal[0]) < 1e-9 && Math.abs(q.normal[1] + place.normal[1]) < 1e-9 && Math.abs(place.normal[0] * (q.at[1] - place.at[1]) - place.normal[1] * (q.at[0] - place.at[0])) < 1e-6);
 }
-// The end a cut nearest it: how much metal is left between its edge and the end
-function nearEnd(b, op, i, findings, half, plain = false) {
-  const L = b.length, z = op.distance, gaps = [['a', z - half], ['b', L - z - half]], least = OP_DEFAULTS.edge.value * half;
-  for (const [e, g] of gaps) {
-    if (g < -1e-9) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} runs off end ${e}: its edge is ${mm(-g)} mm past it. Move it ${mm(-g)} mm or more toward the middle`, values: { gap: r3(g) }, refs: { op: i, at: op.at, end: e } });
-    else if (!plain && g < least - 1e-9) findings.push({ level: 'warn', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} leaves ${mm(g)} mm of metal to end ${e}, under the ${mm(least)} mm (half its diameter) a hole near an end wants: it may tear out. Move its centre ${mm(2 * half * OP_DEFAULTS.edge.value)} mm or more from the end`, values: { gap: r3(g), least }, rule: 'OP_DEFAULTS.edge', refs: { op: i, at: op.at, end: e } });
+// How far the section reaches from a point p, along a direction d in it: [least, most] over the outline's points
+function extent(loops, p, d) {
+  let lo = Infinity, hi = -Infinity;
+  for (const loop of loops) for (const q of loop) { const t = (q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1]; lo = Math.min(lo, t); hi = Math.max(hi, t); }
+  return [lo, hi];
+}
+// Each end as it is cut, as a plane: f(P) = g·P + c is how far P is inside the metal from that end's cut, in mm
+// (g a unit vector). A square end is z = 0 or z = L; a mitre's cut is the plane wedge() takes away, z = za(s) at end a
+// and z = L - za(s) at end b, with za(s) = (w/2 - sign s) tan(angle) and s across the section along x (about top or
+// bottom) or y (about front or back).
+function endPlanes(b, mitres) {
+  const L = b.length;
+  return ['a', 'b'].map((end) => {
+    const m = mitres.find((x) => x.end === end), dir = end === 'a' ? 1 : -1, base = end === 'a' ? 0 : L;
+    if (!m) return { end, g: [0, 0, dir], c: dir * -base, mitre: null };
+    const t = m.cut / m.wide, k = Math.hypot(1, t), g = [0, 0, dir / k];
+    g[m.axis] = (m.sign * t) / k;
+    return { end, g, c: (end === 'a' ? -m.wide * t / 2 : L - m.wide * t / 2) / k, mitre: m };
+  });
+}
+// A pocket's edge on its face, as the cutter makes it (its rounded corners too): points [along, across] about its address
+function pocketOutline(op) {
+  return op.size ? geom2.toPoints(roundedRectangle({ size: op.size, roundRadius: Math.min(op.radius, Math.min(...op.size) / 2 - 1e-3), segments: SEGMENTS })) : op.outline;
+}
+// The end a cut nearest it: how much metal is left between its edge and each end's cut. A hole is its cylinders
+// ({ round: [[radius, depth], ...]}, a counterbore's seat and its hole), down the face's normal from the face; a
+// pocket or a notch its edge on the face ({ outline: [[along, across], ...], depth }: about its address), cut straight
+// down to its depth. Measured square to the cut, so a mitre's slant counts: a hole on the
+// top's centre line meets a 45° cut about top where the cut crosses it, half the beam's width from the end.
+function nearEnd(b, op, i, findings, shape, planes) {
+  const pl = b.places.find((q) => q.name === op.place), [nx, ny] = pl.normal, z = op.distance;
+  const at = (u, v, w) => [pl.at[0] + v * ny + w * nx, pl.at[1] - v * nx + w * ny, z + u]; // (the anchor's frame: x along the beam, y = normal x along, z the normal)
+  const half = shape.round ? Math.max(...shape.round.map(([r]) => r)) : 0, least = OP_DEFAULTS.edge.value * half;
+  for (const { end: e, g, c, mitre } of planes) {
+    const f = (P) => g[0] * P[0] + g[1] * P[1] + g[2] * P[2] + c;
+    let gap = Infinity;
+    if (shape.round) {
+      // a cylinder's nearest point to a plane: the nearer end of its axis, less its radius times how far the plane's
+      // normal leans off the axis
+      const lean = Math.sqrt(Math.max(0, 1 - (g[0] * nx + g[1] * ny) ** 2));
+      for (const [r, depth] of shape.round) gap = Math.min(gap, Math.min(f(at(0, 0, 0)), f(at(0, 0, -depth))) - r * lean);
+    } else for (const [u, v] of shape.outline) for (const w of [0, -shape.depth]) gap = Math.min(gap, f(at(u, v, w)));
+    const slide = Math.abs(g[2]), cut = mitre ? `end ${e}'s mitre` : `end ${e}`; // (how far the gap grows per mm the op moves along the beam)
+    const values = mitre ? { gap: r3(gap), move: r3(-gap / slide) } : { gap: r3(gap) };
+    if (gap < -1e-9) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} runs off end ${e}${mitre ? ', past its mitre' : ''}: its edge is ${mm(-gap)} mm past ${mitre ? 'the cut' : 'it'}. Move it ${mm(-gap / slide)} mm or more toward the middle`, values, refs: { op: i, at: op.at, end: e } });
+    else if (!shape.plain && gap < least - 1e-9) findings.push({ level: 'warn', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} leaves ${mm(gap)} mm of metal to ${cut}, under the ${mm(least)} mm (half its diameter) a hole near an end wants: it may tear out. ${mitre ? `Move it ${mm((least - gap) / slide)} mm or more toward the middle` : `Move its centre ${mm(2 * half * OP_DEFAULTS.edge.value)} mm or more from the end`}`, values: { ...values, least, ...(mitre ? { move: r3((least - gap) / slide) } : {}) }, rule: 'OP_DEFAULTS.edge', refs: { op: i, at: op.at, end: e } });
+  }
+}
+// Holes and pockets on one face whose edges cross: two holes that overlap, a hole across a pocket's edge, two pockets
+// that run into each other. A hole wholly in a pocket (drilled through its floor), or a smaller hole wholly in a
+// larger one (a step), crosses no edge and passes. Each is drawn on the face as its edge: a circle (a counterbore by
+// its seat), a pocket's outline (its rounded corners as the cutter makes them). Notches, which only take a slot's
+// lips away, are not compared.
+function crossings(b, cuts, findings) {
+  const shapes = cuts.filter(([, op]) => op.op !== 'notch').map(([i, op]) => {
+    const pl = b.places.find((q) => q.name === op.place), c = pl.at[0] * pl.normal[1] - pl.at[1] * pl.normal[0]; // (where the place is across its face)
+    const name = op.seat ? `Ø${mm(op.seat.diameter)} mm seat` : op.diameter != null ? `Ø${mm(op.diameter)} mm` : op.size ? `${mm(op.size[0])} x ${mm(op.size[1])} mm` : 'by outline';
+    if (op.op !== 'pocket') return { i, op, name, circle: [op.distance, c, (op.seat?.diameter ?? op.diameter) / 2] };
+    return { i, op, name, poly: pocketOutline(op).map(([u, v]) => [op.distance + u, c + v]) };
+  });
+  const edges = (s) => s.poly.map((q, k) => [q, s.poly[(k + 1) % s.poly.length]]);
+  const toSeg = (p, [a, q]) => { const dx = q[0] - a[0], dy = q[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy); };
+  const side = (a, q, p) => Math.sign(Math.round(((q[0] - a[0]) * (p[1] - a[1]) - (q[1] - a[1]) * (p[0] - a[0])) * 1e9));
+  const meet = ([a, q], [c, d]) => side(a, q, c) * side(a, q, d) < 0 && side(c, d, a) * side(c, d, q) < 0;
+  // where a point is to a polygon: 1 inside, -1 outside, 0 on its edge
+  const where = (p, s) => {
+    if (edges(s).some((e) => toSeg(p, e) < 1e-6)) return 0;
+    let inside = false;
+    for (const [a, q] of edges(s)) if ((a[1] > p[1]) !== (q[1] > p[1]) && p[0] < a[0] + ((p[1] - a[1]) * (q[0] - a[0])) / (q[1] - a[1])) inside = !inside;
+    return inside ? 1 : -1;
+  };
+  // x's edge both inside y and outside it: they overlap, and neither holds the other (edges that lie along one line,
+  // as two square-cornered outlines side by side, cross at no point but overlap all the same)
+  const straddles = (x, y) => {
+    const at = new Set(edges(x).flatMap(([a, q]) => [0, 0.25, 0.5, 0.75].map((k) => where([a[0] + k * (q[0] - a[0]), a[1] + k * (q[1] - a[1])], y))));
+    return at.has(1) && at.has(-1);
+  };
+  const cross = (x, y) => {
+    if (x.circle && y.circle) { const d = Math.hypot(x.circle[0] - y.circle[0], x.circle[1] - y.circle[1]); return d < x.circle[2] + y.circle[2] - 1e-6 && d > Math.abs(x.circle[2] - y.circle[2]) + 1e-6; }
+    if (x.circle || y.circle) { const [o, s] = x.circle ? [x.circle, y] : [y.circle, x], p = [o[0], o[1]]; return edges(s).some((e) => toSeg(p, e) < o[2] - 1e-6 && Math.max(Math.hypot(e[0][0] - p[0], e[0][1] - p[1]), Math.hypot(e[1][0] - p[0], e[1][1] - p[1])) > o[2] + 1e-6); }
+    return edges(x).some((e) => edges(y).some((f) => meet(e, f))) || straddles(x, y) || straddles(y, x);
+  };
+  for (const [k, y] of shapes.entries()) for (const x of shapes.slice(0, k)) {
+    if (x.op.face !== y.op.face || !cross(x, y)) continue;
+    findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the ${y.op.op} at ${y.op.at} (${y.name}) runs into the ${x.op.op} at ${x.op.at} (${x.name}): their edges cross, so neither comes out as drawn. Move one clear of the other, or make them one cut`, values: { a: y.op.distance, b: x.op.distance }, refs: { op: y.i, at: y.op.at, with: x.i } });
   }
 }
 

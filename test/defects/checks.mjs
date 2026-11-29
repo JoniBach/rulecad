@@ -8,6 +8,7 @@ import { compare } from '@rulecad/versions';
 import { resolve, lint } from '@rulecad/variables';
 import { keys } from '@rulecad/keyboard-layout';
 import { screwLoad } from '@rulecad/fixings';
+import { beamModel } from '@rulecad/frames';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -64,4 +65,11 @@ export const checks = {
   // a lamina's spec (an .mjs case, since it holds JSCAD shapes): lamina()'s own findings, lamina.frame and the rest
   // (loaded when asked for, so the quick checks' cases don't wait on the flexures and their physics loading)
   lamina: async (spec) => (await (await import('@rulecad/flexures')).lamina(spec)).findings,
+
+  // { profile, length, ops }: the beam's own beam.op findings (warn or fail), as beamModel gives them; beam.ops.clean
+  // (pass) if it has none
+  'beam-ops': ({ profile, length, ops }) => {
+    const found = beamModel(profile, { length, ops }).findings.filter((f) => f.code === 'beam.op' && f.level !== 'info');
+    return found.length ? found : [{ level: 'pass', code: 'beam.ops.clean', text: 'no operation runs off the beam or into another' }];
+  },
 };

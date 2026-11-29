@@ -1,0 +1,8 @@
+{
+  "check": "beam-ops",
+  "about": "two Ø5 holes 2 mm apart on one face run into each other",
+  "finding": "frames-structure-1",
+  "code": "beam.op",
+  "level": "fail",
+  "text": "their edges cross"
+}
