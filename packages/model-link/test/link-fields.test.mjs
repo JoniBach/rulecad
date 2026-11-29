@@ -126,3 +126,82 @@ test('a fab zip hiding a file between its entries, or bytes between them, is ref
   // and as it was made, it opens
   assert.equal((await roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(good) }] })).fab[0].zip, b64(good));
 });
+
+// Zips put together by hand, a byte at a time, for the ways round the directory check that unzippers take: each
+// stored (not packed), with any field set as the test needs. entries: [{ name, data, local: {…}, central: {…} }], the
+// two objects overriding a header's fields; options: the zip's comment, and bytes to put inside the last entry's comment
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const le = (n, v) => { const b = Buffer.alloc(n); if (n === 2) b.writeUInt16LE(v); else b.writeUInt32LE(v >>> 0); return b; };
+const header = (sig, f, local) => Buffer.concat([le(4, sig), ...(local ? [] : [le(2, f.made ?? 20)]), le(2, 20), le(2, f.flags ?? 0), le(2, f.method ?? 0), le(4, 0), le(4, f.crc), le(4, f.packed), le(4, f.size),
+  le(2, f.name.length), le(2, f.extra?.length ?? 0), ...(local ? [] : [le(2, f.comment?.length ?? 0), le(2, 0), le(2, 0), le(4, f.attrs ?? 0), le(4, f.offset)]), f.name, f.extra ?? Buffer.alloc(0), ...(local ? [] : [f.comment ?? Buffer.alloc(0)])]);
+const localHeader = (name, data) => header(0x04034b50, { name: Buffer.from(name, 'latin1'), crc: crc32(data), packed: data.length, size: data.length }, true);
+function handZip(entries, { comment = Buffer.alloc(0) } = {}) {
+  const parts = [], dir = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'latin1'), data = e.bytes ?? Buffer.from(e.data), plain = Buffer.from(e.data ?? '');
+    const f = { name, crc: crc32(plain), packed: data.length, size: plain.length, offset };
+    const L = header(0x04034b50, { ...f, ...e.local }, true);
+    parts.push(L, data);
+    dir.push(header(0x02014b50, { ...f, ...e.central }, false));
+    offset += L.length + data.length;
+  }
+  const D = Buffer.concat(dir);
+  return Buffer.concat([...parts, D, le(4, 0x06054b50), le(2, 0), le(2, 0), le(2, entries.length), le(2, entries.length), le(4, D.length), le(4, offset), le(2, comment.length), comment]);
+}
+const refused = (z, why) => assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(z) }] }), /not a board's zip/, why);
+
+test('a hand-made zip of board files opens (the builder the next tests use)', async () => {
+  const z = handZip([{ name: 'pad.GTL', data: 'G04 x*\n' }, { name: 'pad-bom.csv', data: 'a,b\n' }]);
+  assert.equal((await roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(z) }] })).fab[0].zip, b64(z));
+});
+
+test("a fab zip whose entry's own header gives another size than its directory record is refused", async () => {
+  // (a streaming unzipper, bsdtar reading from a pipe, ends pad.GTL early and finds setup.exe inside its bytes)
+  const real = Buffer.from('G04 x*\n'), evil = Buffer.concat([localHeader('setup.exe', Buffer.from('MZ!')), Buffer.from('MZ!')]);
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04 x*\n', bytes: Buffer.concat([real, evil]), local: { packed: real.length, size: real.length } }]), 'shorter in its own header');
+  // nor may the packing, the check sum or the flags differ, and no entry has its sizes after its bytes (flag 8)
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', local: { method: 8 } }]), 'packing differs');
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', local: { crc: 1 } }]), 'check sum differs');
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', local: { flags: 8 }, central: { flags: 8 } }]), 'sizes after the bytes');
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', local: { flags: 1 }, central: { flags: 1 } }]), 'encrypted');
+});
+
+test('a fab zip with a second directory in a comment is refused', async () => {
+  // a zip comment holding setup.exe, a directory listing it and a second end record: Python's zipfile, Info-ZIP's
+  // unzip and bsdtar all read that one
+  const entry = Buffer.concat([localHeader('pad.GTL', Buffer.from('G04 x*\n')), Buffer.from('G04 x*\n')]);
+  const dirRec = header(0x02014b50, { name: Buffer.from('pad.GTL'), crc: crc32(Buffer.from('G04 x*\n')), packed: 7, size: 7, offset: 0 }, false);
+  const from = entry.length + dirRec.length + 22, evil = Buffer.concat([localHeader('setup.exe', Buffer.from('MZ!')), Buffer.from('MZ!')]);
+  const evilDir = header(0x02014b50, { name: Buffer.from('setup.exe'), crc: crc32(Buffer.from('MZ!')), packed: 3, size: 3, offset: from }, false);
+  const second = Buffer.concat([le(4, 0x06054b50), le(4, 0), le(2, 1), le(2, 1), le(4, evilDir.length), le(4, from + evil.length), le(2, 5)]);
+  const comment = Buffer.concat([evil, evilDir, second]);
+  await refused(Buffer.concat([entry, dirRec, le(4, 0x06054b50), le(4, 0), le(2, 1), le(2, 1), le(4, dirRec.length), le(4, entry.length), le(2, comment.length), comment]), 'second end record');
+  // the same bytes in the last entry's comment, ending in a zip64 locator (Python and bsdtar take the directory from it)
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', central: { comment: Buffer.concat([le(4, 0x07064b50), le(4, 0), le(4, 0), le(4, 0), le(4, 1)]) } }]), 'zip64 locator in a comment');
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', central: { extra: Buffer.concat([le(2, 0x9999), le(2, 20), le(4, 0x07064b50), Buffer.alloc(16)]) } }]), 'zip64 locator in an extra field');
+  // and any comment at all
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*' }], { comment: Buffer.from('hello') }), 'a zip comment');
+});
+
+test("a fab zip naming a file again in an extra field, or holding a link to another file, is refused", async () => {
+  // Info-ZIP's Unicode name (0x7075): bsdtar unpacks pad.GTL as setup.exe, or as ../../climbed.GTL
+  const unicodeName = (name) => { const n = Buffer.from(name), body = Buffer.concat([Buffer.from([1]), le(4, crc32(Buffer.from('pad.GTL'))), n]); return Buffer.concat([le(2, 0x7075), le(2, body.length), body]); };
+  for (const name of ['setup.exe', '../../climbed.GTL']) {
+    await refused(handZip([{ name: 'pad.GTL', data: 'G04*', local: { extra: unicodeName(name) }, central: { extra: unicodeName(name) } }]), `Unicode name ${name}`);
+    await refused(handZip([{ name: 'pad.GTL', data: 'G04*', central: { extra: unicodeName(name) } }]), `Unicode name ${name}, directory only`);
+  }
+  // a Unix link (unzip and bsdtar both make pad.GTL a link to a file outside the folder)
+  await refused(handZip([{ name: 'pad.GTL', data: '../../../../somewhere', central: { made: 0x031e, attrs: (0o120777 << 16) >>> 0 } }]), 'a link');
+  // a broken extra field
+  await refused(handZip([{ name: 'pad.GTL', data: 'G04*', central: { extra: Buffer.from([0x55, 0x54, 9, 0]) } }]), 'broken extra field');
+  // a plain Unix file, with its timestamp extra, still opens
+  const ok = handZip([{ name: 'pad.GTL', data: 'G04*', central: { made: 0x031e, attrs: (0o100644 << 16) >>> 0, extra: Buffer.concat([le(2, 0x5455), le(2, 5), Buffer.from([1]), le(4, 0)]) } }]);
+  assert.equal((await roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(ok) }] })).fab[0].zip, b64(ok));
+});
+
+test('a fab zip whose names are not UTF-8, or differ byte for byte from their headers, is refused', async () => {
+  await refused(handZip([{ name: '\xc0\xae\xc0\xae/x.GTL', data: 'G04*' }]), 'an over-long ".."');
+  await refused(handZip([{ name: 'a\xff.GTL', data: 'G04*', local: { name: Buffer.from('a\xfe.GTL', 'latin1') } }]), 'two names read as one');
+});
