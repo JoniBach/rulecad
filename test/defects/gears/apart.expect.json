@@ -1,0 +1,9 @@
+{
+  "check": "gears",
+  "about": "20 teeth on 40 measured as drawn 2.5 mm further apart than their 30 mm: the teeth never touch, which once passed as 'Infinity mm of play'",
+  "finding": "gears-motors-1",
+  "code": "mesh.contact",
+  "level": "fail",
+  "text": "the teeth don't touch at 24 of 24 steps",
+  "must_not": [{ "code": "mesh.backlash", "level": ["pass", "warn"] }, { "code": "mesh.error", "level": "info" }]
+}

@@ -1,0 +1,7 @@
+{
+  "check": "gears",
+  "about": "the same pair with its tips shortened by (x1 + x2 - y) modules, the addendum the finding gives, has its 0.25 mm of room back",
+  "code": "mesh.tipClearance",
+  "level": "pass",
+  "text": "0.25 mm of room under the tips"
+}

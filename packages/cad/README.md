@@ -609,7 +609,7 @@ then y, then z, as `rotate` does.
   true` makes it a ring gear round its pinion. `shift` ([the driver's, this one's]), `pressureAngle` and `backlash` are
   as `@rulecad/gears` takes them. Each gear is drawn as `v.gears` draws it (axis up its z, first tooth on +x; a rack
   along its x, teeth up +y) and its joint is anchored at its centre, along its axis. The check gives the ratio, the
-  contact ratio and the centre distance (`mesh.centre`: closer than the gears need eats their backlash, and past it they jam; further adds backlash),
+  contact ratio where the axes are and the centre distance (`mesh.centre`: closer than the gears need eats their backlash, and past it they jam; further adds backlash), the room under the tips (`mesh.tipClearance`, which shifted pairs lose),
   each placed between the two axes, and measures the pair from its drawn teeth (`mesh.backlash`, `mesh.interference`,
   kept in `.cache/gears/`); `--sweep` turns the train and looks for teeth that touch. Both gears' axes sit on
   one part, or on parts held still; planets on a carrier are a `planetary`.

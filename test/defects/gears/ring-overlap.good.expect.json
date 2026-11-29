@@ -1,0 +1,7 @@
+{
+  "check": "gears",
+  "about": "the same pinion in a ring of 28 clears it all the way round, though it has under 10 teeth more",
+  "code": "mesh.backlash",
+  "level": "pass",
+  "must_not": ["mesh.interference"]
+}

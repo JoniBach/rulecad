@@ -24,7 +24,7 @@ const solid = spur({ module: 1, teeth: 18, width: 6, bore: 5 }); // a JSCAD soli
 
 ```text
 30 -0.4286 1.63 0.15
-pass mesh.contact, pass mesh.centre
+pass mesh.contact, pass mesh.tipClearance, pass mesh.centre
 4.286
 18 16.914 20 15.5
 pass: module 1: 3.6 lines across a tooth at its pitch circle
@@ -75,14 +75,36 @@ What every gear takes:
 - **`centre`**: how far apart the axes must be (for a rack, the pinion's axis above the rack's pitch line). Shifted
   gears move apart by their working pressure angle.
 - **`ratio`**: turns of b for each turn of a, negative when they turn opposite ways. For a rack, mm of travel a turn.
-- **`contact`**: the contact ratio, how many pairs of teeth share the load on average. Under 1 the drive jumps; under
-  1.2 it is rough.
+- **`contact`**: the contact ratio, how many pairs of teeth share the load on average, where the axes are: at the
+  `centre` you gave, or else at the one they need. Under 1 the drive jumps; under 1.2 it is rough. Apart from their
+  place the gears roll at a new working pressure angle (cos α_w = (r_b1 ± r_b2) / a) and the teeth overlap less: 20
+  teeth on 40 at module 1 share 1.63 pairs at their 30 mm, 1.17 at 30.5 mm and 0.74 at 31 mm, where the drive jumps.
+  `pressureAngle` is the working angle at that centre too. A pair whose teeth don't reach across fails, whatever a
+  helical's twist would add, and so do axes so close that the base circles overlap.
+- **`clearance`**: the room under the tips, in mm, at that centre (0.25 module as drawn).
 - **`backlash`**: the play, with the centre you gave.
 - **`overlap`** and **`thrust`**: for helical gears, with `width` given, how much the twist adds to the contact ratio, and the push along the axis for each newton driven (none for a herringbone).
-- **`findings`**: `mesh.contact`, `mesh.centre` (axes closer than the gears need eat their backlash, 2 Δa tan α of it, and past
-  it jam the teeth; too far apart, they knock), `mesh.module` and
-  `mesh.pressure` (gears that can't mesh), `mesh.interference` (a ring too near its pinion's size), `mesh.helix` (helical
-  gears that cross: outer gears that mesh are of opposite hands; a pinion and its ring or rack, of the same hand).
+- **`findings`**: `mesh.contact` (each finding names the centre when you gave one off the gears' own), `mesh.centre`
+  (axes closer than the gears need eat their backlash, 2 Δa tan α of it, and past it jam the teeth; too far apart,
+  they knock), `mesh.tipClearance`, `mesh.module` and `mesh.pressure` (gears that can't mesh), `mesh.interference`
+  (a pinion's tips fouling its ring's), `mesh.helix` (helical gears that cross: outer gears that mesh are of opposite
+  hands; a pinion and its ring or rack, of the same hand).
+
+**Tips of shifted gears.** Profile shift pushes a gear's tips out further than it pushes the pair apart, so two
+shifted gears lose the room under their tips they were drawn with: 18 teeth on 18, both shifted a whole module, have
+none, and the tips dig 0.165 mm into the roots. ISO 21771 and KHK shorten each tip by (x₁ + x₂ − y) modules, y being
+how far the shift moved the centre. Each gear is drawn on its own, without its mate, so its tips are drawn full;
+`mesh.tipClearance` fails a pair whose tips reach the mate's roots, warns under a tenth of a module of room, and says
+the `addendum` that gives the room back (it is in the finding's `values.addendum`, the first gear's and the
+second's, reckoned at the centre the gears need: tips that dig in only because the axes are set too close are told to
+move the axes). For KHK's worked pair (module 3, 12 and 24 teeth shifted 0.6 and 0.36) that is 0.873 on both, which gives
+the tips KHK lists, 44.84 and 79.40 mm.
+
+**A pinion in a ring.** As each pinion tooth leaves the ring's space its tip swings out past the corner of the ring's
+tooth. `mesh.interference` tests that by KHK's trochoid condition, which honours the shift and the centre, and
+allows each flank a quarter of each gear's backlash: 20 teeth in a ring of 26 or 27 fail, 28 clear by the backlash
+alone (a warn), 30 clear outright. It no longer goes by the number of teeth between them, which failed rings that
+clear and passed shifted pinions that don't (12 shifted 0.3 in 24).
 
 `phase(a, b, angle)` is the turn that puts a tooth of a in a space of b: b's angle is `ratio × a's angle + phase`,
 with `angle` the direction from a's centre to b's. `rackPhase(pinion, at)` does the same for a rack.
@@ -166,7 +188,13 @@ and at each step turns the driven gear each way until its outline meets the driv
 - **backlash**: the turn between the two meetings, as play at the pitch circle (`mesh.backlash`, a warn when it falls
   under 0.02 mm);
 - **transmission error**: how far the driven gear's forward meeting wanders across a tooth (`mesh.error`);
-- **interference**: steps where the outlines already cross where the ratio puts them (`mesh.interference`).
+- **interference**: steps where the outlines already cross where the ratio puts them (`mesh.interference`);
+- **lost contact**: steps where the driven gear turns half a tooth either way without meeting the driver, so the axes
+  are too far apart for the teeth to drive (`mesh.contact`, a fail). The backlash is then left out, and `backlash` is
+  `{ least: null, most: null }` if no step touched.
+
+It tests every edge where the teeth can meet: inside both tip circles, which for outer gears is close round the pitch
+point and for a pinion in a ring can be much of the way round.
 
 `a` and `b` are the parameters the models take; `b.kind` is `'internal'` for a ring or `'rack'` for a rack. For 18
 teeth on 30 at module 1 it measures 0.150 to 0.152 mm of play against the 0.15 mm drawn, and 1 µm of transmission
@@ -238,14 +266,15 @@ a point.
 | Undercut | none when z sin²α / 2 ≥ h_a − x (17 teeth at 20°) | ISO 21771; KHK |
 | Working pressure angle | inv α_w = inv α + 2 tan α (x₁ + x₂) / (z₁ + z₂) | ISO 21771 |
 | Centre distance | a = m (z₁ + z₂) cos α / 2 cos α_w; a ring: z₂ − z₁ | ISO 21771 |
-| Contact ratio | (√(r_a1² − r_b1²) + √(r_a2² − r_b2²) − a sin α_w) / (π m cos α) | Dudley (1984); KHK |
-| Rack contact | (√(r_a² − r_b²) − r sin α + m (h_a − x) / sin α) / (π m cos α) | KHK |
+| Contact ratio | (√(r_a1² − r_b1²) + √(r_a2² − r_b2²) − a sin α_w) / (π m cos α), at the centre a used, cos α_w = (r_b1 + r_b2) / a | Dudley (1984); KHK |
+| Rack contact | (√(r_a² − r_b²) − r sin α + (m h_a − (a − r)) / sin α) / (π m cos α), a the pinion's axis above the pitch line | KHK |
+| Room under the tips | a − r_a1 − r_f2 (a ring: r_f2 − a − r_a1 and r_a2 − a − r_f1); shifted tips shortened by (x₁ + x₂ − y) m | ISO 21771; KHK |
 | Root fillet | 0.38 m | ISO 53 profile A |
 | Helical twist | the profile turns z tan β / r up the width | ISO 21771 (transverse module) |
 | Overlap ratio | ε_β = b tan β / π m (each half of a herringbone on its own) | ISO 21771 |
 | Thrust | F_a = F_t tan β | Dudley (1984) |
 | Flank lean at the tip | tan β_a = tan β · r_a / r | ISO 21771 |
-| Ring and pinion | at least 10 teeth apart (12 to be safe) at 20° | KHK, internal gears |
+| Ring and pinion (trochoid interference) | θ₁ z₁/z₂ + inv α_w − inv α_a2 ≥ θ₂; θ₁ = acos((r_a2² − r_a1² − a²) / 2a r_a1) + inv α_a1 − inv α_w, θ₂ = acos((a² + r_a2² − r_a1²) / 2a r_a2) | KHK, internal gears |
 | Planetary ratio | (ω_s − ω_c) / (ω_r − ω_c) = −R / S; ring held, sun in: 1 + R / S | Willis; Dudley (1984), ch. 3 |
 | Planetary assembly | R = S + 2P; (S + R) / n whole; 2a sin(π / n) > d_a,planet | KHK, planetary gears |
 | Compound play at the output | j_s \|1 − r2/r1\| / 2 + j_r1 (1 + r2/r1) / 2 + j_r2, over the output ring's pitch radius | The three contacts' slips along their pitch circles, planets free of a carrier (this package) |

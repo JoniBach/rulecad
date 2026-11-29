@@ -1,0 +1,7 @@
+{
+  "check": "gears",
+  "about": "the same pair 0.2 mm further apart than their 30 mm still shares the load, 1.44 pairs of teeth at a time",
+  "code": "mesh.contact",
+  "level": "pass",
+  "text": "contact ratio 1.44 at the 30.2 mm centre"
+}
