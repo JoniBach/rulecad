@@ -1,0 +1,39 @@
+name: Something went wrong
+description: A command or a package did something it should not, stopped with an error, or gave a wrong answer.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. If it is a way round the design sandbox, or anything that could harm someone, please
+        do not report it here: use the private route in SECURITY.md instead.
+  - type: textarea
+    id: command
+    attributes:
+      label: What you ran
+      description: The command or the code, as you typed it, and the folder or design it ran on.
+      placeholder: npx cad check home/soap-tray
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What happened
+      description: What it printed, all of it if you can (it is shown as you paste it), and what you expected instead.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The package and its version (`npx cad --version` for the cad command), your system, and `node --version`.
+      placeholder: "@rulecad/cad 0.7.97, macOS 15, Node 24.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A small design or file that shows it, a model link, a screenshot. Optional.

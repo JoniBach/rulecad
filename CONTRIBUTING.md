@@ -18,6 +18,14 @@ Kinds, from most to least trusted: `measured` (you checked it), `spec` (a datash
 `community` (a widely used figure, such as KiCad's library), `default` (a setting that works), `derived` (read off
 someone else's model: check it against the real thing), `estimate`. A test holds every published value to these.
 
+## Reporting a fault or a print
+
+- **Something went wrong** ([the form](https://github.com/JoniBach/rulecad/issues/new?template=bug.yml)): a command
+  or a package stopped with an error or gave a wrong answer. It asks what you ran, what it printed and the versions.
+- **A print did not match** ([the form](https://github.com/JoniBach/rulecad/issues/new?template=print-did-not-match.yml)):
+  a part came out a different size, did not fit, or failed where the checks passed it. It asks for the design, the
+  printer, the plastic, and what you measured against what the design says.
+
 ## Code
 
 ```sh
@@ -27,6 +35,9 @@ npm test               # every package, with node:test (scripts/test.mjs; the sl
 npm run test:browser   # the model page in headless Chrome (needs Chrome or Chromium)
 test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile
 ```
+
+A pull request opens with a checklist of the rules below (`.github/pull_request_template.md`): tick each that applies,
+or say why it does not.
 
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
@@ -141,6 +152,14 @@ tests on every platform (Linux on Node 20 and 24, macOS, Windows) passed, so the
 parts are called. A failed or cancelled one blocks the merge. Where the ruleset isn't set up yet, keep to the same
 rule by hand: never merge with a check that failed or was cancelled.
 
+## Security problems
+
+A way round the design sandbox or the trust list, a model link that does more than show a model, or anything else
+that could harm someone using rulecad: report it privately, not in an issue or a pull request.
+[SECURITY.md](SECURITY.md) says how, what it covers and how soon a reply comes.
+
 ## Conduct
 
 Be kind, and assume good intent. Help people who are new to this; most of the people who'll use rulecad are.
+Everyone here keeps to the [code of conduct](CODE_OF_CONDUCT.md) (the Contributor Covenant), which also says how to
+report a problem with someone's conduct privately.

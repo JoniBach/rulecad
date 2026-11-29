@@ -1,0 +1,54 @@
+name: A print did not match
+description: A part printed from a rulecad design came out a different size, did not fit, or failed where the checks said it would pass.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Measured prints are the most useful thing anyone can send: they are how the rules get better. A rough
+        measurement is welcome; say how you took it.
+  - type: input
+    id: design
+    attributes:
+      label: Which design
+      description: The design's name or a model link, and the cad version that made it (`npx cad --version`).
+      placeholder: home/soap-tray, @rulecad/cad 0.7.97
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and settings
+      description: The printer, the nozzle, the layer height and the slicer, with anything you changed from its defaults.
+      placeholder: Bambu Lab X1C, 0.4 mm nozzle, 0.2 mm layers, Bambu Studio
+    validations:
+      required: true
+  - type: input
+    id: plastic
+    attributes:
+      label: Plastic
+      description: The filament's material and maker.
+      placeholder: PLA, Bambu Basic
+    validations:
+      required: true
+  - type: textarea
+    id: measured
+    attributes:
+      label: What you measured
+      description: Each size you measured on the print, which face or feature, and how (calipers, a gauge, a test fit).
+      placeholder: Slot width 4.62 mm (calipers, at the middle of the slot)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the design says
+      description: The size it should have been (from the design, `cad measure` or `cad check`), or what it should have fitted.
+      placeholder: Slot width 4.8 mm (variable slot_w)
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Photos, where it was on the bed, how it failed. Optional.

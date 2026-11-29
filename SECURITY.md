@@ -1,0 +1,55 @@
+# Security
+
+rulecad runs other people's design files in a sandbox, and its model page opens links from anyone. If you find a way
+round either, or any other way rulecad could harm the person using it, please tell us privately first, so that it can
+be put right before others learn how to use it.
+
+## How to report a problem
+
+Use GitHub's private form: [Report a vulnerability](https://github.com/JoniBach/rulecad/security/advisories/new)
+(on the repository's **Security** tab). Only you and the maintainers see what you write there.
+
+Please do not open a public issue, pull request or discussion about it, and do not share it elsewhere until a fix is
+out or we have agreed with you that it can be told.
+
+Say what you found and how to make it happen: the package and version, your system and Node version, the steps or a
+small design, link or file that shows it, and what it lets someone do. A rough report is better than none.
+
+## What happens next
+
+- You get a reply **within 7 days**, saying whether we can make it happen and what we plan to do.
+- We keep you told as the fix goes on, and agree with you when the problem can be made public.
+- Once a fix is published, the advisory is published with it, crediting you if you would like that.
+
+Fixes go into the newest version of each package on npm. Older versions are not patched: upgrade to get a fix.
+
+## What this covers
+
+- **The design sandbox:** a design run by `cad` that gets past what the sandbox allows it, such as writing or deleting
+  files, starting programs, reading files outside its workspace, reaching the network or reading your environment
+  (see Sandbox in [the cad README](packages/cad/README.md)).
+- **The trust list:** a workspace that turns the sandbox off, runs its own code or runs a board design without `cad
+  trust` having been run in it, or that gets more than what was trusted (see Trust in the cad README).
+- **Model links and the viewer page:** a model link, or a file dropped on the model page
+  ([`@rulecad/viewer`](packages/viewer), and [the hosted page](https://jonibach.github.io/rulecad/)), that runs code
+  in the page, reads or sends anything it should not, or makes the page show something other than the model.
+- **Live view servers:** the pages `cad` serves while it works (such as `cad optimise --watch`), if they can be reached
+  from another machine, or used by another web site to read files or run commands.
+- **Files cad reads:** a rule file, layout, model link, mesh or other file read as data that makes `cad` or a package
+  run code, write outside where it should, or read files it was not asked to. rulecad never runs code from a link, a
+  rule file or a layout.
+- **Publishing:** anything that would let someone publish a package under rulecad's name, or change one, without the
+  maintainers.
+
+## Out of scope
+
+- **Trusted workspaces run code by design.** A design is a program. Once you have run `cad trust` in a workspace
+  (which is what lets its `"sandbox": false`, its own targets and its board designs take effect), set `CAD_TRUST=1`
+  yourself, or called `build` with `{ trusted: true }`, its designs run with your rights. That they can then do
+  anything you can is not a fault: run only designs you trust. A workspace that gets any of this without `cad trust`
+  having been run in it is a fault: please report it.
+- What the cad README already says the sandbox does not shut, such as the network before Node 25, unless you find a
+  way through that it does not describe.
+- Faults in Node, JSCAD, a browser or another project rulecad uses: please report those to that project (tell us too
+  if rulecad makes one worse).
+- A design that prints badly or a figure in a rule set that is wrong: those are ordinary issues, and welcome as such.
