@@ -1503,7 +1503,12 @@ the rest by addresses (`examples/bench` `axes/x-belt` is one, written by the edi
 - `belt.length` gives the path by the belt's pitch line, the length to cut it (whole teeth that stretch to the path at
   the tension) and to buy, rounded up to whole metres (`cad list` shows `gt2-belt-6 x 1000 mm`). `belt.tension` holds
   each span, with the push and the weight along the travel, between the belt's least static tension and its rated
-  tension. `belt.rub` fails a run that rubs the beam, the rail, the carriage, the clamp or anything else on the
+  tension. The motor holds the pulley, so the carriage hangs between the pulley's span a and the idler's span b, each
+  as stiff as one over its length, and a push F changes span a by F b / (a + b) and span b by F a / (a + b): half each
+  only with the two spans equal. The check walks the travel for where the spans differ most (on the kit's layouts, the
+  travel's start, near the motor, where span a is short and takes most of the push), and says where the carriage is
+  then, which span it is, both lengths and its share; `values.at` is that place, mm along the beam. On the bench's X
+  axis span a takes 92% of the push there. `belt.rub` fails a run that rubs the beam, the rail, the carriage, the clamp or anything else on the
   carriage (by its box) anywhere through the travel, naming the run, the part and where; for a part on the carriage it
   gives the `height` that clears it by 1 mm. Its pass says how far the return run passes over the carriage's top
   (3.4 mm for an MGN12H on a 2020), the room a part on the carriage's free holes has under it.

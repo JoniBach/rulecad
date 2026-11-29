@@ -1300,3 +1300,52 @@ export function beltRub(L, o = {}) {
   }
   return { rubs, least };
 }
+
+/**
+ * The belt's two spans under a push along the travel, at their worst through it. The motor holds the pulley, so the
+ * carriage hangs between two lengths of belt, the pulley's side a and the idler's side b, each as stiff as one over its
+ * length (the model of the belt's stretch, `L.span`): a push F along the travel changes the span a by F b / (a + b)
+ * and the span b by F a / (a + b), one slacker and the other tighter. With the carriage in the middle that is half
+ * each; near a travel end the short span takes almost all of it. The push goes either way, so the short span is both
+ * the slackest and the tightest; of the layout's samples along the travel, the worst is where the spans differ most
+ * in length.
+ * @param {object} L beltLayout's
+ * @param {{ force: number }} o force: what the belt carries along the travel, N (the push, and the weight along it on a
+ *   sloping axis)
+ * @returns {{ tension: number, force: number, slack: number, tight: number, at: number, span: 'a' | 'b', a: number,
+ *   b: number, share: number, least: number, rated: number, ok: boolean }} at: the carriage's middle along the beam
+ *   where the worst is, mm; span: the one that takes the share of the force; a, b: the spans' lengths there, mm;
+ *   least and rated: the belt's least static and rated tension; ok: both spans between them
+ */
+export function beltSpans(L, o = {}) {
+  options('beltSpans', o ?? {}, ['force']);
+  if (!(isNum(o.force) && o.force >= 0))
+    throw new Error(`beltSpans: force is what the belt carries along the travel, N, 0 or more (got ${shown(o.force)})`);
+  const T = L.tension,
+    F = o.force,
+    B = L.sets.belt;
+  let worst = null;
+  for (const xc of L.samples) {
+    const q = L.pathAt(xc),
+      share = Math.max(q.a, q.b) / (q.a + q.b);
+    if (!worst || share > worst.share + 1e-12) worst = { at: xc, a: q.a, b: q.b, share };
+  }
+  const slack = T - F * worst.share,
+    tight = T + F * worst.share,
+    least = B.least ?? 0,
+    rated = B.rated ?? Infinity;
+  return {
+    tension: T,
+    force: F,
+    slack,
+    tight,
+    at: worst.at,
+    span: worst.a <= worst.b ? 'a' : 'b',
+    a: r3(worst.a),
+    b: r3(worst.b),
+    share: worst.share,
+    least,
+    rated,
+    ok: slack >= least - 1e-9 && tight <= rated + 1e-9,
+  };
+}
