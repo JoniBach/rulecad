@@ -184,6 +184,20 @@ export const DEFAULTS = {
       "A working figure of this package, after engagement.steel in @rulecad/rules; no insert maker's figure was found",
     checked: '2026-11-15',
   },
+  boss_diameter: {
+    value: 2,
+    unit: '× diameter',
+    rule:
+      'Plastic a screw forms or cuts its own thread in (a pilot, a tapped or a printed thread) stands at least ' +
+      "this many of the screw's diameters across round the hole, so it does not split as the thread is formed: a " +
+      "screw maker's guide for moulded bosses, taken for printed ones too",
+    kind: 'community',
+    source:
+      'TR Fastenings, Plas-Tech 30-20 technical information (a boss of at least twice the nominal diameter, ' +
+      'physical testing recommended), ' +
+      'https://trfastenings.com/knowledge-base/fasteners-for-plastic/plas-tech-30-20-technical-information',
+    checked: '2026-11-29',
+  },
   tip_room: {
     value: 1,
     unit: 'mm',

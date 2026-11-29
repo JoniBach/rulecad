@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the same gusset with its screw 172 mm along the beam: its nut lies wholly in the slot",
+  "finding": "gap-cad-frame-modules-5",
+  "code": "fasten.slot",
+  "level": "pass",
+  "must_not": ["fasten.slot"]
+}

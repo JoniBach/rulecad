@@ -108,7 +108,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   and name the screw by thread and head with no length: the check chooses one. It reads the holes from the parts as
   drawn: one axis through the stack, a clearance hole in each part passed, a pilot, insert or nut at the far end, the
   length chosen from what is sold, thread engaged, the seat under the head and the key's way to it, and `cad list`
-  counts the screws. Report what it finds with its numbers, and fix the part, never the relation, to make it pass.
+  counts the screws. `fasten.stack` fails where the parts do not meet along the screw (a part placed wrong: move it,
+  never lengthen the screw), and `fasten.wall` warns where too little plastic is left round the far hole (move the
+  hole in or thicken the part). Report what it finds with its numbers, and fix the part, never the relation, to make it pass.
 - **A frame is beams and joins, never loose boxes.** Each beam is a `"beam"` item of a profile from a rule set (the
   kit's or one in `rules/`, never sizes typed into an object), placed by its ends; each meeting of two beams is a
   declared join, and its drilling, tapping, screws and nuts follow from it: never draw a join's holes or type its
@@ -205,7 +207,8 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 - **A part screwed onto a beam is a `fasten` into a slot**: `"into": "x1.top"` (or `x1.top.2`, or `x1.top@120`, the
   middle of its screws), the
   part's holes drawn with `v.fixings` at the slot's spacing, `"nut"` the slot nut's kind. `fasten.slot` fails a hole off
-  a slot's centre line, with the distance: move the hole. `frame.nut` fails slide-in nuts in a slot that joins close
+  a slot's centre line, with the distance: move the hole. It fails a nut that runs past the beam's end, and
+  `frame.nut` two nuts that crowd one stretch of slot: move the part along the beam. `frame.nut` fails slide-in nuts in a slot that joins close
   at both ends: use the kind it names (`"nut": "drop-in"`). `frame.preload` lists nuts to load before a join; tell
   the user, and `cad order` shows them on the step.
 - **A frame's build is `cad order`**: from bars to a square frame in numbered steps (cut, drill and tap, sides built

@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the same base 20 mm deep: more plastic round each pilot than a boss twice the screw's diameter leaves",
+  "finding": "cad-assembly-11",
+  "code": "fasten.wall",
+  "level": "pass",
+  "must_not": ["fasten.wall"]
+}

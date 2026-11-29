@@ -20,9 +20,10 @@ const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a');
 
 /**
  * Each fasten's nuts in one slot: the relation, the beam and its slot (place: top.1, as joins name it; named: top, as
- * said where the face has one slot), the nut, its kind and entry, the part it holds, and where along the beam each is.
+ * said where the face has one slot), the nut, its kind and entry, the part it holds, where along the beam each screw is
+ * (at) and the stretch of slot each nut takes, its length either side of its screw (spans).
  * @param {object} s a built assembly
- * @returns {{ rel: object, item: string, place: string, named: string, nut: string, kind: string, entry: string, thread: string, part: string, at: number[], screws: object[] }[]}
+ * @returns {{ rel: object, item: string, place: string, named: string, nut: string, kind: string, entry: string, thread: string, part: string, at: number[], spans: number[][], screws: object[] }[]}
  */
 export function nutGroupsOf(s) {
   const out = new Map();
@@ -30,8 +31,9 @@ export function nutGroupsOf(s) {
     for (const sc of rel.screws) {
       if (!sc.slot) continue;
       const key = `${rel.index}|${sc.slot.item}|${sc.slot.place}`; // (place: top.1, as joins name it; named: top, as said where the face has one slot)
-      if (!out.has(key)) out.set(key, { rel, ...sc.slot, at: [], screws: [] });
+      if (!out.has(key)) out.set(key, { rel, ...sc.slot, at: [], spans: [], screws: [] });
       out.get(key).at.push(sc.slot.distance);
+      out.get(key).spans.push(sc.slot.span ?? [sc.slot.distance, sc.slot.distance]);
       out.get(key).screws.push(sc);
     }
   return [...out.values()];
@@ -82,6 +84,31 @@ const closerSays = (g, w) =>
     : w.join
       ? `${g.item}'s end ${w.end} (the ${w.join.label})`
       : `${g.item}'s end ${w.end} (${w.item} placed there)`;
+// Where nuts in one slot are in each other's way: each nut takes its length of the slot, so two whose stretches
+// overlap cannot both be there, and nor can a nut and the head of a blind join sitting in that slot. Each crowding is
+// the nut, its stretch, and what it runs into (another nut, or a join's head) with how far
+function crowdedOf(s, groups) {
+  const out = [],
+    slots = new Map();
+  for (const g of groups)
+    g.spans.forEach((span, i) => {
+      const key = `${g.item}|${g.place}`;
+      if (!slots.has(key)) slots.set(key, []);
+      slots.get(key).push({ g, i, at: g.at[i], span });
+    });
+  for (const nuts of slots.values()) {
+    nuts.sort((p, q) => p.span[0] - q.span[0]);
+    for (let i = 0; i < nuts.length; i++)
+      for (let j = i + 1; j < nuts.length && nuts[j].span[0] < nuts[i].span[1] - EPS; j++)
+        out.push({ nut: nuts[j], other: nuts[i], by: nuts[i].span[1] - nuts[j].span[0] });
+    const { g } = nuts[0];
+    for (const c of closuresOf(s, g.item, g.place).filter((q) => q.head))
+      for (const n of nuts)
+        if (c.at > n.span[0] + EPS && c.at < n.span[1] - EPS)
+          out.push({ nut: n, head: c, by: Math.min(c.at - n.span[0], n.span[1] - c.at) });
+  }
+  return out;
+}
 const nutsSay = (g) => `${g.at.length} ${g.kind} nut${g.at.length > 1 ? 's' : ''} (${g.nut})`;
 
 // The nut of that thread made for the slot that goes in through its opening: a drop-in first, then the other kinds
@@ -192,6 +219,32 @@ export function slotNutChecks(s, f) {
   const groups = nutGroupsOf(s);
   if (!groups.length) return;
   const pre = preloadOf(s);
+  for (const c of crowdedOf(s, groups)) {
+    const { g, at, span } = c.nut,
+      where = `${g.item}'s ${g.named} slot`,
+      sc = g.screws[c.nut.i],
+      len = span[1] - span[0];
+    const what = c.head
+      ? `the head of the ${c.head.join.label}, which sits in that slot at ${mm(c.head.at)} mm`
+      : `the nut at ${mm(c.other.at)} mm${c.other.g.rel !== g.rel ? ` (${c.other.g.rel.label})` : ''}, by ${mm(c.by)} mm`;
+    f(
+      'fail',
+      `${g.rel.label}: the nut at ${mm(at)} mm in ${where} (${g.nut}, ${mm(len)} mm long, from ${mm(span[0])} to ${mm(span[1])} mm along it) runs into ${what}: two things cannot take the same stretch of slot. Move ${g.part}'s screw at least ${mm(c.by)} mm along, or ${c.head ? 'the join' : "space the screws a nut's length apart"}`,
+      `${g.rel.label}: nut`,
+      {
+        code: 'frame.nut',
+        at: sc.at.map(r3),
+        values: { along: at, span: span.map(r3), by: r3(c.by) },
+        refs: {
+          fasten: g.rel.index,
+          item: g.item,
+          place: g.place,
+          nut: g.nut,
+          ...(c.head ? { join: c.head.join.index } : { other: { fasten: c.other.g.rel.index, along: c.other.at } }),
+        },
+      },
+    );
+  }
   for (const g of groups) {
     const lo = Math.min(...g.at),
       hi = Math.max(...g.at),
