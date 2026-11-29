@@ -41,6 +41,8 @@
  * @property {number} [G] shear modulus, MPa (or give nu)
  * @property {number} [nu] Poisson's ratio, for G = E / 2(1 + nu)
  * @property {number} [density] g/cm³ (for gravity and modes; left out: weightless)
+ * @property {number} [strength] MPa, what sizing's stress limit holds each member's peak stress to (a member whose
+ *   material has none is not held to it; a choice a group may take needs one, its own or the member's)
  */
 /** @typedef {'rigid' | 'free' | number} Fixity how one rotation at an element's end is joined to its node: rigidly, not at all (a hinge), or through a spring of that many N·mm/rad */
 /** @typedef {'rigid' | 'pinned' | 'ball' | { rx?: Fixity, ry?: Fixity, rz?: Fixity }} EndJoin 'pinned' frees both bending rotations (ry, rz) and carries twist; 'ball' frees all three; or say each, about the element's local axes */
