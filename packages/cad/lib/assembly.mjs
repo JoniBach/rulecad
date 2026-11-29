@@ -108,13 +108,14 @@ export { satisfies }; // from @rulecad/versions
 // checked or printed.
 // An object item can be a variant: "object": "keycap:oem-r3" (or "variant": "oem-r3"), and pin a release: "keycap@0.4.0".
 // overrides: { itemId: { variable: value } }, set on this assembly's items by the assembly that uses it.
-// opts: { mirror: true } builds each object with its mirror settings (cad show).
+// opts: { mirror: true } builds each object with its mirror settings (cad show); { assembly } builds that assembly, as
+// read, in place of the file's (cad frame --size --write checks what it would write before writing it).
 export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) {
   await measurer();
   const outer = overrides;
   const [project, name] = ref.split('/');
   if (stack.includes(ref)) throw new Error(`assembly ${ref} contains itself (${[...stack, ref].join(' → ')})`);
-  let a = readJson(assemblyPath(ref));
+  let a = opts.assembly ? structuredClone(opts.assembly) : readJson(assemblyPath(ref));
   // A pose may set items' variables as well as joints ("cocked": { "run": -30, "action.travel": 25 }): a flexure bent
   // as the pose bends it, while the part itself is printed as drawn. The pose being built sets them on its items.
   const itemSets = (name) => {
@@ -280,8 +281,12 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       if (it.assembly)
         built.set(key, {
           key,
-          sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], sub, { ...opts, pose: undefined }),
-        }); // a pose names the outer assembly's joints
+          sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], sub, {
+            ...opts,
+            pose: undefined,
+            assembly: undefined,
+          }),
+        }); // a pose names the outer assembly's joints; an assembly given in place of a file is this one, not its items'
       else {
         const [ref, named] = String(it.object).split(':'),
           [objName, pin] = ref.split('@'),

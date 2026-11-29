@@ -7,7 +7,9 @@
 // own. The frame is the one frameModelOf builds, solved in every pose; only the beams' sections, alloys, mass and roll
 // change, and each join's spring with them: a join's stiffness follows the beams it joins (a 4040's blind join is eight
 // times a 2020's), so every profile pair tried is given the spring the check would give it (joinSpring). The result is a table: each group's profile, the limit that set it (the one its next lighter profile breaks)
-// and the margin, written into the assembly by cad frame --size --write.
+// and the margin, written into the assembly by cad frame --size --write. Every join a lighter profile would make must
+// go together (joinFit), its hex key able to reach a blind join's head; and cad frame --size --write checks the design
+// it would write, as cad check does, and writes nothing that fails.
 // Units: mm, N, MPa, kg, Hz.
 import { sizing, frame as solveFrame } from '@rulecad/fea/frame';
 import {
@@ -18,12 +20,17 @@ import {
   joinStiffness,
   boughtStiffness,
   JOINS,
+  outline,
+  footModel,
+  levellingFootModel,
+  stackingFootModel,
 } from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
 import { frameModelOf, FRAME_CHECK, excitesOf, rackOf, sideways, freeSaid } from './framecheck.mjs';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
+import { peekRuleSet } from './rules.mjs';
 
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -58,6 +65,8 @@ export const FRAME_SIZING = {
 };
 
 const SIZE_KEYS = ['profiles', 'groups', 'limits', 'by'];
+// the printed feet screwed into a beam's end, by fitting kind: each model says the tap and the screw it takes
+const FOOT_MODELS = { foot: footModel, 'levelling-foot': levellingFootModel, 'stacking-foot': stackingFootModel };
 const LIMIT_KEYS = ['deflection', 'stress', 'buckling', 'frequency', 'rack'];
 
 /**
@@ -125,8 +134,9 @@ const looks = (ax, n) => ax.X.map((v, k) => v * n[0] + ax.Y[k] * n[1]);
  * a slot in b's face whose opening passes the screw (the bore's thread) and holds its button head under the lips, the
  * head no wider than the slot's cavity; an end-tap join a bore in a's end and, where b's far face has a slot, a cap
  * head wider than its opening. A bought fitting must fit both profiles (its set's fitting.fit). A printed fitting is
- * drawn for the profiles it joins, so it goes with any; a join whose fitting comes later is not held to one. Null where
- * it fits, else why not. @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
+ * drawn for the profiles it joins, so it goes with any; a join whose fitting comes later is not held to one. A blind
+ * join's hex key must also reach its head through the access hole across b (keyBlocked), as fasten.access needs it: an
+ * OpenBeam's slanted slot floor keeps the key off a head in its own slot. Null where it fits, else why not. @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
  * @param {{ model: object, roll: number }} pb b's @param {object} given the workspace's sets
  * @param {(profile: object, length: number) => object} [beamOf] a beam's model of a profile and length (beamModel's; a caller asking often keeps them)
  * @returns {string | null}
@@ -179,7 +189,7 @@ export function joinFit(x, pa, pb, given, beamOf = beamAt) {
       return `${a(thread)} ${thread} button head, ${fx.head.across} mm across, pulls through ${name(Bm)}'s ${sl.opening} mm slot opening`;
     if (fx.head.across > sl.cavityWidth)
       return `${a(thread)} ${thread} button head, ${fx.head.across} mm across, does not go into ${name(Bm)}'s slot, ${sl.cavityWidth} mm wide under its lips`;
-    return null;
+    return keyBlocked(B, place, sl, thread, fx, name(Bm));
   }
   // end-tap: the screw through b, its cap head on b's far face
   const far = place
@@ -194,6 +204,88 @@ export function joinFit(x, pa, pb, given, beamOf = beamAt) {
 }
 const a = () => 'an'; // (a metric thread's name is said em: an M5, an M3)
 const beamAt = (profile, length) => beamModel(profile, { length });
+
+// Where a line across a section (from p, along d) is in metal: the spans [t0, t1] along it, from the outline's loops
+// (as @rulecad/frames' operations find a hole's walls)
+function metalAlong(loops, p, d) {
+  const ts = [];
+  for (const loop of loops)
+    for (let i = 0; i < loop.length; i++) {
+      const q0 = loop[i],
+        q1 = loop[(i + 1) % loop.length];
+      const s0 = d[0] * (q0[1] - p[1]) - d[1] * (q0[0] - p[0]),
+        s1 = d[0] * (q1[1] - p[1]) - d[1] * (q1[0] - p[0]);
+      if (s0 > 0 === s1 > 0) continue;
+      const k = s0 / (s0 - s1);
+      ts.push((q0[0] + k * (q1[0] - q0[0]) - p[0]) * d[0] + (q0[1] + k * (q1[1] - q0[1]) - p[1]) * d[1]);
+    }
+  ts.sort((x, y) => x - y);
+  const out = [];
+  for (let i = 0; i + 1 < ts.length; i += 2) out.push([ts[i], ts[i + 1]]);
+  return out;
+}
+const KEY_STRIPS = 16; // (lines across the key's width the section is looked along: its corners and between)
+
+/**
+ * Whether a blind join's hex key reaches its head straight, as fasten.access looks for it: the key comes in through
+ * the access hole drilled across b from its far face (the hole @rulecad/frames drills for the join, to its own depth)
+ * and on through b's section to the head under the near slot's lips. The section is the same all along the beam, so
+ * any metal across the key's width (its corners', from the hexkey set) between the head's top and the hole's end, or
+ * in the hole wider than the hole, stands in its way: a slot floor that slants down to a narrow groove (OpenBeam's)
+ * keeps the key off the head. Null where it reaches, else why not.
+ * @param {object} B b's beam model @param {object} place the place on b the head sits under @param {object} sl its slot
+ * @param {string} thread the screw's thread @param {object} fx its button-head screw's model @param {string} bName b's profile, as said
+ * @returns {string | null}
+ */
+function keyBlocked(B, place, sl, thread, fx, bName) {
+  const key = fx.head.key;
+  if (!(key > 0)) return null;
+  const far = B.places.find(
+    (q) => Math.abs(q.normal[0] + place.normal[0]) < 1e-9 && Math.abs(q.normal[1] + place.normal[1]) < 1e-9,
+  );
+  if (!far) return null; // (the join itself refuses a face with none across it)
+  let op;
+  try {
+    op = beamModel(B.profile, {
+      length: B.length,
+      ops: [{ op: 'access', at: `${far.name}@${B.length / 2}`, thread, head: 'button', through: 'beam' }],
+    }).ops.find((o) => o.op === 'access');
+  } catch {
+    return null; // (an access hole that cannot be drilled is the join's own refusal, said when it is built)
+  }
+  let radius = key / Math.cos(Math.PI / 6) / 2;
+  try {
+    const set = peekRuleSet('hexkey').rules,
+      i = set.sizes.value.findIndex((s) => Math.abs(s - key) < 1e-6);
+    if (i >= 0) radius = set.corners.value[i] / 2;
+  } catch {
+    // (no hexkey set: the key's corners by its size)
+  }
+  const loops = outline(B.profile).loops,
+    d = [-place.normal[0], -place.normal[1]],
+    side = [place.normal[1], -place.normal[0]];
+  // depths from b's near face, inward: the head's top, and where the access hole from the far face ends
+  const T = Math.max(...loops.flat().map((q) => (q[0] - place.at[0]) * d[0] + (q[1] - place.at[1]) * d[1])),
+    top = sl.lip + fx.head.height,
+    holeEnd = T - op.depth,
+    hole = op.diameter / 2;
+  for (let k = 0; k <= KEY_STRIPS; k++) {
+    const s = radius * ((2 * k) / KEY_STRIPS - 1),
+      p = [place.at[0] + side[0] * s, place.at[1] + side[1] * s];
+    for (const [t0, t1] of metalAlong(loops, p, d)) {
+      const undrilled = t1 > top + 1e-3 && t0 < holeEnd - 1e-3,
+        outsideHole = Math.abs(s) > hole + 1e-9 && t1 > Math.max(top, holeEnd) + 1e-3 && t0 < T - 1e-3;
+      if (undrilled || outsideHole)
+        return `a ${mm1(key)} mm hex key cannot reach ${a(thread)} ${thread} button head in ${bName}'s slot: ${
+          undrilled
+            ? `${bName}'s section stands in its way ${mm1(Math.max(t0, top) - top)} mm over the head, past the end of the Ø${mm1(op.diameter)} mm access hole`
+            : `the key is ${mm1(2 * radius)} mm across its corners and the access hole Ø${mm1(op.diameter)} mm`
+        }`;
+    }
+  }
+  return null;
+}
+const mm1 = (x) => String(+Number(x).toFixed(2));
 
 // a place's face as a fitting names it: the face, or the place where the face has several (a 2040's top.1)
 const faceName = (B, q) => (B.places.filter((p) => p.face === q.face).length > 1 ? q.name : q.face);
@@ -677,7 +769,8 @@ export function sizeChecks(s, f, helpers) {
 
 /**
  * The assembly with the sizing's profiles written in: each grouped beam's profile (and a quarter roll where it was
- * turned), and each printed end fitting on it drawn for the new profile. Each beam keeps its line (its axis), so a
+ * turned), and each printed end fitting on it drawn for the new profile; a printed foot's tap in the beam's end and its
+ * fasten's screw follow the new profile's end bore (a 1515's M3, not a 2020's M5). Each beam keeps its line (its axis), so a
  * deeper profile stands about its middle; where a beam's end butts against another's face and that face moves with
  * the other's new size, the end moves with it (the beam's length follows). A generated frame's rings keep their outer faces (a table's top
  * stays level with its legs' tops); a drawn beam whose new size would stand past the end of the beam it meets moves
@@ -813,6 +906,38 @@ export function writeSizing(raw, expanded, r) {
     }
     const on = typeof it.at === 'string' ? by.get(it.at.split('.')[0]) : null;
     if (on && it.fitting?.profile) it.fitting = { ...it.fitting, profile: on.profile };
+  }
+  // a printed foot screwed into a beam's end takes the new profile's end bore: its tap on the beam and its fasten's screw
+  // are worked out again from the foot's model for that profile, as the generator works them out (a 1515's M3, not the
+  // 2020's M5 it was drawn with)
+  for (const it of out.items ?? []) {
+    const model = FOOT_MODELS[it.fitting?.kind],
+      [beamId, end] = typeof it.at === 'string' ? it.at.split('.') : [],
+      x = by.get(beamId),
+      beam = items.get(beamId);
+    if (!model || !x || !beam?.beam || !['a', 'b'].includes(end)) continue;
+    let m;
+    try {
+      m = model(modelOf(x.profile), { end });
+    } catch (e) {
+      throw new Error(
+        `the sized profiles do not fit as drawn, so nothing is written: ${it.id}, a ${it.fitting.kind} on ${beamId}'s end ${end}, cannot be drawn for ${x.profile} (${String(e.message).replace(/^\w+: /, '')}); leave ${x.profile} out of frame.size.profiles, or change the foot`,
+      );
+    }
+    const tap = m.ops.find((o) => o.op === 'tap'),
+      sc = m.screws.find((o) => o.into === 'bore');
+    if (!tap || !sc) continue;
+    const ops = beam.beam.ops ?? [];
+    beam.beam.ops = [
+      ...ops.filter((o) => !(o.op === 'tap' && String(o.at ?? '').split('.')[0] === end)),
+      { op: 'tap', at: tap.at, thread: tap.thread, depth: tap.depth },
+    ];
+    for (const fa of out.fasten ?? [])
+      if (fa.into === beamId && Array.isArray(fa.through) && fa.through.includes(it.id)) {
+        fa.screw = `${sc.thread} ${sc.head}`;
+        if (typeof fa.note === 'string' && fa.note.startsWith(`${it.id} screwed into ${beamId}'s end `))
+          fa.note = `${it.id} screwed into ${beamId}'s end ${tap.at}`; // (the generator's own note, naming the bore)
+      }
   }
   // a blind or end-tap join at an end that now has several bores: one join a bore, each where its bore meets the face
   if (out.joins)

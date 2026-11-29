@@ -1231,9 +1231,14 @@ beam's end that butts against a face moves with that face as the other beam chan
 join at an end that now has two bores (a 2040) becomes a join a bore. A drawn beam whose new depth would stand past
 the end of the beam it meets (a rail flush with its legs' tops, now a 2060) moves along that beam by as much, so its
 face there stays where it was, if the move fits at its other end too; where it does not, nothing is written and the
-refusal names the join and the beam. Otherwise beams keep their lines. Check the
-written frame: its join checks hold every screw, nut and length, where the sizing held each join's screw and head to
-its slot.
+refusal names the join and the beam. Otherwise beams keep their lines. A printed foot on a beam's end takes the new
+profile's end bore: its tap and its fasten's screw are worked out again from the foot for that profile (a 1515's M3,
+not the 2020's M5 it was drawn with). Where every beam already has the profile chosen for it, nothing is written, and a
+generated frame stays generated. Before it writes, `--write` checks the design it would write as `cad check` does (with
+`--dry-run` too), and writes nothing that would fail: it names the failing checks, the first of them in full, so fix
+what they name or leave the profile that breaks them out of the list. The sizing holds each join to its slot (the
+screw through the opening, the head under the lips, and a blind join's hex key able to reach the head through its
+access hole); the check holds every screw, nut, length and seat.
 
 What it rests on: the joins' springs are estimates until the joint rig measures them, each worked out for the
 profiles tried; the sizing solves the drawn layout, with each beam's line where it is drawn, so a figure on the

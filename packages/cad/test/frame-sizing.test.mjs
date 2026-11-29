@@ -537,7 +537,7 @@ test("frame sizing: a table under a named load gets heavier long rails than legs
     const unsized = fs.readFileSync(file('hfs5'), 'utf8');
     assert.match(
       cad('frame', 'frame/hfs5', '--size', '--write', '--dry-run'),
-      /dry run, nothing written: would write projects\/frame\/assemblies\/hfs5\.json$/m,
+      /dry run, nothing written: would write projects\/frame\/assemblies\/hfs5\.json, which cad check passes$/m,
     );
     assert.equal(fs.readFileSync(file('hfs5'), 'utf8'), unsized, 'a dry run leaves the assembly as it was');
     assert.match(

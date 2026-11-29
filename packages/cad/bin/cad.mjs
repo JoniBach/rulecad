@@ -2691,13 +2691,14 @@ async function platesCommand(what, ref) {
 
 // An assembly's findings as cad check gives them: each pose (or the one asked for), what is the same in every pose
 // said once and the rest under the pose's name, after its files' schema check. cad kit counts the same list
-function assemblyFindings(s, a, pose) {
+// (raw: the assembly as it would be written, checked in place of its file's)
+function assemblyFindings(s, a, pose, raw) {
   const poses = pose ? [pose] : Object.keys(s.motion.poses);
   const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),
     layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
   const schemaProblems = [
-    ...(fs.existsSync(file)
-      ? schemaFindings(JSON.parse(fs.readFileSync(file, 'utf8')), 'assembly', path.relative(WS, file))
+    ...(raw || fs.existsSync(file)
+      ? schemaFindings(raw ?? JSON.parse(fs.readFileSync(file, 'utf8')), 'assembly', path.relative(WS, file))
       : []),
     ...[...layouts]
       .map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`))
@@ -2786,6 +2787,24 @@ async function kitCommand(ref) {
     );
 }
 
+// cad frame --size --write: the design it would write, built and checked as cad check checks it; refused, naming the
+// failing checks (each code and how many, the first three in full), where any check would fail
+async function refuseFailing(ref, next) {
+  const n = await buildAssembly(ref, [], {}, { assembly: next }),
+    failing = assemblyFindings(n, n.a, undefined, next).filter((x) => x.level === 'fail');
+  if (!failing.length) return;
+  const count = new Map();
+  for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
+  const codes = [...count].map(([c, k]) => (k > 1 ? `${c} x${k}` : c)).join(', '),
+    first = failing
+      .slice(0, 3)
+      .map((x) => x.text)
+      .join('; ');
+  throw new Error(
+    `${ref}: with the sized profiles written in, cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes}), so nothing is written. The first: ${first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
+  );
+}
+
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
   if (!isAssembly(ref))
@@ -2817,17 +2836,25 @@ async function frameCommand(ref) {
         throw new Error(
           `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
         );
+      // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
+      if (rows.every((x) => !x.roll && x.drawn.length === 1 && x.drawn[0] === x.profile.replace(/^profile-/, ''))) {
+        if (opt('json'))
+          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, unchanged: true }, null, 2));
+        console.log(sizingText(r).join('\n'));
+        return console.log(
+          `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
+        );
+      }
+      const next = writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r);
+      await refuseFailing(ref, next);
       if (opt('dry-run')) {
-        // the sizing and the check above, nothing written
+        // the sizing and the checks above, nothing written
         if (opt('json'))
           return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
         console.log(sizingText(r).join('\n'));
-        return console.log(`dry run, nothing written: would write ${rel(file)}`);
+        return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
       }
-      fs.writeFileSync(
-        file,
-        `${JSON.stringify(writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r), null, 2)}\n`,
-      );
+      fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
       if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(WS, file) }, null, 2));
       console.log(sizingText(r).join('\n'));
       return console.log(

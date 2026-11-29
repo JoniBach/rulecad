@@ -1,0 +1,8 @@
+{
+  "check": "frame-join-fit",
+  "about": "a blind join of OpenBeam to OpenBeam: the slot's floor slants down to a 1.65 mm groove, so a 2 mm hex key's corners meet it past the access hole and cannot reach the M3 button head",
+  "finding": "cad-frames-4",
+  "code": "join.fit",
+  "level": "fail",
+  "text": "cannot reach an M3 button head"
+}
