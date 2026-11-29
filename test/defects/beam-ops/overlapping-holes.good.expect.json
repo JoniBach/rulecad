@@ -1,0 +1,8 @@
+{
+  "check": "beam-ops",
+  "about": "the same two holes 6 mm apart leave metal between them",
+  "finding": "frames-structure-1",
+  "code": "beam.ops.clean",
+  "level": "pass",
+  "must_not": ["beam.op"]
+}

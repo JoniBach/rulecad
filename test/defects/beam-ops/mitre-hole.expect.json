@@ -1,0 +1,8 @@
+{
+  "check": "beam-ops",
+  "about": "a 45° mitre about top cuts the top's centre line 10 mm from end a, so a Ø5 hole at 8 mm is drilled into the air",
+  "finding": "frames-structure-4",
+  "code": "beam.op",
+  "level": "fail",
+  "text": "runs off end a, past its mitre"
+}
