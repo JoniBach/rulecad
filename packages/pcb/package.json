@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/pcb",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "Circuit boards from rules: parts from rule sets or any standard footprint, quarter-turn rotation, nets and autorouting; keyboards with every matrix track drawn by rule. Gerbers, KiCad files and a JLCPCB BOM. Circuit JSON written directly: no React.",
   "type": "module",
   "exports": "./pcb.mjs",
@@ -38,8 +38,8 @@
   "dependencies": {
     "@flatten-js/core": "1.6.14",
     "@jscad/modeling": "^2.12.0",
-    "@rulecad/fixings": "^0.1.3",
-    "@rulecad/rules": "^0.3.7",
+    "@rulecad/fixings": "^0.1.9",
+    "@rulecad/rules": "^0.3.31",
     "@resvg/resvg-js": "2.6.2",
     "@rulecad/smooth": "^0.2.0",
     "@tscircuit/capacity-autorouter": "0.0.982",

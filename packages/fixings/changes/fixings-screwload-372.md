@@ -1,7 +1,0 @@
----
-title: screwLoad's torque to tighten to keeps a plastic thread to half its stripping load
-bump: patch
----
-### Fixed
-
-- With no torque given, `screwLoad` chose the preload that left a thread in plastic twice the pull, so with little pull it said to tighten to 97 to 99% of the thread's estimated stripping load, and passed. A stripping load is an estimate and a torque's clamp scatters by a quarter to a third, so a maker who followed it could strip the thread on assembly. The preload it chooses now leaves the thread `fixings.load_margin` (twice) the preload and the pull together, within half of `most` (what the seat takes) and three quarters of the proof load: never more than half the stripping load. The thread's margin is now its stripping load over the preload and the pull together (`margins.thread`, and the finding's words: "It holds 2.03 times the preload and the load, the thread first"), where it was the pull over what the preload left; with no pull it is no longer "any number of" times. The finding says how much a torque's clamp scatters. If you upgrade, the torques recommended for screws in printed threads fall by about half (M3 in PLA 6 mm deep: 0.33 N·m where it was 0.66), and where `most` sets it, for a screw in a nut or an insert too, a torque given that clamps with more than half the stripping load now warns, and some joints that passed now warn that the lighter clamp holds their shear by friction fewer than twice over. No printed size changes.

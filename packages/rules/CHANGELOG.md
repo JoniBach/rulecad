@@ -3,6 +3,12 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.3.31: the licence says what the public domain dedication covers
+
+### Changed
+
+- LICENSE now says what CC0 covers: the kit's own choice and arrangement of the rule sets, their wording, the drawings and outlines drawn for the kit, and its estimates. The figures taken from makers' datasheets and standards are cited facts, copied one at a time with their source, not whole tables; the makers' documents stay theirs, and makers' names are their trademarks. No value changes, and no printed size moves.
+
 ## 0.3.30: TPU
 ### Added
 
@@ -11,7 +17,6 @@ read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value chan
   a second maker's (Polymaker PolyFlex TPU95-HF V5.5) stress at 100% strain, 15.5 MPa; and `flex_strain`, 0.25, the
   strain a flexure in it is sized to, an estimate (neither sheet gives a fatigue limit). Poisson's ratio 0.48 is an
   estimate. No existing value changed.
-
 
 ## 0.3.29: the Mega 2560 and a driver breakout (#199)
 ### Added
