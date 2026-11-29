@@ -68,14 +68,18 @@ function draw(refit) {
     try {
       m = carrierModel(p, { face: 'top', thread });
       break;
-    } catch {}
+    } catch {
+      // (no carrier for this thread in the top slot: the next, smaller thread is tried)
+    }
   }
   if (m) shown.push({ triangles: triangles(jscad, lay(inSlot(p.faces.top[0], length / 2 - m.total / 2, carrier(m)))) });
   let nut = null;
   try {
     nut = nutFor(p, 'front', m?.thread ?? 'M5');
     shown.push({ triangles: triangles(jscad, lay(inSlot(p.faces.front[0], length / 4, slotNut(nut)))), ink: 0.8 });
-  } catch {}
+  } catch {
+    // (no slot nut fits the front slot: the profile is shown without one)
+  }
   view.show(shown, { refit });
   findingsList(list, m ? m.findings : []);
   count.textContent = `${p.title}: ${p.sheet.area ?? '?'} mm² of metal, ${b.mass.toFixed(0)} g for ${length} mm. ${m ? `In its top slot, ${m.title}.` : 'No carrier fits its top slot.'} ${nut ? `In its front slot, ${nut.title}.` : "Its maker makes no nut for its front slot in the kit's sets: a carrier does instead."}`;

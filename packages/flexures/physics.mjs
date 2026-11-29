@@ -96,31 +96,6 @@ export function centrelines(kind, p) {
 }
 
 // ---------- contact ----------
-// The nearest point of a shape's outline to p, and whether p is inside (even-odd)
-function nearest(loops, p) {
-  let inside = false,
-    best = Infinity,
-    foot = null;
-  for (const l of loops)
-    for (let k = 0; k < l.length; k++) {
-      const a = l[k],
-        b = l[(k + 1) % l.length];
-      if (a[1] > p[1] !== b[1] > p[1] && p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]))
-        inside = !inside;
-      const ex = b[0] - a[0],
-        ey = b[1] - a[1],
-        len2 = ex * ex + ey * ey,
-        u = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / len2)) : 0;
-      const fx = a[0] + u * ex,
-        fy = a[1] + u * ey,
-        d = Math.hypot(p[0] - fx, p[1] - fy);
-      if (d < best) {
-        best = d;
-        foot = [fx, fy];
-      }
-    }
-  return { inside, dist: best, foot };
-}
 // A shape's signed distance on a grid (negative inside), worked out once: a contact query is then one interpolation,
 // and the walls it sees are smooth, which Newton's method likes
 function sdfOf(loops, h, margin) {
@@ -224,13 +199,6 @@ const sample = (loops, ds) =>
   );
 
 /**
- * The mechanism, solved through its sequence.
- * @param {object} m lamina's own: { parts, joints, material, height, gap, states, sequence, holds, kinematic (values →
- *   each body's transform, as [a, b, c, d, e, f]) }
- * @param {{ steps?: number, force?: number, contact?: number }} [o] steps along each transition (default 24); the most a
- *   hand pulls or pushes (N, default 50: more and it jams); contact stiffness (N/mm a point)
- */
-/**
  * The mechanism as beams and bodies, before anything moves: what the solve and the checks share. Cheap, so a build
  * that has the solve's results kept (cache.mjs) makes it afresh and reads them against it.
  * @param {object} m as simulate's @returns {{ skipped?: string[], sys?, bodies?, outline?, centre?, beams?, beamOf?, loose? }}
@@ -284,10 +252,11 @@ export function systemOf(m) {
  * The mechanism, solved through its sequence.
  * @param {object} m lamina's own: { parts, joints, material, height, gap, states, sequence, holds, kinematic (values →
  *   each body's transform, as [a, b, c, d, e, f]) }
- * @param {{ steps?: number, force?: number, contact?: number, friction?: number, system?: object }} [o] steps along each transition (default 24); the most a
- *   hand pulls or pushes (N, default 50: more and it jams); contact stiffness (N/mm a point); the system from systemOf, if made already
+ * @param {{ steps?: number, contact?: number, friction?: number, system?: object }} [o] steps along each transition
+ *   (default 24); contact stiffness (N/mm a point); friction between bodies that touch (default 0); the system from
+ *   systemOf, if made already. (The most a hand pulls or pushes is read by lamina, from its spec, not here.)
  */
-export function simulate(m, { steps = 24, force = 50, contact, friction = 0, system } = {}) {
+export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) {
   const { joints, material, height } = m,
     S = system ?? systemOf(m);
   if (S.skipped) return { skipped: S.skipped };
@@ -685,7 +654,7 @@ export function simulate(m, { steps = 24, force = 50, contact, friction = 0, sys
   let q = equilibrium(sys, { extra, held: still }).q,
     hand = new Set();
   const stateOf = (s) => m.states[s] || {};
-  const mark = (sh, label) => {
+  const mark = (sh) => {
     for (const [b, s] of Object.entries(sh.strain)) out.strain[beamOf[b]] = Math.max(out.strain[beamOf[b]] || 0, s);
   };
   for (let i = 0; i + 1 < seq.length; i++) {
@@ -866,11 +835,9 @@ export function simulate(m, { steps = 24, force = 50, contact, friction = 0, sys
       measure: (q) => measure(q, tripped.grips),
       centre,
       outline,
-      bodies,
       loose,
       material,
       height,
-      beams,
       start: tripped.q,
       ...m.fire,
     });
@@ -919,11 +886,9 @@ export function simulate(m, { steps = 24, force = 50, contact, friction = 0, sys
       measure: (q) => measure(q, grips),
       centre,
       outline,
-      bodies,
       loose,
       material,
       height,
-      beams,
       start,
       ...m.fire,
     });
@@ -947,8 +912,7 @@ export function bend(shape, lines) {
             b = ln.rest[i + 1],
             ex = b[0] - a[0],
             ey = b[1] - a[1],
-            l2 = ex * ex + ey * ey,
-            l = Math.sqrt(l2);
+            l2 = ex * ex + ey * ey;
           const u = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2,
             uc = Math.max(0, Math.min(1, u)),
             fx = a[0] + uc * ex,
@@ -1036,11 +1000,9 @@ function fire({
   touching,
   measure,
   outline,
-  bodies,
   loose,
   material,
   height,
-  beams,
   start,
   duration = 0.02,
   dt,

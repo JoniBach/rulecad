@@ -211,7 +211,6 @@ test('a task: reach and speed over a sheet, the error budget moved by a measurem
       fs.readFileSync(path.join(ws, '.preview/home/arm-square-plot.svg'), 'utf8'),
       /<animate attributeName="points"/,
     );
-    const { replay, chainFromMotion } = await import('@rulecad/robots');
     const send = await import(
         pathToFileURL(fileURLToPath(new URL('../../examples/bench/projects/arm/send.mjs', CAD))).href
       ),
@@ -319,7 +318,6 @@ test('loads on an upright arm: a tipping moment on its bearing, or printed clips
     assert.match(m.text, /shoulder: \d+ g carried: .* N m tipping/);
     assert.match(m.text, /b1 take [\d.]+ N equivalent against \d+ N static/);
     assert.ok(m.values.margin > 1 && m.values.tipping > 0);
-    const heavy = by(f, 'joint.moment', 0).values.tipping;
     assert.ok(by(f, 'link.deflection').values.total > 0.01, JSON.stringify(by(f, 'link.deflection')));
     assert.equal(by(f, 'link.deflection').predict.name, 'link.deflection');
     assert.match(by(f, 'assembly.frequency').text, /lowest mode is about \d+ Hz/);

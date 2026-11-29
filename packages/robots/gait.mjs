@@ -230,7 +230,7 @@ export function gait(o) {
       e.load = loads[j];
       if (loads[j] < -1e-6) e.tips = true;
     });
-    for (const [i, e] of each.entries()) if (!e.stance) clearance = Math.min(clearance, e.foot[2] + height);
+    for (const e of each) if (!e.stance) clearance = Math.min(clearance, e.foot[2] + height);
     for (const e of down) {
       const l = legs.find((x) => x.name === e.leg),
         tau = legTorques(l.chain, e.q, [0, 0, Math.max(0, e.load)]);

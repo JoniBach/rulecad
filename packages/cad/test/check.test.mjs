@@ -21,7 +21,7 @@ test('a raw number in a design fails the check', () => {
 });
 
 test('findings as data (--json), values, and why a value is what it is', () => {
-  const { ws, cad, done } = workspace();
+  const { cad, done } = workspace();
   try {
     cad('new', 'bathroom/soap-tray');
     const j = JSON.parse(cad('check', 'bathroom/soap-tray', '--json'));

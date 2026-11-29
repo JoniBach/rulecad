@@ -12,7 +12,7 @@ import { accuracyOf, sample, chainOf } from './task.mjs';
 import { machineOf } from './machine.mjs';
 import { shoppingList } from './list.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
-import { wiresFor, wireRoutesOf } from './assembly.mjs';
+import { wiresFor } from './assembly.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { withPreload } from './slotnuts.mjs';
 import { frameBuild } from './framebuild.mjs';

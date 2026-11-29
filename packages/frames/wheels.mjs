@@ -15,7 +15,7 @@ import { SETS } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 
-const { cuboid, cylinder, cylinderElliptic, polygon, roundedRectangle } = jscad.primitives,
+const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear, extrudeRotate } = jscad.extrusions,
   { subtract, union } = jscad.booleans;
 const { translate, transform, mirrorZ, rotateZ } = jscad.transforms;
@@ -395,7 +395,6 @@ export function wheelsModel(profile, o = {}) {
     throw new Error(
       `${what}: ${p.name}'s tracks are ${mm(below)} mm under its ${face} face, so on ${mm(He)} mm spacers the plate would sit ${mm(-gap)} mm into the beam: a shallower track or a longer spacer is needed`,
     );
-  const spacers = fig(w, 'spacer_lengths') ?? [];
   const across = g.sides[0].across,
     Y = r3(across + seat.axle),
     pitch = o.pitch ?? Math.ceil((2 * R + WHEEL_DEFAULTS.pitch.value) / 5 - 1e-9) * 5;
@@ -482,7 +481,7 @@ export function wheelsModel(profile, o = {}) {
       why: `plain aluminium spacer under each wheel on the ${g.sides[0].name} side`,
     },
   ];
-  const kitMass = wheelKitMass(w, rt, stackHalf);
+  const kitMass = wheelKitMass(w, rt);
   const m = {
     kind: 'fitting',
     fitting: 'wheel-plate',
@@ -599,7 +598,7 @@ export function wheelsModel(profile, o = {}) {
 }
 
 // a wheel's mass with its two bearings (an estimate: the plastic from its volume, the bearings from their set)
-function wheelKitMass(w, rt, stackHalf) {
+function wheelKitMass(w, rt) {
   const R = fig(w, 'wheel_diameter') / 2,
     W = fig(w, 'wheel_width'),
     seatR = setOf('wheel', 'bearing', rt.bearing, {}, () => []).rules.outer_diameter.value / 2;
@@ -806,8 +805,7 @@ export function sliderModel(profile, o = {}) {
     rr = WHEEL_DEFAULTS.round.value,
     line = k.line;
   const key = r3(s.opening - 2 * fit),
-    lipT = s.lip,
-    mouth = s.trackWidth ? (s.trackWidth - s.opening) / 2 : 0;
+    lipT = s.lip;
   if (key < 2 * line)
     throw new Error(
       `${what}: ${s.name}'s ${mm(s.opening)} mm opening leaves a key ${mm(key)} mm wide: too thin to print`,

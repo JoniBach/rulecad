@@ -23,7 +23,7 @@ import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
 
-const { polygon, rectangle, circle, cylinder, cuboid } = jscad.primitives;
+const { polygon, rectangle, circle, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
@@ -664,7 +664,7 @@ function tensuralLayout(p, what) {
 // shuttle (two anchor blocks on a bar, a round tab to push), the two compressive segments (each a slab beside its
 // line, with a foot at each end reaching back to it) and the four thin segments
 function tensuralFlat(k) {
-  const { a, c, pw, g0, o1, D, X1, wb, X2, gap } = k,
+  const { a, c, pw, g0, o1, D, X1, wb, X2 } = k,
     fr = 1.5;
   const base = [],
     shuttle = [],

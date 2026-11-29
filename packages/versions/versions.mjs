@@ -150,7 +150,7 @@ export function compare(before, after) {
   }
   for (const k of Object.keys(va)) if (!vb[k]) add('minor', `variant ${k} added`);
   // Layout files: compared only on what this object reads of each key (its layout variable's fields), plus positions
-  for (const [name, v] of Object.entries(after.object.variables || {}))
+  for (const v of Object.values(after.object.variables || {}))
     if (v.type === 'layout') {
       for (const n of v.choice || [v.value]) {
         const b = before.layouts?.[n],

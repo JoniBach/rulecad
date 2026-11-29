@@ -147,8 +147,7 @@ export function joinFit(x, pa, pb, given, beamOf = beamAt) {
     return bad ? `${x.j.fitting} does not fit ${name(A)} to ${name(Bm)}: ${bad.text}` : null;
   }
   if (!['blind', 'end-tap'].includes(kind)) return null;
-  const e = String(x.j.end ?? 'a')[0],
-    bores = A.bores ?? [];
+  const bores = A.bores ?? [];
   if (!bores.length) return `${name(A)} has no bore in its ends to tap, and a ${kind} join screws into one`;
   // b's face where the join meets it, in the world, and the place of the new profile that looks that way
   const drawn = x.B.m.places.find((q) => q.name === x.j.model.b.place);
@@ -604,23 +603,21 @@ export function frameSizing(s, helpers, given) {
 }
 
 // a limit's figure in words: what a lighter profile does there
-const unitOf = { deflection: 'mm', stress: 'MPa', buckling: 'x', frequency: 'Hz' };
 const sayLimit = (g) => {
   if (!g) return 'the lightest in the list';
   if (g.limit === 'fit') return `a join: with ${g.lighter}, ${g.where} does not go together (${g.why})`;
   if (g.limit === 'deflection' && /^racked /.test(g.case ?? ''))
     return `racking: with ${g.lighter}, the sway at ${g.where} ${g.case.replace(/^racked /, '')} breaks its limit ${n3(g.broken, 2)} times over`;
-  const u = unitOf[g.limit],
-    what =
-      g.limit === 'deflection'
-        ? `the sag at ${g.where}`
-        : g.limit === 'stress'
-          ? `the stress in ${g.where}`
-          : g.limit === 'buckling'
-            ? g.where === 'frame'
-              ? "the frame's buckling factor"
-              : `${g.where.replace(' (Euler)', '')}'s Euler margin`
-            : 'the lowest mode';
+  const what =
+    g.limit === 'deflection'
+      ? `the sag at ${g.where}`
+      : g.limit === 'stress'
+        ? `the stress in ${g.where}`
+        : g.limit === 'buckling'
+          ? g.where === 'frame'
+            ? "the frame's buckling factor"
+            : `${g.where.replace(' (Euler)', '')}'s Euler margin`
+          : 'the lowest mode';
   return `${g.limit}: with ${g.lighter}, ${what} breaks its limit ${n3(g.broken, 2)} times over`;
 };
 

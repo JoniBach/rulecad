@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   leaf,
   leafModel,
-  fixedGuided,
   fixedGuidedModel,
   parallelGuide,
   parallelGuideModel,
@@ -354,8 +353,7 @@ test('an elliptical hinge: with equal axes it is the circular notch within a few
 
 test("a cartwheel pivot: four spokes bent by the hub's turn, stiffer with a bigger hub; one piece with the arm out through the rim", () => {
   const p = { spoke: 10, thickness: 0.84, width: 8 },
-    m = cartwheelModel(p, pla),
-    I = (8 * 0.84 ** 3) / 12;
+    m = cartwheelModel(p, pla);
   assert.ok(Math.abs(m.strain(m.angle(0.02)) - 0.02) < 1e-12);
   // against the beam solver, not the formula's own words: four spokes fixed at the rim, the hub turned a milliradian
   for (const [hub, spoke] of [

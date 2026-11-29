@@ -445,8 +445,7 @@ export function profileModel(which, change = {}, given = {}) {
     place = { top: [0, 1, 1, 0], bottom: [0, -1, 1, 0], front: [-1, 0, 0, 1], back: [1, 0, 0, 1] };
   for (const face of FACES) {
     const [nx, ny, ax, ay] = place[face],
-      count = ax ? cells[0] : cells[1],
-      step = ax ? pitch[0] : pitch[1];
+      count = ax ? cells[0] : cells[1];
     const names = slotted
       ? faceSlots(what, name, figures[`slot_${face}`] ? `slot_${face}` : 'slot', v(`slot_${face}`, all), count)
       : Array(count).fill(null);

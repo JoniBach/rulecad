@@ -15,7 +15,7 @@ const { vectorText } = jscad.text,
   { expand } = jscad.expansions,
   { circle } = jscad.primitives;
 const { union, subtract } = jscad.booleans,
-  { translate, scale } = jscad.transforms,
+  { scale } = jscad.transforms,
   { measureBoundingBox } = jscad.measurements;
 
 // Arrows the font doesn't have, as lines in a box height tall: a shaft and a head, pointing up, then turned

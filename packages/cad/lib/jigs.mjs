@@ -33,7 +33,6 @@ import { cutListOf } from './beams.mjs';
 import { plasticOf } from './fittings.mjs';
 
 const { measureBoundingBox } = jscad.measurements,
-  { translate } = jscad.transforms,
   { geom3 } = jscad.geometries;
 const mm = (x) => String(+Number(x).toFixed(2)),
   r3 = (x) => +x.toFixed(3);

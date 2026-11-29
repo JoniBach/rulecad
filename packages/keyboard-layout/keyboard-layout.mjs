@@ -121,7 +121,9 @@ function parseRaw(text) {
   const rows = (data) => (Array.isArray(data) && data.length && !data.some(Array.isArray) ? [data] : data);
   try {
     return rows(JSON.parse(text));
-  } catch {}
+  } catch {
+    // (not JSON as written: read below as a raw KLE text, its keys unquoted)
+  }
   const quoted = `[${text}]`.replace(/([{,]\s*)([A-Za-z_][\w]*)\s*:/g, '$1"$2":');
   try {
     return rows(JSON.parse(quoted));

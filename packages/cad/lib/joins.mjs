@@ -535,8 +535,7 @@ function dropChecks(s, f, worlds) {
   const dir = (W, v) => [0, 1, 2].map((r) => W[4 * r] * v[0] + W[4 * r + 1] * v[1] + W[4 * r + 2] * v[2]);
   for (const j of s.joins) {
     const [id] = j.items,
-      e = j.end[0],
-      other = e === 'a' ? 'b' : 'a';
+      e = j.end[0];
     // held by this join alone: in no other join, as a or b
     if (s.joins.some((x) => x !== j && x.items.includes(id))) continue;
     const on = new Set([

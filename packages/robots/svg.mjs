@@ -625,7 +625,7 @@ export function svgToStrokes(svgText, opts = {}) {
     counts = {},
     skipped = {};
   const vp = viewportMatrix(rootEl, opts, findings, true, ctx);
-  const emit = (el, M, name) => {
+  const emit = (el, M) => {
     const tag = local(el.name);
     counts[tag] = (counts[tag] || 0) + 1;
     const base = el.attrs.id || `${tag}${counts[tag]}`;

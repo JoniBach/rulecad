@@ -516,7 +516,9 @@ export async function assumptionsTable(ref) {
     try {
       const [u, k] = name.split('.');
       rule = loadRuleSet(u).rules[k]?.rule ?? '';
-    } catch {}
+    } catch {
+      // (no such rule set or rule: the table leaves its rule blank)
+    }
     return `| \`${name}\` | ${rule} | estimate | \`cad measured ${ref} ${name}=<value>\` |`;
   });
   const out = [

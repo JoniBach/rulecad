@@ -28,7 +28,6 @@ import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { PRINTED_SERIES, PRINTED_DEFAULTS, JOINS, beamCreep, printerFigures } from '@rulecad/frames';
 import { beamOf } from './beams.mjs';
 
-const G = 9.80665;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -321,8 +320,7 @@ function sayMargin(r, k) {
  * @param {object} s a built assembly @param {object} fm frameModelOf's @param {Function} f the findings' sink @param {object} ctx frameChecks' helpers
  */
 export function printableCheck(s, fm, f, ctx) {
-  const opts = printedOption(s.a.frame.printed),
-    down = fm.down;
+  const opts = printedOption(s.a.frame.printed);
   const targets = [
     ...fm.loads.map((l) => {
       const b = l.beam ?? l.mount.beam;

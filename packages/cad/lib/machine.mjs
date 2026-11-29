@@ -452,7 +452,7 @@ export function animation(s, result) {
   const m = 10,
     draw = result.steps.drawn;
   const lines = draw
-    .map((d, i) => {
+    .map((d) => {
       const len = d.points.reduce((a, p, j) => (j ? a + Math.hypot(...p.map((x, k) => x - d.points[j - 1][k])) : 0), 0),
         start =
           moves

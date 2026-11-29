@@ -10,7 +10,6 @@
 // workspace's rule sets and the project's printer, as v.fixings is. The screws, nuts, washers and inserts are placed
 // as reference parts (hardware, below): faint, checked for overlap, and carried into previews and links.
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { fixingsFor, DEFAULTS, screwGroup, parseName, threads } from '@rulecad/fixings';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
@@ -1657,7 +1656,9 @@ export function fastenOf(s, worlds, opts = {}) {
             const n = nutModel(kind);
             if (across >= n.flats - 0.05 && across <= n.flats + 1 && (!seatNut || wantNut === kind))
               seatNut = { kind, model: n, across };
-          } catch {}
+          } catch {
+            // (not a nut the fixings know: no nut seat of this kind)
+          }
         }
       }
       if (end.slot) {
@@ -1770,7 +1771,9 @@ export function fastenOf(s, worlds, opts = {}) {
           try {
             const t = F.threadModel(fx, { internal: true, length: Math.max(end.depth, fx.pitch * 2) });
             if (end.free > fx.major - 2 * fx.pitch && end.free < fx.major + 1) threaded = t;
-          } catch {}
+          } catch {
+            // (no thread the fixings know for it: the hole is read as plain)
+          }
         }
         if (bt)
           say(
@@ -2999,11 +3002,15 @@ function screwFrom(h, fit, s) {
     const n = fit.fastener && parseName(String(fit.fastener));
     if (n && (n.item === 'screw' || n.item === 'thread'))
       return `${n.thread}${n.length != null ? `x${n.length}` : ''} ${n.head ?? 'cap'}`;
-  } catch {} // (a fastener in words, "Two push pins", names no thread)
+  } catch {
+    // (a fastener in words, "Two push pins", names no thread)
+  }
   let sets = {};
   try {
     sets = fixingsContext({ project: s.project, dir: paths.project(s.project) }).context.sets;
-  } catch {}
+  } catch {
+    // (the project's fixings can't be read: only the kit's own threads are known)
+  }
   const known = threads({ sets }),
     set = /\b[mM](\d+(?:_\d+)?)\.\w/.exec([h.depth, h.ring].filter((x) => typeof x === 'string').join(' '));
   if (set) {

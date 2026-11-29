@@ -59,7 +59,7 @@ test('features: holes, pockets and ribs that print without supports in a part ly
   const { countersink, teardropHole, nutPocket, crushRibs, wallOpening } = await import('@rulecad/shapes');
   const { cuboid } = jscad.primitives,
     { translate } = jscad.transforms,
-    { subtract, union } = jscad.booleans,
+    { subtract } = jscad.booleans,
     { geom3 } = jscad.geometries;
   const printer = { bed: 256, overhang: 45, layer: 0.2, bridge: 5, support_gap: 0.2 };
   const block = (z) => translate([0, 0, z / 2], cuboid({ size: [30, 30, z] }));
@@ -247,7 +247,7 @@ test('text: arrows among letters, in line with them', () => {
 });
 
 test("seats: a bearing pocket to the printer's fit, ledge and relief, printing unsupported each way it goes in", async () => {
-  const { seatSize, bearingSeat, plainBearing, shaftShoulder, clipGroove, ops } = await import('@rulecad/shapes');
+  const { seatSize, bearingSeat, plainBearing, shaftShoulder, clipGroove } = await import('@rulecad/shapes');
   const { check } = await import('@rulecad/printcheck');
   const { cuboid } = jscad.primitives,
     { translate } = jscad.transforms,

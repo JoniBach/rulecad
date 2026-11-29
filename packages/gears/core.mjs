@@ -424,8 +424,7 @@ function half(g) {
   // without a fillet (or a round), the corner itself
   const rootQ = root ? root.q : g.q0,
     tipQ = tip ? tip.q : g.q1;
-  const rootFoot = root ? root.foot : g.flank(g.q0),
-    tipFoot = tip ? tip.foot : g.flank(g.q1);
+  const rootFoot = root ? root.foot : g.flank(g.q0);
   const rootT = root ? root.t : g.flankT(g.rootLevel),
     tipT = tip ? tip.t : g.flankT(g.tipLevel);
   const pts = [

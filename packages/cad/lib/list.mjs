@@ -24,7 +24,9 @@ export function materialOf(project) {
     name = String(readJson(path.join(paths.project(project), 'project.json')).material || 'pla')
       .toLowerCase()
       .split(/\s/)[0];
-  } catch {}
+  } catch {
+    // (no project.json to read: PLA)
+  }
   try {
     const set = loadRuleSet(name);
     return { name, density: set.rules.density.value, ...(set.rules.cost ? { cost: set.rules.cost } : {}) };
@@ -39,7 +41,9 @@ export function printedParts(s) {
   let flow = 12;
   try {
     flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {}
+  } catch {
+    // (no x1c rule set: 12 mm³/s, a usual print flow)
+  }
   const by = new Map();
   for (const p of s.parts) {
     if (p.role !== 'part' && p.role != null) continue;
@@ -71,7 +75,9 @@ function inPlaceRow(s, printed) {
   let flow = 12;
   try {
     flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {}
+  } catch {
+    // (no x1c rule set: 12 mm³/s, a usual print flow)
+  }
   const volume = members.reduce((t, p) => t + p.volume, 0),
     row = {
       id: members.map((p) => p.id).join(', '),
@@ -137,7 +143,9 @@ export function shoppingList(s) {
   let flow = 12;
   try {
     flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {}
+  } catch {
+    // (no x1c rule set: 12 mm³/s, a usual print flow)
+  }
   for (const b of bolts.values()) {
     const mm3 = (b.grams / mat.density) * 1000;
     printed.push({
@@ -166,7 +174,9 @@ export function shoppingList(s) {
     let grams = null;
     try {
       grams = screwModel(m.thread, { length: m.length, head: m.head, anyLength: true }).mass;
-    } catch {}
+    } catch {
+      // (not a screw the fixings can weigh: listed with no weight)
+    }
     add(m.name, m.count, `${m.item} on ${m.other} (its mount, a fit that fastens)`, {
       kind: 'screw',
       thread: m.thread,
@@ -202,11 +212,15 @@ export function shoppingList(s) {
         try {
           const m = pinModel(x.fastener, { material: mat.name });
           more = { kind: 'pin', made: m.made, thread: null, length: m.length, grams: m.grams };
-        } catch {}
+        } catch {
+          // (not a pin the fixings know: listed as it is named)
+        }
       if (x.magnet)
         try {
           more = { kind: 'magnet', made: 'bought', thread: null, length: null, grams: magnetModel(x.fastener).grams };
-        } catch {}
+        } catch {
+          // (not a magnet the fixings know: listed as it is named)
+        }
       add(x.fastener, x.count != null ? x.num(x.count) : 1, x.note || `${x.a} / ${x.b}`, more);
     }
   // Rounded up to whole packs (packs.pack), the spares said
@@ -214,7 +228,9 @@ export function shoppingList(s) {
   try {
     const r = loadRuleSet('packs').rules.pack;
     pack = { size: r.value, rule: 'packs.pack', kind: r.kind };
-  } catch {}
+  } catch {
+    // (no packs rule set: fixings are listed one by one)
+  }
   const fixings = [...fasteners.values()]
     .map((l) => ({
       ...l,

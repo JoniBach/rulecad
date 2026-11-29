@@ -41,7 +41,9 @@ export function insideWorkspace(file) {
     let link = false;
     try {
       link = fs.lstatSync(p).isSymbolicLink();
-    } catch {} // (not there yet: nothing to follow)
+    } catch {
+      // (not there yet: nothing to follow)
+    }
     if (link)
       throw new Error(
         `${path.relative(WS, p)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace. Make ${path.relative(WS, p)} a folder or file of the workspace's own`,

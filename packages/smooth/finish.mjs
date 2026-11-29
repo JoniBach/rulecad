@@ -7,7 +7,7 @@
 //    of the same copper is laid across the corner, so the notch between them (where etchant pools: an acid trap) becomes
 //    two obtuse corners.
 // Every new piece of copper keeps the board's clearance from everything else; what can't be finished is listed.
-import { copperOf, netsOf, padShape, distance, inside, segSeg } from './core.mjs';
+import { copperOf, netsOf, distance, inside, segSeg } from './core.mjs';
 
 const EPS = 1e-6;
 const len = (v) => Math.hypot(v.x, v.y);
@@ -67,7 +67,7 @@ const within = (f, p) =>
  */
 export function finishCircuit(
   json,
-  { movable = () => true, clearance, stubs = [0.3, 0.2, 0.12, 0.06], jitter = 0.02, square = (pad) => true } = {},
+  { movable = () => true, clearance, stubs = [0.3, 0.2, 0.12, 0.06], jitter = 0.02, square = () => true } = {},
 ) {
   json = structuredClone(json);
   const net = netsOf(json),

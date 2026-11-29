@@ -112,15 +112,13 @@ export function fromParts(list) {
   const m = fromTriangles(list.flatMap((x) => x.triangles)),
     parts = [];
   // fromTriangles drops triangles that snapping collapses, so count each part's survivors in order
-  let at = 0,
-    kept = 0;
+  let kept = 0;
   const grid = (v) => v.map((c) => Math.round(c / m.q)).join(',');
   for (const x of list) {
     const first = kept;
     for (const tri of x.triangles) {
       const k = tri.map(grid);
       if (k[0] !== k[1] && k[1] !== k[2] && k[0] !== k[2]) kept++;
-      at++;
     }
     parts.push([
       x.name,

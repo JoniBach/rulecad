@@ -515,7 +515,9 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     await chrome?.stop(); // and waited for: its profile folder is in use until then
     try {
       fs.rmSync(dir, { recursive: true, force: true });
-    } catch {} // a temp folder: the system clears it anyway
+    } catch {
+      // (a temp folder: the system clears it anyway)
+    }
   }
 });
 
@@ -842,7 +844,9 @@ test(
       try {
         fs.rmSync(dir, { recursive: true, force: true });
         fs.rmSync(ws, { recursive: true, force: true });
-      } catch {} // a temp folder: the system clears it anyway
+      } catch {
+        // (a temp folder: the system clears it anyway)
+      }
     }
   },
 );
@@ -1025,7 +1029,9 @@ test(
       try {
         fs.rmSync(dir, { recursive: true, force: true });
         fs.rmSync(ws, { recursive: true, force: true });
-      } catch {}
+      } catch {
+        // (a temp folder: the system clears it anyway)
+      }
     }
   },
 );

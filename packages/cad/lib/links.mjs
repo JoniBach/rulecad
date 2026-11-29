@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fromParts, fromShapes, encode, check as checkLink, expand } from '@rulecad/model-link';
 import { fmt } from './rules.mjs';
 import { paths, config } from './workspace.mjs';
-import { host, readJson } from './host.mjs';
+import { readJson } from './host.mjs';
 import { pcbEngine } from './design.mjs';
 import { shapes, motionData, checkAssembly, wireRoutesOf } from './assembly.mjs';
 import { slotOf } from './threemf.mjs';

@@ -275,12 +275,10 @@ export function guidesStage({
 
 // Pins: each post on a floor of its own body, capped, and what turns on it cut back. (From lamina(): it reads the mechanism as solved; what it declares goes back)
 export function pinsStage({
-  spec,
   f,
   gap,
   height,
   inverse,
-  joined,
   parts,
   pinsOf,
   places,

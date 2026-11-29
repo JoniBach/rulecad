@@ -83,13 +83,6 @@ export { jsBackend };
  */
 
 /**
- * A problem described in shapes, on a grid: each cell inside the space (or a keep region) is free, kept or avoided;
- * supports and loads go on the nodes in or near them that touch material that may be solid. A 3D grid's sides are
- * rounded up to a multiple of 2, 4 or 8 cells (extra cells are outside the space), so multigrid can halve it.
- * @param {Problem} p
- * @returns {object} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
- */
-/**
  * What a case's forces add up to: their total's size (N), and if that's nothing, the moment they turn the part with
  * (N·mm, about where they act, weighted by size): a twist.
  * @param {{ at: number[], force: number[] }[]} loads
@@ -116,6 +109,13 @@ export function resultant(loads) {
   return { size, moment: size < 1e-9 * all ? Math.hypot(...turn) : 0 };
 }
 
+/**
+ * A problem described in shapes, on a grid: each cell inside the space (or a keep region) is free, kept or avoided;
+ * supports and loads go on the nodes in or near them that touch material that may be solid. A 3D grid's sides are
+ * rounded up to a multiple of 2, 4 or 8 cells (extra cells are outside the space), so multigrid can halve it.
+ * @param {Problem} p
+ * @returns {object} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
+ */
 export function discretise(p) {
   const space = [p.space].flat(),
     keep = p.keep || [],
@@ -1323,6 +1323,13 @@ function draftEvery(draft) {
   return Math.max(1, Math.floor(1 / Math.tan((draft * Math.PI) / 180) + 1e-9));
 }
 
+const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's compliances, over the kept cells
+const ERODE = 0.7,
+  DILATE = 0.3,
+  DILATE_EVERY = 10,
+  ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
+const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
+
 /**
  * The problem as a function of the design densities x (one per cell, 0 to 1), at projection sharpness beta:
  * physical(x, beta) gives the densities the part is made of (filtered, printable, projected, kept and avoided cells
@@ -1332,13 +1339,6 @@ function draftEvery(draft) {
  * @param {ReturnType<typeof discretise>} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
-const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's compliances, over the kept cells
-const ERODE = 0.7,
-  DILATE = 0.3,
-  DILATE_EVERY = 10,
-  ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
-const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
-
 export function model(spec, { method, backend = jsBackend } = {}) {
   clash(spec);
   const g = makeGrid(spec.grid),
@@ -2995,8 +2995,8 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
       return held[n] ? p : p.map((x, q) => Math.min(hi[q], Math.max(lo[q], x + f * (avg[q] - x))));
     });
   }
-  // Printable: faces past the limit tipped back, and tips lifted, in turn until neither finds any (each can make work for
-  // the other: a lifted tip leaves a face sloping more, a tipped face can leave a corner lowest)
+  // Printable: faces past the limit tipped back, and downward bumps filled, in turn until neither finds any (each can
+  // make work for the other: a filled bump leaves a face sloping more, a tipped face can leave a corner lowest)
   if (overhang) settle({ vertices: pts, faces }, { overhang, lo, hi, held });
   return weld(pts, faces, h * 1e-7);
 }
@@ -3175,44 +3175,6 @@ function fill(pts, faces, held, { up }, lo) {
       }
   }
   return moved > 0;
-}
-
-// Tips lifted: a corner lower than every corner round it (along the build direction), on faces facing down, starts in
-// mid-air, where a printer has nothing to lay it on. Smoothing leaves these under edges and bridges. Each is raised level
-// with its lowest neighbour, which leaves a small flat underside (bridged), until none are left. The bed's corners and
-// those held on the grid's sides stay.
-function lift(pts, faces, held, { up }, lo, passes = 50) {
-  const q = 'xyz'.indexOf(up[1]),
-    s = up[0] === '-' ? -1 : 1,
-    near = pts.map(() => new Set()),
-    facing = new Float64Array(pts.length);
-  for (const f of faces) {
-    for (let i = 0; i < 3; i++) {
-      near[f[i]].add(f[(i + 1) % 3]);
-      near[f[i]].add(f[(i + 2) % 3]);
-    }
-    const [p, r, t] = f.map((n) => pts[n]),
-      u = [0, 1, 2].map((x) => r[x] - p[x]),
-      w = [0, 1, 2].map((x) => t[x] - p[x]);
-    const nq = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]][q];
-    for (const m of f) facing[m] += s * nq;
-  }
-  const bed = s > 0 ? lo[q] : null,
-    height = (v) => s * v[q];
-  for (let pass = 0; pass < passes; pass++) {
-    let moved = 0;
-    for (let m = 0; m < pts.length; m++) {
-      if (held[m] || !near[m].size || facing[m] >= 0 || (bed !== null && Math.abs(pts[m][q] - bed) < 1e-9)) continue;
-      let lowest = Infinity;
-      for (const n of near[m]) lowest = Math.min(lowest, height(pts[n]));
-      if (height(pts[m]) < lowest - 1e-6) {
-        pts[m][q] = s * lowest;
-        moved++;
-      }
-    }
-    if (!moved) return pass > 0;
-  }
-  return true;
 }
 
 /**

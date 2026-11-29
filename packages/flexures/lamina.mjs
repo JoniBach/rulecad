@@ -21,9 +21,7 @@ import { curve, curveClearance } from './curves.mjs';
 import { ports, models } from './compose.mjs';
 import { simulate, systemOf, bend, centrelines } from './physics.mjs';
 import { stage, timer } from './cache.mjs';
-import { shapeOf, fixedLoads, equilibrium } from './beams.mjs';
-import { outOfPlane } from './outofplane.mjs';
-import { grid as feaGrid, analyse as feaAnalyse } from '@rulecad/fea';
+import { shapeOf, equilibrium } from './beams.mjs';
 import {
   AREA,
   TOUCH,
@@ -36,7 +34,6 @@ import {
   GAMMA,
   LEAFLIKE,
   FE_CELLS,
-  FE_MOST,
   SHARP_TURN,
   rad,
   deg,
@@ -46,7 +43,6 @@ import {
   shift,
   turn,
   ready,
-  empty,
   union,
   intersect,
   subtract,
@@ -65,7 +61,7 @@ import {
   gapBetween,
   collide,
 } from './plane.mjs';
-import { shares, split, fromOutlines, smooth, coverage, fePeak } from './bent.mjs';
+import { shares, split, fromOutlines, smooth, fePeak } from './bent.mjs';
 import { flooded } from './flooded.mjs';
 import { bridgesStage, guidesStage, pinsStage } from './print3d.mjs';
 import { checksStage } from './checks.mjs';
@@ -1357,7 +1353,6 @@ export async function lamina(spec) {
     }
   }
   if (sim) {
-    const unitOf = (jn) => (joints[jn].turning ? '°' : ' mm');
     for (const tr of sim.transitions) {
       for (const c of tr.curve) {
         const peak = Math.max(...c.points.map(([, F]) => Math.abs(F))),
@@ -1581,7 +1576,7 @@ export async function lamina(spec) {
   }
 
   mark('physics');
-  const { layer, bridgeMost, bridges, arches, guidesHeld, cuts } = bridgesStage({
+  const { layer, bridges, arches, guidesHeld, cuts } = bridgesStage({
     spec,
     f,
     height,
@@ -1595,7 +1590,7 @@ export async function lamina(spec) {
     state,
   });
   mark('bridges');
-  const { guides, layers } = guidesStage({
+  const { layers } = guidesStage({
     spec,
     f,
     gap,
@@ -1612,12 +1607,10 @@ export async function lamina(spec) {
   });
   mark('guides');
   const { pinWork } = pinsStage({
-    spec,
     f,
     gap,
     height,
     inverse,
-    joined,
     parts,
     pinsOf,
     places,
@@ -1862,9 +1855,7 @@ export async function lamina(spec) {
     await checksStage({
       arches,
       bridges,
-      carried,
       cuts,
-      ends,
       f,
       findings,
       frames,

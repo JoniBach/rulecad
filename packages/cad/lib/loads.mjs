@@ -601,7 +601,6 @@ export function accelChecks(s, f, helpers, masses, payload) {
 function pinv2(J, v) {
   // Minimum-norm joint rates for a tool velocity, from a 2-row or 3-row Jacobian
   const R = J.map((r) => r),
-    n = R.length,
     M = R.map((a) => R.map((b) => a.reduce((t, x, i) => t + x * b[i], 0)));
   const y = solveN(M.map((row, i) => [...row, v[i]]));
   return y && J[0].map((_, i) => R.reduce((t, r, k) => t + r[i] * y[k], 0));

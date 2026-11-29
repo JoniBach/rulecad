@@ -1135,9 +1135,7 @@ export function spiralSpringModel(p, m) {
   refuseSpiral('spiralSpringModel', p, m);
   const { path, thickness, length } = spiralPath(p),
     { E } = m,
-    w = p.width,
-    t = p.thickness,
-    pt = p.pitch;
+    w = p.width;
   const seg = path.slice(1).map((b, i) => {
     const a = path[i],
       h = (thickness[i] + thickness[i + 1]) / 2;
@@ -1575,7 +1573,7 @@ export function pinJoint(
  * @param {{ fit?: number, support_gap?: number, layer?: number }} printer
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
  */
-export function pinJointCheck({ pin: d, width: w, clearance = 0.2, lift = 0.2 }, printer) {
+export function pinJointCheck({ width: w, clearance = 0.2, lift = 0.2 }, printer) {
   const out = [],
     f = (level, text, code) => out.push({ level, text, code }),
     fit = printer.fit ?? 0.2,

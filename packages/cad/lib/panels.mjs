@@ -46,7 +46,6 @@ const local = (f, p) => {
   return [0, 1, 2].map((k) => r3(dot(col(f, k), q)));
 };
 const localDir = (f, v) => [0, 1, 2].map((k) => r3(dot(col(f, k), v)));
-const near = (a, b) => Math.abs(a - b) < 1e-6;
 
 /** The working figures of panels in assemblies, each with what it rests on. */
 export const PANEL_CHECK = {
@@ -259,8 +258,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
     const toPanel = (p) => [r3(dot(sub(p, O), u)), r3(dot(sub(p, O), v)), r3(dot(sub(p, O), out))],
       dirPanel = (q) => [r3(dot(q, u)), r3(dot(q, v)), r3(dot(q, out))];
     const holes = [],
-      anchors = {},
-      mine = [];
+      anchors = {};
     // a part on an edge's beam at a distance along it: its address, turned so its y looks into the bay
     const onBeam = (e, at, part) => {
       const dist = r3(dot(sub(at, org(e.f)), e.d)),
@@ -549,7 +547,9 @@ export async function panelBuilt(it, id) {
   let ops = null;
   try {
     ops = await booleans('manifold');
-  } catch {} // (cut by Manifold where installed, so the overlap check reads it exactly)
+  } catch {
+    // (cut by Manifold where installed, so the overlap check reads it exactly; JSCAD's booleans otherwise)
+  }
   const { model: m, anchors } = it._panel,
     parts = named(
       {

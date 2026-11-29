@@ -2,7 +2,7 @@
 // the share of its joint's motion its place along the flexure gives it; the peak is a plane-stress solution of the
 // flexure and a band of the bodies it joins, scaled to the travel.
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
-import { AREA, FE_MOST, empty, union, intersect, grow, area, box, moved, all, within } from './plane.mjs';
+import { AREA, FE_MOST, union, intersect, grow, area, box } from './plane.mjs';
 
 // ---------- drawing a flexure bent ----------
 // Each point's share of the joint's motion: its distance along the flexure from the root over that plus its distance
@@ -106,7 +106,8 @@ export const smooth = (s) => s * s * (3 - 2 * s);
 // printed flexure yields. Here the flexure and a band of each body it grows from are laid on a grid of squares (each
 // filled by how much of it is inside), the body it grows from held, the body on its tip made stiff and pushed along the
 // way it moves, and the plane-stress solution scaled to the travel. The peak is the most any solid cell sees (von
-// Mises, as a strain); done again on cells 0.6 the size, a peak that keeps rising is a sharp corner.
+// Mises, as a strain), from one solve on one grid. Whether that peak sits in a sharp corner is lamina's to say: its
+// reentrant() finds the corners where the outline turns into the material, and a peak within two cells of one is sharp.
 export function coverage(shape, g, x0, y0, sub = 3) {
   const { nx, ny, h } = g,
     out = new Float64Array(nx * ny),

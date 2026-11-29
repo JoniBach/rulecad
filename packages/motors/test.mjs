@@ -16,8 +16,8 @@ import {
 } from '@rulecad/motors';
 
 const { measureBoundingBox: bb, measureVolume: vol } = jscad.measurements;
-const { intersect, subtract, union } = jscad.booleans;
-const { translate, mirrorZ } = jscad.transforms;
+const { intersect, subtract } = jscad.booleans;
+const { translate } = jscad.transforms;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (±${tol})`);
 const size = (g) => {
   const [a, b] = bb(g);

@@ -1128,7 +1128,7 @@ export function frame(model, o = {}) {
           }
       }
   }
-  const factor = n ? factorise(K) : { solve: (b) => new Float64Array(0), loose: [] };
+  const factor = n ? factorise(K) : { solve: () => new Float64Array(0), loose: [] };
   if (model.loose !== undefined && model.loose !== 'refuse' && model.loose !== 'hold')
     refuse(
       'input',
@@ -2151,7 +2151,7 @@ export function sizing(model, o = {}) {
     }
     const fine = L.buckling || L.frequency ? frame(subdivide(m, pieces)) : null;
     if (L.buckling)
-      cases.forEach((c, ci) => {
+      cases.forEach((c) => {
         if (!holds(c, 'buckling')) return;
         try {
           const f = fine.buckling({ ...stCase(c), count: 1 }).factors[0];

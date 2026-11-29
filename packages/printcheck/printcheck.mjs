@@ -183,7 +183,6 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
 
   // Flat on the bed: the lowest point is z = 0, and faces there point straight down.
   let base = 0,
-    down = 0,
     support = 0,
     zs = [];
   // Where a finding is: the box round the faces it's about, { lo, hi } (for a reader to point at)
@@ -224,7 +223,6 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
       grow(overBox, p);
     }
     if (nz > 1 - eps) flatUp.push({ p, z: zmax });
-    if (nz < 0) down += area;
   }
   if (Math.abs(lo[2]) > eps)
     f('fail', `lowest point is at z = ${mm(lo[2])} mm, not on the bed (z = 0)`, 'print.off-bed', { z: lo[2] });

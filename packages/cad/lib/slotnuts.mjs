@@ -90,7 +90,9 @@ function throughNut(s, g) {
   for (const kind of THROUGH) {
     try {
       return nutFor(b.profile, g.place, g.thread, { kind, given: givenFor(framesContext(), b.profile.name) });
-    } catch {}
+    } catch {
+      // (this kind of nut doesn't fit the slot: the next kind is tried)
+    }
   }
   return null;
 }

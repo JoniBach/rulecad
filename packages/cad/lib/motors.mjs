@@ -1055,7 +1055,9 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
       d.spec.deflection != null
         ? s.num(d.spec.deflection)
         : (peekRuleSet(printerOf(s.project)).rules.fit?.value ?? 0.2);
-  } catch {}
+  } catch {
+    // (no printer rule set, or a deflection that doesn't read as a number: the usual 0.2 mm fit is the limit)
+  }
   const bend = limit / Math.max(fe.deflection, 1e-9),
     strong = mat.strength / Math.max(fe.stress, 1e-9),
     margin = Math.min(bend, strong),
@@ -1094,7 +1096,7 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
 
 // A "shaft" fit: a motor's shaft in the bore of a part. Reads the bore from the part as drawn: a slice across the
 // shaft at the grip, a ray out from the axis every few degrees, the wall inside and outside.
-export function shaftFit(x, s, f, { placeItems, jointValues, mul, materialName, holeComp = 0.1 }) {
+export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
   // (a printed hole comes out holeComp smaller across, so a drawn bore is that much tighter on the real shaft)
   const motion = s.motion,
     top = (n) => String(n).split(/[.@]/)[0],

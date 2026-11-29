@@ -12,7 +12,7 @@ const areaOf = (gauge, base) => {
 };
 
 // Anchors to world points at given joint values
-function pointer(s, { placeItems, jointValues, mul, marksOf }) {
+function pointer(s, { mul }) {
   const motion = s.motion,
     ids = motion.items.map((x) => x[0]);
   const marks = (id, name) => motion.marks.find((m) => m.id === id && m.name === name);

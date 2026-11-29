@@ -12,7 +12,7 @@ import jscad from '@jscad/modeling';
 import { letJointModel, need } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 
-const { cuboid, cylinder, polygon, polyhedron } = jscad.primitives;
+const { cuboid, cylinder, polygon } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, rotateZ, transform } = jscad.transforms;

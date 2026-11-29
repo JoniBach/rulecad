@@ -311,7 +311,7 @@ test("frame checks: a shelf frame with 5 kg at mid-span sags as a hand calculati
 });
 
 test('frame checks: a figure on estimated joins says so even where the springs change nothing, and a beam riding a moving joint weighs on the frame', () => {
-  const { ws, cad, done } = workspace();
+  const { ws, done } = workspace();
   try {
     const at = (f) => path.join(ws, 'projects/frame', f),
       file = at('assemblies/portal.json');

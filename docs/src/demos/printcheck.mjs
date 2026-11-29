@@ -53,8 +53,7 @@ const setting = {
   shelf: ['Reach', 0.5, 10, 0.5, 1, 'mm'],
 };
 const pick = el.querySelector('#shape');
-let input,
-  kind = 'lean';
+let kind = 'lean';
 function draw(value, refit) {
   const tris = triangles(jscad, shapes[kind](value));
   view.show([{ triangles: tris }], { refit });
@@ -64,7 +63,7 @@ function setup() {
   kind = pick.value;
   controls.querySelector('label')?.remove();
   const [label, min, max, step, value, unit] = setting[kind];
-  input = slider(controls, { label, min, max, step, value, unit }, (x) => draw(x));
+  slider(controls, { label, min, max, step, value, unit }, (x) => draw(x));
   draw(value, true);
 }
 pick.addEventListener('change', setup);

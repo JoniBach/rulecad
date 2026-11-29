@@ -382,7 +382,7 @@ const shared = (a) => {
 const patterns = new WeakMap();
 export function pattern(g) {
   if (patterns.has(g)) return patterns.get(g);
-  const { dim, nodes, cellDofs: m, edof } = g,
+  const { dim, nodes } = g,
     nk = dim === 3 ? g.nz : 0,
     corners = CORNERS[dim];
   const id = (i, j, k) => (dim === 3 ? g.node(i, j, k) : g.node(i, j));
@@ -1043,13 +1043,7 @@ export function stress(g, u, modulus, nu) {
       for (let q = 0; q < rows; q++) t += D[p * rows + q] * strain[q];
       return modulus[e] * t;
     });
-    out[e] =
-      dim === 2
-        ? Math.sqrt(s[0] * s[0] - s[0] * s[1] + s[1] * s[1] + 3 * s[2] * s[2])
-        : Math.sqrt(
-            ((s[0] - s[1]) ** 2 + (s[1] - s[2]) ** 2 + (s[2] - s[0]) ** 2) / 2 +
-              3 * (s[3] ** 2 + s[4] ** 2 + s[5] ** 2),
-          );
+    out[e] = vonMises(s, dim);
   }
   return out;
 }

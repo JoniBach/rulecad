@@ -278,7 +278,9 @@ const stageStore = () => ({
     if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined;
     try {
       host.touch(f);
-    } catch {}
+    } catch {
+      // (a cache file that can't be marked as used may be pruned sooner: only slower)
+    }
     return host.readText(f);
   }, // (CAD_NO_CACHE: computed afresh, and kept)
   put: (k, text) => {
@@ -287,8 +289,10 @@ const stageStore = () => ({
     try {
       prune(STAGES, STAGES_KEEP);
       host.writeText(f, text);
-    } catch {}
-  }, // (a cache that can't be written is only slower)
+    } catch {
+      // (a cache that can't be written is only slower)
+    }
+  },
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 // The autorouter's results, for a board built in the sandbox: the child reads them from the route cache's folder, and
@@ -306,7 +310,9 @@ const routeStore = () => {
       if (!f || !ownCacheFile(f, root)) return;
       try {
         host.writeText(f, text);
-      } catch {}
+      } catch {
+        // (a cache that can't be written is only slower)
+      }
     },
   }; // (a cache that can't be written is only slower; kept as @rulecad/pcb keeps its own, unpruned)
 };
@@ -337,7 +343,9 @@ export function fixingsContext(d) {
         sets[s.name ?? f.slice(0, -5)] = s;
         text.push(raw);
       }
-    } catch {} // (a broken set is cad check's to name, where a design uses it)
+    } catch {
+      // (a broken set is cad check's to name, where a design uses it)
+    }
   }
   const name = printerOf(d.project),
     peek = (n) => {
@@ -357,7 +365,9 @@ export function fixingsContext(d) {
         Object.entries(set.rules).map(([k, r]) => [k, typeof values[k] === 'number' ? { ...r, value: values[k] } : r]),
       ),
     };
-  } catch {}
+  } catch {
+    // (no printer rule set, or one that doesn't resolve: no printer here, and a print check says so)
+  }
   let material = null;
   try {
     const f = path.join(d.dir, 'project.json');
@@ -367,7 +377,9 @@ export function fixingsContext(d) {
           .trim()
           .toLowerCase()
           .split(/\s/)[0] || null;
-  } catch {}
+  } catch {
+    // (a project.json that can't be read is cad check's to name: no material here)
+  }
   kitRules ||= (() => {
     const k = RULE_DIRS.at(-1);
     return crypto
@@ -580,7 +592,9 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     const c = kept;
     try {
       host.touch(hit);
-    } catch {} // recently used: kept when the cache is pruned
+    } catch {
+      // (marked as recently used, so kept when the cache is pruned: only slower if it can't be)
+    }
     for (const e of entries) if (c.used.includes(e.name)) e.used = true;
     const parts = c.parts.map(({ solid: f, ...p }) => ({ ...p, geometry: fromFaces(f) }));
     if (c.circuit) Object.assign(values, (await pcbEngine()).outputs(c.circuit, c.matrix));
@@ -707,7 +721,9 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
           ...(fixings ? { fixings } : {}),
         }),
       );
-    } catch {} // a cache that can't be written is only slower
+    } catch {
+      // (a cache that can't be written is only slower)
+    }
   return {
     object,
     values,

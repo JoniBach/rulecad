@@ -15,7 +15,7 @@ import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad } from './pivots.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
-const { subtract, union } = jscad.booleans;
+const { subtract } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { rotateZ } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;

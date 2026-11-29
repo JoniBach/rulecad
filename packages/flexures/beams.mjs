@@ -298,6 +298,8 @@ function luSolve(A, b, n) {
   return x;
 }
 
+const BALANCE = 1e-4; // the share of the forces at work that may be left unbalanced
+
 /**
  * Equilibrium: the unknowns that leave no net force, with some held where they're put (`held`: dof index to value) and
  * forces on others (`loads`: dof index to force). Newton's method, with a line search on the energy and a little
@@ -307,7 +309,6 @@ function luSolve(A, b, n) {
  * @returns {{ q: Float64Array, energy: number, reaction: Map<number, number>, strain: Record<string, number>, converged: boolean, iterations: number }}
  *   reaction: the force (or moment) it takes to hold each held dof where it is
  */
-const BALANCE = 1e-4; // the share of the forces at work that may be left unbalanced
 export function equilibrium(
   sys,
   { held = new Map(), loads = new Map(), start, tol = 1e-7, iterations = 60, extra } = {},

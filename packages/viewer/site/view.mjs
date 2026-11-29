@@ -612,7 +612,6 @@ function show(model) {
       tilt,
       camera,
       renderer,
-      stage,
       mid,
       spin: (on) => {
         view.spin = on;
@@ -1213,7 +1212,7 @@ function errorColour(e, limit) {
       : COLOUR.fail;
 }
 
-async function drawing(model, motion, { turn, tilt, camera, renderer, stage, mid, spin }) {
+async function drawing(model, motion, { turn, tilt, camera, renderer, mid, spin }) {
   const T = model.task,
     { chainFromMotion, ik, fk, jacobian } = await import('./robots/robots.mjs'),
     { marginAt } = await import('./robots/kinematics.mjs');
@@ -2120,7 +2119,9 @@ function split() {
     document.body.style.setProperty('--split', `${pct}%`);
     try {
       localStorage.setItem(KEY, String(pct));
-    } catch {}
+    } catch {
+      // (storage is turned off in this browser: the split just isn't remembered)
+    }
   };
   const saved = Number(
     (() => {
