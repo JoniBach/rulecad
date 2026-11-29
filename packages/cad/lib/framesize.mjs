@@ -240,8 +240,13 @@ const KEY_STRIPS = 16; // (lines across the key's width the section is looked al
 function keyBlocked(B, place, sl, thread, fx, bName) {
   const key = fx.head.key;
   if (!(key > 0)) return null;
+  // the place across from it on the same line, as @rulecad/frames' blind join drills its access hole (on a face with
+  // two slots, a 2040's, the one in line with the head's)
   const far = B.places.find(
-    (q) => Math.abs(q.normal[0] + place.normal[0]) < 1e-9 && Math.abs(q.normal[1] + place.normal[1]) < 1e-9,
+    (q) =>
+      Math.abs(q.normal[0] + place.normal[0]) < 1e-9 &&
+      Math.abs(q.normal[1] + place.normal[1]) < 1e-9 &&
+      Math.abs(place.normal[0] * (q.at[1] - place.at[1]) - place.normal[1] * (q.at[0] - place.at[0])) < 1e-6,
   );
   if (!far) return null; // (the join itself refuses a face with none across it)
   let op;
