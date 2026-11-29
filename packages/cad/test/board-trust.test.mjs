@@ -1,8 +1,9 @@
-// Board designs and in-memory designs, and trust (issue #338). A board design (an object whose .json says
-// "engine": "pcb") runs in the tool's own process, with the board engine, not in the sandbox: so a workspace with one
-// is asked about once (cad trust), as one that turns the sandbox off is. A workspace held in memory (memoryHost) has
-// no sandbox at all, so its designs run only when the caller says it trusts them (build's trusted: true). Both used
-// to run with nothing asked: a cloned board workspace ran any code on its first cad check.
+// Board designs and in-memory designs, and trust (issues #338 and #341). A board design (an object whose .json says
+// "engine": "pcb") runs in the sandbox, as every design does (board-sandbox.test.mjs), so it asks for no trust; it
+// runs in the tool's own process only in a workspace that trusts its designs ("sandbox": false and cad trust), and
+// then only a design of that workspace's own. A workspace held in memory (memoryHost) runs its designs in the sandbox
+// through its runDesign, or in the tool's process when the caller says it trusts them (build's trusted: true, and
+// only true itself). Before #338 a cloned board workspace ran any code on its first cad check.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +24,8 @@ const BOARD_JSON = { name: 'b', title: 'Board', version: '0.1.0', engine: 'pcb',
   variables: { w: { value: 30, unit: 'mm', rule: 'Width' }, d: { value: 20, unit: 'mm', rule: 'Depth' }, thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' } } };
 
 // (helpers.mjs's workspace(), with a project for boards, its cad() run with CAD_TRUST cleared: cad.run keeps the exit status)
-function boardWorkspace() {
-  const { ws, cad: inWs } = workspace({});
+function boardWorkspace(config = {}) {
+  const { ws, cad: inWs } = workspace(config);
   fs.mkdirSync(path.join(ws, 'projects/p/objects'), { recursive: true });
   fs.writeFileSync(path.join(ws, 'projects/p/project.json'), JSON.stringify({ name: 'p', objects: ['b'] }));
   const env = { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json'), CAD_TRUST: '', CAD_NO_CACHE: '1' };
@@ -36,61 +37,18 @@ function boardWorkspace() {
   return { ws, env, cad, board, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
 }
 
-test('an untrusted board design is refused and runs nothing; cad trust lists it, and after that it builds', () => {
-  const w = boardWorkspace();
-  try {
-    const mark = path.join(w.ws, 'ran.txt');
-    w.board('b', mark);
-    const before = w.cad.run('check', 'p/b');
-    assert.notEqual(before.status, 0, before.stdout);
-    const said = before.stdout + before.stderr;
-    assert.match(said, /board designs run outside the sandbox/);
-    assert.match(said, /projects\/p\/objects\/b\.json/, 'it names the object file');
-    assert.match(said, /"engine": "pcb"/, 'and the field that asks');
-    assert.match(said, /cad trust/);
-    assert.ok(!fs.existsSync(mark), 'the board design did not run before the workspace was trusted');
-    const trusted = w.cad('trust');
-    assert.match(trusted, /trusted .* for board designs run outside the sandbox/);
-    assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(w.ws, '.trusted.json'), 'utf8'))), [['board designs run outside the sandbox']], 'what cad trust records');
-    const after = w.cad.run('check', 'p/b');
-    assert.equal(after.status, 0, after.stdout + after.stderr);
-    assert.ok(fs.existsSync(mark), 'once trusted, it builds');
-    // a second board design later is covered by the same answer: the question is whether the workspace's boards run
-    w.board('c', path.join(w.ws, 'ran-c.txt'));
-    assert.equal(w.cad.run('check', 'p/c').status, 0);
-  } finally { w.done(); }
-});
-
-test('a workspace with no board design asks nothing for boards', () => {
+test('a workspace asks nothing for its board designs: they run in the sandbox', () => {
   const w = boardWorkspace();
   try {
     fs.writeFileSync(path.join(w.ws, 'projects/p/objects/plain.json'), JSON.stringify({ name: 'plain', version: '0.1.0', variables: {} }));
     assert.match(w.cad('trust'), /nothing to trust/);
+    w.board('b', path.join(w.ws, 'ran.txt'));
+    assert.match(w.cad('trust'), /nothing to trust/, 'a board design asks nothing either');
   } finally { w.done(); }
 });
 
-test('asks() reads the objects once per run, and a board design that appears later is still asked about when it is built', () => {
-  const w = boardWorkspace();
-  try {
-    const mark = path.join(w.ws, 'ran.txt');
-    const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import fs from 'node:fs';
-      const { asks } = await import(${JSON.stringify(LIB('workspace.mjs'))});
-      const { build, locate } = await import(${JSON.stringify(LIB('design.mjs'))});
-      const first = asks();
-      fs.writeFileSync(${JSON.stringify(path.join(w.ws, 'projects/p/objects/b.json'))}, ${JSON.stringify(JSON.stringify(BOARD_JSON))});
-      fs.writeFileSync(${JSON.stringify(path.join(w.ws, 'projects/p/objects/b.js'))}, ${JSON.stringify(BOARD(mark))});
-      const cached = asks(); // (not read again: the scan is kept for the run)
-      let code = null;
-      try { await build(locate('p/b')); } catch (e) { code = e.code || e.message; }
-      console.log(JSON.stringify({ first, cached, code, later: asks() }));
-    `], { cwd: w.ws, encoding: 'utf8', env: w.env });
-    assert.deepEqual(JSON.parse(out), { first: [], cached: [], code: 'workspace.untrusted', later: ['board designs run outside the sandbox'] });
-    assert.ok(!fs.existsSync(mark));
-  } finally { w.done(); }
-});
-
-// A workspace in memory: a design run there runs in the tool's own process, so only when the caller trusts it
+// A workspace in memory: a design run there runs in the sandbox (memoryHost's runDesign), or with trusted: true in the
+// tool's own process
 const memoryBuild = (root, mark, options) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
   import fs from 'node:fs';
   const { useHost, memoryHost } = await import(${JSON.stringify(LIB('host.mjs'))});
@@ -106,13 +64,13 @@ const memoryBuild = (root, mark, options) => JSON.parse(execFileSync(process.exe
   console.log(JSON.stringify({ code, message, parts }));
 `], { cwd: os.tmpdir(), encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: root, CAD_TRUST: '', CAD_NO_CACHE: '1' } }));
 
-test('a design in a workspace held in memory is refused unless the caller passes trusted: true', () => {
+test('a design in a workspace held in memory runs in the sandbox unless the caller passes trusted: true', () => {
   const root = path.resolve('/rulecad-memory-trust-test'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memtrust-')), mark = path.join(dir, 'ran.txt');
   try {
     const refused = memoryBuild(root, mark, {});
-    assert.equal(refused.code, 'workspace.untrusted', refused.message);
-    assert.match(refused.message, /trusted: true/);
-    assert.ok(!fs.existsSync(mark), 'the design did not run');
+    assert.equal(refused.code, 'design.sandbox', refused.message);
+    assert.match(refused.message, /designs can't import "node:fs"/);
+    assert.ok(!fs.existsSync(mark), 'the design did not run in the tool\'s process');
     const ran = memoryBuild(root, mark, { trusted: true });
     assert.equal(ran.code, null, ran.message);
     assert.equal(ran.parts, 1);
@@ -121,8 +79,10 @@ test('a design in a workspace held in memory is refused unless the caller passes
 });
 
 // Ways round the gate found after it was written
+// A workspace that trusts its designs ("sandbox": false, then cad trust) runs them in the tool's process: its trust
+// covers its own designs, a board's included, not one from another folder
 test('a trusted workspace does not run a board design from outside its folder', () => {
-  const w = boardWorkspace(), other = boardWorkspace();
+  const w = boardWorkspace({ sandbox: false }), other = boardWorkspace();
   try {
     w.board('b', path.join(w.ws, 'ran.txt'));
     assert.equal(w.cad.run('trust').status, 0);
@@ -133,6 +93,7 @@ test('a trusted workspace does not run a board design from outside its folder', 
     assert.match(r.stdout + r.stderr, /outside this workspace/);
     assert.ok(!fs.existsSync(mark), 'the other workspace\'s board did not run under this one\'s trust');
     assert.equal(w.cad.run('check', path.join('projects', 'p', 'objects', 'b.json')).status, 0, 'its own board, by its path, still runs');
+    assert.ok(fs.existsSync(path.join(w.ws, 'ran.txt')), 'in the tool\'s process, as the workspace trusts its designs');
   } finally { w.done(); other.done(); }
 });
 
@@ -141,14 +102,14 @@ test('a workspace in memory runs designs only for trusted: true itself, not a va
   try {
     for (const trusted of ['false', 1, 'yes', {}]) {
       const r = memoryBuild(root, mark, { trusted });
-      assert.equal(r.code, 'workspace.untrusted', `${JSON.stringify(trusted)}: ${r.message}`);
-      assert.ok(!fs.existsSync(mark), `${JSON.stringify(trusted)}: the design did not run`);
+      assert.equal(r.code, 'design.sandbox', `${JSON.stringify(trusted)}: ${r.message}`); // (run in the sandbox, which refuses its node:fs)
+      assert.ok(!fs.existsSync(mark), `${JSON.stringify(trusted)}: the design did not run in the tool's process`);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a board design linked into a trusted workspace from elsewhere is elsewhere', () => {
-  const w = boardWorkspace(), other = boardWorkspace();
+  const w = boardWorkspace({ sandbox: false }), other = boardWorkspace();
   try {
     w.board('b', path.join(w.ws, 'ran.txt'));
     assert.equal(w.cad.run('trust').status, 0);

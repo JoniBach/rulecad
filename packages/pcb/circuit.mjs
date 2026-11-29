@@ -1133,14 +1133,32 @@ export async function neckDown(json, traces, neck) {
 // The autorouter's pipelines, tried in order until one routes the board: its own, then its others, each a different search
 const PIPELINES = ['AutoroutingPipelineSolver', 'AutoroutingPipelineSolver4', 'AutoroutingPipelineSolver5', 'AutoroutingPipelineSolver6', 'AutoroutingPipelineSolver8'];
 
-// The route cache: a file per router input, named by its hash and the router's version. Nothing (null) when unset
+// The route cache: a route per router input, keyed by the SHA-256 (64 hex digits) of the input and the router's
+// version. Kept in the store routeStore() was given, else as a file of that name in the folder RULECAD_ROUTE_CACHE
+// names; nothing (null) when neither is set. (cad's design sandbox can't write files: its runner sets a store that
+// reads the folder and hands what it routed back to the tool, which writes it.)
+let routes = null;
+/**
+ * Where the autorouter's results are kept, in place of the RULECAD_ROUTE_CACHE folder: `get(key)` gives a route's
+ * text (JSON) or undefined, `put(key, text)` keeps one; null goes back to the folder. Keys are 64 hex digits.
+ * @param {{ get: (key: string) => string | undefined, put: (key: string, text: string) => void } | null} store
+ */
+export function routeStore(store) { routes = store; }
 async function routeCache(input) {
   const dir = typeof process !== 'undefined' && process.env?.RULECAD_ROUTE_CACHE;
-  if (!dir) return null;
+  if (!dir && !routes) return null;
   const [fs, path, crypto, { createRequire }] = await Promise.all([import('node:fs'), import('node:path'), import('node:crypto'), import('node:module')]);
   let version = '?';
   try { version = createRequire(import.meta.url)('@tscircuit/capacity-autorouter/package.json').version; } catch {}
-  const file = path.join(dir, `${crypto.createHash('sha256').update(JSON.stringify([version, input])).digest('hex')}.json`);
+  const key = crypto.createHash('sha256').update(JSON.stringify([version, input])).digest('hex');
+  if (routes) {
+    const store = routes;
+    return {
+      read: () => { try { const text = store.get(key); return text === undefined ? null : JSON.parse(text); } catch { return null; } },
+      write: (traces) => { try { store.put(key, JSON.stringify(traces)); } catch {} },
+    };
+  }
+  const file = path.join(dir, `${key}.json`);
   return {
     read: () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } },
     write: (traces) => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(traces)); } catch {} }, // (a cache that can't be written is only slower)

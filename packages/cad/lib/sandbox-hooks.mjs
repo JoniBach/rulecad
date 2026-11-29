@@ -7,6 +7,9 @@ import path from 'node:path';
 import { builtinModules } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// (Not @rulecad/pcb: a board design reaches the board engine as v.pcb, which the runner loads as the tool's own
+// module. The engine imports Node's modules, which a package a design may import may not, and the permission model
+// holds it to reads only.)
 const ALLOWED = ['@jscad/modeling', '@rulecad/shapes', '@rulecad/flexures', '@rulecad/gears', '@rulecad/motors', '@rulecad/frames', '@rulecad/fixings'];
 
 // Each allowed package's real folder, as the tool itself finds it (from its entry up to the package.json of that

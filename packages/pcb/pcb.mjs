@@ -13,8 +13,8 @@
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
 import fs from 'node:fs';
 import path from 'node:path';
-import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps } from './circuit.mjs';
-export { bounds };
+import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps, routeStore } from './circuit.mjs';
+export { bounds, routeStore }; // (routeStore: where the autorouter's results are kept, circuit.mjs)
 import { createRequire } from 'node:module';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a

@@ -1,5 +1,8 @@
 // The sandbox's runner: reads { js, values, meta } on stdin, runs the design's main(values), and writes its parts'
 // faces (and the rules it read) as JSON on stdout. Started by sandbox.mjs, under Node's permission model.
+// A board design (board set) gets v.pcb, the board engine, and what it hands back is built into Circuit JSON here:
+// the reply carries that circuit (and the matrix, and a cloned board's source) in place of parts, and the tool makes
+// the board's solid from it. Routes the autorouter found are read from the tool's route cache and handed back.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as shapes from '@rulecad/shapes';
@@ -20,11 +23,20 @@ for (const k of ['getBuiltinModule', 'binding', '_linkedBinding', 'dlopen', 'kil
 }
 const chunks = [];
 for await (const c of process.stdin) chunks.push(c);
-const { js, values, meta, engine, optional, stages, bound } = JSON.parse(Buffer.concat(chunks).toString('utf8')), context = bound?.fixings;
+const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(Buffer.concat(chunks).toString('utf8')), context = bound?.fixings;
 // A lamina's slow stages: read from the tool's cache (the workspace is readable), and what this run makes handed back
 // with the parts for the tool to write (this process can't)
 const kept = {}; // (what this run made of them)
 if (stages) flexures.laminaCache({ salt: stages.salt, get: (k) => { try { return fs.readFileSync(path.join(stages.dir, `${k}.json`), 'utf8'); } catch { return undefined; } }, put: (k, text) => { kept[k] = text; } });
+// A board's engine: @rulecad/pcb, loaded only for a board design, its mount bound to the workspace's thread sets (as
+// data, like v.fixings), and its routes kept as the stages are
+const routes = {};
+let pcb = null, mounted = false;
+if (board) {
+  pcb = await import('@rulecad/pcb');
+  if (pcb.routeStore) pcb.routeStore({ get: (k) => { if (!board.routes) return undefined; try { return fs.readFileSync(path.join(board.routes, `${k}.json`), 'utf8'); } catch { return undefined; } }, put: (k, text) => { routes[k] = text; } });
+}
+const engineFor = () => ({ ...pcb, mount: (thread, x, y, o = {}) => { mounted = true; return pcb.mount(thread, x, y, { sets: context?.sets, ...o }); } });
 const stdout = process.stdout, done = (o) => stdout.write(JSON.stringify(o), () => exit(0));
 // stdout carries the result, so what a design prints (console.log, to see a value) goes to stderr, which the tool passes on
 console.log = console.info = console.debug = (...a) => console.error(...a);
@@ -32,10 +44,14 @@ try {
   const mod = await import(js);
   if (typeof mod.main !== 'function') throw Object.assign(new Error('the design has no exported main(v)'), { code: 'design.main' });
   const ops = await shapes.ops(engine || 'jscad'), df = designFixings({ ...(context || {}), ops }); // (v.fixings: bound to the project, as the build's own is)
-  const { v, read } = watch(values, { shapes, flexures, gears, motors, frames: designFrames(bound?.frames), fixings: df.fixings, ops }, optional);
+  const { v, read } = watch(values, { shapes, flexures, gears, motors, frames: designFrames(bound?.frames), fixings: df.fixings, ops, ...(pcb ? { pcb: engineFor() } : {}) }, optional);
   const { shapes: made, mechanism } = unpack(await mod.main(v));
-  const parts = named(made, meta).map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) }));
-  done({ parts, read: [...read], ...(mechanism ? { mechanism } : {}), ...(df.used() ? { fixings: df.found() } : {}), ...(Object.keys(kept).length ? { stages: kept } : {}) });
+  const found = { read: [...read], ...(mechanism ? { mechanism } : {}), ...(df.used() ? { fixings: df.found() } : {}), ...(Object.keys(kept).length ? { stages: kept } : {}) };
+  if (pcb) { // a circuit board: its Circuit JSON, for the tool to make the board's solid and files from
+    const { board: b, matrix, clone } = made && made.board ? made : { board: made };
+    const circuit = await pcb.render(b);
+    done({ parts: [], ...found, board: { circuit, ...(matrix ? { matrix } : {}), ...(clone ? { source: clone } : {}) }, ...(mounted ? { mounted } : {}), ...(Object.keys(routes).length ? { routes } : {}) });
+  } else done({ parts: named(made, meta).map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })), ...found });
 } catch (e) {
   const line = lineOf(e, js);
   done({ error: { message: e?.message || String(e), ...(line ? { line } : {}), ...(e?.name === 'SyntaxError' ? { syntax: true } : {}), code: e?.code && typeof e.code === 'string' && !/^ERR_/.test(e.code) ? e.code : e?.code === 'ERR_ACCESS_DENIED' ? 'design.sandbox' : 'design.run', ...(e?.code === 'ERR_ACCESS_DENIED' && e.resource ? { resource: e.resource } : {}) } });
