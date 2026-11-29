@@ -100,7 +100,7 @@ test('a route the autorouter finds in the sandbox is kept by the tool, in the wo
   } finally { w.done(); }
 });
 
-test('the thin-picro macropad builds in the sandbox, untrusted, with the same circuit as in the tool\'s process', () => {
+test('the thin-picro macropad builds in the sandbox, untrusted, with the same circuit as in the tool\'s process', { skip: !node22 && 'the macropad routes its remaining connections, which needs Node 22' }, () => {
   const { ws, done } = workspace(null);
   try {
     for (const f of ['cad.config.json', 'projects', 'rules', 'models']) fs.cpSync(path.join(EXAMPLE, f), path.join(ws, f), { recursive: true });
