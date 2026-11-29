@@ -77,6 +77,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   `@rulecad/gears`, `@rulecad/motors`, `@rulecad/fixings` and files in their project, and can't write files or start
   programs. To see a value while designing, `console.log` it: it comes
   out with the command's output. A misspelt `v.name` stops the build and says which name was meant.
+  A design may run for an hour (3600 s) and hold 4096 MB: `design.time` or `design.memory` means it was stopped
+  there, most often by a loop that never ends. Fix the loop; raise `designTimeout` or `designMemory` in
+  cad.config.json only for a design that is truly that slow.
 - Something printed under the part and removed afterwards is a named `support` part (`return { cap, pillar }`, both
   described in the .json's `parts`), not part of the shape. Look at `cad preview --explode` too.
 

@@ -6,6 +6,8 @@
 //     printer   the rule set a print is checked against (bed, overhang, bridges); a project.json's "printer" wins
 //     viewUrl   the model page that links open (the public one by default: it reads links as data, nothing is uploaded)
 //     targets   optional extras: show (put a model on display: a module of your own) and shorten (short links: "gist")
+//     designTimeout, designMemory   how long a design may run in the sandbox (seconds) and the memory it may hold
+//               (megabytes): sandbox.mjs designLimits
 import fs from 'node:fs';
 import path from 'node:path';
 import { host, readJson } from './host.mjs';

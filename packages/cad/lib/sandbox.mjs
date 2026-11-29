@@ -294,6 +294,49 @@ export function checkReply(r) {
 /** Whether designs can be sandboxed here at all: Node has the permission model. */
 export const canSandbox = () => !!flag;
 
+// How long a design may run and how much memory it may use, in the sandbox. A design with an endless loop would
+// otherwise hang every command that builds it, with no word said, and one that fills memory without end would grow
+// until the system stopped it, taking other work with it. Past either limit the design's process is stopped, and the
+// build fails with design.time or design.memory, naming the design. The time limit was set from the kit's slowest
+// example built from nothing: the launcher's in-line action (examples/projects/launcher, its physics and flooded
+// frame) took 2210 s, 1766 s of it working, on an 8 GB laptop shared with other work (November 2026), so an hour
+// leaves room; the memory limit is the most the design's JavaScript may hold. A trusted workspace
+// ("sandbox": false) runs its designs in the tool's own process, without either limit.
+/** The time a design may run in the sandbox unless the workspace says otherwise, in seconds. */
+export const DESIGN_TIMEOUT = 3600;
+/** The memory a design's JavaScript may hold in the sandbox unless the workspace says otherwise, in megabytes. */
+export const DESIGN_MEMORY = 4096;
+
+/**
+ * The time and memory limits a design runs under in the sandbox: CAD_DESIGN_TIMEOUT (seconds) and CAD_DESIGN_MEMORY
+ * (megabytes) if set, else cad.config.json's "designTimeout" and "designMemory", else 3600 s and 4096 MB. A value that
+ * is not a number above nothing is refused, with what to write, rather than left to run without a limit.
+ * @param {Record<string, string | undefined>} [env] @param {{ designTimeout?: unknown, designMemory?: unknown }} [cfg]
+ * @returns {{ timeout: number, memory: number }} timeout in seconds, memory in megabytes
+ */
+export function designLimits(env = process.env, cfg = config) {
+  const one = (name, key, fallback, unit, least) => {
+    const fromEnv = env[name] != null && env[name] !== '';
+    const raw = fromEnv ? env[name] : cfg[key];
+    if (raw == null) return fallback;
+    const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+    if (Number.isFinite(n) && n >= least) return n;
+    const where = fromEnv ? name : `"${key}" in cad.config.json`;
+    throw Object.assign(
+      new Error(
+        `${where} is ${JSON.stringify(raw)}: it should be a number of ${unit} (at least ${least}), as ${fallback}, the default`,
+      ),
+      { code: 'design.limit', ...(fromEnv ? {} : { file: 'cad.config.json', path: key }) },
+    );
+  };
+  return {
+    timeout: one('CAD_DESIGN_TIMEOUT', 'designTimeout', DESIGN_TIMEOUT, 'seconds', 0.1),
+    memory: Math.round(one('CAD_DESIGN_MEMORY', 'designMemory', DESIGN_MEMORY, 'megabytes', 16)),
+  };
+}
+// What Node prints as it stops a process whose JavaScript ran out of the memory it may hold (V8's own words)
+const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective mark-compacts near heap limit/;
+
 /**
  * Run a design's main(values) in the sandbox: { parts, read, mechanism, fixings } as the build makes them, and for a
  * board design (board set) its { board: { circuit, matrix?, source? }, mounted } too, parts empty: the tool makes the
@@ -324,8 +367,15 @@ export function runSandboxed({
 }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const routes = board?.routes?.dir ? [path.resolve(board.routes.dir)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
+  let limits;
+  try {
+    limits = designLimits();
+  } catch (e) {
+    return Promise.reject(located(e, d.js, 'design.limit'));
+  }
   const args = [
     flag,
+    `--max-old-space-size=${limits.memory}`,
     ...readable({ board: !!board, extra: [...more, ...routes] }).map((p) => `--allow-fs-read=${p}`),
     ...(inThread ? [] : ['--allow-worker']),
     '--import',
@@ -351,17 +401,47 @@ export function runSandboxed({
       err = [];
     child.stdout.on('data', (b) => out.push(b));
     child.stderr.on('data', (b) => err.push(b));
-    child.on('error', reject);
+    // The time limit: past it the process is stopped outright (a design can't catch SIGKILL, nor delay it with a loop)
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      child.kill('SIGKILL');
+    }, limits.timeout * 1000);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
     child.on('close', () => {
+      clearTimeout(timer);
+      if (late)
+        return reject(
+          located(
+            new Error(
+              `the design ran for longer than ${limits.timeout} s, so it was stopped: it may loop for ever. If it is only slow, raise the limit: "designTimeout" (seconds) in cad.config.json, or CAD_DESIGN_TIMEOUT`,
+            ),
+            d.js,
+            'design.time',
+          ),
+        );
       let r;
       try {
         r = JSON.parse(Buffer.concat(out).toString('utf8'));
       } catch {
+        // No reply: the process stopped before it gave one. Node's own words say whether it ran out of memory
+        const said = Buffer.concat(err).toString('utf8');
+        if (HEAP_DEATH.test(said))
+          return reject(
+            located(
+              new Error(
+                `the design used more than the ${limits.memory} MB of memory it may, so it was stopped: it may make shapes or lists without end. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY`,
+              ),
+              d.js,
+              'design.memory',
+            ),
+          );
         return reject(
           located(
-            new Error(
-              `the design's sandbox stopped: ${Buffer.concat(err).toString('utf8').trim().split('\n').slice(-3).join(' ') || 'no output'}`,
-            ),
+            new Error(`the design's sandbox stopped: ${said.trim().split('\n').slice(-3).join(' ') || 'no output'}`),
             d.js,
             'design.sandbox',
           ),
