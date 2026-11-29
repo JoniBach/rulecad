@@ -67,7 +67,7 @@ test('an untrusted board workspace builds its board in the sandbox, and cad trus
   } finally { w.done(); }
 });
 
-test('a route the autorouter finds in the sandbox is kept by the tool, in the workspace\'s route cache', { skip: !node22 && 'the autorouter needs Node 22' }, () => {
+test('a route the autorouter finds in the sandbox is kept by the tool, in the workspace\'s route cache or the user\'s own', { skip: !node22 && 'the autorouter needs Node 22' }, () => {
   const w = boardWorkspace();
   try {
     w.board('r', 'export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, autoroute: true, track: v.track, parts: [v.pcb.part(\'R1\', \'0603\', 0 - v.apart, 0), v.pcb.part(\'R2\', \'0603\', v.apart, 0)], nets: { A: [\'R1.1\', \'R2.1\'], B: [\'R1.2\', \'R2.2\'] } } }\n',
@@ -84,6 +84,19 @@ test('a route the autorouter finds in the sandbox is kept by the tool, in the wo
     cad('check', 'p/r'); // (built again, its route read from the cache in the sandbox)
     assert.deepEqual(fs.readdirSync(dir).sort(), kept.sort(), 'no new route');
     for (const f of kept) assert.equal(fs.statSync(path.join(dir, f)).mtimeMs, old.getTime(), 'and the kept one was read, not routed and written again');
+    // a route cache the user put outside the workspace (RULECAD_ROUTE_CACHE) is read by the sandbox there too
+    const away = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-routes-'));
+    try {
+      const own = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: away } });
+      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
+      own('check', 'p/r');
+      const there = fs.readdirSync(away);
+      assert.ok(there.length >= 1 && there.every((f) => /^[0-9a-f]{64}\.json$/.test(f)), `the route was written to the user's folder: ${there}`);
+      for (const f of there) fs.utimesSync(path.join(away, f), old, old);
+      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
+      own('check', 'p/r');
+      for (const f of there) assert.equal(fs.statSync(path.join(away, f)).mtimeMs, old.getTime(), 'read from the user\'s folder in the sandbox, not routed again');
+    } finally { fs.rmSync(away, { recursive: true, force: true }); }
   } finally { w.done(); }
 });
 

@@ -199,7 +199,8 @@ export const canSandbox = () => !!flag;
  */
 export function runSandboxed({ d, values, meta, engine = 'jscad', optional = [], stages = null, bound = {}, board = null, read: more = [] }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const args = [flag, ...readable({ board: !!board, extra: more }).map((p) => `--allow-fs-read=${p}`), ...(inThread ? [] : ['--allow-worker']), '--import', pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href, path.join(here, 'sandbox-run.mjs')];
+  const routes = board?.routes?.dir ? [path.resolve(board.routes.dir)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
+  const args = [flag, ...readable({ board: !!board, extra: [...more, ...routes] }).map((p) => `--allow-fs-read=${p}`), ...(inThread ? [] : ['--allow-worker']), '--import', pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href, path.join(here, 'sandbox-run.mjs')];
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
   const js = fs.realpathSync(d.js), project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href, stagesDir = paths.cache('stages');
   // The child gets none of this process's environment but what Node needs to start: tokens and keys stay out of it
@@ -225,6 +226,6 @@ export function runSandboxed({ d, values, meta, engine = 'jscad', optional = [],
         ...(board ? { board: r.board, mounted: r.mounted === true } : {}) });
     });
     child.stdin.end(JSON.stringify({ js: `${pathToFileURL(js).href}?t=${fs.statSync(js).mtimeMs}`, values, meta, engine, optional, ...(stages ? { stages: { dir: stagesDir, salt: stages.salt } } : {}), bound,
-      ...(board ? { board: { ...(board.routes ? { routes: board.routes.dir } : {}) } } : {}) }));
+      ...(board ? { board: { ...(board.routes ? { routes: path.resolve(board.routes.dir) } : {}) } } : {}) }));
   });
 }
