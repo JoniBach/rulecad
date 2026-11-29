@@ -1704,7 +1704,7 @@ test('a split tube: Saint-Venant torsion of the open section by hand, a hundred 
   assert.ok(onePiece(shape), 'one piece: the collars join it round the slot');
   near(box[1][2], 26, 1e-6, 'a 20 mm slot between collars of 3'); near(box[1][0], 5.42, 1e-6, 'the wall out to r + t / 2');
   const found = printCheck(jscad.geometries.geom3.toPolygons(shape).map((q) => q.vertices), { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5 });
-  assert.deepEqual(found.filter((f) => f.level !== 'pass').map((f) => f.code), [], 'it prints standing without support');
+  assert.deepEqual(found.filter((f) => f.level !== 'pass' && f.level !== 'info').map((f) => f.code), [], 'it prints standing without support'); // (a note is no fault: sliced, the facets' figure is one)
   assert.throws(() => splitTubeModel({ ...p, slot: 20 }, pla), /slot \(20 mm\) must be under half the tube's round/);
   assert.throws(() => splitTube({ ...p, thickness: 6 }), /wall \(6 mm\) must be thinner than the tube's mean radius/);
 });
