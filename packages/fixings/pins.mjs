@@ -3,8 +3,8 @@
 // printed peg, is pressed into its hole (it grips) or slides in it (it turns, a hinge pin). Each is a model by name
 // (pinModel: 'snap pin 4x6', 'dowel 3x12', 'filament pin 1.75x12', 'printed pin 4x10'), its hole's fit read from the
 // printer's rules, its mass, what it carries in shear and what the printed hole takes in bearing, and for a snap pin
-// the force to push it in and pull it out. pinHole is the hole to subtract, pin the pin's solid. snapPin, snapSocket and
-// snapPinModel draw and size a snap pin from plain figures, as @rulecad/flexures has drawn them since 0.5 (it
+// the force to push it in and pull it out. pinHole is the hole to subtract, pin the pin's solid. snapPin, snapSocket
+// and snapPinModel draw and size a snap pin from plain figures, as @rulecad/flexures has drawn them since 0.5 (it
 // re-exports them from here). Units: mm, N, MPa, grams.
 import jscad from '@jscad/modeling';
 import { teardropHole } from '@rulecad/shapes';
@@ -28,12 +28,14 @@ const PINS = pinSet.rules;
  * chamfer by default, so nothing overhangs past the printer's limit; a square back (back 90) holds for good but
  * overhangs by the lip. The halves are modelled as snap hooks of the slot's length, the peg's half-thickness and
  * four fifths of its diameter wide (a half-round's worth), with the lip as the undercut.
- * @param {{ diameter: number, length: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number, head?: number }} p
+ * @param {{ diameter: number, length: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number,
+ * head?: number }} p
  *   diameter: the peg's; length: the shaft below the barb; lip: the barb's overhang (default 0.4); slot: the split's
  *   length down from the tip (default 3 × diameter); gap: the split's width (default 1); lead: the tip cone's angle
  *   from the axis, degrees (default 45); back: the barb's back angle (default 45); head: a flange at the foot, its
  *   radius past the peg (default diameter / 2)
- * @param {{ union: Function, subtract: Function }} [ops] the booleans to build it with: a design's v.ops, so a design on
+ * @param {{ union: Function, subtract: Function }} [ops] the booleans to build it with: a design's v.ops, so a design
+ * on
  *   Manifold gets a pin Manifold reads as a closed solid (JSCAD's own leave seams it can't)
  * @returns {object} a JSCAD geom3 standing on its foot at z = 0
  */
@@ -116,8 +118,10 @@ const above = (what, k, v, unit = 'mm') => {
 /**
  * A snap pin's forces: its two halves as snap hooks (snapHalf), together.
  * @param {{ diameter: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number }} p
- * @param {{ E: number, friction?: number }} m E: the plastic's modulus, MPa; friction: μ between barb and hole (default 0.3)
- * @returns {{ stiffness: number, strain: (travel: number) => number, travel: (strain: number) => number, stress: (travel: number) => number,
+ * @param {{ E: number, friction?: number }} m E: the plastic's modulus, MPa; friction: μ between barb and hole (default
+ * 0.3)
+ * @returns {{ stiffness: number, strain: (travel: number) => number, travel: (strain: number) => number,
+ * stress: (travel: number) => number,
  *   force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number }}
  *   force: to close the halves by the lip, N; insertion and removal: along the pin, N (removal Infinity where the
  *   barb's back is square: it holds); undercut: the most the halves may close at a strain
@@ -146,7 +150,8 @@ export function snapPinModel({ diameter: d, lip = 0.4, slot, gap = 1, lead = 45,
 }
 
 // ---------- pins by name ----------
-/** The kinds of pin there are: a printed snap pin, a bought steel dowel, a cut length of filament, a printed plain pin. */
+/** The kinds of pin there are: a printed snap pin, a bought steel dowel, a cut length of filament, a printed plain
+ * pin. */
 export const PIN_KINDS = ['snap', 'dowel', 'filament', 'printed'];
 /** The fits a plain pin takes in its hole: press (it grips) and slip (it turns, a hinge pin). */
 export const PIN_FITS = ['press', 'slip'];
@@ -155,12 +160,15 @@ export const PIN_FITS = ['press', 'slip'];
  * @type {string}
  */
 export const PIN_GRAMMAR = [
-  'pin      = kind diameter "x" length { word }        snap pin 4x6, dowel 3x12, filament pin 1.75x12, printed pin 4x10',
+  'pin      = kind diameter "x" length { word }        snap pin 4x6, dowel 3x12, filament pin 1.75x12, ' +
+    'printed pin 4x10',
   'kind     = "snap pin" | "dowel" | "filament pin" | "printed pin"      ("pins" and "dowel pin" are read too)',
   "diameter = number                                    mm: the peg's, below a snap pin's barb",
-  'length   = number [ "mm" ]                           mm: a snap pin\'s shaft from its foot to its barb; a plain pin\'s whole length',
+  'length   = number [ "mm" ]                           mm: a snap pin\'s shaft from its foot to its barb; a ' +
+    "plain pin's whole length",
   'word     = "barb" number                             a snap pin\'s barb past its peg (default 0.4)',
-  '         | "ISO 8734" | "ISO 2338"                   a dowel\'s standard: hardened and ground (the default), or unhardened',
+  '         | "ISO 8734" | "ISO 2338"                   a dowel\'s standard: hardened and ground (the ' +
+    'default), or unhardened',
 ].join('\n');
 const KIND_WORDS = [
   [/^snap\s*pins?$/i, 'snap'],
@@ -172,13 +180,16 @@ const STANDARDS = { 'iso 8734': 'ISO 8734', 'iso 2338': 'ISO 2338' };
 
 /**
  * A pin's name read by the grammar.
- * @param {string} name 'snap pin 4x6', 'snap pin 2.5x4 barb 0.3', 'dowel 3x12', 'dowel 3x12 ISO 2338', 'filament pin 1.75x12', 'printed pin 4x10'
- * @returns {{ kind: 'snap' | 'dowel' | 'filament' | 'printed', diameter: number, length: number, barb: number | null, standard: string | null }}
+ * @param {string} name 'snap pin 4x6', 'snap pin 2.5x4 barb 0.3', 'dowel 3x12', 'dowel 3x12 ISO 2338', 'filament pin
+ * 1.75x12', 'printed pin 4x10'
+ * @returns {{ kind: 'snap' | 'dowel' | 'filament' | 'printed', diameter: number, length: number, barb: number | null,
+ * standard: string | null }}
  */
 export function parsePin(name) {
   const what = 'pin name',
     help =
-      "A pin is its kind, then diameter x length in mm: 'snap pin 4x6', 'dowel 3x12', 'filament pin 1.75x12', 'printed pin 4x10'";
+      "A pin is its kind, then diameter x length in mm: 'snap pin 4x6', 'dowel 3x12', 'filament pin " +
+      "1.75x12', 'printed pin 4x10'";
   if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
   const t = /^\s*([a-z][a-z\s]*?)\s+(\d*\.?\d+)\s*[x×*]\s*(\d*\.?\d+)\s*(?:mm\b)?(.*)$/i.exec(name);
   const kind = t && KIND_WORDS.find(([re]) => re.test(t[1].trim()))?.[1];
@@ -205,7 +216,8 @@ export function parsePin(name) {
   const left = rest_.split(/[\s,]+/).filter((w) => w && w !== 'pin' && w !== 'pins');
   if (left.length)
     throw new Error(
-      `${what}: "${name}": nothing is called "${left.join(' ')}". After the size come only "barb 0.4" (a snap pin) or "ISO 8734" / "ISO 2338" (a dowel)`,
+      `${what}: "${name}": nothing is called "${left.join(' ')}". After the size come only "barb 0.4" (a ` +
+        `snap pin) or "ISO 8734" / "ISO 2338" (a dowel)`,
     );
   return { kind, diameter, length, barb, standard: kind === 'dowel' ? (standard ?? 'ISO 8734') : null };
 }
@@ -220,7 +232,10 @@ export const isPinName = (name) => {
 };
 /** A pin's name in its one spelling. */
 const pinName = (p) =>
-  `${p.kind === 'snap' ? 'snap pin' : p.kind === 'dowel' ? 'dowel' : `${p.kind} pin`} ${mm(p.diameter)}x${mm(p.length)}${p.barb != null && p.barb !== 0.4 ? ` barb ${mm(p.barb)}` : ''}${p.standard && p.standard !== 'ISO 8734' ? ` ${p.standard}` : ''}`;
+  (p.kind === 'snap' ? 'snap pin' : p.kind === 'dowel' ? 'dowel' : `${p.kind} pin`) +
+  ` ${mm(p.diameter)}x${mm(p.length)}` +
+  (p.barb != null && p.barb !== 0.4 ? ` barb ${mm(p.barb)}` : '') +
+  (p.standard && p.standard !== 'ISO 8734' ? ` ${p.standard}` : '');
 const pinRest = (k) => rest(`pins.${k}`, PINS[k]);
 const nearest = (list, x) => {
   const below = list.filter((v) => v < x).at(-1),
@@ -229,19 +244,22 @@ const nearest = (list, x) => {
 };
 
 /**
- * @typedef {{ kind: 'pin', type: 'snap' | 'dowel' | 'filament' | 'printed', name: string, said: string, diameter: number, length: number,
- *   made: 'bought' | 'cut' | 'printed', standard: string | null, fit: 'snap' | 'press' | 'slip', material: string, pinMaterial: string,
- *   hole: { diameter: number, nominal: number, comp: number, clearance: number, into: string, axis: 'x' | 'y' | 'z', teardrop: boolean, rules: string[] },
- *   snap: { lip: number, slot: number, gap: number, lead: number, back: number, head: number, insertion: number, removal: number, force: number, strain: number, holds: boolean } | null,
- *   grams: number, shear: number, bearing: number, pull: number | null, load: number | null, margin: number | null, governs: string | null,
- *   thickness: number | null, rests: object[], findings: object[] }} Pin
- *   diameter, length: the pin's (a snap pin's length is its shaft, foot to barb); made: bought (a dowel), cut (filament) or printed;
- *   fit: how it sits in its hole; material: the part's plastic, which the pin bears on; pinMaterial: the pin's own;
- *   hole: what to draw for it (diameter as drawn; nominal: the pin's; comp: hole compensation added; clearance: added
- *   across past that, less than 0 for a press); snap: a snap pin's figures and forces (insertion and removal along the
- *   pin, N; force: to close the halves; strain: at the halves' roots, closed by the barb); shear: what the pin carries
- *   across its shear planes, N; bearing: what the printed hole takes before it crushes, N; pull: what a snap pin holds
- *   along its axis, N; load and margin: the load given (across the pin, N) and the least of shear, bearing and pull over it
+ * @typedef {{ kind: 'pin', type: 'snap' | 'dowel' | 'filament' | 'printed', name: string, said: string,
+ * diameter: number, length: number,
+ *   made: 'bought' | 'cut' | 'printed', standard: string | null, fit: 'snap' | 'press' | 'slip', material: string,
+ *   pinMaterial: string, hole:
+ *   { diameter: number, nominal: number, comp: number, clearance: number, into: string, axis: 'x' | 'y' | 'z',
+ *   teardrop: boolean, rules: string[] }, snap: { lip: number, slot: number, gap: number, lead: number, back: number,
+ *   head: number, insertion: number, removal: number, force: number, strain: number, holds: boolean } | null, grams:
+ *   number, shear: number, bearing: number, pull: number | null, load: number | null, margin: number | null, governs:
+ *   string | null, thickness: number | null, rests: object[], findings: object[] }} Pin diameter, length: the pin's (a
+ *   snap pin's length is its shaft, foot to barb); made: bought (a dowel), cut (filament) or printed; fit: how it sits
+ *   in its hole; material: the part's plastic, which the pin bears on; pinMaterial: the pin's own; hole: what to draw
+ *   for it (diameter as drawn; nominal: the pin's; comp: hole compensation added; clearance: added across past that,
+ *   less than 0 for a press); snap: a snap pin's figures and forces (insertion and removal along the pin, N; force: to
+ *   close the halves; strain: at the halves' roots, closed by the barb); shear: what the pin carries across its shear
+ *   planes, N; bearing: what the printed hole takes before it crushes, N; pull: what a snap pin holds along its axis,
+ *   N; load and margin: the load given (across the pin, N) and the least of shear, bearing and pull over it
  */
 
 /**
@@ -250,9 +268,10 @@ const nearest = (list, x) => {
  * thickness it goes in stands proud; a snap pin's shaft shorter than the thickness never lets its barb out, and one
  * more than fixings.snap_play longer rattles.
  * @param {string | Pin} p a pin's name (see PIN_GRAMMAR) or its model
- * @param {{ fit?: 'press' | 'slip', printer?: object, material?: string | object, pinMaterial?: string | object, load?: number, pull?: number,
- *   thickness?: number, grip?: number, planes?: number, axis?: 'x' | 'y' | 'z', into?: string, anyLength?: boolean, sets?: object,
- *   slot?: number, gap?: number, lead?: number, back?: number, head?: number, friction?: number }} [o]
+ * @param {{ fit?: 'press' | 'slip', printer?: object, material?: string | object, pinMaterial?: string | object,
+ * load?: number, pull?: number,
+ *   thickness?: number, grip?: number, planes?: number, axis?: 'x' | 'y' | 'z', into?: string, anyLength?: boolean,
+ *   sets?: object, slot?: number, gap?: number, lead?: number, back?: number, head?: number, friction?: number }} [o]
  *   fit: a plain pin's, press (the default) or slip; printer: the printer's rule set or values (default the X1C);
  *   material: the part's plastic (default PLA); pinMaterial: a printed or filament pin's (default the part's);
  *   load: across the pin, N, which its shear and the hole's bearing are held to with fixings.load_margin; pull: along a
@@ -282,22 +301,29 @@ export function pinModel(p, o = {}) {
       ls = PINS.dowel_lengths.value;
     if (!ds.includes(d))
       throw new Error(
-        `${what}: no ${n.standard} dowel is ${mm(d)} mm across: the nearest ${nearest(ds, d).length > 1 ? 'are' : 'is'} ${nearest(ds, d).map(mm).join(' and ')} mm (pins.dowel_diameters: ${ds.map(mm).join(', ')})`,
+        `${what}: no ${n.standard} dowel is ${mm(d)} mm across: the nearest ` +
+          `${nearest(ds, d).length > 1 ? 'are' : 'is'} ${nearest(ds, d).map(mm).join(' and ')} mm ` +
+          `(pins.dowel_diameters: ${ds.map(mm).join(', ')})`,
       );
     if (!ls.includes(L) && !o.anyLength)
       throw new Error(
-        `${what}: a dowel is not sold ${mm(L)} mm long: the nearest ${nearest(ls, L).length > 1 ? 'are' : 'is'} ${nearest(ls, L).map(mm).join(' and ')} mm (pins.dowel_lengths). For a length you know you can buy, pass { anyLength: true }`,
+        `${what}: a dowel is not sold ${mm(L)} mm long: the nearest ` +
+          `${nearest(ls, L).length > 1 ? 'are' : 'is'} ${nearest(ls, L).map(mm).join(' and ')} mm ` +
+          `(pins.dowel_lengths). For a length you know you can buy, pass { anyLength: true }`,
       );
     rests.push(pinRest('dowel_diameters'), pinRest('dowel_lengths'), pinRest('dowel_tolerance'));
   } else if (n.kind === 'filament') {
     if (d !== PINS.filament_diameter.value)
       throw new Error(
-        `${what}: a filament pin is the printer's filament, ${mm(PINS.filament_diameter.value)} mm across (pins.filament_diameter), not ${mm(d)} mm: for a thicker peg, name a printed pin or a dowel`,
+        `${what}: a filament pin is the printer's filament, ${mm(PINS.filament_diameter.value)} mm across ` +
+          `(pins.filament_diameter), not ${mm(d)} mm: for a thicker peg, name a printed pin or a dowel`,
       );
     rests.push(pinRest('filament_diameter'), pinRest('filament_tolerance'));
   } else if (d < DEFAULTS.pin_least.value)
     throw new Error(
-      `${what}: a ${n.kind === 'snap' ? 'snap' : 'printed'} pin ${mm(d)} mm across is under fixings.pin_least, ${mm(DEFAULTS.pin_least.value)} mm: thinner, it is a few lines of plastic and breaks as it goes in. Use filament or a dowel`,
+      `${what}: a ${n.kind === 'snap' ? 'snap' : 'printed'} pin ${mm(d)} mm across is under ` +
+        `fixings.pin_least, ${mm(DEFAULTS.pin_least.value)} mm: thinner, it is a few lines of plastic and ` +
+        `breaks as it goes in. Use filament or a dowel`,
     );
   if (n.kind === 'snap' && o.fit != null)
     throw new Error(`${what}: a snap pin's fit is its socket's (x1c.snap_clearance): give fit only for a plain pin`);
@@ -313,7 +339,12 @@ export function pinModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `${pinName(n)}'s socket drawn ${mm(hole.diameter)} mm: the ${mm(d)} mm peg plus ${pr.cite('snap_clearance')} ${mm(c)} mm each side (${pr.rest('snap_clearance').kind === 'estimate' ? 'an estimate until the holds coupon measures it' : `${pr.rest('snap_clearance').kind}`}), as drawn, so the split halves close to let the barb through`,
+        `${pinName(n)}'s socket drawn ${mm(hole.diameter)} mm: the ${mm(d)} mm peg plus ` +
+          `${pr.cite('snap_clearance')} ${mm(c)} mm each side (` +
+          (pr.rest('snap_clearance').kind === 'estimate'
+            ? 'an estimate until the holds coupon measures it'
+            : `${pr.rest('snap_clearance').kind}`) +
+          `), as drawn, so the split halves close to let the barb through`,
         'pin.hole',
         {
           values: { diameter: hole.diameter, nominal: d, clearance: hole.clearance },
@@ -337,7 +368,10 @@ export function pinModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `${pinName(n)}'s ${fit} hole drawn ${mm(hole.diameter)} mm: the ${mm(d)} mm pin, plus ${pr.cite('hole_comp')} ${mm(comp)} mm across since a printed hole comes out small, ${fit === 'press' ? 'less' : 'plus'} ${pr.cite(k)} ${mm(c)} mm (${pr.figure(k)?.kind ?? pr.rest(k).kind}) so it ${fit === 'press' ? 'grips' : 'turns'}`,
+        `${pinName(n)}'s ${fit} hole drawn ${mm(hole.diameter)} mm: the ${mm(d)} mm pin, plus ` +
+          `${pr.cite('hole_comp')} ${mm(comp)} mm across since a printed hole comes out small, ` +
+          `${fit === 'press' ? 'less' : 'plus'} ${pr.cite(k)} ${mm(c)} mm (` +
+          `${pr.figure(k)?.kind ?? pr.rest(k).kind}) so it ${fit === 'press' ? 'grips' : 'turns'}`,
         'pin.hole',
         {
           values: { diameter: hole.diameter, nominal: d, comp, clearance: hole.clearance },
@@ -349,7 +383,8 @@ export function pinModel(p, o = {}) {
       out.push(
         finding(
           'info',
-          `filament is ${mm(d)} ± ${mm(PINS.filament_tolerance.value)} mm (pins.filament_tolerance, community): measure the reel the pin is cut from, as a ${fit} fit is closer than that`,
+          `filament is ${mm(d)} ± ${mm(PINS.filament_tolerance.value)} mm (pins.filament_tolerance, ` +
+            `community): measure the reel the pin is cut from, as a ${fit} fit is closer than that`,
           'pin.tolerance',
           { values: { tolerance: PINS.filament_tolerance.value } },
         ),
@@ -358,7 +393,8 @@ export function pinModel(p, o = {}) {
       out.push(
         finding(
           'info',
-          `a printed pin is itself printed, standing, so its size is as close as the printer's: try the ${fit} fit before relying on it`,
+          `a printed pin is itself printed, standing, so its size is as close as the printer's: try the ` +
+            `${fit} fit before relying on it`,
           'pin.printed',
         ),
       );
@@ -406,7 +442,11 @@ export function pinModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `${pinName(n)}: ${mm(snap.insertion)} N to push in and ${sm.holds ? 'it holds for good (a square back)' : `${mm(snap.removal)} N to pull out`}, its halves bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them (two snap hooks, 3ty / 2L², on ${mat.modulus.name} ${mm(mat.modulus.value)} MPa, μ ${mm(o.friction ?? 0.3)})`,
+        `${pinName(n)}: ${mm(snap.insertion)} N to push in and ` +
+          (sm.holds ? 'it holds for good (a square back)' : `${mm(snap.removal)} N to pull out`) +
+          `, its halves bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them ` +
+          `(two snap hooks, 3ty / 2L², on ${mat.modulus.name} ${mm(mat.modulus.value)} MPa, μ ` +
+          `${mm(o.friction ?? 0.3)})`,
         'pin.snap',
         { values: { insertion: snap.insertion, removal: snap.removal, strain: snap.strain } },
       ),
@@ -430,17 +470,23 @@ export function pinModel(p, o = {}) {
       const play = DEFAULTS.snap_play.value;
       if (L < thickness - 1e-9)
         throw new Error(
-          `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ${mm(thickness)} mm thick: it is too short for its part, and the barb never clicks out past the far face. Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
+          `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ` +
+            `${mm(thickness)} mm thick: it is too short for its part, and the barb never clicks out past the ` +
+            `far face. Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
         );
       if (L > thickness + play + 1e-9)
         throw new Error(
-          `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ${mm(thickness)} mm thick: it is too long for its part, so the barb clicks out ${mm(r3(L - thickness))} mm past the far face and the pin rattles (fixings.snap_play allows ${mm(play)} mm). Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
+          `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ` +
+            `${mm(thickness)} mm thick: it is too long for its part, so the barb clicks out ` +
+            `${mm(r3(L - thickness))} mm past the far face and the pin rattles (fixings.snap_play allows ` +
+            `${mm(play)} mm). Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
         );
       rests.push(rest('fixings.snap_play', DEFAULTS.snap_play));
       out.push(
         finding(
           'pass',
-          `${pinName(n)}'s ${mm(L)} mm shaft through ${mm(thickness)} mm of parts: the barb clicks out ${mm(r3(L - thickness))} mm past the far face (fixings.snap_play allows ${mm(play)} mm)`,
+          `${pinName(n)}'s ${mm(L)} mm shaft through ${mm(thickness)} mm of parts: the barb clicks out ` +
+            `${mm(r3(L - thickness))} mm past the far face (fixings.snap_play allows ${mm(play)} mm)`,
           'pin.length',
           { values: { length: L, thickness } },
         ),
@@ -449,7 +495,12 @@ export function pinModel(p, o = {}) {
       if (L > thickness + 1e-9) {
         const fits = n.kind === 'dowel' ? PINS.dowel_lengths.value.filter((x) => x <= thickness).at(-1) : null;
         throw new Error(
-          `${what}: ${pinName(n)} is ${mm(L)} mm long, and the parts it goes in hold ${mm(thickness)} mm of it: it is too long for its part, and stands ${mm(r3(L - thickness))} mm proud. ${fits != null ? `The longest dowel that fits is ${mm(fits)} mm (pins.dowel_lengths)` : `Cut it to ${mm(thickness)} mm`}, or make the parts thicker`,
+          `${what}: ${pinName(n)} is ${mm(L)} mm long, and the parts it goes in hold ${mm(thickness)} mm of ` +
+            `it: it is too long for its part, and stands ${mm(r3(L - thickness))} mm proud. ` +
+            (fits != null
+              ? `The longest dowel that fits is ${mm(fits)} mm (pins.dowel_lengths)`
+              : `Cut it to ${mm(thickness)} mm`) +
+            `, or make the parts thicker`,
         );
       }
       out.push(
@@ -467,7 +518,8 @@ export function pinModel(p, o = {}) {
   const planes = o.planes ?? 1;
   if (!(Number.isInteger(planes) && planes >= 1))
     throw new Error(
-      `${what}: planes is how many shear planes the pin crosses, a whole number from 1 (two parts; got ${shown(o.planes)})`,
+      `${what}: planes is how many shear planes the pin crosses, a whole number from 1 (two parts; got ` +
+        `${shown(o.planes)})`,
     );
   const grip = o.grip != null ? positive(what, 'grip', o.grip) : (thickness ?? L) / 2,
     ratio = DEFAULTS.shear_ratio.value;
@@ -477,7 +529,8 @@ export function pinModel(p, o = {}) {
     tauSays = `pins.dowel_shear ${mm(tau)} MPa, an estimate that understates a hardened pin`;
     rests.push(pinRest('dowel_shear'));
   } else {
-    const along_ = n.kind === 'filament' ? pinMat.strength : weakest(pinMat).f; // (filament: the strand's own strength; a printed pin stands, so its shear plane is a layer's)
+    // (filament: the strand's own strength; a printed pin stands, so its shear plane is a layer's)
+    const along_ = n.kind === 'filament' ? pinMat.strength : weakest(pinMat).f;
     tau = along_.value * ratio;
     tauSays = `${along_.name} ${mm(along_.value)} MPa × fixings.shear_ratio ${mm(+ratio.toFixed(3))}, an estimate`;
     rests.push(rest(along_.name, along_), rest('fixings.shear_ratio', DEFAULTS.shear_ratio));
@@ -496,7 +549,8 @@ export function pinModel(p, o = {}) {
     pullLoad = o.pull != null ? positive(what, 'pull (along the pin, in N)', o.pull) : null;
   if (pullLoad != null && !snap)
     throw new Error(
-      `${what}: pull is along a snap pin: a plain pin holds by its press fit, which these sums do not give, so hold it along by a shoulder or glue`,
+      `${what}: pull is along a snap pin: a plain pin holds by its press fit, which these sums do not give, ` +
+        `so hold it along by a shoulder or glue`,
     );
   const margins = {
     ...(load != null ? { shear: n2(shear / load), bearing: n2(bearing / load) } : {}),
@@ -505,14 +559,27 @@ export function pinModel(p, o = {}) {
   const governs = Object.keys(margins).length ? Object.entries(margins).sort((x, y) => x[1] - y[1])[0][0] : null,
     margin = governs ? margins[governs] : null;
   const want = DEFAULTS.load_margin.value,
-    says = `${pinName(n)} carries ${mm(shear)} N in shear (${planes} plane${planes > 1 ? 's' : ''}, ${tauSays}); the printed hole takes ${mm(bearing)} N in bearing on ${mm(grip)} mm of grip (${weak.name} ${mm(weak.value)} MPa, taken as what it bears: an estimate)${pull != null ? `; it holds ${mm(pull)} N along` : ''}`;
+    says =
+      `${pinName(n)} carries ${mm(shear)} N in shear (${planes} plane${planes > 1 ? 's' : ''}, ${tauSays}); ` +
+      `the printed hole takes ${mm(bearing)} N in bearing on ${mm(grip)} mm of grip (${weak.name} ` +
+      `${mm(weak.value)} MPa, taken as what it bears: an estimate)` +
+      (pull != null ? `; it holds ${mm(pull)} N along` : '');
   if (margin == null)
     out.push(finding('info', `${says}: give load to have it checked`, 'pin.strength', { values: caps }));
   else
     out.push(
       finding(
         margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
-        `${says}: ${load != null ? `${mm(load)} N across` : ''}${load != null && pullLoad != null ? ' and ' : ''}${pullLoad != null ? `${mm(pullLoad)} N along` : ''} leaves ${mm(margin)} times over in ${governs}${margin >= want ? '' : margin >= 1 ? `, under the ${mm(want)} times fixings.load_margin asks` : ': it gives way'}`,
+        `${says}: ` +
+          (load != null ? `${mm(load)} N across` : '') +
+          (load != null && pullLoad != null ? ' and ' : '') +
+          (pullLoad != null ? `${mm(pullLoad)} N along` : '') +
+          ` leaves ${mm(margin)} times over in ${governs}` +
+          (margin >= want
+            ? ''
+            : margin >= 1
+              ? `, under the ${mm(want)} times fixings.load_margin asks`
+              : ': it gives way'),
         'pin.strength',
         { values: { ...caps, load, pull: pullLoad, margin, governs } },
       ),
@@ -548,7 +615,8 @@ export function pinModel(p, o = {}) {
 /**
  * The hole for a pin, to subtract: round standing up, a teardrop lying on its side, the diameter pinModel gives it.
  * @param {string | Pin} p @param {object} [o] as pinModel, and at: the point on the face where the hole starts; depth:
- *   how deep (default the thickness, else the pin's length); through: out of the far face (default true where depth is the thickness)
+ *   how deep (default the thickness, else the pin's length); through: out of the far face (default true where depth is
+ *   the thickness)
  * @returns {object} a JSCAD geom3 with .model holding pinModel's numbers
  */
 export function pinHole(p, o = {}) {
@@ -568,7 +636,8 @@ export function pinHole(p, o = {}) {
 /**
  * A pin's solid, standing on the bed at z = 0: a snap pin as snapPin draws it from its model's figures, a plain pin a
  * cylinder with its ends eased (a dowel's are rounded, a printed pin's chamfered against the first layer's spread).
- * @param {string | Pin} p @param {object} [o] as pinModel @param {{ union: Function, subtract: Function }} [ops] for a snap pin
+ * @param {string | Pin} p @param {object} [o] as pinModel @param {{ union: Function, subtract: Function }} [ops] for a
+ * snap pin
  * @returns {object} a JSCAD geom3 with .model
  */
 export function pin(p, o = {}, ops) {

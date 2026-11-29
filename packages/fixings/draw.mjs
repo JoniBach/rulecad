@@ -62,13 +62,15 @@ export function lathe(profile, n = SEGMENTS, phase = 0) {
   return geom3.create(polys.map((p) => poly3.create(p)));
 }
 
-/** The volume a profile turns into, with true circles: each edge a frustum (mm³). @param {number[][]} profile @returns {number} */
+/** The volume a profile turns into, with true circles: each edge a frustum
+ * (mm³). @param {number[][]} profile @returns {number} */
 export function turnedVolume(profile) {
   let v = 0;
   for (let i = 0; i < profile.length; i++) {
     const [r0, z0] = profile[i],
       [r1, z1] = profile[(i + 1) % profile.length];
-    v += (Math.PI / 3) * (z0 - z1) * (r0 * r0 + r0 * r1 + r1 * r1); // (the shoelace sum of a turned outline: edges going down the outside add, going up take away)
+    // (the shoelace sum of a turned outline: edges going down the outside add, going up take away)
+    v += (Math.PI / 3) * (z0 - z1) * (r0 * r0 + r0 * r1 + r1 * r1);
   }
   return Math.abs(v);
 }
@@ -90,7 +92,8 @@ export function bore(steps, { through = false } = {}) {
  * A cutter lying on its side, going down from z = 0 in its own drawing, from its steps as bore takes them: at every
  * depth its section is a teardrop, a circle with a 45° pointed roof on the up side, so it prints with no support. One
  * closed solid with no joins in it, for the stepped and coned cutters @rulecad/shapes has no helper for.
- * @param {number[][]} steps [radius, depth] pairs from the mouth inwards @param {number[]} up which way is up in the drawing: [1, 0], [0, 1] …
+ * @param {number[][]} steps [radius, depth] pairs from the mouth inwards @param {number[]} up which way is up in the
+ * drawing: [1, 0], [0, 1] …
  * @param {{ through?: boolean }} [o] @returns {object} a JSCAD geom3 to subtract
  */
 export function teardrop(steps, up, { through = false } = {}) {

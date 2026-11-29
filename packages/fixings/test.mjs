@@ -7,6 +7,9 @@ import { check } from '@rulecad/printcheck';
 import * as shapes from '@rulecad/shapes';
 import { fileURLToPath } from 'node:url';
 import { shippedModules } from '../../scripts/shipped.mjs';
+
+// A pattern written in pieces to keep the lines short: the pieces' sources joined, with the last piece's flags.
+const pattern = (...parts) => new RegExp(parts.map((p) => p.source).join(''), parts.at(-1).flags);
 const shapesNutPocket = shapes.nutPocket;
 
 const {
@@ -327,7 +330,10 @@ test('the name grammar: thread, length, head form, nut, washer and insert, metri
 test('a length is held to the lengths sold, with the nearest named; the caller may allow another', () => {
   assert.throws(
     () => fixingModel('M3x14 cap'),
-    /an M3 screw is not sold 14 mm long: the nearest are 12 mm and 16 mm \(m3\.lengths: 5, 6, 8, 10, 12, 16, 20, 25, 30 mm.*anyLength/,
+    pattern(
+      /an M3 screw is not sold 14 mm long: the nearest are 12 mm and 16 mm \(m3\.lengths: 5, 6, 8, 10, 12, 16, 20, /,
+      /25, 30 mm.*anyLength/,
+    ),
   );
   assert.throws(() => fixingModel('M3x40 cap'), /the nearest is 30 mm/);
   assert.throws(
@@ -353,7 +359,10 @@ test('a length is held to the lengths sold, with the nearest named; the caller m
 test('refused by name: a thread nobody has a set for, a head or a nut that size is not made with, and names the grammar cannot read', () => {
   assert.throws(
     () => fixingModel('M7'),
-    /fixingModel: no thread "M7"\. There are: M1\.6, M2, M2\.5, M3, M4, M5, M6, M8, M10, M12, 4-40 UNC, .*PT K50\. For another thread, hand in its rule set/,
+    pattern(
+      /fixingModel: no thread "M7"\. There are: M1\.6, M2, M2\.5, M3, M4, M5, M6, M8, M10, M12, 4-40 UNC, .*PT /,
+      /K50\. For another thread, hand in its rule set/,
+    ),
   );
   assert.throws(() => fixingModel('10-32 UNC'), /no thread "10-32 UNC" \(did you mean 10-32 UNF\?\)/);
   assert.throws(
@@ -425,7 +434,8 @@ test("a figure of your own replaces the rule's, as motorModel takes them; a work
   assert.equal(m.figures.pitch.value, 0.5);
   assert.equal(holeModel('M3', { sets: { m3: own } }).diameter, 3.4, "a name read with the workspace's sets");
   assert.equal(fixingModel('M3', {}, { sets: [own] }).figures.clearance.value, 3.3, 'sets as a list');
-  // an older workspace set, from before threads said what they were (no thread, no pitch): found by its name, the kit filling what it lacks
+  // an older workspace set, from before threads said what they were (no thread, no pitch): found by its name, the kit
+  // filling what it lacks
   const old = {
     name: 'm4',
     rules: {
@@ -500,7 +510,10 @@ test('holes: an M3 clearance hole on the X1C is 3.5 mm, as designs write it toda
   assert.equal(drawn.level, 'info');
   assert.match(
     drawn.text,
-    /an M3 clearance hole drawn 3\.5 mm: it rests on m3\.clearance \(3\.4 mm\), a standard's figure, plus x1c\.hole_comp 0\.1 mm across/,
+    pattern(
+      /an M3 clearance hole drawn 3\.5 mm: it rests on m3\.clearance \(3\.4 mm\), a standard's figure, plus /,
+      /x1c\.hole_comp 0\.1 mm across/,
+    ),
   );
   assert.deepEqual(drawn.values, { diameter: 3.5, nominal: 3.4, comp: 0.1 });
   assert.deepEqual(drawn.refs, { thread: 'M3', set: 'm3', rule: 'm3.clearance', kind: 'spec' });
@@ -546,8 +559,8 @@ test('holes: an M3 clearance hole on the X1C is 3.5 mm, as designs write it toda
 });
 
 test('holes: compensation goes on a figure that is the size wanted, and not on one its rule says is as drawn', () => {
-  // The rules themselves say which is which: the vocabulary gives a pilot and an insert hole "as drawn", and each rule's own
-  // text says "no hole compensation" or that it is the hole to draw
+  // The rules themselves say which is which: the vocabulary gives a pilot and an insert hole "as drawn", and each
+  // rule's own text says "no hole compensation" or that it is the hole to draw
   const fields = json('../rules/vocabulary.json').fields;
   assert.match(fields.pilot.says, /as drawn/);
   assert.match(fields.insert_hole.says, /as drawn: no hole compensation/);
@@ -692,7 +705,10 @@ test("the fixings coupon's measurements: a printer's measured insert hole, nut f
   );
   assert.match(
     holeModel('M3', { kind: 'insert' }).findings[0].text,
-    /rests on m3\.insert_hole \(4 mm\), a community figure.*x1c has no measured insert_m3, so measure it on this printer/,
+    pattern(
+      /rests on m3\.insert_hole \(4 mm\), a community figure.*x1c has no measured insert_m3, so measure it on this /,
+      /printer/,
+    ),
   );
   assert.equal(insertBossModel('M3', { printer: mk4 }).hole, 4.1, 'and the boss round it');
   assert.match(insertBossModel('M3', { printer: mk4 }).findings[0].text, /mk4\.insert_m3, as drawn/);
@@ -769,7 +785,10 @@ test('holes drawn: round standing up, a teardrop on its side, a blind hole to it
 test('holes refuse what they cannot draw, by name', () => {
   assert.throws(
     () => holeModel('M3', { kind: 'thread' }),
-    /hole: M3 has a 0\.5 mm pitch, finer than x1c prints.*The smallest metric thread that would print is M6.*use a pilot.*an insert, or a nut/,
+    pattern(
+      /hole: M3 has a 0\.5 mm pitch, finer than x1c prints.*The smallest metric thread that would print is M6.*use /,
+      /a pilot.*an insert, or a nut/,
+    ),
   );
   assert.throws(
     () => holeModel('M3', { kind: 'slot' }),
@@ -810,7 +829,10 @@ test("seats: a counterbore hides its head with the printer's fit round it, and p
   assert.equal(c.hole, 3.5);
   assert.match(
     c.findings[0].text,
-    /a counterbore for an M3 cap head drawn 6 mm across and 3 mm deep.*x1c\.fit 0\.2 mm each side and x1c\.hole_comp 0\.1 mm across; its top lies flush with the face/,
+    pattern(
+      /a counterbore for an M3 cap head drawn 6 mm across and 3 mm deep.*x1c\.fit 0\.2 mm each side and /,
+      /x1c\.hole_comp 0\.1 mm across; its top lies flush with the face/,
+    ),
   );
   const b = counterboreModel('M5x10 button');
   assert.equal(b.head, 'button', "the model's own head");
@@ -952,7 +974,8 @@ test("one place for each shape: a seat shapes has a helper for is shapes' helper
 });
 
 test('seats: a nut pocket for M4 is what the lever bench draws by hand, and pockets, slots and closed pockets print for hex, square and lock nuts', () => {
-  // examples/bench/projects/bench/objects/gauge-arm.json: nut4 = m4.nut_flats + x1c.hole_comp, nut4_h = m4.nut_height + x1c.layer * 2, hole4 = m4.clearance + x1c.hole_comp
+  // examples/bench/projects/bench/objects/gauge-arm.json: nut4 = m4.nut_flats + x1c.hole_comp, nut4_h = m4.nut_height +
+  // x1c.layer * 2, hole4 = m4.clearance + x1c.hole_comp
   const m4 = json('../../examples/bench/rules/m4.json').rules,
     bx = json('../../examples/bench/rules/x1c.json').rules;
   const byHand = {
@@ -995,7 +1018,8 @@ test('seats: a nut pocket for M4 is what the lever bench draws by hand, and pock
       );
       passes(cut, 'nutPocket.printable', `${kind} ${into}`);
     }
-    // a slot from the side of a screw standing up, one dropped in from the top of a screw lying down, one from the side of it
+    // a slot from the side of a screw standing up, one dropped in from the top of a screw lying down, one from the side
+    // of it
     for (const [o, thick, screw] of [
       [{ depth: 15, at: [-15, 0, 6] }, 12, through],
       [{ axis: 'x', depth: 8, at: [0, 0, 16] }, 16, across],
@@ -1104,7 +1128,10 @@ test("seats: an insert boss takes its hole, depth and least wall from the insert
   assert.equal(insertBossModel('M3', { wall: 2 }).outer, 8);
   assert.throws(
     () => insertBossModel('M3', { outer: 6 }),
-    /insertBoss: 1 mm of wall round an M3 insert's 4 mm hole is thinner than the insert allows: m3\.insert_wall asks 1\.6 mm, so a boss 7\.2 mm across or more/,
+    pattern(
+      /insertBoss: 1 mm of wall round an M3 insert's 4 mm hole is thinner than the insert allows: m3\.insert_wall /,
+      /asks 1\.6 mm, so a boss 7\.2 mm across or more/,
+    ),
   );
   assert.throws(() => insertBossModel('M3', { wall: 1.2 }), /thinner than the insert allows/);
   assert.throws(
@@ -1206,7 +1233,8 @@ test('hardware: an M3x12 cap screw is under 100 triangles, sits in its counterbo
     1e-3,
     'stainless is a little heavier',
   );
-  // in a 10 mm plate with a counterbore from Fixings 1.5: placed by its seat anchor on the seat's floor, its head ends flush and nothing of it is in the plate
+  // in a 10 mm plate with a counterbore from Fixings 1.5: placed by its seat anchor on the seat's floor, its head ends
+  // flush and nothing of it is in the plate
   const c = counterboreModel('M3'),
     plate = subtract(block(10), counterbore('M3', { length: 10, at: [0, 0, 10] })),
     placed = translate([0, 0, 10 - c.depth - m.anchors.seat.origin[2]], s);
@@ -1385,7 +1413,10 @@ test("threads: an M10 bolt and its nut report a clearance from the printer's rul
     assert.deepEqual(f.refs, { rule: 'x1c.thread_gap', kind: 'estimate', mate: 'printed' });
     assert.match(
       f.text,
-      /0\.2 mm between this thread and its mate, on the radius: x1c\.thread_gap, an estimate until the fixings coupon measures it\. A printed pair takes half each, so this one is drawn 0\.1 mm off the basic profile/,
+      pattern(
+        /0\.2 mm between this thread and its mate, on the radius: x1c\.thread_gap, an estimate until the fixings /,
+        /coupon measures it\. A printed pair takes half each, so this one is drawn 0\.1 mm off the basic profile/,
+      ),
     );
   }
   assert.match(x1c.rules.thread_gap.rule, /fixings coupon|printed pair/);
@@ -1458,7 +1489,10 @@ test('threads: the ISO metric and unified profile from the major diameter and th
   assert.equal(t.standardDepth, 0.812);
   assert.match(
     t.findings.find((f) => f.code === 'thread.printable').text,
-    /a 60° overhang from upright where it faces down, past x1c\.overhang 45°\. The down-facing flank is laid back to 45° about the tooth's root/,
+    pattern(
+      /a 60° overhang from upright where it faces down, past x1c\.overhang 45°\. The down-facing flank is laid /,
+      /back to 45° about the tooth's root/,
+    ),
   );
   assert.equal(
     threadModel('M10', { length: 20, printer: { overhang: 60 } }).flank.down,
@@ -1476,7 +1510,8 @@ test('threads: the ISO metric and unified profile from the major diameter and th
     'for a bought mate this thread takes the whole gap',
   );
   assert.equal(threadModel('M10', { length: 20, gap: 0.3 }).clearance, 0.3);
-  // measured from the mesh: crests a pitch apart, a quarter of the lead on in a quarter turn, the other way for a left hand
+  // measured from the mesh: crests a pitch apart, a quarter of the lead on in a quarter turn, the other way for a left
+  // hand
   const g = thread('M10', { length: 20 }),
     R = t.drawn.major / 2,
     at0 = crests(g, R, 0, 2, 18),
@@ -1592,7 +1627,8 @@ test("threads: the T8 lead screw's trapezoidal thread, four starts as its rule s
     vol(intersect(made, translate([0, 0, L / 2], cylinder({ radius: 4, height: L - 4, segments: 64 })))) > 5,
     "and the screw's 8 mm would meet its teeth",
   );
-  // four starts measured from the cutter: at one angle a crest every pitch, and an eighth of a turn on, half a pitch higher (an eighth of the 8 mm lead)
+  // four starts measured from the cutter: at one angle a crest every pitch, and an eighth of a turn on, half a pitch
+  // higher (an eighth of the 8 mm lead)
   const R = byNut.drawn.major / 2,
     c0 = crests(cut, R, 0, 3, 12),
     c45 = crests(cut, R, 45, 3, 12);
@@ -1609,7 +1645,10 @@ test("threads: the T8 lead screw's trapezoidal thread, four starts as its rule s
   );
   assert.throws(
     () => threadModel('Tr60x14', { length: 60 }),
-    /a trapezoidal pitch of 14 mm is outside the crest clearances this package holds \(ISO 2904, pitches from 1\.5 to 12 mm\)/,
+    pattern(
+      /a trapezoidal pitch of 14 mm is outside the crest clearances this package holds \(ISO 2904, pitches from /,
+      /1\.5 to 12 mm\)/,
+    ),
   );
   assert.equal(
     threadModel({ form: 'trapezoidal', diameter: 60, pitch: 14, ac: 1 }, { length: 60 }).basic.minor,
@@ -1626,7 +1665,12 @@ test("threads: the T8 lead screw's trapezoidal thread, four starts as its rule s
 test('threads refused by name: a pitch finer than the printer resolves, with the size that would print; on its side with no flat; and what is not a thread', () => {
   assert.throws(
     () => threadModel('M3', { length: 10 }),
-    /threadModel: M3 has a 0\.5 mm pitch, finer than x1c prints: a thread needs 5 layers to a pitch \(1 mm at x1c\.layer 0\.2 mm\) and a tooth a line deep \(a pitch of 0\.776 mm at x1c\.line 0\.42 mm\)\. The smallest metric thread that would print is M6 \(1 mm pitch\)\. For M3 use a pilot the screw forms its own thread in, an insert, or a nut/,
+    pattern(
+      /threadModel: M3 has a 0\.5 mm pitch, finer than x1c prints: a thread needs 5 layers to a pitch \(1 mm at /,
+      /x1c\.layer 0\.2 mm\) and a tooth a line deep \(a pitch of 0\.776 mm at x1c\.line 0\.42 mm\)\. The smallest /,
+      /metric thread that would print is M6 \(1 mm pitch\)\. For M3 use a pilot the screw forms its own thread in, /,
+      /an insert, or a nut/,
+    ),
   );
   for (const small of ['M1.6', 'M2', 'M2.5', 'M3', 'M4', 'M5', '4-40', '6-32', '8-32'])
     assert.throws(() => threadModel(small, { length: 10 }), /finer than x1c prints/, small);
@@ -1636,7 +1680,10 @@ test('threads refused by name: a pitch finer than the printer resolves, with the
   // a finer layer resolves a finer thread, and then the line's width decides
   assert.throws(
     () => threadModel('M4', { length: 10, printer: { layer: 0.1 } }),
-    /a pitch of 0\.776 mm at x1c\.line 0\.42 mm\)\. The smallest metric thread that would print is M5 \(0\.8 mm pitch\)/,
+    pattern(
+      /a pitch of 0\.776 mm at x1c\.line 0\.42 mm\)\. The smallest metric thread that would print is M5 \(0\.8 mm /,
+      /pitch\)/,
+    ),
   );
   assert.equal(threadModel('M5', { length: 10, printer: { layer: 0.1 } }).pitch, 0.8);
   assert.throws(
@@ -1650,11 +1697,17 @@ test('threads refused by name: a pitch finer than the printer resolves, with the
   // on its side
   assert.throws(
     () => threadModel('M10', { length: 20, axis: 'x' }),
-    /a thread lying on its side \(axis x\) has its lower half hanging over the bed.*Stand it up \(axis z\), or give \{ flat: true \}: a flat along the thread for it to lie on/,
+    pattern(
+      /a thread lying on its side \(axis x\) has its lower half hanging over the bed.*Stand it up \(axis z\), or /,
+      /give \{ flat: true \}: a flat along the thread for it to lie on/,
+    ),
   );
   assert.throws(
     () => holeModel('M10', { kind: 'thread', into: '+x' }),
-    /hole: a thread lying on its side \(axis x\) has the crests of its top turns hanging in the hole.*a pointed roof over the hole, as a teardrop has/,
+    pattern(
+      /hole: a thread lying on its side \(axis x\) has the crests of its top turns hanging in the hole.*a pointed /,
+      /roof over the hole, as a teardrop has/,
+    ),
   );
   assert.throws(() => threadModel('M10', { length: 20, flat: true }), /flat is for a thread lying on its side/);
   // and the rest, by name
@@ -1672,7 +1725,10 @@ test('threads refused by name: a pitch finer than the printer resolves, with the
   assert.throws(() => threadModel('M10', { length: -5 }), /length is a number above 0/);
   assert.throws(
     () => threadModel('M10', { length: 2 }),
-    /an M10 thread 2 mm long is shorter than its two lead-ins and one pitch \(2\.689 mm\)|shorter than its two lead-ins/,
+    pattern(
+      /an M10 thread 2 mm long is shorter than its two lead-ins and one pitch \(2\.689 mm\)|shorter than its two /,
+      /lead-ins/,
+    ),
   );
   assert.throws(() => threadModel('M10', { length: 20, hand: 'both' }), /hand is right or left/);
   assert.throws(
@@ -1785,7 +1841,8 @@ test('threads in a part: hole kind thread going down, through, up from the bed, 
 // ---------- strength and length (Fixings 1.8) ----------
 test('engagement: threads engaged against the rule for what they are in, with the depth that would do', () => {
   // By hand: M3 is 3 mm with a 0.5 mm pitch. 6 mm of it is 6 / 0.5 = 12 threads, 6 / 3 = 2 diameters.
-  // engagement.plastic asks 2.5 diameters = 7.5 mm (short); engagement.aluminium 2 = 6 mm (just enough); engagement.steel 1 = 3 mm.
+  // engagement.plastic asks 2.5 diameters = 7.5 mm (short); engagement.aluminium 2 = 6 mm (just enough);
+  // engagement.steel 1 = 3 mm.
   const rules = json('../rules/engagement.json').rules,
     e = engagement('M3', { depth: 6, material: 'pla' });
   assert.deepEqual(
@@ -1805,7 +1862,10 @@ test('engagement: threads engaged against the rule for what they are in, with th
   assert.equal(e.findings[0].code, 'engagement.depth');
   assert.match(
     e.findings[0].text,
-    /an M3 screw 6 mm into pla \(a plastic\) engages 12 threads, 2 diameters: engagement\.plastic asks 2\.5 \(7\.5 mm\), so 7\.5 mm would do/,
+    pattern(
+      /an M3 screw 6 mm into pla \(a plastic\) engages 12 threads, 2 diameters: engagement\.plastic asks 2\.5 /,
+      /\(7\.5 mm\), so 7\.5 mm would do/,
+    ),
   );
   assert.deepEqual(e.findings[0].values, { depth: 6, need: 7.5, turns: 12 });
   assert.ok(e.rests.some((r) => r.name === 'engagement.plastic' && r.kind === 'community'));
@@ -1824,11 +1884,17 @@ test('engagement: threads engaged against the rule for what they are in, with th
   assert.throws(() => engagement('M3', { depth: -2, material: 'pla' }), /depth is a number above 0/);
   assert.throws(
     () => engagement('M3', { depth: 6 }),
-    /engagement: give a material: a class \(plastic, aluminium, steel\) or a material \(pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304\)/,
+    pattern(
+      /engagement: give a material: a class \(plastic, aluminium, steel\) or a material \(pla, petg, abs, asa, /,
+      /pa_cf, al6061, al7075, s275, ss304\)/,
+    ),
   );
   assert.throws(
     () => engagement('M3', { depth: 6, material: 'nylon' }),
-    /engagement: no material "nylon"\. There are: pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304\. For another, hand in its rule set/,
+    pattern(
+      /engagement: no material "nylon"\. There are: pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304\. For /,
+      /another, hand in its rule set/,
+    ),
   );
   assert.throws(() => engagement('M7', { depth: 6, material: 'pla' }), /no thread "M7"/);
   assert.throws(() => engagement('M3', 6), /the second argument is its options/);
@@ -1836,7 +1902,8 @@ test('engagement: threads engaged against the rule for what they are in, with th
 
 test('stripping: an M3 screw 6 mm into PLA strips at the hand-worked load, against its own proof load', () => {
   // By hand, an M3 screw (d = 3 mm, P = 0.5 mm, class 8.8) 6 mm into PLA (tensile strength 39 MPa):
-  //   shear area of the internal thread, at basic sizes: pi n Le d [1/(2n) + 0.57735 (d - d2)] with n = 1/P and d - d2 = 0.6495 P
+  //   shear area of the internal thread, at basic sizes: pi n Le d [1/(2n) + 0.57735 (d - d2)] with n = 1/P and d - d2
+  //   = 0.6495 P
   //     = pi d Le (0.5 + 0.375) = 0.875 x pi x 3 x 6                       = 49.480 mm²
   //   shear strength, an estimate: 39 / sqrt(3)                             = 22.517 MPa
   //   load that strips the thread: 22.517 x 49.480                          = 1114.1 N
@@ -1871,13 +1938,19 @@ test('stripping: an M3 screw 6 mm into PLA strips at the hand-worked load, again
   assert.equal(margin.level, 'info');
   assert.match(
     load.text,
-    /an M3 screw 6 mm into pla strips its thread at about 1114\.1 N: a shear area of 49\.48 mm² \(0\.875 π d Le\) at 22\.52 MPa, 39 MPa over √3.*The shear strength is an estimate from the tensile strength/,
+    pattern(
+      /an M3 screw 6 mm into pla strips its thread at about 1114\.1 N: a shear area of 49\.48 mm² \(0\.875 π d /,
+      /Le\) at 22\.52 MPa, 39 MPa over √3.*The shear strength is an estimate from the tensile strength/,
+    ),
   );
   assert.match(load.text, /pla has no strength across its layers, strength_z: the strength along them is used/);
   assert.equal(load.refs.kind, 'estimate');
   assert.match(
     margin.text,
-    /the thread strips before the screw yields: 1114\.1 N is 0\.38 of the screw's proof load, 2917\.9 N \(class 8\.8, 5\.03 mm² at 580 MPa\)\. 15\.7 mm of thread would match the screw/,
+    pattern(
+      /the thread strips before the screw yields: 1114\.1 N is 0\.38 of the screw's proof load, 2917\.9 N \(class /,
+      /8\.8, 5\.03 mm² at 580 MPa\)\. 15\.7 mm of thread would match the screw/,
+    ),
   );
   const ratio = s.rests.find((r) => r.name === 'fixings.shear_ratio');
   assert.equal(ratio.kind, 'estimate');
@@ -1941,8 +2014,9 @@ test('stripping: an M3 screw 6 mm into PLA strips at the hand-worked load, again
 });
 
 test('preload: the clamp force from a tightening torque and the torque for a force, T = K d F, with K an estimate', () => {
-  // By hand, M3 (d = 3 mm), K = 0.2:  F = T / (K d) = 0.5 N·m x 1000 / (0.2 x 3 mm) = 833.3 N, which is 833.3 / 2917.9 = 28.6% of proof.
-  // The other way: three quarters of proof is 0.75 x 2917.9 = 2188.4 N, and T = 0.2 x 3 x 2188.4 / 1000 = 1.313 N·m.
+  // By hand, M3 (d = 3 mm), K = 0.2:  F = T / (K d) = 0.5 N·m x 1000 / (0.2 x 3 mm) = 833.3 N, which is 833.3 / 2917.9
+  // = 28.6% of proof. The other way: three quarters of proof is 0.75 x 2917.9 = 2188.4 N, and T = 0.2 x 3 x 2188.4 /
+  // 1000 = 1.313 N·m.
   const p = preload('M3', { torque: 0.5 });
   assert.deepEqual(
     { torque: p.torque, force: p.force, K: p.K, proof: p.proof, share: p.share, full: p.full },
@@ -1978,10 +2052,10 @@ test('preload: the clamp force from a tightening torque and the torque for a for
 
 test('seating: the pressure under a head against what it sits on, and the washer that brings it within', () => {
   // By hand, an M3 cap head (5.5 mm) on its clearance hole as drawn on the X1C (3.4 + 0.1 = 3.5 mm):
-  //   bearing ring: pi/4 x (5.5² - 3.5²) = pi/4 x 18 = 14.137 mm²;  under the M3 washer (7 mm): pi/4 x (49 - 12.25) = 28.863 mm²
-  //   tightened fully (2188.4 N): 2188.4 / 14.137 = 154.8 MPa, and 75.8 MPa on the washer: both past PLA's 39 MPa
-  //   the most the seat takes: 39 x 14.137 = 551.3 N bare (0.2 x 3 x 551.3 / 1000 = 0.331 N·m), 39 x 28.863 = 1125.7 N on the washer (0.675 N·m)
-  //   at 0.5 N·m (833.3 N): 58.9 MPa bare, too much; 28.9 MPa on the washer, within
+  //   bearing ring: pi/4 x (5.5² - 3.5²) = pi/4 x 18 = 14.137 mm²;  under the M3 washer (7 mm): pi/4 x (49 - 12.25) =
+  //   28.863 mm² tightened fully (2188.4 N): 2188.4 / 14.137 = 154.8 MPa, and 75.8 MPa on the washer: both past PLA's
+  //   39 MPa the most the seat takes: 39 x 14.137 = 551.3 N bare (0.2 x 3 x 551.3 / 1000 = 0.331 N·m), 39 x 28.863 =
+  //   1125.7 N on the washer (0.675 N·m) at 0.5 N·m (833.3 N): 58.9 MPa bare, too much; 28.9 MPa on the washer, within
   const full = seating('M3x10 cap', { material: 'pla' });
   assert.deepEqual(
     {
@@ -2001,7 +2075,12 @@ test('seating: the pressure under a head against what it sits on, and the washer
   assert.equal(full.findings[0].code, 'seating.pressure');
   assert.match(
     full.findings[0].text,
-    /an M3 cap head, 5\.5 mm across on a 3\.5 mm hole, bears on 14\.14 mm²: at 2188\.4 N, a screw tightened fully \(75% of its proof load\), 154\.8 MPa on pla, whose strength is 39 MPa.*an estimate\): too much, and the M3 washer, 7 mm across, only brings it to 75\.8 MPa\. The seat takes 551\.3 N bare \(0\.331 N·m\) and 1125\.7 N on the washer \(0\.675 N·m\)/,
+    pattern(
+      /an M3 cap head, 5\.5 mm across on a 3\.5 mm hole, bears on 14\.14 mm²: at 2188\.4 N, a screw tightened /,
+      /fully \(75% of its proof load\), 154\.8 MPa on pla, whose strength is 39 MPa.*an estimate\): too much, and /,
+      /the M3 washer, 7 mm across, only brings it to 75\.8 MPa\. The seat takes 551\.3 N bare \(0\.331 N·m\) and /,
+      /1125\.7 N on the washer \(0\.675 N·m\)/,
+    ),
   );
   const half = seating('M3', { material: 'pla', torque: 0.5 });
   assert.equal(half.pressure, 58.9);
@@ -2059,7 +2138,8 @@ test('seating: the pressure under a head against what it sits on, and the washer
 });
 
 test('screwGroup: a load shared between screws, across the joint by distance from the centroid and along it by a plane through the centroid', () => {
-  // A NEMA 17's four screws on its 31 mm square under 0.283 N·m about the shaft: T / (4 r) each, r = 15.5 √2 mm, as the motor mount check works it
+  // A NEMA 17's four screws on its 31 mm square under 0.283 N·m about the shaft: T / (4 r) each, r = 15.5 √2 mm, as the
+  // motor mount check works it
   const T = 0.28284271247461906,
     r = 15.5 * Math.SQRT2,
     nema = screwGroup(
@@ -2079,7 +2159,8 @@ test('screwGroup: a load shared between screws, across the joint by distance fro
   assert.deepEqual(nema.centroid, [0, 0]);
   assert.equal(nema.line, false);
   assert.ok(nema.rests.length === 2);
-  // two screws 24 mm apart, 19.6 N pulling straight off over the right one: it takes it all (W/2 + W e x / Σx²), the other none
+  // two screws 24 mm apart, 19.6 N pulling straight off over the right one: it takes it all (W/2 + W e x / Σx²), the
+  // other none
   const two = screwGroup(
     [
       [-12, 0],
@@ -2090,7 +2171,8 @@ test('screwGroup: a load shared between screws, across the joint by distance fro
   near(two.screws[1].tension, 19.613, 1e-3, 'the near screw');
   near(two.screws[0].tension, 0, 1e-3, 'the far one');
   assert.equal(two.line, true);
-  // a force across the joint at the centroid is shared equally; lifted 10 mm off the face it tips the part towards the force, by the line's own spread when the moment is along it
+  // a force across the joint at the centroid is shared equally; lifted 10 mm off the face it tips the part towards the
+  // force, by the line's own spread when the moment is along it
   const across = screwGroup(
     [
       [-12, 0],
@@ -2101,7 +2183,8 @@ test('screwGroup: a load shared between screws, across the joint by distance fro
   for (const sc of across.screws) near(sc.shear, 5, 1e-9, 'shared equally');
   near(across.screws[0].tension, (100 * 12) / 288, 1e-3, 'the heel lifts');
   near(across.screws[1].tension, (-100 * 12) / 288, 1e-3, 'the toe presses');
-  // a moment about the line of screws: they cannot share it by tension, so the part tips about the edge `pivot` from the line, and each holds its share
+  // a moment about the line of screws: they cannot share it by tension, so the part tips about the edge `pivot` from
+  // the line, and each holds its share
   assert.throws(
     () =>
       screwGroup(
@@ -2134,7 +2217,8 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
   // By hand: W = 2 kg × 9.80665 = 19.613 N, all on one screw (screwGroup above).
   // Thread: 0.875 π d Le = 0.875 π 3 × 5 = 41.233 mm², at 39 MPa (pla.strength) / √3 = 22.517 MPa: strips at 928.4 N.
   // Preload at 0.2 N·m: F = T / (K d) = 0.2 / (0.2 × 0.003) = 333.3 N (fixings.nut_factor 0.2).
-  // Thread margin: the preload and the pull together, 928.4 / (333.3 + 19.613) = 2.63. Screw: proof load (π/4)(3 - 0.9382 × 0.5)² × 580 = 2917.9 N, (2917.9 - 333.3) / 19.613 = 131.78.
+  // Thread margin: the preload and the pull together, 928.4 / (333.3 + 19.613) = 2.63. Screw: proof load (π/4)(3 -
+  // 0.9382 × 0.5)² × 580 = 2917.9 N, (2917.9 - 333.3) / 19.613 = 131.78.
   const W = 2 * 9.80665,
     l = screwLoad('M3', { tension: W, depth: 5, material: 'pla', torque: 0.2 });
   assert.equal(l.strip, 928.4);
@@ -2148,27 +2232,36 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
   assert.equal(l.findings[0].level, 'pass');
   assert.match(
     l.findings[0].text,
-    /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 2\.63 times the preload and this pull together; the screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, the thread first$/,
+    pattern(
+      /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = /,
+      /0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at /,
+      /about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 2\.63 times the preload and this pull together; the /,
+      /screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, /,
+      /the thread first$/,
+    ),
   );
   for (const k of ['pla.strength', 'fixings.shear_ratio', 'fixings.load_margin', 'm3.proof_stress'])
     assert.ok(
       l.rests.some((r) => r.name === k),
       k,
     );
-  // no torque given: the most that leaves the thread twice the preload and the pull (928.4 / 2 - 19.6 = 444.6 N), within
-  // half the seat's 553 N (276.5 N): the seat's, 0.2 × 0.003 × 276.5 = 0.166, rounded down to 0.16 N·m, 266.7 N; with 5 N of shear it slips 7.3 times short of it
+  // no torque given: the most that leaves the thread twice the preload and the pull (928.4 / 2 - 19.6 = 444.6 N),
+  // within half the seat's 553 N (276.5 N): the seat's, 0.2 × 0.003 × 276.5 = 0.166, rounded down to 0.16 N·m, 266.7 N;
+  // with 5 N of shear it slips 7.3 times short of it
   const free = screwLoad('M3', { tension: W, shear: 5, depth: 5, material: 'pla', most: 553 });
   assert.deepEqual(free.preload, { force: 266.7, torque: 0.16, given: false });
   near(free.margins.slip, (0.3 * 266.7) / (5 + 0.3 * W), 0.01, 'μ F / (S + μ T)');
   assert.ok(free.rests.some((r) => r.name === 'fixings.clamp_friction' && r.kind === 'estimate'));
   assert.equal(free.findings[1].code, 'screwLoad.slip');
-  // a heavy pull: the preload is held down to leave the thread twice the two (928.4 / 2 - 400 = 64.2 N, 0.03 N·m), and the torque said; past half the strip load it warns, past it fails
+  // a heavy pull: the preload is held down to leave the thread twice the two (928.4 / 2 - 400 = 64.2 N, 0.03 N·m), and
+  // the torque said; past half the strip load it warns, past it fails
   const heavy = screwLoad('M3', { tension: 400, depth: 5, material: 'pla' });
   assert.equal(heavy.preload.torque, 0.03);
   assert.ok(heavy.margin >= 2, heavy.margin);
   assert.equal(screwLoad('M3', { tension: 600, depth: 5, material: 'pla' }).findings[0].level, 'warn');
   assert.equal(screwLoad('M3', { tension: 1000, depth: 5, material: 'pla' }).findings[0].level, 'fail');
-  // shear and pull on the screw itself: von Mises on its stress area; in an insert or a nut the thread is not checked, and says why
+  // shear and pull on the screw itself: von Mises on its stress area; in an insert or a nut the thread is not checked,
+  // and says why
   const nutted = screwLoad('M3', { tension: 1000, shear: 500, end: 'nut', torque: 1 });
   assert.equal(nutted.margins.thread, null);
   assert.equal(nutted.governs, 'screw');
@@ -2189,8 +2282,9 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
 });
 
 test('lengthFor: M3x10 for a 6 mm plate into a 5.7 mm insert, M3x12 would bottom out; refused by name where no sold length fits', () => {
-  // By hand: the M3 insert in the rule set is 5.7 mm long (m3.insert_length), and M3 cap screws are sold 5, 6, 8, 10, 12, 16 ... mm.
-  // Through a 6 mm plate, a screw of length L goes L - 6 into the insert. It must engage a diameter, 3 mm, and has the insert's 5.7 mm of room.
+  // By hand: the M3 insert in the rule set is 5.7 mm long (m3.insert_length), and M3 cap screws are sold 5, 6, 8, 10,
+  // 12, 16 ... mm. Through a 6 mm plate, a screw of length L goes L - 6 into the insert. It must engage a diameter, 3
+  // mm, and has the insert's 5.7 mm of room.
   //   M3x8: 2 mm, short.   M3x10: 4 mm, fits, 1.7 mm to spare.   M3x12: 6 mm, more than 5.7: it would bottom out.
   const m3 = json('../rules/m3.json').rules;
   assert.equal(m3.insert_length.value, 5.7, "the insert of the ticket's example is the rule set's");
@@ -2219,7 +2313,10 @@ test('lengthFor: M3x10 for a 6 mm plate into a 5.7 mm insert, M3x12 would bottom
   assert.deepEqual(chosen.refs, { thread: 'M3', screw: 'M3x10 cap', into: 'insert' });
   assert.match(
     chosen.text,
-    /M3x10 cap fits 6 mm of stack into an M3 insert 5\.7 mm long: it engages 4 mm where 3 mm is asked, with 1\.7 mm to spare before it would bottom out/,
+    pattern(
+      /M3x10 cap fits 6 mm of stack into an M3 insert 5\.7 mm long: it engages 4 mm where 3 mm is asked, with 1\.7 /,
+      /mm to spare before it would bottom out/,
+    ),
   );
   assert.equal(longer.code, 'lengthFor.longer');
   assert.match(longer.text, /M3x12 cap would bottom out: 6 mm into 5\.7 mm of room/);
@@ -2239,9 +2336,13 @@ test('lengthFor: M3x10 for a 6 mm plate into a 5.7 mm insert, M3x12 would bottom
   assert.equal(stub.need, 3);
   assert.throws(
     () => lengthFor(4, 'M3', { into: { kind: 'insert', length: 3 } }),
-    /into an M3 insert 3 mm long: M3x6 cap would engage 2 mm where 3 mm is asked, and M3x8 cap would bottom out: 4 mm into 3 mm of room/,
+    pattern(
+      /into an M3 insert 3 mm long: M3x6 cap would engage 2 mm where 3 mm is asked, and M3x8 cap would bottom out: /,
+      /4 mm into 3 mm of room/,
+    ),
   );
-  // into a pilot the screw forms its own thread in: m3.pilot_depth asks 5 mm, so 6 + 5 = 11 and M3x12 is the first to do; the hole is drawn a millimetre past its tip
+  // into a pilot the screw forms its own thread in: m3.pilot_depth asks 5 mm, so 6 + 5 = 11 and M3x12 is the first to
+  // do; the hole is drawn a millimetre past its tip
   const p = lengthFor(6, 'M3', { into: 'pilot' });
   assert.equal(p.name, 'M3x12 cap');
   assert.equal(p.engaged, 6);
@@ -2280,23 +2381,42 @@ test('lengthFor: M3x10 for a 6 mm plate into a 5.7 mm insert, M3x12 would bottom
   // refused by name where no sold length fits, with the nearest
   assert.throws(
     () => lengthFor(3.6, 'M3', { into: { kind: 'pilot', depth: 6.5 } }),
-    /lengthFor: no M3 cap screw that is sold fits 3\.6 mm of stack into a pilot it forms its own thread in 6\.5 mm deep: M3x8 cap would engage 4\.4 mm where 5 mm is asked, and M3x10 cap would bottom out: 6\.4 mm into 5\.5 mm of room \(the hole's 6\.5 mm less 1 mm at its tip\)\. The nearest is M3x8 cap: change the stack or the far end by 0\.6 mm/,
+    pattern(
+      /lengthFor: no M3 cap screw that is sold fits 3\.6 mm of stack into a pilot it forms its own thread in 6\.5 /,
+      /mm deep: M3x8 cap would engage 4\.4 mm where 5 mm is asked, and M3x10 cap would bottom out: 6\.4 mm into /,
+      /5\.5 mm of room \(the hole's 6\.5 mm less 1 mm at its tip\)\. The nearest is M3x8 cap: change the stack or /,
+      /the far end by 0\.6 mm/,
+    ),
   );
   assert.throws(
     () => lengthFor(9.5, 'M3', { into: 'insert' }),
-    /no M3 cap screw that is sold fits 9\.5 mm of stack into an M3 insert 5\.7 mm long: M3x12 cap would engage 2\.5 mm where 3 mm is asked, and M3x16 cap would bottom out: 6\.5 mm into 5\.7 mm of room.*The nearest is M3x12 cap: change the stack or the far end by 0\.5 mm, or use a length of 12\.5 mm to 15\.2 mm from another list/,
+    pattern(
+      /no M3 cap screw that is sold fits 9\.5 mm of stack into an M3 insert 5\.7 mm long: M3x12 cap would engage /,
+      /2\.5 mm where 3 mm is asked, and M3x16 cap would bottom out: 6\.5 mm into 5\.7 mm of room.*The nearest is /,
+      /M3x12 cap: change the stack or the far end by 0\.5 mm, or use a length of 12\.5 mm to 15\.2 mm from another /,
+      /list/,
+    ),
   );
   assert.throws(
     () => lengthFor(40, 'M3', { into: 'nut' }),
-    /M3x30 cap does not reach through the 40 mm stack\. The nearest is M3x30 cap: change the stack or the far end by 12\.4 mm, or use a length of 42\.4 mm or more/,
+    pattern(
+      /M3x30 cap does not reach through the 40 mm stack\. The nearest is M3x30 cap: change the stack or the far /,
+      /end by 12\.4 mm, or use a length of 42\.4 mm or more/,
+    ),
   );
   assert.throws(
     () => lengthFor(3, 'M3', { into: { kind: 'pilot', depth: 5 } }),
-    /a pilot it forms its own thread in 5 mm deep leaves 4 mm of room for the screw.*where 5 mm of thread is asked: no length can do both\. Deepen the far end to 6 mm or more/,
+    pattern(
+      /a pilot it forms its own thread in 5 mm deep leaves 4 mm of room for the screw.*where 5 mm of thread is /,
+      /asked: no length can do both\. Deepen the far end to 6 mm or more/,
+    ),
   );
   assert.throws(
     () => lengthFor(6, 'K30', { into: 'pilot' }),
-    /PT K30 lists no lengths in its rule set \(pt_k30\), so none can be chosen: the length wanted is between 12 mm and as long as you like/,
+    pattern(
+      /PT K30 lists no lengths in its rule set \(pt_k30\), so none can be chosen: the length wanted is between 12 /,
+      /mm and as long as you like/,
+    ),
   );
   assert.throws(
     () => lengthFor(6, 'M3', {}),
@@ -2328,7 +2448,10 @@ test('refused by name before any geometry: a pocket, a seat or a blind hole deep
   // deeper than the part: each says what it is, how deep it goes and how thick the part is
   assert.throws(
     () => nutPocketModel('M4', { thickness: 3 }),
-    /nutPocket: a pocket 3\.6 mm deep for an M4 nut goes 3\.6 mm into a part 3 mm thick there: it is deeper than the part, and would break out of its far face\. Make it shallower, or the part thicker/,
+    pattern(
+      /nutPocket: a pocket 3\.6 mm deep for an M4 nut goes 3\.6 mm into a part 3 mm thick there: it is deeper than /,
+      /the part, and would break out of its far face\. Make it shallower, or the part thicker/,
+    ),
   );
   assert.throws(
     () => nutPocket('M4', { thickness: 3, at: [0, 0, 3] }),
@@ -2341,7 +2464,10 @@ test('refused by name before any geometry: a pocket, a seat or a blind hole deep
   );
   assert.throws(
     () => counterboreModel('M3', { thickness: 3 }),
-    /counterbore: a seat 3 mm deep for an M3 cap head goes 3 mm into a part 3 mm thick there: it is deeper than the part/,
+    pattern(
+      /counterbore: a seat 3 mm deep for an M3 cap head goes 3 mm into a part 3 mm thick there: it is deeper than /,
+      /the part/,
+    ),
   );
   assert.throws(
     () => counterboreModel('M3', { into: '+z', thickness: 4 }),
@@ -2365,7 +2491,10 @@ test('refused by name before any geometry: a pocket, a seat or a blind hole deep
   );
   assert.throws(
     () => captiveNutModel('M4', { at: [0, 0, 4], thickness: 8 }),
-    /captiveNut: a closed pocket for an M4 nut from z = 4 mm ends its roof at z = 9\.257 mm, and the part is 8 mm high there: it is deeper than the part/,
+    pattern(
+      /captiveNut: a closed pocket for an M4 nut from z = 4 mm ends its roof at z = 9\.257 mm, and the part is 8 /,
+      /mm high there: it is deeper than the part/,
+    ),
   );
   assert.throws(
     () => insertBossModel('M3', { height: 4 }),
@@ -2461,7 +2590,8 @@ test('refused by name before any geometry: a pocket, a seat or a blind hole deep
         ...PIN_FUNCTIONS,
       ].includes(k),
   ))
-    assert.ok(every[name], `${name} is held to these refusals`); // (pins name no thread: their refusals are tested with them)
+    // (pins name no thread: their refusals are tested with them)
+    assert.ok(every[name], `${name} is held to these refusals`);
 });
 
 test('printable: every drawn feature says how it prints, and what is bought says so', () => {
@@ -2566,14 +2696,16 @@ test("fixingsFor: a workspace's rule sets and printer in hand, so a design names
 test('the README: its examples run as written, the first prints what it says, and the grammar in it is the one the code reads', async () => {
   const { execFileSync } = await import('node:child_process'),
     { fileURLToPath } = await import('node:url');
-  const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // (git on Windows checks it out with CRLF)
+  // (git on Windows checks it out with CRLF)
+  const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   // every example, with the output printed under it where it shows one (a text block straight after the code)
   const found = [...readme.matchAll(/```js\n([\s\S]*?)```(?:\n\n```text\n([\s\S]*?)```)?/g)],
     blocks = found.map((b) => b[1]),
     expected = found[0][2];
   assert.ok(
     blocks.length >= 9,
-    'an example for the model, a whole part, the holes, the seats, the hardware, a workspace, threads, strength and refusals',
+    'an example for the model, a whole part, the holes, the seats, the hardware, a workspace, threads, ' +
+      'strength and refusals',
   );
   assert.ok(found.filter((b) => b[2] != null).length >= 5, 'five of them show what they print');
   const run = (js, i) => {
@@ -2590,7 +2722,8 @@ test('the README: its examples run as written, the first prints what it says, an
     const said = run(blocks[i], i);
     if (found[i][2] != null) assert.equal(said, found[i][2], `example ${i + 1} prints what the README shows under it`);
   }
-  // the part of "Start here" is what its ticket asks a newcomer to be able to draw: four counterbored M3 holes and an insert boss
+  // the part of "Start here" is what its ticket asks a newcomer to be able to draw: four counterbored M3 holes and an
+  // insert boss
   const start = blocks.find((b) => b.includes('insertBoss') && b.includes('corners'));
   assert.ok(
     start && /counterbore\('M3'/.test(start) && readme.includes('## Start here'),
@@ -2650,10 +2783,11 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
   assert.match(socket(m), /x1c\.snap_clearance 0\.2 mm each side \(an estimate until the holds coupon measures it\)/);
   assert.match(socket(mine), /mine\.snap_clearance 0\.25 mm each side \(measured\), as drawn/);
   assert.doesNotMatch(socket(mine), /estimate/);
-  // Each half is a snap hook: L = slot = 3 × 4 = 12 mm, t = (4 - gap 1) / 2 = 1.5 mm, w = 0.8 × 4 = 3.2 mm, E = pla.modulus 2680 MPa.
+  // Each half is a snap hook: L = slot = 3 × 4 = 12 mm, t = (4 - gap 1) / 2 = 1.5 mm, w = 0.8 × 4 = 3.2 mm, E =
+  // pla.modulus 2680 MPa.
   //   k = E w t³ / 4L³ = 2680 × 3.2 × 3.375 / (4 × 1728) = 4.1875 N/mm; P = k × barb 0.4 = 1.675 N per half
-  //   insertion at a 45° lead, μ 0.3: W = P (μ + tan 45) / (1 - μ tan 45) = 1.675 × 1.3 / 0.7 = 3.1107 N per half, 6.22 N for both
-  //   strain at the root: 3 t y / 2 L² = 3 × 1.5 × 0.4 / (2 × 144) = 0.00625
+  //   insertion at a 45° lead, μ 0.3: W = P (μ + tan 45) / (1 - μ tan 45) = 1.675 × 1.3 / 0.7 = 3.1107 N per half, 6.22
+  //   N for both strain at the root: 3 t y / 2 L² = 3 × 1.5 × 0.4 / (2 × 144) = 0.00625
   assert.equal(pla.rules.modulus.value, 2680);
   near(m.snap.force, 3.35, 0.005, 'both halves closed by the barb');
   near(m.snap.insertion, 6.22, 0.005, 'pushed in');
@@ -2691,7 +2825,10 @@ test('a snap pin fits its part or is refused by name: too long rattles, too shor
   );
   assert.throws(
     () => pinModel('snap pin 4x8', { thickness: 6 }),
-    /pinModel: snap pin 4x8's shaft is 8 mm long, and the parts it goes through are 6 mm thick: it is too long for its part, so the barb clicks out 2 mm past the far face/,
+    pattern(
+      /pinModel: snap pin 4x8's shaft is 8 mm long, and the parts it goes through are 6 mm thick: it is too long /,
+      /for its part, so the barb clicks out 2 mm past the far face/,
+    ),
   );
   assert.throws(
     () => pinModel('snap pin 4x5', { thickness: 6 }),
@@ -2742,7 +2879,10 @@ test("a 3 mm dowel: press and slip holes from the printer's rules, a teardrop on
   // too long for its part, by name, with the longest that fits
   assert.throws(
     () => pinModel('dowel 3x20', { thickness: 12 }),
-    /dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: it is too long for its part, and stands 8 mm proud\. The longest dowel that fits is 12 mm/,
+    pattern(
+      /dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: it is too long for its part, and /,
+      /stands 8 mm proud\. The longest dowel that fits is 12 mm/,
+    ),
   );
   assert.deepEqual(parsePin('dowel 4x16 ISO 2338'), {
     kind: 'dowel',
@@ -2861,9 +3001,11 @@ test("a magnet by name: its pull from its seller's figure, scaled to its grade b
   }
   // The seller's 8 x 3 disc is N45 and pulls 14.7 N (supermagnete S-08-03-N): as sold, that figure itself
   const n45 = magnetModel('disc magnet 8x3 N45');
-  assert.deepEqual([n45.name, n45.touching, n45.pull, n45.grams], ['disc magnet 8x3 N45', 14.7, 14.7, 1.131]); // 8² π/4 × 3 = 150.80 mm³ × 7.5 g/cm³ = 1.131 g
+  // 8² π/4 × 3 = 150.80 mm³ × 7.5 g/cm³ = 1.131 g
+  assert.deepEqual([n45.name, n45.touching, n45.pull, n45.grams], ['disc magnet 8x3 N45', 14.7, 14.7, 1.131]);
   // N35, the default: middles of remanence N35 (1.17 + 1.21) / 2 = 1.19 T, N45 (1.32 + 1.37) / 2 = 1.345 T;
-  // 14.7 × (1.19 / 1.345)² = 14.7 × 0.782789 = 11.507 N. N52: (1.42 + 1.47) / 2 = 1.445 T, 14.7 × (1.445 / 1.345)² = 16.967 N
+  // 14.7 × (1.19 / 1.345)² = 14.7 × 0.782789 = 11.507 N. N52: (1.42 + 1.47) / 2 = 1.445 T, 14.7 × (1.445 / 1.345)² =
+  // 16.967 N
   const n35 = magnetModel('disc magnet 8x3');
   assert.equal(n35.grade, 'N35');
   near(n35.touching, 11.507, 0.005, 'N35 by hand');
@@ -2880,7 +3022,8 @@ test("a magnet by name: its pull from its seller's figure, scaled to its grade b
   // a block's field: at its face atan(∞) = π/2 less the far face's, so the share there is 1
   near(fieldShare(parseMagnet('block magnet 10x5x2'), 0), 1, 1e-12, 'a block at its face');
   assert.ok(fieldShare(parseMagnet('block magnet 10x5x2'), 1) < 1);
-  // two of them on a lid, a 10 N pull: 23.01 N together, 2.3 times over, a pass; 15 N: 1.53 times, a warning under load_margin
+  // two of them on a lid, a 10 N pull: 23.01 N together, 2.3 times over, a pass; 15 N: 1.53 times, a warning under
+  // load_margin
   const lid = magnetModel('disc magnet 8x3', { count: 2, load: 10 });
   assert.deepEqual([lid.total, lid.margin], [23.01, 2.3]);
   assert.equal(lid.findings.find((f) => f.code === 'magnet.hold').level, 'pass');
@@ -2892,10 +3035,14 @@ test("a magnet by name: its pull from its seller's figure, scaled to its grade b
     magnetModel('disc magnet 8x3', { count: 2, load: 30 }).findings.find((f) => f.code === 'magnet.hold').level,
     'fail',
   );
-  // refused by name: a size with no seller's figure (unless its pull is given), a gap less than nothing, a grade not made
+  // refused by name: a size with no seller's figure (unless its pull is given), a gap less than nothing, a grade not
+  // made
   assert.throws(
     () => magnetModel('disc magnet 7x3'),
-    /magnetModel: there is no seller's pull for a disc magnet 7x3: the kit holds 6x2, 6x3, 8x3, 10x2, 10x3, 12x3 \(magnets\.disc_<size>_pull\)\. For another size, give its maker's pull/,
+    pattern(
+      /magnetModel: there is no seller's pull for a disc magnet 7x3: the kit holds 6x2, 6x3, 8x3, 10x2, 10x3, 12x3 /,
+      /\(magnets\.disc_<size>_pull\)\. For another size, give its maker's pull/,
+    ),
   );
   assert.equal(magnetModel('disc magnet 7x3', { pull: 12 }).touching, 12);
   assert.throws(() => magnetModel('disc magnet 8x3', { gap: -1 }), /gap is what lies between/);
@@ -2907,8 +3054,8 @@ test("a magnet's seat: a press, glue or crush-rib pocket from the printer's rule
   const x1 = x1c.rules;
   assert.deepEqual([x1.magnet_press.value, x1.magnet_glue.value, x1.magnet_crush.value].map(Number), [0.1, 0.1, 0.2]);
   for (const k of ['magnet_press', 'magnet_glue', 'magnet_crush']) assert.equal(x1[k].kind, 'estimate', k);
-  // press: 8 + hole_comp 0.1 - magnet_press 0.1 = 8 mm; glue: 8 + 0.1 + magnet_glue 0.1 = 8.2 mm; ribs: a glue pocket with
-  // its ribs' tips at 8 + 0.1 - magnet_crush 0.2 = 7.9 mm, standing (8.2 - 7.9) / 2 = 0.15 mm off its wall
+  // press: 8 + hole_comp 0.1 - magnet_press 0.1 = 8 mm; glue: 8 + 0.1 + magnet_glue 0.1 = 8.2 mm; ribs: a glue pocket
+  // with its ribs' tips at 8 + 0.1 - magnet_crush 0.2 = 7.9 mm, standing (8.2 - 7.9) / 2 = 0.15 mm off its wall
   const press = magnetSeatModel('disc magnet 8x3', { fit: 'press', thickness: 5 }),
     glue = magnetSeatModel('disc magnet 8x3', { fit: 'glue', thickness: 5 }),
     ribs = magnetSeatModel('disc magnet 8x3', { fit: 'ribs', thickness: 5 });
@@ -2937,12 +3084,14 @@ test("a magnet's seat: a press, glue or crush-rib pocket from the printer's rule
     'warn',
     "24.6 MPa round the hoop is past half of PLA's 39 MPa",
   );
-  // ribs crushed press at the plastic's strength over three lines 0.42 mm wide by 3 mm: 0.3 × 39 × 3 × 0.42 × 3 = 44.2 N
+  // ribs crushed press at the plastic's strength over three lines 0.42 mm wide by 3 mm: 0.3 × 39 × 3 × 0.42 × 3 = 44.2
+  // N
   assert.equal(ribs.hold, 44.2);
   assert.equal(ribs.findings.find((f) => f.code === 'magnet.pullout').level, 'pass');
   assert.equal(glue.hold, null);
   assert.equal(glue.findings.find((f) => f.code === 'magnet.pullout').level, 'info');
-  // facing the floor: the steel past a 0.6 mm floor (3.6 mm thick, 3 mm pocket) is the gap, and the magnet cannot pull out
+  // facing the floor: the steel past a 0.6 mm floor (3.6 mm thick, 3 mm pocket) is the gap, and the magnet cannot pull
+  // out
   const through = magnetSeatModel('disc magnet 8x3 N45', { thickness: 3.6, facing: 'floor' });
   near(through.magnet.gap, 0.6, 1e-9, 'the floor is the gap');
   assert.ok(through.magnet.pull < 14.7);
@@ -2950,9 +3099,10 @@ test("a magnet's seat: a press, glue or crush-rib pocket from the printer's rule
   // a block's pocket: press 10 x 5 mm, its corners relieved by a line's radius so none is square
   assert.deepEqual(magnetSeatModel('block magnet 10x5x2', { fit: 'press' }).pocket.size, [10, 5]);
   assert.equal(magnetSeatModel('block magnet 10x5x2').pocket.relief, 0.42);
-  // The default fit passes: crush ribs for a disc standing, glue lying on its side and for a block. A press warns or fails
-  // on its wall: 8x3 in PLA, p = 24.632 MPa > 39 / 2 = 19.5 (warn); the 10x5x2 block's press, p = 2680 × 0.1 / 5 / 1.36 =
-  // 39.41 MPa > 39 (fail, it splits). The ribs hold the largest kit disc, 12x3, 2.1 times its pull in PETG, at least
+  // The default fit passes: crush ribs for a disc standing, glue lying on its side and for a block. A press warns or
+  // fails on its wall: 8x3 in PLA, p = 24.632 MPa > 39 / 2 = 19.5 (warn); the 10x5x2 block's press, p = 2680 × 0.1 / 5
+  // / 1.36 = 39.41 MPa > 39 (fail, it splits). The ribs hold the largest kit disc, 12x3, 2.1 times its pull in PETG, at
+  // least
   assert.deepEqual(
     [
       magnetSeatModel('disc magnet 8x3').fit,
@@ -3007,7 +3157,10 @@ test("a magnet's seat: a press, glue or crush-rib pocket from the printer's rule
   // or a block lying on their side, facing the floor with no thickness
   assert.throws(
     () => magnetSeatModel('disc magnet 8x3', { thickness: 3.5 }),
-    /a pocket 3 mm deep in a part 3\.5 mm thick there leaves a floor of 0\.5 mm under the magnet, under fixings\.magnet_floor's 3 layers \(0\.6 mm at x1c\.layer 0\.2 mm\)/,
+    pattern(
+      /a pocket 3 mm deep in a part 3\.5 mm thick there leaves a floor of 0\.5 mm under the magnet, under /,
+      /fixings\.magnet_floor's 3 layers \(0\.6 mm at x1c\.layer 0\.2 mm\)/,
+    ),
   );
   assert.equal(magnetSeatModel('disc magnet 8x3', { thickness: 3.6 }).floor, 0.6);
   assert.throws(
@@ -3038,7 +3191,8 @@ test("a magnet's pocket and its solid: each prints, a ribbed pocket holds its ri
     assert.equal(printable(g)[0].level, 'pass', fit);
     prints(plate(g, 5), `a ${fit} pocket in a plate`);
   }
-  // a slice 1 mm thick at mid-depth, under the ribbed pocket's lead-in: the glue pocket's is a 8.2 mm circle, the ribbed one less its three ribs
+  // a slice 1 mm thick at mid-depth, under the ribbed pocket's lead-in: the glue pocket's is a 8.2 mm circle, the
+  // ribbed one less its three ribs
   const slab = cuboid({ size: [20, 20, 1], center: [0, 0, -2] }),
     plain = vol(intersect(magnetSeat('disc magnet 8x3', { fit: 'glue' }), slab)),
     ribbed = vol(intersect(magnetSeat('disc magnet 8x3', { fit: 'ribs' }), slab));
@@ -3072,13 +3226,13 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
   assert.throws(() => parseName('M3 insert printed'), /only a screw or a nut is printed/);
   assert.equal(printable(fx)[0].code, 'fixing.printable');
   assert.match(printable(fx)[0].text, /is printed with its thread/);
-  // By hand, an M8 (1.25 mm pitch) in a printed nut. The basic root: 8 - 2 × (5/8)(√3/2)(1.25) = 6.6467 mm; drawn, less its half
-  // of x1c.thread_gap (0.1 mm) each side: radius 3.3234 - 0.1 = 3.223 mm, 6.446 mm across.
-  //   Tension: (π/4) × 6.446² = 32.634 mm² × pla.strength 39 MPa (PLA has no strength_z: the strength along the layers stands
-  //   for it, and the finding says so) = 1272.7 N.
-  //   Teeth in the nut, 6.8 mm deep (m8.nut_height): the bolt's, 0.75 π D1 Le with D1 = 8 - 1.0825 × 1.25 = 6.6468 mm, is
-  //   0.75 × π × 6.6468 × 6.8 = 106.50 mm²; the nut's, 0.875 π d Le = 0.875 × π × 8 × 6.8 = 149.54 mm²; at 39 / √3 = 22.517 MPa,
-  //   the lesser shears at 2397.9 N.
+  // By hand, an M8 (1.25 mm pitch) in a printed nut. The basic root: 8 - 2 × (5/8)(√3/2)(1.25) = 6.6467 mm; drawn, less
+  // its half of x1c.thread_gap (0.1 mm) each side: radius 3.3234 - 0.1 = 3.223 mm, 6.446 mm across.
+  //   Tension: (π/4) × 6.446² = 32.634 mm² × pla.strength 39 MPa (PLA has no strength_z: the strength along the layers
+  //   stands for it, and the finding says so) = 1272.7 N.
+  //   Teeth in the nut, 6.8 mm deep (m8.nut_height): the bolt's, 0.75 π D1 Le with D1 = 8 - 1.0825 × 1.25 = 6.6468 mm,
+  //   is 0.75 × π × 6.6468 × 6.8 = 106.50 mm²; the nut's, 0.875 π d Le = 0.875 × π × 8 × 6.8 = 149.54 mm²; at 39 / √3 =
+  //   22.517 MPa, the lesser shears at 2397.9 N.
   //   The head, 5.3 mm high (m8.hex_head_height): 22.517 × π × 8 × 5.3 = 2999.3 N.
   //   So it breaks at 1272.7 N, pulled apart across its root: 6.36 times a 200 N pull.
   const b = printedBoltModel('M8x20 hex printed', { load: 200 });
@@ -3124,7 +3278,10 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
   // too fine to print: M5's 0.8 mm pitch is under five 0.2 mm layers; the smallest that prints is M6
   assert.throws(
     () => printedBoltModel('M5x20 hex printed'),
-    /printedBoltModel: M5 has a 0\.8 mm pitch, finer than x1c prints: a thread needs 5 layers to a pitch \(1 mm at x1c\.layer 0\.2 mm\).*The smallest metric thread that would print is M6 \(1 mm pitch\)/,
+    pattern(
+      /printedBoltModel: M5 has a 0\.8 mm pitch, finer than x1c prints: a thread needs 5 layers to a pitch \(1 mm /,
+      /at x1c\.layer 0\.2 mm\).*The smallest metric thread that would print is M6 \(1 mm pitch\)/,
+    ),
   );
   assert.equal(
     printedBoltModel('M5x20 hex printed', { printer: { name: 'fine', layer: 0.12 } }).thread,
@@ -3144,8 +3301,9 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
     'M8x26 hex printed',
     'named as printed, not as a sold screw',
   );
-  // screwModel on a printed name: the printed bolt's outline, named printed and weighed in its plastic. The steel M8x20 hex
-  // weighs 12.46 g at 7.85 g/cm³, so its outline is 12.46 / 7.85 = 1.587 cm³: 1.587 × pla.density 1.26 = 2.0 g, × petg's 1.27 = 2.016 g
+  // screwModel on a printed name: the printed bolt's outline, named printed and weighed in its plastic. The steel M8x20
+  // hex weighs 12.46 g at 7.85 g/cm³, so its outline is 12.46 / 7.85 = 1.587 cm³: 1.587 × pla.density 1.26 = 2.0 g, ×
+  // petg's 1.27 = 2.016 g
   const ps = screwModel('M8x20 hex printed');
   assert.deepEqual([ps.name, ps.printed, ps.material, ps.mass], ['M8x20 hex printed', true, 'pla', 2]);
   assert.equal(screwModel('M8x20 hex').mass, 12.46);
@@ -3168,10 +3326,12 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
 test('a printed bolt has no proof load: screwLoad, preload, torqueFor, stripping and seating refuse it by name, pointing to printedBoltModel; a printed nut is let through', () => {
   const { screwLoad, preload, torqueFor, stripping, seating, printedBoltModel } = fixings;
   // Read as steel, an M8 printed bolt "held" 2000 N with margin 2.66 and was told to tighten to 25.47 N m (class 8.8
-  // proof: pi/4 (8 - 0.9382 x 1.25)² = 36.61 mm² at 580 MPa, 21233 N). In PLA it breaks at 1272.7 N (printedBoltModel), so each is refused
+  // proof: pi/4 (8 - 0.9382 x 1.25)² = 36.61 mm² at 580 MPa, 21233 N). In PLA it breaks at 1272.7 N (printedBoltModel),
+  // so each is refused
   const says = (fn) =>
     new RegExp(
-      `${fn}: M8x20 hex printed is a printed bolt, with no property class and no proof load.*printedBoltModel\\('M8x20 hex printed'`,
+      `${fn}: M8x20 hex printed is a printed bolt, with no property class and no proof ` +
+        `load.*printedBoltModel\\('M8x20 hex printed'`,
     );
   assert.throws(() => screwLoad('M8x20 hex printed', { tension: 2000 }), says('screwLoad'));
   assert.throws(() => screwLoad('M8x20 hex printed', { tension: 200, depth: 20, material: 'pla' }), says('screwLoad'));
@@ -3222,8 +3382,8 @@ test("annular snap: the Bayer guide's lamp cover, worked by hand, from its geome
   // Bayer, Snap-Fit Joints for Plastics, the annular snap example (pages 22 and 23): d = 200 mm, t = 2.5 mm for both,
   // undercut 1 mm a side, lead 30° (a 45° face, rounded), μ = 0.6 (PC on PC, 0.5 × 1.2).
   // The hub's (the cover's) factor: k = d0 / d = 205 / 200 = 1.025;
-  //   √((k − 1)/(k + 1)) = √(0.025 / 2.025) = 0.111111; (k² + 1)/(k² − 1) = 2.050625 / 0.050625 = 40.50617, + ν = 40.85617;
-  //   X_N = 0.62 × 0.111111 / 40.85617 = 0.0016861. The guide reads 1.7 × 10⁻³ off its Fig. 27.
+  //   √((k − 1)/(k + 1)) = √(0.025 / 2.025) = 0.111111; (k² + 1)/(k² − 1) = 2.050625 / 0.050625 = 40.50617, + ν =
+  //   40.85617; X_N = 0.62 × 0.111111 / 40.85617 = 0.0016861. The guide reads 1.7 × 10⁻³ off its Fig. 27.
   near(hubFactor(1.025, 0.35), 0.0016861, 1e-7, 'X_N for the cover');
   // The housing's, a hollow shaft: k = d / di = 200 / 195 = 1.025641; √(0.025641 / 2.025641) = 0.112509;
   //   (k² + 1)/(k² − 1) = 2.051940 / 0.051940 = 39.50597, − ν = 39.15597; X_W = 0.62 × 0.112509 / 39.15597 = 0.0017815
@@ -3263,14 +3423,16 @@ test("annular snap: the 60 mm pot's lid, worked by hand: shares, hoop strains ag
   // d = 60, wall 1.68, skirt 1.26, clearance x1c.fit 0.2 (so the skirt's inside is 60.4, its outside 62.92), bead 0.4,
   // 1.5 mm in from each free end; PLA E 2680 MPa, ν 0.36, strength 39 MPa; μ 0.5; lead 30°, back 45°.
   // The wall: k = 60 / 56.64 = 1.059322; √(0.059322 / 2.059322) = 0.169726; (k² + 1)/(k² − 1) = 2.122163 / 0.122163 =
-  //   17.37158, − 0.36 = 17.01158; X_W = 0.62 × 0.169726 / 17.01158 = 0.0061858. Remote at 1.8 √(60 × 1.68) = 18.072 mm,
-  //   so 1.5 mm in is 1 + 2 × 1.5 / 18.072 = 1.1660 times stiffer: k_box = 1.1660 × 60 × 2680 × 0.0061858 = 1159.8 N/mm.
+  //   17.37158, − 0.36 = 17.01158; X_W = 0.62 × 0.169726 / 17.01158 = 0.0061858. Remote at 1.8 √(60 × 1.68) = 18.072
+  //   mm, so 1.5 mm in is 1 + 2 × 1.5 / 18.072 = 1.1660 times stiffer: k_box = 1.1660 × 60 × 2680 × 0.0061858 = 1159.8
+  //   N/mm.
   // The skirt: k = 62.92 / 60.4 = 1.041722; √(0.041722 / 2.041722) = 0.142950; (k² + 1)/(k² − 1) = 2.085185 / 0.085185
   //   = 24.4783, + 0.36 = 24.8383; X_N = 0.62 × 0.142950 / 24.8383 = 0.0035682; remote at 1.8 √(60.4 × 1.26) = 15.703,
   //   so 1 + 3 / 15.703 = 1.19105; k_lid = 1.19105 × 60.4 × 2680 × 0.0035682 = 687.9 N/mm.
   // In series k = 1 / (1/1159.8 + 1/687.9) = 431.8 N/mm; the undercut 0.4 − 0.2 = 0.2 mm is 0.4 on the diameter, so
   //   P = 172.7 N; the wall takes 172.7 / 1159.8 = 0.1489 mm (0.248%), the skirt 0.2511 mm (0.416%).
-  // PLA may see 0.7 × 0.6 × 39 / 2680 = 0.611% (a brief snap, opened often). Push on: 172.7 × (0.5 + tan 30°)/(1 − 0.5 tan 30°)
+  // PLA may see 0.7 × 0.6 × 39 / 2680 = 0.611% (a brief snap, opened often). Push on: 172.7 × (0.5 + tan 30°)/(1 − 0.5
+  // tan 30°)
   //   = 172.7 × 1.51457 = 261.6 N; pull off: 172.7 × (0.5 + 1)/(1 − 0.5) = 518.2 N
   const m = annularSnapModel(
     { diameter: 60, wall: 1.68, skirt: 1.26, bead: 0.4, boxEnd: 1.5, lidEnd: 1.5 },
@@ -3327,7 +3489,8 @@ test("annular snap: the 60 mm pot's lid, worked by hand: shares, hoop strains ag
       m.rests.some((r) => r.name === k),
       `rests on ${k}`,
     );
-  // at the ends, as the guide's simple form has it, no remote finding and the plain stiffness: 60 × 2680 × 0.0061858 = 994.7
+  // at the ends, as the guide's simple form has it, no remote finding and the plain stiffness: 60 × 2680 × 0.0061858 =
+  // 994.7
   const end = annularSnapModel({ diameter: 60, wall: 1.68, skirt: 1.26, bead: 0.4 });
   near(end.box.stiffness, 994.7, 0.2, 'at the end');
   assert.equal(end.findings.filter((f) => f.code === 'snap.remote').length, 0);
@@ -3373,13 +3536,15 @@ test('annular snap: sized from the pull with twice the margin, the least the pri
   const least = annularSnapModel(p);
   assert.deepEqual([least.sized, least.undercut, least.bead], [true, 0.2, 0.4]);
   assert.match(least.findings.find((f) => f.code === 'snap.hold').text, /give pull/);
-  // 300 N: 2 × 300 / 3 (the 45° face at μ 0.5) = 200 N of P, over k 431.8 N/mm is 0.4632 mm on the diameter, 0.2316 a side
+  // 300 N: 2 × 300 / 3 (the 45° face at μ 0.5) = 200 N of P, over k 431.8 N/mm is 0.4632 mm on the diameter, 0.2316 a
+  // side
   const big = annularSnapModel(p, { pull: 300 });
   near(big.undercut, 0.2316, 0.001, 'the undercut for 300 N');
   near(big.removal / 300, 2, 0.01, 'held twice over');
   assert.equal(big.findings.find((f) => f.code === 'snap.hold').level, 'pass');
   // 1000 N asks more than the strain allows: the skirt limits P to 0.0061119 × 687.9 × 60.4 = 253.9 N, 0.588 mm on the
-  // diameter, so the undercut is held to 0.294 mm, the strain passes and the hold fails, naming what the most would hold
+  // diameter, so the undercut is held to 0.294 mm, the strain passes and the hold fails, naming what the most would
+  // hold
   const over = annularSnapModel(p, { pull: 1000 });
   near(over.undercut, 0.294, 0.002, 'capped');
   assert.deepEqual(
@@ -3573,12 +3738,16 @@ test("annular snap fixes after check 1: a lid's closed top near the groove stiff
   near(top.box.strain, 0.0064, 0.00005, 'the wall takes nearly all of it');
   assert.equal(top.findings.find((f) => f.code === 'snap.strain' && f.refs.part === 'box').level, 'fail');
   // The root: w''(ξ) at the top = 0.25862; q = P / (π d) = 447.5 / (π × 60.4) = 2.3583 N/mm; M = w'' q / β =
-  //   0.25862 × 2.3583 / 0.20396 = 2.9903 N mm/mm; ε = 6 M (1 − ν²) / (E t²) = 6 × 2.9903 × 0.8704 / (2680 × 1.5876) = 0.367%
+  //   0.25862 × 2.3583 / 0.20396 = 2.9903 N mm/mm; ε = 6 M (1 − ν²) / (E t²) = 6 × 2.9903 × 0.8704 / (2680 × 1.5876) =
+  //   0.367%
   near(top.lid.root, 0.0037, 0.00005, "the bending at the skirt's root");
   assert.equal(top.findings.find((f) => f.code === 'snap.root').level, 'pass');
   assert.match(
     top.findings.find((f) => f.code === 'snap.closed').text,
-    /the lid's skirt meets its top 1\.3 mm from the joint, where a tube's wall bends over about 1\/β = 4\.9 mm: held round there, it is 45\.93 times as stiff/,
+    pattern(
+      /the lid's skirt meets its top 1\.3 mm from the joint, where a tube's wall bends over about 1\/β = 4\.9 mm: /,
+      /held round there, it is 45\.93 times as stiff/,
+    ),
   );
   // Sized, the strain holds it under the least the print holds, and says so
   const sized = annularSnapModel({ ...p, bead: undefined, lidTop: 1.3 }, { pull: 10 });
@@ -3612,7 +3781,11 @@ test("annular snap fixes after check 1: a lid's closed top near the groove stiff
   near(bent.lid.root, 0.0194, 0.00005, 'the root');
   assert.match(
     bent.findings.find((f) => f.code === 'snap.root').text,
-    /the lid's skirt bends where it meets its top: 1\.94% strain at the root where pla may see 0\.61%\. Move the joint further from the top \(the wall bends over about 1\/β, 3\.99 mm\), or a smaller bead: the most undercut the strain allows is 0\.063 mm/,
+    pattern(
+      /the lid's skirt bends where it meets its top: 1\.94% strain at the root where pla may see 0\.61%\. Move the /,
+      /joint further from the top \(the wall bends over about 1\/β, 3\.99 mm\), or a smaller bead: the most /,
+      /undercut the strain allows is 0\.063 mm/,
+    ),
   );
   assert.throws(
     () => annularSnapModel({ ...p, lidTop: -1 }),
@@ -3671,7 +3844,10 @@ test("annular snap fixes after check 2: a closed end nearer the joint than its p
     [
       "the lid's top at the groove",
       { lidTop: 0 },
-      /lidTop is how far the joint is from the lid's top, its closed end, at least the 1\.26 mm skirt \(got 0\): a joint nearer its closed end than that is a solid corner that cannot give/,
+      pattern(
+        /lidTop is how far the joint is from the lid's top, its closed end, at least the 1\.26 mm skirt \(got 0\): /,
+        /a joint nearer its closed end than that is a solid corner that cannot give/,
+      ),
     ],
     [
       "the box's floor at the bead",
@@ -3697,7 +3873,10 @@ test('annular snap fixes after check 1: a friction-locked lead, a groove through
   // μ tan α: 0.6 × tan 60° = 1.039, 1 or more, so the lead locks; at μ 0.5, 0.866, it goes on (2435.1 N square)
   assert.throws(
     () => annularSnapModel({ ...p, lead: 60 }, { friction: 0.6 }),
-    /annularSnapModel: a 60° lead at friction 0\.6 locks: μ tan α is 1\.04, 1 or more, so no push slides the skirt over it\. Give a lead under 59° at that friction/,
+    pattern(
+      /annularSnapModel: a 60° lead at friction 0\.6 locks: μ tan α is 1\.04, 1 or more, so no push slides the /,
+      /skirt over it\. Give a lead under 59° at that friction/,
+    ),
   );
   near(annularSnapModel({ ...p, lead: 60 }).insertion, 2435.1, 0.5, 'steep, but it goes on');
   // The checker's case: a 0.6 mm bead in a 0.4 mm skirt, its groove (outer radius 100.8) past the skirt's (100.6)
@@ -3769,7 +3948,8 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
   );
   const p = { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 14, lidEnd: 1.5, lidTop: 13.8 };
   const m = annularSnapModel({ ...p, slots: { count: 16, reach: 11.8 } }, { pull: 10 });
-  // The bead is the least the print holds, 0.2 mm undercut, 0.4 mm tall, 0.4/tan 45° + 0.4 (land, two layers) + 0.4/tan 30° = 1.493 mm
+  // The bead is the least the print holds, 0.2 mm undercut, 0.4 mm tall, 0.4/tan 45° + 0.4 (land, two layers) + 0.4/tan
+  // 30° = 1.493 mm
   //   long. It bears on each finger at the groove's bottom edge, the groove's height below its top: the arm is
   //   11.8 + 1.493 + 2 × 0.2 = 13.693 mm, so k = 3 × 2680 × 2.1412 / 13.693³ = 17215.3 / 2567.41 = 6.705 N/mm, and the
   //   lid is 16 × 6.705 / 2 = 53.64 N per mm of diameter.
@@ -3777,7 +3957,8 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
   //   53.64, k = 1 / (1/2535.8 + 1/53.64) = 52.53 N/mm, so P = 52.53 × 0.4 = 21.01 N. Each finger is pushed out
   //   21.01 / 53.64 / 2 = 0.1959 mm, so its root strains 3 × 0.9564 × 0.1959 / 13.693² = 0.30%, under PLA's 0.61%
   //   when opened often (49% of it).
-  //   On square: 21.01 × (0.5 + tan 30°) / (1 − 0.5 tan 30°) = 21.01 × 1.5146 = 31.8 N; off at 45°: × 3 = 63.0 N, 6.3 times the 10 N pull
+  //   On square: 21.01 × (0.5 + tan 30°) / (1 − 0.5 tan 30°) = 21.01 × 1.5146 = 31.8 N; off at 45°: × 3 = 63.0 N, 6.3
+  //   times the 10 N pull
   assert.equal(m.bead, 0.4);
   assert.equal(m.slots.arm, 13.693);
   near(m.box.stiffness, 2535.8, 0.1, 'wall');
@@ -3795,7 +3976,12 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
   const fingers = m.findings.find((x) => x.code === 'snap.fingers');
   assert.match(
     fingers.text,
-    /slotted into 16 fingers by 1 mm slots \(fixings\.snap_slot\), each 11\.11 mm wide and 11\.8 mm from the slots' closed end to the groove, and borne on by the bead at the groove's bottom edge, 13\.693 mm from it: 6\.7 N per mm pushed out there.*A whole skirt would take 217\.7 N of transverse force for this bead, the fingers 21 N, 10\.4 times less/,
+    pattern(
+      /slotted into 16 fingers by 1 mm slots \(fixings\.snap_slot\), each 11\.11 mm wide and 11\.8 mm from the /,
+      /slots' closed end to the groove, and borne on by the bead at the groove's bottom edge, 13\.693 mm from it: /,
+      /6\.7 N per mm pushed out there.*A whole skirt would take 217\.7 N of transverse force for this bead, the /,
+      /fingers 21 N, 10\.4 times less/,
+    ),
   );
   const strain = m.findings.filter((x) => x.code === 'snap.strain');
   assert.deepEqual(
@@ -3804,14 +3990,18 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
   );
   assert.match(
     strain[1].text,
-    /the lid's fingers are 0\.3% bending strain at their root \(each pushed out 0\.196 mm at 13\.693 mm from it, where the bead bears\)/,
+    pattern(
+      /the lid's fingers are 0\.3% bending strain at their root \(each pushed out 0\.196 mm at 13\.693 mm from it, /,
+      /where the bead bears\)/,
+    ),
   );
   assert.ok(
     !m.findings.some((x) => x.code === 'snap.closed' && x.refs?.part === 'lid'),
     'the top holds no finger round: each is clamped at its root already',
   );
   assert.ok(m.rests.some((r) => r.name === 'fixings.snap_slot'));
-  // Short fingers strain more than a whole skirt: reaching 5.8 mm (borne on at 7.411 mm), 8 fingers cap the sized bead under the least the print holds
+  // Short fingers strain more than a whole skirt: reaching 5.8 mm (borne on at 7.411 mm), 8 fingers cap the sized bead
+  // under the least the print holds
   const short = annularSnapModel(
     { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 6, lidEnd: 1.5, lidTop: 5.8, slots: { count: 8, reach: 5.8 } },
     { pull: 10 },
@@ -3863,7 +4053,8 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
   near(box[1][2], foot + m.length + 0.2 + 11.8, 1e-6, "the slots' closed end");
   near(box[0][2], mouth - 0.1, 1e-6, 'open past the mouth');
   near(Math.hypot(box[1][0], box[1][1]) / Math.SQRT2, 30.2 + 1.26 + 0.1, 0.01, 'through the skirt');
-  // 16 slots of 1 mm by 1.46 mm through (the 1.26 mm skirt and 0.1 mm past each face), each (z span − 0.5) long with a half disc of 0.5 mm on top
+  // 16 slots of 1 mm by 1.46 mm through (the 1.26 mm skirt and 0.1 mm past each face), each (z span − 0.5) long with a
+  // half disc of 0.5 mm on top
   const span = foot + m.length + 0.2 + 11.8 - (mouth - 0.1);
   near(
     vol(cut),
@@ -3898,13 +4089,14 @@ test("annular snap, a slotted skirt (#309): the 60 mm pot's lid in 16 fingers, w
 test("annular snap, a slotted skirt: the bead bears on each finger at the groove's bottom edge, so a pull is held at that arm, not the slots' reach", () => {
   const { snapSlots } = fixings;
   // The slotted pot's lid pulled with 40 N. Its slots end 11.8 mm over the groove's top edge, but the bead never pushes
-  //   there: going on, the lip below the groove rides over the bead's crest; coming off, the groove's lower face rides up
-  //   the return face. Either way a finger is pushed out the whole undercut at the groove's bottom edge, the groove's
-  //   height (the bead's 1.493 mm length and 0.2 mm clearance at each end) further from the root: 11.8 + 1.493 + 0.4 = 13.693 mm.
-  //   At 13.693 mm, k = 3 × 2680 × 2.1412 / 13.693³ = 6.705 N/mm, 16 fingers 53.64 N per mm of diameter, in series with
-  //   the wall's 2535.8: 52.53 N/mm. A 0.4 mm bead (0.2 mm undercut): P = 52.53 × 0.4 = 21.01 N, off at 45° and μ 0.5,
-  //   × (0.5 + 1) / (1 − 0.5) = 3: 63.0 N, 1.58 times the 40 N pull, under the 2 times fixings.load_margin, so a warning.
-  //   Taken at 11.8 mm, the fingers were 83.82 N per mm and the pull-off 97.4 N, 2.43 times: a pass it had not earned.
+  //   there: going on, the lip below the groove rides over the bead's crest; coming off, the groove's lower face rides
+  //   up the return face. Either way a finger is pushed out the whole undercut at the groove's bottom edge, the
+  //   groove's height (the bead's 1.493 mm length and 0.2 mm clearance at each end) further from the root: 11.8 + 1.493
+  //   + 0.4 = 13.693 mm. At 13.693 mm, k = 3 × 2680 × 2.1412 / 13.693³ = 6.705 N/mm, 16 fingers 53.64 N per mm of
+  //   diameter, in series with the wall's 2535.8: 52.53 N/mm. A 0.4 mm bead (0.2 mm undercut): P = 52.53 × 0.4 = 21.01
+  //   N, off at 45° and μ 0.5, × (0.5 + 1) / (1 − 0.5) = 3: 63.0 N, 1.58 times the 40 N pull, under the 2 times
+  //   fixings.load_margin, so a warning. Taken at 11.8 mm, the fingers were 83.82 N per mm and the pull-off 97.4 N,
+  //   2.43 times: a pass it had not earned.
   const p = { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 14, lidEnd: 1.5, lidTop: 13.8 },
     slots = { count: 16, reach: 11.8 };
   const given = annularSnapModel({ ...p, bead: 0.4, slots }, { pull: 40 });
@@ -3912,7 +4104,8 @@ test("annular snap, a slotted skirt: the bead bears on each finger at the groove
   near(given.removal, 63.0, 0.05, 'pull-off at the arm');
   assert.equal(given.margin, 1.58);
   assert.equal(given.findings.find((x) => x.code === 'snap.hold').level, 'warn');
-  // Sized for that pull, the bead grows, and with it the groove and the arm, until the bead holds the pull at its own arm:
+  // Sized for that pull, the bead grows, and with it the groove and the arm, until the bead holds the pull at its own
+  // arm:
   //   a 0.464 mm bead is 0.464 + 0.4 + 0.464/tan 30° = 1.668 mm long, so the arm is 11.8 + 1.668 + 0.4 = 13.868 mm, and
   //   the pull-off 80.2 N, 2.0 times the 40 N
   const sized = annularSnapModel({ ...p, slots }, { pull: 40 });
@@ -3922,7 +4115,8 @@ test("annular snap, a slotted skirt: the bead bears on each finger at the groove
   near(sized.removal, 80.2, 0.05, 'pull-off');
   assert.ok(sized.margin >= 2, `holds the pull twice over at its own arm (${sized.margin})`);
   assert.equal(sized.findings.find((x) => x.code === 'snap.hold').level, 'pass');
-  // The arm is the drawn one: from the slots' closed end, as snapSlots cuts it, down to the groove's bottom edge, at - clearance
+  // The arm is the drawn one: from the slots' closed end, as snapSlots cuts it, down to the groove's bottom edge, at -
+  // clearance
   const foot = 20,
     top = bb(snapSlots(sized, { at: foot, mouth: foot - 0.2 - 1.5 }))[1][2];
   near(top - (foot - sized.clearance), sized.slots.arm, 1e-6, "from the slots' closed end to the groove's bottom edge");
@@ -3931,11 +4125,12 @@ test("annular snap, a slotted skirt: the bead bears on each finger at the groove
 });
 
 test('annular snap, a slotted skirt: the most undercut a failing bead names is worked at its own arm, so a bead that size passes', () => {
-  // The pot's figures in 8 fingers reaching 4 mm, with a 0.9 mm bead: far too big, so the lid's strain fails and names the
-  //   most undercut the strain allows. Taken at the 0.9 mm bead's 7.259 mm arm that was 0.08 mm, but a 0.28 mm bead has a
-  //   shorter groove, so a 5.565 mm arm: stiffer fingers (k goes as 1 / L³) and more root strain per mm (3 c y / L²), 0.72%
-  //   against the 0.61% allowed, a fail of its own. Worked down to an undercut that passes at its own arm, it is 0.067 mm,
-  //   and a thousandth more fails: the most, rounded down, as the sized path finds it
+  // The pot's figures in 8 fingers reaching 4 mm, with a 0.9 mm bead: far too big, so the lid's strain fails and names
+  // the
+  //   most undercut the strain allows. Taken at the 0.9 mm bead's 7.259 mm arm that was 0.08 mm, but a 0.28 mm bead has
+  //   a shorter groove, so a 5.565 mm arm: stiffer fingers (k goes as 1 / L³) and more root strain per mm (3 c y / L²),
+  //   0.72% against the 0.61% allowed, a fail of its own. Worked down to an undercut that passes at its own arm, it is
+  //   0.067 mm, and a thousandth more fails: the most, rounded down, as the sized path finds it
   const p = { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 14, lidEnd: 1.5, lidTop: 16 },
     slots = { count: 8, reach: 4 };
   const lid = (m) => m.findings.find((x) => x.code === 'snap.strain' && x.refs?.part === 'lid').level;
@@ -4000,7 +4195,8 @@ test('the printed plastics ABS, ASA and PA-CF are materials of the kit: plastics
   // across the layers (strength_z) over sqrt(3), the weaker way of each print:
   //   abs (Polymaker PolyLite ABS):   29.7 / 1.7321 = 17.147 MPa x 49.480 =  848.4 N
   //   asa (Bambu Lab ASA):            35   / 1.7321 = 20.207 MPa x 49.480 =  999.9 N
-  //   pa_cf (Bambu Lab PAHT-CF):      64   / 1.7321 = 36.950 MPa x 49.480 = 1828.3 N, 1828.3 / 2917.9 = 0.63 of a class 8.8 screw's proof load
+  //   pa_cf (Bambu Lab PAHT-CF):      64   / 1.7321 = 36.950 MPa x 49.480 = 1828.3 N, 1828.3 / 2917.9 = 0.63 of a class
+  //   8.8 screw's proof load
   const area = 0.875 * Math.PI * 3 * 6;
   for (const [name, across, strip] of [
     ['abs', 29.7, 848.4],

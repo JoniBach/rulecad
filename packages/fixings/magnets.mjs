@@ -2,9 +2,9 @@
 // together with no screw (a lid, a door's catch, a tool on a board). A magnet is a model by name (magnetModel: 'disc
 // magnet 8x3', 'disc magnet 10x3 N52', 'block magnet 10x5x2'): its pull straight off steel from its seller's figure,
 // scaled to its grade and across a gap, and its mass. Its pocket (magnetSeatModel) takes its fit from the printer's
-// rules: a press, a glued fit with room for the glue, or crush ribs that take up the magnet's tolerance. The floor under
-// the pocket is held to what prints, and the pull that tries to take the magnet out of its pocket is held to what the
-// fit grips with. magnetSeat is the pocket to subtract, magnet the magnet's solid. Units: mm, N, MPa, grams.
+// rules: a press, a glued fit with room for the glue, or crush ribs that take up the magnet's tolerance. The floor
+// under the pocket is held to what prints, and the pull that tries to take the magnet out of its pocket is held to what
+// the fit grips with. magnetSeat is the pocket to subtract, magnet the magnet's solid. Units: mm, N, MPa, grams.
 import jscad from '@jscad/modeling';
 import { crushRibs } from '@rulecad/shapes';
 import magnetSet from '@rulecad/rules/magnets.json' with { type: 'json' };
@@ -25,7 +25,8 @@ const mrest = (k) => rest(`magnets.${k}`, MAGNETS[k]);
 export const MAGNET_GRADES = Object.keys(MAGNETS)
   .filter((k) => k.startsWith('remanence_'))
   .map((k) => k.slice('remanence_'.length));
-/** The fits a magnet takes in its pocket: press (it grips), glue (room for a film of glue), ribs (crush ribs grip it). */
+/** The fits a magnet takes in its pocket: press (it grips), glue (room for a film of glue), ribs (crush ribs grip
+ * it). */
 export const MAGNET_FITS = ['press', 'glue', 'ribs'];
 /** The sizes there is a seller's pull for: discs as diameter x thickness, blocks as length x width x thickness. */
 export const MAGNET_SIZES = Object.freeze({
@@ -48,26 +49,36 @@ export const MAGNET_GRAMMAR = [
   'grade  = "N35" | "N38" | "N40" | "N42" | "N45" | "N48" | "N50" | "N52"   (default magnets.grade, N35)',
 ].join('\n');
 
+// A magnet's name: its shape, its size (two or three figures joined by x), mm if written, then the rest (its grade).
+// Written in two pieces to keep the lines short: the pattern is the two joined.
+const MAGNET_NAME = new RegExp(
+  /^\s*(disc\s+magnets?|block\s+magnets?|magnets?)\s+(\d*\.?\d+)\s*[x×*]\s*(\d*\.?\d+)/.source +
+    /(?:\s*[x×*]\s*(\d*\.?\d+))?\s*(?:mm\b)?\s*(.*)$/.source,
+  'i',
+);
+
 /**
  * A magnet's name read by the grammar.
  * @param {string} name 'disc magnet 8x3', 'magnet 6x2 N52', 'block magnet 10x5x2 N45'
- * @returns {{ shape: 'disc' | 'block', diameter: number | null, length: number | null, width: number | null, thickness: number, grade: string | null }}
+ * @returns {{ shape: 'disc' | 'block', diameter: number | null, length: number | null, width: number | null,
+ * thickness: number, grade: string | null }}
  */
 export function parseMagnet(name) {
   const what = 'magnet name',
     help =
-      "A magnet is its shape, its size in mm and its grade where it has one: 'disc magnet 8x3', 'disc magnet 10x3 N52', 'block magnet 10x5x2'";
+      "A magnet is its shape, its size in mm and its grade where it has one: 'disc magnet 8x3', 'disc magnet " +
+      "10x3 N52', 'block magnet 10x5x2'";
   if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
-  const t =
-    /^\s*(disc\s+magnets?|block\s+magnets?|magnets?)\s+(\d*\.?\d+)\s*[x×*]\s*(\d*\.?\d+)(?:\s*[x×*]\s*(\d*\.?\d+))?\s*(?:mm\b)?\s*(.*)$/i.exec(
-      name,
-    );
+  const t = MAGNET_NAME.exec(name);
   if (!t) throw new Error(`${what}: "${name}" is no magnet. ${help}`);
   const block = /^block/i.test(t[1]),
     sizes = [t[2], t[3], t[4]].filter((x) => x != null).map(Number);
   if (block !== (sizes.length === 3))
     throw new Error(
-      `${what}: "${name}": ${block ? 'a block magnet is length x width x thickness (block magnet 10x5x2)' : 'a disc magnet is diameter x thickness (disc magnet 8x3); a block is named "block magnet 10x5x2"'}`,
+      `${what}: "${name}": ` +
+        (block
+          ? 'a block magnet is length x width x thickness (block magnet 10x5x2)'
+          : 'a disc magnet is diameter x thickness (disc magnet 8x3); a block is named "block magnet 10x5x2"'),
     );
   if (!sizes.every((x) => x > 0)) throw new Error(`${what}: "${name}": a magnet's sizes are above 0 mm`);
   const words = t[5]
@@ -77,7 +88,8 @@ export function parseMagnet(name) {
     grade = words.length === 1 && /^n\d\d$/i.test(words[0]) ? words[0].toUpperCase() : null;
   if (words.length && !grade)
     throw new Error(
-      `${what}: "${name}": nothing is called "${words.join(' ')}". After the size comes only a grade: ${MAGNET_GRADES.join(', ')}`,
+      `${what}: "${name}": nothing is called "${words.join(' ')}". After the size comes only a grade: ` +
+        `${MAGNET_GRADES.join(', ')}`,
     );
   if (grade && !MAGNET_GRADES.includes(grade))
     throw new Error(`${what}: "${name}": no grade ${grade}. There are: ${MAGNET_GRADES.join(', ')}`);
@@ -105,7 +117,8 @@ const middle = (g) => {
 /**
  * The flux density on a magnet's axis at a distance from its face, over the density at its face: the formulas of
  * magnets.field_formula. A pull across a gap is taken as the pull touching times this squared, an estimate.
- * @param {{ shape: 'disc' | 'block', diameter?: number | null, length?: number | null, width?: number | null, thickness: number }} p @param {number} z mm
+ * @param {{ shape: 'disc' | 'block', diameter?: number | null, length?: number | null, width?: number | null,
+ * thickness: number }} p @param {number} z mm
  * @returns {number} B(z) / B(0)
  */
 export function fieldShare(p, z) {
@@ -124,11 +137,13 @@ export function fieldShare(p, z) {
 }
 
 /**
- * @typedef {{ kind: 'magnet', shape: 'disc' | 'block', name: string, said: string, diameter: number | null, length: number | null, width: number | null, thickness: number,
- *   grade: string, made: 'bought', touching: number, gap: number, pull: number, count: number, total: number, load: number | null, margin: number | null,
- *   grams: number, volume: number, rests: object[], findings: object[] }} Magnet
- *   touching: its pull straight off thick steel it touches, N; gap: what lies between it and the steel, mm; pull: across that gap, N;
- *   count: how many share the load; total: their pull together; load and margin: the pull asked of them all, and total over it
+ * @typedef {{ kind: 'magnet', shape: 'disc' | 'block', name: string, said: string, diameter: number | null,
+ * length: number | null, width: number | null, thickness: number,
+ *   grade: string, made: 'bought', touching: number, gap: number, pull: number, count: number, total: number, load:
+ *   number | null, margin: number | null, grams: number, volume: number, rests: object[], findings: object[] }} Magnet
+ *   touching: its pull straight off thick steel it touches, N; gap: what lies between it and the steel, mm; pull:
+ *   across that gap, N; count: how many share the load; total: their pull together; load and margin: the pull asked of
+ *   them all, and total over it
  */
 
 /**
@@ -181,7 +196,9 @@ export function magnetModel(p, o = {}) {
     const f = MAGNETS[`${key}_pull`];
     if (!f)
       throw new Error(
-        `${what}: there is no seller's pull for a ${n.shape} magnet ${size}: the kit holds ${MAGNET_SIZES[n.shape].join(', ')} (magnets.${n.shape}_<size>_pull). For another size, give its maker's pull touching steel ({ pull: 12 }, in N)`,
+        `${what}: there is no seller's pull for a ${n.shape} magnet ${size}: the kit holds ` +
+          `${MAGNET_SIZES[n.shape].join(', ')} (magnets.${n.shape}_<size>_pull). For another size, give its ` +
+          `maker's pull touching steel ({ pull: 12 }, in N)`,
       );
     const sold = MAGNETS[`${key}_grade`].value,
       k = (middle(grade) / middle(sold)) ** 2;
@@ -191,7 +208,9 @@ export function magnetModel(p, o = {}) {
     says =
       grade === sold
         ? `${mm(f.value)} N touching steel, its seller's figure (magnets.${key}_pull, ${sold})`
-        : `${mm(n2(touching))} N touching steel: its seller's ${mm(f.value)} N for ${sold} (magnets.${key}_pull) times (${mm(r3(middle(grade)))} / ${mm(r3(middle(sold)))} T)² for ${grade}, the middles of their remanence (magnets.remanence_${grade}, an estimate)`;
+        : `${mm(n2(touching))} N touching steel: its seller's ${mm(f.value)} N for ${sold} (magnets.${key}` +
+          `_pull) times (${mm(r3(middle(grade)))} / ${mm(r3(middle(sold)))} T)² for ${grade}, the middles of ` +
+          `their remanence (magnets.remanence_${grade}, an estimate)`;
   }
   const share = gap > 0 ? fieldShare(n, gap) ** 2 : 1,
     pull = touching * share;
@@ -203,7 +222,13 @@ export function magnetModel(p, o = {}) {
   out.push(
     finding(
       'info',
-      `${name} pulls ${says}${gap > 0 ? `; across a ${mm(gap)} mm gap ${mm(n2(pull))} N, ${mm(n1(share * 100))}% of that (the field on its axis squared, magnets.field_formula: an estimate)` : ''}. A seller's pull is straight off thick mild steel: a thin strike, a slide sideways or a rough face takes less`,
+      `${name} pulls ${says}` +
+        (gap > 0
+          ? `; across a ${mm(gap)} mm gap ${mm(n2(pull))} N, ${mm(n1(share * 100))}% of that (the field on its ` +
+            `axis squared, magnets.field_formula: an estimate)`
+          : '') +
+        `. A seller's pull is straight off thick mild steel: a thin strike, a slide sideways or a rough face ` +
+        `takes less`,
       'magnet.pull',
       {
         values: { touching: n2(touching), gap, pull: n2(pull), grade },
@@ -224,7 +249,13 @@ export function magnetModel(p, o = {}) {
     out.push(
       finding(
         margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
-        `${count > 1 ? `${count} × ${name} pull ${mm(n2(total))} N together` : `${name} pulls ${mm(n2(pull))} N`}: a pull of ${mm(load)} N is held ${mm(margin)} times over${margin >= want ? '' : margin >= 1 ? `, under the ${mm(want)} times fixings.load_margin asks` : ': it comes apart'}`,
+        (count > 1 ? `${count} × ${name} pull ${mm(n2(total))} N together` : `${name} pulls ${mm(n2(pull))} N`) +
+          `: a pull of ${mm(load)} N is held ${mm(margin)} times over` +
+          (margin >= want
+            ? ''
+            : margin >= 1
+              ? `, under the ${mm(want)} times fixings.load_margin asks`
+              : ': it comes apart'),
         'magnet.hold',
         { values: { total: n2(total), load, margin, count } },
       ),
@@ -265,13 +296,17 @@ export function magnetModel(p, o = {}) {
 
 /**
  * @typedef {{ kind: 'magnet-seat', magnet: Magnet, fit: 'press' | 'glue' | 'ribs', facing: 'open' | 'floor',
- *   pocket: { shape: 'round' | 'rect', diameter: number | null, size: number[] | null, nominal: number[], comp: number, clearance: number, depth: number, lead: number,
- *     into: string, axis: 'x' | 'y' | 'z', teardrop: boolean, ribs: { count: number, tips: number, radius: number, protrude: number } | null, relief: number | null, rules: string[] },
- *   floor: number | null, thickness: number | null, hold: number | null, holdMargin: number | null, rests: object[], findings: object[] }} MagnetSeat
- *   pocket: what to draw (diameter of a round pocket, or [length, width] of a block's, as drawn; nominal: the magnet's;
- *   comp: hole compensation added; clearance: added across past that, under 0 for a press; lead: the chamfer at its
- *   mouth; ribs: crush ribs, their tips on a circle `tips` across; relief: a block pocket's corner reliefs' radius);
- *   floor: what is left under it in a part `thickness` thick; hold: what the fit grips the magnet with against its pull out, N
+ *   pocket: { shape: 'round' | 'rect', diameter: number | null, size: number[] | null, nominal: number[], comp: number,
+ *   clearance: number, depth: number, lead: number,
+ *     into: string, axis: 'x' | 'y' | 'z', teardrop: boolean, ribs:
+ *     { count: number, tips: number, radius: number, protrude: number } | null, relief: number | null, rules: string[]
+ *     },
+ *   floor: number | null, thickness: number | null, hold: number | null, holdMargin: number | null, rests: object[],
+ *   findings: object[] }} MagnetSeat pocket: what to draw (diameter of a round pocket, or [length, width] of a block's,
+ *   as drawn; nominal: the magnet's; comp: hole compensation added; clearance: added across past that, under 0 for a
+ *   press; lead: the chamfer at its mouth; ribs: crush ribs, their tips on a circle `tips` across; relief: a block
+ *   pocket's corner reliefs' radius); floor: what is left under it in a part `thickness` thick; hold: what the fit
+ *   grips the magnet with against its pull out, N
  */
 
 /**
@@ -282,13 +317,15 @@ export function magnetModel(p, o = {}) {
  * would not print: a pocket opening on the bed wider than the printer bridges, a block's pocket or crush ribs lying on
  * their side, a floor too thin.
  * @param {string | Magnet} p a magnet's name or model
- * @param {{ fit?: 'press' | 'glue' | 'ribs', printer?: object, material?: string | object, sets?: object, into?: string, axis?: 'x' | 'y' | 'z',
- *   recess?: number, thickness?: number, facing?: 'open' | 'floor', grade?: string, gap?: number, count?: number, load?: number, pull?: number }} [o]
- *   fit: press, glue or ribs (the default: ribs for a disc standing in its pocket; glue for a disc lying on its side,
- *   where ribs would hang from the roof, and for a block, whose press splits its wall); material: the part's plastic (default PLA); into or axis: the pocket's way
- *   (default down from a top face); recess: how far under the face the magnet sits, mm; thickness: the part's along
- *   the pocket, for its floor; facing: where the magnet's steel is, past the pocket's open face (the default) or
- *   through its floor, which is then the gap; grade, gap, count, load, pull: magnetModel's
+ * @param {{ fit?: 'press' | 'glue' | 'ribs', printer?: object, material?: string | object, sets?: object,
+ * into?: string, axis?: 'x' | 'y' | 'z',
+ *   recess?: number, thickness?: number, facing?: 'open' | 'floor', grade?: string, gap?: number, count?: number,
+ *   load?: number, pull?: number }} [o] fit: press, glue or ribs (the default: ribs for a disc standing in its pocket;
+ *   glue for a disc lying on its side, where ribs would hang from the roof, and for a block, whose press splits its
+ *   wall); material: the part's plastic (default PLA); into or axis: the pocket's way (default down from a top face);
+ *   recess: how far under the face the magnet sits, mm; thickness: the part's along the pocket, for its floor; facing:
+ *   where the magnet's steel is, past the pocket's open face (the default) or through its floor, which is then the gap;
+ *   grade, gap, count, load, pull: magnetModel's
  * @returns {MagnetSeat}
  */
 export function magnetSeatModel(p, o = {}) {
@@ -320,12 +357,17 @@ export function magnetSeatModel(p, o = {}) {
     floor = r3(thickness - depth);
     if (floor < least - 1e-9)
       throw new Error(
-        `${what}: a pocket ${mm(depth)} mm deep in a part ${mm(thickness)} mm thick there leaves a floor of ${mm(floor)} mm under the magnet, under fixings.magnet_floor's ${DEFAULTS.magnet_floor.value} layers (${mm(least)} mm at ${pr.cite('layer')} ${mm(layer)} mm): too thin to print whole, and the magnet pulls through it. Make the part ${mm(r3(depth + least))} mm thick there, or the pocket shallower`,
+        `${what}: a pocket ${mm(depth)} mm deep in a part ${mm(thickness)} mm thick there leaves a floor of ` +
+          `${mm(floor)} mm under the magnet, under fixings.magnet_floor's ${DEFAULTS.magnet_floor.value} ` +
+          `layers (${mm(least)} mm at ${pr.cite('layer')} ${mm(layer)} mm): too thin to print whole, and the ` +
+          `magnet pulls through it. Make the part ${mm(r3(depth + least))} mm thick there, or the pocket ` +
+          `shallower`,
       );
     rests.push(rest('fixings.magnet_floor', DEFAULTS.magnet_floor), pr.rest('layer'));
   } else if (facing === 'floor')
     throw new Error(
-      `${what}: facing 'floor' pulls through the floor under the pocket: give thickness, the part's along the pocket, so the floor is known`,
+      `${what}: facing 'floor' pulls through the floor under the pocket: give thickness, the part's along ` +
+        `the pocket, so the floor is known`,
     );
   // (a model handed in is built again with these options, so its pull is taken across this floor and held to this load)
   const m = magnetModel(p, {
@@ -354,7 +396,8 @@ export function magnetSeatModel(p, o = {}) {
       throw new Error(`${what}: crush ribs are for a round pocket: a block magnet's pocket is pressed or glued`);
     if (dir.across)
       throw new Error(
-        `${what}: crush ribs lying on their side (${said(dir.into)}) hang from the pocket's roof: stand the pocket up, or press or glue the magnet`,
+        `${what}: crush ribs lying on their side (${said(dir.into)}) hang from the pocket's roof: stand the ` +
+          `pocket up, or press or glue the magnet`,
       );
     const crush = pr.n('magnet_crush'),
       tips = r3(m.diameter + comp - crush),
@@ -367,7 +410,8 @@ export function magnetSeatModel(p, o = {}) {
   if (!disc) {
     if (dir.across)
       throw new Error(
-        `${what}: a block magnet's pocket lying on its side (${said(dir.into)}) has a flat roof hanging over it: stand the pocket up (into -z, down from a top face)`,
+        `${what}: a block magnet's pocket lying on its side (${said(dir.into)}) has a flat roof hanging over ` +
+          `it: stand the pocket up (into -z, down from a top face)`,
       );
     relief = r3(pr.n('line'));
     rests.push(pr.rest('line'));
@@ -377,7 +421,9 @@ export function magnetSeatModel(p, o = {}) {
       bridge = pr.n('bridge');
     if (span > bridge + 1e-9)
       throw new Error(
-        `${what}: a pocket going up from the bed ${mm(span)} mm across has its floor printed over it as a bridge, wider than ${pr.cite('bridge')} ${mm(bridge)} mm: print the part with the pocket opening upward (into -z)`,
+        `${what}: a pocket going up from the bed ${mm(span)} mm across has its floor printed over it as a ` +
+          `bridge, wider than ${pr.cite('bridge')} ${mm(bridge)} mm: print the part with the pocket opening ` +
+          `upward (into -z)`,
       );
     rests.push(pr.rest('bridge'));
   }
@@ -403,7 +449,20 @@ export function magnetSeatModel(p, o = {}) {
   out.push(
     finding(
       'info',
-      `${m.name}'s ${fit === 'ribs' ? 'ribbed' : fit} pocket drawn ${across}, ${mm(depth)} mm deep${recess ? ` (the magnet ${mm(recess)} mm under the face)` : ''}: the magnet's ${nominal.map(mm).join(' x ')} mm, plus ${pr.cite('hole_comp')} ${mm(comp)} mm since a printed hole comes out small, ${fit === 'press' ? 'less' : 'plus'} ${pr.cite(k)} ${mm(c)} mm (${pr.rest(k).kind})${ribs ? `, with ${ribs.count} crush ribs whose tips stand ${mm(ribs.tips)} mm across (${pr.cite('magnet_crush')} ${mm(pr.n('magnet_crush'))} mm inside the magnet and hole_comp)` : ''}${relief ? `, its corners relieved by ${mm(relief)} mm round cuts so the block's square corners go in and no inside corner is square` : ''}${lead ? `, a ${mm(lead)} mm lead-in at its mouth` : ''}`,
+      `${m.name}'s ${fit === 'ribs' ? 'ribbed' : fit} pocket drawn ${across}, ${mm(depth)} mm deep` +
+        (recess ? ` (the magnet ${mm(recess)} mm under the face)` : '') +
+        `: the magnet's ${nominal.map(mm).join(' x ')} mm, plus ${pr.cite('hole_comp')} ${mm(comp)} mm since a ` +
+        `printed hole comes out small, ${fit === 'press' ? 'less' : 'plus'} ${pr.cite(k)} ${mm(c)} mm (` +
+        `${pr.rest(k).kind})` +
+        (ribs
+          ? `, with ${ribs.count} crush ribs whose tips stand ${mm(ribs.tips)} mm across (` +
+            `${pr.cite('magnet_crush')} ${mm(pr.n('magnet_crush'))} mm inside the magnet and hole_comp)`
+          : '') +
+        (relief
+          ? `, its corners relieved by ${mm(relief)} mm round cuts so the block's square corners go in and no ` +
+            `inside corner is square`
+          : '') +
+        (lead ? `, a ${mm(lead)} mm lead-in at its mouth` : ''),
       'magnet.pocket',
       {
         values: { diameter: pocket.diameter, size: pocket.size, depth, clearance },
@@ -415,7 +474,9 @@ export function magnetSeatModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `a magnet is sold within ±${mm(MAGNETS.tolerance.value)} mm (magnets.tolerance), as much as the ${mm(c)} mm press: a small one may drop in loose and a large one split the pocket. Crush ribs (fit 'ribs') take up the spread`,
+        `a magnet is sold within ±${mm(MAGNETS.tolerance.value)} mm (magnets.tolerance), as much as the ` +
+          `${mm(c)} mm press: a small one may drop in loose and a large one split the pocket. Crush ribs (fit ` +
+          `'ribs') take up the spread`,
         'magnet.tolerance',
         { values: { tolerance: MAGNETS.tolerance.value, press: c } },
       ),
@@ -423,7 +484,16 @@ export function magnetSeatModel(p, o = {}) {
   out.push(
     finding(
       'pass',
-      `${said(dir.into)}, the pocket ${dir.across ? 'is a teardrop: a 45° roof, so it prints with no support' : dir.into === '+z' ? `opens on the bed, its floor a ${mm(disc ? drawn[0] : Math.min(...drawn))} mm bridge` : 'opens upward, so it prints as drawn'}${floor != null ? `; it leaves a ${mm(floor)} mm floor, ${DEFAULTS.magnet_floor.value} layers or more (fixings.magnet_floor)` : ''}`,
+      `${said(dir.into)}, the pocket ` +
+        (dir.across
+          ? 'is a teardrop: a 45° roof, so it prints with no support'
+          : dir.into === '+z'
+            ? `opens on the bed, its floor a ${mm(disc ? drawn[0] : Math.min(...drawn))} mm bridge`
+            : 'opens upward, so it prints as drawn') +
+        (floor != null
+          ? `; it leaves a ${mm(floor)} mm floor, ${DEFAULTS.magnet_floor.value} layers or more ` +
+            `(fixings.magnet_floor)`
+          : ''),
       'magnet.printable',
       { values: { into: dir.into, floor } },
     ),
@@ -438,7 +508,8 @@ export function magnetSeatModel(p, o = {}) {
     out.push(
       finding(
         'pass',
-        `the steel is past the floor, so the magnet's pull holds it down in its pocket: it cannot pull out (the ${mm(floor)} mm floor is its gap)`,
+        `the steel is past the floor, so the magnet's pull holds it down in its pocket: it cannot pull out ` +
+          `(the ${mm(floor)} mm floor is its gap)`,
         'magnet.pullout',
         { values: { floor } },
       ),
@@ -447,7 +518,9 @@ export function magnetSeatModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `glued, the magnet stays in its pocket by its glue, whose strength is its maker's and not checked here: it is pulled out with ${mm(m.pull)} N, so the glue must hold ${mm(n1(want * m.pull))} N (fixings.load_margin times the pull) over ${mm(n1(wall))} mm² of wall`,
+        `glued, the magnet stays in its pocket by its glue, whose strength is its maker's and not checked ` +
+          `here: it is pulled out with ${mm(m.pull)} N, so the glue must hold ${mm(n1(want * m.pull))} N ` +
+          `(fixings.load_margin times the pull) over ${mm(n1(wall))} mm² of wall`,
         'magnet.pullout',
         { values: { pull: m.pull, area: n1(wall) } },
       ),
@@ -465,7 +538,12 @@ export function magnetSeatModel(p, o = {}) {
         ...(mat.poisson ? [rest(mat.poisson.name, mat.poisson)] : []),
         rest('fixings.clamp_friction', DEFAULTS.clamp_friction),
       );
-      says = `a ${mm(c)} mm press in ${mat.name} grips at about ${mm(n2(p0))} MPa (p = E i / d / (1 + ν), ${mat.modulus.name} ${mm(E)} MPa, ν ${mm(nu)}${mat.poisson ? '' : ', taken for a plastic with none in its rule set'}), ${mm(hold)} N over its ${mm(n1(wall))} mm² wall at fixings.clamp_friction ${mm(mu)}: an estimate, which a plastic loses some of as it creeps`;
+      says =
+        `a ${mm(c)} mm press in ${mat.name} grips at about ${mm(n2(p0))} MPa (p = E i / d / (1 + ν), ` +
+        `${mat.modulus.name} ${mm(E)} MPa, ν ${mm(nu)}` +
+        (mat.poisson ? '' : ', taken for a plastic with none in its rule set') +
+        `), ${mm(hold)} N over its ${mm(n1(wall))} mm² wall at fixings.clamp_friction ${mm(mu)}: an estimate, ` +
+        `which a plastic loses some of as it creeps`;
     } else {
       // crush ribs crushed: each presses at the plastic's strength over a line's width
       const S = mat.strength.value,
@@ -473,7 +551,10 @@ export function magnetSeatModel(p, o = {}) {
         area = ribs.count * w * m.thickness;
       hold = n1(mu * S * area);
       rests.push(rest(mat.strength.name, mat.strength), rest('fixings.clamp_friction', DEFAULTS.clamp_friction));
-      says = `${ribs.count} crush ribs, crushed, press at ${mat.name}'s ${mm(S)} MPa over ${mm(n2(area))} mm² (a ${mm(w)} mm line by the magnet's ${mm(m.thickness)} mm each), ${mm(hold)} N at fixings.clamp_friction ${mm(mu)}: an estimate`;
+      says =
+        `${ribs.count} crush ribs, crushed, press at ${mat.name}'s ${mm(S)} MPa over ${mm(n2(area))} mm² (a ` +
+        `${mm(w)} mm line by the magnet's ${mm(m.thickness)} mm each), ${mm(hold)} N at fixings.clamp_friction ` +
+        `${mm(mu)}: an estimate`;
     }
     if (fit === 'press') {
       // the pocket's wall, round a rigid magnet in a wide plate, is stretched round its hoop by the same pressure
@@ -484,7 +565,14 @@ export function magnetSeatModel(p, o = {}) {
       out.push(
         finding(
           p0 <= S / want + 1e-9 ? 'pass' : p0 <= S + 1e-9 ? 'warn' : 'fail',
-          `the press stretches the pocket's wall round its hoop at about ${mm(n2(p0))} MPa, against ${mat.strength.name} ${mm(S)} MPa${p0 <= S / want + 1e-9 ? '' : p0 <= S ? `: under ${mm(want)} times over, so a magnet at the top of its tolerance may split a thin wall. Crush ribs (fit 'ribs') press far less` : ": it splits the wall. Use crush ribs (fit 'ribs') or glue"}`,
+          `the press stretches the pocket's wall round its hoop at about ${mm(n2(p0))} MPa, against ` +
+            `${mat.strength.name} ${mm(S)} MPa` +
+            (p0 <= S / want + 1e-9
+              ? ''
+              : p0 <= S
+                ? `: under ${mm(want)} times over, so a magnet at the top of its tolerance may split a thin wall. ` +
+                  `Crush ribs (fit 'ribs') press far less`
+                : ": it splits the wall. Use crush ribs (fit 'ribs') or glue"),
           'magnet.wall',
           { values: { hoop: n2(p0), strength: S } },
         ),
@@ -494,7 +582,13 @@ export function magnetSeatModel(p, o = {}) {
     out.push(
       finding(
         holdMargin >= want ? 'pass' : holdMargin >= 1 ? 'warn' : 'fail',
-        `the magnet is pulled out of its pocket with its own ${mm(m.pull)} N: ${says}, ${mm(holdMargin)} times the pull${holdMargin >= want ? '' : holdMargin >= 1 ? `, under the ${mm(want)} times fixings.load_margin asks: glue it as well` : ': it comes out, so glue it'}`,
+        `the magnet is pulled out of its pocket with its own ${mm(m.pull)} N: ${says}, ${mm(holdMargin)} ` +
+          `times the pull` +
+          (holdMargin >= want
+            ? ''
+            : holdMargin >= 1
+              ? `, under the ${mm(want)} times fixings.load_margin asks: glue it as well`
+              : ': it comes out, so glue it'),
         'magnet.pullout',
         { values: { hold, pull: m.pull, margin: holdMargin } },
       ),
@@ -518,7 +612,8 @@ export function magnetSeatModel(p, o = {}) {
 /**
  * A magnet's pocket, to subtract: round (a teardrop lying on its side) with crush ribs where asked, or a block's with
  * its corners relieved, the size magnetSeatModel gives it, from the point at on the face going into the part.
- * @param {string | Magnet} p @param {object} [o] as magnetSeatModel, and at: the point on the face where the pocket starts
+ * @param {string | Magnet} p @param {object} [o] as magnetSeatModel, and at: the point on the face where the pocket
+ * starts
  * @returns {object} a JSCAD geom3 with .model holding magnetSeatModel's numbers
  */
 export function magnetSeat(p, o = {}) {
@@ -569,7 +664,8 @@ export function magnetSeat(p, o = {}) {
 }
 
 /**
- * A magnet's solid, standing on z = 0, for an assembly: a disc or a block. @param {string | Magnet} p @param {object} [o] as magnetModel
+ * A magnet's solid, standing on z = 0, for an assembly: a disc or a
+ * block. @param {string | Magnet} p @param {object} [o] as magnetModel
  * @returns {object} a JSCAD geom3 with .model
  */
 export function magnet(p, o = {}) {

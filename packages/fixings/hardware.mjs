@@ -49,7 +49,8 @@ function massOf(
     density: rest(`fixings.${density}`, DEFAULTS[density]),
   };
 }
-// The area a threaded length weighs as: a 60° thread's, at its pitch diameter; a plastic screw's, midway between its root and its crests
+// The area a threaded length weighs as: a 60° thread's, at its pitch diameter; a plastic screw's, midway between its
+// root and its crests
 function threadArea(what, fx) {
   const d =
     fx.form === 'plastic' && fx.figures.root_diameter
@@ -82,7 +83,8 @@ const weighed = (name, mass, material, how) =>
   });
 
 /**
- * @typedef {{ origin: number[], axis: number[] }} Anchor a point and a direction an assembly places a part by, as a motor's are
+ * @typedef {{ origin: number[], axis: number[] }} Anchor a point and a direction an assembly places a part by, as a
+ * motor's are
  */
 
 /**
@@ -92,16 +94,21 @@ const weighed = (name, mass, material, how) =>
  * A printed bolt ('M8x20 hex printed') keeps the word printed in its name and is weighed in its plastic; its strength
  * is printedBoltModel's.
  * @param {Fixing | string} m a screw's model or name ('M3x12 cap'), or a thread with { length, head }
- * @param {{ length?: number, head?: string, material?: string | object, anyLength?: boolean, sets?: object, display?: 'plain' | 'thread', printer?: object,
- *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?: number }} [o]
- *   length, head: where the model has none, or to change them; material: for its mass, steel (the default) or
- *   stainless, or for a printed bolt its plastic (default PLA); display: plain
+ * @param {{ length?: number, head?: string, material?: string | object, anyLength?: boolean, sets?: object,
+ * display?: 'plain' | 'thread', printer?: object,
+ *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?:
+ *   number }} [o] length, head: where the model has none, or to change them; material: for its mass, steel (the
+ *   default) or stainless, or for a printed bolt its plastic (default PLA); display: plain
  *   (the light solid, the default) or thread (its thread drawn, to print it standing on its head: then printer, mate,
  *   gap, flanks, hand and segments are threadModel's)
- * @returns {{ item: 'screw', name: string, printed?: boolean, thread: string, head: string, length: number, sold: boolean | null, major: number, headDiameter: number, headHeight: number, sink: number, top: number, key: number | null,
- *   mass: number, material: string, display: 'plain' | 'thread', threaded: object | null, anchors: { seat: Anchor, tip: Anchor, axis: Anchor, top: Anchor }, profile: number[][], rests: object[], findings: object[] }}
- *   sink: how deep a countersunk head's cone goes; top: the z of the head's top; mass: grams; threaded: threadModel's numbers where its thread is drawn;
- *   anchors: seat (under the head, or the flush face of a countersunk screw), tip, axis (the thread's, at the seat) and top (where a key goes in)
+ * @returns {{ item: 'screw', name: string, printed?: boolean, thread: string, head: string, length: number,
+ * sold: boolean | null, major: number, headDiameter: number, headHeight: number, sink: number, top: number, key: number
+ * | null,
+ *   mass: number, material: string, display: 'plain' | 'thread', threaded: object | null, anchors:
+ *   { seat: Anchor, tip: Anchor, axis: Anchor, top: Anchor }, profile: number[][], rests: object[], findings: object[]
+ *   }} sink: how deep a countersunk head's cone goes; top: the z of the head's top; mass: grams; threaded:
+ *   threadModel's numbers where its thread is drawn; anchors: seat (under the head, or the flush face of a countersunk
+ *   screw), tip, axis (the thread's, at the seat) and top (where a key goes in)
  */
 export function screwModel(m, o = {}) {
   const what = 'screw';
@@ -173,12 +180,15 @@ export function screwModel(m, o = {}) {
       : profile.filter(([, z]) => z >= 0).map((p, i) => (i === 0 ? [0, 0] : p));
   const headVolume =
     form === 'set' ? 0 : form === 'hex' ? (Math.sqrt(3) / 2) * head.flats ** 2 * k : turnedVolume(headProfile);
-  // a printed bolt ('M8x20 hex printed') is named as printed and weighed in its plastic (PLA unless material names another): its strength is printedBoltModel's
+  // a printed bolt ('M8x20 hex printed') is named as printed and weighed in its plastic (PLA unless material names
+  // another): its strength is printedBoltModel's
   const volume = threadArea(what, fx) * shank + headVolume,
     plastic = fx.printed ? materialOf(what, o.material ?? 'pla', o.sets) : null;
   if (plastic && plastic.cls !== 'plastic')
     throw new Error(
-      `${what}: ${fx.name} is printed, and ${plastic.name} is no plastic: give a plastic as its material (pla, petg), or name a bought screw ('${screwName(fx, L, form)}'). printedBoltModel('${fx.name}') gives its strength`,
+      `${what}: ${fx.name} is printed, and ${plastic.name} is no plastic: give a plastic as its material ` +
+        `(pla, petg), or name a bought screw ('${screwName(fx, L, form)}'). printedBoltModel('${fx.name}') ` +
+        `gives its strength`,
     );
   if (plastic && !plastic.density)
     throw new Error(`${what}: ${plastic.name} has no density in its rule set, so ${fx.name} cannot be weighed`);
@@ -187,7 +197,8 @@ export function screwModel(m, o = {}) {
       ? { mass: r3((volume * plastic.density.value) / 1000), density: rest(plastic.density.name, plastic.density) }
       : massOf(what, volume, material),
     name = `${screwName(fx, L, form)}${fx.printed ? ' printed' : ''}`;
-  const threaded = drawnThread(what, fx, o, { length: shank, top: '-z' }); // (it prints standing on its head, so its tip is up)
+  // (it prints standing on its head, so its tip is up)
+  const threaded = drawnThread(what, fx, o, { length: shank, top: '-z' });
   return {
     item: 'screw',
     name,
@@ -221,7 +232,8 @@ export function screwModel(m, o = {}) {
         ? [
             finding(
               'info',
-              `${name} is printed in ${material}, not bought: printedBoltModel('${name}', { material: '${material}' }) gives its strength`,
+              `${name} is printed in ${material}, not bought: printedBoltModel('${name}', { material: '` +
+                `${material}' }) gives its strength`,
               'fixing.printed',
               { values: { grams: w.mass }, refs: { material } },
             ),
@@ -236,8 +248,10 @@ export function screwModel(m, o = {}) {
  * A screw as a light solid: its thread a plain cylinder at the major diameter, its head an outline with no socket.
  * An M3x12 cap screw is 96 triangles. With display: 'thread' its thread is drawn as threadModel gives it, in one
  * closed solid that prints standing on its head: thousands of triangles, so only where it is asked for.
- * @param {Fixing | string} m @param {{ length?: number, head?: string, material?: 'steel' | 'stainless', anyLength?: boolean, sets?: object, display?: 'plain' | 'thread', printer?: object,
- *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?: number }} [o] as screwModel
+ * @param {Fixing | string} m @param {{ length?: number, head?: string, material?: 'steel' | 'stainless',
+ * anyLength?: boolean, sets?: object, display?: 'plain' | 'thread', printer?: object,
+ *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?:
+ *   number }} [o] as screwModel
  * @param {{ union: Function }} [ops] the design's v.ops (a hexagon head is joined to its thread)
  * @returns {object} a JSCAD geom3, with .model holding screwModel's numbers (its anchors and mass)
  */
@@ -276,9 +290,13 @@ export function screw(m, o = {}, ops = booleans) {
 /**
  * A nut as numbers. It stands on the z axis, the face it bears on at z = 0 and its top at z = its height.
  * @param {Fixing | string} m a nut's model or name ('M3 lock nut'), or a thread with { kind }
- * @param {{ kind?: string, material?: 'steel' | 'stainless', sets?: object, display?: 'plain' | 'thread', printer?: object, mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?: number }} [o]
- *   kind: hex, square or lock (default the model's, else hex); display: plain (the light solid) or thread (its thread drawn, to print it as it stands)
- * @returns {{ item: 'nut', name: string, thread: string, kind: string, flats: number, across: number, height: number, bore: number, mass: number, material: string, display: 'plain' | 'thread', threaded: object | null,
+ * @param {{ kind?: string, material?: 'steel' | 'stainless', sets?: object, display?: 'plain' | 'thread',
+ * printer?: object, mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' |
+ * 'left', segments?: number }} [o]
+ *   kind: hex, square or lock (default the model's, else hex); display: plain (the light solid) or thread (its thread
+ *   drawn, to print it as it stands)
+ * @returns {{ item: 'nut', name: string, thread: string, kind: string, flats: number, across: number, height: number,
+ * bore: number, mass: number, material: string, display: 'plain' | 'thread', threaded: object | null,
  *   anchors: { seat: Anchor, top: Anchor, axis: Anchor }, rests: object[], findings: object[] }}
  */
 export function nutModel(m, o = {}) {
@@ -328,7 +346,9 @@ export function nutModel(m, o = {}) {
 /**
  * A nut as a light solid: a hexagon or a square with a plain bore just clear of the thread. With display: 'thread'
  * its thread is drawn as threadModel gives it, in one closed solid that prints as it stands.
- * @param {Fixing | string} m @param {{ kind?: string, material?: 'steel' | 'stainless', sets?: object, display?: 'plain' | 'thread', printer?: object, mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?: number }} [o] as nutModel
+ * @param {Fixing | string} m @param {{ kind?: string, material?: 'steel' | 'stainless', sets?: object,
+ * display?: 'plain' | 'thread', printer?: object, mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' |
+ * 'standard', hand?: 'right' | 'left', segments?: number }} [o] as nutModel
  * @returns {object} a JSCAD geom3, with .model
  */
 export function nut(m, o = {}) {
@@ -356,7 +376,9 @@ export function nut(m, o = {}) {
  * A plain washer as numbers. It lies on z = 0, its top at z = its thickness.
  * @param {Fixing | string} m a washer's model or name ('M3 washer'), or a thread
  * @param {{ material?: 'steel' | 'stainless', sets?: object }} [o]
- * @returns {{ item: 'washer', name: string, thread: string, bore: number, diameter: number, thickness: number, mass: number, material: string, anchors: { seat: Anchor, top: Anchor, axis: Anchor }, rests: object[], findings: object[] }}
+ * @returns {{ item: 'washer', name: string, thread: string, bore: number, diameter: number, thickness: number,
+ * mass: number, material: string, anchors: { seat: Anchor, top: Anchor, axis: Anchor }, rests: object[], findings:
+ * object[] }}
  */
 export function washerModel(m, o = {}) {
   const what = 'washer';
@@ -389,7 +411,9 @@ export function washerModel(m, o = {}) {
   };
 }
 
-/** A plain washer as a light solid: a flat ring. @param {Fixing | string} m @param {{ material?: 'steel' | 'stainless', sets?: object }} [o] @returns {object} a JSCAD geom3, with .model */
+/** A plain washer as a light solid: a flat
+ * ring. @param {Fixing | string} m @param {{ material?: 'steel' | 'stainless', sets?: object }} [o] @returns {object} a
+ * JSCAD geom3, with .model */
 export function washer(m, o = {}) {
   const w = washerModel(m, o),
     r = (w.bore / 2) * CLEAR,
@@ -413,7 +437,9 @@ export function washer(m, o = {}) {
  * face it went in by, its far end at z = -length.
  * @param {Fixing | string} m an insert's model or name ('M3 insert', 'M3x3 insert'), or a thread
  * @param {{ sets?: object }} [o]
- * @returns {{ item: 'insert', name: string, thread: string, diameter: number, length: number, bore: number, hole: number, mass: number, material: string, anchors: { seat: Anchor, bottom: Anchor, axis: Anchor }, rests: object[], findings: object[] }}
+ * @returns {{ item: 'insert', name: string, thread: string, diameter: number, length: number, bore: number,
+ * hole: number, mass: number, material: string, anchors: { seat: Anchor, bottom: Anchor, axis: Anchor }, rests:
+ * object[], findings: object[] }}
  *   diameter: over its knurls; hole: the hole it melts into, as drawn
  */
 export function insertModel(m, o = {}) {
@@ -443,14 +469,16 @@ export function insertModel(m, o = {}) {
   };
 }
 
-/** A heat-set insert as a light solid: a plain tube. @param {Fixing | string} m @param {{ sets?: object }} [o] @returns {object} a JSCAD geom3, with .model */
+/** A heat-set insert as a light solid: a plain
+ * tube. @param {Fixing | string} m @param {{ sets?: object }} [o] @returns {object} a JSCAD geom3, with .model */
 export function insert(m, o = {}) {
   const i = insertModel(m, o),
     r = (i.bore / 2) * CLEAR,
     R = i.diameter / 2;
   if (!(R > r))
     throw new Error(
-      `insert: ${i.name} is ${mm(i.diameter)} mm over its knurls, no wider than its ${mm(i.bore)} mm thread (got ${shown(i.diameter)})`,
+      `insert: ${i.name} is ${mm(i.diameter)} mm over its knurls, no wider than its ${mm(i.bore)} mm thread ` +
+        `(got ${shown(i.diameter)})`,
     );
   return Object.assign(
     translate(

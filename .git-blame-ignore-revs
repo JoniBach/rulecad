@@ -1,2 +1,4 @@
 # Commits left out of git blame: run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to use this list.
 # Each is a commit that only changed layout (the formatter), so blame shows the change before it.
+# Hardening 6.1 (#595): every source and test file laid out by Prettier
+37181b8585b5c4a79d953d900f957c48a1408e98
