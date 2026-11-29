@@ -289,9 +289,18 @@ npx cad set frame/box "frame.size.profiles=[1515-openbeam, 2020-misumi-hfs5, 303
 npx cad frame frame/box --size
 ```
 
-It says the lightest that meets each limit, beam group by beam group, and the limit that set it (for the box above,
-1515-openbeam everywhere, 1.198 kg of beams against the 2.017 kg drawn, the beams along x the nearest their limit
-at a margin of 6.48 times); `--size --write` writes it in.
+It says the lightest that meets each limit, beam group by beam group, and the limit that set it, or the join a
+lighter profile could not make. For the box above it keeps 2020-misumi-hfs5 everywhere, 2.017 kg of beams, each group
+set by a join. OpenBeam's 1515 is lighter and stiff enough, but its joins do not go together: a 2020's M5 screw does
+not pass its 3.2 mm slot opening, an M3 button head pulls through a 2020's 6 mm one, and in a blind join of 1515 to
+1515 a 2 mm hex key cannot reach the head, as the slot's floor slants down to a narrow groove past the access hole. The
+beams along x are the nearest their limit, at a margin of 17.8 times: the 0.047 mm sag the check gives, against 0.833 mm.
+
+`npx cad frame frame/box --size --write` writes the profiles it chose into the assembly, and where nothing changes, as
+here, says so and writes nothing, so the box stays a generated one. Before it writes, it checks the design it would
+write as `cad check` does, and writes nothing that would fail: it names the checks instead, so fix what they say or
+take the profile that breaks them out of the list. A printed foot written in takes its new profile's screw and tapped
+end (a 1515's M3, a 2020's M5).
 
 ## 7. Nuts, and parts on a beam
 

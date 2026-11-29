@@ -1,0 +1,7 @@
+{
+  "check": "frame-join-fit",
+  "about": "a blind join of MISUMI's 2020 to itself: the slot's floor is flat, so a 3 mm hex key comes through the access hole to the M5 button head",
+  "code": "join.fits",
+  "level": "pass",
+  "must_not": ["join.fit"]
+}

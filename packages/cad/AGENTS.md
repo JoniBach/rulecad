@@ -138,7 +138,8 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   "profiles": [...] } }` and read `frame.size` (or `npx cad frame <project>/<assembly> --size`): report each group's
   profile with the limit that set it (or the join a lighter profile could not make) and its margin, never pick a
   profile by hand where the sizing can; give `"rack"` to hold racking too; write it with
-  `--size --write` and check again, as its joins and lengths change. A task on a guide counts the beam's sag (the
+  `--size --write`, which checks the design it would write and writes nothing that fails (it names the checks: fix
+  what they say, or leave out the profile that breaks them), then check again. A task on a guide counts the beam's sag (the
   frame's own figure where the frame is solved), straightness and twist in `task.accuracy`: report the biggest term
   as it is named. `frame.heat` (given `"frame": { "heat": { "air": 45 } }`) says how much the frame grows and holds
   each printed fitting to its plastic's softening point: move a failing fitting from the heat or print it in a plastic
