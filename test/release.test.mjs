@@ -189,7 +189,7 @@ test('a release leaves each changes folder README in place and does not read it 
   try {
     const dry = release(root);
     assert.deepEqual(
-      dry.released.map((x) => [x.name, x.to, x.notes]),
+      dry.released.map((x) => [x.name, x.to, x.notes.map((n) => n.replace(/\\/g, '/'))]),
       [['@rulecad/a', '0.2.5', ['packages/a/changes/x.md']]],
       'only the real note is read, and b, with only its README, is not released',
     );
