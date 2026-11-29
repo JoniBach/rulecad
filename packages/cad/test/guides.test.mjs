@@ -23,6 +23,9 @@ test("a table fastened to a guide's carriage by a fit, but placed where it stand
           title: 'Table',
           kind: 'fit',
           gravity: [0, 0, -1],
+          // held on the bench at the posts' lower ends, as the solve would guess them (fixed): a fixture for the guide,
+          // said held so that frame.tip does not judge it standing free (on its two posts alone, about 3 N would tip it)
+          frame: { supports: { 'p1.a': 'fixed', 'p2.a': 'fixed' } },
           items: [
             beam('p1', [-10, 0, -120], [-10, 0, 80]),
             beam('p2', [310, 0, -120], [310, 0, 80]),
@@ -951,6 +954,9 @@ test('guides on a frame: a rods guide on a beam joined at both ends shuts its ho
         JSON.stringify({
           title: 'Frame',
           kind: 'fit',
+          // held on the bench at the posts' lower ends, as the solve would guess them (fixed): a fixture for the nuts,
+          // said held so that frame.tip does not judge it standing free (on its two posts alone, about 3 N would tip it)
+          frame: { supports: { 'p1.a': 'fixed', 'p2.a': 'fixed' } },
           items: [
             beam('p1', [-10, 0, -120], [-10, 0, 80]),
             beam('p2', [310, 0, -120], [310, 0, 80]),

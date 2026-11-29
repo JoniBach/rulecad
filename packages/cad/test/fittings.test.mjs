@@ -14,10 +14,13 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
       file = at('assemblies/corner.json');
     fs.mkdirSync(at('assemblies'), { recursive: true });
     fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
-    // y1 stands on x1's top face 100 mm from its end a; a printed bracket holds it
+    // y1 stands on x1's top face 100 mm from its end a; a printed bracket holds it. Held on the bench at x1's ends,
+    // resting, as the solve would guess them: a fixture for the bracket, said held so that frame.tip does not judge it
+    // standing free (an L on one beam, about 1.5 N at its top would tip it)
     const a = {
       title: 'Corner',
       kind: 'fit',
+      frame: { supports: { 'x1.a': 'resting', 'x1.b': 'resting' } },
       items: [
         { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [300, 0, 0] },
         { id: 'y1', beam: { profile: '2020-misumi-hfs5' }, from: [100, 0, 10], to: [100, 0, 210] },
@@ -247,7 +250,8 @@ test("printed fittings: a gusset join puts an L plate on a corner and a T where 
           { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
-    const clean = (r) => r.findings.filter((x) => x.level === 'fail').map((x) => x.text);
+    // frame.tip is left out: these are fixtures for the plates, an L or a T on one beam, which would tip standing free
+    const clean = (r) => r.findings.filter((x) => x.level === 'fail' && x.code !== 'frame.tip').map((x) => x.text);
     write();
     let r = probe();
     assert.deepEqual([r.id, r.fitting.shape, r.fitting.name], ['y1-x1-gusset', 'L', 'gusset-l-2020-misumi-hfs5-m5']);
@@ -679,9 +683,10 @@ test('bought fittings: the same frame with a printed and with a cast bracket lis
       /fitting-motedis-bracket-20-b6's own figures from its rule set \(estimate: .*JOIN_STIFFNESS\.bracket.*\): an estimate, until the joint rig \(issue 264\) measures it/,
     );
     assert.match(kc.refs.rests[0].source, /^fitting-motedis-bracket-20-b6\.bending_stiffness: A working guess/);
-    // the cast bracket is placed and screwed as the printed one is: on y1's side with room, every check passing
+    // the cast bracket is placed and screwed as the printed one is: on y1's side with room, every check passing (but
+    // frame.tip: this L on one beam is a fixture for the bracket, and would tip standing free)
     assert.deepEqual(
-      cast.findings.filter((x) => x.level === 'fail').map((x) => x.text),
+      cast.findings.filter((x) => x.level === 'fail' && x.code !== 'frame.tip').map((x) => x.text),
       [],
     );
     for (const code of [
@@ -754,7 +759,8 @@ test('bought fittings: a T plate, an inner connector and an anchor in joins, an 
         ),
       );
     };
-    const fails = (r) => r.findings.filter((x) => x.level === 'fail').map((x) => x.text),
+    // frame.tip is left out: these are fixtures for the fittings, on one beam lying down, which would tip standing free
+    const fails = (r) => r.findings.filter((x) => x.level === 'fail' && x.code !== 'frame.tip').map((x) => x.text),
       by = (r, code) => r.findings.filter((x) => x.code === code);
     // a T plate where y1 meets x1 along its length: its three screws in x1, two in y1, each into a hammer nut
     let r = probe({
