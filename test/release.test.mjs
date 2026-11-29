@@ -162,10 +162,16 @@ test('the release script: --help prints the usage and changes nothing; an option
       assert.match(r.stderr, /--help/);
       assert.deepEqual(snapshot(root), before, `${bad} writes nothing`);
     }
-    const noRoot = run(['--no-install', '--root']);
-    assert.notEqual(noRoot.status, 0);
-    assert.match(noRoot.stderr, /--root needs the repository's folder/);
-    assert.deepEqual(snapshot(root), before);
+    for (const args of [
+      ['--no-install', '--root'],
+      ['--dry-run', '--no-install', '--root', ''], // a dry run, so that the script's own repository is safe if it is not refused
+      ['--root', '--dry-run', '--no-install'],
+    ]) {
+      const noRoot = run(args);
+      assert.notEqual(noRoot.status, 0, `${JSON.stringify(args)} is refused`);
+      assert.match(noRoot.stderr, /--root needs the repository's folder/);
+      assert.deepEqual(snapshot(root), before);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

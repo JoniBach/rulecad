@@ -39,9 +39,12 @@ test('a change note beside a package files is found, named, and given the folder
     fs.writeFileSync(path.join(dir, 'page.md'), '---\nlayout: page\n---\nText.\n');
     fs.writeFileSync(path.join(dir, 'node_modules', 'x', 'n.md'), '---\nbump: patch\n---\n- theirs\n');
     fs.writeFileSync(path.join(dir, 'link-escaping-351.md'), '---\ntitle: link escaping\nbump: patch\n---\n- x\n');
+    fs.mkdirSync(path.join(dir, 'changes', 'old'));
+    fs.writeFileSync(path.join(dir, 'changes', 'old', 'kept.md'), '---\nbump: patch\n---\n- z\n');
     fs.mkdirSync(path.join(dir, 'docs'));
     fs.writeFileSync(path.join(dir, 'docs', 'other.md'), '---\r\nbump: minor\r\n---\r\n- y\r\n');
     assert.deepEqual(strayNotes(tmp), [
+      { file: 'packages/model-link/changes/old/kept.md', belongs: 'packages/model-link/changes/kept.md' },
       { file: 'packages/model-link/docs/other.md', belongs: 'packages/model-link/changes/other.md' },
       { file: 'packages/model-link/link-escaping-351.md', belongs: 'packages/model-link/changes/link-escaping-351.md' },
     ]);

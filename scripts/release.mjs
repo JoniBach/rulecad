@@ -52,7 +52,7 @@ export function parseArgs(args) {
     else if (a === '--no-install') o.install = false;
     else if (a === '--root') {
       const v = args[++i];
-      if (v === undefined || v.startsWith('--'))
+      if (v === undefined || v === '' || v.startsWith('-'))
         throw new Error("--root needs the repository's folder after it: nothing was changed");
       o.root = v;
     } else
@@ -85,13 +85,15 @@ export function strayNotes(root) {
   const out = [];
   const packages = path.join(root, 'packages');
   if (!fs.existsSync(packages)) return out;
+  // The files directly in the package's changes folder are the notes the release reads; one in a folder inside it is not
   const walk = (pkg, dir) => {
+    const notesDir = path.join(pkg, 'changes');
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (e.name.startsWith('.') || e.name === 'node_modules') continue;
       const f = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (!(dir === pkg && e.name === 'changes')) walk(pkg, f);
-      } else if (e.name.toLowerCase().endsWith('.md') && noteFrontMatter(fs.readFileSync(f, 'utf8')))
+      if (e.isDirectory()) walk(pkg, f);
+      else if (dir === notesDir) continue;
+      else if (e.name.toLowerCase().endsWith('.md') && noteFrontMatter(fs.readFileSync(f, 'utf8')))
         out.push({
           file: path.relative(root, f).replace(/\\/g, '/'),
           belongs: path.relative(root, path.join(pkg, 'changes', e.name)).replace(/\\/g, '/'),
