@@ -29,10 +29,22 @@ function needs(url) {
   } catch { return ALLOWED; }
 }
 
+/**
+ * Each allowed package's real folder (a file: URL ending in a slash), or null where the tool can't find it. Found in
+ * the tool's own thread: older Node runs these hooks in a worker, where import.meta.resolve can't find packages, so
+ * the preload works them out and hands them over.
+ * @returns {Record<string, string | null>}
+ */
+export const homesOf = () => Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
+
 let project = '', homes = {}, deps = {};
+/**
+ * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.
+ * @param {{ project?: string, homes?: Record<string, string | null> }} [data]
+ */
 export async function initialize(data) {
   project = data?.project || '';
-  homes = Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
+  homes = data?.homes || homesOf();
   deps = Object.fromEntries(ALLOWED.filter((a) => homes[a]).map((a) => [a, needs(homes[a])]));
 }
 

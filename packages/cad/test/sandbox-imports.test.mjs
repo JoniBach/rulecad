@@ -8,8 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as nodeModule from 'node:module';
 import { workspace, object, ROOT_MODULES } from './helpers.mjs';
 
+const inThread = typeof nodeModule.registerHooks === 'function';
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
 // A design that imports `spec`, and says what it got: a file-system module, a helper that took the network, or shapes
 const design = (spec) => `import jscad from '@jscad/modeling'
@@ -107,7 +109,10 @@ export async function main (v) {
     // The same through require, from a CommonJS file of the project
     fs.writeFileSync(path.join(ws, 'projects/demo/objects/load.cjs'), "require('@jscad/modeling/src/connectors/transform.test.js')\n");
     object(ws, 'demo/required', { variables: vars }, test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"));
+    // (Node without module.registerHooks runs the hooks in a worker, which never sees a require() made inside a
+    // CommonJS file: there the run still fails, as this workspace has no ava, but not by the filter's own refusal)
     for (const name of ['tests', 'required']) {
+      if (!inThread) { assert.doesNotMatch(cad.refused(/ava/, 'check', `demo/${name}`), /GOT /); continue; }
       const said = cad.refused(/designs can't import/, 'check', `demo/${name}`);
       assert.match(said, /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/, `${name}: ${said}`);
       assert.doesNotMatch(said, /Cannot find module/, `${name}: refused before Node looked for it`);
