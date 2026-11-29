@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a gear's tip diameter, a tooth's thickness). Each release says whether any printed size moved, and why.
 Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.3.5: follows @rulecad/fea 0.3.0
+
+### Changed
+
+- Takes @rulecad/fea 0.3.0.
+
 ## 0.3.4: the compound planetary printed in place (#162)
 
 ### Added

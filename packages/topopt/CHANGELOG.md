@@ -2,6 +2,16 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.3.9: topopt says where its method of moving asymptotes came from; the copies of the published MATLAB codes leave the repository
+
+### Added
+
+- A note, THIRD-PARTY.md, shipped with the package: `mma`, `subsolve` and `gauss` in topopt.mjs follow Krister Svanberg's MATLAB `mmasub.m` and `subsolv.m`, Copyright (C) 2006-2009 Krister Svanberg, which are under the GNU General Public License version 3 or later. The rest of the package is MIT. The three functions are being rewritten from his published papers; until then, treat them as possibly under the GPL if you reuse them. The README gains a Licence section saying the same. The code is unchanged: nothing a design builds, and no printed size, changes.
+
+### Changed
+
+- `reference/top88.py` and `reference/top3d.py`, Python copies of Andreassen and others' top88.m and Liu and Tovar's top3d.m that the tests' reference numbers were worked out with, are gone from the repository: top88.m's authors reserve all rights to it, and top3d.m's terms were not checked. They were never in the npm package, so nothing you install changes. The tests keep the same numbers, and their comments and the README now cite the original codes and papers and say the numbers were worked out with copies kept outside the repository. To work them out again, run the original MATLAB codes, which each paper prints in full. The two files remain in the repository's git history; nothing a design builds, and no printed size, changes.
+
 ## 0.3.8: robust stress limits and mechanisms
 
 - Experimental: a robust mechanism under a stress or strain limit varies with the machine's floating point (within 2% of the limit to 5.7% over, and on one machine in more than one piece). The README says so and to check the drawn result.
