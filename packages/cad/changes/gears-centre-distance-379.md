@@ -3,6 +3,13 @@ title: gear meshes in an assembly are judged where their axes are, with the room
 bump: patch
 ---
 
+### Already published
+
+- The gear-mesh changes listed here (`cad check` judging each gear mesh where its axes are, with a
+  `mesh.tipClearance` line) are already in @rulecad/cad 0.8.0 as it went out on npm on 2026-11-29, though that
+  version's CHANGELOG did not say so (a line there now does): its publish run took the commit merged just after the
+  release (#573) in place of the release itself. A workspace already on 0.8.0 has them; this release only records them.
+
 ### Changed
 
 - `cad check` gives each gear mesh's contact ratio at the axes' real distance, a `mesh.tipClearance` line (the room

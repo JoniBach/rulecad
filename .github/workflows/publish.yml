@@ -6,13 +6,19 @@
 # test.yml, on Linux (Node 20 and 24), macOS and Windows, with the fresh install. Three jobs, each holding only the rights
 # it needs:
 #   plan      read-only, nothing installed: which commit was tested, and whether any version is due (publish-plan.mjs).
-#             Nothing due, and the run ends here. It also stands down when main has moved on since (that commit's own
-#             run publishes, and an older commit must never set npm's latest version back), and, started by hand, it
-#             publishes only from main and only a commit whose test run passed.
+#             Nothing due, and the run ends here. A run publishes the commit its tests passed on, even when main has
+#             moved on since (a pull request merged while a release was being tested must not change what the release
+#             holds), and of that commit's versions only those the commit set itself (one its parent had already is
+#             left to the run of the commit that set it); never a version below npm's latest. The commit must still be
+#             in main's history, and, started by hand, the run publishes only from main and only a commit whose test
+#             run passed.
 #   publish   the only job that can publish (id-token: write), in the npm-publish environment: installs with no install
 #             scripts (a dependency's script could otherwise ask for the token) and runs no tests (they ran already).
-#   releases  a GitHub Release for each version published, tagged at the tested commit: may write to the repository,
-#             cannot publish, installs nothing.
+#   releases  a GitHub Release for each version published, tagged at the tested commit (the one that was published):
+#             may write to the repository, cannot publish, installs nothing.
+# Runs share one queue (concurrency: publish), so two never publish at once. GitHub keeps one run waiting behind the one
+# running and cancels a waiting run when another arrives: a release commit's run cancelled so is re-run by hand from
+# the Actions tab ("Re-run all jobs"), and later commits' runs say so meanwhile.
 # Started by hand on another branch (gh workflow run publish.yml --ref <branch>), it only says what is due.
 name: publish
 on:
@@ -52,10 +58,19 @@ jobs:
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             allowed=false
             echo "::notice::Started on ${GITHUB_REF#refs/heads/}: this run only says what is due. Releases are published from main."
-          elif [ "$sha" != "$main" ]; then
-            allowed=false
-            echo "::notice::main has moved on from $sha to $main: the run for $main publishes whatever is due, once its tests pass."
-          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          else
+            # The tested commit, not main's latest, is what goes out: a merge since must not change what the release
+            # holds. It must still be in main's history (main is that commit or after it), so a force-push that dropped
+            # it publishes nothing. Asked on a line of its own, so a failed request stops the step.
+            history="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$main" --jq .status)"
+            if [ "$history" != identical ] && [ "$history" != ahead ]; then
+              allowed=false
+              echo "::warning::$sha is not in main's history any more ($history), so nothing is published from it."
+            elif [ "$sha" != "$main" ]; then
+              echo "::notice::main has moved on from $sha to $main since: this run publishes $sha, the commit its tests passed on, and only the versions it set."
+            fi
+          fi
+          if [ "$allowed" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             # Asked on a line of its own, so a failed request stops the step rather than counting as a pass
             passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$sha&event=push&status=success" --jq .total_count)"
             if ! [ "${passed:-0}" -gt 0 ] 2>/dev/null; then
@@ -68,6 +83,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.commit.outputs.sha }}
+          fetch-depth: 2 # and its parent: a version the parent had already was set, and is published, by an earlier commit
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -89,6 +105,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 2 # the plan is made again here, from the same commit and its parent
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

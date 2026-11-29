@@ -6,6 +6,11 @@ Releases before this file was started are described in their pull requests on Gi
 
 ## 0.3.5: follows @rulecad/fea 0.3.0
 
+Also in 0.3.5 as published (added after the release, to put the record straight): the publish run took the commit
+merged just after the release, so 0.3.5 holds #573 too. `mesh()` and `contact()` judge a pair at the centre distance
+given, with its tips and its ring, and `mesh.tipClearance` is new: a pair off its centre that passed can now warn or
+fail. The next release's notes describe it in full.
+
 ### Changed
 
 - Takes @rulecad/fea 0.3.0.
