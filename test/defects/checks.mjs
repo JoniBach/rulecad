@@ -11,6 +11,7 @@ import { screwLoad } from '@rulecad/fixings';
 import { beamModel } from '@rulecad/frames';
 import { gearModel, internalModel, rackModel, mesh, contact } from '@rulecad/gears';
 import { encode, decode } from '@rulecad/model-link';
+import { sizing } from '@rulecad/fea/frame';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -103,5 +104,16 @@ export const checks = {
     const rules = (await import('@rulecad/rules/jlcpcb.json', { with: { type: 'json' } })).default.rules;
     const jlcpcb = Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.value]));
     return (await boardChecks(await render(board), { jlcpcb })).map((f) => ({ level: f.level, code: 'pcb.check', text: f.text }));
+  },
+
+  // { model, options } for sizing() of @rulecad/fea/frame: its refusal's own code (fail) if it refuses, else
+  // sizing.met (pass) or sizing.not-met (fail), with each group's choice as the text
+  'frame-sizing': ({ model, options }) => {
+    try {
+      const r = sizing(model, options), text = r.groups.map((g) => `${g.name}: ${g.choice}`).join(', ');
+      return [r.ok ? { level: 'pass', code: 'sizing.met', text } : { level: 'fail', code: 'sizing.not-met', text }];
+    } catch (e) {
+      return [{ level: 'fail', code: e.code || 'sizing.error', text: e.message }];
+    }
   },
 };

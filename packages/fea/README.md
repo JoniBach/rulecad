@@ -186,7 +186,13 @@ not above 0 (`fea.frame.section`), a material (`fea.frame.material`), an `up` al
 (`fea.frame.load`, `fea.frame.mass`), nothing held (`fea.frame.unheld`), a mechanism (`fea.frame.mechanism`, with
 `loose`: the freedoms nothing resists, by node), and buckling with nothing in compression
 (`fea.frame.compression`). A node that every element end is pinned to has rotations nothing turns: they are held
-still and reported as 0, and a moment put on one is refused.
+still and reported as 0, and a moment put on one is refused. A key that the model, an element, a load, `frame()`'s
+options or a solve's options do not have is refused too (`fea.frame.input`, with the nearest key it has as
+`suggest`): `statics({ load: [...] })` for `loads` would otherwise solve the model's own loads, and a model with
+`load` for `loads` would not move at all, which reads as a perfectly stiff frame. `frame()` takes `shear`;
+`statics` takes `loads`, `gravity`, `masses` and `samples`; `buckling` `count`, `loads`, `gravity` and `masses`;
+`modes` `count` and `masses`; and `statics(model, o)`, `buckling(model, o)` and `modes(model, o)` take `shear` as
+well as their solve's.
 
 **Units.** mm, N, MPa, rad, N·mm; springs in N/mm and N·mm/rad; masses in kg, densities in g/cm³, gravity in N/kg;
 frequencies in Hz. In the modal solve stiffness is N/mm and mass kg. A newton is a kg·m/s² and lengths are mm, so
@@ -276,7 +282,7 @@ r.groups[0];  // { name: 'legs', choice: 'bar 10', lighter: null, governs: null 
 | `only` | `{ group: [choice names] }` | The choices a group may take (all of them if left out) |
 | `fits` | `(design) => [{ where, why }]` | Whether a design's choices go together, given each group's choice by name: what does not (a join between two groups that one's choice cannot make with the other's), empty where it fits. A design that does not fit is never solved |
 | `limits.deflection` | `[{ node, limit, along, cases }]` or `[{ member, limit, from, to, along, cases }]` | mm, along `along` (gravity's direction, else the whole movement); a member between two distances from its start; `cases` the load cases it holds in, by label (every case where left out) |
-| `limits.stress` | `{ margin }` | Each member's peak `abs(N)/A + abs(My)/Wy + abs(Mz)/Wz`, times the margin, under its material's strength |
+| `limits.stress` | `{ margin }` | Each member's peak `abs(N)/A + abs(My)/Wy + abs(Mz)/Wz`, times the margin, under its material's strength. Every choice a group may take needs a strength (its own material's, or the member's where it has none) and a section modulus (`cy` and `cz`, or `Wy` and `Wz`): one without is refused by name before anything is solved (`fea.frame.material`, `fea.frame.section`), as its stress could not be read and the lightest section would come back as meeting the limit |
 | `limits.buckling` | `{ factor, euler }` | The whole frame's first buckling factor at least `factor` (members cut into `pieces`, 4); with `euler` (the effective length factor K) each grouped member in compression also carries `factor` times its force under `π² E I / (K L)²`, I the lesser second moment |
 | `limits.frequency` | `{ Hz }` | The lowest mode at least this |
 | `cases` | `[{ label, loads, masses, inertia, gravity, limits }]` | Load cases: `loads` and `masses` as `statics` takes them; `inertia` masses whose weight is already in `loads` and which ring in the modes only; `gravity` the case's own (`[0, 0, 0]` for a side push alone); `limits` the limits it is held to by name (every one where left out) |

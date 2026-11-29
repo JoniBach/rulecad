@@ -1,0 +1,8 @@
+{
+  "check": "frame-sizing",
+  "about": "the same bars with a strength of 200 MPa: the 50 mm bar, at 96 MPa, is the lightest within the margin of 2",
+  "finding": "fea-2",
+  "code": "sizing.met",
+  "level": "pass",
+  "text": "g: bar 50"
+}

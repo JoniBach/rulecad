@@ -1,0 +1,11 @@
+{
+  "check": "frame-sizing",
+  "about": "a 1 m cantilever under 2 kN sized against a stress limit from square bars whose material gives no strength: the stress cannot be read, so sizing must refuse rather than call the 5 mm bar (96,000 MPa) good",
+  "finding": "fea-2",
+  "code": "fea.frame.material",
+  "level": "fail",
+  "text": "bar 5",
+  "must_not": [
+    "sizing.met"
+  ]
+}
