@@ -70,9 +70,11 @@ test('the 3MF writers refuse a slot that is not a whole number from 1 to 16, eve
   assert.deepEqual(extruders(unzip(await bambu3mf([{ name: 'k', parts: [{ name: 'cap', triangles: tris }] }]))['Metadata/model_settings.config']), ['1', '1']);
 });
 
-test('fromParts and fromShapes keep a slot as a number', () => {
-  assert.equal(fromParts([{ name: 'a', triangles: tris, slot: 3 }]).parts[0][5], 3);
-  assert.equal(fromShapes([{ shape: 's', role: 'part', label: 'a', slot: 3, triangles: tris, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], name: 'a' }]).shapes[0].slot, 3);
+test('fromParts and fromShapes keep a slot as a number, even one given as text (a project file can hold "3")', async () => {
+  assert.equal(fromParts([{ name: 'a', triangles: tris, slot: '3' }]).parts[0][5], 3);
+  assert.equal(fromShapes([{ shape: 's', role: 'part', label: 'a', slot: '3', triangles: tris, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], name: 'a' }]).shapes[0].slot, 3);
+  // so a link made from them opens
+  assert.equal((await roundTrip({ title: 'a', ...fromParts([{ name: 'a', triangles: tris, slot: '3' }]) })).parts[0][5], 3);
 });
 
 test('a fab file that is not a zip is refused, in a plain message', async () => {
@@ -85,6 +87,11 @@ test("a zip holding anything but a board's files is refused", async () => {
     const z = await zip(names.map((n) => [n, 'G04 x*']));
     await assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(z) }] }), /not a board's zip/, names.join(', ') || 'empty');
   }
+  // a name with a control character or a colon (an unzipper can cut a name at a nul: 'evil.exe\0.txt')
+  for (const name of ['evil.exe\0.txt', 'pad.GTL:evil', 'c:pad.GTL']) {
+    const z = await zip([[name, 'G04 x*']]);
+    await assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(z) }] }), /not a board's zip/, JSON.stringify(name));
+  }
   // bytes before the zip (a program with a zip stuck on the end) are refused too
   const z = await zip([['board.GTL', 'G04 x*']]);
   await assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(Buffer.concat([Buffer.from('MZ\x90\x00'), z])) }] }), /not a board's zip/);
@@ -96,4 +103,26 @@ test("a board's real fab zip opens: Gerbers, drill files, BOM and placement", as
   const z = await zip(names.map((n) => [n, 'G04 x*']));
   const back = await roundTrip({ ...base, fab: [{ name: 'pad-fab.zip', zip: b64(z) }] });
   assert.equal(back.fab[0].zip, b64(z));
+});
+
+// The zip's entries, one after another, with the directory left listing only the first: an entry the directory
+// doesn't list is hidden from a reader of the directory, but an unzipper that reads the entries in order unpacks it
+function hideEntry(z) {
+  const dv = new DataView(z.buffer, z.byteOffset, z.byteLength), end = z.length - 22, dir = dv.getUint32(end + 16, true);
+  const first = 46 + dv.getUint16(dir + 28, true); // the directory's first record
+  const out = new Uint8Array(dir + first + 22);
+  out.set(z.subarray(0, dir), 0); out.set(z.subarray(dir, dir + first), dir); out.set(z.subarray(end, end + 22), dir + first);
+  const o = new DataView(out.buffer), e = dir + first;
+  o.setUint16(e + 8, 1, true); o.setUint16(e + 10, 1, true); o.setUint32(e + 12, first, true);
+  return out;
+}
+
+test('a fab zip hiding a file between its entries, or bytes between them, is refused', async () => {
+  const z = await zip([['board.GTL', 'G04 x*'], ['setup.exe', 'MZ']]);
+  await assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(hideEntry(z)) }] }), /not a board's zip/, 'an entry the directory does not list');
+  // the same zip with only board files, cut the same way: the second file is still there, unlisted
+  const good = await zip([['board.GTL', 'G04 x*'], ['board.GBL', 'G04 y*']]);
+  await assert.rejects(roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(hideEntry(good)) }] }), /not a board's zip/, 'any unlisted entry');
+  // and as it was made, it opens
+  assert.equal((await roundTrip({ ...base, fab: [{ name: 'board-fab.zip', zip: b64(good) }] })).fab[0].zip, b64(good));
 });

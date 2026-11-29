@@ -168,8 +168,11 @@ const SLOT_PROBLEM = `a part's filament slot must be a whole number from 1 to ${
 // and notes (.txt). KiCad's .gbrjob is a Gerber job file. Nothing that runs, nothing a browser shows as a page.
 const FAB_FILE = /\.(gbr|gbrjob|g[tb][lops]|gko|gm\d*|gml|g\d+|drl|xln|csv|pos|txt)$/i;
 // A fab file's bytes (base64) are a zip of board files only: its directory read for the names (nothing is
-// unpacked), every entry a file with a fab extension (or a folder), no name climbing out of the zip, and a zip from
-// its first byte (a program with a zip stuck on its end is still a program).
+// unpacked), every entry a file with a fab extension (or a folder), no name climbing out of the zip or holding a
+// control character or a colon, and a zip from its first byte (a program with a zip stuck on its end is still a
+// program). The entries the directory lists must fill the zip from its first byte to the directory, end to end, so no
+// file hides between them: an unzipper that reads the entries one after another, not the directory, finds the same
+// files.
 function fabZipOk(b64) {
   let z;
   try { z = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return false; }
@@ -178,19 +181,27 @@ function fabZipOk(b64) {
   let end = -1; // the end record: 22 bytes and a comment of up to 65535 at the very end
   for (let o = z.length - 22; o >= Math.max(0, z.length - 22 - 0xffff); o--) if (u32(o) === 0x06054b50 && o + 22 + u16(o + 20) === z.length) { end = o; break; }
   if (end < 0) return false;
-  const count = u16(end + 10), names = new TextDecoder();
-  let at = u32(end + 16);
-  if (!count || at + u32(end + 12) > end) return false;
+  const count = u16(end + 10), names = new TextDecoder(), dir = u32(end + 16), spans = [];
+  let at = dir;
+  if (!count || dir + u32(end + 12) !== end) return false;
   for (let i = 0; i < count; i++) {
     if (at + 46 > end || u32(at) !== 0x02014b50) return false;
     const n = u16(at + 28), local = u32(at + 42), name = names.decode(z.subarray(at + 46, at + 46 + n));
     // (and the same name in the entry's own header: an unzipper that reads those must find the same files)
-    if (local + 30 + n > z.length || u32(local) !== 0x04034b50 || u16(local + 26) !== n || names.decode(z.subarray(local + 30, local + 30 + n)) !== name) return false;
-    if (!name || /^[/\\]|(^|[/\\])\.\.([/\\]|$)|^[a-z]:/i.test(name)) return false;
+    if (local + 30 + n > dir || u32(local) !== 0x04034b50 || u16(local + 26) !== n || names.decode(z.subarray(local + 30, local + 30 + n)) !== name) return false;
+    if (!name || /^[/\\]|(^|[/\\])\.\.([/\\]|$)|[\x00-\x1f\x7f:]/.test(name)) return false;
     if (!name.endsWith('/') && !FAB_FILE.test(name)) return false;
+    // where the entry ends: its header, name, extra field and packed bytes, then the sizes after them if it has them
+    let stop = local + 30 + n + u16(local + 28) + u32(at + 20);
+    if (u16(at + 8) & 8) stop += stop + 4 <= dir && u32(stop) === 0x08074b50 ? 16 : 12;
+    spans.push([local, stop]);
     at += 46 + n + u16(at + 30) + u16(at + 32);
   }
-  return true;
+  if (at !== end) return false;
+  spans.sort((a, b) => a[0] - b[0]);
+  let next = 0;
+  for (const [from, to] of spans) { if (from !== next) return false; next = to; }
+  return next === dir;
 }
 
 /**
