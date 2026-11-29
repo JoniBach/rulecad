@@ -148,7 +148,9 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       } finally {
         try {
           fs.unlinkSync(path.join(tmp, 'node_modules'));
-        } catch {}
+        } catch {
+          // (the link was never made, or is gone already: the folder is removed whole below)
+        }
         fs.rmSync(tmp, { recursive: true, force: true });
       } // (the link first, on its own: never a walk into the tool's packages)
     },

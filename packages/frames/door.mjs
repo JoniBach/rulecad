@@ -35,7 +35,6 @@ import {
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
-  { union } = jscad.booleans,
   { hull } = jscad.hulls;
 const { translate, transform } = jscad.transforms;
 const CHECKED = '2026-11-17';
@@ -57,7 +56,6 @@ const rule = (value, unit, text, kind, source) => ({
   source,
   checked: CHECKED,
 });
-const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 const short = (p) => p.name.replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
 const arc = (cx, cy, r, a0, a1, n = 16) =>
@@ -452,8 +450,8 @@ export function handleModel(o = {}) {
   if (!(isNum(span) && span >= 30 && span <= 300))
     throw new Error(`${what}: span is between the screws, in mm, from 30 to 300 (got ${shown(o.span)})`);
   loadOk(what, o.load, 'the pull on the handle');
-  const sc = screwOf(what, th, 'button', k.pr),
-    fx = fixingModel(th),
+  screwOf(what, th, 'button', k.pr); // (refuses a thread or head the catalogue has no screw for)
+  const fx = fixingModel(th),
     F = o.load ?? DOOR_DEFAULTS.pull.value,
     b = r3(up(Math.max(12, fx.major * 3), 0.5));
   const pilot = fx.figures.pilot_depth?.value ?? 2 * fx.major,

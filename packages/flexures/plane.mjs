@@ -185,7 +185,7 @@ export const all = (gs) => union(shapesIn(gs).map(flat));
 export function solidOf(a, height) {
   const { geom3, poly3 } = jscad.geometries;
   if (empty(a)) return geom3.create();
-  return run((cs, keep) => {
+  return run((cs) => {
     const m = cs(a).extrude(height),
       { vertProperties: v, triVerts: t, numProp: n } = m.getMesh(),
       polys = [];

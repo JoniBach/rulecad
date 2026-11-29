@@ -499,8 +499,7 @@ export function frameModelOf(s, helpers) {
     left.push(id);
   }
   if (!beams.size) return { beams, left, missing, empty: true };
-  const at = (b, z) => add(b.A, scale(b.u, z)),
-    station = (b, P) => Math.max(0, Math.min(b.L, dot(sub(P, b.A), b.u)));
+  const at = (b, z) => add(b.A, scale(b.u, z));
   const snap = (b, z) => {
     for (const q of b.stations) if (Math.abs(q - z) < 0.05) return q;
     b.stations.add(z);
@@ -1284,9 +1283,6 @@ export function frameChecks(s, f, helpers) {
     down = fm.down,
     margin = FRAME_CHECK.margin.value,
     held = solved.loose ?? [];
-  const heldList = [...held.reduce((m, l) => m.set(l.node, [...(m.get(l.node) ?? []), l.freedom]), new Map())]
-    .map(([n, fr]) => `${n} (${fr.join(', ')})`)
-    .join(', ');
   // how it moves there, in words: the frame tipping over along y, a beam spinning on its axis
   const heldHow = howFree(fm, solved.mechanisms),
     heldSaid = howSaid(heldHow);
@@ -1310,11 +1306,7 @@ export function frameChecks(s, f, helpers) {
     value: restsWord(x.k),
   }));
   // supports guessed and changed from pinned (fm.guess): the solve warns, and racking, buckling and the modes say they rest on it
-  const guess = fm.guess,
-    listFree = (ls) =>
-      [...ls.reduce((m, l) => m.set(l.node, [...(m.get(l.node) ?? []), l.freedom]), new Map())]
-        .map(([n, fr]) => `${n} (${fr.join(', ')})`)
-        .join(', ');
+  const guess = fm.guess;
   const and = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : (xs[0] ?? ''));
   const posts = guess ? guess.supports.filter((x) => x.how === 'fixed').map((x) => x.where) : [],
     lying = guess ? guess.supports.filter((x) => x.how !== 'fixed').map((x) => x.where) : [];
@@ -1326,8 +1318,7 @@ export function frameChecks(s, f, helpers) {
   ]
     .filter(Boolean)
     .join(', and ');
-  const guessFree = guess ? listFree(guess.free) : '',
-    guessHow = guess ? howFree(fm, guess.ways) : [],
+  const guessHow = guess ? howFree(fm, guess.ways) : [],
     guessSaid = howSaid(guessHow);
   // supports guessed at the lowest ends and left pinned: nothing in the assembly says the frame stands there
   const pinnedGuess = fm.supports.filter((x) => x.why === 'a lowest end').map((x) => x.where),

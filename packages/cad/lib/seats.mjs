@@ -182,7 +182,7 @@ export function runningChecks(s, f, { axisOf, placeItems, jointValues, mul }) {
 
 // fit.seat: a printed pocket against the bought bearing in it, read from the part as drawn, so a pocket drawn by hand is
 // caught as well as one from bearingSeat. { "a": "b1", "b": "housing", "seat": "press" | "slip" | clearance in mm }
-export function seatFit(x, s, f, { placeItems, jointValues, mul, seatSize }) {
+export function seatFit(x, s, f, { placeItems, jointValues, seatSize }) {
   const top = (n) => String(n).split(/[.@]/)[0],
     o = s.objects.find((y) => y.bought?.part === 'bearing' && (y.id === top(x.a) || y.id === top(x.b))),
     label = x.note || `${x.a} in ${x.b}`,

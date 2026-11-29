@@ -517,7 +517,9 @@ function tipWindow(sd, thread) {
   let hex = has;
   try {
     hex = fixingModel(thread).figures.nut_height?.value ?? has;
-  } catch {}
+  } catch {
+    // (no nut figures for the thread: the height given stands)
+  }
   return { lo: r3(from + Math.min(has, hex)), hi: r3(sd.slot.cavityDepth - FITTING_DEFAULTS.floor.value) };
 }
 const soldOf = (thread) => {

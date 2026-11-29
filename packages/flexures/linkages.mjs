@@ -25,7 +25,6 @@ import {
   add,
   mul,
   len,
-  unit,
   wrap,
 } from './pivots.mjs';
 
@@ -419,8 +418,7 @@ function sliderLayout(p, what) {
     throw new Error(`${what}: the coupler (${l}) can't reach the slider's line from the crank at ${p.angle}°`);
   const A = [0, 0],
     B = [r * Math.cos(th0), r * Math.sin(th0)],
-    C = [xAt(th0), e],
-    u = unit(sub(C, B));
+    C = [xAt(th0), e];
   const joints = [
     { name: 'A', P: A, prev: 'ground', next: 'crank', w: axisOf(what, 'A', A, [0, -1], B) }, // the ground reaches A from below
     { name: 'B', P: B, prev: 'crank', next: 'coupler', w: axisOf(what, 'B', B, A, C) },

@@ -2256,7 +2256,9 @@ async function defaultRouter(json, toRoute, board) {
     let next = null;
     try {
       next = [...keep, ...(await routeOnce([...json, ...lay(keep)], again, roomier, minute())).traces];
-    } catch {} // too tight together:
+    } catch {
+      // (too tight together: below, a few are routed one at a time)
+    }
     if (!next && again.length <= 4) {
       // a few go one at a time, each round everything else, the router searching harder if it must
       next = traces;
@@ -2269,7 +2271,9 @@ async function defaultRouter(json, toRoute, board) {
               ...(await routeOnce([...json, ...lay(rest)], [c], { ...roomier, effort }, minute())).traces,
             ];
             break;
-          } catch {}
+          } catch {
+            // (this one won't route this way: the router tries harder, or the next goes)
+          }
         }
     }
     if (!next) break; // too tight to better: the best result stands
@@ -2449,7 +2453,9 @@ async function routeCache(input) {
   let version = '?';
   try {
     version = createRequire(import.meta.url)('@tscircuit/capacity-autorouter/package.json').version;
-  } catch {}
+  } catch {
+    // (the router's package.json can't be read: its version is '?' in the cache key)
+  }
   const key = crypto
     .createHash('sha256')
     .update(JSON.stringify([version, input]))
@@ -2468,7 +2474,9 @@ async function routeCache(input) {
       write: (traces) => {
         try {
           store.put(key, JSON.stringify(traces));
-        } catch {}
+        } catch {
+          // (a cache that can't be written is only slower)
+        }
       },
     };
   }
@@ -2485,8 +2493,10 @@ async function routeCache(input) {
       try {
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(file, JSON.stringify(traces));
-      } catch {}
-    }, // (a cache that can't be written is only slower)
+      } catch {
+        // (a cache that can't be written is only slower)
+      }
+    },
   };
 }
 
@@ -2511,7 +2521,9 @@ async function routeOnce(json, toRoute, board, limit = 0) {
   if (hit)
     try {
       return routedTraces({ getOutputSimplifiedPcbTraces: () => structuredClone(hit) }, srj, json);
-    } catch {} // (a stale one: route again)
+    } catch {
+      // (a stale one: route again)
+    }
   for (const name of pipelines) {
     if (!router[name]) continue;
     const solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) }); // effort: how hard it searches (1, the router's own)
@@ -2552,7 +2564,6 @@ function routedTraces(solver, srj, json) {
   // its second, as tscircuit records them
   const traces = [],
     asked = new Map(srj.connections.map((c) => [c.name, c.pointsToConnect]));
-  const far = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
   // The router hands back each net as pieces of track, named after one of its connections. A piece's ends are named
   // by the pads they finish on; a piece that reaches a one-sided pad on the other layer gets a via there (the router
   // sometimes leaves it out), set back along the piece just clear of the pad, and a short track on the pad's layer.

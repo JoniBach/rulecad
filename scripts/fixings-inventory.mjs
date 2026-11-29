@@ -148,7 +148,9 @@ function documentItems(file, text) {
       let o = null;
       try {
         o = JSON.parse(b.body);
-      } catch {}
+      } catch {
+        // (a block that isn't JSON: its thread names are read from the text below)
+      }
       if (o) {
         for (const [name, v] of Object.entries(variablesOf(o))) {
           const kind = kindOf(v);

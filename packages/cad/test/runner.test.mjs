@@ -9,7 +9,7 @@ import { workspace, runCad, findingsOf, object, BOX } from './helpers.mjs';
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 
 test('cad() fails its test, with the command, its exit status and what it printed, when the command exits 1', () => {
-  const { ws, cad, done } = workspace();
+  const { cad, done } = workspace();
   try {
     assert.match(cad('--version'), /^\d+\.\d+\.\d+\s*$/, 'a run that exits 0 gives its output');
     assert.equal(cad.ok('--version'), cad('--version'), 'cad.ok is cad by name');
@@ -32,7 +32,7 @@ test('cad() fails its test, with the command, its exit status and what it printe
 });
 
 test('cad.refused() fails its test when the command exits 0, or fails without the code or text it was to print', () => {
-  const { ws, cad, done } = workspace();
+  const { cad, done } = workspace();
   try {
     assert.match(
       cad.refused('no command "chekc"', 'chekc'),

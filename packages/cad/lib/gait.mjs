@@ -62,7 +62,7 @@ export const frameValues = (s, frame, jointValues) => {
 };
 export const framesOf = (s) => (s.gaitRun ??= gait(s.gait));
 
-export function gaitChecks(s, f, { jointValues, placeItems, sweepOne }) {
+export function gaitChecks(s, f, { jointValues, sweepOne }) {
   if (!s.gait) return;
   const r = framesOf(s);
   for (const x of r.findings)

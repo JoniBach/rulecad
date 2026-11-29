@@ -77,12 +77,10 @@ export function diagram(a, b, { title } = {}) {
     P,
     d,
     T1,
-    T2 = null,
     rb2,
     ra2,
     rw2,
-    aAngle = 0,
-    extras = [];
+    aAngle = 0;
   if (kind === 'rack') {
     // the rack along x under the pinion, its pitch line on y = 0; the pinion above, turned so a tooth points down
     O1 = [0, m.centre];
@@ -106,13 +104,11 @@ export function diagram(a, b, { title } = {}) {
       P = [rw1, 0];
       d = [Math.sin(al), Math.cos(al)];
       T1 = [rb1 * Math.cos(al), -rb1 * Math.sin(al)];
-      T2 = [O2[0] + rb2 * Math.cos(al), -rb2 * Math.sin(al)];
     } else {
       B = spurProfile(b).loops.map((l) => turn(l, phase(ga, gb, 0) * DEG, O2));
       P = [rw1, 0];
       d = [Math.sin(al), -Math.cos(al)];
       T1 = [rb1 * Math.cos(al), rb1 * Math.sin(al)];
-      T2 = [O2[0] - rb2 * Math.cos(al), -rb2 * Math.sin(al)];
     }
   }
   const Aplaced = A.map((l) => turn(l, aAngle, O1));

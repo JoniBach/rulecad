@@ -610,7 +610,9 @@ export function orderOf(s) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     host.writeText(file, JSON.stringify(r));
-  } catch {} // (only slower without it)
+  } catch {
+    // (a cache that can't be written is only slower)
+  }
   return (s.orderSteps = r);
 }
 

@@ -19,7 +19,7 @@ import {
   DEFAULTS as FIX,
   nutModel,
 } from '@rulecad/fixings';
-import { FITTING_DEFAULTS, options, profileOf, roundConcave, ccw, combine, screwOf } from './fitting.mjs';
+import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf } from './fitting.mjs';
 import { partSetup, loadOk, weigh, closingFindings, bendMargin } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
 
@@ -504,7 +504,6 @@ export function levellingFootModel(profile, o = {}) {
     engage = r3(END_DEFAULTS.engage.value * st.major);
   const nutH = printed ? 0 : nutModel(stud).height,
     threadLen = r3(engage + range),
-    height = r3(floor + well + threadLen + (printed ? 0 : 0)),
     wall = up(3 * k.line, 0.1) * 2;
   const across = r3(Math.max(Math.min(p.width, p.height), st.major + 2 * wall + (printed ? 0 : st.major * 0.8))),
     pad = r3(across + 2 * s.rim);

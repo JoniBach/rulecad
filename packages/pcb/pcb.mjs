@@ -907,7 +907,7 @@ export function fromKicad(text) {
  * layer, mpn, labels, sch).
  */
 export function footprint(name, data, x, y, o = {}) {
-  const pads = data.pads.map((p, i) =>
+  const pads = data.pads.map((p) =>
     p.smd
       ? { pin: `pin${p.pin}`, smd: true, hint: String(p.pin), x: p.x, y: p.y, w: p.w, h: p.h }
       : { ...pad(`pin${p.pin}`, p.x, p.y, p.hole, p.outer), ...(p.rect ? { rect: p.rect } : {}) },
@@ -1891,7 +1891,7 @@ function islands(circuit, refs) {
     const seen = new Set(),
       cut = [],
       queue = [];
-    const visit = (j, from) => {
+    const visit = (j) => {
       if (seen.has(j)) return;
       const n = nodes[j];
       if (inside(n)) {
@@ -1913,7 +1913,7 @@ function islands(circuit, refs) {
     for (const i of start) visit(i);
     while (queue.length) {
       const i = queue.shift();
-      for (const j of adj[i]) visit(j, i);
+      for (const j of adj[i]) visit(j);
     }
     if (cut.length !== 1 || !cut[0]) continue; // no way out, more than one, or not a plain track: routed whole
     const id = `stub${out.stubs.length + 1}`,

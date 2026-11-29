@@ -25,7 +25,9 @@ export function boughtSets() {
         try {
           const set = JSON.parse(fs.readFileSync(`${d}/${f}`, 'utf8'));
           if (set.part && !out.has(set.name)) out.set(set.name, set.part);
-        } catch {}
+        } catch {
+          // (a rule set that can't be read is cad rules check's to name: here it is just not a bought part)
+        }
       }
   return out;
 }
@@ -55,7 +57,7 @@ const box = (w, d, h, x = 0, y = 0, z0 = 0) => translate([x, y, z0 + h / 2], cub
 
 // What each kind of part looks like, from its figures. Each returns { parts: { name: solid }, anchors }
 const SHAPES = {
-  bearing(v, set) {
+  bearing(v) {
     const r = v.bore / 2,
       R = v.outer_diameter / 2,
       w = v.width,

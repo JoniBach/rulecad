@@ -221,7 +221,9 @@ function numFor(a) {
   for (const u of a.uses || []) {
     try {
       values[u] = Object.fromEntries(Object.entries(peekRuleSet(u).rules || {}).map(([k, r]) => [k, r.value]));
-    } catch {}
+    } catch {
+      // (a rule set that can't be read gives no values here: cad check names it)
+    }
   }
   const lookup = (n) => {
     const p = n.split('.');
@@ -565,7 +567,9 @@ function assemblyFindings(json, { ref, file, touched = [], before = '' }) {
         const b = JSON.parse(before),
           bk = knownOf(b);
         if (!bk.refused) was = namesProblems(b, bk, { ref, file });
-      } catch {}
+      } catch {
+        // (what was there before doesn't read: every problem found now counts as new)
+      }
     }
     const old = new Set(was.map((p) => p.key)),
       fresh = namesProblems(json, known, { ref, file }).filter((p) => !old.has(p.key));
@@ -638,7 +642,9 @@ export function parseSetting(s) {
   if (/^[[{"]|^(true|false|null)$/.test(t)) {
     try {
       return JSON.parse(t);
-    } catch {}
+    } catch {
+      // (not JSON after all: kept as the text it is)
+    }
   }
   if (/^\[.*\]$/s.test(t))
     return t
@@ -1025,7 +1031,9 @@ function projectFindings(json, project) {
     let set = null;
     try {
       set = peekRuleSet(json.printer);
-    } catch {}
+    } catch {
+      // (no such printer rule set: refused just below)
+    }
     if (!set)
       throw new CadError(
         'project.printer',

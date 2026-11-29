@@ -105,7 +105,9 @@ export function materialise(d, version) {
         // (another name is refused where the layout is read)
         try {
           fs.writeFileSync(path.join(base, 'layouts', `${n}.json`), show(`projects/${d.project}/layouts/${n}.json`));
-        } catch {} // a built-in (grid)
+        } catch {
+          // (a built-in layout (grid): nothing to write)
+        }
       }
   return { ...d, js, json, rulesDir: path.join(base, 'rules'), layoutsDir: path.join(base, 'layouts'), version, tag };
 }

@@ -17,7 +17,6 @@ export const axisOf = (a) => {
 };
 // The two other axes of a cross-section, in order: across, then up (z when it can be)
 export const planeAxes = (axis) => (axis === 2 ? [0, 1] : axis === 1 ? [0, 2] : [1, 2]);
-const r2 = (n) => Math.round(n * 100) / 100;
 
 // ---- reading ----
 

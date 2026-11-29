@@ -764,7 +764,7 @@ test("bevel gears: cone angles that add to the shaft angle, Tredgold's virtual t
   near(at60.pitchAngle, 30, 1e-9, 'a 1:1 pair at 60°: 30° cones');
   const s = bevel({ module: 1.5, teeth: 20, mate: 30, bore: 4 });
   assert.equal(closed(s), 0, 'closed');
-  const [lo, hi] = jscad.measurements.measureBoundingBox(s);
+  const [, hi] = jscad.measurements.measureBoundingBox(s);
   near(hi[2], a.width * Math.cos(a.pitchAngle * (Math.PI / 180)), 1e-6, 'as tall as the face width along the axis');
   assert.equal(bevelMesh({ module: 1.5, teeth: 20 }, { module: 1.5, teeth: 30 }).ratio, 2 / 3);
   assert.throws(() => bevelModel({ module: 1.5, teeth: 20, mate: 30, width: 12 }), /over a third of the cone distance/);
@@ -786,8 +786,7 @@ test('a stage passes on its share of the power: per mesh, two in a planetary, a 
 });
 
 test('a compound planetary: stepped planets on two rings, one centre distance, the ratio by Willis, all in phase', async () => {
-  const { compoundPlanetary, compoundRatio, compoundEfficiency, mesh, gearModel, internalModel } =
-    await import('@rulecad/gears');
+  const { compoundPlanetary, compoundRatio, compoundEfficiency, mesh } = await import('@rulecad/gears');
   // by hand: sun 18, planets 18/21, rings 54/57: the carrier turns 18/72 of the sun, and the ring 1 - (54 × 21)/(18 × 57) of the carrier
   near(
     compoundRatio({ sun: 18, planet: 18, planet2: 21, ring: 54, ring2: 57 }),

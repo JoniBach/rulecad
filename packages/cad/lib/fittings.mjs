@@ -104,7 +104,9 @@ export const fittingCache = {
         paths.cache('fitting', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.json`),
         JSON.stringify(v),
       );
-    } catch {} // (a cache that cannot be written is solved again next time)
+    } catch {
+      // (a cache that cannot be written is solved again next time)
+    }
   },
 };
 
@@ -138,7 +140,9 @@ export function plasticNamed(raw, where = 'the project') {
   let set = null;
   try {
     set = peekRuleSet(m);
-  } catch {}
+  } catch {
+    // (no such material rule set: the figures it lacks are named just below)
+  }
   const lacks = ['strength', 'modulus', 'density'].filter((k) => !(typeof set?.rules?.[k]?.value === 'number'));
   const have = plastics().join(', ');
   if (set && !lacks.length && rubber(set.rules))
@@ -319,7 +323,9 @@ export async function fittingBuilt(it, id, context, material = 'pla') {
   let ops = null;
   try {
     ops = await booleans('manifold');
-  } catch {}
+  } catch {
+    // (Manifold isn't installed: JSCAD's own booleans cut the fitting)
+  }
   if (MORE[it.fitting.kind]) return moreBuilt(it, id, m, ops, pose);
   const draw = (o) => {
     const f = m.fitting === 'bracket' ? bracket : plate;
@@ -452,8 +458,7 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
 }
 
 // ---------- a join's printed fitting, placed ----------
-const col = (f, k) => [f[k], f[4 + k], f[8 + k]],
-  org = (f) => [f[3], f[7], f[11]];
+const col = (f, k) => [f[k], f[4 + k], f[8 + k]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

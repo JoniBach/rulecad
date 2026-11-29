@@ -184,12 +184,12 @@ export async function measure(file, o = {}) {
     console.log(`\n  drawing: ${out}`);
   }
 
-  if (o.rules) writeDraft({ o, name, file, B, axis, runs, shapes, found });
+  if (o.rules) writeDraft({ o, file, B, axis, runs, shapes, found });
 }
 
 // Draft rules from a measurement: kind derived, every value traced to the file (and its source and licence). Names are
 // placeholders (stretch2_from, sectionB_w): rename them for what they are before a design uses them.
-function writeDraft({ o, name, file, B, axis, runs, shapes, found }) {
+function writeDraft({ o, file, B, axis, runs, shapes, found }) {
   const set = String(o.rules);
   if (!/^[a-z][a-z0-9_]*$/.test(set)) throw new Error('--rules <name>: lower case, digits and _ (a rule set name)');
   const to = path.join(WS, 'rules', `${set}.json`);

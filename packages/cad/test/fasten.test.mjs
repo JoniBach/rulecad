@@ -660,7 +660,7 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
 });
 
 test('fasten: the older "fastens": true fit gives the same findings with or without a fasten beside it, and states no fasten finding of its own', () => {
-  const { ws, cad, done } = workspace();
+  const { ws, done } = workspace();
   try {
     const { file, write, check } = fastened(ws);
     const strip = (r) => r.findings.map((x) => [x.level, x.code, x.text]);
@@ -1206,7 +1206,7 @@ test("a holes fit follows a board's mounting holes into what they screw into: in
       },
       "export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [-1, 1].map((s) => v.pcb.mount('M2', s * v.hx, 0)) } }\n",
     ); // (named by thread: m2.clearance, as drilled)
-    const block = (offset) => `import jscad from '@jscad/modeling'
+    const block = () => `import jscad from '@jscad/modeling'
 const { cuboid, cylinder } = jscad.primitives, { translate } = jscad.transforms, { subtract } = jscad.booleans
 export function main (v) {
   const holes = v.board.board_holes.map((h) => translate([h.x + v.shift, h.y, v.h - v.demo.insert / 2], cylinder({ radius: v.r, height: v.demo.insert })))

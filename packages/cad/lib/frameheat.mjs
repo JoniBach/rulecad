@@ -175,7 +175,9 @@ export function frameHeatChecks(s, f) {
     let soft = null;
     try {
       soft = peekRuleSet(mat).rules?.softening ?? null;
-    } catch {}
+    } catch {
+      // (the material has no rule set to read: no softening figure for it)
+    }
     let temp = h.air ?? h.built,
       by = h.airGiven ? 'the air' : 'the room',
       near = null;

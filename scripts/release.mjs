@@ -29,8 +29,6 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const SCOPE = '@rulecad/';
-
 export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
 
   --dry-run      say what it would release, and the order to publish in; write nothing

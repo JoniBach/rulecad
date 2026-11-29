@@ -35,9 +35,7 @@ const centroid = (a) => {
 export async function checksStage({
   arches,
   bridges,
-  carried,
   cuts,
-  ends,
   f,
   findings,
   frames,

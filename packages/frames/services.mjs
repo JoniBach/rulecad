@@ -13,7 +13,6 @@ import { hole, counterbore, fixingModel, engagement, holeModel, DEFAULTS as FIX 
 import {
   FITTING_DEFAULTS,
   printerOf,
-  pfig,
   options,
   profileOf,
   slotSide,
@@ -665,7 +664,9 @@ export function deviceMountModel(profile, o = {}) {
     let dk = 0;
     try {
       dk = screwOf(what, r.mount_hole_thread.value, o.deviceHead ?? 'button', printerOf(what, o.printer)).dk;
-    } catch {}
+    } catch {
+      // (no such screw head for the device: no room is left for one)
+    }
     const c = half + dk / 2 + FITTING_DEFAULTS.reach.value,
       fl = r.mount_holes.value,
       ys = Array.from({ length: Math.floor(fl.length / 2) }, (_, i) => turned(T, [fl[2 * i], fl[2 * i + 1]])[1]);

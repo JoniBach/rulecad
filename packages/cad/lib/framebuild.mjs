@@ -717,7 +717,7 @@ function buildFrame(s) {
 // Returns the loads ({ k: the step they go before, o, text }), each step's way on (dirs), or fail { o, text, why }.
 function slotPlan(s, steps, L, where) {
   const joins = s.joins ?? [],
-    { at, enter, own } = where(),
+    { at, enter } = where(),
     EPS = 1e-3,
     key = (o) => `${o.item}|${o.place}`;
   const namedOf = (id, place) => {
@@ -1019,7 +1019,9 @@ function measuredOf(s) {
     try {
       const e = JSON.parse(l);
       if (e.assembly === s.name && typeof e.measured === 'number') out.set(e.name, e);
-    } catch {}
+    } catch {
+      // (a line that isn't JSON (a write cut short): skipped)
+    }
   }
   return out;
 }

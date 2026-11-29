@@ -22,7 +22,6 @@ import {
   apart,
   box,
   all,
-  within,
 } from './plane.mjs';
 
 /**

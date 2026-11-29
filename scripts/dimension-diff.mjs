@@ -209,7 +209,9 @@ const linkShared = (dir, tree, slow) => {
       let was = null;
       try {
         was = fs.lstatSync(at);
-      } catch {}
+      } catch {
+        // (nothing there yet)
+      }
       if (was?.isSymbolicLink()) {
         try {
           fs.unlinkSync(at);
@@ -328,7 +330,9 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
               out.set(m.n, m.r);
               each(m.n, m.r);
             }
-          } catch {}
+          } catch {
+            // (a line that isn't a message (something else the run printed): skipped)
+          }
         }
       });
       p.on('close', (code) => {

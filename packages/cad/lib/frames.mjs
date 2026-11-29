@@ -44,7 +44,9 @@ export function framesContext(dir) {
         .readdirSync(d)
         .filter((f) => f.endsWith('.json'))
         .sort();
-    } catch {}
+    } catch {
+      // (no such folder: no sets from it)
+    }
     for (const f of files) {
       try {
         const raw = fs.readFileSync(path.join(d, f), 'utf8'),
@@ -61,7 +63,9 @@ export function framesContext(dir) {
           into[s.name ?? f.slice(0, -5)] = s;
           text.push(raw);
         }
-      } catch {} // (a broken set is cad rules check's to name)
+      } catch {
+        // (a broken set is cad rules check's to name)
+      }
     }
   }
   const context = {

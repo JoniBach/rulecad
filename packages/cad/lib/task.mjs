@@ -4,7 +4,7 @@
 //   "task": { "tool": "pen.tip", "sheet": { "size": "a5", "at": [60, -74, 0] }, "speed": 50, "accuracy": 0.3 }
 import fs from 'node:fs';
 import { chainFromMotion, reach, sheetFrame, sheetPoint, jacobian, fk } from '@rulecad/robots';
-import { evaluate, peekRuleSet } from './rules.mjs';
+import { peekRuleSet } from './rules.mjs';
 import { paths } from './workspace.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';

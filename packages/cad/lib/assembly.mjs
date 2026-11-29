@@ -33,7 +33,7 @@ import { materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
 import { bounds } from '@rulecad/printcheck';
 import { closest, closestAt, inside, distanceToFace, overlapAt } from '@rulecad/fit';
-import { keys as keyCentres, readLayout, hasLayout } from './layout.mjs';
+import { keys as keyCentres, readLayout } from './layout.mjs';
 import { DOFS, frame, turn, mul, inv, pathLength, jointValues, placeItems, jointMatrix } from '@rulecad/model-link';
 import {
   gearModel,
@@ -178,8 +178,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   // Guides (lib/guides.mjs): a rail on a beam's face, its screws into the slot, each carriage on its own sliding joint
   let guides = [];
   if (a.guides != null) ({ a, guides } = expandGuides(a, num, undefined, plasticOf(project)));
-  const { translate, rotate, transform } = jscad.transforms,
-    deg = Math.PI / 180;
+  const { transform } = jscad.transforms;
 
   const items = [],
     parts = [],
@@ -236,7 +235,9 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       if (typeof x !== 'string') return x;
       try {
         return num(x);
-      } catch {}
+      } catch {
+        // (not a plain number: read below as an address on another item)
+      }
       if (!it.object || !new RegExp(`\\b${it.id}\\.`).test(x)) return x;
       if (!own) {
         const [r, named] = String(it.object).split(':'),
@@ -941,7 +942,9 @@ function measured(a, b, centre) {
     keep = { findings: r.findings, backlash: r.backlash, error: r.error };
   try {
     host.writeText(file, JSON.stringify(keep));
-  } catch {} // (only slower without it)
+  } catch {
+    // (a cache that can't be written is only slower)
+  }
   return keep;
 }
 
@@ -1015,11 +1018,11 @@ function planetaries(list, joints, items, num) {
         ...(g.pressureAngle != null ? { pressureAngle: num(g.pressureAngle) } : {}),
         ...(g.backlash != null ? { backlash: num(g.backlash) } : {}),
       };
-    let sun, planet, ring;
+    let sun, planet;
     try {
       sun = gearModel({ ...common, teeth: S });
       planet = gearModel({ ...common, teeth: P });
-      ring = internalModel({ ...common, teeth: R });
+      internalModel({ ...common, teeth: R }); // (made only to refuse a ring that can't be cut: its figures aren't needed here)
     } catch (e) {
       throw new Error(`${what}: ${e.message}`);
     }
@@ -1232,7 +1235,7 @@ function planetaries(list, joints, items, num) {
 // whose axes meet at the shaft angle, each gear drawn as @rulecad/gears draws one (back end at z = 0, apex up z). The
 // cones must share their apex. The ratio is the surface speeds' where the pitch cones touch; the phase puts a tooth
 // of one against a space of the other along that line.
-function bevelDrive(j, lead, spec, teeth, common, joints, items, num) {
+function bevelDrive(j, lead, spec, teeth, common, joints, items) {
   const what = `joint ${j.id}: mesh`,
     DEG = Math.PI / 180;
   const col = (W, k) => [W[k], W[4 + k], W[8 + k]],
@@ -1494,7 +1497,7 @@ function gearMeshes(joints, items, num) {
       continue;
     }
     if (kind === 'bevel') {
-      out.push(bevelDrive(j, lead, spec, teeth, common, joints, items, num));
+      out.push(bevelDrive(j, lead, spec, teeth, common, joints, items));
       continue;
     }
     let A, B;
@@ -1689,7 +1692,9 @@ function saveOverlaps() {
   try {
     host.writeText(OVERLAPS, JSON.stringify(remembered));
     fresh = 0;
-  } catch {} // only slower without it
+  } catch {
+    // (a cache that can't be written is only slower)
+  }
 }
 
 // A screw and what it is threaded into (its part, its nut, its insert) share space by design: fasten's hardware says which
@@ -1831,7 +1836,7 @@ export function checkAssembly(s) {
       continue;
     }
     if (x.seat != null) {
-      seatFit(x, s, f, { placeItems, jointValues, mul, seatSize });
+      seatFit(x, s, f, { placeItems, jointValues, seatSize });
       continue;
     }
     if (x.pin && pinning) pinFit(x); // (and its gap, as any fit's)
@@ -1840,7 +1845,6 @@ export function checkAssembly(s) {
       shaftFit(x, s, f, {
         placeItems,
         jointValues,
-        mul,
         materialName: materialOf(s.project),
         holeComp: printerRules(s).hole_comp ?? 0.1,
       });
@@ -2223,7 +2227,7 @@ export function checkAssembly(s) {
   frameChecks(s, f, { placeItems, jointValues, mul });
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f);
-  gaitChecks(s, f, { jointValues, placeItems, sweepOne: (v) => clashesOf(s.at(v), named) });
+  gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named) });
   taskChecks(s, f);
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references

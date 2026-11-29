@@ -33,8 +33,7 @@ import { materialOf } from './strength.mjs';
 const { polygon, circle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { translate } = jscad.transforms;
-const COS30 = Math.cos(Math.PI / 6),
-  CLEAR = 1 / Math.cos(Math.PI / LIGHT); // a bore's corners lie this far out, so its flats clear the thread
+const CLEAR = 1 / Math.cos(Math.PI / LIGHT); // a bore's corners lie this far out, so its flats clear the thread
 const anchor = (z, up = 1) => ({ origin: [0, 0, z], axis: [0, 0, up] });
 const MATERIALS = { steel: 'steel_density', stainless: 'stainless_density' };
 // A mass in grams from a volume in mm³, with the density it used

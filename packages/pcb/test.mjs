@@ -19,7 +19,6 @@ import {
   views,
   light,
   part,
-  header,
   xiao,
   qwiic,
   jstph,
@@ -1055,7 +1054,7 @@ test("keeping the source's routing: copper wholly within a moved block comes wit
     1,
     'only B is left to route',
   );
-  const viasBy = (n) => json.filter((e) => e.type === 'pcb_via').length;
+  const viasBy = () => json.filter((e) => e.type === 'pcb_via').length;
   assert.equal(viasBy(), 2, 'R1.2 reaches GND by its kept via; R3.2 gets one');
   assert.deepEqual(
     sameCircuit(json, src).map((f) => f.level),

@@ -4,39 +4,20 @@
       "count": 2
     }
   },
-  "docs/src/demos/frames.mjs": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "docs/src/demos/printcheck.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/cad/bin/cad.mjs": {
     "complexity": {
       "count": 6
     },
     "no-shadow": {
       "count": 8
-    },
-    "no-unused-vars": {
-      "count": 3
     }
   },
   "packages/cad/lib/assembly.mjs": {
     "complexity": {
       "count": 6
     },
-    "no-empty": {
-      "count": 3
-    },
     "no-shadow": {
       "count": 12
-    },
-    "no-unused-vars": {
-      "count": 6
     }
   },
   "packages/cad/lib/beams.mjs": {
@@ -52,19 +33,6 @@
       "count": 1
     }
   },
-  "packages/cad/lib/bought.mjs": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/buildpage.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/clone.mjs": {
     "no-shadow": {
       "count": 2
@@ -73,9 +41,6 @@
   "packages/cad/lib/design.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-empty": {
-      "count": 8
     }
   },
   "packages/cad/lib/drive.mjs": {
@@ -86,33 +51,18 @@
   "packages/cad/lib/edit.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-empty": {
-      "count": 4
     }
   },
   "packages/cad/lib/fasten.mjs": {
     "complexity": {
       "count": 4
     },
-    "no-empty": {
-      "count": 4
-    },
     "no-shadow": {
       "count": 16
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cad/lib/fittings.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-empty": {
-      "count": 3
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -120,14 +70,8 @@
     "complexity": {
       "count": 1
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 4
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cad/lib/framecheck.mjs": {
@@ -136,29 +80,15 @@
     },
     "no-shadow": {
       "count": 7
-    },
-    "no-unused-vars": {
-      "count": 3
     }
   },
   "packages/cad/lib/frameheat.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-empty": {
-      "count": 1
     }
   },
   "packages/cad/lib/frameprint.mjs": {
     "complexity": {
-      "count": 2
-    },
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/cad/lib/frames.mjs": {
-    "no-empty": {
       "count": 2
     }
   },
@@ -167,14 +97,6 @@
       "count": 2
     },
     "no-shadow": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/cad/lib/gait.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -186,27 +108,14 @@
       "count": 1
     }
   },
-  "packages/cad/lib/host.mjs": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/inplace.mjs": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/jigs.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },
   "packages/cad/lib/joins.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cad/lib/kit.mjs": {
@@ -217,17 +126,9 @@
       "count": 1
     }
   },
-  "packages/cad/lib/links.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/list.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-empty": {
-      "count": 8
     },
     "no-shadow": {
       "count": 3
@@ -244,14 +145,6 @@
     },
     "no-shadow": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/machine.mjs": {
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cad/lib/magnets.mjs": {
@@ -263,20 +156,7 @@
     "complexity": {
       "count": 2
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/mesh.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/meshcmd.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -284,13 +164,7 @@
     "complexity": {
       "count": 4
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -306,9 +180,6 @@
     "complexity": {
       "count": 1
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 1
     }
@@ -316,12 +187,6 @@
   "packages/cad/lib/panels.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/cad/lib/parts.mjs": {
@@ -344,11 +209,6 @@
       "count": 2
     }
   },
-  "packages/cad/lib/rules.mjs": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/sandbox.mjs": {
     "complexity": {
       "count": 1
@@ -356,11 +216,6 @@
   },
   "packages/cad/lib/schema.mjs": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "packages/cad/lib/seats.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -374,51 +229,24 @@
       "count": 3
     }
   },
-  "packages/cad/lib/slotnuts.mjs": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/task.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
   "packages/cad/lib/versions.mjs": {
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 1
     }
   },
   "packages/cad/lib/wires.mjs": {
     "no-shadow": {
-      "count": 11
-    },
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
-  "packages/cad/test/check.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
+      "count": 9
     }
   },
   "packages/cad/test/fasten.test.mjs": {
     "no-shadow": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/cad/test/frame-checks.test.mjs": {
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cad/test/frame-sizing.test.mjs": {
@@ -431,19 +259,9 @@
       "count": 3
     }
   },
-  "packages/cad/test/machine.test.mjs": {
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
   "packages/cad/test/optimise.test.mjs": {
     "no-shadow": {
       "count": 1
-    }
-  },
-  "packages/cad/test/runner.test.mjs": {
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/cad/test/sandbox-imports.test.mjs": {
@@ -462,9 +280,6 @@
     },
     "no-shadow": {
       "count": 3
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/fea/frame-cases.mjs": {
@@ -478,9 +293,6 @@
     },
     "no-shadow": {
       "count": 11
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/fea/layout.mjs": {
@@ -503,9 +315,6 @@
   },
   "packages/fixings/hardware.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -560,12 +369,6 @@
   "packages/flexures/bent.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-shadow": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 4
     }
   },
   "packages/flexures/checks.mjs": {
@@ -573,10 +376,7 @@
       "count": 2
     },
     "no-shadow": {
-      "count": 3
-    },
-    "no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/flexures/clicks.mjs": {
@@ -585,9 +385,6 @@
     },
     "no-shadow": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/flexures/compose.mjs": {
@@ -600,9 +397,6 @@
   },
   "packages/flexures/core.mjs": {
     "no-shadow": {
-      "count": 3
-    },
-    "no-unused-vars": {
       "count": 3
     }
   },
@@ -617,24 +411,15 @@
     },
     "no-shadow": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/flexures/folding.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/flexures/gearteeth.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -652,14 +437,6 @@
     },
     "no-shadow": {
       "count": 7
-    },
-    "no-unused-vars": {
-      "count": 10
-    }
-  },
-  "packages/flexures/linkages.mjs": {
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/flexures/origami.mjs": {
@@ -673,25 +450,11 @@
     },
     "no-shadow": {
       "count": 12
-    },
-    "no-unused-vars": {
-      "count": 6
-    }
-  },
-  "packages/flexures/plane.mjs": {
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/flexures/print3d.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-shadow": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/flexures/synth.mjs": {
@@ -705,9 +468,6 @@
   "packages/flexures/test.mjs": {
     "no-shadow": {
       "count": 64
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/frames/beam.mjs": {
@@ -718,9 +478,6 @@
   "packages/frames/belts.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 3
     }
   },
   "packages/frames/bought.mjs": {
@@ -736,9 +493,6 @@
   "packages/frames/door.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 3
     }
   },
   "packages/frames/ends.mjs": {
@@ -747,17 +501,11 @@
     },
     "no-shadow": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/frames/fitting.mjs": {
     "complexity": {
       "count": 3
-    },
-    "no-empty": {
-      "count": 1
     }
   },
   "packages/frames/generate.mjs": {
@@ -802,9 +550,6 @@
     },
     "no-shadow": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/frames/rods.mjs": {
@@ -823,12 +568,6 @@
   "packages/frames/services.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/frames/slotnut.mjs": {
@@ -851,10 +590,7 @@
   },
   "packages/frames/wheels.mjs": {
     "complexity": {
-      "count": 2
-    },
-    "no-unused-vars": {
-      "count": 4
+      "count": 1
     }
   },
   "packages/gears/contact.mjs": {
@@ -865,14 +601,6 @@
   "packages/gears/core.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/gears/diagram.mjs": {
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/gears/planetary.mjs": {
@@ -882,16 +610,10 @@
   },
   "packages/gears/test.mjs": {
     "no-shadow": {
-      "count": 6
-    },
-    "no-unused-vars": {
-      "count": 3
+      "count": 4
     }
   },
   "packages/keyboard-layout/keyboard-layout.mjs": {
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 1
     }
@@ -907,9 +629,6 @@
     },
     "no-shadow": {
       "count": 7
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/model-link/test.mjs": {
@@ -922,23 +641,12 @@
       "count": 2
     }
   },
-  "packages/motors/test.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/pcb/circuit.mjs": {
     "complexity": {
       "count": 3
     },
-    "no-empty": {
-      "count": 6
-    },
     "no-shadow": {
       "count": 7
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/pcb/kicad.mjs": {
@@ -952,17 +660,11 @@
     },
     "no-shadow": {
       "count": 20
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/pcb/test.mjs": {
     "no-shadow": {
       "count": 14
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/printcheck/printcheck.mjs": {
@@ -971,9 +673,6 @@
     },
     "no-shadow": {
       "count": 7
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/printcheck/test.mjs": {
@@ -983,9 +682,6 @@
   },
   "packages/robots/gait.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1000,9 +696,6 @@
   "packages/robots/svg.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/robots/test.mjs": {
@@ -1026,14 +719,6 @@
   "packages/shapes/shapes.mjs": {
     "no-shadow": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shapes/test.mjs": {
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/smooth/finish.mjs": {
@@ -1042,9 +727,6 @@
     },
     "no-shadow": {
       "count": 6
-    },
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "packages/topopt/test.mjs": {
@@ -1058,9 +740,6 @@
     },
     "no-shadow": {
       "count": 14
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/variables/test.mjs": {
@@ -1079,38 +758,23 @@
     },
     "no-shadow": {
       "count": 3
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "packages/viewer/site/view.mjs": {
     "complexity": {
       "count": 1
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 11
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "scripts/dimension-diff.mjs": {
-    "no-empty": {
-      "count": 2
-    },
     "no-shadow": {
       "count": 2
     }
   },
   "scripts/fixings-inventory.mjs": {
     "complexity": {
-      "count": 1
-    },
-    "no-empty": {
       "count": 1
     }
   },
@@ -1122,19 +786,11 @@
   "scripts/release.mjs": {
     "no-shadow": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
     }
   },
   "scripts/shipped.mjs": {
     "no-shadow": {
       "count": 1
-    }
-  },
-  "test/viewer.browser.mjs": {
-    "no-empty": {
-      "count": 3
     }
   }
 }

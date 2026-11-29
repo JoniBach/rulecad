@@ -13,9 +13,9 @@ import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, counterbore, washerModel, engagement } from '@rulecad/fixings';
 import { SETS } from './catalogue.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
-import { partSetup, weigh, closingFindings, bendT, bendMargin } from './panel.mjs';
+import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
 
-const { cylinder, polygon, cuboid } = jscad.primitives,
+const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { translate, rotateY } = jscad.transforms;
 const CHECKED = '2026-11-21';
@@ -735,8 +735,8 @@ export function beltIdlerModel(profile, o = {}) {
   if (!isNum(across) || !(isNum(stretch) && stretch >= 0))
     throw new Error(`${what}: across and stretch are mm (got ${shown(o.across)}, ${shown(o.stretch)})`);
   const face = o.face ?? 'top',
-    sd = slotSide(what, p, face, o.thread, o.nut, k.fit, o.given ?? {}),
-    sc = screwOf(what, sd.thread, 'cap', k.pr);
+    sd = slotSide(what, p, face, o.thread, o.nut, k.fit, o.given ?? {});
+  screwOf(what, sd.thread, 'cap', k.pr); // (refuses a thread or head the catalogue has no screw for)
   const axle = 'M5';
   if (Math.abs(fixingModel(axle).major - I.bore) > 1e-9)
     throw new Error(`${what}: ${I.set}'s ${mm(I.bore)} mm bore takes no M5 axle`);
