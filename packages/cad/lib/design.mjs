@@ -58,9 +58,17 @@ export function locate(ref) {
   return designAt(base, variant);
 }
 const designAt = (base, variant) => {
-  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
+  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`))
+    throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
   const dir = path.dirname(path.dirname(base));
-  return { project: path.basename(dir), name: path.basename(base), js: `${base}.js`, json: `${base}.json`, dir, ...(variant ? { variant } : {}) };
+  return {
+    project: path.basename(dir),
+    name: path.basename(base),
+    js: `${base}.js`,
+    json: `${base}.json`,
+    dir,
+    ...(variant ? { variant } : {}),
+  };
 };
 /**
  * A design named in a workspace's own file (an assembly's item, a project's "objects", a problem's): `name` is an
@@ -81,58 +89,100 @@ export function locateIn(project, name, where) {
 export const isObjectRef = (u) => String(u).includes('/');
 const building = new Set();
 export async function objectSets(d, object, { trusted = false } = {}) {
-  const refs = (object.uses || []).filter(isObjectRef), sets = {}, extra = {};
+  const refs = (object.uses || []).filter(isObjectRef),
+    sets = {},
+    extra = {};
   // Its rule sets (the entries without a slash) become paths, rules/<name>.json: plain names only, said with the file they're in
-  for (const u of object.uses || []) if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
+  for (const u of object.uses || [])
+    if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
   if (!refs.length) return { sets, extra };
   const self = `${d.project}/${d.name}`;
   building.add(self);
   try {
     for (const u of refs) {
       // (from the object's file: a design reference, never a path that locate() would also take)
-      if (!isObjectRefName(u)) throw new Error(`${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`);
-      const [ref, want] = u.split('@'), exact = /^\d+\.\d+\.\d+$/.test(want || '');
-      if (building.has(ref)) throw new Error(`${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`);
-      const base = locateIn(...ref.split('/')), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
-      if (want && !exact && !satisfies(version, want)) throw new Error(`${self} uses ${ref} ${want}, but ${ref} is ${version}: change the range, or the design to suit ${version}`);
+      if (!isObjectRefName(u))
+        throw new Error(
+          `${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`,
+        );
+      const [ref, want] = u.split('@'),
+        exact = /^\d+\.\d+\.\d+$/.test(want || '');
+      if (building.has(ref))
+        throw new Error(
+          `${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`,
+        );
+      const base = locateIn(...ref.split('/')),
+        b = await build(exact ? materialise(base, want) : base, {}, { trusted }),
+        version = b.object.version;
+      if (want && !exact && !satisfies(version, want))
+        throw new Error(
+          `${self} uses ${ref} ${want}, but ${ref} is ${version}: change the range, or the design to suit ${version}`,
+        );
       const units = Object.fromEntries(Object.entries(b.object.variables || {}).map(([k, x]) => [k, x.unit]));
       const rules = {};
-      for (const [k, v] of Object.entries(b.values)) if (typeof v === 'number' && Number.isFinite(v)) {
-        rules[k] = { value: v, ...(units[k] ? { unit: units[k] } : {}), rule: `${ref}'s ${k}`, kind: 'design', source: `${ref}@${version}` }; // no unit: a count (turns, segments), not a length
-      }
+      for (const [k, v] of Object.entries(b.values))
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          rules[k] = {
+            value: v,
+            ...(units[k] ? { unit: units[k] } : {}),
+            rule: `${ref}'s ${k}`,
+            kind: 'design',
+            source: `${ref}@${version}`,
+          }; // no unit: a count (turns, segments), not a length
+        }
       sets[u] = { name: base.name, rules };
-      if (b.circuit) { const e = await pcbEngine(), board = b.circuit.find((x) => x.type === 'pcb_board'); extra[base.name] = { board_holes: e.holes(b.circuit), board_parts: e.parts ? e.parts(b.circuit) : {}, ...(board.outline ? { board_outline: board.outline } : {}) }; }
+      if (b.circuit) {
+        const e = await pcbEngine(),
+          board = b.circuit.find((x) => x.type === 'pcb_board');
+        extra[base.name] = {
+          board_holes: e.holes(b.circuit),
+          board_parts: e.parts ? e.parts(b.circuit) : {},
+          ...(board.outline ? { board_outline: board.outline } : {}),
+        };
+      }
     }
-  } finally { building.delete(self); }
+  } finally {
+    building.delete(self);
+  }
   return { sets, extra };
 }
 
 // The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
 export function layoutsOf(d, object) {
   const out = {};
-  for (const v of Object.values(object.variables || {})) if (v.type === 'layout') {
-    for (const n of v.choice || [v.value]) if (hasLayout(d.project, n, d.layoutsDir)) out[n] = readLayout(d.project, n, d.layoutsDir);
-  }
+  for (const v of Object.values(object.variables || {}))
+    if (v.type === 'layout') {
+      for (const n of v.choice || [v.value])
+        if (hasLayout(d.project, n, d.layoutsDir)) out[n] = readLayout(d.project, n, d.layoutsDir);
+    }
   return out;
 }
 
 // The optimised layouts an object's problem variables pick, by name, for v.problems
 export async function problemsOf(d, object, values) {
   const out = {};
-  for (const [name, v] of Object.entries(object.variables || {})) if (v.type === 'problem') {
-    const ref = values[name];
-    if (!ref || ref === 'none') continue; // a variant that draws without the optimiser (a test rig, or the regions a problem reads)
-    if (!out[ref]) {
-      // Optimising here can take an hour on a big solid: say so, why, and (on a terminal) how far it's got
-      const live = process.stderr.isTTY;
-      const r = await optimised(d.project, ref, {
-        onRun: (why) => console.error(`optimising ${ref} (${why}; the result is kept until the problem or the solver changes)…`),
-        onStep: (s) => { if (live) process.stderr.write(`\r\x1b[Koptimising ${ref}: step ${s.step}/${s.steps}  compliance ${s.compliance.toPrecision(5)} N·mm`); if (s.step === s.steps && live) process.stderr.write('\r\x1b[K'); },
-      });
-      if (live) process.stderr.write('\r\x1b[K');
-      out[ref] = forDesign(r);
+  for (const [name, v] of Object.entries(object.variables || {}))
+    if (v.type === 'problem') {
+      const ref = values[name];
+      if (!ref || ref === 'none') continue; // a variant that draws without the optimiser (a test rig, or the regions a problem reads)
+      if (!out[ref]) {
+        // Optimising here can take an hour on a big solid: say so, why, and (on a terminal) how far it's got
+        const live = process.stderr.isTTY;
+        const r = await optimised(d.project, ref, {
+          onRun: (why) =>
+            console.error(`optimising ${ref} (${why}; the result is kept until the problem or the solver changes)…`),
+          onStep: (s) => {
+            if (live)
+              process.stderr.write(
+                `\r\x1b[Koptimising ${ref}: step ${s.step}/${s.steps}  compliance ${s.compliance.toPrecision(5)} N·mm`,
+              );
+            if (s.step === s.steps && live) process.stderr.write('\r\x1b[K');
+          },
+        });
+        if (live) process.stderr.write('\r\x1b[K');
+        out[ref] = forDesign(r);
+      }
     }
-  }
   return out;
 }
 
@@ -140,28 +190,64 @@ export async function problemsOf(d, object, values) {
 export function variantSet(d, object, set = {}) {
   if (!d.variant) return set;
   const v = (object.variants || {})[d.variant];
-  if (!v) throw new Error(`${d.name} has no variant "${d.variant}" (variants: ${Object.keys(object.variants || {}).join(', ') || 'none'})`);
+  if (!v)
+    throw new Error(
+      `${d.name} has no variant "${d.variant}" (variants: ${Object.keys(object.variants || {}).join(', ') || 'none'})`,
+    );
   return { ...v, ...set };
 }
 
-const CACHE = paths.cache('builds'), CACHE_VERSION = 3;
+const CACHE = paths.cache('builds'),
+  CACHE_VERSION = 3;
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
 const source = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 // What every build is made with: this code, the shape helpers and JSCAD's version (an upgrade rebuilds everything);
 // boards also with the board engine (engineId: its code and tscircuit's version), loaded only for boards
-const shapesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/shapes'))), flexuresDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/flexures'))), gearsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears'))), motorsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/motors'))), framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))), fixingsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/fixings')));
+const shapesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/shapes'))),
+  flexuresDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/flexures'))),
+  gearsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears'))),
+  motorsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/motors'))),
+  framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
+  fixingsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/fixings')));
 // (every module of a helper package but its tests: they change nothing a design builds; nor a dot-file, which is a
 // package's tests writing a scratch module beside its sources, there for a moment and gone mid-read)
-const helperSources = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.')).sort().map((f) => source(pathToFileURL(path.join(dir, f)).href)).join('');
-const feaDir = path.dirname(createRequire(pathToFileURL(path.join(flexuresDir, 'package.json')).href).resolve('@rulecad/fea')); // (flexures' own, wherever npm put it)
+const helperSources = (dir) =>
+  fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
+    .sort()
+    .map((f) => source(pathToFileURL(path.join(dir, f)).href))
+    .join('');
+const feaDir = path.dirname(
+  createRequire(pathToFileURL(path.join(flexuresDir, 'package.json')).href).resolve('@rulecad/fea'),
+); // (flexures' own, wherever npm put it)
 // (as one digest, so each build's key hashes a line and not a megabyte of source)
-const own = crypto.createHash('sha256').update(source(import.meta.url) + source('./fixings.mjs') + source('./frames.mjs') + helperSources(framesDir) + helperSources(shapesDir) + helperSources(flexuresDir) + helperSources(gearsDir) + helperSources(motorsDir) + helperSources(fixingsDir) + helperSources(feaDir) + packageVersion('@jscad/modeling')).digest('hex'); // every shapes module, not just its entry
+const own = crypto
+  .createHash('sha256')
+  .update(
+    source(import.meta.url) +
+      source('./fixings.mjs') +
+      source('./frames.mjs') +
+      helperSources(framesDir) +
+      helperSources(shapesDir) +
+      helperSources(flexuresDir) +
+      helperSources(gearsDir) +
+      helperSources(motorsDir) +
+      helperSources(fixingsDir) +
+      helperSources(feaDir) +
+      packageVersion('@jscad/modeling'),
+  )
+  .digest('hex'); // every shapes module, not just its entry
 // A lamina's slow stages (the physics, the flood's probe) are kept apart from the builds, keyed by the library's code
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes them
-const STAGES = paths.cache('stages'), stageSalt = crypto.createHash('sha256').update(helperSources(flexuresDir) + helperSources(feaDir)).digest('hex');
+const STAGES = paths.cache('stages'),
+  stageSalt = crypto
+    .createHash('sha256')
+    .update(helperSources(flexuresDir) + helperSources(feaDir))
+    .digest('hex');
 // A workspace cloned from elsewhere may hold links of its own in .cache/: a cache file that is a link to a file outside
 // (the trust list, say) would have the tool write what a sandboxed design handed back through it, and a cache folder
 // that is a link would have cache files written, and pruned, somewhere else. So a cache file is written only when it
@@ -173,7 +259,12 @@ function ownCacheFile(file, root = WS) {
   if (!p.startsWith(top + path.sep)) return false;
   for (let first = true; p !== top; p = path.dirname(p), first = false) {
     let st;
-    try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') continue; return false; }
+    try {
+      st = fs.lstatSync(p);
+    } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      return false;
+    }
     if (first ? !(st.isFile() && st.nlink === 1) : !st.isDirectory()) return false;
   }
   return true;
@@ -182,8 +273,22 @@ const stageStore = () => ({
   salt: stageSalt,
   // (stageFile: a key that would put its file anywhere but directly in .cache/stages/ has none, a second guard after the
   // sandbox's own check of the keys a design hands back)
-  get: (k) => { const f = stageFile(STAGES, k); if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
-  put: (k, text) => { const f = stageFile(STAGES, k); if (!f || !ownCacheFile(f)) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
+  get: (k) => {
+    const f = stageFile(STAGES, k);
+    if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined;
+    try {
+      host.touch(f);
+    } catch {}
+    return host.readText(f);
+  }, // (CAD_NO_CACHE: computed afresh, and kept)
+  put: (k, text) => {
+    const f = stageFile(STAGES, k);
+    if (!f || !ownCacheFile(f)) return;
+    try {
+      prune(STAGES, STAGES_KEEP);
+      host.writeText(f, text);
+    } catch {}
+  }, // (a cache that can't be written is only slower)
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 // The autorouter's results, for a board built in the sandbox: the child reads them from the route cache's folder, and
@@ -192,13 +297,25 @@ const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 const routeStore = () => {
   const dir = process.env.RULECAD_ROUTE_CACHE;
   if (!dir) return null;
-  const within = path.relative(WS, path.resolve(dir)), root = !path.isAbsolute(within) && !within.startsWith('..') ? WS : dir; // (a folder of the user's own choosing elsewhere: its files, not what leads to it)
-  return { dir, put: (k, text) => { const f = ROUTE_KEY.test(k) && stageFile(dir, k); if (!f || !ownCacheFile(f, root)) return; try { host.writeText(f, text); } catch {} } }; // (a cache that can't be written is only slower; kept as @rulecad/pcb keeps its own, unpruned)
+  const within = path.relative(WS, path.resolve(dir)),
+    root = !path.isAbsolute(within) && !within.startsWith('..') ? WS : dir; // (a folder of the user's own choosing elsewhere: its files, not what leads to it)
+  return {
+    dir,
+    put: (k, text) => {
+      const f = ROUTE_KEY.test(k) && stageFile(dir, k);
+      if (!f || !ownCacheFile(f, root)) return;
+      try {
+        host.writeText(f, text);
+      } catch {}
+    },
+  }; // (a cache that can't be written is only slower; kept as @rulecad/pcb keeps its own, unpruned)
 };
-export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
-  if (e.code === 'ERR_MODULE_NOT_FOUND' && /@rulecad\/pcb/.test(e.message)) throw new Error('boards need the board engine: npm install @rulecad/pcb');
-  throw e;
-});
+export const pcbEngine = () =>
+  import('@rulecad/pcb').catch((e) => {
+    if (e.code === 'ERR_MODULE_NOT_FOUND' && /@rulecad\/pcb/.test(e.message))
+      throw new Error('boards need the board engine: npm install @rulecad/pcb');
+    throw e;
+  });
 
 // What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is one:
 // its threads and materials are used before the kit's), the project's printer as a rule set with its values worked
@@ -206,27 +323,81 @@ export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
 // made from these too, so its cache holds only while they stand.
 let kitRules = null;
 export function fixingsContext(d) {
-  const dir = d.rulesDir || RULE_DIRS[0], sets = {}, text = [];
-  for (const f of host.list(dir).filter((x) => x.endsWith('.json')).sort()) {
-    try { const raw = host.readText(path.join(dir, f)), s = JSON.parse(raw); if (s && s.rules && typeof s.rules === 'object') { sets[s.name ?? f.slice(0, -5)] = s; text.push(raw); } } catch {} // (a broken set is cad check's to name, where a design uses it)
+  const dir = d.rulesDir || RULE_DIRS[0],
+    sets = {},
+    text = [];
+  for (const f of host
+    .list(dir)
+    .filter((x) => x.endsWith('.json'))
+    .sort()) {
+    try {
+      const raw = host.readText(path.join(dir, f)),
+        s = JSON.parse(raw);
+      if (s && s.rules && typeof s.rules === 'object') {
+        sets[s.name ?? f.slice(0, -5)] = s;
+        text.push(raw);
+      }
+    } catch {} // (a broken set is cad check's to name, where a design uses it)
   }
-  const name = printerOf(d.project), peek = (n) => { plainName(n, 'rule set name'); const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x)); if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`); return readJson(f); };
+  const name = printerOf(d.project),
+    peek = (n) => {
+      plainName(n, 'rule set name');
+      const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
+      if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`);
+      return readJson(f);
+    };
   let printer = null;
-  try { // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
-    const set = peek(name), values = resolveWith({ uses: [name] }, { load: peek }).values[name];
-    printer = { name: set.name ?? name, rules: Object.fromEntries(Object.entries(set.rules).map(([k, r]) => [k, typeof values[k] === 'number' ? { ...r, value: values[k] } : r])) };
+  try {
+    // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
+    const set = peek(name),
+      values = resolveWith({ uses: [name] }, { load: peek }).values[name];
+    printer = {
+      name: set.name ?? name,
+      rules: Object.fromEntries(
+        Object.entries(set.rules).map(([k, r]) => [k, typeof values[k] === 'number' ? { ...r, value: values[k] } : r]),
+      ),
+    };
   } catch {}
   let material = null;
-  try { const f = path.join(d.dir, 'project.json'); if (host.exists(f)) material = String(readJson(f).material || '').trim().toLowerCase().split(/\s/)[0] || null; } catch {}
-  kitRules ||= (() => { const k = RULE_DIRS.at(-1); return crypto.createHash('sha256').update(fs.readdirSync(k).filter((f) => f.endsWith('.json')).sort().map((f) => fs.readFileSync(path.join(k, f), 'utf8')).join('')).digest('hex'); })();
+  try {
+    const f = path.join(d.dir, 'project.json');
+    if (host.exists(f))
+      material =
+        String(readJson(f).material || '')
+          .trim()
+          .toLowerCase()
+          .split(/\s/)[0] || null;
+  } catch {}
+  kitRules ||= (() => {
+    const k = RULE_DIRS.at(-1);
+    return crypto
+      .createHash('sha256')
+      .update(
+        fs
+          .readdirSync(k)
+          .filter((f) => f.endsWith('.json'))
+          .sort()
+          .map((f) => fs.readFileSync(path.join(k, f), 'utf8'))
+          .join(''),
+      )
+      .digest('hex');
+  })();
   const context = { sets, printer, material };
-  return { context, hash: crypto.createHash('sha256').update(JSON.stringify([text, printer, material, kitRules])).digest('hex').slice(0, 24) };
+  return {
+    context,
+    hash: crypto
+      .createHash('sha256')
+      .update(JSON.stringify([text, printer, material, kitRules]))
+      .digest('hex')
+      .slice(0, 24),
+  };
 }
 
 // An object's on-screen settings are "display" ({ "smooth": 24 }), and a part left off screen is "display": false.
 // Their first name, "mirror", still works: read here, the rest of the tool sees it as mirror either way.
 // Which engine a design's v.ops booleans use: the object's "engine": "manifold", or CAD_ENGINE=manifold for every design
-export const booleans = (object) => (object.engine === 'manifold' ? 'manifold' : object.engine === 'pcb' ? 'jscad' : process.env.CAD_ENGINE || 'jscad');
+export const booleans = (object) =>
+  object.engine === 'manifold' ? 'manifold' : object.engine === 'pcb' ? 'jscad' : process.env.CAD_ENGINE || 'jscad';
 
 export const readObject = (d) => {
   const o = readJson(d.json);
@@ -241,7 +412,10 @@ function syntaxAt(e, d) {
   if (e?.name !== 'SyntaxError' || e.line || host.name !== 'node') return e;
   const r = spawnSync(process.execPath, ['--check', d.js], { encoding: 'utf8' });
   const m = r.status ? String(r.stderr).match(/^(?:file:\/\/)?.*?:(\d+)\r?\n(.*)\r?\n/) : null;
-  if (m) { e.line = Number(m[1]); e.message = `${e.message}: ${m[2].trim()}`; }
+  if (m) {
+    e.line = Number(m[1]);
+    e.message = `${e.message}: ${m[2].trim()}`;
+  }
   return e;
 }
 
@@ -259,16 +433,35 @@ function runsHere(trusted) {
 // workspace's file, or a link out of it) is refused here, to be run from its own workspace once that is trusted.
 function mayRunHere(d, trusted) {
   if (host.name === 'node') {
-    const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } }; // (one folder by any spelling: a link, /var and /private/var)
-    const outside = (f) => { const where = path.relative(real(WS), real(f)); return where === '..' || where.startsWith(`..${path.sep}`) || path.isAbsolute(where); };
+    const real = (f) => {
+      try {
+        return fs.realpathSync(f);
+      } catch {
+        return path.resolve(f);
+      }
+    }; // (one folder by any spelling: a link, /var and /private/var)
+    const outside = (f) => {
+      const where = path.relative(real(WS), real(f));
+      return where === '..' || where.startsWith(`..${path.sep}`) || path.isAbsolute(where);
+    };
     const away = [d.json, d.js].find(outside); // (the .js is the code that runs: a link to one elsewhere is elsewhere)
     if (away && process.env.CAD_TRUST !== '1') {
-      throw Object.assign(new Error(`${real(away)} is a design outside this workspace (${WS}): this workspace's trust covers only its own designs. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`), { code: 'workspace.untrusted' });
+      throw Object.assign(
+        new Error(
+          `${real(away)} is a design outside this workspace (${WS}): this workspace's trust covers only its own designs. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`,
+        ),
+        { code: 'workspace.untrusted' },
+      );
     }
     return;
   }
   if (trusted === true) return;
-  throw Object.assign(new Error(`${path.relative(WS, d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed${host.runDesign ? ' (this Node has no permission model)' : ''}. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`), { code: 'workspace.untrusted' });
+  throw Object.assign(
+    new Error(
+      `${path.relative(WS, d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed${host.runDesign ? ' (this Node has no permission model)' : ''}. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`,
+    ),
+    { code: 'workspace.untrusted' },
+  );
 }
 
 // A board's build from its Circuit JSON, wherever the design ran: what it tells the parts around it (outline, holes,
@@ -279,19 +472,31 @@ function mayRunHere(d, trusted) {
 function boardBuild(pcb, board, values, object, d) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
   const meshes = {};
-  const inWs = (file) => { // (on Node's file system, by real paths: /var and /private/var are one folder, a link out is out)
+  const inWs = (file) => {
+    // (on Node's file system, by real paths: /var and /private/var are one folder, a link out is out)
     if (host.name !== 'node') return true;
-    try { const rel = path.relative(fs.realpathSync(WS), fs.realpathSync(file)); return !!rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..'); } catch { return false; }
+    try {
+      const rel = path.relative(fs.realpathSync(WS), fs.realpathSync(file));
+      return !!rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
+    } catch {
+      return false;
+    }
   };
   for (const c of board.circuit.filter((e) => e.type === 'cad_component' && e.rulecad_model?.mesh)) {
     const f = c.rulecad_model.mesh;
     if (typeof f !== 'string' || f in meshes) continue;
-    const file = path.resolve(WS, f), rel = path.relative(WS, file);
-    const plainPath = f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
+    const file = path.resolve(WS, f),
+      rel = path.relative(WS, file);
+    const plainPath =
+      f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
     meshes[f] = plainPath && host.exists(file) && inWs(file) ? JSON.parse(host.readText(file)).triangles : null;
   }
   const made = pcb.solids(board.circuit, { thickness: values.thickness, smooth: values.smooth, models: meshes });
-  try { return named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }
+  try {
+    return named(made, object.parts || {});
+  } catch (e) {
+    throw located(e, d.js, 'design.run');
+  }
 }
 
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
@@ -302,15 +507,29 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const object = readObject(d);
   set = variantSet(d, object, set);
   const refs = await objectSets(d, object, { trusted }); // other objects' numbers, when it reads them
-  const sets = { ...(d.rulesDir ? Object.fromEntries((object.uses || []).filter((u) => !isObjectRef(u)).map((u) => [u, loadRuleSet(u, d.rulesDir)])) : {}), ...refs.sets }; // a release's own rules
+  const sets = {
+    ...(d.rulesDir
+      ? Object.fromEntries(
+          (object.uses || []).filter((u) => !isObjectRef(u)).map((u) => [u, loadRuleSet(u, d.rulesDir)]),
+        )
+      : {}),
+    ...refs.sets,
+  }; // a release's own rules
   const display = mirror ? object.mirror || {} : {};
   let resolved;
-  try { resolved = resolve(object, { set, sets, display }); } catch (e) { throw located(e, d.json, 'var'); } // mirror: lighter for the display
+  try {
+    resolved = resolve(object, { set, sets, display });
+  } catch (e) {
+    throw located(e, d.json, 'var');
+  } // mirror: lighter for the display
   const { values, entries, deps, units } = resolved;
   for (const [n, x] of Object.entries(refs.extra)) Object.assign(values[n], x);
   const files = layoutsOf(d, object);
   if (object.layouts) values.layouts = object.layouts; // older designs kept layouts in their .json
-  if (Object.keys(files).length) values.layouts = Object.fromEntries(Object.entries(files).map(([n, l]) => [n, { ...l, keys: keys(l), width: width(l), depth: depth(l) }]));
+  if (Object.keys(files).length)
+    values.layouts = Object.fromEntries(
+      Object.entries(files).map(([n, l]) => [n, { ...l, keys: keys(l), width: width(l), depth: depth(l) }]),
+    );
   // Optimised layouts: a "type": "problem" variable picks a problem in the project's problems/; the design gets the
   // one it picked as v.problems[name] (lib/optimise.mjs), optimised the first time and cached after
   const problems = await problemsOf(d, object, values);
@@ -319,89 +538,224 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   // The cache: everything the build is made from. A hit skips running the design (and its booleans) altogether.
   // What the design reads of its .json is its values, resolved, and its parts' names and roles: a rule's words, a
   // label, a note or the version change nothing it builds, so they aren't in the key
-  const ruleText = [...(object.uses || []).map((u) => JSON.stringify(sets[u] || loadRuleSet(u))), JSON.stringify(refs.extra)];
+  const ruleText = [
+    ...(object.uses || []).map((u) => JSON.stringify(sets[u] || loadRuleSet(u))),
+    JSON.stringify(refs.extra),
+  ];
   const reads = { values, parts: object.parts, engine: object.engine, mirror: object.mirror };
   // (v.frames reads the workspace's own profile sets: a build is made from them too, lib/frames.mjs)
   const framed = framesContext(RULE_DIRS[0]);
-  const key = crypto.createHash('sha256').update(JSON.stringify([CACHE_VERSION, own, framed.hash, object.engine === 'pcb' ? engineId() : booleans(object), host.readText(d.js), reads, ruleText, files, Object.values(problems).map((p) => p.hash), set, display])).digest('hex');
+  const key = crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify([
+        CACHE_VERSION,
+        own,
+        framed.hash,
+        object.engine === 'pcb' ? engineId() : booleans(object),
+        host.readText(d.js),
+        reads,
+        ruleText,
+        files,
+        Object.values(problems).map((p) => p.hash),
+        set,
+        display,
+      ]),
+    )
+    .digest('hex');
   const hit = path.join(CACHE, `${key}.json`);
   // (a build that called v.fixings is also made from the workspace's thread sets, its printer and material: it holds
   // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot)
-  let fx = null; const fixed = () => (fx ||= fixingsContext(d)), known = (f) => (f ? crypto.createHash('sha256').update(key + f).digest('hex') : key);
+  let fx = null;
+  const fixed = () => (fx ||= fixingsContext(d)),
+    known = (f) =>
+      f
+        ? crypto
+            .createHash('sha256')
+            .update(key + f)
+            .digest('hex')
+        : key;
   const kept = !process.env.CAD_NO_CACHE && host.exists(hit) ? JSON.parse(host.readText(hit)) : null;
   if (kept && (!kept.fixed || kept.fixed === fixed().hash)) {
     const c = kept;
-    try { host.touch(hit); } catch {} // recently used: kept when the cache is pruned
+    try {
+      host.touch(hit);
+    } catch {} // recently used: kept when the cache is pruned
     for (const e of entries) if (c.used.includes(e.name)) e.used = true;
     const parts = c.parts.map(({ solid: f, ...p }) => ({ ...p, geometry: fromFaces(f) }));
     if (c.circuit) Object.assign(values, (await pcbEngine()).outputs(c.circuit, c.matrix));
-    return { object, values, entries, deps, units, parts, polygons: parts.flatMap((p) => p.polygons), triangles: parts.flatMap((p) => p.triangles), cached: true, hash: known(c.fixed), ...(c.fixings ? { fixings: c.fixings } : {}), ...(c.mechanism ? { mechanism: c.mechanism } : {}), ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}) };
+    return {
+      object,
+      values,
+      entries,
+      deps,
+      units,
+      parts,
+      polygons: parts.flatMap((p) => p.polygons),
+      triangles: parts.flatMap((p) => p.triangles),
+      cached: true,
+      hash: known(c.fixed),
+      ...(c.fixings ? { fixings: c.fixings } : {}),
+      ...(c.mechanism ? { mechanism: c.mechanism } : {}),
+      ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}),
+    };
   }
 
   // A design runs in a sandbox (sandbox.mjs: another process that can't write files, start programs or reach the
   // network), a board design with the board engine there, unless the workspace trusts its designs (runsHere, above)
   const pcb = object.engine === 'pcb' ? await pcbEngine() : null;
-  let parts, board = null, read, mechanism = null, fixings = null, mounted = false;
+  let parts,
+    board = null,
+    read,
+    mechanism = null,
+    fixings = null,
+    mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   const stages = stageStore();
   if (!runsHere(trusted)) {
-    const r = await host.runDesign({ d, values, meta: object.parts || {}, engine: booleans(object), optional, stages, bound: { frames: framed, fixings: fixed().context }, board: pcb ? { routes: routeStore() } : null }).catch((e) => { throw syntaxAt(e, d); });
+    const r = await host
+      .runDesign({
+        d,
+        values,
+        meta: object.parts || {},
+        engine: booleans(object),
+        optional,
+        stages,
+        bound: { frames: framed, fixings: fixed().context },
+        board: pcb ? { routes: routeStore() } : null,
+      })
+      .catch((e) => {
+        throw syntaxAt(e, d);
+      });
     ({ parts, read, mechanism, fixings } = r);
-    if (pcb) { board = r.board; mounted = r.mounted; parts = boardBuild(pcb, board, values, object, d); }
+    if (pcb) {
+      board = r.board;
+      mounted = r.mounted;
+      parts = boardBuild(pcb, board, values, object, d);
+    }
   } else {
     mayRunHere(d, trusted);
     flexures.laminaCache(stages);
-    const mod = await host.loadModule(d.js).catch((e) => { // a fresh copy after each edit
+    const mod = await host.loadModule(d.js).catch((e) => {
+      // a fresh copy after each edit
       // Designs import JSCAD themselves, so it has to be installed where they are (it's the workspace's dependency)
-      if (e.code === 'ERR_MODULE_NOT_FOUND' && /@jscad\/modeling/.test(e.message)) throw new Error(`designs need JSCAD in the workspace: npm install @jscad/modeling (in ${WS})`);
-      if (/import statement outside a module/.test(e.message)) throw new Error(`designs are ES modules: set "type": "module" in ${path.join(WS, 'package.json')}`);
+      if (e.code === 'ERR_MODULE_NOT_FOUND' && /@jscad\/modeling/.test(e.message))
+        throw new Error(`designs need JSCAD in the workspace: npm install @jscad/modeling (in ${WS})`);
+      if (/import statement outside a module/.test(e.message))
+        throw new Error(`designs are ES modules: set "type": "module" in ${path.join(WS, 'package.json')}`);
       throw syntaxAt(located(e, d.js, 'design.run'), d);
     });
     if (typeof mod.main !== 'function') throw new Error(`${path.relative(WS, d.js)} has no exported main(v)`);
-    const ops = await shapes.ops(booleans(object)), df = (await import('./fixings.mjs')).designFixings({ ...fixed().context, ops }); // (loaded when a design is run here: the sandbox's runner has its own)
+    const ops = await shapes.ops(booleans(object)),
+      df = (await import('./fixings.mjs')).designFixings({ ...fixed().context, ops }); // (loaded when a design is run here: the sandbox's runner has its own)
     // v.pcb.mount('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them too
-    const engine = pcb ? { ...pcb, mount: (thread, x, y, o = {}) => { mounted = true; return pcb.mount(thread, x, y, { sets: fixed().context.sets, ...o }); } } : null;
-    const w = watch(values, { shapes, flexures, gears, motors, frames: designFrames(framed), fixings: df.fixings, ops, ...(engine ? { pcb: engine } : {}) }, optional);
+    const engine = pcb
+      ? {
+          ...pcb,
+          mount: (thread, x, y, o = {}) => {
+            mounted = true;
+            return pcb.mount(thread, x, y, { sets: fixed().context.sets, ...o });
+          },
+        }
+      : null;
+    const w = watch(
+      values,
+      {
+        shapes,
+        flexures,
+        gears,
+        motors,
+        frames: designFrames(framed),
+        fixings: df.fixings,
+        ops,
+        ...(engine ? { pcb: engine } : {}),
+      },
+      optional,
+    );
     read = w.read;
     let made;
-    try { ({ shapes: made, mechanism } = unpack(await mod.main(w.v))); } catch (e) { throw Object.assign(located(e, d.js, 'design.run'), { line: lineOf(e, pathToFileURL(d.js).href) || undefined }); }
-    if (pcb) { // a circuit board: tscircuit builds it, and the bare board is its one part
+    try {
+      ({ shapes: made, mechanism } = unpack(await mod.main(w.v)));
+    } catch (e) {
+      throw Object.assign(located(e, d.js, 'design.run'), { line: lineOf(e, pathToFileURL(d.js).href) || undefined });
+    }
+    if (pcb) {
+      // a circuit board: tscircuit builds it, and the bare board is its one part
       const { board: b, matrix, clone } = made && made.board ? made : { board: made }; // clone: a cloned board's { circuit, arranged }, for its checks
       board = { circuit: await pcb.render(b), ...(matrix ? { matrix } : {}), ...(clone ? { source: clone } : {}) };
       parts = boardBuild(pcb, board, values, object, d);
-    } else try { parts = named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }
+    } else
+      try {
+        parts = named(made, object.parts || {});
+      } catch (e) {
+        throw located(e, d.js, 'design.run');
+      }
     if (df.used()) fixings = df.found();
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
-  if (ownCacheFile(hit)) try {
-    prune();
-    host.writeText(hit, JSON.stringify({ used: entries.filter((e) => e.used).map((e) => e.name), parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })), ...(board || {}), ...(mechanism ? { mechanism } : {}), ...(fixings || mounted ? { fixed: fixed().hash } : {}), ...(fixings ? { fixings } : {}) }));
-  } catch {} // a cache that can't be written is only slower
-  return { object, values, entries, deps, units, parts, polygons: parts.flatMap((p) => p.polygons), triangles: parts.flatMap((p) => p.triangles), hash: known(fixings || mounted ? fixed().hash : null), ...(fixings ? { fixings } : {}), ...(board || {}), ...(mechanism ? { mechanism } : {}) };
+  if (ownCacheFile(hit))
+    try {
+      prune();
+      host.writeText(
+        hit,
+        JSON.stringify({
+          used: entries.filter((e) => e.used).map((e) => e.name),
+          parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })),
+          ...(board || {}),
+          ...(mechanism ? { mechanism } : {}),
+          ...(fixings || mounted ? { fixed: fixed().hash } : {}),
+          ...(fixings ? { fixings } : {}),
+        }),
+      );
+    } catch {} // a cache that can't be written is only slower
+  return {
+    object,
+    values,
+    entries,
+    deps,
+    units,
+    parts,
+    polygons: parts.flatMap((p) => p.polygons),
+    triangles: parts.flatMap((p) => p.triangles),
+    hash: known(fixings || mounted ? fixed().hash : null),
+    ...(fixings ? { fixings } : {}),
+    ...(board || {}),
+    ...(mechanism ? { mechanism } : {}),
+  };
 }
 
 // A cache keeps its most recently used files, about `keep` of them (an old version's builds go first)
 const CACHE_KEEP = 800;
 function prune(dir = CACHE, keep = CACHE_KEEP) {
   if (Math.random() > 0.05) return; // now and then is enough
-  const files = host.list(dir).map((f) => { const p = path.join(dir, f); return { p, t: host.mtime(p) }; }).sort((a, b) => b.t - a.t);
+  const files = host
+    .list(dir)
+    .map((f) => {
+      const p = path.join(dir, f);
+      return { p, t: host.mtime(p) };
+    })
+    .sort((a, b) => b.t - a.t);
   for (const { p } of files.slice(keep)) host.remove(p);
 }
 
 // The rules of the printer a build is checked against (the project's, else the workspace's), resolved
-export const printer = (b, d) => { const n = printerOf(d.project); return b.values[n] || resolve({ uses: [n] }).values[n]; };
+export const printer = (b, d) => {
+  const n = printerOf(d.project);
+  return b.values[n] || resolve({ uses: [n] }).values[n];
+};
 
 // Only some parts: --part cap (by name), the real parts without supports, or what the mirror shows (no supports, and
 // no parts marked mirror: false).
 export function pick(b, { part, noSupports = false, forMirror = false } = {}) {
   let parts = b.parts;
-  if (part) { parts = parts.filter((p) => p.name === part); if (!parts.length) throw new Error(`no part "${part}" (parts: ${b.parts.map((p) => p.name).join(', ')})`); }
+  if (part) {
+    parts = parts.filter((p) => p.name === part);
+    if (!parts.length) throw new Error(`no part "${part}" (parts: ${b.parts.map((p) => p.name).join(', ')})`);
+  }
   if (noSupports || forMirror) parts = parts.filter((p) => p.role !== 'support');
   if (forMirror) parts = parts.filter((p) => p.mirror !== false);
   return { ...b, parts, polygons: parts.flatMap((p) => p.polygons), triangles: parts.flatMap((p) => p.triangles) };
 }
-
-
 
 export { lint } from '@rulecad/variables'; // number literals that should be variables
 

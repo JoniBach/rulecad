@@ -28,10 +28,16 @@ const SCOPE = '@rulecad/';
 /** A change note: its front matter (title, bump) and its body. @param {string} text @param {string} [where] */
 export function parseNote(text, where = 'a note') {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  const head = {}, body = (m ? m[2] : text).trim();
-  if (m) for (const line of m[1].split('\n')) { const kv = line.match(/^(\w+):\s*(.*)$/); if (kv) head[kv[1]] = kv[2].trim(); }
+  const head = {},
+    body = (m ? m[2] : text).trim();
+  if (m)
+    for (const line of m[1].split('\n')) {
+      const kv = line.match(/^(\w+):\s*(.*)$/);
+      if (kv) head[kv[1]] = kv[2].trim();
+    }
   const bump = head.bump || 'patch';
-  if (!['patch', 'minor'].includes(bump)) throw new Error(`${where}: bump is patch or minor (got ${JSON.stringify(head.bump)})`);
+  if (!['patch', 'minor'].includes(bump))
+    throw new Error(`${where}: bump is patch or minor (got ${JSON.stringify(head.bump)})`);
   if (!body) throw new Error(`${where}: no entries under its front matter`);
   return { title: head.title || '', bump, body };
 }
@@ -44,12 +50,18 @@ export function groupEntries(bodies) {
     let at = 'Changed';
     for (const line of b.split('\n')) {
       const h = line.match(/^###\s+(.+?)\s*$/);
-      if (h) { at = h[1]; continue; }
+      if (h) {
+        at = h[1];
+        continue;
+      }
       if (!groups.has(at)) groups.set(at, []);
       groups.get(at).push(line);
     }
   }
-  return [...groups].map(([h, lines]) => `### ${h}\n\n${lines.join('\n').replace(/^\n+|\n+$/g, '')}`).filter((s) => !/^### .+\n\n$/.test(s)).join('\n\n');
+  return [...groups]
+    .map(([h, lines]) => `### ${h}\n\n${lines.join('\n').replace(/^\n+|\n+$/g, '')}`)
+    .filter((s) => !/^### .+\n\n$/.test(s))
+    .join('\n\n');
 }
 
 /** The next version: 0.7.93 by patch is 0.7.94, by minor 0.8.0. @param {string} v @param {'patch'|'minor'} bump */
@@ -61,8 +73,10 @@ export function nextVersion(v, bump) {
 
 // Does a caret range ^x.y.z cover version v? (0.x: same minor; else the same major)
 const covers = (range, v) => {
-  const m = String(range).match(/^\^(\d+)\.(\d+)\.(\d+)$/); if (!m) return true;
-  const [a, b, c] = v.split('.').map(Number), [ra, rb, rc] = m.slice(1).map(Number);
+  const m = String(range).match(/^\^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return true;
+  const [a, b, c] = v.split('.').map(Number),
+    [ra, rb, rc] = m.slice(1).map(Number);
   if (ra === 0) return a === 0 && b === rb && c >= rc;
   return a === ra && (b > rb || (b === rb && c >= rc));
 };
@@ -73,18 +87,45 @@ const covers = (range, v) => {
  * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
  */
 export function release(root, { write = false } = {}) {
-  const dirs = fs.readdirSync(path.join(root, 'packages')).filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json'))).sort();
-  const pkgs = new Map(dirs.map((d) => { const file = path.join(root, 'packages', d, 'package.json'); return [d, { dir: path.join(root, 'packages', d), file, text: fs.readFileSync(file, 'utf8'), json: JSON.parse(fs.readFileSync(file, 'utf8')) }]; }));
+  const dirs = fs
+    .readdirSync(path.join(root, 'packages'))
+    .filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json')))
+    .sort();
+  const pkgs = new Map(
+    dirs.map((d) => {
+      const file = path.join(root, 'packages', d, 'package.json');
+      return [
+        d,
+        {
+          dir: path.join(root, 'packages', d),
+          file,
+          text: fs.readFileSync(file, 'utf8'),
+          json: JSON.parse(fs.readFileSync(file, 'utf8')),
+        },
+      ];
+    }),
+  );
   const byName = new Map([...pkgs].map(([d, p]) => [p.json.name, d]));
   const deps = (p) => ({ ...p.json.dependencies, ...p.json.peerDependencies });
   // each package's notes, and an old Unreleased section as one more
   const plan = new Map();
   for (const [d, p] of pkgs) {
-    const notesDir = path.join(p.dir, 'changes'), notes = [];
-    if (fs.existsSync(notesDir)) for (const f of fs.readdirSync(notesDir).filter((f) => f.endsWith('.md')).sort()) notes.push({ file: path.join(notesDir, f), ...parseNote(fs.readFileSync(path.join(notesDir, f), 'utf8'), `packages/${d}/changes/${f}`) });
-    const log = path.join(p.dir, 'CHANGELOG.md'), text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : null;
+    const notesDir = path.join(p.dir, 'changes'),
+      notes = [];
+    if (fs.existsSync(notesDir))
+      for (const f of fs
+        .readdirSync(notesDir)
+        .filter((f) => f.endsWith('.md'))
+        .sort())
+        notes.push({
+          file: path.join(notesDir, f),
+          ...parseNote(fs.readFileSync(path.join(notesDir, f), 'utf8'), `packages/${d}/changes/${f}`),
+        });
+    const log = path.join(p.dir, 'CHANGELOG.md'),
+      text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : null;
     const un = text?.match(/^## Unreleased(?::\s*(.*))?\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-    if (un && un[2].trim()) notes.push({ unreleased: un[0], title: (un[1] || '').trim(), bump: 'patch', body: un[2].trim() });
+    if (un && un[2].trim())
+      notes.push({ unreleased: un[0], title: (un[1] || '').trim(), bump: 'patch', body: un[2].trim() });
     if (notes.length) plan.set(d, { notes, bump: notes.some((n) => n.bump === 'minor') ? 'minor' : 'patch' });
   }
   // a dependent whose range no longer covers a dependency's new version is released too, following it
@@ -93,30 +134,70 @@ export function release(root, { write = false } = {}) {
     for (const [d, p] of pkgs) {
       if (plan.has(d)) continue;
       for (const [dep, range] of Object.entries(deps(p))) {
-        const dd = byName.get(dep), q = dd && plan.get(dd);
+        const dd = byName.get(dep),
+          q = dd && plan.get(dd);
         if (q && !covers(range, nextVersion(pkgs.get(dd).json.version, q.bump))) {
-          plan.set(d, { notes: [{ title: `follows ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}`, bump: 'patch', body: `### Changed\n\n- Takes ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}.` }], bump: 'patch' });
-          changed = true; break;
+          plan.set(d, {
+            notes: [
+              {
+                title: `follows ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}`,
+                bump: 'patch',
+                body: `### Changed\n\n- Takes ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}.`,
+              },
+            ],
+            bump: 'patch',
+          });
+          changed = true;
+          break;
         }
       }
     }
   }
   const to = new Map([...plan].map(([d, q]) => [d, nextVersion(pkgs.get(d).json.version, q.bump)]));
   // publishing order: dependencies first
-  const order = [], seen = new Set();
-  const visit = (d) => { if (seen.has(d)) return; seen.add(d); for (const dep of Object.keys(deps(pkgs.get(d)))) { const dd = byName.get(dep); if (dd && to.has(dd)) visit(dd); } order.push(pkgs.get(d).json.name); };
+  const order = [],
+    seen = new Set();
+  const visit = (d) => {
+    if (seen.has(d)) return;
+    seen.add(d);
+    for (const dep of Object.keys(deps(pkgs.get(d)))) {
+      const dd = byName.get(dep);
+      if (dd && to.has(dd)) visit(dd);
+    }
+    order.push(pkgs.get(d).json.name);
+  };
   [...to.keys()].forEach(visit);
-  const released = [...plan].map(([d, q]) => ({ name: pkgs.get(d).json.name, from: pkgs.get(d).json.version, to: to.get(d), title: q.notes.map((n) => n.title).filter(Boolean).join('; '), notes: q.notes.filter((n) => n.file).map((n) => path.relative(root, n.file)) }));
+  const released = [...plan].map(([d, q]) => ({
+    name: pkgs.get(d).json.name,
+    from: pkgs.get(d).json.version,
+    to: to.get(d),
+    title: q.notes
+      .map((n) => n.title)
+      .filter(Boolean)
+      .join('; '),
+    notes: q.notes.filter((n) => n.file).map((n) => path.relative(root, n.file)),
+  }));
   if (!write) return { released, order };
   for (const [d, q] of plan) {
-    const p = pkgs.get(d), v = to.get(d), title = q.notes.map((n) => n.title).filter(Boolean).join('; ');
+    const p = pkgs.get(d),
+      v = to.get(d),
+      title = q.notes
+        .map((n) => n.title)
+        .filter(Boolean)
+        .join('; ');
     // the version, and every released dependency's range raised to its new version
     let text = p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`);
-    for (const [dd, dv] of to) text = text.replace(new RegExp(`("${pkgs.get(dd).json.name.replace('/', '\\/')}":\\s*")\\^[^"]+"`, 'g'), `$1^${dv}"`);
+    for (const [dd, dv] of to)
+      text = text.replace(
+        new RegExp(`("${pkgs.get(dd).json.name.replace('/', '\\/')}":\\s*")\\^[^"]+"`, 'g'),
+        `$1^${dv}"`,
+      );
     fs.writeFileSync(p.file, text);
     // the CHANGELOG: one section for the release, the Unreleased section (if any) folded into it
     const log = path.join(p.dir, 'CHANGELOG.md');
-    let c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : `# Changelog: ${p.json.name}\n\n`;
+    let c = fs.existsSync(log)
+      ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n')
+      : `# Changelog: ${p.json.name}\n\n`;
     for (const n of q.notes) if (n.unreleased) c = c.replace(n.unreleased, '');
     const section = `## ${v}${title ? `: ${title}` : ''}\n\n${groupEntries(q.notes.map((n) => n.body))}\n\n`;
     const at = c.search(/^## /m);
@@ -128,11 +209,21 @@ export function release(root, { write = false } = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const args = process.argv.slice(2), at = args.indexOf('--root'), root = at >= 0 ? path.resolve(args[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const dry = args.includes('--dry-run'), r = release(root, { write: !dry });
-  if (!r.released.length) { console.log('no change notes waiting: nothing to release'); process.exit(0); }
-  for (const x of r.released) console.log(`${x.name} ${x.from} -> ${x.to}${x.title ? `: ${x.title}` : ''}${x.notes.length ? ` (${x.notes.length} note${x.notes.length > 1 ? 's' : ''})` : ''}`);
+  const args = process.argv.slice(2),
+    at = args.indexOf('--root'),
+    root = at >= 0 ? path.resolve(args[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const dry = args.includes('--dry-run'),
+    r = release(root, { write: !dry });
+  if (!r.released.length) {
+    console.log('no change notes waiting: nothing to release');
+    process.exit(0);
+  }
+  for (const x of r.released)
+    console.log(
+      `${x.name} ${x.from} -> ${x.to}${x.title ? `: ${x.title}` : ''}${x.notes.length ? ` (${x.notes.length} note${x.notes.length > 1 ? 's' : ''})` : ''}`,
+    );
   console.log(`publish in this order: ${r.order.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
-  else if (!args.includes('--no-install')) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+  else if (!args.includes('--no-install'))
+    execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }

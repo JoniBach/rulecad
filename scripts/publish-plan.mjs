@@ -13,7 +13,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const npmView = (...args) => {
-  try { execFileSync('npm', ['view', ...args], { stdio: ['ignore', 'pipe', 'ignore'] }); return true; } catch { return false; }
+  try {
+    execFileSync('npm', ['view', ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+    return true;
+  } catch {
+    return false;
+  }
 };
 /** The registry, asked with `npm view`: is this version published, and is the package there at all. */
 export const registry = {
@@ -29,7 +34,9 @@ export const registry = {
  * @returns {{ dir: string, name: string, version: string, dependencies?: Record<string, string> }[]}
  */
 export function readPackages(root = '.') {
-  return fs.readdirSync(path.join(root, 'packages')).sort()
+  return fs
+    .readdirSync(path.join(root, 'packages'))
+    .sort()
     .filter((dir) => fs.existsSync(path.join(root, 'packages', dir, 'package.json')))
     .map((dir) => ({ dir, ...JSON.parse(fs.readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8')) }))
     .filter((p) => !p.private);
@@ -42,7 +49,10 @@ export function readPackages(root = '.') {
  * @returns {{ due: 'true' | 'false', versions: string }}
  */
 export function outputs(result) {
-  return { due: result.publish.length || result.new.length ? 'true' : 'false', versions: result.publish.map((p) => `${p.name}@${p.version}`).join(' ') };
+  return {
+    due: result.publish.length || result.new.length ? 'true' : 'false',
+    versions: result.publish.map((p) => `${p.name}@${p.version}`).join(' '),
+  };
 }
 /**
  * @param {{ dir: string, name: string, version: string, dependencies?: Record<string, string> }[]} packages
@@ -52,26 +62,39 @@ export function outputs(result) {
  */
 export function plan(packages, { onNpm, exists }) {
   const due = packages.filter((p) => !onNpm(p.name, p.version));
-  const byName = new Map(due.map((p) => [p.name, p])), done = new Set(), ordered = [];
+  const byName = new Map(due.map((p) => [p.name, p])),
+    done = new Set(),
+    ordered = [];
   const visit = (p, path = []) => {
     if (done.has(p.name)) return;
-    if (path.includes(p.name)) throw new Error(`packages depend on each other in a loop: ${[...path, p.name].join(' → ')}`);
+    if (path.includes(p.name))
+      throw new Error(`packages depend on each other in a loop: ${[...path, p.name].join(' → ')}`);
     for (const d of Object.keys(p.dependencies || {})) if (byName.has(d)) visit(byName.get(d), [...path, p.name]);
-    done.add(p.name); ordered.push(p);
+    done.add(p.name);
+    ordered.push(p);
   };
   for (const p of [...due].sort((a, b) => a.dir.localeCompare(b.dir))) visit(p);
-  const brandNew = ordered.filter((p) => !exists(p.name)), held = new Set(brandNew.map((p) => p.name));
+  const brandNew = ordered.filter((p) => !exists(p.name)),
+    held = new Set(brandNew.map((p) => p.name));
   // held: the new ones, and (in order, so a chain is caught) whatever due depends on something held
   for (const p of ordered) if (Object.keys(p.dependencies || {}).some((d) => held.has(d))) held.add(p.name);
-  return { publish: ordered.filter((p) => !held.has(p.name)), new: brandNew, held: ordered.filter((p) => held.has(p.name) && !brandNew.includes(p)) };
+  return {
+    publish: ordered.filter((p) => !held.has(p.name)),
+    new: brandNew,
+    held: ordered.filter((p) => held.has(p.name) && !brandNew.includes(p)),
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = plan(readPackages(), registry);
   for (const p of result.publish) console.log(`+ ${p.name}@${p.version} is due`);
-  for (const p of result.new) console.log(`! ${p.name}@${p.version} is new to npm: the publish job says how to publish it the first time`);
+  for (const p of result.new)
+    console.log(`! ${p.name}@${p.version} is new to npm: the publish job says how to publish it the first time`);
   for (const p of result.held) console.log(`  ${p.name}@${p.version} waits for a package new to npm`);
   const out = outputs(result);
-  console.log(out.due === 'true' ? 'due: the publish job runs next' : 'nothing new to publish: every version is on npm already');
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${out.due}\nversions=${out.versions}\n`);
+  console.log(
+    out.due === 'true' ? 'due: the publish job runs next' : 'nothing new to publish: every version is on npm already',
+  );
+  if (process.env.GITHUB_OUTPUT)
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${out.due}\nversions=${out.versions}\n`);
 }

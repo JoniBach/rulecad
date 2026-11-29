@@ -1,0 +1,2 @@
+# Commits left out of git blame: run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to use this list.
+# Each is a commit that only changed layout (the formatter), so blame shows the change before it.

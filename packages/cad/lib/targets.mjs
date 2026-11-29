@@ -27,10 +27,19 @@ export async function target(kind) {
   if (isOwnTarget(name)) href = OWN_TARGETS[name];
   else {
     needTrust(); // (the workspace's own code, run in the tool's process: only once it is trusted)
-    if (typeof name !== 'string') throw new Error(`the ${kind} target in cad.config.json should be the name of a module file, not ${JSON.stringify(name)}`);
-    const file = path.resolve(WS, name), rel = path.relative(WS, file);
+    if (typeof name !== 'string')
+      throw new Error(
+        `the ${kind} target in cad.config.json should be the name of a module file, not ${JSON.stringify(name)}`,
+      );
+    const file = path.resolve(WS, name),
+      rel = path.relative(WS, file);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw Object.assign(new Error(`the ${kind} target ${name} (cad.config.json) is outside this workspace (${WS}), so it isn't run. Put the module in the workspace's folder and name it from there`), { code: 'workspace.outside' });
+      throw Object.assign(
+        new Error(
+          `the ${kind} target ${name} (cad.config.json) is outside this workspace (${WS}), so it isn't run. Put the module in the workspace's folder and name it from there`,
+        ),
+        { code: 'workspace.outside' },
+      );
     }
     href = pathToFileURL(file).href;
   }

@@ -27,44 +27,94 @@ const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiC
  */
 export function kicadNets(json) {
   const out = structuredClone(json);
-  const up = new Map(), find = (a) => { while (up.get(a) !== a) { up.set(a, up.get(up.get(a))); a = up.get(a); } return a; };
-  const join = (a, b) => { for (const x of [a, b]) if (!up.has(x)) up.set(x, x); up.set(find(a), find(b)); };
-  for (const e of out) if (e.type === 'source_trace') {
-    const ids = [...(e.connected_source_port_ids || []), ...(e.connected_source_net_ids || [])];
-    join(e.source_trace_id, e.source_trace_id);
-    for (const id of ids) join(e.source_trace_id, id);
-  }
-  for (const e of out) if (e.type === 'source_net' || e.type === 'source_port') join(e.source_net_id || e.source_port_id, e.source_net_id || e.source_port_id);
+  const up = new Map(),
+    find = (a) => {
+      while (up.get(a) !== a) {
+        up.set(a, up.get(up.get(a)));
+        a = up.get(a);
+      }
+      return a;
+    };
+  const join = (a, b) => {
+    for (const x of [a, b]) if (!up.has(x)) up.set(x, x);
+    up.set(find(a), find(b));
+  };
+  for (const e of out)
+    if (e.type === 'source_trace') {
+      const ids = [...(e.connected_source_port_ids || []), ...(e.connected_source_net_ids || [])];
+      join(e.source_trace_id, e.source_trace_id);
+      for (const id of ids) join(e.source_trace_id, id);
+    }
+  for (const e of out)
+    if (e.type === 'source_net' || e.type === 'source_port')
+      join(e.source_net_id || e.source_port_id, e.source_net_id || e.source_port_id);
   // a pin with more than one pad (a half hole and a header hole) has a port for each: one net. (Pins sharing only a name,
   // as a module's GND pins do, are joined only where the board joins them)
   const pin = new Map();
-  for (const e of out) if (e.type === 'source_port') { const k = `${e.source_component_id}:${e.name}:${e.pin_number}`; if (pin.has(k)) join(pin.get(k), e.source_port_id); else pin.set(k, e.source_port_id); }
+  for (const e of out)
+    if (e.type === 'source_port') {
+      const k = `${e.source_component_id}:${e.name}:${e.pin_number}`;
+      if (pin.has(k)) join(pin.get(k), e.source_port_id);
+      else pin.set(k, e.source_port_id);
+    }
   const key = (id) => `net_${find(id)}`;
   // each net's name: its source net's, the board's name for one of its traces, else after its first pad
   const names = new Map();
   for (const e of out) if (e.type === 'source_net') names.set(key(e.source_net_id), e.name);
-  for (const e of out) if (e.type === 'source_trace' && e.rulecad_net && !names.has(key(e.source_trace_id))) names.set(key(e.source_trace_id), e.rulecad_net);
+  for (const e of out)
+    if (e.type === 'source_trace' && e.rulecad_net && !names.has(key(e.source_trace_id)))
+      names.set(key(e.source_trace_id), e.rulecad_net);
   const part = new Map(out.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e.name]));
-  for (const e of out) if (e.type === 'source_port' && !names.has(key(e.source_port_id))) names.set(key(e.source_port_id), `Net-(${part.get(e.source_component_id) ?? '?'}-Pad${String(e.name ?? e.pin_number).replace(/^pin/, '')})`);
+  for (const e of out)
+    if (e.type === 'source_port' && !names.has(key(e.source_port_id)))
+      names.set(
+        key(e.source_port_id),
+        `Net-(${part.get(e.source_component_id) ?? '?'}-Pad${String(e.name ?? e.pin_number).replace(/^pin/, '')})`,
+      );
   // one name, one net: KiCad joins nets that share a name (a USB-C socket's A5 and B5 are both its pin 5)
   const taken = new Map();
-  for (const [k, n] of names) { const c = (taken.get(n) || 0) + 1; taken.set(n, c); if (c > 1) names.set(k, `${n}_${c}`); }
+  for (const [k, n] of names) {
+    const c = (taken.get(n) || 0) + 1;
+    taken.set(n, c);
+    if (c > 1) names.set(k, `${n}_${c}`);
+  }
   // a net no trace joins is a pin on its own: no KiCad net (net 0), as KiCad leaves an unconnected pad
   const joined = new Set(out.filter((e) => e.type === 'source_trace').map((e) => key(e.source_trace_id)));
-  for (const k of pin.values()) if ([...pin.values()].filter((x) => key(x) === key(k)).length > 1 || out.some((e) => e.type === 'source_port' && e.source_port_id !== k && key(e.source_port_id) === key(k))) joined.add(key(k)); // (two pads of one pin: a net of their own)
+  for (const k of pin.values())
+    if (
+      [...pin.values()].filter((x) => key(x) === key(k)).length > 1 ||
+      out.some((e) => e.type === 'source_port' && e.source_port_id !== k && key(e.source_port_id) === key(k))
+    )
+      joined.add(key(k)); // (two pads of one pin: a net of their own)
   const nets = new Map(out.filter((e) => e.type === 'source_net').map((e) => [key(e.source_net_id), e]));
-  for (const k of joined) if (!nets.has(k)) {
-    const n = { type: 'source_net', source_net_id: `rulecad_${k}`, name: names.get(k), member_source_group_ids: [], subcircuit_connectivity_map_key: k };
-    out.push(n); nets.set(k, n);
-  }
+  for (const k of joined)
+    if (!nets.has(k)) {
+      const n = {
+        type: 'source_net',
+        source_net_id: `rulecad_${k}`,
+        name: names.get(k),
+        member_source_group_ids: [],
+        subcircuit_connectivity_map_key: k,
+      };
+      out.push(n);
+      nets.set(k, n);
+    }
   for (const [k, n] of nets) n.subcircuit_connectivity_map_key = k;
   const traceKey = new Map();
   for (const e of out) {
-    if (e.type === 'source_trace') { e.subcircuit_connectivity_map_key = key(e.source_trace_id); }
-    else if (e.type === 'source_port' && joined.has(key(e.source_port_id))) e.subcircuit_connectivity_map_key = key(e.source_port_id);
+    if (e.type === 'source_trace') {
+      e.subcircuit_connectivity_map_key = key(e.source_trace_id);
+    } else if (e.type === 'source_port' && joined.has(key(e.source_port_id)))
+      e.subcircuit_connectivity_map_key = key(e.source_port_id);
   }
-  for (const e of out) if (e.type === 'pcb_trace' && e.source_trace_id && up.has(e.source_trace_id)) { e.subcircuit_connectivity_map_key = key(e.source_trace_id); traceKey.set(e.pcb_trace_id, e.subcircuit_connectivity_map_key); }
-  for (const e of out) if (e.type === 'pcb_via' && traceKey.has(e.pcb_trace_id)) e.subcircuit_connectivity_map_key = traceKey.get(e.pcb_trace_id);
+  for (const e of out)
+    if (e.type === 'pcb_trace' && e.source_trace_id && up.has(e.source_trace_id)) {
+      e.subcircuit_connectivity_map_key = key(e.source_trace_id);
+      traceKey.set(e.pcb_trace_id, e.subcircuit_connectivity_map_key);
+    }
+  for (const e of out)
+    if (e.type === 'pcb_via' && traceKey.has(e.pcb_trace_id))
+      e.subcircuit_connectivity_map_key = traceKey.get(e.pcb_trace_id);
   return out;
 }
 
@@ -76,21 +126,37 @@ export function kicadNets(json) {
 export function patchKicadPcb(text, json) {
   const r4 = (n) => Math.round(n * 1e4) / 1e4;
   // a pad with a drill offset: at its hole (the copper keeps its place: the offset is now from the hole to it)
-  text = text.replace(/(\(pad "[^"]*" thru_hole \w+\s*\(at )(-?[\d.e-]+) (-?[\d.e-]+)((?: -?[\d.e-]+)?\)(?:(?!\(pad )[\s\S])*?\(drill [^()]*\(offset (-?[\d.e-]+) (-?[\d.e-]+)\))/g,
-    (all, head, x, y, rest, dx, dy) => `${head}${r4(Number(x) - Number(dx))} ${r4(Number(y) - Number(dy))}${rest}`);
+  text = text.replace(
+    /(\(pad "[^"]*" thru_hole \w+\s*\(at )(-?[\d.e-]+) (-?[\d.e-]+)((?: -?[\d.e-]+)?\)(?:(?!\(pad )[\s\S])*?\(drill [^()]*\(offset (-?[\d.e-]+) (-?[\d.e-]+)\))/g,
+    (all, head, x, y, rest, dx, dy) => `${head}${r4(Number(x) - Number(dx))} ${r4(Number(y) - Number(dy))}${rest}`,
+  );
   // Pads found by where their footprint puts them (the hole, now), in footprint coordinates
   const comp = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, e]));
-  const at = (e) => { const c = comp.get(e.pcb_component_id); return c && { x: e.x + (e.hole_offset_x ?? 0) - c.center.x, y: -(e.y + (e.hole_offset_y ?? 0) - c.center.y), e }; };
-  const holes = json.filter((e) => e.type === 'pcb_plated_hole').map(at).filter(Boolean);
+  const at = (e) => {
+    const c = comp.get(e.pcb_component_id);
+    return c && { x: e.x + (e.hole_offset_x ?? 0) - c.center.x, y: -(e.y + (e.hole_offset_y ?? 0) - c.center.y), e };
+  };
+  const holes = json
+    .filter((e) => e.type === 'pcb_plated_hole')
+    .map(at)
+    .filter(Boolean);
   const find = (x, y) => holes.find((p) => Math.abs(p.x - Number(x)) < 1e-3 && Math.abs(p.y - Number(y)) < 1e-3)?.e;
   // castellated: the half hole and every other pad of its pin (a header pad joined to it reaches the edge with it), as
   // KiCad's castellated pads, which may cross the board's edge
-  const edgePins = new Set(holes.filter((p) => p.e.port_hints?.includes('castellated')).map((p) => `${p.e.pcb_component_id}:${p.e.port_hints?.[1]}`));
+  const edgePins = new Set(
+    holes
+      .filter((p) => p.e.port_hints?.includes('castellated'))
+      .map((p) => `${p.e.pcb_component_id}:${p.e.port_hints?.[1]}`),
+  );
   // a rectangular pad with rounded corners (rect_border_radius): KiCad's rounded rectangle, which the converter leaves square
   text = text.replace(/\(pad "[^"]*" thru_hole (\w+)\s*\(at (-?[\d.e-]+) (-?[\d.e-]+)[^)]*\)/g, (all, shape, x, y) => {
-    const e = find(x, y); if (!e) return all;
+    const e = find(x, y);
+    if (!e) return all;
     let out = all;
-    if (shape === 'rect' && e.rect_border_radius) out = out.replace(' thru_hole rect', ' thru_hole roundrect') + `\n      (roundrect_rratio ${r4(e.rect_border_radius / Math.min(e.rect_pad_width, e.rect_pad_height))})`;
+    if (shape === 'rect' && e.rect_border_radius)
+      out =
+        out.replace(' thru_hole rect', ' thru_hole roundrect') +
+        `\n      (roundrect_rratio ${r4(e.rect_border_radius / Math.min(e.rect_pad_width, e.rect_pad_height))})`;
     if (edgePins.has(`${e.pcb_component_id}:${e.port_hints?.[1]}`)) out += '\n      (property pad_prop_castellated)';
     return out;
   });
@@ -98,11 +164,15 @@ export function patchKicadPcb(text, json) {
   text = text.replace(/\(setup\b/, `(setup\n\t\t(aux_axis_origin ${KICAD_CENTRE} ${KICAD_CENTRE})`);
   // a via twice at one place, the same size, layers and net: once
   const seen = new Set();
-  text = text.replace(/\n  \(via\s*\(at (-?[\d.e-]+) (-?[\d.e-]+)\)\s*\(size ([\d.]+)\)\s*\(drill ([\d.]+)\)\s*\(layers ([^)]*)\)\s*(\(net \d+\))?[\s\S]*?\n  \)/g, (all, x, y, size, drill, layers, net) => {
-    const k = [r4(Number(x)), r4(Number(y)), size, drill, layers, net].join(' ');
-    if (seen.has(k)) return '';
-    seen.add(k); return all;
-  });
+  text = text.replace(
+    /\n  \(via\s*\(at (-?[\d.e-]+) (-?[\d.e-]+)\)\s*\(size ([\d.]+)\)\s*\(drill ([\d.]+)\)\s*\(layers ([^)]*)\)\s*(\(net \d+\))?[\s\S]*?\n  \)/g,
+    (all, x, y, size, drill, layers, net) => {
+      const k = [r4(Number(x)), r4(Number(y)), size, drill, layers, net].join(' ');
+      if (seen.has(k)) return '';
+      seen.add(k);
+      return all;
+    },
+  );
   return text;
 }
 
@@ -116,26 +186,92 @@ export function patchKicadPcb(text, json) {
 export function kicadProject(json, { clearance, track, edgeExempt = [] } = {}) {
   const b = json.find((e) => e.type === 'pcb_board') || {};
   const via = json.find((e) => e.type === 'pcb_via');
-  const vias = json.filter((e) => e.type === 'pcb_via'), holes = json.filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_hole' || e.type === 'pcb_via').map((e) => e.hole_diameter ?? e.hole_width).filter(Boolean);
-  const viaPad = Math.min(b.min_via_pad_diameter ?? 0.3, ...vias.map((v) => v.outer_diameter)), viaHole = Math.min(b.min_via_hole_diameter ?? 0.2, ...vias.map((v) => v.hole_diameter));
+  const vias = json.filter((e) => e.type === 'pcb_via'),
+    holes = json
+      .filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_hole' || e.type === 'pcb_via')
+      .map((e) => e.hole_diameter ?? e.hole_width)
+      .filter(Boolean);
+  const viaPad = Math.min(b.min_via_pad_diameter ?? 0.3, ...vias.map((v) => v.outer_diameter)),
+    viaHole = Math.min(b.min_via_hole_diameter ?? 0.2, ...vias.map((v) => v.hole_diameter));
   const gap = clearance ?? b.min_trace_to_pad_edge_clearance ?? 0.1;
   const rules = {
-    min_clearance: gap, min_track_width: Math.min(b.min_trace_width ?? 0.1, ...json.filter((e) => e.type === 'pcb_trace').flatMap((t) => t.route.map((p) => p.width ?? Infinity))),
-    min_via_diameter: viaPad, min_through_hole_diameter: Math.min(viaHole, ...holes), min_via_annular_width: Math.min(...vias.map((v) => (v.outer_diameter - v.hole_diameter) / 2), (viaPad - viaHole) / 2),
-    min_copper_edge_clearance: b.min_board_edge_clearance ?? 0.2, min_hole_clearance: b.min_trace_to_hole_edge_clearance ?? 0.2,
-    min_hole_to_hole: b.min_via_hole_edge_to_via_hole_edge_clearance ?? 0.1, min_silk_clearance: 0, min_microvia_diameter: 0.2, min_microvia_drill: 0.1,
-    allow_blind_buried_vias: false, allow_microvias: false, max_error: 0.005, use_height_for_length_calcs: true };
-  const pro = { board: { design_settings: { defaults: {}, rules, track_widths: [0], via_dimensions: [{ diameter: 0, drill: 0 }], rule_severities: {} } },
+    min_clearance: gap,
+    min_track_width: Math.min(
+      b.min_trace_width ?? 0.1,
+      ...json.filter((e) => e.type === 'pcb_trace').flatMap((t) => t.route.map((p) => p.width ?? Infinity)),
+    ),
+    min_via_diameter: viaPad,
+    min_through_hole_diameter: Math.min(viaHole, ...holes),
+    min_via_annular_width: Math.min(
+      ...vias.map((v) => (v.outer_diameter - v.hole_diameter) / 2),
+      (viaPad - viaHole) / 2,
+    ),
+    min_copper_edge_clearance: b.min_board_edge_clearance ?? 0.2,
+    min_hole_clearance: b.min_trace_to_hole_edge_clearance ?? 0.2,
+    min_hole_to_hole: b.min_via_hole_edge_to_via_hole_edge_clearance ?? 0.1,
+    min_silk_clearance: 0,
+    min_microvia_diameter: 0.2,
+    min_microvia_drill: 0.1,
+    allow_blind_buried_vias: false,
+    allow_microvias: false,
+    max_error: 0.005,
+    use_height_for_length_calcs: true,
+  };
+  const pro = {
+    board: {
+      design_settings: {
+        defaults: {},
+        rules,
+        track_widths: [0],
+        via_dimensions: [{ diameter: 0, drill: 0 }],
+        rule_severities: {},
+      },
+    },
     meta: { filename: 'board.kicad_pro', version: 3 },
-    net_settings: { classes: [{ name: 'Default', clearance: gap, track_width: track ?? 0.15, via_diameter: via?.outer_diameter ?? viaPad, via_drill: via?.hole_diameter ?? viaHole,
-      microvia_diameter: 0.2, microvia_drill: 0.1, diff_pair_gap: 0.2, diff_pair_width: 0.2, diff_pair_via_gap: 0.25, wire_width: 6, bus_width: 12, line_style: 0, pcb_color: 'rgba(0, 0, 0, 0.000)', schematic_color: 'rgba(0, 0, 0, 0.000)', priority: 2147483647 }], meta: { version: 3 } } };
-  const dru = ['(version 1)', ...edgeExempt.map((x) => `(rule "${x.ref}: its pads by the edge, as the source has them"\n  (condition "A.Parent == '${x.ref}' && A.Type == 'Pad'")\n  (constraint edge_clearance (min ${x.edge}mm)))`)].join('\n') + '\n';
+    net_settings: {
+      classes: [
+        {
+          name: 'Default',
+          clearance: gap,
+          track_width: track ?? 0.15,
+          via_diameter: via?.outer_diameter ?? viaPad,
+          via_drill: via?.hole_diameter ?? viaHole,
+          microvia_diameter: 0.2,
+          microvia_drill: 0.1,
+          diff_pair_gap: 0.2,
+          diff_pair_width: 0.2,
+          diff_pair_via_gap: 0.25,
+          wire_width: 6,
+          bus_width: 12,
+          line_style: 0,
+          pcb_color: 'rgba(0, 0, 0, 0.000)',
+          schematic_color: 'rgba(0, 0, 0, 0.000)',
+          priority: 2147483647,
+        },
+      ],
+      meta: { version: 3 },
+    },
+  };
+  const dru =
+    [
+      '(version 1)',
+      ...edgeExempt.map(
+        (x) =>
+          `(rule "${x.ref}: its pads by the edge, as the source has them"\n  (condition "A.Parent == '${x.ref}' && A.Type == 'Pad'")\n  (constraint edge_clearance (min ${x.edge}mm)))`,
+      ),
+    ].join('\n') + '\n';
   return { pro: JSON.stringify(pro, null, 2) + '\n', dru };
 }
 
 // kicad-cli, where KiCad installs it (KICAD_CLI names another), or null when KiCad isn't installed
 export function kicadCli(env = process.env) {
-  const candidates = [env.KICAD_CLI, '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli', '/usr/bin/kicad-cli', '/usr/local/bin/kicad-cli', 'C:\\Program Files\\KiCad\\bin\\kicad-cli.exe'].filter(Boolean);
+  const candidates = [
+    env.KICAD_CLI,
+    '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
+    '/usr/bin/kicad-cli',
+    '/usr/local/bin/kicad-cli',
+    'C:\\Program Files\\KiCad\\bin\\kicad-cli.exe',
+  ].filter(Boolean);
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
@@ -146,21 +282,46 @@ async function onKicadBoard(json, o, fn) {
   const { CircuitJsonToKicadPcbConverter } = await import('circuit-json-to-kicad');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-kicad-'));
   try {
-    const netted = kicadNets(json), pcb = new CircuitJsonToKicadPcbConverter(netted); pcb.runUntilFinished();
-    const { pro, dru } = kicadProject(netted, o), board = path.join(dir, 'board.kicad_pcb');
+    const netted = kicadNets(json),
+      pcb = new CircuitJsonToKicadPcbConverter(netted);
+    pcb.runUntilFinished();
+    const { pro, dru } = kicadProject(netted, o),
+      board = path.join(dir, 'board.kicad_pcb');
     fs.writeFileSync(board, patchKicadPcb(pcb.getOutputString(), netted));
-    fs.writeFileSync(path.join(dir, 'board.kicad_pro'), pro); fs.writeFileSync(path.join(dir, 'board.kicad_dru'), dru);
+    fs.writeFileSync(path.join(dir, 'board.kicad_pro'), pro);
+    fs.writeFileSync(path.join(dir, 'board.kicad_dru'), dru);
     return await fn({ cli, dir, board });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // kicad-cli's design-rule check, KiCad pouring the planes (extra: more arguments, as --save-board)
 function runDrc(cli, dir, board, extra = []) {
   const version = execFileSync(cli, ['version'], { encoding: 'utf8' }).trim();
-  execFileSync(cli, ['pcb', 'drc', '--refill-zones', ...extra, '--format', 'json', '--severity-all', '-o', path.join(dir, 'drc.json'), board], { stdio: 'pipe' });
+  execFileSync(
+    cli,
+    [
+      'pcb',
+      'drc',
+      '--refill-zones',
+      ...extra,
+      '--format',
+      'json',
+      '--severity-all',
+      '-o',
+      path.join(dir, 'drc.json'),
+      board,
+    ],
+    { stdio: 'pipe' },
+  );
   const d = JSON.parse(fs.readFileSync(path.join(dir, 'drc.json'), 'utf8'));
   const all = [...d.violations, ...d.unconnected_items].filter((x) => x.type !== 'lib_footprint_issues'); // (KiCad's library has no "tscircuit" footprints: nothing about the board)
-  return { version, errors: all.filter((x) => x.severity === 'error'), warnings: all.filter((x) => x.severity !== 'error') };
+  return {
+    version,
+    errors: all.filter((x) => x.severity === 'error'),
+    warnings: all.filter((x) => x.severity !== 'error'),
+  };
 }
 
 /**
@@ -180,7 +341,10 @@ export async function kicadDrc(json, o = {}) {
  */
 export function needsKicadFab(json) {
   const plated = json.filter((e) => e.type === 'pcb_plated_hole');
-  return plated.some((e) => e.hole_width != null && e.hole_height != null && e.hole_width !== e.hole_height) || (plated.some((e) => e.rect_border_radius) && json.some((e) => e.type === 'pcb_copper_pour'));
+  return (
+    plated.some((e) => e.hole_width != null && e.hole_height != null && e.hole_width !== e.hole_height) ||
+    (plated.some((e) => e.rect_border_radius) && json.some((e) => e.type === 'pcb_copper_pour'))
+  );
 }
 
 /**
@@ -190,26 +354,62 @@ export function needsKicadFab(json) {
  */
 export function drillMismatches(json, pth, npth) {
   const read = (text) => {
-    const tools = new Map(), out = []; let size = null;
+    const tools = new Map(),
+      out = [];
+    let size = null;
     for (const raw of text.split(/\r?\n/)) {
-      const line = raw.trim(), tool = line.match(/^T(\d+)(?:[A-Z]\S*?)?C([\d.]+)/), pick = line.match(/^T(\d+)$/), at = line.match(/^X(-?[\d.]+)Y(-?[\d.]+)(?:G85X(-?[\d.]+)Y(-?[\d.]+))?/);
-      if (tool) tools.set(tool[1], Number(tool[2])); else if (pick) size = tools.get(pick[1]);
-      else if (at) out.push({ x: (Number(at[1]) + (at[3] != null ? Number(at[3]) : Number(at[1]))) / 2, y: (Number(at[2]) + (at[4] != null ? Number(at[4]) : Number(at[2]))) / 2, d: size, run: at[3] != null ? Math.hypot(Number(at[3]) - Number(at[1]), Number(at[4]) - Number(at[2])) : 0, used: false });
+      const line = raw.trim(),
+        tool = line.match(/^T(\d+)(?:[A-Z]\S*?)?C([\d.]+)/),
+        pick = line.match(/^T(\d+)$/),
+        at = line.match(/^X(-?[\d.]+)Y(-?[\d.]+)(?:G85X(-?[\d.]+)Y(-?[\d.]+))?/);
+      if (tool) tools.set(tool[1], Number(tool[2]));
+      else if (pick) size = tools.get(pick[1]);
+      else if (at)
+        out.push({
+          x: (Number(at[1]) + (at[3] != null ? Number(at[3]) : Number(at[1]))) / 2,
+          y: (Number(at[2]) + (at[4] != null ? Number(at[4]) : Number(at[2]))) / 2,
+          d: size,
+          run: at[3] != null ? Math.hypot(Number(at[3]) - Number(at[1]), Number(at[4]) - Number(at[2])) : 0,
+          used: false,
+        });
     }
     return out;
   };
-  const near = 0.011, wrong = [];
+  const near = 0.011,
+    wrong = [];
   const compare = (text, all, kind) => {
-    const found = read(text), seen = new Set(), wanted = all.filter((h) => { const k = [h.x.toFixed(3), h.y.toFixed(3), h.d, h.run].join(); return !seen.has(k) && seen.add(k); }); // (a via laid twice is drilled once)
+    const found = read(text),
+      seen = new Set(),
+      wanted = all.filter((h) => {
+        const k = [h.x.toFixed(3), h.y.toFixed(3), h.d, h.run].join();
+        return !seen.has(k) && seen.add(k);
+      }); // (a via laid twice is drilled once)
     for (const h of wanted) {
       const f = found.find((q) => !q.used && Math.hypot(q.x - h.x, q.y - h.y) < near);
-      if (!f) { wrong.push(`no ${kind} hole at (${h.x.toFixed(3)}, ${h.y.toFixed(3)})`); continue; }
+      if (!f) {
+        wrong.push(`no ${kind} hole at (${h.x.toFixed(3)}, ${h.y.toFixed(3)})`);
+        continue;
+      }
       f.used = true;
-      if (Math.abs(f.d - h.d) > near || Math.abs(f.run - h.run) > near) wrong.push(`${kind} hole at (${h.x.toFixed(3)}, ${h.y.toFixed(3)}): ${f.d} mm${f.run ? ' slot' : ''} in the file, ${h.d} mm${h.run ? ` slot running ${h.run.toFixed(3)} mm` : ''} in the design`);
+      if (Math.abs(f.d - h.d) > near || Math.abs(f.run - h.run) > near)
+        wrong.push(
+          `${kind} hole at (${h.x.toFixed(3)}, ${h.y.toFixed(3)}): ${f.d} mm${f.run ? ' slot' : ''} in the file, ${h.d} mm${h.run ? ` slot running ${h.run.toFixed(3)} mm` : ''} in the design`,
+        );
     }
-    for (const f of found.filter((q) => !q.used)) wrong.push(`a ${kind} hole at (${f.x.toFixed(3)}, ${f.y.toFixed(3)}) the design doesn't have`);
+    for (const f of found.filter((q) => !q.used))
+      wrong.push(`a ${kind} hole at (${f.x.toFixed(3)}, ${f.y.toFixed(3)}) the design doesn't have`);
   };
-  const hole = (e) => { const w = e.hole_width, h = e.hole_height, slot = e.hole_diameter == null && w != null && h != null; return { x: e.x + (e.hole_offset_x ?? 0), y: e.y + (e.hole_offset_y ?? 0), d: slot ? Math.min(w, h) : e.hole_diameter ?? w, run: slot ? Math.abs(w - h) : 0 }; };
+  const hole = (e) => {
+    const w = e.hole_width,
+      h = e.hole_height,
+      slot = e.hole_diameter == null && w != null && h != null;
+    return {
+      x: e.x + (e.hole_offset_x ?? 0),
+      y: e.y + (e.hole_offset_y ?? 0),
+      d: slot ? Math.min(w, h) : (e.hole_diameter ?? w),
+      run: slot ? Math.abs(w - h) : 0,
+    };
+  };
   compare(pth, json.filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_via').map(hole), 'plated');
   compare(npth, json.filter((e) => e.type === 'pcb_hole').map(hole), 'unplated');
   return wrong;
@@ -224,26 +424,99 @@ export function drillMismatches(json, pth, npth) {
  */
 export async function kicadFab(json, name, o = {}) {
   return onKicadBoard(json, o, ({ cli, dir, board }) => {
-    const drc = runDrc(cli, dir, board, ['--save-board']), errors = drc.errors.filter((x) => !o.allow?.(x));
-    if (errors.length) throw new Error(`no fab files: KiCad's design-rule check found ${errors.length} errors on the board it would plot (first: ${errors[0].description})`);
-    const copper = json.find((e) => e.type === 'pcb_board')?.num_layers ?? 2, inner = Array.from({ length: copper - 2 }, (_, i) => `In${i + 1}.Cu`);
-    const layers = ['F.Cu', ...inner, 'B.Cu', 'F.Paste', 'B.Paste', 'F.SilkS', 'B.SilkS', 'F.Mask', 'B.Mask', 'Edge.Cuts'];
-    const plots = path.join(dir, 'plots'), drills = path.join(dir, 'drills');
-    fs.mkdirSync(plots); fs.mkdirSync(drills);
-    execFileSync(cli, ['pcb', 'export', 'gerbers', '--layers', layers.join(','), '--use-drill-file-origin', '--no-x2', '--no-netlist', '-o', `${plots}/`, board], { stdio: 'pipe' });
-    execFileSync(cli, ['pcb', 'export', 'drill', '--format', 'excellon', '--excellon-separate-th', '--excellon-units', 'mm', '--excellon-zeros-format', 'decimal', '--excellon-oval-format', 'alternate', '--drill-origin', 'plot', '-o', `${drills}/`, board], { stdio: 'pipe' });
-    const ext = { F_Cu: 'GTL', B_Cu: 'GBL', F_Paste: 'GTP', B_Paste: 'GBP', F_Silkscreen: 'GTO', B_Silkscreen: 'GBO', F_Mask: 'GTS', B_Mask: 'GBS', Edge_Cuts: 'GKO' };
+    const drc = runDrc(cli, dir, board, ['--save-board']),
+      errors = drc.errors.filter((x) => !o.allow?.(x));
+    if (errors.length)
+      throw new Error(
+        `no fab files: KiCad's design-rule check found ${errors.length} errors on the board it would plot (first: ${errors[0].description})`,
+      );
+    const copper = json.find((e) => e.type === 'pcb_board')?.num_layers ?? 2,
+      inner = Array.from({ length: copper - 2 }, (_, i) => `In${i + 1}.Cu`);
+    const layers = [
+      'F.Cu',
+      ...inner,
+      'B.Cu',
+      'F.Paste',
+      'B.Paste',
+      'F.SilkS',
+      'B.SilkS',
+      'F.Mask',
+      'B.Mask',
+      'Edge.Cuts',
+    ];
+    const plots = path.join(dir, 'plots'),
+      drills = path.join(dir, 'drills');
+    fs.mkdirSync(plots);
+    fs.mkdirSync(drills);
+    execFileSync(
+      cli,
+      [
+        'pcb',
+        'export',
+        'gerbers',
+        '--layers',
+        layers.join(','),
+        '--use-drill-file-origin',
+        '--no-x2',
+        '--no-netlist',
+        '-o',
+        `${plots}/`,
+        board,
+      ],
+      { stdio: 'pipe' },
+    );
+    execFileSync(
+      cli,
+      [
+        'pcb',
+        'export',
+        'drill',
+        '--format',
+        'excellon',
+        '--excellon-separate-th',
+        '--excellon-units',
+        'mm',
+        '--excellon-zeros-format',
+        'decimal',
+        '--excellon-oval-format',
+        'alternate',
+        '--drill-origin',
+        'plot',
+        '-o',
+        `${drills}/`,
+        board,
+      ],
+      { stdio: 'pipe' },
+    );
+    const ext = {
+      F_Cu: 'GTL',
+      B_Cu: 'GBL',
+      F_Paste: 'GTP',
+      B_Paste: 'GBP',
+      F_Silkscreen: 'GTO',
+      B_Silkscreen: 'GBO',
+      F_Mask: 'GTS',
+      B_Mask: 'GBS',
+      Edge_Cuts: 'GKO',
+    };
     const out = {};
     for (const f of fs.readdirSync(plots)) {
       if (f.endsWith('.gbrjob')) continue;
-      const layer = f.replace(/^board-/, '').replace(/\.[^.]+$/, ''), inn = layer.match(/^In(\d+)_Cu$/), e = inn ? `G${inn[1]}` : ext[layer];
+      const layer = f.replace(/^board-/, '').replace(/\.[^.]+$/, ''),
+        inn = layer.match(/^In(\d+)_Cu$/),
+        e = inn ? `G${inn[1]}` : ext[layer];
       if (!e) throw new Error(`no fab files: KiCad plotted a layer we can't name (${f})`);
       out[`${name}.${e}`] = fs.readFileSync(path.join(plots, f), 'utf8');
     }
-    if (Object.keys(out).length !== layers.length) throw new Error(`no fab files: KiCad plotted ${Object.keys(out).length} of ${layers.length} layers`);
-    const pth = fs.readFileSync(path.join(drills, 'board-PTH.drl'), 'utf8'), npth = fs.readFileSync(path.join(drills, 'board-NPTH.drl'), 'utf8');
+    if (Object.keys(out).length !== layers.length)
+      throw new Error(`no fab files: KiCad plotted ${Object.keys(out).length} of ${layers.length} layers`);
+    const pth = fs.readFileSync(path.join(drills, 'board-PTH.drl'), 'utf8'),
+      npth = fs.readFileSync(path.join(drills, 'board-NPTH.drl'), 'utf8');
     const wrong = drillMismatches(json, pth, npth);
-    if (wrong.length) throw new Error(`no fab files: KiCad's drill files aren't the design's holes (${wrong.length}; first: ${wrong[0]})`);
+    if (wrong.length)
+      throw new Error(
+        `no fab files: KiCad's drill files aren't the design's holes (${wrong.length}; first: ${wrong[0]})`,
+      );
     return { ...out, [`${name}-PTH.DRL`]: pth, [`${name}-NPTH.DRL`]: npth };
   });
 }

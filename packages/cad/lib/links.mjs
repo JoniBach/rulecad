@@ -15,7 +15,11 @@ import { cutListOf } from './beams.mjs';
 /** The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. @param {string} project */
 export const filaments = (project) => readJson(path.join(paths.project(project), 'project.json')).filaments || {};
 /** The filaments in AMS slot order, for the print file: [{ colour }, …], slot 1 first. */
-export const slots = (fil) => { const out = []; for (const f of Object.values(fil)) out[(f.slot || 1) - 1] = f; return Array.from(out, (f) => f || {}); };
+export const slots = (fil) => {
+  const out = [];
+  for (const f of Object.values(fil)) out[(f.slot || 1) - 1] = f;
+  return Array.from(out, (f) => f || {});
+};
 
 export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
 /** A link to the model page; one the page would turn away is an error here, not when someone opens it. */
@@ -28,16 +32,36 @@ export async function linkTo(model) {
 // The rules sheet: each object's variables, then the rules they use (once each)
 export function sheet(objects, { noRules = false } = {}) {
   if (noRules) return {};
-  const rows = [], seen = new Set(), trim = (r) => { while (r.length && (r[r.length - 1] === '' || r[r.length - 1] == null)) r.pop(); return r; };
-  for (const [obj, entries] of objects) for (const e of entries) {
-    if (!e.name.includes('.')) rows.push(trim([obj, e.label || e.name, fmt(e.value), e.unit || '', e.rule || '', e.expr || '']));
-  }
-  for (const [, entries] of objects) for (const e of entries) {
-    if (!e.name.includes('.') || !e.used || e.private || seen.has(e.name)) continue;
-    seen.add(e.name);
-    const [set, name] = e.name.split('.');
-    rows.push(trim([set, name, fmt(e.value), e.unit || '', e.rule || '', e.expr || '', e.kind || '', e.source || '', e.checked || '']));
-  }
+  const rows = [],
+    seen = new Set(),
+    trim = (r) => {
+      while (r.length && (r[r.length - 1] === '' || r[r.length - 1] == null)) r.pop();
+      return r;
+    };
+  for (const [obj, entries] of objects)
+    for (const e of entries) {
+      if (!e.name.includes('.'))
+        rows.push(trim([obj, e.label || e.name, fmt(e.value), e.unit || '', e.rule || '', e.expr || '']));
+    }
+  for (const [, entries] of objects)
+    for (const e of entries) {
+      if (!e.name.includes('.') || !e.used || e.private || seen.has(e.name)) continue;
+      seen.add(e.name);
+      const [set, name] = e.name.split('.');
+      rows.push(
+        trim([
+          set,
+          name,
+          fmt(e.value),
+          e.unit || '',
+          e.rule || '',
+          e.expr || '',
+          e.kind || '',
+          e.source || '',
+          e.checked || '',
+        ]),
+      );
+    }
   return rows.length ? { sheet: rows } : {};
 }
 
@@ -46,25 +70,44 @@ const triangles = (polys) => polys.flatMap((t) => t.slice(1, -1).map((_, i) => [
 /** A built design as a model: full print precision (triangles), the rules card and sheet, exactly which version it is. */
 export async function objectModel(b, { title, version, src, set, filaments: fil = {}, noRules = false }) {
   return {
-    title, version, src, ...(set ? { set } : {}),
-    material: b.object.material, orientation: b.object.orientation,
+    title,
+    version,
+    src,
+    ...(set ? { set } : {}),
+    material: b.object.material,
+    orientation: b.object.orientation,
     rules: b.entries.filter((e) => e.show).map((e) => [e.label || e.name, fmt(e.value), e.unit || '']),
     ...sheet([[b.object.name, b.entries]], { noRules }),
     ...(b.circuit ? { views: await (await pcbEngine()).views(b.circuit) } : {}), // boards: the 2D board and schematic
     ...(b.circuit ? await fabOf([[b.object.name, version, b]]) : {}), // and the zip to order it with
-    ...fromParts(b.parts.map((p) => ({ name: p.name, role: p.role, label: p.label, slot: slotOf(fil, p.filament), triangles: triangles(p.triangles) }))),
+    ...fromParts(
+      b.parts.map((p) => ({
+        name: p.name,
+        role: p.role,
+        label: p.label,
+        slot: slotOf(fil, p.filament),
+        triangles: triangles(p.triangles),
+      })),
+    ),
   };
 }
 
 // Each board's fab zip (cad export's: Gerbers, drill files, BOM, placement), for the page to offer as a download. A
 // board whose files can't be made here (one that needs KiCad, without it) goes without, and says why
 async function fabOf(boards) {
-  const pcb = await pcbEngine(), { zip, fabName } = await import('@rulecad/model-link'), fab = [];
+  const pcb = await pcbEngine(),
+    { zip, fabName } = await import('@rulecad/model-link'),
+    fab = [];
   for (const [name, version, b] of boards) {
     try {
       const files = await pcb.fabFiles(b.circuit, name, { source: b.source });
-      fab.push({ name: fabName(`${name}${version ? `@${version}` : ''}-fab`), zip: Buffer.from(await zip(Object.entries(files))).toString('base64') });
-    } catch (e) { console.error(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`); }
+      fab.push({
+        name: fabName(`${name}${version ? `@${version}` : ''}-fab`),
+        zip: Buffer.from(await zip(Object.entries(files))).toString('base64'),
+      });
+    } catch (e) {
+      console.error(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`);
+    }
   }
   return fab.length ? { fab } : {};
 }
@@ -73,40 +116,82 @@ async function fabOf(boards) {
 export async function assemblyModel(s, { title, versions, filaments: fil = {}, noRules = false, steps }) {
   // a beam is labelled by its mark (beams that are the same share one, as the cut list and the sheets name them), so the
   // parts list groups them and a beam picked shows its mark
-  const marks = new Map(s.objects.filter((o) => o.mark).map((o) => [o.id, o.mark])), labelOf = (q, p) => (marks.has(q.item) ? `mark ${marks.get(q.item)}: ${String(q.label).replace(/^[^:]*: mark \w+, /, '')}` : p.object || p.label);
-  const placed = shapes(s.parts), list = placed.shapes.length ? placed.place.map(([i, ...m], n) => { const p = placed.shapes[i].part; return { shape: i, role: p.role, label: labelOf(s.parts[n], p), slot: slotOf(fil, p.filament), triangles: triangles(placed.shapes[i].triangles), matrix: m, name: s.parts[n].name }; }) : [];
+  const marks = new Map(s.objects.filter((o) => o.mark).map((o) => [o.id, o.mark])),
+    labelOf = (q, p) =>
+      marks.has(q.item)
+        ? `mark ${marks.get(q.item)}: ${String(q.label).replace(/^[^:]*: mark \w+, /, '')}`
+        : p.object || p.label;
+  const placed = shapes(s.parts),
+    list = placed.shapes.length
+      ? placed.place.map(([i, ...m], n) => {
+          const p = placed.shapes[i].part;
+          return {
+            shape: i,
+            role: p.role,
+            label: labelOf(s.parts[n], p),
+            slot: slotOf(fil, p.filament),
+            triangles: triangles(placed.shapes[i].triangles),
+            matrix: m,
+            name: s.parts[n].name,
+          };
+        })
+      : [];
   // A pose that sets items' variables draws some parts differently (a flexure bent): each such part's shape in that
   // pose goes in the link as a "pose" part, placed as the part is, to be swapped in when the page shows the pose
   const alts = [];
-  if (list.length) for (const pose of Object.keys(s.motion?.poses || {})) {
-    const t = s.at(pose);
-    t.parts.forEach((q, n) => {
-      const p = s.parts[n];
-      if (!p || !q || q.name !== p.name || q.hash === p.hash) return;
-      alts.push({ of: n, pose });
-      list.push({ shape: `${q.hash}@pose`, role: 'pose', label: list[n].label, triangles: triangles(q.localTriangles), matrix: list[n].matrix, name: `${p.name}@${pose}` });
-    });
-  }
+  if (list.length)
+    for (const pose of Object.keys(s.motion?.poses || {})) {
+      const t = s.at(pose);
+      t.parts.forEach((q, n) => {
+        const p = s.parts[n];
+        if (!p || !q || q.name !== p.name || q.hash === p.hash) return;
+        alts.push({ of: n, pose });
+        list.push({
+          shape: `${q.hash}@pose`,
+          role: 'pose',
+          label: list[n].label,
+          triangles: triangles(q.localTriangles),
+          matrix: list[n].matrix,
+          name: `${p.name}@${pose}`,
+        });
+      });
+    }
   const model = {
-    title, version: versions, src: `${s.project}/${s.name}`, // object versions are in version: the file name stays short
+    title,
+    version: versions,
+    src: `${s.project}/${s.name}`, // object versions are in version: the file name stays short
     ...(s.a?.show === 'built' ? { show: 'built' } : {}), // its references drawn solid on the page
     rules: [],
-    ...sheet([...new Map(s.objects.filter((o) => o.built?.entries).map((o) => [o.objName, o.built.entries])).entries()], { noRules }),
+    ...sheet(
+      [...new Map(s.objects.filter((o) => o.built?.entries).map((o) => [o.objName, o.built.entries])).entries()],
+      { noRules },
+    ),
     // Its boards' 2D views (copper, schematic), so one link holds the whole build: tabs over the 3D model
     ...(await (async () => {
       const boards = [...new Map(s.objects.filter((o) => o.built?.circuit).map((o) => [o.objName, o])).values()];
       if (!boards.length) return {};
-      const pcb = await pcbEngine(), views = [];
-      for (const o of boards) for (const [n, svg] of await pcb.views(o.built.circuit)) views.push([boards.length > 1 ? `${o.objName} ${n}` : n, svg]);
+      const pcb = await pcbEngine(),
+        views = [];
+      for (const o of boards)
+        for (const [n, svg] of await pcb.views(o.built.circuit))
+          views.push([boards.length > 1 ? `${o.objName} ${n}` : n, svg]);
       return { views, ...(await fabOf(boards.map((o) => [o.objName, o.version || o.built.object?.version, o.built]))) };
     })()),
     ...fromShapes(list),
   };
   // each mark's cut-and-drill sheet, as a 2D view (Beams: A, B ..): a beam picked in the model opens its own
   const cut = marks.size ? cutListOf(s) : null;
-  if (cut) model.views = [...(model.views ?? []), ...cut.marks.map((m) => [`Beams: ${m.mark}`, beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }).svg])];
+  if (cut)
+    model.views = [
+      ...(model.views ?? []),
+      ...cut.marks.map((m) => [
+        `Beams: ${m.mark}`,
+        beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }).svg,
+      ]),
+    ];
   Object.assign(model, motionData(s));
-  if (alts.length) { // the shapes parts take in other poses, on the same items, and which pose shows which
+  if (alts.length) {
+    // the shapes parts take in other poses, on the same items, and which pose shows which
     model.motion.part.push(...alts.map((x) => model.motion.part[x.of]));
     model.motion.swap = {};
     alts.forEach((x, i) => (model.motion.swap[x.pose] ||= []).push([x.of, list.length - alts.length + i]));
@@ -116,9 +201,16 @@ export async function assemblyModel(s, { title, versions, filaments: fil = {}, n
   if (s.wires?.length) model.wires = wireRoutesOf(s);
   if (s.task || s.wires?.length || s.a.fasten?.length || s.objects.some((o) => o.bought || o.motor)) {
     const findings = s.task ? checkAssembly(s) : [];
-    if (s.task && model.motion) { model.task = taskData(s, findings); const carried = stepsData(s, steps); if (carried) model.steps = carried; }
+    if (s.task && model.motion) {
+      model.task = taskData(s, findings);
+      const carried = stepsData(s, steps);
+      if (carried) model.steps = carried;
+    }
     Object.assign(model, await buildData(s));
-    if (!noRules && s.task) { const rows = ledgerRows(s, findings); if (rows.length) model.sheet = [...rows, ...(model.sheet ?? [])]; }
+    if (!noRules && s.task) {
+      const rows = ledgerRows(s, findings);
+      if (rows.length) model.sheet = [...rows, ...(model.sheet ?? [])];
+    }
   }
   return model;
 }

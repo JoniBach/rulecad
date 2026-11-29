@@ -23,11 +23,17 @@ export const nodeHost = {
   name: 'node',
   exists: (f) => fs.existsSync(f),
   readText: (f) => fs.readFileSync(f, 'utf8'),
-  writeText: (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); },
+  writeText: (f, text) => {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, text);
+  },
   list: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
   mtime: (f) => fs.statSync(f).mtimeMs,
   remove: (f) => fs.rmSync(f, { force: true }),
-  touch: (f) => { const now = new Date(); fs.utimesSync(f, now, now); },
+  touch: (f) => {
+    const now = new Date();
+    fs.utimesSync(f, now, now);
+  },
   loadModule: (f) => import(`${pathToFileURL(f).href}?t=${fs.statSync(f).mtimeMs}`), // a fresh copy after each edit
   runDesign: (request) => import('./sandbox.mjs').then((s) => s.runSandboxed(request)), // (loaded when first used: sandbox.mjs reads the workspace, which reads through this host)
 };
@@ -36,17 +42,32 @@ let current = nodeHost;
 /** The host the core uses now. */
 export const host = new Proxy({}, { get: (_, k) => current[k] });
 /** Use another host (until the returned function is called). @param {Partial<typeof nodeHost>} h @returns {() => void} */
-export function useHost(h) { const before = current; current = { ...nodeHost, ...h }; return () => { current = before; }; }
+export function useHost(h) {
+  const before = current;
+  current = { ...nodeHost, ...h };
+  return () => {
+    current = before;
+  };
+}
 
 /** A JSON file, read through the host. One that doesn't parse is named, with where it stops. @param {string} f */
 export function readJson(f) {
   const text = host.readText(f);
-  try { return JSON.parse(text); } catch (e) { throw new CadError('json', `not valid JSON: ${e.message}`, { file: f, cause: e }); }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new CadError('json', `not valid JSON: ${e.message}`, { file: f, cause: e });
+  }
 }
 
 // The folder of node_modules the tool finds JSCAD in: a copy of a project in memory reaches its packages through it
 function toolModules() {
-  for (let d = path.dirname(createRequire(import.meta.url).resolve('@jscad/modeling')); path.dirname(d) !== d; d = path.dirname(d)) if (path.basename(d) === 'node_modules') return d;
+  for (
+    let d = path.dirname(createRequire(import.meta.url).resolve('@jscad/modeling'));
+    path.dirname(d) !== d;
+    d = path.dirname(d)
+  )
+    if (path.basename(d) === 'node_modules') return d;
   return null;
 }
 
@@ -58,37 +79,78 @@ function toolModules() {
  * @param {Record<string, string>} files paths relative to root @param {{ root?: string }} [options]
  */
 export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') } = {}) {
-  const mem = new Map(Object.entries(files).map(([k, v]) => [path.resolve(root, k), v])), times = new Map();
+  const mem = new Map(Object.entries(files).map(([k, v]) => [path.resolve(root, k), v])),
+    times = new Map();
   const inside = (f) => path.resolve(f).startsWith(root);
   const tick = () => Date.now() + times.size;
   const req = createRequire(import.meta.url);
   const bare = (spec) => pathToFileURL(req.resolve(spec)).href;
   return {
-    name: 'memory', root, files: mem,
-    exists: (f) => (inside(f) ? mem.has(path.resolve(f)) || [...mem.keys()].some((k) => k.startsWith(path.resolve(f) + path.sep)) : fs.existsSync(f)),
-    readText: (f) => { if (!inside(f)) return fs.readFileSync(f, 'utf8'); const t = mem.get(path.resolve(f)); if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' }); return t; },
-    writeText: (f, text) => { mem.set(path.resolve(f), text); times.set(path.resolve(f), tick()); },
-    list: (d) => { if (!inside(d)) return fs.existsSync(d) ? fs.readdirSync(d) : []; const p = path.resolve(d) + path.sep; return [...new Set([...mem.keys()].filter((k) => k.startsWith(p)).map((k) => k.slice(p.length).split(path.sep)[0]))]; },
+    name: 'memory',
+    root,
+    files: mem,
+    exists: (f) =>
+      inside(f)
+        ? mem.has(path.resolve(f)) || [...mem.keys()].some((k) => k.startsWith(path.resolve(f) + path.sep))
+        : fs.existsSync(f),
+    readText: (f) => {
+      if (!inside(f)) return fs.readFileSync(f, 'utf8');
+      const t = mem.get(path.resolve(f));
+      if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
+      return t;
+    },
+    writeText: (f, text) => {
+      mem.set(path.resolve(f), text);
+      times.set(path.resolve(f), tick());
+    },
+    list: (d) => {
+      if (!inside(d)) return fs.existsSync(d) ? fs.readdirSync(d) : [];
+      const p = path.resolve(d) + path.sep;
+      return [
+        ...new Set([...mem.keys()].filter((k) => k.startsWith(p)).map((k) => k.slice(p.length).split(path.sep)[0])),
+      ];
+    },
     mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : fs.statSync(f).mtimeMs),
-    remove: (f) => { mem.delete(path.resolve(f)); },
-    touch: (f) => { times.set(path.resolve(f), tick()); },
+    remove: (f) => {
+      mem.delete(path.resolve(f));
+    },
+    touch: (f) => {
+      times.set(path.resolve(f), tick());
+    },
     loadModule: (f) => {
-      const src = (inside(f) ? mem.get(path.resolve(f)) : fs.readFileSync(f, 'utf8'))
-        .replace(/from\s+'(@jscad\/modeling|@rulecad\/shapes)'/g, (_, s) => `from '${bare(s)}'`);
+      const src = (inside(f) ? mem.get(path.resolve(f)) : fs.readFileSync(f, 'utf8')).replace(
+        /from\s+'(@jscad\/modeling|@rulecad\/shapes)'/g,
+        (_, s) => `from '${bare(s)}'`,
+      );
       return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
     },
     runDesign: async (request) => {
-      const { d } = request, project = path.resolve(path.dirname(path.dirname(d.js)));
+      const { d } = request,
+        project = path.resolve(path.dirname(path.dirname(d.js)));
       if (!inside(d.js)) return nodeHost.runDesign(request); // (a design on disk runs where it is)
       const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-design-')));
       try {
         const copy = path.join(tmp, 'projects', path.basename(project));
-        for (const [f, text] of mem) if (f.startsWith(project + path.sep)) { const to = path.join(copy, path.relative(project, f)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text); }
+        for (const [f, text] of mem)
+          if (f.startsWith(project + path.sep)) {
+            const to = path.join(copy, path.relative(project, f));
+            fs.mkdirSync(path.dirname(to), { recursive: true });
+            fs.writeFileSync(to, text);
+          }
         fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ type: 'module' }));
         const modules = toolModules();
         if (modules) fs.symlinkSync(modules, path.join(tmp, 'node_modules'), 'junction');
-        return await nodeHost.runDesign({ ...request, d: { ...d, js: path.join(copy, path.relative(project, path.resolve(d.js))) }, read: [...(request.read || []), tmp] });
-      } finally { try { fs.unlinkSync(path.join(tmp, 'node_modules')); } catch {} fs.rmSync(tmp, { recursive: true, force: true }); } // (the link first, on its own: never a walk into the tool's packages)
+        return await nodeHost.runDesign({
+          ...request,
+          d: { ...d, js: path.join(copy, path.relative(project, path.resolve(d.js))) },
+          read: [...(request.read || []), tmp],
+        });
+      } finally {
+        try {
+          fs.unlinkSync(path.join(tmp, 'node_modules'));
+        } catch {}
+        fs.rmSync(tmp, { recursive: true, force: true });
+      } // (the link first, on its own: never a walk into the tool's packages)
     },
   };
 }

@@ -26,16 +26,41 @@ const block = (x, y, z, size) => cuboid({ center: [x, y, z], size });
 
 // Sizes are sizes: a model or a sizer given a length, thickness or width of 0, below 0 or not a number says so by name,
 // where it would give an infinite or negative stiffness, or a length of infinity
-const SIZES = ['length', 'thickness', 'width', 'radius', 'neck', 'along', 'across', 'flex', 'slot', 'link', 'span', 'leaf', 'pitch', 'crank', 'stop', 'apart', 'bar', 'rise', 'travel', 'force', 'stroke', 'energy'];
+const SIZES = [
+  'length',
+  'thickness',
+  'width',
+  'radius',
+  'neck',
+  'along',
+  'across',
+  'flex',
+  'slot',
+  'link',
+  'span',
+  'leaf',
+  'pitch',
+  'crank',
+  'stop',
+  'apart',
+  'bar',
+  'rise',
+  'travel',
+  'force',
+  'stroke',
+  'energy',
+];
 export function need(what, p = {}, m) {
   for (const k of SIZES) {
     if (!(k in p) || p[k] === undefined) continue;
-    const v = p[k], ok = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
-    if (Array.isArray(v) ? !v.every(ok) : !ok(v)) throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
+    const v = p[k],
+      ok = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
+    if (Array.isArray(v) ? !v.every(ok) : !ok(v))
+      throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
   }
-  if (m !== undefined && !(m && m.E > 0)) throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
+  if (m !== undefined && !(m && m.E > 0))
+    throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
 }
-
 
 /**
  * A leaf spring: a cantilever, fixed at x = 0, pushed along y at its tip. The commonest flexure, and the softest.
@@ -52,8 +77,10 @@ export function leaf(p) {
 export function leafModel(p, m) {
   need('leafModel', arguments[0], arguments[1]);
   if (shaped(p)) return beamModel(p, m, 'leaf');
-  const { length: L, thickness: t, width: w } = p, { E } = m;
-  const stiffness = (E * w * t ** 3) / (4 * L ** 3), strain = (d) => (3 * t * d) / (2 * L * L);
+  const { length: L, thickness: t, width: w } = p,
+    { E } = m;
+  const stiffness = (E * w * t ** 3) / (4 * L ** 3),
+    strain = (d) => (3 * t * d) / (2 * L * L);
   return { stiffness, strain, travel: (e) => (2 * L * L * e) / (3 * t), stress: (d) => E * strain(d) };
 }
 
@@ -71,8 +98,10 @@ export function fixedGuided(p) {
 export function fixedGuidedModel(p, m) {
   need('fixedGuidedModel', arguments[0], arguments[1]);
   if (shaped(p)) return beamModel(p, m, 'guided');
-  const { length: L, thickness: t, width: w } = p, { E } = m;
-  const stiffness = (E * w * t ** 3) / L ** 3, strain = (d) => (3 * t * d) / (L * L);
+  const { length: L, thickness: t, width: w } = p,
+    { E } = m;
+  const stiffness = (E * w * t ** 3) / L ** 3,
+    strain = (d) => (3 * t * d) / (L * L);
   return { stiffness, strain, travel: (e) => (L * L * e) / (3 * t), stress: (d) => E * strain(d) };
 }
 
@@ -96,18 +125,50 @@ const shaped = (p) => !!(p.taper || p.fillet);
  * @returns {(s: number) => number} at s mm from the root
  */
 export function beamProfile({ length: L, thickness: t, taper = 0, fillet = 0, least, tip = false }, ends = 'leaf') {
-  const lo = least ?? t / 2, r = fillet;
+  const lo = least ?? t / 2,
+    r = fillet;
   const ideal = (s) => (ends === 'leaf' ? Math.sqrt(Math.max(0, 1 - s / L)) : Math.sqrt(Math.abs(1 - (2 * s) / L))); // moment's share, square-rooted
-  const core = (s) => Math.max(lo, t * ((1 - taper) + taper * ideal(s))) / 2;
-  const round = (s, from) => { const d = Math.abs(s - from); return d >= r ? 0 : core(from) + r - Math.sqrt(r * r - (r - d) ** 2); };
+  const core = (s) => Math.max(lo, t * (1 - taper + taper * ideal(s))) / 2;
+  const round = (s, from) => {
+    const d = Math.abs(s - from);
+    return d >= r ? 0 : core(from) + r - Math.sqrt(r * r - (r - d) ** 2);
+  };
   return (s) => Math.max(core(s), r ? round(s, 0) : 0, r && (ends === 'guided' || tip) ? round(s, L) : 0);
 }
 function beam(p, ends) {
-  const { length: L, width } = p, half = beamProfile(p, ends), n = Math.max(60, Math.ceil(L / 0.25)), r = p.fillet || 0, into = p.into ?? 0;
-  const xs = [...new Set([...Array.from({ length: n + 1 }, (_, i) => (L * i) / n), ...Array.from({ length: 25 }, (_, i) => (r * i) / 24), ...Array.from({ length: 25 }, (_, i) => L - (r * i) / 24)])].filter((x) => x >= 0 && x <= L).sort((a, b) => a - b);
-  const tipHeld = ends === 'guided' || p.tip, core = p.thickness / 2; // the run-on into a block is the beam's own thickness, so where the beam is flush with the block's edge nothing pokes out
-  const ends2 = [...(into ? [[-into, core], [0, core]] : []), ...xs.map((x) => [x, half(x)]), ...(into && tipHeld ? [[L, core], [L + into, core]] : [])];
-  const lower = ends2.map(([x, y]) => [x, -y]), upper = ends2.slice().reverse(); // anticlockwise: along the underside, back along the top
+  const { length: L, width } = p,
+    half = beamProfile(p, ends),
+    n = Math.max(60, Math.ceil(L / 0.25)),
+    r = p.fillet || 0,
+    into = p.into ?? 0;
+  const xs = [
+    ...new Set([
+      ...Array.from({ length: n + 1 }, (_, i) => (L * i) / n),
+      ...Array.from({ length: 25 }, (_, i) => (r * i) / 24),
+      ...Array.from({ length: 25 }, (_, i) => L - (r * i) / 24),
+    ]),
+  ]
+    .filter((x) => x >= 0 && x <= L)
+    .sort((a, b) => a - b);
+  const tipHeld = ends === 'guided' || p.tip,
+    core = p.thickness / 2; // the run-on into a block is the beam's own thickness, so where the beam is flush with the block's edge nothing pokes out
+  const ends2 = [
+    ...(into
+      ? [
+          [-into, core],
+          [0, core],
+        ]
+      : []),
+    ...xs.map((x) => [x, half(x)]),
+    ...(into && tipHeld
+      ? [
+          [L, core],
+          [L + into, core],
+        ]
+      : []),
+  ];
+  const lower = ends2.map(([x, y]) => [x, -y]),
+    upper = ends2.slice().reverse(); // anticlockwise: along the underside, back along the top
   return jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: [...lower, ...upper] }));
 }
 /**
@@ -123,14 +184,25 @@ export function beamModel(p, { E }, ends = 'leaf') {
 // A beam L long whose half-thickness is half(s) at s from its root, integrated in 600 slices (Euler-Bernoulli): a leaf
 // (a force at the tip) or a guided beam (the tip held from turning). What beamModel and the pinned leaf share.
 function profiled(half, L, w, E, ends) {
-  const n = 600, ds = L / n;
-  const s = Array.from({ length: n }, (_, i) => (i + 0.5) * ds), t = s.map((x) => 2 * half(x)), EI = t.map((x) => (E * w * x ** 3) / 12);
+  const n = 600,
+    ds = L / n;
+  const s = Array.from({ length: n }, (_, i) => (i + 0.5) * ds),
+    t = s.map((x) => 2 * half(x)),
+    EI = t.map((x) => (E * w * x ** 3) / 12);
   const m0 = ends === 'guided' ? s.reduce((a, x, i) => a + (L - x) / EI[i], 0) / EI.reduce((a, x) => a + 1 / x, 0) : 0; // the moment that holds the end square, per unit force
   const M = s.map((x) => L - x - m0); // per unit force at the tip
-  const flex = M.reduce((a, x, i) => a + (x * (L - s[i])) / EI[i], 0) * ds, stiffness = 1 / flex;
-  const perForce = Math.max(...M.map((x, i) => (Math.abs(x) * t[i] / 2) / EI[i])); // the most strain per unit force: M c / (E I)
+  const flex = M.reduce((a, x, i) => a + (x * (L - s[i])) / EI[i], 0) * ds,
+    stiffness = 1 / flex;
+  const perForce = Math.max(...M.map((x, i) => (Math.abs(x) * t[i]) / 2 / EI[i])); // the most strain per unit force: M c / (E I)
   const strain = (d) => stiffness * d * perForce;
-  return { stiffness, strain, travel: (e) => e / (stiffness * perForce), stress: (d) => E * strain(d), least: Math.min(...t), energy: (d) => (stiffness * d * d) / 2 };
+  return {
+    stiffness,
+    strain,
+    travel: (e) => e / (stiffness * perForce),
+    stress: (d) => E * strain(d),
+    least: Math.min(...t),
+    energy: (d) => (stiffness * d * d) / 2,
+  };
 }
 
 /**
@@ -144,11 +216,18 @@ function profiled(half, L, w, E, ends) {
  */
 export function pivotPair(p) {
   const { angles, near } = p;
-  return union(...angles.map((a) => {
-    const r = (a * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), d = near + p.length; // the root, out along the line
-    const leaf = p.taper ? beam({ ...p, fillet: 0, into: 0, tip: true }, 'guided') : block(p.length / 2, 0, p.width / 2, [p.length, p.thickness, p.width]); // plain ends: a lamina rounds them into whatever they meet
-    return jscad.transforms.translate([c * d, s * d, 0], jscad.transforms.rotateZ(r + Math.PI, leaf)); // root out at d, running in towards the point
-  }));
+  return union(
+    ...angles.map((a) => {
+      const r = (a * Math.PI) / 180,
+        c = Math.cos(r),
+        s = Math.sin(r),
+        d = near + p.length; // the root, out along the line
+      const leaf = p.taper
+        ? beam({ ...p, fillet: 0, into: 0, tip: true }, 'guided')
+        : block(p.length / 2, 0, p.width / 2, [p.length, p.thickness, p.width]); // plain ends: a lamina rounds them into whatever they meet
+      return jscad.transforms.translate([c * d, s * d, 0], jscad.transforms.rotateZ(r + Math.PI, leaf)); // root out at d, running in towards the point
+    }),
+  );
 }
 /**
  * Each leaf's tip held to the part turning about the point: displaced near × θ across the leaf and turned θ, its root
@@ -157,13 +236,21 @@ export function pivotPair(p) {
  */
 export function pivotPairModel(p, { E }) {
   need('pivotPairModel', arguments[0], arguments[1]);
-  const { length: L, thickness: t, width: w, near: d } = p, I = (w * t ** 3) / 12, n = p.angles.length;
+  const { length: L, thickness: t, width: w, near: d } = p,
+    I = (w * t ** 3) / 12,
+    n = p.angles.length;
   // Per leaf, its tip moved v = −dθ across it and turned φ = θ: energy ½ EI/L³ (12 v² − 12 L v φ + 4 L² φ²), moments
   // EI (6d + 4L) θ / L² at the tip and EI (6d + 2L) θ / L² at the root. The point beyond the tips bends each leaf into
   // an S: the nearer the tips come to it (d small) and the longer the leaves, the less strain a turn costs
   const stiffness = (n * E * I * (12 * d * d + 12 * L * d + 4 * L * L)) / L ** 3;
   const per = ((t / 2) * (6 * d + 4 * L)) / (L * L); // strain a radian, at the tip
-  return { stiffness, strain: (th) => per * Math.abs(th), angle: (e) => e / per, travel: (e) => e / per, stress: (th) => E * per * Math.abs(th) };
+  return {
+    stiffness,
+    strain: (th) => per * Math.abs(th),
+    angle: (e) => e / per,
+    travel: (e) => e / per,
+    stress: (th) => E * per * Math.abs(th),
+  };
 }
 
 /**
@@ -175,12 +262,19 @@ export function pivotPairModel(p, { E }) {
  */
 export function parallelGuide(p) {
   const { length, thickness, width, gap, shuttle, base } = p;
-  const end = Math.max(3, 2 * thickness), s = shuttle ?? end, b = base ?? end, y = (gap + thickness) / 2;
-  const one = (sign) => (shaped(p) ? translate([0, sign * y, 0], beam(p, 'guided')) : block(length / 2, sign * y, width / 2, [length, thickness, width]));
+  const end = Math.max(3, 2 * thickness),
+    s = shuttle ?? end,
+    b = base ?? end,
+    y = (gap + thickness) / 2;
+  const one = (sign) =>
+    shaped(p)
+      ? translate([0, sign * y, 0], beam(p, 'guided'))
+      : block(length / 2, sign * y, width / 2, [length, thickness, width]);
   const across = gap + 2 * thickness + 2 * (p.fillet || 0); // the blocks reach past the beams' rounds, so each round meets a face
   return union(
     block(-b / 2, 0, width / 2, [b, across, width]),
-    one(1), one(-1),
+    one(1),
+    one(-1),
     block(length + s / 2, 0, width / 2, [s, across, width]),
   );
 }
@@ -199,15 +293,21 @@ export function parallelGuideModel(p, m) {
  *   (default 3 × thickness)
  */
 export function serpentine({ length, thickness, width, turns, pitch }) {
-  const step = pitch ?? 3 * thickness, joint = Math.max(1.5 * thickness, 1), parts = [];
+  const step = pitch ?? 3 * thickness,
+    joint = Math.max(1.5 * thickness, 1),
+    parts = [];
   for (let i = 0; i < turns; i++) parts.push(block(length / 2, i * step, width / 2, [length, thickness, width]));
-  for (let i = 0; i + 1 < turns; i++) parts.push(block(i % 2 ? joint / 2 : length - joint / 2, (i + 0.5) * step, width / 2, [joint, step + thickness, width]));
+  for (let i = 0; i + 1 < turns; i++)
+    parts.push(
+      block(i % 2 ? joint / 2 : length - joint / 2, (i + 0.5) * step, width / 2, [joint, step + thickness, width]),
+    );
   return union(...parts);
 }
 /** @param {Leaf & { turns: number }} p @param {Material} m @returns {Model} */
 export function serpentineModel({ length: L, thickness: t, width: w, turns: n }, { E }) {
   need('serpentineModel', arguments[0], arguments[1]);
-  const stiffness = (E * w * t ** 3) / (n * L ** 3), strain = (d) => (3 * t * (d / n)) / (L * L);
+  const stiffness = (E * w * t ** 3) / (n * L ** 3),
+    strain = (d) => (3 * t * (d / n)) / (L * L);
   return { stiffness, strain, travel: (e) => (n * L * L * e) / (3 * t), stress: (d) => E * strain(d) };
 }
 
@@ -220,16 +320,29 @@ export function serpentineModel({ length: L, thickness: t, width: w, turns: n },
  *   span: each leg's length; pitch: leg to leg; turns: how many legs; bend: the thickness at the bends (default 1.4 ×)
  */
 export function waveSpringPath({ span, pitch, turns, thickness: t, bend, smooth = 12 }) {
-  const R = pitch / 2, tb = bend ?? 1.4 * t, path = [[0, 0]], thick = [], ramp = Math.min(span / 3, pitch * 1.5), cuts = 8;
+  const R = pitch / 2,
+    tb = bend ?? 1.4 * t,
+    path = [[0, 0]],
+    thick = [],
+    ramp = Math.min(span / 3, pitch * 1.5),
+    cuts = 8;
   for (let i = 0; i < turns; i++) {
-    const y = i * pitch, right = i % 2 === 0, x0 = right ? 0 : span, x1 = right ? span : 0;
+    const y = i * pitch,
+      right = i % 2 === 0,
+      x0 = right ? 0 : span,
+      x1 = right ? span : 0;
     // The leg, its thickness grading smoothly from the bend's at its ends to its own in its middle (a step would be a notch)
     for (let k = 1; k <= cuts; k++) {
-      const a = (k - 0.5) / cuts, along = a * span, fromEnd = Math.min(i ? along : Infinity, i < turns - 1 ? span - along : Infinity), w = Math.max(0, 1 - fromEnd / ramp);
-      path.push([x0 + ((x1 - x0) * k) / cuts, y]); thick.push(t + (tb - t) * w * w * (3 - 2 * w));
+      const a = (k - 0.5) / cuts,
+        along = a * span,
+        fromEnd = Math.min(i ? along : Infinity, i < turns - 1 ? span - along : Infinity),
+        w = Math.max(0, 1 - fromEnd / ramp);
+      path.push([x0 + ((x1 - x0) * k) / cuts, y]);
+      thick.push(t + (tb - t) * w * w * (3 - 2 * w));
     }
     if (i === turns - 1) break;
-    for (let k = 1; k <= smooth; k++) { // the U-bend: half a circle round the leg's end
+    for (let k = 1; k <= smooth; k++) {
+      // the U-bend: half a circle round the leg's end
       const a = -Math.PI / 2 + (Math.PI * k) / smooth;
       path.push([right ? span + R * Math.cos(a) : -R * Math.cos(a), y + R + R * Math.sin(a)]);
       thick.push(tb);
@@ -238,19 +351,29 @@ export function waveSpringPath({ span, pitch, turns, thickness: t, bend, smooth 
   return { path, thickness: thick };
 }
 export function waveSpring(p) {
-  const { path, thickness } = waveSpringPath(p), side = (k) => { // offset the path k = ±1 by half its thickness there
-    return path.map((pt, i) => {
-      const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-      const h = (thickness[Math.min(i, thickness.length - 1)] + thickness[Math.max(0, i - 1)]) / 4;
-      return [pt[0] - (k * dy * h) / l, pt[1] + (k * dx * h) / l];
-    });
-  };
-  return jscad.extrusions.extrudeLinear({ height: p.width }, jscad.primitives.polygon({ points: [...side(-1), ...side(1).reverse()] }));
+  const { path, thickness } = waveSpringPath(p),
+    side = (k) => {
+      // offset the path k = ±1 by half its thickness there
+      return path.map((pt, i) => {
+        const a = path[Math.max(0, i - 1)],
+          b = path[Math.min(path.length - 1, i + 1)],
+          dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          l = Math.hypot(dx, dy) || 1;
+        const h = (thickness[Math.min(i, thickness.length - 1)] + thickness[Math.max(0, i - 1)]) / 4;
+        return [pt[0] - (k * dy * h) / l, pt[1] + (k * dx * h) / l];
+      });
+    };
+  return jscad.extrusions.extrudeLinear(
+    { height: p.width },
+    jscad.primitives.polygon({ points: [...side(-1), ...side(1).reverse()] }),
+  );
 }
 /** Each leg a beam guided at its bends, the legs in series: a first guess, the bends' own give left out (the beam solver has it). */
 export function waveSpringModel({ span: L, thickness: t, width: w, turns: n }, { E }) {
   need('waveSpringModel', arguments[0], arguments[1]);
-  const stiffness = (E * w * t ** 3) / (n * L ** 3), strain = (d) => (3 * t * (d / n)) / (L * L);
+  const stiffness = (E * w * t ** 3) / (n * L ** 3),
+    strain = (d) => (3 * t * (d / n)) / (L * L);
   return { stiffness, strain, travel: (e) => (n * L * L * e) / (3 * t), stress: (d) => E * strain(d) };
 }
 
@@ -263,7 +386,9 @@ export function waveSpringModel({ span: L, thickness: t, width: w, turns: n }, {
  *   part, along y; width: up z; arms: the blocks either side, along x (default 4 × radius)
  */
 export function notchHinge({ radius: R, neck: t, width, arms }) {
-  const a = arms ?? 4 * R, total = 2 * a + 2 * R, h = t + 2 * R;
+  const a = arms ?? 4 * R,
+    total = 2 * a + 2 * R,
+    h = t + 2 * R;
   const bar = block(total / 2, 0, width / 2, [total, h, width]);
   const notch = (y) => translate([a + R, y, width / 2], cylinder({ radius: R, height: width + 2, segments: 48 }));
   return subtract(bar, notch(t / 2 + R), notch(-t / 2 - R));
@@ -275,7 +400,8 @@ export function notchHinge({ radius: R, neck: t, width, arms }) {
  */
 export function notchHingeModel({ radius: R, neck: t, width: w }, { E, concentration = 1.2 }) {
   need('notchHingeModel', arguments[0], arguments[1]);
-  const stiffness = (2 * E * w * t ** 2.5) / (9 * Math.PI * Math.sqrt(R)), strain = (th) => (concentration * 4 * th * Math.sqrt(t / R)) / (3 * Math.PI);
+  const stiffness = (2 * E * w * t ** 2.5) / (9 * Math.PI * Math.sqrt(R)),
+    strain = (th) => (concentration * 4 * th * Math.sqrt(t / R)) / (3 * Math.PI);
   const angle = (e) => (3 * Math.PI * e) / (concentration * 4 * Math.sqrt(t / R));
   return { stiffness, strain, angle, travel: angle, stress: (th) => E * strain(th) };
 }
@@ -291,13 +417,25 @@ export function notchHingeModel({ radius: R, neck: t, width: w }, { E, concentra
  *   either end along x (default 3 × thickness)
  */
 export function bistable({ length: L, rise: h, thickness: t, width, gap, ends }) {
-  const g = gap ?? 4 * t, e = ends ?? Math.max(3, 3 * t), n = 24, parts = [];
+  const g = gap ?? 4 * t,
+    e = ends ?? Math.max(3, 3 * t),
+    n = 24,
+    parts = [];
   // Each beam as short straight pieces along the cosine, each hull-free: a block turned to the local slope
   const y = (x) => (h / 2) * (1 - Math.cos((2 * Math.PI * x) / L));
   for (const off of [-g / 2 - t / 2, g / 2 + t / 2]) {
     for (let i = 0; i < n; i++) {
-      const x0 = (i * L) / n, x1 = ((i + 1) * L) / n, ym = (y(x0) + y(x1)) / 2, angle = Math.atan2(y(x1) - y(x0), x1 - x0), len = Math.hypot(x1 - x0, y(x1) - y(x0)) + t * 0.6;
-      parts.push(translate([(x0 + x1) / 2, ym + off, width / 2], jscad.transforms.rotateZ(angle, cuboid({ size: [len, t, width] }))));
+      const x0 = (i * L) / n,
+        x1 = ((i + 1) * L) / n,
+        ym = (y(x0) + y(x1)) / 2,
+        angle = Math.atan2(y(x1) - y(x0), x1 - x0),
+        len = Math.hypot(x1 - x0, y(x1) - y(x0)) + t * 0.6;
+      parts.push(
+        translate(
+          [(x0 + x1) / 2, ym + off, width / 2],
+          jscad.transforms.rotateZ(angle, cuboid({ size: [len, t, width] })),
+        ),
+      );
     }
   }
   const bar = g + 2 * t + 2 * h;
@@ -314,7 +452,9 @@ export function bistable({ length: L, rise: h, thickness: t, width, gap, ends })
  */
 export function bistableModel({ length: L, rise: h, thickness: t, width: w }, { E }) {
   need('bistableModel', arguments[0], arguments[1]);
-  const I = (w * t ** 3) / 12, Q = h / t, strain = (2 * Math.PI * Math.PI * h * t) / (L * L);
+  const I = (w * t ** 3) / 12,
+    Q = h / t,
+    strain = (2 * Math.PI * Math.PI * h * t) / (L * L);
   return { bistable: Q > 2.31, Q, stiffness: (384 * E * I) / L ** 3, travel: 2 * h, strain, stress: E * strain };
 }
 
@@ -327,8 +467,13 @@ export function bistableModel({ length: L, rise: h, thickness: t, width: w }, { 
  *   thickness: across the fold (t); width: up z; arms: the blocks either side along x (default 10)
  */
 export function livingHinge({ flex: l, thickness: t, width, arms }) {
-  const a = arms ?? 10, h = Math.max(4 * t, 3);
-  return union(block(-a / 2, 0, width / 2, [a, h, width]), block(l / 2, 0, width / 2, [l, t, width]), block(l + a / 2, 0, width / 2, [a, h, width]));
+  const a = arms ?? 10,
+    h = Math.max(4 * t, 3);
+  return union(
+    block(-a / 2, 0, width / 2, [a, h, width]),
+    block(l / 2, 0, width / 2, [l, t, width]),
+    block(l + a / 2, 0, width / 2, [a, h, width]),
+  );
 }
 /**
  * @param {{ flex: number, thickness: number, width: number }} p @param {Material} m
@@ -337,7 +482,8 @@ export function livingHinge({ flex: l, thickness: t, width, arms }) {
  */
 export function livingHingeModel({ flex: l, thickness: t, width: w }, { E }) {
   need('livingHingeModel', arguments[0], arguments[1]);
-  const I = (w * t ** 3) / 12, strain = (th) => (t * th) / (2 * l);
+  const I = (w * t ** 3) / 12,
+    strain = (th) => (t * th) / (2 * l);
   const angle = (e) => (2 * l * e) / t;
   return { stiffness: (E * I) / l, strain, angle, travel: angle, stress: (th) => E * strain(th) };
 }
@@ -355,33 +501,69 @@ export function livingHingeModel({ flex: l, thickness: t, width: w }, { E }) {
  *   centreline: the bent leaf's middle line, [x, y] along it
  */
 export function elastica({ length: L, thickness: t, width: w }, { E }, { force, travel } = {}) {
-  const I = (w * t ** 3) / 12, n = 200, h = L / n;
+  const I = (w * t ** 3) / 12,
+    n = 200,
+    h = L / n;
   // The beam under a tip force P: θ' = κ, κ' = −(P / EI) cos θ (the moment falls as the tip's lever shortens),
   // θ(0) = 0 and κ(L) = 0 at the free end, found by shooting on κ(0)
   const bend = (P, k0) => {
-    let th = 0, k = k0, x = 0, y = 0;
-    const line = [[0, 0]], f = (th) => (-P / (E * I)) * Math.cos(th);
+    let th = 0,
+      k = k0,
+      x = 0,
+      y = 0;
+    const line = [[0, 0]],
+      f = (th) => (-P / (E * I)) * Math.cos(th);
     for (let i = 0; i < n; i++) {
-      const a1 = k, b1 = f(th), a2 = k + (h / 2) * b1, b2 = f(th + (h / 2) * a1), a3 = k + (h / 2) * b2, b3 = f(th + (h / 2) * a2), a4 = k + h * b3, b4 = f(th + h * a3);
+      const a1 = k,
+        b1 = f(th),
+        a2 = k + (h / 2) * b1,
+        b2 = f(th + (h / 2) * a1),
+        a3 = k + (h / 2) * b2,
+        b3 = f(th + (h / 2) * a2),
+        a4 = k + h * b3,
+        b4 = f(th + h * a3);
       const thNext = th + (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
       k += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
-      x += (h / 2) * (Math.cos(th) + Math.cos(thNext)); y += (h / 2) * (Math.sin(th) + Math.sin(thNext)); th = thNext;
+      x += (h / 2) * (Math.cos(th) + Math.cos(thNext));
+      y += (h / 2) * (Math.sin(th) + Math.sin(thNext));
+      th = thNext;
       line.push([x, y]);
     }
     return { k, th, x, y, line };
   };
-  const solve = (P) => { // the root curvature that leaves the tip free of moment
-    let lo = 0, hi = 2 * (P * L) / (E * I) + 1e-9;
-    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (bend(P, mid).k > 0) hi = mid; else lo = mid; }
-    const k0 = (lo + hi) / 2, r = bend(P, k0);
-    return { force: P, travel: r.y, shortening: L - r.x, angle: r.th, strain: (t / 2) * k0, stiffness: r.y > 0 ? P / r.y : (E * w * t ** 3) / (4 * L ** 3), centreline: r.line };
+  const solve = (P) => {
+    // the root curvature that leaves the tip free of moment
+    let lo = 0,
+      hi = (2 * (P * L)) / (E * I) + 1e-9;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (bend(P, mid).k > 0) hi = mid;
+      else lo = mid;
+    }
+    const k0 = (lo + hi) / 2,
+      r = bend(P, k0);
+    return {
+      force: P,
+      travel: r.y,
+      shortening: L - r.x,
+      angle: r.th,
+      strain: (t / 2) * k0,
+      stiffness: r.y > 0 ? P / r.y : (E * w * t ** 3) / (4 * L ** 3),
+      centreline: r.line,
+    };
   };
   if (force != null) return solve(force);
   // A travel: the force that reaches it, by bisection (the leaf can't travel its own length)
-  if (!(travel > 0) || travel >= L) throw new Error(`a leaf ${L} mm long can't travel ${travel} mm: give a travel under its length, or a force`);
-  let lo = 0, hi = (E * w * t ** 3) / (4 * L ** 3) * travel * 2;
+  if (!(travel > 0) || travel >= L)
+    throw new Error(`a leaf ${L} mm long can't travel ${travel} mm: give a travel under its length, or a force`);
+  let lo = 0,
+    hi = ((E * w * t ** 3) / (4 * L ** 3)) * travel * 2;
   while (solve(hi).travel < travel) hi *= 2;
-  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (solve(mid).travel < travel) lo = mid; else hi = mid; }
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (solve(mid).travel < travel) lo = mid;
+    else hi = mid;
+  }
   return solve((lo + hi) / 2);
 }
 
@@ -391,13 +573,26 @@ export function elastica({ length: L, thickness: t, width: w }, { E }, { force, 
  * @returns {object} the shape, a JSCAD geom3
  */
 export function leafFlexed(p, m, load) {
-  const { centreline } = elastica(p, m, load), half = p.thickness / 2, left = [], right = [];
+  const { centreline } = elastica(p, m, load),
+    half = p.thickness / 2,
+    left = [],
+    right = [];
   for (let i = 0; i < centreline.length; i++) {
-    const [x, y] = centreline[i], [px, py] = centreline[Math.max(0, i - 1)], [nx, ny] = centreline[Math.min(centreline.length - 1, i + 1)];
-    const dx = nx - px, dy = ny - py, len = Math.hypot(dx, dy) || 1, ox = (-dy / len) * half, oy = (dx / len) * half;
-    left.push([x + ox, y + oy]); right.push([x - ox, y - oy]);
+    const [x, y] = centreline[i],
+      [px, py] = centreline[Math.max(0, i - 1)],
+      [nx, ny] = centreline[Math.min(centreline.length - 1, i + 1)];
+    const dx = nx - px,
+      dy = ny - py,
+      len = Math.hypot(dx, dy) || 1,
+      ox = (-dy / len) * half,
+      oy = (dx / len) * half;
+    left.push([x + ox, y + oy]);
+    right.push([x - ox, y - oy]);
   }
-  return jscad.extrusions.extrudeLinear({ height: p.width }, jscad.primitives.polygon({ points: [...right, ...left.reverse()] }));
+  return jscad.extrusions.extrudeLinear(
+    { height: p.width },
+    jscad.primitives.polygon({ points: [...right, ...left.reverse()] }),
+  );
 }
 
 /**
@@ -413,13 +608,22 @@ export function leafFlexed(p, m, load) {
  *   shuttle, base: the blocks' thickness (default 2 × thickness, at least 3 mm)
  */
 export function compoundGuide({ length, thickness: t, width, gap, clearance, shuttle, base }) {
-  const end = Math.max(3, 2 * t), s = shuttle ?? end, b = base ?? end, c = clearance ?? gap / 2;
-  const yi = gap / 2 + t / 2, yo = gap / 2 + t + c + t / 2, full = 2 * (gap / 2 + 2 * t + c + end);
+  const end = Math.max(3, 2 * t),
+    s = shuttle ?? end,
+    b = base ?? end,
+    c = clearance ?? gap / 2;
+  const yi = gap / 2 + t / 2,
+    yo = gap / 2 + t + c + t / 2,
+    full = 2 * (gap / 2 + 2 * t + c + end);
   const leafAt = (y) => block(length / 2, y, width / 2, [length, t, width]);
   return union(
-    leafAt(yi), leafAt(-yi), leafAt(yo), leafAt(-yo),
+    leafAt(yi),
+    leafAt(-yi),
+    leafAt(yo),
+    leafAt(-yo),
     block(-s / 2, 0, width / 2, [s, gap + 2 * t, width]), // the shuttle, on the inner leaves
-    block(-(s + c + b) / 2, gap / 2 + 1.5 * t + c + end / 2, width / 2, [s + c + b, t + end, width]), block(-(s + c + b) / 2, -(gap / 2 + 1.5 * t + c + end / 2), width / 2, [s + c + b, t + end, width]), // the base's arms, from its back to the outer leaves
+    block(-(s + c + b) / 2, gap / 2 + 1.5 * t + c + end / 2, width / 2, [s + c + b, t + end, width]),
+    block(-(s + c + b) / 2, -(gap / 2 + 1.5 * t + c + end / 2), width / 2, [s + c + b, t + end, width]), // the base's arms, from its back to the outer leaves
     block(-s - c - b / 2, 0, width / 2, [b, full, width]), // the base's back, behind the shuttle
     block(length + end / 2, 0, width / 2, [end, full, width]), // the intermediate block, joining all four leaves
   );
@@ -428,7 +632,13 @@ export function compoundGuide({ length, thickness: t, width, gap, clearance, shu
 export function compoundGuideModel(p, m) {
   need('compoundGuideModel', arguments[0], arguments[1]);
   const one = fixedGuidedModel(p, m);
-  return { stiffness: one.stiffness, strain: (d) => one.strain(d / 2), travel: (e) => 2 * one.travel(e), stress: (d) => m.E * one.strain(d / 2), drop: () => 0 };
+  return {
+    stiffness: one.stiffness,
+    strain: (d) => one.strain(d / 2),
+    travel: (e) => 2 * one.travel(e),
+    stress: (d) => m.E * one.strain(d / 2),
+    drop: () => 0,
+  };
 }
 
 /**
@@ -446,9 +656,16 @@ export function compoundGuideModel(p, m) {
  *   slots' width; bridge: the bridges' width along y; panel: each panel's length along x (default width)
  */
 export function letJoint({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb, panel }) {
-  const a = panel ?? W, c = sl / 2 + wt + sl, cut = (x, y, sx, sy) => block(x, y, h / 2, [sx, sy, h + 2]);
-  const sheet = block(0, 0, h / 2, [2 * (a + c), W, h]), centre = cut(0, 0, sl, W - 2 * wb), len = (W - wb) / 2;
-  const outer = [1, -1].flatMap((s) => [cut(s * (sl + wt), (W + wb) / 4, sl, len), cut(s * (sl + wt), -(W + wb) / 4, sl, len)]);
+  const a = panel ?? W,
+    c = sl / 2 + wt + sl,
+    cut = (x, y, sx, sy) => block(x, y, h / 2, [sx, sy, h + 2]);
+  const sheet = block(0, 0, h / 2, [2 * (a + c), W, h]),
+    centre = cut(0, 0, sl, W - 2 * wb),
+    len = (W - wb) / 2;
+  const outer = [1, -1].flatMap((s) => [
+    cut(s * (sl + wt), (W + wb) / 4, sl, len),
+    cut(s * (sl + wt), -(W + wb) / 4, sl, len),
+  ]);
   return subtract(sheet, centre, ...outer);
 }
 /**
@@ -460,14 +677,31 @@ export function letJoint({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb
  */
 export function letJointModel({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb }, { E, nu = 0.35 }) {
   need('letJointModel', arguments[0], arguments[1]);
-  const G = E / (2 * (1 + nu)), a = Math.max(wt, h), b = Math.min(wt, h);
+  const G = E / (2 * (1 + nu)),
+    a = Math.max(wt, h),
+    b = Math.min(wt, h);
   const J = a * b ** 3 * (1 / 3 - 0.21 * (b / a) * (1 - b ** 4 / (12 * a ** 4))); // a rectangle's torsion constant (Roark)
-  const Lt = (W - 3 * wb) / 2, kt = (G * J) / Lt; // a half-bar: from the middle bridge to an end bridge
-  const Ib = (wb * h ** 3) / 12, kb = (E * Ib) / sl; // an end bridge: across the central slot, bending about y
-  const path = 1 / (2 / kt + 1 / kb), stiffness = 2 * path;
-  const strain = (th) => { const T = path * th, tau = (T * (3 * a + 1.8 * b)) / (a * a * b * b); return Math.max((Math.sqrt(3) * tau) / E, (T * h) / (2 * E * Ib)); };
+  const Lt = (W - 3 * wb) / 2,
+    kt = (G * J) / Lt; // a half-bar: from the middle bridge to an end bridge
+  const Ib = (wb * h ** 3) / 12,
+    kb = (E * Ib) / sl; // an end bridge: across the central slot, bending about y
+  const path = 1 / (2 / kt + 1 / kb),
+    stiffness = 2 * path;
+  const strain = (th) => {
+    const T = path * th,
+      tau = (T * (3 * a + 1.8 * b)) / (a * a * b * b);
+    return Math.max((Math.sqrt(3) * tau) / E, (T * h) / (2 * E * Ib));
+  };
   const angle = (e) => e / strain(1);
-  return { stiffness, strain, angle, travel: angle, stress: (th) => E * strain(th), twist: (th) => (path * th) / kt, bend: (th) => (path * th) / kb };
+  return {
+    stiffness,
+    strain,
+    angle,
+    travel: angle,
+    stress: (th) => E * strain(th),
+    twist: (th) => (path * th) / kt,
+    bend: (th) => (path * th) / kb,
+  };
 }
 
 /**
@@ -489,13 +723,32 @@ export function letJointModel({ width: W, thickness: h, bar: wt, slot: sl, bridg
  *   along x (default 2 × thickness, at least 3)
  */
 export function constantForce({ leaf: l, thickness: t, width, pin = 1.75, boss = 3, slider }) {
-  const s = slider ?? Math.max(3, 2 * t), hole = cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [l, 0, width / 2], segments: 32 });
-  return subtract(union(block(-s / 2, 0, width / 2, [s, 2 * boss, width]), block(l / 2, 0, width / 2, [l, t, width]), cylinder({ radius: boss, height: width, center: [l, 0, width / 2], segments: 48 })), hole);
+  const s = slider ?? Math.max(3, 2 * t),
+    hole = cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [l, 0, width / 2], segments: 32 });
+  return subtract(
+    union(
+      block(-s / 2, 0, width / 2, [s, 2 * boss, width]),
+      block(l / 2, 0, width / 2, [l, t, width]),
+      cylinder({ radius: boss, height: width, center: [l, 0, width / 2], segments: 48 }),
+    ),
+    hole,
+  );
 }
 /** The crank for constantForce: a bar with a boss and a pin hole at each end. @param {{ leaf: number, thickness: number, width: number, crank?: number, pin?: number, boss?: number }} p */
 export function constantForceCrank({ leaf: l, thickness: t, width, crank, pin = 1.75, boss = 3 }) {
-  const r = crank ?? l / 2, at = (x, radius) => cylinder({ radius, height: width + (radius < boss ? 2 : 0), center: [x, 0, width / 2], segments: radius < boss ? 32 : 48 });
-  return subtract(union(block(r / 2, 0, width / 2, [r, Math.max(2 * t, boss), width]), at(0, boss), at(r, boss)), at(0, pin / 2 + 0.1), at(r, pin / 2 + 0.1));
+  const r = crank ?? l / 2,
+    at = (x, radius) =>
+      cylinder({
+        radius,
+        height: width + (radius < boss ? 2 : 0),
+        center: [x, 0, width / 2],
+        segments: radius < boss ? 32 : 48,
+      });
+  return subtract(
+    union(block(r / 2, 0, width / 2, [r, Math.max(2 * t, boss), width]), at(0, boss), at(r, boss)),
+    at(0, pin / 2 + 0.1),
+    at(r, pin / 2 + 0.1),
+  );
 }
 /**
  * @param {{ leaf: number, thickness: number, width: number, crank?: number, rest?: number }} p @param {Material} m
@@ -508,32 +761,71 @@ export function constantForceCrank({ leaf: l, thickness: t, width, crank, pin = 
  */
 export function constantForceModel({ leaf: l, thickness: t, width: w, crank, rest = 5 }, { E }) {
   need('constantForceModel', arguments[0], arguments[1]);
-  const g = 0.85, Kt = 2.65, r2 = crank ?? l / 2, I = (w * t ** 3) / 12, K = (g * Kt * E * I) / l, rest0 = (rest * Math.PI) / 180;
+  const g = 0.85,
+    Kt = 2.65,
+    r2 = crank ?? l / 2,
+    I = (w * t ** 3) / 12,
+    K = (g * Kt * E * I) / l,
+    rest0 = (rest * Math.PI) / 180;
   // The slider's line is y = 0; the ground pin O sits at (0, −d) beside it, so at rest the pin B is on the line and the
   // leaf straight. The slider at xC: the leaf's pivot P at xP = xC − (1 − γ)l, its rigid part γl long reaching B, which
   // is also r2 from O: where the two circles cross, on the side B rises to
-  const d = r2 * Math.sin(rest0), reach = r2 * Math.cos(rest0), gl = g * l;
+  const d = r2 * Math.sin(rest0),
+    reach = r2 * Math.cos(rest0),
+    gl = g * l;
   const at = (xC) => {
-    const xP = xC - (1 - g) * l, D = Math.hypot(xP, d), a = (r2 * r2 - gl * gl + D * D) / (2 * D), hh = r2 * r2 - a * a;
+    const xP = xC - (1 - g) * l,
+      D = Math.hypot(xP, d),
+      a = (r2 * r2 - gl * gl + D * D) / (2 * D),
+      hh = r2 * r2 - a * a;
     if (!(hh >= 0) || D < 1e-9) return null;
-    const ux = xP / D, uy = (0 + d) / D, h = Math.sqrt(hh); // from O toward P
-    const B = [[a * ux - h * uy, -d + a * uy + h * ux], [a * ux + h * uy, -d + a * uy - h * ux]].sort((p, q) => q[1] - p[1])[0];
+    const ux = xP / D,
+      uy = (0 + d) / D,
+      h = Math.sqrt(hh); // from O toward P
+    const B = [
+      [a * ux - h * uy, -d + a * uy + h * ux],
+      [a * ux + h * uy, -d + a * uy - h * ux],
+    ].sort((p, q) => q[1] - p[1])[0];
     return { Th: Math.atan2(B[1], B[0] - xP), t2: Math.atan2(B[1] + d, B[0]) };
   };
-  const xRest = reach + l, Th0 = Math.PI;
-  const U = (xC) => { const a = at(xC); return a ? 0.5 * K * (a.Th - Th0) ** 2 : NaN; };
+  const xRest = reach + l,
+    Th0 = Math.PI;
+  const U = (xC) => {
+    const a = at(xC);
+    return a ? 0.5 * K * (a.Th - Th0) ** 2 : NaN;
+  };
   const square = gl > Math.abs(r2 - d) ? Math.sqrt(gl * gl - (r2 - d) ** 2) + (1 - g) * l : null; // the crank square to the line: B at (0, r2 − d)
   const stroke = square != null && square < xRest ? xRest - square : xRest - (1 - g) * l - r2 - 1e-6;
   const force = (s) => (s <= 0 || s > stroke ? 0 : -(U(xRest - s + 1e-4) - U(xRest - s - 1e-4)) / 2e-4);
-  const strain = (s) => { const a = at(xRest - Math.min(Math.max(s, 0), stroke)); return a ? (g * Kt * t * Math.abs(a.Th - Th0)) / (2 * l) : NaN; };
-  const travel = (e) => { let lo = 0, hi = stroke; if (strain(hi) <= e) return hi; for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (strain(mid) < e) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+  const strain = (s) => {
+    const a = at(xRest - Math.min(Math.max(s, 0), stroke));
+    return a ? (g * Kt * t * Math.abs(a.Th - Th0)) / (2 * l) : NaN;
+  };
+  const travel = (e) => {
+    let lo = 0,
+      hi = stroke;
+    if (strain(hi) <= e) return hi;
+    for (let i = 0; i < 50; i++) {
+      const mid = (lo + hi) / 2;
+      if (strain(mid) < e) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
   // The flat stretch: the longest run of the curve within ±5% of one of its own values
-  const n = 400, pts = Array.from({ length: n }, (_, i) => { const s = ((i + 1) * stroke) / n; return { s, F: force(s) }; });
+  const n = 400,
+    pts = Array.from({ length: n }, (_, i) => {
+      const s = ((i + 1) * stroke) / n;
+      return { s, F: force(s) };
+    });
   let flat = { from: 0, to: 0, force: 0 };
   for (let i = 0; i < n; i += 2) {
-    const lvl = pts[i].F; if (!(lvl > 0)) continue;
-    let j = i; while (j < n && Math.abs(pts[j].F - lvl) <= 0.05 * lvl) j++;
-    let i0 = i; while (i0 > 0 && Math.abs(pts[i0 - 1].F - lvl) <= 0.05 * lvl) i0--;
+    const lvl = pts[i].F;
+    if (!(lvl > 0)) continue;
+    let j = i;
+    while (j < n && Math.abs(pts[j].F - lvl) <= 0.05 * lvl) j++;
+    let i0 = i;
+    while (i0 > 0 && Math.abs(pts[i0 - 1].F - lvl) <= 0.05 * lvl) i0--;
     if (pts[j - 1].s - pts[i0].s > flat.to - flat.from) flat = { from: pts[i0].s, to: pts[j - 1].s, force: lvl };
   }
   // (stiffness is the leaf's, torsional, N·mm a radian: along x the force is the linkage's, force(s), and the energy
@@ -553,9 +845,15 @@ export function constantForceModel({ leaf: l, thickness: t, width: w, crank, res
  *   arms: the blocks either side, along x (default 4 × along)
  */
 export function ellipticalHinge({ along: a, across: b, neck: t, width, arms }) {
-  const arm = arms ?? 4 * a, total = 2 * arm + 2 * a, h = t + 2 * b;
+  const arm = arms ?? 4 * a,
+    total = 2 * arm + 2 * a,
+    h = t + 2 * b;
   const bar = block(total / 2, 0, width / 2, [total, h, width]);
-  const notch = (y) => translate([arm + a, y, width / 2], jscad.transforms.scale([a, b, 1], cylinder({ radius: 1, height: width + 2, segments: 64 })));
+  const notch = (y) =>
+    translate(
+      [arm + a, y, width / 2],
+      jscad.transforms.scale([a, b, 1], cylinder({ radius: 1, height: width + 2, segments: 64 })),
+    );
   return subtract(bar, notch(t / 2 + b), notch(-t / 2 - b));
 }
 /**
@@ -566,10 +864,17 @@ export function ellipticalHinge({ along: a, across: b, neck: t, width, arms }) {
  */
 export function ellipticalHingeModel({ along: a, across: b, neck: t, width: w }, { E, concentration = 1.2 }) {
   need('ellipticalHingeModel', arguments[0], arguments[1]);
-  const n = 2000, dx = (2 * a) / n;
+  const n = 2000,
+    dx = (2 * a) / n;
   let compliance = 0;
-  for (let i = 0; i < n; i++) { const x = -a + (i + 0.5) * dx, h = t + 2 * b * (1 - Math.sqrt(Math.max(0, 1 - (x / a) ** 2))); compliance += dx / ((E * w * h ** 3) / 12); }
-  const stiffness = 1 / compliance, Imin = (w * t ** 3) / 12, strain = (th) => (concentration * stiffness * th * (t / 2)) / (E * Imin);
+  for (let i = 0; i < n; i++) {
+    const x = -a + (i + 0.5) * dx,
+      h = t + 2 * b * (1 - Math.sqrt(Math.max(0, 1 - (x / a) ** 2)));
+    compliance += dx / ((E * w * h ** 3) / 12);
+  }
+  const stiffness = 1 / compliance,
+    Imin = (w * t ** 3) / 12,
+    strain = (th) => (concentration * stiffness * th * (t / 2)) / (E * Imin);
   const angle = (e) => e / strain(1);
   return { stiffness, strain, angle, travel: angle, stress: (th) => E * strain(th) };
 }
@@ -587,11 +892,24 @@ export function ellipticalHingeModel({ along: a, across: b, neck: t, width: w },
  *   gap in the rim the arm passes through, degrees (default 60)
  */
 export function cartwheel({ spoke: s, thickness: t, width, hub, rim = 3, arm, opening = 60 }) {
-  const r = hub ?? Math.max(2, 2 * t), Ri = r + s, Ro = Ri + rim, reach = arm ?? 2 * s, aw = Math.max(3, 2 * t);
-  const ring = subtract(cylinder({ radius: Ro, height: width, center: [0, 0, width / 2], segments: 96 }), cylinder({ radius: Ri, height: width + 2, center: [0, 0, width / 2], segments: 96 }));
+  const r = hub ?? Math.max(2, 2 * t),
+    Ri = r + s,
+    Ro = Ri + rim,
+    reach = arm ?? 2 * s,
+    aw = Math.max(3, 2 * t);
+  const ring = subtract(
+    cylinder({ radius: Ro, height: width, center: [0, 0, width / 2], segments: 96 }),
+    cylinder({ radius: Ri, height: width + 2, center: [0, 0, width / 2], segments: 96 }),
+  );
   const gap = block(Ro / 2 + 1, 0, width / 2, [Ro + 2, 2 * Ro * Math.sin((opening * Math.PI) / 360), width + 2]);
   const leaf = (angle) => jscad.transforms.rotateZ(angle, block(0, 0, width / 2, [2 * Ri + 1, t, width]));
-  return union(subtract(ring, gap), cylinder({ radius: r, height: width, center: [0, 0, width / 2], segments: 48 }), leaf(Math.PI / 4), leaf(-Math.PI / 4), block((Ro + reach) / 2, 0, width / 2, [Ro + reach, aw, width]));
+  return union(
+    subtract(ring, gap),
+    cylinder({ radius: r, height: width, center: [0, 0, width / 2], segments: 48 }),
+    leaf(Math.PI / 4),
+    leaf(-Math.PI / 4),
+    block((Ro + reach) / 2, 0, width / 2, [Ro + reach, aw, width]),
+  );
 }
 /**
  * @param {{ spoke: number, thickness: number, width: number, hub?: number }} p @param {Material} m
@@ -603,7 +921,11 @@ export function cartwheelModel({ spoke: s, thickness: t, width: w, hub }, { E })
   // Each spoke is a beam fixed at the rim, its hub end turned through θ and carried round by rθ. Its moment at the
   // hub is 4EI/s × (1 + 1.5 r/s) θ, which sets the strain; the hub also feels its shear, 6EI/s² × (1 + 2 r/s) θ, at
   // the hub's radius, so the torque a spoke gives is 4EI/s × (1 + 3 r/s + 3 r²/s²) θ.
-  const r = hub ?? Math.max(2, 2 * t), I = (w * t ** 3) / 12, carried = 1 + (1.5 * r) / s, stiffness = ((16 * E * I) / s) * (1 + (3 * r) / s + (3 * r * r) / (s * s)), strain = (th) => (2 * t * th * carried) / s;
+  const r = hub ?? Math.max(2, 2 * t),
+    I = (w * t ** 3) / 12,
+    carried = 1 + (1.5 * r) / s,
+    stiffness = ((16 * E * I) / s) * (1 + (3 * r) / s + (3 * r * r) / (s * s)),
+    strain = (th) => (2 * t * th * carried) / s;
   const angle = (e) => e / strain(1);
   return { stiffness, strain, angle, travel: angle, stress: (th) => E * strain(th) };
 }
@@ -614,25 +936,41 @@ export function cartwheelModel({ spoke: s, thickness: t, width: w, hub }, { E })
 // the arms' faces in a curve, never a square corner. Drawn like the other hinges: the arms along x, the bar's height
 // along y, its width up z.
 function notched(half, span, H, arm, width) {
-  const n = Math.max(80, Math.ceil(span / 0.05)), top = [[0, H / 2], ...Array.from({ length: n + 1 }, (_, i) => [arm + (span * i) / n, half((span * i) / n)]), [2 * arm + span, H / 2]];
-  const lower = top.map(([x, y]) => [x, -y]), upper = top.slice().reverse(); // anticlockwise: along the underside, back along the top
+  const n = Math.max(80, Math.ceil(span / 0.05)),
+    top = [
+      [0, H / 2],
+      ...Array.from({ length: n + 1 }, (_, i) => [arm + (span * i) / n, half((span * i) / n)]),
+      [2 * arm + span, H / 2],
+    ];
+  const lower = top.map(([x, y]) => [x, -y]),
+    upper = top.slice().reverse(); // anticlockwise: along the underside, back along the top
   return jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: [...lower, ...upper] }));
 }
 // Its turn: the compliance ∫ dx / EI(x) along the notch (the arms taken as rigid, as for the elliptical hinge), and
 // the strain at the thinnest neck t for the moment k θ, times the notch's concentration
 function notchModel(half, span, t, w, E, concentration) {
-  const n = 2000, dx = span / n;
+  const n = 2000,
+    dx = span / n;
   let compliance = 0;
-  for (let i = 0; i < n; i++) { const h = 2 * half((i + 0.5) * dx); compliance += dx / ((E * w * h ** 3) / 12); }
-  const stiffness = 1 / compliance, Imin = (w * t ** 3) / 12, strain = (th) => (concentration * stiffness * th * (t / 2)) / (E * Imin);
+  for (let i = 0; i < n; i++) {
+    const h = 2 * half((i + 0.5) * dx);
+    compliance += dx / ((E * w * h ** 3) / 12);
+  }
+  const stiffness = 1 / compliance,
+    Imin = (w * t ** 3) / 12,
+    strain = (th) => (concentration * stiffness * th * (t / 2)) / (E * Imin);
   const angle = (e) => e / strain(1);
   return { stiffness, strain, angle, travel: angle, stress: (th) => E * strain(th) };
 }
 // The corner-filleted neck: flat for l, rising to the arms in quarter circles of radius r
-const filletHalf = (l, r, t) => (x) => { const d = x < r ? r - x : x > r + l ? x - r - l : 0; return t / 2 + r - Math.sqrt(Math.max(0, r * r - d * d)); };
+const filletHalf = (l, r, t) => (x) => {
+  const d = x < r ? r - x : x > r + l ? x - r - l : 0;
+  return t / 2 + r - Math.sqrt(Math.max(0, r * r - d * d));
+};
 function refuseHinge(what, p, m) {
   need(what, p, m);
-  if (p.concentration !== undefined && !(p.concentration >= 1)) throw new Error(`${what}: concentration is a factor of 1 or more (got ${p.concentration})`);
+  if (p.concentration !== undefined && !(p.concentration >= 1))
+    throw new Error(`${what}: concentration is a factor of 1 or more (got ${p.concentration})`);
 }
 
 /**
@@ -646,7 +984,8 @@ function refuseHinge(what, p, m) {
  */
 export function filletHinge(p) {
   refuseHinge('filletHinge', p);
-  const { flex: l, radius: r, neck: t, width, arms } = p, arm = arms ?? Math.max(3, 4 * r);
+  const { flex: l, radius: r, neck: t, width, arms } = p,
+    arm = arms ?? Math.max(3, 4 * r);
   return notched(filletHalf(l, r, t), l + 2 * r, t + 2 * r, arm, width);
 }
 /**
@@ -676,7 +1015,10 @@ export function hyperbolicHinge(p) {
   const { along: a, across: b, neck: t, width, arms } = p;
   return notched(hyperbolicHalf(a, b, t), 2 * a, t + 2 * b, arms ?? 4 * a, width);
 }
-const hyperbolicHalf = (a, b, t) => { const c = a / Math.sqrt(((t + 2 * b) / t) ** 2 - 1); return (x) => (t / 2) * Math.sqrt(1 + ((x - a) / c) ** 2); };
+const hyperbolicHalf = (a, b, t) => {
+  const c = a / Math.sqrt(((t + 2 * b) / t) ** 2 - 1);
+  return (x) => (t / 2) * Math.sqrt(1 + ((x - a) / c) ** 2);
+};
 /**
  * @param {{ along: number, across: number, neck: number, width: number }} p
  * @param {Material & { concentration?: number }} m concentration: at the neck (default 1.2, an estimate as above)
@@ -689,13 +1031,25 @@ export function hyperbolicHingeModel(p, m) {
 }
 
 // ---------- the spiral (clock) spring ----------
-const smoothStep = (u) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
+const smoothStep = (u) => {
+  const v = Math.min(1, Math.max(0, u));
+  return v * v * (3 - 2 * v);
+};
 function refuseSpiral(what, p, m) {
   need(what, p, m);
   const { hub: r0, turns: n, pitch: pt, thickness: t } = p;
-  if (!(n >= 1.25)) throw new Error(`${what}: turns is 1.25 or more (got ${n}): each end is thickened over a quarter turn, and with fewer turns the two thickened ends lie side by side, a coil apart, and need more pitch than the 1.5 × thickness allowed for`);
-  if (!(r0 > t)) throw new Error(`${what}: the hub's radius ${r0} mm must be more than the thickness ${t} mm, so the strip's thickened root can wrap it`);
-  if (!(pt > 1.5 * t)) throw new Error(`${what}: the pitch ${pt} mm must be more than 1.5 × the thickness (${+(1.5 * t).toFixed(3)} mm): the coils, with their ends thickened to twice the strip, need room between them`);
+  if (!(n >= 1.25))
+    throw new Error(
+      `${what}: turns is 1.25 or more (got ${n}): each end is thickened over a quarter turn, and with fewer turns the two thickened ends lie side by side, a coil apart, and need more pitch than the 1.5 × thickness allowed for`,
+    );
+  if (!(r0 > t))
+    throw new Error(
+      `${what}: the hub's radius ${r0} mm must be more than the thickness ${t} mm, so the strip's thickened root can wrap it`,
+    );
+  if (!(pt > 1.5 * t))
+    throw new Error(
+      `${what}: the pitch ${pt} mm must be more than 1.5 × the thickness (${+(1.5 * t).toFixed(3)} mm): the coils, with their ends thickened to twice the strip, need room between them`,
+    );
 }
 /**
  * A spiral spring's centreline and thickness: an Archimedean spiral r = hub + pitch × φ / 2π from the hub (φ = 0, on
@@ -706,10 +1060,16 @@ function refuseSpiral(what, p, m) {
  * @returns {{ path: number[][], thickness: number[], length: number }}
  */
 export function spiralPath(p) {
-  const { hub: r0, turns: n, pitch: pt, thickness: t } = p, N = Math.max(96, Math.ceil(n * 144)), end = 2 * Math.PI * n, path = [], thickness = [];
+  const { hub: r0, turns: n, pitch: pt, thickness: t } = p,
+    N = Math.max(96, Math.ceil(n * 144)),
+    end = 2 * Math.PI * n,
+    path = [],
+    thickness = [];
   for (let i = 0; i <= N; i++) {
-    const f = (end * i) / N, r = r0 + (pt * f) / (2 * Math.PI);
-    path.push([r * Math.cos(f), r * Math.sin(f)]); thickness.push(t * (2 - smoothStep(Math.min(f, end - f) / (Math.PI / 2))));
+    const f = (end * i) / N,
+      r = r0 + (pt * f) / (2 * Math.PI);
+    path.push([r * Math.cos(f), r * Math.sin(f)]);
+    thickness.push(t * (2 - smoothStep(Math.min(f, end - f) / (Math.PI / 2))));
   }
   let length = 0;
   for (let i = 1; i <= N; i++) length += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
@@ -729,14 +1089,33 @@ export function spiralPath(p) {
  */
 export function spiralSpring(p) {
   refuseSpiral('spiralSpring', p);
-  const { path, thickness } = spiralPath(p), w = p.width, t = p.thickness, Rb = p.anchor ?? Math.max(2, 2 * t);
-  const side = (k) => path.map((pt, i) => { // offset k = ±1 by half the strip there: -1 outward, +1 inward
-    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = thickness[i] / 2;
-    return [pt[0] - (k * dy * h) / l, pt[1] + (k * dx * h) / l];
-  });
-  const strip = jscad.extrusions.extrudeLinear({ height: w }, jscad.primitives.polygon({ points: [...side(-1), ...side(1).reverse()] }));
-  const last = path.at(-1), ro = Math.hypot(...last), out = ro + Rb - t; // the boss reaches in only to the strip's inner face, so it keeps the coils' gap
-  return union(strip, cylinder({ radius: p.hub, height: w, center: [0, 0, w / 2], segments: 64 }), cylinder({ radius: Rb, height: w, center: [(last[0] / ro) * out, (last[1] / ro) * out, w / 2], segments: 48 }));
+  const { path, thickness } = spiralPath(p),
+    w = p.width,
+    t = p.thickness,
+    Rb = p.anchor ?? Math.max(2, 2 * t);
+  const side = (k) =>
+    path.map((pt, i) => {
+      // offset k = ±1 by half the strip there: -1 outward, +1 inward
+      const a = path[Math.max(0, i - 1)],
+        b = path[Math.min(path.length - 1, i + 1)],
+        dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        l = Math.hypot(dx, dy) || 1,
+        h = thickness[i] / 2;
+      return [pt[0] - (k * dy * h) / l, pt[1] + (k * dx * h) / l];
+    });
+  const strip = jscad.extrusions.extrudeLinear(
+    { height: w },
+    jscad.primitives.polygon({ points: [...side(-1), ...side(1).reverse()] }),
+  );
+  const last = path.at(-1),
+    ro = Math.hypot(...last),
+    out = ro + Rb - t; // the boss reaches in only to the strip's inner face, so it keeps the coils' gap
+  return union(
+    strip,
+    cylinder({ radius: p.hub, height: w, center: [0, 0, w / 2], segments: 64 }),
+    cylinder({ radius: Rb, height: w, center: [(last[0] / ro) * out, (last[1] / ro) * out, w / 2], segments: 48 }),
+  );
 }
 /**
  * The hub turned θ about its centre, which a shaft holds where it is, the outer end clamped: Castigliano on the
@@ -754,26 +1133,72 @@ export function spiralSpring(p) {
  */
 export function spiralSpringModel(p, m) {
   refuseSpiral('spiralSpringModel', p, m);
-  const { path, thickness, length } = spiralPath(p), { E } = m, w = p.width, t = p.thickness, pt = p.pitch;
-  const seg = path.slice(1).map((b, i) => { const a = path[i], h = (thickness[i] + thickness[i + 1]) / 2; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ds: Math.hypot(b[0] - a[0], b[1] - a[1]), h, EI: (E * w * h ** 3) / 12 }; });
+  const { path, thickness, length } = spiralPath(p),
+    { E } = m,
+    w = p.width,
+    t = p.thickness,
+    pt = p.pitch;
+  const seg = path.slice(1).map((b, i) => {
+    const a = path[i],
+      h = (thickness[i] + thickness[i + 1]) / 2;
+    return {
+      x: (a[0] + b[0]) / 2,
+      y: (a[1] + b[1]) / 2,
+      ds: Math.hypot(b[0] - a[0], b[1] - a[1]),
+      h,
+      EI: (E * w * h ** 3) / 12,
+    };
+  });
   let S = [0, 0, 0, 0, 0, 0]; // ∫ 1, x, y, xx, xy, yy over EI
-  for (const g of seg) { const k = g.ds / g.EI; S = [S[0] + k, S[1] + k * g.x, S[2] + k * g.y, S[3] + k * g.x * g.x, S[4] + k * g.x * g.y, S[5] + k * g.y * g.y]; }
-  let T, a = 0, b = 0;
+  for (const g of seg) {
+    const k = g.ds / g.EI;
+    S = [S[0] + k, S[1] + k * g.x, S[2] + k * g.y, S[3] + k * g.x * g.x, S[4] + k * g.x * g.y, S[5] + k * g.y * g.y];
+  }
+  let T,
+    a = 0,
+    b = 0;
   if (p.floating) T = 1 / S[0];
-  else [T, a, b] = solve3([[S[0], S[1], S[2]], [S[1], S[3], S[4]], [S[2], S[4], S[5]]], [1, 0, 0]);
-  const per = Math.max(...seg.map((g) => (Math.abs(T + a * g.x + b * g.y) * g.h) / (2 * g.EI))), strain = (th) => per * Math.abs(th), angle = (e) => e / per;
-  return { stiffness: T, strain, angle, travel: angle, stress: (th) => E * strain(th), length, gap: spiralGap(path, thickness, p.turns) };
+  else
+    [T, a, b] = solve3(
+      [
+        [S[0], S[1], S[2]],
+        [S[1], S[3], S[4]],
+        [S[2], S[4], S[5]],
+      ],
+      [1, 0, 0],
+    );
+  const per = Math.max(...seg.map((g) => (Math.abs(T + a * g.x + b * g.y) * g.h) / (2 * g.EI))),
+    strain = (th) => per * Math.abs(th),
+    angle = (e) => e / per;
+  return {
+    stiffness: T,
+    strain,
+    angle,
+    travel: angle,
+    stress: (th) => E * strain(th),
+    length,
+    gap: spiralGap(path, thickness, p.turns),
+  };
 }
 // The least gap between neighbouring coils as drawn: each point of the centreline against those 0.75 to 1.25 turns on,
 // their distance less half of each one's thickness
 function spiralGap(path, thickness, turns) {
   const per = (path.length - 1) / turns;
   let least = Infinity;
-  for (let i = 0; i < path.length; i++) for (let j = i + Math.ceil(per * 0.75); j <= Math.min(path.length - 1, i + Math.floor(per * 1.25)); j++) least = Math.min(least, Math.hypot(path[i][0] - path[j][0], path[i][1] - path[j][1]) - (thickness[i] + thickness[j]) / 2);
+  for (let i = 0; i < path.length; i++)
+    for (let j = i + Math.ceil(per * 0.75); j <= Math.min(path.length - 1, i + Math.floor(per * 1.25)); j++)
+      least = Math.min(
+        least,
+        Math.hypot(path[i][0] - path[j][0], path[i][1] - path[j][1]) - (thickness[i] + thickness[j]) / 2,
+      );
   return least;
 }
-function solve3(A, v) { // Cramer's rule, for a small symmetric system
-  const det = (M) => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+function solve3(A, v) {
+  // Cramer's rule, for a small symmetric system
+  const det = (M) =>
+    M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) -
+    M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
+    M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
   const D = det(A);
   return [0, 1, 2].map((j) => det(A.map((row, i) => row.map((x, k) => (k === j ? v[i] : x)))) / D);
 }
@@ -795,9 +1220,17 @@ export function pinnedLeaf(p) {
 }
 function pinned(what, p, m) {
   need(what, p, m);
-  const { length: L, flex: l, thickness: t } = p, T = p.link ?? Math.max(2, 3 * t), e = p.ends ?? Math.max(3, 2 * t);
-  if (!(T >= 1.5 * t)) throw new Error(`${what}: the link (${T} mm) must be at least 1.5 × the necks' thickness (${t} mm), or it bends as much as they do`);
-  const r = (T - t) / 2, pivot = l + 2 * r, span = 2 * pivot + L, neck = filletHalf(l, r, t);
+  const { length: L, flex: l, thickness: t } = p,
+    T = p.link ?? Math.max(2, 3 * t),
+    e = p.ends ?? Math.max(3, 2 * t);
+  if (!(T >= 1.5 * t))
+    throw new Error(
+      `${what}: the link (${T} mm) must be at least 1.5 × the necks' thickness (${t} mm), or it bends as much as they do`,
+    );
+  const r = (T - t) / 2,
+    pivot = l + 2 * r,
+    span = 2 * pivot + L,
+    neck = filletHalf(l, r, t);
   const half = (s) => (s < pivot ? neck(s) : s <= pivot + L ? T / 2 : neck(s - pivot - L));
   return { T, e, r, pivot, span, half, neck };
 }
@@ -811,9 +1244,13 @@ function pinned(what, p, m) {
  *   mm; along: N/mm
  */
 export function pinnedLeafModel(p, m) {
-  const q = pinned('pinnedLeafModel', p, m), { E } = m, w = p.width;
-  const g = profiled(q.half, q.span, w, E, 'guided'), K = notchModel(q.neck, q.pivot, p.thickness, w, E, 1).stiffness;
-  const n = 2000, ds = q.span / n;
+  const q = pinned('pinnedLeafModel', p, m),
+    { E } = m,
+    w = p.width;
+  const g = profiled(q.half, q.span, w, E, 'guided'),
+    K = notchModel(q.neck, q.pivot, p.thickness, w, E, 1).stiffness;
+  const n = 2000,
+    ds = q.span / n;
   let c = 0;
   for (let i = 0; i < n; i++) c += ds / (E * w * 2 * q.half((i + 0.5) * ds));
   return { ...g, pivot: K, apart: q.span - q.pivot, along: 1 / c };
@@ -824,8 +1261,12 @@ function refuseTube(what, p, m) {
   need(what, p, m);
   const { radius: r, thickness: t, slot: s } = p;
   if (!(t < r)) throw new Error(`${what}: the wall (${t} mm) must be thinner than the tube's mean radius (${r} mm)`);
-  if (!(s < Math.PI * r)) throw new Error(`${what}: the slot (${s} mm) must be under half the tube's round (${+(Math.PI * r).toFixed(2)} mm)`);
-  if (m?.nu !== undefined && !(m.nu >= 0 && m.nu < 0.5)) throw new Error(`${what}: Poisson's ratio nu is from 0 to under 0.5 (got ${m.nu})`);
+  if (!(s < Math.PI * r))
+    throw new Error(
+      `${what}: the slot (${s} mm) must be under half the tube's round (${+(Math.PI * r).toFixed(2)} mm)`,
+    );
+  if (m?.nu !== undefined && !(m.nu >= 0 && m.nu < 0.5))
+    throw new Error(`${what}: Poisson's ratio nu is from 0 to under 0.5 (got ${m.nu})`);
 }
 /**
  * A split tube: a thin tube standing on the bed, slotted along its length between two closed collars. Cut open, it
@@ -840,9 +1281,18 @@ function refuseTube(what, p, m) {
  */
 export function splitTube(p) {
   refuseTube('splitTube', p);
-  const { radius: r, thickness: t, length: L, slot: s } = p, c = p.collar ?? Math.max(3, 2 * t), H = L + 2 * c;
-  const tube = subtract(cylinder({ radius: r + t / 2, height: H, center: [0, 0, H / 2], segments: 96 }), cylinder({ radius: r - t / 2, height: H + 2, center: [0, 0, H / 2], segments: 96 }));
-  const end = (z) => translate([r, 0, z], jscad.transforms.rotateY(Math.PI / 2, cylinder({ radius: s / 2, height: 2 * t + 2, segments: 32 })));
+  const { radius: r, thickness: t, length: L, slot: s } = p,
+    c = p.collar ?? Math.max(3, 2 * t),
+    H = L + 2 * c;
+  const tube = subtract(
+    cylinder({ radius: r + t / 2, height: H, center: [0, 0, H / 2], segments: 96 }),
+    cylinder({ radius: r - t / 2, height: H + 2, center: [0, 0, H / 2], segments: 96 }),
+  );
+  const end = (z) =>
+    translate(
+      [r, 0, z],
+      jscad.transforms.rotateY(Math.PI / 2, cylinder({ radius: s / 2, height: 2 * t + 2, segments: 32 })),
+    );
   return subtract(tube, block(r, 0, c + L / 2, [2 * t + 2, s, L]), end(c), end(c + L));
 }
 /**
@@ -856,10 +1306,29 @@ export function splitTube(p) {
  */
 export function splitTubeModel(p, m) {
   refuseTube('splitTubeModel', p, m);
-  const { radius: r, thickness: t, length: L, slot: s } = p, { E, nu = 0.35 } = m, G = E / (2 * (1 + nu)), J = ((2 * Math.PI * r - s) * t ** 3) / 3;
-  const per = (Math.sqrt(3) * G * t) / (L * E), strain = (th) => per * Math.abs(th), angle = (e) => e / per;
-  const findings = [{ level: 'warn', code: 'flexure.layers', text: `a split tube prints standing, so its twist shears the wall along the layers' bonds: the strain limit is the filament's, and the bonds are weaker, so allow it less travel than the limit says or test it` }];
-  return { stiffness: (G * J) / L, strain, angle, travel: angle, stress: (th) => E * strain(th), closed: (G * 2 * Math.PI * r ** 3 * t) / L, findings };
+  const { radius: r, thickness: t, length: L, slot: s } = p,
+    { E, nu = 0.35 } = m,
+    G = E / (2 * (1 + nu)),
+    J = ((2 * Math.PI * r - s) * t ** 3) / 3;
+  const per = (Math.sqrt(3) * G * t) / (L * E),
+    strain = (th) => per * Math.abs(th),
+    angle = (e) => e / per;
+  const findings = [
+    {
+      level: 'warn',
+      code: 'flexure.layers',
+      text: `a split tube prints standing, so its twist shears the wall along the layers' bonds: the strain limit is the filament's, and the bonds are weaker, so allow it less travel than the limit says or test it`,
+    },
+  ];
+  return {
+    stiffness: (G * J) / L,
+    strain,
+    angle,
+    travel: angle,
+    stress: (th) => E * strain(th),
+    closed: (G * 2 * Math.PI * r ** 3 * t) / L,
+    findings,
+  };
 }
 
 // ---------- the XY stage ----------
@@ -876,7 +1345,8 @@ export function splitTubeModel(p, m) {
 export function xyStage(p) {
   need('xyStage', p);
   if (!(p.gap > 0)) throw new Error(`xyStage: gap is a size above 0 (got ${JSON.stringify(p.gap)})`);
-  const end = Math.max(3, 2 * p.thickness), across = p.gap + 2 * p.thickness + 2 * (p.fillet || 0);
+  const end = Math.max(3, 2 * p.thickness),
+    across = p.gap + 2 * p.thickness + 2 * (p.fillet || 0);
   const first = parallelGuide({ ...p, base: p.base ?? end, shuttle: across });
   const second = parallelGuide({ ...p, base: across, shuttle: p.stage ?? end }); // its base the first's shuttle, once turned
   return union(first, translate([p.length + across / 2, across / 2, 0], jscad.transforms.rotateZ(Math.PI / 2, second)));
@@ -890,10 +1360,15 @@ export function xyStage(p) {
  */
 export function xyStageModel(p, m) {
   need('xyStageModel', p, m);
-  const g = parallelGuideModel(p, m), across = (2 * m.E * p.width * p.thickness) / p.length;
+  const g = parallelGuideModel(p, m),
+    across = (2 * m.E * p.width * p.thickness) / p.length;
   return {
-    x: g, y: g, stiffness: [g.stiffness, g.stiffness], across,
-    strain: ([dx, dy]) => Math.max(Math.abs(g.strain(dx)), Math.abs(g.strain(dy))), travel: (e) => g.travel(e),
+    x: g,
+    y: g,
+    stiffness: [g.stiffness, g.stiffness],
+    across,
+    strain: ([dx, dy]) => Math.max(Math.abs(g.strain(dx)), Math.abs(g.strain(dy))),
+    travel: (e) => g.travel(e),
     parasitic: ([dx, dy]) => [-g.drop(dy), -g.drop(dx)], // the first guide's drop pulls the stage back along x, the second's along y
   };
 }
@@ -910,10 +1385,26 @@ export function xyStageModel(p, m) {
  *   (default 2 × thickness, at least 3)
  */
 export function snapHook({ length: L, thickness: t, width, undercut: y, lead = 30, back = 90, root }) {
-  const b = root ?? Math.max(3, 2 * t), rise = y / Math.tan((lead * Math.PI) / 180), fall = back >= 90 ? 0 : y / Math.tan((back * Math.PI) / 180), flat = Math.max(t, 1);
-  const top = t / 2, pts = [[L, top], [L - rise, top + y], [L - rise - flat, top + y], [L - rise - flat - fall, top]]; // the hook: lead face, flat, back face
-  const hook = jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: [[L, top - t / 2], ...pts, [L - rise - flat - fall, top - t / 2]] }));
-  return union(block(-b / 2, 0, width / 2, [b, Math.max(2 * t, 3), width]), block(L / 2, 0, width / 2, [L, t, width]), hook);
+  const b = root ?? Math.max(3, 2 * t),
+    rise = y / Math.tan((lead * Math.PI) / 180),
+    fall = back >= 90 ? 0 : y / Math.tan((back * Math.PI) / 180),
+    flat = Math.max(t, 1);
+  const top = t / 2,
+    pts = [
+      [L, top],
+      [L - rise, top + y],
+      [L - rise - flat, top + y],
+      [L - rise - flat - fall, top],
+    ]; // the hook: lead face, flat, back face
+  const hook = jscad.extrusions.extrudeLinear(
+    { height: width },
+    jscad.primitives.polygon({ points: [[L, top - t / 2], ...pts, [L - rise - flat - fall, top - t / 2]] }),
+  );
+  return union(
+    block(-b / 2, 0, width / 2, [b, Math.max(2 * t, 3), width]),
+    block(L / 2, 0, width / 2, [L, t, width]),
+    hook,
+  );
 }
 /**
  * @param {{ length: number, thickness: number, width: number, undercut: number, lead?: number, back?: number }} p
@@ -922,11 +1413,25 @@ export function snapHook({ length: L, thickness: t, width, undercut: y, lead = 3
  *   force: to deflect the hook its undercut; insertion and removal: along the push, N (removal Infinity when the back
  *   face is square); undercut: the most the hook may be deflected at a strain
  */
-export function snapHookModel({ length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 }, { E, friction: mu = 0.3 }) {
+export function snapHookModel(
+  { length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 },
+  { E, friction: mu = 0.3 },
+) {
   need('snapHookModel', arguments[0], arguments[1]);
-  const m = leafModel({ length: L, thickness: t, width: w }, { E }), P = m.stiffness * y;
-  const along = (deg) => { const tan = Math.tan((deg * Math.PI) / 180); return deg >= 90 || mu * tan >= 1 ? Infinity : (P * (mu + tan)) / (1 - mu * tan); };
-  return { ...m, force: P, insertion: along(lead), removal: along(back), holds: !Number.isFinite(along(back)), undercut: (e) => m.travel(e) };
+  const m = leafModel({ length: L, thickness: t, width: w }, { E }),
+    P = m.stiffness * y;
+  const along = (deg) => {
+    const tan = Math.tan((deg * Math.PI) / 180);
+    return deg >= 90 || mu * tan >= 1 ? Infinity : (P * (mu + tan)) / (1 - mu * tan);
+  };
+  return {
+    ...m,
+    force: P,
+    insertion: along(lead),
+    removal: along(back),
+    holds: !Number.isFinite(along(back)),
+    undercut: (e) => m.travel(e),
+  };
 }
 
 /**
@@ -939,8 +1444,15 @@ export function snapHookModel({ length: L, thickness: t, width: w, undercut: y, 
  */
 export function ratchetWheel({ teeth: n, radius: R, height: ht, width, pin = 1.75 }) {
   const pts = [];
-  for (let i = 0; i < n; i++) { const a0 = (2 * Math.PI * i) / n, a1 = (2 * Math.PI * (i + 1)) / n; pts.push([(R - ht) * Math.cos(a0), (R - ht) * Math.sin(a0)], [R * Math.cos(a1), R * Math.sin(a1)]); }
-  return subtract(jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: pts })), cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [0, 0, width / 2], segments: 32 }));
+  for (let i = 0; i < n; i++) {
+    const a0 = (2 * Math.PI * i) / n,
+      a1 = (2 * Math.PI * (i + 1)) / n;
+    pts.push([(R - ht) * Math.cos(a0), (R - ht) * Math.sin(a0)], [R * Math.cos(a1), R * Math.sin(a1)]);
+  }
+  return subtract(
+    jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: pts })),
+    cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [0, 0, width / 2], segments: 32 }),
+  );
 }
 /**
  * The pawl: a leaf from a root block, its tip squared to meet the teeth. Drawn along x; its tip at x = length rides a
@@ -959,9 +1471,21 @@ export function ratchetPawl({ length: L, thickness: t, width, root }) {
  *   along the rim to turn the wheel past a tooth; the pawl's strain is at the tooth height
  */
 export function ratchetModel({ teeth: n, radius: R, height: ht }, pawl, { E, friction: mu = 0.3 }) {
-  need('ratchetModel', arguments[0], arguments[2]); need('ratchetModel: the pawl', pawl);
-  const m = leafModel(pawl, { E }), pitch = (2 * Math.PI * R) / n, ramp = Math.atan2(ht, pitch), tan = Math.tan(ramp), lift = m.stiffness * ht;
-  return { ...m, ramp, pitch, lift, click: mu * tan < 1 ? (lift * (mu + tan)) / (1 - mu * tan) : Infinity, holds: true };
+  need('ratchetModel', arguments[0], arguments[2]);
+  need('ratchetModel: the pawl', pawl);
+  const m = leafModel(pawl, { E }),
+    pitch = (2 * Math.PI * R) / n,
+    ramp = Math.atan2(ht, pitch),
+    tan = Math.tan(ramp),
+    lift = m.stiffness * ht;
+  return {
+    ...m,
+    ramp,
+    pitch,
+    lift,
+    click: mu * tan < 1 ? (lift * (mu + tan)) / (1 - mu * tan) : Infinity,
+    holds: true,
+  };
 }
 
 /**
@@ -978,10 +1502,18 @@ export function ratchetModel({ teeth: n, radius: R, height: ht }, pawl, { E, fri
  *   width along x (default 2 × thickness, at least 3); end: the trusses', posts' and base's thickness (default the same)
  */
 export function foldedGuide({ length: L, thickness: t, width, gap, clearance, shuttle, end }) {
-  const e = end ?? Math.max(3, 2 * t), s = shuttle ?? e, c = clearance ?? gap / 2;
-  const y1 = gap / 2 + t / 2, y2 = -y1, x0 = s / 2 + c + e, parts = [block(0, 0, width / 2, [s, gap + 2 * t, width]), block(0, y1, width / 2, [2 * x0, t, width])]; // the shuttle and its bar
+  const e = end ?? Math.max(3, 2 * t),
+    s = shuttle ?? e,
+    c = clearance ?? gap / 2;
+  const y1 = gap / 2 + t / 2,
+    y2 = -y1,
+    x0 = s / 2 + c + e,
+    parts = [block(0, 0, width / 2, [s, gap + 2 * t, width]), block(0, y1, width / 2, [2 * x0, t, width])]; // the shuttle and its bar
   for (const sg of [1, -1]) {
-    parts.push(block(sg * (x0 + L / 2), y1, width / 2, [L, t, width]), block(sg * (x0 + L / 2), y2, width / 2, [L, t, width])); // the fold's beams
+    parts.push(
+      block(sg * (x0 + L / 2), y1, width / 2, [L, t, width]),
+      block(sg * (x0 + L / 2), y2, width / 2, [L, t, width]),
+    ); // the fold's beams
     parts.push(block(sg * (x0 + L + e / 2), 0, width / 2, [e, gap + 2 * t, width])); // the truss
     parts.push(block(sg * (x0 - e / 2), y2 - (c + e) / 2, width / 2, [e, t + c + e, width])); // the post, from inside the base bar up to the lower beam
   }
@@ -990,7 +1522,9 @@ export function foldedGuide({ length: L, thickness: t, width, gap, clearance, sh
 }
 /** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
 export function foldedGuideModel(p, m) {
-  need('foldedGuideModel', arguments[0], arguments[1]); return compoundGuideModel(p, m); }
+  need('foldedGuideModel', arguments[0], arguments[1]);
+  return compoundGuideModel(p, m);
+}
 
 /**
  * A pin joint printed in place: a pin standing from a base, a ring round it with an arm, a cap on the pin that keeps
@@ -1005,14 +1539,33 @@ export function foldedGuideModel(p, m) {
  * @param {'both' | 'pin' | 'ring'} [which] which body to return: both as one shape (default), the pin with its base and
  *   cap, or the ring with its arm (for a design's named parts, so a check knows they're apart on purpose)
  */
-export function pinJoint({ pin: d, width: w, clearance = 0.2, lift = 0.2, lip = 1, ring = 3, arm = 0, base = 2 }, which = 'both') {
-  const r = d / 2, Ri = r + clearance, Ro = Ri + ring, top = base + lift + w + lift, seg = 64;
+export function pinJoint(
+  { pin: d, width: w, clearance = 0.2, lift = 0.2, lip = 1, ring = 3, arm = 0, base = 2 },
+  which = 'both',
+) {
+  const r = d / 2,
+    Ri = r + clearance,
+    Ro = Ri + ring,
+    top = base + lift + w + lift,
+    seg = 64;
   const col = (radius, z0, z1) => cylinder({ radius, height: z1 - z0, center: [0, 0, (z0 + z1) / 2], segments: seg });
-  const cap = jscad.primitives.cylinderElliptic({ height: lip, startRadius: [r, r], endRadius: [r + lip, r + lip], center: [0, 0, top + lip / 2], segments: seg });
+  const cap = jscad.primitives.cylinderElliptic({
+    height: lip,
+    startRadius: [r, r],
+    endRadius: [r + lip, r + lip],
+    center: [0, 0, top + lip / 2],
+    segments: seg,
+  });
   const fixed = [col(Ro + ring, 0, base), col(r, 0, top + lip), cap, col(r + lip, top + lip, top + 2 * lip)];
   if (arm > 0) fixed.push(block((Ri + arm + ring) / 2, 0, base / 2, [Ri + arm + ring, 2 * Ro, base])); // the base under the arm too, so it breaks free rather than hangs
   const band = subtract(col(Ro, base + lift, base + lift + w), col(Ri, base + lift - 1, base + lift + w + 1));
-  const moving = arm > 0 ? union(band, block(Ri + (arm + ring) / 2, 0, base + lift + w / 2, [arm + ring, Math.max(ring, 2 * clearance + 2), w])) : band;
+  const moving =
+    arm > 0
+      ? union(
+          band,
+          block(Ri + (arm + ring) / 2, 0, base + lift + w / 2, [arm + ring, Math.max(ring, 2 * clearance + 2), w]),
+        )
+      : band;
   return which === 'pin' ? union(...fixed) : which === 'ring' ? moving : union(...fixed, moving);
 }
 /**
@@ -1023,11 +1576,26 @@ export function pinJoint({ pin: d, width: w, clearance = 0.2, lift = 0.2, lip = 
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
  */
 export function pinJointCheck({ pin: d, width: w, clearance = 0.2, lift = 0.2 }, printer) {
-  const out = [], f = (level, text, code) => out.push({ level, text, code }), fit = printer.fit ?? 0.2, gap = printer.support_gap ?? 0.2;
-  f(clearance >= fit - 1e-9 ? 'pass' : 'warn', `${clearance} mm round the pin${clearance >= fit - 1e-9 ? ': the printer\'s fit' : ` is under the printer's fit of ${fit} mm: the ring may print onto the pin`}`, 'joint.clearance');
-  f(lift <= gap * 1.5 + 1e-9 ? 'pass' : 'warn', `${lift} mm under the ring and the cap${lift <= gap * 1.5 + 1e-9 ? ': breaks free with a twist after printing' : `: more than a support gap (${gap} mm), so the ring starts in mid-air`}`, 'joint.gap');
+  const out = [],
+    f = (level, text, code) => out.push({ level, text, code }),
+    fit = printer.fit ?? 0.2,
+    gap = printer.support_gap ?? 0.2;
+  f(
+    clearance >= fit - 1e-9 ? 'pass' : 'warn',
+    `${clearance} mm round the pin${clearance >= fit - 1e-9 ? ": the printer's fit" : ` is under the printer's fit of ${fit} mm: the ring may print onto the pin`}`,
+    'joint.clearance',
+  );
+  f(
+    lift <= gap * 1.5 + 1e-9 ? 'pass' : 'warn',
+    `${lift} mm under the ring and the cap${lift <= gap * 1.5 + 1e-9 ? ': breaks free with a twist after printing' : `: more than a support gap (${gap} mm), so the ring starts in mid-air`}`,
+    'joint.gap',
+  );
   const play = Math.atan2(2 * clearance, w);
-  f('pass', `the ring can rock ${((play * 180) / Math.PI).toFixed(1)}° on the pin (${clearance} mm each side over ${w} mm)`, 'joint.play');
+  f(
+    'pass',
+    `the ring can rock ${((play * 180) / Math.PI).toFixed(1)}° on the pin (${clearance} mm each side over ${w} mm)`,
+    'joint.play',
+  );
   return out;
 }
 
@@ -1050,9 +1618,19 @@ export { snapPin, snapSocket, snapPinModel } from '@rulecad/fixings';
  *   flexure's ground; at: the travel the stops allow; limit: the travel at the strain limit
  */
 export function travelStop(p, m, { factor = 0.8, post = 3, reach = 0, model, end } = {}) {
-  const limit = (model ?? leafModel(p, m)).travel(m.strainLimit), at = factor * limit, [ex, ey] = end ?? [p.length, 0];
-  const y = p.thickness / 2 + at + post / 2, x = ex - reach - post / 2;
-  return { shape: union(block(x, ey + y, p.width / 2, [post, post, p.width]), block(x, ey - y, p.width / 2, [post, post, p.width])), at, limit };
+  const limit = (model ?? leafModel(p, m)).travel(m.strainLimit),
+    at = factor * limit,
+    [ex, ey] = end ?? [p.length, 0];
+  const y = p.thickness / 2 + at + post / 2,
+    x = ex - reach - post / 2;
+  return {
+    shape: union(
+      block(x, ey + y, p.width / 2, [post, post, p.width]),
+      block(x, ey - y, p.width / 2, [post, post, p.width]),
+    ),
+    at,
+    limit,
+  };
 }
 /**
  * An angle stop for a pivot: a post each side of the arm's end, where the hinge's strain limit says the turn must end,
@@ -1066,8 +1644,20 @@ export function travelStop(p, m, { factor = 0.8, post = 3, reach = 0, model, end
  *   limit: at the strain limit; travel: at the arm's end
  */
 export function angleStop({ width, thickness = 6 }, m, { model, pivot, arm, factor = 0.8, post = 3 }) {
-  const limit = model.angle(m.strainLimit), angle = factor * limit, travel = arm * Math.sin(angle), y = thickness / 2 + travel + post / 2, x = pivot[0] + arm - post / 2;
-  return { shape: union(block(x, pivot[1] + y, width / 2, [post, post, width]), block(x, pivot[1] - y, width / 2, [post, post, width])), angle, limit, travel };
+  const limit = model.angle(m.strainLimit),
+    angle = factor * limit,
+    travel = arm * Math.sin(angle),
+    y = thickness / 2 + travel + post / 2,
+    x = pivot[0] + arm - post / 2;
+  return {
+    shape: union(
+      block(x, pivot[1] + y, width / 2, [post, post, width]),
+      block(x, pivot[1] - y, width / 2, [post, post, width]),
+    ),
+    angle,
+    limit,
+    travel,
+  };
 }
 
 /**
@@ -1079,14 +1669,33 @@ export function angleStop({ width, thickness = 6 }, m, { model, pivot, arm, fact
  * @param {Leaf & { rise: number }} p rise: how far the tip sits off the chord at rest (the arc's sagitta)
  */
 export function curvedLeaf({ length: L, thickness: t, width, rise: s }) {
-  const rho = (L * L + 4 * s * s) / (8 * s), half = Math.asin(Math.min(1, L / (2 * rho))), n = 40, pts = []; // the arc's radius and half-angle, the chord along x
+  const rho = (L * L + 4 * s * s) / (8 * s),
+    half = Math.asin(Math.min(1, L / (2 * rho))),
+    n = 40,
+    pts = []; // the arc's radius and half-angle, the chord along x
   // (in the frame every flexure is drawn in: the root at the origin, along x, the chord y = 0 from root to tip, so the
   // arc bows to -y by the rise at its middle)
-  for (let i = 0; i <= n; i++) { const a = -half + (2 * half * i) / n; pts.push([rho * Math.sin(a) + L / 2, rho * (1 - Math.cos(a)) - s]); }
-  const off = (p, q, d) => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [-dy / l * d, dx / l * d]; };
-  const left = [], right = [];
-  for (let i = 0; i <= n; i++) { const [ox, oy] = off(pts[Math.max(0, i - 1)], pts[Math.min(n, i + 1)], t / 2); left.push([pts[i][0] + ox, pts[i][1] + oy]); right.push([pts[i][0] - ox, pts[i][1] - oy]); }
-  return jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: [...right, ...left.reverse()] }));
+  for (let i = 0; i <= n; i++) {
+    const a = -half + (2 * half * i) / n;
+    pts.push([rho * Math.sin(a) + L / 2, rho * (1 - Math.cos(a)) - s]);
+  }
+  const off = (p, q, d) => {
+    const dx = q[0] - p[0],
+      dy = q[1] - p[1],
+      l = Math.hypot(dx, dy) || 1;
+    return [(-dy / l) * d, (dx / l) * d];
+  };
+  const left = [],
+    right = [];
+  for (let i = 0; i <= n; i++) {
+    const [ox, oy] = off(pts[Math.max(0, i - 1)], pts[Math.min(n, i + 1)], t / 2);
+    left.push([pts[i][0] + ox, pts[i][1] + oy]);
+    right.push([pts[i][0] - ox, pts[i][1] - oy]);
+  }
+  return jscad.extrusions.extrudeLinear(
+    { height: width },
+    jscad.primitives.polygon({ points: [...right, ...left.reverse()] }),
+  );
 }
 /**
  * @param {Leaf & { rise: number }} p @param {Material} m
@@ -1096,7 +1705,8 @@ export function curvedLeaf({ length: L, thickness: t, width, rise: s }) {
  */
 export function curvedLeafModel({ length: L, thickness: t, width: w, rise: s }, m) {
   need('curvedLeafModel', arguments[0], arguments[1]);
-  const straight = leafModel({ length: L, thickness: t, width: w }, m), rho = (L * L + 4 * s * s) / (8 * s);
+  const straight = leafModel({ length: L, thickness: t, width: w }, m),
+    rho = (L * L + 4 * s * s) / (8 * s);
   return { ...straight, preset: t / (2 * rho), range: (e) => [-straight.travel(e), straight.travel(e)] };
 }
 
@@ -1109,8 +1719,13 @@ export function curvedLeafModel({ length: L, thickness: t, width: w, rise: s }, 
  *   (a), as a bar beside the beam; gap: between the beam and the stop at rest (g); post: the bar's thickness (default 3)
  */
 export function contactLeaf({ length, thickness: t, width, stop: a, gap: g, post = 3 }) {
-  const b = Math.max(3, 2 * t), y = t / 2 + g + post / 2; // the stop: a bar beside the beam from the root to a, a gap off it; the beam meets its far end first
-  return union(block(-b / 2, 0, width / 2, [b, 2 * y + post, width]), leaf({ length, thickness: t, width }), block(a / 2, y, width / 2, [a, post, width]));
+  const b = Math.max(3, 2 * t),
+    y = t / 2 + g + post / 2; // the stop: a bar beside the beam from the root to a, a gap off it; the beam meets its far end first
+  return union(
+    block(-b / 2, 0, width / 2, [b, 2 * y + post, width]),
+    leaf({ length, thickness: t, width }),
+    block(a / 2, y, width / 2, [a, post, width]),
+  );
 }
 /**
  * @param {Leaf & { stop: number, gap: number }} p @param {Material} m
@@ -1121,7 +1736,9 @@ export function contactLeaf({ length, thickness: t, width, stop: a, gap: g, post
  */
 export function contactLeafModel({ length: L, thickness: t, width: w, stop: a, gap: g }, m) {
   need('contactLeafModel', arguments[0], arguments[1]);
-  const one = leafModel({ length: L, thickness: t, width: w }, m), EI = (one.stiffness * L ** 3) / 3, b = L - a;
+  const one = leafModel({ length: L, thickness: t, width: w }, m),
+    EI = (one.stiffness * L ** 3) / 3,
+    b = L - a;
   const contact = (g * 2 * L ** 3) / (3 * L * a * a - a ** 3);
   // After contact the stop props the leaf at a (it pushes, it doesn't clamp): what more the tip takes is a cantilever
   // propped at a with an overhang b, whose tip moves P b² (3a + 4b) / 12EI. (Clamped at the stop, as it was, overstates
@@ -1132,12 +1749,40 @@ export function contactLeafModel({ length: L, thickness: t, width: w, stop: a, g
   // takes back half the stop's moment)
   const strain = (d) => {
     if (d <= contact) return one.strain(d);
-    const P1 = one.stiffness * contact, P2 = second * (d - contact), M = Math.max(Math.abs(P1 * L - (P2 * b) / 2), (P1 + P2) * b);
+    const P1 = one.stiffness * contact,
+      P2 = second * (d - contact),
+      M = Math.max(Math.abs(P1 * L - (P2 * b) / 2), (P1 + P2) * b);
     return (M * t) / (2 * EI);
   };
-  const travel = (e) => { if (one.strain(contact) >= e) return one.travel(e); let lo = contact, hi = contact + L; while (strain(hi) < e) hi *= 2; for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (strain(mid) < e) lo = mid; else hi = mid; } return lo; };
-  const energy = (d) => (d <= contact ? (one.stiffness * d * d) / 2 : (one.stiffness * contact * contact) / 2 + one.stiffness * contact * (d - contact) + (second * (d - contact) ** 2) / 2);
-  return { stiffness: one.stiffness, first: one.stiffness, second, contact, force, energy, strain, travel, stress: (d) => m.E * strain(d) };
+  const travel = (e) => {
+    if (one.strain(contact) >= e) return one.travel(e);
+    let lo = contact,
+      hi = contact + L;
+    while (strain(hi) < e) hi *= 2;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (strain(mid) < e) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const energy = (d) =>
+    d <= contact
+      ? (one.stiffness * d * d) / 2
+      : (one.stiffness * contact * contact) / 2 +
+        one.stiffness * contact * (d - contact) +
+        (second * (d - contact) ** 2) / 2;
+  return {
+    stiffness: one.stiffness,
+    first: one.stiffness,
+    second,
+    contact,
+    force,
+    energy,
+    strain,
+    travel,
+    stress: (d) => m.E * strain(d),
+  };
 }
 
 /**
@@ -1152,12 +1797,27 @@ export function contactLeafModel({ length: L, thickness: t, width: w, stop: a, g
  *   above it at y = L + 2R + bar
  */
 export function parallelogram({ link: L, apart, width, radius: R, neck: t, bar = 6 }) {
-  const y1 = bar / 2 + R, y2 = y1 + L, top = y2 + R + bar / 2, across = apart + t + 2 * R + 2 * bar; // the hinges' necks at y1 and y2
+  const y1 = bar / 2 + R,
+    y2 = y1 + L,
+    top = y2 + R + bar / 2,
+    across = apart + t + 2 * R + 2 * bar; // the hinges' necks at y1 and y2
   const linkAt = (x) => {
-    const notch = (y, side) => translate([x + side * (t / 2 + R), y, width / 2], cylinder({ radius: R, height: width + 2, segments: 48 }));
-    return subtract(block(x, top / 2, width / 2, [t + 2 * R, top, width]), notch(y1, 1), notch(y1, -1), notch(y2, 1), notch(y2, -1));
+    const notch = (y, side) =>
+      translate([x + side * (t / 2 + R), y, width / 2], cylinder({ radius: R, height: width + 2, segments: 48 }));
+    return subtract(
+      block(x, top / 2, width / 2, [t + 2 * R, top, width]),
+      notch(y1, 1),
+      notch(y1, -1),
+      notch(y2, 1),
+      notch(y2, -1),
+    );
   };
-  return union(block(apart / 2, 0, width / 2, [across, bar, width]), block(apart / 2, top, width / 2, [across, bar, width]), linkAt(0), linkAt(apart));
+  return union(
+    block(apart / 2, 0, width / 2, [across, bar, width]),
+    block(apart / 2, top, width / 2, [across, bar, width]),
+    linkAt(0),
+    linkAt(apart),
+  );
 }
 /**
  * @param {{ link: number, width: number, radius: number, neck: number }} p @param {Material & { concentration?: number }} m
@@ -1166,8 +1826,16 @@ export function parallelogram({ link: L, apart, width, radius: R, neck: t, bar =
  */
 export function parallelogramModel({ link: L, width: w, radius: R, neck: t }, m) {
   need('parallelogramModel', arguments[0], arguments[1]);
-  const h = notchHingeModel({ radius: R, neck: t, width: w }, m), angle = (d) => Math.asin(Math.min(1, d / L));
-  return { stiffness: (4 * h.stiffness) / (L * L), strain: (d) => h.strain(angle(d)), travel: (e) => L * Math.sin(h.angle(e)), stress: (d) => m.E * h.strain(angle(d)), rise: (d) => L * (1 - Math.cos(angle(d))), angle };
+  const h = notchHingeModel({ radius: R, neck: t, width: w }, m),
+    angle = (d) => Math.asin(Math.min(1, d / L));
+  return {
+    stiffness: (4 * h.stiffness) / (L * L),
+    strain: (d) => h.strain(angle(d)),
+    travel: (e) => L * Math.sin(h.angle(e)),
+    stress: (d) => m.E * h.strain(angle(d)),
+    rise: (d) => L * (1 - Math.cos(angle(d))),
+    angle,
+  };
 }
 
 /**
@@ -1184,10 +1852,19 @@ export function parallelogramModel({ link: L, width: w, radius: R, neck: t }, m)
 export function tweezers({ spring: s, thickness: t, width, arm, jaw = 6, open, bar = 4 }) {
   const parts = [block(0, 0, width / 2, [t, s + bar, width])]; // the spring, along y, standing between the arms' roots
   for (const sg of [1, -1]) {
-    const y0 = sg * (s / 2 + bar / 2), y1 = sg * (open / 2 + bar / 2);
+    const y0 = sg * (s / 2 + bar / 2),
+      y1 = sg * (open / 2 + bar / 2);
     parts.push(block(bar / 2 - t / 2, y0, width / 2, [bar + t, bar, width])); // the root, on the spring's end
-    const dx = arm, dy = y1 - y0, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
-    parts.push(translate([bar / 2 + dx / 2, (y0 + y1) / 2, width / 2], jscad.transforms.rotateZ(ang, cuboid({ size: [len + bar, bar, width] })))); // the arm, angled in to the jaw
+    const dx = arm,
+      dy = y1 - y0,
+      len = Math.hypot(dx, dy),
+      ang = Math.atan2(dy, dx);
+    parts.push(
+      translate(
+        [bar / 2 + dx / 2, (y0 + y1) / 2, width / 2],
+        jscad.transforms.rotateZ(ang, cuboid({ size: [len + bar, bar, width] })),
+      ),
+    ); // the arm, angled in to the jaw
     parts.push(block(bar / 2 + arm + bar / 2 + jaw / 2, y1, width / 2, [jaw + bar, bar, width])); // the jaw: a flat tip on the arm, its inner face at the opening
   }
   return union(...parts);
@@ -1203,7 +1880,12 @@ export function tweezers({ spring: s, thickness: t, width, arm, jaw = 6, open, b
 export function tweezersModel({ spring: s, thickness: t, width: w, open }, m) {
   need('tweezersModel', arguments[0], arguments[1]);
   const leafM = fixedGuidedModel({ length: s, thickness: t, width: w }, m);
-  return { ...leafM, close: open, squeeze: (closing) => closing, grip: (squeeze) => leafM.stiffness * Math.max(0, squeeze - open) };
+  return {
+    ...leafM,
+    close: open,
+    squeeze: (closing) => closing,
+    grip: (squeeze) => leafM.stiffness * Math.max(0, squeeze - open),
+  };
 }
 
 /**
@@ -1218,21 +1900,55 @@ export function tweezersModel({ spring: s, thickness: t, width: w, open }, m) {
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
  */
 export function printable({ thickness: t, width: w, travel, stop }, printer, material, model) {
-  const out = [], f = (level, text, code) => out.push({ level, text, code });
-  const lines = t / printer.line, whole = Math.abs(lines - Math.round(lines)) < 0.05, least = (printer.wall_min ?? 2 * printer.line) / printer.line;
-  if (lines < least - 0.05) f('fail', `${t} mm thick is under ${least} lines of ${printer.line} mm: too thin to print as a wall`, 'flexure.thin');
-  else if (!whole) f('warn', `${t} mm thick is ${lines.toFixed(2)} lines of ${printer.line} mm: a whole number prints as drawn (${(Math.round(lines) * printer.line).toFixed(2)} mm)`, 'flexure.lines');
+  const out = [],
+    f = (level, text, code) => out.push({ level, text, code });
+  const lines = t / printer.line,
+    whole = Math.abs(lines - Math.round(lines)) < 0.05,
+    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+  if (lines < least - 0.05)
+    f(
+      'fail',
+      `${t} mm thick is under ${least} lines of ${printer.line} mm: too thin to print as a wall`,
+      'flexure.thin',
+    );
+  else if (!whole)
+    f(
+      'warn',
+      `${t} mm thick is ${lines.toFixed(2)} lines of ${printer.line} mm: a whole number prints as drawn (${(Math.round(lines) * printer.line).toFixed(2)} mm)`,
+      'flexure.lines',
+    );
   else f('pass', `${t} mm thick: ${Math.round(lines)} lines of ${printer.line} mm`, 'flexure.lines');
   const layers = w / printer.layer;
-  if (Math.abs(layers - Math.round(layers)) > 0.05) f('warn', `${w} mm wide is ${layers.toFixed(2)} layers of ${printer.layer} mm: a whole number prints as drawn`, 'flexure.layers');
-  if (stop != null && typeof model?.travel === 'function' && material?.strainLimit != null) { // (a bistable beam's model is numbers: it has one travel, not a limit)
+  if (Math.abs(layers - Math.round(layers)) > 0.05)
+    f(
+      'warn',
+      `${w} mm wide is ${layers.toFixed(2)} layers of ${printer.layer} mm: a whole number prints as drawn`,
+      'flexure.layers',
+    );
+  if (stop != null && typeof model?.travel === 'function' && material?.strainLimit != null) {
+    // (a bistable beam's model is numbers: it has one travel, not a limit)
     const limit = model.travel(material.strainLimit);
-    if (stop === false) f('warn', `nothing stops this flexure before its limit of ${limit.toFixed(2)} mm (${(material.strainLimit * 100).toFixed(1)}% strain): add a stop (travelStop) or a rule that bounds its travel`, 'flexure.stop');
-    else f(stop <= limit ? 'pass' : 'fail', `a stop at ${stop} mm${stop <= limit ? `, within the limit of ${limit.toFixed(2)} mm` : `: past the limit of ${limit.toFixed(2)} mm, the material fails before the stop`}`, 'flexure.stop');
+    if (stop === false)
+      f(
+        'warn',
+        `nothing stops this flexure before its limit of ${limit.toFixed(2)} mm (${(material.strainLimit * 100).toFixed(1)}% strain): add a stop (travelStop) or a rule that bounds its travel`,
+        'flexure.stop',
+      );
+    else
+      f(
+        stop <= limit ? 'pass' : 'fail',
+        `a stop at ${stop} mm${stop <= limit ? `, within the limit of ${limit.toFixed(2)} mm` : `: past the limit of ${limit.toFixed(2)} mm, the material fails before the stop`}`,
+        'flexure.stop',
+      );
   }
   if (travel != null && typeof model?.strain === 'function' && material?.strainLimit != null) {
-    const e = model.strain(travel), limit = material.strainLimit;
-    f(e <= limit ? 'pass' : 'fail', `at ${travel} mm of travel the material sees ${(e * 100).toFixed(2)}% strain${e <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(1)}%${e > limit ? `: at most ${model.travel(limit).toFixed(2)} mm` : ''}`, 'flexure.strain');
+    const e = model.strain(travel),
+      limit = material.strainLimit;
+    f(
+      e <= limit ? 'pass' : 'fail',
+      `at ${travel} mm of travel the material sees ${(e * 100).toFixed(2)}% strain${e <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(1)}%${e > limit ? `: at most ${model.travel(limit).toFixed(2)} mm` : ''}`,
+      'flexure.strain',
+    );
   }
   return out;
 }

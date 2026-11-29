@@ -6,7 +6,14 @@ import { check } from './printcheck.mjs';
 onmessage = ({ data: { tris, printer } }) => {
   try {
     const polys = [];
-    for (let i = 0; i < tris.length; i += 9) polys.push([[tris[i], tris[i + 1], tris[i + 2]], [tris[i + 3], tris[i + 4], tris[i + 5]], [tris[i + 6], tris[i + 7], tris[i + 8]]]);
+    for (let i = 0; i < tris.length; i += 9)
+      polys.push([
+        [tris[i], tris[i + 1], tris[i + 2]],
+        [tris[i + 3], tris[i + 4], tris[i + 5]],
+        [tris[i + 6], tris[i + 7], tris[i + 8]],
+      ]);
     postMessage({ findings: check(polys, printer) });
-  } catch (e) { postMessage({ error: e.message }); }
+  } catch (e) {
+    postMessage({ error: e.message });
+  }
 };

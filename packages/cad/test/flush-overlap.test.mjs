@@ -8,26 +8,68 @@ import { pathToFileURL } from 'node:url';
 import { workspace, write as put } from './helpers.mjs';
 
 test('without manifold-3d, two equal-height parts on one plane overlapping 250 mm³ fail "no parts overlap"; face to face they pass', () => {
-  const { ws, cad, done } = workspace(), write = (f, x) => put(ws, f, x);
+  const { ws, cad, done } = workspace(),
+    write = (f, x) => put(ws, f, x);
   try {
     // manifold-3d is installed in this repository, so it is hidden from the check: importing it fails, as it does
     // where it was never installed
-    write('hooks.mjs', "export async function resolve(s, c, next) { if (s === 'manifold-3d' || s.startsWith('manifold-3d/')) throw Object.assign(new Error(`Cannot find package '${s}'`), { code: 'ERR_MODULE_NOT_FOUND' }); return next(s, c); }\n");
-    write('hide-manifold.mjs', `import { register } from 'node:module';\nregister(${JSON.stringify(pathToFileURL(path.join(ws, 'hooks.mjs')).href)});\n`);
+    write(
+      'hooks.mjs',
+      "export async function resolve(s, c, next) { if (s === 'manifold-3d' || s.startsWith('manifold-3d/')) throw Object.assign(new Error(`Cannot find package '${s}'`), { code: 'ERR_MODULE_NOT_FOUND' }); return next(s, c); }\n",
+    );
+    write(
+      'hide-manifold.mjs',
+      `import { register } from 'node:module';\nregister(${JSON.stringify(pathToFileURL(path.join(ws, 'hooks.mjs')).href)});\n`,
+    );
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['block'] });
-    write('projects/home/objects/block.json', { name: 'block', title: 'Block', version: '0.1.0', variables: { side: { value: 10, unit: 'mm', rule: 'A side' } } });
-    write('projects/home/objects/block.js', "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n");
-    const pair = (name, at) => write(`projects/home/assemblies/${name}.json`, { title: name, items: [{ id: 'a', object: 'block', at: [0, 0, 0] }, { id: 'b', object: 'block', at }] });
-    pair('into', [5, 5, 0]); pair('beside', [10, 5, 0]); pair('twice', [0, 0, 0]);
+    write('projects/home/objects/block.json', {
+      name: 'block',
+      title: 'Block',
+      version: '0.1.0',
+      variables: { side: { value: 10, unit: 'mm', rule: 'A side' } },
+    });
+    write(
+      'projects/home/objects/block.js',
+      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
+    );
+    const pair = (name, at) =>
+      write(`projects/home/assemblies/${name}.json`, {
+        title: name,
+        items: [
+          { id: 'a', object: 'block', at: [0, 0, 0] },
+          { id: 'b', object: 'block', at },
+        ],
+      });
+    pair('into', [5, 5, 0]);
+    pair('beside', [10, 5, 0]);
+    pair('twice', [0, 0, 0]);
     const hidden = cad.with({ node: ['--import', pathToFileURL(path.join(ws, 'hide-manifold.mjs')).href] });
     // overlapping, the check fails on its overlap; side by side it passes
-    const check = (name, fails = true) => (fails ? JSON.parse(hidden.refused('"overlap"', 'check', `home/${name}`, '--json')) : hidden.json('check', `home/${name}`, '--json')).findings.filter((x) => x.code === 'overlap');
+    const check = (name, fails = true) =>
+      (fails
+        ? JSON.parse(hidden.refused('"overlap"', 'check', `home/${name}`, '--json'))
+        : hidden.json('check', `home/${name}`, '--json')
+      ).findings.filter((x) => x.code === 'overlap');
     const into = check('into');
-    assert.deepEqual(into.map((x) => x.level), ['fail'], JSON.stringify(into));
+    assert.deepEqual(
+      into.map((x) => x.level),
+      ['fail'],
+      JSON.stringify(into),
+    );
     assert.match(into[0].text, /a\.body and b\.body overlap by 250 mm³/);
-    assert.deepEqual(check('twice').map((x) => x.level), ['fail'], 'a part placed twice');
+    assert.deepEqual(
+      check('twice').map((x) => x.level),
+      ['fail'],
+      'a part placed twice',
+    );
     const beside = check('beside', false);
-    assert.deepEqual(beside.map((x) => x.level), ['pass'], JSON.stringify(beside));
+    assert.deepEqual(
+      beside.map((x) => x.level),
+      ['pass'],
+      JSON.stringify(beside),
+    );
     assert.match(beside[0].text, /no parts overlap/);
-  } finally { done(); }
+  } finally {
+    done();
+  }
 });

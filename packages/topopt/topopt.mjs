@@ -96,36 +96,63 @@ export { jsBackend };
  * @returns {{ size: number, moment: number }}
  */
 export function resultant(loads) {
-  const w = loads.map((l) => Math.hypot(...l.force)), all = w.reduce((t, x) => t + x, 0) || 1, dim = loads[0]?.force.length ?? 3;
-  const p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0], c = [0, 1, 2].map((a) => loads.reduce((t, l, i) => t + (p3(l.at)[a]) * w[i], 0) / all);
-  const total = [0, 0, 0], turn = [0, 0, 0];
+  const w = loads.map((l) => Math.hypot(...l.force)),
+    all = w.reduce((t, x) => t + x, 0) || 1,
+    dim = loads[0]?.force.length ?? 3;
+  const p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
+    c = [0, 1, 2].map((a) => loads.reduce((t, l, i) => t + p3(l.at)[a] * w[i], 0) / all);
+  const total = [0, 0, 0],
+    turn = [0, 0, 0];
   for (const l of loads) {
-    const F = p3(l.force), at = p3(l.at), r = [at[0] - c[0], at[1] - c[1], at[2] - c[2]];
+    const F = p3(l.force),
+      at = p3(l.at),
+      r = [at[0] - c[0], at[1] - c[1], at[2] - c[2]];
     for (let a = 0; a < 3; a++) total[a] += F[a];
-    turn[0] += r[1] * F[2] - r[2] * F[1]; turn[1] += r[2] * F[0] - r[0] * F[2]; turn[2] += r[0] * F[1] - r[1] * F[0];
+    turn[0] += r[1] * F[2] - r[2] * F[1];
+    turn[1] += r[2] * F[0] - r[0] * F[2];
+    turn[2] += r[0] * F[1] - r[1] * F[0];
   }
   const size = Math.hypot(...total);
   return { size, moment: size < 1e-9 * all ? Math.hypot(...turn) : 0 };
 }
 
 export function discretise(p) {
-  const space = [p.space].flat(), keep = p.keep || [], avoid = p.avoid || [], dim = dimension(space[0]);
+  const space = [p.space].flat(),
+    keep = p.keep || [],
+    avoid = p.avoid || [],
+    dim = dimension(space[0]);
   if (!(p.cell > 0)) throw new Error('the cell size must be more than 0 mm');
   // One process at a time: printed (overhang), milled or cast
-  if (p.voids != null && !['allowed', 'prevented'].includes(p.voids)) throw new Error(`voids: allowed, or prevented (each kept open to the outside as it is optimised); got "${p.voids}"`);
+  if (p.voids != null && !['allowed', 'prevented'].includes(p.voids))
+    throw new Error(
+      `voids: allowed, or prevented (each kept open to the outside as it is optimised); got "${p.voids}"`,
+    );
   const made = ['overhang', 'mill', 'cast'].filter((k) => p[k]);
-  if (made.length > 1) throw new Error(`a part is printed (overhang), milled (mill) or cast (cast), one of them: this problem gives ${made.join(' and ')}`);
-  for (const r of [...space, ...keep, ...avoid]) if (dimension(r) !== dim) throw new Error(`a ${dimension(r)}D region in a ${dim}D problem: give every region ${dim === 3 ? 'x, y and z' : 'x and y'}`);
-  const all = [...space, ...keep].map(bounds), lo = [], hi = [], n = [];
+  if (made.length > 1)
+    throw new Error(
+      `a part is printed (overhang), milled (mill) or cast (cast), one of them: this problem gives ${made.join(' and ')}`,
+    );
+  for (const r of [...space, ...keep, ...avoid])
+    if (dimension(r) !== dim)
+      throw new Error(
+        `a ${dimension(r)}D region in a ${dim}D problem: give every region ${dim === 3 ? 'x, y and z' : 'x and y'}`,
+      );
+  const all = [...space, ...keep].map(bounds),
+    lo = [],
+    hi = [],
+    n = [];
   for (let a = 0; a < dim; a++) {
-    lo.push(Math.min(...all.map((b) => b[a]))); hi.push(Math.max(...all.map((b) => b[dim + a])));
+    lo.push(Math.min(...all.map((b) => b[a])));
+    hi.push(Math.max(...all.map((b) => b[dim + a])));
     // (up: rounded down, a 40 mm space on 3 mm cells was 39 mm; but not for a sliver of a cell, a surface poking a few
     // nanometres past the space it was drawn in, which grew a 12 mm part's grid to 16 cells across)
     n.push(Math.max(1, Math.ceil((hi[a] - lo[a]) / p.cell - 1e-3)));
   }
   if (dim === 2) for (let a = 0; a < 2; a++) lo[a] -= (n[a] * p.cell - (hi[a] - lo[a])) / 2; // the padding split evenly round the space
-  if (dim === 3) { // whole numbers of 2, 4 or 8 cells along every side, for multigrid
-    const q = Math.min(...n) >= 16 ? 8 : Math.min(...n) >= 8 ? 4 : 2, build = /^([+-])([xyz])$/.exec(p.overhang ?? '');
+  if (dim === 3) {
+    // whole numbers of 2, 4 or 8 cells along every side, for multigrid
+    const q = Math.min(...n) >= 16 ? 8 : Math.min(...n) >= 8 ? 4 : 2,
+      build = /^([+-])([xyz])$/.exec(p.overhang ?? '');
     for (let a = 0; a < 3; a++) {
       n[a] = Math.ceil(n[a] / q) * q;
       // The padding split evenly round the space, so a round space sits in the middle of its grid (all on one side, a
@@ -136,42 +163,74 @@ export function discretise(p) {
     }
   }
   const size = dim === 3 ? { nx: n[0], ny: n[1], nz: n[2], h: p.cell } : { nx: n[0], ny: n[1], h: p.cell };
-  const g = makeGrid(size), origin = lo, h = p.cell;
+  const g = makeGrid(size),
+    origin = lo,
+    h = p.cell;
   // Each cell by its centre: 1 kept, -1 avoided, -2 outside (which doesn't count towards the volume), 0 free
-  const passive = new Int8Array(g.cells), test = (rs) => { const f = rs.map(insider); return (c) => f.some((t) => t(c)); };
-  const inSpace = test(space), inKeep = test(keep), inAvoid = test(avoid);
+  const passive = new Int8Array(g.cells),
+    test = (rs) => {
+      const f = rs.map(insider);
+      return (c) => f.some((t) => t(c));
+    };
+  const inSpace = test(space),
+    inKeep = test(keep),
+    inAvoid = test(avoid);
   for (let e = 0; e < g.cells; e++) {
-    const i = e % n[0], j = Math.floor(e / n[0]) % n[1], k = dim === 3 ? Math.floor(e / (n[0] * n[1])) : 0;
+    const i = e % n[0],
+      j = Math.floor(e / n[0]) % n[1],
+      k = dim === 3 ? Math.floor(e / (n[0] * n[1])) : 0;
     const c = [origin[0] + (i + 0.5) * h, origin[1] + (j + 0.5) * h, ...(dim === 3 ? [origin[2] + (k + 0.5) * h] : [])];
-    const kept = inKeep(c), within = kept || inSpace(c);
+    const kept = inKeep(c),
+      within = kept || inSpace(c);
     passive[e] = !within ? -2 : inAvoid(c) ? -1 : kept ? 1 : 0;
   }
   const at = positions(g).map((q) => q.map((v, a) => v + origin[a]));
   // A node is on material if a cell it's a corner of may be solid
-  const onMaterial = new Uint8Array(g.nodes), corners = 1 << dim;
-  for (let e = 0; e < g.cells; e++) if (passive[e] >= 0) for (let k = 0; k < corners; k++) onMaterial[g.edof[e * g.cellDofs + dim * k] / dim] = 1;
+  const onMaterial = new Uint8Array(g.nodes),
+    corners = 1 << dim;
+  for (let e = 0; e < g.cells; e++)
+    if (passive[e] >= 0) for (let k = 0; k < corners; k++) onMaterial[g.edof[e * g.cellDofs + dim * k] / dim] = 1;
   // The nodes a support or load acts on: within r (and three quarters of a cell) of a point, or in a region grown by as much
   const select = (r, what) => {
-    const grown = grow(r, h * 0.75), within = r.size || r.points || r.triangles || r.length != null ? insider(grown) : (q) => dist(q, r.at) <= (r.r || 0) + h * 0.75;
+    const grown = grow(r, h * 0.75),
+      within =
+        r.size || r.points || r.triangles || r.length != null
+          ? insider(grown)
+          : (q) => dist(q, r.at) <= (r.r || 0) + h * 0.75;
     const found = [];
     for (let m = 0; m < g.nodes; m++) if (onMaterial[m] && within(at[m])) found.push(m);
-    if (!found.length) throw new Error(`${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} isn't on any material: move it onto the space or a keep region, or make it bigger`);
+    if (!found.length)
+      throw new Error(
+        `${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} isn't on any material: move it onto the space or a keep region, or make it bigger`,
+      );
     return found;
   };
-  const axes = 'xyz'.slice(0, dim), fixed = new Uint8Array(g.dofs);
-  for (const s of p.supports || []) for (const m of select(s, 'a support')) for (let a = 0; a < dim; a++) if ((s.fix || axes).includes(axes[a])) fixed[dim * m + a] = 1;
+  const axes = 'xyz'.slice(0, dim),
+    fixed = new Uint8Array(g.dofs);
+  for (const s of p.supports || [])
+    for (const m of select(s, 'a support'))
+      for (let a = 0; a < dim; a++) if ((s.fix || axes).includes(axes[a])) fixed[dim * m + a] = 1;
   if (p.strain != null) {
-    if (p.stress != null) throw new Error('give a stress limit or a strain limit, not both (a strain limit is the stress limit over the material\'s modulus)');
-    if (!(p.strain > 0 && p.strain < 0.2)) throw new Error(`the strain limit is a share of the length, more than 0 and below 0.2: 2% is 0.02 (got ${p.strain})`);
-    if (!(p.material?.E > 0)) throw new Error('a strain limit needs the material\'s modulus, E in MPa');
+    if (p.stress != null)
+      throw new Error(
+        "give a stress limit or a strain limit, not both (a strain limit is the stress limit over the material's modulus)",
+      );
+    if (!(p.strain > 0 && p.strain < 0.2))
+      throw new Error(
+        `the strain limit is a share of the length, more than 0 and below 0.2: 2% is 0.02 (got ${p.strain})`,
+      );
+    if (!(p.material?.E > 0)) throw new Error("a strain limit needs the material's modulus, E in MPa");
   }
   const stress = p.stress ?? (p.strain != null ? p.strain * p.material.E : undefined);
   const names = [...new Set((p.loads || []).map((l) => l.case || 'load'))];
   if (!names.length) throw new Error('a problem needs at least one load');
   const loads = names.map((name) => {
-    const f = new Float64Array(g.dofs), mine = p.loads.filter((x) => (x.case || 'load') === name), total = new Array(dim).fill(0);
+    const f = new Float64Array(g.dofs),
+      mine = p.loads.filter((x) => (x.case || 'load') === name),
+      total = new Array(dim).fill(0);
     for (const l of mine) {
-      if (l.force.length !== dim) throw new Error(`the load "${name}" needs a force with ${dim} parts (${axes.split('').join(', ')})`);
+      if (l.force.length !== dim)
+        throw new Error(`the load "${name}" needs a force with ${dim} parts (${axes.split('').join(', ')})`);
       const ns = select(l, `the load "${name}"`);
       for (const m of ns) for (let a = 0; a < dim; a++) f[dim * m + a] += l.force[a] / ns.length;
       for (let a = 0; a < dim; a++) total[a] += l.force[a];
@@ -181,45 +240,98 @@ export function discretise(p) {
   });
   // A mechanism: the first load is its input, which may push against a spring; the output is a region that should
   // move along a direction (one axis), against its own spring. Both springs sit on the dofs along those axes.
-  let output = null, springs = null;
+  let output = null,
+    springs = null;
   if (p.output) {
-    const o = p.output, dir = o.direction || [];
-    if (dir.length !== dim || dir.filter((c) => c).length !== 1) throw new Error(`the output's direction is along one axis: ${dim === 3 ? '[1, 0, 0], [0, -1, 0], …' : '[1, 0], [0, -1], …'}`);
-    const ax = dir.findIndex((c) => c), sign = Math.sign(dir[ax]), ns = select(o, 'the output'), L = new Float64Array(g.dofs);
+    const o = p.output,
+      dir = o.direction || [];
+    if (dir.length !== dim || dir.filter((c) => c).length !== 1)
+      throw new Error(
+        `the output's direction is along one axis: ${dim === 3 ? '[1, 0, 0], [0, -1, 0], …' : '[1, 0], [0, -1], …'}`,
+      );
+    const ax = dir.findIndex((c) => c),
+      sign = Math.sign(dir[ax]),
+      ns = select(o, 'the output'),
+      L = new Float64Array(g.dofs);
     springs = new Float64Array(g.dofs);
-    for (const m of ns) { L[dim * m + ax] += sign / ns.length; springs[dim * m + ax] += (o.spring || 0) / ns.length; }
-    const input = p.loads[0], inDir = input.force.findIndex((c) => c), ins = select(input, 'the input');
+    for (const m of ns) {
+      L[dim * m + ax] += sign / ns.length;
+      springs[dim * m + ax] += (o.spring || 0) / ns.length;
+    }
+    const input = p.loads[0],
+      inDir = input.force.findIndex((c) => c),
+      ins = select(input, 'the input');
     if (p.input_spring) for (const m of ins) springs[dim * m + inDir] += p.input_spring / ins.length;
     output = { force: L, spring: o.spring || 0, input: loads[0].force };
   }
   // A robust mechanism: the filter counts the grid's edges as empty, so the cells where it is held, pushed and moved are
   // kept solid, as in da Silva, Beck and Sigmund (2019); else an edge would thin away from its supports
-  if (p.robust != null && p.robust !== true && p.robust !== false) throw new Error(`robust is true or false (got ${JSON.stringify(p.robust)})`);
-  if (p.robust && !p.output && !(stress > 0)) throw new Error('robust is for a mechanism (with output: the worst of its eroded, as-made and dilated copies) or a stress limit (the lightest layout that keeps it on all three); a volume alone has neither');
+  if (p.robust != null && p.robust !== true && p.robust !== false)
+    throw new Error(`robust is true or false (got ${JSON.stringify(p.robust)})`);
+  if (p.robust && !p.output && !(stress > 0))
+    throw new Error(
+      'robust is for a mechanism (with output: the worst of its eroded, as-made and dilated copies) or a stress limit (the lightest layout that keeps it on all three); a volume alone has neither',
+    );
   if (p.robust && p.output) {
     const acted = new Uint8Array(g.nodes);
-    for (let q = 0; q < g.dofs; q++) if (fixed[q] || loads.some((l) => l.force[q]) || output?.force[q]) acted[Math.floor(q / dim)] = 1;
-    for (let e = 0; e < g.cells; e++) if (passive[e] === 0) for (let k = 0; k < corners; k++) if (acted[g.edof[e * g.cellDofs + dim * k] / dim]) { passive[e] = 1; break; }
+    for (let q = 0; q < g.dofs; q++)
+      if (fixed[q] || loads.some((l) => l.force[q]) || output?.force[q]) acted[Math.floor(q / dim)] = 1;
+    for (let e = 0; e < g.cells; e++)
+      if (passive[e] === 0)
+        for (let k = 0; k < corners; k++)
+          if (acted[g.edof[e * g.cellDofs + dim * k] / dim]) {
+            passive[e] = 1;
+            break;
+          }
   }
-  return howMade(clash({
-    grid: size, origin, passive, fixed, loads, ...(output ? { output, springs } : {}),
-    material: p.material, thickness: p.thickness, volume: p.volume,
-    // (a solid's default is more: the projection reaches full sharpness about step 200, and every 3D showcase part was
-    // still improving at 300: the bin's compliance fell 388 → 265 → 195 over steps 100, 200 and 300)
-    filter: p.filter ?? p.cell * 1.5, penal: p.penal ?? 3, projection: p.projection ?? true, steps: p.steps ?? (stress && !p.output ? 1000 : dim === 3 ? 500 : 300),
-    ...(p.overhang ? { overhang: p.overhang } : {}), ...(p.bridge ? { bridge: p.bridge } : {}), ...(stress ? { stress, ...(p.strain != null ? { strain: p.strain } : {}) } : {}), ...(p.robust ? { robust: true } : {}),
-    ...(p.symmetry ? { symmetry: p.symmetry } : {}), ...(p.extrude ? { extrude: p.extrude } : {}), ...(p.mill ? { mill: p.mill } : {}), ...(p.cast ? { cast: castOn(p.cast, lo, n, h, space) } : {}),
-    ...(p.tool ? { tool: p.tool } : {}), ...(p.draft ? { draft: p.draft } : {}), ...(p.voids === 'prevented' ? { voids: 'prevented' } : {}),
-    ...(p.feature != null ? { feature: p.feature } : {}),
-    regions: { keep, avoid },
-  }));
+  return howMade(
+    clash({
+      grid: size,
+      origin,
+      passive,
+      fixed,
+      loads,
+      ...(output ? { output, springs } : {}),
+      material: p.material,
+      thickness: p.thickness,
+      volume: p.volume,
+      // (a solid's default is more: the projection reaches full sharpness about step 200, and every 3D showcase part was
+      // still improving at 300: the bin's compliance fell 388 → 265 → 195 over steps 100, 200 and 300)
+      filter: p.filter ?? p.cell * 1.5,
+      penal: p.penal ?? 3,
+      projection: p.projection ?? true,
+      steps: p.steps ?? (stress && !p.output ? 1000 : dim === 3 ? 500 : 300),
+      ...(p.overhang ? { overhang: p.overhang } : {}),
+      ...(p.bridge ? { bridge: p.bridge } : {}),
+      ...(stress ? { stress, ...(p.strain != null ? { strain: p.strain } : {}) } : {}),
+      ...(p.robust ? { robust: true } : {}),
+      ...(p.symmetry ? { symmetry: p.symmetry } : {}),
+      ...(p.extrude ? { extrude: p.extrude } : {}),
+      ...(p.mill ? { mill: p.mill } : {}),
+      ...(p.cast ? { cast: castOn(p.cast, lo, n, h, space) } : {}),
+      ...(p.tool ? { tool: p.tool } : {}),
+      ...(p.draft ? { draft: p.draft } : {}),
+      ...(p.voids === 'prevented' ? { voids: 'prevented' } : {}),
+      ...(p.feature != null ? { feature: p.feature } : {}),
+      regions: { keep, avoid },
+    }),
+  );
 }
 
 // A milled or cast problem's process, checked by name on its grid before any maths (the filter itself is made by model)
 function howMade(spec) {
-  if (spec.tool != null && !(spec.tool > 0)) throw new Error(`a tool's radius is a distance above 0 mm (got ${spec.tool})`);
-  if (spec.tool && spec.mill && spec.tool < spec.grid.h) throw new Error(`a tool's radius of ${fmt(spec.tool)} mm is under a cell (${fmt(spec.grid.h)} mm) and changes nothing on the grid: give cells of ${fmt(down2(spec.tool))} mm or less, or leave the tool out`);
-  processFilter(spec.grid, { mill: spec.mill, cast: spec.cast, draft: spec.draft, tool: spec.tool ? spec.tool / spec.grid.h : undefined });
+  if (spec.tool != null && !(spec.tool > 0))
+    throw new Error(`a tool's radius is a distance above 0 mm (got ${spec.tool})`);
+  if (spec.tool && spec.mill && spec.tool < spec.grid.h)
+    throw new Error(
+      `a tool's radius of ${fmt(spec.tool)} mm is under a cell (${fmt(spec.grid.h)} mm) and changes nothing on the grid: give cells of ${fmt(down2(spec.tool))} mm or less, or leave the tool out`,
+    );
+  processFilter(spec.grid, {
+    mill: spec.mill,
+    cast: spec.cast,
+    draft: spec.draft,
+    tool: spec.tool ? spec.tool / spec.grid.h : undefined,
+  });
   if (spec.feature != null) featureCells(spec.feature, spec.grid.h);
   return spec;
 }
@@ -231,30 +343,60 @@ function howMade(spec) {
 function clash(spec) {
   const sym = spec.symmetry;
   // (milled from several sides: each side's tool is checked as if it were the only one)
-  if (Array.isArray(spec.mill)) { for (const side of spec.mill) clash({ ...spec, mill: side }); return spec; }
+  if (Array.isArray(spec.mill)) {
+    for (const side of spec.mill) clash({ ...spec, mill: side });
+    return spec;
+  }
   const way = spec.overhang || spec.mill || spec.cast;
   if (!sym || !way || way === 'none') return spec;
-  const g = spec.grid, n = g.nz > 1 ? [g.nx, g.ny, g.nz] : [g.nx, g.ny], dim = n.length, names = 'xyz'.slice(0, dim);
-  const two = typeof way === 'object', axis = two ? way.draw : String(way).at(-1), ax = names.indexOf(axis);
+  const g = spec.grid,
+    n = g.nz > 1 ? [g.nx, g.ny, g.nz] : [g.nx, g.ny],
+    dim = n.length,
+    names = 'xyz'.slice(0, dim);
+  const two = typeof way === 'object',
+    axis = two ? way.draw : String(way).at(-1),
+    ax = names.indexOf(axis);
   if (ax < 0) return spec; // (a bad side is refused by its own filter, by name)
-  const what = spec.overhang ? `printed ${way}` : spec.mill ? `milled from ${way}` : two ? `cast in two halves along ${axis}` : `cast, drawn off ${way}`;
+  const what = spec.overhang
+    ? `printed ${way}`
+    : spec.mill
+      ? `milled from ${way}`
+      : two
+        ? `cast in two halves along ${axis}`
+        : `cast, drawn off ${way}`;
   const role = spec.overhang ? 'the build direction' : spec.mill ? "the tool's side" : 'the draw';
-  const middle = two && 2 * way.parting === n[ax], about = dim === 2 ? 'z' : sym.axis || 'z', across = [...'xyz'].filter((a) => a !== about && names.includes(a)).includes(axis);
+  const middle = two && 2 * way.parting === n[ax],
+    about = dim === 2 ? 'z' : sym.axis || 'z',
+    across = [...'xyz'].filter((a) => a !== about && names.includes(a)).includes(axis);
   const fix = two ? `, or part it at the grid's middle (layer ${n[ax] / 2} of ${n[ax]})` : '';
-  if ((sym.mirror || '').includes(axis) && !middle) throw new Error(`symmetry: ${what}, a part can't be the same mirrored across ${axis} (${role}): mirror across the other axes${fix}`);
+  if ((sym.mirror || '').includes(axis) && !middle)
+    throw new Error(
+      `symmetry: ${what}, a part can't be the same mirrored across ${axis} (${role}): mirror across the other axes${fix}`,
+    );
   const instead = dim === 2 ? `mirror across ${names.replace(axis, '')} instead` : `turn about ${axis}`;
-  if (sym.turns === 2 && across && !middle) throw new Error(`symmetry: ${what}, a half turn about ${about} turns ${role} round to face the other way: ${instead}${fix}`);
-  if (sym.turns === 4 && across) throw new Error(`symmetry: ${what}, a quarter turn about ${about} moves ${role} onto another axis: ${instead}`);
+  if (sym.turns === 2 && across && !middle)
+    throw new Error(
+      `symmetry: ${what}, a half turn about ${about} turns ${role} round to face the other way: ${instead}${fix}`,
+    );
+  if (sym.turns === 4 && across)
+    throw new Error(`symmetry: ${what}, a quarter turn about ${about} moves ${role} onto another axis: ${instead}`);
   return spec;
 }
 
 // A casting's draw on the grid: one way ('+z'), or two halves from a parting plane, its mm as a layer
 function castOn(c, lo, n, h, space) {
   if (typeof c === 'string') return c;
-  const ax = 'xyz'.indexOf(c.draw), b = space.map(bounds), dim = n.length;
-  if (ax < 0 || ax >= dim || c.draw.length !== 1) throw new Error(`cast: the draw axis is ${'xyz'.slice(0, dim).split('').join(', ')} (got ${c.draw})`);
-  const at = c.parting ?? (Math.min(...b.map((x) => x[ax])) + Math.max(...b.map((x) => x[dim + ax]))) / 2, layer = Math.round((at - lo[ax]) / h);
-  if (!(layer >= 0 && layer <= n[ax])) throw new Error(`cast: the parting plane at ${fmt(at)} mm is off the grid along ${c.draw} (${fmt(lo[ax])} to ${fmt(lo[ax] + n[ax] * h)} mm)`);
+  const ax = 'xyz'.indexOf(c.draw),
+    b = space.map(bounds),
+    dim = n.length;
+  if (ax < 0 || ax >= dim || c.draw.length !== 1)
+    throw new Error(`cast: the draw axis is ${'xyz'.slice(0, dim).split('').join(', ')} (got ${c.draw})`);
+  const at = c.parting ?? (Math.min(...b.map((x) => x[ax])) + Math.max(...b.map((x) => x[dim + ax]))) / 2,
+    layer = Math.round((at - lo[ax]) / h);
+  if (!(layer >= 0 && layer <= n[ax]))
+    throw new Error(
+      `cast: the parting plane at ${fmt(at)} mm is off the grid along ${c.draw} (${fmt(lo[ax])} to ${fmt(lo[ax] + n[ax] * h)} mm)`,
+    );
   return { draw: c.draw, parting: layer, at: lo[ax] + layer * h };
 }
 
@@ -266,27 +408,56 @@ function castOn(c, lo, n, h, space) {
  * @param {{ nx: number, ny: number, nz?: number }} size @param {number} radius in cells @param {{ pad?: boolean }} [options]
  */
 export function densityFilter({ nx, ny, nz = 1 }, radius, { pad = false } = {}) {
-  const reach = Math.ceil(radius) - 1, cells = nx * ny * nz, rz = nz > 1 ? reach : 0;
+  const reach = Math.ceil(radius) - 1,
+    cells = nx * ny * nz,
+    rz = nz > 1 ? reach : 0;
   // Each cell's neighbours and their weights, as flat arrays (row r's are at start[r] to start[r + 1])
-  const start = new Int32Array(cells + 1), index = [], weight = [], total = new Float64Array(cells);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const e = (k * ny + j) * nx + i;
-    for (let c = Math.max(0, k - rz); c <= Math.min(nz - 1, k + rz); c++) for (let b = Math.max(0, j - reach); b <= Math.min(ny - 1, j + reach); b++) for (let a = Math.max(0, i - reach); a <= Math.min(nx - 1, i + reach); a++) {
-      const w = radius - Math.hypot(a - i, b - j, c - k);
-      if (w > 0) { index.push((c * ny + b) * nx + a); weight.push(w); total[e] += w; } // total: fewer neighbours at the edges
-    }
-    start[e + 1] = index.length;
+  const start = new Int32Array(cells + 1),
+    index = [],
+    weight = [],
+    total = new Float64Array(cells);
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const e = (k * ny + j) * nx + i;
+        for (let c = Math.max(0, k - rz); c <= Math.min(nz - 1, k + rz); c++)
+          for (let b = Math.max(0, j - reach); b <= Math.min(ny - 1, j + reach); b++)
+            for (let a = Math.max(0, i - reach); a <= Math.min(nx - 1, i + reach); a++) {
+              const w = radius - Math.hypot(a - i, b - j, c - k);
+              if (w > 0) {
+                index.push((c * ny + b) * nx + a);
+                weight.push(w);
+                total[e] += w;
+              } // total: fewer neighbours at the edges
+            }
+        start[e + 1] = index.length;
+      }
+  if (pad) {
+    let full = 0;
+    for (let c = -rz; c <= rz; c++)
+      for (let b = -reach; b <= reach; b++)
+        for (let a = -reach; a <= reach; a++) full += Math.max(0, radius - Math.hypot(a, b, c));
+    total.fill(full);
   }
-  if (pad) { let full = 0; for (let c = -rz; c <= rz; c++) for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) full += Math.max(0, radius - Math.hypot(a, b, c)); total.fill(full); }
-  const at = Int32Array.from(index), w = Float64Array.from(weight), scaled = new Float64Array(cells);
+  const at = Int32Array.from(index),
+    w = Float64Array.from(weight),
+    scaled = new Float64Array(cells);
   return {
     apply(x, out) {
-      for (let e = 0; e < cells; e++) { let s = 0; for (let k = start[e]; k < start[e + 1]; k++) s += w[k] * x[at[k]]; out[e] = s / total[e]; }
+      for (let e = 0; e < cells; e++) {
+        let s = 0;
+        for (let k = start[e]; k < start[e + 1]; k++) s += w[k] * x[at[k]];
+        out[e] = s / total[e];
+      }
       return out;
     },
     adjoint(x, out) {
       for (let e = 0; e < cells; e++) scaled[e] = x[e] / total[e];
-      for (let e = 0; e < cells; e++) { let s = 0; for (let k = start[e]; k < start[e + 1]; k++) s += w[k] * scaled[at[k]]; out[e] = s; }
+      for (let e = 0; e < cells; e++) {
+        let s = 0;
+        for (let k = start[e]; k < start[e + 1]; k++) s += w[k] * scaled[at[k]];
+        out[e] = s;
+      }
       return out;
     },
   };
@@ -304,46 +475,81 @@ export function densityFilter({ nx, ny, nz = 1 }, radius, { pad = false } = {}) 
  * @param {number} [reach] how many cells a bridge may run from a held cell (0: none)
  */
 export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, ax = 'xyz'.indexOf(up.at(-1)), sign = up[0] === '-' ? -1 : 1;
-  if (ax < 0 || ax >= dim) throw new Error(`overhang: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`);
-  const cells = n.reduce((p, c) => p * c, 1), stride = [1, nx, nx * ny];
-  const P = 40, eps = 1e-4, xi0 = 0.5, halfRootEps = 0.5 * Math.sqrt(eps);
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    ax = 'xyz'.indexOf(up.at(-1)),
+    sign = up[0] === '-' ? -1 : 1;
+  if (ax < 0 || ax >= dim)
+    throw new Error(
+      `overhang: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`,
+    );
+  const cells = n.reduce((p, c) => p * c, 1),
+    stride = [1, nx, nx * ny];
+  const P = 40,
+    eps = 1e-4,
+    xi0 = 0.5,
+    halfRootEps = 0.5 * Math.sqrt(eps);
   // Layers in build order, and each cell's supports: the cell below it and that cell's neighbours along each other axis
-  const layerOf = (e) => { const c = Math.floor(e / stride[ax]) % n[ax]; return sign > 0 ? c : n[ax] - 1 - c; };
+  const layerOf = (e) => {
+    const c = Math.floor(e / stride[ax]) % n[ax];
+    return sign > 0 ? c : n[ax] - 1 - c;
+  };
   const layers = Array.from({ length: n[ax] }, () => []);
   for (let e = 0; e < cells; e++) layers[layerOf(e)].push(e);
-  const supports = new Array(cells), chains = new Array(cells);
+  const supports = new Array(cells),
+    chains = new Array(cells);
   for (let e = 0; e < cells; e++) {
-    if (layerOf(e) === 0) { supports[e] = null; chains[e] = []; continue; }
-    const below = e - sign * stride[ax], list = [below];
-    for (let a = 0; a < dim; a++) if (a !== ax) {
-      const c = Math.floor(below / stride[a]) % n[a];
-      if (c > 0) list.push(below - stride[a]);
-      if (c < n[a] - 1) list.push(below + stride[a]);
+    if (layerOf(e) === 0) {
+      supports[e] = null;
+      chains[e] = [];
+      continue;
     }
+    const below = e - sign * stride[ax],
+      list = [below];
+    for (let a = 0; a < dim; a++)
+      if (a !== ax) {
+        const c = Math.floor(below / stride[a]) % n[a];
+        if (c > 0) list.push(below - stride[a]);
+        if (c < n[a] - 1) list.push(below + stride[a]);
+      }
     supports[e] = Int32Array.from(list);
     // Bridges: along each other axis, each way, the runs of 1 to reach cells (the nearest first)
     const runs = [];
-    for (let a = 0; a < dim; a++) if (a !== ax) {
-      const c = Math.floor(e / stride[a]) % n[a];
-      for (const dir of [-1, 1]) for (let d = 1; d <= reach; d++) {
-        if (dir < 0 ? c - d < 0 : c + d >= n[a]) break;
-        runs.push(Int32Array.from({ length: d }, (_, k) => e + dir * (k + 1) * stride[a]));
+    for (let a = 0; a < dim; a++)
+      if (a !== ax) {
+        const c = Math.floor(e / stride[a]) % n[a];
+        for (const dir of [-1, 1])
+          for (let d = 1; d <= reach; d++) {
+            if (dir < 0 ? c - d < 0 : c + d >= n[a]) break;
+            runs.push(Int32Array.from({ length: d }, (_, k) => e + dir * (k + 1) * stride[a]));
+          }
       }
-    }
     chains[e] = runs;
   }
   // What's kept from apply for adjoint: each cell's printed density and its P-th power, the sums under the smooth
   // maxima (base: the cells below; support: those and the bridges), the smooth minima's slopes, and each bridge's
   // running minima
-  const printed = new Float64Array(cells), powP = new Float64Array(cells), base = new Float64Array(cells), baseSum = new Float64Array(cells);
-  const support = new Float64Array(cells), sums = new Float64Array(cells), dSum = new Float64Array(cells), dX = new Float64Array(cells);
+  const printed = new Float64Array(cells),
+    powP = new Float64Array(cells),
+    base = new Float64Array(cells),
+    baseSum = new Float64Array(cells);
+  const support = new Float64Array(cells),
+    sums = new Float64Array(cells),
+    dSum = new Float64Array(cells),
+    dX = new Float64Array(cells);
   const steps = chains.map((runs) => runs.map((r) => new Float64Array(r.length + 1)));
   let lastX = null;
   const smax = (sum, count) => (sum > 0 ? Math.pow(sum, 1 / (P + Math.log(count) / Math.log(xi0))) : 0);
   const Q = (count) => P + Math.log(count) / Math.log(xi0);
-  const smin = (a, b) => { const d = a - b; return 0.5 * (a + b - Math.sqrt(d * d + eps)) + halfRootEps; };
-  const dsmin = (a, b) => { const d = a - b, root = Math.sqrt(d * d + eps); return [0.5 * (1 - d / root), 0.5 * (1 + d / root)]; }; // d/da, d/db
+  const smin = (a, b) => {
+    const d = a - b;
+    return 0.5 * (a + b - Math.sqrt(d * d + eps)) + halfRootEps;
+  };
+  const dsmin = (a, b) => {
+    const d = a - b,
+      root = Math.sqrt(d * d + eps);
+    return [0.5 * (1 - d / root), 0.5 * (1 + d / root)];
+  }; // d/da, d/db
   return {
     apply(x, out) {
       lastX = x;
@@ -351,30 +557,47 @@ export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
         // What the layer below holds up, cell by cell (a bridge rests on that, not on another bridge)
         for (const e of layer) {
           const sup = supports[e];
-          if (!sup) { printed[e] = x[e]; powP[e] = Math.pow(x[e], P); dX[e] = 1; base[e] = 1; continue; }
+          if (!sup) {
+            printed[e] = x[e];
+            powP[e] = Math.pow(x[e], P);
+            dX[e] = 1;
+            base[e] = 1;
+            continue;
+          }
           let s = 0;
           for (const q of sup) s += powP[q];
           if (s < 1e-200) s = 0; // nothing worth the name below (and no denormals for the gradient to blow up on)
-          baseSum[e] = s; base[e] = smax(s, sup.length);
+          baseSum[e] = s;
+          base[e] = smax(s, sup.length);
         }
         for (const e of layer) {
           const sup = supports[e];
           if (!sup) continue;
           // The cell's support: the cells below, and each bridge's running minimum (the run's cells, from the far end's
           // base), all under one smooth maximum
-          let s = baseSum[e], count = sup.length;
+          let s = baseSum[e],
+            count = sup.length;
           chains[e].forEach((run, k) => {
-            const m = steps[e][k], far = run[run.length - 1];
+            const m = steps[e][k],
+              far = run[run.length - 1];
             let v = base[far];
             m[0] = v;
-            for (let t = run.length - 1; t >= 0; t--) { v = smin(v, x[run[t]]); m[run.length - t] = v; }
-            s += Math.pow(v, P); count++;
+            for (let t = run.length - 1; t >= 0; t--) {
+              v = smin(v, x[run[t]]);
+              m[run.length - t] = v;
+            }
+            s += Math.pow(v, P);
+            count++;
           });
           if (s < 1e-200) s = 0; // (again, with the bridges in: a denormal here raised to 1/Q − 1 is infinite, and 0 × that is NaN)
-          sums[e] = s; support[e] = smax(s, count);
-          const d = x[e] - support[e], root = Math.sqrt(d * d + eps);
-          printed[e] = 0.5 * (x[e] + support[e] - root) + halfRootEps; powP[e] = Math.pow(printed[e], P);
-          dX[e] = 0.5 * (1 - d / root); dSum[e] = 0.5 * (1 + d / root); // d printed / d x, d printed / d support
+          sums[e] = s;
+          support[e] = smax(s, count);
+          const d = x[e] - support[e],
+            root = Math.sqrt(d * d + eps);
+          printed[e] = 0.5 * (x[e] + support[e] - root) + halfRootEps;
+          powP[e] = Math.pow(printed[e], P);
+          dX[e] = 0.5 * (1 - d / root);
+          dSum[e] = 0.5 * (1 + d / root); // d printed / d x, d printed / d support
         }
       }
       out.set(printed);
@@ -382,26 +605,33 @@ export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
     },
     // Back from the last layer: each cell's sensitivity, plus what it passes on to the cells holding it up
     adjoint(g, out) {
-      const lambda = Float64Array.from(g), dBase = new Float64Array(cells);
+      const lambda = Float64Array.from(g),
+        dBase = new Float64Array(cells);
       out.fill(0);
       for (let L = layers.length - 1; L >= 0; L--) {
         const layer = layers[L];
         dBase.fill(0);
         for (const e of layer) {
           const sup = supports[e];
-          if (!sup) { out[e] += lambda[e] * dX[e]; continue; }
+          if (!sup) {
+            out[e] += lambda[e] * dX[e];
+            continue;
+          }
           out[e] += lambda[e] * dX[e];
           if (!sums[e]) continue;
-          const count = sup.length + chains[e].length, common = lambda[e] * dSum[e] * (1 / Q(count)) * Math.pow(sums[e], 1 / Q(count) - 1) * P;
+          const count = sup.length + chains[e].length,
+            common = lambda[e] * dSum[e] * (1 / Q(count)) * Math.pow(sums[e], 1 / Q(count) - 1) * P;
           for (const q of sup) if (printed[q] > 0) lambda[q] += (common * powP[q]) / printed[q];
           chains[e].forEach((run, k) => {
-            const m = steps[e][k], v = m[run.length];
+            const m = steps[e][k],
+              v = m[run.length];
             if (!(v > 0)) return;
             let gv = common * Math.pow(v, P - 1);
             // Back along the run: each step was smin(the running minimum so far, the run cell's density)
             for (let t = 0; t < run.length; t++) {
               const [da, db] = dsmin(m[run.length - t - 1], x_of(run[t]));
-              out[run[t]] += gv * db; gv *= da;
+              out[run[t]] += gv * db;
+              gv *= da;
             }
             dBase[run[run.length - 1]] += gv;
           });
@@ -418,7 +648,9 @@ export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
     },
   };
   // (the densities apply was last given: kept for adjoint's bridges)
-  function x_of(e) { return lastX[e]; }
+  function x_of(e) {
+    return lastX[e];
+  }
 }
 
 /**
@@ -431,32 +663,79 @@ export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
  * @param {{ mirror?: string, turns?: number, axis?: string, extrude?: string }} o @param {Int8Array} [passive]
  */
 export function tieFilter({ nx, ny, nz = 1 }, { mirror = '', turns = 1, axis, extrude } = {}, passive) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, cells = n.reduce((p, c) => p * c, 1), names = 'xyz'.slice(0, dim);
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    cells = n.reduce((p, c) => p * c, 1),
+    names = 'xyz'.slice(0, dim);
   const bad = [...mirror].find((a) => !names.includes(a));
   if (bad) throw new Error(`symmetry: mirror across ${names.split('').join(', ')} (got "${mirror}")`);
-  if (![1, 2, 4].includes(turns)) throw new Error(`symmetry: turns is 2 or 4, the turns a grid of cubes maps onto itself by (got ${turns})`);
-  if (extrude != null && !names.includes(extrude)) throw new Error(`extrude: along ${names.split('').join(', ')} (got "${extrude}")`);
+  if (![1, 2, 4].includes(turns))
+    throw new Error(`symmetry: turns is 2 or 4, the turns a grid of cubes maps onto itself by (got ${turns})`);
+  if (extrude != null && !names.includes(extrude))
+    throw new Error(`extrude: along ${names.split('').join(', ')} (got "${extrude}")`);
   const about = dim === 2 ? 'z' : axis || 'z';
   if (!'xyz'.includes(about) || about.length !== 1) throw new Error(`symmetry: turns about x, y or z (got "${axis}")`);
   // The plane a turn is in, and a quarter turn needs it square
   const [p, q] = [0, 1, 2].filter((a) => a < dim && a !== 'xyz'.indexOf(about));
-  if (turns === 4 && n[p] !== n[q]) throw new Error(`symmetry: a quarter turn about ${about} needs a square grid across it (${n[p]} by ${n[q]} cells): make the space as wide both ways`);
+  if (turns === 4 && n[p] !== n[q])
+    throw new Error(
+      `symmetry: a quarter turn about ${about} needs a square grid across it (${n[p]} by ${n[q]} cells): make the space as wide both ways`,
+    );
   if (!mirror && turns === 1 && extrude == null) return null;
-  const parent = Int32Array.from({ length: cells }, (_, e) => e), find = (e) => { while (parent[e] !== e) e = parent[e] = parent[parent[e]]; return e; };
-  const join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); };
-  const stride = [1, nx, nx * ny], ix = (c) => c.reduce((s, v, a) => s + v * stride[a], 0);
+  const parent = Int32Array.from({ length: cells }, (_, e) => e),
+    find = (e) => {
+      while (parent[e] !== e) e = parent[e] = parent[parent[e]];
+      return e;
+    };
+  const join = (a, b) => {
+    const ra = find(a),
+      rb = find(b);
+    if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+  };
+  const stride = [1, nx, nx * ny],
+    ix = (c) => c.reduce((s, v, a) => s + v * stride[a], 0);
   for (let e = 0; e < cells; e++) {
     const c = n.map((_, a) => Math.floor(e / stride[a]) % n[a]);
-    for (const a of mirror) { const m = [...c]; m[names.indexOf(a)] = n[names.indexOf(a)] - 1 - c[names.indexOf(a)]; join(e, ix(m)); }
-    if (turns === 2) { const m = [...c]; m[p] = n[p] - 1 - c[p]; m[q] = n[q] - 1 - c[q]; join(e, ix(m)); }
-    if (turns === 4) { const m = [...c]; m[p] = n[q] - 1 - c[q]; m[q] = c[p]; join(e, ix(m)); }
-    if (extrude != null) { const a = names.indexOf(extrude); if (c[a] > 0) { const m = [...c]; m[a] = 0; join(e, ix(m)); } }
+    for (const a of mirror) {
+      const m = [...c];
+      m[names.indexOf(a)] = n[names.indexOf(a)] - 1 - c[names.indexOf(a)];
+      join(e, ix(m));
+    }
+    if (turns === 2) {
+      const m = [...c];
+      m[p] = n[p] - 1 - c[p];
+      m[q] = n[q] - 1 - c[q];
+      join(e, ix(m));
+    }
+    if (turns === 4) {
+      const m = [...c];
+      m[p] = n[q] - 1 - c[q];
+      m[q] = c[p];
+      join(e, ix(m));
+    }
+    if (extrude != null) {
+      const a = names.indexOf(extrude);
+      if (c[a] > 0) {
+        const m = [...c];
+        m[a] = 0;
+        join(e, ix(m));
+      }
+    }
   }
   // Each group's free cells, as flat arrays (group g's are at start[g] to start[g + 1])
   const groups = new Map();
-  for (let e = 0; e < cells; e++) if (!passive || !passive[e]) { const r = find(e); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(e); }
-  const lists = [...groups.values()], start = new Int32Array(lists.length + 1), members = Int32Array.from(lists.flat());
-  lists.forEach((l, g) => { start[g + 1] = start[g] + l.length; });
+  for (let e = 0; e < cells; e++)
+    if (!passive || !passive[e]) {
+      const r = find(e);
+      if (!groups.has(r)) groups.set(r, []);
+      groups.get(r).push(e);
+    }
+  const lists = [...groups.values()],
+    start = new Int32Array(lists.length + 1),
+    members = Int32Array.from(lists.flat());
+  lists.forEach((l, g) => {
+    start[g + 1] = start[g] + l.length;
+  });
   const apply = (x, out) => {
     if (out !== x) out.set(x);
     for (let g = 0; g < lists.length; g++) {
@@ -487,91 +766,180 @@ export function tieFilter({ nx, ny, nz = 1 }, { mirror = '', turns = 1, axis, ex
  * @param {{ draft?: number }} [o]
  */
 export function drawFilter({ nx, ny, nz = 1 }, from, parting, { draft } = {}) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, ax = 'xyz'.indexOf(String(from).at(-1)), cells = n.reduce((p, c) => p * c, 1);
-  const two = parting != null, sign = from[0] === '-' ? -1 : 1;
-  if (ax < 0 || ax >= dim || (!two && !/^[+-]/.test(from))) throw new Error(`the tool's side is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'}${two ? ', or with a parting plane the draw axis, x, y or z' : ''} (got ${from})`);
-  if (two && !(Number.isInteger(parting) && parting >= 0 && parting <= n[ax])) throw new Error(`the parting plane is a layer from 0 to ${n[ax]} (got ${parting})`);
-  const strides = [1, nx, nx * ny], stride = strides[ax], eps = 1e-6;
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    ax = 'xyz'.indexOf(String(from).at(-1)),
+    cells = n.reduce((p, c) => p * c, 1);
+  const two = parting != null,
+    sign = from[0] === '-' ? -1 : 1;
+  if (ax < 0 || ax >= dim || (!two && !/^[+-]/.test(from)))
+    throw new Error(
+      `the tool's side is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'}${two ? ', or with a parting plane the draw axis, x, y or z' : ''} (got ${from})`,
+    );
+  if (two && !(Number.isInteger(parting) && parting >= 0 && parting <= n[ax]))
+    throw new Error(`the parting plane is a layer from 0 to ${n[ax]} (got ${parting})`);
+  const strides = [1, nx, nx * ny],
+    stride = strides[ax],
+    eps = 1e-6;
   // A draft: a step out every `every` layers; the longest run of layers a half has must hold at least one step
-  const every = draftEvery(draft), longest = two ? Math.max(parting, n[ax] - parting) : n[ax];
-  if (every && every >= longest) throw new Error(`a draft of ${fmt(draft)}° steps out a cell every ${every} layers, and this grid has ${longest} along ${'xyz'[ax]}${two ? ' in its deeper half' : ''}: give it more than ${every} layers there (smaller cells), or more draft`);
+  const every = draftEvery(draft),
+    longest = two ? Math.max(parting, n[ax] - parting) : n[ax];
+  if (every && every >= longest)
+    throw new Error(
+      `a draft of ${fmt(draft)}° steps out a cell every ${every} layers, and this grid has ${longest} along ${'xyz'[ax]}${two ? ' in its deeper half' : ''}: give it more than ${every} layers there (smaller cells), or more draft`,
+    );
   // Each line along the axis as a list of chains, each from the side its tool or mould half comes from inwards
   const chains = [];
   for (let e = 0; e < cells; e++) {
     if (Math.floor(e / stride) % n[ax]) continue;
     const line = Array.from({ length: n[ax] }, (_, k) => e + k * stride);
-    if (two) { chains.push(Int32Array.from(line.slice(parting).reverse()), Int32Array.from(line.slice(0, parting))); }
-    else chains.push(Int32Array.from(sign > 0 ? [...line].reverse() : line));
+    if (two) {
+      chains.push(Int32Array.from(line.slice(parting).reverse()), Int32Array.from(line.slice(0, parting)));
+    } else chains.push(Int32Array.from(sign > 0 ? [...line].reverse() : line));
   }
-  const slopeIn = new Float64Array(cells), slopePrev = new Float64Array(cells);
-  if (!every) return {
-    apply(x, out) {
-      for (const c of chains) {
-        let v = 0;
-        for (let k = 0; k < c.length; k++) {
-          const e = c[k], t = x[e];
-          if (k === 0) { v = t; slopeIn[e] = 1; slopePrev[e] = 0; out[e] = v; continue; }
-          const d = v - t, root = Math.sqrt(d * d + eps);
-          slopePrev[e] = 0.5 * (1 + d / root); slopeIn[e] = 0.5 * (1 - d / root);
-          // (never below the larger of the two, so a cell is never less solid than one on its way out, and at most
-          // 1: a full cell stays full; past it the chain is solid and nothing before it changes that)
-          v = 0.5 * (v + t + root);
-          if (v >= 1) { v = 1; slopePrev[e] = slopeIn[e] = 0; }
-          out[e] = v;
+  const slopeIn = new Float64Array(cells),
+    slopePrev = new Float64Array(cells);
+  if (!every)
+    return {
+      apply(x, out) {
+        for (const c of chains) {
+          let v = 0;
+          for (let k = 0; k < c.length; k++) {
+            const e = c[k],
+              t = x[e];
+            if (k === 0) {
+              v = t;
+              slopeIn[e] = 1;
+              slopePrev[e] = 0;
+              out[e] = v;
+              continue;
+            }
+            const d = v - t,
+              root = Math.sqrt(d * d + eps);
+            slopePrev[e] = 0.5 * (1 + d / root);
+            slopeIn[e] = 0.5 * (1 - d / root);
+            // (never below the larger of the two, so a cell is never less solid than one on its way out, and at most
+            // 1: a full cell stays full; past it the chain is solid and nothing before it changes that)
+            v = 0.5 * (v + t + root);
+            if (v >= 1) {
+              v = 1;
+              slopePrev[e] = slopeIn[e] = 0;
+            }
+            out[e] = v;
+          }
         }
-      }
-      return out;
-    },
-    adjoint(g, out) {
-      for (const c of chains) {
-        let carry = 0; // what the cells further in ask of this one's output
-        for (let k = c.length - 1; k >= 0; k--) {
-          const e = c[k], total = g[e] + carry;
-          out[e] = total * slopeIn[e]; carry = total * slopePrev[e];
+        return out;
+      },
+      adjoint(g, out) {
+        for (const c of chains) {
+          let carry = 0; // what the cells further in ask of this one's output
+          for (let k = c.length - 1; k >= 0; k--) {
+            const e = c[k],
+              total = g[e] + carry;
+            out[e] = total * slopeIn[e];
+            carry = total * slopePrev[e];
+          }
         }
-      }
-      return out;
-    },
-  };
+        return out;
+      },
+    };
   // With a draft, layer by layer from each half's side: what a cell takes from the layer before is that layer's cell
   // under it, or on a step layer the smooth maximum of it and its neighbours across the axis (a chain of pairwise
   // smooth maxima, each never below the larger, at most 1)
-  const across = [0, 1, 2].filter((a) => a < dim && a !== ax), depth = new Int32Array(cells), prev = new Int32Array(cells).fill(-1), order = [];
-  for (const c of chains) for (let k = 0; k < c.length; k++) { depth[c[k]] = k; if (k) prev[c[k]] = c[k - 1]; }
+  const across = [0, 1, 2].filter((a) => a < dim && a !== ax),
+    depth = new Int32Array(cells),
+    prev = new Int32Array(cells).fill(-1),
+    order = [];
+  for (const c of chains)
+    for (let k = 0; k < c.length; k++) {
+      depth[c[k]] = k;
+      if (k) prev[c[k]] = c[k - 1];
+    }
   for (let k = 0; k < n[ax]; k++) for (const c of chains) if (k < c.length) order.push(c[k]); // layer by layer
   const ring = new Array(cells); // a step layer's cell: the cells before it, its own first
   for (const e of order) {
     if (!depth[e] || depth[e] % every) continue;
-    const p = prev[e], list = [p], co = across.map((a) => Math.floor(p / strides[a]) % n[a]);
-    const offs = across.length === 1 ? [[-1], [1]] : [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
-    for (const o of offs) if (o.every((d, i) => co[i] + d >= 0 && co[i] + d < n[across[i]])) list.push(p + o.reduce((s, d, i) => s + d * strides[across[i]], 0));
+    const p = prev[e],
+      list = [p],
+      co = across.map((a) => Math.floor(p / strides[a]) % n[a]);
+    const offs =
+      across.length === 1
+        ? [[-1], [1]]
+        : [
+            [-1, -1],
+            [0, -1],
+            [1, -1],
+            [-1, 0],
+            [1, 0],
+            [-1, 1],
+            [0, 1],
+            [1, 1],
+          ];
+    for (const o of offs)
+      if (o.every((d, i) => co[i] + d >= 0 && co[i] + d < n[across[i]]))
+        list.push(p + o.reduce((s, d, i) => s + d * strides[across[i]], 0));
     ring[e] = { list: Int32Array.from(list), a: new Float64Array(list.length), b: new Float64Array(list.length) };
   }
-  const v = new Float64Array(cells), carry = new Float64Array(cells);
-  const smax = (a, b) => { const d = a - b, root = Math.sqrt(d * d + eps); let s = 0.5 * (a + b + root), da = 0.5 * (1 + d / root), db = 0.5 * (1 - d / root); if (s >= 1) { s = 1; da = db = 0; } return [s, da, db]; };
+  const v = new Float64Array(cells),
+    carry = new Float64Array(cells);
+  const smax = (a, b) => {
+    const d = a - b,
+      root = Math.sqrt(d * d + eps);
+    let s = 0.5 * (a + b + root),
+      da = 0.5 * (1 + d / root),
+      db = 0.5 * (1 - d / root);
+    if (s >= 1) {
+      s = 1;
+      da = db = 0;
+    }
+    return [s, da, db];
+  };
   return {
     every,
     apply(x, out) {
       for (const e of order) {
-        if (!depth[e]) { v[e] = x[e]; slopeIn[e] = 1; slopePrev[e] = 0; out[e] = v[e]; continue; }
+        if (!depth[e]) {
+          v[e] = x[e];
+          slopeIn[e] = 1;
+          slopePrev[e] = 0;
+          out[e] = v[e];
+          continue;
+        }
         let held = v[prev[e]];
         const r = ring[e];
-        if (r) { held = v[r.list[0]]; for (let k = 1; k < r.list.length; k++) { const [s, da, db] = smax(held, v[r.list[k]]); r.a[k] = da; r.b[k] = db; held = s; } }
+        if (r) {
+          held = v[r.list[0]];
+          for (let k = 1; k < r.list.length; k++) {
+            const [s, da, db] = smax(held, v[r.list[k]]);
+            r.a[k] = da;
+            r.b[k] = db;
+            held = s;
+          }
+        }
         const [s, dp, dx] = smax(held, x[e]);
-        slopePrev[e] = dp; slopeIn[e] = dx; v[e] = out[e] = s;
+        slopePrev[e] = dp;
+        slopeIn[e] = dx;
+        v[e] = out[e] = s;
       }
       return out;
     },
     adjoint(g, out) {
       carry.fill(0);
       for (let i = order.length - 1; i >= 0; i--) {
-        const e = order[i], total = g[e] + carry[e];
+        const e = order[i],
+          total = g[e] + carry[e];
         out[e] = total * slopeIn[e];
         if (!depth[e]) continue;
         let gh = total * slopePrev[e];
         const r = ring[e];
-        if (!r) { carry[prev[e]] += gh; continue; }
-        for (let k = r.list.length - 1; k >= 1; k--) { carry[r.list[k]] += gh * r.b[k]; gh *= r.a[k]; }
+        if (!r) {
+          carry[prev[e]] += gh;
+          continue;
+        }
+        for (let k = r.list.length - 1; k >= 1; k--) {
+          carry[r.list[k]] += gh * r.b[k];
+          gh *= r.a[k];
+        }
         carry[r.list[0]] += gh;
       }
       return out;
@@ -592,64 +960,119 @@ export function drawFilter({ nx, ny, nz = 1 }, from, parting, { draft } = {}) {
  * @param {number} radius the tool's radius, in cells (at least 1)
  */
 export function toolFilter({ nx, ny, nz = 1 }, from, radius) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, ax = 'xyz'.indexOf(String(from).at(-1)), cells = n.reduce((p, c) => p * c, 1);
-  if (ax < 0 || !/^[+-][xyz]$/.test(from)) throw new Error(`the tool's side is +x, -x, +y, -y, +z or -z${dim === 2 ? ' (z: through the plate)' : ''} (got ${from})`);
-  if (!(radius >= 1)) throw new Error(`a tool's radius under a cell changes nothing on the grid (got ${fmt(radius)} cells): give a bigger tool or smaller cells`);
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    ax = 'xyz'.indexOf(String(from).at(-1)),
+    cells = n.reduce((p, c) => p * c, 1);
+  if (ax < 0 || !/^[+-][xyz]$/.test(from))
+    throw new Error(
+      `the tool's side is +x, -x, +y, -y, +z or -z${dim === 2 ? ' (z: through the plate)' : ''} (got ${from})`,
+    );
+  if (!(radius >= 1))
+    throw new Error(
+      `a tool's radius under a cell changes nothing on the grid (got ${fmt(radius)} cells): give a bigger tool or smaller cells`,
+    );
   // The layer's own axes (u, and v in 3D or through a plate), padded by R cells each side, and the disc's offsets
-  const [ua, va] = [0, 1, 2].filter((a) => a < dim && a !== ax), R = Math.floor(radius + 1e-9), strides = [1, nx, nx * ny];
+  const [ua, va] = [0, 1, 2].filter((a) => a < dim && a !== ax),
+    R = Math.floor(radius + 1e-9),
+    strides = [1, nx, nx * ny];
   n[2] = n[2] || 1; // (a plate's one layer through its thickness)
-  const nu = n[ua], nv = va == null ? 1 : n[va], pu = nu + 2 * R, pv = va == null ? 1 : nv + 2 * R, pad = va == null ? 0 : R;
+  const nu = n[ua],
+    nv = va == null ? 1 : n[va],
+    pu = nu + 2 * R,
+    pv = va == null ? 1 : nv + 2 * R,
+    pad = va == null ? 0 : R;
   const offs = [];
-  for (let dv = -pad; dv <= pad; dv++) for (let du = -R; du <= R; du++) if (du * du + dv * dv <= radius * radius + 1e-9) offs.push([du, dv]);
-  const N = offs.length, beta = 10 * Math.log(N) + 10; // (a lone solid cell dilates to about 1 − ln N / beta: 0.9 or more)
+  for (let dv = -pad; dv <= pad; dv++)
+    for (let du = -R; du <= R; du++) if (du * du + dv * dv <= radius * radius + 1e-9) offs.push([du, dv]);
+  const N = offs.length,
+    beta = 10 * Math.log(N) + 10; // (a lone solid cell dilates to about 1 − ln N / beta: 0.9 or more)
   // Each cell of a layer, padded: its neighbours' places in the padded layer (for the erosion) and in the grid (for
   // the dilation: -1 beyond it, which is empty)
-  const P = pu * pv, layers = n[ax], inGrid = new Int32Array(P * N).fill(-1);
+  const P = pu * pv,
+    layers = n[ax],
+    inGrid = new Int32Array(P * N).fill(-1);
   const cellOf = (L, u, v) => L * strides[ax] + u * strides[ua] + (va == null ? 0 : v * strides[va]);
-  for (let pv0 = 0; pv0 < pv; pv0++) for (let pu0 = 0; pu0 < pu; pu0++) offs.forEach(([du, dv], k) => {
-    const u = pu0 - R + du, v = pv0 - pad + dv;
-    if (u >= 0 && u < nu && v >= 0 && v < nv) inGrid[(pv0 * pu + pu0) * N + k] = u + v * nu; // (the layer's own index)
-  });
-  const dil = new Float64Array(layers * P), sumD = new Float64Array(layers * P), sumE = new Float64Array(cells), lx = new Float64Array(nu * nv);
+  for (let pv0 = 0; pv0 < pv; pv0++)
+    for (let pu0 = 0; pu0 < pu; pu0++)
+      offs.forEach(([du, dv], k) => {
+        const u = pu0 - R + du,
+          v = pv0 - pad + dv;
+        if (u >= 0 && u < nu && v >= 0 && v < nv) inGrid[(pv0 * pu + pu0) * N + k] = u + v * nu; // (the layer's own index)
+      });
+  const dil = new Float64Array(layers * P),
+    sumD = new Float64Array(layers * P),
+    sumE = new Float64Array(cells),
+    lx = new Float64Array(nu * nv);
   // (each exponential once a cell, not once an offset: the optimality criteria's bisection applies this some 30 times a step)
-  const gD = new Float64Array(P), ex = new Float64Array(cells), eD = new Float64Array(layers * P); // exp(beta x), exp(beta (1 - dilated)), for adjoint
-  const offAt = Int32Array.from(offs, ([du, dv]) => dv * pu + du), cellAt = new Int32Array(nu * nv * layers);
-  for (let L = 0; L < layers; L++) for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) cellAt[L * nu * nv + u + v * nu] = cellOf(L, u, v);
+  const gD = new Float64Array(P),
+    ex = new Float64Array(cells),
+    eD = new Float64Array(layers * P); // exp(beta x), exp(beta (1 - dilated)), for adjoint
+  const offAt = Int32Array.from(offs, ([du, dv]) => dv * pu + du),
+    cellAt = new Int32Array(nu * nv * layers);
+  for (let L = 0; L < layers; L++)
+    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) cellAt[L * nu * nv + u + v * nu] = cellOf(L, u, v);
   const padded = (u, v) => (v + pad) * pu + (u + R);
   return {
     apply(x, out) {
       for (let L = 0; L < layers; L++) {
-        const base = L * nu * nv, LP = L * P;
-        for (let q = 0; q < nu * nv; q++) { const e = cellAt[base + q]; ex[e] = Math.exp(beta * x[e]); lx[q] = ex[e]; }
+        const base = L * nu * nv,
+          LP = L * P;
+        for (let q = 0; q < nu * nv; q++) {
+          const e = cellAt[base + q];
+          ex[e] = Math.exp(beta * x[e]);
+          lx[q] = ex[e];
+        }
         // Dilated: the log of the mean of exp(beta x) over the disc, on the padded layer (beyond the grid: empty, exp 0 = 1)
         for (let p = 0; p < P; p++) {
           let s = 0;
-          for (let k = 0; k < N; k++) { const q = inGrid[p * N + k]; s += q < 0 ? 1 : lx[q]; }
-          sumD[LP + p] = s; dil[LP + p] = Math.log(s / N) / beta; eD[LP + p] = Math.exp(beta * (1 - dil[LP + p]));
+          for (let k = 0; k < N; k++) {
+            const q = inGrid[p * N + k];
+            s += q < 0 ? 1 : lx[q];
+          }
+          sumD[LP + p] = s;
+          dil[LP + p] = Math.log(s / N) / beta;
+          eD[LP + p] = Math.exp(beta * (1 - dil[LP + p]));
         }
         // Eroded: one less the dilation of one less, over the disc round each cell in the grid
-        for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) {
-          const c = LP + padded(u, v), e = cellAt[base + u + v * nu];
-          let s = 0;
-          for (let k = 0; k < N; k++) s += eD[c + offAt[k]];
-          sumE[e] = s; out[e] = 1 - Math.log(s / N) / beta;
-        }
+        for (let v = 0; v < nv; v++)
+          for (let u = 0; u < nu; u++) {
+            const c = LP + padded(u, v),
+              e = cellAt[base + u + v * nu];
+            let s = 0;
+            for (let k = 0; k < N; k++) s += eD[c + offAt[k]];
+            sumE[e] = s;
+            out[e] = 1 - Math.log(s / N) / beta;
+          }
       }
       return out;
     },
     adjoint(g, out) {
       for (let L = 0; L < layers; L++) {
-        const base = L * nu * nv, LP = L * P;
+        const base = L * nu * nv,
+          LP = L * P;
         gD.fill(0);
-        for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) {
-          const c = padded(u, v), e = cellAt[base + u + v * nu], w = g[e] / sumE[e];
-          for (let k = 0; k < N; k++) { const p = c + offAt[k]; gD[p] += w * eD[LP + p]; }
-        }
+        for (let v = 0; v < nv; v++)
+          for (let u = 0; u < nu; u++) {
+            const c = padded(u, v),
+              e = cellAt[base + u + v * nu],
+              w = g[e] / sumE[e];
+            for (let k = 0; k < N; k++) {
+              const p = c + offAt[k];
+              gD[p] += w * eD[LP + p];
+            }
+          }
         for (let q = 0; q < nu * nv; q++) out[cellAt[base + q]] = 0;
         for (let p = 0; p < P; p++) {
           if (!gD[p]) continue;
           const w = gD[p] / sumD[LP + p];
-          for (let k = 0; k < N; k++) { const q = inGrid[p * N + k]; if (q >= 0) { const e = cellAt[base + q]; out[e] += w * ex[e]; } }
+          for (let k = 0; k < N; k++) {
+            const q = inGrid[p * N + k];
+            if (q >= 0) {
+              const e = cellAt[base + q];
+              out[e] += w * ex[e];
+            }
+          }
         }
       }
       return out;
@@ -667,23 +1090,48 @@ export function toolFilter({ nx, ny, nz = 1 }, from, radius) {
  * @param {{ nx: number, ny: number, nz?: number }} size @param {number} radius in cells, a whole number from 1
  */
 export function featureFilter({ nx, ny, nz = 1 }, radius) {
-  if (!(Number.isInteger(radius) && radius >= 1)) throw new Error(`a feature's radius is a whole number of cells from 1 (got ${radius})`);
-  const R = radius, dim = nz > 1 ? 3 : 2, Rz = dim === 3 ? R : 0, cells = nx * ny * nz;
-  const px = nx + 2 * R, py = ny + 2 * R, pz = nz + 2 * Rz, P = px * py * pz;
+  if (!(Number.isInteger(radius) && radius >= 1))
+    throw new Error(`a feature's radius is a whole number of cells from 1 (got ${radius})`);
+  const R = radius,
+    dim = nz > 1 ? 3 : 2,
+    Rz = dim === 3 ? R : 0,
+    cells = nx * ny * nz;
+  const px = nx + 2 * R,
+    py = ny + 2 * R,
+    pz = nz + 2 * Rz,
+    P = px * py * pz;
   const ball = [];
-  for (let dz = -Rz; dz <= Rz; dz++) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy + dz * dz <= R * R + 1e-9) ball.push([dx, dy, dz]);
-  const N = ball.length, beta = 10 * Math.log(N) + 10, offAt = Int32Array.from(ball, ([dx, dy, dz]) => dx + dy * px + dz * px * py);
+  for (let dz = -Rz; dz <= Rz; dz++)
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy + dz * dz <= R * R + 1e-9) ball.push([dx, dy, dz]);
+  const N = ball.length,
+    beta = 10 * Math.log(N) + 10,
+    offAt = Int32Array.from(ball, ([dx, dy, dz]) => dx + dy * px + dz * px * py);
   // Each padded cell's ball in the grid (-1 beyond it: empty), and each grid cell's padded place
-  const inGrid = new Int32Array(P * N).fill(-1), at = new Int32Array(cells);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) at[i + j * nx + k * nx * ny] = i + R + (j + R) * px + (k + Rz) * px * py;
-  for (let k = 0; k < pz; k++) for (let j = 0; j < py; j++) for (let i = 0; i < px; i++) {
-    const p = i + j * px + k * px * py;
-    for (let q = 0; q < N; q++) {
-      const [dx, dy, dz] = ball[q], gi = i - R + dx, gj = j - R + dy, gk = k - Rz + dz;
-      if (gi >= 0 && gi < nx && gj >= 0 && gj < ny && gk >= 0 && gk < nz) inGrid[p * N + q] = gi + gj * nx + gk * nx * ny;
-    }
-  }
-  const eB = Math.exp(beta), F = new Float64Array(cells), T = new Float64Array(P), E = new Float64Array(P), S = new Float64Array(cells), gE = new Float64Array(P);
+  const inGrid = new Int32Array(P * N).fill(-1),
+    at = new Int32Array(cells);
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) at[i + j * nx + k * nx * ny] = i + R + (j + R) * px + (k + Rz) * px * py;
+  for (let k = 0; k < pz; k++)
+    for (let j = 0; j < py; j++)
+      for (let i = 0; i < px; i++) {
+        const p = i + j * px + k * px * py;
+        for (let q = 0; q < N; q++) {
+          const [dx, dy, dz] = ball[q],
+            gi = i - R + dx,
+            gj = j - R + dy,
+            gk = k - Rz + dz;
+          if (gi >= 0 && gi < nx && gj >= 0 && gj < ny && gk >= 0 && gk < nz)
+            inGrid[p * N + q] = gi + gj * nx + gk * nx * ny;
+        }
+      }
+  const eB = Math.exp(beta),
+    F = new Float64Array(cells),
+    T = new Float64Array(P),
+    E = new Float64Array(P),
+    S = new Float64Array(cells),
+    gE = new Float64Array(P);
   return {
     radius: R,
     apply(x, out) {
@@ -691,26 +1139,38 @@ export function featureFilter({ nx, ny, nz = 1 }, radius) {
       // Eroded, on the padded grid: one less the smooth maximum of one less (beyond the grid: empty, exp(beta))
       for (let p = 0; p < P; p++) {
         let t = 0;
-        for (let q = 0; q < N; q++) { const g = inGrid[p * N + q]; t += g < 0 ? eB : F[g]; }
-        T[p] = t; E[p] = Math.exp(beta * (1 - Math.log(t / N) / beta));
+        for (let q = 0; q < N; q++) {
+          const g = inGrid[p * N + q];
+          t += g < 0 ? eB : F[g];
+        }
+        T[p] = t;
+        E[p] = Math.exp(beta * (1 - Math.log(t / N) / beta));
       }
       // Dilated, back on the grid
       for (let e = 0; e < cells; e++) {
         const c = at[e];
         let s = 0;
         for (let q = 0; q < N; q++) s += E[c + offAt[q]];
-        S[e] = s; out[e] = Math.log(s / N) / beta;
+        S[e] = s;
+        out[e] = Math.log(s / N) / beta;
       }
       return out;
     },
     adjoint(g, out) {
       gE.fill(0);
-      for (let e = 0; e < cells; e++) { const c = at[e], w = g[e] / S[e]; for (let q = 0; q < N; q++) gE[c + offAt[q]] += w * E[c + offAt[q]]; }
+      for (let e = 0; e < cells; e++) {
+        const c = at[e],
+          w = g[e] / S[e];
+        for (let q = 0; q < N; q++) gE[c + offAt[q]] += w * E[c + offAt[q]];
+      }
       out.fill(0);
       for (let p = 0; p < P; p++) {
         if (!gE[p]) continue;
         const w = gE[p] / T[p];
-        for (let q = 0; q < N; q++) { const e = inGrid[p * N + q]; if (e >= 0) out[e] += w * F[e]; }
+        for (let q = 0; q < N; q++) {
+          const e = inGrid[p * N + q];
+          if (e >= 0) out[e] += w * F[e];
+        }
       }
       return out;
     },
@@ -730,7 +1190,10 @@ export function featureCells(feature, h) {
   const r = Math.max(0, Math.ceil((feature / h - 1) / 2 - 1e-9));
   // (the cells that hold it are at least a third of it, rounded up, and the feature held is at most three cells,
   // rounded down: rounded to the nearest, 4 mm on 1 mm cells asked for 1.33 mm cells, 3.99 mm across, refused again)
-  if (r > 1) throw new Error(`a feature of ${fmt(feature)} mm is more than three cells (${fmt(3 * h)} mm) across: the optimiser holds members to three cells at most, so give cells of ${fmt(up2(feature / 3))} mm or more, or a feature of ${fmt(down2(3 * h))} mm or less`);
+  if (r > 1)
+    throw new Error(
+      `a feature of ${fmt(feature)} mm is more than three cells (${fmt(3 * h)} mm) across: the optimiser holds members to three cells at most, so give cells of ${fmt(up2(feature / 3))} mm or more, or a feature of ${fmt(down2(3 * h))} mm or less`,
+    );
   return r;
 }
 
@@ -741,7 +1204,9 @@ export function featureCells(feature, h) {
  * @returns {{ count: number, cells: number[] }}
  */
 export function thin(size, density, { radius, iso = 0.5 }) {
-  const f = featureFilter(size, radius), solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)), kept = f.apply(solid, new Float64Array(solid.length));
+  const f = featureFilter(size, radius),
+    solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)),
+    kept = f.apply(solid, new Float64Array(solid.length));
   const cells = [];
   for (let e = 0; e < solid.length; e++) if (solid[e] && kept[e] < 0.5) cells.push(e);
   return { count: cells.length, cells };
@@ -757,27 +1222,55 @@ export function thin(size, density, { radius, iso = 0.5 }) {
  * @param {{ mill?: string | string[], tool?: number, cast?: string | { draw: string, parting: number }, draft?: number }} o
  */
 export function processFilter(size, { mill, tool, cast, draft }) {
-  if (tool && !mill) throw new Error('a tool\'s radius is for a milled part (mill): a mould has no tool');
-  if (draft && !cast) throw new Error(`a draft is for a cast or moulded part (cast)${mill ? ': a milled part\'s walls come out straight down the tool\'s side' : ''}`);
+  if (tool && !mill) throw new Error("a tool's radius is for a milled part (mill): a mould has no tool");
+  if (draft && !cast)
+    throw new Error(
+      `a draft is for a cast or moulded part (cast)${mill ? ": a milled part's walls come out straight down the tool's side" : ''}`,
+    );
   if (!mill && !cast) return null;
-  const cells = size.nx * size.ny * (size.nz || 1), eps = 1e-6, halfRootEps = 0.5 * Math.sqrt(eps);
-  if (cast) return typeof cast === 'string' ? drawFilter(size, cast, undefined, { draft }) : drawFilter(size, cast.draw, cast.parting, { draft });
+  const cells = size.nx * size.ny * (size.nz || 1),
+    eps = 1e-6,
+    halfRootEps = 0.5 * Math.sqrt(eps);
+  if (cast)
+    return typeof cast === 'string'
+      ? drawFilter(size, cast, undefined, { draft })
+      : drawFilter(size, cast.draw, cast.parting, { draft });
   const sides = [mill].flat();
-  if (!sides.length) throw new Error('mill: give the side or sides the tool comes from, \'+z\' or [\'+z\', \'-x\']');
+  if (!sides.length) throw new Error("mill: give the side or sides the tool comes from, '+z' or ['+z', '-x']");
   const twice = sides.find((s, i) => sides.indexOf(s) !== i);
   if (twice) throw new Error(`mill: the side ${twice} is given twice`);
   // (a plate, 2D, cut through from +z or -z: every cell is a column through it, so no undercuts, only the tool's size)
-  const through = (s) => !size.nz || size.nz === 1 ? /^[+-]z$/.test(s) : false;
-  if (sides.some(through) && !tool) throw new Error('a plate cut through from +z or -z has no undercuts to keep out: give the tool\'s radius (tool), the one thing that limits its profile');
-  const paths = sides.map((s) => ({ draw: through(s) ? null : drawFilter(size, s), tool: tool ? toolFilter(size, s, tool) : null, a: new Float64Array(cells), b: new Float64Array(cells) }));
+  const through = (s) => (!size.nz || size.nz === 1 ? /^[+-]z$/.test(s) : false);
+  if (sides.some(through) && !tool)
+    throw new Error(
+      "a plate cut through from +z or -z has no undercuts to keep out: give the tool's radius (tool), the one thing that limits its profile",
+    );
+  const paths = sides.map((s) => ({
+    draw: through(s) ? null : drawFilter(size, s),
+    tool: tool ? toolFilter(size, s, tool) : null,
+    a: new Float64Array(cells),
+    b: new Float64Array(cells),
+  }));
   if (paths.length === 1 && !tool) return paths[0].draw;
   // Each side's leavings, and the running smooth minimum's slopes (k: the minimum so far, against side k's)
-  const slopeRun = paths.map(() => new Float64Array(cells)), slopeSide = paths.map(() => new Float64Array(cells)), g1 = new Float64Array(cells), g2 = new Float64Array(cells);
-  const run = new Float64Array(cells), add = new Float64Array(cells);
-  const one = (p, x) => { if (p.draw) p.draw.apply(x, p.a); else p.a.set(x); if (p.tool) p.tool.apply(p.a, p.b); else p.b.set(p.a); return p.b; };
+  const slopeRun = paths.map(() => new Float64Array(cells)),
+    slopeSide = paths.map(() => new Float64Array(cells)),
+    g1 = new Float64Array(cells),
+    g2 = new Float64Array(cells);
+  const run = new Float64Array(cells),
+    add = new Float64Array(cells);
+  const one = (p, x) => {
+    if (p.draw) p.draw.apply(x, p.a);
+    else p.a.set(x);
+    if (p.tool) p.tool.apply(p.a, p.b);
+    else p.b.set(p.a);
+    return p.b;
+  };
   const oneBack = (p, g, out) => {
-    if (p.tool) p.tool.adjoint(g, g1); else g1.set(g);
-    if (p.draw) p.draw.adjoint(g1, out); else out.set(g1);
+    if (p.tool) p.tool.adjoint(g, g1);
+    else g1.set(g);
+    if (p.draw) p.draw.adjoint(g1, out);
+    else out.set(g1);
     return out;
   };
   return {
@@ -785,21 +1278,32 @@ export function processFilter(size, { mill, tool, cast, draft }) {
     apply(x, out) {
       out.set(one(paths[0], x));
       for (let k = 1; k < paths.length; k++) {
-        const b = one(paths[k], x), sr = slopeRun[k], ss = slopeSide[k];
+        const b = one(paths[k], x),
+          sr = slopeRun[k],
+          ss = slopeSide[k];
         for (let e = 0; e < cells; e++) {
-          const d = out[e] - b[e], root = Math.sqrt(d * d + eps);
+          const d = out[e] - b[e],
+            root = Math.sqrt(d * d + eps);
           let s = 0.5 * (out[e] + b[e] - root) + halfRootEps;
-          sr[e] = 0.5 * (1 - d / root); ss[e] = 0.5 * (1 + d / root);
-          if (s <= 0) { s = 0; sr[e] = ss[e] = 0; }
+          sr[e] = 0.5 * (1 - d / root);
+          ss[e] = 0.5 * (1 + d / root);
+          if (s <= 0) {
+            s = 0;
+            sr[e] = ss[e] = 0;
+          }
           out[e] = s;
         }
       }
       return out;
     },
     adjoint(g, out) {
-      run.set(g); out.fill(0);
+      run.set(g);
+      out.fill(0);
       for (let k = paths.length - 1; k >= 1; k--) {
-        for (let e = 0; e < cells; e++) { g2[e] = run[e] * slopeSide[k][e]; run[e] *= slopeRun[k][e]; }
+        for (let e = 0; e < cells; e++) {
+          g2[e] = run[e] * slopeSide[k][e];
+          run[e] *= slopeRun[k][e];
+        }
         oneBack(paths[k], g2, add);
         for (let e = 0; e < cells; e++) out[e] += add[e];
       }
@@ -814,7 +1318,8 @@ export function processFilter(size, { mill, tool, cast, draft }) {
 // asked (0: no draft). Refused by name outside 0 to 45°.
 function draftEvery(draft) {
   if (draft == null || draft === 0) return 0;
-  if (!(draft > 0 && draft <= 45)) throw new Error(`a draft is an angle in degrees, more than 0 and up to 45 (got ${draft})`);
+  if (!(draft > 0 && draft <= 45))
+    throw new Error(`a draft is an angle in degrees, more than 0 and up to 45 (got ${draft})`);
   return Math.max(1, Math.floor(1 / Math.tan((draft * Math.PI) / 180) + 1e-9));
 }
 
@@ -828,39 +1333,74 @@ function draftEvery(draft) {
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
 const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's compliances, over the kept cells
-const ERODE = 0.7, DILATE = 0.3, DILATE_EVERY = 10, ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
+const ERODE = 0.7,
+  DILATE = 0.3,
+  DILATE_EVERY = 10,
+  ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
 
 export function model(spec, { method, backend = jsBackend } = {}) {
   clash(spec);
-  const g = makeGrid(spec.grid), dim = g.dim, cells = g.cells, m = g.cellDofs, ke = cellStiffness(spec.material.nu, dim);
-  const { passive, penal } = spec, E = spec.material.E, Emin = E * 1e-9, ETA = 0.5, size = dim === 3 ? g.h : spec.thickness;
-  const solver = method || (dim === 3 ? 'mg' : 'direct'), tol = solver === 'direct' ? undefined : 1e-6;
-  const filter = densityFilter(spec.grid, spec.filter / spec.grid.h, { pad: !!(spec.robust && spec.output) }), print = spec.overhang ? overhangFilter(spec.grid, spec.overhang, spec.bridge ? Math.floor(spec.bridge / 2 / spec.grid.h) : 0) : null;
+  const g = makeGrid(spec.grid),
+    dim = g.dim,
+    cells = g.cells,
+    m = g.cellDofs,
+    ke = cellStiffness(spec.material.nu, dim);
+  const { passive, penal } = spec,
+    E = spec.material.E,
+    Emin = E * 1e-9,
+    ETA = 0.5,
+    size = dim === 3 ? g.h : spec.thickness;
+  const solver = method || (dim === 3 ? 'mg' : 'direct'),
+    tol = solver === 'direct' ? undefined : 1e-6;
+  const filter = densityFilter(spec.grid, spec.filter / spec.grid.h, { pad: !!(spec.robust && spec.output) }),
+    print = spec.overhang
+      ? overhangFilter(spec.grid, spec.overhang, spec.bridge ? Math.floor(spec.bridge / 2 / spec.grid.h) : 0)
+      : null;
   // Milled or cast: no undercuts from the tool's side or the mould's draw; symmetric or extruded: cells tied together
   // (milled from more than one side, or with a tool's size, or cast with a draft: processFilter combines them)
-  const draw = processFilter(spec.grid, { mill: spec.mill, cast: spec.cast, draft: spec.draft, tool: spec.tool ? spec.tool / spec.grid.h : undefined });
+  const draw = processFilter(spec.grid, {
+    mill: spec.mill,
+    cast: spec.cast,
+    draft: spec.draft,
+    tool: spec.tool ? spec.tool / spec.grid.h : undefined,
+  });
   // Enclosed voids prevented: the virtual temperature of the part as made, kept under a limit
   const heat = spec.voids === 'prevented' ? virtualTemperature(spec.grid) : null;
   // The thinnest member (a printer's two lines): opened by a ball, before the overhang or process filter; none where a
   // cell is already as wide
-  const r = spec.feature != null ? featureCells(spec.feature, spec.grid.h) : 0, open = r ? featureFilter(spec.grid, r) : null, opened = open ? new Float64Array(cells) : null;
-  const tie = spec.symmetry || spec.extrude ? tieFilter(spec.grid, { ...spec.symmetry, extrude: spec.extrude }, passive) : null, tied = new Float64Array(cells);
-  const tilde = new Float64Array(cells), made = new Float64Array(cells), phys = new Float64Array(cells), scale = new Float64Array(cells), back = new Float64Array(cells);
+  const r = spec.feature != null ? featureCells(spec.feature, spec.grid.h) : 0,
+    open = r ? featureFilter(spec.grid, r) : null,
+    opened = open ? new Float64Array(cells) : null;
+  const tie =
+      spec.symmetry || spec.extrude ? tieFilter(spec.grid, { ...spec.symmetry, extrude: spec.extrude }, passive) : null,
+    tied = new Float64Array(cells);
+  const tilde = new Float64Array(cells),
+    made = new Float64Array(cells),
+    phys = new Float64Array(cells),
+    scale = new Float64Array(cells),
+    back = new Float64Array(cells);
   const fixedValue = (p) => (p === 1 ? 1 : 0);
   // Heaviside projection about eta: steeper as beta grows, so densities are pushed to 0 or 1 (Wang, Lazarov, Sigmund 2011)
   const denominator = (beta, eta = ETA) => Math.tanh(beta * eta) + Math.tanh(beta * (1 - eta));
   // (eta: the threshold; 0.5 for the design as made, less for a dilated copy and more for an eroded one)
-  const project = (t, beta, eta = ETA) => (spec.projection ? (Math.tanh(beta * eta) + Math.tanh(beta * (t - eta))) / denominator(beta, eta) : t);
-  const slope = (t, beta, eta = ETA) => (spec.projection ? (beta * (1 - Math.tanh(beta * (t - eta)) ** 2)) / denominator(beta, eta) : 1);
+  const project = (t, beta, eta = ETA) =>
+    spec.projection ? (Math.tanh(beta * eta) + Math.tanh(beta * (t - eta))) / denominator(beta, eta) : t;
+  const slope = (t, beta, eta = ETA) =>
+    spec.projection ? (beta * (1 - Math.tanh(beta * (t - eta)) ** 2)) / denominator(beta, eta) : 1;
   // Kept and avoided cells are set before the overhang filter as well as after it: a kept cell holds up what's above
   // it, an avoided cell holds up nothing, and a kept cell is printed (made) only as far as what's below holds it up,
   // which is what the kept regions' support cost (below) is measured on. The part is analysed with every kept cell solid.
   const physical = (x, beta, eta = ETA) => {
     filter.apply(tie ? tie.apply(x, tied) : x, tilde);
     for (let e = 0; e < cells; e++) if (passive[e]) tilde[e] = fixedValue(passive[e]);
-    if (open) { open.apply(tilde, opened); for (let e = 0; e < cells; e++) tilde[e] = passive[e] ? fixedValue(passive[e]) : opened[e]; }
-    if (print) print.apply(tilde, made); else if (draw) draw.apply(tilde, made); else made.set(tilde);
+    if (open) {
+      open.apply(tilde, opened);
+      for (let e = 0; e < cells; e++) tilde[e] = passive[e] ? fixedValue(passive[e]) : opened[e];
+    }
+    if (print) print.apply(tilde, made);
+    else if (draw) draw.apply(tilde, made);
+    else made.set(tilde);
     for (let e = 0; e < cells; e++) phys[e] = passive[e] ? fixedValue(passive[e]) : project(made[e], beta, eta);
     return phys;
   };
@@ -877,15 +1417,29 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // optimiser puts material in under it. The cost's gradient goes back through the overhang filter to the cells that
   // would hold it up.
   const keptCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p === 1 ? [e] : [])));
-  const unsupported = (beta) => (print && keptCells.length ? keptCells.reduce((t, e) => t + 1 - project(made[e], beta), 0) / keptCells.length : 0);
+  const unsupported = (beta) =>
+    print && keptCells.length ? keptCells.reduce((t, e) => t + 1 - project(made[e], beta), 0) / keptCells.length : 0;
   // Back through the overhang filter and the density filter to the design densities (kept and avoided cells don't
   // change: their own densities are fixed). Right after the physical() it belongs to.
   const toDesign = (d) => {
-    if (print) { print.adjoint(d, back); d.set(back); } else if (draw) { draw.adjoint(d, back); d.set(back); }
+    if (print) {
+      print.adjoint(d, back);
+      d.set(back);
+    } else if (draw) {
+      draw.adjoint(d, back);
+      d.set(back);
+    }
     for (let e = 0; e < cells; e++) if (passive[e]) d[e] = 0;
-    if (open) { open.adjoint(d, back); for (let e = 0; e < cells; e++) d[e] = passive[e] ? 0 : back[e]; }
-    filter.adjoint(d, back); d.set(back);
-    if (tie) { tie.adjoint(d, back); d.set(back); }
+    if (open) {
+      open.adjoint(d, back);
+      for (let e = 0; e < cells; e++) d[e] = passive[e] ? 0 : back[e];
+    }
+    filter.adjoint(d, back);
+    d.set(back);
+    if (tie) {
+      tie.adjoint(d, back);
+      d.set(back);
+    }
   };
   let last = null;
   // Each step solves only the load cases it optimises for (weight above 0); every case is solved when all is set
@@ -893,20 +1447,37 @@ export function model(spec, { method, backend = jsBackend } = {}) {
     physical(x, beta, eta);
     for (let e = 0; e < cells; e++) scale[e] = size * (Emin + Math.pow(phys[e], penal) * (E - Emin));
     const active = spec.loads.map((l, c) => (all || l.weight > 0 ? c : -1)).filter((c) => c >= 0);
-    const run = solve(g, { scale, ke, fixed: spec.fixed, loads: active.map((c) => spec.loads[c].force), ...(spec.springs ? { springs: spec.springs } : {}), method: solver, backend, start: last && active.map((c) => last[c]), ...(tol ? { tol } : {}) }), solved = run.u;
+    const run = solve(g, {
+        scale,
+        ke,
+        fixed: spec.fixed,
+        loads: active.map((c) => spec.loads[c].force),
+        ...(spec.springs ? { springs: spec.springs } : {}),
+        method: solver,
+        backend,
+        start: last && active.map((c) => last[c]),
+        ...(tol ? { tol } : {}),
+      }),
+      solved = run.u;
     const u = spec.loads.map((_, c) => (active.includes(c) ? solved[active.indexOf(c)] : last?.[c] || null));
     last = u;
     // Compliance, and its gradient with respect to each cell's physical density: −p ρ^(p−1) (E − Emin) size · uₑᵀ kₑ uₑ
     // (the load is fixed, so the adjoint is the displacement itself)
     let compliance = 0;
-    const dc = new Float64Array(cells), dv = new Float64Array(cells);
+    const dc = new Float64Array(cells),
+      dv = new Float64Array(cells);
     spec.loads.forEach((l, c) => {
-      const w = l.weight, uc = u[c];
+      const w = l.weight,
+        uc = u[c];
       if (!w || !active.includes(c)) return;
       for (let e = 0; e < cells; e++) {
         let ce = 0;
         const o = e * m;
-        for (let a = 0; a < m; a++) { let s = 0; for (let b = 0; b < m; b++) s += ke[a * m + b] * uc[g.edof[o + b]]; ce += uc[g.edof[o + a]] * s; }
+        for (let a = 0; a < m; a++) {
+          let s = 0;
+          for (let b = 0; b < m; b++) s += ke[a * m + b] * uc[g.edof[o + b]];
+          ce += uc[g.edof[o + a]] * s;
+        }
         compliance += w * scale[e] * ce;
         dc[e] -= w * penal * Math.pow(phys[e], penal - 1) * (E - Emin) * size * ce;
       }
@@ -914,22 +1485,49 @@ export function model(spec, { method, backend = jsBackend } = {}) {
     // Back through the projection, the overhang filter and the density filter to the design densities; kept and
     // avoided cells don't change
     const lack = unsupported(beta);
-    for (let e = 0; e < cells; e++) { const s = passive[e] ? 0 : slope(made[e], beta, eta); dc[e] *= s; dv[e] = s; }
-    if (print && keptCells.length) { const w = (SUPPORT * Math.max(compliance, 1e-12)) / keptCells.length; for (const e of keptCells) dc[e] = -w * slope(made[e], beta); }
-    toDesign(dc); toDesign(dv);
-    const stress = Ss && (!spec.output || all || limits) ? stressLimits(u, active, run.again, multipliers || { lam: active.map(() => new Float64Array(cells * Ss.length)), mu: 1 }) : null;
+    for (let e = 0; e < cells; e++) {
+      const s = passive[e] ? 0 : slope(made[e], beta, eta);
+      dc[e] *= s;
+      dv[e] = s;
+    }
+    if (print && keptCells.length) {
+      const w = (SUPPORT * Math.max(compliance, 1e-12)) / keptCells.length;
+      for (const e of keptCells) dc[e] = -w * slope(made[e], beta);
+    }
+    toDesign(dc);
+    toDesign(dv);
+    const stress =
+      Ss && (!spec.output || all || limits)
+        ? stressLimits(
+            u,
+            active,
+            run.again,
+            multipliers || { lam: active.map(() => new Float64Array(cells * Ss.length)), mu: 1 },
+          )
+        : null;
     // A mechanism: how far the output moves along its direction under the input (travel), and its gradient: with the
     // adjoint λ from K λ = L (the output's direction), d travel / dρ = −λₑᵀ (dkₑ/dρ) uₑ (Sigmund 1997)
     let mechanism = null;
     if (spec.output && u[0]) {
-      const L = spec.output.force, u0 = u[0], travel = jsBackend.dot(L, u0), [lam] = run.again([L]), d = new Float64Array(cells);
-      let input = 0; for (let i = 0; i < u0.length; i++) if (spec.output.input[i]) input += spec.output.input[i] * u0[i];
+      const L = spec.output.force,
+        u0 = u[0],
+        travel = jsBackend.dot(L, u0),
+        [lam] = run.again([L]),
+        d = new Float64Array(cells);
+      let input = 0;
+      for (let i = 0; i < u0.length; i++) if (spec.output.input[i]) input += spec.output.input[i] * u0[i];
       input /= Math.hypot(...spec.loads[0].force.filter((v) => v)) || 1; // along the input, per unit of it: the input's travel
       for (let e = 0; e < cells; e++) {
         let t = 0;
         const o = e * m;
-        for (let a = 0; a < m; a++) { let q = 0; for (let b = 0; b < m; b++) q += ke[a * m + b] * u0[g.edof[o + b]]; t += lam[g.edof[o + a]] * q; }
-        d[e] = passive[e] ? 0 : -penal * Math.pow(phys[e], penal - 1) * (E - Emin) * size * t * slope(made[e], beta, eta);
+        for (let a = 0; a < m; a++) {
+          let q = 0;
+          for (let b = 0; b < m; b++) q += ke[a * m + b] * u0[g.edof[o + b]];
+          t += lam[g.edof[o + a]] * q;
+        }
+        d[e] = passive[e]
+          ? 0
+          : -penal * Math.pow(phys[e], penal - 1) * (E - Emin) * size * t * slope(made[e], beta, eta);
       }
       toDesign(d);
       mechanism = { travel, input, d };
@@ -938,66 +1536,112 @@ export function model(spec, { method, backend = jsBackend } = {}) {
       if (!u[c]) return { name: l.name, compliance: NaN, deflection: NaN, stiffness: NaN };
       const ci = jsBackend.dot(l.force, u[c]);
       // A twist turns rather than moves: the work it does is its moment times the angle it turns through
-      if (l.moment) { const angle = ci / l.moment; return { name: l.name, compliance: ci, moment: l.moment, angle, torsion: l.moment / angle }; }
+      if (l.moment) {
+        const angle = ci / l.moment;
+        return { name: l.name, compliance: ci, moment: l.moment, angle, torsion: l.moment / angle };
+      }
       const deflection = l.size ? ci / l.size : 0;
       return { name: l.name, compliance: ci, deflection, stiffness: deflection ? l.size / deflection : Infinity };
     });
-    if (stress) { for (let e = 0; e < cells; e++) stress.d[e] *= passive[e] ? 0 : slope(made[e], beta, eta); toDesign(stress.d); }
+    if (stress) {
+      for (let e = 0; e < cells; e++) stress.d[e] *= passive[e] ? 0 : slope(made[e], beta, eta);
+      toDesign(stress.d);
+    }
     let hot = null;
     if (heat) {
-      const h = heat.evaluate(phys), d = Float64Array.from(h.d, (v, e) => (passive[e] ? 0 : v * slope(made[e], beta, eta)));
+      const h = heat.evaluate(phys),
+        d = Float64Array.from(h.d, (v, e) => (passive[e] ? 0 : v * slope(made[e], beta, eta)));
       toDesign(d);
       hot = { value: h.value, max: h.max, d };
     }
-    return { compliance, dc, dv, u, cases, unsupported: lack, ...(stress ? { stress } : {}), ...(mechanism ? { mechanism } : {}), ...(hot ? { heat: hot } : {}) };
+    return {
+      compliance,
+      dc,
+      dv,
+      u,
+      cases,
+      unsupported: lack,
+      ...(stress ? { stress } : {}),
+      ...(mechanism ? { mechanism } : {}),
+      ...(hot ? { heat: hot } : {}),
+    };
   };
   // Stress limits on every cell (Senhora, Giraldo-Londoño, Menezes, Paulino 2020): each cell's von Mises stress at its
   // centre, as if solid, over the limit, less 1, times the cell's density, so an empty cell's limit vanishes. They're
   // kept by an augmented Lagrangian: J = Σ (λ h + μ h² / 2) / N, h = max(g, −λ/μ), whose gradient takes one adjoint
   // solve per load case. Every cell in the space is limited, those where supports and loads act too: a load on a
   // point is a stress there, so give supports and loads some area (a hole's edge, a pad).
-  const rows = dim === 3 ? 6 : 3, Ss = spec.stress ? [centreStress(g.h, spec.material.nu, dim)] : null;
+  const rows = dim === 3 ? 6 : 3,
+    Ss = spec.stress ? [centreStress(g.h, spec.material.nu, dim)] : null;
   // (a robust mechanism's cells where it is held, pushed and moved are not limited, as in da Silva, Beck and Sigmund
   // 2019: a force on a small pad is a stress there whatever the layout)
   const limited = Uint8Array.from(passive, (p) => (p >= 0 ? 1 : 0));
   if (spec.robust && spec.output) {
     const acted = new Uint8Array(g.nodes);
-    for (let q = 0; q < g.dofs; q++) if (spec.fixed[q] || spec.loads.some((l) => l.force[q]) || spec.output.force[q]) acted[Math.floor(q / dim)] = 1;
-    for (let e = 0; e < cells; e++) for (let k = 0; k < m / dim; k++) if (acted[g.edof[e * m + dim * k] / dim]) limited[e] = 0;
+    for (let q = 0; q < g.dofs; q++)
+      if (spec.fixed[q] || spec.loads.some((l) => l.force[q]) || spec.output.force[q]) acted[Math.floor(q / dim)] = 1;
+    for (let e = 0; e < cells; e++)
+      for (let k = 0; k < m / dim; k++) if (acted[g.edof[e * m + dim * k] / dim]) limited[e] = 0;
   }
   // (a robust mechanism's limits are relaxed by density cubed, not density: the empty cells between its moving parts
   // stretch far, and as if solid their stress is huge; by density alone those limits held the output still)
   const RQ = spec.robust && spec.output ? 3 : 1;
   const stressLimits = (u, active, again, { lam, mu }) => {
-    const P = Ss.length, N = Math.max(1, limited.reduce((a, b) => a + b, 0) * active.length * P), st = new Float64Array(rows), gr = new Float64Array(rows);
-    const d = new Float64Array(cells), h = active.map(() => new Float64Array(cells * P));
-    let J = 0, peak = 0;
+    const P = Ss.length,
+      N = Math.max(1, limited.reduce((a, b) => a + b, 0) * active.length * P),
+      st = new Float64Array(rows),
+      gr = new Float64Array(rows);
+    const d = new Float64Array(cells),
+      h = active.map(() => new Float64Array(cells * P));
+    let J = 0,
+      peak = 0;
     const rhs = active.map((c, k) => {
       const r = new Float64Array(g.dofs);
       for (let e = 0; e < cells; e++) {
         if (!limited[e]) continue;
         const o = e * m;
         Ss.forEach((S, pi) => {
-          for (let q = 0; q < rows; q++) { let t = 0; for (let a = 0; a < m; a++) t += S[q * m + a] * u[c][g.edof[o + a]]; st[q] = E * t; }
-          const vm = vonMises(st, dim, gr), over = vm / spec.stress, rq = phys[e] ** RQ, ge = rq * (over - 1), j = e * P + pi, l = lam[k][j], he = Math.max(ge, -l / mu);
-          h[k][j] = he; J += (l * he + (mu / 2) * he * he) / N;
+          for (let q = 0; q < rows; q++) {
+            let t = 0;
+            for (let a = 0; a < m; a++) t += S[q * m + a] * u[c][g.edof[o + a]];
+            st[q] = E * t;
+          }
+          const vm = vonMises(st, dim, gr),
+            over = vm / spec.stress,
+            rq = phys[e] ** RQ,
+            ge = rq * (over - 1),
+            j = e * P + pi,
+            l = lam[k][j],
+            he = Math.max(ge, -l / mu);
+          h[k][j] = he;
+          J += (l * he + (mu / 2) * he * he) / N;
           if (phys[e] >= 0.5) peak = Math.max(peak, vm);
           if (ge <= -l / mu) return;
-          const w = (l + mu * he) / N, f = (w * rq * E) / spec.stress;
+          const w = (l + mu * he) / N,
+            f = (w * rq * E) / spec.stress;
           d[e] += w * RQ * (phys[e] > 0 ? rq / phys[e] : RQ === 1 ? 1 : 0) * (over - 1);
-          for (let a = 0; a < m; a++) { let t = 0; for (let q = 0; q < rows; q++) t += S[q * m + a] * gr[q]; r[g.edof[o + a]] += f * t; }
+          for (let a = 0; a < m; a++) {
+            let t = 0;
+            for (let q = 0; q < rows; q++) t += S[q * m + a] * gr[q];
+            r[g.edof[o + a]] += f * t;
+          }
         });
       }
       return r;
     });
     const adjoint = again(rhs);
     active.forEach((c, k) => {
-      const uc = u[c], lc = adjoint[k];
+      const uc = u[c],
+        lc = adjoint[k];
       for (let e = 0; e < cells; e++) {
         if (passive[e]) continue;
         let t = 0;
         const o = e * m;
-        for (let a = 0; a < m; a++) { let q = 0; for (let b = 0; b < m; b++) q += ke[a * m + b] * uc[g.edof[o + b]]; t += lc[g.edof[o + a]] * q; }
+        for (let a = 0; a < m; a++) {
+          let q = 0;
+          for (let b = 0; b < m; b++) q += ke[a * m + b] * uc[g.edof[o + b]];
+          t += lc[g.edof[o + a]] * q;
+        }
         d[e] -= penal * Math.pow(phys[e], penal - 1) * (E - Emin) * size * t;
       }
     });
@@ -1014,8 +1658,14 @@ export function model(spec, { method, backend = jsBackend } = {}) {
  * @param {{ n: number, m: number, xmin: Float64Array, xmax: Float64Array, move?: number }} o
  */
 export function mma({ n, m, xmin, xmax, move = 0.5 }) {
-  const low = new Float64Array(n), upp = new Float64Array(n), xold1 = new Float64Array(n), xold2 = new Float64Array(n);
-  const a0 = 1, a = new Float64Array(m), c = new Float64Array(m).fill(1000), d = new Float64Array(m).fill(1);
+  const low = new Float64Array(n),
+    upp = new Float64Array(n),
+    xold1 = new Float64Array(n),
+    xold2 = new Float64Array(n);
+  const a0 = 1,
+    a = new Float64Array(m),
+    c = new Float64Array(m).fill(1000),
+    d = new Float64Array(m).fill(1);
   let iter = 0;
   /**
    * @param {Float64Array} x the design (changed in place to the next)
@@ -1024,73 +1674,133 @@ export function mma({ n, m, xmin, xmax, move = 0.5 }) {
    */
   return function step(x, f0, df0, f, df, stepMove = move) {
     iter++;
-    const raa0 = 1e-5, albefa = 0.1, asyinit = 0.5, asyincr = 1.2, asydecr = 0.7;
-    const alfa = new Float64Array(n), beta = new Float64Array(n), p0 = new Float64Array(n), q0 = new Float64Array(n);
-    const P = df.map(() => new Float64Array(n)), Q = df.map(() => new Float64Array(n)), b = new Float64Array(m);
+    const raa0 = 1e-5,
+      albefa = 0.1,
+      asyinit = 0.5,
+      asyincr = 1.2,
+      asydecr = 0.7;
+    const alfa = new Float64Array(n),
+      beta = new Float64Array(n),
+      p0 = new Float64Array(n),
+      q0 = new Float64Array(n);
+    const P = df.map(() => new Float64Array(n)),
+      Q = df.map(() => new Float64Array(n)),
+      b = new Float64Array(m);
     for (let j = 0; j < n; j++) {
       const span = xmax[j] - xmin[j];
-      if (iter <= 2) { low[j] = x[j] - asyinit * span; upp[j] = x[j] + asyinit * span; }
-      else {
-        const zzz = (x[j] - xold1[j]) * (xold1[j] - xold2[j]), f = zzz > 0 ? asyincr : zzz < 0 ? asydecr : 1;
+      if (iter <= 2) {
+        low[j] = x[j] - asyinit * span;
+        upp[j] = x[j] + asyinit * span;
+      } else {
+        const zzz = (x[j] - xold1[j]) * (xold1[j] - xold2[j]),
+          f = zzz > 0 ? asyincr : zzz < 0 ? asydecr : 1;
         low[j] = Math.min(x[j] - 0.01 * span, Math.max(x[j] - 10 * span, x[j] - f * (xold1[j] - low[j])));
         upp[j] = Math.max(x[j] + 0.01 * span, Math.min(x[j] + 10 * span, x[j] + f * (upp[j] - xold1[j])));
       }
       alfa[j] = Math.max(low[j] + albefa * (x[j] - low[j]), x[j] - stepMove * span, xmin[j]);
       beta[j] = Math.min(upp[j] - albefa * (upp[j] - x[j]), x[j] + stepMove * span, xmax[j]);
-      const inv = 1 / Math.max(span, 1e-5), ux2 = (upp[j] - x[j]) ** 2, xl2 = (x[j] - low[j]) ** 2;
-      const pp = Math.max(df0[j], 0), qq = Math.max(-df0[j], 0), pq = 0.001 * (pp + qq) + raa0 * inv;
-      p0[j] = (pp + pq) * ux2; q0[j] = (qq + pq) * xl2;
+      const inv = 1 / Math.max(span, 1e-5),
+        ux2 = (upp[j] - x[j]) ** 2,
+        xl2 = (x[j] - low[j]) ** 2;
+      const pp = Math.max(df0[j], 0),
+        qq = Math.max(-df0[j], 0),
+        pq = 0.001 * (pp + qq) + raa0 * inv;
+      p0[j] = (pp + pq) * ux2;
+      q0[j] = (qq + pq) * xl2;
       for (let i = 0; i < m; i++) {
-        const pi = Math.max(df[i][j], 0), qi = Math.max(-df[i][j], 0), pqi = 0.001 * (pi + qi) + raa0 * inv;
-        P[i][j] = (pi + pqi) * ux2; Q[i][j] = (qi + pqi) * xl2;
+        const pi = Math.max(df[i][j], 0),
+          qi = Math.max(-df[i][j], 0),
+          pqi = 0.001 * (pi + qi) + raa0 * inv;
+        P[i][j] = (pi + pqi) * ux2;
+        Q[i][j] = (qi + pqi) * xl2;
         b[i] += P[i][j] / (upp[j] - x[j]) + Q[i][j] / (x[j] - low[j]);
       }
     }
     for (let i = 0; i < m; i++) b[i] -= f[i];
-    xold2.set(xold1); xold1.set(x);
+    xold2.set(xold1);
+    xold1.set(x);
     x.set(subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }));
   };
 }
 
 // The MMA subproblem, by a primal-dual Newton method with the barrier ε shrinking tenfold each round (Svanberg's subsolv)
 function subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }) {
-  let x = new Float64Array(n), xsi = new Float64Array(n), eta = new Float64Array(n);
-  let y = new Float64Array(m).fill(1), lam = new Float64Array(m).fill(1), mu = new Float64Array(m), s = new Float64Array(m).fill(1), z = 1, zet = 1;
-  for (let j = 0; j < n; j++) { x[j] = (alfa[j] + beta[j]) / 2; xsi[j] = Math.max(1, 1 / (x[j] - alfa[j])); eta[j] = Math.max(1, 1 / (beta[j] - x[j])); }
+  let x = new Float64Array(n),
+    xsi = new Float64Array(n),
+    eta = new Float64Array(n);
+  let y = new Float64Array(m).fill(1),
+    lam = new Float64Array(m).fill(1),
+    mu = new Float64Array(m),
+    s = new Float64Array(m).fill(1),
+    z = 1,
+    zet = 1;
+  for (let j = 0; j < n; j++) {
+    x[j] = (alfa[j] + beta[j]) / 2;
+    xsi[j] = Math.max(1, 1 / (x[j] - alfa[j]));
+    eta[j] = Math.max(1, 1 / (beta[j] - x[j]));
+  }
   for (let i = 0; i < m; i++) mu[i] = Math.max(1, c[i] / 2);
   const residual = (epsi, x, y, z, lam, xsi, eta, mu, zet, s) => {
-    let sum = 0, most = 0;
-    const add = (r) => { sum += r * r; most = Math.max(most, Math.abs(r)); };
+    let sum = 0,
+      most = 0;
+    const add = (r) => {
+      sum += r * r;
+      most = Math.max(most, Math.abs(r));
+    };
     const gvec = new Float64Array(m);
     for (let j = 0; j < n; j++) {
-      const ux = upp[j] - x[j], xl = x[j] - low[j];
-      let plam = p0[j], qlam = q0[j];
-      for (let i = 0; i < m; i++) { plam += P[i][j] * lam[i]; qlam += Q[i][j] * lam[i]; gvec[i] += P[i][j] / ux + Q[i][j] / xl; }
+      const ux = upp[j] - x[j],
+        xl = x[j] - low[j];
+      let plam = p0[j],
+        qlam = q0[j];
+      for (let i = 0; i < m; i++) {
+        plam += P[i][j] * lam[i];
+        qlam += Q[i][j] * lam[i];
+        gvec[i] += P[i][j] / ux + Q[i][j] / xl;
+      }
       add(plam / (ux * ux) - qlam / (xl * xl) - xsi[j] + eta[j]);
-      add(xsi[j] * (x[j] - alfa[j]) - epsi); add(eta[j] * (beta[j] - x[j]) - epsi);
+      add(xsi[j] * (x[j] - alfa[j]) - epsi);
+      add(eta[j] * (beta[j] - x[j]) - epsi);
     }
     let rez = a0 - zet;
     for (let i = 0; i < m; i++) {
       rez -= a[i] * lam[i];
-      add(c[i] + d[i] * y[i] - mu[i] - lam[i]); add(gvec[i] - a[i] * z - y[i] + s[i] - b[i]);
-      add(mu[i] * y[i] - epsi); add(s[i] * lam[i] - epsi);
+      add(c[i] + d[i] * y[i] - mu[i] - lam[i]);
+      add(gvec[i] - a[i] * z - y[i] + s[i] - b[i]);
+      add(mu[i] * y[i] - epsi);
+      add(s[i] * lam[i] - epsi);
     }
-    add(rez); add(zet * z - epsi);
+    add(rez);
+    add(zet * z - epsi);
     return [Math.sqrt(sum), most];
   };
   for (let epsi = 1; epsi > 1e-7; epsi *= 0.1) {
     let [norm, most] = residual(epsi, x, y, z, lam, xsi, eta, mu, zet, s);
     for (let it = 0; most > 0.9 * epsi && it < 200; it++) {
       // The Newton step, reduced to m + 1 unknowns (dλ, dz)
-      const diagx = new Float64Array(n), delx = new Float64Array(n), gvec = new Float64Array(m), GG = Array.from({ length: m }, () => new Float64Array(n));
+      const diagx = new Float64Array(n),
+        delx = new Float64Array(n),
+        gvec = new Float64Array(m),
+        GG = Array.from({ length: m }, () => new Float64Array(n));
       for (let j = 0; j < n; j++) {
-        const ux = upp[j] - x[j], xl = x[j] - low[j];
-        let plam = p0[j], qlam = q0[j];
-        for (let i = 0; i < m; i++) { plam += P[i][j] * lam[i]; qlam += Q[i][j] * lam[i]; gvec[i] += P[i][j] / ux + Q[i][j] / xl; GG[i][j] = P[i][j] / (ux * ux) - Q[i][j] / (xl * xl); }
+        const ux = upp[j] - x[j],
+          xl = x[j] - low[j];
+        let plam = p0[j],
+          qlam = q0[j];
+        for (let i = 0; i < m; i++) {
+          plam += P[i][j] * lam[i];
+          qlam += Q[i][j] * lam[i];
+          gvec[i] += P[i][j] / ux + Q[i][j] / xl;
+          GG[i][j] = P[i][j] / (ux * ux) - Q[i][j] / (xl * xl);
+        }
         delx[j] = plam / (ux * ux) - qlam / (xl * xl) - epsi / (x[j] - alfa[j]) + epsi / (beta[j] - x[j]);
-        diagx[j] = 2 * (plam / (ux * ux * ux) + qlam / (xl * xl * xl)) + xsi[j] / (x[j] - alfa[j]) + eta[j] / (beta[j] - x[j]);
+        diagx[j] =
+          2 * (plam / (ux * ux * ux) + qlam / (xl * xl * xl)) + xsi[j] / (x[j] - alfa[j]) + eta[j] / (beta[j] - x[j]);
       }
-      const dely = new Float64Array(m), dellam = new Float64Array(m), diagy = new Float64Array(m), diaglamyi = new Float64Array(m);
+      const dely = new Float64Array(m),
+        dellam = new Float64Array(m),
+        diagy = new Float64Array(m),
+        diaglamyi = new Float64Array(m);
       let delz = a0 - epsi / z;
       for (let i = 0; i < m; i++) {
         dely[i] = c[i] + d[i] * y[i] - lam[i] - epsi / y[i];
@@ -1104,14 +1814,29 @@ function subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }) 
       for (let i = 0; i < m; i++) {
         let bl = dellam[i] + dely[i] / diagy[i];
         for (let j = 0; j < n; j++) bl -= (GG[i][j] * delx[j]) / diagx[j];
-        for (let k = 0; k < m; k++) { let t = 0; for (let j = 0; j < n; j++) t += (GG[i][j] * GG[k][j]) / diagx[j]; A[i][k] = t + (i === k ? diaglamyi[i] : 0); }
-        A[i][m] = a[i]; A[m][i] = a[i]; A[i][m + 1] = bl;
+        for (let k = 0; k < m; k++) {
+          let t = 0;
+          for (let j = 0; j < n; j++) t += (GG[i][j] * GG[k][j]) / diagx[j];
+          A[i][k] = t + (i === k ? diaglamyi[i] : 0);
+        }
+        A[i][m] = a[i];
+        A[m][i] = a[i];
+        A[i][m + 1] = bl;
       }
-      A[m][m] = -zet / z; A[m][m + 1] = delz;
-      const sol = gauss(A), dlam = sol.slice(0, m), dz = sol[m];
-      const dx = new Float64Array(n), dy = new Float64Array(m), dxsi = new Float64Array(n), deta = new Float64Array(n), dmu = new Float64Array(m), ds = new Float64Array(m);
+      A[m][m] = -zet / z;
+      A[m][m + 1] = delz;
+      const sol = gauss(A),
+        dlam = sol.slice(0, m),
+        dz = sol[m];
+      const dx = new Float64Array(n),
+        dy = new Float64Array(m),
+        dxsi = new Float64Array(n),
+        deta = new Float64Array(n),
+        dmu = new Float64Array(m),
+        ds = new Float64Array(m);
       for (let j = 0; j < n; j++) {
-        let g = 0; for (let i = 0; i < m; i++) g += GG[i][j] * dlam[i];
+        let g = 0;
+        for (let i = 0; i < m; i++) g += GG[i][j] * dlam[i];
         dx[j] = -delx[j] / diagx[j] - g / diagx[j];
         dxsi[j] = -xsi[j] + epsi / (x[j] - alfa[j]) - (xsi[j] * dx[j]) / (x[j] - alfa[j]);
         deta[j] = -eta[j] + epsi / (beta[j] - x[j]) + (eta[j] * dx[j]) / (beta[j] - x[j]);
@@ -1124,14 +1849,41 @@ function subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }) 
       const dzet = -zet + epsi / z - (zet * dz) / z;
       // The longest step that keeps everything positive and x inside [α, β], then halved until the residual falls
       let most2 = 1;
-      const ratio = (v, dv) => { for (let k = 0; k < v.length; k++) most2 = Math.max(most2, (-1.01 * dv[k]) / v[k]); };
-      ratio(y, dy); ratio([z], [dz]); ratio(lam, dlam); ratio(xsi, dxsi); ratio(eta, deta); ratio(mu, dmu); ratio([zet], [dzet]); ratio(s, ds);
-      for (let j = 0; j < n; j++) most2 = Math.max(most2, (-1.01 * dx[j]) / (x[j] - alfa[j]), (1.01 * dx[j]) / (beta[j] - x[j]));
-      let steg = 1 / most2, next, tries = 0, resinew = 2 * norm;
-      const at = (v, dv, t) => { const o = new Float64Array(v.length); for (let k = 0; k < v.length; k++) o[k] = v[k] + t * dv[k]; return o; };
+      const ratio = (v, dv) => {
+        for (let k = 0; k < v.length; k++) most2 = Math.max(most2, (-1.01 * dv[k]) / v[k]);
+      };
+      ratio(y, dy);
+      ratio([z], [dz]);
+      ratio(lam, dlam);
+      ratio(xsi, dxsi);
+      ratio(eta, deta);
+      ratio(mu, dmu);
+      ratio([zet], [dzet]);
+      ratio(s, ds);
+      for (let j = 0; j < n; j++)
+        most2 = Math.max(most2, (-1.01 * dx[j]) / (x[j] - alfa[j]), (1.01 * dx[j]) / (beta[j] - x[j]));
+      let steg = 1 / most2,
+        next,
+        tries = 0,
+        resinew = 2 * norm;
+      const at = (v, dv, t) => {
+        const o = new Float64Array(v.length);
+        for (let k = 0; k < v.length; k++) o[k] = v[k] + t * dv[k];
+        return o;
+      };
       while (resinew > norm && tries < 50) {
         tries++;
-        next = [at(x, dx, steg), at(y, dy, steg), z + steg * dz, at(lam, dlam, steg), at(xsi, dxsi, steg), at(eta, deta, steg), at(mu, dmu, steg), zet + steg * dzet, at(s, ds, steg)];
+        next = [
+          at(x, dx, steg),
+          at(y, dy, steg),
+          z + steg * dz,
+          at(lam, dlam, steg),
+          at(xsi, dxsi, steg),
+          at(eta, deta, steg),
+          at(mu, dmu, steg),
+          zet + steg * dzet,
+          at(s, ds, steg),
+        ];
         [resinew, most] = residual(epsi, ...next);
         steg /= 2;
       }
@@ -1149,10 +1901,17 @@ function gauss(A) {
     let p = c;
     for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
     [A[c], A[p]] = [A[p], A[c]];
-    for (let r = c + 1; r < k; r++) { const f = A[r][c] / A[c][c]; for (let q = c; q <= k; q++) A[r][q] -= f * A[c][q]; }
+    for (let r = c + 1; r < k; r++) {
+      const f = A[r][c] / A[c][c];
+      for (let q = c; q <= k; q++) A[r][q] -= f * A[c][q];
+    }
   }
   const x = new Array(k).fill(0);
-  for (let r = k - 1; r >= 0; r--) { let t = A[r][k]; for (let q = r + 1; q < k; q++) t -= A[r][q] * x[q]; x[r] = t / A[r][r]; }
+  for (let r = k - 1; r >= 0; r--) {
+    let t = A[r][k];
+    for (let q = r + 1; q < k; q++) t -= A[r][q] * x[q];
+    x[r] = t / A[r][r];
+  }
   return x;
 }
 
@@ -1167,75 +1926,159 @@ function gauss(A) {
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
  */
 export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}) {
-  const started = Date.now(), m = model(spec, { method, backend }), { cells, passive } = m;
-  const inSpace = passive.reduce((s, p) => s + (p !== -2 ? 1 : 0), 0), kept = passive.reduce((s, p) => s + (p === 1 ? 1 : 0), 0);
+  const started = Date.now(),
+    m = model(spec, { method, backend }),
+    { cells, passive } = m;
+  const inSpace = passive.reduce((s, p) => s + (p !== -2 ? 1 : 0), 0),
+    kept = passive.reduce((s, p) => s + (p === 1 ? 1 : 0), 0);
   const free = passive.reduce((s, p) => s + (p === 0 ? 1 : 0), 0);
   // A stress limit asks for the lightest layout that keeps to it; a volume, for the stiffest that fills it
   // (a mechanism with a stress limit is checked against it once optimised, not optimised under it: see the README)
-  const mechanism = !!spec.output, lightest = spec.stress > 0 && !mechanism, vent = spec.voids === 'prevented';
-  if (vent && (mechanism || lightest)) throw new Error(`voids are prevented for the stiffest part that fills a volume, not ${mechanism ? 'a mechanism' : 'under a stress limit'}: leave voids out, or refuse them to have them found`);
-  if (lightest && spec.volume != null) throw new Error('give a volume (the stiffest layout that fills it) or a stress limit (the lightest that keeps to it), not both');
-  if (!lightest && !(spec.volume > 0 && spec.volume <= 1)) throw new Error(`the volume is a share of the space, from 0 to 1 (got ${spec.volume})`);
+  const mechanism = !!spec.output,
+    lightest = spec.stress > 0 && !mechanism,
+    vent = spec.voids === 'prevented';
+  if (vent && (mechanism || lightest))
+    throw new Error(
+      `voids are prevented for the stiffest part that fills a volume, not ${mechanism ? 'a mechanism' : 'under a stress limit'}: leave voids out, or refuse them to have them found`,
+    );
+  if (lightest && spec.volume != null)
+    throw new Error(
+      'give a volume (the stiffest layout that fills it) or a stress limit (the lightest that keeps to it), not both',
+    );
+  if (!lightest && !(spec.volume > 0 && spec.volume <= 1))
+    throw new Error(`the volume is a share of the space, from 0 to 1 (got ${spec.volume})`);
   const target = lightest ? 0 : spec.volume * inSpace;
-  if (!lightest && kept > target) throw new Error(`the keep regions alone fill ${fmt((kept / inSpace) * 100)}% of the space, more than the volume (${fmt(spec.volume * 100)}%): raise the volume`);
+  if (!lightest && kept > target)
+    throw new Error(
+      `the keep regions alone fill ${fmt((kept / inSpace) * 100)}% of the space, more than the volume (${fmt(spec.volume * 100)}%): raise the volume`,
+    );
   if (!free) throw new Error('no free cells: the keep and avoid regions cover the whole space');
 
-  const betaMax = spec.projection ? (lightest ? 8 : 16) : 1, fixedValue = (p) => (p === 1 ? 1 : 0);
-  const x = new Float64Array(cells), xnew = new Float64Array(cells);
+  const betaMax = spec.projection ? (lightest ? 8 : 16) : 1,
+    fixedValue = (p) => (p === 1 ? 1 : 0);
+  const x = new Float64Array(cells),
+    xnew = new Float64Array(cells);
   for (let e = 0; e < cells; e++) x[e] = passive[e] ? fixedValue(passive[e]) : lightest ? 0.5 : (target - kept) / free;
   const history = [];
   // The lightest layout: the method of moving asymptotes on the material used plus the stress limits' augmented
   // Lagrangian term, its multipliers raised every INNER steps (λ += μ h) and its penalty grown (μ × 1.1, at most 10⁴)
-  const INNER = 5, freeCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p ? [] : [e]))), n = freeCells.length;
+  const INNER = 5,
+    freeCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p ? [] : [e]))),
+    n = freeCells.length;
   // A mechanism: the method of moving asymptotes maximising the output's travel (minimising −travel) under the volume
   // Robust, it maximises the least of the three copies' travels by the bound formulation (Bendsøe, Olhoff and Taylor
   // 1983; as in Wang, Lazarov and Sigmund 2011): one more variable, z, is minimised under −travel ≤ z for each copy
   // (travels over the first step's, so z is about 1), so the copy that moves least is always the one improved
-  const worst = mechanism && !!spec.robust, Z = 100;
-  const mmaStep = lightest ? mma({ n, m: 0, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
-    : worst ? mma({ n: n + 1, m: 4, xmin: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 0 : -Z)), xmax: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 1 : Z)) })
-    : mechanism ? mma({ n, m: 1, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
-    : vent ? mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) }) : null;
+  const worst = mechanism && !!spec.robust,
+    Z = 100;
+  const mmaStep = lightest
+    ? mma({ n, m: 0, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
+    : worst
+      ? mma({
+          n: n + 1,
+          m: 4,
+          xmin: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 0 : -Z)),
+          xmax: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 1 : Z)),
+        })
+      : mechanism
+        ? mma({ n, m: 1, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
+        : vent
+          ? mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
+          : null;
   const xz = worst ? new Float64Array(n + 1) : null;
   let scaleT = 0;
   // Robust (da Silva, Beck and Sigmund 2019): the limits hold on the eroded and dilated copies as well as the design as
   // made, each with its own multipliers, and the dilated copy's material is what's made least
   const copies = lightest && spec.robust ? [ETA_MADE, DILATE, ERODE] : [ETA_MADE];
-  const synth = worst && spec.stress > 0, synthM = synth ? [0, 1, 2].map(() => ({ lam: [new Float64Array(m.limits)], mu: 1 })) : null;
-  const multipliers = lightest ? copies.map(() => ({ lam: spec.loads.filter((l) => l.weight > 0).map(() => new Float64Array(m.limits)), mu: 10 })) : undefined;
+  const synth = worst && spec.stress > 0,
+    synthM = synth ? [0, 1, 2].map(() => ({ lam: [new Float64Array(m.limits)], mu: 1 })) : null;
+  const multipliers = lightest
+    ? copies.map(() => ({ lam: spec.loads.filter((l) => l.weight > 0).map(() => new Float64Array(m.limits)), mu: 10 }))
+    : undefined;
   // Voids prevented: by the method of moving asymptotes, the stiffest part (compliance over the first step's) that fills
   // the volume and keeps its virtual temperature under VENT times the first step's, the even spread, where nothing is
   // enclosed. (VENT is a choice, an estimate: in a 12 mm cube of cells, all empty is 5.4, a hollow box 6180 and the same
   // box with a 2 × 2 hole 46 (test); on the 12 × 12 × 20 twist the even spread is 21, so the cap is 214. Ten times keeps
   // an enclosed void out with room to spare for open pockets)
-  let c0 = 0, heat0 = 0;
-  const xf = new Float64Array(n), pick = (d) => Float64Array.from(freeCells, (e) => d[e]);
-  let step = 0, change = 1, converged = false, beta = 1, sinceBeta = 0, peak = null, madePeak = null, targetD = target;
+  let c0 = 0,
+    heat0 = 0;
+  const xf = new Float64Array(n),
+    pick = (d) => Float64Array.from(freeCells, (e) => d[e]);
+  let step = 0,
+    change = 1,
+    converged = false,
+    beta = 1,
+    sinceBeta = 0,
+    peak = null,
+    madePeak = null,
+    targetD = target;
   const tried = new Float64Array(cells); // the last design the bisection analysed, and how much it filled
   while (step < spec.steps) {
-    step++; sinceBeta++;
+    step++;
+    sinceBeta++;
     // A mechanism is optimised robustly (after Wang, Lazarov and Sigmund 2011): its travel on an eroded copy of the
     // design (threshold ERODE), its volume on a dilated one (DILATE), the design as made between them. A hinge that
     // survives erosion has real width, so no hinge is a point. (The design as made is stiffer than the eroded copy
     // it's optimised on, by a hinge width's worth; robust, the worst of the three copies is optimised instead, below.)
-    const { compliance, dc, dv, stress, mechanism: mech, heat } = m.evaluate(x, beta, { multipliers: multipliers?.[0] ?? synthM?.[0], ...(mechanism ? { eta: ERODE } : {}), limits: synth });
+    const {
+      compliance,
+      dc,
+      dv,
+      stress,
+      mechanism: mech,
+      heat,
+    } = m.evaluate(x, beta, {
+      multipliers: multipliers?.[0] ?? synthM?.[0],
+      ...(mechanism ? { eta: ERODE } : {}),
+      limits: synth,
+    });
     // A sharper projection magnifies each change, so the move limit shrinks with it (else the design flickers)
     const limit = move * Math.min(1, 2 / beta);
     if (lightest) {
-      const others = copies.slice(1).map((eta, k) => m.evaluate(x, beta, { multipliers: multipliers[k + 1], eta }).stress), all = [stress, ...others];
-      const used = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace, d = pick(all.reduce((t, c) => { for (let e = 0; e < cells; e++) t[e] += c.d[e]; return t; }, new Float64Array(cells))), dvf = pick(dv);
+      const others = copies
+          .slice(1)
+          .map((eta, k) => m.evaluate(x, beta, { multipliers: multipliers[k + 1], eta }).stress),
+        all = [stress, ...others];
+      const used = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
+        d = pick(
+          all.reduce((t, c) => {
+            for (let e = 0; e < cells; e++) t[e] += c.d[e];
+            return t;
+          }, new Float64Array(cells)),
+        ),
+        dvf = pick(dv);
       const J = all.reduce((t, c) => t + c.J, 0);
-      history.push(used); peak = Math.max(...all.map((c) => c.peak));
+      history.push(used);
+      peak = Math.max(...all.map((c) => c.peak));
       // Done at full sharpness when the material used has stopped changing (within 0.2% over 100 steps) and the limit
       // holds (within 2%): this design, as just analysed
-      if (beta >= betaMax && sinceBeta > 100 && Math.abs(history.at(-101) - used) <= 0.002 * used && peak <= spec.stress * 1.02) { converged = true; break; }
+      if (
+        beta >= betaMax &&
+        sinceBeta > 100 &&
+        Math.abs(history.at(-101) - used) <= 0.002 * used &&
+        peak <= spec.stress * 1.02
+      ) {
+        converged = true;
+        break;
+      }
       xf.set(pick(x));
-      mmaStep(xf, used + J, dvf.map((v, k) => v / inSpace + d[k]), [], [], limit);
+      mmaStep(
+        xf,
+        used + J,
+        dvf.map((v, k) => v / inSpace + d[k]),
+        [],
+        [],
+        limit,
+      );
       xnew.set(x);
-      freeCells.forEach((e, k) => { xnew[e] = xf[k]; });
+      freeCells.forEach((e, k) => {
+        xnew[e] = xf[k];
+      });
       if (step % INNER === 0) {
         multipliers.forEach((mu, c) => {
-          mu.lam.forEach((l, k) => { for (let j = 0; j < l.length; j++) l[j] += mu.mu * all[c].h[k][j]; });
+          mu.lam.forEach((l, k) => {
+            for (let j = 0; j < l.length; j++) l[j] += mu.mu * all[c].h[k][j];
+          });
           mu.mu = Math.min(1.1 * mu.mu, 1e4);
         });
       }
@@ -1243,48 +2086,124 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       history.push(mech.travel);
       // The dilated copy's material, kept to a target that puts the design as made at the volume asked for (the
       // target follows the ratio of the two, re-measured every DILATE_EVERY steps)
-      const usedD = m.physical(x, beta, DILATE).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0), dvD = m.volumeGradient(x, beta, DILATE);
-      if (step % DILATE_EVERY === 1) { const usedI = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0); targetD = (target * usedD) / Math.max(usedI, 1e-9); }
+      const usedD = m.physical(x, beta, DILATE).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0),
+        dvD = m.volumeGradient(x, beta, DILATE);
+      if (step % DILATE_EVERY === 1) {
+        const usedI = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0);
+        targetD = (target * usedD) / Math.max(usedI, 1e-9);
+      }
       if (worst) {
         // The eroded copy's travel (already analysed), then the design as made's and the dilated copy's
-        const evs = [{ mechanism: mech, stress }, m.evaluate(x, beta, { multipliers: synthM?.[1], limits: synth }), m.evaluate(x, beta, { eta: DILATE, multipliers: synthM?.[2], limits: synth })], three = evs.map((v) => v.mechanism);
+        const evs = [
+            { mechanism: mech, stress },
+            m.evaluate(x, beta, { multipliers: synthM?.[1], limits: synth }),
+            m.evaluate(x, beta, { eta: DILATE, multipliers: synthM?.[2], limits: synth }),
+          ],
+          three = evs.map((v) => v.mechanism);
         // Under a stress limit (da Silva, Beck and Sigmund 2019): each copy's limits on every cell, kept by an augmented
         // Lagrangian added to z, as the lightest layout's are
-        const Jm = synth ? evs.reduce((t, v) => t + v.stress.J, 0) : 0, dJ = synth ? evs.reduce((t, v) => { for (let e = 0; e < cells; e++) t[e] += v.stress.d[e]; return t; }, new Float64Array(cells)) : new Float64Array(cells);
-        if (synth) { peak = Math.max(...evs.map((v) => v.stress.peak)); madePeak = evs[1].stress.peak; }
-        if (!scaleT) { scaleT = Math.max(...three.map((t) => Math.abs(t.travel))) || 1; xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT; }
+        const Jm = synth ? evs.reduce((t, v) => t + v.stress.J, 0) : 0,
+          dJ = synth
+            ? evs.reduce((t, v) => {
+                for (let e = 0; e < cells; e++) t[e] += v.stress.d[e];
+                return t;
+              }, new Float64Array(cells))
+            : new Float64Array(cells);
+        if (synth) {
+          peak = Math.max(...evs.map((v) => v.stress.peak));
+          madePeak = evs[1].stress.peak;
+        }
+        if (!scaleT) {
+          scaleT = Math.max(...three.map((t) => Math.abs(t.travel))) || 1;
+          xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT;
+        }
         xz.set(pick(x));
-        const grad = (d, last) => { const g = new Float64Array(n + 1); g.set(pick(d)); g[n] = last; return g; };
-        const dvz = new Float64Array(n + 1); dvz.set(pick(dvD).map((v) => v / targetD));
-        mmaStep(xz, xz[n] + Jm, grad(dJ, 1), [...three.map((t) => -t.travel / scaleT - xz[n]), usedD / targetD - 1], [...three.map((t) => grad(t.d.map((v) => -v / scaleT), -1)), dvz], limit);
+        const grad = (d, last) => {
+          const g = new Float64Array(n + 1);
+          g.set(pick(d));
+          g[n] = last;
+          return g;
+        };
+        const dvz = new Float64Array(n + 1);
+        dvz.set(pick(dvD).map((v) => v / targetD));
+        mmaStep(
+          xz,
+          xz[n] + Jm,
+          grad(dJ, 1),
+          [...three.map((t) => -t.travel / scaleT - xz[n]), usedD / targetD - 1],
+          [
+            ...three.map((t) =>
+              grad(
+                t.d.map((v) => -v / scaleT),
+                -1,
+              ),
+            ),
+            dvz,
+          ],
+          limit,
+        );
         xf.set(xz.subarray(0, n));
         history[history.length - 1] = Math.min(...three.map((t) => t.travel));
-        if (synth && step % INNER === 0) synthM.forEach((mu, c) => { mu.lam.forEach((l, k) => { for (let j = 0; j < l.length; j++) l[j] += mu.mu * evs[c].stress.h[k][j]; }); mu.mu = Math.min(1.1 * mu.mu, 1e4); });
+        if (synth && step % INNER === 0)
+          synthM.forEach((mu, c) => {
+            mu.lam.forEach((l, k) => {
+              for (let j = 0; j < l.length; j++) l[j] += mu.mu * evs[c].stress.h[k][j];
+            });
+            mu.mu = Math.min(1.1 * mu.mu, 1e4);
+          });
       } else {
         xf.set(pick(x));
-        mmaStep(xf, -mech.travel, pick(mech.d).map((v) => -v), [usedD / targetD - 1], [pick(dvD).map((v) => v / targetD)], limit); // (minimising −travel)
+        mmaStep(
+          xf,
+          -mech.travel,
+          pick(mech.d).map((v) => -v),
+          [usedD / targetD - 1],
+          [pick(dvD).map((v) => v / targetD)],
+          limit,
+        ); // (minimising −travel)
       }
       xnew.set(x);
-      freeCells.forEach((e, k) => { xnew[e] = xf[k]; });
+      freeCells.forEach((e, k) => {
+        xnew[e] = xf[k];
+      });
     } else if (vent) {
       history.push(compliance);
-      if (step === 1) { c0 = compliance; heat0 = heat.value; }
-      const used = m.physical(x, beta).reduce((s, v) => s + v, 0), cap = VENT * heat0;
+      if (step === 1) {
+        c0 = compliance;
+        heat0 = heat.value;
+      }
+      const used = m.physical(x, beta).reduce((s, v) => s + v, 0),
+        cap = VENT * heat0;
       xf.set(pick(x));
-      mmaStep(xf, compliance / c0, pick(dc).map((v) => v / c0), [used / target - 1, heat.value / cap - 1], [pick(dv).map((v) => v / target), pick(heat.d).map((v) => v / cap)], limit);
+      mmaStep(
+        xf,
+        compliance / c0,
+        pick(dc).map((v) => v / c0),
+        [used / target - 1, heat.value / cap - 1],
+        [pick(dv).map((v) => v / target), pick(heat.d).map((v) => v / cap)],
+        limit,
+      );
       xnew.set(x);
-      freeCells.forEach((e, k) => { xnew[e] = xf[k]; });
+      freeCells.forEach((e, k) => {
+        xnew[e] = xf[k];
+      });
     } else {
       history.push(compliance);
       // Optimality criteria: scale each cell by √(−dc/dv/λ), within the move limit, finding λ by bisection so the
       // physical densities fill exactly the volume
-      let lo = 0, hi = 1e9, triedFilled = NaN;
+      let lo = 0,
+        hi = 1e9,
+        triedFilled = NaN;
       tried.fill(-1);
-      while ((hi - lo) / (hi + lo) > 1e-3) { // as the 88-line code
+      while ((hi - lo) / (hi + lo) > 1e-3) {
+        // as the 88-line code
         const mid = (lo + hi) / 2;
         let same = true;
         for (let e = 0; e < cells; e++) {
-          if (passive[e]) { xnew[e] = fixedValue(passive[e]); continue; }
+          if (passive[e]) {
+            xnew[e] = fixedValue(passive[e]);
+            continue;
+          }
           const b = Math.sqrt(Math.max(0, -dc[e]) / Math.max(1e-30, dv[e]) / mid);
           // (an empty cell stays at its move limit's reach: 0 × an infinite scale, once the bisection's λ has run to
           // nothing on a sharp projection, was not a number, and crashed the next solve)
@@ -1292,49 +2211,117 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           if (xnew[e] !== tried[e]) same = false;
         }
         // (far from the answer every cell is at its move limit, the same design as the last try: not analysed again)
-        if (!same) { triedFilled = m.physical(xnew, beta).reduce((s, v) => s + v, 0); tried.set(xnew); }
-        if (triedFilled > target) lo = mid; else hi = mid;
+        if (!same) {
+          triedFilled = m.physical(xnew, beta).reduce((s, v) => s + v, 0);
+          tried.set(xnew);
+        }
+        if (triedFilled > target) lo = mid;
+        else hi = mid;
       }
     }
     change = 0;
     for (let e = 0; e < cells; e++) change = Math.max(change, Math.abs(xnew[e] - x[e]));
     x.set(xnew);
-    onStep?.({ step, steps: spec.steps, compliance, change, beta, density: m.physical(x, beta), ...(lightest ? { stress: peak, volume: history.at(-1) } : {}), ...(mechanism ? { travel: mech.travel } : {}) });
+    onStep?.({
+      step,
+      steps: spec.steps,
+      compliance,
+      change,
+      beta,
+      density: m.physical(x, beta),
+      ...(lightest ? { stress: peak, volume: history.at(-1) } : {}),
+      ...(mechanism ? { travel: mech.travel } : {}),
+    });
     if (lightest) {
       // Sharper every 25 rounds of the multipliers
-      if (beta < betaMax && sinceBeta >= 25 * INNER) { beta *= 2; sinceBeta = 0; }
+      if (beta < betaMax && sinceBeta >= 25 * INNER) {
+        beta *= 2;
+        sinceBeta = 0;
+      }
       continue;
     }
     // Sharpen: double the projection's steepness when the design settles (or every 50 steps), until it's at its sharpest
-    if (beta < betaMax && (change < tol || sinceBeta >= 50)) { beta *= 2; sinceBeta = 0; continue; }
+    if (beta < betaMax && (change < tol || sinceBeta >= 50)) {
+      beta *= 2;
+      sinceBeta = 0;
+      continue;
+    }
     // Done when nothing moves, or at full sharpness the compliance has stopped improving (within 0.1% over 10 steps)
     const latest = mechanism ? history.at(-1) : compliance;
-    const settled = spec.projection && history.length > 10 && beta >= betaMax && sinceBeta > 10 && Math.abs(history.at(-11) - latest) <= 1e-3 * Math.abs(latest);
+    const settled =
+      spec.projection &&
+      history.length > 10 &&
+      beta >= betaMax &&
+      sinceBeta > 10 &&
+      Math.abs(history.at(-11) - latest) <= 1e-3 * Math.abs(latest);
     // (a mechanism under a limit stops only once the design as made keeps to it: its travel can settle first, and where
     // it stops then rests on the floating point of the machine it runs on, 9% over on one, within the limit on another)
-    if (beta >= betaMax && (change < tol || settled) && (madePeak == null || madePeak <= spec.stress * 1.02)) { converged = true; break; }
+    if (beta >= betaMax && (change < tol || settled) && (madePeak == null || madePeak <= spec.stress * 1.02)) {
+      converged = true;
+      break;
+    }
   }
   // The final design, analysed as it is
-  const final = m.evaluate(x, beta, { all: true }), phys = Float64Array.from(m.physical(x, beta));
+  const final = m.evaluate(x, beta, { all: true }),
+    phys = Float64Array.from(m.physical(x, beta));
   // (the eroded and dilated copies' travels and, under a limit, peaks too, each on its own cells: what the design does
   // if it is made a little thin or a little thick)
-  if (mechanism && final.mechanism) { final.mechanism.copies = { eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).mechanism.travel, dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).mechanism.travel }; m.physical(x, beta); }
-  if (final.stress && (lightest || synth)) { final.stress.copies = { eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).stress.peak, dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).stress.peak }; m.physical(x, beta); }
+  if (mechanism && final.mechanism) {
+    final.mechanism.copies = {
+      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).mechanism.travel,
+      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).mechanism.travel,
+    };
+    m.physical(x, beta);
+  }
+  if (final.stress && (lightest || synth)) {
+    final.stress.copies = {
+      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).stress.peak,
+      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).stress.peak,
+    };
+    m.physical(x, beta);
+  }
   // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
   return {
-    density: phys, compliance: final.compliance, cases: final.cases, unsupported: final.unsupported,
-    ...(final.mechanism ? { mechanism: { travel: final.mechanism.travel, input: final.mechanism.input, advantage: final.mechanism.travel / (final.mechanism.input || 1), ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}) } } : {}), ...(final.stress ? { stress: stressReport(spec, final) } : {}),
-    volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace, steps: step, converged, history, seconds: (Date.now() - started) / 1000,
+    density: phys,
+    compliance: final.compliance,
+    cases: final.cases,
+    unsupported: final.unsupported,
+    ...(final.mechanism
+      ? {
+          mechanism: {
+            travel: final.mechanism.travel,
+            input: final.mechanism.input,
+            advantage: final.mechanism.travel / (final.mechanism.input || 1),
+            ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
+          },
+        }
+      : {}),
+    ...(final.stress ? { stress: stressReport(spec, final) } : {}),
+    volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
+    steps: step,
+    converged,
+    history,
+    seconds: (Date.now() - started) / 1000,
   };
 }
 
 // The peak stress against the limit. A mechanism's is at its input force, as made, so also the force that takes its
 // peak to the limit and how far its output travels then (the part is linear: both scale with the force)
 function stressReport(spec, final) {
-  const { peak } = final.stress, limit = spec.stress, strain = spec.strain != null ? { strain: peak / spec.material.E, strainLimit: spec.strain } : {};
-  if (!final.mechanism) return { peak, limit, ...strain, ...(final.stress.copies ? { copies: final.stress.copies } : {}) };
+  const { peak } = final.stress,
+    limit = spec.stress,
+    strain = spec.strain != null ? { strain: peak / spec.material.E, strainLimit: spec.strain } : {};
+  if (!final.mechanism)
+    return { peak, limit, ...strain, ...(final.stress.copies ? { copies: final.stress.copies } : {}) };
   const k = peak > 0 ? limit / peak : Infinity;
-  return { peak, limit, ...strain, force: spec.loads[0].size * k, travel: final.mechanism.travel * k, ...(final.stress.copies ? { copies: final.stress.copies } : {}) };
+  return {
+    peak,
+    limit,
+    ...strain,
+    force: spec.loads[0].size * k,
+    travel: final.mechanism.travel * k,
+    ...(final.stress.copies ? { copies: final.stress.copies } : {}),
+  };
 }
 
 /**
@@ -1365,23 +2352,30 @@ function insider(r) {
     const test = meshTests.get(r.triangles);
     if (!r.flat) return test;
     // flat: a part in a 2D problem is its section halfway up (a plate's outline, its holes open)
-    const b = bounds({ triangles: r.triangles }), mid = (b[2] + b[5]) / 2;
+    const b = bounds({ triangles: r.triangles }),
+      mid = (b[2] + b[5]) / 2;
     return ([x, y]) => test([x, y, mid]);
   }
-  if (r.points) return (pt) => {
-    let c = false; // even-odd ray crossing
-    const P = r.points, [x, y] = pt;
-    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-      if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
-    }
-    return c;
-  };
+  if (r.points)
+    return (pt) => {
+      let c = false; // even-odd ray crossing
+      const P = r.points,
+        [x, y] = pt;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        if (P[i][1] > y !== P[j][1] > y && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0])
+          c = !c;
+      }
+      return c;
+    };
   if (r.size) return (pt) => r.size.every((s, a) => Math.abs(pt[a] - r.at[a]) <= s / 2);
   if (r.length != null) {
-    const ax = 'xyz'.indexOf(r.axis || 'z'), others = [0, 1, 2].filter((a) => a !== ax);
+    const ax = 'xyz'.indexOf(r.axis || 'z'),
+      others = [0, 1, 2].filter((a) => a !== ax);
     // A teardrop: a cylinder across the build with a 45° point below it (a boss) or above it (a hole), so it prints
     // unsupported. Along the build, it's a plain cylinder.
-    const pa = r.teardrop ? 'xyz'.indexOf(r.teardrop[1]) : -1, point = pa >= 0 && pa !== ax ? (r.teardrop[0] === '-' ? -1 : 1) : 0, side = others.find((a) => a !== pa);
+    const pa = r.teardrop ? 'xyz'.indexOf(r.teardrop[1]) : -1,
+      point = pa >= 0 && pa !== ax ? (r.teardrop[0] === '-' ? -1 : 1) : 0,
+      side = others.find((a) => a !== pa);
     return (pt) => {
       if (Math.abs(pt[ax] - r.at[ax]) > r.length / 2) return false;
       if (Math.hypot(pt[others[0]] - r.at[others[0]], pt[others[1]] - r.at[others[1]]) <= r.r) return true;
@@ -1392,22 +2386,40 @@ function insider(r) {
   return (pt) => dist(pt, r.at) <= r.r;
 }
 function meshInside(triangles) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const t of triangles) for (const [x, y] of t) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  const B = Math.max(1, Math.ceil(Math.sqrt(triangles.length / 4))), sx = (x1 - x0) / B || 1, sy = (y1 - y0) / B || 1;
-  const bins = Array.from({ length: B * B }, () => []), bin = (v, lo, s) => Math.min(B - 1, Math.max(0, Math.floor((v - lo) / s)));
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const t of triangles)
+    for (const [x, y] of t) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  const B = Math.max(1, Math.ceil(Math.sqrt(triangles.length / 4))),
+    sx = (x1 - x0) / B || 1,
+    sy = (y1 - y0) / B || 1;
+  const bins = Array.from({ length: B * B }, () => []),
+    bin = (v, lo, s) => Math.min(B - 1, Math.max(0, Math.floor((v - lo) / s)));
   triangles.forEach((t, n) => {
-    const xs = t.map((p) => p[0]), ys = t.map((p) => p[1]);
-    for (let j = bin(Math.min(...ys), y0, sy); j <= bin(Math.max(...ys), y0, sy); j++) for (let i = bin(Math.min(...xs), x0, sx); i <= bin(Math.max(...xs), x0, sx); i++) bins[j * B + i].push(n);
+    const xs = t.map((p) => p[0]),
+      ys = t.map((p) => p[1]);
+    for (let j = bin(Math.min(...ys), y0, sy); j <= bin(Math.max(...ys), y0, sy); j++)
+      for (let i = bin(Math.min(...xs), x0, sx); i <= bin(Math.max(...xs), x0, sx); i++) bins[j * B + i].push(n);
   });
   return ([px, py, pz]) => {
     if (px < x0 || px > x1 || py < y0 || py > y1) return false;
-    const x = px + 1e-7 * Math.SQRT2, y = py + 1e-7 * Math.PI; // off-centre, so the ray meets no edge exactly
+    const x = px + 1e-7 * Math.SQRT2,
+      y = py + 1e-7 * Math.PI; // off-centre, so the ray meets no edge exactly
     let crossings = 0;
     for (const n of bins[bin(x, x0, sx) + B * bin(y, y0, sy)]) {
-      const [a, b, c] = triangles[n], d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const [a, b, c] = triangles[n],
+        d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (!d) continue;
-      const w0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / d, w1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / d, w2 = 1 - w0 - w1;
+      const w0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / d,
+        w1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / d,
+        w2 = 1 - w0 - w1;
       if (w0 < 0 || w1 < 0 || w2 < 0) continue;
       if (w0 * a[2] + w1 * b[2] + w2 * c[2] > pz) crossings++;
     }
@@ -1432,16 +2444,33 @@ const dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 export function bounds(r) {
   const dim = dimension(r);
   if (r.triangles) {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const t of r.triangles) for (const p of t) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+    const lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity];
+    for (const t of r.triangles)
+      for (const p of t)
+        for (let a = 0; a < 3; a++) {
+          lo[a] = Math.min(lo[a], p[a]);
+          hi[a] = Math.max(hi[a], p[a]);
+        }
     return r.flat ? [lo[0], lo[1], hi[0], hi[1]] : [...lo, ...hi];
   }
-  if (r.points) { const xs = r.points.map((p) => p[0]), ys = r.points.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
-  const half = r.size ? r.size.map((s) => s / 2) : r.length != null ? [0, 1, 2].map((a) => (a === 'xyz'.indexOf(r.axis || 'z') ? r.length / 2 : r.r)) : new Array(dim).fill(r.r);
+  if (r.points) {
+    const xs = r.points.map((p) => p[0]),
+      ys = r.points.map((p) => p[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  const half = r.size
+    ? r.size.map((s) => s / 2)
+    : r.length != null
+      ? [0, 1, 2].map((a) => (a === 'xyz'.indexOf(r.axis || 'z') ? r.length / 2 : r.r))
+      : new Array(dim).fill(r.r);
   const lo = r.at.map((c, a) => c - half[a]);
   const hi = r.at.map((c, a) => c + half[a]);
   const pa = r.teardrop && r.length != null ? 'xyz'.indexOf(r.teardrop[1]) : -1;
-  if (pa >= 0 && pa !== 'xyz'.indexOf(r.axis || 'z')) { if (r.teardrop[0] === '-') lo[pa] = r.at[pa] - r.r * Math.SQRT2; else hi[pa] = r.at[pa] + r.r * Math.SQRT2; } // its point
+  if (pa >= 0 && pa !== 'xyz'.indexOf(r.axis || 'z')) {
+    if (r.teardrop[0] === '-') lo[pa] = r.at[pa] - r.r * Math.SQRT2;
+    else hi[pa] = r.at[pa] + r.r * Math.SQRT2;
+  } // its point
   return [...lo, ...hi];
 }
 
@@ -1458,11 +2487,15 @@ export function bounds(r) {
  * @returns {{ count: number, cells: number[] }} the hidden cells (indices)
  */
 export function undercuts({ nx, ny, nz = 1 }, density, { from, parting, iso = 0.5, tool, draft }) {
-  const size = { nx, ny, nz }, cast = parting != null || draft;
+  const size = { nx, ny, nz },
+    cast = parting != null || draft;
   // (a plate cut through from +z or -z: every cell a column through it, nothing hidden, unless a tool's size is asked)
   if (!cast && !tool && nz === 1 && [from].flat().some((s) => /^[+-]z$/.test(s))) return { count: 0, cells: [] };
-  const f = cast ? processFilter(size, { cast: parting != null ? { draw: from, parting } : from, draft }) : processFilter(size, { mill: from, tool });
-  const solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)), made = f.apply(solid, new Float64Array(solid.length));
+  const f = cast
+    ? processFilter(size, { cast: parting != null ? { draw: from, parting } : from, draft })
+    : processFilter(size, { mill: from, tool });
+  const solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)),
+    made = f.apply(solid, new Float64Array(solid.length));
   const cells = [];
   for (let e = 0; e < solid.length; e++) if (!solid[e] && made[e] >= 0.5) cells.push(e);
   return { count: cells.length, cells };
@@ -1477,8 +2510,13 @@ export function undercuts({ nx, ny, nz = 1 }, density, { from, parting, iso = 0.
  * @returns {number} 0 to 1
  */
 export function grey(density, passive) {
-  let free = 0, mid = 0;
-  for (let e = 0; e < density.length; e++) if (!passive || !passive[e]) { free++; if (density[e] > 0.1 && density[e] < 0.9) mid++; }
+  let free = 0,
+    mid = 0;
+  for (let e = 0; e < density.length; e++)
+    if (!passive || !passive[e]) {
+      free++;
+      if (density[e] > 0.1 && density[e] < 0.9) mid++;
+    }
   return free ? mid / free : 0;
 }
 
@@ -1491,28 +2529,42 @@ export function grey(density, passive) {
  * @returns {{ cells: number[], volume: number, at: number[] }[]}
  */
 export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, cells = density.length, stride = [1, nx, nx * ny];
-  const seen = new Uint8Array(cells), coord = (e, a) => Math.floor(e / stride[a]) % n[a], empty = (e) => density[e] < iso;
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    cells = density.length,
+    stride = [1, nx, nx * ny];
+  const seen = new Uint8Array(cells),
+    coord = (e, a) => Math.floor(e / stride[a]) % n[a],
+    empty = (e) => density[e] < iso;
   const flood = (seed) => {
-    const list = [seed]; seen[seed] = 1;
+    const list = [seed];
+    seen[seed] = 1;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
-      for (let a = 0; a < dim; a++) for (const s of [-1, 1]) {
-        const c = coord(e, a) + s;
-        if (c < 0 || c >= n[a]) continue;
-        const f = e + s * stride[a];
-        if (!seen[f] && empty(f)) { seen[f] = 1; list.push(f); }
-      }
+      for (let a = 0; a < dim; a++)
+        for (const s of [-1, 1]) {
+          const c = coord(e, a) + s;
+          if (c < 0 || c >= n[a]) continue;
+          const f = e + s * stride[a];
+          if (!seen[f] && empty(f)) {
+            seen[f] = 1;
+            list.push(f);
+          }
+        }
     }
     return list;
   };
   // Everything empty that reaches the edge first; what's left empty is enclosed
-  for (let e = 0; e < cells; e++) if (!seen[e] && empty(e) && n.some((m, a) => coord(e, a) === 0 || coord(e, a) === m - 1)) flood(e);
-  const out = [], o = origin || new Array(dim).fill(0);
-  for (let e = 0; e < cells; e++) if (!seen[e] && empty(e)) {
-    const list = flood(e), at = n.map((_, a) => o[a] + h * (list.reduce((s, c) => s + coord(c, a), 0) / list.length + 0.5));
-    out.push({ cells: list, volume: list.length * h ** dim, at });
-  }
+  for (let e = 0; e < cells; e++)
+    if (!seen[e] && empty(e) && n.some((m, a) => coord(e, a) === 0 || coord(e, a) === m - 1)) flood(e);
+  const out = [],
+    o = origin || new Array(dim).fill(0);
+  for (let e = 0; e < cells; e++)
+    if (!seen[e] && empty(e)) {
+      const list = flood(e),
+        at = n.map((_, a) => o[a] + h * (list.reduce((s, c) => s + coord(c, a), 0) / list.length + 0.5));
+      out.push({ cells: list, volume: list.length * h ** dim, at });
+    }
   return out;
 }
 
@@ -1528,34 +2580,88 @@ export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}
  * @param {{ nx: number, ny: number, nz?: number }} size @param {{ ks?: number, p?: number }} [o]
  */
 export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, cells = n.reduce((q, c) => q * c, 1), stride = [1, nx, nx * ny];
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    cells = n.reduce((q, c) => q * c, 1),
+    stride = [1, nx, nx * ny];
   // Each cell's neighbour along + each axis (-1 at the outside: a face held at 0), and how many outside faces it has
-  const next = n.map((m, a) => Int32Array.from({ length: cells }, (_, e) => (Math.floor(e / stride[a]) % m < m - 1 ? e + stride[a] : -1)));
-  const outside = Uint8Array.from({ length: cells }, (_, e) => n.reduce((s, m, a) => { const c = Math.floor(e / stride[a]) % m; return s + (c === 0) + (c === m - 1); }, 0));
-  const k = new Float64Array(cells), T = new Float64Array(cells), lam = new Float64Array(cells), diag = new Float64Array(cells);
-  const r = new Float64Array(cells), z = new Float64Array(cells), d = new Float64Array(cells), Ad = new Float64Array(cells), q = new Float64Array(cells), rhs = new Float64Array(cells);
+  const next = n.map((m, a) =>
+    Int32Array.from({ length: cells }, (_, e) => (Math.floor(e / stride[a]) % m < m - 1 ? e + stride[a] : -1)),
+  );
+  const outside = Uint8Array.from({ length: cells }, (_, e) =>
+    n.reduce((s, m, a) => {
+      const c = Math.floor(e / stride[a]) % m;
+      return s + (c === 0) + (c === m - 1);
+    }, 0),
+  );
+  const k = new Float64Array(cells),
+    T = new Float64Array(cells),
+    lam = new Float64Array(cells),
+    diag = new Float64Array(cells);
+  const r = new Float64Array(cells),
+    z = new Float64Array(cells),
+    d = new Float64Array(cells),
+    Ad = new Float64Array(cells),
+    q = new Float64Array(cells),
+    rhs = new Float64Array(cells);
   const cond = (a, b) => (2 * k[a] * k[b]) / (k[a] + k[b]);
-  const mult = (x, out) => { // out = K x
+  const mult = (x, out) => {
+    // out = K x
     for (let e = 0; e < cells; e++) out[e] = 2 * outside[e] * k[e] * x[e];
-    for (let a = 0; a < dim; a++) { const nb = next[a]; for (let e = 0; e < cells; e++) { const f = nb[e]; if (f < 0) continue; const c = cond(e, f), t = c * (x[e] - x[f]); out[e] += t; out[f] -= t; } }
+    for (let a = 0; a < dim; a++) {
+      const nb = next[a];
+      for (let e = 0; e < cells; e++) {
+        const f = nb[e];
+        if (f < 0) continue;
+        const c = cond(e, f),
+          t = c * (x[e] - x[f]);
+        out[e] += t;
+        out[f] -= t;
+      }
+    }
     return out;
   };
-  const cg = (b, x) => { // K x = b by conjugate gradients, preconditioned by the diagonal, from x
+  const cg = (b, x) => {
+    // K x = b by conjugate gradients, preconditioned by the diagonal, from x
     diag.fill(0);
     for (let e = 0; e < cells; e++) diag[e] += 2 * outside[e] * k[e];
-    for (let a = 0; a < dim; a++) { const nb = next[a]; for (let e = 0; e < cells; e++) { const f = nb[e]; if (f < 0) continue; const c = cond(e, f); diag[e] += c; diag[f] += c; } }
+    for (let a = 0; a < dim; a++) {
+      const nb = next[a];
+      for (let e = 0; e < cells; e++) {
+        const f = nb[e];
+        if (f < 0) continue;
+        const c = cond(e, f);
+        diag[e] += c;
+        diag[f] += c;
+      }
+    }
     mult(x, Ad);
-    let bb = 0, rz = 0;
-    for (let e = 0; e < cells; e++) { r[e] = b[e] - Ad[e]; z[e] = r[e] / diag[e]; d[e] = z[e]; rz += r[e] * z[e]; bb += b[e] * b[e]; }
+    let bb = 0,
+      rz = 0;
+    for (let e = 0; e < cells; e++) {
+      r[e] = b[e] - Ad[e];
+      z[e] = r[e] / diag[e];
+      d[e] = z[e];
+      rz += r[e] * z[e];
+      bb += b[e] * b[e];
+    }
     for (let it = 0; it < 20 * cells; it++) {
-      let rr = 0; for (let e = 0; e < cells; e++) rr += r[e] * r[e];
+      let rr = 0;
+      for (let e = 0; e < cells; e++) rr += r[e] * r[e];
       if (rr <= 1e-20 * bb) break;
       mult(d, Ad);
-      let dAd = 0; for (let e = 0; e < cells; e++) dAd += d[e] * Ad[e];
+      let dAd = 0;
+      for (let e = 0; e < cells; e++) dAd += d[e] * Ad[e];
       const alpha = rz / dAd;
       let rz2 = 0;
-      for (let e = 0; e < cells; e++) { x[e] += alpha * d[e]; r[e] -= alpha * Ad[e]; z[e] = r[e] / diag[e]; rz2 += r[e] * z[e]; }
-      const beta = rz2 / rz; rz = rz2;
+      for (let e = 0; e < cells; e++) {
+        x[e] += alpha * d[e];
+        r[e] -= alpha * Ad[e];
+        z[e] = r[e] / diag[e];
+        rz2 += r[e] * z[e];
+      }
+      const beta = rz2 / rz;
+      rz = rz2;
       for (let e = 0; e < cells; e++) d[e] = z[e] + beta * d[e];
     }
     return x;
@@ -1563,22 +2669,40 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
   return {
     /** @param {ArrayLike<number>} rho the physical densities @returns {{ value: number, max: number, T: Float64Array, d: Float64Array }} d: the value's gradient by density */
     evaluate(rho) {
-      for (let e = 0; e < cells; e++) { const v = 1 - rho[e]; k[e] = ks + (1 - ks) * v * v * v; q[e] = v; }
+      for (let e = 0; e < cells; e++) {
+        const v = 1 - rho[e];
+        k[e] = ks + (1 - ks) * v * v * v;
+        q[e] = v;
+      }
       cg(q, T);
-      let s = 0, max = 0;
-      for (let e = 0; e < cells; e++) { s += Math.pow(T[e], p); max = Math.max(max, T[e]); }
+      let s = 0,
+        max = 0;
+      for (let e = 0; e < cells; e++) {
+        s += Math.pow(T[e], p);
+        max = Math.max(max, T[e]);
+      }
       const value = Math.pow(s / cells, 1 / p);
       // The adjoint: K λ = d value / d T (K is symmetric), then d value / d ρ = λ · dq/dρ − λᵀ (dK/dρ) T
       for (let e = 0; e < cells; e++) rhs[e] = (Math.pow(value, 1 - p) * Math.pow(T[e], p - 1)) / cells;
       cg(rhs, lam);
-      const dk = new Float64Array(cells), g = new Float64Array(cells);
+      const dk = new Float64Array(cells),
+        g = new Float64Array(cells);
       for (let e = 0; e < cells; e++) dk[e] += 2 * outside[e] * lam[e] * T[e];
-      for (let a = 0; a < dim; a++) { const nb = next[a]; for (let e = 0; e < cells; e++) {
-        const f = nb[e]; if (f < 0) continue;
-        const sum = k[e] + k[f], w = (lam[e] - lam[f]) * (T[e] - T[f]);
-        dk[e] += (2 * k[f] * k[f] * w) / (sum * sum); dk[f] += (2 * k[e] * k[e] * w) / (sum * sum);
-      } }
-      for (let e = 0; e < cells; e++) { const v = 1 - rho[e]; g[e] = -lam[e] - dk[e] * -3 * (1 - ks) * v * v; }
+      for (let a = 0; a < dim; a++) {
+        const nb = next[a];
+        for (let e = 0; e < cells; e++) {
+          const f = nb[e];
+          if (f < 0) continue;
+          const sum = k[e] + k[f],
+            w = (lam[e] - lam[f]) * (T[e] - T[f]);
+          dk[e] += (2 * k[f] * k[f] * w) / (sum * sum);
+          dk[f] += (2 * k[e] * k[e] * w) / (sum * sum);
+        }
+      }
+      for (let e = 0; e < cells; e++) {
+        const v = 1 - rho[e];
+        g[e] = -lam[e] - dk[e] * -3 * (1 - ks) * v * v;
+      }
       return { value, max, T, d: g };
     },
   };
@@ -1594,47 +2718,83 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
  * @param {{ smooth?: number, minArea?: number, tolerance?: number }} [options]
  * @returns {[number, number][][]}
  */
-export function outlines({ nx, ny, h }, density, origin = [0, 0], { smooth = 4, minArea = 0, tolerance = h * 0.05 } = {}) {
+export function outlines(
+  { nx, ny, h },
+  density,
+  origin = [0, 0],
+  { smooth = 4, minArea = 0, tolerance = h * 0.05 } = {},
+) {
   // Corner values, with a ring of empty corners round the outside so every loop closes
-  const W = nx + 3, H = ny + 3, v = new Float64Array(W * H);
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-    let s = 0;
-    for (const [a, b] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && a < nx && b >= 0 && b < ny) s += density[b * nx + a];
-    v[(j + 1) * W + i + 1] = s / 4;
-  }
-  const iso = 0.5, pos = (i, j) => [origin[0] + (i - 1) * h, origin[1] + (j - 1) * h];
+  const W = nx + 3,
+    H = ny + 3,
+    v = new Float64Array(W * H);
+  for (let j = 0; j <= ny; j++)
+    for (let i = 0; i <= nx; i++) {
+      let s = 0;
+      for (const [a, b] of [
+        [i - 1, j - 1],
+        [i, j - 1],
+        [i - 1, j],
+        [i, j],
+      ])
+        if (a >= 0 && a < nx && b >= 0 && b < ny) s += density[b * nx + a];
+      v[(j + 1) * W + i + 1] = s / 4;
+    }
+  const iso = 0.5,
+    pos = (i, j) => [origin[0] + (i - 1) * h, origin[1] + (j - 1) * h];
   // Edge keys: horizontal edge from corner (i, j) to (i + 1, j) is "h i j", vertical from (i, j) to (i, j + 1) "v i j"
-  const point = new Map(), next = new Map();
+  const point = new Map(),
+    next = new Map();
   const cross = (key, a, b, pa, pb) => {
-    if (!point.has(key)) { const t = (iso - a) / (b - a); point.set(key, [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])]); }
+    if (!point.has(key)) {
+      const t = (iso - a) / (b - a);
+      point.set(key, [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])]);
+    }
     return key;
   };
-  for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
-    const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], val = c.map(([a, b]) => v[b * W + a]), inn = val.map((x) => x >= iso);
-    const edges = [`h ${i} ${j}`, `v ${i + 1} ${j}`, `h ${i} ${j + 1}`, `v ${i} ${j}`]; // bottom, right, top, left: counter-clockwise
-    const crossings = [];
-    for (let k = 0; k < 4; k++) {
-      const a = k, b = (k + 1) % 4;
-      if (inn[a] !== inn[b]) crossings.push({ key: cross(edges[k], val[a], val[b], pos(...c[a]), pos(...c[b])), out: inn[a] });
+  for (let j = 0; j < H - 1; j++)
+    for (let i = 0; i < W - 1; i++) {
+      const c = [
+          [i, j],
+          [i + 1, j],
+          [i + 1, j + 1],
+          [i, j + 1],
+        ],
+        val = c.map(([a, b]) => v[b * W + a]),
+        inn = val.map((x) => x >= iso);
+      const edges = [`h ${i} ${j}`, `v ${i + 1} ${j}`, `h ${i} ${j + 1}`, `v ${i} ${j}`]; // bottom, right, top, left: counter-clockwise
+      const crossings = [];
+      for (let k = 0; k < 4; k++) {
+        const a = k,
+          b = (k + 1) % 4;
+        if (inn[a] !== inn[b])
+          crossings.push({ key: cross(edges[k], val[a], val[b], pos(...c[a]), pos(...c[b])), out: inn[a] });
+      }
+      if (!crossings.length) continue;
+      // Each crossing leaving the solid (going counter-clockwise round the cell) joins the next one entering it; at a
+      // saddle, which pairs depends on the middle: solid there joins the two solid corners
+      const middle = val.reduce((s, x) => s + x, 0) / 4 >= iso;
+      for (let k = 0; k < crossings.length; k++)
+        if (crossings[k].out) {
+          const m = crossings.length;
+          const to = crossings.length === 4 && !middle ? crossings[(k + m - 1) % m] : crossings[(k + 1) % m];
+          next.set(crossings[k].key, to.key);
+        }
     }
-    if (!crossings.length) continue;
-    // Each crossing leaving the solid (going counter-clockwise round the cell) joins the next one entering it; at a
-    // saddle, which pairs depends on the middle: solid there joins the two solid corners
-    const middle = val.reduce((s, x) => s + x, 0) / 4 >= iso;
-    for (let k = 0; k < crossings.length; k++) if (crossings[k].out) {
-      const m = crossings.length;
-      const to = crossings.length === 4 && !middle ? crossings[(k + m - 1) % m] : crossings[(k + 1) % m];
-      next.set(crossings[k].key, to.key);
-    }
-  }
-  const loops = [], seen = new Set();
+  const loops = [],
+    seen = new Set();
   for (const start of next.keys()) {
     if (seen.has(start)) continue;
     const loop = [];
-    for (let k = start; !seen.has(k); k = next.get(k)) { seen.add(k); loop.push(point.get(k)); }
+    for (let k = start; !seen.has(k); k = next.get(k)) {
+      seen.add(k);
+      loop.push(point.get(k));
+    }
     loops.push(loop);
   }
-  return loops.map((l) => simplify(taubin(l, smooth), tolerance)).filter((l) => l.length >= 3 && Math.abs(area(l)) >= minArea);
+  return loops
+    .map((l) => simplify(taubin(l, smooth), tolerance))
+    .filter((l) => l.length >= 3 && Math.abs(area(l)) >= minArea);
 }
 
 /**
@@ -1644,7 +2804,11 @@ export function outlines({ nx, ny, h }, density, origin = [0, 0], { smooth = 4, 
  */
 export function area(loop) {
   let s = 0;
-  for (let i = 0; i < loop.length; i++) { const [x0, y0] = loop[i], [x1, y1] = loop[(i + 1) % loop.length]; s += x0 * y1 - x1 * y0; }
+  for (let i = 0; i < loop.length; i++) {
+    const [x0, y0] = loop[i],
+      [x1, y1] = loop[(i + 1) % loop.length];
+    s += x0 * y1 - x1 * y0;
+  }
   return s / 2;
 }
 
@@ -1652,22 +2816,34 @@ export function area(loop) {
 function taubin(loop, passes, lambda = 0.5, mu = -0.53) {
   let p = loop;
   for (let k = 0; k < passes * 2; k++) {
-    const f = k % 2 ? mu : lambda, n = p.length;
-    p = p.map((q, i) => { const a = p[(i + n - 1) % n], b = p[(i + 1) % n]; return [q[0] + f * ((a[0] + b[0]) / 2 - q[0]), q[1] + f * ((a[1] + b[1]) / 2 - q[1])]; });
+    const f = k % 2 ? mu : lambda,
+      n = p.length;
+    p = p.map((q, i) => {
+      const a = p[(i + n - 1) % n],
+        b = p[(i + 1) % n];
+      return [q[0] + f * ((a[0] + b[0]) / 2 - q[0]), q[1] + f * ((a[1] + b[1]) / 2 - q[1])];
+    });
   }
   return p;
 }
 
 // Drop points that lie within tolerance of the line through their neighbours (one pass, then repeat while it helps)
 function simplify(loop, tolerance) {
-  let p = loop, dropped = true;
+  let p = loop,
+    dropped = true;
   while (dropped && p.length > 3) {
     dropped = false;
     const out = [];
     for (let i = 0; i < p.length; i++) {
-      const a = out.length ? out[out.length - 1] : p[(i + p.length - 1) % p.length], q = p[i], b = p[(i + 1) % p.length];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), off = len ? Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / len : 0;
-      if (off < tolerance && p.length - (i - out.length) > 3) { dropped = true; continue; }
+      const a = out.length ? out[out.length - 1] : p[(i + p.length - 1) % p.length],
+        q = p[i],
+        b = p[(i + 1) % p.length];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        off = len ? Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / len : 0;
+      if (off < tolerance && p.length - (i - out.length) > 3) {
+        dropped = true;
+        continue;
+      }
       out.push(q);
     }
     p = out;
@@ -1691,58 +2867,122 @@ function simplify(loop, tolerance) {
  * @returns {{ vertices: number[][], faces: number[][] }}
  */
 export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth = 4, iso = 0.5, overhang } = {}) {
-  const W = nx + 3, H = ny + 3, D = nz + 3, v = new Float64Array(W * H * D), id = (i, j, k) => (k * H + j) * W + i;
+  const W = nx + 3,
+    H = ny + 3,
+    D = nz + 3,
+    v = new Float64Array(W * H * D),
+    id = (i, j, k) => (k * H + j) * W + i;
   // Each corner: the average of the cubes round it that are in the grid (on the grid's faces, only those inside it, so
   // material reaching a face reads as solid there, not half)
-  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-    let s = 0, count = 0;
-    for (let c = k - 1; c <= k; c++) for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && a < nx && b >= 0 && b < ny && c >= 0 && c < nz) { s += density[(c * ny + b) * nx + a]; count++; }
-    v[id(i + 1, j + 1, k + 1)] = s / count;
-  }
-  const corner = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
-  const tets = [[0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6]];
-  const pos = (n) => { const i = n % W, j = Math.floor(n / W) % H, k = Math.floor(n / (W * H)); return [origin[0] + (i - 1) * h, origin[1] + (j - 1) * h, origin[2] + (k - 1) * h]; };
-  const vertices = [], faces = [], onEdge = new Map();
-  const crossing = (a, b) => { // the point where the density crosses iso on the edge between corners a and b, shared
+  for (let k = 0; k <= nz; k++)
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        let s = 0,
+          count = 0;
+        for (let c = k - 1; c <= k; c++)
+          for (let b = j - 1; b <= j; b++)
+            for (let a = i - 1; a <= i; a++)
+              if (a >= 0 && a < nx && b >= 0 && b < ny && c >= 0 && c < nz) {
+                s += density[(c * ny + b) * nx + a];
+                count++;
+              }
+        v[id(i + 1, j + 1, k + 1)] = s / count;
+      }
+  const corner = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 1, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+    [1, 0, 1],
+    [1, 1, 1],
+    [0, 1, 1],
+  ];
+  const tets = [
+    [0, 1, 2, 6],
+    [0, 2, 3, 6],
+    [0, 3, 7, 6],
+    [0, 7, 4, 6],
+    [0, 4, 5, 6],
+    [0, 5, 1, 6],
+  ];
+  const pos = (n) => {
+    const i = n % W,
+      j = Math.floor(n / W) % H,
+      k = Math.floor(n / (W * H));
+    return [origin[0] + (i - 1) * h, origin[1] + (j - 1) * h, origin[2] + (k - 1) * h];
+  };
+  const vertices = [],
+    faces = [],
+    onEdge = new Map();
+  const crossing = (a, b) => {
+    // the point where the density crosses iso on the edge between corners a and b, shared
     const key = a < b ? a * W * H * D + b : b * W * H * D + a;
     let n = onEdge.get(key);
     if (n === undefined) {
-      const t = Math.min(0.999, Math.max(0.001, (iso - v[a]) / (v[b] - v[a]))), pa = pos(a), pb = pos(b);
-      n = vertices.length; vertices.push([0, 1, 2].map((q) => pa[q] + t * (pb[q] - pa[q]))); onEdge.set(key, n);
+      const t = Math.min(0.999, Math.max(0.001, (iso - v[a]) / (v[b] - v[a]))),
+        pa = pos(a),
+        pb = pos(b);
+      n = vertices.length;
+      vertices.push([0, 1, 2].map((q) => pa[q] + t * (pb[q] - pa[q])));
+      onEdge.set(key, n);
     }
     return n;
   };
   // A triangle, turned to face away from the solid: its normal pointing from an inside corner towards an outside one
   const emit = (a, b, c, from, to) => {
-    const [p, q, r] = [vertices[a], vertices[b], vertices[c]], pf = pos(from), pt = pos(to);
-    const n = [(q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]), (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]), (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])];
+    const [p, q, r] = [vertices[a], vertices[b], vertices[c]],
+      pf = pos(from),
+      pt = pos(to);
+    const n = [
+      (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]),
+      (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]),
+      (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]),
+    ];
     faces.push(n[0] * (pt[0] - pf[0]) + n[1] * (pt[1] - pf[1]) + n[2] * (pt[2] - pf[2]) >= 0 ? [a, b, c] : [a, c, b]);
   };
-  for (let k = 0; k < D - 1; k++) for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
-    const cube = corner.map(([a, b, c]) => id(i + a, j + b, k + c));
-    if (cube.every((n) => v[n] < iso) || cube.every((n) => v[n] >= iso)) continue;
-    for (const t of tets) {
-      const p = t.map((q) => cube[q]), inn = p.filter((n) => v[n] >= iso), out = p.filter((n) => v[n] < iso);
-      if (inn.length === 1 || inn.length === 3) { // one corner apart from the other three: a triangle round it
-        const [lone, rest, from, to] = inn.length === 1 ? [inn[0], out, inn[0], out[0]] : [out[0], inn, inn[0], out[0]];
-        emit(crossing(lone, rest[0]), crossing(lone, rest[1]), crossing(lone, rest[2]), from, to);
-      } else if (inn.length === 2) { // two and two: a quad, as two triangles
-        const [a, b] = inn, [c, d] = out, q = [crossing(a, c), crossing(a, d), crossing(b, d), crossing(b, c)];
-        emit(q[0], q[1], q[2], a, c); emit(q[0], q[2], q[3], a, c);
+  for (let k = 0; k < D - 1; k++)
+    for (let j = 0; j < H - 1; j++)
+      for (let i = 0; i < W - 1; i++) {
+        const cube = corner.map(([a, b, c]) => id(i + a, j + b, k + c));
+        if (cube.every((n) => v[n] < iso) || cube.every((n) => v[n] >= iso)) continue;
+        for (const t of tets) {
+          const p = t.map((q) => cube[q]),
+            inn = p.filter((n) => v[n] >= iso),
+            out = p.filter((n) => v[n] < iso);
+          if (inn.length === 1 || inn.length === 3) {
+            // one corner apart from the other three: a triangle round it
+            const [lone, rest, from, to] =
+              inn.length === 1 ? [inn[0], out, inn[0], out[0]] : [out[0], inn, inn[0], out[0]];
+            emit(crossing(lone, rest[0]), crossing(lone, rest[1]), crossing(lone, rest[2]), from, to);
+          } else if (inn.length === 2) {
+            // two and two: a quad, as two triangles
+            const [a, b] = inn,
+              [c, d] = out,
+              q = [crossing(a, c), crossing(a, d), crossing(b, d), crossing(b, c)];
+            emit(q[0], q[1], q[2], a, c);
+            emit(q[0], q[2], q[3], a, c);
+          }
+        }
       }
-    }
-  }
   // Where material reaches the grid's face, the surface closes in the empty layer outside it: those crossings come
   // back onto the face, so it's flat there, and every vertex on a face stays where it is
-  const lo = origin, hi = [origin[0] + nx * h, origin[1] + ny * h, origin[2] + nz * h], near = h * 0.01;
+  const lo = origin,
+    hi = [origin[0] + nx * h, origin[1] + ny * h, origin[2] + nz * h],
+    near = h * 0.01;
   const pinned = vertices.map((p) => p.map((x, q) => (x < lo[q] + near ? lo[q] : x > hi[q] - near ? hi[q] : null)));
-  for (let n = 0; n < vertices.length; n++) for (let q = 0; q < 3; q++) if (pinned[n][q] !== null) vertices[n][q] = pinned[n][q];
+  for (let n = 0; n < vertices.length; n++)
+    for (let q = 0; q < 3; q++) if (pinned[n][q] !== null) vertices[n][q] = pinned[n][q];
   // ... and holds still: one on the bed that moved sideways would tip the wall above it out over the edge
   const held = pinned.map((p) => p.some((x) => x !== null));
   // Taubin smoothing: each vertex moves towards its neighbours' average, then back a little further, so the surface
   // rounds off its steps without shrinking
   const nb = vertices.map(() => new Set());
-  for (const [a, b, c] of faces) { nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+  for (const [a, b, c] of faces) {
+    nb[a].add(b).add(c);
+    nb[b].add(a).add(c);
+    nb[c].add(a).add(b);
+  }
   const ring = nb.map((s) => Int32Array.from(s));
   let pts = vertices;
   for (let pass = 0; pass < smooth * 2; pass++) {
@@ -1765,11 +3005,31 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
 // face joins them (a zero-length edge collapsed), and the triangles that leaves with no area dropped. Only joined
 // corners are merged: two that merely touch are kept apart, so the mesh stays closed and folds nowhere
 function weld(pts, faces, tol) {
-  const parent = Int32Array.from(pts.keys()), root = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
-  const same = (a, b) => Math.abs(pts[a][0] - pts[b][0]) <= tol && Math.abs(pts[a][1] - pts[b][1]) <= tol && Math.abs(pts[a][2] - pts[b][2]) <= tol;
-  for (const f of faces) for (let i = 0; i < 3; i++) { const a = f[i], b = f[(i + 1) % 3]; if (same(a, b)) parent[root(a)] = root(b); }
-  const index = new Map(), out = [];
-  const map = (i) => { const r = root(i); if (!index.has(r)) { index.set(r, out.length); out.push(pts[r]); } return index.get(r); };
+  const parent = Int32Array.from(pts.keys()),
+    root = (i) => {
+      while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+      return i;
+    };
+  const same = (a, b) =>
+    Math.abs(pts[a][0] - pts[b][0]) <= tol &&
+    Math.abs(pts[a][1] - pts[b][1]) <= tol &&
+    Math.abs(pts[a][2] - pts[b][2]) <= tol;
+  for (const f of faces)
+    for (let i = 0; i < 3; i++) {
+      const a = f[i],
+        b = f[(i + 1) % 3];
+      if (same(a, b)) parent[root(a)] = root(b);
+    }
+  const index = new Map(),
+    out = [];
+  const map = (i) => {
+    const r = root(i);
+    if (!index.has(r)) {
+      index.set(r, out.length);
+      out.push(pts[r]);
+    }
+    return index.get(r);
+  };
   const kept = faces.map((f) => f.map(map)).filter((f) => f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]);
   return { vertices: out, faces: kept };
 }
@@ -1784,9 +3044,14 @@ function weld(pts, faces, tol) {
  * @returns {number} how many rounds it took
  */
 export function settle({ vertices: pts, faces }, { overhang, lo, hi, held }) {
-  const near = 1e-6, pinned = held ?? pts.map((p) => p.some((x, q) => x < lo[q] + near || x > hi[q] - near));
+  const near = 1e-6,
+    pinned = held ?? pts.map((p) => p.some((x, q) => x < lo[q] + near || x > hi[q] - near));
   let round = 0;
-  for (; round < 20; round++) { const tipped = overhang.tip ? steepen(pts, faces, pinned, overhang, lo, hi) : false, lifted = fill(pts, faces, pinned, overhang, lo); if (!tipped && !lifted) break; }
+  for (; round < 20; round++) {
+    const tipped = overhang.tip ? steepen(pts, faces, pinned, overhang, lo, hi) : false,
+      lifted = fill(pts, faces, pinned, overhang, lo);
+    if (!tipped && !lifted) break;
+  }
   return round;
 }
 
@@ -1796,28 +3061,40 @@ export function settle({ vertices: pts, faces }, { overhang, lo, hi, held }) {
 // material is added as taken away. (Off by default: a corner moved down is a dip, an island when sliced.) A corner shared by several such faces moves by their average; it's repeated until
 // none are left. Flat faces (a bridge) and faces held on the grid's sides stay as they are.
 function steepen(pts, faces, held, { up, angle }, lo, hi, passes = 200) {
-  const q = 'xyz'.indexOf(up[1]), s = up[0] === '-' ? -1 : 1, [a, b] = [0, 1, 2].filter((x) => x !== q);
-  const limit = Math.sin((angle * Math.PI) / 180), slope = 1.03 / Math.tan((angle * Math.PI) / 180);
+  const q = 'xyz'.indexOf(up[1]),
+    s = up[0] === '-' ? -1 : 1,
+    [a, b] = [0, 1, 2].filter((x) => x !== q);
+  const limit = Math.sin((angle * Math.PI) / 180),
+    slope = 1.03 / Math.tan((angle * Math.PI) / 180);
   for (let pass = 0; pass < passes; pass++) {
-    const move = new Float64Array(pts.length), count = new Uint16Array(pts.length);
+    const move = new Float64Array(pts.length),
+      count = new Uint16Array(pts.length);
     let left = 0;
     for (const f of faces) {
       if (held[f[0]] && held[f[1]] && held[f[2]]) continue;
-      const [p, r, t] = f.map((n) => pts[n]), u = [r[0] - p[0], r[1] - p[1], r[2] - p[2]], w = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
-      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], len = Math.hypot(...n);
+      const [p, r, t] = f.map((n) => pts[n]),
+        u = [r[0] - p[0], r[1] - p[1], r[2] - p[2]],
+        w = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+        len = Math.hypot(...n);
       if (!len || (s * n[q]) / len >= -limit) continue;
       // The face's plane as a height along the build direction over the other two: x_q = c + ga x_a + gb x_b
-      const ga = -n[a] / n[q], gb = -n[b] / n[q], g = Math.hypot(ga, gb);
+      const ga = -n[a] / n[q],
+        gb = -n[b] / n[q],
+        g = Math.hypot(ga, gb);
       if (g < 0.05) continue; // flat: a bridge, which turning won't help
       left++;
-      const c = [0, 1, 2].map((x) => (p[x] + r[x] + t[x]) / 3), k = slope / g;
+      const c = [0, 1, 2].map((x) => (p[x] + r[x] + t[x]) / 3),
+        k = slope / g;
       for (const m of f) {
         const v = pts[m];
-        move[m] += c[q] + k * (ga * (v[a] - c[a]) + gb * (v[b] - c[b])) - v[q]; count[m]++;
+        move[m] += c[q] + k * (ga * (v[a] - c[a]) + gb * (v[b] - c[b])) - v[q];
+        count[m]++;
       }
     }
     if (!left) return pass > 0;
-    for (let m = 0; m < pts.length; m++) if (count[m] && !held[m]) pts[m][q] = Math.min(hi[q], Math.max(lo[q], pts[m][q] + move[m] / count[m]));
+    for (let m = 0; m < pts.length; m++)
+      if (count[m] && !held[m]) pts[m][q] = Math.min(hi[q], Math.max(lo[q], pts[m][q] + move[m] / count[m]));
   }
   return true;
 }
@@ -1828,26 +3105,74 @@ function steepen(pts, faces, held, { up, angle }, lo, hi, passes = 200) {
 // to their spill points), which leaves a small flat underside there, bridged. The bed's corners, those held on the
 // grid's sides, and corners facing up are the sources and stay.
 function fill(pts, faces, held, { up }, lo) {
-  const q = 'xyz'.indexOf(up[1]), s = up[0] === '-' ? -1 : 1, near = pts.map(() => new Set()), facing = new Float64Array(pts.length);
+  const q = 'xyz'.indexOf(up[1]),
+    s = up[0] === '-' ? -1 : 1,
+    near = pts.map(() => new Set()),
+    facing = new Float64Array(pts.length);
   for (const f of faces) {
-    for (let i = 0; i < 3; i++) { near[f[i]].add(f[(i + 1) % 3]); near[f[i]].add(f[(i + 2) % 3]); }
-    const [p, r, t] = f.map((n) => pts[n]), u = [0, 1, 2].map((x) => r[x] - p[x]), w = [0, 1, 2].map((x) => t[x] - p[x]);
+    for (let i = 0; i < 3; i++) {
+      near[f[i]].add(f[(i + 1) % 3]);
+      near[f[i]].add(f[(i + 2) % 3]);
+    }
+    const [p, r, t] = f.map((n) => pts[n]),
+      u = [0, 1, 2].map((x) => r[x] - p[x]),
+      w = [0, 1, 2].map((x) => t[x] - p[x]);
     const nq = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]][q];
     for (const m of f) facing[m] += s * nq;
   }
-  const height = (v) => s * v[q], level = new Float64Array(pts.length).fill(Infinity), done = new Uint8Array(pts.length);
+  const height = (v) => s * v[q],
+    level = new Float64Array(pts.length).fill(Infinity),
+    done = new Uint8Array(pts.length);
   // A heap of corners by their level, lowest first
-  const heap = [], push = (n, l) => { level[n] = l; heap.push([l, n]); let i = heap.length - 1; while (i > 0) { const pa = (i - 1) >> 1; if (heap[pa][0] <= heap[i][0]) break; [heap[pa], heap[i]] = [heap[i], heap[pa]]; i = pa; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const heap = [],
+    push = (n, l) => {
+      level[n] = l;
+      heap.push([l, n]);
+      let i = heap.length - 1;
+      while (i > 0) {
+        const pa = (i - 1) >> 1;
+        if (heap[pa][0] <= heap[i][0]) break;
+        [heap[pa], heap[i]] = [heap[i], heap[pa]];
+        i = pa;
+      }
+    };
+  const pop = () => {
+    const top = heap[0],
+      last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const a = 2 * i + 1,
+          b = a + 1;
+        let m = i;
+        if (a < heap.length && heap[a][0] < heap[m][0]) m = a;
+        if (b < heap.length && heap[b][0] < heap[m][0]) m = b;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
   const bed = s > 0 ? lo[q] : null;
-  for (let m = 0; m < pts.length; m++) if (held[m] || facing[m] >= 0 || (bed !== null && Math.abs(pts[m][q] - bed) < 1e-9) || !near[m].size) push(m, height(pts[m]));
+  for (let m = 0; m < pts.length; m++)
+    if (held[m] || facing[m] >= 0 || (bed !== null && Math.abs(pts[m][q] - bed) < 1e-9) || !near[m].size)
+      push(m, height(pts[m]));
   let moved = 0;
   while (heap.length) {
     const [l, n] = pop();
     if (done[n]) continue;
     done[n] = 1;
-    if (height(pts[n]) < l - 1e-9) { pts[n][q] = s * l; moved++; } // in a basin: raised to its spill level
-    for (const m of near[n]) if (!done[m]) { const lm = Math.max(height(pts[m]), l); if (lm < level[m]) push(m, lm); }
+    if (height(pts[n]) < l - 1e-9) {
+      pts[n][q] = s * l;
+      moved++;
+    } // in a basin: raised to its spill level
+    for (const m of near[n])
+      if (!done[m]) {
+        const lm = Math.max(height(pts[m]), l);
+        if (lm < level[m]) push(m, lm);
+      }
   }
   return moved > 0;
 }
@@ -1857,21 +3182,33 @@ function fill(pts, faces, held, { up }, lo) {
 // with its lowest neighbour, which leaves a small flat underside (bridged), until none are left. The bed's corners and
 // those held on the grid's sides stay.
 function lift(pts, faces, held, { up }, lo, passes = 50) {
-  const q = 'xyz'.indexOf(up[1]), s = up[0] === '-' ? -1 : 1, near = pts.map(() => new Set()), facing = new Float64Array(pts.length);
+  const q = 'xyz'.indexOf(up[1]),
+    s = up[0] === '-' ? -1 : 1,
+    near = pts.map(() => new Set()),
+    facing = new Float64Array(pts.length);
   for (const f of faces) {
-    for (let i = 0; i < 3; i++) { near[f[i]].add(f[(i + 1) % 3]); near[f[i]].add(f[(i + 2) % 3]); }
-    const [p, r, t] = f.map((n) => pts[n]), u = [0, 1, 2].map((x) => r[x] - p[x]), w = [0, 1, 2].map((x) => t[x] - p[x]);
+    for (let i = 0; i < 3; i++) {
+      near[f[i]].add(f[(i + 1) % 3]);
+      near[f[i]].add(f[(i + 2) % 3]);
+    }
+    const [p, r, t] = f.map((n) => pts[n]),
+      u = [0, 1, 2].map((x) => r[x] - p[x]),
+      w = [0, 1, 2].map((x) => t[x] - p[x]);
     const nq = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]][q];
     for (const m of f) facing[m] += s * nq;
   }
-  const bed = s > 0 ? lo[q] : null, height = (v) => s * v[q];
+  const bed = s > 0 ? lo[q] : null,
+    height = (v) => s * v[q];
   for (let pass = 0; pass < passes; pass++) {
     let moved = 0;
     for (let m = 0; m < pts.length; m++) {
       if (held[m] || !near[m].size || facing[m] >= 0 || (bed !== null && Math.abs(pts[m][q] - bed) < 1e-9)) continue;
       let lowest = Infinity;
       for (const n of near[m]) lowest = Math.min(lowest, height(pts[n]));
-      if (height(pts[m]) < lowest - 1e-6) { pts[m][q] = s * lowest; moved++; }
+      if (height(pts[m]) < lowest - 1e-6) {
+        pts[m][q] = s * lowest;
+        moved++;
+      }
     }
     if (!moved) return pass > 0;
   }
@@ -1887,36 +3224,84 @@ function lift(pts, faces, held, { up }, lo, passes = 50) {
  * @param {number} factor fine cells per coarse cell along each axis (a whole number, 1 for no change)
  * @param {{ keep?: ArrayLike<number>, method?: 'linear' | 'nearest' }} [options] keep: cells that always stay, carried to
  *   the fine grid; method: interpolated between coarse centres (linear, default), or each fine cell its coarse cell's
-*   value (nearest: the stairs kept exactly, for the smoother to round); smooth: box-blur passes over the fine cells (0)
+ *   value (nearest: the stairs kept exactly, for the smoother to round); smooth: box-blur passes over the fine cells (0)
  * @returns {{ grid: { nx: number, ny: number, nz?: number, h: number }, density: Float64Array, keep?: Uint8Array }}
  */
 export function refine({ nx, ny, nz = 1, h }, density, factor, { keep, method = 'linear', smooth = 0 } = {}) {
-  const f = Math.max(1, Math.round(factor)), dim = nz > 1 ? 3 : 2, n = [nx, ny, nz], m = n.map((c, a) => (a < dim ? c * f : c)), cells = m[0] * m[1] * m[2];
-  const out = new Float64Array(cells), fine = keep ? new Uint8Array(cells) : undefined, at = (i, j, k) => density[(Math.min(nz - 1, Math.max(0, k)) * ny + Math.min(ny - 1, Math.max(0, j))) * nx + Math.min(nx - 1, Math.max(0, i))];
-  for (let k = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let i = 0; i < m[0]; i++) {
-    // The fine cell's centre in coarse-cell units, measured from the coarse centres
-    const x = (i + 0.5) / f - 0.5, y = (j + 0.5) / f - 0.5, z = dim === 3 ? (k + 0.5) / f - 0.5 : 0;
-    const i0 = Math.floor(x), j0 = Math.floor(y), k0 = Math.floor(z), tx = x - i0, ty = y - j0, tz = z - k0;
-    let v = 0;
-    if (method === 'nearest') v = at(Math.floor(i / f), Math.floor(j / f), dim === 3 ? Math.floor(k / f) : 0); // each fine cell its coarse cell's value: the stairs kept
-    else for (let c = 0; c <= (dim === 3 ? 1 : 0); c++) for (let b = 0; b <= 1; b++) for (let a = 0; a <= 1; a++) v += at(i0 + a, j0 + b, k0 + c) * (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (dim === 3 ? (c ? tz : 1 - tz) : 1);
-    const e = (k * m[1] + j) * m[0] + i;
-    out[e] = v;
-    if (fine) fine[e] = keep[(Math.floor(k / (dim === 3 ? f : 1)) * ny + Math.floor(j / f)) * nx + Math.floor(i / f)] ? 1 : 0;
-  }
+  const f = Math.max(1, Math.round(factor)),
+    dim = nz > 1 ? 3 : 2,
+    n = [nx, ny, nz],
+    m = n.map((c, a) => (a < dim ? c * f : c)),
+    cells = m[0] * m[1] * m[2];
+  const out = new Float64Array(cells),
+    fine = keep ? new Uint8Array(cells) : undefined,
+    at = (i, j, k) =>
+      density[
+        (Math.min(nz - 1, Math.max(0, k)) * ny + Math.min(ny - 1, Math.max(0, j))) * nx +
+          Math.min(nx - 1, Math.max(0, i))
+      ];
+  for (let k = 0; k < m[2]; k++)
+    for (let j = 0; j < m[1]; j++)
+      for (let i = 0; i < m[0]; i++) {
+        // The fine cell's centre in coarse-cell units, measured from the coarse centres
+        const x = (i + 0.5) / f - 0.5,
+          y = (j + 0.5) / f - 0.5,
+          z = dim === 3 ? (k + 0.5) / f - 0.5 : 0;
+        const i0 = Math.floor(x),
+          j0 = Math.floor(y),
+          k0 = Math.floor(z),
+          tx = x - i0,
+          ty = y - j0,
+          tz = z - k0;
+        let v = 0;
+        if (method === 'nearest')
+          v = at(Math.floor(i / f), Math.floor(j / f), dim === 3 ? Math.floor(k / f) : 0); // each fine cell its coarse cell's value: the stairs kept
+        else
+          for (let c = 0; c <= (dim === 3 ? 1 : 0); c++)
+            for (let b = 0; b <= 1; b++)
+              for (let a = 0; a <= 1; a++)
+                v +=
+                  at(i0 + a, j0 + b, k0 + c) *
+                  (a ? tx : 1 - tx) *
+                  (b ? ty : 1 - ty) *
+                  (dim === 3 ? (c ? tz : 1 - tz) : 1);
+        const e = (k * m[1] + j) * m[0] + i;
+        out[e] = v;
+        if (fine)
+          fine[e] = keep[(Math.floor(k / (dim === 3 ? f : 1)) * ny + Math.floor(j / f)) * nx + Math.floor(i / f)]
+            ? 1
+            : 0;
+      }
   // Smoothed a little (a box over the neighbouring fine cells, smooth passes): the interpolated stairs between coarse
   // cells bulge under the overhang line at each step, and the blur takes the bulges down
   let v = out;
   for (let pass = 0; pass < smooth; pass++) {
     const next = new Float64Array(cells);
-    for (let k = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let i = 0; i < m[0]; i++) {
-      let sum = 0, count = 0;
-      for (let c = dim === 3 ? -1 : 0; c <= (dim === 3 ? 1 : 0); c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b, kk = k + c; if (ii >= 0 && ii < m[0] && jj >= 0 && jj < m[1] && kk >= 0 && kk < m[2]) { sum += v[(kk * m[1] + jj) * m[0] + ii]; count++; } }
-      next[(k * m[1] + j) * m[0] + i] = sum / count;
-    }
+    for (let k = 0; k < m[2]; k++)
+      for (let j = 0; j < m[1]; j++)
+        for (let i = 0; i < m[0]; i++) {
+          let sum = 0,
+            count = 0;
+          for (let c = dim === 3 ? -1 : 0; c <= (dim === 3 ? 1 : 0); c++)
+            for (let b = -1; b <= 1; b++)
+              for (let a = -1; a <= 1; a++) {
+                const ii = i + a,
+                  jj = j + b,
+                  kk = k + c;
+                if (ii >= 0 && ii < m[0] && jj >= 0 && jj < m[1] && kk >= 0 && kk < m[2]) {
+                  sum += v[(kk * m[1] + jj) * m[0] + ii];
+                  count++;
+                }
+              }
+          next[(k * m[1] + j) * m[0] + i] = sum / count;
+        }
     v = next;
   }
-  return { grid: dim === 3 ? { nx: m[0], ny: m[1], nz: m[2], h: h / f } : { nx: m[0], ny: m[1], h: h / f }, density: v, ...(fine ? { keep: fine } : {}) };
+  return {
+    grid: dim === 3 ? { nx: m[0], ny: m[1], nz: m[2], h: h / f } : { nx: m[0], ny: m[1], h: h / f },
+    density: v,
+    ...(fine ? { keep: fine } : {}),
+  };
 }
 
 /**
@@ -1930,10 +3315,18 @@ export function refine({ nx, ny, nz = 1, h }, density, factor, { keep, method = 
  * @returns {{ density: Float64Array, emptied: number }}
  */
 export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin }) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, ax = 'xyz'.indexOf(up.at(-1)), sign = up[0] === '-' ? -1 : 1, least = thin ?? (dim === 3 ? 3 : 1);
-  const stride = [1, nx, nx * ny], other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax), out = Float64Array.from(density), coord = (e, a) => Math.floor(e / stride[a]) % n[a];
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    ax = 'xyz'.indexOf(up.at(-1)),
+    sign = up[0] === '-' ? -1 : 1,
+    least = thin ?? (dim === 3 ? 3 : 1);
+  const stride = [1, nx, nx * ny],
+    other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
+    out = Float64Array.from(density),
+    coord = (e, a) => Math.floor(e / stride[a]) % n[a];
   const solid = (e) => out[e] >= iso || (keep && keep[e]);
-  let emptied = 0, changed = true;
+  let emptied = 0,
+    changed = true;
   for (let pass = 0; pass < 50 && changed; pass++) {
     changed = false;
     for (let e = 0; e < out.length; e++) {
@@ -1941,11 +3334,34 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
       const c = coord(e, ax);
       if ((sign > 0 && c === 0) || (sign < 0 && c === n[ax] - 1)) continue; // on the bed
       if (solid(e - sign * stride[ax])) continue; // something straight under it
-      let around = 0, slots = 0;
-      const offs = other.map((a) => [-stride[a], 0, stride[a]].filter((d, i) => { const q = coord(e, a); return (i === 0 && q > 0) || i === 1 || (i === 2 && q < n[a] - 1); }));
-      if (offs.length === 1) for (const d of offs[0]) { if (d) { slots++; if (solid(e + d)) around++; } }
-      else for (const d0 of offs[0]) for (const d1 of offs[1]) { if (d0 || d1) { slots++; if (solid(e + d0 + d1)) around++; } }
-      if (around < Math.min(least, slots)) { out[e] = 0; emptied++; changed = true; }
+      let around = 0,
+        slots = 0;
+      const offs = other.map((a) =>
+        [-stride[a], 0, stride[a]].filter((d, i) => {
+          const q = coord(e, a);
+          return (i === 0 && q > 0) || i === 1 || (i === 2 && q < n[a] - 1);
+        }),
+      );
+      if (offs.length === 1)
+        for (const d of offs[0]) {
+          if (d) {
+            slots++;
+            if (solid(e + d)) around++;
+          }
+        }
+      else
+        for (const d0 of offs[0])
+          for (const d1 of offs[1]) {
+            if (d0 || d1) {
+              slots++;
+              if (solid(e + d0 + d1)) around++;
+            }
+          }
+      if (around < Math.min(least, slots)) {
+        out[e] = 0;
+        emptied++;
+        changed = true;
+      }
     }
   }
   return { density: out, emptied };
@@ -1964,44 +3380,82 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
  * @returns {{ density: Float64Array, emptied: number }} the densities, and how many cells were emptied
  */
 export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny], dim = n.length, ax = 'xyz'.indexOf(up.at(-1)), sign = up[0] === '-' ? -1 : 1;
-  if (ax < 0 || ax >= dim) throw new Error(`printable: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`);
-  const stride = [1, nx, nx * ny], other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax), cells = n.reduce((p, c) => p * c, 1);
-  const ok = new Uint8Array(cells), out = Float64Array.from(density);
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    ax = 'xyz'.indexOf(up.at(-1)),
+    sign = up[0] === '-' ? -1 : 1;
+  if (ax < 0 || ax >= dim)
+    throw new Error(
+      `printable: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`,
+    );
+  const stride = [1, nx, nx * ny],
+    other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
+    cells = n.reduce((p, c) => p * c, 1);
+  const ok = new Uint8Array(cells),
+    out = Float64Array.from(density);
   const solid = (e) => density[e] >= iso || (keep && keep[e]);
   const coord = (e, a) => Math.floor(e / stride[a]) % n[a];
   // The cells of each layer, in build order
   const layers = Array.from({ length: n[ax] }, () => []);
-  for (let e = 0; e < cells; e++) { const c = coord(e, ax); layers[sign > 0 ? c : n[ax] - 1 - c].push(e); }
-  const near = (e) => { // a cell's neighbours in its own layer, along each other axis
+  for (let e = 0; e < cells; e++) {
+    const c = coord(e, ax);
+    layers[sign > 0 ? c : n[ax] - 1 - c].push(e);
+  }
+  const near = (e) => {
+    // a cell's neighbours in its own layer, along each other axis
     const list = [];
-    for (const a of other) { const c = coord(e, a); if (c > 0) list.push(e - stride[a]); if (c < n[a] - 1) list.push(e + stride[a]); }
+    for (const a of other) {
+      const c = coord(e, a);
+      if (c > 0) list.push(e - stride[a]);
+      if (c < n[a] - 1) list.push(e + stride[a]);
+    }
     return list;
   };
   layers.forEach((layer, L) => {
-    const queue = [], dist = new Map();
+    const queue = [],
+      dist = new Map();
     for (const e of layer) {
       if (!solid(e)) continue;
       let held = L === 0 || (keep && keep[e]);
       if (!held) {
-        const below = e - sign * stride[ax], under = [below];
+        const below = e - sign * stride[ax],
+          under = [below];
         // and its neighbours along each other axis, and diagonally (in 3D)
-        const offs = other.map((a) => [-stride[a], 0, stride[a]].filter((d, i) => { const c = coord(below, a); return (i === 0 && c > 0) || i === 1 || (i === 2 && c < n[a] - 1); }));
+        const offs = other.map((a) =>
+          [-stride[a], 0, stride[a]].filter((d, i) => {
+            const c = coord(below, a);
+            return (i === 0 && c > 0) || i === 1 || (i === 2 && c < n[a] - 1);
+          }),
+        );
         if (offs.length === 1) for (const d of offs[0]) under.push(below + d);
         else for (const d0 of offs[0]) for (const d1 of offs[1]) under.push(below + d0 + d1);
         held = under.some((q) => ok[q]);
       }
-      if (held) { ok[e] = 1; dist.set(e, 0); queue.push(e); }
+      if (held) {
+        ok[e] = 1;
+        dist.set(e, 0);
+        queue.push(e);
+      }
     }
     // Short bridges: solid cells within reach of a held one, along the layer
     for (let i = 0; i < queue.length; i++) {
-      const e = queue[i], d = dist.get(e);
+      const e = queue[i],
+        d = dist.get(e);
       if (d >= reach) continue;
-      for (const f of near(e)) if (!ok[f] && solid(f)) { ok[f] = 1; dist.set(f, d + 1); queue.push(f); }
+      for (const f of near(e))
+        if (!ok[f] && solid(f)) {
+          ok[f] = 1;
+          dist.set(f, d + 1);
+          queue.push(f);
+        }
     }
   });
   let emptied = 0;
-  for (let e = 0; e < cells; e++) if (!ok[e] && density[e] >= iso) { out[e] = 0; emptied++; }
+  for (let e = 0; e < cells; e++)
+    if (!ok[e] && density[e] >= iso) {
+      out[e] = 0;
+      emptied++;
+    }
   return { density: out, emptied };
 }
 
@@ -2021,97 +3475,213 @@ export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, re
  */
 export function reduce({ vertices, faces }, { tolerance, overhang, lo, hi }) {
   if (!(tolerance > 0)) throw new Error(`reduce: the tolerance is a distance in mm, more than 0 (got ${tolerance})`);
-  const V = vertices.map((p) => p.slice()), F = faces.map((f) => f.slice()), alive = new Uint8Array(F.length).fill(1), n = V.length;
+  const V = vertices.map((p) => p.slice()),
+    F = faces.map((f) => f.slice()),
+    alive = new Uint8Array(F.length).fill(1),
+    n = V.length;
   const vf = Array.from({ length: n }, () => new Set());
-  F.forEach((f, i) => { for (const v of f) vf[v].add(i); });
+  F.forEach((f, i) => {
+    for (const v of f) vf[v].add(i);
+  });
   // Each corner on the grid's faces, as a mask of the six it is on: it may only move within them
-  const near = 1e-6, pinned = Int32Array.from(V, (p) => (lo && hi ? p.reduce((m, x, q) => m | (x < lo[q] + near ? 1 << q : 0) | (x > hi[q] - near ? 8 << q : 0), 0) : 0));
-  const ax = overhang ? 'xyz'.indexOf(overhang.up[1]) : -1, sign = overhang?.up[0] === '-' ? -1 : 1, steep = overhang ? Math.sin((overhang.angle * Math.PI) / 180) + 1e-3 : 0;
-  const bed = overhang && lo && hi ? (sign > 0 ? lo[ax] : hi[ax]) : null, height = (p) => sign * p[ax];
+  const near = 1e-6,
+    pinned = Int32Array.from(V, (p) =>
+      lo && hi ? p.reduce((m, x, q) => m | (x < lo[q] + near ? 1 << q : 0) | (x > hi[q] - near ? 8 << q : 0), 0) : 0,
+    );
+  const ax = overhang ? 'xyz'.indexOf(overhang.up[1]) : -1,
+    sign = overhang?.up[0] === '-' ? -1 : 1,
+    steep = overhang ? Math.sin((overhang.angle * Math.PI) / 180) + 1e-3 : 0;
+  const bed = overhang && lo && hi ? (sign > 0 ? lo[ax] : hi[ax]) : null,
+    height = (p) => sign * p[ax];
   const onBed = (p) => bed !== null && Math.abs(p[ax] - bed) < near;
-  const normal = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; };
+  const normal = (a, b, c) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+      w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  };
   // How much of a face hangs past the limit: its area, if it faces down more steeply than the limit and isn't on the bed
   const hanging = (a, b, c) => {
     if (!overhang) return 0;
-    const m = normal(a, b, c), len = Math.hypot(...m);
+    const m = normal(a, b, c),
+      len = Math.hypot(...m);
     if (!len || (-sign * m[ax]) / len <= steep || (onBed(a) && onBed(b) && onBed(c))) return 0;
     return len / 2;
   };
   // Each corner's quadric: the sum over its faces' planes of (n·p + d)², as the ten numbers of a symmetric 4 × 4
   const Q = Array.from({ length: n }, () => new Float64Array(10));
   F.forEach((f) => {
-    const [a, b, c] = f.map((i) => V[i]), m = normal(a, b, c), len = Math.hypot(...m);
+    const [a, b, c] = f.map((i) => V[i]),
+      m = normal(a, b, c),
+      len = Math.hypot(...m);
     if (!len) return;
-    const [x, y, z] = m.map((t) => t / len), d = -(x * a[0] + y * a[1] + z * a[2]), k = [x * x, x * y, x * z, x * d, y * y, y * z, y * d, z * z, z * d, d * d];
+    const [x, y, z] = m.map((t) => t / len),
+      d = -(x * a[0] + y * a[1] + z * a[2]),
+      k = [x * x, x * y, x * z, x * d, y * y, y * z, y * d, z * z, z * d, d * d];
     for (const v of f) for (let i = 0; i < 10; i++) Q[v][i] += k[i];
   });
-  const cost = (q, [x, y, z]) => q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
-  const limit = tolerance * tolerance, version = new Int32Array(n), dead = new Uint8Array(n);
-  const neighbours = (v) => { const s = new Set(); for (const f of vf[v]) for (const w of F[f]) if (w !== v) s.add(w); return s; };
+  const cost = (q, [x, y, z]) =>
+    q[0] * x * x +
+    2 * q[1] * x * y +
+    2 * q[2] * x * z +
+    2 * q[3] * x +
+    q[4] * y * y +
+    2 * q[5] * y * z +
+    2 * q[6] * y +
+    q[7] * z * z +
+    2 * q[8] * z +
+    q[9];
+  const limit = tolerance * tolerance,
+    version = new Int32Array(n),
+    dead = new Uint8Array(n);
+  const neighbours = (v) => {
+    const s = new Set();
+    for (const f of vf[v]) for (const w of F[f]) if (w !== v) s.add(w);
+    return s;
+  };
   // Where an edge's corners would meet, and what it costs: at the end on more of the grid's faces (which stays on all
   // of them), anywhere of the three if both are on the same ones, and nowhere if each is on one the other isn't
   const plan = (a, b) => {
-    const pa = pinned[a], pb = pinned[b], both = pa & pb;
+    const pa = pinned[a],
+      pb = pinned[b],
+      both = pa & pb;
     if (both !== pa && both !== pb) return null;
-    const q = Q[a].map((t, i) => t + Q[b][i]), mid = V[a].map((t, i) => (t + V[b][i]) / 2);
+    const q = Q[a].map((t, i) => t + Q[b][i]),
+      mid = V[a].map((t, i) => (t + V[b][i]) / 2);
     const options = pa === pb ? [V[a], V[b], mid] : both === pb ? [V[a]] : [V[b]];
     let best = null;
-    for (const p of options) { const c = Math.max(0, cost(q, p)); if (!best || c < best.cost) best = { cost: c, p: p.slice() }; }
+    for (const p of options) {
+      const c = Math.max(0, cost(q, p));
+      if (!best || c < best.cost) best = { cost: c, p: p.slice() };
+    }
     return best;
   };
   // A binary heap of edges by cost; an entry is stale once either corner has changed since it was made
-  const heap = [], push = (e) => { heap.push(e); let i = heap.length - 1; while (i) { const up = (i - 1) >> 1; if (heap[up].cost <= e.cost) break; heap[i] = heap[up]; i = up; } heap[i] = e; };
+  const heap = [],
+    push = (e) => {
+      heap.push(e);
+      let i = heap.length - 1;
+      while (i) {
+        const up = (i - 1) >> 1;
+        if (heap[up].cost <= e.cost) break;
+        heap[i] = heap[up];
+        i = up;
+      }
+      heap[i] = e;
+    };
   const pop = () => {
-    const top = heap[0], last = heap.pop();
-    if (heap.length) { let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; const at = (k) => (k === i ? last : heap[k]); if (l < heap.length && heap[l].cost < at(m).cost) m = l; if (r < heap.length && heap[r].cost < at(m).cost) m = r; if (m === i) break; heap[i] = heap[m]; i = m; } heap[i] = last; }
+    const top = heap[0],
+      last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1,
+          r = l + 1;
+        let m = i;
+        const at = (k) => (k === i ? last : heap[k]);
+        if (l < heap.length && heap[l].cost < at(m).cost) m = l;
+        if (r < heap.length && heap[r].cost < at(m).cost) m = r;
+        if (m === i) break;
+        heap[i] = heap[m];
+        i = m;
+      }
+      heap[i] = last;
+    }
     return top;
   };
-  const offer = (a, b) => { const p = plan(a, b); if (p && p.cost <= limit) push({ cost: p.cost, p: p.p, a, b, va: version[a], vb: version[b] }); };
+  const offer = (a, b) => {
+    const p = plan(a, b);
+    if (p && p.cost <= limit) push({ cost: p.cost, p: p.p, a, b, va: version[a], vb: version[b] });
+  };
   for (let v = 0; v < n; v++) for (const w of neighbours(v)) if (v < w) offer(v, w);
   while (heap.length) {
-    const e = pop(), { a, b, p } = e;
+    const e = pop(),
+      { a, b, p } = e;
     if (dead[a] || dead[b] || version[a] !== e.va || version[b] !== e.vb) continue;
     const shared = [...vf[a]].filter((f) => vf[b].has(f));
     if (shared.length !== 2) continue;
-    const across = new Set(shared.map((f) => F[f].find((v) => v !== a && v !== b))), na = neighbours(a), nb = neighbours(b);
+    const across = new Set(shared.map((f) => F[f].find((v) => v !== a && v !== b))),
+      na = neighbours(a),
+      nb = neighbours(b);
     if ([...na].filter((v) => nb.has(v)).length !== 2 || [...across].some((v) => !na.has(v) || !nb.has(v))) continue; // the link condition
     // The faces that stay, each with its corners after: none folded over or left without area
-    const kept = [...new Set([...vf[a], ...vf[b]])].filter((f) => !shared.includes(f)), at = (v) => (v === a || v === b ? p : V[v]);
-    let ok = true, before = 0, after = 0;
+    const kept = [...new Set([...vf[a], ...vf[b]])].filter((f) => !shared.includes(f)),
+      at = (v) => (v === a || v === b ? p : V[v]);
+    let ok = true,
+      before = 0,
+      after = 0;
     for (const f of kept) {
-      const [x, y, z] = F[f], was = normal(V[x], V[y], V[z]), now = normal(at(x), at(y), at(z)), lw = Math.hypot(...was), ln = Math.hypot(...now);
-      if (ln < 1e-12 || (lw > 0 && (was[0] * now[0] + was[1] * now[1] + was[2] * now[2]) / (lw * ln) < 0.35)) { ok = false; break; }
-      before += hanging(V[x], V[y], V[z]); after += hanging(at(x), at(y), at(z));
+      const [x, y, z] = F[f],
+        was = normal(V[x], V[y], V[z]),
+        now = normal(at(x), at(y), at(z)),
+        lw = Math.hypot(...was),
+        ln = Math.hypot(...now);
+      if (ln < 1e-12 || (lw > 0 && (was[0] * now[0] + was[1] * now[1] + was[2] * now[2]) / (lw * ln) < 0.35)) {
+        ok = false;
+        break;
+      }
+      before += hanging(V[x], V[y], V[z]);
+      after += hanging(at(x), at(y), at(z));
     }
     for (const f of shared) before += hanging(...F[f].map((v) => V[v]));
     if (!ok || after > before + 1e-9) continue;
     // No new tip: the meeting corner, and each corner round it, has a neighbour no higher (or is on the bed)
     if (overhang) {
-      const ring = new Set([...na, ...nb]); ring.delete(a); ring.delete(b);
-      const tip = (v, pos, round) => !onBed(pos) && [...round].every((w) => height(w === a || w === b ? p : V[w]) > height(pos) + near);
+      const ring = new Set([...na, ...nb]);
+      ring.delete(a);
+      ring.delete(b);
+      const tip = (v, pos, round) =>
+        !onBed(pos) && [...round].every((w) => height(w === a || w === b ? p : V[w]) > height(pos) + near);
       if (tip(a, p, ring)) continue;
       let made = false;
       for (const w of ring) {
-        const round = new Set([...neighbours(w)].map((u) => (u === b ? a : u))); round.delete(w);
+        const round = new Set([...neighbours(w)].map((u) => (u === b ? a : u)));
+        round.delete(w);
         const was = !onBed(V[w]) && [...neighbours(w)].every((u) => height(V[u]) > height(V[w]) + near);
-        if (!was && tip(w, V[w], round)) { made = true; break; }
+        if (!was && tip(w, V[w], round)) {
+          made = true;
+          break;
+        }
       }
       if (made) continue;
     }
     // Collapse: b into a, a moved to p
-    for (const f of shared) { alive[f] = 0; for (const v of F[f]) vf[v].delete(f); }
-    for (const f of vf[b]) { F[f] = F[f].map((v) => (v === b ? a : v)); vf[a].add(f); }
-    vf[b].clear(); dead[b] = 1; V[a] = p; pinned[a] |= pinned[b];
+    for (const f of shared) {
+      alive[f] = 0;
+      for (const v of F[f]) vf[v].delete(f);
+    }
+    for (const f of vf[b]) {
+      F[f] = F[f].map((v) => (v === b ? a : v));
+      vf[a].add(f);
+    }
+    vf[b].clear();
+    dead[b] = 1;
+    V[a] = p;
+    pinned[a] |= pinned[b];
     for (let i = 0; i < 10; i++) Q[a][i] += Q[b][i];
     version[a]++;
-    for (const w of neighbours(a)) { version[w]++; }
-    for (const w of neighbours(a)) { offer(a, w); for (const u of neighbours(w)) if (u !== a) offer(w, u); }
+    for (const w of neighbours(a)) {
+      version[w]++;
+    }
+    for (const w of neighbours(a)) {
+      offer(a, w);
+      for (const u of neighbours(w)) if (u !== a) offer(w, u);
+    }
   }
-  const index = new Map(), out = [];
-  const keep = F.filter((_, i) => alive[i]).map((f) => f.map((v) => { if (!index.has(v)) { index.set(v, out.length); out.push(V[v]); } return index.get(v); }));
+  const index = new Map(),
+    out = [];
+  const keep = F.filter((_, i) => alive[i]).map((f) =>
+    f.map((v) => {
+      if (!index.has(v)) {
+        index.set(v, out.length);
+        out.push(V[v]);
+      }
+      return index.get(v);
+    }),
+  );
   return { vertices: out, faces: keep };
 }
 
 const fmt = (n) => String(Number(n.toFixed(2)));
 // To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
-const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100, down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
+const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
+  down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;

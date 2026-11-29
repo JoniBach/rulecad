@@ -9,8 +9,11 @@
 //                                           mesh is big: pass v.ops, with the object's engine set to manifold
 import jscad from '@jscad/modeling';
 
-const { geom2 } = jscad.geometries, { circle, rectangle, polygon, polyhedron, cuboid, cylinder, sphere } = jscad.primitives, { union, subtract } = jscad.booleans;
-const { rotateX, rotateY, rotateZ, translate } = jscad.transforms, { hull } = jscad.hulls;
+const { geom2 } = jscad.geometries,
+  { circle, rectangle, polygon, polyhedron, cuboid, cylinder, sphere } = jscad.primitives,
+  { union, subtract } = jscad.booleans;
+const { rotateX, rotateY, rotateZ, translate } = jscad.transforms,
+  { hull } = jscad.hulls;
 
 /**
  * Closed loops (solid on the left) as one JSCAD 2D shape.
@@ -44,7 +47,8 @@ export function regionShape(r, segments = 48) {
  */
 export function optimisedOutline(result, { segments = 48 } = {}) {
   let shape = fromOutlines(result.outlines);
-  const keep = result.regions.keep.map((r) => regionShape(r, segments)).filter(Boolean), avoid = result.regions.avoid.map((r) => regionShape(r, segments)).filter(Boolean);
+  const keep = result.regions.keep.map((r) => regionShape(r, segments)).filter(Boolean),
+    avoid = result.regions.avoid.map((r) => regionShape(r, segments)).filter(Boolean);
   if (keep.length) shape = union(shape, ...keep);
   if (avoid.length) shape = subtract(shape, ...avoid);
   return shape;
@@ -60,8 +64,13 @@ export function solidRegion(r, segments = 48) {
   if (r.part || r.triangles) return null;
   if (r.size) return cuboid({ center: r.at, size: r.size });
   if (r.length != null) {
-    const c = cylinder({ radius: r.r, height: r.length, segments }), axis = r.axis || 'z', ax = 'xyz'.indexOf(axis);
-    const turned = translate(r.at, axis === 'x' ? rotateY(Math.PI / 2, c) : axis === 'y' ? rotateZ(Math.PI / 2, rotateY(Math.PI / 2, c)) : c);
+    const c = cylinder({ radius: r.r, height: r.length, segments }),
+      axis = r.axis || 'z',
+      ax = 'xyz'.indexOf(axis);
+    const turned = translate(
+      r.at,
+      axis === 'x' ? rotateY(Math.PI / 2, c) : axis === 'y' ? rotateZ(Math.PI / 2, rotateY(Math.PI / 2, c)) : c,
+    );
     // A teardrop (across the axis): the cylinder hulled with a thin ridge r√2 from its axis, below it (a boss) or
     // above it (a hole), so that side is 45°
     // The ridge: a thin slice of a square turned 45° about the axis at each end, its far corner a little past r√2: a
@@ -69,9 +78,17 @@ export function solidRegion(r, segments = 48) {
     // flatter than 45°
     const pa = r.teardrop ? 'xyz'.indexOf(r.teardrop[1]) : -1;
     if (pa < 0 || pa === ax) return turned;
-    const edge = 0.05, slice = 1e-3, reach = (r.teardrop[0] === '-' ? -1 : 1) * (r.r * Math.SQRT2 / Math.cos(Math.PI / segments) - edge / Math.SQRT2);
-    const square = [0, 1, 2].map((a) => (a === ax ? slice : edge)), spin = [rotateX, rotateY, rotateZ][ax];
-    const end = (along) => translate(r.at.map((x, a) => x + (a === pa ? reach : 0) + (a === ax ? along : 0)), spin(Math.PI / 4, cuboid({ size: square })));
+    const edge = 0.05,
+      slice = 1e-3,
+      reach =
+        (r.teardrop[0] === '-' ? -1 : 1) * ((r.r * Math.SQRT2) / Math.cos(Math.PI / segments) - edge / Math.SQRT2);
+    const square = [0, 1, 2].map((a) => (a === ax ? slice : edge)),
+      spin = [rotateX, rotateY, rotateZ][ax];
+    const end = (along) =>
+      translate(
+        r.at.map((x, a) => x + (a === pa ? reach : 0) + (a === ax ? along : 0)),
+        spin(Math.PI / 4, cuboid({ size: square })),
+      );
     return hull(turned, end((slice - r.length) / 2), end((r.length - slice) / 2));
   }
   return sphere({ center: r.at, radius: r.r, segments });
@@ -85,7 +102,8 @@ export function solidRegion(r, segments = 48) {
 export function optimisedSolid(result, { ops, segments = 48 } = {}) {
   const o = ops || { union, subtract };
   let solid = polyhedron({ points: result.mesh.vertices, faces: result.mesh.faces, orientation: 'outward' });
-  const keep = result.regions.keep.map((r) => solidRegion(r, segments)).filter(Boolean), avoid = result.regions.avoid.map((r) => solidRegion(r, segments)).filter(Boolean);
+  const keep = result.regions.keep.map((r) => solidRegion(r, segments)).filter(Boolean),
+    avoid = result.regions.avoid.map((r) => solidRegion(r, segments)).filter(Boolean);
   if (keep.length) solid = o.union(solid, ...keep);
   if (avoid.length) solid = o.subtract(solid, ...avoid);
   return solid;

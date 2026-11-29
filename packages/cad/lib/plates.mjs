@@ -18,7 +18,14 @@ const n3 = (x) => +x.toFixed(3);
 // The gap between parts on a plate: what two parts need to print apart at the first layer (print_gap, plus the first
 // layer's spread each side), up to whole lines of the nozzle
 function rulesOf(project, gap) {
-  const r = peekRuleSet(printerOf(project)).rules, num = (k, f) => { const v = r[k]?.value; return typeof v === 'number' ? v : f; }, bed = num('bed', 256), line = num('line', 0.42), need = num('print_gap', 0.3) + 2 * num('foot', 0.15);
+  const r = peekRuleSet(printerOf(project)).rules,
+    num = (k, f) => {
+      const v = r[k]?.value;
+      return typeof v === 'number' ? v : f;
+    },
+    bed = num('bed', 256),
+    line = num('line', 0.42),
+    need = num('print_gap', 0.3) + 2 * num('foot', 0.15);
   return { bed, gap: gap ?? n3(Math.ceil((need - 1e-6) / line) * line), need };
 }
 
@@ -26,43 +33,105 @@ function rulesOf(project, gap) {
 // (a printed fitting, a join's, a guide's or an item's own, goes on as its item's fitting laid as it prints: "pose": "print")
 // (each with its material: the project's, or a printed beam's own "material", so a plate is one plastic)
 async function plateParts(s) {
-  const out = [], items = new Map((s.items ?? []).map((it) => [it.id, it])), own = materialOf(s.project).name;
+  const out = [],
+    items = new Map((s.items ?? []).map((it) => [it.id, it])),
+    own = materialOf(s.project).name;
   for (const o of s.objects) {
     if (o.unplaced || o.role !== 'part' || !o.objName) continue;
-    if (o.beam?.printed) { // a printed beam, laid as it prints (lib/beams.mjs)
+    if (o.beam?.printed) {
+      // a printed beam, laid as it prints (lib/beams.mjs)
       const bi = (s.a.items || []).find((x) => x.id === o.id); // (the item as written: the built one holds the beam's model)
       if (!bi?.beam?.profile) continue;
-      const beamSpec = laidSpec(bi, s.num, o.beam.length), b = beamBuilt({ id: o.id, beam: beamSpec }, s.num, o.id).b, tris = b.parts.flatMap((p) => p.triangles), { lo, hi } = bounds(tris);
-      out.push({ id: o.id.replace(/\./g, '_'), source: o.id, object: o.objName, beam: beamSpec, set: {}, filament: 'base', material: String(bi.beam.material ?? own).toLowerCase(), hash: b.hash, lo, size: [hi[0] - lo[0], hi[1] - lo[1]], height: hi[2] - lo[2] });
+      const beamSpec = laidSpec(bi, s.num, o.beam.length),
+        b = beamBuilt({ id: o.id, beam: beamSpec }, s.num, o.id).b,
+        tris = b.parts.flatMap((p) => p.triangles),
+        { lo, hi } = bounds(tris);
+      out.push({
+        id: o.id.replace(/\./g, '_'),
+        source: o.id,
+        object: o.objName,
+        beam: beamSpec,
+        set: {},
+        filament: 'base',
+        material: String(bi.beam.material ?? own).toLowerCase(),
+        hash: b.hash,
+        lo,
+        size: [hi[0] - lo[0], hi[1] - lo[1]],
+        height: hi[2] - lo[2],
+      });
       continue;
     }
     const it = o.fitting ? items.get(o.id) : null;
     if (o.fitting && !it?.fitting) continue;
     const fitting = it ? { ...it.fitting, pose: 'print' } : null;
-    const b = fitting ? (await fittingBuilt({ ...it, fitting }, o.id, framesContext(), plasticOf(s.project))).b : await build({ ...locateIn(s.project, o.objName), ...(o.variant ? { variant: o.variant } : {}) }, o.set || {});
-    const tris = b.parts.flatMap((p) => p.triangles), { lo, hi } = bounds(tris);
-    const fil = [...new Set(b.parts.filter((p) => p.role !== 'support').map((p) => p.filament || 'base'))].sort().join('+') || 'base';
-    out.push({ id: o.id.replace(/\./g, '_'), source: o.id, object: o.objName, ...(fitting ? { fitting } : {}), variant: o.variant, set: o.set || {}, filament: fil, material: own, hash: b.hash, lo, size: [hi[0] - lo[0], hi[1] - lo[1]], height: hi[2] - lo[2] });
+    const b = fitting
+      ? (await fittingBuilt({ ...it, fitting }, o.id, framesContext(), plasticOf(s.project))).b
+      : await build({ ...locateIn(s.project, o.objName), ...(o.variant ? { variant: o.variant } : {}) }, o.set || {});
+    const tris = b.parts.flatMap((p) => p.triangles),
+      { lo, hi } = bounds(tris);
+    const fil =
+      [...new Set(b.parts.filter((p) => p.role !== 'support').map((p) => p.filament || 'base'))].sort().join('+') ||
+      'base';
+    out.push({
+      id: o.id.replace(/\./g, '_'),
+      source: o.id,
+      object: o.objName,
+      ...(fitting ? { fitting } : {}),
+      variant: o.variant,
+      set: o.set || {},
+      filament: fil,
+      material: own,
+      hash: b.hash,
+      lo,
+      size: [hi[0] - lo[0], hi[1] - lo[1]],
+      height: hi[2] - lo[2],
+    });
   }
   // what comes with a placed part and is printed beside it (a levelling foot's pad: lib/fittings.mjs companions)
   for (const c of companions(s)) {
-    const fitting = { ...c.fitting, pose: 'print' }, b = (await fittingBuilt({ id: c.id, fitting }, c.id, framesContext(), plasticOf(s.project))).b, tris = b.parts.flatMap((p) => p.triangles), { lo, hi } = bounds(tris);
-    out.push({ id: c.id.replace(/\./g, '_'), source: c.of, object: b.object.name, fitting, set: {}, filament: 'base', material: own, hash: b.hash, lo, size: [hi[0] - lo[0], hi[1] - lo[1]], height: hi[2] - lo[2] });
+    const fitting = { ...c.fitting, pose: 'print' },
+      b = (await fittingBuilt({ id: c.id, fitting }, c.id, framesContext(), plasticOf(s.project))).b,
+      tris = b.parts.flatMap((p) => p.triangles),
+      { lo, hi } = bounds(tris);
+    out.push({
+      id: c.id.replace(/\./g, '_'),
+      source: c.of,
+      object: b.object.name,
+      fitting,
+      set: {},
+      filament: 'base',
+      material: own,
+      hash: b.hash,
+      lo,
+      size: [hi[0] - lo[0], hi[1] - lo[1]],
+      height: hi[2] - lo[2],
+    });
   }
   return out;
 }
 
 // Shelves on a bed, largest first: as many plates as it takes
 function pack(parts, { bed, gap }) {
-  const sorted = [...parts].sort((a, b) => b.size[1] - a.size[1] || b.size[0] - a.size[0] || a.id.localeCompare(b.id)), beds = [];
+  const sorted = [...parts].sort((a, b) => b.size[1] - a.size[1] || b.size[0] - a.size[0] || a.id.localeCompare(b.id)),
+    beds = [];
   const room = bed - 2 * gap;
   for (const p of sorted) {
     let done = false;
     for (const b of beds) {
       const shelf = b.shelves.at(-1);
-      if (shelf.x + p.size[0] <= room && p.size[1] <= shelf.h) { b.items.push({ p, x: shelf.x, y: shelf.y }); shelf.x += p.size[0] + gap; done = true; break; }
+      if (shelf.x + p.size[0] <= room && p.size[1] <= shelf.h) {
+        b.items.push({ p, x: shelf.x, y: shelf.y });
+        shelf.x += p.size[0] + gap;
+        done = true;
+        break;
+      }
       const y = shelf.y + shelf.h + gap;
-      if (y + p.size[1] <= room && p.size[0] <= room) { b.shelves.push({ y, h: p.size[1], x: p.size[0] + gap }); b.items.push({ p, x: 0, y }); done = true; break; }
+      if (y + p.size[1] <= room && p.size[0] <= room) {
+        b.shelves.push({ y, h: p.size[1], x: p.size[0] + gap });
+        b.items.push({ p, x: 0, y });
+        done = true;
+        break;
+      }
     }
     if (!done) beds.push({ shelves: [{ y: 0, h: p.size[1], x: p.size[0] + gap }], items: [{ p, x: 0, y: 0 }] });
   }
@@ -71,18 +140,45 @@ function pack(parts, { bed, gap }) {
 
 const plateFile = (project, name) => assemblyPath(`${project}/${name}`);
 function existing(s) {
-  const dir = path.join(paths.project(s.project), 'assemblies'), out = [];
-  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) { if (!f.endsWith('.json')) continue; let a; try { a = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; } if (a.packed?.of === s.name) out.push({ name: f.slice(0, -5), a }); }
+  const dir = path.join(paths.project(s.project), 'assemblies'),
+    out = [];
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (!f.endsWith('.json')) continue;
+    let a;
+    try {
+      a = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (a.packed?.of === s.name) out.push({ name: f.slice(0, -5), a });
+  }
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 // <assembly>-<filament>-<n>; a plate in another material than the project's has it in its name too
-const nameOf = (s, filament, k, material, own) => `${s.name}-${material && material !== own ? `${material}-` : ''}${filament.replace(/\+/g, '-')}-${k}`;
+const nameOf = (s, filament, k, material, own) =>
+  `${s.name}-${material && material !== own ? `${material}-` : ''}${filament.replace(/\+/g, '-')}-${k}`;
 
 function plateJson(s, plate, { bed, gap }) {
   const origin = (bed - 2 * gap) / 2;
-  return { title: `${s.a.title || s.name}: ${plate.filament}, plate ${plate.n}`, kind: 'plate', note: `Generated by cad plates from ${s.name}. Hand edits are replaced when a part on it changes.`,
-    packed: { of: s.name, filament: plate.filament, material: plate.material, gap, parts: Object.fromEntries(plate.items.map(({ p }) => [p.id, p.hash])) },
-    items: plate.items.map(({ p, x, y }) => ({ id: p.id, ...(p.fitting ? { fitting: p.fitting } : p.beam ? { beam: p.beam } : { object: p.object }), ...(p.variant ? { variant: p.variant } : {}), ...(Object.keys(p.set).length ? { set: p.set } : {}), at: [n3(x - origin - p.lo[0]), n3(y - origin - p.lo[1]), n3(-p.lo[2])] })) };
+  return {
+    title: `${s.a.title || s.name}: ${plate.filament}, plate ${plate.n}`,
+    kind: 'plate',
+    note: `Generated by cad plates from ${s.name}. Hand edits are replaced when a part on it changes.`,
+    packed: {
+      of: s.name,
+      filament: plate.filament,
+      material: plate.material,
+      gap,
+      parts: Object.fromEntries(plate.items.map(({ p }) => [p.id, p.hash])),
+    },
+    items: plate.items.map(({ p, x, y }) => ({
+      id: p.id,
+      ...(p.fitting ? { fitting: p.fitting } : p.beam ? { beam: p.beam } : { object: p.object }),
+      ...(p.variant ? { variant: p.variant } : {}),
+      ...(Object.keys(p.set).length ? { set: p.set } : {}),
+      at: [n3(x - origin - p.lo[0]), n3(y - origin - p.lo[1]), n3(-p.lo[2])],
+    })),
+  };
 }
 
 /**
@@ -91,39 +187,130 @@ function plateJson(s, plate, { bed, gap }) {
  * @returns {Promise<{ plates: object[], touched: string[], removed: string[], gap: number, bed: number, findings: object[] }>}
  */
 export async function platesOf(s, { write = false, gap: asked } = {}) {
-  const parts = await plateParts(s), { bed, gap } = rulesOf(s.project, asked), findings = [], plates = [], touched = [], removed = [], own = materialOf(s.project).name;
+  const parts = await plateParts(s),
+    { bed, gap } = rulesOf(s.project, asked),
+    findings = [],
+    plates = [],
+    touched = [],
+    removed = [],
+    own = materialOf(s.project).name;
   if (!parts.length) throw new CadError('plates.empty', `${s.project}/${s.name} has nothing printed to put on a plate`);
   const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap);
-  for (const p of big) findings.push({ level: 'fail', text: `${p.id} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`, code: 'plate.bed', refs: { item: p.id }, values: { size: p.size, bed } });
-  const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])), had = existing(s), kept = new Set(), used = new Set();
+  for (const p of big)
+    findings.push({
+      level: 'fail',
+      text: `${p.id} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
+      code: 'plate.bed',
+      refs: { item: p.id },
+      values: { size: p.size, bed },
+    });
+  const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
+    had = existing(s),
+    kept = new Set(),
+    used = new Set();
   // A plate stands if everything on it is still there and unchanged
   for (const e of had) {
-    const on = Object.entries(e.a.packed.parts || {}), ok = on.length && on.every(([id, h]) => by.get(id)?.hash === h) && e.a.packed.gap === gap;
+    const on = Object.entries(e.a.packed.parts || {}),
+      ok = on.length && on.every(([id, h]) => by.get(id)?.hash === h) && e.a.packed.gap === gap;
     if (!ok) continue;
-    kept.add(e.name); on.forEach(([id]) => used.add(id)); plates.push({ name: e.name, filament: e.a.packed.filament, material: e.a.packed.material ?? own, a: e.a, items: e.a.items.map((it) => { const p = by.get(it.id), origin = (bed - 2 * gap) / 2; return { p, x: it.at[0] + p.lo[0] + origin, y: it.at[1] + p.lo[1] + origin }; }), stood: true });
+    kept.add(e.name);
+    on.forEach(([id]) => used.add(id));
+    plates.push({
+      name: e.name,
+      filament: e.a.packed.filament,
+      material: e.a.packed.material ?? own,
+      a: e.a,
+      items: e.a.items.map((it) => {
+        const p = by.get(it.id),
+          origin = (bed - 2 * gap) / 2;
+        return { p, x: it.at[0] + p.lo[0] + origin, y: it.at[1] + p.lo[1] + origin };
+      }),
+      stood: true,
+    });
   }
   // Everything else, packed by material and filament; names reused from the plates that are going, so a changed part keeps its name
-  const free = [...by.values()].filter((p) => !used.has(p.id)), byFilament = new Map();
-  for (const p of free) { const key = `${p.material}|${p.filament}`; if (!byFilament.has(key)) byFilament.set(key, []); byFilament.get(key).push(p); }
+  const free = [...by.values()].filter((p) => !used.has(p.id)),
+    byFilament = new Map();
+  for (const p of free) {
+    const key = `${p.material}|${p.filament}`;
+    if (!byFilament.has(key)) byFilament.set(key, []);
+    byFilament.get(key).push(p);
+  }
   const goingNames = had.filter((e) => !kept.has(e.name)).map((e) => e.name);
   for (const [key, list] of byFilament) {
-    const [material, filament] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)], beds = pack(list, { bed, gap }); let k = 0;
-    const next = () => { const reuse = goingNames.find((n) => { const e = had.find((x) => x.name === n); return e?.a.packed.filament === filament && (e.a.packed.material ?? own) === material; }); if (reuse) { goingNames.splice(goingNames.indexOf(reuse), 1); return reuse; } let name; do name = nameOf(s, filament, ++k, material, own); while (kept.has(name) || plates.some((x) => x.name === name)); return name; };
-    for (const b of beds) { const name = next(), n = Number(name.match(/-(\d+)$/)?.[1]) || 1, plate = { name, filament, material, n, items: b.items }; plate.a = plateJson(s, plate, { bed, gap }); plates.push(plate); touched.push(name); }
+    const [material, filament] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)],
+      beds = pack(list, { bed, gap });
+    let k = 0;
+    const next = () => {
+      const reuse = goingNames.find((n) => {
+        const e = had.find((x) => x.name === n);
+        return e?.a.packed.filament === filament && (e.a.packed.material ?? own) === material;
+      });
+      if (reuse) {
+        goingNames.splice(goingNames.indexOf(reuse), 1);
+        return reuse;
+      }
+      let name;
+      do name = nameOf(s, filament, ++k, material, own);
+      while (kept.has(name) || plates.some((x) => x.name === name));
+      return name;
+    };
+    for (const b of beds) {
+      const name = next(),
+        n = Number(name.match(/-(\d+)$/)?.[1]) || 1,
+        plate = { name, filament, material, n, items: b.items };
+      plate.a = plateJson(s, plate, { bed, gap });
+      plates.push(plate);
+      touched.push(name);
+    }
   }
   for (const n of goingNames) removed.push(n);
   plates.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   if (write) {
-    const dir = path.join(paths.project(s.project), 'assemblies'); fs.mkdirSync(dir, { recursive: true });
-    for (const p of plates) if (!p.stood) fs.writeFileSync(plateFile(s.project, p.name), `${JSON.stringify(p.a, null, 2)}\n`);
+    const dir = path.join(paths.project(s.project), 'assemblies');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const p of plates)
+      if (!p.stood) fs.writeFileSync(plateFile(s.project, p.name), `${JSON.stringify(p.a, null, 2)}\n`);
     for (const n of removed) fs.rmSync(plateFile(s.project, n), { force: true });
   }
   const grams = new Map(printedParts(s).map((x) => [x.id.replace(/\./g, '_'), x]));
-  return { bed, gap, touched, removed, findings, plates: plates.map((p) => ({ name: p.name, filament: p.filament, material: p.material, parts: p.items.map(({ p: q, x, y }) => ({ id: q.id, object: q.object, x: n3(x + gap), y: n3(y + gap), w: n3(q.size[0]), d: n3(q.size[1]) })), grams: n3(p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.grams ?? 0), 0)), minutes: p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.minutes ?? 0), 0), stood: !!p.stood })) };
+  return {
+    bed,
+    gap,
+    touched,
+    removed,
+    findings,
+    plates: plates.map((p) => ({
+      name: p.name,
+      filament: p.filament,
+      material: p.material,
+      parts: p.items.map(({ p: q, x, y }) => ({
+        id: q.id,
+        object: q.object,
+        x: n3(x + gap),
+        y: n3(y + gap),
+        w: n3(q.size[0]),
+        d: n3(q.size[1]),
+      })),
+      grams: n3(p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.grams ?? 0), 0)),
+      minutes: p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.minutes ?? 0), 0),
+      stood: !!p.stood,
+    })),
+  };
 }
 
 /** Each plate's checks: what check says of a plate, the print check over the whole bed included. */
 export async function checkPlate(ref) {
-  const s = await buildAssembly(ref), printer = printerOf(s.project), rules = Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)])), printed = s.parts.filter((p) => p.role !== 'reference');
-  return [...checkAssembly(s), ...printCheck(printed.flatMap((p) => p.triangles), rules, { parts: printed })];
+  const s = await buildAssembly(ref),
+    printer = printerOf(s.project),
+    rules = Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)])),
+    printed = s.parts.filter((p) => p.role !== 'reference');
+  return [
+    ...checkAssembly(s),
+    ...printCheck(
+      printed.flatMap((p) => p.triangles),
+      rules,
+      { parts: printed },
+    ),
+  ];
 }

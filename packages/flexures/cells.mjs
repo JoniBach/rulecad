@@ -11,9 +11,15 @@ import { beamSystem, equilibrium } from './beams.mjs';
 import { snapCurve } from './bistables.mjs';
 
 /** @returns {never} */
-const refuse = (code, text) => { throw Object.assign(new Error(`${code}: ${text}`), { code }); };
+const refuse = (code, text) => {
+  throw Object.assign(new Error(`${code}: ${text}`), { code });
+};
 const said = (v) => JSON.stringify(v) ?? String(v);
-const size = (what, p, k, text) => { if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0)) refuse('cell.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`); return p[k]; };
+const size = (what, p, k, text) => {
+  if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
+    refuse('cell.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
+  return p[k];
+};
 
 /**
  * @typedef {{ length: number, rise: number, thickness: number, width: number, gap?: number }} CurvedBeams
@@ -22,11 +28,20 @@ const size = (what, p, k, text) => { if (!(typeof p[k] === 'number' && Number.is
  *   max(2 t, 2) mm along x, as drawn
  */
 function archOf(what, p) {
-  if (!p || typeof p !== 'object') refuse('cell.input', `${what}: give the arch as { length, rise, thickness, width } (got ${said(p)})`);
-  const L = size(what, p, 'length', 'the span between the clamped ends'), h = size(what, p, 'rise', "the arch's height at the middle"), t = size(what, p, 'thickness', "each beam's thickness"), w = size(what, p, 'width', "each beam's width up z");
+  if (!p || typeof p !== 'object')
+    refuse('cell.input', `${what}: give the arch as { length, rise, thickness, width } (got ${said(p)})`);
+  const L = size(what, p, 'length', 'the span between the clamped ends'),
+    h = size(what, p, 'rise', "the arch's height at the middle"),
+    t = size(what, p, 'thickness', "each beam's thickness"),
+    w = size(what, p, 'width', "each beam's width up z");
   const g = p.gap ?? 4 * t;
-  if (!(typeof g === 'number' && g > 0)) refuse('cell.size', `${what}: gap is between the two beams, a size above 0 mm (got ${said(p.gap)})`);
-  if (h > 0.2 * L) refuse('cell.rise', `${what}: a rise of ${h} mm is over a fifth of the ${L} mm span: a shallow arch is modelled, up to ${(0.2 * L).toFixed(2)} mm`);
+  if (!(typeof g === 'number' && g > 0))
+    refuse('cell.size', `${what}: gap is between the two beams, a size above 0 mm (got ${said(p.gap)})`);
+  if (h > 0.2 * L)
+    refuse(
+      'cell.rise',
+      `${what}: a rise of ${h} mm is over a fifth of the ${L} mm span: a shallow arch is modelled, up to ${(0.2 * L).toFixed(2)} mm`,
+    );
   return { L, h, t, w, g, sw: Math.max(2 * t, 2) };
 }
 
@@ -43,28 +58,98 @@ function archOf(what, p) {
  *   second: where it rests again if bistable; strain: the most the beams see over the push; Q: rise over thickness
  */
 export function curvedCellModel(p, m, o = {}) {
-  const what = 'curvedCellModel', { L, h, t, w, g, sw } = archOf(what, p);
-  if (!(m && m.E > 0)) refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  const steps = o.steps ?? 60, to = o.to ?? 2.2 * h;
-  if (!(Number.isInteger(steps) && steps >= 10)) refuse('cell.steps', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
-  const e = g / 2 + t / 2, y = (x) => (h / 2) * (1 - Math.cos((2 * Math.PI * x) / L)), Lh = L / 2 - sw / 2, n = 24, beams = [];
-  for (const off of [-e, e]) for (const right of [false, true]) {
-    const path = Array.from({ length: n + 1 }, (_, i) => { const x = (Lh * i) / n, xx = right ? L - x : x; return [xx, y(xx) + off]; });
-    beams.push({ name: `${off < 0 ? 'lower' : 'upper'} ${right ? 'right' : 'left'}`, path, thickness: t, width: w, E: m.E, from: 'ground', to: 'shuttle' });
-  }
-  const sys = beamSystem({ bodies: { ground: { at: [0, 0], fixed: true }, shuttle: { at: [L / 2, h] } }, beams, segments: 48 });
-  const sc = snapCurve(sys, 'shuttle', to, steps), d = sys.body.shuttle.dof + 1, probe = 1e-4 * h;
+  const what = 'curvedCellModel',
+    { L, h, t, w, g, sw } = archOf(what, p);
+  if (!(m && m.E > 0))
+    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  const steps = o.steps ?? 60,
+    to = o.to ?? 2.2 * h;
+  if (!(Number.isInteger(steps) && steps >= 10))
+    refuse('cell.steps', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+  const e = g / 2 + t / 2,
+    y = (x) => (h / 2) * (1 - Math.cos((2 * Math.PI * x) / L)),
+    Lh = L / 2 - sw / 2,
+    n = 24,
+    beams = [];
+  for (const off of [-e, e])
+    for (const right of [false, true]) {
+      const path = Array.from({ length: n + 1 }, (_, i) => {
+        const x = (Lh * i) / n,
+          xx = right ? L - x : x;
+        return [xx, y(xx) + off];
+      });
+      beams.push({
+        name: `${off < 0 ? 'lower' : 'upper'} ${right ? 'right' : 'left'}`,
+        path,
+        thickness: t,
+        width: w,
+        E: m.E,
+        from: 'ground',
+        to: 'shuttle',
+      });
+    }
+  const sys = beamSystem({
+    bodies: { ground: { at: [0, 0], fixed: true }, shuttle: { at: [L / 2, h] } },
+    beams,
+    segments: 48,
+  });
+  const sc = snapCurve(sys, 'shuttle', to, steps),
+    d = sys.body.shuttle.dof + 1,
+    probe = 1e-4 * h;
   const stiffness = -equilibrium(sys, { held: new Map([[d, -probe]]) }).reaction.get(d) / probe;
   // the slope at each step, centred (one-sided at the ends), from rest (force 0) on
-  const pts = [{ push: 0, force: 0 }, ...sc.curve], curve = sc.curve.map((c, i) => { const a = pts[i], b = pts[Math.min(i + 2, pts.length - 1)]; return { ...c, slope: (b.force - a.force) / (b.push - a.push) }; });
+  const pts = [{ push: 0, force: 0 }, ...sc.curve],
+    curve = sc.curve.map((c, i) => {
+      const a = pts[i],
+        b = pts[Math.min(i + 2, pts.length - 1)];
+      return { ...c, slope: (b.force - a.force) / (b.push - a.push) };
+    });
   const neg = curve.filter((c) => c.slope < 0);
-  const negative = neg.length ? { from: neg[0].push, to: neg[neg.length - 1].push, least: Math.min(...neg.map((c) => c.slope)), at: neg.reduce((a, c) => (c.slope < a.slope ? c : a)).push } : null;
-  const out = [], f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (negative) f('pass', `its stiffness is negative from ${negative.from.toFixed(2)} to ${negative.to.toFixed(2)} mm pushed, down to ${negative.least.toFixed(3)} N/mm at ${negative.at.toFixed(2)} mm; at rest it is ${stiffness.toFixed(3)} N/mm`, 'cell.negative', { negative, stiffness });
-  else f('fail', `its force only rises (rise over thickness ${(h / t).toFixed(2)}): no negative stiffness to balance. A higher rise, or thinner beams`, 'cell.negative', { stiffness, Q: h / t });
-  if (m.strainLimit != null) f(sc.strain <= m.strainLimit ? 'pass' : 'fail', `pushed ${to.toFixed(2)} mm the beams see at most ${(sc.strain * 100).toFixed(2)}%, ${sc.strain <= m.strainLimit ? 'within' : 'over'} the limit of ${(m.strainLimit * 100).toFixed(2)}%`, 'flexure.strain', { strain: sc.strain, limit: m.strainLimit });
-  if (!sc.converged) f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'cell.solver');
-  return { curve, stiffness, snap: sc.snap, negative, bistable: sc.bistable, second: sc.second, strain: sc.strain, Q: h / t, converged: sc.converged, findings: out };
+  const negative = neg.length
+    ? {
+        from: neg[0].push,
+        to: neg[neg.length - 1].push,
+        least: Math.min(...neg.map((c) => c.slope)),
+        at: neg.reduce((a, c) => (c.slope < a.slope ? c : a)).push,
+      }
+    : null;
+  const out = [],
+    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
+  if (negative)
+    f(
+      'pass',
+      `its stiffness is negative from ${negative.from.toFixed(2)} to ${negative.to.toFixed(2)} mm pushed, down to ${negative.least.toFixed(3)} N/mm at ${negative.at.toFixed(2)} mm; at rest it is ${stiffness.toFixed(3)} N/mm`,
+      'cell.negative',
+      { negative, stiffness },
+    );
+  else
+    f(
+      'fail',
+      `its force only rises (rise over thickness ${(h / t).toFixed(2)}): no negative stiffness to balance. A higher rise, or thinner beams`,
+      'cell.negative',
+      { stiffness, Q: h / t },
+    );
+  if (m.strainLimit != null)
+    f(
+      sc.strain <= m.strainLimit ? 'pass' : 'fail',
+      `pushed ${to.toFixed(2)} mm the beams see at most ${(sc.strain * 100).toFixed(2)}%, ${sc.strain <= m.strainLimit ? 'within' : 'over'} the limit of ${(m.strainLimit * 100).toFixed(2)}%`,
+      'flexure.strain',
+      { strain: sc.strain, limit: m.strainLimit },
+    );
+  if (!sc.converged)
+    f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'cell.solver');
+  return {
+    curve,
+    stiffness,
+    snap: sc.snap,
+    negative,
+    bistable: sc.bistable,
+    second: sc.second,
+    strain: sc.strain,
+    Q: h / t,
+    converged: sc.converged,
+    findings: out,
+  };
 }
 
 /**
@@ -85,31 +170,66 @@ export function curvedCellModel(p, m, o = {}) {
  *   the force there (at its middle); leaves: each leaf's length, how many, and each one's stiffness
  */
 export function balancedCellModel(p, m, o = {}) {
-  const what = 'balancedCellModel', cell = curvedCellModel(p, m, { steps: o.steps ?? 80 });
-  if (!cell.negative) refuse('cell.negative', `${what}: these beams have no negative stiffness to balance (rise over thickness ${cell.Q.toFixed(2)}): a higher rise, or thinner beams`);
-  const k = o.spring ?? -cell.negative.least, within = o.within ?? 0.1;
-  if (!(typeof k === 'number' && k > 0)) refuse('cell.spring', `${what}: spring is the positive spring's stiffness, above 0 N/mm (got ${said(o.spring)})`);
-  if (!(typeof within === 'number' && within > 0 && within < 1)) refuse('cell.within', `${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(o.within)})`);
+  const what = 'balancedCellModel',
+    cell = curvedCellModel(p, m, { steps: o.steps ?? 80 });
+  if (!cell.negative)
+    refuse(
+      'cell.negative',
+      `${what}: these beams have no negative stiffness to balance (rise over thickness ${cell.Q.toFixed(2)}): a higher rise, or thinner beams`,
+    );
+  const k = o.spring ?? -cell.negative.least,
+    within = o.within ?? 0.1;
+  if (!(typeof k === 'number' && k > 0))
+    refuse('cell.spring', `${what}: spring is the positive spring's stiffness, above 0 N/mm (got ${said(o.spring)})`);
+  if (!(typeof within === 'number' && within > 0 && within < 1))
+    refuse(
+      'cell.within',
+      `${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(o.within)})`,
+    );
   const curve = cell.curve.map((c) => ({ push: c.push, force: c.force + k * c.push, slope: c.slope + k }));
   // the run of steps round the most negative slope whose slope stays within the band
-  const i0 = curve.findIndex((c) => c.push === cell.negative.at), ok = (c) => Math.abs(c.slope) <= within * k;
+  const i0 = curve.findIndex((c) => c.push === cell.negative.at),
+    ok = (c) => Math.abs(c.slope) <= within * k;
   let flat = null;
   if (i0 >= 0 && ok(curve[i0])) {
-    let a = i0, b = i0;
+    let a = i0,
+      b = i0;
     while (a > 0 && ok(curve[a - 1])) a--;
     while (b < curve.length - 1 && ok(curve[b + 1])) b++;
     const mid = curve[Math.round((a + b) / 2)];
     flat = { from: curve[a].push, to: curve[b].push, span: curve[b].push - curve[a].push, force: mid.force };
   }
-  const out = [...cell.findings], f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (flat) f(flat.span > 0 ? 'pass' : 'warn', `with a ${k.toFixed(3)} N/mm spring its stiffness stays within ${(within * 100).toFixed(0)}% of the spring's from ${flat.from.toFixed(2)} to ${flat.to.toFixed(2)} mm pushed (${flat.span.toFixed(2)} mm), holding about ${flat.force.toFixed(2)} N there`, 'cell.flat', { flat, spring: k });
-  else f('fail', `a ${k.toFixed(3)} N/mm spring does not cancel the beams' ${cell.negative.least.toFixed(3)} N/mm anywhere within ${(within * 100).toFixed(0)}%: a spring nearer ${(-cell.negative.least).toFixed(3)} N/mm`, 'cell.flat', { spring: k, least: cell.negative.least });
+  const out = [...cell.findings],
+    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
+  if (flat)
+    f(
+      flat.span > 0 ? 'pass' : 'warn',
+      `with a ${k.toFixed(3)} N/mm spring its stiffness stays within ${(within * 100).toFixed(0)}% of the spring's from ${flat.from.toFixed(2)} to ${flat.to.toFixed(2)} mm pushed (${flat.span.toFixed(2)} mm), holding about ${flat.force.toFixed(2)} N there`,
+      'cell.flat',
+      { flat, spring: k },
+    );
+  else
+    f(
+      'fail',
+      `a ${k.toFixed(3)} N/mm spring does not cancel the beams' ${cell.negative.least.toFixed(3)} N/mm anywhere within ${(within * 100).toFixed(0)}%: a spring nearer ${(-cell.negative.least).toFixed(3)} N/mm`,
+      'cell.flat',
+      { spring: k, least: cell.negative.least },
+    );
   let leaves;
   if (m.strainLimit != null) {
-    const lt = o.leaf?.thickness ?? p.thickness, lw = o.leaf?.width ?? p.width, reach = flat ? flat.to : cell.negative.at;
-    const length = Math.sqrt((3 * lt * reach) / (m.strainLimit / 2)), each = (m.E * lw * lt ** 3) / length ** 3, count = Math.ceil(k / each - 1e-9);
+    const lt = o.leaf?.thickness ?? p.thickness,
+      lw = o.leaf?.width ?? p.width,
+      reach = flat ? flat.to : cell.negative.at;
+    const length = Math.sqrt((3 * lt * reach) / (m.strainLimit / 2)),
+      each = (m.E * lw * lt ** 3) / length ** 3,
+      count = Math.ceil(k / each - 1e-9);
     leaves = { length, count, each };
-    f('info', `a printed spring of ${k.toFixed(3)} N/mm that stays within half the strain limit to ${reach.toFixed(2)} mm takes ${count} fixed-guided leaves ${lt} by ${lw} mm, each ${length.toFixed(1)} mm long (${each.toFixed(4)} N/mm each), side by side: ${(count * length).toFixed(0)} mm of leaf against the curved beams' ${(2 * p.length).toFixed(0)} mm, as its energy at that travel must be held at a low strain`, 'cell.leaves', { leaves, reach });
+    f(
+      'info',
+      `a printed spring of ${k.toFixed(3)} N/mm that stays within half the strain limit to ${reach.toFixed(2)} mm takes ${count} fixed-guided leaves ${lt} by ${lw} mm, each ${length.toFixed(1)} mm long (${each.toFixed(4)} N/mm each), side by side: ${(count * length).toFixed(0)} mm of leaf against the curved beams' ${(2 * p.length).toFixed(0)} mm, as its energy at that travel must be held at a low strain`,
+      'cell.leaves',
+      { leaves, reach },
+    );
   }
   return { cell, spring: k, curve, flat, ...(leaves ? { leaves } : {}), findings: out };
 }

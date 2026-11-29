@@ -16,21 +16,47 @@ import { pathToFileURL } from 'node:url';
 import { transformSync } from 'esbuild';
 
 export function loader(read = (f) => fs.readFileSync(f, 'utf8')) {
-  const cache = new Map(), turned = new Map(); // exports once run; each file's CommonJS, made once (only for speed)
+  const cache = new Map(),
+    turned = new Map(); // exports once run; each file's CommonJS, made once (only for speed)
   const load = (file, from) => {
     if (cache.has(file)) return cache.get(file);
-    if (file.endsWith('.json')) { const data = JSON.parse(read(file)); cache.set(file, data); return data; } // as the web app reads JSON
-    if (!turned.has(file)) turned.set(file, transformSync(read(file), { format: 'cjs', loader: 'js', define: { 'import.meta.url': '__moduleUrl', 'import.meta.resolve': '__resolve' }, logLevel: 'silent' }).code);
+    if (file.endsWith('.json')) {
+      const data = JSON.parse(read(file));
+      cache.set(file, data);
+      return data;
+    } // as the web app reads JSON
+    if (!turned.has(file))
+      turned.set(
+        file,
+        transformSync(read(file), {
+          format: 'cjs',
+          loader: 'js',
+          define: { 'import.meta.url': '__moduleUrl', 'import.meta.resolve': '__resolve' },
+          logLevel: 'silent',
+        }).code,
+      );
     const code = turned.get(file);
     const module = { exports: {} };
-    const node = createRequire(file), resolve = (id) => pathToFileURL(id.startsWith('.') ? path.resolve(path.dirname(file), id) : node.resolve(id)).href;
+    const node = createRequire(file),
+      resolve = (id) =>
+        pathToFileURL(id.startsWith('.') ? path.resolve(path.dirname(file), id) : node.resolve(id)).href;
     const require = (id) => {
       if (id.startsWith('.')) return load(path.resolve(path.dirname(file), id), id);
       if (id.startsWith('@rulecad/')) return load(node.resolve(id), id);
       return node(id);
     };
-    try { new Function('require', 'exports', 'module', '__moduleUrl', '__resolve', code)(require, module.exports, module, pathToFileURL(file).href, resolve); }
-    catch (err) { err.message += ` / failed loading module ${from ?? file}`; throw err; }
+    try {
+      new Function('require', 'exports', 'module', '__moduleUrl', '__resolve', code)(
+        require,
+        module.exports,
+        module,
+        pathToFileURL(file).href,
+        resolve,
+      );
+    } catch (err) {
+      err.message += ` / failed loading module ${from ?? file}`;
+      throw err;
+    }
     cache.set(file, module.exports); // only now, as the web app does
     return module.exports;
   };

@@ -38,8 +38,14 @@ export function insideWorkspace(file) {
   if (host.name !== 'node') return file; // (a workspace in memory has no links)
   const top = path.resolve(WS); // (the workspace's own folder may be reached by a link: only what is inside it counts)
   for (let p = path.resolve(file); p.startsWith(top + path.sep); p = path.dirname(p)) {
-    let link = false; try { link = fs.lstatSync(p).isSymbolicLink(); } catch {} // (not there yet: nothing to follow)
-    if (link) throw new Error(`${path.relative(WS, p)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace. Make ${path.relative(WS, p)} a folder or file of the workspace's own`);
+    let link = false;
+    try {
+      link = fs.lstatSync(p).isSymbolicLink();
+    } catch {} // (not there yet: nothing to follow)
+    if (link)
+      throw new Error(
+        `${path.relative(WS, p)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace. Make ${path.relative(WS, p)} a folder or file of the workspace's own`,
+      );
   }
   return file;
 }

@@ -8,7 +8,9 @@
 let store = null;
 
 /** Where a lamina keeps its slow stages' results (cad sets it; null for none). */
-export function laminaCache(s) { store = s; }
+export function laminaCache(s) {
+  store = s;
+}
 export const cacheOn = () => !!store;
 
 // JSON of a stage's inputs and results: typed arrays as arrays (a frame's dofs), anything else as it is
@@ -32,10 +34,20 @@ export async function stage(name, inputs, compute) {
   const key = await keyOf(name, inputs);
   const hit = store.get(key);
   if (hit !== undefined) return JSON.parse(hit);
-  const made = await compute(), text = pack(made);
+  const made = await compute(),
+    text = pack(made);
   store.put(key, text);
   return JSON.parse(text);
 }
 
 // How long each stage of a lamina takes, on stderr, when LAMINA_TIMES is set (shared by lamina.mjs and flooded.mjs)
-export const timer = (name) => { if (!globalThis.process?.env?.LAMINA_TIMES) return () => {}; const t0 = performance.now(); let last = t0; return (what) => { const now = performance.now(); console.error(`${name} ${what}: ${((now - last) / 1000).toFixed(1)} s (${((now - t0) / 1000).toFixed(1)} s in)`); last = now; }; };
+export const timer = (name) => {
+  if (!globalThis.process?.env?.LAMINA_TIMES) return () => {};
+  const t0 = performance.now();
+  let last = t0;
+  return (what) => {
+    const now = performance.now();
+    console.error(`${name} ${what}: ${((now - last) / 1000).toFixed(1)} s (${((now - t0) / 1000).toFixed(1)} s in)`);
+    last = now;
+  };
+};

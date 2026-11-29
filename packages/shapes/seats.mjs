@@ -10,34 +10,70 @@
 //   clipGroove(shaft, { width, depth, at })         a ring to subtract from a printed shaft, stood up: flat below, sloped above
 import jscad from '@jscad/modeling';
 
-const { cylinder, cylinderElliptic, cuboid, polygon } = jscad.primitives, { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
-const { hull } = jscad.hulls, { union } = jscad.booleans, { extrudeRotate } = jscad.extrusions;
-const OUT = 0.1, TINY = 1e-3, EDGE = 0.05, SEGMENTS = 64;
+const { cylinder, cylinderElliptic, cuboid, polygon } = jscad.primitives,
+  { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
+const { hull } = jscad.hulls,
+  { union } = jscad.booleans,
+  { extrudeRotate } = jscad.extrusions;
+const OUT = 0.1,
+  TINY = 1e-3,
+  EDGE = 0.05,
+  SEGMENTS = 64;
 const UP = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] };
 
 function along(g, into, at = [0, 0, 0]) {
-  const turn = { '-z': (x) => x, '+z': (x) => rotateX(Math.PI, x), '+x': (x) => rotateY(-Math.PI / 2, x), '-x': (x) => rotateY(Math.PI / 2, x),
-    '+y': (x) => rotateX(Math.PI / 2, x), '-y': (x) => rotateX(-Math.PI / 2, x) }[into];
+  const turn = {
+    '-z': (x) => x,
+    '+z': (x) => rotateX(Math.PI, x),
+    '+x': (x) => rotateY(-Math.PI / 2, x),
+    '-x': (x) => rotateY(Math.PI / 2, x),
+    '+y': (x) => rotateX(Math.PI / 2, x),
+    '-y': (x) => rotateX(-Math.PI / 2, x),
+  }[into];
   if (!turn) throw new Error(`into must be +x, -x, +y, -y, +z or -z (got ${into})`);
   return translate(at, turn(g));
 }
-function size(what, name, v, { zero = false } = {}) { if (!(typeof v === 'number' && Number.isFinite(v) && (zero ? v >= 0 : v > 0))) throw new Error(`${what}: ${name} is a size ${zero ? 'of 0 mm or more' : 'above 0 mm'} (got ${v})`); return v; }
+function size(what, name, v, { zero = false } = {}) {
+  if (!(typeof v === 'number' && Number.isFinite(v) && (zero ? v >= 0 : v > 0)))
+    throw new Error(`${what}: ${name} is a size ${zero ? 'of 0 mm or more' : 'above 0 mm'} (got ${v})`);
+  return v;
+}
 // A round cutter from z0 down to z1 (radius r0 to r1), with a 45° ridge on the up side when it goes across a part
 function tear(r0, r1, z0, z1, up) {
-  const ridge = (r, z) => translate([up[0] * (r * Math.SQRT2 - EDGE / Math.SQRT2), up[1] * (r * Math.SQRT2 - EDGE / Math.SQRT2), z], rotateZ(Math.PI / 4, cuboid({ size: [EDGE, EDGE, TINY] })));
-  const round = r0 === r1 ? translate([0, 0, (z0 + z1) / 2], cylinder({ radius: r0, height: Math.abs(z0 - z1), segments: SEGMENTS }))
-    : translate([0, 0, (z0 + z1) / 2], cylinderElliptic({ height: Math.abs(z0 - z1), startRadius: [r1, r1], endRadius: [r0, r0], segments: SEGMENTS }));
+  const ridge = (r, z) =>
+    translate(
+      [up[0] * (r * Math.SQRT2 - EDGE / Math.SQRT2), up[1] * (r * Math.SQRT2 - EDGE / Math.SQRT2), z],
+      rotateZ(Math.PI / 4, cuboid({ size: [EDGE, EDGE, TINY] })),
+    );
+  const round =
+    r0 === r1
+      ? translate([0, 0, (z0 + z1) / 2], cylinder({ radius: r0, height: Math.abs(z0 - z1), segments: SEGMENTS }))
+      : translate(
+          [0, 0, (z0 + z1) / 2],
+          cylinderElliptic({
+            height: Math.abs(z0 - z1),
+            startRadius: [r1, r1],
+            endRadius: [r0, r0],
+            segments: SEGMENTS,
+          }),
+        );
   return up ? hull(round, ridge(r0, z0), ridge(r1, z1)) : round;
 }
 function printerOf(what, p) {
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give the printer's rules ({ printer: v.x1c }): the fit is theirs, so there are no numbers here`);
+  if (!p || typeof p !== 'object')
+    throw new Error(
+      `${what}: give the printer's rules ({ printer: v.x1c }): the fit is theirs, so there are no numbers here`,
+    );
   return p;
 }
 const FITS = ['press', 'slip'];
 function bearingOf(what, b) {
-  if (!b || typeof b !== 'object') throw new Error(`${what}: give the bearing's rules ({ bore, outer_diameter, width }), not ${b}`);
-  const outer = b.outer_diameter ?? b.outer, bore = size(what, 'bore', b.bore);
-  if (!(size(what, 'outer_diameter', outer) > bore)) throw new Error(`${what}: the outer diameter (${outer}) is above the bore (${bore})`);
+  if (!b || typeof b !== 'object')
+    throw new Error(`${what}: give the bearing's rules ({ bore, outer_diameter, width }), not ${b}`);
+  const outer = b.outer_diameter ?? b.outer,
+    bore = size(what, 'bore', b.bore);
+  if (!(size(what, 'outer_diameter', outer) > bore))
+    throw new Error(`${what}: the outer diameter (${outer}) is above the bore (${bore})`);
   return { bore, outer, width: size(what, 'width', b.width) };
 }
 
@@ -52,17 +88,32 @@ function bearingOf(what, b) {
  *   pocket: the diameter as drawn; relief: the diameter past the ledge; clearance: what's left across it once printed (below 0, a press)
  */
 export function seatSize(bearing, { fit = 'press', lip, printer } = {}) {
-  const what = 'bearingSeat', b = bearingOf(what, bearing), p = printerOf(what, printer), comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true });
+  const what = 'bearingSeat',
+    b = bearingOf(what, bearing),
+    p = printerOf(what, printer),
+    comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true });
   let clearance;
   if (typeof fit === 'number') clearance = fit;
   else if (fit === 'press') clearance = -size(what, 'printer.press', p.press, { zero: true });
   else if (fit === 'slip') clearance = size(what, 'printer.slip', p.slip, { zero: true });
   else throw new Error(`${what}: fit is ${FITS.join(' or ')}, or a clearance in mm (got ${fit})`);
-  const radial = (b.outer - b.bore) / 2, ledge = lip ?? radial / 4;
+  const radial = (b.outer - b.bore) / 2,
+    ledge = lip ?? radial / 4;
   size(what, 'lip', ledge);
-  if (ledge > radial / 2) throw new Error(`${what}: a lip of ${ledge} mm reaches the inner race (the races are ${radial} mm deep together: ${radial / 2} mm at most)`);
+  if (ledge > radial / 2)
+    throw new Error(
+      `${what}: a lip of ${ledge} mm reaches the inner race (the races are ${radial} mm deep together: ${radial / 2} mm at most)`,
+    );
   const pocket = b.outer + comp + clearance;
-  return { pocket: +pocket.toFixed(4), depth: b.width, relief: +(pocket - 2 * ledge).toFixed(4), lip: ledge, fit, clearance, comp };
+  return {
+    pocket: +pocket.toFixed(4),
+    depth: b.width,
+    relief: +(pocket - 2 * ledge).toFixed(4),
+    lip: ledge,
+    fit,
+    clearance,
+    comp,
+  };
 }
 
 /**
@@ -74,18 +125,61 @@ export function seatSize(bearing, { fit = 'press', lip, printer } = {}) {
  *   relief: how far past the ledge (mm); through: run the relief out of the far face; lead: the lead-in chamfer at the mouth (none across a part, where its top half would overhang)
  * @returns {object} a JSCAD geom3 to subtract, with .seat holding seatSize's numbers
  */
-export function bearingSeat(bearing, { fit = 'press', lip, relief = 1, through = false, into = '-z', lead = UP[into] ? 0 : 0.4, printer, at = [0, 0, 0] } = {}) {
-  const what = 'bearingSeat', s = seatSize(bearing, { fit, lip, printer });
-  size(what, 'relief', relief); size(what, 'lead', lead, { zero: true });
-  const R = s.pocket / 2, r = s.relief / 2, up = UP[into] ?? null, D = s.depth, past = D + relief + (through ? OUT : 0);
-  if (up) { // across a part, a teardrop's roof on each step
+export function bearingSeat(
+  bearing,
+  {
+    fit = 'press',
+    lip,
+    relief = 1,
+    through = false,
+    into = '-z',
+    lead = UP[into] ? 0 : 0.4,
+    printer,
+    at = [0, 0, 0],
+  } = {},
+) {
+  const what = 'bearingSeat',
+    s = seatSize(bearing, { fit, lip, printer });
+  size(what, 'relief', relief);
+  size(what, 'lead', lead, { zero: true });
+  const R = s.pocket / 2,
+    r = s.relief / 2,
+    up = UP[into] ?? null,
+    D = s.depth,
+    past = D + relief + (through ? OUT : 0);
+  if (up) {
+    // across a part, a teardrop's roof on each step
     const cuts = [tear(R, R, lead ? 0 : OUT, -D, up), tear(r, r, -D + EDGE, -past, up)];
     if (lead) cuts.push(tear(R + lead, R, 0, -lead, up), tear(R + lead, R + lead, OUT, 0, up));
     return Object.assign(along(union(cuts), into, at), { seat: s });
   }
   // Going up or down, one profile turned about the axis: no seams between the steps for a boolean to leak at
-  const mouth = lead ? [[R + lead, OUT], [R + lead, 0], [R, -lead]] : [[R, OUT]], z0 = -D, floor = through ? Math.min(-past, -D - R) - OUT : -past;
-  const inner = into === '+z' ? (through ? [[R, z0], [r, z0 - (R - r)], [r, floor]] : [[R, z0], [TINY, z0 - (R - TINY)]]) : [[R, z0], [r, z0], [r, -past]];
+  const mouth = lead
+      ? [
+          [R + lead, OUT],
+          [R + lead, 0],
+          [R, -lead],
+        ]
+      : [[R, OUT]],
+    z0 = -D,
+    floor = through ? Math.min(-past, -D - R) - OUT : -past;
+  const inner =
+    into === '+z'
+      ? through
+        ? [
+            [R, z0],
+            [r, z0 - (R - r)],
+            [r, floor],
+          ]
+        : [
+            [R, z0],
+            [TINY, z0 - (R - TINY)],
+          ]
+      : [
+          [R, z0],
+          [r, z0],
+          [r, -past],
+        ];
   const pts = [[0, OUT], ...mouth, ...inner, [0, inner.at(-1)[1]]].reverse();
   const turned = extrudeRotate({ segments: SEGMENTS }, polygon({ points: pts }));
   const g = along(turned, into, at);
@@ -99,8 +193,23 @@ export function bearingSeat(bearing, { fit = 'press', lip, relief = 1, through =
  * @type {Record<'slide' | 'press', { value: number, unit: string, rule: string, kind: string, source: string, checked: string }>}
  */
 export const SHAFT_FITS = {
-  slide: { value: 0.05, unit: 'mm', rule: 'Gap each side of a shaft in its bore, with the printed hole\'s shrinkage allowed for, so it slides on and no more: a 5 mm D-shaft slides comfortably in a bore drawn 5.2 mm (0.05 each side and hole_comp 0.1), is tight in 5.1 mm and will not go in 5.0 mm', kind: 'measured', source: 'fit bar row 2, examples/bench/projects/benchmarks/MEASURE.md row 3, PLA on the X1C', checked: '2026-11-10' },
-  press: { value: -0.02, unit: 'mm', rule: 'Each side of a shaft in a press-fit bore as printed: a hair tight, 0.8% strain on a 5 mm shaft, well inside what PLA stretches to before it cracks. A D flat does the driving. A bore drawn 5.06 mm for a 5 mm shaft falls between the fit bar\'s 5.1 mm (tight) and 5.0 mm (too tight)', kind: 'estimate', source: 'A reasoned guess, between the fit bar\'s tight and too tight bores (examples/bench/projects/benchmarks/MEASURE.md row 3); not yet pressed and turned under load', checked: '2026-11-10' }
+  slide: {
+    value: 0.05,
+    unit: 'mm',
+    rule: "Gap each side of a shaft in its bore, with the printed hole's shrinkage allowed for, so it slides on and no more: a 5 mm D-shaft slides comfortably in a bore drawn 5.2 mm (0.05 each side and hole_comp 0.1), is tight in 5.1 mm and will not go in 5.0 mm",
+    kind: 'measured',
+    source: 'fit bar row 2, examples/bench/projects/benchmarks/MEASURE.md row 3, PLA on the X1C',
+    checked: '2026-11-10',
+  },
+  press: {
+    value: -0.02,
+    unit: 'mm',
+    rule: "Each side of a shaft in a press-fit bore as printed: a hair tight, 0.8% strain on a 5 mm shaft, well inside what PLA stretches to before it cracks. A D flat does the driving. A bore drawn 5.06 mm for a 5 mm shaft falls between the fit bar's 5.1 mm (tight) and 5.0 mm (too tight)",
+    kind: 'estimate',
+    source:
+      "A reasoned guess, between the fit bar's tight and too tight bores (examples/bench/projects/benchmarks/MEASURE.md row 3); not yet pressed and turned under load",
+    checked: '2026-11-10',
+  },
 };
 const SHAFT_FIT_NAMES = ['slide', 'press', 'run'];
 
@@ -122,16 +231,31 @@ export function shaftBore(shaft, { fit = 'slide', across, printer, what = 'shaft
   size(what, 'shaft', shaft);
   // hole_comp may be below 0 here, for a printer whose holes come out large: motors' bore has always taken one
   const comp = p.hole_comp;
-  if (!(typeof comp === 'number' && Number.isFinite(comp))) throw new Error(`${what}: printer.hole_comp is a number of mm, how much smaller across a printed hole comes out (got ${comp})`);
+  if (!(typeof comp === 'number' && Number.isFinite(comp)))
+    throw new Error(
+      `${what}: printer.hole_comp is a number of mm, how much smaller across a printed hole comes out (got ${comp})`,
+    );
   let each, kind;
-  if (typeof fit === 'number') { if (!Number.isFinite(fit) || 2 * fit + comp <= -shaft) throw new Error(`${what}: a fit of ${fit} mm each side${comp < 0 ? ` and hole_comp ${comp}` : ''} leaves no bore for a ${shaft} mm shaft`); each = fit; kind = 'given'; }
-  else if (fit === 'run') { each = size(what, 'printer.fit', p.fit); kind = 'derived'; }
-  else if (typeof fit === 'string' && Object.hasOwn(SHAFT_FITS, fit)) { each = SHAFT_FITS[fit].value; kind = SHAFT_FITS[fit].kind; }
-  else throw new Error(`${what}: fit is ${SHAFT_FIT_NAMES.join(', ')}, or a gap each side in mm (got ${fit})`);
+  if (typeof fit === 'number') {
+    if (!Number.isFinite(fit) || 2 * fit + comp <= -shaft)
+      throw new Error(
+        `${what}: a fit of ${fit} mm each side${comp < 0 ? ` and hole_comp ${comp}` : ''} leaves no bore for a ${shaft} mm shaft`,
+      );
+    each = fit;
+    kind = 'given';
+  } else if (fit === 'run') {
+    each = size(what, 'printer.fit', p.fit);
+    kind = 'derived';
+  } else if (typeof fit === 'string' && Object.hasOwn(SHAFT_FITS, fit)) {
+    each = SHAFT_FITS[fit].value;
+    kind = SHAFT_FITS[fit].kind;
+  } else throw new Error(`${what}: fit is ${SHAFT_FIT_NAMES.join(', ')}, or a gap each side in mm (got ${fit})`);
   const out = { diameter: +(shaft + 2 * each + comp).toFixed(4), each, comp, fit, kind };
-  if (!(out.diameter > 0)) throw new Error(`${what}: hole_comp ${comp} leaves no bore for a ${shaft} mm shaft at ${fit}`);
+  if (!(out.diameter > 0))
+    throw new Error(`${what}: hole_comp ${comp} leaves no bore for a ${shaft} mm shaft at ${fit}`);
   if (across != null) {
-    if (size(what, 'across', across) > shaft) throw new Error(`${what}: across the flat (${across}) is at most the shaft's diameter, ${shaft} mm`);
+    if (size(what, 'across', across) > shaft)
+      throw new Error(`${what}: across the flat (${across}) is at most the shaft's diameter, ${shaft} mm`);
     out.across = +(across + 2 * each + comp).toFixed(4);
   }
   return out;
@@ -147,17 +271,45 @@ export function shaftBore(shaft, { fit = 'slide', across, printer, what = 'shaft
  *   side in mm, the same as a number for fit
  * @returns {object} a JSCAD geom3, with .bore the diameter as drawn and .clearance each side
  */
-export function plainBearing(shaft, { fit, clearance, length, wall, through = false, printer, at = [0, 0, 0], into = '-z', what = 'plainBearing' } = {}) {
+export function plainBearing(
+  shaft,
+  { fit, clearance, length, wall, through = false, printer, at = [0, 0, 0], into = '-z', what = 'plainBearing' } = {},
+) {
   printerOf(what, printer);
-  size(what, 'shaft', shaft); size(what, 'length', length);
-  if (clearance != null && fit != null) throw new Error(`${what}: give fit or clearance, not both: a clearance is a fit in mm each side`);
+  size(what, 'shaft', shaft);
+  size(what, 'length', length);
+  if (clearance != null && fit != null)
+    throw new Error(`${what}: give fit or clearance, not both: a clearance is a fit in mm each side`);
   if (clearance != null) size(what, 'clearance', clearance);
-  const b = shaftBore(shaft, { fit: clearance ?? fit ?? 'run', printer, what }), bore = b.diameter, gap = b.each;
-  if (wall == null) return Object.assign(along(tear(bore / 2, bore / 2, OUT, -length - (through ? OUT : 0), UP[into] ?? null), into, at), { bore, clearance: gap, fit: b.fit, kind: b.kind });
+  const b = shaftBore(shaft, { fit: clearance ?? fit ?? 'run', printer, what }),
+    bore = b.diameter,
+    gap = b.each;
+  if (wall == null)
+    return Object.assign(
+      along(tear(bore / 2, bore / 2, OUT, -length - (through ? OUT : 0), UP[into] ?? null), into, at),
+      { bore, clearance: gap, fit: b.fit, kind: b.kind },
+    );
   size(what, 'wall', wall);
-  if (UP[into]) throw new Error(`${what}: a bush with a wall prints standing up (into +z or -z): a tube on its side wouldn't print round. Bore across a part with no wall instead`);
-  const outer = bore / 2 + wall, inner = bore / 2, chamfer = Math.min(0.4, wall / 2);
-  const g = extrudeRotate({ segments: SEGMENTS }, polygon({ points: [[inner + chamfer, 0], [outer - chamfer, 0], [outer, chamfer], [outer, length], [inner, length], [inner, chamfer]] }));
+  if (UP[into])
+    throw new Error(
+      `${what}: a bush with a wall prints standing up (into +z or -z): a tube on its side wouldn't print round. Bore across a part with no wall instead`,
+    );
+  const outer = bore / 2 + wall,
+    inner = bore / 2,
+    chamfer = Math.min(0.4, wall / 2);
+  const g = extrudeRotate(
+    { segments: SEGMENTS },
+    polygon({
+      points: [
+        [inner + chamfer, 0],
+        [outer - chamfer, 0],
+        [outer, chamfer],
+        [outer, length],
+        [inner, length],
+        [inner, chamfer],
+      ],
+    }),
+  );
   return Object.assign(translate(at, g), { bore, clearance: gap, fit: b.fit, kind: b.kind });
 }
 
@@ -169,12 +321,31 @@ export function plainBearing(shaft, { fit, clearance, length, wall, through = fa
  * @returns {object} a JSCAD geom3 to add
  */
 export function shaftShoulder(shaft, { shoulder, height, at = [0, 0, 0] } = {}) {
-  const what = 'shaftShoulder', a = size(what, 'shaft', shaft) / 2, b = size(what, 'shoulder', shoulder) / 2;
+  const what = 'shaftShoulder',
+    a = size(what, 'shaft', shaft) / 2,
+    b = size(what, 'shoulder', shoulder) / 2;
   size(what, 'height', height);
   if (b <= a) throw new Error(`${what}: the shoulder (${shoulder}) stands proud of the shaft (${shaft})`);
-  if (height < b - a) throw new Error(`${what}: a ${shoulder} mm collar on a ${shaft} mm shaft is ${b - a} mm of 45° underside, and ${height} mm isn't enough to draw it`);
+  if (height < b - a)
+    throw new Error(
+      `${what}: a ${shoulder} mm collar on a ${shaft} mm shaft is ${b - a} mm of 45° underside, and ${height} mm isn't enough to draw it`,
+    );
   // the solid runs in to the axis, so it joins the shaft whatever the shaft is drawn as
-  return translate(at, extrudeRotate({ segments: SEGMENTS }, polygon({ points: [[0, -height], [a - TINY, -height], [b, -height + (b - a) + TINY], [b, 0], [0, 0]] })));
+  return translate(
+    at,
+    extrudeRotate(
+      { segments: SEGMENTS },
+      polygon({
+        points: [
+          [0, -height],
+          [a - TINY, -height],
+          [b, -height + (b - a) + TINY],
+          [b, 0],
+          [0, 0],
+        ],
+      }),
+    ),
+  );
 }
 
 /**
@@ -185,13 +356,28 @@ export function shaftShoulder(shaft, { shoulder, height, at = [0, 0, 0] } = {}) 
  * @returns {object} a JSCAD geom3 to subtract, with .root the diameter at the groove's root
  */
 export function clipGroove(shaft, { width, depth, at = [0, 0, 0] } = {}) {
-  const what = 'clipGroove', R = size(what, 'shaft', shaft) / 2;
-  size(what, 'width', width); size(what, 'depth', depth);
-  if (depth >= R / 2) throw new Error(`${what}: a groove ${depth} mm deep leaves too little of a ${shaft} mm shaft (under ${R / 2} mm)`);
-  const r = R - depth, over = R + 1, rise = 1.2 * (over - r);
+  const what = 'clipGroove',
+    R = size(what, 'shaft', shaft) / 2;
+  size(what, 'width', width);
+  size(what, 'depth', depth);
+  if (depth >= R / 2)
+    throw new Error(`${what}: a groove ${depth} mm deep leaves too little of a ${shaft} mm shaft (under ${R / 2} mm)`);
+  const r = R - depth,
+    over = R + 1,
+    rise = 1.2 * (over - r);
   // The upper face is a little steeper than 45° (a slope of exactly the limit is an overhang by a hair, sliced). The
   // cutter's outside runs 1 mm past the shaft, with its slope carried on so the face is one line
-  const g = extrudeRotate({ segments: SEGMENTS }, polygon({ points: [[r, 0], [over, 0], [over, width + rise], [r, width]] }));
+  const g = extrudeRotate(
+    { segments: SEGMENTS },
+    polygon({
+      points: [
+        [r, 0],
+        [over, 0],
+        [over, width + rise],
+        [r, width],
+      ],
+    }),
+  );
   return Object.assign(translate(at, g), { root: 2 * r });
 }
 
@@ -202,10 +388,26 @@ export function clipGroove(shaft, { width, depth, at = [0, 0, 0] } = {}) {
  * @param {{ fit?: 'press' | 'slip' | number, clearance?: number, through?: boolean, printer: object, at?: number[], into?: string }} o clearance: round the rod, each side
  * @returns {object} a JSCAD geom3 to subtract, with .pocket the diameter as drawn
  */
-export function lm8uuPocket(bearing, { fit = 'press', clearance = 1, through = false, printer, at = [0, 0, 0], into = '-z' } = {}) {
-  const what = 'lm8uuPocket', p = printerOf(what, printer), L = size(what, 'length', bearing?.length), s = seatSize({ bore: bearing?.bore, outer_diameter: bearing?.outer_diameter, width: L }, { fit, printer: p, lip: 0.01 }), up = UP[into] ?? null, R = s.pocket / 2, rod = bearing.bore / 2 + clearance;
+export function lm8uuPocket(
+  bearing,
+  { fit = 'press', clearance = 1, through = false, printer, at = [0, 0, 0], into = '-z' } = {},
+) {
+  const what = 'lm8uuPocket',
+    p = printerOf(what, printer),
+    L = size(what, 'length', bearing?.length),
+    s = seatSize(
+      { bore: bearing?.bore, outer_diameter: bearing?.outer_diameter, width: L },
+      { fit, printer: p, lip: 0.01 },
+    ),
+    up = UP[into] ?? null,
+    R = s.pocket / 2,
+    rod = bearing.bore / 2 + clearance;
   const cuts = [tear(R, R, OUT, -L, up)];
-  if (into === '+z') { const rise = R - rod; cuts.push(tear(R, rod, -L, -L - rise)); cuts.push(tear(rod, rod, -L - rise / 2, -(L + rise + (through ? OUT : 2)))); } else cuts.push(tear(rod, rod, -L + EDGE, -(L + 2 + (through ? OUT : 0)), up));
+  if (into === '+z') {
+    const rise = R - rod;
+    cuts.push(tear(R, rod, -L, -L - rise));
+    cuts.push(tear(rod, rod, -L - rise / 2, -(L + rise + (through ? OUT : 2))));
+  } else cuts.push(tear(rod, rod, -L + EDGE, -(L + 2 + (through ? OUT : 0)), up));
   return Object.assign(along(union(cuts), into, at), { pocket: s.pocket, clearance: s.clearance });
 }
 
@@ -214,7 +416,10 @@ export function lm8uuPocket(bearing, { fit = 'press', clearance = 1, through = f
 function screwHole(what, given, part, comp) {
   if (given != null) return size(what, 'hole', given);
   const own = part.hole_diameter ?? part.mount_hole_diameter;
-  if (own == null) throw new Error(`${what}: give the screws' hole as drawn ({ hole: fixings.holeModel('M3', { printer }).diameter }), or the part's own hole_diameter: there is no screw size here`);
+  if (own == null)
+    throw new Error(
+      `${what}: give the screws' hole as drawn ({ hole: fixings.holeModel('M3', { printer }).diameter }), or the part's own hole_diameter: there is no screw size here`,
+    );
   return size(what, 'hole_diameter', own) + comp;
 }
 
@@ -232,11 +437,32 @@ function screwHole(what, given, part, comp) {
  * @returns {object} a JSCAD geom3 to subtract, with .flange and .body the diameters as drawn, and .hole the screws' holes as drawn
  */
 export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth } = {}) {
-  const what = 'nutTrap', p = printerOf(what, printer), comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true }), gap = fit ?? 2 * size(what, 'printer.fit', p.fit), flange = size(what, 'flange_diameter', nut?.flange_diameter), body = size(what, 'body_diameter', nut.body_diameter), length = size(what, 'length', nut.length), circle = size(what, 'hole_circle', nut.hole_circle), n = size(what, 'hole_count', nut.hole_count);
+  const what = 'nutTrap',
+    p = printerOf(what, printer),
+    comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true }),
+    gap = fit ?? 2 * size(what, 'printer.fit', p.fit),
+    flange = size(what, 'flange_diameter', nut?.flange_diameter),
+    body = size(what, 'body_diameter', nut.body_diameter),
+    length = size(what, 'length', nut.length),
+    circle = size(what, 'hole_circle', nut.hole_circle),
+    n = size(what, 'hole_count', nut.hole_count);
   const hole = screwHole(what, hole_, nut, comp);
-  const t = nut.flange_thickness ?? nut.flange_width ?? 3.5, D = depth ?? length, r = (body + comp + gap) / 2, R = (flange + comp + gap) / 2;
-  if (circle / 2 + (hole - comp) / 2 > R + 0.01 || circle / 2 - (hole - comp) / 2 < r) throw new Error(`nutTrap: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`);
-  const cuts = [tear(R, R, OUT, -t), tear(r, r, -t + EDGE, -D - OUT)], holes = Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n; return translate([(circle / 2) * Math.cos(a), (circle / 2) * Math.sin(a), 0], tear(hole / 2, hole / 2, 0, -D - OUT)); });
+  const t = nut.flange_thickness ?? nut.flange_width ?? 3.5,
+    D = depth ?? length,
+    r = (body + comp + gap) / 2,
+    R = (flange + comp + gap) / 2;
+  if (circle / 2 + (hole - comp) / 2 > R + 0.01 || circle / 2 - (hole - comp) / 2 < r)
+    throw new Error(
+      `nutTrap: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`,
+    );
+  const cuts = [tear(R, R, OUT, -t), tear(r, r, -t + EDGE, -D - OUT)],
+    holes = Array.from({ length: n }, (_, i) => {
+      const a = (i * 2 * Math.PI) / n;
+      return translate(
+        [(circle / 2) * Math.cos(a), (circle / 2) * Math.sin(a), 0],
+        tear(hole / 2, hole / 2, 0, -D - OUT),
+      );
+    });
   return Object.assign(translate(at, union(...cuts, ...holes)), { flange: 2 * R, body: 2 * r, hole });
 }
 
@@ -248,8 +474,19 @@ export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth 
  *   fit: as shaftBore (default slide); run, for an idler that turns on its axle
  * @returns {object} a JSCAD geom3 to subtract, with .bore the diameter as drawn and .clearance each side
  */
-export function pulleyBore(pulley, { length, fit = 'slide', printer, at = [0, 0, 0], into = '-z', through = false } = {}) {
-  return plainBearing(size('pulleyBore', 'bore', pulley?.bore), { length, fit, printer, at, into, through, what: 'pulleyBore' });
+export function pulleyBore(
+  pulley,
+  { length, fit = 'slide', printer, at = [0, 0, 0], into = '-z', through = false } = {},
+) {
+  return plainBearing(size('pulleyBore', 'bore', pulley?.bore), {
+    length,
+    fit,
+    printer,
+    at,
+    into,
+    through,
+    what: 'pulleyBore',
+  });
 }
 
 /**
@@ -259,9 +496,22 @@ export function pulleyBore(pulley, { length, fit = 'slide', printer, at = [0, 0,
  * @returns {object} a JSCAD geom3 to add, x along the belt, z up
  */
 export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
-  const what = 'beltClamp', pitch = size(what, 'pitch', belt?.pitch), width = size(what, 'width', belt.width);
-  size(what, 'length', length); size(what, 'height', height); size(what, 'wall', wall);
-  const count = Math.floor(length / pitch), base = translate([0, 0, height / 2], cuboid({ size: [length, width + 2 * wall, height] })), teeth = [], tooth = pitch * 0.45;
-  for (let i = 0; i < count; i++) teeth.push(translate([-length / 2 + pitch * (i + 0.5), 0, height + 0.375], cuboid({ size: [tooth, width + 2 * wall, 0.75] })));
+  const what = 'beltClamp',
+    pitch = size(what, 'pitch', belt?.pitch),
+    width = size(what, 'width', belt.width);
+  size(what, 'length', length);
+  size(what, 'height', height);
+  size(what, 'wall', wall);
+  const count = Math.floor(length / pitch),
+    base = translate([0, 0, height / 2], cuboid({ size: [length, width + 2 * wall, height] })),
+    teeth = [],
+    tooth = pitch * 0.45;
+  for (let i = 0; i < count; i++)
+    teeth.push(
+      translate(
+        [-length / 2 + pitch * (i + 0.5), 0, height + 0.375],
+        cuboid({ size: [tooth, width + 2 * wall, 0.75] }),
+      ),
+    );
   return translate(at, union(base, ...teeth));
 }

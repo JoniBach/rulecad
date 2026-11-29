@@ -17,7 +17,16 @@ import * as frames from '@rulecad/frames';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { beamModel, beam, beamAnchor, cutList, beamMarks, beamSheet, printedBeam, printedInPlace } from '@rulecad/frames';
+import {
+  beamModel,
+  beam,
+  beamAnchor,
+  cutList,
+  beamMarks,
+  beamSheet,
+  printedBeam,
+  printedInPlace,
+} from '@rulecad/frames';
 import { frame } from '@rulecad/model-link';
 import { RULE_DIRS, paths } from './workspace.mjs';
 import { named } from './parts.mjs';
@@ -39,32 +48,80 @@ export const framesContext = () => contextIn(RULE_DIRS[0]);
  * @param {object} it the item @param {(x: any) => number} num the assembly's expressions @param {object} [context] framesContext()'s
  */
 export function beamOf(it, num, context = framesContext()) {
-  const what = `item ${it.id}`, b = it.beam;
-  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error(`${what}: beam is { "profile", "length", "material" } (got ${shown(b)})`);
-  for (const k of Object.keys(b)) if (!KEYS.includes(k)) throw new Error(`${what}: a beam has no "${k}": it takes ${KEYS.join(', ')}`);
-  if (typeof b.profile !== 'string' || !b.profile) throw new Error(`${what}: beam.profile names a profile, such as 2020-misumi-hfs5 (got ${shown(b.profile)})`);
-  if (b.printed != null && typeof b.printed !== 'boolean' && (typeof b.printed !== 'object' || Array.isArray(b.printed))) throw new Error(`${what}: beam.printed is true, false, or how it prints: { "pose": "lying", "walls": 3, "infill": 0.4, "end": "insert" } (got ${shown(b.printed)})`);
-  if (b.laid != null && (typeof b.laid !== 'boolean' || (b.laid && !b.printed))) throw new Error(`${what}: beam.laid draws a printed beam as it prints: true or false, with printed (got ${shown(b.laid)}${b.printed ? '' : ' on a bought beam'})`);
-  if (b.ops != null && !Array.isArray(b.ops)) throw new Error(`${what}: beam.ops is a list of operations, [{ "op": "tap", "at": "a" }] (got ${shown(b.ops)})`);
+  const what = `item ${it.id}`,
+    b = it.beam;
+  if (!b || typeof b !== 'object' || Array.isArray(b))
+    throw new Error(`${what}: beam is { "profile", "length", "material" } (got ${shown(b)})`);
+  for (const k of Object.keys(b))
+    if (!KEYS.includes(k)) throw new Error(`${what}: a beam has no "${k}": it takes ${KEYS.join(', ')}`);
+  if (typeof b.profile !== 'string' || !b.profile)
+    throw new Error(`${what}: beam.profile names a profile, such as 2020-misumi-hfs5 (got ${shown(b.profile)})`);
+  if (
+    b.printed != null &&
+    typeof b.printed !== 'boolean' &&
+    (typeof b.printed !== 'object' || Array.isArray(b.printed))
+  )
+    throw new Error(
+      `${what}: beam.printed is true, false, or how it prints: { "pose": "lying", "walls": 3, "infill": 0.4, "end": "insert" } (got ${shown(b.printed)})`,
+    );
+  if (b.laid != null && (typeof b.laid !== 'boolean' || (b.laid && !b.printed)))
+    throw new Error(
+      `${what}: beam.laid draws a printed beam as it prints: true or false, with printed (got ${shown(b.laid)}${b.printed ? '' : ' on a bought beam'})`,
+    );
+  if (b.ops != null && !Array.isArray(b.ops))
+    throw new Error(`${what}: beam.ops is a list of operations, [{ "op": "tap", "at": "a" }] (got ${shown(b.ops)})`);
   // an operation's numbers may be expressions, as a length is
-  const ops = (b.ops ?? []).map((o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, OP_NUMBERS.includes(k) && v != null ? num(v) : k === 'size' && Array.isArray(v) ? v.map(num) : v])) : o));
-  if (b.material != null && typeof b.material !== 'string') throw new Error(`${what}: beam.material is a material set's name, such as al6063-t5 (got ${shown(b.material)})`);
+  const ops = (b.ops ?? []).map((o) =>
+    o && typeof o === 'object' && !Array.isArray(o)
+      ? Object.fromEntries(
+          Object.entries(o).map(([k, v]) => [
+            k,
+            OP_NUMBERS.includes(k) && v != null ? num(v) : k === 'size' && Array.isArray(v) ? v.map(num) : v,
+          ]),
+        )
+      : o,
+  );
+  if (b.material != null && typeof b.material !== 'string')
+    throw new Error(`${what}: beam.material is a material set's name, such as al6063-t5 (got ${shown(b.material)})`);
   const ends = it.from != null || it.to != null;
-  if (ends && (it.from == null || it.to == null)) throw new Error(`${what}: a beam placed by its ends gives both: from (end a) and to (end b)`);
-  if (ends && (it.at != null || it.rotate != null)) throw new Error(`${what}: a beam is placed by its ends (from, to, roll) or by at and rotate, not both`);
-  if (!ends && it.roll != null) throw new Error(`${what}: roll turns a beam placed by its ends: give from and to, or turn it with rotate`);
-  if (ends && it.repeat) throw new Error(`${what}: a beam placed by its ends is one beam: give each its own item, or place it with at and repeat`);
-  for (const k of ['from', 'to']) if (ends && !(Array.isArray(it[k]) && it[k].length === 3)) throw new Error(`${what}: ${k} is a point, [x, y, z] (got ${shown(it[k])})`);
+  if (ends && (it.from == null || it.to == null))
+    throw new Error(`${what}: a beam placed by its ends gives both: from (end a) and to (end b)`);
+  if (ends && (it.at != null || it.rotate != null))
+    throw new Error(`${what}: a beam is placed by its ends (from, to, roll) or by at and rotate, not both`);
+  if (!ends && it.roll != null)
+    throw new Error(`${what}: roll turns a beam placed by its ends: give from and to, or turn it with rotate`);
+  if (ends && it.repeat)
+    throw new Error(
+      `${what}: a beam placed by its ends is one beam: give each its own item, or place it with at and repeat`,
+    );
+  for (const k of ['from', 'to'])
+    if (ends && !(Array.isArray(it[k]) && it[k].length === 3))
+      throw new Error(`${what}: ${k} is a point, [x, y, z] (got ${shown(it[k])})`);
   const span = ends ? Math.hypot(...[0, 1, 2].map((i) => num(it.to[i]) - num(it.from[i]))) : null;
-  if (b.length == null && span == null) throw new Error(`${what}: give the beam a length, or place it by its ends (from and to) so the length is theirs`);
+  if (b.length == null && span == null)
+    throw new Error(`${what}: give the beam a length, or place it by its ends (from and to) so the length is theirs`);
   const length = b.length != null ? num(b.length) : span;
-  if (!(Number.isFinite(length) && length > 0)) throw new Error(`${what}: a beam's length is above 0 mm (got ${shown(b.length ?? length)}${b.length == null ? ': its ends are at one point' : ''})`);
-  if (span != null && Math.abs(span - length) > 1e-3) throw new Error(`${what}: its length is ${mm(length)} mm, and its ends are ${mm(span)} mm apart: leave the length out, or move an end`);
+  if (!(Number.isFinite(length) && length > 0))
+    throw new Error(
+      `${what}: a beam's length is above 0 mm (got ${shown(b.length ?? length)}${b.length == null ? ': its ends are at one point' : ''})`,
+    );
+  if (span != null && Math.abs(span - length) > 1e-3)
+    throw new Error(
+      `${what}: its length is ${mm(length)} mm, and its ends are ${mm(span)} mm apart: leave the length out, or move an end`,
+    );
   const given = givenFor(context, b.profile);
   let model;
   try {
-    model = beamModel(frames.profileModel(b.profile, {}, given), { length, ...(b.material ? { material: b.material } : {}), ...(ops.length ? { ops } : {}), ...(b.printed ? { printed: b.printed } : {}), given });
-  } catch (e) { throw new Error(`${what}: ${strip(e)}`); }
+    model = beamModel(frames.profileModel(b.profile, {}, given), {
+      length,
+      ...(b.material ? { material: b.material } : {}),
+      ...(ops.length ? { ops } : {}),
+      ...(b.printed ? { printed: b.printed } : {}),
+      given,
+    });
+  } catch (e) {
+    throw new Error(`${what}: ${strip(e)}`);
+  }
   return { model, length };
 }
 
@@ -75,12 +132,25 @@ export function beamOf(it, num, context = framesContext()) {
  */
 export function beamPlace(it, num) {
   if (it.from == null) return null;
-  const a = it.from.map(num), b = it.to.map(num), z = b.map((v, k) => v - a[k]), l = Math.hypot(...z), u = z.map((v) => v / l);
-  const up = Math.abs(u[2]) > Math.cos(0.1 * Math.PI / 180) ? [0, 1, 0] : [0, 0, 1], d = up[0] * u[0] + up[1] * u[1] + up[2] * u[2];
-  const yl = up.map((v, k) => v - d * u[k]), n = Math.hypot(...yl), y = yl.map((v) => v / n);
+  const a = it.from.map(num),
+    b = it.to.map(num),
+    z = b.map((v, k) => v - a[k]),
+    l = Math.hypot(...z),
+    u = z.map((v) => v / l);
+  const up = Math.abs(u[2]) > Math.cos((0.1 * Math.PI) / 180) ? [0, 1, 0] : [0, 0, 1],
+    d = up[0] * u[0] + up[1] * u[1] + up[2] * u[2];
+  const yl = up.map((v, k) => v - d * u[k]),
+    n = Math.hypot(...yl),
+    y = yl.map((v) => v / n);
   const x = [y[1] * u[2] - y[2] * u[1], y[2] * u[0] - y[0] * u[2], y[0] * u[1] - y[1] * u[0]]; // y × z
-  const r = (it.roll != null ? num(it.roll) : 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-  return frame(a, u, x.map((v, k) => c * v + s * y[k]));
+  const r = ((it.roll != null ? num(it.roll) : 0) * Math.PI) / 180,
+    c = Math.cos(r),
+    s = Math.sin(r);
+  return frame(
+    a,
+    u,
+    x.map((v, k) => c * v + s * y[k]),
+  );
 }
 
 /**
@@ -92,29 +162,104 @@ export function beamBuilt(it, num, id, context = framesContext()) {
   const { model: m, length } = beamOf(it, num, context);
   if (m.printed) return printedBuilt(it, m, id);
   const meta = { body: { label: `${m.profile.name} x ${mm(length)} mm` } };
-  const parts = named({ body: beam(m) }, meta), link = named({ body: beam(m, { display: 'link', tracks: true }) }, meta)[0];
+  const parts = named({ body: beam(m) }, meta),
+    link = named({ body: beam(m, { display: 'link', tracks: true }) }, meta)[0];
   parts[0].collide = link.geometry; // (the overlap check measures the envelope, light, less any V tracks: a V-wheel's rim runs in them, and a rim out of them hits the beam)
-  const anchors = Object.fromEntries(Object.entries(m.anchors).map(([k, a]) => [k, { at: a.origin, axis: a.axis, ref: a.ref }]));
-  const values = { length, width: m.profile.width, height: m.profile.height, area: m.area, ...(m.mass != null ? { mass: m.mass } : {}) };
-  const entries = Object.entries(m.profile.figures).filter(([, f]) => typeof f?.value === 'number').map(([k, f]) => ({ name: `${m.profile.name}.${k}`, value: f.value, unit: f.unit, rule: f.rule, kind: f.kind, source: f.source, checked: f.checked, set: m.profile.name }));
+  const anchors = Object.fromEntries(
+    Object.entries(m.anchors).map(([k, a]) => [k, { at: a.origin, axis: a.axis, ref: a.ref }]),
+  );
+  const values = {
+    length,
+    width: m.profile.width,
+    height: m.profile.height,
+    area: m.area,
+    ...(m.mass != null ? { mass: m.mass } : {}),
+  };
+  const entries = Object.entries(m.profile.figures)
+    .filter(([, f]) => typeof f?.value === 'number')
+    .map(([k, f]) => ({
+      name: `${m.profile.name}.${k}`,
+      value: f.value,
+      unit: f.unit,
+      rule: f.rule,
+      kind: f.kind,
+      source: f.source,
+      checked: f.checked,
+      set: m.profile.name,
+    }));
   const grams = m.weight.sheet ?? m.mass; // (weighed by the sheet where it gives a mass per metre: a light section's drawn outline can be 10 to 20% heavy)
-  return referenceBuilt({ id, key: 'beam', objName: `beam:${m.profile.name}`, name: m.profile.name, parts, anchors, entries, values,
-    extra: { beam: m, bought: { set: m.profile.name, variant: null, part: 'beam', mass: grams != null ? grams / 1000 : null, length } } });
+  return referenceBuilt({
+    id,
+    key: 'beam',
+    objName: `beam:${m.profile.name}`,
+    name: m.profile.name,
+    parts,
+    anchors,
+    entries,
+    values,
+    extra: {
+      beam: m,
+      bought: { set: m.profile.name, variant: null, part: 'beam', mass: grams != null ? grams / 1000 : null, length },
+    },
+  });
 }
 
 // A printed beam, built: a printed part, solid, in its place (or laid as it prints, for a plate), its part's fill the share
 // of its section the walls and infill lay (cad list weighs it by that), its anchors and figures as a bought beam's
 function printedBuilt(it, m, id) {
-  const sec = m.printed.section, laid = !!it.beam.laid, label = `${m.profile.name} x ${mm(m.length)} mm, printed ${m.printed.pose === 'lying' ? 'lying down' : 'standing up'}`;
+  const sec = m.printed.section,
+    laid = !!it.beam.laid,
+    label = `${m.profile.name} x ${mm(m.length)} mm, printed ${m.printed.pose === 'lying' ? 'lying down' : 'standing up'}`;
   const parts = named({ body: laid ? printedBeam(m) : printedInPlace(m) }, { body: { label } }); // (in its place, its ends' inserts or nuts cut in, as a screw into them is checked)
   parts[0].fill = +(sec.plastic / sec.solid.area).toFixed(4);
-  if (!laid) parts[0].collide = named({ body: printedInPlace(m, { display: 'link' }) }, { body: { label } })[0].geometry;
-  const anchors = laid ? {} : Object.fromEntries(Object.entries(m.anchors).map(([k, a]) => [k, { at: a.origin, axis: a.axis, ref: a.ref }]));
-  const values = { length: m.length, width: m.profile.width, height: m.profile.height, grams: m.mass, design: m.printed.design };
-  const entries = Object.entries(m.figures).filter(([, f]) => typeof f?.value === 'number').map(([k, f]) => ({ name: `${m.profile.name}.printed.${k}`, value: f.value, unit: f.unit, rule: `The printed beam's ${k}, from its walls and infill`, kind: f.kind, source: f.source, checked: '2026-11-17', set: m.profile.name }));
-  const hash = crypto.createHash('sha256').update(JSON.stringify([it.beam, m.name, m.mass, laid])).digest('hex').slice(0, 16);
-  const b = { object: { name: m.name, title: label, role: 'part', version: '0.0.0', anchors }, values, entries, deps: [], units: {}, parts, polygons: parts.flatMap((p) => p.polygons), triangles: parts.flatMap((p) => p.triangles), hash };
-  return { key: `beam:${id}:${hash}`, objName: `beam:${m.profile.name}:printed`, b, version: '0.0.0', role: 'part', beam: m };
+  if (!laid)
+    parts[0].collide = named({ body: printedInPlace(m, { display: 'link' }) }, { body: { label } })[0].geometry;
+  const anchors = laid
+    ? {}
+    : Object.fromEntries(Object.entries(m.anchors).map(([k, a]) => [k, { at: a.origin, axis: a.axis, ref: a.ref }]));
+  const values = {
+    length: m.length,
+    width: m.profile.width,
+    height: m.profile.height,
+    grams: m.mass,
+    design: m.printed.design,
+  };
+  const entries = Object.entries(m.figures)
+    .filter(([, f]) => typeof f?.value === 'number')
+    .map(([k, f]) => ({
+      name: `${m.profile.name}.printed.${k}`,
+      value: f.value,
+      unit: f.unit,
+      rule: `The printed beam's ${k}, from its walls and infill`,
+      kind: f.kind,
+      source: f.source,
+      checked: '2026-11-17',
+      set: m.profile.name,
+    }));
+  const hash = crypto
+    .createHash('sha256')
+    .update(JSON.stringify([it.beam, m.name, m.mass, laid]))
+    .digest('hex')
+    .slice(0, 16);
+  const b = {
+    object: { name: m.name, title: label, role: 'part', version: '0.0.0', anchors },
+    values,
+    entries,
+    deps: [],
+    units: {},
+    parts,
+    polygons: parts.flatMap((p) => p.polygons),
+    triangles: parts.flatMap((p) => p.triangles),
+    hash,
+  };
+  return {
+    key: `beam:${id}:${hash}`,
+    objName: `beam:${m.profile.name}:printed`,
+    b,
+    version: '0.0.0',
+    role: 'part',
+    beam: m,
+  };
 }
 
 /**
@@ -124,7 +269,25 @@ function printedBuilt(it, m, id) {
  */
 export function laidSpec(it, num, length) {
   const { profile, printed, material, ops } = it.beam;
-  return { profile, length, printed, ...(material ? { material } : {}), ...(ops?.length ? { ops: ops.map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, OP_NUMBERS.includes(k) && v != null ? num(v) : k === 'size' && Array.isArray(v) ? v.map(num) : v]))) } : {}), laid: true };
+  return {
+    profile,
+    length,
+    printed,
+    ...(material ? { material } : {}),
+    ...(ops?.length
+      ? {
+          ops: ops.map((o) =>
+            Object.fromEntries(
+              Object.entries(o).map(([k, v]) => [
+                k,
+                OP_NUMBERS.includes(k) && v != null ? num(v) : k === 'size' && Array.isArray(v) ? v.map(num) : v,
+              ]),
+            ),
+          ),
+        }
+      : {}),
+    laid: true,
+  };
 }
 
 /**
@@ -134,28 +297,47 @@ export function laidSpec(it, num, length) {
  */
 export function beamAddress(m, address, what) {
   let a;
-  try { a = beamAnchor(m, address); } catch (e) { throw new Error(`${what}: ${strip(e)}`); }
+  try {
+    a = beamAnchor(m, address);
+  } catch (e) {
+    throw new Error(`${what}: ${strip(e)}`);
+  }
   return frame(a.origin, a.axis, a.ref);
 }
 
 /** The assembly's bought beams, nested ones too, as { id, beam } for @rulecad/frames' cut list. @param {object} s a built assembly */
-export const beamsIn = (s) => s.objects.filter((o) => o.beam && !o.beam.printed && !o.unplaced).map((o) => ({ id: o.id, beam: o.beam })); // (a printed beam is printed, not cut)
+export const beamsIn = (s) =>
+  s.objects.filter((o) => o.beam && !o.beam.printed && !o.unplaced).map((o) => ({ id: o.id, beam: o.beam })); // (a printed beam is printed, not cut)
 
 /** Each beam's mark: beams that are the same share one (A, B, ...), as the cut list and the sheets name them. @returns {Map<string, string>} item to mark */
 export function marksOf(objects) {
-  const list = objects.filter((o) => o.beam && !o.beam.printed && !o.unplaced), out = new Map();
-  if (list.length) for (const m of beamMarks(list.map((o) => ({ id: o.id, beam: o.beam })))) for (const id of m.items) out.set(id, m.mark);
+  const list = objects.filter((o) => o.beam && !o.beam.printed && !o.unplaced),
+    out = new Map();
+  if (list.length)
+    for (const m of beamMarks(list.map((o) => ({ id: o.id, beam: o.beam }))))
+      for (const id of m.items) out.set(id, m.mark);
   return out;
 }
 
 /** The cut list of an assembly's beams (frames' cutList), or null where it has none. @param {object} s a built assembly */
 export function cutListOf(s) {
-  const b = beamsIn(s), t = s.a?.frame?.cut?.tolerance;
-  return b.length ? cutList(b, t != null && Number.isFinite(s.num(t)) && s.num(t) >= 0 ? { tolerance: s.num(t) } : {}) : null; // (the workshop's own tolerance, frame.cut; refused by name in frame.square)
+  const b = beamsIn(s),
+    t = s.a?.frame?.cut?.tolerance;
+  return b.length
+    ? cutList(b, t != null && Number.isFinite(s.num(t)) && s.num(t) >= 0 ? { tolerance: s.num(t) } : {})
+    : null; // (the workshop's own tolerance, frame.cut; refused by name in frame.square)
 }
 
 /** The cut list as the list and the build page keep it: no beam models, the numbers and words only. */
-export const cutListData = (c) => c && { marks: c.marks.map(({ beam, ...m }) => m), stock: c.stock, totals: c.totals, rules: Object.fromEntries(Object.entries(c.rules).map(([k, r]) => [k, { value: r.value, unit: r.unit, kind: r.kind }])) };
+export const cutListData = (c) =>
+  c && {
+    marks: c.marks.map(({ beam, ...m }) => m),
+    stock: c.stock,
+    totals: c.totals,
+    rules: Object.fromEntries(
+      Object.entries(c.rules).map(([k, r]) => [k, { value: r.value, unit: r.unit, kind: r.kind }]),
+    ),
+  };
 
 /** The sheet files cad beams writes for an assembly, by mark: exports/<project>/<assembly>.beam-<mark>.svg */
 export const sheetFile = (s, mark) => paths.exports(s.project, `${s.name}.beam-${mark}.svg`);
@@ -165,16 +347,38 @@ export const sheetFile = (s, mark) => paths.exports(s.project, `${s.name}.beam-$
  * assembly removed. @param {object} s a built assembly @returns {{ mark: string, file: string, items: string[], scale: number }[]}
  */
 export function writeBeamSheets(s) {
-  const c = cutListOf(s), dir = paths.exports(s.project), base = `${s.name}.beam-`;
-  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.startsWith(base) && f.endsWith('.svg')) fs.rmSync(path.join(dir, f));
+  const c = cutListOf(s),
+    dir = paths.exports(s.project),
+    base = `${s.name}.beam-`;
+  if (fs.existsSync(dir))
+    for (const f of fs.readdirSync(dir)) if (f.startsWith(base) && f.endsWith('.svg')) fs.rmSync(path.join(dir, f));
   if (!c) return [];
   fs.mkdirSync(dir, { recursive: true });
-  return c.marks.map((m) => { const sh = beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }), file = sheetFile(s, m.mark); fs.writeFileSync(file, sh.svg); return { mark: m.mark, file, items: m.items, scale: sh.scale }; });
+  return c.marks.map((m) => {
+    const sh = beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }),
+      file = sheetFile(s, m.mark);
+    fs.writeFileSync(file, sh.svg);
+    return { mark: m.mark, file, items: m.items, scale: sh.scale };
+  });
 }
 
 /** Each beam's own findings (its mass beside the sheet's, its length beside the stock's), named by item; and the cut list's (frame.cut). */
 export function beamFindings(s, f) {
-  for (const o of s.objects) if (o.beam && !o.unplaced) for (const x of o.beam.findings) f(x.level, `${o.id}: ${x.text}`, null, { code: x.code, ...(x.values ? { values: x.values } : {}), refs: { item: o.id, profile: o.beam.profile.name, length: o.beam.length, ...(x.rule ? { rule: x.rule } : {}) } });
+  for (const o of s.objects)
+    if (o.beam && !o.unplaced)
+      for (const x of o.beam.findings)
+        f(x.level, `${o.id}: ${x.text}`, null, {
+          code: x.code,
+          ...(x.values ? { values: x.values } : {}),
+          refs: {
+            item: o.id,
+            profile: o.beam.profile.name,
+            length: o.beam.length,
+            ...(x.rule ? { rule: x.rule } : {}),
+          },
+        });
   const c = cutListOf(s);
-  if (c) for (const x of c.findings) f(x.level, x.text, null, { code: x.code, ...(x.values ? { values: x.values } : {}), refs: x.refs });
+  if (c)
+    for (const x of c.findings)
+      f(x.level, x.text, null, { code: x.code, ...(x.values ? { values: x.values } : {}), refs: x.refs });
 }

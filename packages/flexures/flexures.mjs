@@ -20,8 +20,23 @@ export { gripperJaws, gripperJawsModel } from './gripper.mjs';
 export { letArray, letArrayModel, foldSheet, foldSheetModel, foldCheck } from './folding.mjs';
 export { miura, miuraModel } from './origami.mjs';
 export { fourBar, fourBarModel, sliderCrank, sliderCrankModel } from './linkages.mjs';
-export { bridgeAmplifier, bridgeAmplifierModel, rhombusAmplifier, rhombusAmplifierModel, leverAmplifier, leverAmplifierModel } from './amplifiers.mjs';
-export { tiltedBistable, tiltedBistableModel, buckledSwitch, buckledSwitchModel, snapCurve, tiltedTristable, tiltedTristableModel } from './bistables.mjs';
+export {
+  bridgeAmplifier,
+  bridgeAmplifierModel,
+  rhombusAmplifier,
+  rhombusAmplifierModel,
+  leverAmplifier,
+  leverAmplifierModel,
+} from './amplifiers.mjs';
+export {
+  tiltedBistable,
+  tiltedBistableModel,
+  buckledSwitch,
+  buckledSwitchModel,
+  snapCurve,
+  tiltedTristable,
+  tiltedTristableModel,
+} from './bistables.mjs';
 export { forceGauge, forceGaugeModel, slipClutch, slipClutchModel } from './elements.mjs';
 export { latticeCell, latticeBlock, latticeBlockModel, latticeFindings } from './lattices.mjs';
 export { youngBistable, youngBistableModel, tensuralBistable, tensuralBistableModel } from './clicks.mjs';
@@ -33,4 +48,12 @@ export { kreslingModel } from './origami.mjs';
 export { waterbomb, waterbombModel, kreslingTube, kreslingTubeModel } from './origami.mjs';
 export { coneFourBar, coneFourBarModel, coneFourBarFindings } from './developable.mjs';
 export { balancedStrip, balancedStripModel } from './bistables.mjs';
-export { butterflyPivot, butterflyPivotModel, butterflyBeams, xyThetaStage, xyThetaStageModel, rollingJoint, rollingJointModel } from './stages.mjs';
+export {
+  butterflyPivot,
+  butterflyPivotModel,
+  butterflyBeams,
+  xyThetaStage,
+  xyThetaStageModel,
+  rollingJoint,
+  rollingJointModel,
+} from './stages.mjs';

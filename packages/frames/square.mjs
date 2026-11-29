@@ -14,9 +14,13 @@
 import { CUT_DEFAULTS } from './cutlist.mjs';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => { const s = v === undefined ? 'nothing' : JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}...` : s; };
+const shown = (v) => {
+  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
+  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
+};
 const mm = (x) => String(+Number(x).toFixed(2));
-const r2 = (x) => +x.toFixed(2), r3 = (x) => +x.toFixed(3);
+const r2 = (x) => +x.toFixed(2),
+  r3 = (x) => +x.toFixed(3);
 const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 
 /**
@@ -42,39 +46,124 @@ const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extr
  */
 export function squareness(width, height, o = {}) {
   const what = 'squareness';
-  for (const [k, v] of [['width', width], ['height', height]]) if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is the bay's opening, inside face to inside face, a number of mm above 0 (got ${shown(v)})`);
-  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error(`${what}: the options are { tolerance, cuts, plays } (got ${shown(o)})`);
-  for (const k of Object.keys(o)) if (!['tolerance', 'cuts', 'plays'].includes(k)) throw new Error(`${what}: no option "${k}": it takes tolerance (the cut tolerance in mm), cuts and plays`);
-  const given = o.tolerance != null, t = given ? o.tolerance : CUT_DEFAULTS.tolerance.value;
-  if (!(isNum(t) && t >= 0)) throw new Error(`${what}: tolerance is how far a cut may be from its length either way, a number of mm, 0 or more (got ${shown(o.tolerance)})`);
-  const d = Math.hypot(width, height), span = (along) => (along === 'width' ? width : height), side = (x, i, k) => {
-    if (!x || typeof x !== 'object' || !['width', 'height'].includes(x.along)) throw new Error(`${what}: ${k} ${i + 1} is { name, along: 'width' or 'height'${k === 'plays' ? ', slip' : ''} } (got ${shown(x)})`);
-  };
-  for (const k of ['cuts', 'plays']) if (o[k] != null && !Array.isArray(o[k])) throw new Error(`${what}: ${k} is a list (got ${shown(o[k])})`);
-  const tk = given ? 'given' : CUT_DEFAULTS.tolerance.kind, big = width >= height ? 'width' : 'height';
-  const cuts = o.cuts ?? [{ name: `a beam along the ${big}`, along: big }, { name: `the beam opposite it`, along: big }];
+  for (const [k, v] of [
+    ['width', width],
+    ['height', height],
+  ])
+    if (!(isNum(v) && v > 0))
+      throw new Error(
+        `${what}: ${k} is the bay's opening, inside face to inside face, a number of mm above 0 (got ${shown(v)})`,
+      );
+  if (!o || typeof o !== 'object' || Array.isArray(o))
+    throw new Error(`${what}: the options are { tolerance, cuts, plays } (got ${shown(o)})`);
+  for (const k of Object.keys(o))
+    if (!['tolerance', 'cuts', 'plays'].includes(k))
+      throw new Error(`${what}: no option "${k}": it takes tolerance (the cut tolerance in mm), cuts and plays`);
+  const given = o.tolerance != null,
+    t = given ? o.tolerance : CUT_DEFAULTS.tolerance.value;
+  if (!(isNum(t) && t >= 0))
+    throw new Error(
+      `${what}: tolerance is how far a cut may be from its length either way, a number of mm, 0 or more (got ${shown(o.tolerance)})`,
+    );
+  const d = Math.hypot(width, height),
+    span = (along) => (along === 'width' ? width : height),
+    side = (x, i, k) => {
+      if (!x || typeof x !== 'object' || !['width', 'height'].includes(x.along))
+        throw new Error(
+          `${what}: ${k} ${i + 1} is { name, along: 'width' or 'height'${k === 'plays' ? ', slip' : ''} } (got ${shown(x)})`,
+        );
+    };
+  for (const k of ['cuts', 'plays'])
+    if (o[k] != null && !Array.isArray(o[k])) throw new Error(`${what}: ${k} is a list (got ${shown(o[k])})`);
+  const tk = given ? 'given' : CUT_DEFAULTS.tolerance.kind,
+    big = width >= height ? 'width' : 'height';
+  const cuts = o.cuts ?? [
+    { name: `a beam along the ${big}`, along: big },
+    { name: `the beam opposite it`, along: big },
+  ];
   const terms = cuts.map((c, i) => {
     side(c, i, 'cuts');
     const ti = c.tolerance ?? t;
-    if (!(isNum(ti) && ti >= 0)) throw new Error(`${what}: cuts ${i + 1}: tolerance is a number of mm, 0 or more (got ${shown(c.tolerance)})`);
+    if (!(isNum(ti) && ti >= 0))
+      throw new Error(`${what}: cuts ${i + 1}: tolerance is a number of mm, 0 or more (got ${shown(c.tolerance)})`);
     const made = c.printed ? 'printed' : 'cut';
-    return { term: `${c.name ?? `beam ${i + 1}`} ${made}`, value: (ti * span(c.along)) / d, kind: c.tolerance != null ? (c.kind ?? 'given') : tk, note: `${made} to ±${mm(ti)} mm, setting the ${mm(span(c.along))} mm ${c.along}`, tolerance: ti, printed: !!c.printed };
+    return {
+      term: `${c.name ?? `beam ${i + 1}`} ${made}`,
+      value: (ti * span(c.along)) / d,
+      kind: c.tolerance != null ? (c.kind ?? 'given') : tk,
+      note: `${made} to ±${mm(ti)} mm, setting the ${mm(span(c.along))} mm ${c.along}`,
+      tolerance: ti,
+      printed: !!c.printed,
+    };
   });
   (o.plays ?? []).forEach((p, i) => {
     side(p, i, 'plays');
-    if (!(isNum(p.slip) && p.slip >= 0)) throw new Error(`${what}: plays ${i + 1}: slip is the join's play along the beam it meets, a number of mm, 0 or more (got ${shown(p.slip)})`);
-    terms.push({ term: `${p.name ?? `join ${i + 1}`} play`, value: (p.slip * span(p.along)) / d, kind: p.kind ?? 'estimate', note: `${mm(p.slip)} mm along the ${mm(span(p.along))} mm ${p.along}` });
+    if (!(isNum(p.slip) && p.slip >= 0))
+      throw new Error(
+        `${what}: plays ${i + 1}: slip is the join's play along the beam it meets, a number of mm, 0 or more (got ${shown(p.slip)})`,
+      );
+    terms.push({
+      term: `${p.name ?? `join ${i + 1}`} play`,
+      value: (p.slip * span(p.along)) / d,
+      kind: p.kind ?? 'estimate',
+      note: `${mm(p.slip)} mm along the ${mm(span(p.along))} mm ${p.along}`,
+    });
   });
-  const worst = terms.reduce((a, x) => a + x.value, 0), rss = Math.sqrt(terms.reduce((a, x) => a + x.value * x.value, 0));
-  const accept = worst, lean = ((accept * d) / (2 * width * height)) * (180 / Math.PI), plays = o.plays?.length ?? 0;
+  const worst = terms.reduce((a, x) => a + x.value, 0),
+    rss = Math.sqrt(terms.reduce((a, x) => a + x.value * x.value, 0));
+  const accept = worst,
+    lean = ((accept * d) / (2 * width * height)) * (180 / Math.PI),
+    plays = o.plays?.length ?? 0;
   // (a printed beam is not cut: its length is as printed, said so)
-  const lengths = terms.filter((x) => x.tolerance != null), cutT = lengths.filter((x) => !x.printed).map((x) => x.tolerance), printT = lengths.filter((x) => x.printed).map((x) => x.tolerance);
-  const made = [...(cutT.length || !printT.length ? [`beams cut to ±${mm(cutT.length ? Math.max(...cutT) : t)} mm`] : []), ...(printT.length ? [`beams printed to ±${mm(Math.max(...printT))} mm`] : [])].join(' and ');
-  for (const x of terms) { delete x.tolerance; delete x.printed; }
-  const why = plays ? `${made} and the play of ${plays} join${plays > 1 ? 's' : ''}, stacked worst case, every corner square; ${mm(r2(rss))} mm root-sum-square` : `${made}, every corner square`;
+  const lengths = terms.filter((x) => x.tolerance != null),
+    cutT = lengths.filter((x) => !x.printed).map((x) => x.tolerance),
+    printT = lengths.filter((x) => x.printed).map((x) => x.tolerance);
+  const made = [
+    ...(cutT.length || !printT.length ? [`beams cut to ±${mm(cutT.length ? Math.max(...cutT) : t)} mm`] : []),
+    ...(printT.length ? [`beams printed to ±${mm(Math.max(...printT))} mm`] : []),
+  ].join(' and ');
+  for (const x of terms) {
+    delete x.tolerance;
+    delete x.printed;
+  }
+  const why = plays
+    ? `${made} and the play of ${plays} join${plays > 1 ? 's' : ''}, stacked worst case, every corner square; ${mm(r2(rss))} mm root-sum-square`
+    : `${made}, every corner square`;
   const text = `measure both diagonals, inside corner to inside corner: each ${mm(d)} mm across the ${mm(width)} × ${mm(height)} mm opening; accept a difference of up to ${mm(r2(accept))} mm (${why}), about ${mm(r3(lean))}° of lean`;
   const out = terms.map((x) => ({ ...x, value: r3(x.value) }));
-  return { width, height, diagonal: r2(d), accept: r2(accept), rss: r2(rss), lean: r3(lean), tolerance: t, terms: out, text,
-    rests: [{ name: given ? 'tolerance (given)' : 'frames.cut.tolerance', value: t, unit: 'mm', kind: tk, rule: given ? 'The cut tolerance given' : CUT_DEFAULTS.tolerance.rule, source: given ? '' : CUT_DEFAULTS.tolerance.source }],
-    findings: [finding('info', text, 'frame.square', { values: { diagonal: r2(d), accept: r2(accept), rss: r2(rss), lean: r3(lean), width: r2(width), height: r2(height), tolerance: t, terms: out } })] };
+  return {
+    width,
+    height,
+    diagonal: r2(d),
+    accept: r2(accept),
+    rss: r2(rss),
+    lean: r3(lean),
+    tolerance: t,
+    terms: out,
+    text,
+    rests: [
+      {
+        name: given ? 'tolerance (given)' : 'frames.cut.tolerance',
+        value: t,
+        unit: 'mm',
+        kind: tk,
+        rule: given ? 'The cut tolerance given' : CUT_DEFAULTS.tolerance.rule,
+        source: given ? '' : CUT_DEFAULTS.tolerance.source,
+      },
+    ],
+    findings: [
+      finding('info', text, 'frame.square', {
+        values: {
+          diagonal: r2(d),
+          accept: r2(accept),
+          rss: r2(rss),
+          lean: r3(lean),
+          width: r2(width),
+          height: r2(height),
+          tolerance: t,
+          terms: out,
+        },
+      }),
+    ],
+  };
 }

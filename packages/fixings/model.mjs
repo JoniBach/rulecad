@@ -31,7 +31,32 @@ import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' }
 import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
 import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
 
-const KIT = [m1_6, m2, m2_5, m3, m4, m5, m6, m8, m10, m12, unc_4_40, unc_6_32, unc_8_32, unc_10_24, unf_10_32, unc_1_4_20, unc_5_16_18, unc_3_8_16, pt_k22, pt_k25, pt_k30, pt_k35, pt_k40, pt_k50];
+const KIT = [
+  m1_6,
+  m2,
+  m2_5,
+  m3,
+  m4,
+  m5,
+  m6,
+  m8,
+  m10,
+  m12,
+  unc_4_40,
+  unc_6_32,
+  unc_8_32,
+  unc_10_24,
+  unf_10_32,
+  unc_1_4_20,
+  unc_5_16_18,
+  unc_3_8_16,
+  pt_k22,
+  pt_k25,
+  pt_k30,
+  pt_k35,
+  pt_k40,
+  pt_k50,
+];
 const KIT_BY_NAME = Object.fromEntries(KIT.map((s) => [s.name, s]));
 
 /**
@@ -39,50 +64,252 @@ const KIT_BY_NAME = Object.fromEntries(KIT.map((s) => [s.name, s]));
  * @type {Record<string, { value: number, unit: string, rule: string, kind: string, source: string, checked: string }>}
  */
 export const DEFAULTS = {
-  nut_sink: { value: 2, unit: 'layers', rule: 'A nut pocket is this many layers deeper than the nut is tall, so the nut sits under the face it went in by', kind: 'community', source: 'How the kit\'s lever bench draws its M4 and M5 nut pockets (examples/bench: nut_height + layer * 2)', checked: '2026-11-15' },
-  nut_slack: { value: 1, unit: 'layers', rule: 'A nut dropped in mid-print lies at least this far under the layer printed over it, so the nozzle clears a nut that sits a little high', kind: 'estimate', source: 'A working margin of this package, to be measured on the fixings coupon', checked: '2026-11-15' },
-  pitch_diameter: { value: (3 * Math.sqrt(3)) / 8, unit: '× pitch', rule: 'A 60° thread\'s pitch diameter is its major diameter less 0.6495 of its pitch: the diameter a threaded length weighs as', kind: 'spec', source: 'The ISO 68-1 basic profile, as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread (D_p = D_maj - 0.649519 P)', checked: '2026-11-15' },
-  steel_density: { ...s275.rules.density, rule: 'Density of steel, for a screw\'s, nut\'s or washer\'s mass (the kit\'s S275 figure: carbon steels differ by under 1%)' },
+  nut_sink: {
+    value: 2,
+    unit: 'layers',
+    rule: 'A nut pocket is this many layers deeper than the nut is tall, so the nut sits under the face it went in by',
+    kind: 'community',
+    source: "How the kit's lever bench draws its M4 and M5 nut pockets (examples/bench: nut_height + layer * 2)",
+    checked: '2026-11-15',
+  },
+  nut_slack: {
+    value: 1,
+    unit: 'layers',
+    rule: 'A nut dropped in mid-print lies at least this far under the layer printed over it, so the nozzle clears a nut that sits a little high',
+    kind: 'estimate',
+    source: 'A working margin of this package, to be measured on the fixings coupon',
+    checked: '2026-11-15',
+  },
+  pitch_diameter: {
+    value: (3 * Math.sqrt(3)) / 8,
+    unit: '× pitch',
+    rule: "A 60° thread's pitch diameter is its major diameter less 0.6495 of its pitch: the diameter a threaded length weighs as",
+    kind: 'spec',
+    source:
+      'The ISO 68-1 basic profile, as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread (D_p = D_maj - 0.649519 P)',
+    checked: '2026-11-15',
+  },
+  steel_density: {
+    ...s275.rules.density,
+    rule: "Density of steel, for a screw's, nut's or washer's mass (the kit's S275 figure: carbon steels differ by under 1%)",
+  },
   stainless_density: { ...ss304.rules.density, rule: 'Density of 304 stainless steel (A2), for stainless hardware' },
-  thread_layers: { value: 5, unit: 'layers', rule: 'A printed thread needs this many layers to a pitch: a layer or two on each flank and one on the crest. Finer, and the layers no longer draw the tooth', kind: 'estimate', source: 'A working figure of this package: at a 0.2 mm layer it makes M6 (1 mm pitch) the smallest metric thread drawn. To be measured on the fixings coupon', checked: '2026-11-15' },
-  thread_lines: { value: 1, unit: 'lines', rule: 'A printed thread\'s tooth is at least this many print lines deep, measured on the standard\'s basic profile: a shallower tooth is lost in the wall\'s outer line', kind: 'estimate', source: 'A working figure of this package, to be measured on the fixings coupon', checked: '2026-11-15' },
-  thread_crest: { value: 0.125, unit: '× pitch', rule: 'The least flat left on the crest of a printed tooth whose down-facing flank has been laid back: an eighth of the pitch, the crest flat ISO 68-1 gives an external thread', kind: 'default', source: 'ISO 68-1 basic profile (the outermost eighth of the triangle\'s height is cut off), as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread', checked: '2026-11-15' },
-  shear_ratio: { value: 1 / Math.sqrt(3), unit: '× strength', rule: 'A material\'s shear strength is taken as its tensile strength (a plastic\'s) or yield strength (a metal\'s) over the square root of 3: an estimate. In a printed part the bond between layers and the walls round the hole decide the real figure', kind: 'estimate', source: 'The von Mises criterion: in pure shear a material yields at its tensile yield stress over √3, https://en.wikipedia.org/wiki/Von_Mises_yield_criterion', checked: '2026-11-15' },
-  nut_factor: { value: 0.2, unit: 'T / (d F)', rule: 'The nut factor K in T = K d F, for plain steel threads with a friction of about 0.15: an estimate. Preload from a torque wrench scatters by 25% lubricated and 35% dry, and a lubricated or plated screw has a lower K', kind: 'estimate', source: 'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (K about 0.20 at a friction of 0.15; the accuracy of each tightening method)', checked: '2026-11-15' },
-  preload_share: { value: 0.75, unit: '× proof load', rule: 'A screw tightened fully carries about three quarters of its proof load: the preload taken where none is given', kind: 'community', source: 'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (a preload of at least 75% of the proof load for structural joints, up to 90% for permanent ones)', checked: '2026-11-15' },
-  insert_engagement: { value: 1, unit: '× diameter', rule: 'A screw engages a brass heat-set insert by at least its own diameter, or the whole insert where that is shorter: an estimate, the figure the engagement rules give for steel', kind: 'estimate', source: 'A working figure of this package, after engagement.steel in @rulecad/rules; no insert maker\'s figure was found', checked: '2026-11-15' },
-  tip_room: { value: 1, unit: 'mm', rule: 'A screw\'s tip stops at least this far short of the bottom of a blind hole, so it tightens on its head and not on its tip: an estimate, the millimetre an insert\'s blind hole is given past the insert', kind: 'estimate', source: 'A working figure of this package, after insert_depth in the thread rule sets (the insert\'s length and 1 mm)', checked: '2026-11-15' },
-  load_margin: { value: 2, unit: '× load', rule: 'A printed joint is sized to hold about twice the load it is given', kind: 'default', source: 'The kit\'s standard for printed parts: sized from the load with about twice the margin', checked: '2026-11-15' },
-  clamp_friction: { value: 0.3, unit: '× clamp force', rule: 'The friction between two printed parts clamped by screws, for whether a joint slips before its screws bear on their holes: an estimate. No measured figure for PLA on PLA at rest was found; the figures found are for printed PLA sliding on steel, about 0.38 to 0.57, and 0.3 is taken under them', kind: 'estimate', source: 'Sliding friction of printed PLA on steel: Pawlak, kinetic 0.49 (https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f7c60c77-2f7e-4c4f-8d4e-f962d0c503e7/c/pawlak.pdf), and Sirin et al., Rapid Prototyping Journal 2023, 0.38 to 0.57 pin on disc (https://www.emerald.com/insight/content/doi/10.1108/RPJ-03-2022-0081/full/html); to be measured on the fixings coupon', checked: '2026-11-15' },
-  snap_play: { value: 0.5, unit: 'mm', rule: 'A snap pin\'s shaft may be at most this much longer than the parts it goes through: the barb clicks out that far past the far face. Longer, and the pin rattles in its hole', kind: 'estimate', source: 'A working figure of this package: the launcher\'s pins are drawn 0.2 mm (x1c.fit) longer than their parts. No coupon row measures it, so it stays an estimate: snap pins a step longer each through one plate, the longest that does not rattle, would measure it', checked: '2026-11-21' },
-  pin_least: { value: 2, unit: 'mm', rule: 'The thinnest snap pin or printed plain pin: under this a peg is a few print lines across and breaks as it goes in. Thinner pins are filament or steel', kind: 'estimate', source: 'A working figure of this package: about five 0.42 mm lines across, the thinnest the kit draws a snap pin (2.5 mm, the tensioner\'s) less a margin. No coupon row measures it (the holds coupon\'s thinnest snap pin is 3 mm), so it stays an estimate: snap pins of 1.5, 2 and 2.5 mm pushed through their sockets, the thinnest that does not break, would measure it', checked: '2026-11-21' },
-  magnet_floor: { value: 3, unit: 'layers', rule: 'The least floor left under a magnet\'s pocket: three solid layers, so the floor prints whole and the magnet cannot be pulled through it. A floor the magnet pulls through is also its gap, so thinner pulls harder', kind: 'estimate', source: 'A working figure of this package, after Bambu Studio\'s default of three bottom shell layers. No coupon row measures it (the holds coupon\'s pockets have a hole under them), so it stays an estimate: pockets with floors of 2, 3 and 4 layers, the thinnest a magnet does not pull through or show through, would measure it', checked: '2026-11-21' },
-  brass_density: { value: 8.47, unit: 'g/cm³', rule: 'Density of free-machining brass CW614N (CuZn39Pb3), taken for a heat-set insert. The insert maker\'s sheet names no alloy, so the alloy is assumed', kind: 'estimate', source: 'Aalco, CW614N brass rod datasheet, https://www.aalco.co.uk/datasheets/Copper-and-Copper-Alloys-CW614N-Brass-Rod_31.ashx', checked: '2026-11-15' },
-  snap_brief: { value: 0.7, unit: '× yield strain', rule: 'An annular snap may strain a plastic to this share of its yield strain as it snaps: the guide gives about 70% for an amorphous plastic in a single brief snap (a partly crystalline one may go almost to yield). Printed PLA and PETG are amorphous and the guide lists neither, so it is applied to them unchecked; the yield strain is taken as strength over modulus, which sits below the real one, on the safe side', kind: 'community', source: 'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 11, Permissible undercut', checked: '2026-11-23' },
-  snap_often: { value: 0.6, unit: '× brief strain', rule: 'A snap opened and closed often, as a lid is, is held to this share of the brief-snap strain', kind: 'community', source: 'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 12, Table 2: for frequent separation and rejoining, use about 60% of these values', checked: '2026-11-23' },
-  snap_remote: { value: 3, unit: '× near-end force', rule: 'An annular snap at least 1.8 √(d t) in from its tube\'s free end is about this many times as stiff as one at the end: four times in theory, and tests rarely give more than three. Between the two the kit takes a straight line, an estimate', kind: 'community', source: 'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 22', checked: '2026-11-23' },
-  snap_friction: { value: 0.5, unit: 'μ', rule: 'Friction between two printed parts of one plastic sliding over each other as a snap goes home: an estimate. The guide lists no PLA or PETG; for the glassy plastics nearest them it gives 0.40 to 0.60 on steel (PS, SAN, PC, PMMA), and 1.2 times that for a plastic on itself', kind: 'estimate', source: 'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 15, Table 3', checked: '2026-11-23' },
-  snap_least: { value: 0.2, unit: 'mm', rule: 'The least radial undercut an annular snap is drawn with: twice x1c.hole_comp, the error a printed round comes out with, so the print\'s own error cannot take the whole of it', kind: 'estimate', source: 'A working figure of this package, from x1c.hole_comp (0.1 mm); the fixings coupon has no snap ring yet to measure it', checked: '2026-11-23' },
-  snap_slot: { value: 1, unit: 'mm', rule: 'The width a slotted snap skirt\'s slots are drawn: wide enough to print apart with room to spare (x1c.print_gap, 0.3 mm, is the narrowest gap that does) and to keep clean, and narrow enough to leave the fingers most of the skirt. An estimate', kind: 'estimate', source: 'A working figure of this package, over x1c.print_gap (0.3 mm); the fixings coupon has no slotted skirt yet to measure it', checked: '2026-11-23' }
+  thread_layers: {
+    value: 5,
+    unit: 'layers',
+    rule: 'A printed thread needs this many layers to a pitch: a layer or two on each flank and one on the crest. Finer, and the layers no longer draw the tooth',
+    kind: 'estimate',
+    source:
+      'A working figure of this package: at a 0.2 mm layer it makes M6 (1 mm pitch) the smallest metric thread drawn. To be measured on the fixings coupon',
+    checked: '2026-11-15',
+  },
+  thread_lines: {
+    value: 1,
+    unit: 'lines',
+    rule: "A printed thread's tooth is at least this many print lines deep, measured on the standard's basic profile: a shallower tooth is lost in the wall's outer line",
+    kind: 'estimate',
+    source: 'A working figure of this package, to be measured on the fixings coupon',
+    checked: '2026-11-15',
+  },
+  thread_crest: {
+    value: 0.125,
+    unit: '× pitch',
+    rule: 'The least flat left on the crest of a printed tooth whose down-facing flank has been laid back: an eighth of the pitch, the crest flat ISO 68-1 gives an external thread',
+    kind: 'default',
+    source:
+      "ISO 68-1 basic profile (the outermost eighth of the triangle's height is cut off), as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread",
+    checked: '2026-11-15',
+  },
+  shear_ratio: {
+    value: 1 / Math.sqrt(3),
+    unit: '× strength',
+    rule: "A material's shear strength is taken as its tensile strength (a plastic's) or yield strength (a metal's) over the square root of 3: an estimate. In a printed part the bond between layers and the walls round the hole decide the real figure",
+    kind: 'estimate',
+    source:
+      'The von Mises criterion: in pure shear a material yields at its tensile yield stress over √3, https://en.wikipedia.org/wiki/Von_Mises_yield_criterion',
+    checked: '2026-11-15',
+  },
+  nut_factor: {
+    value: 0.2,
+    unit: 'T / (d F)',
+    rule: 'The nut factor K in T = K d F, for plain steel threads with a friction of about 0.15: an estimate. Preload from a torque wrench scatters by 25% lubricated and 35% dry, and a lubricated or plated screw has a lower K',
+    kind: 'estimate',
+    source:
+      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (K about 0.20 at a friction of 0.15; the accuracy of each tightening method)',
+    checked: '2026-11-15',
+  },
+  preload_share: {
+    value: 0.75,
+    unit: '× proof load',
+    rule: 'A screw tightened fully carries about three quarters of its proof load: the preload taken where none is given',
+    kind: 'community',
+    source:
+      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (a preload of at least 75% of the proof load for structural joints, up to 90% for permanent ones)',
+    checked: '2026-11-15',
+  },
+  insert_engagement: {
+    value: 1,
+    unit: '× diameter',
+    rule: 'A screw engages a brass heat-set insert by at least its own diameter, or the whole insert where that is shorter: an estimate, the figure the engagement rules give for steel',
+    kind: 'estimate',
+    source:
+      "A working figure of this package, after engagement.steel in @rulecad/rules; no insert maker's figure was found",
+    checked: '2026-11-15',
+  },
+  tip_room: {
+    value: 1,
+    unit: 'mm',
+    rule: "A screw's tip stops at least this far short of the bottom of a blind hole, so it tightens on its head and not on its tip: an estimate, the millimetre an insert's blind hole is given past the insert",
+    kind: 'estimate',
+    source:
+      "A working figure of this package, after insert_depth in the thread rule sets (the insert's length and 1 mm)",
+    checked: '2026-11-15',
+  },
+  load_margin: {
+    value: 2,
+    unit: '× load',
+    rule: 'A printed joint is sized to hold about twice the load it is given',
+    kind: 'default',
+    source: "The kit's standard for printed parts: sized from the load with about twice the margin",
+    checked: '2026-11-15',
+  },
+  clamp_friction: {
+    value: 0.3,
+    unit: '× clamp force',
+    rule: 'The friction between two printed parts clamped by screws, for whether a joint slips before its screws bear on their holes: an estimate. No measured figure for PLA on PLA at rest was found; the figures found are for printed PLA sliding on steel, about 0.38 to 0.57, and 0.3 is taken under them',
+    kind: 'estimate',
+    source:
+      'Sliding friction of printed PLA on steel: Pawlak, kinetic 0.49 (https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f7c60c77-2f7e-4c4f-8d4e-f962d0c503e7/c/pawlak.pdf), and Sirin et al., Rapid Prototyping Journal 2023, 0.38 to 0.57 pin on disc (https://www.emerald.com/insight/content/doi/10.1108/RPJ-03-2022-0081/full/html); to be measured on the fixings coupon',
+    checked: '2026-11-15',
+  },
+  snap_play: {
+    value: 0.5,
+    unit: 'mm',
+    rule: "A snap pin's shaft may be at most this much longer than the parts it goes through: the barb clicks out that far past the far face. Longer, and the pin rattles in its hole",
+    kind: 'estimate',
+    source:
+      "A working figure of this package: the launcher's pins are drawn 0.2 mm (x1c.fit) longer than their parts. No coupon row measures it, so it stays an estimate: snap pins a step longer each through one plate, the longest that does not rattle, would measure it",
+    checked: '2026-11-21',
+  },
+  pin_least: {
+    value: 2,
+    unit: 'mm',
+    rule: 'The thinnest snap pin or printed plain pin: under this a peg is a few print lines across and breaks as it goes in. Thinner pins are filament or steel',
+    kind: 'estimate',
+    source:
+      "A working figure of this package: about five 0.42 mm lines across, the thinnest the kit draws a snap pin (2.5 mm, the tensioner's) less a margin. No coupon row measures it (the holds coupon's thinnest snap pin is 3 mm), so it stays an estimate: snap pins of 1.5, 2 and 2.5 mm pushed through their sockets, the thinnest that does not break, would measure it",
+    checked: '2026-11-21',
+  },
+  magnet_floor: {
+    value: 3,
+    unit: 'layers',
+    rule: "The least floor left under a magnet's pocket: three solid layers, so the floor prints whole and the magnet cannot be pulled through it. A floor the magnet pulls through is also its gap, so thinner pulls harder",
+    kind: 'estimate',
+    source:
+      "A working figure of this package, after Bambu Studio's default of three bottom shell layers. No coupon row measures it (the holds coupon's pockets have a hole under them), so it stays an estimate: pockets with floors of 2, 3 and 4 layers, the thinnest a magnet does not pull through or show through, would measure it",
+    checked: '2026-11-21',
+  },
+  brass_density: {
+    value: 8.47,
+    unit: 'g/cm³',
+    rule: "Density of free-machining brass CW614N (CuZn39Pb3), taken for a heat-set insert. The insert maker's sheet names no alloy, so the alloy is assumed",
+    kind: 'estimate',
+    source:
+      'Aalco, CW614N brass rod datasheet, https://www.aalco.co.uk/datasheets/Copper-and-Copper-Alloys-CW614N-Brass-Rod_31.ashx',
+    checked: '2026-11-15',
+  },
+  snap_brief: {
+    value: 0.7,
+    unit: '× yield strain',
+    rule: 'An annular snap may strain a plastic to this share of its yield strain as it snaps: the guide gives about 70% for an amorphous plastic in a single brief snap (a partly crystalline one may go almost to yield). Printed PLA and PETG are amorphous and the guide lists neither, so it is applied to them unchecked; the yield strain is taken as strength over modulus, which sits below the real one, on the safe side',
+    kind: 'community',
+    source:
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 11, Permissible undercut',
+    checked: '2026-11-23',
+  },
+  snap_often: {
+    value: 0.6,
+    unit: '× brief strain',
+    rule: 'A snap opened and closed often, as a lid is, is held to this share of the brief-snap strain',
+    kind: 'community',
+    source:
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 12, Table 2: for frequent separation and rejoining, use about 60% of these values',
+    checked: '2026-11-23',
+  },
+  snap_remote: {
+    value: 3,
+    unit: '× near-end force',
+    rule: "An annular snap at least 1.8 √(d t) in from its tube's free end is about this many times as stiff as one at the end: four times in theory, and tests rarely give more than three. Between the two the kit takes a straight line, an estimate",
+    kind: 'community',
+    source:
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 22',
+    checked: '2026-11-23',
+  },
+  snap_friction: {
+    value: 0.5,
+    unit: 'μ',
+    rule: 'Friction between two printed parts of one plastic sliding over each other as a snap goes home: an estimate. The guide lists no PLA or PETG; for the glassy plastics nearest them it gives 0.40 to 0.60 on steel (PS, SAN, PC, PMMA), and 1.2 times that for a plastic on itself',
+    kind: 'estimate',
+    source:
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 15, Table 3',
+    checked: '2026-11-23',
+  },
+  snap_least: {
+    value: 0.2,
+    unit: 'mm',
+    rule: "The least radial undercut an annular snap is drawn with: twice x1c.hole_comp, the error a printed round comes out with, so the print's own error cannot take the whole of it",
+    kind: 'estimate',
+    source:
+      'A working figure of this package, from x1c.hole_comp (0.1 mm); the fixings coupon has no snap ring yet to measure it',
+    checked: '2026-11-23',
+  },
+  snap_slot: {
+    value: 1,
+    unit: 'mm',
+    rule: "The width a slotted snap skirt's slots are drawn: wide enough to print apart with room to spare (x1c.print_gap, 0.3 mm, is the narrowest gap that does) and to keep clean, and narrow enough to leave the fingers most of the skirt. An estimate",
+    kind: 'estimate',
+    source:
+      'A working figure of this package, over x1c.print_gap (0.3 mm); the fixings coupon has no slotted skirt yet to measure it',
+    checked: '2026-11-23',
+  },
 };
 
 // ---------- small things every module here uses ----------
 export const r3 = (x) => +x.toFixed(3);
 export const mm = (x) => String(+Number(x).toFixed(3));
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-export const shown = (v) => { const s = v === undefined ? 'nothing' : JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}...` : s; }; // (a whole rule set handed in by mistake is not printed back)
-export const near = (a, b) => { // edits between two names, to suggest the nearest
+export const shown = (v) => {
+  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
+  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
+}; // (a whole rule set handed in by mistake is not printed back)
+export const near = (a, b) => {
+  // edits between two names, to suggest the nearest
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 };
-export function positive(what, k, v) { if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0, in mm (got ${shown(v)})`); return v; }
-export function oneOf(what, k, v, list) { if (!list.includes(v)) throw new Error(`${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`); return v; }
+export function positive(what, k, v) {
+  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0, in mm (got ${shown(v)})`);
+  return v;
+}
+export function oneOf(what, k, v, list) {
+  if (!list.includes(v))
+    throw new Error(`${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`);
+  return v;
+}
 /** A finding in the kit's one shape. */
 export const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 /** What a result rests on: a figure's name, value, kind and source, without its whole rule. */
-export const rest = (name, f) => ({ name, value: f.value, ...(f.unit ? { unit: f.unit } : {}), kind: f.kind, source: f.source });
+export const rest = (name, f) => ({
+  name,
+  value: f.value,
+  ...(f.unit ? { unit: f.unit } : {}),
+  kind: f.kind,
+  source: f.source,
+});
 const article = (s) => (/^(M|8-)/.test(s) ? 'an' : 'a');
 /** "an M3", "a 1/4-20 UNC", "a PT K30". */
 export const a = (thread) => `${article(thread)} ${thread}`;
@@ -102,20 +329,39 @@ export const GRAMMAR = [
   'word    = "cap" | "button" | "countersunk" | "hex" | "set" | "pan"      a screw\'s head form',
   '        | [ "hex" | "square" | "lock" ] "nut"                           a nut (hex if not said)',
   '        | "washer" | "insert"                                           a plain washer, a heat-set insert',
-  '        | a variant of the thread\'s rule set                            torx, on a PT screw',
-  '        | "printed"                                                     a screw or nut printed with its thread, not bought'
+  "        | a variant of the thread's rule set                            torx, on a PT screw",
+  '        | "printed"                                                     a screw or nut printed with its thread, not bought',
 ].join('\n');
 
 /** The head forms a screw's name can say. */
 export const HEADS = ['cap', 'button', 'countersunk', 'hex', 'set', 'pan'];
 /** The kinds of nut a name can say. */
 export const NUTS = ['hex', 'square', 'lock'];
-const HEAD_WORDS = { cap: 'cap', socket: 'cap', button: 'button', countersunk: 'countersunk', csk: 'countersunk', flat: 'countersunk', hex: 'hex', set: 'set', grub: 'set', pan: 'pan' };
+const HEAD_WORDS = {
+  cap: 'cap',
+  socket: 'cap',
+  button: 'button',
+  countersunk: 'countersunk',
+  csk: 'countersunk',
+  flat: 'countersunk',
+  hex: 'hex',
+  set: 'set',
+  grub: 'set',
+  pan: 'pan',
+};
 const NUT_WORDS = { hex: 'hex', square: 'square', lock: 'lock', nyloc: 'lock' };
 const NOISE = ['screw', 'bolt', 'head', 'plain', 'heat-set'];
 const ITEMS = ['nut', 'washer', 'insert'];
 const squash = (s) => String(s).toLowerCase().replace(/[\s#]/g, '');
-const inches = (text) => { const [whole, frac] = /\//.test(text) ? (/\s/.test(text.trim()) ? text.trim().split(/\s+/) : ['0', text]) : [text, '0/1'], [n, d] = frac.split('/').map(Number); return Number(whole) + n / d; };
+const inches = (text) => {
+  const [whole, frac] = /\//.test(text)
+      ? /\s/.test(text.trim())
+        ? text.trim().split(/\s+/)
+        : ['0', text]
+      : [text, '0/1'],
+    [n, d] = frac.split('/').map(Number);
+  return Number(whole) + n / d;
+};
 
 /**
  * A fixing's name read by the grammar, before any rule set is looked at.
@@ -124,33 +370,81 @@ const inches = (text) => { const [whole, frac] = /\//.test(text) ? (/\s/.test(te
  *   length: as written, in unit (null: the thread's own, mm or inches); extra: words left for the rule set's variants; printed: the word printed was said
  */
 export function parseName(name) {
-  const what = 'fixing name', help = `A name is a thread, then a length and what it is where it has them: 'M3', 'M3x12 cap', '1/4-20 x 1/2 button', 'M4 lock nut', 'M3 insert'`;
+  const what = 'fixing name',
+    help = `A name is a thread, then a length and what it is where it has them: 'M3', 'M3x12 cap', '1/4-20 x 1/2 button', 'M4 lock nut', 'M3 insert'`;
   if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
   const s = name.trim();
   let t, thread, form;
-  if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) { thread = `M${t[1]}`; form = 'metric'; }
-  else if ((t = /^(?:pt\s*)?k\s*(\d+)/i.exec(s))) { thread = `K${t[1]}`; form = 'plastic'; }
-  else if ((t = /^#?\s*(\d+\/\d+|\d+)\s*-\s*(\d+)(?:\s*(unc|unf)\b)?/i.exec(s))) { thread = `${t[1]}-${t[2]}${t[3] ? ` ${t[3].toUpperCase()}` : ''}`; form = 'unified'; }
-  else throw new Error(`${what}: "${name}" does not start with a thread (M3, M2.5, 6-32, 1/4-20, K30). ${help}`);
-  let tail = s.slice(t[0].length), length = null, unit = null;
+  if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) {
+    thread = `M${t[1]}`;
+    form = 'metric';
+  } else if ((t = /^(?:pt\s*)?k\s*(\d+)/i.exec(s))) {
+    thread = `K${t[1]}`;
+    form = 'plastic';
+  } else if ((t = /^#?\s*(\d+\/\d+|\d+)\s*-\s*(\d+)(?:\s*(unc|unf)\b)?/i.exec(s))) {
+    thread = `${t[1]}-${t[2]}${t[3] ? ` ${t[3].toUpperCase()}` : ''}`;
+    form = 'unified';
+  } else throw new Error(`${what}: "${name}" does not start with a thread (M3, M2.5, 6-32, 1/4-20, K30). ${help}`);
+  let tail = s.slice(t[0].length),
+    length = null,
+    unit = null;
   const l = /^\s*[x×*]\s*(\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+)\s*(mm\b|in\b|"|”)?/i.exec(tail);
-  if (l) { length = inches(l[1]); unit = l[2] ? (/mm/i.test(l[2]) ? 'mm' : 'in') : null; tail = tail.slice(l[0].length); if (!(length > 0)) throw new Error(`${what}: "${name}": a length is above 0 (got ${l[1]})`); }
-  else if (/^\s*[x×*]/.test(tail)) throw new Error(`${what}: "${name}": after the x comes a length (M3x12, 1/4-20 x 1/2). ${help}`);
-  const all = tail.toLowerCase().split(/[\s,]+/).filter(Boolean).filter((w) => !NOISE.includes(w)), printed = all.includes('printed'), words = all.filter((w) => w !== 'printed');
+  if (l) {
+    length = inches(l[1]);
+    unit = l[2] ? (/mm/i.test(l[2]) ? 'mm' : 'in') : null;
+    tail = tail.slice(l[0].length);
+    if (!(length > 0)) throw new Error(`${what}: "${name}": a length is above 0 (got ${l[1]})`);
+  } else if (/^\s*[x×*]/.test(tail))
+    throw new Error(`${what}: "${name}": after the x comes a length (M3x12, 1/4-20 x 1/2). ${help}`);
+  const all = tail
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .filter((w) => !NOISE.includes(w)),
+    printed = all.includes('printed'),
+    words = all.filter((w) => w !== 'printed');
   const items = words.filter((w) => ITEMS.includes(w));
   if (items.length > 1) throw new Error(`${what}: "${name}" names ${items.join(' and ')}: one thing at a time`);
-  const item = items[0] ?? null, others = words.filter((w) => !ITEMS.includes(w)), table = item === 'nut' ? NUT_WORDS : item ? {} : HEAD_WORDS;
-  const forms = [...new Set(others.filter((w) => w in table).map((w) => table[w]))], extra = others.filter((w) => !(w in table));
-  if (forms.length > 1) throw new Error(`${what}: "${name}" says ${forms.join(' and ')}: ${item === 'nut' ? 'a nut is one of' : 'a head is one of'} ${(item === 'nut' ? NUTS : HEADS).join(', ')}`);
-  if (item === 'nut' || item === 'washer') { if (length != null) throw new Error(`${what}: "${name}": a ${item} has no length`); }
-  if (printed && (item === 'washer' || item === 'insert' || form === 'plastic')) throw new Error(`${what}: "${name}": only a screw or a nut is printed with its thread${form === 'plastic' ? ' (a screw for plastic forms its own thread, and is bought)' : ''}`);
-  return { thread, form, length, unit, item: item ?? (length != null || forms[0] ? 'screw' : 'thread'), head: item ? null : forms[0] ?? null, nut: item === 'nut' ? forms[0] ?? 'hex' : null, extra, ...(printed ? { printed: true } : {}) };
+  const item = items[0] ?? null,
+    others = words.filter((w) => !ITEMS.includes(w)),
+    table = item === 'nut' ? NUT_WORDS : item ? {} : HEAD_WORDS;
+  const forms = [...new Set(others.filter((w) => w in table).map((w) => table[w]))],
+    extra = others.filter((w) => !(w in table));
+  if (forms.length > 1)
+    throw new Error(
+      `${what}: "${name}" says ${forms.join(' and ')}: ${item === 'nut' ? 'a nut is one of' : 'a head is one of'} ${(item === 'nut' ? NUTS : HEADS).join(', ')}`,
+    );
+  if (item === 'nut' || item === 'washer') {
+    if (length != null) throw new Error(`${what}: "${name}": a ${item} has no length`);
+  }
+  if (printed && (item === 'washer' || item === 'insert' || form === 'plastic'))
+    throw new Error(
+      `${what}: "${name}": only a screw or a nut is printed with its thread${form === 'plastic' ? ' (a screw for plastic forms its own thread, and is bought)' : ''}`,
+    );
+  return {
+    thread,
+    form,
+    length,
+    unit,
+    item: item ?? (length != null || forms[0] ? 'screw' : 'thread'),
+    head: item ? null : (forms[0] ?? null),
+    nut: item === 'nut' ? (forms[0] ?? 'hex') : null,
+    extra,
+    ...(printed ? { printed: true } : {}),
+  };
 }
 
 // ---------- rule sets by thread ----------
 // The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's PT
-const keysOf = (text) => { const k = squash(text); return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])]; };
-const index = (sets) => { const out = new Map(); for (const s of sets) for (const k of keysOf(s.rules.thread.value)) if (!out.has(k)) out.set(k, s); return out; };
+const keysOf = (text) => {
+  const k = squash(text);
+  return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
+};
+const index = (sets) => {
+  const out = new Map();
+  for (const s of sets) for (const k of keysOf(s.rules.thread.value)) if (!out.has(k)) out.set(k, s);
+  return out;
+};
 const KIT_INDEX = index(KIT);
 const isSet = (s) => !!s && typeof s === 'object' && !!s.rules && typeof s.rules === 'object';
 // A workspace's sets, by the thread each is for: the one its `thread` rule names, or (an older set, from before threads
@@ -158,12 +452,16 @@ const isSet = (s) => !!s && typeof s === 'object' && !!s.rules && typeof s.rules
 const OWN = new WeakMap();
 function ownIndex(what, sets) {
   if (sets == null) return new Map();
-  if (typeof sets !== 'object') throw new Error(`${what}: sets is the workspace's rule sets, by name ({ m3: { name, rules } }) or as a list, not ${shown(sets)}`);
+  if (typeof sets !== 'object')
+    throw new Error(
+      `${what}: sets is the workspace's rule sets, by name ({ m3: { name, rules } }) or as a list, not ${shown(sets)}`,
+    );
   if (OWN.has(sets)) return OWN.get(sets);
   const out = new Map();
   for (const [n, s] of Array.isArray(sets) ? sets.map((x) => [x?.name, x]) : Object.entries(sets)) {
     if (!isSet(s)) continue;
-    const text = typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : KIT_BY_NAME[s.name ?? n]?.rules.thread.value;
+    const text =
+      typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : KIT_BY_NAME[s.name ?? n]?.rules.thread.value;
     if (text) for (const k of keysOf(text)) if (!out.has(k)) out.set(k, { ...s, name: s.name ?? n });
   }
   OWN.set(sets, out);
@@ -175,23 +473,36 @@ function ownIndex(what, sets) {
  * @param {{ sets?: object }} [opts] @returns {string[]}
  */
 export function threads(opts = {}) {
-  const own = [...new Set([...ownIndex('threads', opts?.sets).values()])].map((s) => s.rules.thread?.value ?? KIT_BY_NAME[s.name].rules.thread.value);
+  const own = [...new Set([...ownIndex('threads', opts?.sets).values()])].map(
+    (s) => s.rules.thread?.value ?? KIT_BY_NAME[s.name].rules.thread.value,
+  );
   return [...new Set([...own, ...KIT.map((s) => s.rules.thread.value)])];
 }
 
 const HEAD_FIGURES = {
   cap: { diameter: 'head', height: 'head_height', key: 'head_key' },
   button: { diameter: 'button_head', height: 'button_head_height', key: 'button_key' },
-  countersunk: { diameter: 'countersunk_head', height: 'countersunk_head_height', key: 'countersunk_key', angle: 'countersunk_angle' },
+  countersunk: {
+    diameter: 'countersunk_head',
+    height: 'countersunk_head_height',
+    key: 'countersunk_key',
+    angle: 'countersunk_angle',
+  },
   hex: { flats: 'hex_head_flats', height: 'hex_head_height' },
   set: { key: 'set_screw_key', point: 'set_screw_point' },
-  pan: { diameter: 'pan_head', height: 'pan_head_height', drive: 'pan_head_drive' }
+  pan: { diameter: 'pan_head', height: 'pan_head_height', drive: 'pan_head_drive' },
 };
-const NUT_FIGURES = { hex: { flats: 'nut_flats', height: 'nut_height' }, square: { flats: 'square_nut_flats', height: 'square_nut_height' }, lock: { flats: 'lock_nut_flats', height: 'lock_nut_height' } };
+const NUT_FIGURES = {
+  hex: { flats: 'nut_flats', height: 'nut_height' },
+  square: { flats: 'square_nut_flats', height: 'square_nut_height' },
+  lock: { flats: 'lock_nut_flats', height: 'lock_nut_height' },
+};
 const first = (o) => Object.values(o)[0];
 const madeOf = (figures) => ({
-  heads: HEADS.filter((h) => figures[first(HEAD_FIGURES[h])]), nuts: NUTS.filter((n) => figures[first(NUT_FIGURES[n])]),
-  washer: !!figures.washer_diameter, insert: !!figures.insert_hole
+  heads: HEADS.filter((h) => figures[first(HEAD_FIGURES[h])]),
+  nuts: NUTS.filter((n) => figures[first(NUT_FIGURES[n])]),
+  washer: !!figures.washer_diameter,
+  insert: !!figures.insert_hole,
 });
 const list = (xs) => (xs.length ? xs.join(', ') : 'none');
 
@@ -205,7 +516,10 @@ export const cite = (m, n) => `${m.set}.${n}`;
 export function figure(what, m, n) {
   const f = m.figures[n];
   if (!f) throw new Error(`${what}: ${m.thread} has no ${n} in its rule set (${m.set})`);
-  if (!isNum(f.value)) throw new Error(`${what}: ${cite(m, n)} is written as ${shown(f.value)}: a number is needed here (hand in the rule set with its values worked out)`);
+  if (!isNum(f.value))
+    throw new Error(
+      `${what}: ${cite(m, n)} is written as ${shown(f.value)}: a number is needed here (hand in the rule set with its values worked out)`,
+    );
   return f.value;
 }
 
@@ -216,9 +530,14 @@ export function figure(what, m, n) {
  */
 export function headOf(what, m, form) {
   oneOf(what, 'head', form, HEADS);
-  if (!m.made.heads.includes(form)) throw new Error(`${what}: ${m.thread} is not made with a ${form} head, by its rule set (${m.set}): it comes as ${list(m.made.heads)}`);
-  const names = HEAD_FIGURES[form], h = { form, diameter: 0, height: 0, across: 0, figures: Object.values(names).filter((n) => m.figures[n]) };
-  for (const [k, n] of Object.entries(names)) if (m.figures[n]) h[k] = k === 'drive' ? m.figures[n].value : figure(what, m, n);
+  if (!m.made.heads.includes(form))
+    throw new Error(
+      `${what}: ${m.thread} is not made with a ${form} head, by its rule set (${m.set}): it comes as ${list(m.made.heads)}`,
+    );
+  const names = HEAD_FIGURES[form],
+    h = { form, diameter: 0, height: 0, across: 0, figures: Object.values(names).filter((n) => m.figures[n]) };
+  for (const [k, n] of Object.entries(names))
+    if (m.figures[n]) h[k] = k === 'drive' ? m.figures[n].value : figure(what, m, n);
   h.across = h.flats ? r3(h.flats / Math.cos(Math.PI / 6)) : h.diameter; // (a hexagon's corners)
   return h;
 }
@@ -230,20 +549,37 @@ export function headOf(what, m, form) {
  */
 export function nutOf(what, m, kind) {
   oneOf(what, 'kind', kind, NUTS);
-  if (!m.made.nuts.includes(kind)) throw new Error(`${what}: ${m.thread} has no ${kind} nut in its rule set (${m.set}): its nuts are ${list(m.made.nuts)}`);
-  const names = NUT_FIGURES[kind], flats = figure(what, m, names.flats);
-  return { kind, flats, height: figure(what, m, names.height), across: r3(kind === 'square' ? flats * Math.SQRT2 : flats / Math.cos(Math.PI / 6)), figures: Object.values(names) };
+  if (!m.made.nuts.includes(kind))
+    throw new Error(
+      `${what}: ${m.thread} has no ${kind} nut in its rule set (${m.set}): its nuts are ${list(m.made.nuts)}`,
+    );
+  const names = NUT_FIGURES[kind],
+    flats = figure(what, m, names.flats);
+  return {
+    kind,
+    flats,
+    height: figure(what, m, names.height),
+    across: r3(kind === 'square' ? flats * Math.SQRT2 : flats / Math.cos(Math.PI / 6)),
+    figures: Object.values(names),
+  };
 }
 
-const INCH = 25.4, frac = (x) => { // a length in inches as it is said: 1/2, 1 1/2, or a decimal where it is no 64th
-  const n = Math.round(x * 64); if (Math.abs(n / 64 - x) > 1e-6) return String(+x.toFixed(4));
-  const g = (p, q) => (q ? g(q, p % q) : p), whole = Math.floor(n / 64), rem = n - whole * 64, d = g(rem, 64);
-  return rem ? `${whole ? `${whole} ` : ''}${rem / d}/${64 / d}` : String(whole);
-};
+const INCH = 25.4,
+  frac = (x) => {
+    // a length in inches as it is said: 1/2, 1 1/2, or a decimal where it is no 64th
+    const n = Math.round(x * 64);
+    if (Math.abs(n / 64 - x) > 1e-6) return String(+x.toFixed(4));
+    const g = (p, q) => (q ? g(q, p % q) : p),
+      whole = Math.floor(n / 64),
+      rem = n - whole * 64,
+      d = g(rem, 64);
+    return rem ? `${whole ? `${whole} ` : ''}${rem / d}/${64 / d}` : String(whole);
+  };
 const said = (m, L) => (m.form === 'unified' ? `${frac(L / INCH)} in (${mm(L)} mm)` : `${mm(L)} mm`);
 
 /** A screw's name in its one spelling: 'M3x12 cap', '1/4-20 UNC x 1/2 cap'. @param {Fixing} m @param {number | null} length mm @param {string} form @returns {string} */
-export const screwName = (m, length, form) => `${m.thread}${length == null ? '' : m.form === 'unified' ? ` x ${frac(length / INCH)}` : `x${mm(length)}`} ${form}`;
+export const screwName = (m, length, form) =>
+  `${m.thread}${length == null ? '' : m.form === 'unified' ? ` x ${frac(length / INCH)}` : `x${mm(length)}`} ${form}`;
 
 /**
  * A screw's length held to the lengths it is sold in: refused, naming the nearest sold, unless the caller allows it.
@@ -254,12 +590,17 @@ export function lengthOf(what, m, length, allow = false) {
   positive(what, 'length', length);
   const f = m.figures.lengths;
   if (!f) return { length, sold: null };
-  if (!Array.isArray(f.value) || !f.value.every(isNum)) throw new Error(`${what}: ${cite(m, 'lengths')} is a list of numbers in mm (got ${shown(f.value)})`);
+  if (!Array.isArray(f.value) || !f.value.every(isNum))
+    throw new Error(`${what}: ${cite(m, 'lengths')} is a list of numbers in mm (got ${shown(f.value)})`);
   const hit = f.value.find((x) => Math.abs(x - length) < 1e-3);
   if (hit != null) return { length: hit, sold: true };
   if (allow) return { length, sold: false };
-  const below = f.value.filter((x) => x < length).at(-1), above = f.value.find((x) => x > length), nearest = [below, above].filter((x) => x != null).map((x) => said(m, x));
-  throw new Error(`${what}: ${a(m.thread)} screw is not sold ${said(m, length)} long: the nearest ${nearest.length > 1 ? 'are' : 'is'} ${nearest.join(' and ')} (${cite(m, 'lengths')}: ${f.value.map((x) => (m.form === 'unified' ? frac(x / INCH) : mm(x))).join(', ')}${m.form === 'unified' ? ' in' : ' mm'}, the socket cap screw's). For a length you know you can buy, pass { anyLength: true }`);
+  const below = f.value.filter((x) => x < length).at(-1),
+    above = f.value.find((x) => x > length),
+    nearest = [below, above].filter((x) => x != null).map((x) => said(m, x));
+  throw new Error(
+    `${what}: ${a(m.thread)} screw is not sold ${said(m, length)} long: the nearest ${nearest.length > 1 ? 'are' : 'is'} ${nearest.join(' and ')} (${cite(m, 'lengths')}: ${f.value.map((x) => (m.form === 'unified' ? frac(x / INCH) : mm(x))).join(', ')}${m.form === 'unified' ? ' in' : ' mm'}, the socket cap screw's). For a length you know you can buy, pass { anyLength: true }`,
+  );
 }
 
 /**
@@ -288,57 +629,142 @@ export function lengthOf(what, m, length, allow = false) {
  * @returns {Fixing}
  */
 export function fixingModel(name, change = {}, opts = {}) {
-  const what = 'fixingModel', p = parseName(name);
-  if (change == null || typeof change !== 'object') throw new Error(`${what}: change is figures by their rules' names ({ clearance: 3.3 }), not ${shown(change)}`);
-  const key = squash(p.thread), own = ownIndex(what, opts?.sets).get(key), kit = KIT_INDEX.get(key);
+  const what = 'fixingModel',
+    p = parseName(name);
+  if (change == null || typeof change !== 'object')
+    throw new Error(`${what}: change is figures by their rules' names ({ clearance: 3.3 }), not ${shown(change)}`);
+  const key = squash(p.thread),
+    own = ownIndex(what, opts?.sets).get(key),
+    kit = KIT_INDEX.get(key);
   if (!own && !kit) {
-    const all = threads(opts), close = all.filter((t) => keysOf(t).some((k) => near(key, k) <= 1)); // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
-    throw new Error(`${what}: no thread "${p.thread}"${close.length === 1 ? ` (did you mean ${close[0]}?)` : ''}. There are: ${all.join(', ')}. For another thread, hand in its rule set ({ sets })`);
+    const all = threads(opts),
+      close = all.filter((t) => keysOf(t).some((k) => near(key, k) <= 1)); // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
+    throw new Error(
+      `${what}: no thread "${p.thread}"${close.length === 1 ? ` (did you mean ${close[0]}?)` : ''}. There are: ${all.join(', ')}. For another thread, hand in its rule set ({ sets })`,
+    );
   }
-  const set = own ?? kit, figures = {};
+  const set = own ?? kit,
+    figures = {};
   if (own && kit && own !== kit) for (const [n, r] of Object.entries(kit.rules)) figures[n] = { ...r, from: 'kit' };
-  for (const [n, r] of Object.entries(set.rules)) figures[n] = own && kit && own !== kit ? { ...r, from: 'workspace' } : { ...r };
-  const variants = { ...(own && kit ? kit.variants : {}), ...set.variants }, variantNames = Object.keys(variants);
-  const apply = (v) => { for (const [n, value] of Object.entries(variants[v].values ?? {})) figures[n] = { ...figures[n], value, kind: variants[v].kind ?? figures[n]?.kind, source: variants[v].source ?? figures[n]?.source }; return v; };
+  for (const [n, r] of Object.entries(set.rules))
+    figures[n] = own && kit && own !== kit ? { ...r, from: 'workspace' } : { ...r };
+  const variants = { ...(own && kit ? kit.variants : {}), ...set.variants },
+    variantNames = Object.keys(variants);
+  const apply = (v) => {
+    for (const [n, value] of Object.entries(variants[v].values ?? {}))
+      figures[n] = {
+        ...figures[n],
+        value,
+        kind: variants[v].kind ?? figures[n]?.kind,
+        source: variants[v].source ?? figures[n]?.source,
+      };
+    return v;
+  };
   const find = (w) => variantNames.find((v) => squash(v) === squash(w));
   let variant = null;
-  if (opts?.variant != null) { const v = find(opts.variant); if (!v) throw new Error(`${what}: ${set.name} has no variant "${opts.variant}" (${list(variantNames)})`); variant = apply(v); }
+  if (opts?.variant != null) {
+    const v = find(opts.variant);
+    if (!v) throw new Error(`${what}: ${set.name} has no variant "${opts.variant}" (${list(variantNames)})`);
+    variant = apply(v);
+  }
   for (const w of p.extra) {
     const v = find(w);
-    if (!v) throw new Error(`${what}: "${name}": nothing is called "${w}". A head form is one of ${HEADS.join(', ')}; a nut is 'hex nut', 'square nut' or 'lock nut'; and there are 'washer' and 'insert'${variantNames.length ? `. ${set.name}'s variants: ${list(variantNames)}` : ''}`);
+    if (!v)
+      throw new Error(
+        `${what}: "${name}": nothing is called "${w}". A head form is one of ${HEADS.join(', ')}; a nut is 'hex nut', 'square nut' or 'lock nut'; and there are 'washer' and 'insert'${variantNames.length ? `. ${set.name}'s variants: ${list(variantNames)}` : ''}`,
+      );
     variant = apply(v);
   }
   for (const [n, c] of Object.entries(change)) {
-    if (!figures[n]) { const guess = Object.keys(figures).map((k) => [near(n, k), k]).sort((x, y) => x[0] - y[0])[0]; throw new Error(`${what}: ${set.name} has no figure "${n}"${guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}`); }
-    figures[n] = typeof c === 'object' && c && !Array.isArray(c) ? { ...figures[n], ...c } : { ...figures[n], value: c, kind: 'given', source: 'given to fixingModel' };
+    if (!figures[n]) {
+      const guess = Object.keys(figures)
+        .map((k) => [near(n, k), k])
+        .sort((x, y) => x[0] - y[0])[0];
+      throw new Error(
+        `${what}: ${set.name} has no figure "${n}"${guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}`,
+      );
+    }
+    figures[n] =
+      typeof c === 'object' && c && !Array.isArray(c)
+        ? { ...figures[n], ...c }
+        : { ...figures[n], value: c, kind: 'given', source: 'given to fixingModel' };
     if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
   }
-  for (const n of ['thread', 'thread_form', 'major_diameter', 'pitch']) if (!figures[n]) throw new Error(`${what}: ${set.name} is no thread's rule set: it has no ${n} (a thread needs thread, thread_form, major_diameter and pitch)`);
-  const form = oneOf(`${what}: ${set.name}.thread_form`, 'the form', figures.thread_form.value, ['metric', 'unified', 'plastic']);
+  for (const n of ['thread', 'thread_form', 'major_diameter', 'pitch'])
+    if (!figures[n])
+      throw new Error(
+        `${what}: ${set.name} is no thread's rule set: it has no ${n} (a thread needs thread, thread_form, major_diameter and pitch)`,
+      );
+  const form = oneOf(`${what}: ${set.name}.thread_form`, 'the form', figures.thread_form.value, [
+    'metric',
+    'unified',
+    'plastic',
+  ]);
   /** @type {Fixing} */
-  const m = { kind: 'fixing', item: p.item, name: '', said: name, set: set.name, thread: String(figures.thread.value), form, major: 0, pitch: 0, length: null, sold: null, head: null, nut: null, variant, made: madeOf(figures), figures };
-  m.major = positive(`${what}: ${set.name}`, 'major_diameter', figure(what, m, 'major_diameter')); m.pitch = positive(`${what}: ${set.name}`, 'pitch', figure(what, m, 'pitch'));
-  const given = p.length == null ? null : p.item === 'insert' ? (p.unit === 'in' ? p.length * INCH : p.length) : (p.unit ?? (form === 'unified' ? 'in' : 'mm')) === 'in' ? p.length * INCH : p.length;
+  const m = {
+    kind: 'fixing',
+    item: p.item,
+    name: '',
+    said: name,
+    set: set.name,
+    thread: String(figures.thread.value),
+    form,
+    major: 0,
+    pitch: 0,
+    length: null,
+    sold: null,
+    head: null,
+    nut: null,
+    variant,
+    made: madeOf(figures),
+    figures,
+  };
+  m.major = positive(`${what}: ${set.name}`, 'major_diameter', figure(what, m, 'major_diameter'));
+  m.pitch = positive(`${what}: ${set.name}`, 'pitch', figure(what, m, 'pitch'));
+  const given =
+    p.length == null
+      ? null
+      : p.item === 'insert'
+        ? p.unit === 'in'
+          ? p.length * INCH
+          : p.length
+        : (p.unit ?? (form === 'unified' ? 'in' : 'mm')) === 'in'
+          ? p.length * INCH
+          : p.length;
   if (p.item === 'screw') {
     m.head = headOf(what, m, p.head ?? (m.made.heads.includes('cap') ? 'cap' : m.made.heads[0]));
     // (the list of lengths is the socket cap screw's: a set screw is sold shorter, so its length is not held to it)
     if (given != null && m.head.form === 'set') m.length = positive(what, 'length', given);
     else if (given != null) Object.assign(m, lengthOf(what, m, given, !!opts?.anyLength || !!p.printed)); // (a printed screw is printed at any length)
   } else if (p.item === 'nut') m.nut = nutOf(what, m, p.nut);
-  else if (p.item === 'washer') { if (!m.made.washer) throw new Error(`${what}: ${m.thread} has no washer in its rule set (${set.name})`); }
-  else if (p.item === 'insert') {
+  else if (p.item === 'washer') {
+    if (!m.made.washer) throw new Error(`${what}: ${m.thread} has no washer in its rule set (${set.name})`);
+  } else if (p.item === 'insert') {
     if (!m.made.insert) throw new Error(`${what}: ${m.thread} has no heat-set insert in its rule set (${set.name})`);
     if (given != null && Math.abs(given - figure(what, m, 'insert_length')) > 1e-3) {
       const fits = variantNames.filter((v) => Math.abs((variants[v].values?.insert_length ?? NaN) - given) < 1e-3);
-      if (!fits.length) throw new Error(`${what}: ${a(m.thread)} insert is not listed ${mm(given)} mm long: its rule set (${set.name}) has ${[set.rules.insert_length?.value ?? kit?.rules.insert_length?.value, ...variantNames.map((v) => variants[v].values?.insert_length)].filter(isNum).map(mm).join(', ')} mm`);
+      if (!fits.length)
+        throw new Error(
+          `${what}: ${a(m.thread)} insert is not listed ${mm(given)} mm long: its rule set (${set.name}) has ${[set.rules.insert_length?.value ?? kit?.rules.insert_length?.value, ...variantNames.map((v) => variants[v].values?.insert_length)].filter(isNum).map(mm).join(', ')} mm`,
+        );
       m.variant = apply(fits[0]);
     }
     m.length = figure(what, m, 'insert_length');
   }
   const also = `${m.variant ? ` ${m.variant}` : ''}${p.printed ? ' printed' : ''}`;
   if (p.printed) m.printed = true;
-  m.name = m.item === 'thread' ? `${m.thread}${also}` : m.item === 'screw' ? `${screwName(m, m.length, m.head.form)}${also}`
-    : m.item === 'nut' ? `${m.thread} ${m.nut.kind} nut${also}` : m.item === 'washer' ? `${m.thread} washer` : form === 'unified' ? `${m.thread} x ${mm(m.length)} mm insert` : `${m.thread}x${mm(m.length)} insert`;
+  m.name =
+    m.item === 'thread'
+      ? `${m.thread}${also}`
+      : m.item === 'screw'
+        ? `${screwName(m, m.length, m.head.form)}${also}`
+        : m.item === 'nut'
+          ? `${m.thread} ${m.nut.kind} nut${also}`
+          : m.item === 'washer'
+            ? `${m.thread} washer`
+            : form === 'unified'
+              ? `${m.thread} x ${mm(m.length)} mm insert`
+              : `${m.thread}x${mm(m.length)} insert`;
   return m;
 }
 
@@ -349,12 +775,31 @@ export function fixingModel(name, change = {}, opts = {}) {
  */
 export function fixingOf(what, m, o = {}) {
   if (typeof m === 'string') return fixingModel(m, {}, { sets: o?.sets, anyLength: o?.anyLength });
-  if (!m || m.kind !== 'fixing') throw new Error(`${what}: give a fixing's model (fixingModel) or its name ('M3', 'M3x12 cap'), not ${shown(m)}`);
+  if (!m || m.kind !== 'fixing')
+    throw new Error(`${what}: give a fixing's model (fixingModel) or its name ('M3', 'M3x12 cap'), not ${shown(m)}`);
   return m;
 }
 
 // ---------- the printer ----------
-const BASICS = ['hole_comp', 'fit', 'layer', 'line', 'chamfer', 'bridge', 'overhang', 'slip', 'press', 'thread_gap', 'snap_clearance', 'pin_press', 'pin_slip', 'magnet_press', 'magnet_glue', 'magnet_crush', 'print_gap'];
+const BASICS = [
+  'hole_comp',
+  'fit',
+  'layer',
+  'line',
+  'chamfer',
+  'bridge',
+  'overhang',
+  'slip',
+  'press',
+  'thread_gap',
+  'snap_clearance',
+  'pin_press',
+  'pin_slip',
+  'magnet_press',
+  'magnet_glue',
+  'magnet_crush',
+  'print_gap',
+];
 /**
  * @typedef {{ name: string, figure: (k: string) => (Figure & { name: string, borrowed?: boolean }) | null, n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object }} Printer
  *   figure: a rule of the printer's own (never borrowed); n: a basic clearance as a number, the printer's own or, where it
@@ -368,28 +813,59 @@ const BASICS = ['hole_comp', 'fit', 'layer', 'line', 'chamfer', 'bridge', 'overh
  * @param {string} what @param {object} [p] @returns {Printer}
  */
 export function printerOf(what, p) {
-  let name = x1c.name, own = x1c.rules;
+  let name = x1c.name,
+    own = x1c.rules;
   if (p != null) {
-    if (typeof p !== 'object' || Array.isArray(p)) throw new Error(`${what}: printer is the printer's rule set ({ name, rules }) or its values ({ hole_comp: 0.1, fit: 0.2, layer: 0.2 }), not ${shown(p)}`);
-    if (isSet(p)) { name = p.name ?? 'the printer'; own = p.rules; }
-    else { name = typeof p.name === 'string' ? p.name : 'the printer'; own = Object.fromEntries(Object.entries(p).filter(([, v]) => isNum(v)).map(([k, v]) => [k, { value: v, kind: 'given', source: 'the printer\'s values, handed in as plain numbers' }])); }
+    if (typeof p !== 'object' || Array.isArray(p))
+      throw new Error(
+        `${what}: printer is the printer's rule set ({ name, rules }) or its values ({ hole_comp: 0.1, fit: 0.2, layer: 0.2 }), not ${shown(p)}`,
+      );
+    if (isSet(p)) {
+      name = p.name ?? 'the printer';
+      own = p.rules;
+    } else {
+      name = typeof p.name === 'string' ? p.name : 'the printer';
+      own = Object.fromEntries(
+        Object.entries(p)
+          .filter(([, v]) => isNum(v))
+          .map(([k, v]) => [
+            k,
+            { value: v, kind: 'given', source: "the printer's values, handed in as plain numbers" },
+          ]),
+      );
+    }
   }
-  const sep = name === 'the printer' ? '\'s ' : '.';
+  const sep = name === 'the printer' ? "'s " : '.';
   const figure = (k) => (own[k] ? { ...own[k], name: `${name}${sep}${k}` } : null);
   const basic = (k) => figure(k) ?? (BASICS.includes(k) ? { ...x1c.rules[k], name: `x1c.${k}`, borrowed: true } : null);
   const n = (k) => {
     const f = basic(k);
     if (!f) throw new Error(`${what}: the printer (${name}) has no ${k}`);
-    if (!isNum(f.value) || f.value < 0) throw new Error(`${what}: ${f.name} is a number of 0 or more (got ${shown(f.value)}): hand in the printer's values worked out`);
+    if (!isNum(f.value) || f.value < 0)
+      throw new Error(
+        `${what}: ${f.name} is a number of 0 or more (got ${shown(f.value)}): hand in the printer's values worked out`,
+      );
     return f.value;
   };
-  return { name, figure, n, cite: (k) => basic(k)?.name ?? `${name}${sep}${k}`, rest: (k) => { const f = basic(k); return { ...rest(f.name, f), ...(f.borrowed ? { borrowed: true } : {}) }; } };
+  return {
+    name,
+    figure,
+    n,
+    cite: (k) => basic(k)?.name ?? `${name}${sep}${k}`,
+    rest: (k) => {
+      const f = basic(k);
+      return { ...rest(f.name, f), ...(f.borrowed ? { borrowed: true } : {}) };
+    },
+  };
 }
 
 /** How much thread a screw needs in a material, in diameters: the engagement rule set's figures. */
 export const ENGAGEMENT = engagementSet.rules;
 /** Which engagement rule a material reads: steel, aluminium or plastic (anything not named a metal). */
-export const engagementOf = (material) => { const k = String(material ?? 'plastic').toLowerCase(); return /steel|stainless|iron/.test(k) ? 'steel' : /^alu/.test(k) ? 'aluminium' : 'plastic'; };
+export const engagementOf = (material) => {
+  const k = String(material ?? 'plastic').toLowerCase();
+  return /steel|stainless|iron/.test(k) ? 'steel' : /^alu/.test(k) ? 'aluminium' : 'plastic';
+};
 
 /** A height rounded up to whole layers. */
 export const layers = (h, layer) => r3(Math.ceil(h / layer - 1e-6) * layer);

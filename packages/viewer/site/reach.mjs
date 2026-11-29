@@ -4,7 +4,14 @@ import { chainFromMotion, reach } from './robots/robots.mjs';
 
 onmessage = ({ data: { motion, tip, tool, sheet, step, elbow } }) => {
   try {
-    const c = chainFromMotion(motion, { tip, tool }), { samples, summary } = reach(c, { sheet, step, ...(elbow ? { elbow } : {}) });
-    postMessage({ cells: samples.map((x) => [x.point[0], x.point[1], x.point[2], x.reachable ? 1 : 0]), reachable: summary.reachable, total: summary.total });
-  } catch (e) { postMessage({ error: e.message }); }
+    const c = chainFromMotion(motion, { tip, tool }),
+      { samples, summary } = reach(c, { sheet, step, ...(elbow ? { elbow } : {}) });
+    postMessage({
+      cells: samples.map((x) => [x.point[0], x.point[1], x.point[2], x.reachable ? 1 : 0]),
+      reachable: summary.reachable,
+      total: summary.total,
+    });
+  } catch (e) {
+    postMessage({ error: e.message });
+  }
 };

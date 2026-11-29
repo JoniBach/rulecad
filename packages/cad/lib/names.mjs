@@ -22,7 +22,9 @@ export const isPlainName = (name) => typeof name === 'string' && PLAIN_NAME.test
 export function plainName(name, what, where) {
   if (isPlainName(name)) return /** @type {string} */ (name);
   const shown = typeof name === 'string' ? `"${name}"` : String(name);
-  throw new Error(`${where ? `${where}: ` : ''}the ${what} ${shown} is not a plain name. Use only letters, digits, - and _, starting with a letter or digit (no spaces, dots, slashes or backslashes), as x1c or keycap-2`);
+  throw new Error(
+    `${where ? `${where}: ` : ''}the ${what} ${shown} is not a plain name. Use only letters, digits, - and _, starting with a letter or digit (no spaces, dots, slashes or backslashes), as x1c or keycap-2`,
+  );
 }
 
 // An object named in another object's "uses": <project>/<object>, then optionally :<variant> and @<version or range>
