@@ -402,11 +402,15 @@ export function runSandboxed({
     child.stdout.on('data', (b) => out.push(b));
     child.stderr.on('data', (b) => err.push(b));
     // The time limit: past it the process is stopped outright (a design can't catch SIGKILL, nor delay it with a loop)
+    // (a timer holds at most about 24 days: a longer limit would fire at once, so it waits that long instead)
     let late = false;
-    const timer = setTimeout(() => {
-      late = true;
-      child.kill('SIGKILL');
-    }, limits.timeout * 1000);
+    const timer = setTimeout(
+      () => {
+        late = true;
+        child.kill('SIGKILL');
+      },
+      Math.min(limits.timeout * 1000, 2 ** 31 - 1),
+    );
     child.on('error', (e) => {
       clearTimeout(timer);
       reject(e);

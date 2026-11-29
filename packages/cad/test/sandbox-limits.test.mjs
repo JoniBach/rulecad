@@ -70,6 +70,10 @@ test('sandbox limits: a design inside both limits builds as before', { skip }, (
     const r = runCad(ws, ['check', 'p/box'], { env: { CAD_DESIGN_TIMEOUT: undefined, CAD_DESIGN_MEMORY: undefined } });
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /fits the bed/);
+    // a limit longer than a timer can hold (a month here) is still a long limit, not one that stops the design at once
+    fs.rmSync(path.join(ws, '.cache'), { recursive: true, force: true }); // (built again, not read from the cache)
+    const m = runCad(ws, ['check', 'p/box'], { env: { CAD_DESIGN_TIMEOUT: '2592000', CAD_DESIGN_MEMORY: undefined } });
+    assert.equal(m.status, 0, m.out);
   } finally {
     done();
   }
