@@ -41,25 +41,38 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 
 ## The checks
 
-| `check` | Input | Findings |
-|---|---|---|
-| `printcheck` | `{ triangles, printer, options }` | `check()`'s own: `print.ledge`, `print.closed`, … with `pass`, `warn` or `fail` |
-| `fit` | `{ a, b, reach }`, two solids as faces | `fit.overlap` (`fail`) if they run into each other, else `fit.clear` (`pass`, text `gap <mm> mm`) |
-| `versions` | `{ before, after }`, each `{ object, sets, js }` | `versions.release` at the level of the release it needs: `major`, `minor`, `patch`, or `none`; its reasons are the text |
-| `variables` | `{ object, sets, set }` for `resolve()` | the error's code (`var.unknown`, …) at `fail` if it refuses, else `var.resolved` (`pass`, the values as text) |
-| `lint` | `{ source }`, a design's code | `lint.number` (`fail`, text `line <n>: <number>`) for each raw number, else `lint.clean` (`pass`) |
-| `keyboard-layout` | `{ layout }` for `keys()` | `layout.refused` (`fail`) if it refuses the layout, else `layout.keys` (`pass`, each key's place as text) |
-| `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
-| `gears` | `{ a, b, centre, measure }`, a pair's parameters for `@rulecad/gears` (`b.kind`: `internal` or `rack`) | `mesh()`'s own (`mesh.contact`, `mesh.tipClearance`, `mesh.interference`, …), or with `measure: true` `contact()`'s, from the drawn teeth |
-| `lamina` | a spec for `lamina()` from `@rulecad/flexures`, built by an `.mjs` case | `lamina()`'s own: `lamina.frame`, `lamina.room`, … with `pass`, `warn` or `fail` (a check that takes a minute or two: the physics runs, so its cases are in `test/defects-slow.test.mjs`) |
-| `model-link` | `{ model }`, a model for `encode()` of `@rulecad/model-link` | `link.refused` (`fail`, `decode()`'s message as text) if the link is refused when opened, else `link.opened` (`pass`, its title) |
-| `beam-ops` | `{ profile, length, ops }` for `@rulecad/frames`' `beamModel` | its own `beam.op` findings at `warn` or `fail`, else `beam.ops.clean` (`pass`) |
-| `pcb` | `{ board }`, a board for `render()` of `@rulecad/pcb` | each finding of the board check as `pcb.check`, at its own level (`pass`, `info`, `warn`, `fail`), told apart by its text |
-| `frame-sizing` | `{ model, options }` for `sizing()` of `@rulecad/fea/frame` | the refusal's own code (`fea.frame.material`, …) at `fail` if it refuses, else `sizing.met` (`pass`) or `sizing.not-met` (`fail`), each group's choice as the text |
+Each check is a file of its own in `checks/`, named for it: `checks/printcheck.mjs` is the check `printcheck`. Its
+opening comment says what input it takes and what findings it gives; where a library gives an answer rather than
+findings (fit gives a gap, versions a release kind), the finding codes are the check's own, and that comment lists
+them. `checks.mjs` reads the folder and builds the list, in name order; a case that names a check with no file there is
+refused, with the names of the checks there are, and a check that no case reads fails the suite.
 
-The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }` (or a
-promise of them). A check whose cases take a minute or more each goes in `SLOW` in `_run.mjs`, the runner both test
-files share.
+The checks today: `beam-ops`, `fit`, `frame-sizing`, `gears`, `keyboard-layout`, `lamina` (slow), `lint`,
+`model-link`, `pcb`, `printcheck`, `screwload`, `variables` and `versions`. The folder is the list: one added since
+is there, not here.
+
+### A new check
+
+A new check is a new file, `checks/<name>.mjs`, and never an edit to a file that is already there: every pull request
+that added a check to one shared file used to add it at the same two places, so any two in flight collided. The file
+holds its own imports and exports `check`, a function from a case's input to findings `{ level, code, text }` (or a
+promise of them). It opens with a comment saying what input it takes and what findings it gives. A check whose cases
+take a minute or more each also exports `slow = true`: its cases then run in `test/defects-slow.test.mjs`, so the
+quick job on a pull request still runs the rest. A library loaded only for its check's cases (a big one) is imported
+inside the function, not at the top, so the other cases do not wait for it.
+
+```js
+// fit. Input: { a, b, reach }, two solids as faces. Findings: fit.overlap (fail) where they run into each other,
+// else fit.clear (pass, text "gap <mm> mm").
+import { closestAt } from '@rulecad/fit';
+
+export const check = ({ a, b, reach = 2 }) => {
+  const r = closestAt(a, b, reach);
+  return [r.overlap ? { level: 'fail', code: 'fit.overlap', text: '…' } : { level: 'pass', code: 'fit.clear', text: `gap ${r.gap} mm` }];
+};
+```
+
+Then add its cases, each with its good twin, in a folder named for the check.
 
 ## A worked example
 
@@ -91,24 +104,7 @@ alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`
 
 ## The cases
 
-| Case | Fault | Ticket while open |
-|---|---|---|
-| `printcheck/breakaway-centroid` | a slab on a small pad passes as wholly supported | #407 |
-| `printcheck/one-layer-island` | a one-layer breakaway support passes, and the slab on it is also called an island | #407 |
-| `printcheck/short-steep-overhang` | a collar leaning 75 degrees over 1.15 mm passes | #407 |
-| `printcheck/flipped-face` | one face turned the wrong way round is reported as holes | #407 |
-| `printcheck/overhang-beside-bridges` | a 60° overhang passes when the part has bridged slots elsewhere | fixed by #382 |
-| `printcheck/counterbore-on-bed` | the ring round a counterbore opening on the bed passes as a bridge across the hole | fixed by #382 |
-| `printcheck/ledge-tick` | the overhang checks tick above a warning that a ledge droops | fixed by #382 |
-| `fit/coplanar-overlap` | two cubes sharing half their volume on one plane read as touching | fixed by #371 |
-| `fit/large-triangle` | a box through a 2 m panel of big triangles takes seconds | #516 |
-| `versions/narrowed-tweak` | narrowing an interface tweak range is called a patch | #425 |
-| `versions/removed-rule` | a rule set dropped from `uses` is no change at all | #425 |
-| `variables/unitless-typo` | a typo in a rule with no unit becomes text without a word | #539 |
-| `lint/regex-literal` | a regex holding a quote hides the numbers after it | #414 |
-| `lint/regex-quantifier` | the 3 in a regex's `{3}` is flagged as a raw number | #414 |
-| `keyboard-layout/text-width` | a key width written as text is joined onto the positions | #547 |
-| `model-link/slot-markup` | a part's filament slot carrying markup opens, and is written into the 3MF as it is | fixed by #351 |
-| `model-link/fab-not-zip` | a fab "zip" of any bytes opens, and is offered as a board's download | fixed by #351 |
-| `lamina/pinching-catch` | a catch on the frame that pushes it shut part-way through a stroke passes the frame check | fixed by #373 |
-| `pcb/hole-over-round-edge` | a mounting hole 1.2 mm over the rim of a round board passes | fixed by #380 |
+The folders are the list of cases: each case's `about` says what is wrong with it, and its `todo` names the ticket
+while the fault is open. So a new case, like a new check, is new files only, with no list here to add a line to (a
+shared list is where two pull requests collide). `DEFECTS_SHOW=1` prints each case's findings as it runs, and the
+test report names every case with its check and the finding it must give.
