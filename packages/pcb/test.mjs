@@ -408,6 +408,7 @@ test('castellated and oval pads: a half hole on the edge, checked by the fab\'s 
   const text = (await checks(json, { jlcpcb: jlc, track: 0.2 })).map((f) => `${f.level}: ${f.text}`).join(' | ');
   assert.match(text, /pass: 1 castellated holes on the edge, 1 mm or more/);
   assert.doesNotMatch(text, /outside the board's outline/, 'a half hole is meant to be on the edge');
+  assert.doesNotMatch(text, /breaks through the board's edge|outside the board's edge/, 'nor is it a hole through the edge');
   const small = json.map((e) => (e === half ? { ...e, hole_diameter: 0.5 } : e));
   assert.match((await checks(small, { jlcpcb: jlc, track: 0.2 })).map((f) => f.text).join(' | '), /castellated holes: 1 under JLCPCB's 0.6 mm/);
 });

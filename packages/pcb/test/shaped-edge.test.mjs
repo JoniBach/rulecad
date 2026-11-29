@@ -31,3 +31,10 @@ test('a hole whose centre is past the edge is said to be outside it', async () =
   const fail = edgeFail(await findings(boards.round, 18));
   assert.match(fail?.text ?? '', /mounting hole 1 \(3\.4 mm\) is outside the board's edge at \(18, 0\)/);
 });
+
+test('a part\'s plated hole whose copper crosses a round board\'s rim fails, named by its part and pin', async () => {
+  const f = await checks(await render({ outline: shape.circle(30), thickness: 1.6, track: 0.25, parts: [part('J1', 'pinrow2', 14, 0)], nets: {} }), { jlcpcb });
+  const made = f.find((x) => x.level === 'fail' && /can't be made as drawn/.test(x.text));
+  assert.match(made?.text ?? '', /J1\.pin2's hole \([\d.]+ mm across its copper\) breaks through the board's edge by [\d.]+ mm at /);
+  assert.ok(!f.some((x) => x.level === 'pass' && /all \d+ pads and holes inside/.test(x.text)), 'no pass saying every hole is inside the board');
+});

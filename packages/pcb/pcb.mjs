@@ -1332,7 +1332,7 @@ export async function checks(json, v, matrix, source) { // source: a clone's { c
   // outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one test:
   // its centre inside, and as far from the nearest side as its radius. Half holes and parts that reach past the edge as
   // a clone's source has them are on the edge by design (checked above and below)
-  const reaching = same ? same.reaching : new Set();
+  const reaching = same && b.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
   const edge = b.outline || [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({ x: b.center.x + (sx * b.width) / 2, y: b.center.y + (sy * b.height) / 2 }));
   const refOf = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, json.find((c) => c.type === 'source_component' && c.source_component_id === e.source_component_id)?.name]));
   const boardHoles = json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id);
