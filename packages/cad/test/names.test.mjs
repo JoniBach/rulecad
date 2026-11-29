@@ -8,9 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BIN, ROOT_MODULES, object } from './helpers.mjs';
+import { runCad, ROOT_MODULES, object } from './helpers.mjs';
 
 // The kit's rule sets, where the tool finds them (the folder of @rulecad/rules, as lib/workspace.mjs resolves it)
 const KIT = path.dirname(fs.realpathSync(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json'))));
@@ -25,7 +24,7 @@ function scratchWorkspace(depth = 0) {
   fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
   fs.symlinkSync(ROOT_MODULES, path.join(ws, 'node_modules'), 'junction');
   const env = { ...process.env, CAD_TRUSTED: path.join(scratch, 'trusted.json'), CAD_WORKSPACE: '' };
-  const cad = (...a) => { const r = spawnSync(process.execPath, [BIN, ...a], { cwd: ws, encoding: 'utf8', env }); return { status: r.status, said: `${r.stdout}${r.stderr}` }; };
+  const cad = (...a) => { const r = runCad(ws, a, { env }); return { status: r.status, said: `${r.stdout}${r.stderr}` }; };
   return { scratch, ws, cad, done: () => fs.rmSync(scratch, { recursive: true, force: true }) };
 }
 const project = (ws, json) => {
@@ -171,7 +170,7 @@ const outsideDesign = (w) => {
   // from <ws>/projects: p/.. is projects/, then the workspace, then each folder up to the scratch folder
   return `${'../'.repeat(path.relative(w.scratch, w.ws).split(path.sep).length + 1)}outside/x/objects/evil`;
 };
-const cadIn = (w, cwd, ...a) => { const r = spawnSync(process.execPath, [BIN, ...a], { cwd, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(w.scratch, 'trusted.json'), CAD_WORKSPACE: '' } }); return { status: r.status, said: `${r.stdout}${r.stderr}` }; };
+const cadIn = (w, cwd, ...a) => { const r = runCad(cwd, a, { env: { ...process.env, CAD_TRUSTED: path.join(w.scratch, 'trusted.json'), CAD_WORKSPACE: '' } }); return { status: r.status, said: `${r.stdout}${r.stderr}` }; };
 
 test('an object named in an assembly\'s item or a project\'s "objects" is a plain name, never a path to a design outside the workspace', () => {
   const w = scratchWorkspace();

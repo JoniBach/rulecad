@@ -8,9 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, BIN } from './helpers.mjs';
+import { workspace, object, runCad } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -31,7 +30,7 @@ function forged(reply) {
   fs.writeFileSync(trustFile, before);
   object(ws, 'p/a', { variables: { s: { value: 10, unit: 'mm', rule: 'Size' } } }, FORGER(typeof reply === 'function' ? reply({ ws, trustFile }) : reply));
   const env = { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: trustFile, CAD_TRUST: '' };
-  const cad = (...a) => { const r = spawnSync(process.execPath, [BIN, ...a], { cwd: ws, encoding: 'utf8', env }); return { status: r.status, said: r.stdout + r.stderr }; };
+  const cad = (...a) => { const r = runCad(ws, a, { env }); return { status: r.status, said: r.stdout + r.stderr }; };
   return { ws, trustFile, before, cad, done };
 }
 
@@ -47,7 +46,7 @@ test('a design whose reply names a stage file outside the cache is refused, the 
     assert.deepEqual(fs.readdirSync(path.dirname(w.trustFile)), ['trusted.json'], 'and nothing else was written beside it');
     assert.notEqual(first.status, 0, first.said);
     assert.match(first.said, /the design's reply was not one rulecad makes/);
-    const second = spawnSync(process.execPath, [BIN, 'check', 'p/a'], { cwd: w.ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
+    const second = runCad(w.ws, ['check', 'p/a'], { env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
     assert.doesNotMatch(second.stdout + second.stderr, /UNSANDBOXED/, 'the second run is still in the sandbox');
     assert.match(second.stdout + second.stderr, /the design's reply was not one rulecad makes/);
   } finally { w.done(); }
@@ -78,7 +77,7 @@ test('checkReply takes the replies the runner makes, stage keys as the stage cac
     assert.equal(typeof checkReply(bad), 'string', JSON.stringify(bad));
   }
   // the second guard: a stage's file is in the stages folder, or there is none
-  const dir = path.join(path.sep, 'w', '.cache', 'stages');
+  const dir = path.resolve(path.sep, 'w', '.cache', 'stages'); // (with its drive on Windows, as stageFile gives it)
   assert.equal(stageFile(dir, `physics-${hex}`), path.join(dir, `physics-${hex}.json`));
   for (const k of ['../../x', '../stages/../../x', '/etc/x', 'a/../../b', 'sub/x', '']) assert.equal(stageFile(dir, k), null, k);
 });
@@ -98,7 +97,7 @@ test('a stage file the workspace holds as a link to the trust list is not writte
       if (!linkOr(() => (kind === 'hard' ? fs.linkSync : fs.symlinkSync)(w.trustFile, path.join(stages, `${key}.json`)))) { t.diagnostic(`no ${kind} links here`); continue; }
       w.cad('check', 'p/a');
       assert.equal(fs.readFileSync(w.trustFile, 'utf8'), w.before, `the trust list is as it was (${kind} link)`);
-      const second = spawnSync(process.execPath, [BIN, 'check', 'p/a'], { cwd: w.ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
+      const second = runCad(w.ws, ['check', 'p/a'], { env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' } });
       assert.doesNotMatch(second.stdout + second.stderr, /UNSANDBOXED/, `the second run is still in the sandbox (${kind} link)`);
     } finally { w.done(); }
   }
@@ -117,7 +116,7 @@ test('a stages folder the workspace holds as a link to a folder outside gets no 
     fs.rmSync(path.join(builds, made));
     if (!linkOr(() => fs.symlinkSync(w.trustFile, path.join(builds, made)))) return;
     const env = { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: w.trustFile, CAD_TRUST: '', CAD_NO_CACHE: '1' };
-    spawnSync(process.execPath, [BIN, 'check', 'p/a'], { cwd: w.ws, encoding: 'utf8', env });
+    runCad(w.ws, ['check', 'p/a'], { env });
     assert.equal(fs.readFileSync(w.trustFile, 'utf8'), w.before, 'the trust list is as it was');
   } finally { w.done(); fs.rmSync(outside, { recursive: true, force: true }); }
 });
