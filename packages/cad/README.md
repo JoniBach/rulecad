@@ -401,19 +401,23 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each directly in `.cache/stages/` under a name of the
   form the cache makes. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
-  (or `CAD_TRUST=1`). Board designs (`"engine": "pcb"` in the object's JSON) run in the tool's process, with the board
-  engine, not in the sandbox, so a workspace with any is asked about first (below).
+  (or `CAD_TRUST=1`). Board designs (`"engine": "pcb"` in the object's JSON) run in the sandbox too, with the board
+  engine: the sandbox may then also read `@rulecad/pcb` and the packages it loads, the design reaches the engine only
+  as `v.pcb`, and it hands back its board's Circuit JSON, which is checked like the rest of a reply before the tool
+  makes the board's solid and files from it. The routes the autorouter finds come back the same way and are written
+  to `.cache/routes/`, each under a name of the form the route cache makes. A board build takes a little longer for
+  it (a second process starts and loads the engine).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:
-  `"sandbox": false` or a target that is a module of its own (in cad.config.json), and board designs (any object whose
-  JSON says `"engine": "pcb"`; the message names the file). Only the kit's own targets, by their
+  `"sandbox": false` or a target that is a module of its own (in cad.config.json). Only the kit's own targets, by their
   exact names (today only `gist`), run without asking: every other target name, with or without a slash or an
   extension, is the workspace's own code, and one outside the workspace's folder is never run. `cad trust` records the
-  folder and what it asked for, in words such as "board designs run outside the sandbox", in your own list
+  folder and what it asked for, in words such as "designs run outside the sandbox", in your own list
   (`~/.config/rulecad/trusted.json`, or `$CAD_TRUSTED`), so a workspace cloned from elsewhere can't turn the sandbox
-  off, run its own code or run a board design on its first command; one that later asks for more is asked again (a
-  second board design is not more: the answer covers the workspace's boards). A workspace held in memory
-  (`memoryHost`, for tests and later a browser) has no sandbox, so `build` runs its designs only when called with
-  `{ trusted: true }`.
+  off or run its own code on its first command; one that later asks for more is asked again. A trusted workspace runs
+  only its own designs in the tool's process: one from another folder (a path to it, or a link out) is refused. A
+  workspace held in memory (`memoryHost`, for tests and later a browser or an editor's server) runs its designs in the
+  same sandbox, through the host's `runDesign` (a copy of the design's project in a temporary folder, removed after),
+  and in the tool's own process only when `build` is called with `{ trusted: true }`.
 - **Mistakes are named:** a design that reads a variable that isn't there (`v.widht`) stops with the name it
   probably meant, not a shape drawn from `undefined`; errors in a design carry its file and line.
 - **Units:** `cad check` warns where an expression mixes units (millimetres added to degrees, a sine of a length) or

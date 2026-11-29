@@ -327,11 +327,10 @@ export function main (v) {
 
 `"role": "board"` says the fab makes it: it is not printed, and a list leaves it out of the plastic.
 
-A board design runs in the tool's own process, with the board engine, not in the design sandbox, so the first command
-in a workspace with one stops and asks you to trust it: run `cad trust` once, after reading the designs.
+A board design runs in the design sandbox, with the board engine, as every design does: it can't write files or start
+programs, and the workspace asks for no trust.
 
 ```sh
-npx cad trust             # once: this workspace's board designs may run
 npx cad check home/pad
 npx cad export home/pad
 ```

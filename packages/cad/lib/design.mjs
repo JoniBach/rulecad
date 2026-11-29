@@ -12,14 +12,15 @@
 // as v.layouts[name] = { …the file, keys (each key's centre and properties), width, depth } (lib/layout.mjs).
 // Boards: "engine": "pcb" in the .json makes main(v) return a tscircuit board ({ board, matrix, clone }, built with v.pcb, as
 // @rulecad/pcb describes); the build then carries its Circuit JSON (circuit) and matrix, and one part: the bare board
-// (its copper is in the 2D views).
+// (its copper is in the 2D views). A board design runs in the sandbox as any design does, with the board engine there:
+// it hands back its circuit as data, and the tool makes the board's solid from it (boardBuild).
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
 // stages apart in .cache/stages/ (see stageStore).
 import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
-import { runSandboxed, sandboxed, stageFile } from './sandbox.mjs';
+import { sandboxed, canSandbox, stageFile, ROUTE_KEY } from './sandbox.mjs';
 export { polygons };
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +28,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths, printerOf, RULE_DIRS, config, needTrust, sawBoard } from './workspace.mjs';
+import { WS, paths, printerOf, RULE_DIRS } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
@@ -185,6 +186,15 @@ const stageStore = () => ({
   put: (k, text) => { const f = stageFile(STAGES, k); if (!f || !ownCacheFile(f)) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
+// The autorouter's results, for a board built in the sandbox: the child reads them from the route cache's folder, and
+// what it routes comes back to be written here, under a key of the route cache's form only (ROUTE_KEY), directly in
+// the folder, never through a link (ownCacheFile). None with CAD_NO_CACHE.
+const routeStore = () => {
+  const dir = process.env.RULECAD_ROUTE_CACHE;
+  if (!dir) return null;
+  const within = path.relative(WS, path.resolve(dir)), root = !path.isAbsolute(within) && !within.startsWith('..') ? WS : dir; // (a folder of the user's own choosing elsewhere: its files, not what leads to it)
+  return { dir, put: (k, text) => { const f = ROUTE_KEY.test(k) && stageFile(dir, k); if (!f || !ownCacheFile(f, root)) return; try { host.writeText(f, text); } catch {} } }; // (a cache that can't be written is only slower; kept as @rulecad/pcb keeps its own, unpruned)
+};
 export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
   if (e.code === 'ERR_MODULE_NOT_FOUND' && /@rulecad\/pcb/.test(e.message)) throw new Error('boards need the board engine: npm install @rulecad/pcb');
   throw e;
@@ -235,35 +245,56 @@ function syntaxAt(e, d) {
   return e;
 }
 
-// Who may run a design in the tool's own process, outside the sandbox. On Node's file system (the CLI), a board design
-// (engine pcb) only once the workspace is trusted for its board designs (cad trust); a JSCAD design runs here only when
-// the sandbox is off, which sandbox.mjs already decides by trust. A host of another kind (memoryHost: a workspace in
-// memory, for tests and later a browser or editor's server) has no sandbox and no trust list of its own, so its
-// designs run only when the caller says it trusts them: build(d, set, { trusted: true }).
-// The trust list names a folder, so it covers the board designs in that folder: one elsewhere (a path to another
-// workspace's file) is refused here, to be run from its own workspace once that is trusted.
-function mayRunHere(d, object, trusted) {
-  if (host.name !== 'node') {
-    if (trusted === true) return; // (only true itself: not a string or number a caller passed on)
-    throw Object.assign(new Error(`${path.relative(WS, d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`), { code: 'workspace.untrusted' });
+// Who may run a design in the tool's own process, outside the sandbox. On Node's file system (the CLI) every design,
+// a board's too, runs in the sandbox unless the workspace trusts its designs (sandbox.mjs's sandboxed: "sandbox": false
+// and cad trust, or CAD_TRUST=1), and is run here only then. A host of another kind (memoryHost: a workspace in memory,
+// for tests and later a browser or editor's server) has no trust list of its own: its designs run in the sandbox
+// through its runDesign hook (host.mjs), and here only when the caller says it trusts them:
+// build(d, set, { trusted: true }).
+function runsHere(trusted) {
+  if (host.name === 'node') return !sandboxed();
+  return trusted === true || !(host.runDesign && canSandbox()); // (only true itself: not a string or number a caller passed on)
+}
+// A workspace's trust names its folder, so it covers the designs in that folder: one elsewhere (a path to another
+// workspace's file, or a link out of it) is refused here, to be run from its own workspace once that is trusted.
+function mayRunHere(d, trusted) {
+  if (host.name === 'node') {
+    const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } }; // (one folder by any spelling: a link, /var and /private/var)
+    const outside = (f) => { const where = path.relative(real(WS), real(f)); return where === '..' || where.startsWith(`..${path.sep}`) || path.isAbsolute(where); };
+    const away = [d.json, d.js].find(outside); // (the .js is the code that runs: a link to one elsewhere is elsewhere)
+    if (away && process.env.CAD_TRUST !== '1') {
+      throw Object.assign(new Error(`${real(away)} is a design outside this workspace (${WS}): this workspace's trust covers only its own designs. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`), { code: 'workspace.untrusted' });
+    }
+    return;
   }
-  if (object.engine !== 'pcb') return;
-  const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } }; // (one folder by any spelling: a link, /var and /private/var)
-  const outside = (f) => { const where = path.relative(real(WS), real(f)); return where === '..' || where.startsWith(`..${path.sep}`) || path.isAbsolute(where); };
-  const away = [d.json, d.js].find(outside); // (the .js is the code that runs: a link to one elsewhere is elsewhere)
-  if (away && process.env.CAD_TRUST !== '1') {
-    throw Object.assign(new Error(`${real(away)} is a board design outside this workspace (${WS}): this workspace's trust covers only its own boards. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`), { code: 'workspace.untrusted' });
+  if (trusted === true) return;
+  throw Object.assign(new Error(`${path.relative(WS, d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed${host.runDesign ? ' (this Node has no permission model)' : ''}. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`), { code: 'workspace.untrusted' });
+}
+
+// A board's build from its Circuit JSON, wherever the design ran: what it tells the parts around it (outline, holes,
+// the module's place) goes into its values, and its solid is made here, with its parts' 3D models (meshes cad clone
+// fetched into the workspace's models/: a design never reads files; cad does). The circuit may be a sandboxed design's
+// reply, so a model is read only from a plain relative .json path inside the workspace.
+function boardBuild(pcb, board, values, object, d) {
+  Object.assign(values, pcb.outputs(board.circuit, board.matrix));
+  const meshes = {};
+  for (const c of board.circuit.filter((e) => e.type === 'cad_component' && e.rulecad_model?.mesh)) {
+    const f = c.rulecad_model.mesh;
+    if (typeof f !== 'string' || f in meshes) continue;
+    const file = path.resolve(WS, f), rel = path.relative(WS, file);
+    const plainPath = f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
+    meshes[f] = plainPath && host.exists(file) ? JSON.parse(host.readText(file)).triangles : null;
   }
-  sawBoard(d.json); needTrust(config, { board: d.json });
+  const made = pcb.solids(board.circuit, { thickness: values.thickness, smooth: values.smooth, models: meshes });
+  try { return named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }
 }
 
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
-//   trusted: the caller trusts the design, for a host with no sandbox (memoryHost): see mayRunHere
+//   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
 //   parts: [{ name, role, label, geometry, polygons, triangles }]; polygons and triangles: every part together
 export async function build(d, set = {}, { mirror = false, trusted = false } = {}) {
   const object = readObject(d);
-  if (object.engine === 'pcb') mayRunHere(d, object, trusted); // (asked before anything of it is read or kept: a board workspace is asked once, built or cached)
   set = variantSet(d, object, set);
   const refs = await objectSets(d, object, { trusted }); // other objects' numbers, when it reads them
   const sets = { ...(d.rulesDir ? Object.fromEntries((object.uses || []).filter((u) => !isObjectRef(u)).map((u) => [u, loadRuleSet(u, d.rulesDir)])) : {}), ...refs.sets }; // a release's own rules
@@ -302,16 +333,18 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     return { object, values, entries, deps, units, parts, polygons: parts.flatMap((p) => p.polygons), triangles: parts.flatMap((p) => p.triangles), cached: true, hash: known(c.fixed), ...(c.fixings ? { fixings: c.fixings } : {}), ...(c.mechanism ? { mechanism: c.mechanism } : {}), ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}) };
   }
 
-  // A JSCAD design runs in a sandbox (sandbox.mjs: another process that can't write files, start programs or reach
-  // the network) unless the workspace trusts its designs; a board design runs here, with the board engine, once the
-  // workspace is trusted for it (mayRunHere, above)
+  // A design runs in a sandbox (sandbox.mjs: another process that can't write files, start programs or reach the
+  // network), a board design with the board engine there, unless the workspace trusts its designs (runsHere, above)
   const pcb = object.engine === 'pcb' ? await pcbEngine() : null;
   let parts, board = null, read, mechanism = null, fixings = null, mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   const stages = stageStore();
-  if (!pcb && sandboxed() && host.name === 'node') ({ parts, read, mechanism, fixings } = await runSandboxed(d, values, object.parts || {}, booleans(object), optional, stages, { frames: framed, fixings: fixed().context }).catch((e) => { throw syntaxAt(e, d); }));
-  else {
-    mayRunHere(d, object, trusted);
+  if (!runsHere(trusted)) {
+    const r = await host.runDesign({ d, values, meta: object.parts || {}, engine: booleans(object), optional, stages, bound: { frames: framed, fixings: fixed().context }, board: pcb ? { routes: routeStore() } : null }).catch((e) => { throw syntaxAt(e, d); });
+    ({ parts, read, mechanism, fixings } = r);
+    if (pcb) { board = r.board; mounted = r.mounted; parts = boardBuild(pcb, board, values, object, d); }
+  } else {
+    mayRunHere(d, trusted);
     flexures.laminaCache(stages);
     const mod = await host.loadModule(d.js).catch((e) => { // a fresh copy after each edit
       // Designs import JSCAD themselves, so it has to be installed where they are (it's the workspace's dependency)
@@ -327,19 +360,11 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     read = w.read;
     let made;
     try { ({ shapes: made, mechanism } = unpack(await mod.main(w.v))); } catch (e) { throw Object.assign(located(e, d.js, 'design.run'), { line: lineOf(e, pathToFileURL(d.js).href) || undefined }); }
-    if (object.engine === 'pcb') { // a circuit board: tscircuit builds it, and the bare board is its one part
+    if (pcb) { // a circuit board: tscircuit builds it, and the bare board is its one part
       const { board: b, matrix, clone } = made && made.board ? made : { board: made }; // clone: a cloned board's { circuit, arranged }, for its checks
       board = { circuit: await pcb.render(b), ...(matrix ? { matrix } : {}), ...(clone ? { source: clone } : {}) };
-      Object.assign(values, pcb.outputs(board.circuit, matrix)); // what it tells the parts around it: outline, Pico
-      // the parts' 3D models: meshes cad clone fetched into the workspace's models/ (a design never reads files; cad does)
-      const meshes = {};
-      for (const c of board.circuit.filter((e) => e.type === 'cad_component' && e.rulecad_model?.mesh)) {
-        const f = c.rulecad_model.mesh;
-        if (!(f in meshes)) meshes[f] = host.exists(path.join(WS, f)) ? JSON.parse(host.readText(path.join(WS, f))).triangles : null;
-      }
-      made = pcb.solids(board.circuit, { thickness: values.thickness, smooth: values.smooth, models: meshes });
-    }
-    try { parts = named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }
+      parts = boardBuild(pcb, board, values, object, d);
+    } else try { parts = named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }
     if (df.used()) fixings = df.found();
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;

@@ -9,8 +9,12 @@
 // the permission model doesn't cover the network, so a design written to get round them might still reach it, and
 // read the workspace as it does. So: run only designs you trust, as with any code.
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
-// "sandbox": false in cad.config.json (or CAD_TRUST=1). Board designs (engine pcb) run in the tool's own process,
-// with the board engine, once the workspace is trusted for them (cad trust: design.mjs's mayRunHere).
+// "sandbox": false in cad.config.json (or CAD_TRUST=1).
+// Board designs (engine pcb) run here too, with the board engine: the sandbox may then also read @rulecad/pcb and what
+// it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mount reads the
+// workspace's thread sets, handed in as data), the runner builds the board's Circuit JSON, and the reply carries it
+// (with the keyboard matrix and a cloned board's source) for the tool to check and make the board's solid and files
+// from. The autorouter's results come back the same way as a lamina's stages, for the tool to keep.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -33,7 +37,7 @@ export const sandboxed = () => !!flag && process.env.CAD_TRUST !== '1' && !(conf
 
 // What the sandbox may read: the workspace, and the packages designs and the runner load (wherever npm put them), and
 // what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings)
-function readable() {
+function readable({ board = false, extra = [] } = {}) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
   const pkgDir = (name, from) => { // the package's folder: from its entry up to its package.json (exports may hide that file)
     try { let d = path.dirname(nodeModule.createRequire(from).resolve(name)); while (!fs.existsSync(path.join(d, 'package.json')) && path.dirname(d) !== d) d = path.dirname(d); return d; } catch { return null; }
@@ -42,8 +46,30 @@ function readable() {
   // Every node_modules above the workspace and the tool (package lookups read their links), and where links lead
   const up = (dir) => { const out = []; for (let d = dir; ; d = path.dirname(d)) { out.push(path.join(d, 'node_modules')); if (path.dirname(d) === d) return out; } };
   const dirs = [WS, TOOL, ...[...up(WS), ...up(TOOL)].filter((d) => fs.existsSync(d)),
-    ...['@jscad/modeling', '@rulecad/shapes', '@rulecad/flexures', '@rulecad/gears', '@rulecad/motors', '@rulecad/frames', '@rulecad/fixings', '@rulecad/rules/x1c.json', '@rulecad/fea', '@rulecad/variables', 'manifold-3d'].flatMap((n) => [pkgDir(n, fromWs), pkgDir(n, fromTool)])];
-  return [...new Set(dirs.filter(Boolean).flatMap((d) => [d, real(d)]).filter(Boolean))];
+    ...['@jscad/modeling', '@rulecad/shapes', '@rulecad/flexures', '@rulecad/gears', '@rulecad/motors', '@rulecad/frames', '@rulecad/fixings', '@rulecad/rules/x1c.json', '@rulecad/fea', '@rulecad/variables', 'manifold-3d'].flatMap((n) => [pkgDir(n, fromWs), pkgDir(n, fromTool)]), ...extra];
+  const out = [...new Set(dirs.filter(Boolean).flatMap((d) => [d, real(d)]).filter(Boolean))];
+  // A board's engine loads tscircuit's packages and @rulecad's own (smooth, rules, fixings): what it depends on, and
+  // what they do in turn, wherever each really is. Most are in a node_modules listed above; a package linked in from
+  // elsewhere (a workspace of packages, as rulecad's own repository is) is added by its real folder.
+  if (board) out.push(...(engineDirs ||= engineFolders(out, real, pkgDir, [fromWs, fromTool]))); // (found once a run: the packages don't move under it)
+  return out;
+}
+let engineDirs = null;
+// The real folders of @rulecad/pcb and every package it loads, but those inside a folder the sandbox already reads
+function engineFolders(out, real, pkgDir, froms) {
+  const found = [], seen = new Set(), under = (d) => out.some((o) => d === o || d.startsWith(o + path.sep));
+  const add = (d) => { if (!d || seen.has(d)) return; seen.add(d); if (!under(d)) found.push(d); walk(d); };
+  const find = (n, dir) => { // (findPackageJSON where Node has it: exports that hide a package's entry from require don't hide this)
+    const from = path.join(dir, 'package.json');
+    try { if (nodeModule.findPackageJSON) return real(path.dirname(nodeModule.findPackageJSON(n, pathToFileURL(from)))); } catch { /* by its entry, below */ }
+    return real(pkgDir(n, from) || '');
+  };
+  function walk(dir) {
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { return; }
+    for (const n of Object.keys({ ...j.dependencies, ...j.optionalDependencies, ...j.peerDependencies })) add(find(n, dir));
+  }
+  for (const from of froms) add(real(pkgDir('@rulecad/pcb', from) || ''));
+  return found;
 }
 
 // A read the permission model refused, said with what to do. Node names the first path it may not read; when that is
@@ -82,12 +108,37 @@ const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x) &&
 const point = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === 'number' && Number.isFinite(n));
 const faceList = (x) => Array.isArray(x) && x.every((f) => Array.isArray(f) && f.every(point));
 const PART = { name: 'string', role: 'string', label: 'string', filament: 'string', mirror: 'boolean' }, PART_FACES = ['solid', 'polygons', 'triangles'];
-const REPLY = ['parts', 'read', 'mechanism', 'fixings', 'stages'], ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
+const REPLY = ['parts', 'read', 'mechanism', 'fixings', 'stages', 'board', 'mounted', 'routes'], ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
+
+/** The form of a route's key, as @rulecad/pcb's route cache makes it: the 64 hex digits of a SHA-256. */
+export const ROUTE_KEY = /^[0-9a-f]{64}$/;
+// A key JSON.parse keeps as a plain field that Object.assign and the like would take as the object's prototype
+const polluting = (x) => {
+  for (const stack = [x]; stack.length;) {
+    const o = stack.pop();
+    if (o === null || typeof o !== 'object') continue;
+    if (!Array.isArray(o) && Object.hasOwn(o, '__proto__')) return true;
+    for (const v of Array.isArray(o) ? o : Object.values(o)) if (v !== null && typeof v === 'object') stack.push(v);
+  }
+  return false;
+};
+// A board's reply: its Circuit JSON (a list of elements, each with its type), and the matrix and source the design gave
+function checkBoard(b) {
+  if (!plain(b)) return 'its board is not an object';
+  const extra = Object.keys(b).find((k) => !['circuit', 'matrix', 'source'].includes(k));
+  if (extra) return `its board has a field "${extra}" the runner doesn't send`;
+  if (!Array.isArray(b.circuit) || !b.circuit.length || !b.circuit.every((e) => plain(e) && typeof e.type === 'string')) return 'its board\'s circuit is not a list of circuit elements';
+  if (b.matrix != null && !(plain(b.matrix) || Array.isArray(b.matrix))) return 'its board\'s matrix is not an object';
+  if (b.source != null && !plain(b.source)) return 'its board\'s source is not an object';
+  if (polluting(b)) return 'its board has a field named __proto__';
+  return null;
+}
 
 /**
  * What is wrong with a reply from the sandbox's runner, in a few words, or null when it is one the runner makes:
- * `{ parts, read, mechanism?, fixings?, stages? }`, or `{ error }`.
+ * `{ parts, read, mechanism?, fixings?, stages? }`, a board design's `{ parts: [], read, board: { circuit, matrix?,
+ * source? }, mounted?, fixings?, routes? }`, or `{ error }`.
  * @param {unknown} r the child's stdout, parsed @returns {string | null}
  */
 export function checkReply(r) {
@@ -114,21 +165,41 @@ export function checkReply(r) {
     const bad = Object.entries(r.stages).find(([k, text]) => !STAGE_KEY.test(k) || typeof text !== 'string');
     if (bad) return STAGE_KEY.test(bad[0]) ? 'a stage is not text' : 'a stage\'s key is not one the stage cache makes';
   }
+  if (r.board != null) { const bad = checkBoard(r.board); if (bad) return bad; if (r.parts.length) return 'a board\'s reply has parts of its own'; }
+  if (r.mounted != null && typeof r.mounted !== 'boolean') return 'its "mounted" is not true or false';
+  if (r.routes != null) {
+    if (r.board == null) return 'it has routes but no board';
+    if (!plain(r.routes)) return 'its routes are not an object';
+    const bad = Object.entries(r.routes).find(([k, text]) => !ROUTE_KEY.test(k) || typeof text !== 'string');
+    if (bad) return ROUTE_KEY.test(bad[0]) ? 'a route is not text' : 'a route\'s key is not one the route cache makes';
+  }
+  if (r.mechanism != null && polluting(r.mechanism)) return 'its mechanism has a field named __proto__';
   return null;
 }
 
+/** Whether designs can be sandboxed here at all: Node has the permission model. */
+export const canSandbox = () => !!flag;
+
 /**
- * Run a design's main(values) in the sandbox: { parts, read } as the build makes them.
+ * Run a design's main(values) in the sandbox: { parts, read, mechanism, fixings } as the build makes them, and for a
+ * board design (board set) its { board: { circuit, matrix?, source? }, mounted } too, parts empty: the tool makes the
+ * board's solid from its circuit.
  * The design shares the runner's process and can print anything, so every field of the reply is checked as untrusted
- * input (checkReply), and only stage files of the cache are written from it.
- * @param {{ js: string }} d the design @param {object} values @param {object} meta the .json's parts @param {'jscad' | 'manifold'} [engine] v.ops's booleans
- * @param {string[]} [optional] names main may read that aren't among the values (the display's own inputs)
- * @param {{ salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [stages] where a lamina's slow stages are kept: the child reads them from the cache (it may read the workspace) and hands back what it made, which is written here
- * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings
+ * input (checkReply), and only stage and route files of the caches are written from it.
+ * @param {object} request
+ * @param {{ js: string }} request.d the design
+ * @param {object} request.values @param {object} request.meta the .json's parts
+ * @param {'jscad' | 'manifold'} [request.engine] v.ops's booleans
+ * @param {string[]} [request.optional] names main may read that aren't among the values (the display's own inputs)
+ * @param {{ salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [request.stages] where a lamina's slow stages are kept: the child reads them from the cache (it may read the workspace) and hands back what it made, which is written here
+ * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
+ * @param {{ routes?: { dir: string, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads the folder; what it routes is handed back and put here)
+ * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
+ * @returns {Promise<{ parts: object[], read: Set<string>, mechanism: object | null, fixings: object[] | null, board?: { circuit: object[], matrix?: object, source?: object }, mounted?: boolean }>}
  */
-export function runSandboxed(d, values, meta, engine = 'jscad', optional = [], stages = null, bound = {}) {
+export function runSandboxed({ d, values, meta, engine = 'jscad', optional = [], stages = null, bound = {}, board = null, read: more = [] }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const args = [flag, ...readable().map((p) => `--allow-fs-read=${p}`), ...(inThread ? [] : ['--allow-worker']), '--import', pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href, path.join(here, 'sandbox-run.mjs')];
+  const args = [flag, ...readable({ board: !!board, extra: more }).map((p) => `--allow-fs-read=${p}`), ...(inThread ? [] : ['--allow-worker']), '--import', pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href, path.join(here, 'sandbox-run.mjs')];
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
   const js = fs.realpathSync(d.js), project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href, stagesDir = paths.cache('stages');
   // The child gets none of this process's environment but what Node needs to start: tokens and keys stay out of it
@@ -145,12 +216,15 @@ export function runSandboxed(d, values, meta, engine = 'jscad', optional = [], s
         return reject(located(new Error(`the design's sandbox stopped: ${Buffer.concat(err).toString('utf8').trim().split('\n').slice(-3).join(' ') || 'no output'}`), d.js, 'design.sandbox'));
       }
       if (err.length) process.stderr.write(Buffer.concat(err)); // what the design printed
-      const wrong = checkReply(r); // (every field is untrusted: see checkReply)
+      const wrong = checkReply(r) || (!board && r.board != null ? 'it has a board, and the design is not one' : board && r.board == null && !r.error ? 'a board design\'s reply has no board' : null); // (every field is untrusted: see checkReply)
       if (wrong) return reject(located(new Error(`the design's reply was not one rulecad makes (${wrong}), so none of it was used and nothing it sent was written. A design gives back its shapes from main(v); one that writes to the process's output itself or ends the process is refused`), d.js, 'design.sandbox'));
       if (r.error) return reject(located(Object.assign(new Error(refused(r.error)), { code: r.error.code, ...(r.error.line ? { line: r.error.line } : {}), ...(r.error.syntax ? { name: 'SyntaxError' } : {}) }), d.js, r.error.code || 'design.run'));
       if (stages) for (const [k, text] of Object.entries(r.stages || {})) stages.put(k, text);
-      resolve({ parts: r.parts.map(({ solid, ...p }) => ({ ...p, geometry: fromFaces(solid) })), read: new Set(r.read), mechanism: r.mechanism || null, fixings: r.fixings || null });
+      if (board?.routes) for (const [k, text] of Object.entries(r.routes || {})) board.routes.put(k, text);
+      resolve({ parts: r.parts.map(({ solid, ...p }) => ({ ...p, geometry: fromFaces(solid) })), read: new Set(r.read), mechanism: r.mechanism || null, fixings: r.fixings || null,
+        ...(board ? { board: r.board, mounted: r.mounted === true } : {}) });
     });
-    child.stdin.end(JSON.stringify({ js: `${pathToFileURL(js).href}?t=${fs.statSync(js).mtimeMs}`, values, meta, engine, optional, ...(stages ? { stages: { dir: stagesDir, salt: stages.salt } } : {}), bound }));
+    child.stdin.end(JSON.stringify({ js: `${pathToFileURL(js).href}?t=${fs.statSync(js).mtimeMs}`, values, meta, engine, optional, ...(stages ? { stages: { dir: stagesDir, salt: stages.salt } } : {}), bound,
+      ...(board ? { board: { ...(board.routes ? { routes: board.routes.dir } : {}) } } : {}) }));
   });
 }

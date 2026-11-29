@@ -3,8 +3,16 @@
 // another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
 // packages, the published rule sets) from disk.
 //   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)
-//   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main)
+//   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
+//   tool's own process (a trusted one)
+//   host.runDesign(request): run a design in the sandbox, another process that can't write files, start programs or
+//   reach the network (sandbox.mjs's runSandboxed, whose request this is). build() uses it for every design it doesn't
+//   run in its own process, a board's too, so a host for a browser or an editor's server never runs a design's code in
+//   the server itself. Node's host runs the design where it is; memoryHost copies the design's project from memory into
+//   a temporary folder for the sandbox to read, and removes it after. A host without runDesign runs a design only when
+//   the caller trusts it (build's { trusted: true }).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -21,6 +29,7 @@ export const nodeHost = {
   remove: (f) => fs.rmSync(f, { force: true }),
   touch: (f) => { const now = new Date(); fs.utimesSync(f, now, now); },
   loadModule: (f) => import(`${pathToFileURL(f).href}?t=${fs.statSync(f).mtimeMs}`), // a fresh copy after each edit
+  runDesign: (request) => import('./sandbox.mjs').then((s) => s.runSandboxed(request)), // (loaded when first used: sandbox.mjs reads the workspace, which reads through this host)
 };
 
 let current = nodeHost;
@@ -35,10 +44,17 @@ export function readJson(f) {
   try { return JSON.parse(text); } catch (e) { throw new CadError('json', `not valid JSON: ${e.message}`, { file: f, cause: e }); }
 }
 
+// The folder of node_modules the tool finds JSCAD in: a copy of a project in memory reaches its packages through it
+function toolModules() {
+  for (let d = path.dirname(createRequire(import.meta.url).resolve('@jscad/modeling')); path.dirname(d) !== d; d = path.dirname(d)) if (path.basename(d) === 'node_modules') return d;
+  return null;
+}
+
 /**
  * A workspace in memory: { [path]: text } under root. Reads outside root come from disk (the tool, its rule sets);
  * writes stay in memory. A design module is loaded from its text, its imports of @jscad/modeling and @rulecad/shapes
- * pointed at the installed packages.
+ * pointed at the installed packages, when it runs in the tool's process (trusted); otherwise runDesign copies its
+ * project's files into a temporary folder, with a link to the tool's packages, and runs it in the sandbox from there.
  * @param {Record<string, string>} files paths relative to root @param {{ root?: string }} [options]
  */
 export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') } = {}) {
@@ -60,6 +76,19 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       const src = (inside(f) ? mem.get(path.resolve(f)) : fs.readFileSync(f, 'utf8'))
         .replace(/from\s+'(@jscad\/modeling|@rulecad\/shapes)'/g, (_, s) => `from '${bare(s)}'`);
       return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
+    },
+    runDesign: async (request) => {
+      const { d } = request, project = path.resolve(path.dirname(path.dirname(d.js)));
+      if (!inside(d.js)) return nodeHost.runDesign(request); // (a design on disk runs where it is)
+      const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-design-')));
+      try {
+        const copy = path.join(tmp, 'projects', path.basename(project));
+        for (const [f, text] of mem) if (f.startsWith(project + path.sep)) { const to = path.join(copy, path.relative(project, f)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text); }
+        fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ type: 'module' }));
+        const modules = toolModules();
+        if (modules) fs.symlinkSync(modules, path.join(tmp, 'node_modules'), 'junction');
+        return await nodeHost.runDesign({ ...request, d: { ...d, js: path.join(copy, path.relative(project, path.resolve(d.js))) }, read: [...(request.read || []), tmp] });
+      } finally { try { fs.unlinkSync(path.join(tmp, 'node_modules')); } catch {} fs.rmSync(tmp, { recursive: true, force: true }); } // (the link first, on its own: never a walk into the tool's packages)
     },
   };
 }

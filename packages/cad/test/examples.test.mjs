@@ -29,7 +29,7 @@ test('the tutorial: every file and command in TUTORIAL.md works as written, in a
 test('the worked examples: every file and command in EXAMPLES.md works as written, parts to a mechanism', SLOW, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'examples-')), ws = path.join(root, 'my-designs');
   const trustedBefore = process.env.CAD_TRUSTED;
-  process.env.CAD_TRUSTED = path.join(root, '.trusted.json'); // (chapter 6's cad trust, for its board, goes in a list of the test's own, not the user's)
+  process.env.CAD_TRUSTED = path.join(root, '.trusted.json'); // (any cad trust a chapter runs goes in a list of the test's own, not the user's)
   try {
     const { files, commands } = replay(fileURLToPath(new URL('./EXAMPLES.md', CAD)), ws);
     assert.ok(files >= 14 && commands >= 16, `${files} files, ${commands} commands`);
