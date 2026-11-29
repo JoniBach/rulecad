@@ -115,7 +115,9 @@ test('mesh: centre distance, ratio and contact ratio as the formulas give them; 
   const ring = internalModel({ module: 1, teeth: 60 }), ri = mesh(a, ring);
   near(ri.centre, 20, 1e-9, 'ring centre'); assert.equal(ri.ratio, 1 / 3); assert.ok(ri.contact > 1.6, `ring contact ${ri.contact}`);
   near(mesh(ring, a).ratio, 3, 1e-12, 'the other way round, the inverse');
-  assert.equal(mesh(gearModel({ module: 1, teeth: 52 }), ring).findings.find((x) => x.code === 'mesh.interference').level, 'fail', '8 teeth apart fouls');
+  // (KHK's trochoid condition, not a count of teeth: 52 in 60 clears by the backlash alone, 56 in 60 fouls)
+  assert.equal(mesh(gearModel({ module: 1, teeth: 52 }), ring).findings.find((x) => x.code === 'mesh.interference').level, 'warn', '8 teeth apart: clear by the backlash');
+  assert.equal(mesh(gearModel({ module: 1, teeth: 56 }), ring).findings.find((x) => x.code === 'mesh.interference').level, 'fail', '4 teeth apart fouls');
   // a rack: π d mm a turn
   const k = mesh(a, rackModel({ module: 1, teeth: 20 }));
   near(k.ratio, Math.PI * 20, 1e-12, 'rack travel a turn'); near(k.centre, 10, 1e-9, 'rack centre');

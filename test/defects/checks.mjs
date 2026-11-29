@@ -9,6 +9,7 @@ import { resolve, lint } from '@rulecad/variables';
 import { keys } from '@rulecad/keyboard-layout';
 import { screwLoad } from '@rulecad/fixings';
 import { beamModel } from '@rulecad/frames';
+import { gearModel, internalModel, rackModel, mesh, contact } from '@rulecad/gears';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -61,6 +62,15 @@ export const checks = {
 
   // { fixing, options }: screwLoad's own findings for one screw under its share (screwLoad.margin, screwLoad.slip)
   screwload: ({ fixing, options }) => screwLoad(fixing, options).findings,
+
+  // { a, b, centre?, measure? }: a gear pair's parameters (b.kind 'internal' for a ring, 'rack' for a rack), as mesh()
+  // reckons it, or as contact() measures it from the drawn teeth when measure is true: their own findings
+  gears: ({ a, b, centre, measure }) => {
+    const o = centre === undefined ? {} : { centre };
+    if (measure) return contact(a, b, o).findings;
+    const { kind, ...p } = b, B = kind === 'internal' ? internalModel(p) : kind === 'rack' ? rackModel(p) : gearModel(p);
+    return mesh(gearModel(a), B, o).findings;
+  },
 
   // a lamina's spec (an .mjs case, since it holds JSCAD shapes): lamina()'s own findings, lamina.frame and the rest
   // (loaded when asked for, so the quick checks' cases don't wait on the flexures and their physics loading)

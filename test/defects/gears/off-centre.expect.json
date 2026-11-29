@@ -1,0 +1,8 @@
+{
+  "check": "gears",
+  "about": "20 teeth on 40 at module 1 set 31 mm apart, 1 mm further than their 30: the contact ratio there is 0.74, so the drive jumps (it was judged at 30 mm and passed at 1.63)",
+  "finding": "gears-motors-1",
+  "code": "mesh.contact",
+  "level": "fail",
+  "text": "contact ratio 0.74 at the 31 mm centre given"
+}

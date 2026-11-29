@@ -1,0 +1,8 @@
+{
+  "check": "gears",
+  "about": "two 18-tooth gears both shifted a whole module, with full tips: the tips reach 0.165 mm into the mate's roots and jam",
+  "finding": "gears-motors-2",
+  "code": "mesh.tipClearance",
+  "level": "fail",
+  "text": "0.165 mm into the mate's roots"
+}

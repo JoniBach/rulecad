@@ -1,0 +1,8 @@
+{
+  "check": "gears",
+  "about": "the same pair measured at its own 30 mm has the 0.15 mm of play it was drawn with",
+  "code": "mesh.backlash",
+  "level": "pass",
+  "text": "0.15",
+  "must_not": ["mesh.contact"]
+}

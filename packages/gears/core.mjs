@@ -443,55 +443,106 @@ export function mesh(a, b, { centre, width } = {}) {
     if ((a.hand === b.hand) !== same) f('fail', `both are ${a.hand}-handed: ${same ? `a pinion and its ${b.kind === 'rack' ? 'rack' : 'ring'} are of the same hand` : 'outer gears that mesh are of opposite hands'}`, 'mesh.helix');
     if (!!a.herringbone !== !!b.herringbone) f('fail', 'a herringbone meshes only with a herringbone', 'mesh.helix');
   }
-  const ra1 = a.tip / 2, rb1 = a.base / 2, r1 = a.pitch / 2;
-  let need, ratio, contact, aw = al;
+  if (centre !== undefined && !isNum(centre)) throw new Error(`mesh: centre is a distance in mm (got ${shown(centre)})`);
+  const ra1 = a.tip / 2, rb1 = a.base / 2, r1 = a.pitch / 2, rf1 = a.root / 2;
+  let need, ratio, aw = al;
   if (b.kind === 'external') {
     aw = working(al, a.shift + b.shift, a.teeth + b.teeth);
     need = ((a.teeth + b.teeth) * m * Math.cos(al)) / (2 * Math.cos(aw));
     ratio = -a.teeth / b.teeth;
-    contact = (Math.sqrt(ra1 ** 2 - rb1 ** 2) + Math.sqrt((b.tip / 2) ** 2 - (b.base / 2) ** 2) - need * Math.sin(aw)) / pb;
   } else if (b.kind === 'internal') {
     if (b.teeth <= a.teeth) throw new Error(`mesh: a ring of ${b.teeth} teeth can't hold a pinion of ${a.teeth}`);
     aw = working(al, b.shift - a.shift, b.teeth - a.teeth);
     need = ((b.teeth - a.teeth) * m * Math.cos(al)) / (2 * Math.cos(aw));
     ratio = a.teeth / b.teeth;
-    const rb2 = b.base / 2, ra2 = Math.max(b.tip / 2, rb2); // (a ring's tip under its base circle doesn't roll)
-    contact = (Math.sqrt(ra1 ** 2 - rb1 ** 2) - Math.sqrt(ra2 ** 2 - rb2 ** 2) + need * Math.sin(aw)) / pb;
-    const gap = b.teeth - a.teeth;
-    // Rule of thumb (KHK, Gear Technical Reference, internal gears): with full-depth 20° teeth and no shift, a ring
-    // under about 10 teeth more than its pinion fouls it (involute or trochoid interference); 12 is the safe side
-    if (gap < 10) f('fail', `the ring has ${gap} teeth more than its pinion: under 10, their tips foul each other (interference); more teeth on the ring, or fewer on the pinion`, 'mesh.interference', { gap });
-    else if (gap < 12) f('warn', `the ring has ${gap} teeth more than its pinion: near the limit of 10 where tips foul; check it by contact`, 'mesh.interference', { gap });
   } else { // a rack
     need = r1 + a.shift * m; // the pinion's centre above the rack's pitch line
     ratio = Math.PI * a.pitch; // mm a turn
-    contact = (Math.sqrt(ra1 ** 2 - rb1 ** 2) - r1 * Math.sin(al) + (m * (b.rack.addendum - a.shift)) / Math.sin(al)) / pb;
   }
+  // Everything from here is judged where the axes are: at the centre given, or else at the one they need. Apart from
+  // their nominal place the gears roll on new pitch circles at a new working pressure angle, cos αw = (rb1 ± rb2) / a
+  // (the line of action stays tangent to both base circles), and the path of contact, cut by the two tip circles,
+  // shortens: a 20 and 40 tooth pair at module 1 has a contact ratio of 1.63 at its 30 mm and 0.74 at 31 mm. (A rack's
+  // flanks keep their slope: moving the pinion off it shortens the rack's share of the path instead.)
+  const at = centre ?? need, given = centre !== undefined && Math.abs(centre - need) > 0.005;
+  let awAt = al, path;
+  if (b.kind === 'external') {
+    awAt = Math.acos(Math.min(1, (rb1 + b.base / 2) / at));
+    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) + Math.sqrt((b.tip / 2) ** 2 - (b.base / 2) ** 2) - at * Math.sin(awAt);
+  } else if (b.kind === 'internal') {
+    const rb2 = b.base / 2, ra2 = Math.max(b.tip / 2, rb2); // (a ring's tip under its base circle doesn't roll)
+    awAt = Math.acos(Math.min(1, (rb2 - rb1) / at));
+    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) - Math.sqrt(ra2 ** 2 - rb2 ** 2) + at * Math.sin(awAt);
+  } else {
+    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) - r1 * Math.sin(al) + (m * b.rack.addendum - (at - r1)) / Math.sin(al);
+  }
+  let contact = path / pb;
   // the overlap ratio: how far a tooth's own twist carries the contact on across the width (εβ = b tan β / π m, each
   // half of a herringbone on its own)
   const overlap = ha > 0 && width !== undefined ? ((a.herringbone ? width / 2 : width) * Math.tan(ha * DEG)) / (Math.PI * m) : 0;
   if (overlap) contact += overlap;
   const sense = b.kind === 'rack' ? `${fmt(ratio)} mm of rack a turn (${fmt(ratio / 360, 4)} mm a degree)` : `${fmt(Math.abs(ratio), 4)} turns of the second for each turn of the first (${a.teeth}:${b.teeth}), ${ratio < 0 ? 'turning opposite ways' : 'the same way'}`;
-  if (contact < 1) f('fail', `contact ratio ${fmt(contact)}: under 1, a pair of teeth lets go before the next takes up, and the drive jumps: more teeth, or a longer addendum`, 'mesh.contact', { contact });
-  else if (contact < 1.2) f('warn', `contact ratio ${fmt(contact)}: under 1.2 the drive is rough, and a printed tooth's errors can make it jump`, 'mesh.contact', { contact });
-  else f('pass', `contact ratio ${fmt(contact)}${overlap ? ` (${fmt(contact - overlap)} across the teeth and ${fmt(overlap)} along their twist)` : ''}: ${fmt(contact)} pairs of teeth share the load on average`, 'mesh.contact', { contact });
+  const where = given ? ` at the ${fmt(at, 3)} mm centre given (${fmt(need, 3)} mm is where they mesh as drawn)` : '';
+  if (!(contact > 0)) f('fail', `the teeth don't reach each other${where || ` at ${fmt(at, 3)} mm`}: no pair ever takes up the drive, and the gears slip round: bring the axes to ${fmt(need, 3)} mm`, 'mesh.contact', { contact, centre: at });
+  else if (contact < 1) f('fail', `contact ratio ${fmt(contact)}${where}: under 1, a pair of teeth lets go before the next takes up, and the drive jumps: ${given && centre > need ? `bring the axes closer, to ${fmt(need, 3)} mm, or ` : ''}more teeth, or a longer addendum`, 'mesh.contact', { contact, centre: at });
+  else if (contact < 1.2) f('warn', `contact ratio ${fmt(contact)}${where}: under 1.2 the drive is rough, and a printed tooth's errors can make it jump`, 'mesh.contact', { contact, centre: at });
+  else f('pass', `contact ratio ${fmt(contact)}${overlap ? ` (${fmt(contact - overlap)} across the teeth and ${fmt(overlap)} along their twist)` : ''}${where}: ${fmt(contact)} pairs of teeth share the load on average`, 'mesh.contact', { contact, centre: at });
+  // The room under each tip, where the axes are: the centre distance less one gear's tip and the other's root (for a
+  // ring, its root less the pinion's far tip, and its own tips outside the pinion's roots). Profile shift pushes the
+  // tips out and the gears apart by less than it pushes the tips, so a shifted pair loses the 0.25 module it was drawn
+  // with: ISO 21771 and KHK shorten each tip by (x1 + x2 − y) modules, y being how far the shift moved the centre.
+  // The tips are drawn full, as each gear is drawn without its mate, so this says how much to take off.
+  const clear = b.kind === 'external' ? [at - ra1 - b.root / 2, at - b.tip / 2 - rf1]
+    : b.kind === 'internal' ? [b.root / 2 - at - ra1, b.tip / 2 - at - rf1]
+    : [at - ra1 - b.rootLine, at - rf1 - b.tipLine];
+  const least = Math.min(...clear), drawn = m * (a.rack.dedendum - a.rack.addendum), names = ['the first gear\'s tips', `the ${b.kind === 'internal' ? 'ring' : b.kind === 'rack' ? 'rack' : 'second gear'}'s tips`];
+  const addenda = [a.rack.addendum, b.rack.addendum], short = clear.map((x, i) => Math.max(0, drawn - x) / m), cut = short.map((k, i) => +(addenda[i] - k).toFixed(3));
+  const advice = short.some((k) => k > 1e-3) ? `shorten ${short.every((k) => k > 1e-3) ? 'both gears\' tips' : names[short[0] > 1e-3 ? 0 : 1]} to give back the ${fmt(drawn, 3)} mm of room they were drawn with (${short.map((k, i) => (k > 1e-3 ? `addendum: ${cut[i]} on ${i ? 'the second' : 'the first'}` : '')).filter(Boolean).join(', ')}), or less profile shift` : 'less profile shift';
+  const worst = names[clear[0] <= clear[1] ? 0 : 1];
+  if (least < 0) f('fail', `${worst} reach ${fmt(-least, 3)} mm into the mate's roots${where || ` at ${fmt(at, 3)} mm`}: the teeth jam: ${advice}`, 'mesh.tipClearance', { clearance: least, centre: at, addendum: cut });
+  else if (least < 0.1 * m) f('warn', `${fmt(least, 3)} mm of room under ${worst}${where} (drawn with ${fmt(drawn, 3)}): a print that comes out a little fat rubs there: ${advice}`, 'mesh.tipClearance', { clearance: least, centre: at, addendum: cut });
+  else f('pass', `${fmt(least, 3)} mm of room under the tips${where}`, 'mesh.tipClearance', { clearance: least, centre: at, addendum: cut });
+  if (b.kind === 'internal') {
+    // A pinion in a ring: as a pinion tooth leaves the ring's space its tip swings out past the ring tooth's corner
+    // (trochoid interference). KHK's condition (Gear Technical Reference, internal gears), which honours shift and the
+    // centre: θ1 z1/z2 + inv αw − inv αa2 ≥ θ2, with θ1 = acos((ra2² − ra1² − a²) / 2a ra1) + inv αa1 − inv αw and
+    // θ2 = acos((a² + ra2² − ra1²) / 2a ra2), in radians of the ring's turn. It replaces the rule of thumb that a ring
+    // needs 10 teeth more than its pinion, which failed rings that clear (20 in 28) and passed shifted ones that don't.
+    // KHK's other condition, involute interference, assumes a cutter's root under the pinion's base circle; the kit's
+    // flanks run straight in there, and contact() tests the outlines as drawn.
+    const ra2 = b.tip / 2, rb2 = b.base / 2, z = a.teeth / b.teeth;
+    const k1 = (ra2 ** 2 - ra1 ** 2 - at ** 2) / (2 * at * ra1), k2 = (at ** 2 + ra2 ** 2 - ra1 ** 2) / (2 * at * ra2);
+    if (Math.abs(k1) <= 1 && Math.abs(k2) <= 1) {
+      const aa1 = Math.acos(rb1 / ra1), aa2 = Math.acos(rb2 / Math.max(ra2, rb2));
+      const t1 = Math.acos(k1) + inv(aa1) - inv(awAt), t2 = Math.acos(k2);
+      const margin = t1 * z + inv(awAt) - inv(aa2) - t2;
+      // each tooth's share of the backlash on one flank (a quarter of each gear's), as the same angle of the ring
+      const play = (a.backlash / 4 / r1) * z + b.backlash / 4 / (b.pitch / 2), mm = (x) => fmt(x * (b.pitch / 2), 3);
+      const gap = b.teeth - a.teeth, values = { gap, margin: margin * (b.pitch / 2), play: play * (b.pitch / 2) };
+      if (margin + play < 0) f('fail', `the pinion's tips foul the ring's as they leave (${mm(-(margin + play))} mm of overlap at the ring's pitch circle, with the backlash${where}): a ring of ${gap} teeth more than its pinion is too close for these teeth: more teeth on the ring, fewer on the pinion, or shift the ring out (a positive shift)`, 'mesh.interference', values);
+      else if (margin < 0) f('warn', `the pinion's tips clear the ring's as they leave by the backlash alone (${mm(margin + play)} mm at the ring's pitch circle${where}): teeth that print a little fat foul; check the pair with contact()`, 'mesh.interference', values);
+      else f('pass', `the pinion's tips clear the ring's as they leave, by ${mm(margin)} mm at the ring's pitch circle with no backlash`, 'mesh.interference', values);
+    }
+  }
   let backlash = a.backlash / 2 + b.backlash / 2;
   if (centre !== undefined) {
-    if (!isNum(centre)) throw new Error(`mesh: centre is a distance in mm (got ${shown(centre)})`);
-    const off = centre - need;
-    // further apart opens a gap along the line of action of 2 Δa sin αw, which is 2 Δa tan αw round the pitch circle
+    // how much looser than they need: further apart for outer gears and a rack; for a pinion in a ring, nearer the
+    // ring's centre, as moving it out pushes its teeth into the ring's
+    const ring = b.kind === 'internal', off = (ring ? -1 : 1) * (centre - need), by = fmt(Math.abs(centre - need), 3);
+    const tight = ring ? `the pinion's axis is ${by} mm further from the ring's than these gears need (${fmt(need, 3)} mm)` : `the axes are ${by} mm closer than these gears need (${fmt(need, 3)} mm${b.kind === 'rack' ? ', centre to the rack\'s pitch line' : ''})`;
+    const loose = ring ? `the pinion's axis is ${by} mm nearer the ring's than these gears need (${fmt(need, 3)} mm)` : `the axes are ${by} mm further apart than these gears need (${fmt(need, 3)} mm)`;
+    // looser opens a gap along the line of action of 2 Δa sin αw, which is 2 Δa tan αw round the pitch circle
     const added = 2 * off * Math.tan(aw);
     backlash += added;
-    // closer than they need eats the backlash (2 Δa tan αw of it) and the clearance under the tips (0.25 m); past
-    // either, the teeth jam
+    // tighter eats the backlash (2 Δa tan αw of it) and the clearance under the tips (0.25 m); past either, the teeth jam
     const tipRoom = m * (Math.min(a.rack.dedendum, b.rack?.dedendum ?? a.rack.dedendum) - Math.max(a.rack.addendum, b.rack?.addendum ?? a.rack.addendum)) + off;
-    if (backlash < 0 || tipRoom < 0) f('fail', `the axes are ${fmt(-off, 3)} mm closer than these gears need (${fmt(need, 3)} mm${b.kind === 'rack' ? ', centre to the rack\'s pitch line' : ''}): ${backlash < 0 ? `more than their ${fmt(a.backlash / 2 + b.backlash / 2, 2)} mm of backlash allows` : 'the tips reach the roots'}, and the teeth jam`, 'mesh.centre', { centre, need });
-    else if (off < -0.005 && backlash < 0.05) f('warn', `the axes are ${fmt(-off, 3)} mm closer than these gears need (${fmt(need, 3)} mm): ${fmt(backlash, 3)} mm of play left, tight enough to bind as printed`, 'mesh.centre', { centre, need });
-    else if (backlash > 0.4) f('warn', `the axes are ${fmt(off, 3)} mm further apart than these gears need (${fmt(need, 3)} mm): ${fmt(backlash, 2)} mm of backlash, loose enough to knock`, 'mesh.centre', { centre, need });
-    else f('pass', `centre distance ${fmt(centre, 3)} mm, ${Math.abs(off) > 0.005 ? `${fmt(Math.abs(off), 3)} mm ${off > 0 ? 'further apart' : 'closer'} than the ${fmt(need, 3)} they need` : 'as they need'}: ${fmt(backlash, 2)} mm of backlash`, 'mesh.centre', { centre, need });
+    if (backlash < 0 || tipRoom < 0) f('fail', `${tight}: ${backlash < 0 ? `more than their ${fmt(a.backlash / 2 + b.backlash / 2, 2)} mm of backlash allows` : 'the tips reach the roots'}, and the teeth jam`, 'mesh.centre', { centre, need });
+    else if (off < -0.005 && backlash < 0.05) f('warn', `${tight}: ${fmt(backlash, 3)} mm of play left, tight enough to bind as printed`, 'mesh.centre', { centre, need });
+    else if (backlash > 0.4) f('warn', `${loose}: ${fmt(backlash, 2)} mm of backlash, loose enough to knock`, 'mesh.centre', { centre, need });
+    else f('pass', `centre distance ${fmt(centre, 3)} mm, ${Math.abs(centre - need) > 0.005 ? `${by} mm ${centre > need ? 'further apart' : 'closer'} than the ${fmt(need, 3)} they need` : 'as they need'}: ${fmt(backlash, 2)} mm of backlash`, 'mesh.centre', { centre, need });
   }
   const thrust = a.herringbone || !ha ? 0 : Math.tan(ha * DEG);
-  return { kind: b.kind, centre: need, ratio, contact, overlap, thrust, pressureAngle: aw / DEG, backlash, text: sense, findings: out };
+  return { kind: b.kind, centre: need, ratio, contact, overlap, thrust, pressureAngle: awAt / DEG, clearance: least, backlash, text: sense, findings: out };
 }
 const flip = (r) => ({ ...r, ratio: r.kind === 'rack' ? r.ratio : 1 / r.ratio });
 const fmt = (x, d = 2) => String(+x.toFixed(d));

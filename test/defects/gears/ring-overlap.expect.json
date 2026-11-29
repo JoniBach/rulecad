@@ -1,0 +1,8 @@
+{
+  "check": "gears",
+  "about": "a 20-tooth pinion in a 24-tooth ring overlaps it 13 to 18 mm from the pitch point, out of sight of a check that looked only near it",
+  "finding": "gears-motors-3",
+  "code": "mesh.interference",
+  "level": "fail",
+  "must_not": [{ "code": "mesh.backlash", "level": "pass" }]
+}
