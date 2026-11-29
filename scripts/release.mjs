@@ -17,13 +17,93 @@
 // grouped under their ### headings, the notes deleted, and the range of every released package that depends on another
 // released one raised to it. A package whose range no longer covers a dependency's new minor is released too, as
 // following it. Then the lockfile (npm install), unless --no-install. --dry-run writes nothing and says what it would do.
+// Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
+// it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
+//
+// Each changes folder keeps a README.md, which is not a note and is never removed: a release that emptied the folder
+// made git forget it, and a pull request rebased across that release then had its note moved beside the package's files,
+// where nothing reads it. A release refuses while a note sits anywhere in a package outside its changes folder.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const SCOPE = '@rulecad/';
+
+export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
+
+  --dry-run      say what it would release, and the order to publish in; write nothing
+  --no-install   leave the lockfile alone (no npm install afterwards)
+  --root <repo>  release the repository in that folder (this script's own, if not given)
+  --help         print this and change nothing`;
+
+/**
+ * The command line, read strictly: an option it does not know is refused, never ignored, so that a mistyped --dry-run
+ * cannot make a real release. @param {string[]} args
+ * @returns {{ help: boolean, dryRun: boolean, install: boolean, root: string | null }}
+ */
+export function parseArgs(args) {
+  const o = { help: false, dryRun: false, install: true, root: null };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--help' || a === '-h') o.help = true;
+    else if (a === '--dry-run') o.dryRun = true;
+    else if (a === '--no-install') o.install = false;
+    else if (a === '--root') {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--'))
+        throw new Error("--root needs the repository's folder after it: nothing was changed");
+      o.root = v;
+    } else
+      throw new Error(
+        `the release script does not know ${JSON.stringify(a)}, so it stopped and changed nothing. Its options:`,
+      );
+  }
+  return o;
+}
+
+// Front matter with only a note's keys (title, bump), at least one of them
+const noteFrontMatter = (text) => {
+  const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---(\n|$)/);
+  if (!m) return false;
+  const keys = m[1]
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => l.match(/^(\w+):/)?.[1]);
+  return keys.length > 0 && keys.every((k) => k === 'title' || k === 'bump');
+};
+// The changes folder's README.md says what the folder is for; it is not a note
+const isReadme = (f) => f.toLowerCase() === 'readme.md';
+
+/**
+ * Change notes outside their package's changes folder, where the release would never read them: each with the place it
+ * belongs. @param {string} root the repository
+ * @returns {{ file: string, belongs: string }[]}
+ */
+export function strayNotes(root) {
+  const out = [];
+  const packages = path.join(root, 'packages');
+  if (!fs.existsSync(packages)) return out;
+  const walk = (pkg, dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!(dir === pkg && e.name === 'changes')) walk(pkg, f);
+      } else if (e.name.toLowerCase().endsWith('.md') && noteFrontMatter(fs.readFileSync(f, 'utf8')))
+        out.push({
+          file: path.relative(root, f).replace(/\\/g, '/'),
+          belongs: path.relative(root, path.join(pkg, 'changes', e.name)).replace(/\\/g, '/'),
+        });
+    }
+  };
+  for (const d of fs.readdirSync(packages).sort()) {
+    const pkg = path.join(packages, d);
+    if (fs.existsSync(path.join(pkg, 'package.json'))) walk(pkg, pkg);
+  }
+  return out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+}
 
 /** A change note: its front matter (title, bump) and its body. @param {string} text @param {string} [where] */
 export function parseNote(text, where = 'a note') {
@@ -87,6 +167,13 @@ const covers = (range, v) => {
  * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
  */
 export function release(root, { write = false } = {}) {
+  const stray = strayNotes(root);
+  if (stray.length)
+    throw new Error(
+      `a change note is outside its changes folder, where the release would not read it: nothing was changed. Move ${stray
+        .map((s) => `${s.file} to ${s.belongs}`)
+        .join(', ')}, then run the release again.`,
+    );
   const dirs = fs
     .readdirSync(path.join(root, 'packages'))
     .filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json')))
@@ -115,7 +202,7 @@ export function release(root, { write = false } = {}) {
     if (fs.existsSync(notesDir))
       for (const f of fs
         .readdirSync(notesDir)
-        .filter((f) => f.endsWith('.md'))
+        .filter((f) => f.endsWith('.md') && !isReadme(f))
         .sort())
         notes.push({
           file: path.join(notesDir, f),
@@ -209,11 +296,26 @@ export function release(root, { write = false } = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const args = process.argv.slice(2),
-    at = args.indexOf('--root'),
-    root = at >= 0 ? path.resolve(args[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const dry = args.includes('--dry-run'),
+  let o;
+  try {
+    o = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`${e.message}\n\n${USAGE}`);
+    process.exit(2);
+  }
+  if (o.help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+  const root = o.root ? path.resolve(o.root) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const dry = o.dryRun;
+  let r;
+  try {
     r = release(root, { write: !dry });
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
   if (!r.released.length) {
     console.log('no change notes waiting: nothing to release');
     process.exit(0);
@@ -224,6 +326,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     );
   console.log(`publish in this order: ${r.order.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
-  else if (!args.includes('--no-install'))
-    execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+  else if (o.install) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }

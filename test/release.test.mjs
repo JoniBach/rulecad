@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { release, parseNote, groupEntries, nextVersion } from '../scripts/release.mjs';
 
 const repo = (pkgs) => {
@@ -115,6 +117,96 @@ test('a minor release of a 0.x package releases the dependents whose caret range
       read(root, 'packages/b/CHANGELOG.md'),
       /## 0\.5\.2: follows @rulecad\/a 0\.3\.0\n\n### Changed\n\n- Takes @rulecad\/a 0\.3\.0\./,
     );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Every file under a folder, with its text, to see that a run changed nothing
+const snapshot = (root) => {
+  const out = {};
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else out[path.relative(root, f)] = fs.readFileSync(f, 'utf8');
+    }
+  };
+  walk(root);
+  return out;
+};
+const script = fileURLToPath(new URL('../scripts/release.mjs', import.meta.url));
+const run = (args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+
+test('the release script: --help prints the usage and changes nothing; an option it does not know is refused by name, with the options listed, and changes nothing', () => {
+  const root = repo({ a: { version: '0.2.4', notes: { 'x.md': '---\ntitle: nuts\n---\n### Added\n\n- nuts' } } });
+  try {
+    const before = snapshot(root);
+    const help = run(['--help', '--root', root, '--no-install']);
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /node scripts\/release\.mjs \[--dry-run\] \[--no-install\] \[--root <repo>\]/);
+    assert.deepEqual(snapshot(root), before, '--help writes nothing');
+    for (const args of [
+      ['--nonsense', '--root', root, '--no-install'],
+      ['--root', root, '--no-install', '--dryrun'],
+      ['-n', '--root', root, '--no-install'],
+      ['extra', '--root', root, '--no-install'],
+    ]) {
+      const r = run(args);
+      const bad = args.find((a) => a !== root && !['--root', '--no-install'].includes(a));
+      assert.notEqual(r.status, 0, `${bad} is refused`);
+      assert.ok(r.stderr.includes(`"${bad}"`), `the message names ${bad}: ${r.stderr}`);
+      assert.match(r.stderr, /--dry-run/);
+      assert.match(r.stderr, /--no-install/);
+      assert.match(r.stderr, /--root <repo>/);
+      assert.match(r.stderr, /--help/);
+      assert.deepEqual(snapshot(root), before, `${bad} writes nothing`);
+    }
+    const noRoot = run(['--no-install', '--root']);
+    assert.notEqual(noRoot.status, 0);
+    assert.match(noRoot.stderr, /--root needs the repository's folder/);
+    assert.deepEqual(snapshot(root), before);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a release leaves each changes folder README in place and does not read it as a note', () => {
+  const readme = 'Change notes for the next release.\nSee CONTRIBUTING.md.\n';
+  const root = repo({
+    a: {
+      version: '0.2.4',
+      notes: { 'README.md': readme, 'x.md': '---\ntitle: nuts\n---\n### Added\n\n- nuts' },
+    },
+    b: { version: '0.5.1', notes: { 'README.md': readme } },
+  });
+  try {
+    const dry = release(root);
+    assert.deepEqual(
+      dry.released.map((x) => [x.name, x.to, x.notes]),
+      [['@rulecad/a', '0.2.5', ['packages/a/changes/x.md']]],
+      'only the real note is read, and b, with only its README, is not released',
+    );
+    release(root, { write: true });
+    assert.deepEqual(fs.readdirSync(path.join(root, 'packages/a/changes')), ['README.md']);
+    assert.equal(read(root, 'packages/a/changes/README.md'), readme);
+    assert.ok(!read(root, 'packages/a/CHANGELOG.md').includes('Change notes for the next release'));
+    assert.deepEqual(release(root).released, [], 'nothing left to release');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a release refuses while a change note sits outside its changes folder, naming the file and where it belongs', () => {
+  const root = repo({ a: { version: '0.2.4', notes: { 'x.md': '---\ntitle: nuts\n---\n### Added\n\n- nuts' } } });
+  try {
+    fs.writeFileSync(path.join(root, 'packages/a/lost-351.md'), '---\ntitle: lost\nbump: patch\n---\n- lost');
+    const before = snapshot(root);
+    assert.throws(
+      () => release(root, { write: true }),
+      /packages\/a\/lost-351\.md .*packages\/a\/changes\/lost-351\.md/,
+    );
+    assert.deepEqual(snapshot(root), before, 'nothing written');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
