@@ -1,0 +1,31 @@
+---
+title: printcheck finds overhangs beside bridges, and ring-shaped ceilings round holes
+bump: patch
+---
+
+### Fixed
+
+- The sliced overhang no longer takes the area of every flat underside in the part off the whole part's overhang. It
+  leaves out only the layer just over each flat underside that the bridge and ledge checks judge, there and nowhere
+  else, so a part with bridged slots or pockets no longer hides a 60° overhang elsewhere (#382).
+- A hole in a flat underside whose edge nothing holds, such as a counterbore opening on the bed, is now a ledge as
+  wide as the ring round the hole. It passed as a bridge measured across the hole (an M3 or M5 seat passed; a
+  14.4 mm seat over a 9.1 mm hole was called a 5.3 mm bridge). An underside that is a bridge taken whole, its hole
+  filled in (a nut slot's roof with the screw's hole up through it), is still a bridge as wide as it is.
+- No overhang tick sits above a finding that says the part needs support. The two overhang checks say what they
+  measure ("no sloped overhangs past 45°; flat undersides are checked on their own"), and when a ledge, a bridge too
+  wide, an underside or island in mid-air is found, their tick becomes a note (`info`) that says so.
+- A hole or wall that ends exactly at a layer's middle (9.1 mm at 0.2 mm layers) is now in that layer: the slicing
+  left it out, drew the layer with the hole filled in, and counted a false overhang there, which the old sum of flat
+  undersides used to hide.
+
+### Changed
+
+- When a part is sliced, the face-by-face figure ("… mm² of facets lean past 45°; sliced, the layers decide") is a
+  note (`info`), not a pass.
+
+Upgrading: parts with bridged slots or pockets and an overhang elsewhere, and plates with a counterbore or a stepped
+hole opening on the bed, now warn where they passed (`print.overhang.sliced`, `print.ledge`). A pilot recess round a
+shaft hole opening on the bed is now a ledge of the ring's width, not a bridge across the hole. `widest()` and
+`ledges()` take the printer's bridge as a fourth argument (5 mm unless given). A program that reads `print.overhang`
+or `print.overhang.sliced` at level `pass` should allow `info` too. No printed size moves.

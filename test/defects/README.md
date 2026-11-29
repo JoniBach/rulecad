@@ -96,6 +96,9 @@ alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`
 | `printcheck/one-layer-island` | a one-layer breakaway support passes, and the slab on it is also called an island | #407 |
 | `printcheck/short-steep-overhang` | a collar leaning 75 degrees over 1.15 mm passes | #407 |
 | `printcheck/flipped-face` | one face turned the wrong way round is reported as holes | #407 |
+| `printcheck/overhang-beside-bridges` | a 60° overhang passes when the part has bridged slots elsewhere | fixed by #382 |
+| `printcheck/counterbore-on-bed` | the ring round a counterbore opening on the bed passes as a bridge across the hole | fixed by #382 |
+| `printcheck/ledge-tick` | the overhang checks tick above a warning that a ledge droops | fixed by #382 |
 | `fit/coplanar-overlap` | two cubes sharing half their volume on one plane read as touching | fixed by #371 |
 | `fit/large-triangle` | a box through a 2 m panel of big triangles takes seconds | #516 |
 | `versions/narrowed-tweak` | narrowing an interface tweak range is called a patch | #425 |

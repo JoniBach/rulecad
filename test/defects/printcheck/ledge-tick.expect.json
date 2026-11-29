@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a disc on a thin stem droops as a ledge, and no overhang tick sits above that warning",
+  "finding": "journey-newcomer-2",
+  "code": "print.ledge",
+  "level": "warn",
+  "must_not": [{ "code": "print.overhang", "level": "pass" }, { "code": "print.overhang.sliced", "level": "pass" }]
+}
