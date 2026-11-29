@@ -52,6 +52,7 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
 | `gears` | `{ a, b, centre, measure }`, a pair's parameters for `@rulecad/gears` (`b.kind`: `internal` or `rack`) | `mesh()`'s own (`mesh.contact`, `mesh.tipClearance`, `mesh.interference`, …), or with `measure: true` `contact()`'s, from the drawn teeth |
 | `lamina` | a spec for `lamina()` from `@rulecad/flexures`, built by an `.mjs` case | `lamina()`'s own: `lamina.frame`, `lamina.room`, … with `pass`, `warn` or `fail` (a check that takes a minute or two: the physics runs, so its cases are in `test/defects-slow.test.mjs`) |
+| `model-link` | `{ model }`, a model for `encode()` of `@rulecad/model-link` | `link.refused` (`fail`, `decode()`'s message as text) if the link is refused when opened, else `link.opened` (`pass`, its title) |
 | `beam-ops` | `{ profile, length, ops }` for `@rulecad/frames`' `beamModel` | its own `beam.op` findings at `warn` or `fail`, else `beam.ops.clean` (`pass`) |
 | `pcb` | `{ board }`, a board for `render()` of `@rulecad/pcb` | each finding of the board check as `pcb.check`, at its own level (`pass`, `info`, `warn`, `fail`), told apart by its text |
 
@@ -103,5 +104,7 @@ alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`
 | `lint/regex-literal` | a regex holding a quote hides the numbers after it | #414 |
 | `lint/regex-quantifier` | the 3 in a regex's `{3}` is flagged as a raw number | #414 |
 | `keyboard-layout/text-width` | a key width written as text is joined onto the positions | #547 |
+| `model-link/slot-markup` | a part's filament slot carrying markup opens, and is written into the 3MF as it is | fixed by #351 |
+| `model-link/fab-not-zip` | a fab "zip" of any bytes opens, and is offered as a board's download | fixed by #351 |
 | `lamina/pinching-catch` | a catch on the frame that pushes it shut part-way through a stroke passes the frame check | fixed by #373 |
 | `pcb/hole-over-round-edge` | a mounting hole 1.2 mm over the rim of a round board passes | fixed by #380 |

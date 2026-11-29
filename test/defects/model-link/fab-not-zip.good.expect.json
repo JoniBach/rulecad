@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same board with a real zip of Gerbers, a drill file, the parts list and placement opens",
+  "finding": "viewer-links-4",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "board",
+  "must_not": ["link.refused"]
+}

@@ -30,7 +30,10 @@ A model page you can host anywhere, as plain static files: no server code, no bu
   closed solid; `@rulecad/printcheck`), and turns the address into a link that holds the model, ready to share.
 - **Nothing is uploaded.** The model lives in the link's `#fragment`, which browsers never send to the web host, so a
   public page can open private designs. Links are read as data, never run as code. (Short links, `#s=<id>`, fetch
-  their data from a GitHub Gist.)
+  their data from a GitHub Gist.) The page sets a content policy (a `Content-Security-Policy` in `index.html`): it
+  loads only its own files, pictures it makes itself, and a short link's Gist from `api.github.com` and
+  `gist.githubusercontent.com`, and runs no script or style written into the page, so a slip in showing a link's text
+  can run nothing. Serve `view.css` as `text/css`, as any web host does.
 
 ## Host your own
 
@@ -48,7 +51,7 @@ npm pack @rulecad/viewer && tar xzf rulecad-viewer-*.tgz   # package/site/ is th
 
 ## Working on it
 
-`site/view.mjs` is the page and `site/index.html` its layout and styles. `node scripts/build.mjs` copies the link
+`site/view.mjs` is the page, `site/index.html` its layout (and its content policy) and `site/view.css` its styles; `site/boot.js` says so when the page's script fails to load. `node scripts/build.mjs` copies the link
 format, the print check and `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to its
 list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
 and saves screenshots.

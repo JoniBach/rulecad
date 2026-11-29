@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same part on filament slot 2 opens",
+  "finding": "viewer-links-3",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "cap",
+  "must_not": ["link.refused"]
+}

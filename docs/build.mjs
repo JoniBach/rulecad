@@ -162,6 +162,9 @@ const intro = {
 }
 
 // ---- pages ----
+// (No content policy on these pages, unlike the model page's index.html: everything on them is written here, from the
+// repository, when the site is built, and no page reads a link or its own address: a demonstration shows only what
+// the visitor types into it. The model page shows whatever a link holds, from anyone, so it sets one.)
 const nav = (here) => `<header class="top"><nav aria-label="Libraries"><a class="home" href="../">rulecad</a>${order.map((d) => `<a href="../${d}/"${d === here ? ' aria-current="page"' : ''}>${d}</a>`).join('')}<a href="../../">model page</a><a href="${REPO}">GitHub</a></nav></header>`
 const page = (title, desc, here, body, { map = false, script = '' } = {}) => `<!doctype html>
 <html lang="en">

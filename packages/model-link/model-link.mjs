@@ -6,13 +6,14 @@
 //     p: [x, y, z, …] whole multiples of q (mm); t: [a, b, c, …] triangles as vertex indices, counter-clockwise
 //     seen from outside; Z up, the bed at z = 0.
 //     parts (optional): [[name, role, label, first, count, slot?]], runs of triangles in t; role "support" is printed,
-//     then removed; slot is the part's AMS slot (1 without one). Without parts, the whole model is one part. Role
+//     then removed; slot is the part's AMS slot, a whole number from 1 to 16 (1 without one). Without parts, the whole model is one part. Role
 //     "pose": another shape of a part, shown only in a pose (a flexure bent; see motion.swap), never printed or checked;
 //     these come after the parts they stand in for.
 //     views (optional): [[name, svg]], 2D drawings shown beside the 3D model (a board's copper, a schematic); "Group:
 //     view" names share a tab. The page shows them as images, so nothing in them runs.
 //     fab (optional): [{ name, zip }], a board's files for its fab (Gerbers, drill files, BOM, placement), each a zip
-//     file's name and its bytes in base64: the page offers each as a download, as it is.
+//     file's name and its bytes in base64: the page offers each as a download, as it is. decode() refuses one that is
+//     not a zip of a board's files (by their extensions: see FAB_FILE).
 //   Or placed shapes, for things made of repeated parts (nine keys): each shape once, then where each copy goes:
 //     { …, shapes: [{ role, label, slot?, q, p, t }], place: [[shape, a, b, c, d, e, f, g, h, i, j, k, l, name?]] }
 //     (a 3 × 4 transform by rows, in mm). decode() expands them, so the rest of the page sees one model.
@@ -76,7 +77,7 @@ export function fromParts(list) {
   for (const x of list) {
     const first = kept;
     for (const tri of x.triangles) { const k = tri.map(grid); if (k[0] !== k[1] && k[1] !== k[2] && k[0] !== k[2]) kept++; at++; }
-    parts.push([x.name, x.role || 'part', x.label || x.name, first, kept - first, ...(x.slot > 1 ? [x.slot] : [])]);
+    parts.push([x.name, x.role || 'part', x.label || x.name, first, kept - first, ...(x.slot > 1 ? [Number(x.slot)] : [])]);
   }
   return { ...m, parts };
 }
@@ -136,6 +137,9 @@ function problems(m) {
   if (m.views != null && (!Array.isArray(m.views) || m.views.some((v) => !Array.isArray(v) || typeof v[0] !== 'string' || typeof v[1] !== 'string' || v[1].length > LIMITS.viewSize))) return ['broken views'];
   if (m.fab != null && (!Array.isArray(m.fab) || m.fab.length > LIMITS.fab || m.fab.some((f) => !f || typeof f.name !== 'string' || !/^[\w@.+-]{1,200}\.zip$/.test(f.name)
     || typeof f.zip !== 'string' || f.zip.length > LIMITS.fabSize || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.zip)))) return ['broken fab files'];
+  // the page offers each fab file under its own "Download for JLCPCB" button, so each must be what it says: a zip of a
+  // board's files, and nothing else (a link could otherwise hand out any file at all from the project's own site)
+  if (m.fab != null && m.fab.some((f) => !fabZipOk(f.zip))) return ["the link's fab file is not a board's zip (Gerbers, drill files, parts list and placement): the link may be damaged, or was not made by rulecad"];
   if (m.motion != null && !motionOk(m.motion, m.parts?.length ?? 1)) return ['broken motion'];
   if (m.task != null && !taskOk(m.task)) return ['broken task'];
   if (m.steps != null && !stepsOk(m.steps)) return ['broken step file'];
@@ -143,12 +147,79 @@ function problems(m) {
   if (m.build != null && !plain(m.build)) return ['broken build page'];
   if (m.show != null && m.show !== 'built') return ['broken show'];
   if (m.parts != null && (!Array.isArray(m.parts) || m.parts.some((x) => !Array.isArray(x) || x.slice(0, 3).some((name, k) => (k === 2 && name == null ? false : typeof name !== 'string' || name.length > LIMITS.text)) || !Number.isInteger(x[3]) || !Number.isInteger(x[4]) || x[3] < 0 || x[4] < 0 || x[3] + x[4] > m.t.length / 3))) return ['broken parts list'];
+  // a part's filament slot is written into the 3MF's settings for the slicer: a whole number, never text
+  if (m.parts != null && m.parts.some((x) => x.length > 5 && x[5] != null && !slotOk(x[5]))) return [SLOT_PROBLEM];
+  if (m.slot != null && !slotOk(m.slot)) return [SLOT_PROBLEM]; // (a placed shape's, checked before it is expanded)
   // parts may share triangles, but all of them together are held to the link's limit: a short list of parts each
   // naming every triangle would otherwise make the file writers write (and mend) the model hundreds of times over.
   // The list itself is held to an assembly's limit on places: a long list of empty parts made the 3MF writer write
   // hundreds of megabytes of part names for nothing.
   if (m.parts != null && (m.parts.length > LIMITS.places || m.parts.reduce((n, x) => n + x[4], 0) > LIMITS.triangles)) return ['model too big for a link'];
   return [];
+}
+
+// A filament slot: one of the printer's filament feeders, numbered from 1 (Bambu's AMS units hold 4 each, 16 at most)
+const SLOTS = 16;
+const slotOk = (s) => Number.isInteger(s) && s >= 1 && s <= SLOTS;
+const SLOT_PROBLEM = `a part's filament slot must be a whole number from 1 to ${SLOTS}`;
+
+// The extensions a board's fab zip holds: Gerbers (.gbr, and the Protel names: .gtl top copper, .g1 an inner layer,
+// .gko the outline, .gm1 a mechanical layer, …), drill files (.drl, .xln), the parts list and placement (.csv, .pos)
+// and notes (.txt). KiCad's .gbrjob is a Gerber job file. Nothing that runs, nothing a browser shows as a page.
+const FAB_FILE = /\.(gbr|gbrjob|g[tb][lops]|gko|gm\d*|gml|g\d+|drl|xln|csv|pos|txt)$/i;
+// A fab file's bytes (base64) are a zip of board files only: its directory read for the names (nothing is
+// unpacked), every entry a file with a fab extension (or a folder), no name climbing out of the zip or holding a
+// control character or a colon, and a zip from its first byte (a program with a zip stuck on its end is still a
+// program). The entries the directory lists must fill the zip from its first byte to the directory, end to end, so no
+// file hides between them: an unzipper that reads the entries one after another, not the directory, finds the same
+// files. Unzippers differ in what else they read, so each of those is held to one answer too:
+// - each entry's own header says what its directory record says (name, sizes, packing), so a reader of the headers
+//   ends each entry where the directory does; and no entry has its sizes after its bytes (flag 8), which only
+//   unpacking could check;
+// - no comments on the zip or its entries, and no zip64 records: free bytes there could hold a second directory that
+//   some unzippers read instead of the first;
+// - no extra field naming the file again (Info-ZIP's Unicode name, 0x7075, which some unzippers use in place of the
+//   name read here), and no entry that is a link to another file (Unix file type in its attributes: files and folders
+//   only).
+// rulecad's own zip() writes none of these.
+function fabZipOk(b64) {
+  let z;
+  try { z = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return false; }
+  const dv = new DataView(z.buffer), u32 = (o) => dv.getUint32(o, true), u16 = (o) => dv.getUint16(o, true);
+  if (z.length < 22 + 30 || u32(0) !== 0x04034b50) return false;
+  const end = z.length - 22; // the end record, with no comment after it
+  if (u32(end) !== 0x06054b50 || u16(end + 20) !== 0 || u16(end + 4) || u16(end + 6) || u16(end + 8) !== u16(end + 10)) return false;
+  if (u32(end - 20) === 0x07064b50) return false; // a zip64 locator
+  const count = u16(end + 10), names = new TextDecoder('utf-8', { fatal: true }), dir = u32(end + 16), spans = [];
+  let at = dir;
+  if (!count || dir + u32(end + 12) !== end) return false;
+  const same = (a, b, n) => { for (let k = 0; k < n; k++) if (z[a + k] !== z[b + k]) return false; return true; };
+  // an extra field's records, [id, size, data…]: well formed, and none of the kinds above
+  const extraOk = (o, n) => { for (let e = o; e < o + n; e += 4 + u16(e + 2)) if (e + 4 > o + n || e + 4 + u16(e + 2) > o + n || u16(e) === 0x7075 || u16(e) === 0x0001) return false; return true; };
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > end || u32(at) !== 0x02014b50) return false;
+    const n = u16(at + 28), x = u16(at + 30), local = u32(at + 42), flags = u16(at + 8), method = u16(at + 10);
+    if (at + 46 + n + x > end || u16(at + 32) || u16(at + 34)) return false; // (no entry comment, one disk)
+    let name;
+    try { name = names.decode(z.subarray(at + 46, at + 46 + n)); } catch { return false; }
+    // (and the same in the entry's own header: an unzipper that reads those must find the same files, the same size)
+    if (local + 30 + n > dir || u32(local) !== 0x04034b50 || u16(local + 26) !== n || !same(local + 30, at + 46, n)) return false;
+    if (flags & ~0x806 || (method !== 0 && method !== 8) || u16(local + 6) !== flags || u16(local + 8) !== method) return false;
+    if (u32(local + 14) !== u32(at + 16) || u32(local + 18) !== u32(at + 20) || u32(local + 22) !== u32(at + 24)) return false;
+    if (!extraOk(at + 46 + n, x) || !extraOk(local + 30 + n, u16(local + 28))) return false;
+    const type = (u32(at + 38) >>> 16) & 0o170000; // a Unix file type: none, a file or a folder
+    if (type && type !== 0o100000 && !(type === 0o040000 && name.endsWith('/'))) return false;
+    if (!name || /^[/\\]|(^|[/\\])\.\.([/\\]|$)|[\x00-\x1f\x7f:]/.test(name)) return false;
+    if (!name.endsWith('/') && !FAB_FILE.test(name)) return false;
+    // where the entry ends: its header, name, extra field and packed bytes
+    spans.push([local, local + 30 + n + u16(local + 28) + u32(at + 20)]);
+    at += 46 + n + x;
+  }
+  if (at !== end) return false;
+  spans.sort((a, b) => a[0] - b[0]);
+  let next = 0;
+  for (const [from, to] of spans) { if (from !== next) return false; next = to; }
+  return next === dir;
 }
 
 /**
@@ -263,7 +334,7 @@ export function expand(m) {
 export function fromShapes(list) {
   const index = new Map(), shapes = [], place = [];
   for (const x of list) {
-    if (!index.has(x.shape)) { index.set(x.shape, shapes.length); shapes.push({ role: x.role, label: x.label, ...(x.slot > 1 ? { slot: x.slot } : {}), ...fromTriangles(x.triangles) }); }
+    if (!index.has(x.shape)) { index.set(x.shape, shapes.length); shapes.push({ role: x.role, label: x.label, ...(x.slot > 1 ? { slot: Number(x.slot) } : {}), ...fromTriangles(x.triangles) }); }
     place.push([index.get(x.shape), ...x.matrix, x.name]);
   }
   return { shapes, place };
@@ -486,6 +557,9 @@ export async function threemf(m, keep, { generator = 'rulecad' } = {}) {
 //   await bambu3mf([{ name, parts: [{ name, triangles, slot }] }], { centre }) -> Uint8Array (a zip)
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (x) => String(Number(x.toFixed(5)));
+// A part's extruder as the settings file holds it: its filament slot, a whole number (1 without one), never the text it
+// came as (a slot of '2"/><metadata …' once wrote markup of a link's choosing into the slicer project)
+const extruder = (slot) => { const s = Number(slot || 1); if (!slotOk(s)) throw new Error(`${SLOT_PROBLEM} (not ${JSON.stringify(slot).slice(0, 40)})`); return String(s); };
 
 // triangles -> { verts, tris }: corners within a micron merged, zero-area triangles (three corners in a line) dropped,
 // and the part closed. JSCAD's booleans leave T-junctions (a corner of one face in the middle of a neighbour's edge) and
@@ -643,8 +717,8 @@ export async function bambu3mf(objects, { centre = [128, 128], generator = 'rule
     resources.push(`  <object id="${parent}" p:UUID="${uuid(n + 1, 0)}" type="model">\n   <components>\n`
       + parts.map((p) => `    <component p:path="${path}" objectid="${p.id}" p:UUID="${uuid(p.id, 2)}" transform="${IDENTITY}"/>\n`).join('') + '   </components>\n  </object>\n');
     build.push(`  <item objectid="${parent}" p:UUID="${uuid(n + 1, 3)}" transform="1 0 0 0 1 0 0 0 1 ${centre[0]} ${centre[1]} 0" printable="1"/>\n`);
-    settings.push(`  <object id="${parent}">\n    <metadata key="name" value="${esc(o.name)}"/>\n    <metadata key="extruder" value="${parts[0]?.slot || 1}"/>\n`
-      + parts.map((p) => `    <part id="${p.id}" subtype="normal_part">\n      <metadata key="name" value="${esc(p.name)}"/>\n      <metadata key="matrix" value="${IDENTITY4}"/>\n      <metadata key="extruder" value="${p.slot || 1}"/>\n    </part>\n`).join('') + '  </object>\n');
+    settings.push(`  <object id="${parent}">\n    <metadata key="name" value="${esc(o.name)}"/>\n    <metadata key="extruder" value="${extruder(parts[0]?.slot)}"/>\n`
+      + parts.map((p) => `    <part id="${p.id}" subtype="normal_part">\n      <metadata key="name" value="${esc(p.name)}"/>\n      <metadata key="matrix" value="${IDENTITY4}"/>\n      <metadata key="extruder" value="${extruder(p.slot)}"/>\n    </part>\n`).join('') + '  </object>\n');
     instances.push(`    <model_instance>\n      <metadata key="object_id" value="${parent}"/>\n      <metadata key="instance_id" value="0"/>\n      <metadata key="identify_id" value="${n + 1}"/>\n    </model_instance>\n`);
   });
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', today = date || new Date().toISOString().slice(0, 10); // date: '2026-10-14' for a reproducible file
