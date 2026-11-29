@@ -1,0 +1,9 @@
+{
+  "check": "frame-tip",
+  "about": "the same box pushed 2 N at the top, under the 2.4 N that tips it: it stands",
+  "finding": "cad-frames-1",
+  "code": "frame.tip",
+  "level": "pass",
+  "text": "stands",
+  "must_not": [{ "code": "frame.tip", "level": "fail" }]
+}

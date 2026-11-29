@@ -908,7 +908,12 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
     assert.ok(option('panel', true).gain > option('gusset', true).gain, JSON.stringify(x.values.options));
     assert.equal(rack('along y').values.stiffness, open, 'the cube is the same both ways');
     // within its limit, it advises nothing: the options are solved and said, but no change is named in refs
-    assert.match(x.text, /It stands within the limit as it is$/);
+    // then, since frame.tip, the push that tips it standing free beside the sway (values.tips)
+    assert.match(
+      x.text,
+      /It stands within the limit as it is\. Standing free, [\d.]+ N pushed this way at the top tips it over \(frame\.tip\)$/,
+    );
+    assert.equal(typeof x.values.tips, 'number');
     assert.equal(x.refs.advise, null);
 
     // a heavier push, 100 N: over the limit, and the cheapest change that brings it under is advised by name. The

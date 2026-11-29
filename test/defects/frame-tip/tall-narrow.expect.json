@@ -1,0 +1,8 @@
+{
+  "check": "frame-tip",
+  "about": "a 2020 box 200 x 200 x 940 weighing 24.8 N on feet 180 mm apart, pushed 20 N at 930 mm: by hand it tips at 24.8 x 90 / 930 = 2.4 N, so the push lifts two feet; the solve held them down and frame.rack passed it",
+  "finding": "cad-frames-1",
+  "code": "frame.tip",
+  "level": "fail",
+  "text": "2.4 N there tips it"
+}

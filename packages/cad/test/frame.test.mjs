@@ -826,9 +826,12 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     // x1 runs between two posts, a blind join at each end, so both ends of its slots are closed; y1 stands on p1's top
     // face at a corner (its end a joined) and is capped at end b by a foot. A plate on each, on two M4 screws.
     const beam = (id, from, to) => ({ id, beam: { profile: '2020-misumi-hfs5' }, from, to });
+    // held on the bench at the posts' lower ends, as the solve would guess them (fixed): a fixture for the nuts, said
+    // held so that frame.tip does not judge it standing free (on its two posts alone, 2.75 N would tip it)
     const a = {
       title: 'Frame',
       kind: 'fit',
+      frame: { supports: { 'p1.a': 'fixed', 'p2.a': 'fixed' } },
       items: [
         beam('p1', [-10, 0, -120], [-10, 0, 80]),
         beam('p2', [310, 0, -120], [310, 0, 80]),
@@ -1197,7 +1200,10 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     ];
     const write = (nut = 'drop-in') => {
       fasten[0].nut = nut;
-      fs.writeFileSync(file, JSON.stringify({ title: 'Box', kind: 'fit', items, joins, fasten }));
+      // held on the bench at its four lowest ends, pinned as the solve would guess them: empty and standing free, about
+      // 6.4 N at its top would tip it (frame.tip), and this box is for its build, not its standing
+      const supports = { 'p1.a': 'pinned', 'p2.a': 'pinned', 'p3.a': 'pinned', 'p4.a': 'pinned' };
+      fs.writeFileSync(file, JSON.stringify({ title: 'Box', kind: 'fit', frame: { supports }, items, joins, fasten }));
     };
     write();
     const text = cad('order', 'frame/box'),

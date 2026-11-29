@@ -51,6 +51,8 @@ export const MINUTES = {
   // the seeded defects' quick cases stay in test/defects.test.mjs, a quick file)
   'test/defects-slow.test.mjs': 3,
   'packages/flexures/test/lamina-frame-contact.test.mjs': 1.5,
+  // (estimated: thirteen boxes built and solved, about ten seconds each on a laptop)
+  'packages/create-rulecad/test/sizes-stand.test.mjs': 2,
 };
 const QUICK = 0.5; // the minutes a file not in the table counts for
 

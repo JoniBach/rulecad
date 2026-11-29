@@ -682,7 +682,7 @@ walks one from a spec sheet to a checked box; this section is the reference. In 
 | `cad new <project>/<assembly> --assembly --frame box --inside 300,300,350 --profile 2020-misumi-hfs5` | A generated frame, expanded and checked as it is made (A frame from a size, below) |
 | `cad set`, `cad move`, `cad remove` | A frame's fields, a beam moved by its ends, a beam taken out (refused, naming them, while joins use it) (Projects and assemblies, by command, above) |
 | `cad frame <project>/<assembly>` | A generated frame's beams and joins (`--expand` writes them out; `--size` chooses the lightest profiles) |
-| `cad check <project>/<assembly>` | The joins, screws and nuts, then the frame solved: `frame.deflection`, `frame.stress`, `frame.buckling`, `frame.rack`, `frame.frequency`, `frame.square`, `frame.heat`, `beam.printable`; `--sweep` slides each guide through its travel |
+| `cad check <project>/<assembly>` | The joins, screws and nuts, then the frame solved: `frame.deflection`, `frame.stress`, `frame.buckling`, `frame.rack`, `frame.tip`, `frame.frequency`, `frame.square`, `frame.heat`, `beam.printable`; `--sweep` slides each guide through its travel |
 | `cad list`, `cad beams` (`--jigs`), `cad order`, `cad plates`, `cad kit` | The cut list and what to buy, a sheet per beam and the jigs, the build from bars to a square frame, the printed parts on plates, and all of it in one folder (Building it, below) |
 | `cad measured <project>/<assembly> frame.square.<bay>=<mm>` | A squared bay's diagonal difference, measured; the joint rig's and the beam coupon's figures the same way |
 
@@ -839,7 +839,7 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   adds one.
 
 **The frame solved.** `cad check` solves an assembly that has joins (or a `"frame"`) as a frame of beam elements
-(`@rulecad/fea/frame`) and reports six findings:
+(`@rulecad/fea/frame`) and reports these findings:
 
 - `frame.solve` says what the model holds: the beams, the nodes (each beam is cut where a join, a mounted item, a
   load, a named point or a support meets it), where it is held, the poses solved, and each join's spring with what
@@ -926,6 +926,21 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   push by their joins' bending alone. A bay is four beams round a rectangle in one plane, each neighbouring pair
   joined to each other or both joined to one beam at one place (the top of a corner-post box, whose rails join the
   posts); its corners are the nodes where their axes cross.
+- `frame.tip`: whether a frame standing free tips over. A foot stands on a floor, which pushes it up and never pulls it
+  down, but the solve holds each foot both ways, so no sag or sway says a frame would fall. This check takes what the
+  feet give the frame summed, forces and moments (a fixed foot's moment is the floor pulling one side of it down too),
+  which is its weight and what it carries whatever the joins' springs, and takes moments about each edge of the
+  outline round its feet seen from above, each foot at its beam end's axis (a pad standing wider only holds it more).
+  Under its weight alone, in any pose or case, a load that turns it over an edge fails, naming the feet it lifts.
+  Then each way `frame.rack` pushes it, both senses, the least push at the top that tips it: under `frame.rack`'s
+  push (`"rack": { "load" }`, else `frame.push`, 20 N) it fails, naming the feet it tips over (`refs.on`), the feet
+  that lift (`refs.lifts`), the push's turn and the weight's hold in N·mm (`values.overturning`,
+  `values.restoring`), the push's height above the feet (`values.arm`) and the push that tips it (`values.tips`);
+  else it passes with the same figures. A 2020 box 200 x 200 x 940 weighs 24.8 N and tips at
+  24.8 x 90 / 930 = 2.4 N. `frame.rack` gives that push beside its sway (`values.tips`). A frame held where
+  `"frame": { "supports" }` says is taken as bolted or clamped down, both ways, and is not checked: `frame.tip` says
+  so (info); give it feet to have it checked standing free. Feet in one line (a portal) tip over the ends of the
+  line; across it only their pads would hold it, which the model does not have, and `frame.tip` says so (info).
 - A panel (not a door) on a bay of the frame is a shear web in the model: one diagonal bar across the bay, free to bend
   at both corners (a ball at one, pinned at the other, so it carries no twist and nothing in it spins free when the
   modes split it into pieces), as stiff along it as the sheet in shear in series with its clips' grip. The clips' grip

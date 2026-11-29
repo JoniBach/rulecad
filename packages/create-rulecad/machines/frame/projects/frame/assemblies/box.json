@@ -9,6 +9,7 @@
     "feet": "levelling"
   },
   "loads": [
-    { "mass": 5, "at": "x3.top@50%", "note": "5 kg set on the middle of the top's front beam: change it to what the box carries" }
+    { "mass": 2.5, "at": "x3.top@50%", "note": "Half of 5 kg set on the top, on the middle of its front beam: change it to what the box carries" },
+    { "mass": 2.5, "at": "x4.top@50%", "note": "The other half, on the middle of the top's back beam. On the front beam alone, the box tips forward under a light push (frame.tip)" }
   ]
 }
