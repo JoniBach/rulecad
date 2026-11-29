@@ -1,0 +1,8 @@
+{
+  "check": "gear-faces",
+  "about": "the same pinion and wheel on one plane: the whole 6 mm face is shared",
+  "finding": "journey-agent-1",
+  "code": "mesh.face",
+  "level": "pass",
+  "text": "faces overlap 6 of 6 mm"
+}

@@ -625,7 +625,12 @@ then y, then z, as `rotate` does.
   along its x, teeth up +y) and its joint is anchored at its centre, along its axis. The check gives the ratio, the
   contact ratio where the axes are and the centre distance (`mesh.centre`: closer than the gears need eats their backlash, and past it they jam; further adds backlash), the room under the tips (`mesh.tipClearance`, which shifted pairs lose),
   each placed between the two axes, and measures the pair from its drawn teeth (`mesh.backlash`, `mesh.interference`,
-  kept in `.cache/gears/`); `--sweep` turns the train and looks for teeth that touch. Both gears' axes sit on
+  kept in `.cache/gears/`); `--sweep` turns the train and looks for teeth that touch. The centre distance is said
+  across the axes, so the check also finds each gear's teeth in its drawn parts (the points on its tip circle, a rack's
+  on its tip line) and says how much of the two faces meet along the driver's axis (`mesh.face`, "faces overlap X of
+  Y mm", Y the narrower face): 80 % or more passes, 50 to 80 % warns, under 50 % fails, as a gear anchored at the
+  wrong height or on the wrong step of a compound gear would. This overlap rule covers spur, internal and rack meshes;
+  worms and bevels are placed by their own checks. Both gears' axes sit on
   one part, or on parts held still; planets on a carrier are a `planetary`.
 - **Worms and bevels:** `"worm": true` (or `{ "diameter", "hand" }`) in a mesh makes the driving joint a worm and
   this one its wheel, `teeth` [starts, the wheel's], the axes crossed at right angles; the check says the ratio,

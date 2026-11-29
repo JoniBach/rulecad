@@ -1430,7 +1430,8 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
 // teeth, and the offset that puts a tooth in a gap, read from where the two gears are with their joints at 0. Each
 // gear is drawn as @rulecad/gears draws it (its axis up its own z, its first tooth on +x; a rack along its x, teeth up
 // +y, its first space at x = 0), and its joint turns it about its own axis. The centre distance is checked here, the
-// rest of the meshing by --sweep.
+// rest of the meshing by --sweep. Each spur, internal and rack mesh also keeps its gears' items and tip circles (a rack's
+// tip line) in faces, for checkAssembly to find their teeth in the drawn parts and measure how much of the faces meet.
 function gearMeshes(joints, items, num) {
   const out = [],
     list = (x) => (x == null ? [] : [].concat(x));
@@ -1568,6 +1569,11 @@ function gearMeshes(joints, items, num) {
       ];
       result.between = [O1, [R0[0] + at * U[0], R0[1] + at * U[1], R0[2] + at * U[2]]];
       result.text = m.text;
+      result.faces = {
+        module: A.module,
+        a: { item: lead.child, tip: A.tip / 2 },
+        b: { item: j.child, tipLine: B.tipLine },
+      };
     } else {
       const O2 = org(W2),
         X2 = col(W2, 0),
@@ -1598,10 +1604,59 @@ function gearMeshes(joints, items, num) {
       result.findings = m.findings;
       result.between = [O1, O2];
       result.text = m.text;
+      result.faces = {
+        module: A.module,
+        a: { item: lead.child, tip: A.tip / 2 },
+        b: { item: j.child, tip: B.tip / 2 },
+      };
     }
     out.push(result);
   }
   return out;
+}
+
+/**
+ * How much of two meshed gears' faces meet along an axis (the driver's). Each gear's teeth are found in its drawn
+ * triangles as the corners on its tip circle, within a quarter of a module (a rack's on its tip line, y = tipLine in its
+ * frame), and their stretch along the axis measured: the two stretches should share most of the narrower face. A
+ * gear's frame is its origin and axes in the world (its own axis up Z; a rack along X, teeth up Y). The share of the
+ * narrower face passes from 80 %, warns from 50 % and fails below; a gear with no corners found has no stretch (null).
+ * @param {{ module: number, along: { O: number[], Z: number[] }, a: FaceGear, b: FaceGear }} o
+ * @returns {{ a: number[] | null, b: number[] | null, overlap: number, narrower: number, share: number, level: 'pass' | 'warn' | 'fail' }}
+ * @typedef {{ triangles: number[][][], frame: { O: number[], X: number[], Y: number[] }, tip?: number, tipLine?: number }} FaceGear
+ */
+export function meshFaces({ module, along, a, b }) {
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2],
+    tol = module / 4;
+  const span = (gear) => {
+    const F = gear.frame;
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const t of gear.triangles)
+      for (const v of t) {
+        const d = [v[0] - F.O[0], v[1] - F.O[1], v[2] - F.O[2]];
+        const off = gear.tipLine != null ? dot(d, F.Y) - gear.tipLine : Math.hypot(dot(d, F.X), dot(d, F.Y)) - gear.tip;
+        if (Math.abs(off) > tol) continue;
+        const at = dot([v[0] - along.O[0], v[1] - along.O[1], v[2] - along.O[2]], along.Z);
+        lo = Math.min(lo, at);
+        hi = Math.max(hi, at);
+      }
+    return hi >= lo ? [lo, hi] : null;
+  };
+  const sa = span(a),
+    sb = span(b);
+  if (!sa || !sb) return { a: sa, b: sb, overlap: 0, narrower: 0, share: 0, level: 'fail' };
+  const narrower = Math.min(sa[1] - sa[0], sb[1] - sb[0]),
+    shared = Math.max(0, Math.min(sa[1], sb[1]) - Math.max(sa[0], sb[0])),
+    share = narrower > 0 ? shared / narrower : 0;
+  return {
+    a: sa,
+    b: sb,
+    overlap: shared,
+    narrower,
+    share,
+    level: share >= 0.8 - 1e-9 ? 'pass' : share >= 0.5 - 1e-9 ? 'warn' : 'fail',
+  };
 }
 
 // Where each item's anchors are in a pose: [{ id: 'keyboard@pivot', item, at: [x, y, z] }]
@@ -1989,6 +2044,47 @@ export function checkAssembly(s) {
     );
   }
 
+  // A mesh's faces: the centre distance is said across the axes, so a gear anchored at the wrong height (the wrong face,
+  // a missing spacer, the wrong step of a compound gear) would mesh with nothing and still pass (meshFaces, below).
+  // Spur, internal and rack meshes; worms, bevels and planetaries are placed by their own checks.
+  function faceOverlap(g) {
+    const ids = s.motion.items.map((i) => i[0]),
+      worlds = placeItems(s.motion, s.jointValues);
+    const gear = (x) => {
+      const W = worlds[x.item];
+      return {
+        ...x,
+        triangles: s.parts.filter((p) => named(p, ids[x.item])).flatMap((p) => p.triangles),
+        frame: { O: [W[3], W[7], W[11]], X: [W[0], W[4], W[8]], Y: [W[1], W[5], W[9]], Z: [W[2], W[6], W[10]] },
+      };
+    };
+    const A = gear(g.faces.a),
+      r = meshFaces({ module: g.faces.module, a: A, b: gear(g.faces.b), along: A.frame }),
+      [a, b] = [g.faces.a, g.faces.b].map((x) => ids[x.item]),
+      label = g.with === a && g.joint === b ? `${a} and ${b}` : `${g.with} and ${g.joint} (${a} and ${b})`,
+      extra = {
+        code: 'mesh.face',
+        at: g.between[0],
+        between: g.between,
+        refs: { joints: [g.with, g.joint], items: [a, b] },
+      };
+    if (!r.a || !r.b) {
+      const lost = r.a ? b : a;
+      return f(
+        'warn',
+        `${label}: no teeth found on ${lost}'s ${g.faces.b.tipLine != null && lost === b ? 'tip line' : 'tip circle'} as the mesh describes it, so how far the faces overlap is unchecked: draw it with the module, teeth and shift its mesh gives`,
+        `${g.joint}: face`,
+        extra,
+      );
+    }
+    f(
+      r.level,
+      `${label}: faces overlap ${mm(r.overlap)} of ${mm(r.narrower)} mm${r.level === 'pass' ? '' : ` (${Math.round(r.share * 100)} % of the narrower face; ${a}'s teeth from ${mm(r.a[0])} to ${mm(r.a[1])} mm along ${g.with}'s axis, ${b}'s from ${mm(r.b[0])} to ${mm(r.b[1])}): ${r.level === 'fail' ? 'too little of the teeth meet to drive' : 'the shared part of the faces carries all the load'}, so move one along its axis (its anchor's height, a spacer) until the faces line up`}`,
+      r.level === 'pass' ? null : `${g.joint}: face`,
+      { ...extra, values: { overlap: r.overlap, narrower: r.narrower } },
+    );
+  }
+
   // Pin fits: the pins a fit names, their holes found in the parts and held to the pins' models (lib/pins.mjs)
   function pinFit(x) {
     try {
@@ -2170,6 +2266,7 @@ export function checkAssembly(s) {
         code: 'mesh.ratio',
         refs: { joints: [g.with, g.joint] },
       });
+      if (g.faces) faceOverlap(g);
       for (const x of g.findings) {
         const between = x.between || g.between,
           mid = between[0].map((v, k) => (v + between[1][k]) / 2);
