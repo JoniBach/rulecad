@@ -10,20 +10,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checks } from './checks.mjs';
+import { checks, checkFor, SLOW } from './checks.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-/** The checks whose cases take a minute or more each: run by test/defects-slow.test.mjs, not test/defects.test.mjs */
-export const SLOW = new Set(['lamina']);
+// The checks whose cases take a minute or more each (their file in checks/ exports slow = true): run by
+// test/defects-slow.test.mjs, not test/defects.test.mjs
+export { SLOW };
 const KEYS = new Set(['check', 'about', 'finding', 'code', 'level', 'text', 'must_not', 'within_ms', 'todo']);
 
 // Every file under test/defects/, as paths relative to it ('printcheck/flipped-face.mjs'); files and folders whose
-// names start with _ are helpers, and checks.mjs and README.md are the folder's own
+// names start with _ are helpers, and checks.mjs, the checks/ folder and README.md are the folder's own
 const walk = (dir) =>
   fs
     .readdirSync(dir, { withFileTypes: true })
     .flatMap((e) =>
-      e.name.startsWith('_')
+      e.name.startsWith('_') || (dir === root && e.name === 'checks' && e.isDirectory())
         ? []
         : e.isDirectory()
           ? walk(path.join(dir, e.name))
@@ -54,10 +55,11 @@ export const wellMade = () =>
       const e = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
       for (const k of Object.keys(e))
         assert.ok(KEYS.has(k), `${f}: "${k}" isn't a field of a case (${[...KEYS].join(', ')})`);
-      assert.ok(
-        Object.hasOwn(checks, e.check),
-        `${f}: check "${e.check}" isn't one of ${Object.keys(checks).join(', ')}`,
-      );
+      try {
+        checkFor(e.check, f);
+      } catch (err) {
+        assert.fail(err.message);
+      }
       assert.ok(e.code && e.level, `${f}: says the code and level the check must give`);
       assert.equal(
         typeof e.about,
@@ -69,6 +71,18 @@ export const wellMade = () =>
       if (name.endsWith('.good'))
         assert.equal(e.todo, undefined, `${f}: a good twin must pass today, so it is never todo`);
     }
+  });
+
+/** The test that every check in checks/ is read by at least one case, so none is left behind untested. */
+export const everyCheckUsed = () =>
+  test('every check in test/defects/checks/ is used by at least one case', () => {
+    const used = new Set(expects.map((f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).check));
+    const unused = Object.keys(checks).filter((name) => !used.has(name));
+    assert.deepEqual(
+      unused,
+      [],
+      `no case reads ${unused.map((n) => `checks/${n}.mjs`).join(', ')}: add a case and its good twin, or take the file out`,
+    );
   });
 
 const list = (x) => (Array.isArray(x) ? x : [x]);
@@ -99,7 +113,7 @@ export function runCases({ slow }) {
           if (typeof input === 'function') input = await input();
         }
         const t0 = performance.now(),
-          found = await checks[e.check](input),
+          found = await checkFor(e.check, f)(input),
           ms = performance.now() - t0; // (a check may be async: a lamina's)
         if (process.env.DEFECTS_SHOW) console.log(`${name} (${ms.toFixed(0)} ms)\n${describe(found)}`);
         const want = found.filter(

@@ -74,7 +74,9 @@ or say why it does not.
   `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
 - A check is tested on what it should fail as well as on what it should pass. A new check, or a fix to one, adds a
   seeded defect to `test/defects/`: a small mesh or design wrong in exactly one way, the finding it must give, and a
-  good twin (the same shape made right) that must pass. `test/defects/README.md` shows how. A fix for a fault that
+  good twin (the same shape made right) that must pass. `test/defects/README.md` shows how. A seeded defect for a
+  library no case reads yet needs a check: a new file of its own, `test/defects/checks/<name>.mjs`, never an edit to
+  a file other pull requests also change (a shared file is where two pull requests collide). A fix for a fault that
   already has a case marked `todo` takes the mark off in the same pull request: the end of the test run lists the todo
   cases that now pass.
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
