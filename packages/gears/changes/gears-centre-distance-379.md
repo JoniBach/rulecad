@@ -3,6 +3,13 @@ title: mesh and contact judge a pair at the centre distance given, with its tips
 bump: minor
 ---
 
+### Already published
+
+- The gear-mesh changes listed here (`mesh()` and `contact()` judging a pair at the centre given, and
+  `mesh.tipClearance`) are already in @rulecad/gears 0.3.5 as it went out on npm on 2026-11-29, though that version's
+  CHANGELOG did not say so (a line there now does): its publish run took the commit merged just after the release
+  (#573) in place of the release itself. A workspace already on 0.3.5 has them; this release only records them.
+
 ### Fixed
 
 - `mesh(a, b, { centre })` works out the contact ratio, and the working pressure angle it returns, at the centre

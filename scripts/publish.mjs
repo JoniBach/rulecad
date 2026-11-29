@@ -3,7 +3,9 @@
 // .github/workflows/publish.yml once the tests have passed on every platform: npm trusts that workflow (trusted
 // publishing, OIDC), so there are no tokens, and each release gets provenance (a link to the commit and the run that
 // built it). Packages go out after the ones they depend on; a package new to npm is held back, with what depends on
-// it, and the run is marked failed with the commands for its first publish (scripts/publish-plan.mjs).
+// it, and the run is marked failed with the commands for its first publish (scripts/publish-plan.mjs). It publishes
+// the commit checked out (the one the tests passed on), and of that commit's versions only those it set itself: a
+// version its parent had already is left to the run of the commit that set it (publish-plan.mjs says why).
 //   node scripts/publish.mjs [--dry-run]
 // Then, in a job of its own that may write to the repository but cannot publish, each new version gets a GitHub
 // Release, tagged <name>@<version> at the commit that was tested (RELEASE_SHA), its notes the commits that changed
@@ -11,26 +13,27 @@
 // and has no release yet gets one, so running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
-import { plan, readPackages, registry } from './publish-plan.mjs';
+import { behindNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
 
 if (process.argv.includes('--releases-only')) releases();
 else publishAll(process.argv.includes('--dry-run'));
 
 function publishAll(dry) {
   execFileSync(process.execPath, ['scripts/types.mjs'], { stdio: 'inherit' }); // declarations for editors, from the JSDoc
-  const packages = readPackages();
-  const { publish, new: brandNew, held } = plan(packages, registry);
+  const { packages, publish, new: brandNew, held, earlier, behind } = planAt();
+  const notHere = [...brandNew, ...held, ...earlier, ...behind];
   for (const p of packages)
-    if (!publish.includes(p) && !brandNew.includes(p) && !held.includes(p))
-      console.log(`  ${p.name}@${p.version} is on npm`);
+    if (!publish.includes(p) && !notHere.includes(p)) console.log(`  ${p.name}@${p.version} is on npm`);
+  for (const p of earlier) console.log(earlierNote(p));
+  for (const p of behind) console.log(behindNote(p));
   // GitHub Actions can't publish a package npm has never seen (trusted publishing needs it to exist): those, and what
   // depends on them, wait for a first publish by hand; everything else goes out now
   const firstPublish =
     brandNew.length && process.env.GITHUB_ACTIONS
       ? `\n${brandNew.map((p) => p.name).join(', ')} ${brandNew.length > 1 ? 'are' : 'is'} new to npm, and this workflow can only publish packages that already exist there${held.length ? `; held back with ${brandNew.length > 1 ? 'them' : 'it'}: ${held.map((p) => p.name).join(', ')}` : ''}.
-Publish ${brandNew.length > 1 ? 'them' : 'it'} once from a terminal, which also trusts this workflow for ${brandNew.length > 1 ? 'them' : 'it'} (npm asks you to approve each step in the browser), then run the workflow again:
+Publish ${brandNew.length > 1 ? 'them' : 'it'} once from a terminal, which also trusts this workflow for ${brandNew.length > 1 ? 'them' : 'it'} (npm asks you to approve each step in the browser), then run this run again (it publishes this same commit):
   scripts/first-publish.sh ${brandNew.map((p) => p.dir).join(' ')}
-  gh workflow run publish.yml`
+  gh run rerun ${process.env.GITHUB_RUN_ID || '<this run>'}`
       : null;
   let published = 0;
   for (const { dir, name, version } of publish) {
@@ -73,11 +76,17 @@ function releases() {
       return false;
     }
   };
-  // npm can take a little while to show a version just published: ask again before deciding it didn't go out
+  // npm can take a little while to show a version just published: ask again before deciding it didn't go out. The
+  // waits add up to two minutes at most over the whole run, so with many versions missing the job still says which
+  // before its time limit
+  let waitLeft = 120000;
   const published = (name, version) => {
     for (let i = 0; i < 4; i++) {
       if (registry.onNpm(name, version)) return true;
-      if (i < 3) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000); // fifteen seconds
+      const wait = Math.min(15000, waitLeft); // fifteen seconds, while the run's two minutes last
+      if (i === 3 || !wait) return false;
+      waitLeft -= wait;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
     }
     return false;
   };
@@ -116,7 +125,7 @@ function releases() {
   console.log(made ? `made ${made} release${made > 1 ? 's' : ''}` : 'no new releases');
   if (missing.length) {
     console.error(
-      `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, run the workflow again (CONTRIBUTING.md, Releasing).`,
+      `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, open this run in the Actions tab and choose "Re-run all jobs": it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
     );
     process.exitCode = 1;
   }

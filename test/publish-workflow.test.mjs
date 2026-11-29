@@ -95,6 +95,23 @@ test('the plan job only reads: it checks out the tested commit and says whether 
   assert.match(plan, /passed="\$\(gh api [^\n]*status=success/, 'started by hand, the commit needs a passing test run');
 });
 
+test("a merge after the release doesn't stop its run: the tested commit is published, with its parent at hand", () => {
+  const plan = job('plan');
+  // 2026-11-29: the release's run stood down because main had moved on, and the next commit's run published its own files
+  assert.doesNotMatch(
+    plan,
+    /elif \[ "\$sha" != "\$main" \]; then\s*\n\s*allowed=false/,
+    'a run for an older commit of main still publishes what that commit set',
+  );
+  assert.match(
+    plan,
+    /history="\$\(gh api [^\n]*compare\/\$sha\.\.\.\$main/,
+    "the commit must still be in main's history",
+  );
+  for (const name of ['plan', 'publish'])
+    assert.match(job(name), /fetch-depth:\s*2\b/, `${name}: the plan reads the versions at the tested commit's parent`);
+});
+
 test('the publish job holds the right to publish alone, installs without install scripts and runs no tests', () => {
   const pub = job('publish');
   assert.match(pub, /needs:\s*(\[\s*)?plan/);

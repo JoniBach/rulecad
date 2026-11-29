@@ -157,28 +157,46 @@ released too, as following it. Merging it to `main` publishes, in this order (`.
    unless every job passes.
 2. **The plan.** When that run passes, the `publish` workflow starts. Its first job, which can only read, checks out
    the commit that was tested and says which versions aren't on npm yet (`node scripts/publish-plan.mjs`). When none
-   is, the run ends there: "nothing new to publish". It also stands down when `main` has moved on since, because the
-   newer commit's own run publishes whatever is due.
+   is, the run ends there: "nothing new to publish". What goes out is always the commit that was tested, even when
+   `main` has moved on since, and of its versions only those that commit set: a version the commit before it had
+   already was set by an earlier commit, and only that commit's own run publishes it. A run never publishes a version
+   below the one npm gives as latest, so a late run of an older release can't set npm back.
 3. **Publishing.** Only then does the publish job run, in the GitHub environment `npm-publish`. It is the only job
    that can publish to npm; it installs with `npm ci --ignore-scripts` (no dependency's install script runs there) and
    runs no tests, since they have passed already. Each version goes out with provenance.
 4. **The GitHub Releases.** A last job, which can write to the repository but cannot publish, makes a release for each
-   version that went out, tagged at the tested commit.
+   version that went out, tagged at the tested commit: the one that was published.
+
+**While a release is being published** (from its merge until its publish run has finished, about an hour), other
+pull requests may merge as usual: the release's run publishes the release commit's own files, so nothing merged after
+it goes out under its numbers, and the later commits' runs publish none of its versions. Merge the release pull request
+as one commit (squash, or a merge of a branch with the one commit `release.mjs` made), so that one commit sets every
+version. Two things to avoid in that hour: a second release pull request (two releases' runs waiting at once is how one gets
+cancelled, below) and a force-push to `main` (a run publishes only a commit still in `main`'s history).
+
+Runs of the publish workflow wait for each other, one at a time. GitHub keeps only one waiting: when a third arrives,
+the one waiting is cancelled. When that was the release commit's run, the later runs say so, with a warning that the
+version "was set by an earlier commit"; open the release commit's run in the Actions tab and choose "Re-run all jobs",
+which publishes the release commit, not `main`'s latest.
 
 A **blocked release** starts again in one of these ways:
 
 - The tests failed or were cancelled: put the fault right in a pull request, or, for a passing test that failed by
   chance, open the test run on `main` in the Actions tab and choose "Re-run failed jobs". When the run passes,
   publishing follows on its own.
-- The publish run stopped part way (a time limit, npm unavailable): run it again from the Actions tab ("Re-run all
-  jobs"), or with `gh workflow run publish.yml` from `main`. Started by hand, it publishes only from `main`, and only a
-  commit whose test run passed. Whatever is already on npm, and every release already made, is left alone.
+- The publish run stopped part way (a time limit, npm unavailable) or was cancelled: open the release commit's run in
+  the Actions tab and choose "Re-run all jobs" (or `gh run rerun <run>`). It publishes the release commit again,
+  whatever has merged since. `gh workflow run publish.yml` from `main` works only while the release is `main`'s latest
+  commit: started by hand, the run publishes `main`'s latest commit, only when its test run passed, and only the
+  versions that commit set. Whatever is already on npm, and every release already made, is left alone.
+- The release's tests fail for a real fault: its versions never reach npm. Put the fault right in a pull request,
+  then make a new release; the versions skipped are never used.
 - To see what a run would publish without publishing anything, start it on another branch:
   `gh workflow run publish.yml --ref <branch>`. It runs the plan, and stops there.
 
 A **new package** has to be published once by hand first: npm only lets the workflow publish packages that already
 exist. The workflow notices one before publishing anything and prints the commands (publish it, run `npm trust` for
-it, run the workflow again). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
+it, then re-run the same publish run). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
 trusts the publish job only: the workflow file `publish.yml`, in the environment `npm-publish`.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
