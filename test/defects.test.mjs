@@ -54,7 +54,7 @@ for (const f of expects) {
     let input;
     if (file.endsWith('.json')) input = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
     else { input = (await import(pathToFileURL(path.join(root, file)).href)).default; if (typeof input === 'function') input = await input(); }
-    const t0 = performance.now(), found = checks[e.check](input), ms = performance.now() - t0;
+    const t0 = performance.now(), found = await checks[e.check](input), ms = performance.now() - t0; // (a check may be async: a lamina's)
     if (process.env.DEFECTS_SHOW) console.log(`${name} (${ms.toFixed(0)} ms)\n${describe(found)}`);
     const want = found.filter((x) => list(e.code).includes(x.code) && list(e.level).includes(x.level) && has(x, e.text));
     assert.ok(want.length, `${name}: ${e.about}\nexpected ${list(e.code).join(' or ')} at ${list(e.level).join(' or ')}${e.text ? ` saying "${e.text}"` : ''}; the check said:\n${describe(found)}`);

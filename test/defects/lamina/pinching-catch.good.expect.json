@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same catch on a wider arm, the frame tied round with a bottom bar and a side, bends less than the gap and leaves the slider room",
+  "code": "lamina.frame",
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}
