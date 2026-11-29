@@ -17,5 +17,5 @@
 - [ ] The small packages still run in a browser: nothing from `node:` in what they ship, and no new dependency.
 - [ ] Messages and documents are in plain words, for people who are not programmers.
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for the whole of it. A security problem goes through
-[SECURITY.md](../SECURITY.md), not a pull request.
+See [CONTRIBUTING.md](https://github.com/JoniBach/rulecad/blob/main/CONTRIBUTING.md) for the whole of it.
+A security problem goes through [SECURITY.md](https://github.com/JoniBach/rulecad/blob/main/SECURITY.md), not a pull request.

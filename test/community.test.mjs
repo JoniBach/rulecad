@@ -82,7 +82,10 @@ test('the pull request template carries the project\'s rules', () => {
   assert.match(template, /file of (its|their) own/i, 'new tests in a file of their own');
   assert.match(template, /change note/i, 'a change note');
   assert.match(template, /version/i, 'no version edits');
-  assert.match(template, /\]\(\.\.\/CONTRIBUTING\.md\)|CONTRIBUTING\.md/, 'it points to CONTRIBUTING.md');
+  assert.match(template, /\]\(https:\/\/github\.com\/JoniBach\/rulecad\/blob\/main\/CONTRIBUTING\.md\)/, 'it links CONTRIBUTING.md');
+  // A pull request's description is not a file in the repository, so a relative link there leads nowhere.
+  for (const link of template.matchAll(/\]\(([^)]+)\)/g))
+    assert.match(link[1], /^(https:\/\/|#)/, `the link "${link[1]}" is a full address (relative links break in a pull request)`);
 });
 
 test('CONTRIBUTING.md and the top README link the code of conduct and the forms', () => {
@@ -91,4 +94,9 @@ test('CONTRIBUTING.md and the top README link the code of conduct and the forms'
   for (const form of ['bug.yml', 'print-did-not-match.yml'])
     assert.ok(contributing.includes(`issues/new?template=${form}`), `CONTRIBUTING.md links the ${form} form`);
   assert.ok(contributing.includes('.github/pull_request_template.md'), 'CONTRIBUTING.md names the pull request template');
+});
+
+test('the issue chooser sends showcases and questions to Discussions', () => {
+  const config = read('.github/ISSUE_TEMPLATE/config.yml');
+  assert.match(config, /^ {4}url: https:\/\/github\.com\/JoniBach\/rulecad\/discussions$/m, 'config.yml links Discussions');
 });
