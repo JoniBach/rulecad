@@ -1651,268 +1651,276 @@ export function model(spec, { method, backend = jsBackend } = {}) {
 }
 
 /**
- * The method of moving asymptotes (Svanberg 1987, as his 2007 mmasub and subsolv): one step of minimising f0(x)
- * subject to fi(x) ≤ 0, i = 1..m, xmin ≤ x ≤ xmax, from values and gradients at x. Each step solves a convex
- * approximation, separable in x, by a primal-dual interior-point method. Keeps its asymptotes between steps.
- * mma, subsolve and gauss follow Svanberg's GPL-3.0-or-later MATLAB code, not only his papers: see THIRD-PARTY.md.
- * @param {{ n: number, m: number, xmin: Float64Array, xmax: Float64Array, move?: number }} o
+ * The method of moving asymptotes (Svanberg 1987): a step of an optimiser for the least of f0(x) under limits
+ * fi(x) ≤ 0 (i = 1 … m) with xmin ≤ x ≤ xmax. Each step stands in convex, separable approximations for the objective
+ * and the limits, built on the point's gradients and two asymptotes for each variable that move from step to step
+ * (closer when a variable turns back, further when it keeps going), and takes the approximate problem's answer. The
+ * approximations, the bounds on a step and the asymptotes' rules, with their constants, are those of Svanberg's notes
+ * "MMA and GCMMA, two methods for nonlinear optimization" (2007), equations 3.2 to 3.14; a limit that cannot be met
+ * within a step is let go at a cost (the notes' y, with c = 1000 and d = 1), so every step has an answer. The answer
+ * is the one the notes' own solver comes to: their relaxed subproblem (5.10) at its last relaxation, 10⁻⁷. It is found
+ * here by the dual method of the 1987 paper: for given multipliers of the limits the best x is found variable by
+ * variable, so the dual is a concave function of the m multipliers alone, maximised by Newton's method. Written from
+ * those two papers alone (issue #348), not from the code it replaced, which followed Svanberg's own MATLAB code.
+ * @param {{ n: number, m: number, xmin: ArrayLike<number>, xmax: ArrayLike<number>, move?: number }} problem
+ *   n variables, m limits, each variable's bounds, and how far a step may move a variable, as a share of its range
+ * @returns {(x: Float64Array, f0: number, df0: ArrayLike<number>, f: ArrayLike<number>, df: ArrayLike<number>[], move?: number) => Float64Array}
+ *   the step: given the point x, the objective there and its gradient, the limits' values and their gradients, it moves
+ *   x (in place, and returns it) to the next point; move, if given, stands for this step's move limit
  */
 export function mma({ n, m, xmin, xmax, move = 0.5 }) {
-  const low = new Float64Array(n),
-    upp = new Float64Array(n),
-    xold1 = new Float64Array(n),
-    xold2 = new Float64Array(n);
-  const a0 = 1,
-    a = new Float64Array(m),
-    c = new Float64Array(m).fill(1000),
-    d = new Float64Array(m).fill(1);
-  let iter = 0;
-  /**
-   * @param {Float64Array} x the design (changed in place to the next)
-   * @param {number} f0 @param {Float64Array} df0 @param {number[]} f @param {Float64Array[]} df
-   * @param {number} [stepMove] this step's move limit, a share of xmax − xmin
-   */
-  return function step(x, f0, df0, f, df, stepMove = move) {
-    iter++;
-    const raa0 = 1e-5,
-      albefa = 0.1,
-      asyinit = 0.5,
-      asyincr = 1.2,
-      asydecr = 0.7;
-    const alfa = new Float64Array(n),
-      beta = new Float64Array(n),
-      p0 = new Float64Array(n),
-      q0 = new Float64Array(n);
-    const P = df.map(() => new Float64Array(n)),
-      Q = df.map(() => new Float64Array(n)),
-      b = new Float64Array(m);
+  const span = Float64Array.from({ length: n }, (_, j) => xmax[j] - xmin[j]),
+    last = new Float64Array(n), // the points the last two steps started from
+    lastButOne = new Float64Array(n);
+  const sub = {
+    n,
+    m,
+    lower: new Float64Array(n), // the asymptotes
+    upper: new Float64Array(n),
+    from: new Float64Array(n), // how far this step may go, each way
+    to: new Float64Array(n),
+    p: Array.from({ length: m + 1 }, () => new Float64Array(n)), // the approximations: the objective's, then the limits'
+    q: Array.from({ length: m + 1 }, () => new Float64Array(n)),
+    b: new Float64Array(m), // each limit's approximation, less its constant, may be at most b
+    lambda: new Float64Array(m).fill(1), // the limits' multipliers: the last step's are where the next starts
+    x: new Float64Array(n),
+  };
+  let steps = 0;
+  return (x, f0, df0, f, df, limit = move) => {
+    steps++;
+    moveAsymptotes(sub, x, span, steps <= 2 ? null : { last, lastButOne });
     for (let j = 0; j < n; j++) {
-      const span = xmax[j] - xmin[j];
-      if (iter <= 2) {
-        low[j] = x[j] - asyinit * span;
-        upp[j] = x[j] + asyinit * span;
-      } else {
-        const zzz = (x[j] - xold1[j]) * (xold1[j] - xold2[j]),
-          f = zzz > 0 ? asyincr : zzz < 0 ? asydecr : 1;
-        low[j] = Math.min(x[j] - 0.01 * span, Math.max(x[j] - 10 * span, x[j] - f * (xold1[j] - low[j])));
-        upp[j] = Math.max(x[j] + 0.01 * span, Math.min(x[j] + 10 * span, x[j] + f * (upp[j] - xold1[j])));
-      }
-      alfa[j] = Math.max(low[j] + albefa * (x[j] - low[j]), x[j] - stepMove * span, xmin[j]);
-      beta[j] = Math.min(upp[j] - albefa * (upp[j] - x[j]), x[j] + stepMove * span, xmax[j]);
-      const inv = 1 / Math.max(span, 1e-5),
-        ux2 = (upp[j] - x[j]) ** 2,
-        xl2 = (x[j] - low[j]) ** 2;
-      const pp = Math.max(df0[j], 0),
-        qq = Math.max(-df0[j], 0),
-        pq = 0.001 * (pp + qq) + raa0 * inv;
-      p0[j] = (pp + pq) * ux2;
-      q0[j] = (qq + pq) * xl2;
-      for (let i = 0; i < m; i++) {
-        const pi = Math.max(df[i][j], 0),
-          qi = Math.max(-df[i][j], 0),
-          pqi = 0.001 * (pi + qi) + raa0 * inv;
-        P[i][j] = (pi + pqi) * ux2;
-        Q[i][j] = (qi + pqi) * xl2;
-        b[i] += P[i][j] / (upp[j] - x[j]) + Q[i][j] / (x[j] - low[j]);
-      }
+      const { lower, upper } = sub;
+      sub.from[j] = Math.max(xmin[j], lower[j] + 0.1 * (x[j] - lower[j]), x[j] - limit * span[j]);
+      sub.to[j] = Math.min(xmax[j], upper[j] - 0.1 * (upper[j] - x[j]), x[j] + limit * span[j]);
     }
-    for (let i = 0; i < m; i++) b[i] -= f[i];
-    xold2.set(xold1);
-    xold1.set(x);
-    x.set(subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }));
+    lastButOne.set(last);
+    last.set(x);
+    for (let i = 0; i <= m; i++) {
+      const at = approximate(sub, i, x, i ? df[i - 1] : df0, span);
+      if (i) sub.b[i - 1] = at - f[i - 1]; // f̃i(x) = Σ (p / (upper − x) + q / (x − lower)) + fi − at ≤ 0
+    }
+    maximiseDual(sub);
+    x.set(sub.x);
+    return x;
   };
 }
 
-// The MMA subproblem, by a primal-dual Newton method with the barrier ε shrinking tenfold each round (Svanberg's subsolv)
-function subsolve({ n, m, low, upp, alfa, beta, p0, q0, P, Q, a0, a, b, c, d }) {
-  let x = new Float64Array(n),
-    xsi = new Float64Array(n),
-    eta = new Float64Array(n);
-  let y = new Float64Array(m).fill(1),
-    lam = new Float64Array(m).fill(1),
-    mu = new Float64Array(m),
-    s = new Float64Array(m).fill(1),
-    z = 1,
-    zet = 1;
+// The asymptotes for a step from x (the notes' 3.11 to 3.14): half the range either side for the first two steps; then
+// each moved with x, its distance from x shrunk to 0.7 if the variable turned back, grown 1.2 times if it kept on, kept
+// between a hundredth and ten times the range
+function moveAsymptotes({ n, lower, upper }, x, span, history) {
   for (let j = 0; j < n; j++) {
-    x[j] = (alfa[j] + beta[j]) / 2;
-    xsi[j] = Math.max(1, 1 / (x[j] - alfa[j]));
-    eta[j] = Math.max(1, 1 / (beta[j] - x[j]));
+    const s = span[j];
+    if (!history) {
+      lower[j] = x[j] - 0.5 * s;
+      upper[j] = x[j] + 0.5 * s;
+      continue;
+    }
+    const { last, lastButOne } = history,
+      trend = (x[j] - last[j]) * (last[j] - lastButOne[j]),
+      factor = trend < 0 ? 0.7 : trend > 0 ? 1.2 : 1;
+    lower[j] = Math.min(x[j] - 0.01 * s, Math.max(x[j] - 10 * s, x[j] - factor * (last[j] - lower[j])));
+    upper[j] = Math.max(x[j] + 0.01 * s, Math.min(x[j] + 10 * s, x[j] + factor * (upper[j] - last[j])));
   }
-  for (let i = 0; i < m; i++) mu[i] = Math.max(1, c[i] / 2);
-  const residual = (epsi, x, y, z, lam, xsi, eta, mu, zet, s) => {
-    let sum = 0,
-      most = 0;
-    const add = (r) => {
-      sum += r * r;
-      most = Math.max(most, Math.abs(r));
-    };
-    const gvec = new Float64Array(m);
-    for (let j = 0; j < n; j++) {
-      const ux = upp[j] - x[j],
-        xl = x[j] - low[j];
-      let plam = p0[j],
-        qlam = q0[j];
-      for (let i = 0; i < m; i++) {
-        plam += P[i][j] * lam[i];
-        qlam += Q[i][j] * lam[i];
-        gvec[i] += P[i][j] / ux + Q[i][j] / xl;
-      }
-      add(plam / (ux * ux) - qlam / (xl * xl) - xsi[j] + eta[j]);
-      add(xsi[j] * (x[j] - alfa[j]) - epsi);
-      add(eta[j] * (beta[j] - x[j]) - epsi);
-    }
-    let rez = a0 - zet;
-    for (let i = 0; i < m; i++) {
-      rez -= a[i] * lam[i];
-      add(c[i] + d[i] * y[i] - mu[i] - lam[i]);
-      add(gvec[i] - a[i] * z - y[i] + s[i] - b[i]);
-      add(mu[i] * y[i] - epsi);
-      add(s[i] * lam[i] - epsi);
-    }
-    add(rez);
-    add(zet * z - epsi);
-    return [Math.sqrt(sum), most];
-  };
-  for (let epsi = 1; epsi > 1e-7; epsi *= 0.1) {
-    let [norm, most] = residual(epsi, x, y, z, lam, xsi, eta, mu, zet, s);
-    for (let it = 0; most > 0.9 * epsi && it < 200; it++) {
-      // The Newton step, reduced to m + 1 unknowns (dλ, dz)
-      const diagx = new Float64Array(n),
-        delx = new Float64Array(n),
-        gvec = new Float64Array(m),
-        GG = Array.from({ length: m }, () => new Float64Array(n));
-      for (let j = 0; j < n; j++) {
-        const ux = upp[j] - x[j],
-          xl = x[j] - low[j];
-        let plam = p0[j],
-          qlam = q0[j];
-        for (let i = 0; i < m; i++) {
-          plam += P[i][j] * lam[i];
-          qlam += Q[i][j] * lam[i];
-          gvec[i] += P[i][j] / ux + Q[i][j] / xl;
-          GG[i][j] = P[i][j] / (ux * ux) - Q[i][j] / (xl * xl);
-        }
-        delx[j] = plam / (ux * ux) - qlam / (xl * xl) - epsi / (x[j] - alfa[j]) + epsi / (beta[j] - x[j]);
-        diagx[j] =
-          2 * (plam / (ux * ux * ux) + qlam / (xl * xl * xl)) + xsi[j] / (x[j] - alfa[j]) + eta[j] / (beta[j] - x[j]);
-      }
-      const dely = new Float64Array(m),
-        dellam = new Float64Array(m),
-        diagy = new Float64Array(m),
-        diaglamyi = new Float64Array(m);
-      let delz = a0 - epsi / z;
-      for (let i = 0; i < m; i++) {
-        dely[i] = c[i] + d[i] * y[i] - lam[i] - epsi / y[i];
-        delz -= a[i] * lam[i];
-        dellam[i] = gvec[i] - a[i] * z - y[i] - b[i] + epsi / lam[i];
-        diagy[i] = d[i] + mu[i] / y[i];
-        diaglamyi[i] = s[i] / lam[i] + 1 / diagy[i];
-      }
-      // [Alam a; aᵀ −ζ/z] [dλ; dz] = [bλ; δz]
-      const A = Array.from({ length: m + 1 }, () => new Float64Array(m + 2));
-      for (let i = 0; i < m; i++) {
-        let bl = dellam[i] + dely[i] / diagy[i];
-        for (let j = 0; j < n; j++) bl -= (GG[i][j] * delx[j]) / diagx[j];
-        for (let k = 0; k < m; k++) {
-          let t = 0;
-          for (let j = 0; j < n; j++) t += (GG[i][j] * GG[k][j]) / diagx[j];
-          A[i][k] = t + (i === k ? diaglamyi[i] : 0);
-        }
-        A[i][m] = a[i];
-        A[m][i] = a[i];
-        A[i][m + 1] = bl;
-      }
-      A[m][m] = -zet / z;
-      A[m][m + 1] = delz;
-      const sol = gauss(A),
-        dlam = sol.slice(0, m),
-        dz = sol[m];
-      const dx = new Float64Array(n),
-        dy = new Float64Array(m),
-        dxsi = new Float64Array(n),
-        deta = new Float64Array(n),
-        dmu = new Float64Array(m),
-        ds = new Float64Array(m);
-      for (let j = 0; j < n; j++) {
-        let g = 0;
-        for (let i = 0; i < m; i++) g += GG[i][j] * dlam[i];
-        dx[j] = -delx[j] / diagx[j] - g / diagx[j];
-        dxsi[j] = -xsi[j] + epsi / (x[j] - alfa[j]) - (xsi[j] * dx[j]) / (x[j] - alfa[j]);
-        deta[j] = -eta[j] + epsi / (beta[j] - x[j]) + (eta[j] * dx[j]) / (beta[j] - x[j]);
-      }
-      for (let i = 0; i < m; i++) {
-        dy[i] = -dely[i] / diagy[i] + dlam[i] / diagy[i];
-        dmu[i] = -mu[i] + epsi / y[i] - (mu[i] * dy[i]) / y[i];
-        ds[i] = -s[i] + epsi / lam[i] - (s[i] * dlam[i]) / lam[i];
-      }
-      const dzet = -zet + epsi / z - (zet * dz) / z;
-      // The longest step that keeps everything positive and x inside [α, β], then halved until the residual falls
-      let most2 = 1;
-      const ratio = (v, dv) => {
-        for (let k = 0; k < v.length; k++) most2 = Math.max(most2, (-1.01 * dv[k]) / v[k]);
-      };
-      ratio(y, dy);
-      ratio([z], [dz]);
-      ratio(lam, dlam);
-      ratio(xsi, dxsi);
-      ratio(eta, deta);
-      ratio(mu, dmu);
-      ratio([zet], [dzet]);
-      ratio(s, ds);
-      for (let j = 0; j < n; j++)
-        most2 = Math.max(most2, (-1.01 * dx[j]) / (x[j] - alfa[j]), (1.01 * dx[j]) / (beta[j] - x[j]));
-      let steg = 1 / most2,
-        next,
-        tries = 0,
-        resinew = 2 * norm;
-      const at = (v, dv, t) => {
-        const o = new Float64Array(v.length);
-        for (let k = 0; k < v.length; k++) o[k] = v[k] + t * dv[k];
-        return o;
-      };
-      while (resinew > norm && tries < 50) {
-        tries++;
-        next = [
-          at(x, dx, steg),
-          at(y, dy, steg),
-          z + steg * dz,
-          at(lam, dlam, steg),
-          at(xsi, dxsi, steg),
-          at(eta, deta, steg),
-          at(mu, dmu, steg),
-          zet + steg * dzet,
-          at(s, ds, steg),
-        ];
-        [resinew, most] = residual(epsi, ...next);
-        steg /= 2;
-      }
-      [x, y, z, lam, xsi, eta, mu, zet, s] = next;
-      norm = resinew;
-    }
+}
+
+// Function i's approximation about x (the notes' 3.3 and 3.4): p / (upper − x) + q / (x − lower) for each variable, its
+// slope at x the gradient's, curved a little more than it need be. Returns its sum at x, Σ (p / (upper − x) + q / (x − lower))
+function approximate({ n, lower, upper, p, q }, i, x, gradient, span) {
+  const pi = p[i],
+    qi = q[i];
+  let at = 0;
+  for (let j = 0; j < n; j++) {
+    const toUpper = upper[j] - x[j],
+      toLower = x[j] - lower[j],
+      rises = Math.max(gradient[j], 0),
+      falls = Math.max(-gradient[j], 0),
+      least = 1e-5 / span[j];
+    pi[j] = toUpper * toUpper * (1.001 * rises + 0.001 * falls + least);
+    qi[j] = toLower * toLower * (0.001 * rises + 1.001 * falls + least);
+    at += pi[j] / toUpper + qi[j] / toLower;
+  }
+  return at;
+}
+
+const COST = 1000; // what letting a limit go costs in a step's subproblem, a unit at a time (the notes' c)
+// The subproblem solved is the notes' relaxed one (their 5.10) at the smallest relaxation they solve it to: a barrier
+// EASE × ln of each variable's room to the edges of its step, of each amount let go and of each limit's slack. It
+// keeps every variable a little inside its step and every multiplier above 0, which makes the dual smooth; and where
+// the objective and the limits have next to no slope (a mechanism whose parts have come apart) it still moves each
+// variable a little towards the middle of its step, so a design with nothing to follow can grow back together
+const EASE = 1e-7;
+
+// The least of p / (upper − x) + q / (x − lower) − EASE (ln(x − from) + ln(to − x)), from < x < to: by Newton's
+// method from start, kept within a bracket of the root of its slope that shrinks each time
+function placeOne(p, q, lower, upper, from, to, start) {
+  let lo = from,
+    hi = to,
+    x = start > from && start < to ? start : (from + to) / 2;
+  for (let k = 0; k < 100; k++) {
+    const toUpper = upper - x,
+      toLower = x - lower,
+      room = x - from,
+      left = to - x;
+    const slope = p / (toUpper * toUpper) - q / (toLower * toLower) - EASE / room + EASE / left;
+    if (slope > 0) hi = x;
+    else lo = x;
+    const bend = (2 * p) / toUpper ** 3 + (2 * q) / toLower ** 3 + EASE / (room * room) + EASE / (left * left);
+    let next = x - slope / bend;
+    if (!(next > lo && next < hi)) next = (lo + hi) / 2;
+    if (Math.abs(next - x) <= 1e-14 * (to - from)) return next;
+    x = next;
   }
   return x;
 }
 
-// A small dense system by Gaussian elimination with partial pivoting: A is the augmented matrix [M | rhs]
-function gauss(A) {
-  const k = A.length;
+// How much of a limit the subproblem lets go for its multiplier l: the least of (COST − l) y + y² / 2 − EASE ln y
+const letGo = (l) => (l - COST + Math.sqrt((l - COST) ** 2 + 4 * EASE)) / 2;
+
+// For multipliers lambda: the best x of the subproblem (into sub.x, each from where it was), the dual's value there,
+// and its slope: for each limit, its approximation less b, less the amount let go, plus EASE / lambda
+function dualAt({ n, m, lower, upper, from, to, p, q, b, x }, lambda) {
+  const slope = new Float64Array(m);
+  let value = 0;
+  for (let j = 0; j < n; j++) {
+    let pj = p[0][j],
+      qj = q[0][j];
+    for (let i = 0; i < m; i++) {
+      pj += lambda[i] * p[i + 1][j];
+      qj += lambda[i] * q[i + 1][j];
+    }
+    // without the barrier, the least is where (x − lower) / (upper − x) = √(qj / pj): a first guess where x is not yet
+    // within its step
+    let start = x[j];
+    if (!(start > from[j] && start < to[j])) {
+      const sp = Math.sqrt(pj),
+        sq = Math.sqrt(qj),
+        w = to[j] - from[j];
+      start = Math.min(to[j] - 0.01 * w, Math.max(from[j] + 0.01 * w, (lower[j] * sp + upper[j] * sq) / (sp + sq)));
+    }
+    const xj = placeOne(pj, qj, lower[j], upper[j], from[j], to[j], start),
+      toUpper = upper[j] - xj,
+      toLower = xj - lower[j];
+    x[j] = xj;
+    value += pj / toUpper + qj / toLower - EASE * (Math.log(xj - from[j]) + Math.log(to[j] - xj));
+    for (let i = 0; i < m; i++) slope[i] += p[i + 1][j] / toUpper + q[i + 1][j] / toLower;
+  }
+  for (let i = 0; i < m; i++) {
+    const y = letGo(lambda[i]);
+    value += (COST - lambda[i]) * y + 0.5 * y * y - EASE * Math.log(y) + EASE * Math.log(lambda[i]) - lambda[i] * b[i];
+    slope[i] += EASE / lambda[i] - y - b[i];
+  }
+  return { value, slope };
+}
+
+// The dual's curvature at the x dualAt last placed, less its Hessian (positive definite, m × m): through each variable,
+// through each amount let go, and from each multiplier's barrier
+function curvature({ n, m, lower, upper, from, to, p, q, x }, lambda) {
+  const H = Array.from({ length: m }, () => new Float64Array(m)),
+    slopes = new Float64Array(m);
+  for (let j = 0; j < n; j++) {
+    const toUpper = upper[j] - x[j],
+      toLower = x[j] - lower[j],
+      room = x[j] - from[j],
+      left = to[j] - x[j];
+    let pj = p[0][j],
+      qj = q[0][j];
+    for (let i = 0; i < m; i++) {
+      pj += lambda[i] * p[i + 1][j];
+      qj += lambda[i] * q[i + 1][j];
+      slopes[i] = p[i + 1][j] / (toUpper * toUpper) - q[i + 1][j] / (toLower * toLower);
+    }
+    const bend = (2 * pj) / toUpper ** 3 + (2 * qj) / toLower ** 3 + EASE / (room * room) + EASE / (left * left);
+    for (let i = 0; i < m; i++) for (let k = 0; k < m; k++) H[i][k] += (slopes[i] * slopes[k]) / bend;
+  }
+  for (let i = 0; i < m; i++) {
+    const y = letGo(lambda[i]);
+    H[i][i] += 1 / (1 + EASE / (y * y)) + EASE / (lambda[i] * lambda[i]);
+  }
+  return H;
+}
+
+// Maximise the dual over lambda > 0: each round goes along Newton's direction (or, should that fail, the slope's) to
+// where the dual stops rising. Leaves the subproblem's answer in sub.x
+function maximiseDual(sub) {
+  const { m, b } = sub,
+    lambda = sub.lambda;
+  let here = dualAt(sub, lambda);
+  if (!m) return;
+  const tol = 1e-10 * (1 + Math.max(...Array.from(b, Math.abs)));
+  for (let round = 0; round < 100; round++) {
+    if (Math.max(...Array.from(here.slope, Math.abs)) <= tol) break;
+    const next =
+      climb(sub, lambda, here, solveSmall(curvature(sub, lambda), here.slope)) ?? climb(sub, lambda, here, here.slope);
+    if (!next) break;
+    const moved = next.lambda.some((l, i) => Math.abs(l - lambda[i]) > 1e-15 * l);
+    lambda.set(next.lambda);
+    here = next;
+    if (!moved) break;
+  }
+  dualAt(sub, lambda); // (so sub.x is the answer for these multipliers)
+}
+
+// Solves H d = r for a small dense H, by Gaussian elimination with partial pivoting
+function solveSmall(H, r) {
+  const k = r.length,
+    A = H.map((row, i) => [...row, r[i]]);
   for (let c = 0; c < k; c++) {
-    let p = c;
-    for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]];
-    for (let r = c + 1; r < k; r++) {
-      const f = A[r][c] / A[c][c];
-      for (let q = c; q <= k; q++) A[r][q] -= f * A[c][q];
+    let best = c;
+    for (let i = c + 1; i < k; i++) if (Math.abs(A[i][c]) > Math.abs(A[best][c])) best = i;
+    [A[c], A[best]] = [A[best], A[c]];
+    for (let i = c + 1; i < k; i++) {
+      const f = A[i][c] / A[c][c];
+      for (let cc = c; cc <= k; cc++) A[i][cc] -= f * A[c][cc];
     }
   }
-  const x = new Array(k).fill(0);
-  for (let r = k - 1; r >= 0; r--) {
-    let t = A[r][k];
-    for (let q = r + 1; q < k; q++) t -= A[r][q] * x[q];
-    x[r] = t / A[r][r];
+  const d = new Float64Array(k);
+  for (let i = k - 1; i >= 0; i--) {
+    let s = A[i][k];
+    for (let c = i + 1; c < k; c++) s -= A[i][c] * d[c];
+    d[i] = s / A[i][i];
   }
-  return x;
+  return d;
+}
+
+// Along a direction from lambda: the point where the dual stops rising, or null if it does not rise that way. No
+// multiplier may lose more than 99% of itself in one go (the notes' rule for their own steps). The direction's own
+// length is tried first (Newton's step, where the dual is curved as it was); otherwise the top is bracketed, doubling,
+// and halved down to (the dual is concave, so its rate along the way falls)
+function climb(sub, lambda, here, direction) {
+  const longest = Math.max(...Array.from(direction, Math.abs));
+  if (!(longest > 0 && Number.isFinite(longest))) return null;
+  const unit = Float64Array.from(direction, (d) => d / longest),
+    start = here.slope.reduce((s, v, i) => s + v * unit[i], 0);
+  if (!(start > 0)) return null;
+  let most = Infinity;
+  unit.forEach((u, i) => {
+    if (u < 0) most = Math.min(most, (0.99 * lambda[i]) / -u);
+  });
+  const along = (t) => {
+    const trial = Float64Array.from(lambda, (l, i) => l + t * unit[i]),
+      at = dualAt(sub, trial);
+    return { ...at, lambda: trial, rate: at.slope.reduce((s, v, i) => s + v * unit[i], 0) };
+  };
+  const enough = (at) => Math.abs(at.rate) <= 0.1 * start && at.value >= here.value;
+  let lo = 0,
+    hi = Math.min(longest, most),
+    at = along(hi);
+  if (enough(at)) return at;
+  for (let k = 0; k < 200 && at.rate > 0 && hi < most; k++) {
+    lo = hi;
+    hi = Math.min(2 * hi, most);
+    at = along(hi);
+  }
+  if (at.rate > 0) return at.value >= here.value ? at : null; // (as far as it may go: the next round goes on)
+  for (let k = 0; k < 100 && hi - lo > 1e-15 * hi; k++) {
+    at = along((lo + hi) / 2);
+    if (enough(at)) return at;
+    if (at.rate > 0) lo = (lo + hi) / 2;
+    else hi = (lo + hi) / 2;
+  }
+  return lo > 0 ? along(lo) : null;
 }
 
 /**
