@@ -136,11 +136,17 @@ bump: minor
 existing design or an earlier print's fit is major, and is a version change made by hand. `title` is a few words for
 the release's heading.
 
+Each `changes` folder keeps a `README.md`, which is not a note: the release leaves it, and the folder, in place. (When a
+release emptied the folder, git forgot it, and a pull request rebased across that release had its note moved beside
+the package's files, where no release reads it.) `test/change-notes.test.mjs` fails on a note anywhere in a package
+outside its `changes` folder, and the release refuses to run while one is there.
+
 When a batch of pull requests has merged, a maintainer makes the release on a branch from `main`:
 
 ```sh
 node scripts/release.mjs --dry-run   # what it would release, and the order to publish in
 node scripts/release.mjs             # versions, CHANGELOG sections, the notes removed, ranges raised, the lockfile
+node scripts/release.mjs --help      # the options; it refuses any other and changes nothing
 ```
 
 and opens it as the release pull request. A package whose dependency's new minor its range no longer covers is
