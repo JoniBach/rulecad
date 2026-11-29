@@ -1183,15 +1183,21 @@ joins' springs, the loads and mounted items):
   chosen. A blind join needs a bore in a's end and a slot in b's face whose opening passes the bore's screw and holds
   its button head under the lips, the head no wider than the slot is under them; an end-tap join a bore in a's end,
   and a cap head wider than the opening of a slot on b's far face; a bought fitting must fit both profiles (its set's
-  `fitting.fit`). A printed fitting is drawn for the profiles it joins. A group whose next lighter profile breaks a
+  `fitting.fit`). A printed fitting is drawn for the profiles it joins; a pair of profiles it cannot be drawn for is a
+  join that does not go together. A group whose next lighter profile breaks a
   join says so as what set it ("set by a join": with 1515-openbeam, an M5 screw from a 2040's bore does not pass
   OpenBeam's 3.2 mm slot opening).
 - Racking: where the assembly gives `"frame": { "rack" }` or `"limits": { "rack": mm }`, each way across the side
   push `frame.rack` uses, alone and with no weight, is a case of its own, and the sway at each top node is held to
   the limit `frame.rack` uses (or `limits.rack`). A way nothing holds the frame (one plane on pinned feet) is said and
-  left out: a brace or fixed feet hold it, not a profile. The joins' springs are as drawn and do not grow with the
-  profile, so a frame that racks on its joins' bending may meet the limit with no profile in the list: the sizing then
-  gives the nearest and says racking is what it misses.
+  left out: a brace or fixed feet hold it, not a profile. A frame that racks on its joins' bending may meet the limit
+  with no profile in the list: the sizing then gives the nearest and says racking is what it misses.
+- Join springs follow the profile: each profile tried is solved on the springs its own joins would have, worked out
+  as `cad check` works them out for a frame drawn in it. A blind or end-tap join's estimate grows as the cube of its
+  beam's width over 20 mm (a 4040's is eight times a 2020's); a bought fitting keeps its set's own figures; a printed
+  fitting is drawn again for the new profiles and its stiffness found by finite elements. Each is worked out once a
+  pair of profiles. So a frame whose sag rests on its joins (a cantilever, an open frame) is not sized down onto a
+  heavier profile's stiffer joins, nor refused a heavier profile on a lighter one's softer joins.
 - `"limits"`: in place of the checks' own. Left out, each is the check's: the sag at each load, named point and guide
   as `frame.deflection` holds it (a guide's rail parallelism, `frame.limit`, the task's accuracy, else the span over
   360; a load that moves with a joint anywhere along its beam), each beam's stress with the joins' springs and with
@@ -1229,8 +1235,8 @@ refusal names the join and the beam. Otherwise beams keep their lines. Check the
 written frame: its join checks hold every screw, nut and length, where the sizing held each join's screw and head to
 its slot.
 
-What it rests on: the joins' springs are as drawn (an estimate until the joint rig measures them) and do not change
-with the profile; the sizing solves the drawn layout, with each beam's line where it is drawn, so a figure on the
+What it rests on: the joins' springs are estimates until the joint rig measures them, each worked out for the
+profiles tried; the sizing solves the drawn layout, with each beam's line where it is drawn, so a figure on the
 written frame differs a little (the table in HFS5, its 2040 rails lowered 10 mm to keep its top level, sags 0.87 mm
 at a long rail's middle as sized and 0.83 mm as written). With 512 designs or fewer every one is ranked by mass and the first that meets the limits is the
 lightest; with more, the search goes by steps and lands near the lightest. Racking (`frame.rack`) is not a sizing
