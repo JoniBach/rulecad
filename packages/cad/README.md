@@ -1181,7 +1181,9 @@ joins' springs, the loads and mounted items):
   table's four legs are one group and each pair of rails another.
 - Joins that fit: a design is only solved where every join of a grouped beam still goes together with the profiles
   chosen. A blind join needs a bore in a's end and a slot in b's face whose opening passes the bore's screw and holds
-  its button head under the lips, the head no wider than the slot is under them; an end-tap join a bore in a's end,
+  its button head under the lips, the head no wider than the slot is under them, and a straight hex key that reaches
+  the head through the access hole across b (OpenBeam's slot floor, slanting down to a narrow groove, stops a 2 mm
+  key short of an M3 head in its own slot); an end-tap join a bore in a's end,
   and a cap head wider than the opening of a slot on b's far face; a bought fitting must fit both profiles (its set's
   `fitting.fit`). A printed fitting is drawn for the profiles it joins; a pair of profiles it cannot be drawn for is a
   join that does not go together. A group whose next lighter profile breaks a
