@@ -1062,6 +1062,55 @@ test(
       assert.match(build, /Wiring.*w1/s, 'the wiring sheet still shows');
       assert.ok(await until(`!!document.querySelector('#stage canvas')`), 'and the model is drawn');
       assert.deepEqual(errors, [], 'no script errors');
+      // A sound link the page itself fails on, part way through opening it (made to fail here: its copy button can't
+      // be wired up): the page says so in words, with the script's error last to report, not a half-drawn page
+      errors.length = 0;
+      const {
+        result: { identifier },
+      } = await send(
+        'Page.addScriptToEvaluateOnNewDocument',
+        {
+          source: `{ const add = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function (...a) { if (this.id === 'copy') throw new Error('made to fail'); return add.apply(this, a); }; }`,
+        },
+        sessionId,
+      );
+      await visit(raw({ title: 'fails on opening', ...body }), refused.length + 1);
+      const said = (await until(`${shown}.length > 0`)) ? await run(shown) : '';
+      assert.match(
+        said,
+        /couldn't show the model in this link.*made to fail/s,
+        `the page says why (it showed "${said}")`,
+      );
+      assert.deepEqual(errors, [], 'no uncaught script errors');
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier }, sessionId);
+      // An STL dropped on the page that no link can hold (a corner 150 m from the origin, further than a link may carry)
+      // is still shown and checked; there is no link to copy, and the findings say why
+      errors.length = 0;
+      const loose = [0, 150000].map((at) => [
+        [at, 0, 0],
+        [at + 5, 0, 0],
+        [at, 5, 0],
+      ]);
+      const big = path.join(dir, 'loose.stl');
+      fs.writeFileSync(big, stl({ title: 'loose', ...fromTriangles(loose) }));
+      await send('Page.navigate', { url: `http://localhost:${port}/?drop` }, sessionId);
+      assert.ok(await until(`!!document.querySelector('.drop input')`), 'the drop screen shows');
+      await send('DOM.enable', {}, sessionId);
+      const {
+        result: { root },
+      } = await send('DOM.getDocument', {}, sessionId);
+      const {
+        result: { nodeId },
+      } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '.drop input' }, sessionId);
+      await send('DOM.setFileInputFiles', { nodeId, files: [big] }, sessionId);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'loose'`), 'the dropped model opens');
+      assert.equal(await run(`document.getElementById('copy').hidden`), true, 'with no link to copy');
+      assert.match(
+        await run(`document.getElementById('rules').textContent`),
+        /no link can be made of this file: a corner is more than 100 m from the origin/,
+      );
+      assert.equal(await run('location.hash'), '', 'and no link in the address');
+      assert.deepEqual(errors, [], 'no script errors');
       close();
     } finally {
       server.close();

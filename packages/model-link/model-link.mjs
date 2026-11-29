@@ -400,7 +400,7 @@ function fits(x, spec) {
 // What's wrong with the build page, in words, or ''
 function buildProblem(b) {
   if (!plain(b) || Array.isArray(b) || typeof b !== 'object')
-    return 'broken build page: it holds something other than text and numbers';
+    return `broken build page: it holds something other than text and numbers, or a piece of text longer than a link may hold (${LIMITS.text} characters)`;
   for (const [k, spec] of Object.entries(BUILD_SECTIONS)) {
     const s = b[k];
     if (s == null) continue;
