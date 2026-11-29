@@ -501,7 +501,8 @@ export function frameSizing(s, helpers, given) {
           ),
         };
       } catch (e) {
-        if (x.j.fitting !== 'printed') throw e;
+        // (a fault in the code, not a fitting that cannot be drawn, is never said as a join that does not go together)
+        if (x.j.fitting !== 'printed' || e instanceof TypeError || e instanceof ReferenceError) throw e;
         r = { why: String(e.message).replace(/^[^:]*: /, '') };
       }
       springMemo.set(key, r);
