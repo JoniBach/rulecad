@@ -46,6 +46,8 @@ export const SLOW = new Set(loaded.filter(([, m]) => m.slow === true).map(([name
  */
 export function checkFor(name, where = 'a case') {
   if (typeof name === 'string' && Object.hasOwn(checks, name)) return checks[name];
+  if (typeof name !== 'string' || !name)
+    throw new Error(`${where}: says no check. Give "check", the name of one of ${names.join(', ')}.`);
   throw new Error(
     `${where}: check "${name}" has no file test/defects/checks/${name}.mjs. The checks are ${names.join(', ')}; ` +
       'a new check is a new file in that folder.',

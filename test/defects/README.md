@@ -104,24 +104,7 @@ alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`
 
 ## The cases
 
-| Case | Fault | Ticket while open |
-|---|---|---|
-| `printcheck/breakaway-centroid` | a slab on a small pad passes as wholly supported | #407 |
-| `printcheck/one-layer-island` | a one-layer breakaway support passes, and the slab on it is also called an island | #407 |
-| `printcheck/short-steep-overhang` | a collar leaning 75 degrees over 1.15 mm passes | #407 |
-| `printcheck/flipped-face` | one face turned the wrong way round is reported as holes | #407 |
-| `printcheck/overhang-beside-bridges` | a 60° overhang passes when the part has bridged slots elsewhere | fixed by #382 |
-| `printcheck/counterbore-on-bed` | the ring round a counterbore opening on the bed passes as a bridge across the hole | fixed by #382 |
-| `printcheck/ledge-tick` | the overhang checks tick above a warning that a ledge droops | fixed by #382 |
-| `fit/coplanar-overlap` | two cubes sharing half their volume on one plane read as touching | fixed by #371 |
-| `fit/large-triangle` | a box through a 2 m panel of big triangles takes seconds | #516 |
-| `versions/narrowed-tweak` | narrowing an interface tweak range is called a patch | #425 |
-| `versions/removed-rule` | a rule set dropped from `uses` is no change at all | #425 |
-| `variables/unitless-typo` | a typo in a rule with no unit becomes text without a word | #539 |
-| `lint/regex-literal` | a regex holding a quote hides the numbers after it | #414 |
-| `lint/regex-quantifier` | the 3 in a regex's `{3}` is flagged as a raw number | #414 |
-| `keyboard-layout/text-width` | a key width written as text is joined onto the positions | #547 |
-| `model-link/slot-markup` | a part's filament slot carrying markup opens, and is written into the 3MF as it is | fixed by #351 |
-| `model-link/fab-not-zip` | a fab "zip" of any bytes opens, and is offered as a board's download | fixed by #351 |
-| `lamina/pinching-catch` | a catch on the frame that pushes it shut part-way through a stroke passes the frame check | fixed by #373 |
-| `pcb/hole-over-round-edge` | a mounting hole 1.2 mm over the rim of a round board passes | fixed by #380 |
+The folders are the list of cases: each case's `about` says what is wrong with it, and its `todo` names the ticket
+while the fault is open. So a new case, like a new check, is new files only, with no list here to add a line to (a
+shared list is where two pull requests collide). `DEFECTS_SHOW=1` prints each case's findings as it runs, and the
+test report names every case with its check and the finding it must give.
