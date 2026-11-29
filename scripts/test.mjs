@@ -47,6 +47,10 @@ export const MINUTES = {
   'packages/cad/test/edit.test.mjs': 1.2,
   'packages/pcb/test.mjs': 1,
   'packages/fea/test.mjs': 1,
+  // (estimated on a laptop until a CI run's log refreshes them: each runs a lamina's physics, a minute or two a design;
+  // the seeded defects' quick cases stay in test/defects.test.mjs, a quick file)
+  'test/defects-slow.test.mjs': 3,
+  'packages/flexures/test/lamina-frame-contact.test.mjs': 1.5,
 };
 const QUICK = 0.5; // the minutes a file not in the table counts for
 

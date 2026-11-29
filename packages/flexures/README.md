@@ -673,12 +673,18 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   pocket's floor is built up from the bed), and over a lower one with a ceiling that slants in from the pocket's walls
   at 45°, a layer in for each layer up, so no ledge hangs flat in the air beside the slot. Across the pocket that roof
   is no taller than the pocket is wide; an arch along a long travel would stand taller than the print.
-- The frame is checked under the mechanism's own forces: at the end of each step, what the flexures pull on it with
-  (from the beams) loads it as an elastic plate as tall as the print, held where a hand holds it (`grip`, or its back
-  quarter), and every gap to what moves (loose parts too, a disc in its channel, carried along as the frame round it
-  moves, so what counts is its channel closing on it) is rechecked on the frame as it bends.
-  A frame that closes onto what moves, prongs either side of a channel pulled together, fails. `check.frame: false`
-  turns it off.
+- The frame is checked under the mechanism's own forces. What bears on it is what the flexures pull on it with at
+  their roots (from the beams) and what pushes on it where things touch it: a tooth riding over a catch on the frame,
+  a part pressed on a stop or sliding along a wall, friction included (the physics' contact forces). These load it as
+  an elastic plate as tall as the print, held where a hand holds it (`grip`, or its back quarter). The hand's own push
+  or pull on what it drives comes back to the frame there, where it is held, so it bends nothing. In each step the
+  frame is loaded twice: at the step's end, and at the moment the most bears on it away from where it is held (a
+  catch is pushed hardest part-way, as something rides over it). Each time, every gap to what moves, where it is at
+  that moment, is checked again on the frame as it bends (loose parts too, a disc in its channel, carried along as the
+  frame round it moves, so what counts is its channel closing on it). A frame that closes onto what moves, prongs
+  either side of a channel pulled together or a catch's arm pushed onto what passes it, fails. The `lamina.frame`
+  finding says when (the step, and how far through it) and what loaded the frame then, and how hard. `check.frame:
+  false` turns it off.
 - Every moving body is pushed across the plane, at its farthest point from what holds it, by the hand's pull 15° off
   the plane (`check.side` to set it). A lamina's flexures are stiff bending across the plane but soft twisting, so a
   body on long thin arms tips out of it. The body or the flexures holding it, whichever moves further: over the print

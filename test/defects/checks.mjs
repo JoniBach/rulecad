@@ -11,7 +11,7 @@ import { screwLoad } from '@rulecad/fixings';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
-/** @type {Record<string, (input: any) => Finding[]>} */
+/** @type {Record<string, (input: any) => Finding[] | Promise<Finding[]>>} */
 export const checks = {
   // { triangles, printer, options }: printcheck's own findings, as they are
   printcheck: ({ triangles, printer, options }) => printcheck(triangles, printer, options),
@@ -60,4 +60,8 @@ export const checks = {
 
   // { fixing, options }: screwLoad's own findings for one screw under its share (screwLoad.margin, screwLoad.slip)
   screwload: ({ fixing, options }) => screwLoad(fixing, options).findings,
+
+  // a lamina's spec (an .mjs case, since it holds JSCAD shapes): lamina()'s own findings, lamina.frame and the rest
+  // (loaded when asked for, so the quick checks' cases don't wait on the flexures and their physics loading)
+  lamina: async (spec) => (await (await import('@rulecad/flexures')).lamina(spec)).findings,
 };

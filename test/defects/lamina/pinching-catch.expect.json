@@ -1,0 +1,8 @@
+{
+  "check": "lamina",
+  "about": "a tooth riding over a catch on a thin arm of the frame half-way up pushes the arm onto the slider beside it, though at the end of the stroke nothing touches the frame",
+  "finding": "flexures-core-11",
+  "code": "lamina.frame",
+  "level": "fail",
+  "text": "going from rest to up"
+}

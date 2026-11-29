@@ -2,7 +2,8 @@
 
 A check that passes what it should fail is the hardest fault to see: nothing goes red. This folder holds small cases
 that are each wrong in exactly one way, with the finding the check must give for them. `test/defects.test.mjs` runs
-every case through its check on every `npm test`, in CI on every system.
+every case through its check on every `npm test`, in CI on every system; the cases of a slow check (a lamina's, a
+minute or two each) run in `test/defects-slow.test.mjs` instead, so the quick job on a pull request still runs the rest.
 
 Each case has a **good twin**: the same shape made right, which must pass. A fix that simply failed everything would
 turn its twin red. Where the fault is a check failing what it should pass (a false failure), the twin is the same
@@ -49,8 +50,11 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `lint` | `{ source }`, a design's code | `lint.number` (`fail`, text `line <n>: <number>`) for each raw number, else `lint.clean` (`pass`) |
 | `keyboard-layout` | `{ layout }` for `keys()` | `layout.refused` (`fail`) if it refuses the layout, else `layout.keys` (`pass`, each key's place as text) |
 | `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
+| `lamina` | a spec for `lamina()` from `@rulecad/flexures`, built by an `.mjs` case | `lamina()`'s own: `lamina.frame`, `lamina.room`, … with `pass`, `warn` or `fail` (a check that takes a minute or two: the physics runs, so its cases are in `test/defects-slow.test.mjs`) |
 
-The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }`.
+The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }` (or a
+promise of them). A check whose cases take a minute or more each goes in `SLOW` in `_run.mjs`, the runner both test
+files share.
 
 ## A worked example
 
@@ -78,7 +82,7 @@ export default { triangles: [...box([-20, -20, 10], [20, 20, 12]), ...box([-7, -
 
 Its twin, `breakaway-centroid.good.mjs`, puts the same slab over a pad as big as itself, and
 `breakaway-centroid.good.expect.json` asks for `print.breakaway` at `pass` with no `print.ledge`. Run the folder
-alone with `node --test test/defects.test.mjs`; set `DEFECTS_SHOW=1` to print every finding each check gave.
+alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`); set `DEFECTS_SHOW=1` to print every finding each check gave.
 
 ## The cases
 
@@ -96,3 +100,4 @@ alone with `node --test test/defects.test.mjs`; set `DEFECTS_SHOW=1` to print ev
 | `lint/regex-literal` | a regex holding a quote hides the numbers after it | #414 |
 | `lint/regex-quantifier` | the 3 in a regex's `{3}` is flagged as a raw number | #414 |
 | `keyboard-layout/text-width` | a key width written as text is joined onto the positions | #547 |
+| `lamina/pinching-catch` | a catch on the frame that pushes it shut part-way through a stroke passes the frame check | fixed by #373 |
