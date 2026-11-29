@@ -167,18 +167,17 @@ export function tipCheck(tip, rk, f) {
   }
   const edgeSaid = (i) => and(tip.edges[i].on),
     liftSaid = (i) => (tip.edges[i].lift.length ? and(tip.edges[i].lift) : 'the rest of it');
-  const ways = rk ? `, or bolt it down and say so with "frame": { "supports" }` : '';
   const seen = new Set();
   for (const x of tip.falls) {
     if (seen.has(x.edge)) continue;
     seen.add(x.edge);
     f(
       'fail',
-      `under its own weight and what it carries${tip.multi ? ` (${x.case})` : ''}, the frame tips over ${edgeSaid(x.edge)}: its ${fig(x.W)} N turns it over them with ${fig(x.moment)} N·mm, lifting ${liftSaid(x.edge)}. Move what it carries in over its feet, or widen its base${ways}`,
+      `under its own weight and what it carries${tip.multi ? ` (${x.case})` : ''}, the frame tips over ${edgeSaid(x.edge)}: what it carries and the loads on it turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with (${fig(x.W)} N in all), lifting ${liftSaid(x.edge)}. Move what it carries in over its feet, widen its base, or bolt it down and say so with "frame": { "supports" }`,
       `tips over ${edgeSaid(x.edge)}`,
       {
         code: 'frame.tip',
-        values: { weight: r3(x.W), overturning: r3(x.moment), restoring: 0, tips: 0 },
+        values: { weight: r3(x.W), beyond: r3(x.moment), tips: 0 },
         refs: { case: x.case, on: tip.edges[x.edge].on, lifts: tip.edges[x.edge].lift },
       },
     );
@@ -226,6 +225,11 @@ export function tipsWay(tip, name) {
   const tips = tip?.falls?.length ? 0 : (tip?.pushes?.find((p) => p.name === name)?.tips ?? null);
   return {
     tips,
-    tipSaid: tips == null ? '' : `. Standing free, ${fig(tips)} N pushed this way at the top tips it over (frame.tip)`,
+    tipSaid:
+      tips == null
+        ? ''
+        : tips === 0
+          ? '. Standing free, it tips over under its own loads, with no push (frame.tip)'
+          : `. Standing free, ${fig(tips)} N pushed this way at the top tips it over (frame.tip)`,
   };
 }

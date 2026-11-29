@@ -132,9 +132,11 @@ test('frame.tip fails a frame its own load tips over, naming the feet it lifts o
     f.map((y) => [y.level, y.code, y.refs.on, y.refs.lifts]),
     [['fail', 'frame.tip', ['z2.a', 'z4.a'], ['z1.a', 'z3.a']]],
   );
+  // what turns it over beyond its weight's hold: 98.1 x 220 - 20 x 90 = 19782 N·mm
+  assert.ok(Math.abs(f[0].values.beyond - 19782) < 0.01, `${f[0].values.beyond}`);
   assert.match(
     f[0].text,
-    /under its own weight and what it carries, the frame tips over z2\.a and z4\.a[^]*lifting z1\.a and z3\.a/,
+    /under its own weight and what it carries, the frame tips over z2\.a and z4\.a: what it carries and the loads on it turn it over them with 19800 N·mm more than its weight holds it down with \(118 N in all\), lifting z1\.a and z3\.a/,
   );
 });
 

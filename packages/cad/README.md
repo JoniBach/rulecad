@@ -931,7 +931,8 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   feet give the frame summed, forces and moments (a fixed foot's moment is the floor pulling one side of it down too),
   which is its weight and what it carries whatever the joins' springs, and takes moments about each edge of the
   outline round its feet seen from above, each foot at its beam end's axis (a pad standing wider only holds it more).
-  Under its weight alone, in any pose or case, a load that turns it over an edge fails, naming the feet it lifts.
+  Under its weight alone, in any pose or case, a load that turns it over an edge fails, naming the feet it lifts and
+  how much more its loads turn it than its weight holds it, in N·mm (`values.beyond`).
   Then each way `frame.rack` pushes it, both senses, the least push at the top that tips it: under `frame.rack`'s
   push (`"rack": { "load" }`, else `frame.push`, 20 N) it fails, naming the feet it tips over (`refs.on`), the feet
   that lift (`refs.lifts`), the push's turn and the weight's hold in N·mm (`values.overturning`,

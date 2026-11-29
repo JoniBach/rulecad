@@ -400,6 +400,7 @@ pose.
 | `frame.buckling` | Each beam in compression against its buckling load |
 | `frame.frequency` | The lowest modes, against the frequencies the machine excites |
 | `frame.rack` | How far an unbraced bay sways under a side load, and what a brace, gusset or panel would do |
+| `frame.tip` | Whether a frame standing free on its feet tips over under its own load or the same side push, and the push that would tip it |
 | `frame.square` | The diagonal error that cut tolerances and joint play allow, and the two diagonals to measure when building |
 | `frame.heat` | Printed fittings near a heater or inside an enclosure, against the plastic's softening point |
 | `frame.cut` | Lengths against the sold lengths, the saw's kerf and tolerance |

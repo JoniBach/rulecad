@@ -68,7 +68,7 @@ export function refusal([w, d, h], profile, size = `${w}x${d}x${h}`) {
     return `--size in ${profile} is width and depth ${p.sides.join(' to ')} mm, height ${p.height.join(' to ')} mm, and the height at most twice the narrower side less ${p.stand} mm: the sizes its box checks clean in (got "${size}"; for another size, make one in range and change its "inside" by hand: cad check says what it needs)`;
   const narrow = Math.min(w, d);
   if (h > tallest(p, narrow) + 1e-9)
-    return `--size ${size} in ${profile} would tip over: ${h} mm tall on a ${narrow} mm side, a 20 N push at its top tips it over its feet (cad check fails frame.tip). Its height may be at most twice the narrower side less ${p.stand} mm, here ${tallest(p, narrow)} mm; or make the narrower side at least ${(h + p.stand) / 2} mm`;
+    return `--size ${size} in ${profile} would tip over: ${h} mm tall on a ${narrow} mm side, a 20 N push at its top tips it over its feet (cad check fails frame.tip). Its height may be at most twice the narrower side less ${p.stand} mm, ${tallest(p, narrow) >= p.height[0] ? `here ${tallest(p, narrow)} mm` : `so no height offered stands on a ${narrow} mm side`}; or make the narrower side at least ${(h + p.stand) / 2} mm`;
   // the beams' cut lengths: the width's and the depth's beams are the inside, the uprights the height and the rise
   const cuts = [
     ['width', w],

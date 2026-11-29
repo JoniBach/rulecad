@@ -376,7 +376,7 @@ test(
       // tips at about 1 N; a 2020 box may be twice its narrower side less 120 mm tall, a 3030 box less 50 mm
       assert.throws(
         () => make('a', '--size', '50x50x600'),
-        /--size 50x50x600 in 2020-misumi-hfs5 would tip over: 600 mm tall on a 50 mm side[^]*here -20 mm; or make the narrower side at least 360 mm/,
+        /--size 50x50x600 in 2020-misumi-hfs5 would tip over: 600 mm tall on a 50 mm side[^]*so no height offered stands on a 50 mm side; or make the narrower side at least 360 mm/,
       );
       assert.throws(
         () => make('a', '--size', '800x100x300', '--profile', '3030-misumi-hfs6'),

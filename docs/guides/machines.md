@@ -194,6 +194,10 @@ The assembly they write, laid out shorter here:
 - `frame.deflection`: the beam under the rail sags 0.013 mm with the joins' springs, held against the task's 0.5 mm
   and against the rail's own running parallelism (0.016 mm over 250 mm).
 - `frame.rack`: the side sway is held against the task's accuracy too: 0.308 mm against 0.5 mm.
+- `frame.tip` fails: standing free, about 8 N pushed at the top tips the box over its front feet, under the 20 N
+  `frame.rack` pushes with (the rail and the tool sit on the front beam, over those feet). A machine like this is
+  screwed to its bench: say so with `"frame": { "supports" }` (the frames guide shows how), and it is not checked for
+  tipping; standing free, widen its base or carry the weight nearer the middle.
 - `frame.frequency`: the moves ramp to speed in 0.1 s, which shakes the frame at about 10 Hz; its lowest mode, 24.1 Hz,
   is 2.4 times that, where 2 is wanted.
 - `task.accuracy` fails: the carriage can be out by 1.456 mm at worst against 0.5 mm, and it names the biggest term,

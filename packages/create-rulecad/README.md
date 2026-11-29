@@ -58,7 +58,7 @@ What limits each end, as measured by `cad check`:
 - **Too narrow for its height, it tips over.** A box stands free on its four feet, and a 20 N push at its top (a hand
   steadying it) tips it over two of them once the push's turn passes its weight's (`frame.tip`). So its height may be
   at most twice its narrower side less the figure in the last column: a 300 x 300 box of 2020 up to 480 mm, a 2020
-  box 100 mm wide up to 80 mm. At the bound a 2020 box 200 x 200 x 280 tips at 21 N; the review's 50 x 50 x 600 tipped
+  box 100 mm wide up to 80 mm. At the bound a 2020 box 200 x 200 x 280 tips at 21 N; a 50 x 50 x 600 box tips
   at 1 N empty, and a 3030 box 100 x 100 x 300 at 13.5 N with its load. The narrowest 2020 box is 85 mm a side, which
   stands only at the least height, 50 mm. The 5 kg sits over the middle of the top for this: on the front beam alone,
   a 300 x 300 x 350 box tips forward at 8 N. Move it where your box carries its load, and `cad check` says whether it
