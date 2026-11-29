@@ -164,6 +164,31 @@ const covers = (range, v) => {
 };
 
 /**
+ * A package's change notes waiting in its changes folder, and an old Unreleased section of its CHANGELOG as one more.
+ * @param {string} d the package's folder name
+ * @param {string} dir the package's folder
+ */
+function waitingNotes(d, dir) {
+  const notesDir = path.join(dir, 'changes'),
+    notes = [];
+  if (fs.existsSync(notesDir))
+    for (const f of fs
+      .readdirSync(notesDir)
+      .filter((f) => f.endsWith('.md') && !isReadme(f))
+      .sort())
+      notes.push({
+        file: path.join(notesDir, f),
+        ...parseNote(fs.readFileSync(path.join(notesDir, f), 'utf8'), `packages/${d}/changes/${f}`),
+      });
+  const log = path.join(dir, 'CHANGELOG.md'),
+    text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : null;
+  const un = text?.match(/^## Unreleased(?::\s*(.*))?\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (un && un[2].trim())
+    notes.push({ unreleased: un[0], title: (un[1] || '').trim(), bump: 'patch', body: un[2].trim() });
+  return notes;
+}
+
+/**
  * Plan (and with write, make) the release. @param {string} root the repository
  * @param {{ write?: boolean }} [o]
  * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
@@ -199,22 +224,7 @@ export function release(root, { write = false } = {}) {
   // each package's notes, and an old Unreleased section as one more
   const plan = new Map();
   for (const [d, p] of pkgs) {
-    const notesDir = path.join(p.dir, 'changes'),
-      notes = [];
-    if (fs.existsSync(notesDir))
-      for (const f of fs
-        .readdirSync(notesDir)
-        .filter((f) => f.endsWith('.md') && !isReadme(f))
-        .sort())
-        notes.push({
-          file: path.join(notesDir, f),
-          ...parseNote(fs.readFileSync(path.join(notesDir, f), 'utf8'), `packages/${d}/changes/${f}`),
-        });
-    const log = path.join(p.dir, 'CHANGELOG.md'),
-      text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : null;
-    const un = text?.match(/^## Unreleased(?::\s*(.*))?\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-    if (un && un[2].trim())
-      notes.push({ unreleased: un[0], title: (un[1] || '').trim(), bump: 'patch', body: un[2].trim() });
+    const notes = waitingNotes(d, p.dir);
     if (notes.length) plan.set(d, { notes, bump: notes.some((n) => n.bump === 'minor') ? 'minor' : 'patch' });
   }
   // a dependent whose range no longer covers a dependency's new version is released too, following it
