@@ -1,7 +1,18 @@
 CC0 1.0 Universal (public domain dedication)
 
-The rule sets in this package are dedicated to the public domain. To the extent possible under law, the authors have
-waived all copyright and related or neighboring rights to them. You can copy, modify and distribute them, even for
-commercial purposes, all without asking permission. Each value names its source: credit the source where you can.
+What this covers. The kit's own work in this package is dedicated to the public domain: the way the rule sets are
+chosen and arranged, their wording and notes, the drawings and outlines drawn for the kit, and the kit's own estimates
+and defaults. To the extent possible under law, the authors have waived all copyright and related or neighbouring
+rights to that work. You can copy, modify and distribute it, even for commercial purposes, all without asking
+permission.
 
-Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+What it does not cover. Most values are figures taken from someone else's datasheet, catalogue, drawing or standard.
+A figure is a fact, and each one names where it came from; the kit copies single figures with that citation, not the
+makers' documents or whole tables from them. Those documents remain their owners', under their own terms, and this
+dedication does not give you any right to them. Makers' and products' names (Bambu Lab, Cherry, Raspberry Pi and the
+rest) are their owners' trademarks, used only to say what a set describes; nothing here is endorsed by them. Where a
+set or outline gives a "licence" of its own, that is the one it is under.
+
+Each value names its source: credit the source where you can.
+
+Full text of CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/legalcode

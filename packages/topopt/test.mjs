@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import { optimise, model, discretise, outlines, area, densityFilter, overhangFilter, surface, inside, bounds, mma, printable, refine, despike, reduce, undercuts } from '@rulecad/topopt';
 import { grid } from '@rulecad/fea';
 
-// The reference values come from reference/top88.py, a line-by-line port of Andreassen et al. (2011)'s top88.m (the
-// density filter, ft = 2): python3 reference/top88.py 60 20 0.5 1.5 mbb, and 48 24 0.4 2 cantilever.
+// The reference values come from the 88-line MATLAB code, top88.m, of Andreassen, Clausen, Schevenels, Lazarov and
+// Sigmund (2011, Structural and Multidisciplinary Optimization 43, 1-16), with the density filter (ft = 2): the MBB
+// beam 60 x 20, volume 0.5, filter radius 1.5, as published, and the paper's section 5.1 cantilever (left edge held,
+// load at the middle of the right edge) 48 x 24, volume 0.4, radius 2. They were worked out with a Python copy of that
+// code kept outside this repository, since its authors reserve all rights to it: to work them out again, run top88.m
+// itself (printed in the paper, and offered at www.topopt.mek.dtu.dk).
 const near = (a, b, rel = 1e-5) => Math.abs(a - b) <= rel * Math.abs(b);
 const spec = (nx, ny, volume, filter, hold, load) => {
   const g = grid({ nx, ny, h: 1 }), fixed = new Uint8Array(g.dofs), f = new Float64Array(g.dofs);
@@ -89,7 +93,10 @@ test('the density filter is an average, and its adjoint is its transpose', () =>
   assert.ok(Math.abs(dot(Fa, b) - dot(a, Ftb)) < 1e-12);
 });
 
-// 3D: python3 reference/top3d.py 24 8 8 0.3 1.5, a port of Liu and Tovar (2014)'s top3d.m
+// 3D: from Liu and Tovar's top3d.m (2014, Structural and Multidisciplinary Optimization 50, 1175-1196), with the
+// density filter and the OC update as published: a cantilever of 24 x 8 x 8 cubes, volume 0.3, filter radius 1.5,
+// held over its x = 0 face with a unit load down on each node of the free end's bottom edge. Worked out with a Python
+// copy kept outside this repository, as top3d.m's terms were not checked: run top3d.m itself (printed in the paper).
 test('3D: a cantilever of cubes matches top3d step for step', () => {
   const [nx, ny, nz] = [24, 8, 8], g = grid({ nx, ny, nz, h: 1 }), fixed = new Uint8Array(g.dofs), f = new Float64Array(g.dofs);
   for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let d = 0; d < 3; d++) fixed[3 * g.node(0, j, k) + d] = 1;

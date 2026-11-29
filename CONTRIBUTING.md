@@ -86,6 +86,15 @@ or say why it does not.
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
 - Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
 - Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
+- **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
+  Code translated from another program stays under that program's licence, whatever this repository's licence says:
+  only translate code whose licence lets you, and then give it an entry in the package's `THIRD-PARTY.md` (naming the
+  file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
+  place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
+  port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
+  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
+  repository and say in the test where its numbers came from.
 
 ## Releasing
 
