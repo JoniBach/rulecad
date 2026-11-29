@@ -17,7 +17,8 @@ const self = 'test/notices.test.mjs';
 
 // The words that mark translated code. A word boundary is needed: "exported from" contains "ported from".
 const PORT = new RegExp(['port of', 'ported from', 'translated from'].map((w) => `\\b${w}\\b`).join('|'), 'i');
-const CODE = /\.(mjs|cjs|js|jsx|ts|mts|cts|tsx|py|m|c|h|cc|cpp|rs|go|sh|scad)$/;
+// Code of any kind, firmware (.ino) and pages with scripts in them included; prose (.md) is not checked.
+const CODE = /\.(mjs|cjs|js|jsx|ts|mts|cts|tsx|py|m|c|h|cc|cpp|hpp|ino|rs|go|java|kt|swift|lua|rb|cs|jl|sh|ps1|scad|html|css|wgsl|glsl)$/;
 
 /** The files under `base` (paths relative to it) that mention a port but have no entry in their package's THIRD-PARTY.md. */
 function unnoticed(base, files) {
@@ -29,7 +30,9 @@ function unnoticed(base, files) {
     if (line < 0) continue;
     const parts = file.split('/'), pkg = parts[0] === 'packages' && parts.length > 2 ? parts.slice(0, 2).join('/') : '';
     const rel = pkg ? parts.slice(2).join('/') : file, note = path.join(base, pkg, 'THIRD-PARTY.md');
-    const named = fs.existsSync(note) && new RegExp(`(^|[^\\w./-])${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w/-])`, 'm').test(fs.readFileSync(note, 'utf8'));
+    // The entry may give the file's path from the package (solver.mjs) or from the repository (packages/demo/solver.mjs).
+    const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const named = fs.existsSync(note) && new RegExp(`(^|[^\\w./-])(${pkg ? esc(pkg + '/') : ''})?${esc(rel)}($|[^\\w/-])`, 'm').test(fs.readFileSync(note, 'utf8'));
     if (!named) out.push(`${file}:${line + 1} mentions a port, but ${pkg ? pkg + '/' : ''}THIRD-PARTY.md does not name ${rel}`);
   }
   return out;
@@ -53,6 +56,11 @@ test('the check finds a port with no note, and passes it once the note names the
     assert.equal(unnoticed(dir, files).length, 1, 'a different file with a longer name is not an entry');
     fs.writeFileSync(path.join(dir, 'packages/demo/THIRD-PARTY.md'), '# Notes\n\n## `solver.mjs`\n\nCopyright and licence here.\n');
     assert.deepEqual(unnoticed(dir, files), []);
+    fs.writeFileSync(path.join(dir, 'packages/demo/THIRD-PARTY.md'), '# Notes\n\n## packages/demo/solver.mjs\n');
+    assert.deepEqual(unnoticed(dir, files), [], 'the path from the top of the repository names the file too');
+    fs.mkdirSync(path.join(dir, 'packages/demo/firmware'));
+    fs.writeFileSync(path.join(dir, 'packages/demo/firmware/arm.ino'), '// Translated from a stepper library\nvoid setup() {}\n');
+    assert.deepEqual(unnoticed(dir, [...files, 'packages/demo/firmware/arm.ino']), ['packages/demo/firmware/arm.ino:1 mentions a port, but packages/demo/THIRD-PARTY.md does not name firmware/arm.ino'], 'firmware is code too');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -114,7 +122,13 @@ function installed(starts) {
       if (p) visit(p);
     }
   };
-  for (const s of starts) visit(path.join(root, 'packages', s));
+  for (const s of starts) {
+    const dir = path.join(root, 'packages', s), pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    // With nothing installed the check would pass with nothing looked at: a missing dependency fails it instead.
+    const missing = Object.keys(pj.dependencies ?? {}).filter((n) => !find(dir, n));
+    assert.deepEqual(missing, [], `packages/${s}'s dependencies are not installed: run npm install at the top of the repository`);
+    visit(dir);
+  }
   return seen;
 }
 
