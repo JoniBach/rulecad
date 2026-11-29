@@ -30,6 +30,7 @@ import {
   grey,
   featureCells,
   thin,
+  inside,
 } from '@rulecad/topopt';
 import { islands } from '@rulecad/printcheck';
 import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
@@ -931,6 +932,14 @@ function meshVolume(vertices, faces) {
   return v;
 }
 
+// Where a flat problem's region is, to draw its mark and to sum a case's loads about: its place, or a polygon's (which
+// has none) the middle of its box
+const placeOf = (r) => {
+  if (r.at) return r.at;
+  const b = bounds(r);
+  return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+};
+
 // What a design gets as v.problems[name]: the outlines and regions to build from, and the numbers to report
 export const forDesign = ({ density, history, ...r }) => r;
 
@@ -990,21 +999,32 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
   const density = fill(triangles, { nx, ny, h, origin: [x0, y0] }, problem.thickness);
   const g = makeGrid({ nx, ny, h }),
     at = positions(g).map(([x, y]) => [x + x0, y + y0]);
-  // Supports and loads on the nodes near them that touch the part
+  // Supports and loads on the nodes of the part inside their regions, read as topopt's discretise reads them for cad
+  // optimise: a box (size) or a point and radius grown by three quarters of a cell, a polygon (points) or another
+  // design's part (its section halfway up) as drawn. (Once a point and a radius only: a box clamping an edge became
+  // one point there and the plate came out nine times too soft, and a polygon crashed the check.)
   const onPart = new Uint8Array(g.nodes);
   for (let e = 0; e < density.length; e++)
     if (density[e] >= 0.5) for (let k = 0; k < 4; k++) onPart[g.edof[e * 8 + 2 * k] / 2] = 1;
-  const near = (p, rr = 0, what) => {
+  const near = (zone, what) => {
+    const d = h * 0.75,
+      grown =
+        zone.points || zone.triangles
+          ? zone
+          : zone.size
+            ? { ...zone, size: zone.size.map((s) => s + 2 * d) }
+            : { ...zone, r: (zone.r || 0) + d };
     const found = [];
-    for (let n = 0; n < g.nodes; n++)
-      if (onPart[n] && Math.hypot(at[n][0] - p[0], at[n][1] - p[1]) <= rr + h * 0.75) found.push(n);
+    for (let n = 0; n < g.nodes; n++) if (onPart[n] && inside(grown, at[n])) found.push(n);
     if (!found.length)
-      throw new Error(`${what} at ${p.join(', ')} isn't on the part: is it placed as the problem expects?`);
+      throw new Error(
+        `${what}${zone.at ? ` at ${zone.at.join(', ')}` : ''} isn't on the part: is it placed as the problem expects?`,
+      );
     return found;
   };
   const fixed = new Uint8Array(g.dofs);
   for (const s of problem.supports)
-    for (const n of near(s.at, s.r, 'a support')) {
+    for (const n of near(s, 'a support')) {
       if (s.fix.includes('x')) fixed[2 * n] = 1;
       if (s.fix.includes('y')) fixed[2 * n + 1] = 1;
     }
@@ -1012,7 +1032,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
   const loads = names.map((name) => {
     const f = new Float64Array(g.dofs);
     for (const l of problem.loads.filter((x) => x.case === name)) {
-      const ns = near(l.at, l.r, `the load "${name}"`);
+      const ns = near(l, `the load "${name}"`);
       for (const n of ns) {
         f[2 * n] += l.force[0] / ns.length;
         f[2 * n + 1] += l.force[1] / ns.length;
@@ -1022,7 +1042,9 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
   });
   const a = analyse({ grid: g, density, material: problem.material, thickness: problem.thickness, fixed, loads });
   const cases = names.map((name, c) => {
-    const { size, moment } = resultant(problem.loads.filter((l) => l.case === name));
+    const { size, moment } = resultant(
+      problem.loads.filter((l) => l.case === name).map((l) => ({ ...l, at: placeOf(l) })),
+    );
     return measures(name, size, moment, a, c, density, { nx, ny, nz: 1, h }, [x0, y0]);
   });
   return {
@@ -1218,13 +1240,13 @@ export function picture(r, { title = '', lines = [] } = {}) {
   const loops = (r.outlines || []).map(
     (l) => `<path d="M${l.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('L')}Z"/>`,
   );
-  const supports = (r.supports || []).map((p) => `<path d="M${X(p.at[0])},${Y(p.at[1])}l-6,10h12z"/>`);
+  const supports = (r.supports || []).map((p) => `<path d="M${X(placeOf(p)[0])},${Y(placeOf(p)[1])}l-6,10h12z"/>`);
   const loads = (r.loads || []).map((l) => {
     const len = Math.hypot(...l.force) || 1,
       dx = (l.force[0] / len) * 30,
       dy = (-l.force[1] / len) * 30,
-      x = X(l.at[0]),
-      y = Y(l.at[1]);
+      x = X(placeOf(l)[0]),
+      y = Y(placeOf(l)[1]);
     return `<path d="M${x - dx},${y - dy}L${x},${y}"/><circle cx="${x}" cy="${y}" r="3"/>`;
   });
   const text = [title, ...lines].map(
