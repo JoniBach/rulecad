@@ -14,3 +14,5 @@ packages/viewer/site/robots/
 packages/create-rulecad/template/
 packages/create-rulecad/machines/
 packages/cad/templates/
+# the examples are designs too, in the same style: their code is part of each example's build key and size table
+examples/

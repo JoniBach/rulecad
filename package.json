@@ -12,7 +12,7 @@
     "test:browser": "node --test --test-concurrency=1 test/viewer.browser.mjs test/docs.browser.mjs test/live.browser.mjs",
     "types": "node scripts/types.mjs",
     "docs": "node packages/viewer/scripts/build.mjs && node docs/build.mjs",
-    "format": "prettier --write \"{packages,test,scripts,docs}/**/*.{mjs,js}\"",
+    "format": "prettier --write \"{packages,test,scripts,docs}/**/*.{mjs,js}\" && prettier --write \"{packages,test,scripts,docs}/**/*.{mjs,js}\" --log-level warn",
     "format:check": "prettier --check \"{packages,test,scripts,docs}/**/*.{mjs,js}\""
   },
   "engines": {

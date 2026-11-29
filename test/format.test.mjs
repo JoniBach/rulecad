@@ -16,8 +16,9 @@ const ignored = async (file) =>
   (await prettier.getFileInfo(path.join(ROOT, file), { ignorePath: path.join(ROOT, '.prettierignore') })).ignored;
 
 test('the check covers the same files the formatting run writes, and nothing else', () => {
-  const run = scripts.format?.match(/^prettier --write (.+)$/)?.[1];
-  assert.ok(run, 'npm run format runs prettier --write');
+  // (twice: on a long chain of calls Prettier's first layout is not its last, and the check wants the last)
+  const run = scripts.format?.match(/^prettier --write (.+) && prettier --write \1 --log-level warn$/)?.[1];
+  assert.ok(run, 'npm run format runs prettier --write twice over the same files');
   assert.equal(scripts['format:check'], `prettier --check ${run}`);
   assert.equal(
     run,
@@ -44,12 +45,13 @@ test('a line the formatter would write differently fails the check', async () =>
   assert.equal(await prettier.check(await prettier.format(long, o), o), true, 'what the formatter wrote passes');
 });
 
-test("templates copied into people's workspaces, and made files, are left alone", async () => {
+test("templates copied into people's workspaces, the examples, and made files, are left alone", async () => {
   for (const f of [
     'packages/create-rulecad/template/projects/home/objects/box.js',
     'packages/create-rulecad/machines/arm/projects/arm/send.mjs',
     'packages/cad/templates/object.js',
     'packages/viewer/site/three.min.js',
+    'examples/bench/projects/arm/objects/jaws.js',
   ])
     assert.equal(await ignored(f), true, f);
 });
