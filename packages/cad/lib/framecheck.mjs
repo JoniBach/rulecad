@@ -1213,6 +1213,7 @@ export function frameModelOf(s, helpers) {
     guess,
     model: withSprings(false),
     rigid: withSprings(true),
+    springs, // (each join's spring: the join, the element at a's end and which end of it; frame sizing rebuilds them)
     nodeLoads,
     nodeMasses,
     bays,

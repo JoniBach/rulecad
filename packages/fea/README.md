@@ -281,6 +281,7 @@ r.groups[0];  // { name: 'legs', choice: 'bar 10', lighter: null, governs: null 
 | `choices` | `[{ name, section, material, mass, cost, roll }]` | `material` its own (the member's if left out), with `strength` in MPa for the stress limit; `mass` and `cost` per metre (mass from the area and density if left out); `roll` degrees added to the member's roll, the same section turned (a 20 x 40 on edge) |
 | `only` | `{ group: [choice names] }` | The choices a group may take (all of them if left out) |
 | `fits` | `(design) => [{ where, why }]` | Whether a design's choices go together, given each group's choice by name: what does not (a join between two groups that one's choice cannot make with the other's), empty where it fits. A design that does not fit is never solved |
+| `ends` | `(design) => { [element id]: { a, b } }` | Each design's own end springs, given each group's choice by name: the element ends that change with it (a join's spring follows the size of the beams it joins), each end given in place of the frame's own, the rest kept. Asked once a design, for the frame alone: the others in a model list keep theirs |
 | `limits.deflection` | `[{ node, limit, along, cases }]` or `[{ member, limit, from, to, along, cases }]` | mm, along `along` (gravity's direction, else the whole movement); a member between two distances from its start; `cases` the load cases it holds in, by label (every case where left out) |
 | `limits.stress` | `{ margin }` | Each member's peak `abs(N)/A + abs(My)/Wy + abs(Mz)/Wz`, times the margin, under its material's strength. Every choice a group may take needs a strength (its own material's, or the member's where it has none) and a section modulus (`cy` and `cz`, or `Wy` and `Wz`): one without is refused by name before anything is solved (`fea.frame.material`, `fea.frame.section`), as its stress could not be read and the lightest section would come back as meeting the limit |
 | `limits.buckling` | `{ factor, euler }` | The whole frame's first buckling factor at least `factor` (members cut into `pieces`, 4); with `euler` (the effective length factor K) each grouped member in compression also carries `factor` times its force under `π² E I / (K L)²`, I the lesser second moment |
@@ -309,7 +310,8 @@ false and the result is the design that came nearest, with `worst` saying which 
 lightest design that fits, found lightest first. Where none of the list's designs fits, sizing is refused
 (`fea.frame.fit`, with the first thing that does not fit).
 
-**Limits of sizing.** The geometry stays as drawn: a deeper section moves no node, so joints that hang off a
+**Limits of sizing.** The geometry stays as drawn: a deeper section moves no node (its end springs change only
+through `ends`), so joints that hang off a
 member's face by its width keep their drawn offsets. The search is over the list given; it does not invent a section.
 
 

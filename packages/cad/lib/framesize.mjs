@@ -5,15 +5,25 @@
 // first buckling factor and each grouped beam against Euler's load with the same margin (as frame.buckling), and the
 // lowest mode against what the task's moves shake it at, twice over (as frame.frequency), or a floor of the assembly's
 // own. The frame is the one frameModelOf builds, solved in every pose; only the beams' sections, alloys, mass and roll
-// change. The result is a table: each group's profile, the limit that set it (the one its next lighter profile breaks)
+// change, and each join's spring with them: a join's stiffness follows the beams it joins (a 4040's blind join is eight
+// times a 2020's), so every profile pair tried is given the spring the check would give it (joinSpring). The result is a table: each group's profile, the limit that set it (the one its next lighter profile breaks)
 // and the margin, written into the assembly by cad frame --size --write.
 // Units: mm, N, MPa, kg, Hz.
 import { sizing, frame as solveFrame } from '@rulecad/fea/frame';
-import { profileModel, profileChoices, beamModel, boughtFittingModel, JOINS } from '@rulecad/frames';
+import {
+  profileModel,
+  profileChoices,
+  beamModel,
+  boughtFittingModel,
+  joinStiffness,
+  boughtStiffness,
+  JOINS,
+} from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
 import { frameModelOf, FRAME_CHECK, excitesOf, rackOf, sideways, freeSaid } from './framecheck.mjs';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
+import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
 
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -118,9 +128,10 @@ const looks = (ax, n) => ax.X.map((v, k) => v * n[0] + ax.Y[k] * n[1]);
  * drawn for the profiles it joins, so it goes with any; a join whose fitting comes later is not held to one. Null where
  * it fits, else why not. @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
  * @param {{ model: object, roll: number }} pb b's @param {object} given the workspace's sets
+ * @param {(profile: object, length: number) => object} [beamOf] a beam's model of a profile and length (beamModel's; a caller asking often keeps them)
  * @returns {string | null}
  */
-export function joinFit(x, pa, pb, given) {
+export function joinFit(x, pa, pb, given, beamOf = beamAt) {
   const kind = x.j.kind,
     A = pa.model,
     Bm = pb.model,
@@ -143,7 +154,7 @@ export function joinFit(x, pa, pb, given) {
   const drawn = x.B.m.places.find((q) => q.name === x.j.model.b.place);
   if (!drawn) return null;
   const n = looks(faceAxes(x.B, 0), drawn.normal),
-    B = beamModel(Bm, { length: x.B.L }),
+    B = beamOf(Bm, x.B.L),
     ax = faceAxes(x.B, pb.roll);
   const place = B.places.filter((q) => {
     const w = looks(ax, q.normal);
@@ -183,6 +194,64 @@ export function joinFit(x, pa, pb, given) {
   return null;
 }
 const a = () => 'an'; // (a metric thread's name is said em: an M5, an M3)
+const beamAt = (profile, length) => beamModel(profile, { length });
+
+// a place's face as a fitting names it: the face, or the place where the face has several (a 2040's top.1)
+const faceName = (B, q) => (B.places.filter((p) => p.face === q.face).length > 1 ? q.name : q.face);
+// the slotted place of beam model M, turned by roll on drawn beam b, that looks the way drawn model D's named face does
+const sameWay = (b, D, face, M, roll) => {
+  const drawn = D.places.find((q) => q.name === face) ?? D.places.find((q) => q.face === face);
+  if (!drawn) return null;
+  const n = looks(faceAxes(b, 0), drawn.normal),
+    ax = faceAxes(b, roll);
+  return (
+    M.places.find((q) => {
+      const w = looks(ax, q.normal);
+      return q.slot && w[0] * n[0] + w[1] * n[1] + w[2] * n[2] > 0.99;
+    }) ?? null
+  );
+};
+
+/**
+ * A join's spring with its beams given other profiles, as the check works it out for a frame drawn in them
+ * (@rulecad/frames' joinModel, and cad's joins): the kind's estimate scaled to a's profile (joinStiffness), a bought
+ * fitting's own figures (boughtStiffness), or a printed fitting drawn for the new profiles and its stiffness by
+ * finite elements (fittedStiffness). Refused where the printed fitting cannot be drawn for them, with why.
+ * @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
+ * @param {{ model: object, roll: number }} pb b's @param {{ given: object, context: object, material: any, fitted: object | null }} o
+ *   the workspace's sets, the frames context, the project's plastic, and the drawn printed fitting's spec (its item's "fitting")
+ * @param {(profile: object, length: number) => object} [beamOf] a beam's model of a profile and length, as joinFit takes
+ * @returns {{ bending: number, twist: number }}
+ */
+export function joinSpring(x, pa, pb, o, beamOf = beamAt) {
+  const kind = x.j.kind,
+    fitting = x.j.fitting,
+    A = beamOf(pa.model, x.A.L),
+    B = beamOf(pb.model, x.B.L);
+  const named = fitting != null && fitting !== 'printed' && JOINS[kind]?.bought;
+  const k = joinStiffness(kind, A, named ? {} : { ...(fitting != null ? { fitting } : {}), given: o.given });
+  if (named)
+    return boughtStiffness(
+      kind,
+      A,
+      boughtFittingModel(fitting, { given: o.given, profile: B.profile, other: A.profile, join: kind }),
+    );
+  if (fitting !== 'printed' || !o.fitted) return k;
+  // a printed fitting: drawn again for the new profiles, on the faces that look the way the drawn one's do
+  const spec = { ...o.fitted, profile: pb.model.name };
+  delete spec.other;
+  if (pa.model.name !== pb.model.name) spec.other = pa.model.name;
+  for (const [key, b, D, M, roll] of [
+    ['face', x.B, x.B.m, B, pb.roll],
+    ['otherFace', x.A, x.A.m, A, pa.roll],
+  ]) {
+    if (spec[key] == null) continue;
+    const q = sameWay(b, D, spec[key], M, roll);
+    if (!q) throw new Error(`${pb.model.name}'s face there has no slot for the printed ${kind} to screw into`);
+    spec[key] = faceName(M, q);
+  }
+  return fittedStiffness(k, fittingModel(spec, o.context, o.material, x.j.label));
+}
 
 /**
  * The frame's sizing: frameModelOf's frame, its beams grouped, each group given the lightest profile from the list that
@@ -395,7 +464,14 @@ export function frameSizing(s, helpers, given) {
   // never solved, and a lighter choice that breaks one is what set the group. A join as drawn is not asked again
   const groupOf = new Map(Object.entries(groups).flatMap(([g, ids]) => ids.map((id) => [id, g]))),
     sets = { sets: context?.sets ?? {} },
-    fitMemo = new Map();
+    fitMemo = new Map(),
+    beams = new Map(),
+    beamOf = (m, L) => {
+      // (a beam's model works out its section, its twist by a raster, once a profile and length: a box asks often)
+      const key = `${m.name}|${L}`;
+      if (!beams.has(key)) beams.set(key, beamModel(m, { length: L }));
+      return beams.get(key);
+    };
   const asSized = (b, design) => {
     const g = groupOf.get(b.id),
       c = g ? byName.get(design[g]) : null;
@@ -404,6 +480,35 @@ export function frameSizing(s, helpers, given) {
   const pairs = fm.joins.filter(
     (x) => fm.beams.has(x.A.id) && fm.beams.has(x.B.id) && (groupOf.has(x.A.id) || groupOf.has(x.B.id)),
   );
+  // each join's spring follows its beams' profiles (joinSpring): worked out once a profile pair, for each design solved.
+  // A printed fitting that cannot be drawn for a pair is a join that does not go together
+  const material = plasticOf(s.project),
+    drawnFitting = (x) =>
+      x.j.fitted ? ((s.a.items || []).find((it) => it.id === x.j.fitted.item)?.fitting ?? null) : null,
+    springMemo = new Map();
+  const springOf = (x, pa, pb) => {
+    const key = `${x.j.index}|${pa.name}|${pa.roll}|${pb.name}|${pb.roll}`;
+    if (!springMemo.has(key)) {
+      let r;
+      try {
+        r = {
+          k: joinSpring(
+            x,
+            { model: modelOf(pa.name), roll: pa.roll },
+            { model: modelOf(pb.name), roll: pb.roll },
+            { given: sets, context, material, fitted: drawnFitting(x) },
+            beamOf,
+          ),
+        };
+      } catch (e) {
+        // (a fault in the code, not a fitting that cannot be drawn, is never said as a join that does not go together)
+        if (x.j.fitting !== 'printed' || e instanceof TypeError || e instanceof ReferenceError) throw e;
+        r = { why: String(e.message).replace(/^[^:]*: /, '') };
+      }
+      springMemo.set(key, r);
+    }
+    return springMemo.get(key);
+  };
   const fits = (design) => {
     const out = [];
     for (const x of pairs) {
@@ -414,10 +519,30 @@ export function frameSizing(s, helpers, given) {
       if (!fitMemo.has(key))
         fitMemo.set(
           key,
-          joinFit(x, { model: modelOf(pa.name), roll: pa.roll }, { model: modelOf(pb.name), roll: pb.roll }, sets),
+          joinFit(
+            x,
+            { model: modelOf(pa.name), roll: pa.roll },
+            { model: modelOf(pb.name), roll: pb.roll },
+            sets,
+            beamOf,
+          ) ??
+            springOf(x, pa, pb).why ??
+            null,
         );
       const why = fitMemo.get(key);
       if (why) out.push({ where: x.j.label, why });
+    }
+    return out;
+  };
+  const springs = fm.springs.filter((p) => p.el && pairs.includes(p.x));
+  const ends = (design) => {
+    const out = {};
+    for (const p of springs) {
+      const pa = asSized(p.x.A, design),
+        pb = asSized(p.x.B, design);
+      if (pa.drawn && pb.drawn) continue;
+      const { k } = springOf(p.x, pa, pb);
+      (out[p.el.id] ??= {})[p.end] = { rx: k.twist, ry: k.bending, rz: k.bending };
     }
     return out;
   };
@@ -428,6 +553,7 @@ export function frameSizing(s, helpers, given) {
     cases,
     by: opt.by,
     ...(pairs.length ? { fits } : {}),
+    ...(springs.length ? { ends } : {}),
   });
   const rows = sized.groups.map((g) => {
     const c = byName.get(g.choice),

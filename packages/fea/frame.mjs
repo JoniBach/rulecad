@@ -1665,7 +1665,20 @@ export function subdivide(model, pieces = 4) {
 const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const named = (v, table) => (typeof v === 'string' ? table?.[v] : v);
 const SIZE_LIMITS = ['deflection', 'stress', 'buckling', 'frequency'];
-const SIZE_KEYS = ['groups', 'choices', 'only', 'fits', 'limits', 'cases', 'bounds', 'by', 'pieces', 'search', 'every'];
+const SIZE_KEYS = [
+  'groups',
+  'choices',
+  'only',
+  'fits',
+  'ends',
+  'limits',
+  'cases',
+  'bounds',
+  'by',
+  'pieces',
+  'search',
+  'every',
+];
 const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits'];
 const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
   DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases'];
@@ -1678,7 +1691,8 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  * the limits are met, then each down as far as the limits allow), which is near the lightest but not proven so. Each
  * group's result names the limit that set it: the one its next lighter choice would break, with the other groups as
  * chosen. The geometry stays as drawn: only sections, materials and rolls change, and members outside every group
- * keep theirs. Refused by name: unknown options (and unknown keys in a load case or a limit), a member in no element
+ * keep theirs; with ends, each design's element end springs are its own too (a join's spring follows the size of the
+ * beams it joins). Refused by name: unknown options (and unknown keys in a load case or a limit), a member in no element
  * or in two groups, a choice with no section, a limit that is not above 0, sizing by cost where a choice has none,
  * and, under a stress limit, a choice a group may take with no strength (its material's, or the member's where it
  * has none: fea.frame.material) or no section modulus (cy and cz, or Wy and Wz: fea.frame.section).
@@ -1686,13 +1700,17 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  *   joined other ways (its joins rigid), whose stress is checked too, as a join's moment grows as it stiffens
  * @param {{ groups: Record<string, (string | number)[]>, choices: SizingChoice[], only?: Record<string, string[]>,
  *   fits?: (design: Record<string, string>) => { where: string, why: string }[],
+ *   ends?: (design: Record<string, string>) => Record<string, { a?: EndJoin, b?: EndJoin }>,
  *   limits: SizingLimits, cases?: { label?: string, loads?: FrameLoad[], masses?: Record<string, number>, inertia?: Record<string, number>, gravity?: Vec3, limits?: string[] }[],
  *   by?: 'mass' | 'cost', pieces?: number, search?: 'every' | 'steps', every?: number }} o
  *   groups: members by group name, each an element's id or the member its pieces came from (`of`); only: the
  *   choices a group may take, by name (all of them if left out); fits: whether a design's choices go together, given
  *   each group's choice by name: what does not (a join between two groups that one's choice cannot make with the
  *   other's), each { where, why }, none where it fits; a design that does not fit is never solved, and a group
- *   whose next lighter choice does not fit says so as the limit that set it (limit 'fit'); cases: load cases (the
+ *   whose next lighter choice does not fit says so as the limit that set it (limit 'fit'); ends: each design's own
+ *   end springs, given each group's choice by name: the ends that change with the design, by element id, each end
+ *   given in place of the frame's own and the rest kept; asked once a design, for the frame alone (the others,
+ *   joined other ways, keep theirs); cases: load cases (the
  *   model's own if left out), loads and masses as statics takes them, inertia: masses whose weight is already in
  *   loads, which ring in the modes only, gravity: the case's own (a side push alone: [0, 0, 0]), and limits: the
  *   limits it is held to, by name (every limit where left out; a deflection limit's own cases narrow it further);
@@ -1802,6 +1820,11 @@ export function sizing(model, o = {}) {
     refuse(
       'input',
       `fits is a function of a design (each group's choice by name) that lists what does not go together, each { where, why } (got ${said(o.fits)})`,
+    );
+  if (o.ends != null && typeof o.ends !== 'function')
+    refuse(
+      'input',
+      `ends is a function of a design (each group's choice by name) that gives the element end springs that change with it, { [element id]: { a, b } } (got ${said(o.ends)})`,
     );
   // the limits
   const L = o.limits;
@@ -1953,7 +1976,28 @@ export function sizing(model, o = {}) {
         }
       }
 
-  // a design: the frame with each group's choice in place
+  // each design's own end springs (o.ends: a join's spring that follows the beams it joins), asked once a design
+  const endsMemo = new Map(),
+    elementIds = new Set(els.map((e, i) => String(e.id ?? i)));
+  const endsOf = (pick) => {
+    const key = pick.join(',');
+    if (endsMemo.has(key)) return endsMemo.get(key);
+    const r = o.ends(Object.fromEntries(groups.map((g, k) => [g.name, g.list[pick[k]].name])));
+    if (!r || typeof r !== 'object' || Array.isArray(r))
+      refuse(
+        'input',
+        `ends returns the end springs that change with the design, { [element id]: { a, b } }, empty where none does (got ${said(r)})`,
+      );
+    for (const [id, v] of Object.entries(r)) {
+      if (!elementIds.has(id)) refuse('input', `ends names element ${said(id)}, and the frame has no such element`);
+      if (!v || typeof v !== 'object' || Array.isArray(v))
+        refuse('input', `ends.${id} is { a, b }: how each end of the element is joined (got ${said(v)})`);
+      onlyKeys(v, ['a', 'b'], `ends.${id}`);
+    }
+    endsMemo.set(key, r);
+    return r;
+  };
+  // a design: the frame with each group's choice in place (and, in the frame itself, the design's own end springs)
   const apply = (m, pick) => {
     const out = m.elements.map((e) => ({ ...e }));
     groups.forEach((g, k) => {
@@ -1967,6 +2011,13 @@ export function sizing(model, o = {}) {
         if (c.roll) e.roll = (e.roll ?? 0) + c.roll;
       }
     });
+    if (o.ends && m === base) {
+      const own = endsOf(pick);
+      out.forEach((e, i) => {
+        const v = own[String(e.id ?? i)];
+        if (v) e.ends = { ...e.ends, ...v };
+      });
+    }
     return { ...m, elements: out };
   };
   const strengthOf = (m, e) => {
