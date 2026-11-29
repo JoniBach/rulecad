@@ -346,15 +346,20 @@ Sigmund (2015), with Le et al.'s (2010) correction (the final peaks missed the l
 
 ## Checked against the published code
 
-With projection off, it matches a line-by-line port of the 88-line MATLAB code (`reference/top88.py`) step for step:
+With projection off, it matches the 88-line MATLAB code of Andreassen and others (2011), top88.m, step for step:
 
 - **The MBB beam** (60 × 20, volume 0.5): 127 steps to a compliance of 218.80.
 - **A short cantilever** (48 × 24, volume 0.4): 100 steps to 99.49.
 
 The docs site runs the same MBB beam live in the browser, in a worker, to the same 127 steps and 218.80.
 
-In 3D it matches a port of Liu and Tovar's top3d (`reference/top3d.py`) step for step: a cantilever of 24 × 8 × 8
-cubes, 145 steps to 4906.73. The overhang filter's gradient agrees with finite differences.
+In 3D it matches Liu and Tovar's top3d.m (2014) step for step: a cantilever of 24 × 8 × 8 cubes, 145 steps to
+4906.73. The overhang filter's gradient agrees with finite differences.
+
+The numbers in the tests were worked out with Python copies of the two MATLAB codes, kept outside this repository:
+top88.m's authors reserve all rights to it, and top3d.m's terms were not checked. To work them out again, fetch the
+original codes, which each paper prints in full (top88.m is also offered at www.topopt.mek.dtu.dk), and run them on
+the problems the comments in `test.mjs` give. Both papers are listed under References.
 
 Its gradients agree with finite differences through the filter and the projection.
 

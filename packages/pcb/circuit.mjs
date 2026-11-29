@@ -987,7 +987,7 @@ export async function routeInput(json, toRoute, board = {}) {
 
 // The drawn tracks become fixed obstacles for the router: each segment a box a track wide (a diagonal one, a run of
 // boxes about a track-width long), each via a square. Ported from tscircuit core's withFixedTraces (MIT licence,
-// github.com/tscircuit/core), so a board is routed around them as it is there.
+// github.com/tscircuit/core), so a board is routed around them as it is there: its notice is in THIRD-PARTY.md.
 function fixedTraces(input) {
   const obstacles = [];
   for (const trace of input.traces) {

@@ -9,6 +9,7 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
+    "THIRD-PARTY.md",
     "!test.mjs"
   ],
   "license": "MIT",

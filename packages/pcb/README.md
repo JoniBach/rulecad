@@ -190,3 +190,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   the newest, and since its 0.0.3032 that has pulled in an old circuit-json that the design checks can't load
   (tscircuit/circuit-json-to-gerber#200).
 - Ordering is your click: `cad export` makes the fab zip and never places an order.
+
+## Licence
+
+MIT (see [LICENSE](LICENSE)). `fixedTraces` in circuit.mjs follows tscircuit's MIT-licensed `withFixedTraces`: its
+copyright notice is in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.
