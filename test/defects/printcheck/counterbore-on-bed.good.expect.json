@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a counterbore opening upwards hangs nothing",
+  "finding": "gap-print-without-supports-claims-2",
+  "code": "print.overhang",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.bridge", "print.mid-air"]
+}

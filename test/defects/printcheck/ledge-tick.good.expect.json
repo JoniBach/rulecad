@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a plain cylinder has no overhang, and the overhang checks tick",
+  "finding": "journey-newcomer-2",
+  "code": "print.overhang.sliced",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.overhang", "print.overhang.sliced"]
+}

@@ -1,0 +1,9 @@
+{
+  "check": "printcheck",
+  "about": "a counterbore opening on the bed leaves a ring round the hole held on its outside only: a ledge as wide as the ring, not a bridge across the hole",
+  "finding": "gap-print-without-supports-claims-2",
+  "code": "print.ledge",
+  "level": "warn",
+  "text": "1.4 mm out",
+  "must_not": ["print.bridge"]
+}

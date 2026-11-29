@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a 60 degree overhang beside a block of bridged slots is still an overhang: the bridges elsewhere do not hide it",
+  "finding": "foundations-2",
+  "code": "print.overhang.sliced",
+  "level": "warn"
+}

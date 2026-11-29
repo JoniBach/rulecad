@@ -20,7 +20,12 @@ What it checks:
 
 - **Fits the bed** (`bed`, mm) and **sits on it**: lowest point at z = 0, with faces flat on the bed.
 - **Overhangs** steeper than `overhang` degrees from vertical (with half a degree to spare: a boolean tips a 45°
-  chamfer by hundredths of a degree).
+  chamfer by hundredths of a degree). This measures the sloped faces; flat undersides are left to the checks below,
+  and the tick says so ("no sloped overhangs past 45°; flat undersides are checked on their own"). When the part is
+  sliced (`layer` given), the layers decide and the faces' figure is a note. Neither overhang check gives a tick when
+  a finding after it says part of the print needs support (a ledge, a bridge too wide, an underside or island in
+  mid-air): the tick becomes a note (`info`) that says so. The faces' tick becomes a note too when the sliced layers
+  lean past the limit.
 - **Inside out**: a mesh whose faces all point inwards (corners running clockwise seen from outside) fails as that,
   before anything else is read from it.
 - **Flat undersides above the bed**: each must start on something. Either it rests on a built-in **breakaway support**
@@ -28,7 +33,12 @@ What it checks:
   fits in the underside, measured to the edges held up by material below. An underside held by nothing starts in
   mid-air. One held on one side only (its supports all within a half turn of it, and a little), further out than a
   print line, is a **ledge**: nothing bridges it, each line is laid past the last in the air, and it droops (slant its
-  underside in at 45° to the wall instead). What lies within a breakaway gap or two layers of the bed, or of a
+  underside in at 45° to the wall instead). A hole in an underside whose edge nothing holds, such as the ring round
+  the screw's hole in a counterbore opening on the bed, is a ledge too: no line is laid across the hole, and the line
+  round it hangs out from the held edge, so it reaches the ring's width. An underside that is a bridge taken whole,
+  its hole filled in (a nut slot's roof with the screw's hole up through it: lines run wall to wall past the hole), is
+  still a bridge, as wide as it is; so is a counterbore whose seat is no wider than `bridge`. A seat roofed over by a
+  layer printed across it (drilled out afterwards) is a bridge as wide as the seat. What lies within a breakaway gap or two layers of the bed, or of a
   surface below it, rests on it. Undersides within a layer of each other are one height; what starts in mid-air
   and what hangs as a ledge is said once per height, with how many and the worst, and where.
   Each underside is taken on its own (the faces at a height joined where they touch), and an edge is held wherever
@@ -42,6 +52,11 @@ What it checks:
   below within the overhang reach; a region with nothing under it is an island the printer would lay on air. Drawn
   on a grid of the print line (`line`), so slivers narrower than a line don't count. Also exported as `islands()`,
   with each island's pixels for whatever fixes it.
+- **Overhang, as the slicer sees it**: the area of each layer lying out past what the layer below holds (at
+  `overhang` degrees and a line), and past what the layers 5 and 20 below allow, so a long lean is held near the
+  limit. The layer just over a flat underside that the checks above judge (a bridge, a ledge, a breakaway support)
+  is left out of it there, and only there: bridges in one place hide nothing anywhere else. A step of a slope
+  narrower than a line is not left out: the slope is this check's to judge.
 - **Closed solid**: every edge is matched by a face on the other side. T-junctions count as closed, and so do hairline
   seams narrower than `HAIRLINE` (0.01 mm), which booleans leave and no printer can resolve. Wider gaps are holes.
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)

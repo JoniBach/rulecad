@@ -27,7 +27,7 @@ Soap tray 0.1.0
   ✓ every measurement is a variable
   ✓ 110 × 75 × 12 mm, fits the bed
   ✓ 6955.8 mm² flat on the bed
-  ✓ no overhangs past 45°
+  ✓ no sloped overhangs past 45°; flat undersides are checked on their own
   ✓ closed solid
 ```
 

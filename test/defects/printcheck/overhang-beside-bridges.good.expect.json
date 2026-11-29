@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a block of 2 mm bridged slots has no sliced overhang, and its bridges pass",
+  "finding": "foundations-2",
+  "code": "print.overhang.sliced",
+  "level": "pass",
+  "must_not": ["print.overhang.sliced", "print.bridge", "print.ledge"]
+}
