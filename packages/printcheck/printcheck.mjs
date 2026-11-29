@@ -161,7 +161,7 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   const layerH = printer.layer ?? 0.2;
   for (const d of flatDown) if (!held.includes(d) && !onBed.includes(d)) { const k = (Math.round(d.z / layerH) * layerH).toFixed(2); levels.set(k, [...(levels.get(k) || []), d.p]); }
   // A point on a segment (in the plane), within eps; and a segment lying along another, overlapping it
-  const onSeg = (pt, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; if (l < eps * eps) return Math.hypot(pt[0] - a[0], pt[1] - a[1]) <= eps; const t = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l; return t >= -eps && t <= 1 + eps && Math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy) <= eps; };
+  const onSeg = (pt, a, b, tol = eps) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; if (l < tol * tol) return Math.hypot(pt[0] - a[0], pt[1] - a[1]) <= tol; const t = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l; return t >= -tol && t <= 1 + tol && Math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy) <= tol; };
   const along = (a, b, c, d) => { // c–d lies on the line of a–b and overlaps it (an edge matched exactly, or by a part of it: a T-junction)
     const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < eps) return false;
     if (Math.abs((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / l > eps || Math.abs((d[0] - a[0]) * dy - (d[1] - a[1]) * dx) / l > eps) return false;
@@ -171,8 +171,10 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   const bridgeMax = printer.bridge ?? 5, line = printer.line ?? LINE;
   // Each underside on its own: the faces at a level joined where they touch, edge to edge or a corner on another's
   // edge (a T-junction, which a boolean leaves plenty of). Two pockets' ceilings at one height are two bridges, each
-  // measured to its own held edges, not to the other's across the part
+  // measured to its own held edges, not to the other's across the part. (Within a hairline: a sliver face between two
+  // faces is left out above, and they still touch across it)
   const regions = (group) => {
+    const tol = Math.max(eps, HAIRLINE);
     const parent = group.map((_, i) => i), root = (i) => (parent[i] === i ? i : (parent[i] = root(parent[i]))), join = (i, j) => { parent[root(i)] = root(j); };
     const cell = 1, cellOf = (v) => `${Math.floor(v[0] / cell)},${Math.floor(v[1] / cell)}`, byCell = new Map();
     group.forEach((p, i) => { for (const v of p) { const k = cellOf(v); byCell.set(k, [...(byCell.get(k) || []), [v, i]]); } });
@@ -180,7 +182,7 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
       const b = p[(k + 1) % p.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / cell) * 2 + 1, seen = new Set();
       for (let t = 0; t <= n; t++) {
         const q = [a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n], ci = Math.floor(q[0] / cell), cj = Math.floor(q[1] / cell);
-        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const key = `${ci + di},${cj + dj}`; if (seen.has(key)) continue; seen.add(key); for (const [v, j] of byCell.get(key) || []) if (j !== i && onSeg(v, a, b)) join(i, j); }
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const key = `${ci + di},${cj + dj}`; if (seen.has(key)) continue; seen.add(key); for (const [v, j] of byCell.get(key) || []) if (j !== i && onSeg(v, a, b, tol)) join(i, j); }
       }
     }));
     const out = new Map();
@@ -257,8 +259,10 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   else f('pass', `closed solid${tjunctions || hairlines ? ` (${[tjunctions && `${tjunctions} T-junction edges`, hairlines && `${hairlines} hairline seams under ${HAIRLINE} mm`].filter(Boolean).join(', ')}: watertight for printing)` : ''}`, 'print.closed', { gaps, tjunctions, hairlines });
   // No tick for a measure a finding here contradicts: "no overhangs" above a ledge that droops, or an underside that
   // starts in mid-air, reads as a pass to someone scanning for crosses. Those ticks become notes.
-  const needs = out.filter((x) => x.level !== 'pass' && x.level !== 'info' && SUPPORT_NEEDED.has(x.code));
-  if (needs.length) for (const x of out) if (x.level === 'pass' && (x.code === 'print.overhang' || x.code === 'print.overhang.sliced')) {
+  // (and the faces' "no sloped overhangs" beside layers that lie out past the limit: a staircase of treads each
+  // narrower than a line has no sloped face, yet leans as a slope does)
+  const needs = out.filter((x) => x.level !== 'pass' && x.level !== 'info' && SUPPORT_NEEDED.has(x.code)), leans = out.some((x) => x.code === 'print.overhang.sliced' && x.level === 'warn');
+  if (needs.length || leans) for (const x of out) if (x.level === 'pass' && (x.code === 'print.overhang' || (needs.length && x.code === 'print.overhang.sliced'))) {
     x.level = 'info';
     x.text = `${x.text.replace(/;? ?flat undersides are checked on their own/, '')}, but another finding here says part of it needs support`;
   }
@@ -334,11 +338,13 @@ function spans(polys, held, under, bridge = 5) {
   const holes = freeHoles(polys, edges, count, held);
   if (holes.length) {
     const reachOf = (pt) => (onTop(pt) ? 0 : Math.min(...supports.map((s) => nearest(pt, s).d)));
-    let whole = best; // the widest circle in the seat with its holes filled in
-    for (const hole of holes) for (const [a, b] of hole.edges) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; whole = Math.max(whole, reachOf([(m[0] + hole.middle[0]) / 2, (m[1] + hole.middle[1]) / 2])); }
-    for (const hole of holes) whole = Math.max(whole, reachOf(hole.middle));
+    // The widest circle in the seat with its holes filled in: measured at the middle of the hole straight across from
+    // each edge, and half-way to it (each edge on its own, so a hole whose outline a boolean left in pieces is still
+    // measured across its middle)
+    let whole = best;
+    for (const { m, across } of holes) whole = Math.max(whole, reachOf(across), reachOf([(m[0] + across[0]) / 2, (m[1] + across[1]) / 2]));
     if (2 * whole <= bridge + 1e-3) best = whole;
-    else for (const hole of holes) for (const [a, b] of hole.edges) {
+    else for (const { a, b } of holes) {
       const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
       for (let t = 0; t <= n; t++) { const pt = [a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n], d = reachOf(pt); if (d > reach) { reach = d; where = pt; } }
     }
@@ -346,11 +352,11 @@ function spans(polys, held, under, bridge = 5) {
   return { span: 2 * best, reach, where };
 }
 
-// The holes in an underside whose edges nothing holds: each its edges not held ([a, b]) and its middle. An edge with
-// the underside on one side of it only is on the outline (one with it on both is a T-junction inside it, which
-// booleans leave); the other side is in a hole when every way out from there runs into the underside again (eight
-// ways, an eighth of a turn apart), and outside it when one gets away. A hole narrower than a print line across is
-// one the slicer closes over, not counted. The edges round one hole are those joined corner to corner.
+// The edges of holes in an underside that nothing holds: each { a, b, m, across }, its ends, its middle, and the middle
+// of the hole straight across from it. An edge with the underside on one side of it only is on the outline (one with it
+// on both is a T-junction inside it, which booleans leave); the other side is in a hole when every way out from there
+// runs into the underside again (eight ways, an eighth of a turn apart), and outside it when one gets away. A gap
+// narrower than a print line across is one the slicer closes over (a crack), not a hole.
 function freeHoles(polys, edges, count, held) {
   const candidates = edges.filter(([k]) => count.get(k) === 1).map(([, a, b]) => [a, b]);
   if (candidates.length < 3 || candidates.every(([a, b]) => held(a, b))) return [];
@@ -381,19 +387,13 @@ function freeHoles(polys, edges, count, held) {
   const free = [];
   for (const e of outline) {
     if (e.held) continue;
-    const o = e.out, q = [e.m[0] + o[0] * d, e.m[1] + o[1] * d];
-    if (hit(q, o) < LINE) continue; // a crack, not a hole
-    let enclosed = true;
-    for (let k = 0; k < 8 && enclosed; k++) { const t = (k * Math.PI) / 4, c = Math.cos(t), s = Math.sin(t); if (hit(q, [o[0] * c - o[1] * s, o[0] * s + o[1] * c]) === Infinity) enclosed = false; }
-    if (enclosed) free.push(e);
+    const o = e.out, q = [e.m[0] + o[0] * d, e.m[1] + o[1] * d], across = hit(q, o);
+    if (across < LINE) continue; // a crack, not a hole
+    let enclosed = across < Infinity;
+    for (let k = 1; k < 8 && enclosed; k++) { const t = (k * Math.PI) / 4, c = Math.cos(t), s = Math.sin(t); if (hit(q, [o[0] * c - o[1] * s, o[0] * s + o[1] * c]) === Infinity) enclosed = false; }
+    if (enclosed) free.push({ a: e.a, b: e.b, m: e.m, across: [q[0] + (o[0] * across) / 2, q[1] + (o[1] * across) / 2] });
   }
-  // Grouped into holes by their corners, each with its middle (the middle of its edges, by length)
-  const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`, up = new Map(), root = (k) => { while (up.get(k) !== k) k = up.get(k); return k; };
-  for (const { a, b } of free) for (const v of [a, b]) if (!up.has(key(v))) up.set(key(v), key(v));
-  for (const { a, b } of free) { const ra = root(key(a)), rb = root(key(b)); if (ra !== rb) up.set(ra, rb); }
-  const holes = new Map();
-  for (const e of free) { const r = root(key(e.a)), h = holes.get(r) ?? { edges: [], sum: [0, 0], len: 0 }; h.edges.push([e.a, e.b]); h.sum[0] += e.m[0] * e.len; h.sum[1] += e.m[1] * e.len; h.len += e.len; holes.set(r, h); }
-  return [...holes.values()].map((h) => ({ edges: h.edges, middle: [h.sum[0] / h.len, h.sum[1] / h.len] }));
+  return free;
 }
 
 // seams(polys) -> { gaps, tjunctions, hairlines }: edges not matched by a reverse edge, split into T-junctions (covered

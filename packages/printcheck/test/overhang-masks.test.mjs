@@ -30,10 +30,10 @@ test('a 60° overhang is reported however many bridges the part has elsewhere', 
 
 // A 30 × 30 × 12 mm plate with a through hole and a wider seat `deep` mm up from the bed; with `layer`, the hole starts
 // that far above the seat's roof (a one-layer roof printed across the whole seat, drilled out after printing)
-const plate = (hole, seat, { deep = 4, layer = 0 } = {}) => tris(subtract(
+const plate = (hole, seat, { deep = 4, layer = 0, segments = 48 } = {}) => tris(subtract(
   cuboid({ size: [30, 30, 12], center: [0, 0, 6] }),
-  cylinder({ radius: hole / 2, height: 12 - deep - layer + 1, center: [0, 0, (deep + layer + 13) / 2], segments: 48 }),
-  cylinder({ radius: seat / 2, height: 2 * deep, center: [0, 0, 0], segments: 48 })));
+  cylinder({ radius: hole / 2, height: 12 - deep - layer + 1, center: [0, 0, (deep + layer + 13) / 2], segments }),
+  cylinder({ radius: seat / 2, height: 2 * deep, center: [0, 0, 0], segments })));
 
 test('a counterbore opening on the bed: the ring round the hole is a ledge as wide as the ring', () => {
   for (const [hole, seat] of [[3.5, 6.4], [5.6, 10.4], [9.1, 14.4]]) {
@@ -42,6 +42,23 @@ test('a counterbore opening on the bed: the ring round the hole is a ledge as wi
     assert.ok(Math.abs(ledge.values.reach - ring) < 0.2, `seat ${seat} over ${hole}: the ledge reaches ${ledge.values.reach} mm, the ring is ${ring} mm`);
     // never a bridge measured across the hole (14.4 over 9.1 was a '5.3 mm bridge', twice the ring)
     assert.ok(!find(found, 'print.bridge').length, `seat ${seat} over ${hole}:\n${said(found)}`);
+  }
+  // the same at other numbers of sides: a boolean leaves sliver faces in the ring, and its outline round the hole in
+  // pieces, which must not split the ring into ledges reaching further, nor bridges across the hole
+  for (const segments of [32, 64]) for (const [hole, seat] of [[3.5, 6], [3.5, 6.4]]) {
+    const found = check(plate(hole, seat, { segments }), printer, { slice: false }), ledges = find(found, 'print.ledge'), ring = (seat - hole) / 2;
+    assert.ok(ledges.length === 1 && ledges[0].values.count === 1 && Math.abs(ledges[0].values.reach - ring) < 0.2, `seat ${seat} over ${hole}, ${segments} sides:\n${said(found)}`);
+    assert.ok(!find(found, 'print.bridge').length, `seat ${seat} over ${hole}, ${segments} sides:\n${said(found)}`);
+  }
+});
+
+test('a counterbore on the bed no wider than the printer bridges is a bridge as wide as the seat', () => {
+  // (the whole seat, hole filled in, is within the 5 mm bridge: lines run wall to wall across it, as across a nut
+  // slot's roof with a screw hole up through it)
+  for (const segments of [48, 64]) {
+    const found = check(plate(2.5, 4.8, { segments }), printer, { slice: false }), bridge = find(found, 'print.bridge');
+    assert.ok(bridge.length === 1 && bridge[0].level === 'pass' && Math.abs(bridge[0].values.span - 4.8) < 0.1, `${segments} sides:\n${said(found)}`);
+    assert.ok(!find(found, 'print.ledge').length, said(found));
   }
 });
 
@@ -66,6 +83,12 @@ test('no overhang tick sits above a ledge warning that contradicts it', () => {
     const x = find(found, code)[0];
     assert.ok(x && x.level !== 'pass', `${code} is no tick when a ledge droops:\n${said(found)}`);
   }
+  // a staircase of treads each narrower than a line has no sloped face, but its layers lean past 45°: the faces'
+  // "no sloped overhangs" is no tick beside that
+  const stairs = union(B([0, 0, 0], [5, 10, 8]), ...Array.from({ length: 30 }, (_, i) => B([0, 0, i * 0.2], [5 + i * 0.3, 10, i * 0.2 + 0.2001])));
+  const climbed = check(tris(stairs), printer);
+  assert.equal(find(climbed, 'print.overhang.sliced')[0]?.level, 'warn', said(climbed));
+  assert.notEqual(find(climbed, 'print.overhang')[0]?.level, 'pass', said(climbed));
   // a plain block still ticks both, and the words say what they measure
   const block = check(tris(B([0, 0, 0], [10, 10, 10])), printer);
   assert.equal(find(block, 'print.overhang')[0]?.level, 'pass');
