@@ -1229,6 +1229,37 @@ export function frameModelOf(s, helpers) {
 
 // the downward movement of a node, and along a beam between two stations (the worst of the element stations there)
 const sagAt = (r, node, down) => dot(r.displacements[node].slice(0, 3), down);
+
+/**
+ * A join's part in the drop of one load, from the frame's own solve (join.drop, and cad measured working back to the
+ * spring): the load alone, its own weight left out (a dial set to 0 with the hook on and read with the mass hung), as
+ * drawn, with the join's bending spring set to any figure and every other join's spring as it is. Null where the solve
+ * has no spring for the join or no node for the load.
+ * @param {object} fm frameModelOf's @param {number} index the join's index @param {object} load one of fm.loads
+ * @returns {{ dropAt: (bending: number) => number, spring: number } | null} the drop in mm at the load's node, for a
+ *   bending spring in N·mm/rad (Infinity: the join held rigid in bending), and the spring the join has
+ */
+export function joinDropOf(fm, index, load) {
+  const mine = fm.springs.filter((p) => p.x.j.index === index && p.el);
+  if (!mine.length || !fm.cases.length) return null;
+  const loads = fm.nodeLoads(fm.cases[0].values, load),
+    node = loads[0]?.node;
+  if (!node) return null;
+  const dropAt = (bending) => {
+    const model = {
+      ...fm.model,
+      elements: fm.model.elements.map((q) => {
+        const sp = mine.filter((p) => p.el.id === q.id);
+        if (!sp.length) return q;
+        const ends = { ...q.ends };
+        for (const p of sp) ends[p.end] = { ...ends[p.end], ry: bending, rz: bending };
+        return { ...q, ends };
+      }),
+    };
+    return sagAt(solveFrame(model).statics({ loads, gravity: [0, 0, 0] }), node, fm.down);
+  };
+  return { dropAt, spring: mine[0].x.k.bending };
+}
 function sagAlong(r, beam, from, to, down) {
   let most = -Infinity,
     where = from;

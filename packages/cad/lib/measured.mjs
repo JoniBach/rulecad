@@ -22,6 +22,7 @@ import { slotModel, JOIN_SET, joinRuleSet } from '@rulecad/frames';
 import { fixingsContext } from './design.mjs';
 import { fixingsFor, threads } from '@rulecad/fixings';
 import { couponFigure } from './frameprint.mjs';
+import { springFor } from './joins.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10),
   n = (x) => String(Number(Number(x).toFixed(4)));
@@ -106,19 +107,23 @@ function slotRule(project, set, key, data) {
 // The joint rig (examples/bench/projects/benchmarks/MEASURE.md, rows 34 to 37): a join's bending spring, written to the
 // joins set or a bought fitting's set, and a slot nut's hold along its slot, which no maker publishes, so a nut's set
 // has no rule for it until it is measured
-const RIG = 'the joint rig (examples/bench/projects/benchmarks/MEASURE.md)';
-function rigRule(set, key, data) {
+const RIG_SAID = 'the joint rig (examples/bench/projects/benchmarks/MEASURE.md)';
+function rigRule(set, key, data, frame = null) {
   if (data.part === 'slot_nut' && key === 'hold_along')
     return {
       unit: 'N',
       predicted: null,
       was: 'no figure: no maker publishes it',
-      source: `${RIG}, a luggage scale`,
-      rule: `The pull along its slot at which this nut slips, its screw tightened as its maker says (or firmly by hand with a hex key where it says nothing): the reading on ${RIG}'s luggage scale as the nut moved`,
+      source: `${RIG_SAID}, a luggage scale`,
+      rule: `The pull along its slot at which this nut slips, its screw tightened as its maker says (or firmly by hand with a hex key where it says nothing): the reading on ${RIG_SAID}'s luggage scale as the nut moved`,
     };
   // what a spring measured on the rig is, in place of the estimate's sentence ("a working guess ... until the joint rig
   // measures it"); the drop it came from goes in its source
-  const how = `measured on ${RIG}: a beam held out by the join, the drop of its end under a hung mass less the beam's own bending (F L² / that)`;
+  // (or on a frame of the maker's own: the spring that gives the drop read in that frame's solve)
+  const RIG = frame ? `the frame ${frame}, a dial on a beam held out by the join` : RIG_SAID,
+    how = frame
+      ? `measured on the frame ${frame}: a beam held out by the join, the drop of its end under a hung mass, and the spring that gives that drop in the frame's own solve`
+      : `measured on ${RIG}: a beam held out by the join, the drop of its end under a hung mass less the beam's own bending (F L² / that)`;
   const turn = (who) => ({
     bending: `How stiffly ${who} holds the end of a beam against turning across its axis`,
     twist: `How stiffly ${who} holds the end of a beam against twisting about its own axis`,
@@ -363,12 +368,12 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   const writes = [],
     slots = new Map(); // (every value is checked before any is written, so a refusal leaves the rule sets as they were)
   // a rule's new value, checked before anything is written (a refusal leaves the rule sets as they were)
-  const writeRule = (k, value, { from = null, unit: u = unit } = {}) => {
+  const writeRule = (k, value, { from = null, unit: u = unit, frame = null } = {}) => {
     const { set, rule: key, data, file, text, copied } = ruleFile(k);
     const old = data.rules?.[key],
       known =
         slotRule(project, set, key, data) ??
-        rigRule(set, key, data) ??
+        rigRule(set, key, data, frame) ??
         couponRule(set, key, data) ??
         boltRule(set, key, data) ??
         fixingsRule(project, set, key) ??
@@ -434,16 +439,36 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
       if (p.rig) {
         const r = p.rig,
           n = (x) => String(Number(Number(x).toFixed(3)));
-        if (!(value > r.beam))
+        const frame = r.from === 'frame',
+          rigidSaid = frame
+            ? `the ${n(r.rigid)} mm the frame gives under ${n(r.force)} N at ${n(r.arm)} mm with the join held rigid`
+            : `the ${n(r.rigid)} mm the beam bends by itself under ${n(r.force)} N at ${n(r.arm)} mm`;
+        // the spring that gives the drop read, from the same model the prediction came from: the frame solved again at
+        // each step of a bounded search, or the rig's closed form
+        const found = typeof r.dropAt === 'function' ? springFor(r, value) : { refused: 'unsolved' };
+        if (found.refused === 'stiff')
           throw new CadError(
             'measured.value',
-            `${k}: ${n(value)} mm is no more than the ${n(r.beam)} mm the beam bends by itself under ${n(r.force)} N at ${n(r.arm)} mm, so the join would be stiffer than solid metal: read the drop again, from the dial's reading with the mass hung less its reading without`,
+            `${k}: ${n(value)} mm is no more than ${rigidSaid}, so the join would be stiffer than solid metal: read the drop again, from the dial's reading with the mass hung less its reading without`,
           );
-        const spring = (r.force * r.arm * r.arm) / (value - r.beam),
+        if (found.refused === 'soft')
+          throw new CadError(
+            'measured.value',
+            `${k}: ${n(value)} mm is more than the join can give: even a million times softer than its ${(r.spring / 1e6).toFixed(3)} N·m/mrad it drops ${n(found.most)} mm, so something else gives (a support or another join loose, the dial's arm moving): look at what holds the frame and the dial, and read the drop again`,
+          );
+        if (found.refused)
+          throw new CadError(
+            'measured.value',
+            `${k}: no join spring was found that gives ${n(value)} mm${frame ? " in the frame's solve" : ''}, so nothing is written: read the drop again, and check the frame's supports`,
+          );
+        const spring = found.spring,
           figure = Number((spring * r.per).toPrecision(4));
         writeRule(r.rule, figure, {
           unit: r.unit,
-          from: `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), less the beam's own ${n(r.beam)} mm, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`,
+          frame: frame ? `${project}/${name}` : null,
+          from: frame
+            ? `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), in the frame's solve where ${n(r.rigid)} mm of it is the frame with the join held rigid, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`
+            : `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), less the beam's own ${n(r.beam)} mm, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`,
         });
       }
       // the beam coupon: the modulus from its sag, the strength from the mass it broke at

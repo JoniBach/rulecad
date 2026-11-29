@@ -5,12 +5,13 @@
 // fasten's are. Once built, the checks: join.geometry (the end meets the face square and flush, where the join says,
 // on a slot where the kind needs one), join.end (every beam end is joined or capped), join.stiffness (each join's
 // spring for a frame's solve, saying whether it was measured on the joint rig, and when, or is an estimate),
-// join.fitting (a kind whose fitting comes later), and join.drop (a beam held by one join with a mass on it, as on the
-// joint rig: its drop, a prediction cad measured turns into the join's spring).
+// join.fitting (a kind whose fitting comes later), and join.drop (a beam held by one join and nothing else, a mass on it:
+// its drop, from the frame's own solve or on the joint rig, a prediction cad measured turns into the join's spring).
 import { JOINS, JOIN_SCALE, joinModel } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { joinFitting, fittedStiffness } from './fittings.mjs';
+import { joinDropOf } from './framecheck.mjs';
 
 const KEYS = ['kind', 'a', 'b', 'fitting', 'screw', 'brace', 'load', 'nut', 'face', 'shape', 'note'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
@@ -499,7 +500,6 @@ export function joinChecks(s, f) {
       },
     );
   }
-  dropChecks(s, f, worlds);
   // every beam end joined or capped
   const ends = covered(s),
     beams = s.objects.filter((o) => o.beam && !o.unplaced && ids.includes(o.id)),
@@ -515,104 +515,280 @@ export function joinChecks(s, f) {
   else f('pass', `every beam end is joined or capped (${beams.length * 2} ends)`, null, { code: 'join.end' });
 }
 
+// what a beam carries: items placed on it, and on those, and so on
+function carriedBy(items, id) {
+  const on = new Set([id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const it of items) {
+      const at = typeof it.at === 'string' ? it.at.trim().split('.')[0] : null;
+      if (at && on.has(at) && !on.has(it.id)) {
+        on.add(it.id);
+        grew = true;
+      }
+    }
+  }
+  return on;
+}
+
+// a support said on the beam, or a foot fitted to one of its ends
+function supportsOn(a, id, mine) {
+  const out = [];
+  for (const addr of Object.keys(a.frame?.supports ?? {})) if (mine(addr)) out.push(`the support at ${addr}`);
+  for (const it of a.items || []) {
+    const kind = it.fitting?.kind ?? (it.bought && /foot|castor/i.test(it.bought) ? 'foot' : null),
+      m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
+    if (m && m[1] === id && /foot|castor/.test(kind ?? '')) out.push(`${it.id}, a ${kind}`);
+  }
+  return out;
+}
+
+// a fasten, a fit or a joint between what the beam carries (mine) and a part it does not (off), leaving out the joins'
+// own screws and a fasten's own fits (its screw's and its nut's: the fasten's)
+function partsHolding(s, mine, off) {
+  const out = [],
+    a = s.a,
+    joins = new Set(s.joins.flatMap((x) => x.fasten ?? []));
+  (a.fasten || []).forEach((x, i) => {
+    if (joins.has(i) || !x) return;
+    const parts = [x.into, ...(Array.isArray(x.through) ? x.through : [])];
+    if (parts.some(mine) && parts.some(off)) out.push(x.note ?? `the fasten of ${parts.filter(Boolean).join(', ')}`);
+  });
+  for (const x of s.fits || [])
+    if (x.fasten == null && ((mine(x.a) && off(x.b)) || (mine(x.b) && off(x.a))))
+      out.push(x.label ?? `the fit of ${x.a} and ${x.b}`);
+  for (const x of a.joints || []) if (mine(x.child) && off(x.parent)) out.push(`joint ${x.id}`);
+  return out;
+}
+
 /**
- * join.drop: a beam held by one join at one end and by nothing else, a mass hung on it (on the beam, or on an item placed
- * on it), is a cantilever from that join, as on the joint rig. Its drop under the mass is the beam's own bending and the
- * join's turning: d = F L³ / (3 E I) + F L² / k, L from b's face to the load along the beam, E I the beam's across the
- * load, k the join's bending spring. Each is a prediction cad measured takes (<beam>.drop=<mm>): the measured drop less
- * the beam's own gives the join's spring, F L² / (d - F L³ / 3 E I), written to the rule the spring came from.
- * @param {object} s a built assembly @param {Function} f the findings' sink @param {number[][]} worlds each item's place
+ * What holds a beam besides one join at its end, in words: another join, a support or a foot on it, a fasten or a fit
+ * between it (or an item it carries) and a part it does not carry, or a joint that mounts it (or an item it carries)
+ * on such a part. A beam held by any of these is no cantilever from the join, so it gets no join.drop. The join's own
+ * screws and fitting, and the items the beam carries (a hanger, the mass's hook), hold nothing else.
+ * @param {object} s a built assembly @param {object} j one of s.joins @param {string} id the beam it holds at an end
+ * @returns {string[]} each thing that also holds it, as the assembly names it
  */
-function dropChecks(s, f, worlds) {
-  const loads = (s.motion.loads || []).map((l, i) => ({ ...l, at: s.a.loads?.[i]?.at })).filter((l) => l.mass != null),
+export function heldElsewhere(s, j, id) {
+  const on = carriedBy(s.a.items || [], id),
+    first = (n) => (typeof n === 'string' ? n.trim().split('.')[0] : null),
+    mine = (n) => on.has(first(n)),
+    off = (n) => first(n) != null && !on.has(first(n));
+  const out = [
+    ...s.joins.filter((x) => x !== j && x.items.includes(id)).map((x) => x.label),
+    ...supportsOn(s.a, id, mine),
+    ...partsHolding(s, mine, off),
+  ];
+  return [...new Set(out)];
+}
+
+const at4 = (W, p) => [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]),
+  along4 = (W, v) => [0, 1, 2].map((r) => W[4 * r] * v[0] + W[4 * r + 1] * v[1] + W[4 * r + 2] * v[2]);
+
+// whether a beam lies along the bench, as the joint rig's base beam does: both its ends at the assembly's lowest
+function benchOf(s, worlds, ids, down) {
+  const height = new Map();
+  for (const o of s.objects) {
+    const W = worlds[ids.indexOf(o.id)];
+    if (!o.beam || o.unplaced || !W) continue;
+    height.set(
+      o.id,
+      [at4(W, [0, 0, 0]), at4(W, [0, 0, o.beam.length])].map((p) => -dot(p, down)),
+    );
+  }
+  const lowest = Math.min(...[...height.values()].flat());
+  return (id) => height.has(id) && height.get(id).every((h) => h <= lowest + 1);
+}
+
+// a load on a beam held out from a join: where it is, how far out along the beam, the force across it, and which of
+// the section's axes it bends about (dx, dy: its share along the section's x and y); null where it is not out along it
+function loadOut(W, len, e, P, l, down) {
+  const root = at4(W, [0, 0, e === 'a' ? 0 : len]),
+    tip = at4(W, [0, 0, e === 'a' ? len : 0]);
+  const u = [0, 1, 2].map((c) => (tip[c] - root[c]) / len),
+    sx = along4(W, [1, 0, 0]),
+    sy = along4(W, [0, 1, 0]);
+  const L = dot(sub(P, root), u),
+    across = down.map((c, q) => c - u[q] * dot(down, u)),
+    share = Math.hypot(...across);
+  if (!(L > 0) || !(share > 1e-6)) return null;
+  return { L, F: l.mass * 9.80665 * share, dx: dot(across, sx) / share, dy: dot(across, sy) / share };
+}
+
+// the frame's own solve of a load on the beam a join holds out, where the solve has both beams and the load on it
+function solvedFor(fm, j, l) {
+  const [id, host] = j.items;
+  if (!fm.beams.has(id) || !fm.beams.has(host)) return null;
+  const fl = fm.loads.find((x) => x.index === l.index);
+  return fl && (fl.beam ?? fl.mount?.beam)?.id === id ? joinDropOf(fm, j.index, fl) : null;
+}
+
+// the drop from the frame's own solve: with the join's spring, and with the join held rigid; null where it is not solved
+function frameDrop(at, k) {
+  let drop, rigid;
+  try {
+    drop = at.dropAt(k);
+    rigid = at.dropAt(Infinity);
+  } catch {
+    return null; // (the solve refused the load alone: the drop is not predicted, and the finding says so)
+  }
+  return Number.isFinite(drop) && Number.isFinite(rigid) ? { drop, rigid } : null;
+}
+
+/**
+ * join.drop: a beam held by one join at one end and by nothing else (heldElsewhere), a mass hung on it (on the beam, or
+ * on an item placed on it). Its drop under the mass is a prediction cad measured takes (<beam>.drop=<mm>) and works back
+ * to the join's bending spring, written to the rule the spring came from.
+ *
+ * Where the frame is solved on supports it is given (frame.supports, or its feet), the drop is the frame's own: the load
+ * alone (the dial set to 0 with the hook on), with the join's spring, and with the join held rigid, the difference
+ * being the join's turning. So a post the join hangs from bends and turns in it too, and cad measured finds the spring
+ * that gives the drop read by solving the frame again (joinDropOf, springFor).
+ *
+ * Where it is not (no supports said: the joint rig, whose base beam is clamped to the bench), the beam it hangs from is
+ * taken as held along its length, and only where it lies along the bench, its whole length at the assembly's lowest:
+ * d = F L³ / (3 E I) + F L² / k, L from b's face to the load along the beam, E I the beam's across the load, k the
+ * join's bending spring. Anywhere else the drop is not predicted, and the finding says how to have it predicted.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ model: object } | null} frame what frameChecks gave: the frame's model where it was solved
+ */
+export function joinDropChecks(s, f, frame) {
+  if (!s.joins?.length) return;
+  const loads = (s.motion.loads || [])
+      .map((l, i) => ({ ...l, index: i, at: s.a.loads?.[i]?.at }))
+      .filter((l) => l.mass != null),
     ids = s.motion.items.map((x) => x[0]);
   if (!loads.length) return;
-  const items = s.a.items || [],
+  const worlds = placeItems(s.motion, s.jointValues),
     G = s.motion.gravity,
     g = Math.hypot(...G) || 1,
     down = G.map((c) => c / g);
-  const pt = (W, p) => [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]);
-  const dir = (W, v) => [0, 1, 2].map((r) => W[4 * r] * v[0] + W[4 * r + 1] * v[1] + W[4 * r + 2] * v[2]);
+  // the frame's solve, where it rests on supports given (not guessed at its lowest ends)
+  const fm = frame?.model,
+    solved = fm?.supports?.length && fm.supports.every((x) => !x.why.startsWith('a lowest end')) ? fm : null,
+    onBench = benchOf(s, worlds, ids, down);
   for (const j of s.joins) {
-    const [id] = j.items,
-      e = j.end[0];
-    // held by this join alone: in no other join, as a or b
-    if (s.joins.some((x) => x !== j && x.items.includes(id))) continue;
-    const on = new Set([
-      id,
-      ...items.filter((it) => typeof it.at === 'string' && it.at.trim().startsWith(`${id}.`)).map((it) => it.id),
-    ]);
-    const mine = loads.filter((l) => on.has(ids[l.item]));
-    if (!mine.length) continue;
-    const beam = s.objects.find((o) => o.id === id)?.beam,
-      W = worlds[ids.indexOf(id)],
-      fig = beam?.figures,
-      mat = beam?.material;
-    const E = mat?.modulus,
-      Ix = fig?.inertiaX?.value,
-      Iy = fig?.inertiaY?.value,
-      k = j.model.stiffness.bending;
-    if (!(E > 0 && Ix > 0 && Iy > 0 && W)) {
-      f(
-        'info',
-        `${j.label}: ${id} hangs from this join alone, but its profile gives no second moments or its material no modulus, so its drop is not predicted`,
-        null,
-        { code: 'join.drop', refs: { join: j.index, beam: id } },
-      );
-      continue;
-    }
-    const len = beam.length,
-      root = pt(W, [0, 0, e === 'a' ? 0 : len]),
-      tip = pt(W, [0, 0, e === 'a' ? len : 0]);
-    const u = [0, 1, 2].map((c) => (tip[c] - root[c]) / len),
-      sx = dir(W, [1, 0, 0]),
-      sy = dir(W, [0, 1, 0]);
-    for (const l of mine) {
-      const P = pt(worlds[l.item], [l.frame[3], l.frame[7], l.frame[11]]),
-        L = [0, 1, 2].reduce((a, c) => a + (P[c] - root[c]) * u[c], 0);
-      const across = down.map((c, q) => c - u[q] * [0, 1, 2].reduce((a, r) => a + down[r] * u[r], 0)),
-        share = Math.hypot(...across);
-      const F = l.mass * 9.80665 * share,
-        dx = [0, 1, 2].reduce((a, c) => a + across[c] * sx[c], 0) / (share || 1),
-        dy = [0, 1, 2].reduce((a, c) => a + across[c] * sy[c], 0) / (share || 1);
-      if (!(L > 0) || !(share > 1e-6)) continue;
+    const [id] = j.items;
+    if (heldElsewhere(s, j, id).length) continue;
+    const on = carriedBy(s.a.items || [], id),
+      mine = loads.filter((l) => on.has(ids[l.item]));
+    if (mine.length) dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench });
+  }
+}
+
+// one join's join.drop findings, a load at a time
+function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
+  const [id, host] = j.items,
+    beam = s.objects.find((o) => o.id === id)?.beam,
+    W = worlds[ids.indexOf(id)],
+    E = beam?.material?.modulus,
+    Ix = beam?.figures?.inertiaX?.value,
+    Iy = beam?.figures?.inertiaY?.value,
+    k = j.model.stiffness.bending;
+  if (!(E > 0 && Ix > 0 && Iy > 0 && W)) {
+    f(
+      'info',
+      `${j.label}: ${id} hangs from this join alone, but its profile gives no second moments or its material no modulus, so its drop is not predicted`,
+      null,
+      { code: 'join.drop', refs: { join: j.index, beam: id } },
+    );
+    return;
+  }
+  const rule = writesTo(j),
+    name = `${id}.drop`,
+    spring = `${(k / 1e6).toFixed(3)} N·m/mrad spring (${restsOn(j.model.stiffness)})`,
+    back = `Measure it with a dial indicator and write it back: cad measured ${s.project}/${s.name} ${name}=<mm>, and the spring goes to ${rule.rule}`;
+  let unsaid = false;
+  for (const l of mine) {
+    const P = at4(worlds[l.item], [l.frame[3], l.frame[7], l.frame[11]]),
+      out = loadOut(W, beam.length, j.end[0], P, l, down);
+    if (!out) continue;
+    const { L, F, dx, dy } = out,
+      where = l.at ?? `${id}`,
+      said = `${j.label}: ${id} hangs from it alone, so ${l.mass} kg at ${where}, ${mm(L)} mm out from ${host}'s face, drops it`,
+      rig = { force: F, arm: L, rule: rule.rule, per: rule.per, unit: rule.unit, what: rule.what, join: j.label };
+    // the frame's own solve: the load alone, with the join's spring and with the join rigid
+    const at = solved && solvedFor(solved, j, l),
+      fd = at && frameDrop(at, k);
+    let drop, values, text;
+    if (fd) {
+      const turning = fd.drop - fd.rigid;
+      drop = fd.drop;
+      values = { drop: n3(drop), rigid: n3(fd.rigid), join: n3(turning), force: n3(F), arm: n3(L), bending: k };
+      Object.assign(rig, { rigid: fd.rigid, from: 'frame', spring: k });
+      Object.defineProperty(rig, 'dropAt', { value: at.dropAt, enumerable: false });
+      text = `${said} ${n3(drop)} mm in the frame's own solve, held at ${solved.supports.map((x) => x.where).join(', ')}: ${n3(fd.rigid)} mm with this join held rigid (the beam's own bending and all the frame gives under it) and ${n3(turning)} mm more from the join turning on its ${spring}. ${back}, worked out from the same solve`;
+    } else if (!at && onBench(host)) {
       const beamDrop = ((F * L ** 3) / (3 * E)) * ((dx * dx) / Iy + (dy * dy) / Ix),
         joinDrop = (F * L * L) / k,
-        drop = beamDrop + joinDrop;
-      const rule = writesTo(j),
-        name = `${id}.drop`,
-        where = l.at ?? `${id}`;
-      const trust = restsOn(j.model.stiffness);
-      f(
-        'info',
-        `${j.label}: ${id} hangs from it alone, so ${l.mass} kg at ${where}, ${mm(L)} mm out from ${j.items[1]}'s face, drops it ${n3(drop)} mm: ${n3(beamDrop)} mm the beam's own bending (E ${E} MPa, I ${Math.round(dx * dx > 0.5 ? Iy : Ix)} mm⁴) and ${n3(joinDrop)} mm the join turning on its ${(k / 1e6).toFixed(3)} N·m/mrad spring (${trust}). Measure it with a dial indicator and write it back: cad measured ${s.project}/${s.name} ${name}=<mm>, and the spring goes to ${rule.rule}`,
-        null,
-        {
-          code: 'join.drop',
-          at: P.map(r3),
-          values: { drop: n3(drop), beam: n3(beamDrop), join: n3(joinDrop), force: n3(F), arm: n3(L), bending: k },
-          predict: {
-            name,
-            figure: `drop of ${id} at ${where} under ${l.mass} kg`,
-            value: n3(drop),
-            unit: 'mm',
-            rig: {
-              force: F,
-              arm: L,
-              beam: beamDrop,
-              spring: k,
-              rule: rule.rule,
-              per: rule.per,
-              unit: rule.unit,
-              what: rule.what,
-              join: j.label,
-            },
-          },
-          refs: { join: j.index, kind: j.kind, beam: id, rule: rule.rule },
-        },
-      );
+        I = Math.round(dx * dx > 0.5 ? Iy : Ix);
+      drop = beamDrop + joinDrop;
+      values = { drop: n3(drop), beam: n3(beamDrop), join: n3(joinDrop), force: n3(F), arm: n3(L), bending: k };
+      Object.assign(rig, { beam: beamDrop, rigid: beamDrop, from: 'rig', spring: k });
+      Object.defineProperty(rig, 'dropAt', { value: (q) => beamDrop + (F * L * L) / q, enumerable: false });
+      text = `${said} ${n3(drop)} mm: ${n3(beamDrop)} mm the beam's own bending (E ${E} MPa, I ${I} mm⁴) and ${n3(joinDrop)} mm the join turning on its ${spring}. This takes ${host} as held along its length, clamped to the bench as the joint rig's base beam is, since the frame is not solved on supports it is given; on any other frame say how it is held ("frame": { "supports" }) and the drop is taken from the frame's solve. ${back}`;
+    } else {
+      unsaid = true;
+      continue;
     }
+    f('info', text, null, {
+      code: 'join.drop',
+      at: P.map(r3),
+      values,
+      predict: { name, figure: `drop of ${id} at ${where} under ${l.mass} kg`, value: n3(drop), unit: 'mm', rig },
+      refs: { join: j.index, kind: j.kind, beam: id, rule: rule.rule, from: rig.from },
+    });
   }
+  if (unsaid)
+    f(
+      'info',
+      `${j.label}: ${id} hangs from this join alone, but its drop is not predicted: ${solved ? `the frame's solve does not reach ${id} and ${host}, or does not hold under the load alone` : `the frame is not solved on supports it is given, and ${host} does not lie along the bench as the joint rig's base beam does, so how much it gives under the load is not known`}. Say how the frame is held ("frame": { "supports": { "${host}.a": "fixed" } }, or fit its feet) and the drop is taken from the frame's solve`,
+      null,
+      { code: 'join.drop', refs: { join: j.index, beam: id } },
+    );
+}
+
+/**
+ * The bending spring that makes a join.drop prediction's drop the one measured: a bisection over the spring's give (one
+ * over the spring), solving the drop afresh each step (the frame's solve, or the rig's closed form), at most `steps`
+ * times. Refused, with why, where no spring can give it: a drop no more than the beam with the join rigid, or more than
+ * the join gives at its softest.
+ * @param {{ dropAt: (bending: number) => number, rigid: number, spring: number }} rig the prediction's rig
+ * @param {number} drop the drop measured, mm @param {number} [steps]
+ * @returns {{ spring: number } | { refused: 'stiff' | 'soft' | 'unsolved', most?: number }}
+ */
+export function springFor(rig, drop, steps = 80) {
+  if (!(drop > rig.rigid)) return { refused: 'stiff' };
+  const at = (give) => {
+    try {
+      const d = rig.dropAt(1 / give);
+      return Number.isFinite(d) ? d : NaN;
+    } catch {
+      return NaN;
+    }
+  };
+  // the give that drops it at least as far: from the spring as it is, four times softer each step, to a millionth of it
+  let lo = 0,
+    hi = 1 / rig.spring,
+    most = at(hi),
+    n = 0;
+  while (most < drop && n < 10) {
+    lo = hi;
+    hi *= 4;
+    most = at(hi);
+    n++;
+  }
+  if (Number.isNaN(most)) return { refused: 'unsolved' };
+  if (most < drop) return { refused: 'soft', most };
+  for (; n < steps && hi - lo > 1e-12 * hi; n++) {
+    const mid = (lo + hi) / 2,
+      d = at(mid);
+    if (Number.isNaN(d)) return { refused: 'unsolved' };
+    if (d < drop) lo = mid;
+    else hi = mid;
+  }
+  if (hi - lo > 1e-6 * hi) return { refused: 'unsolved' };
+  return { spring: 2 / (lo + hi) };
 }
 const n3 = (x) => +Number(x).toFixed(3);
 

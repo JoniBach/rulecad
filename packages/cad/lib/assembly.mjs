@@ -64,7 +64,7 @@ import { boughtBuilt, boughtFindings, boughtSets } from './bought.mjs';
 import { orderChecks } from './order.mjs';
 import { beamBuilt, beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
 import { fittingBuilt, fittingFindings, plasticOf } from './fittings.mjs';
-import { expandJoins, joinChecks } from './joins.mjs';
+import { expandJoins, joinChecks, joinDropChecks } from './joins.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { frameChecks } from './framecheck.mjs';
 import { sizeChecks } from './framesize.mjs';
@@ -2229,7 +2229,8 @@ export function checkAssembly(s) {
   motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project));
   powerChecks(s, f);
   loadChecks(s, f, { placeItems, jointValues, mul });
-  frameChecks(s, f, { placeItems, jointValues, mul });
+  // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
+  joinDropChecks(s, f, frameChecks(s, f, { placeItems, jointValues, mul }));
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f);
   gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named) });
