@@ -466,6 +466,8 @@ export function mesh(a, b, { centre, width } = {}) {
   // flanks keep their slope: moving the pinion off it shortens the rack's share of the path instead.)
   const at = centre ?? need, given = centre !== undefined && Math.abs(centre - need) > 0.005;
   let awAt = al, path;
+  // (two outer gears closer than their base circles' radii together, or axes at or past each other, can't roll at all)
+  const crowded = !(at > 0) || (b.kind === 'external' && at < rb1 + b.base / 2);
   if (b.kind === 'external') {
     awAt = Math.acos(Math.min(1, (rb1 + b.base / 2) / at));
     path = Math.sqrt(ra1 ** 2 - rb1 ** 2) + Math.sqrt((b.tip / 2) ** 2 - (b.base / 2) ** 2) - at * Math.sin(awAt);
@@ -483,7 +485,9 @@ export function mesh(a, b, { centre, width } = {}) {
   if (overlap) contact += overlap;
   const sense = b.kind === 'rack' ? `${fmt(ratio)} mm of rack a turn (${fmt(ratio / 360, 4)} mm a degree)` : `${fmt(Math.abs(ratio), 4)} turns of the second for each turn of the first (${a.teeth}:${b.teeth}), ${ratio < 0 ? 'turning opposite ways' : 'the same way'}`;
   const where = given ? ` at the ${fmt(at, 3)} mm centre given (${fmt(need, 3)} mm is where they mesh as drawn)` : '';
-  if (!(contact > 0)) f('fail', `the teeth don't reach each other${where || ` at ${fmt(at, 3)} mm`}: no pair ever takes up the drive, and the gears slip round: bring the axes to ${fmt(need, 3)} mm`, 'mesh.contact', { contact, centre: at });
+  // (judged on the path across the teeth: a helical's twist carries on a contact that is there, it makes none)
+  if (crowded) f('fail', `the axes are too close${where || ` at ${fmt(at, 3)} mm`}: ${at > 0 ? 'the gears\' base circles overlap, so the teeth can\'t roll on each other' : 'the distance between them has to be above 0'}, and they jam: bring the axes to ${fmt(need, 3)} mm`, 'mesh.contact', { contact, centre: at });
+  else if (!(path > 0)) f('fail', `the teeth don't reach each other${where || ` at ${fmt(at, 3)} mm`}: no pair ever takes up the drive, and the gears slip round: bring the axes to ${fmt(need, 3)} mm`, 'mesh.contact', { contact, centre: at });
   else if (contact < 1) f('fail', `contact ratio ${fmt(contact)}${where}: under 1, a pair of teeth lets go before the next takes up, and the drive jumps: ${given && centre > need ? `bring the axes closer, to ${fmt(need, 3)} mm, or ` : ''}more teeth, or a longer addendum`, 'mesh.contact', { contact, centre: at });
   else if (contact < 1.2) f('warn', `contact ratio ${fmt(contact)}${where}: under 1.2 the drive is rough, and a printed tooth's errors can make it jump`, 'mesh.contact', { contact, centre: at });
   else f('pass', `contact ratio ${fmt(contact)}${overlap ? ` (${fmt(contact - overlap)} across the teeth and ${fmt(overlap)} along their twist)` : ''}${where}: ${fmt(contact)} pairs of teeth share the load on average`, 'mesh.contact', { contact, centre: at });
@@ -496,8 +500,12 @@ export function mesh(a, b, { centre, width } = {}) {
     : b.kind === 'internal' ? [b.root / 2 - at - ra1, b.tip / 2 - at - rf1]
     : [at - ra1 - b.rootLine, at - rf1 - b.tipLine];
   const least = Math.min(...clear), drawn = m * (a.rack.dedendum - a.rack.addendum), names = ['the first gear\'s tips', `the ${b.kind === 'internal' ? 'ring' : b.kind === 'rack' ? 'rack' : 'second gear'}'s tips`];
-  const addenda = [a.rack.addendum, b.rack.addendum], short = clear.map((x, i) => Math.max(0, drawn - x) / m), cut = short.map((k, i) => +(addenda[i] - k).toFixed(3));
-  const advice = short.some((k) => k > 1e-3) ? `shorten ${short.every((k) => k > 1e-3) ? 'both gears\' tips' : names[short[0] > 1e-3 ? 0 : 1]} to give back the ${fmt(drawn, 3)} mm of room they were drawn with (${short.map((k, i) => (k > 1e-3 ? `addendum: ${cut[i]} on ${i ? 'the second' : 'the first'}` : '')).filter(Boolean).join(', ')}), or less profile shift` : 'less profile shift';
+  // The shortening is reckoned where the gears belong: axes set tighter than that (outer gears or a rack closer, a
+  // pinion further out in its ring) want moving back, not shorter tips; at a looser centre, the room there
+  const tighter = (b.kind === 'internal' ? at - need : need - at) > 0.005, room = tighter ? clear.map((x) => x + Math.abs(need - at)) : clear;
+  const addenda = [a.rack.addendum, b.rack.addendum], short = room.map((x) => Math.max(0, drawn - x) / m), cut = short.map((k, i) => +(addenda[i] - k).toFixed(3));
+  const shorten = short.some((k) => k > 1e-3) ? `shorten ${short.every((k) => k > 1e-3) ? 'both gears\' tips' : names[short[0] > 1e-3 ? 0 : 1]} to give back the ${fmt(drawn, 3)} mm of room they were drawn with (${short.map((k, i) => (k > 1e-3 ? `addendum: ${cut[i]} on ${i ? 'the second' : 'the first'}` : '')).filter(Boolean).join(', ')}), or less profile shift` : '';
+  const advice = tighter ? `${b.kind === 'internal' ? `bring the pinion's axis to ${fmt(need, 3)} mm from the ring's` : b.kind === 'rack' ? `lift the pinion's axis to ${fmt(need, 3)} mm from the rack's pitch line` : `move the axes apart, to ${fmt(need, 3)} mm`}${shorten ? `, and ${shorten}` : ''}` : shorten || 'less profile shift';
   const worst = names[clear[0] <= clear[1] ? 0 : 1];
   if (least < 0) f('fail', `${worst} reach ${fmt(-least, 3)} mm into the mate's roots${where || ` at ${fmt(at, 3)} mm`}: the teeth jam: ${advice}`, 'mesh.tipClearance', { clearance: least, centre: at, addendum: cut });
   else if (least < 0.1 * m) f('warn', `${fmt(least, 3)} mm of room under ${worst}${where} (drawn with ${fmt(drawn, 3)}): a print that comes out a little fat rubs there: ${advice}`, 'mesh.tipClearance', { clearance: least, centre: at, addendum: cut });

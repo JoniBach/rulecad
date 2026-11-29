@@ -7,8 +7,9 @@ bump: minor
 
 - `mesh(a, b, { centre })` works out the contact ratio, and the working pressure angle it returns, at the centre
   given, not at the one the gears need: 20 teeth on 40 at module 1 set 31 mm apart now fail `mesh.contact` at 0.74
-  (they passed at 1.63). Pairs set apart so far that the teeth never meet fail and say so. A pair off its centre that
-  passed before can now warn or fail.
+  (they passed at 1.63). Pairs set apart so far that the teeth never meet fail and say so, helical pairs too (a long
+  twist no longer makes up for teeth that don't reach), and so do axes so close that the base circles overlap, or at
+  no distance at all. A pair off its centre that passed before can now warn or fail.
 - `mesh.centre` read a pinion in a ring the wrong way round: moved out from the ring's centre its teeth go deeper,
   so it is tighter, not looser. It now says so, and a pinion pushed too far out fails.
 - `contact()` fails a pair that never touches as drawn (`mesh.contact`, "the teeth don't touch at ... steps"), instead
@@ -24,8 +25,9 @@ bump: minor
 
 - `mesh.tipClearance`: the room under the tips where the axes are. Shifted pairs lose it (18 on 18 both shifted a
   whole module dig 0.165 mm into the roots); it fails below none, warns under a tenth of a module, and gives the
-  shortened `addendum` for each gear (ISO 21771's (x₁ + x₂ − y) module shortening) in `values.addendum`. `mesh()`
-  returns the room as `clearance`.
+  shortened `addendum` for each gear (ISO 21771's (x₁ + x₂ − y) module shortening) in `values.addendum`, reckoned at
+  the centre the gears need; tips that dig in because the axes are set too close are told to move the axes instead.
+  `mesh()` returns the room as `clearance`.
 
 Upgrading: no printed size moves; tips are still drawn full. A shifted pair that `mesh.tipClearance` fails needs the
 addendum it gives on each gear, which shortens the printed tips. Assemblies with gears off their nominal centre, or

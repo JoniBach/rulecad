@@ -79,7 +79,8 @@ What every gear takes:
   `centre` you gave, or else at the one they need. Under 1 the drive jumps; under 1.2 it is rough. Apart from their
   place the gears roll at a new working pressure angle (cos α_w = (r_b1 ± r_b2) / a) and the teeth overlap less: 20
   teeth on 40 at module 1 share 1.63 pairs at their 30 mm, 1.17 at 30.5 mm and 0.74 at 31 mm, where the drive jumps.
-  `pressureAngle` is the working angle at that centre too.
+  `pressureAngle` is the working angle at that centre too. A pair whose teeth don't reach across fails, whatever a
+  helical's twist would add, and so do axes so close that the base circles overlap.
 - **`clearance`**: the room under the tips, in mm, at that centre (0.25 module as drawn).
 - **`backlash`**: the play, with the centre you gave.
 - **`overlap`** and **`thrust`**: for helical gears, with `width` given, how much the twist adds to the contact ratio, and the push along the axis for each newton driven (none for a herringbone).
@@ -95,7 +96,8 @@ none, and the tips dig 0.165 mm into the roots. ISO 21771 and KHK shorten each t
 how far the shift moved the centre. Each gear is drawn on its own, without its mate, so its tips are drawn full;
 `mesh.tipClearance` fails a pair whose tips reach the mate's roots, warns under a tenth of a module of room, and says
 the `addendum` that gives the room back (it is in the finding's `values.addendum`, the first gear's and the
-second's). For KHK's worked pair (module 3, 12 and 24 teeth shifted 0.6 and 0.36) that is 0.873 on both, which gives
+second's, reckoned at the centre the gears need: tips that dig in only because the axes are set too close are told to
+move the axes). For KHK's worked pair (module 3, 12 and 24 teeth shifted 0.6 and 0.36) that is 0.873 on both, which gives
 the tips KHK lists, 44.84 and 79.40 mm.
 
 **A pinion in a ring.** As each pinion tooth leaves the ring's space its tip swings out past the corner of the ring's

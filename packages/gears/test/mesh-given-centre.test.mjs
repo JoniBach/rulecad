@@ -128,3 +128,35 @@ test('no gear finding says Infinity or NaN, however far the pair is set apart', 
   for (const c of [19, 20, 21, 23]) noNonsense(mesh(gearModel(g(20)), internalModel(g(60)), { centre: c }), `ring at ${c}`);
   for (const c of [8.5, 9, 11, 14]) noNonsense(mesh(gearModel(g(18)), rackModel(g(30)), { centre: c }), `rack at ${c}`);
 });
+
+test('mesh: a helical pair set apart past its tips fails, however long its teeth\'s twist; axes too close fail', () => {
+  // 20 and 40 helical teeth, 30 mm wide, at 33 mm: the transverse path is gone (-0.7), and the twist (3.48) carries on
+  // no contact; it once passed at a contact ratio of 2.78
+  const a = gearModel(g(20, { helix: 20 })), b = gearModel(g(40, { helix: 20, hand: 'left' }));
+  const far = find(mesh(a, b, { centre: 33, width: 30 }), 'mesh.contact');
+  assert.equal(far.level, 'fail', far.text);
+  assert.match(far.text, /don't reach each other at the 33 mm centre given/);
+  assert.equal(find(mesh(a, b, { centre: 31, width: 30 }), 'mesh.contact').level, 'pass', 'at 31 mm the twist carries a real contact on');
+  // so close the base circles overlap (28 mm, under 28.19), or at no distance at all: no rolling, a jam (they once
+  // passed at contact ratios of 5.1)
+  for (const c of [28, 0, -5]) {
+    const r = mesh(gearModel(g(20)), gearModel(g(40)), { centre: c });
+    assert.equal(find(r, 'mesh.contact').level, 'fail', `${c} mm: ${find(r, 'mesh.contact').text}`);
+    noNonsense(r, `${c} mm`);
+  }
+  assert.equal(find(mesh(gearModel(g(20)), internalModel(g(60)), { centre: 0 }), 'mesh.contact').level, 'fail', 'a pinion at the ring\'s centre');
+});
+
+test('mesh: tips that dig in because the axes are set too close say to move the axes, not to shorten the tips', () => {
+  const tip = (r) => find(r, 'mesh.tipClearance');
+  const ext = tip(mesh(gearModel(g(20)), gearModel(g(40)), { centre: 29.5 }));
+  assert.equal(ext.level, 'fail');
+  assert.match(ext.text, /move the axes apart, to 30 mm$/);
+  assert.deepEqual(ext.values.addendum, [1, 1], 'no shortening for plain gears put too close');
+  assert.match(tip(mesh(gearModel(g(20)), internalModel(g(60)), { centre: 20.5 })).text, /bring the pinion's axis to 20 mm from the ring's$/);
+  assert.match(tip(mesh(gearModel(g(18)), rackModel(g(30)), { centre: 8.5 })).text, /lift the pinion's axis to 9 mm from the rack's pitch line$/);
+  // shifted and too close: both, with the shortening reckoned where they belong
+  const both = tip(mesh(gearModel(g(18, { shift: 1 })), gearModel(g(18, { shift: 1 })), { centre: 19.5 }));
+  assert.match(both.text, /move the axes apart, to 19\.585 mm, and shorten both gears' tips/);
+  near(both.values.addendum[0], tip(mesh(gearModel(g(18, { shift: 1 })), gearModel(g(18, { shift: 1 })))).values.addendum[0], 1e-9, 'the shortening at 19.585 mm');
+});
