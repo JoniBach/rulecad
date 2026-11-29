@@ -81,6 +81,6 @@ test('cad.findings() gives a check\'s findings, pass or fail, and fails its test
 test('no cad test starts the command itself: every run goes through the runner in ./helpers.mjs', () => {
   const files = fs.readdirSync(HERE).filter((f) => f.endsWith('.test.mjs'));
   // the command's path (helpers' BIN) as an argument of its own in a list, or a path of the file's own to the command
-  const own = files.filter((f) => /[[,]\s*BIN\s*[,\]]|bin\/cad\.mjs/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/^import .*$/gm, '')));
+  const own = files.filter((f) => /[[,]\s*BIN\s*[,\]]|bin\/cad\.mjs/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/^import\b[\w$*\s{},]*?\bfrom\s+'[^']+';?/gm, '')));
   assert.deepEqual(own, [], 'these test files start the cad command with a spawnSync or execFileSync of their own, so a wrong exit status can pass: use cad(), cad.refused() or cad.run() from workspace() instead');
 });

@@ -9,6 +9,9 @@ import { sketches, sizes, hexBytes, sketchMaxRate, ceilingLine, ceilingCheck, sh
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (f) => fs.readFileSync(`${ROOT}${f}`, 'utf8').replace(/\r\n/g, '\n');
+// scripts/firmware.mjs as one line, for matching its code whatever the formatter's layout: each run of spaces and line
+// ends one space, none just inside ( ) and [ ], and no comma left before a closing bracket
+const flat = (s) => s.replace(/\s+/g, ' ').replace(/([([]) /g, '$1').replace(/ ([)\]])/g, '$1').replace(/, ?([)\]}])/g, (m, c) => (c === '}' ? ' }' : c));
 const ARM = 'examples/bench/projects/arm', COPY = 'packages/create-rulecad/machines/arm/projects/arm';
 const LEG = 'examples/bench/projects/leg', LEG_COPY = 'packages/create-rulecad/machines/leg/projects/leg';
 
@@ -122,7 +125,7 @@ test('firmware: the loop\'s ceiling is measured speeding up and slowing down as 
     'the loop steps 3 axes at 7600 steps/s at most while speeding up, under MAX_RATE (8000)']);
   assert.throws(() => ceilingCheck({ cruise: [1, 2, 3], up: [1, 2] }, 8000), /ceilings\.up: a rate for each count of axes from 1, as many as the cruise's \(3\)/);
   // and the simulation run in CI uses this check, not the cruise's three-axis figure alone
-  const script = read('scripts/firmware.mjs');
+  const script = flat(read('scripts/firmware.mjs'));
   assert.match(script, /ceilings: measure \? Object\.fromEntries\(PHASES\.map\(\(p\) => \[p, all\.map\(\(k\) => ceiling\(fast, avr, k \+ 1, p, board\)\)\]\)\)/);
   assert.match(script, /for \(const p of held\.problems\) fail\(p\)/);
   assert.doesNotMatch(script, /r\.ceilings\[2\] < max/);
@@ -163,7 +166,7 @@ test('firmware: CI streams the shortest blocks the sender passes, and the stream
   assert.deepEqual(shortBlock(3, 'down', 8000, least), { n: 32, line: 'm 32 32 32 8000 8000 8000 100000000 0 32', seconds: 32 / 8000 });
   assert.throws(() => shortBlock(3, 'up', 8000, least), /phase "up": cruise or down/);
   assert.throws(() => shortBlock(4, 'down', 8000, least), /axes 4: a block steps 1 to 3 axes/);
-  const script = read('scripts/firmware.mjs');
+  const script = flat(read('scripts/firmware.mjs'));
   assert.match(script, /const least = \(l\) => send\.leastBlockTime\(l, \{ turnaround: 0 \}\)/);
   assert.match(script, /if \(b\.seconds > b\.planned \* 1\.01\) fail\(/);
   // the streamer: no strtol over a whole line at its end (it held the steps 520 to 600 µs), a character taken as it comes,
@@ -185,7 +188,7 @@ test('firmware: CI streams the leg\'s gait through the streamer as well as the a
   assert.throws(() => simulations(['--simulate', arm[0], '--simulate', leg[0], '--machine', leg[1]]), /--simulate examples\/bench\/exports\/arm\/arm-test\.steps\.json needs --machine <file\.machine\.json> after it/);
   assert.throws(() => simulations(['--simulate', '--machine', arm[1]]), /--simulate needs a step file/);
   // the loop's ceilings and the shortest blocks are measured once on each board, on its first file; every file is streamed and counted
-  const script = read('scripts/firmware.mjs');
+  const script = flat(read('scripts/firmware.mjs'));
   assert.match(script, /const measure = !measured\.has\(board\); \/\/ the loop's ceilings and the shortest blocks: once on each board/);
   // the job writes the leg's machine and gait, then streams both files in one run
   const yml = read('.github/workflows/test.yml'), job = yml.slice(yml.indexOf('\n  firmware:'), yml.indexOf('\n  dimensions:'));
@@ -254,7 +257,7 @@ test('firmware: the quadruped\'s eight axes on a Mega 2560, the same streamer bu
   const yml = read('.github/workflows/test.yml'), job = yml.slice(yml.indexOf('\n  firmware:'), yml.indexOf('\n  dimensions:'));
   assert.match(job, /cad\.mjs machine leg\/quadruped && node \.\.\/\.\.\/packages\/cad\/bin\/cad\.mjs plot leg\/quadruped\n/);
   assert.match(job.slice(job.lastIndexOf('      - ')), /--machine examples\/bench\/exports\/leg\/stand\.machine\.json\n\s+--simulate examples\/bench\/exports\/leg\/quadruped-gait\.steps\.json --machine examples\/bench\/exports\/leg\/quadruped\.machine\.json/);
-  const script = read('scripts/firmware.mjs');
+  const script = flat(read('scripts/firmware.mjs'));
   assert.match(script, /const board = boardOf\(JSON\.parse\(fs\.readFileSync\(run\.machine, 'utf8'\)\)\), hex = built\[`\$\{arm\.dir\} \$\{board\}`\]\?\.hex;/);
   assert.match(read(`${ARM}/STREAMER.md`), /## Eight axes on a Mega 2560/);
 });

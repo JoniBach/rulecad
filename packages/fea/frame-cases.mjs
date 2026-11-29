@@ -439,7 +439,7 @@ test('frame: subdivide keeps the answer, the joints and the loads; the module is
   // Its own path, with nothing imported and no reach for Node (test/zero-deps.test.mjs leaves a package's extra
   // paths out, as fea's other one is Node-only: this one is held to the rule here)
   const src = fs.readFileSync(new URL('./frame.mjs', import.meta.url), 'utf8'), pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-  assert.ok(!/^\s*(?:import|export)\b[^'\n]*\bfrom\s+['"]/m.test(src) && !/\bimport\s*\(/.test(src.replace(/^\s*(\*|\/\/).*$/gm, '')), 'frame.mjs imports nothing');
+  assert.ok(!/^[ \t]*(?:import|export)\b[\w$*\s{},]*?\bfrom\s+['"]/m.test(src) && !/\bimport\s*\(/.test(src.replace(/^\s*(\*|\/\/).*$/gm, '')), 'frame.mjs imports nothing');
   assert.ok(!/\brequire\(|\bprocess\.|['"`]node:/.test(src), 'frame.mjs does not reach for Node');
   assert.deepEqual(pkg.exports['./frame'], { types: './frame.d.mts', default: './frame.mjs' });
   assert.ok(shippedModules(fileURLToPath(new URL('.', import.meta.url))).includes('frame.mjs') && (pkg.files.includes('frame.d.mts') || pkg.files.includes('*.d.mts')));
