@@ -109,7 +109,7 @@ test('tracks and gaps measured from the board as drawn; a board that can\'t be m
   assert.ok((await texts(thin, { ...v, track: 0.5 })).some((t) => /^fail a track 0\.05 mm wide, under JLCPCB's 0\.1 mm/.test(t)));
   // Two parts of one name, a hole through the edge
   const odd = { ...kb, holes: [...kb.holes, { x: kb.center.x + kb.width / 2, y: kb.center.y, d: 2 }] };
-  assert.ok((await texts(odd)).some((t) => /^fail the board can't be made as drawn: 1 holes break through the board's edge/.test(t)));
+  assert.ok((await texts(odd)).some((t) => /^fail the board can't be made as drawn: mounting hole \d+ \(2 mm\) breaks through the board's edge by 1 mm at /.test(t)));
   // A pin in two nets: refused as the board is built
   const pins = [{ name: 'R1', ftype: 'simple_resistor', footprint: '0603', x: 0, y: 0, layer: 'top' }, { name: 'R2', ftype: 'simple_resistor', footprint: '0603', x: 4, y: 0, layer: 'top' }];
   await assert.rejects(render({ center: { x: 2, y: 0 }, width: 12, height: 8, thickness: 1.6, parts: pins, nets: { A: ['R1.pin1', 'R2.pin1'], B: ['R1.pin1', 'R2.pin2'] }, traces: [], silk: [] }), /R1\.pin1 is in two nets, A and B/);

@@ -72,4 +72,14 @@ export const checks = {
     const found = beamModel(profile, { length, ops }).findings.filter((f) => f.code === 'beam.op' && f.level !== 'info');
     return found.length ? found : [{ level: 'pass', code: 'beam.ops.clean', text: 'no operation runs off the beam or into another' }];
   },
+
+  // { board }: a board as @rulecad/pcb's render() takes it, drawn and checked against JLCPCB's rules. The board check
+  // gives no codes of its own, so each of its findings is pcb.check at its own level, told apart by its text. (Loaded
+  // here, not at the top: the board engine is big, and only these cases need it)
+  pcb: async ({ board }) => {
+    const { render, checks: boardChecks } = await import('@rulecad/pcb');
+    const rules = (await import('@rulecad/rules/jlcpcb.json', { with: { type: 'json' } })).default.rules;
+    const jlcpcb = Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.value]));
+    return (await boardChecks(await render(board), { jlcpcb })).map((f) => ({ level: f.level, code: 'pcb.check', text: f.text }));
+  },
 };

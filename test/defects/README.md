@@ -52,6 +52,7 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `screwload` | `{ fixing, options }` for `screwLoad()` of `@rulecad/fixings` | `screwLoad()`'s own: `screwLoad.margin`, `screwLoad.slip` with `pass`, `warn` or `fail` |
 | `lamina` | a spec for `lamina()` from `@rulecad/flexures`, built by an `.mjs` case | `lamina()`'s own: `lamina.frame`, `lamina.room`, … with `pass`, `warn` or `fail` (a check that takes a minute or two: the physics runs, so its cases are in `test/defects-slow.test.mjs`) |
 | `beam-ops` | `{ profile, length, ops }` for `@rulecad/frames`' `beamModel` | its own `beam.op` findings at `warn` or `fail`, else `beam.ops.clean` (`pass`) |
+| `pcb` | `{ board }`, a board for `render()` of `@rulecad/pcb` | each finding of the board check as `pcb.check`, at its own level (`pass`, `info`, `warn`, `fail`), told apart by its text |
 
 The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }` (or a
 promise of them). A check whose cases take a minute or more each goes in `SLOW` in `_run.mjs`, the runner both test
@@ -102,3 +103,4 @@ alone with `node --test test/defects.test.mjs` (and `test/defects-slow.test.mjs`
 | `lint/regex-quantifier` | the 3 in a regex's `{3}` is flagged as a raw number | #414 |
 | `keyboard-layout/text-width` | a key width written as text is joined onto the positions | #547 |
 | `lamina/pinching-catch` | a catch on the frame that pushes it shut part-way through a stroke passes the frame check | fixed by #373 |
+| `pcb/hole-over-round-edge` | a mounting hole 1.2 mm over the rim of a round board passes | fixed by #380 |

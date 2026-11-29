@@ -1129,6 +1129,16 @@ export function inside(points, x, y) {
   }
   return hit;
 }
+// How far the point is from the nearest side of the outline (a closed list of points), in mm
+function toEdge(points, x, y) {
+  let d = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l)) : 0;
+    d = Math.min(d, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
+  }
+  return d;
+}
 
 // ---------- building ----------
 // render(board) -> Circuit JSON (circuit.mjs)
@@ -1318,8 +1328,24 @@ export async function checks(json, v, matrix, source) { // source: a clone's { c
     : { level: 'pass', text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${j.track_min} / ${j.gap_min} mm` });
   // A board that can't be made: no size, a hole through its edge, two parts of one name, a pin in two nets
   const named = json.filter((e) => e.type === 'source_component').map((e) => e.name), twice = named.filter((n, i) => named.indexOf(n) !== i);
-  const edgeHoles = b.outline ? [] : json.filter((e) => (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') && !halves.has(e.pcb_plated_hole_id)).filter((e) => { const r = (e.outer_diameter ?? e.hole_diameter ?? e.hole_width ?? 0) / 2; return Math.abs(e.x - b.center.x) + r > b.width / 2 + 1e-6 || Math.abs(e.y - b.center.y) + r > b.height / 2 + 1e-6; });
-  const broken = [!(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`, edgeHoles.length && `${edgeHoles.length} holes break through the board's edge`, twice.length && `two parts named ${[...new Set(twice)].join(', ')}`].filter(Boolean); // (a pin in two nets is refused as the board is built)
+  // A hole through the edge: every hole, and the copper round a round plated one, tested as a circle against the board's
+  // outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one test:
+  // its centre inside, and as far from the nearest side as its radius. Half holes and parts that reach past the edge as
+  // a clone's source has them are on the edge by design (checked above and below)
+  const reaching = same ? same.reaching : new Set();
+  const edge = b.outline || [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({ x: b.center.x + (sx * b.width) / 2, y: b.center.y + (sy * b.height) / 2 }));
+  const refOf = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, json.find((c) => c.type === 'source_component' && c.source_component_id === e.source_component_id)?.name]));
+  const boardHoles = json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id);
+  const holeName = (e) => (e.type === 'pcb_plated_hole' ? `${refOf.get(e.pcb_component_id) ?? 'a part'}.${e.port_hints?.[1] ?? 'pin'}'s hole`
+    : e.pcb_component_id ? `${refOf.get(e.pcb_component_id) ?? 'a part'}'s hole` : `mounting hole ${boardHoles.indexOf(e) + 1}`);
+  const edgeHoles = json.filter((e) => (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') && !halves.has(e.pcb_plated_hole_id) && !reaching.has(e.pcb_component_id)).map((e) => {
+    const copper = e.shape === 'circle' && e.outer_diameter != null, r = (copper ? e.outer_diameter : e.hole_diameter ?? e.hole_width ?? 0) / 2;
+    const x = e.x + (copper ? 0 : e.hole_offset_x ?? 0), y = e.y + (copper ? 0 : e.hole_offset_y ?? 0), d = toEdge(edge, x, y), from = inside(edge, x, y) ? d : -d; // from: to the edge, inward
+    return { e, r, x, y, copper, past: r - from }; // past: how far it reaches beyond the edge
+  }).filter((h) => h.past > 1e-6);
+  const holeText = (h) => `${holeName(h.e)} (${mm(2 * h.r)} mm${h.copper ? ' across its copper' : ''}) ${h.past >= 2 * h.r - 1e-6 ? 'is outside the board\'s edge' : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
+  const broken = [!(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`,
+    edgeHoles.length && (edgeHoles.length === 1 ? holeText(edgeHoles[0]) : `${edgeHoles.length} holes break through the board's edge: ${edgeHoles.slice(0, 3).map(holeText).join(', ')}${edgeHoles.length > 3 ? ', …' : ''}`), twice.length && `two parts named ${[...new Set(twice)].join(', ')}`].filter(Boolean); // (a pin in two nets is refused as the board is built)
   if (broken.length) out.push({ level: 'fail', text: `the board can't be made as drawn: ${broken.join('; ')}` });
   // Vias and plated holes against the fab's sizes, each measured from the board: the hole, the pad, and the ring
   // between them (under the recommended ring a warning, under the least a failure). A via's ring and a plated hole's
@@ -1360,10 +1386,12 @@ export async function checks(json, v, matrix, source) { // source: a clone's { c
   const drills = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via').map((e) => e.hole_diameter ?? e.hole_width);
   if (drills.length) out.push(Math.min(...drills) < j.drill_min ? { level: 'fail', text: `a hole under JLCPCB's ${j.drill_min} mm` } : { level: 'pass', text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)` });
   const size = `${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`;
-  if (b.outline) { // a shaped board: every pad and hole inside it
-    const reaching = same ? same.reaching : new Set();
-    const pads = json.filter((e) => ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) && !halves.has(e.pcb_plated_hole_id) && !reaching.has(e.pcb_component_id)), out_ = pads.filter((e) => (e.points || [e]).some((q) => !inside(b.outline, q.x, q.y)));
-    out.push(out_.length ? { level: 'fail', text: `${out_.length} pads or holes outside the board's outline (first at ${mm(out_[0].x)}, ${mm(out_[0].y)} mm)` } : { level: 'pass', text: `shaped board (${b.outline.length} points): all ${pads.length} pads and holes inside it` });
+  if (b.outline) { // a shaped board: every pad and hole inside it (its holes and round plated pads tested above, as circles)
+    const pads = json.filter((e) => ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) && !halves.has(e.pcb_plated_hole_id) && !reaching.has(e.pcb_component_id));
+    const circles = new Set(json.filter((e) => e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null))); // (said above when they cross)
+    const out_ = pads.filter((e) => !circles.has(e) && (e.type === 'pcb_smtpad' && e.shape === 'circle' ? !inside(b.outline, e.x, e.y) || toEdge(b.outline, e.x, e.y) < e.radius - 1e-6 // a round pad: as a circle
+      : (e.points || [e]).some((q) => !inside(b.outline, q.x, q.y)))); // a polygon pad by its corners; any other by its centre
+    out.push(out_.length ? { level: 'fail', text: `${out_.length} pads or holes outside the board's outline (first at ${mm(out_[0].x ?? out_[0].points[0].x)}, ${mm(out_[0].y ?? out_[0].points[0].y)} mm)` } : edgeHoles.length ? { level: 'info', text: `shaped board (${b.outline.length} points): its pads are inside it, but not its holes (above)` } : { level: 'pass', text: `shaped board (${b.outline.length} points): all ${pads.length} pads and holes inside it` });
   }
   if (castellated.length) { // JLCPCB's rules for half holes: big enough, far enough apart
     const small = castellated.filter((e) => e.hole_diameter < (j.castellated_drill_min ?? 0.6));
@@ -1410,7 +1438,6 @@ export async function checks(json, v, matrix, source) { // source: a clone's { c
 // a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
 // the board's components that reach past it as on the source.
 function asSource(json, circuit, kept) {
-  const toEdge = (pts, x, y) => { let d = Infinity; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l)) : 0; d = Math.min(d, Math.hypot(x - a.x - t * dx, y - a.y - t * dy)); } return d; };
   const src = new Map(), past = new Set(), so = circuit.outline;
   if (!so) return null;
   for (const p of circuit.parts) {

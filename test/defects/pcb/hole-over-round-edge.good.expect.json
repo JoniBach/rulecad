@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same M3 hole 2 mm inside the rim of the round board is wholly on the board",
+  "code": "pcb.check",
+  "level": "pass",
+  "text": "all 3 pads and holes inside it",
+  "must_not": [{ "code": "pcb.check", "level": "fail" }, { "code": "pcb.check", "level": "warn" }]
+}
