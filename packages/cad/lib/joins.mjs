@@ -615,12 +615,25 @@ function loadOut(W, len, e, P, l, down) {
   return { L, F: l.mass * 9.80665 * share, dx: dot(across, sx) / share, dy: dot(across, sy) / share };
 }
 
-// the frame's own solve of a load on the beam a join holds out, where the solve has both beams and the load on it
-function solvedFor(fm, j, l) {
+// the frame's own solve of a load on the beam a join holds out, where the solve has both beams and the load on it; the
+// joins whose spring comes from the same rule move with it (together: each one's spring as a multiple of this one's)
+function solvedFor(fm, j, l, together) {
   const [id, host] = j.items;
   if (!fm.beams.has(id) || !fm.beams.has(host)) return null;
   const fl = fm.loads.find((x) => x.index === l.index);
-  return fl && (fl.beam ?? fl.mount?.beam)?.id === id ? joinDropOf(fm, j.index, fl) : null;
+  return fl && (fl.beam ?? fl.mount?.beam)?.id === id ? joinDropOf(fm, j.index, fl, together) : null;
+}
+
+// the other joins whose bending spring is written to the same rule as j's, each with its spring as a multiple of j's:
+// a figure written back moves them all, so the spring is worked out with them all moving
+function sameRule(s, j, rule) {
+  const out = new Map();
+  for (const q of s.joins) {
+    if (q === j) continue;
+    const r = writesTo(q);
+    if (r.rule === rule.rule && r.per > 0) out.set(q.index, rule.per / r.per);
+  }
+  return out;
 }
 
 // the drop from the frame's own solve: with the join's spring, and with the join held rigid; null where it is not solved
@@ -642,7 +655,8 @@ function frameDrop(at, k) {
  *
  * Where the frame is solved on supports it is given (frame.supports, or its feet), the drop is the frame's own: the load
  * alone (the dial set to 0 with the hook on), with the join's spring, and with the join held rigid, the difference
- * being the join's turning. So a post the join hangs from bends and turns in it too, and cad measured finds the spring
+ * being the join's turning. Every other join whose spring is written to the same rule moves with it in that solve
+ * (sameRule), since a figure written back moves them all: so the spring found gives the drop read once it is written. So a post the join hangs from bends and turns in it too, and cad measured finds the spring
  * that gives the drop read by solving the frame again (joinDropOf, springFor).
  *
  * Where it is not (no supports said: the joint rig, whose base beam is clamped to the bench), the beam it hangs from is
@@ -697,7 +711,15 @@ function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
   const rule = writesTo(j),
     name = `${id}.drop`,
     spring = `${(k / 1e6).toFixed(3)} N·m/mrad spring (${restsOn(j.model.stiffness)})`,
-    back = `Measure it with a dial indicator and write it back: cad measured ${s.project}/${s.name} ${name}=<mm>, and the spring goes to ${rule.rule}`;
+    back = `Measure it with a dial indicator and write it back: cad measured ${s.project}/${s.name} ${name}=<mm>, and the spring goes to ${rule.rule}`,
+    together = solved ? sameRule(s, j, rule) : new Map(),
+    others = together.size,
+    held = others
+      ? `this join and the ${others} other${others > 1 ? 's' : ''} whose spring is ${rule.rule} held rigid`
+      : 'this join held rigid',
+    turns = others
+      ? `the joins turning on that rule's figure (this one's ${spring})`
+      : `the join turning on its ${spring}`;
   let unsaid = false;
   for (const l of mine) {
     const P = at4(worlds[l.item], [l.frame[3], l.frame[7], l.frame[11]]),
@@ -708,16 +730,16 @@ function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
       said = `${j.label}: ${id} hangs from it alone, so ${l.mass} kg at ${where}, ${mm(L)} mm out from ${host}'s face, drops it`,
       rig = { force: F, arm: L, rule: rule.rule, per: rule.per, unit: rule.unit, what: rule.what, join: j.label };
     // the frame's own solve: the load alone, with the join's spring and with the join rigid
-    const at = solved && solvedFor(solved, j, l),
+    const at = solved && solvedFor(solved, j, l, together),
       fd = at && frameDrop(at, k);
     let drop, values, text;
     if (fd) {
       const turning = fd.drop - fd.rigid;
       drop = fd.drop;
       values = { drop: n3(drop), rigid: n3(fd.rigid), join: n3(turning), force: n3(F), arm: n3(L), bending: k };
-      Object.assign(rig, { rigid: fd.rigid, from: 'frame', spring: k });
+      Object.assign(rig, { rigid: fd.rigid, from: 'frame', spring: k, others });
       Object.defineProperty(rig, 'dropAt', { value: at.dropAt, enumerable: false });
-      text = `${said} ${n3(drop)} mm in the frame's own solve, held at ${solved.supports.map((x) => x.where).join(', ')}: ${n3(fd.rigid)} mm with this join held rigid (the beam's own bending and all the frame gives under it) and ${n3(turning)} mm more from the join turning on its ${spring}. ${back}, worked out from the same solve`;
+      text = `${said} ${n3(drop)} mm in the frame's own solve, held at ${solved.supports.map((x) => x.where).join(', ')}: ${n3(fd.rigid)} mm with ${held} (the beam's own bending and all the frame gives under it) and ${n3(turning)} mm more from ${turns}. ${back}, worked out from the same solve`;
     } else if (!at && onBench(host)) {
       const beamDrop = ((F * L ** 3) / (3 * E)) * ((dx * dx) / Iy + (dy * dy) / Ix),
         joinDrop = (F * L * L) / k,

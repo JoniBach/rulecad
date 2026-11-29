@@ -84,6 +84,29 @@ test("join.drop on a frame: a cantilever arm on a post drops as the frame's solv
   }
 });
 
+test('join.drop on a frame whose other joins take their spring from the same rule: a drop written back moves them all, and the next prediction is the drop read', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // the cant post on a base beam, joined blind too: the figure written to joins.blind_bending moves both joins
+    const a = cant({ supports: { 'x1.a': 'fixed', 'x1.b': 'fixed' } });
+    a.items.unshift(beam('x1', [-200, 0, -10], [200, 0, -10]));
+    a.joins.push({ kind: 'blind', a: 'z1.a', b: 'x1.top@200' });
+    project(ws, { base: a });
+    const drop = () => cad.findings('check', 'frame/base', '--json').find((x) => x.code === 'join.drop');
+    const before = drop(),
+      read = +(before.predict.value * 1.3).toFixed(3);
+    assert.match(before.text, /with this join and the 1 other whose spring is joins\.blind_bending held rigid/);
+    cad('measured', 'frame/base', `y1.drop=${read}`);
+    const after = drop();
+    assert.ok(
+      Math.abs(after.predict.value - read) < 0.005 * read,
+      `predicted ${after.predict.value} against ${read} read`,
+    );
+  } finally {
+    done();
+  }
+});
+
 test('join.drop is not given for a beam held elsewhere too (a support at its far end), nor guessed for a frame with no supports said', () => {
   const { ws, cad, done } = workspace();
   try {

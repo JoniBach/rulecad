@@ -842,7 +842,8 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   foot on it, or a fasten, a fit or a joint between it (or an item it carries) and a part it does not carry. Where the
   frame is solved on supports it is given (`"frame": { "supports" }`, or its feet), the drop is the frame's own: the
   load alone, with the join's spring, the same figure `frame.deflection` gives for that load alone, and the drop with
-  the join held rigid, so the beam the join hangs from bends and turns in it too. Where it is not (no supports said),
+  the join held rigid, so the beam the join hangs from bends and turns in it too. Every other join whose spring comes
+  from the same rule (another blind join, say) moves with it in that solve, as a figure written back moves them all. Where it is not (no supports said),
   the beam the join hangs from is taken as held along its length, as the joint rig's base beam is clamped to the
   bench, and only where it lies along the bench (its whole length at the assembly's lowest): the drop is then the
   beam's own bending, F L³ / 3 E I, and the join turning on its spring k, F L² / k, and the finding says it takes the

@@ -441,7 +441,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
           n = (x) => String(Number(Number(x).toFixed(3)));
         const frame = r.from === 'frame',
           rigidSaid = frame
-            ? `the ${n(r.rigid)} mm the frame gives under ${n(r.force)} N at ${n(r.arm)} mm with the join held rigid`
+            ? `the ${n(r.rigid)} mm the frame gives under ${n(r.force)} N at ${n(r.arm)} mm with the join${r.others ? ` and the ${r.others} other${r.others > 1 ? 's' : ''} on the same rule` : ''} held rigid`
             : `the ${n(r.rigid)} mm the beam bends by itself under ${n(r.force)} N at ${n(r.arm)} mm`;
         // the spring that gives the drop read, from the same model the prediction came from: the frame solved again at
         // each step of a bounded search, or the rig's closed form
@@ -467,7 +467,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
           unit: r.unit,
           frame: frame ? `${project}/${name}` : null,
           from: frame
-            ? `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), in the frame's solve where ${n(r.rigid)} mm of it is the frame with the join held rigid, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`
+            ? `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), in the frame's solve where ${n(r.rigid)} mm of it is the frame with the join${r.others ? ` and the ${r.others} other${r.others > 1 ? 's' : ''} on the same rule` : ''} held rigid, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`
             : `${n(value)} mm drop of ${k.replace(/\.drop$/, '')} under ${n(r.force)} N at ${n(r.arm)} mm (${r.join}), less the beam's own ${n(r.beam)} mm, is a spring of ${(spring / 1e6).toFixed(3)} N·m/mrad`,
         });
       }

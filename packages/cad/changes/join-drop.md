@@ -9,8 +9,9 @@ bump: patch
   measured drop back stored a wrong join spring, marked measured, that then changed every join of that kind. Where
   the frame is solved on supports it is given, the drop is now the frame's own (the same figure `frame.deflection`
   gives for that load alone), and `cad measured` finds the spring from the same solve, by a bounded search that
-  solves the frame again at each step; a reading no spring can give is refused, saying why. Where no supports are
-  said, the closed form is kept only where the beam the join hangs from lies along the bench, as on the joint rig,
+  solves the frame again at each step, moving every join whose spring is the same rule (as the figure written back
+  moves them all, so the next prediction is the drop read); a reading no spring can give is refused, saying why.
+  Where no supports are said, the closed form is kept only where the beam the join hangs from lies along the bench, as on the joint rig,
   and the finding says it takes that beam as held along its length; elsewhere the drop is not predicted, and the
   finding says to give the frame's supports.
 - A beam that something else also holds (a support or a foot on it, or a fasten, a fit or a joint between it and a
