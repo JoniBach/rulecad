@@ -223,7 +223,69 @@ test(
       assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
       assert.equal(r.json?.error?.code, 'design.time', r.out);
       assert.equal(r.json.error.file, 'projects/p/objects/b.js');
-      assert.match(r.json.error.message, /longer than 15 s[^]*board's solid/);
+      assert.match(r.json.error.message, /longer than 15 s[^]*drilling the board's solid/);
+    } finally {
+      done();
+    }
+  },
+);
+
+test(
+  "sandbox limits: a board's checks, made by the tool on the circuit a design gives back, keep to the time limit",
+  { skip },
+  () => {
+    // A design that sends back a circuit of 1500 tracks laid over each other: checked each against every other, that
+    // takes the tool itself minutes, after the design's own process has ended inside its limit
+    const { ws, done } = workspace({});
+    try {
+      fs.mkdirSync(path.join(ws, 'projects/p/objects'), { recursive: true });
+      fs.writeFileSync(path.join(ws, 'projects/p/project.json'), JSON.stringify({ name: 'p', objects: ['b'] }));
+      fs.writeFileSync(
+        path.join(ws, 'projects/p/objects/b.json'),
+        JSON.stringify({
+          name: 'b',
+          title: 'Board',
+          version: '0.1.0',
+          engine: 'pcb',
+          role: 'board',
+          uses: ['jlcpcb'],
+          parts: { board: { label: 'PCB' } },
+          variables: {
+            w: { value: 30, unit: 'mm', rule: 'A test board' },
+            d: { value: 20, unit: 'mm', rule: 'A test board' },
+            thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' },
+          },
+        }),
+      );
+      const at = (x) => ({ route_type: 'wire', x, y: 0, width: 0.2, layer: 'top' });
+      const circuit = [
+        {
+          type: 'pcb_board',
+          pcb_board_id: 'pcb_board_0',
+          center: { x: 0, y: 0 },
+          width: 30,
+          height: 20,
+          thickness: 1.6,
+          num_layers: 2,
+          material: 'fr4',
+        },
+        ...Array.from({ length: 1500 }, (_, i) => ({
+          type: 'pcb_trace',
+          pcb_trace_id: `pcb_trace_${i}`,
+          source_trace_id: `st${i % 2}`,
+          route: [at(0), at(1)],
+        })),
+      ];
+      const reply = JSON.stringify({ parts: [], read: [], board: { circuit } });
+      fs.writeFileSync(
+        path.join(ws, 'projects/p/objects/b.js'),
+        `export const main = async () => {\n  process.stdout.write(${JSON.stringify(reply)}, () => process.exit(0))\n  await new Promise(() => {})\n}\n`,
+      );
+      const r = checked(ws, 'p/b', { CAD_DESIGN_TIMEOUT: '10', CAD_WORKSPACE: ws, CAD_TRUST: '', CAD_NO_CACHE: '1' });
+      assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
+      assert.equal(r.json?.error?.code, 'design.time', r.out);
+      assert.equal(r.json.error.file, 'projects/p/objects/b.js');
+      assert.match(r.json.error.message, /longer than 10 s[^]*checking the circuit/);
     } finally {
       done();
     }

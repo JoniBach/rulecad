@@ -8,7 +8,18 @@ import { WS, TOOL, paths, configError, printerOf, asks, trust } from '../lib/wor
 import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
-import { locate, locateIn, build, pick, lint, readObject, printer, pcbEngine, objectSets } from '../lib/design.mjs';
+import {
+  locate,
+  locateIn,
+  build,
+  pick,
+  lint,
+  readObject,
+  printer,
+  pcbEngine,
+  objectSets,
+  boardChecks,
+} from '../lib/design.mjs';
 import {
   git,
   tags,
@@ -1909,7 +1920,7 @@ async function board(cmd, d, b, { title, version, tag }) {
               text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`,
             }
           : { level: 'pass', text: 'every measurement is a variable' },
-        ...(await pcb.checks(b.circuit, b.values, b.matrix, b.source)),
+        ...(await boardChecks(b, d)),
       ],
       { object: `${d.project}/${d.name}`, title, version },
     );
@@ -2290,7 +2301,7 @@ async function releaseObject(d, { batch = false } = {}) {
   const raw = lint(fs.readFileSync(d.js, 'utf8')),
     fails = (
       b.circuit
-        ? await (await pcbEngine()).checks(b.circuit, b.values, b.matrix, b.source) // boards: the board's checks
+        ? await boardChecks(b, d) // boards: the board's checks (under the design's limits, where it is sandboxed)
         : b.object.role === 'reference'
           ? []
           : [...(await printChecks(b, d)), ...(b.mechanism?.findings || [])]

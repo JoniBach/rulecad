@@ -483,7 +483,7 @@ function mayRunHere(d, trusted) {
 // reply, so a model is read only from a plain relative .json path inside the workspace, and only where it really is
 // inside it: a link in the workspace (models/part.json leading to a file of the user's elsewhere) is not followed out.
 // For a sandboxed design (until: when its time limit ends, as Date.now()), the solid is made in a thread of its own,
-// under the design's limits (boardSolids): drilling a board takes far longer the more holes it has, and the circuit
+// under the design's limits (boardWork): drilling a board takes far longer the more holes it has, and the circuit
 // is the design's to say.
 async function boardBuild(pcb, board, values, object, d, until = null) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
@@ -508,7 +508,8 @@ async function boardBuild(pcb, board, values, object, d, until = null) {
     meshes[f] = plainPath && host.exists(file) && inWs(file) ? JSON.parse(host.readText(file)).triangles : null;
   }
   const options = { thickness: values.thickness, smooth: values.smooth, models: meshes };
-  const made = until == null ? pcb.solids(board.circuit, options) : await boardSolids(board.circuit, options, d, until);
+  const made =
+    until == null ? pcb.solids(board.circuit, options) : await boardWork('solids', [board.circuit, options], d, until);
   try {
     return named(made, object.parts || {});
   } catch (e) {
@@ -516,13 +517,18 @@ async function boardBuild(pcb, board, values, object, d, until = null) {
   }
 }
 
-// A sandboxed board design's solid, made from its circuit in a thread (board-solids.mjs) that is stopped once the
-// design's time limit ends (until), with design.time, and may hold no more memory than the design may, or design.memory
-function boardSolids(circuit, options, d, until) {
-  const limits = designLimits();
+// The tool's own work on a sandboxed board design's circuit (job: pcb's solids or checks, with its args), in a thread
+// (board-work.mjs) that is stopped once the design's time limit ends (until, as Date.now()), with design.time, and may
+// hold no more memory than the design may, or design.memory
+function boardWork(job, args, d, until) {
+  const limits = designLimits(),
+    doing =
+      job === 'solids'
+        ? "the tool was drilling the board's solid with the holes it gave back"
+        : 'the tool was checking the circuit it gave back';
   return new Promise((done, reject) => {
-    const worker = new Worker(new URL('./board-solids.mjs', import.meta.url), {
-      workerData: { circuit, ...options },
+    const worker = new Worker(new URL('./board-work.mjs', import.meta.url), {
+      workerData: { job, args },
       execArgv: [], // (none of this process's own flags: --input-type, say, stops a thread starting)
       resourceLimits: { maxOldGenerationSizeMb: limits.memory },
     });
@@ -541,15 +547,14 @@ function boardSolids(circuit, options, d, until) {
           located(
             new Error(
               over === 'time'
-                ? `the design ran for longer than ${limits.timeout} s, so it was stopped: the board's solid, drilled with the holes it gave back, was still being made. If it is only slow, raise the limit: "designTimeout" (seconds) in cad.config.json, or CAD_DESIGN_TIMEOUT`
-                : `the design used more than the ${limits.memory} MB of memory it may, so it was stopped: the board's solid, drilled with the holes it gave back, was being made. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY`,
+                ? `the design ran for longer than ${limits.timeout} s, so it was stopped while ${doing}. If it is only slow, raise the limit: "designTimeout" (seconds) in cad.config.json, or CAD_DESIGN_TIMEOUT`
+                : `the design used more than the ${limits.memory} MB of memory it may, so it was stopped while ${doing}. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY`,
             ),
             d.js,
             over === 'time' ? 'design.time' : 'design.memory',
           ),
         );
-      else
-        reject(e || located(new Error("the board's solid could not be made: its thread stopped"), d.js, 'design.run'));
+      else reject(e || located(new Error(`${doing}, and its thread stopped before it was done`), d.js, 'design.run'));
     };
     worker.once('message', (made) => {
       clearTimeout(timer);
@@ -559,6 +564,26 @@ function boardSolids(circuit, options, d, until) {
     worker.once('error', stopped);
     worker.once('exit', () => stopped(null));
   });
+}
+
+/**
+ * A built board's checks (pcb checks), in a thread under the design's limits wherever its designs run sandboxed:
+ * the circuit is a sandboxed design's reply, or the cache's copy of one, and checking it takes far longer the more
+ * it holds. A trusted workspace's are checked here, as its designs run here.
+ * @param {{ circuit: object[], values: object, matrix?: object, source?: object }} b the build
+ * @param {{ js: string }} d the design
+ * @returns {Promise<object[]>} the findings
+ */
+export async function boardChecks(b, d) {
+  const args = [b.circuit, b.values, b.matrix, b.source];
+  if (!sandboxed()) return (await pcbEngine()).checks(...args);
+  let until;
+  try {
+    until = Date.now() + designLimits().timeout * 1000;
+  } catch (e) {
+    throw located(e, d.js, 'design.limit');
+  }
+  return boardWork('checks', args, d, until);
 }
 
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }

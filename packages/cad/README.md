@@ -417,7 +417,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   either limit. Board designs (`"engine": "pcb"` in the object's JSON) run in the sandbox too, with the board
   engine: the sandbox may then also read `@rulecad/pcb` and the packages it loads, the design reaches the engine only
   as `v.pcb`, and it hands back its board's Circuit JSON, which is checked like the rest of a reply before the tool
-  makes the board's solid and files from it, within the design's time and memory limits. The routes the autorouter finds come back the same way and are written
+  makes the board's solid and files from it; the solid and the board's checks are made within the design's time
+  and memory limits. The routes the autorouter finds come back the same way and are written
   to `.cache/routes/`, each under a name of the form the route cache makes. A board build takes a little longer for
   it (a second process starts and loads the engine).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:

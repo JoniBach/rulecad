@@ -18,9 +18,11 @@ bump: minor
   and what lies outside the JavaScript (typed arrays, WebAssembly memory, output not yet sent), looked at four times
   a second. What a design sends back is kept only up to its memory limit and what it prints only its last
   megabyte, so it can't fill the tool's own process instead.
-- A board design's solid, which the tool drills from the holes the design gives back, is made within the same time
-  and memory limits: drilling takes far longer the more holes there are (1000 holes, nearly two minutes), so a board
-  with thousands of holes kept the tool busy for hours after the design itself had ended.
+- A board design's solid, which the tool drills from the holes the design gives back, and the board's checks
+  (`cad check`, `cad release`), which the tool makes on the circuit the design gives back, are made within the same
+  time and memory limits: both take far longer the more the circuit holds (1000 holes, nearly two minutes to drill;
+  1000 tracks laid over each other, more than a minute to check), so a board of thousands kept the tool busy for
+  hours after the design itself had ended.
 
 ### Changed
 
