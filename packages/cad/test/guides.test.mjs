@@ -637,10 +637,16 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
       need[a] = mt.values.needed;
       spans[a] = [t.slack, t.tight];
       kg = m;
-      // the spans: 25 N each less and more half the weight and the push, 25 ∓ (W + push) / 2
+      // the spans: the motor holds the pulley, so they share the weight and the push by their lengths. At the
+      // travel's start the carriage's middle is 40 + 17.55 = 57.55 mm up b1: span a, the clamp's end to the pulley,
+      // 57.55 - 13 (half the clamp) + 22.15 (the pulley past the beam's end) = 66.7 mm; span b, the clamp's other end
+      // round the idler and back down the return run, (363.45 - 57.55 - 13) + π × 6.366 + 385.6 = 698.5 mm. Span a
+      // takes 698.5 / 765.2 of it: 25 ∓ (W + push) × 0.9128
+      assert.ok(Math.abs(t.at - 57.55) < 1e-9 && t.span === 'a', JSON.stringify(t));
+      assert.ok(Math.abs(t.a - 66.7) < 0.01 && Math.abs(t.b - 698.5) < 0.01, JSON.stringify(t));
       assert.ok(
-        Math.abs(t.slack - (25 - (t.weight + t.push) / 2)) < 1e-9 &&
-          Math.abs(t.tight - (25 + (t.weight + t.push) / 2)) < 1e-9,
+        Math.abs(t.slack - (25 - ((t.weight + t.push) * 698.5) / 765.2)) < 1e-3 &&
+          Math.abs(t.tight - (25 + ((t.weight + t.push) * 698.5) / 765.2)) < 1e-3,
         JSON.stringify(t),
       );
       assert.ok(
@@ -653,7 +659,7 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
       JSON.stringify(need),
     );
     assert.ok(
-      Math.abs(spans[5000][0] - 17.32) < 0.02 && Math.abs(spans[5000][1] - 32.68) < 0.02,
+      Math.abs(spans[5000][0] - 10.97) < 0.02 && Math.abs(spans[5000][1] - 39.03) < 0.02,
       JSON.stringify(spans),
     );
     // level, MGN12C on a 16-tooth pulley: the clamp's two M3x8 go 3.2 mm into the carriage's 3.5 mm thread, a layer past

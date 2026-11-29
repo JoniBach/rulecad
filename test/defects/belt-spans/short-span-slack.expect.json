@@ -1,0 +1,9 @@
+{
+  "check": "belt-spans",
+  "about": "a belt at 25 N pushing the carriage with 20 N: at the travel's start span a is 60 mm against span b's 701 mm and takes 92% of the push, 25 - 18.42 = 6.58 N, under the belt's 9.3 N least static tension (half and half gave 15 N and passed)",
+  "finding": "gap-cad-frame-modules-1",
+  "code": "belt.tension",
+  "level": "fail",
+  "text": "spans 6.58 to 43.42 N with the carriage at 52.9 mm, span a 60.05 mm",
+  "must_not": [{ "code": "belt.tension", "level": "pass" }]
+}

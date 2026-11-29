@@ -28,6 +28,7 @@ import {
   ROD_DEFAULTS,
   beltLayout,
   beltRub,
+  beltSpans,
   BELT_DEFAULTS,
 } from '@rulecad/frames';
 import { beamOf, framesContext } from './beams.mjs';
@@ -1537,22 +1538,36 @@ function beltFindings(r, f) {
       refs,
     },
   );
-  // (the belt carries the push and, off level, the weight's part along the travel: the two together at their worst)
+  // (the belt carries the push and, off level, the weight's part along the travel: the two together at their worst.
+  // The motor holds the pulley, so the spans share it by their lengths, the short one taking the most: beltSpans walks
+  // the travel for where the spans differ most, which is at one of its ends)
   const push = r.force ?? 0,
     W = r.weight ?? 0,
     F = push + W,
-    slack = T - F / 2,
-    tight = T + F / 2,
-    lo = B.least ?? 0,
-    hi = B.rated ?? Infinity,
-    ok = slack >= lo - 1e-9 && tight <= hi + 1e-9;
+    sp = beltSpans(L, { force: F }),
+    { slack, tight, least: lo, rated: hi, ok } = sp,
+    side = sp.span === 'a' ? "the pulley's side a" : "the idler's side b";
   f(
     ok ? 'pass' : 'fail',
-    `${r.id}: each span at ${mm(T)} N (${r.tensionGiven ? 'given' : 'BELT_DEFAULTS.tension, an estimate'}); pushing ${r.carried != null ? `${n3(r.carried * 1000, 0)} g at ${n3(r.accelUsed, 0)} mm/s²` : 'the carriage'} takes ${n3(push, 2)} N${W ? `, and its weight along the travel ${n3(W, 2)} N more` : ''}, so the spans run from ${n3(slack, 2)} to ${n3(tight, 2)} N, ${ok ? 'within' : 'outside'} ${B.set}'s ${mm(lo)} N least static and ${mm(hi)} N rated tension${ok ? '' : slack < lo ? ': more tension' : `: less tension or less ${W ? 'weight or ' : ''}acceleration`}`,
+    `${r.id}: each span at ${mm(T)} N (${r.tensionGiven ? 'given' : 'BELT_DEFAULTS.tension, an estimate'}); pushing ${r.carried != null ? `${n3(r.carried * 1000, 0)} g at ${n3(r.accelUsed, 0)} mm/s²` : 'the carriage'} takes ${n3(push, 2)} N${W ? `, and its weight along the travel ${n3(W, 2)} N more` : ''}. The motor holds the pulley, so the two spans share that by their lengths, the shorter taking the more: at its worst, with the carriage at ${mm(sp.at)} mm along ${r.on}, ${side} is ${mm(Math.min(sp.a, sp.b))} mm of belt against ${mm(Math.max(sp.a, sp.b))} mm and takes ${n3(sp.share * 100, 0)}% of it, so the spans run from ${n3(slack, 2)} to ${n3(tight, 2)} N, ${ok ? 'within' : 'outside'} ${B.set}'s ${mm(lo)} N least static and ${mm(hi)} N rated tension${ok ? '' : slack < lo ? `: more tension, or less ${W ? 'weight or ' : ''}acceleration` : `: less tension or less ${W ? 'weight or ' : ''}acceleration`}`,
     ok ? null : `${r.id}: belt tension`,
     {
       code: 'belt.tension',
-      values: { tension: T, force: F, push, weight: W, slack, tight, least: lo, rated: hi },
+      values: {
+        tension: T,
+        force: F,
+        push,
+        weight: W,
+        slack,
+        tight,
+        at: sp.at,
+        span: sp.span,
+        a: sp.a,
+        b: sp.b,
+        share: sp.share,
+        least: lo,
+        rated: hi,
+      },
       refs,
     },
   );

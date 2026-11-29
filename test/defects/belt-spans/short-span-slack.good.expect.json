@@ -1,0 +1,8 @@
+{
+  "check": "belt-spans",
+  "about": "the same push on the belt tensioned to 35 N: span a still takes 92% of it, 35 - 18.42 = 16.58 N, over the belt's 9.3 N least",
+  "finding": "gap-cad-frame-modules-1",
+  "code": "belt.tension",
+  "level": "pass",
+  "text": "spans 16.58 to 53.42 N with the carriage at 52.9 mm, span a 60.05 mm"
+}

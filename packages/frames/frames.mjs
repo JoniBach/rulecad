@@ -135,6 +135,7 @@ export {
   beltLayout,
   path as beltPath,
   beltRub,
+  beltSpans,
 } from './belts.mjs';
 export {
   ROD_DEFAULTS,

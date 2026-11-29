@@ -250,7 +250,7 @@ warning. What it reports, and what each figure rests on:
 | `guide.drive`, `motor.speed` | 20 teeth × 2 mm = 40 mm a turn; 400 mm/s at the motor's 600 rpm | the pulley's set (Gates's sprocket table) |
 | `motor.torque` | 37.4 N at the belt against 1.68 N to push 558 g at 3000 mm/s², 22.3 times over | the NEMA 17's set, the belt's 0.95 (an estimate) |
 | `belt.length` | a path of 810.3 mm; cut 808 mm (404 teeth), buy 1 m | the pitch circles; open belt sold by the metre (an estimate) |
-| `belt.tension` | each span at 25 N, from 24.2 to 25.8 N while it pushes | 25 N is an estimate; Gates's 9.3 N least and 173 N rated |
+| `belt.tension` | each span at 25 N, from 23.46 to 26.54 N while it pushes: at the travel's start span a, the pulley's side, is 60.05 mm against 701.15 mm and takes 92% of the push | 25 N is an estimate; Gates's 9.3 N least and 173 N rated |
 | `belt.rub` | the runs clear the carriage by 3.4 mm through the travel: a part screwed to the carriage's free holes stays under that, or `height` raises the belt | the belt's 1.38 mm thickness (an estimate) |
 | `belt.tensioner` | the block 0.55 mm toward the rail to tension the belt, 21.45 mm of slot left | the belt's stiffness (Gates) |
 | `belt.stretch` | 1.68 N stretches 184.5 mm of belt 0.018 mm | the belt's stiffness (Gates) |
