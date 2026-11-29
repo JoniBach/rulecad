@@ -1,5 +1,7 @@
 // The model page in a real browser: serve site/, drop an STL into it (through the file input), and check that it draws
 // the model, lists the print check and makes a link. Needs Chrome or Chromium ($CAD_CHROME); skipped without one.
+// Every test watches the page's content policy (index.html's Content-Security-Policy): nothing the page does, with any
+// of the links opened here, may be refused by it.
 //   node --test test/viewer.browser.mjs        (writes test/viewer-drop.png and test/viewer.png to look at)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +12,7 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
-import { fromTriangles, fromShapes, stl, encode, frame } from '@rulecad/model-link';
+import { fromTriangles, fromShapes, stl, encode, frame, zip } from '@rulecad/model-link';
 import { tri } from './jscad.mjs';
 import { CHROME, startChrome } from './chrome.mjs';
 
@@ -18,13 +20,29 @@ const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url))
 // The model page draws with the GPU where there is one (four times quicker than software GL on a desktop); on Linux,
 // as on CI, there's none, so it's asked for software GL rather than left to Chrome's deprecated fallback
 const GL = { softwareGL: process.platform === 'linux' };
-const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript' };
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css' };
+const BUILD = fileURLToPath(new URL('../packages/viewer/scripts/build.mjs', import.meta.url));
+
+// Set up before the page loads, on every page the tab opens: each refusal by the page's content policy is passed to
+// the test (through the rulecadCsp binding, so a reload loses none), and the files the page makes (blob: links) are
+// kept, so the test can read a download without fetching it, which the policy rightly refuses.
+const WATCH = `(() => {
+  document.addEventListener('securitypolicyviolation', (e) => rulecadCsp(\`\${e.effectiveDirective} refused \${e.blockedURI || 'inline'} (\${e.sourceFile || ''}:\${e.lineNumber})\`));
+  const made = new Map(), make = URL.createObjectURL;
+  URL.createObjectURL = (b) => { const u = make.call(URL, b); made.set(u, b); return u; };
+  window.rulecadBlob = (u) => made.get(u);
+})()`;
+async function watchPolicy(send, sessionId) {
+  await send('Runtime.addBinding', { name: 'rulecadCsp' }, sessionId);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH }, sessionId);
+}
 
 test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', timeout: 120000 }, async () => {
   const { cuboid } = jscad.primitives, { translate } = jscad.transforms, { union } = jscad.booleans;
   const tee = tri(union(translate([0, 0, 5], cuboid({ size: [4, 4, 10] })), translate([0, 0, 11], cuboid({ size: [20, 4, 2] }))));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-')), file = path.join(dir, 'tee.stl');
   fs.writeFileSync(file, stl({ title: 'tee', ...fromTriangles(tee) }));
+  execFileSync(process.execPath, [BUILD], { stdio: 'ignore' }); // the page's link format, current
 
   const server = http.createServer((q, r) => {
     const f = path.join(SITE, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
@@ -36,12 +54,14 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
   try {
     chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
     const ws = new WebSocket(chrome.wsUrl); await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    let id = 0; const waiting = new Map(), errors = [];
+    let id = 0; const waiting = new Map(), errors = [], refused = [], gists = [];
     ws.addEventListener('message', (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
+      if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp') refused.push(m.params.payload);
+      if (m.method === 'Fetch.requestPaused') { gists.push(m.params.request.url); answerGist(m.params, m.sessionId); }
     });
     // A question Chrome leaves unanswered fails after ms; its late answer, if one comes, is dropped
     const send = (method, params = {}, sessionId, ms = 30000) => new Promise((r, no) => {
@@ -52,6 +72,16 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
     await send('Runtime.enable', {}, sessionId); await send('Log.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
+    await watchPolicy(send, sessionId);
+    // A short link's Gist, answered here as GitHub would (so the test needs no network): the API's answer says the file
+    // is too big to include, so the page fetches it from gist.githubusercontent.com too, both hosts the policy allows
+    const GIST = '0123456789abcdef0123', RAW = `https://gist.githubusercontent.com/someone/${GIST}/raw/model.txt`;
+    let gistToken = '';
+    const answerGist = ({ requestId, request }, sid) => {
+      const body = request.url.startsWith('https://api.github.com/gists/') ? JSON.stringify({ files: { 'model.txt': { truncated: true, raw_url: RAW, content: '' } } }) : request.url === RAW ? gistToken : null;
+      send('Fetch.fulfillRequest', { requestId, responseCode: body == null ? 404 : 200, responseHeaders: [{ name: 'content-type', value: 'text/plain' }, { name: 'access-control-allow-origin', value: '*' }], body: Buffer.from(body ?? '').toString('base64') }, sid).catch(() => {});
+    };
+    await send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.github.com/*' }, { urlPattern: 'https://gist.githubusercontent.com/*' }] }, sessionId);
     const run = async (expression, ms) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId, ms)).result.result?.value;
     // Polls until expr is true, for up to ms (45 s: a cold CI machine can be slow to load the page). Each look gets
     // 10 s, so a look Chrome never answers costs that, not the whole wait.
@@ -107,16 +137,28 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     await run(`[...document.querySelectorAll('#tabs button')].find((b) => b.textContent === 'Board').click(); true`);
     assert.equal(await run(`[...document.querySelectorAll('#subtabs button')].map((b) => b.textContent).join(', ')`), 'both sides, front, back');
     // A board link with its fab zip: a button that saves those bytes as they are, under a name JLCPCB's upload takes
-    const zipBytes = Buffer.from('PK\x03\x04 a fab zip, as the link carries it');
+    const zipBytes = Buffer.from(await zip([['board.GTL', 'G04 top copper*'], ['board-PTH.DRL', 'M48'], ['board-bom.csv', 'Comment']]));
     const withFab = await encode({ title: 'board fab', ...fromTriangles(tee), views: [['Board: both sides', board]], fab: [{ name: 'board@1.0.0-fab.zip', zip: zipBytes.toString('base64') }] });
     await run(`location.hash = '#m=${withFab}'; location.reload(); true`).catch(() => {});
     assert.ok(await until(`document.getElementById('title')?.textContent === 'board fab'`), 'the board link with its fab zip opens');
     assert.equal(await run(`[...document.querySelectorAll('.actions button')].map((b) => b.textContent).join(', ')`), 'Download for JLCPCB, Download STL, Download 3MF, Copy link');
-    const saved = await run(`new Promise((done) => { HTMLAnchorElement.prototype.click = function () { fetch(this.href).then((r) => r.arrayBuffer()).then((b) => done([this.download, [...new Uint8Array(b)]])); };
+    const saved = await run(`new Promise((done) => { HTMLAnchorElement.prototype.click = function () { rulecadBlob(this.href).arrayBuffer().then((b) => done([this.download, [...new Uint8Array(b)]])); };
       document.querySelector('.actions .fab').click(); })`);
     assert.deepEqual(saved, ['board-v1_0_0-fab.zip', [...zipBytes]], 'the zip, byte for byte, under a name JLCPCB takes (no @ or dots)');
     assert.equal(await run(`(location.hash = '#m=${link}', location.reload(), true)`).catch(() => true), true);
     assert.ok(await until(`document.getElementById('title')?.textContent === 'board'`) && !(await run(`!!document.querySelector('.actions .fab')`)), 'no fab zip, no button');
+    // A link whose "fab zip" is any other bytes is refused, and no button offers them
+    const notZip = await encode({ title: 'board fake', ...fromTriangles(tee), fab: [{ name: 'evil.zip', zip: Buffer.from('MZ not a zip').toString('base64') }] });
+    await run(`location.hash = '#m=${notZip}'; location.reload(); true`).catch(() => {});
+    const refusedFab = await until(`/not a board's zip/.test(document.querySelector('.problem')?.textContent ?? '')`);
+    assert.ok(refusedFab, `a fab file that is not a board's zip is refused${refusedFab ? '' : await stuck()}`);
+    assert.equal(await run(`!!document.querySelector('.fab')`), false, 'and nothing is offered for download');
+    // A short link: the token from its Gist, fetched from GitHub's two hosts under the page's policy
+    gistToken = link;
+    await run(`location.hash = '#s=${GIST}'; location.reload(); true`).catch(() => {});
+    const fromGist = await until(`document.getElementById('title')?.textContent === 'board'`);
+    assert.ok(fromGist, `the short link opens from its Gist${fromGist ? '' : await stuck()}`);
+    assert.deepEqual(gists, [`https://api.github.com/gists/${GIST}`, RAW], 'the Gist read from the API, then its file');
     // A 4-layer board: a view of each copper layer, the inner ones (its planes) in order between front and back
     const four = board.replace('</svg>', '<path d="M0 30L80 30" stroke="green" data-pcb-layer="inner2"/><path d="M40 0L40 60" stroke="gray" data-pcb-layer="inner1"/></svg>');
     const link4 = await encode({ title: 'board4', ...fromTriangles(tee), views: [['Board: both sides', four]] });
@@ -182,6 +224,7 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     await run(`document.getElementById('rulesbtn').hidden || document.getElementById('rulesbtn').click(); true`);
     assert.equal(await run(`document.getElementById('sheet').parentElement === document.body`), true, 'the rules sheet lives in the pane');
     await shot('viewer-phone.png');
+    assert.deepEqual(refused, [], "nothing the page did was refused by its content policy");
     ws.close();
   } finally {
     server.close();
@@ -194,7 +237,7 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
 // the ledger in the rules, on a desk and on a phone. No script may error.
 test('a machine: the pen follows a drag, a step file plays to its end, the build page and the rules', { skip: !CHROME && 'no Chrome', timeout: 180000 }, async () => {
   const CAD = fileURLToPath(new URL('../packages/cad/bin/cad.mjs', import.meta.url));
-  execFileSync(process.execPath, [fileURLToPath(new URL('../packages/viewer/scripts/build.mjs', import.meta.url))], { stdio: 'ignore' }); // the page's robots and link format, current
+  execFileSync(process.execPath, [BUILD], { stdio: 'ignore' }); // the page's robots and link format, current
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-machine-'));
   fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
   fs.symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), path.join(ws, 'node_modules'), 'junction');
@@ -234,11 +277,13 @@ test('a machine: the pen follows a drag, a step file plays to its end, the build
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/favicon|Failed to load resource/.test(m.params.entry.text)) errors.push(m.params.entry.text);
+      if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp') errors.push(`content policy: ${m.params.payload}`);
     });
     const send = (method, params = {}, sessionId) => new Promise((r, no) => { const i = ++id; waiting.set(i, r); sock.send(JSON.stringify({ id: i, method, params, sessionId })); setTimeout(() => no(new Error(`Chrome didn't answer ${method}`)), 30000).unref(); });
     const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
     await send('Runtime.enable', {}, sessionId); await send('Log.enable', {}, sessionId); await send('Page.enable', {}, sessionId); await send('DOM.enable', {}, sessionId);
+    await watchPolicy(send, sessionId);
     const run = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'page error'); return r.result.result.value; };
     const until = async (expr, ms = 45000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150))) if (await run(expr).catch(() => false)) return true; return false; };
     const shot = async (name) => fs.writeFileSync(new URL(`./${name}`, import.meta.url), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, sessionId)).result.data, 'base64'));
@@ -328,7 +373,7 @@ const box2 = (run) => run(`(() => { const s = document.getElementById('stage').g
 
 test('a frame: its beams marked in the parts list, and a beam picked opens its cut-and-drill sheet', { skip: !CHROME && 'no Chrome', timeout: 180000 }, async () => {
   const CAD = fileURLToPath(new URL('../packages/cad/bin/cad.mjs', import.meta.url));
-  execFileSync(process.execPath, [fileURLToPath(new URL('../packages/viewer/scripts/build.mjs', import.meta.url))], { stdio: 'ignore' });
+  execFileSync(process.execPath, [BUILD], { stdio: 'ignore' });
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-frame-'));
   fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
   fs.symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), path.join(ws, 'node_modules'), 'junction');
@@ -356,11 +401,13 @@ test('a frame: its beams marked in the parts list, and a beam picked opens its c
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/favicon|Failed to load resource/.test(m.params.entry.text)) errors.push(m.params.entry.text);
+      if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp') errors.push(`content policy: ${m.params.payload}`);
     });
     const send = (method, params = {}, sessionId) => new Promise((r, no) => { const i = ++id; waiting.set(i, r); sock.send(JSON.stringify({ id: i, method, params, sessionId })); setTimeout(() => no(new Error(`Chrome didn't answer ${method}`)), 30000).unref(); });
     const { result: { targetId } } = await send('Target.createTarget', { url: 'about:blank' });
     const { result: { sessionId } } = await send('Target.attachToTarget', { targetId, flatten: true });
     await send('Runtime.enable', {}, sessionId); await send('Log.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
+    await watchPolicy(send, sessionId);
     const run = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'page error'); return r.result.result.value; };
     const until = async (expr, ms = 45000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150))) if (await run(expr).catch(() => false)) return true; return false; };
     await send('Page.navigate', { url: `http://localhost:${port}/${url.slice(url.indexOf('#'))}` }, sessionId);
@@ -376,7 +423,7 @@ test('a frame: its beams marked in the parts list, and a beam picked opens its c
     await run(`document.getElementById('jump').click(); true`);
     assert.ok(await until(`document.getElementById('stage').classList.contains('flat') && !document.getElementById('flat').hidden && document.querySelector('#flat img').naturalWidth > 0`), 'the sheet is shown');
     assert.deepEqual(await run(`[[...document.querySelectorAll('#tabs button.on')].map((b) => b.textContent), [...document.querySelectorAll('#subtabs button.on')].map((b) => b.textContent)]`), [['Beams'], ['C']]);
-    assert.match(await run(`fetch(document.querySelector('#flat img').src).then((r) => r.text())`), /Mark C: profile-2020-misumi-hfs5 x 240.0 mm[\s\S]*1 off: z1/, 'mark C\'s own sheet, its item named');
+    assert.match(await run(`rulecadBlob(document.querySelector('#flat img').src).text()`), /Mark C: profile-2020-misumi-hfs5 x 240.0 mm[\s\S]*1 off: z1/, 'mark C\'s own sheet, its item named');
     fs.writeFileSync(new URL('./viewer-frame.png', import.meta.url), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, sessionId)).result.data, 'base64'));
     // back to the model; one of the eight butting beams picked offers mark E's
     await run(`[...document.querySelectorAll('#tabs button')].find((b) => b.textContent === '3D').click(); true`);

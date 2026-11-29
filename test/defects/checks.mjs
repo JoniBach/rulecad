@@ -10,6 +10,7 @@ import { keys } from '@rulecad/keyboard-layout';
 import { screwLoad } from '@rulecad/fixings';
 import { beamModel } from '@rulecad/frames';
 import { gearModel, internalModel, rackModel, mesh, contact } from '@rulecad/gears';
+import { encode, decode } from '@rulecad/model-link';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -78,6 +79,17 @@ export const checks = {
 
   // { profile, length, ops }: the beam's own beam.op findings (warn or fail), as beamModel gives them; beam.ops.clean
   // (pass) if it has none
+  // { model }: a model as a link, encoded then opened as the page opens it: link.refused (fail) with decode()'s message,
+  // or link.opened (pass) with the model's title
+  'model-link': async ({ model }) => {
+    try {
+      const m = await decode(await encode(model));
+      return [{ level: 'pass', code: 'link.opened', text: m.title ?? '' }];
+    } catch (e) {
+      return [{ level: 'fail', code: 'link.refused', text: e.message }];
+    }
+  },
+
   'beam-ops': ({ profile, length, ops }) => {
     const found = beamModel(profile, { length, ops }).findings.filter((f) => f.code === 'beam.op' && f.level !== 'info');
     return found.length ? found : [{ level: 'pass', code: 'beam.ops.clean', text: 'no operation runs off the beam or into another' }];

@@ -153,8 +153,9 @@ test('a fab zip is named as JLCPCB takes it: no @, dots, spaces or the words it 
 });
 
 test('a board\'s fab zip rides in its link, by name and bytes; a name that could leave its folder, or bytes that aren\'t base64, are refused', async () => {
-  const { encode, decode, check, fromTriangles } = await import('@rulecad/model-link');
-  const m = { title: 'board', ...fromTriangles([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]]), fab: [{ name: 'module@0.7.1-fab.zip', zip: Buffer.from('PK').toString('base64') }] };
+  const { encode, decode, check, fromTriangles, zip } = await import('@rulecad/model-link');
+  const bytes = Buffer.from(await zip([['module.GTL', 'G04*'], ['module-PTH.DRL', 'M48']])).toString('base64'); // (a zip of a board's files: test/link-fields.test.mjs)
+  const m = { title: 'board', ...fromTriangles([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]]), fab: [{ name: 'module@0.7.1-fab.zip', zip: bytes }] };
   assert.deepEqual((await decode(await encode(m))).fab, m.fab);
   assert.deepEqual(check(m), []);
   for (const fab of [[{ name: '../x.zip', zip: 'AA==' }], [{ name: 'x.zip', zip: '<script>' }], [{ name: 'x.txt', zip: 'AA==' }], { name: 'x.zip' }]) assert.deepEqual(check({ ...m, fab }).map((f) => f.text), ['broken fab files']);

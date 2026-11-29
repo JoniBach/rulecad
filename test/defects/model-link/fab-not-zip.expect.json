@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a fab file whose bytes are not a zip of a board's files must be refused when the link is opened",
+  "finding": "viewer-links-4",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "not a board's zip"
+}
