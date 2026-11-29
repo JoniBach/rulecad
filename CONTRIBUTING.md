@@ -41,7 +41,8 @@ or say why it does not.
 
 - The layout of the code is the formatter's: run `npm run format` before you commit (Prettier, 120 columns, single
   quotes, set in `.prettierrc.json`). It formats every `.mjs` and `.js` under `packages`, `test`, `scripts` and `docs`,
-  and CI's quick job fails on any line it would write differently (`npm run format:check`). It leaves alone the designs
+  and CI's quick job fails on any line it would write differently (`npm run format:check`; if the check still names a
+  file after a run, run the formatter again: a long chain of calls can take it two runs). It leaves alone the designs
   copied into people's workspaces (`packages/create-rulecad/template`, `packages/create-rulecad/machines`,
   `packages/cad/templates`) and the examples, which keep the designs' own style, and made files (`.prettierignore`).
   To leave the formatting commit out of `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.

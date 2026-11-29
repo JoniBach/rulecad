@@ -1530,9 +1530,10 @@ test("cad's share of the densities key is pinned, so a change to holdEmpty or op
   // densities by it too (.cache/dimension-diff/slow). A reworded comment inside optimised() once moved it and threw
   // every kept result away. When a change there is meant to optimise again, put the new digest here and say so in the
   // CHANGELOG; otherwise keep the change outside those two functions.
-  // Line ends normalised: Windows checks the source out with \r\n, which the pin does not mean to catch
+  // Line ends normalised: Windows checks the source out with \r\n, which the pin does not mean to catch. (Moved on
+  // purpose by the formatter's run of #466, which laid the two functions out afresh: cad's change note says so.)
   assert.equal(
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
-    '5e4fb33bb0c71c40d22adfec2b24a8de9b8202bb292dd7d339b2a5423c81c417',
+    '8c8dafbfc25546b83b80dae12a3ba8f461926063de73893f061b033adaa48134',
   );
 });
