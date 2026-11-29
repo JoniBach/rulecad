@@ -195,7 +195,24 @@ Then check it:
 npx cad check frame/box
 ```
 
-It took 15 seconds, and passed with nothing failing and nothing to warn of. Section 6 says what each line means.
+It took 15 seconds, and fails one check, `frame.tip`: pushed along y at the top with 20 N (a hand steadying it), the
+box tips forward over its front feet, z1.a and z2.a, lifting the back ones. Its 5 kg sits on x3, right above those
+feet, so only the beams' own 2.2 kg holds the box down, and about 8 N at the top tips it. A foot stands on the floor,
+and the floor never holds it down, so `cad check` takes moments about the feet's edges rather than trusting a solve
+that would. There are two ways to put it right:
+
+- Carry the load over the middle: half of it on the back beam too (`npx cad set frame/box loads.0.mass=2.5`, then
+  `npx cad add load frame/box --mass 2.5 --at x4.top@50%`). That is what `npm create rulecad --machine frame` does.
+- Or fix the box to the bench and say so. A frame held where `"frame": { "supports" }` says is taken as bolted down,
+  both ways, and is not checked for tipping. The feet are pinned either way, so every other figure stays as it was:
+
+```sh
+npx cad set frame/box 'frame.supports["z1.a"]=pinned' 'frame.supports["z2.a"]=pinned' 'frame.supports["z3.a"]=pinned' 'frame.supports["z4.a"]=pinned'
+npx cad check frame/box
+```
+
+This walk takes the second, so that the figures below are for 5 kg on x3. Then it passes with nothing failing and
+nothing to warn of. Section 6 says what each line means.
 
 ## 5. Joins, and when to use each
 
@@ -250,6 +267,7 @@ mistake to fix). `--json` gives each as data with its code. For the box above:
 | `frame.deflection` | The sag at each load and named point, with the joins' springs and with them rigid, against a limit | 0.047 mm (0.035 rigid) against 0.833 mm, the span over 360 |
 | `frame.stress`, `frame.buckling` | Each beam's worst stress and its buckling load, with twice the margin asked | 4.46 MPa against 205 MPa; 277.6 times from buckling |
 | `frame.rack` | How far a 20 N push at the top sways it each way, and what a gusset, a brace or a panel would do | 0.308 mm against 0.996 mm, its height over 400 |
+| `frame.tip` | Whether its own load, or the same push at the top, tips it over its feet; a frame bolted down is not checked | Bolted to the bench: not checked (standing free, about 8 N tips it forward) |
 | `frame.frequency` | The lowest modes, against what the machine's moves and motors excite | 13.9 Hz; nothing here excites it |
 | `frame.square` | Each bay's two diagonals, and the difference to accept when building | 460.98 mm each, accept 0.95 mm |
 | `frame.cut` | Lengths against what is sold, the saw's kerf and the cut tolerance | 8 beams of 300 mm: cut them against one stop |

@@ -246,9 +246,15 @@ test("cad plates and cad kit: plates by material, a frame's jigs and its feet's 
     // seats on the body's 5 mm floor and needs 2 diameters, 10 mm, of thread in aluminium, so M5x16 (5 + 11) is the
     // shortest sold and M5x12 (5 + 7) too short; the tap is 18.5 mm, so the bottom ring rises 18.5 mm and the uprights
     // are 200 + 2 x 20 + 18.5 = 258.5 mm. The plates hold the bodies, the caps and the four pads the bodies screw onto
-    // (printed, not placed); the jigs go on plates of their own
+    // (printed, not placed); the jigs go on plates of their own. It carries 2 kg on the middle of each top beam, front
+    // and back, so that it stands (frame.tip): empty, its 1.7 kg of beams and feet tip it at about 7.5 N pushed at the
+    // top, under the 20 N frame.tip holds it to, and the kit is written only for a design that checks clean
     write('box', {
       frame: { kind: 'box', inside: [200, 200, 200], profile: '2020-misumi-hfs5', join: 'blind', feet: 'levelling' },
+      loads: [
+        { mass: 2, at: 'x3.top@50%' },
+        { mass: 2, at: 'x4.top@50%' },
+      ],
     });
     const plates = cad('plates', 'frame/box');
     assert.match(

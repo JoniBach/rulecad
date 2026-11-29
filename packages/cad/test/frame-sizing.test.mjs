@@ -29,7 +29,8 @@ test('generated frames: a box asked for by its inside size expands into beams on
       console.log(JSON.stringify({ z: Object.fromEntries(s.parts.filter((p) => ['g.body', 'y3.body', 'z1.body'].includes(p.name)).map((p) => { const b = bounds(p.triangles); return [p.name.split('.')[0], [+b.lo[2].toFixed(2), +b.hi[2].toFixed(2)]]; })), lengths: Object.fromEntries(s.objects.filter((o) => o.beam).map((o) => [o.id, +o.beam.length.toFixed(3)])), items: s.items.map((i) => i.id),
         joints: s.motion.joints.filter((j) => j.type !== 'fixed').map((j) => [j.id, j.type, j.dofs[0]]), poses: Object.keys(s.motion.poses),
         geometry: f.filter((x) => x.code === 'join.geometry').map((x) => [x.level, x.values.gap]), fastened: f.filter((x) => x.code === 'fasten.length' && /^foot-/.test(x.text)).map((x) => [x.text.split(' ')[0], x.text.split(' ')[3].split(\"'\")[0], x.text.split(': ')[1].split(' chosen')[0]]), generated: f.find((x) => x.code === 'frame.generated') ?? null,
-        bad: f.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.code + ': ' + x.text) }));
+        bad: f.filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'frame.tip').map((x) => x.code + ': ' + x.text),
+        tips: f.filter((x) => x.level === 'fail' && x.code === 'frame.tip').map((x) => x.text) }));
     `,
           ],
           { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
@@ -47,6 +48,13 @@ test('generated frames: a box asked for by its inside size expands into beams on
     write('box', { frame: ask });
     let r = probe('box');
     assert.deepEqual(r.bad, []);
+    // These boxes are empty and stand free, so frame.tip fails most of them: it is kept apart from bad (this test is of
+    // the generator) and checked here. The first box's 20.2 N of beams, feet and caps holds it down 160 mm inside the
+    // feet it tips over (half the 320 mm between the uprights' axes), and the 20 N push at its top, 398.5 mm above them,
+    // tips it at 20.2 x 160 / 398.5 = 8.1 N, each way. A box on its feet must carry its load or be bolted down to stand
+    assert.equal(r.tips.length, 2, r.tips.join('\n'));
+    for (const x of r.tips)
+      assert.match(x, /398\.5 mm above them\) and its 20\.2 N holds it down with 3230 N·mm, so 8\.11 N there tips it/);
     assert.deepEqual(
       Object.entries(r.lengths).map(([id, l]) => `${id} ${l}`),
       [

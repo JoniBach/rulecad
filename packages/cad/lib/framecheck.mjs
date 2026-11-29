@@ -27,6 +27,7 @@ import { massesOf } from './loads.mjs';
 import { axisOf, workingSpeed, trainFrom, atCurrent, mountTorque } from './motors.mjs';
 import { joinStiffness, PANEL_DEFAULTS } from '@rulecad/frames';
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
+import { tipOf, tipCheck, tipsWay } from './frametip.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
@@ -1708,8 +1709,17 @@ export function frameChecks(s, f, helpers) {
     if (e.code !== 'fea.frame.compression')
       f('info', `the frame's own buckling factor is not found: ${e.message}`, null, { code: 'frame.buckling' });
   }
+  // ---- frame.tip: whether it tips over on its feet, under its weight and under frame.rack's push (frametip.mjs) ----
+  let tip = null;
   try {
-    rackCheck(s, fm, f, { restsJoins, restsOn });
+    const rk = rackOf(s, fm);
+    tip = tipOf(fm, results, rk, sideways(down));
+    tipCheck(tip, rk, f);
+  } catch (e) {
+    f('info', `whether the frame tips over is not found: ${e.message}`, null, { code: 'frame.tip' });
+  }
+  try {
+    rackCheck(s, fm, f, { restsJoins, restsOn, tip });
   } catch (e) {
     f('info', `the frame's racking is not found: ${e.message}`, null, { code: 'frame.rack' });
   }
@@ -1731,6 +1741,25 @@ export function frameChecks(s, f, helpers) {
       f('info', `which beams can be printed is not found: ${e.message}`, null, { code: 'beam.printable' });
     }
   return { model: fm, results };
+}
+
+/**
+ * frame.tip alone: the frame solved under its weight in each case (as frameChecks does), and whether it tips over on its
+ * feet under that and under frame.rack's push, without the other checks. For a quick look over many sizes (the
+ * create-rulecad sizes test). Null where there is no frame to solve; throws where it is not solved.
+ * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * @returns {{ findings: { level: string, text: string, code: string, values?: object, refs?: object }[], tip: object, rack: object | null } | null}
+ */
+export function frameTip(s, helpers) {
+  const fm = frameModelOf(s, helpers);
+  if (!fm || fm.empty) return null;
+  const solved = solveAll(fm);
+  if (solved.error) throw new Error(`the frame is not solved: ${solved.error}`);
+  const rack = rackOf(s, fm),
+    tip = tipOf(fm, solved.results, rack, sideways(fm.down)),
+    findings = [];
+  tipCheck(tip, rack, (level, text, card, extra = {}) => findings.push({ level, text, ...extra }));
+  return { findings, tip, rack };
 }
 
 // the two directions across "down" a frame is racked in, each named by the world axis it is nearest
@@ -1788,7 +1817,7 @@ export function rackOf(s, fm) {
 /** How a frame moves where nothing holds it, in words (see howFree): for the sizing's racking limit. @param {object} fm @param {object[]} ways frame().mechanisms */
 export const freeSaid = (fm, ways) => howSaid(howFree(fm, ways));
 
-function rackCheck(s, fm, f, { restsJoins, restsOn }) {
+function rackCheck(s, fm, f, { restsJoins, restsOn, tip }) {
   const rk = rackOf(s, fm);
   if (!rk) return;
   const { F, top, H, lim, loadFrom } = rk,
@@ -1844,6 +1873,7 @@ function rackCheck(s, fm, f, { restsJoins, restsOn }) {
     panel: `a ${RACK_PANEL.thickness} mm ${RACK_PANEL.sheet} panel on`,
   };
   for (const { dir, name } of sideways(down)) {
+    const { tips, tipSaid } = tipsWay(tip, name);
     let sway, rigid;
     try {
       sway = swayOf(base, dir);
@@ -1860,7 +1890,7 @@ function rackCheck(s, fm, f, { restsJoins, restsOn }) {
         {
           code: 'frame.rack',
           at: r4(fm.nodes[top[0]]),
-          values: { load: r3(F), limit: r3(lim.value), height: r3(H) },
+          values: { load: r3(F), limit: r3(lim.value), height: r3(H), tips: tips == null ? null : r3(tips) },
           refs: {
             direction: name,
             dir: r4(dir),
@@ -1916,7 +1946,7 @@ function rackCheck(s, fm, f, { restsJoins, restsOn }) {
               : ''
           }. ${over ? (pick ? `The cheapest that brings it under the limit: ${say(pick)}, ${n3(pick.sway)} mm` : 'None of these alone brings it under the limit: stiffer joins, a stiffer profile, or bracing and panels together') : 'It stands within the limit as it is'}`
         : `There is no open bay of four joined beams ${name} to brace${over ? ': join beams round the sides to make one, then brace it' : ''}`
-    }`;
+    }${tipSaid}`;
     f(over ? 'warn' : 'pass', text, over ? `racks ${name}: ${n3(sway, 2)} mm` : null, {
       code: 'frame.rack',
       at: r4(fm.nodes[top[0]]),
@@ -1928,6 +1958,7 @@ function rackCheck(s, fm, f, { restsJoins, restsOn }) {
         rigidStiffness: r3(k0),
         limit: r3(lim.value),
         height: r3(H),
+        tips: tips == null ? null : r3(tips),
         options: options.map((o) => ({
           kind: o.kind,
           bays: o.bays.map((b) => b.name),

@@ -129,6 +129,10 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   rigid one alone. Say where the frame stands with `"frame": { "supports" }` or fitted feet, not by moving beams. A `frame.solve` warning that its supports are guessed means neither is given.
   `frame.rack` gives the racking stiffness each way and the gain each change (gussets, a brace, a panel) solves to:
   report the stiffness, the gain and the change it advises, and say the push and the joins' springs are estimates.
+  `frame.tip` fails a frame standing free on its feet that its load, or that push at its top, tips over: report the
+  push that tips it (`values.tips`) and the feet it lifts (`refs.lifts`), then widen its base or carry the load nearer
+  the middle or lower. Say it is bolted down with `"frame": { "supports" }` only where it really is; never lower the
+  push to make it pass.
   `frame.frequency` gives the lowest mode against what the machine excites: report it with its pose, and look at
   `<assembly>.frame-mode.svg` from `cad beams` to see what moves. To choose profiles, give `"frame": { "size": {
   "profiles": [...] } }` and read `frame.size` (or `npx cad frame <project>/<assembly> --size`): report each group's

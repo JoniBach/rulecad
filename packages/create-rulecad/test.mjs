@@ -354,7 +354,7 @@ test(
       // 2.61; and 50 mm in 3030 crowds its brackets into each other
       assert.throws(
         () => make('a', '--size', '2000x2000x2000'),
-        /--size in 2020-misumi-hfs5 is width and depth 50 to 1400 mm, height 50 to 600 mm: the sizes its box checks clean in \(got "2000x2000x2000"/,
+        /--size in 2020-misumi-hfs5 is width and depth 50 to 1400 mm, height 50 to 600 mm, and the height at most twice the narrower side less 120 mm: the sizes its box checks clean in \(got "2000x2000x2000"/,
       );
       assert.throws(
         () => make('a', '--size', '1400x1401x600'),
@@ -371,6 +371,16 @@ test(
       assert.throws(
         () => make('a', '--size', '50x50x50', '--profile', '3030-misumi-hfs6'),
         /--size in 3030-misumi-hfs6 is width and depth 100 to 800 mm/,
+      );
+      // inside the ranges, a box that would tip over under the 20 N push at its top (frame.tip): 2020 at 50 x 50 x 600
+      // tips at about 1 N; a 2020 box may be twice its narrower side less 120 mm tall, a 3030 box less 50 mm
+      assert.throws(
+        () => make('a', '--size', '50x50x600'),
+        /--size 50x50x600 in 2020-misumi-hfs5 would tip over: 600 mm tall on a 50 mm side[^]*so no height offered stands on a 50 mm side; or make the narrower side at least 360 mm/,
+      );
+      assert.throws(
+        () => make('a', '--size', '800x100x300', '--profile', '3030-misumi-hfs6'),
+        /--size 800x100x300 in 3030-misumi-hfs6 would tip over: 300 mm tall on a 100 mm side[^]*here 150 mm/,
       );
       assert.throws(
         () => make('b', '--profile', '4040-item-8'),
@@ -409,12 +419,14 @@ test(
       // first (300 x 300 x 350 in 2020-misumi-hfs5), then each profile at the largest and the smallest corner of the sizes
       // it takes. A box only gets worse as a side grows (the top beam's sag grows with the width, the sway under a side
       // push with the height and the width across it), so clean at the largest corner is clean below it; the smallest
-      // is where fittings crowd. Hand for the largest 2020 corner, 1400 x 1400 x 600: sway limit the frame's height, as cad
-      // check measures it 648.5 mm (the inside and the rings and feet), over 400 = 1.62 mm; it sways 1.33 (blind joins); sag limit
-      // 1400 / 360 = 3.89 mm, it sags 3.35. For 3030 at 800 x 800 x 300: 0.81 mm against 0.86
+      // is where fittings crowd, or (2020) the least that stands. Hand for the largest 2020 corner, 1400 x 1400 x 600: sway
+      // limit the frame's height, as cad check measures it 648.5 mm (the inside and the rings and feet), over 400 = 1.62 mm;
+      // it sways 1.33 (blind joins); sag limit 1400 / 360 = 3.89 mm, under the 3.35 it sagged with all 5 kg on x3 (half of
+      // it is on x4 now). For 3030 at 800 x 800 x 300: 0.81 mm against 0.86. Whether each corner along the standing bound
+      // stands is test/sizes-stand.test.mjs's
       const sizes = {
-        '2020-misumi-hfs5': ['1400x1400x600', '50x50x50'],
-        '2020-openbuilds': ['1400x1400x600', '50x50x50'],
+        '2020-misumi-hfs5': ['1400x1400x600', '85x85x50'],
+        '2020-openbuilds': ['1400x1400x600', '85x85x50'],
         '3030-misumi-hfs6': ['800x800x300', '100x100x100'],
       };
       // and the closest lengths it takes, exactly 1 mm apart (frame.cut warns under 2 x 0.5 mm): 2020 at 357.5 wide beside

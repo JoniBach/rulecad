@@ -6614,6 +6614,10 @@ An address names a place on a beam: `p1.back@30` is the face of `p1` that looks 
   check chooses the shortest sold that fits.
 - **Loads.** The carriage carries 0.5 kg, and the axis pushes 20 N along the rods (a cable chain's drag, or a tool
   pressed along the way: a figure to replace with the task's own).
+- **Held on the bench.** The box weighs about 2.5 kg, and the axis's 20 N push, 170 mm up, would tip it over two of
+  its feet standing free (`frame.tip` fails it, lifting the other two). A machine that pushes like this is screwed or
+  clamped to its bench, so `"frame": { "supports" }` says its four feet are held there, pinned, as the feet alone
+  would hold them: every other figure is the same, and `frame.tip` says it is not checked for tipping.
 
 ```json projects/frame/assemblies/box.json
 {
@@ -6676,7 +6680,8 @@ An address names a place on a beam: `p1.back@30` is the face of `p1` that looks 
   "loads": [
     { "mass": 0.5, "at": "g1-carriage-1.top", "note": "What the carriage carries" },
     { "joint": "g1-1", "force": 20, "note": "A push along the rods: a cable chain's drag, or a tool pressed along the way" }
-  ]
+  ],
+  "frame": { "supports": { "p1.a": "pinned", "p2.a": "pinned", "p3.a": "pinned", "p4.a": "pinned" } }
 }
 ```
 
@@ -6940,6 +6945,11 @@ the cross beam's far end lies on top, as the near one does.
   printed `end-cap` on each post's top.
 - **The sag.** `"frame": { "points": ["m1.top@50%"] }` asks for the sag under the board. Nothing is hung there by
   hand: the board and its mount are items on `m1`, so their mass is where they are.
+- **Held down.** The case weighs about 1.3 kg on feet 160 and 150 mm apart, so standing free a push of about 9 N at
+  its top would tip it over two of its feet (printed, at 0.8 kg, about 5 N: `frame.tip`, against the 20 N
+  `frame.rack` pushes with). It is screwed
+  to the shelf it stands on, so `"supports"` says its four feet are held there, pinned, as the feet alone would hold
+  them: every other figure is the same, and `frame.tip` says it is not checked for tipping.
 - **Printed instead.** `"printed": "petg"` asks, for each beam, whether it could be printed in PETG.
 
 ```json projects/case/assemblies/aluminium.json
@@ -7004,7 +7014,7 @@ the cross beam's far end lies on top, as the near one does.
     { "screw": "M5 cap", "through": ["foot4"], "into": "p4", "at": ["foot4.b1"], "note": "Foot 4" },
     { "screw": "M5 button", "through": ["fan"], "into": "x4.back", "at": ["fan.b1", "fan.b2"], "nut": "roll-in", "note": "The fan mount" }
   ],
-  "frame": { "points": ["m1.top@50%"], "printed": "petg" }
+  "frame": { "points": ["m1.top@50%"], "printed": "petg", "supports": { "p1.a": "pinned", "p2.a": "pinned", "p3.a": "pinned", "p4.a": "pinned" } }
  }
 ```
 
@@ -7108,7 +7118,7 @@ X1C's 256 mm. The cross beam needs its top slot alone, for the gussets and the b
     { "screw": "M3 cap", "through": ["foot4"], "into": "p4", "at": ["foot4.b1"], "note": "Foot 4" },
     { "screw": "M5 button", "through": ["fan"], "into": "x4.back", "at": ["fan.b1", "fan.b2"], "nut": "roll-in", "note": "The fan mount" }
   ],
-  "frame": { "points": ["m1.top@50%"] }
+  "frame": { "points": ["m1.top@50%"], "supports": { "p1.a": "pinned", "p2.a": "pinned", "p3.a": "pinned", "p4.a": "pinned" } }
  }
 ```
 
