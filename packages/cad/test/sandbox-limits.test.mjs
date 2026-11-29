@@ -27,7 +27,7 @@ test('sandbox limits: a design that loops for ever is stopped at the time limit,
     assert.ok(r.ms < 10_000, `the check took ${r.ms} ms`);
     assert.equal(r.status, 1, r.out);
     assert.equal(r.json?.error?.code, 'design.time', r.out);
-    assert.equal(r.json.error.file, 'projects/p/objects/loop.js');
+    assert.equal(r.json.error.file.replaceAll('\\', '/'), 'projects/p/objects/loop.js'); // (Windows writes it with backslashes)
     assert.match(r.json.error.message, /longer than 2 s/);
     assert.match(r.json.error.message, /designTimeout/);
     // the same limit read from the workspace's cad.config.json
@@ -54,7 +54,7 @@ test('sandbox limits: a design that fills memory without end is stopped with des
     assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
     assert.equal(r.status, 1, r.out);
     assert.equal(r.json?.error?.code, 'design.memory', r.out);
-    assert.equal(r.json.error.file, 'projects/p/objects/bomb.js');
+    assert.equal(r.json.error.file.replaceAll('\\', '/'), 'projects/p/objects/bomb.js');
     assert.match(r.json.error.message, /more than the 64 MB/);
     assert.match(r.json.error.message, /designMemory/);
   } finally {
@@ -125,7 +125,7 @@ test(
       const r = checked(ws, 'p/typed', { CAD_DESIGN_MEMORY: '64', CAD_DESIGN_TIMEOUT: '60' });
       assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
       assert.equal(r.json?.error?.code, 'design.memory', r.out);
-      assert.equal(r.json.error.file, 'projects/p/objects/typed.js');
+      assert.equal(r.json.error.file.replaceAll('\\', '/'), 'projects/p/objects/typed.js');
       assert.match(r.json.error.message, /more than 576 MB in all/);
     } finally {
       done();
@@ -222,7 +222,7 @@ test(
       const r = checked(ws, 'p/b', { CAD_DESIGN_TIMEOUT: '15', CAD_WORKSPACE: ws, CAD_TRUST: '', CAD_NO_CACHE: '1' });
       assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
       assert.equal(r.json?.error?.code, 'design.time', r.out);
-      assert.equal(r.json.error.file, 'projects/p/objects/b.js');
+      assert.equal(r.json.error.file.replaceAll('\\', '/'), 'projects/p/objects/b.js');
       assert.match(r.json.error.message, /longer than 15 s[^]*drilling the board's solid/);
     } finally {
       done();
@@ -284,7 +284,7 @@ test(
       const r = checked(ws, 'p/b', { CAD_DESIGN_TIMEOUT: '10', CAD_WORKSPACE: ws, CAD_TRUST: '', CAD_NO_CACHE: '1' });
       assert.notEqual(r.status, null, `the check hung (${r.ms} ms)`);
       assert.equal(r.json?.error?.code, 'design.time', r.out);
-      assert.equal(r.json.error.file, 'projects/p/objects/b.js');
+      assert.equal(r.json.error.file.replaceAll('\\', '/'), 'projects/p/objects/b.js');
       assert.match(r.json.error.message, /longer than 10 s[^]*checking the circuit/);
     } finally {
       done();
