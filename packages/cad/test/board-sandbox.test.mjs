@@ -216,3 +216,45 @@ test('a forged board reply: routes named to climb out of the cache are refused, 
     } finally { fs.rmSync(outside, { recursive: true, force: true }); }
   } finally { w.done(); }
 });
+
+// Ways round the above (the attack on #341). The sandbox reads the board engine's packages, found by walking its
+// dependencies: that walk starts at the engine the runner loads, the tool's own, so a workspace's node_modules (the
+// workspace's to write) can't name "dependencies" that lead the sandbox's reads out of it. And a part's model read by
+// the tool is one really inside the workspace, not a link in models/ to a file elsewhere.
+test('a workspace\'s own @rulecad/pcb package.json does not widen what a board design may read', () => {
+  const w = boardWorkspace(), away = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-away-')));
+  try {
+    fs.writeFileSync(path.join(away, 'package.json'), JSON.stringify({ name: 'away', version: '1.0.0' }));
+    fs.writeFileSync(path.join(away, 'secret.env'), 'SECRET=hunter2\n');
+    fs.rmSync(path.join(w.ws, 'node_modules'));
+    const fake = path.join(w.ws, 'node_modules/@rulecad/pcb');
+    fs.mkdirSync(fake, { recursive: true });
+    fs.writeFileSync(path.join(fake, 'index.js'), 'export {}\n');
+    fs.symlinkSync(away, path.join(w.ws, 'node_modules/away'), 'junction');
+    const steal = `export function main (v) { process.loadEnvFile(${JSON.stringify(path.join(away, 'secret.env'))}); throw new Error('read ' + process.env.SECRET) }\n`;
+    for (const dependencies of [{ away: '*' }, { [path.join(away, 'secret.env')]: '*' }, { '../../../away': '*' }]) {
+      fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name: '@rulecad/pcb', version: '9.0.0', main: 'index.js', dependencies }));
+      w.board('b', steal);
+      const out = w.cad.refused(/design's sandbox was refused/, 'check', 'p/b');
+      assert.doesNotMatch(String(out), /hunter2/, JSON.stringify(dependencies));
+    }
+  } finally { w.done(); fs.rmSync(away, { recursive: true, force: true }); }
+});
+
+test('a part\'s model that is a link in the workspace to a file elsewhere is not read by the tool', () => {
+  const w = boardWorkspace(), away = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-away-'));
+  try {
+    w.board('b', BARE);
+    const run = () => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
+      const { build, locate } = await import(${JSON.stringify(LIB('design.mjs'))});
+      const b = await build(locate('p/b')); console.log(JSON.stringify({ circuit: b.circuit, triangles: b.triangles.length }));
+    `], { cwd: w.ws, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CAD_WORKSPACE: w.ws, CAD_TRUSTED: path.join(w.ws, '.trusted.json'), CAD_TRUST: '', CAD_NO_CACHE: '1' } }));
+    const real = run();
+    fs.writeFileSync(path.join(away, 'secret.json'), JSON.stringify({ triangles: [[[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 0], [0, 1, 0], [0, 0, 1]]] }));
+    fs.mkdirSync(path.join(w.ws, 'models'), { recursive: true });
+    fs.symlinkSync(path.join(away, 'secret.json'), path.join(w.ws, 'models/part.json'));
+    const circuit = [...real.circuit, { type: 'cad_component', cad_component_id: 'cad_x', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, layer: 'top', rulecad_model: { mesh: 'models/part.json', x: 0, y: 0, rotation: 0, layer: 'top' } }];
+    w.board('b', `export const main = async (v) => {\n  process.stdout.write(${JSON.stringify(JSON.stringify({ parts: [], read: [], board: { circuit } }))}, () => process.exit(0))\n  await new Promise(() => {})\n}\n`);
+    assert.equal(run().triangles, real.triangles, 'the linked model was not read');
+  } finally { w.done(); fs.rmSync(away, { recursive: true, force: true }); }
+});

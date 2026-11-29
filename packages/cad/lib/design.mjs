@@ -274,16 +274,21 @@ function mayRunHere(d, trusted) {
 // A board's build from its Circuit JSON, wherever the design ran: what it tells the parts around it (outline, holes,
 // the module's place) goes into its values, and its solid is made here, with its parts' 3D models (meshes cad clone
 // fetched into the workspace's models/: a design never reads files; cad does). The circuit may be a sandboxed design's
-// reply, so a model is read only from a plain relative .json path inside the workspace.
+// reply, so a model is read only from a plain relative .json path inside the workspace, and only where it really is
+// inside it: a link in the workspace (models/part.json leading to a file of the user's elsewhere) is not followed out.
 function boardBuild(pcb, board, values, object, d) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
   const meshes = {};
+  const inWs = (file) => { // (on Node's file system, by real paths: /var and /private/var are one folder, a link out is out)
+    if (host.name !== 'node') return true;
+    try { const rel = path.relative(fs.realpathSync(WS), fs.realpathSync(file)); return !!rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..'); } catch { return false; }
+  };
   for (const c of board.circuit.filter((e) => e.type === 'cad_component' && e.rulecad_model?.mesh)) {
     const f = c.rulecad_model.mesh;
     if (typeof f !== 'string' || f in meshes) continue;
     const file = path.resolve(WS, f), rel = path.relative(WS, file);
     const plainPath = f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
-    meshes[f] = plainPath && host.exists(file) ? JSON.parse(host.readText(file)).triangles : null;
+    meshes[f] = plainPath && host.exists(file) && inWs(file) ? JSON.parse(host.readText(file)).triangles : null;
   }
   const made = pcb.solids(board.circuit, { thickness: values.thickness, smooth: values.smooth, models: meshes });
   try { return named(made, object.parts || {}); } catch (e) { throw located(e, d.js, 'design.run'); }

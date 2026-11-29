@@ -51,24 +51,34 @@ function readable({ board = false, extra = [] } = {}) {
   // A board's engine loads tscircuit's packages and @rulecad's own (smooth, rules, fixings): what it depends on, and
   // what they do in turn, wherever each really is. Most are in a node_modules listed above; a package linked in from
   // elsewhere (a workspace of packages, as rulecad's own repository is) is added by its real folder.
-  if (board) out.push(...(engineDirs ||= engineFolders(out, real, pkgDir, [fromWs, fromTool]))); // (found once a run: the packages don't move under it)
+  if (board) out.push(...(engineDirs ||= engineFolders(out, real, pkgDir, fromTool))); // (found once a run: the packages don't move under it)
   return out;
 }
 let engineDirs = null;
-// The real folders of @rulecad/pcb and every package it loads, but those inside a folder the sandbox already reads
-function engineFolders(out, real, pkgDir, froms) {
+// A package's name as npm allows it: never a path ("/home/me/.ssh/key", "../..") that would lead the walk below anywhere
+const PACKAGE_NAME = /^(@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i;
+// The real folders of @rulecad/pcb and every package it loads, but those inside a folder the sandbox already reads.
+// The engine the runner loads is the tool's own (sandbox-run.mjs imports it from here), so the walk starts there, never
+// at a copy in the workspace: a workspace's node_modules is the workspace's to write, and a package.json there naming
+// "dependencies" that lead out of it (a link, a path) would have the sandbox read wherever they lead. Each dependency is
+// a package name, and its folder one whose package.json has that name.
+function engineFolders(out, real, pkgDir, from) {
   const found = [], seen = new Set(), under = (d) => out.some((o) => d === o || d.startsWith(o + path.sep));
-  const add = (d) => { if (!d || seen.has(d)) return; seen.add(d); if (!under(d)) found.push(d); walk(d); };
+  const named = (d, n) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).name === n; } catch { return false; } };
+  // (the folder found, or the one above it of that name: by its entry, a package's dist/package.json may be found first,
+  // but never above the node_modules it is in)
+  const own = (d, n) => { for (; d && path.basename(d) !== 'node_modules' && path.dirname(d) !== d; d = path.dirname(d)) if (named(d, n)) return d; return null; };
+  const add = (d, n) => { d = d && own(d, n); if (!d || seen.has(d)) return; seen.add(d); if (!under(d)) found.push(d); walk(d); };
   const find = (n, dir) => { // (findPackageJSON where Node has it: exports that hide a package's entry from require don't hide this)
-    const from = path.join(dir, 'package.json');
-    try { if (nodeModule.findPackageJSON) return real(path.dirname(nodeModule.findPackageJSON(n, pathToFileURL(from)))); } catch { /* by its entry, below */ }
-    return real(pkgDir(n, from) || '');
+    const at = path.join(dir, 'package.json');
+    try { if (nodeModule.findPackageJSON) { const f = nodeModule.findPackageJSON(n, pathToFileURL(at)); if (f) return real(path.dirname(f)); } } catch { /* by its entry, below */ }
+    return real(pkgDir(n, at) || '');
   };
   function walk(dir) {
     let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { return; }
-    for (const n of Object.keys({ ...j.dependencies, ...j.optionalDependencies, ...j.peerDependencies })) add(find(n, dir));
+    for (const n of Object.keys({ ...j.dependencies, ...j.optionalDependencies, ...j.peerDependencies })) if (PACKAGE_NAME.test(n)) add(find(n, dir), n);
   }
-  for (const from of froms) add(real(pkgDir('@rulecad/pcb', from) || ''));
+  add(real(pkgDir('@rulecad/pcb', from) || ''), '@rulecad/pcb');
   return found;
 }
 
