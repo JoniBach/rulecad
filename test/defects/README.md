@@ -55,6 +55,7 @@ takes `todo` out of its `.expect.json`, so the case guards the fix from then on.
 | `model-link` | `{ model }`, a model for `encode()` of `@rulecad/model-link` | `link.refused` (`fail`, `decode()`'s message as text) if the link is refused when opened, else `link.opened` (`pass`, its title) |
 | `beam-ops` | `{ profile, length, ops }` for `@rulecad/frames`' `beamModel` | its own `beam.op` findings at `warn` or `fail`, else `beam.ops.clean` (`pass`) |
 | `pcb` | `{ board }`, a board for `render()` of `@rulecad/pcb` | each finding of the board check as `pcb.check`, at its own level (`pass`, `info`, `warn`, `fail`), told apart by its text |
+| `frame-sizing` | `{ model, options }` for `sizing()` of `@rulecad/fea/frame` | the refusal's own code (`fea.frame.material`, …) at `fail` if it refuses, else `sizing.met` (`pass`) or `sizing.not-met` (`fail`), each group's choice as the text |
 
 The checks are in `checks.mjs`. A new check is a function there from its input to findings `{ level, code, text }` (or a
 promise of them). A check whose cases take a minute or more each goes in `SLOW` in `_run.mjs`, the runner both test
