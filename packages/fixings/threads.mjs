@@ -45,7 +45,9 @@ export const THREAD_FORMS = ['metric', 'unified', 'trapezoidal'];
 const crestClearance = (what, P) => {
   if (P >= 1.5 - 1e-9 && P <= 12 + 1e-9) return P < 2 - 1e-9 ? 0.15 : P <= 5 + 1e-9 ? 0.25 : 0.5;
   throw new Error(
-    `${what}: a trapezoidal pitch of ${mm(P)} mm is outside the crest clearances this package holds (ISO 2904, pitches from 1.5 to 12 mm): give the thread as { form: 'trapezoidal', diameter, pitch, ac } with its own`,
+    `${what}: a trapezoidal pitch of ${mm(P)} mm is outside the crest clearances this package holds (ISO ` +
+      `2904, pitches from 1.5 to 12 mm): give the thread as { form: 'trapezoidal', diameter, pitch, ac } with ` +
+      `its own`,
   );
 };
 
@@ -75,7 +77,8 @@ function basisOf(what, spec, o) {
       starts = lead / P;
     if (!(d > 0 && P > 0) || Math.abs(starts - Math.round(starts)) > 1e-9)
       throw new Error(
-        `${what}: "${text}" is a trapezoidal thread as diameter x lead (P pitch), the lead a whole number of pitches: Tr8x2, Tr8x8(P2) (got a lead of ${mm(lead)} mm on a ${mm(P)} mm pitch)`,
+        `${what}: "${text}" is a trapezoidal thread as diameter x lead (P pitch), the lead a whole number of ` +
+          `pitches: Tr8x2, Tr8x8(P2) (got a lead of ${mm(lead)} mm on a ${mm(P)} mm pitch)`,
       );
     return {
       ...trapezoid(
@@ -101,7 +104,8 @@ function basisOf(what, spec, o) {
       const v = Object.keys(set.variants ?? {}).find((k) => k.toLowerCase() === String(o.variant).toLowerCase());
       if (!v)
         throw new Error(
-          `${what}: ${set.name} has no variant "${o.variant}" (${Object.keys(set.variants ?? {}).join(', ') || 'none'})`,
+          `${what}: ${set.name} has no variant "${o.variant}" (` +
+            `${Object.keys(set.variants ?? {}).join(', ') || 'none'})`,
         );
       rules = {
         ...rules,
@@ -122,11 +126,13 @@ function basisOf(what, spec, o) {
       b = typeof text === 'string' ? designation(text, [rest(`${set.name}.thread`, rules.thread)]) : null;
     if (!b)
       throw new Error(
-        `${what}: ${set.name ?? 'the rule set'} names no trapezoidal thread: its thread rule is ${shown(text)}, where a lead screw's says Tr8x8(P2). For a screw thread, give its name ('M10')`,
+        `${what}: ${set.name ?? 'the rule set'} names no trapezoidal thread: its thread rule is ` +
+          `${shown(text)}, where a lead screw's says Tr8x8(P2). For a screw thread, give its name ('M10')`,
       );
     if (isNum(rules.starts?.value) && rules.starts.value !== b.starts)
       throw new Error(
-        `${what}: ${set.name} says ${rules.starts.value} starts and its thread ${b.said} has ${b.starts}: one of the two rules is wrong`,
+        `${what}: ${set.name} says ${rules.starts.value} starts and its thread ${b.said} has ${b.starts}: ` +
+          `one of the two rules is wrong`,
       );
     for (const k of ['pitch', 'lead', 'starts']) if (rules[k]) b.rests.push(rest(`${set.name}.${k}`, rules[k]));
     return b;
@@ -137,7 +143,8 @@ function basisOf(what, spec, o) {
     const b = designation(spec);
     if (!b)
       throw new Error(
-        `${what}: "${spec}" does not read as a trapezoidal thread: Tr8x2 (8 mm, 2 mm pitch), Tr8x8(P2) (8 mm lead on a 2 mm pitch: four starts)`,
+        `${what}: "${spec}" does not read as a trapezoidal thread: Tr8x2 (8 mm, 2 mm pitch), Tr8x8(P2) (8 mm ` +
+          `lead on a 2 mm pitch: four starts)`,
       );
     return b;
   }
@@ -159,12 +166,15 @@ function basisOf(what, spec, o) {
   }
   if (typeof spec !== 'string' && !(spec && spec.kind === 'fixing'))
     throw new Error(
-      `${what}: give a thread: a fixing's name or model ('M10', '1/4-20'), a trapezoidal thread ('Tr8x2', 'Tr8x8(P2)', or 'T8' for the catalogue's lead screw), a lead screw's rule set, or { form, diameter, pitch }, not ${shown(spec)}`,
+      `${what}: give a thread: a fixing's name or model ('M10', '1/4-20'), a trapezoidal thread ('Tr8x2', ` +
+        `'Tr8x8(P2)', or 'T8' for the catalogue's lead screw), a lead screw's rule set, or { form, diameter, ` +
+        `pitch }, not ${shown(spec)}`,
     );
   const fx = fixingOf(what, spec, o);
   if (fx.form === 'plastic')
     throw new Error(
-      `${what}: ${fx.thread} is a thread-forming screw for plastic: it makes its own thread in a pilot (hole kind 'pilot'), and there is no thread to print for it`,
+      `${what}: ${fx.thread} is a thread-forming screw for plastic: it makes its own thread in a pilot (hole ` +
+        `kind 'pilot'), and there is no thread to print for it`,
     );
   let P = fx.pitch;
   const rests = [rest(cite(fx, 'major_diameter'), fx.figures.major_diameter)];
@@ -220,38 +230,46 @@ function drawnMember(b, internal, shift, beta, least) {
 }
 
 /**
- * @typedef {{ kind: 'thread', thread: string, form: 'metric' | 'unified' | 'trapezoidal', internal: boolean, hand: 'right' | 'left', starts: number, pitch: number, lead: number, length: number,
- *   major: number, basic: { major: number, pitch: number, minor: number }, drawn: { major: number, minor: number }, depth: number, standardDepth: number, crest: number,
- *   flank: { up: number, down: number }, overhang: { standard: number, drawn: number, limit: number }, clearance: number, gap: number, comp: number, mate: 'printed' | 'bought', overlap: number, standardOverlap: number,
- *   leadIn: number, run: number, segments: number, triangles: number, display: 'thread' | 'plain', top: '+z' | '-z', axis: 'x' | 'y' | 'z', flat: number | null, engaged: number,
- *   outline: { lo: number, hi: number, flatLo: number, rise: number, flatHi: number, fall: number }, rests: object[], findings: object[] }} Thread
- *   thread: as it is written ('M10', 'Tr8x8(P2)'); lead: the travel in one turn, pitch times starts; major: the nominal diameter;
- *   basic: the standard's basic diameters of this member; drawn: its diameters as drawn (an internal thread's are its cutter's);
- *   depth: a tooth's height as drawn, and standardDepth the standard's; crest: the flat left on a tooth;
- *   flank: each flank's angle from the axis's normal, the one facing up and the one facing down as printed;
- *   overhang: what the down-facing flank overhangs from upright, by the standard and as drawn, and the printer's limit;
- *   clearance: the gap between this thread and its mate, on the radius; gap: this member's share of it; comp: the hole compensation across an internal thread;
- *   overlap: how far its flanks overlap its mate's, on the radius, and standardOverlap the standard's; leadIn: the lead-in's size on the radius, run: its length along the axis;
- *   triangles: the most the solid has; flat: on its side, how far from the axis its flat lies; engaged: the share of a turn left with thread
+ * @typedef {{ kind: 'thread', thread: string, form: 'metric' | 'unified' | 'trapezoidal', internal: boolean,
+ * hand: 'right' | 'left', starts: number, pitch: number, lead: number, length: number,
+ *   major: number, basic: { major: number, pitch: number, minor: number }, drawn: { major: number, minor: number },
+ *   depth: number, standardDepth: number, crest: number, flank: { up: number, down: number }, overhang:
+ *   { standard: number, drawn: number, limit: number }, clearance: number, gap: number, comp: number, mate: 'printed' |
+ *   'bought', overlap: number, standardOverlap: number, leadIn: number, run: number, segments: number, triangles:
+ *   number, display: 'thread' | 'plain', top: '+z' | '-z', axis: 'x' | 'y' | 'z', flat: number | null, engaged: number,
+ *   outline: { lo: number, hi: number, flatLo: number, rise: number, flatHi: number, fall: number }, rests: object[],
+ *   findings: object[] }} Thread thread: as it is written ('M10', 'Tr8x8(P2)'); lead: the travel in one turn, pitch
+ *   times starts; major: the nominal diameter; basic: the standard's basic diameters of this member; drawn: its
+ *   diameters as drawn (an internal thread's are its cutter's); depth: a tooth's height as drawn, and standardDepth the
+ *   standard's; crest: the flat left on a tooth; flank: each flank's angle from the axis's normal, the one facing up
+ *   and the one facing down as printed; overhang: what the down-facing flank overhangs from upright, by the standard
+ *   and as drawn, and the printer's limit; clearance: the gap between this thread and its mate, on the radius; gap:
+ *   this member's share of it; comp: the hole compensation across an internal thread; overlap: how far its flanks
+ *   overlap its mate's, on the radius, and standardOverlap the standard's; leadIn: the lead-in's size on the radius,
+ *   run: its length along the axis; triangles: the most the solid has; flat: on its side, how far from the axis its
+ *   flat lies; engaged: the share of a turn left with thread
  */
 
 /**
  * A thread to print, as numbers: its profile as drawn, the clearance to its mate, how its flanks print, and what each
  * figure rests on. Refused by name where the printer cannot resolve the pitch (with the smallest thread that would
  * print), and where it is asked for lying on its side without a flat.
- * @param {Fixing | string | object} spec a fixing's name or model ('M10', '1/4-20'), a trapezoidal thread ('Tr8x2', 'Tr8x8(P2)',
+ * @param {Fixing | string | object} spec a fixing's name or model ('M10', '1/4-20'), a trapezoidal thread ('Tr8x2',
+ * 'Tr8x8(P2)',
  *   'T8' for the catalogue's lead screw), a lead screw's or its nut's rule set, or { form, diameter, pitch, starts }
- * @param {{ length: number, internal?: boolean, printer?: object, starts?: number, hand?: 'right' | 'left', pitch?: number, mate?: 'printed' | 'bought', gap?: number,
- *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' | '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o
- *   length: of the thread, along its axis; internal: the thread of a nut or a threaded hole (the solid is then its cutter);
- *   starts: how many threads run side by side (default 1, or what the designation says); hand: right (the default) or left;
- *   pitch: another pitch on a fixing's diameter (a fine thread); mate: what it screws into, printed (each takes half the
- *   gap) or bought (this one takes all of it); gap: the gap on the radius, in place of the printer's thread_gap;
- *   flanks: printed (the down-facing flank laid back to the printer's overhang, the default) or standard (the standard's
- *   own form); leadIn: the size of the lead-in at each end, on the radius (default a tooth's height); segments: faces
- *   round, a multiple of 4 from 12 to 144 (default 48): it bounds the triangle count; display: thread, or plain for a
- *   plain cylinder; top: which end is up when it prints, +z (as drawn, the default) or -z; axis: z standing up (the
- *   default), x or y lying on its side, which needs flat: true (a flat to lie on, or a pointed roof in a hole)
+ * @param {{ length: number, internal?: boolean, printer?: object, starts?: number, hand?: 'right' | 'left',
+ * pitch?: number, mate?: 'printed' | 'bought', gap?: number,
+ *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' |
+ *   '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o length: of the thread, along its
+ *   axis; internal: the thread of a nut or a threaded hole (the solid is then its cutter); starts: how many threads run
+ *   side by side (default 1, or what the designation says); hand: right (the default) or left; pitch: another pitch on
+ *   a fixing's diameter (a fine thread); mate: what it screws into, printed (each takes half the gap) or bought (this
+ *   one takes all of it); gap: the gap on the radius, in place of the printer's thread_gap; flanks: printed (the
+ *   down-facing flank laid back to the printer's overhang, the default) or standard (the standard's own form); leadIn:
+ *   the size of the lead-in at each end, on the radius (default a tooth's height); segments: faces round, a multiple of
+ *   4 from 12 to 144 (default 48): it bounds the triangle count; display: thread, or plain for a plain cylinder; top:
+ *   which end is up when it prints, +z (as drawn, the default) or -z; axis: z standing up (the default), x or y lying
+ *   on its side, which needs flat: true (a flat to lie on, or a pointed roof in a hole)
  * @returns {Thread}
  */
 export function threadModel(spec, o = {}) {
@@ -318,17 +336,34 @@ export function threadModel(spec, o = {}) {
           .sort((x, y) => x.major - y.major)[0]
       : null;
     throw new Error(
-      `${what}: ${b.said} has a ${mm(P)} mm pitch, finer than ${pr.name} prints: a thread needs ${DEFAULTS.thread_layers.value} layers to a pitch (${mm(byLayers)} mm at ${pr.cite('layer')} ${mm(layer)} mm) and a tooth a line deep (a pitch of ${mm(r3(byLine))} mm at ${pr.cite('line')} ${mm(line)} mm). ` +
-        `${family ? `The smallest ${b.fx.form} thread that would print is ${family.thread} (${mm(family.pitch)} mm pitch)` : `A pitch of ${mm(r3(least))} mm or more would print`}. ${b.fx ? `For ${b.said} use a pilot the screw forms its own thread in, an insert, or a nut (hole kind 'pilot' or 'insert', nutPocket)` : 'Use a coarser thread, or a finer layer'}`,
+      `${what}: ${b.said} has a ${mm(P)} mm pitch, finer than ${pr.name} prints: a thread needs ` +
+        `${DEFAULTS.thread_layers.value} layers to a pitch (${mm(byLayers)} mm at ${pr.cite('layer')} ` +
+        `${mm(layer)} mm) and a tooth a line deep (a pitch of ${mm(r3(byLine))} mm at ${pr.cite('line')} ` +
+        `${mm(line)} mm). ` +
+        ((family
+          ? `The smallest ${b.fx.form} thread that would print is ${family.thread} (${mm(family.pitch)} mm pitch)`
+          : `A pitch of ${mm(r3(least))} mm or more would print`) +
+          `. ` +
+          (b.fx
+            ? `For ${b.said} use a pilot the screw forms its own thread in, an insert, or a nut (hole kind 'pilot' ` +
+              `or 'insert', nutPocket)`
+            : 'Use a coarser thread, or a finer layer')),
     );
   }
   if (!(limit > 0 && limit < 90))
     throw new Error(
-      `${what}: ${pr.cite('overhang')} is the steepest overhang from upright that prints, between 0° and 90° (got ${shown(limit)})`,
+      `${what}: ${pr.cite('overhang')} is the steepest overhang from upright that prints, between 0° and 90° ` +
+        `(got ${shown(limit)})`,
     );
   if (axis !== 'z' && !o.flat)
     throw new Error(
-      `${what}: a thread lying on its side (axis ${axis}) has ${internal ? 'the crests of its top turns hanging in the hole with nothing under them' : 'its lower half hanging over the bed'}: no printer lays that without support. Stand it up (axis z), or give { flat: true }: ${internal ? 'a pointed roof over the hole, as a teardrop has' : 'a flat along the thread for it to lie on'}, which leaves thread on about three quarters of each turn`,
+      `${what}: a thread lying on its side (axis ${axis}) has ` +
+        (internal
+          ? 'the crests of its top turns hanging in the hole with nothing under them'
+          : 'its lower half hanging over the bed') +
+        `: no printer lays that without support. Stand it up (axis z), or give { flat: true }: ` +
+        (internal ? 'a pointed roof over the hole, as a teardrop has' : 'a flat along the thread for it to lie on') +
+        `, which leaves thread on about three quarters of each turn`,
     );
   if (axis === 'z' && o.flat)
     throw new Error(`${what}: flat is for a thread lying on its side (axis x or y): standing up, it needs none`);
@@ -373,11 +408,13 @@ export function threadModel(spec, o = {}) {
     standardOverlap = r3(b.form === 'trapezoidal' ? 0.5 * P : std.h);
   if (!(me.crest > 1e-9 && me.h > 1e-9))
     throw new Error(
-      `${what}: ${b.said} leaves no tooth once its flank is laid back to ${mm(limit)}° (a crest of ${mm(me.crest)} mm): use { flanks: 'standard' }, or a coarser thread`,
+      `${what}: ${b.said} leaves no tooth once its flank is laid back to ${mm(limit)}° (a crest of ` +
+        `${mm(me.crest)} mm): use { flanks: 'standard' }, or a coarser thread`,
     );
 
   // The outline of the solid over one pitch, going up z: a flat at its low radius, a flank out, a flat at its high
-  // radius, a flank back. On a screw the rising flank is the tooth's underside; in a cutter it is the top of the nut's tooth below.
+  // radius, a flank back. On a screw the rising flank is the tooth's underside; in a cutter it is the top of the nut's
+  // tooth below.
   const downFirst = (top === '+z') !== internal,
     lo = internal ? me.tip : me.root,
     hi = internal ? me.root : me.tip;
@@ -398,7 +435,8 @@ export function threadModel(spec, o = {}) {
     run = r3(leadIn / slope);
   if (length < 2 * run + P - 1e-9)
     throw new Error(
-      `${what}: a ${b.said} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (${mm(r3(2 * run + P))} mm): make it longer, or give a smaller { leadIn }`,
+      `${what}: a ${b.said} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
+        `${mm(r3(2 * run + P))} mm): make it longer, or give a smaller { leadIn }`,
     );
 
   // Lying on its side: a flat where the root's underside would pass the overhang, snapped to a face of the solid
@@ -425,7 +463,17 @@ export function threadModel(spec, o = {}) {
   out.push(
     finding(
       'info',
-      `${says} ${b.said} thread drawn ${mm(dia(hi))} mm over its ${internal ? 'roots' : 'crests'} and ${mm(dia(lo))} mm over its ${internal ? 'crests' : 'roots'}, ${mm(length)} mm long: ${b.form === 'trapezoidal' ? 'the trapezoidal form of ISO 2904' : b.form === 'unified' ? 'the unified form, the basic profile of ISO 68-1' : 'the basic profile of ISO 68-1'} on a ${mm(P)} mm pitch${starts > 1 ? `, ${starts} starts, a lead of ${mm(lead)} mm` : ''}${hand === 'left' ? ', left hand' : ''} (basic: ${mm(basic.major)} major, ${mm(basic.pitch)} pitch, ${mm(basic.minor)} minor)`,
+      `${says} ${b.said} thread drawn ${mm(dia(hi))} mm over its ${internal ? 'roots' : 'crests'} and ` +
+        `${mm(dia(lo))} mm over its ${internal ? 'crests' : 'roots'}, ${mm(length)} mm long: ` +
+        (b.form === 'trapezoidal'
+          ? 'the trapezoidal form of ISO 2904'
+          : b.form === 'unified'
+            ? 'the unified form, the basic profile of ISO 68-1'
+            : 'the basic profile of ISO 68-1') +
+        ` on a ${mm(P)} mm pitch` +
+        (starts > 1 ? `, ${starts} starts, a lead of ${mm(lead)} mm` : '') +
+        `${hand === 'left' ? ', left hand' : ''} (basic: ${mm(basic.major)} major, ${mm(basic.pitch)} pitch, ` +
+        `${mm(basic.minor)} minor)`,
       'thread.drawn',
       {
         values: { major: dia(hi), minor: dia(lo), pitch: P, lead, starts, length },
@@ -436,7 +484,18 @@ export function threadModel(spec, o = {}) {
   out.push(
     finding(
       'info',
-      `${mm(clearance)} mm between this thread and its mate, on the radius: ${gapRule ? `${pr.cite('thread_gap')}, ${pr.rest('thread_gap').kind === 'estimate' ? 'an estimate until the fixings coupon measures it' : `a ${pr.rest('thread_gap').kind} figure`}` : 'the gap given'}. ${mate === 'printed' ? `A printed pair takes half each, so this one is drawn ${mm(gap)} mm off the basic profile` : `Its mate is bought, so this one takes all of it`}${comp ? `, and ${pr.cite('hole_comp')} ${mm(comp)} mm across as any printed hole` : ''}`,
+      `${mm(clearance)} mm between this thread and its mate, on the radius: ` +
+        (gapRule
+          ? `${pr.cite('thread_gap')}, ` +
+            (pr.rest('thread_gap').kind === 'estimate'
+              ? 'an estimate until the fixings coupon measures it'
+              : `a ${pr.rest('thread_gap').kind} figure`)
+          : 'the gap given') +
+        `. ` +
+        (mate === 'printed'
+          ? `A printed pair takes half each, so this one is drawn ${mm(gap)} mm off the basic profile`
+          : `Its mate is bought, so this one takes all of it`) +
+        (comp ? `, and ${pr.cite('hole_comp')} ${mm(comp)} mm across as any printed hole` : ''),
       'thread.clearance',
       {
         values: { clearance, gap, comp },
@@ -459,7 +518,13 @@ export function threadModel(spec, o = {}) {
     out.push(
       finding(
         'pass',
-        `lying along ${axis}, ${internal ? `the hole has a pointed roof that leaves its roots, ${mm(flat)} mm from the axis, at ${angle(limit)}°, so nothing hangs` : `the thread has a flat ${mm(flat)} mm from its axis to lie on`}: thread is left on ${mm(r3(engaged * 100))}% of each turn, and its flanks face sideways, so they keep the standard's ${angle(b.alpha)}°`,
+        `lying along ${axis}, ` +
+          (internal
+            ? `the hole has a pointed roof that leaves its roots, ${mm(flat)} mm from the axis, at ${angle(limit)}` +
+              `°, so nothing hangs`
+            : `the thread has a flat ${mm(flat)} mm from its axis to lie on`) +
+          `: thread is left on ${mm(r3(engaged * 100))}% of each turn, and its flanks face sideways, so they ` +
+          `keep the standard's ${angle(b.alpha)}°`,
         'thread.printable',
         { values: { axis, flat, engaged } },
       ),
@@ -468,7 +533,13 @@ export function threadModel(spec, o = {}) {
     out.push(
       finding(
         'pass',
-        `standing up, the standard's flank lies ${angle(b.alpha)}° from the axis's normal, which is a ${angle(overhang.standard)}° overhang from upright where it faces down, past ${pr.cite('overhang')} ${angle(limit)}°. The down-facing flank is laid back to ${angle(beta)}° about the tooth's root, a ${angle(overhang.drawn)}° overhang, so the tooth stays inside the standard's outline and still fits a bought mate; the up-facing flank keeps ${angle(b.alpha)}°. Each tooth is ${mm(r3(me.h))} mm high where the standard's is ${mm(r3(std.h))} mm, with a ${mm(r3(me.crest))} mm crest. Print it with ${top} up`,
+        `standing up, the standard's flank lies ${angle(b.alpha)}° from the axis's normal, which is a ` +
+          `${angle(overhang.standard)}° overhang from upright where it faces down, past ${pr.cite('overhang')} ` +
+          `${angle(limit)}°. The down-facing flank is laid back to ${angle(beta)}° about the tooth's root, a ` +
+          `${angle(overhang.drawn)}° overhang, so the tooth stays inside the standard's outline and still fits ` +
+          `a bought mate; the up-facing flank keeps ${angle(b.alpha)}°. Each tooth is ${mm(r3(me.h))} mm high ` +
+          `where the standard's is ${mm(r3(std.h))} mm, with a ${mm(r3(me.crest))} mm crest. Print it with ` +
+          `${top} up`,
         'thread.printable',
         {
           values: {
@@ -487,8 +558,11 @@ export function threadModel(spec, o = {}) {
       finding(
         overhang.standard <= limit + 1e-9 ? 'pass' : 'warn',
         overhang.standard <= limit + 1e-9
-          ? `standing up, the flank's ${angle(overhang.standard)}° overhang from upright is within ${pr.cite('overhang')} ${angle(limit)}°: the standard's form prints as it is`
-          : `standing up, the standard's flank overhangs ${angle(overhang.standard)}° from upright where it faces down, past ${pr.cite('overhang')} ${angle(limit)}°, over a reach of ${mm(r3(std.h))} mm: the form is the standard's own, and whether the printer lays it is for a test print to say`,
+          ? `standing up, the flank's ${angle(overhang.standard)}° overhang from upright is within ` +
+              `${pr.cite('overhang')} ${angle(limit)}°: the standard's form prints as it is`
+          : `standing up, the standard's flank overhangs ${angle(overhang.standard)}° from upright where it ` +
+              `faces down, past ${pr.cite('overhang')} ${angle(limit)}°, over a reach of ${mm(r3(std.h))} mm: ` +
+              `the form is the standard's own, and whether the printer lays it is for a test print to say`,
         'thread.printable',
         { values: { top, standard: overhang.standard, drawn: overhang.standard, limit } },
       ),
@@ -496,7 +570,10 @@ export function threadModel(spec, o = {}) {
   out.push(
     finding(
       overlap > 0 ? 'info' : 'fail',
-      `its flanks overlap ${mate === 'printed' ? 'a printed mate drawn the same way' : 'a bought mate at its basic size'} by ${mm(overlap)} mm on the radius, where the standard's overlap ${mm(standardOverlap)} mm (${mm(r3((overlap / standardOverlap) * 100))}%)`,
+      `its flanks overlap ` +
+        (mate === 'printed' ? 'a printed mate drawn the same way' : 'a bought mate at its basic size') +
+        ` by ${mm(overlap)} mm on the radius, where the standard's overlap ${mm(standardOverlap)} mm (` +
+        `${mm(r3((overlap / standardOverlap) * 100))}%)`,
       'thread.overlap',
       { values: { overlap, standard: standardOverlap } },
     ),
@@ -614,7 +691,8 @@ function annulus(outer, inner, up) {
     N = ring.length,
     tris = [],
     next = (list, i, count) => (i + 1 >= count ? 2 * Math.PI : 0) + turn(angle(list[(i + 1) % count]) - from + 1e-9);
-  // (a corner of the outline sees the ring only as far as its tangent: a face that would turn over waits for the next corner)
+  // (a corner of the outline sees the ring only as far as its tangent: a face that would turn over waits for the next
+  // corner)
   const turns = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 1e-12;
   for (let i = 0, j = 0; i < M || j < N;) {
     if (
@@ -693,9 +771,10 @@ const turnOf = (t) => (t.hand === 'left' ? -1 : 1);
 /**
  * A thread's surface between two heights, for a solid that carries a thread as part of itself (a threaded screw, a
  * threaded nut): its triangles and its two end rings, to be joined to the rest.
- * @param {Thread} t @param {{ z0: number, z1: number, low?: string, high?: string, inside?: boolean, caps?: boolean | 'low' | 'high' }} o
- *   low, high: how each end is finished: chamfer or plain on a screw, flare on a nut; inside: faces turned inwards (a nut's bore);
- *   caps: close both ends (the default), one, or neither
+ * @param {Thread} t @param {{ z0: number, z1: number, low?: string, high?: string, inside?: boolean,
+ * caps?: boolean | 'low' | 'high' }} o
+ *   low, high: how each end is finished: chamfer or plain on a screw, flare on a nut; inside: faces turned inwards (a
+ *   nut's bore); caps: close both ends (the default), one, or neither
  * @returns {{ tris: number[][][], lo: number[][], hi: number[][] }}
  */
 export function threadSurface(t, o) {
@@ -720,8 +799,10 @@ export function threadSurface(t, o) {
  * is long. Each end has its lead-in. With display: 'plain' it is a plain cylinder: a screw's at its crests, a hole's at
  * its crests too (the bore you would see).
  * @param {Fixing | string | object} spec as threadModel
- * @param {{ length: number, internal?: boolean, printer?: object, starts?: number, hand?: 'right' | 'left', pitch?: number, mate?: 'printed' | 'bought', gap?: number,
- *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' | '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o as threadModel
+ * @param {{ length: number, internal?: boolean, printer?: object, starts?: number, hand?: 'right' | 'left',
+ * pitch?: number, mate?: 'printed' | 'bought', gap?: number,
+ *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' |
+ *   '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o as threadModel
  * @returns {object} a JSCAD geom3, with .model holding threadModel's numbers. Lying on its side (axis x or y) it runs
  *   along that axis from the origin, its flat facing down (a screw's) or its roof up (a hole's)
  */
@@ -741,7 +822,8 @@ export function thread(spec, o = {}) {
       })
     : screwThread(t);
   if (t.axis === 'z') return Object.assign(g, { model: t });
-  const laid = rotateY(Math.PI / 2, g); // z to x: the thread's own x (where a screw's flat is) turns down, its -x (a hole's roof) up
+  // z to x: the thread's own x (where a screw's flat is) turns down, its -x (a hole's roof) up
+  const laid = rotateY(Math.PI / 2, g);
   return Object.assign(t.axis === 'x' ? laid : rotateZ(Math.PI / 2, laid), { model: t });
 }
 function screwThread(t) {
@@ -807,7 +889,8 @@ function cutter(t, o) {
 /**
  * A threaded hole, as numbers in a hole's shape: hole(m, { kind: 'thread' }) is this. The thread is modelled, so a
  * printed part takes a screw with no tap, no insert and no nut.
- * @param {string} what @param {Fixing} fx @param {object} o hole's options, and a thread's (mate, gap, flanks, hand, starts, segments, display, flat)
+ * @param {string} what @param {Fixing} fx @param {object} o hole's options, and a thread's (mate, gap, flanks, hand,
+ * starts, segments, display, flat)
  * @param {{ into: string, axis: 'x' | 'y' | 'z', across: boolean }} dir
  * @returns {object} a Hole, with thread holding threadModel's numbers
  */
@@ -850,7 +933,10 @@ export function threadedHoleModel(what, fx, o, dir) {
     positive(what, 'thickness', o.thickness);
     if (!through && depth + point > o.thickness - 1e-9)
       throw new Error(
-        `${what}: a blind threaded hole ${mm(depth)} mm deep${point ? ` with its ${mm(point)} mm point` : ''} goes ${mm(r3(depth + point))} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than the part, and would break out of its far face. Make it shallower, or the part thicker`,
+        `${what}: a blind threaded hole ${mm(depth)} mm deep` +
+          (point ? ` with its ${mm(point)} mm point` : '') +
+          ` goes ${mm(r3(depth + point))} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than ` +
+          `the part, and would break out of its far face. Make it shallower, or the part thicker`,
       );
   }
   if (depth < need - 1e-9)
@@ -865,7 +951,10 @@ export function threadedHoleModel(what, fx, o, dir) {
   out.push(
     finding(
       'info',
-      `${a(fx.thread)} threaded hole drawn ${mm(t.drawn.major)} mm over its roots: it rests on ${cite(fx, 'major_diameter')} (${mm(fx.major)} mm), the ${t.mate === 'bought' ? 'whole' : 'half'} of ${t.rests.find((r) => /thread_gap$/.test(r.name))?.name ?? 'the gap given'} each side and ${pr.cite('hole_comp')} ${mm(t.comp)} mm across`,
+      `${a(fx.thread)} threaded hole drawn ${mm(t.drawn.major)} mm over its roots: it rests on ` +
+        `${cite(fx, 'major_diameter')} (${mm(fx.major)} mm), the ${t.mate === 'bought' ? 'whole' : 'half'} of ` +
+        `${t.rests.find((r) => /thread_gap$/.test(r.name))?.name ?? 'the gap given'} each side and ` +
+        `${pr.cite('hole_comp')} ${mm(t.comp)} mm across`,
       'hole.drawn',
       {
         values: { diameter: t.drawn.major, nominal: fx.major, comp: t.comp },
@@ -882,7 +971,8 @@ export function threadedHoleModel(what, fx, o, dir) {
     out.push(
       finding(
         'info',
-        `going up from the bed, the hole ends in a point ${mm(point)} mm high past its thread, so its end needs no bridge`,
+        `going up from the bed, the hole ends in a point ${mm(point)} mm high past its thread, so its end ` +
+          `needs no bridge`,
         'hole.point',
         { values: { point } },
       ),
@@ -910,7 +1000,8 @@ export function threadedHoleModel(what, fx, o, dir) {
     threaded: t,
   };
 }
-/** A threaded hole's cutter, from its model: drawn going down from the face, then turned to go along `into` from `at`. */
+/** A threaded hole's cutter, from its model: drawn going down from the face, then turned to go along `into` from
+ * `at`. */
 export function threadedHole(h, at) {
   const t = h.threaded,
     L = h.depth,
@@ -931,7 +1022,8 @@ export function threadedHole(h, at) {
 /**
  * A screw with its thread drawn, as one closed solid, in a screw's own place: the face its head seats on at z = 0, the
  * thread down to z = -length. It prints standing on its head, so the model it is given is a thread with top: '-z'.
- * @param {{ head: string, length: number, headDiameter: number, headHeight: number, flats?: number, sink?: number }} s a screw's numbers @param {Thread} t
+ * @param {{ head: string, length: number, headDiameter: number, headHeight: number, flats?: number, sink?: number }} s
+ * a screw's numbers @param {Thread} t
  * @returns {object} a JSCAD geom3
  */
 export function threadedScrew(s, t) {
@@ -941,7 +1033,8 @@ export function threadedScrew(s, t) {
     k = s.headHeight,
     sink = s.head === 'countersunk' ? s.sink : 0;
   if (s.head === 'set') return solid(threadSurface(t, { z0: -L, z1: 0, low: 'chamfer', high: 'chamfer' }).tris);
-  const { tris: out, hi: neck } = threadSurface(t, { z0: -L, z1: -sink, low: 'chamfer', high: 'plain', caps: 'low' }); // the thread and its tip, open under the head
+  // the thread and its tip, open under the head
+  const { tris: out, hi: neck } = threadSurface(t, { z0: -L, z1: -sink, low: 'chamfer', high: 'plain', caps: 'low' });
   const ring = (r, z) =>
     Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), z]);
   const band = (p, q) => {
@@ -993,7 +1086,8 @@ export function threadedScrew(s, t) {
 /**
  * A nut with its thread drawn, as one closed solid in a nut's own place: on z from 0 to its height, a hexagon's
  * corner on x. It prints as it stands.
- * @param {{ kind: string, across: number, height: number }} nut a nut's numbers @param {Thread} t an internal thread as long as the nut is high
+ * @param {{ kind: string, across: number, height: number }} nut a nut's numbers @param {Thread} t an internal thread as
+ * long as the nut is high
  * @returns {object} a JSCAD geom3
  */
 export function threadedNut(nut, t) {

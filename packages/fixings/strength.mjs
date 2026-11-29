@@ -1,8 +1,8 @@
 // Strength and length: whether enough thread is engaged, the load that strips it, the clamp force a tightening torque
 // gives, the pressure under a head, and the sold length that fits a stack of parts. Each returns its numbers, what
 // they rest on, and findings in the kit's one shape. The strengths of materials come from the kit's material rule
-// sets (pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304), or one handed in. These are first sums for a printed joint, with
-// their estimates named: a joint that matters is tested. Units: mm, N, N·m, MPa.
+// sets (pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304), or one handed in. These are first sums for a printed
+// joint, with their estimates named: a joint that matters is tested. Units: mm, N, N·m, MPa.
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import abs from '@rulecad/rules/abs.json' with { type: 'json' };
@@ -52,11 +52,13 @@ const options = (what, o, example) => {
 };
 
 // A material from what a function was handed: a kit set's name ('PLA'), the workspace's set of that name (sets), or a
-// rule set itself. Its class is told by its stiffness: under 20 GPa a plastic, under 100 GPa an aluminium, else a steel.
+// rule set itself. Its class is told by its stiffness: under 20 GPa a plastic, under 100 GPa an aluminium, else a
+// steel.
 export function materialOf(what, material, sets) {
   if (material == null)
     throw new Error(
-      `${what}: give a material, what the thread is in or the head sits on: ${MATERIALS.join(', ')}, or a rule set with a strength ({ name, rules })`,
+      `${what}: give a material, what the thread is in or the head sits on: ${MATERIALS.join(', ')}, or a ` +
+        `rule set with a strength ({ name, rules })`,
     );
   let set = null;
   if (typeof material === 'object' && material.rules && typeof material.rules === 'object') set = material;
@@ -67,11 +69,13 @@ export function materialOf(what, material, sets) {
     set = own?.rules ? { name: key, ...own } : (KIT[key] ?? null);
     if (!set)
       throw new Error(
-        `${what}: no material "${material}". There are: ${MATERIALS.join(', ')}. For another, hand in its rule set ({ name, rules: { strength, modulus } }), or the workspace's sets with it in`,
+        `${what}: no material "${material}". There are: ${MATERIALS.join(', ')}. For another, hand in its ` +
+          `rule set ({ name, rules: { strength, modulus } }), or the workspace's sets with it in`,
       );
   } else
     throw new Error(
-      `${what}: material is a material's name (${MATERIALS.join(', ')}) or its rule set ({ name, rules }), not ${shown(material)}`,
+      `${what}: material is a material's name (${MATERIALS.join(', ')}) or its rule set ({ name, rules }), ` +
+        `not ${shown(material)}`,
     );
   const name = set.name ?? 'the material',
     num = (k) => {
@@ -116,7 +120,8 @@ export function weakest(mat) {
       ? ''
       : mat.across
         ? ` (${f.name}, the weaker way of the print)`
-        : ` (${mat.name} has no strength across its layers, strength_z: the strength along them is used, and a screw standing across the layers may hold less)`;
+        : ` (${mat.name} has no strength across its layers, strength_z: the strength along them is used, and a ` +
+          `screw standing across the layers may hold less)`;
   return { f, note };
 }
 
@@ -126,7 +131,10 @@ export function weakest(mat) {
 function notPrinted(what, fx) {
   if (fx.printed && fx.item !== 'nut')
     throw new Error(
-      `${what}: ${fx.name} is a printed bolt, with no property class and no proof load: it is plastic, done up by hand, and breaks at its plastic's strength. Its breaking load and the margin on a pull are printedBoltModel('${fx.name}', { material, load })${what === 'seating' ? '; the pressure under its head is seating with a force (N) given' : ''}`,
+      `${what}: ${fx.name} is a printed bolt, with no property class and no proof load: it is plastic, done ` +
+        `up by hand, and breaks at its plastic's strength. Its breaking load and the margin on a pull are ` +
+        `printedBoltModel('${fx.name}', { material, load })` +
+        (what === 'seating' ? '; the pressure under its head is seating with a force (N) given' : ''),
     );
   return fx;
 }
@@ -134,7 +142,8 @@ function proofOf(what, fx, o) {
   notPrinted(what, fx);
   if (fx.form === 'plastic')
     throw new Error(
-      `${what}: ${fx.thread} is a thread-forming screw for plastic, with no property class in its rule set (${fx.set}): its maker's sheet gives what it holds`,
+      `${what}: ${fx.thread} is a thread-forming screw for plastic, with no property class in its rule set (` +
+        `${fx.set}): its maker's sheet gives what it holds`,
     );
   const kind = oneOf(what, 'screw', o.screw ?? 'steel', ['steel', 'stainless']),
     name = kind === 'steel' ? 'proof_stress' : 'stainless_proof_stress';
@@ -166,10 +175,12 @@ function proofOf(what, fx, o) {
 /**
  * Whether enough thread is engaged, against the engagement rule for what the thread is in: 1 diameter in steel, 2 in
  * aluminium, 2.5 in plastic (the engagement rule set of @rulecad/rules).
- * @param {Fixing | string} m a fixing's model or name @param {{ depth: number, material: string | object, sets?: object }} o
+ * @param {Fixing | string} m a fixing's model or
+ * name @param {{ depth: number, material: string | object, sets?: object }} o
  *   depth: the length of thread engaged, in mm; material: a class (plastic, aluminium, steel), a material of the kit
  *   (pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304) or a material's rule set
- * @returns {{ thread: string, depth: number, need: number, turns: number, diameters: number, class: string, material: string | null, enough: boolean, rests: object[], findings: object[] }}
+ * @returns {{ thread: string, depth: number, need: number, turns: number, diameters: number, class: string,
+ * material: string | null, enough: boolean, rests: object[], findings: object[] }}
  *   need: the depth that would do; turns: threads engaged; diameters: the depth in diameters of the screw
  */
 export function engagement(m, o = {}) {
@@ -200,7 +211,9 @@ export function engagement(m, o = {}) {
     findings: [
       finding(
         enough ? 'pass' : 'warn',
-        `${a(fx.thread)} screw ${mm(depth)} mm into ${into} engages ${mm(turns)} threads, ${mm(n2(depth / fx.major))} diameters: engagement.${mat.cls} asks ${mm(rule.value)} (${mm(need)} mm)${enough ? '' : `, so ${mm(need)} mm would do`}`,
+        `${a(fx.thread)} screw ${mm(depth)} mm into ${into} engages ${mm(turns)} threads, ` +
+          `${mm(n2(depth / fx.major))} diameters: engagement.${mat.cls} asks ${mm(rule.value)} (${mm(need)} mm)` +
+          (enough ? '' : `, so ${mm(need)} mm would do`),
         'engagement.depth',
         { values: { depth, need, turns }, refs: { thread: fx.thread, rule: `engagement.${mat.cls}`, kind: rule.kind } },
       ),
@@ -212,13 +225,17 @@ export function engagement(m, o = {}) {
  * The load that strips an internal thread, from its shear area and the strength of what it is cut or formed in,
  * against the screw's own proof load. The shear area is the handbook's for a 60° thread at its basic sizes,
  * 0.875 π d Le; the shear strength is the material's strength over √3, an estimate.
- * @param {Fixing | string} m @param {{ depth: number, material: string | object, screw?: 'steel' | 'stainless', proof?: number, load?: number, sets?: object }} o
- *   depth: the length of thread engaged; material: what the internal thread is in; screw: steel (its property class, the
- *   default) or stainless; proof: another screw's proof stress in MPa (830 for class 10.9); load: the load the joint
- *   carries along the screw, in N, to hold with twice the margin
- * @returns {{ thread: string, depth: number, material: string, area: number, shear: number, strip: number, stressArea: number, proof: number, margin: number, depthFor: number, load: number | null, rests: object[], findings: object[] }}
- *   area: the internal thread's shear area, mm²; shear: the shear strength taken, MPa; strip: the load that strips the thread, N;
- *   proof: the screw's proof load, N; margin: strip over proof (under 1: the thread goes first); depthFor: the depth at which the thread is as strong as the screw
+ * @param {Fixing | string} m @param {{ depth: number, material: string | object, screw?: 'steel' | 'stainless',
+ * proof?: number, load?: number, sets?: object }} o
+ *   depth: the length of thread engaged; material: what the internal thread is in; screw: steel (its property class,
+ *   the default) or stainless; proof: another screw's proof stress in MPa (830 for class 10.9); load: the load the
+ *   joint carries along the screw, in N, to hold with twice the margin
+ * @returns {{ thread: string, depth: number, material: string, area: number, shear: number, strip: number,
+ * stressArea: number, proof: number, margin: number, depthFor: number, load: number | null, rests: object[], findings:
+ * object[] }}
+ *   area: the internal thread's shear area, mm²; shear: the shear strength taken, MPa; strip: the load that strips the
+ *   thread, N; proof: the screw's proof load, N; margin: strip over proof (under 1: the thread goes first); depthFor:
+ *   the depth at which the thread is as strong as the screw
  */
 export function stripping(m, o = {}) {
   const what = 'stripping';
@@ -238,7 +255,10 @@ export function stripping(m, o = {}) {
   const out = [
     finding(
       'info',
-      `${a(fx.thread)} screw ${mm(depth)} mm into ${mat.name} strips its thread at about ${mm(n1(strip))} N: a shear area of ${mm(n2(area))} mm² (0.875 π d Le) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over √3${note}. The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it`,
+      `${a(fx.thread)} screw ${mm(depth)} mm into ${mat.name} strips its thread at about ${mm(n1(strip))} N: ` +
+        `a shear area of ${mm(n2(area))} mm² (0.875 π d Le) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over √3` +
+        `${note}. The shear strength is an estimate from the tensile strength, so halve it for a load that ` +
+        `matters, or test it`,
       'stripping.load',
       {
         values: { strip: n1(strip), area: n2(area), shear: n2(shear) },
@@ -250,8 +270,12 @@ export function stripping(m, o = {}) {
     finding(
       margin >= 1 ? 'pass' : 'info',
       margin >= 1
-        ? `the thread outlasts the screw: its ${mm(n1(strip))} N is ${mm(n2(margin))} times the screw's proof load of ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)} MPa)`
-        : `the thread strips before the screw yields: ${mm(n1(strip))} N is ${mm(n2(margin))} of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)} MPa). ${mm(n1(depthFor))} mm of thread would match the screw`,
+        ? `the thread outlasts the screw: its ${mm(n1(strip))} N is ${mm(n2(margin))} times the screw's proof ` +
+            `load of ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)} ` +
+            `MPa)`
+        : `the thread strips before the screw yields: ${mm(n1(strip))} N is ${mm(n2(margin))} of the screw's ` +
+            `proof load, ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)}` +
+            ` MPa). ${mm(n1(depthFor))} mm of thread would match the screw`,
       'stripping.margin',
       { values: { strip: n1(strip), proof: n1(screw.load), margin: n2(margin), depthFor: n1(depthFor) } },
     ),
@@ -262,7 +286,9 @@ export function stripping(m, o = {}) {
     out.push(
       finding(
         k >= want ? 'pass' : k >= 1 ? 'warn' : 'fail',
-        `a load of ${mm(o.load)} N is held ${mm(n2(k))} times over by the thread, where the kit asks ${want} times${k >= want ? '' : `: ${mm(n1(depth * (want / k)))} mm of thread would do`}`,
+        `a load of ${mm(o.load)} N is held ${mm(n2(k))} times over by the thread, where the kit asks ${want} ` +
+          `times` +
+          (k >= want ? '' : `: ${mm(n1(depth * (want / k)))} mm of thread would do`),
         'stripping.held',
         { values: { load: o.load, margin: n2(k), want } },
       ),
@@ -288,10 +314,14 @@ export function stripping(m, o = {}) {
 /**
  * The clamp force a tightening torque gives, or the torque for a clamp force: T = K d F, with the nut factor K an
  * estimate (0.2 unless given). Give torque or force.
- * @param {Fixing | string} m @param {{ torque?: number, force?: number, K?: number, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
- *   torque: in N·m; force: the clamp force (preload) wanted, in N; K: another nut factor (a lubricated thread's is lower)
- * @returns {{ thread: string, torque: number, force: number, K: number, proof: number, share: number, full: { force: number, torque: number }, rests: object[], findings: object[] }}
- *   share: the force as a share of the screw's proof load; full: the force and torque of a screw tightened to three quarters of its proof load
+ * @param {Fixing | string} m @param {{ torque?: number, force?: number, K?: number, screw?: 'steel' | 'stainless',
+ * proof?: number, sets?: object }} o
+ *   torque: in N·m; force: the clamp force (preload) wanted, in N; K: another nut factor (a lubricated thread's is
+ *   lower)
+ * @returns {{ thread: string, torque: number, force: number, K: number, proof: number, share: number,
+ * full: { force: number, torque: number }, rests: object[], findings: object[] }}
+ *   share: the force as a share of the screw's proof load; full: the force and torque of a screw tightened to three
+ *   quarters of its proof load
  */
 export function preload(m, o = {}) {
   const what = 'preload';
@@ -301,7 +331,8 @@ export function preload(m, o = {}) {
     K = o.K ?? rule.value;
   if ((o.torque == null) === (o.force == null))
     throw new Error(
-      `${what}: give torque (N·m), to get the clamp force, or force (N), to get the torque for it: one of the two (got ${shown({ torque: o.torque, force: o.force })})`,
+      `${what}: give torque (N·m), to get the clamp force, or force (N), to get the torque for it: one of ` +
+        `the two (got ${shown({ torque: o.torque, force: o.force })})`,
     );
   if (!(isNum(K) && K > 0))
     throw new Error(`${what}: K is the nut factor, a number above 0 (0.2 for plain steel threads) (got ${shown(o.K)})`);
@@ -317,7 +348,10 @@ export function preload(m, o = {}) {
     out = [
       finding(
         'info',
-        `${mm(r3(torque))} N·m on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = K d F, K = ${mm(K)}${o.K == null ? ', an estimate: a torque wrench scatters the force by a quarter to a third' : ', as given'})`,
+        `${mm(r3(torque))} N·m on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = ` +
+          `K d F, K = ${mm(K)}` +
+          (o.K == null ? ', an estimate: a torque wrench scatters the force by a quarter to a third' : ', as given') +
+          `)`,
         'preload.force',
         {
           values: { torque: r3(torque), force: n1(force), K },
@@ -328,7 +362,10 @@ export function preload(m, o = {}) {
   out.push(
     finding(
       share <= 0.9 + 1e-9 ? 'pass' : share <= 1 + 1e-9 ? 'warn' : 'fail',
-      `that is ${mm(n1(share * 100))}% of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says})${share > 1 ? ': the screw yields first' : share > 0.9 ? ': past the 90% a permanent joint is taken to' : ''}. A screw tightened fully, to ${mm(DEFAULTS.preload_share.value * 100)}% of proof, carries ${mm(n1(full))} N at ${mm(r3((K * d * full) / 1000))} N·m`,
+      `that is ${mm(n1(share * 100))}% of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says})` +
+        (share > 1 ? ': the screw yields first' : share > 0.9 ? ': past the 90% a permanent joint is taken to' : '') +
+        `. A screw tightened fully, to ${mm(DEFAULTS.preload_share.value * 100)}% of proof, carries ` +
+        `${mm(n1(full))} N at ${mm(r3((K * d * full) / 1000))} N·m`,
       'preload.proof',
       { values: { share: r3(share), proof: n1(screw.load) } },
     ),
@@ -351,8 +388,10 @@ export function preload(m, o = {}) {
 }
 /**
  * The tightening torque for a clamp force: preload the other way round.
- * @param {Fixing | string} m @param {{ force: number, K?: number, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
- * @returns {{ thread: string, torque: number, force: number, K: number, proof: number, share: number, full: { force: number, torque: number }, rests: object[], findings: object[] }}
+ * @param {Fixing | string} m @param {{ force: number, K?: number, screw?: 'steel' | 'stainless', proof?: number,
+ * sets?: object }} o
+ * @returns {{ thread: string, torque: number, force: number, K: number, proof: number, share: number,
+ * full: { force: number, torque: number }, rests: object[], findings: object[] }}
  */
 export function torqueFor(m, o = {}) {
   options('torqueFor', o, '{ force: 500 }');
@@ -365,14 +404,18 @@ export function torqueFor(m, o = {}) {
 /**
  * The pressure under a screw's head against what it sits on, and the washer that would bring it within. The head
  * bears on the ring between its own diameter and the clearance hole as drawn; the limit is the material's strength.
- * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number, K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
+ * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number,
+ * K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   head: cap, button, hex, countersunk or pan (default the model's, else cap); material: what the head sits on;
  *   force: the clamp force in N, or torque: the tightening torque in N·m (default a screw tightened fully, to three
  *   quarters of its proof load); hole: clearance (the default), close or loose
- * @returns {{ thread: string, head: string, material: string, force: number, area: number, pressure: number, limit: number, within: boolean,
- *   washer: { diameter: number, area: number, pressure: number, within: boolean } | null, most: { force: number, torque: number, washerForce: number | null, washerTorque: number | null }, rests: object[], findings: object[] }}
- *   area: the bearing ring under the head, mm²; pressure and limit in MPa; washer: the same under the thread's plain washer;
- *   most: the greatest clamp force the seat takes and the torque for it, bare and on the washer
+ * @returns {{ thread: string, head: string, material: string, force: number, area: number, pressure: number,
+ * limit: number, within: boolean,
+ *   washer: { diameter: number, area: number, pressure: number, within: boolean } | null, most:
+ *   { force: number, torque: number, washerForce: number | null, washerTorque: number | null }, rests: object[],
+ *   findings: object[] }} area: the bearing ring under the head, mm²; pressure and limit in MPa; washer: the same under
+ *   the thread's plain washer; most: the greatest clamp force the seat takes and the torque for it, bare and on the
+ *   washer
  */
 export function seating(m, o = {}) {
   const what = 'seating';
@@ -423,7 +466,10 @@ export function seating(m, o = {}) {
   const load = given
     ? `${mm(n1(force))} N`
     : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
-  const text = `${a(fx.thread)} ${form} head, ${mm(across)} mm across${head.flats ? ' its flats' : ''} on a ${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ${load}, ${mm(n1(pressure))} MPa on ${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
+  const text =
+    `${a(fx.thread)} ${form} head, ${mm(across)} mm across${head.flats ? ' its flats' : ''} on a ` +
+    `${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ${load}, ${mm(n1(pressure))} MPa on ` +
+    `${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
   const out = [
     within
       ? finding('pass', `${text}: within`, 'seating.pressure', {
@@ -432,13 +478,21 @@ export function seating(m, o = {}) {
       : w?.within
         ? finding(
             'warn',
-            `${text}: too much for the bare seat. The ${fx.thread} washer, ${mm(w.diameter)} mm across, brings it to ${mm(w.pressure)} MPa, within`,
+            `${text}: too much for the bare seat. The ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
+              `brings it to ${mm(w.pressure)} MPa, within`,
             'seating.pressure',
             { values: { pressure: n1(pressure), limit, force: n1(force), area: n2(area), washer: w.pressure } },
           )
         : finding(
             'fail',
-            `${text}: too much${w ? `, and the ${fx.thread} washer, ${mm(w.diameter)} mm across, only brings it to ${mm(w.pressure)} MPa` : ', and the thread has no washer in its rule set'}. The seat takes ${mm(most.force)} N bare (${mm(most.torque)} N·m)${w ? ` and ${mm(most.washerForce)} N on the washer (${mm(most.washerTorque)} N·m)` : ''}: tighten to that, or spread the load wider`,
+            `${text}: too much` +
+              (w
+                ? `, and the ${fx.thread} washer, ${mm(w.diameter)} mm across, only brings it to ${mm(w.pressure)} ` +
+                  `MPa`
+                : ', and the thread has no washer in its rule set') +
+              `. The seat takes ${mm(most.force)} N bare (${mm(most.torque)} N·m)` +
+              (w ? ` and ${mm(most.washerForce)} N on the washer (${mm(most.washerTorque)} N·m)` : '') +
+              `: tighten to that, or spread the load wider`,
             'seating.pressure',
             {
               values: {
@@ -481,7 +535,8 @@ function endOf(what, fx, into, o) {
   const e = typeof into === 'string' ? { kind: into } : into;
   if (!e || typeof e !== 'object' || Array.isArray(e))
     throw new Error(
-      `${what}: into is what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, depth, material } (got ${shown(into)})`,
+      `${what}: into is what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, depth, ` +
+        `material } (got ${shown(into)})`,
     );
   const kind = oneOf(what, 'into', e.kind, ENDS),
     through = e.through ?? false,
@@ -509,7 +564,9 @@ function endOf(what, fx, into, o) {
       room: through ? Infinity : (e.room ?? long),
       tip: 0,
       ends: 'bottom out',
-      why: `the insert's ${mm(long)} mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead`,
+      why:
+        `the insert's ${mm(long)} mm: the hole's extra millimetre under it is left for the plastic the insert ` +
+        `pushes ahead`,
       rests,
     };
   }
@@ -553,18 +610,23 @@ function endOf(what, fx, into, o) {
 /**
  * The sold length of screw that passes through a stack of parts and engages enough at the far end, without bottoming
  * out or standing proud: the shortest that does. Refused by name where no sold length fits, with the nearest.
- * @param {number | number[]} stack the thicknesses the screw passes through under its head, in order, in mm (a countersunk
+ * @param {number | number[]} stack the thicknesses the screw passes through under its head, in order, in mm (a
+ * countersunk
  *   screw's length includes its head, so its stack does too)
  * @param {Fixing | string} m a thread or a screw ('M3', 'M3 button'): its head form is the model's, else cap
- * @param {{ into: string | { kind: string, depth?: number, room?: number, through?: boolean, material?: string, nut?: string, length?: number }, head?: string, washer?: boolean, sunk?: number, sets?: object }} o
+ * @param {{ into: string | { kind: string, depth?: number, room?: number, through?: boolean, material?: string,
+ * nut?: string, length?: number }, head?: string, washer?: boolean, sunk?: number, sets?: object }} o
  *   into: what the screw ends in: 'pilot', 'tap', 'thread' (a printed one), 'insert' or 'nut', or the same with its
  *   depth (a blind hole's), room (how far the screw may go past where its thread starts), through (it may come out
  *   the far side), material (a tapped or printed thread's), nut (hex, square, lock) or length (another insert's);
- *   washer: a plain washer under the head; sunk: how far the head's seat lies under the first face (a counterbore's depth)
- * @returns {{ name: string, thread: string, head: string, length: number, grip: number, engaged: number, need: number, room: number | null, spare: number | null, depth: number | null, into: string,
- *   lengths: { length: number, name: string, engaged: number, fits: 'short' | 'fits' | 'long' }[], rests: object[], findings: object[] }}
- *   grip: what the screw passes before its thread engages; engaged: thread in the far end; room: how far it may go (null: no limit);
- *   spare: room left past its tip; depth: for a blind hole not given a depth, the depth to draw; lengths: every sold length with its verdict
+ *   washer: a plain washer under the head; sunk: how far the head's seat lies under the first face (a counterbore's
+ *   depth)
+ * @returns {{ name: string, thread: string, head: string, length: number, grip: number, engaged: number, need: number,
+ * room: number | null, spare: number | null, depth: number | null, into: string,
+ *   lengths: { length: number, name: string, engaged: number, fits: 'short' | 'fits' | 'long' }[], rests: object[],
+ *   findings: object[] }} grip: what the screw passes before its thread engages; engaged: thread in the far end; room:
+ *   how far it may go (null: no limit); spare: room left past its tip; depth: for a blind hole not given a depth, the
+ *   depth to draw; lengths: every sold length with its verdict
  */
 export function lengthFor(stack, m, o = {}) {
   const what = 'lengthFor';
@@ -572,12 +634,14 @@ export function lengthFor(stack, m, o = {}) {
   const parts = Array.isArray(stack) ? stack : [stack];
   if (!parts.length || !parts.every((t) => isNum(t) && t > 0))
     throw new Error(
-      `${what}: the stack is the thicknesses the screw passes through, each above 0 mm: 6 or [3, 6] (got ${shown(stack)})`,
+      `${what}: the stack is the thicknesses the screw passes through, each above 0 mm: 6 or [3, 6] (got ` +
+        `${shown(stack)})`,
     );
   const fx = fixingOf(what, m, { ...o, anyLength: true });
   if (!['thread', 'screw'].includes(fx.item))
     throw new Error(
-      `${what}: ${fx.name} is ${a(fx.item)}, not a screw: give the thread or the screw ('${fx.thread}', '${fx.thread} button')`,
+      `${what}: ${fx.name} is ${a(fx.item)}, not a screw: give the thread or the screw ('${fx.thread}', '` +
+        `${fx.thread} button')`,
     );
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]);
   if (form === 'set')
@@ -585,7 +649,8 @@ export function lengthFor(stack, m, o = {}) {
   headOf(what, fx, form);
   if (o.into == null)
     throw new Error(
-      `${what}: give into, what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, depth, material }`,
+      `${what}: give into, what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, ` +
+        `depth, material }`,
     );
   const end = endOf(what, fx, o.into, o),
     rests = [...end.rests];
@@ -605,12 +670,16 @@ export function lengthFor(stack, m, o = {}) {
     grip = r3(total + washer - (o.sunk ?? 0));
   if (!(grip > 0))
     throw new Error(
-      `${what}: a seat sunk ${mm(o.sunk)} mm is deeper than the ${mm(total)} mm stack it is in: nothing is left under the head`,
+      `${what}: a seat sunk ${mm(o.sunk)} mm is deeper than the ${mm(total)} mm stack it is in: nothing is ` +
+        `left under the head`,
     );
-  const sold = fx.printed ? Array.from({ length: 300 }, (_, i) => i + 1) : fx.figures.lengths?.value; // (a printed screw is printed to any whole millimetre)
+  // (a printed screw is printed to any whole millimetre)
+  const sold = fx.printed ? Array.from({ length: 300 }, (_, i) => i + 1) : fx.figures.lengths?.value;
   if (!Array.isArray(sold) || !sold.every(isNum))
     throw new Error(
-      `${what}: ${fx.thread} lists no lengths in its rule set (${fx.set}), so none can be chosen: the length wanted is between ${mm(r3(grip + end.need))} mm${Number.isFinite(end.room) ? ` and ${mm(r3(grip + end.room - end.tip))} mm` : ' and as long as you like'}`,
+      `${what}: ${fx.thread} lists no lengths in its rule set (${fx.set}), so none can be chosen: the length ` +
+        `wanted is between ${mm(r3(grip + end.need))} mm` +
+        (Number.isFinite(end.room) ? ` and ${mm(r3(grip + end.room - end.tip))} mm` : ' and as long as you like'),
     );
   if (!fx.printed) rests.push(rest(cite(fx, 'lengths'), fx.figures.lengths));
   const most = end.room - end.tip,
@@ -622,7 +691,9 @@ export function lengthFor(stack, m, o = {}) {
     above = lengths.find((l) => l.fits === 'long');
   if (most < end.need - 1e-9)
     throw new Error(
-      `${what}: ${end.says} leaves ${mm(r3(most))} mm of room for the screw (${end.why}) where ${mm(end.need)} mm of thread is asked: no length can do both. Deepen the far end to ${mm(r3(end.need + end.tip))} mm or more`,
+      `${what}: ${end.says} leaves ${mm(r3(most))} mm of room for the screw (${end.why}) where ` +
+        `${mm(end.need)} mm of thread is asked: no length can do both. Deepen the far end to ` +
+        `${mm(r3(end.need + end.tip))} mm or more`,
     );
   const short = (l) =>
       l.length <= grip
@@ -634,13 +705,19 @@ export function lengthFor(stack, m, o = {}) {
     const miss = (l) => r3(l === below ? grip + end.need - l.length : l.length - grip - most),
       nearest = !below ? above : !above ? below : miss(below) <= miss(above) ? below : above;
     throw new Error(
-      `${what}: no ${fx.thread} ${form} screw that is sold fits ${job}: ${[below && short(below), above && long(above)].filter(Boolean).join(', and ')}. The nearest is ${nearest.name}: change the stack or the far end by ${mm(miss(nearest))} mm, or use a length of ${mm(r3(grip + end.need))} mm${Number.isFinite(most) ? ` to ${mm(r3(grip + most))} mm` : ' or more'} from another list (fixingModel's { anyLength: true })`,
+      `${what}: no ${fx.thread} ${form} screw that is sold fits ${job}: ` +
+        `${[below && short(below), above && long(above)].filter(Boolean).join(', and ')}. The nearest is ` +
+        `${nearest.name}: change the stack or the far end by ${mm(miss(nearest))} mm, or use a length of ` +
+        `${mm(r3(grip + end.need))} mm` +
+        (Number.isFinite(most) ? ` to ${mm(r3(grip + most))} mm` : ' or more') +
+        ` from another list (fixingModel's { anyLength: true })`,
     );
   }
   const out = [
     finding(
       'pass',
-      `${pick.name} fits ${job}: it engages ${mm(pick.engaged)} mm where ${mm(end.need)} mm is asked${Number.isFinite(most) ? `, with ${mm(r3(most - pick.engaged))} mm to spare before it would ${end.ends}` : ''}`,
+      `${pick.name} fits ${job}: it engages ${mm(pick.engaged)} mm where ${mm(end.need)} mm is asked` +
+        (Number.isFinite(most) ? `, with ${mm(r3(most - pick.engaged))} mm to spare before it would ${end.ends}` : ''),
       'lengthFor.chosen',
       {
         values: { length: pick.length, grip, engaged: pick.engaged, need: end.need },
@@ -669,7 +746,8 @@ export function lengthFor(stack, m, o = {}) {
     out.push(
       finding(
         'info',
-        `draw its blind hole ${mm(depth)} mm deep or more: the ${mm(pick.engaged)} mm the screw goes in and ${mm(DEFAULTS.tip_room.value)} mm at its tip`,
+        `draw its blind hole ${mm(depth)} mm deep or more: the ${mm(pick.engaged)} mm the screw goes in and ` +
+          `${mm(DEFAULTS.tip_room.value)} mm at its tip`,
         'lengthFor.depth',
         { values: { depth } },
       ),
@@ -712,7 +790,8 @@ const crossed = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2],
  *   moment: [x, y, z] in N·m on that part, about `at`; at: where the force acts, [x, y] or [x, y, z] in mm, z the
  *   height off the joint's face (default the centroid); pivot: for screws in a line, how far the clamped face
  *   reaches past the line, in mm
- * @returns {{ count: number, centroid: number[], polar: number, line: boolean, screws: { at: number[], shear: number, tension: number, across: number[] }[], turns: number | null, rests: object[] }}
+ * @returns {{ count: number, centroid: number[], polar: number, line: boolean, screws: { at: number[], shear: number,
+ * tension: number, across: number[] }[], turns: number | null, rests: object[] }}
  *   polar: the sum of the squared distances from the centroid, mm²; screws: each one's shear (N, across the joint) and
  *   tension (N, along it: under 0, the load presses that screw's parts together); turns: a twist one screw alone
  *   cannot hold by shear, in N·m (it holds by friction only), null when it rounds to 0 at the thousandth
@@ -755,7 +834,9 @@ export function screwGroup(places, o = {}) {
       about = l > 1e-9 ? M[0] * u[0] + M[1] * u[1] : Math.hypot(M[0], M[1]);
     if (Math.abs(about) > 1e-9 && o.pivot == null)
       throw new Error(
-        `${what}: the screws stand in one line${n === 1 ? ' (there is one)' : ''}, and ${mm(n1(Math.abs(about) / 1000))} N·m tips the part about it: give pivot, how far the clamped face reaches past the line in mm`,
+        `${what}: the screws stand in one line${n === 1 ? ' (there is one)' : ''}, and ` +
+          `${mm(n1(Math.abs(about) / 1000))} N·m tips the part about it: give pivot, how far the clamped face ` +
+          `reaches past the line in mm`,
       );
     tension = s.map(
       (x) =>
@@ -780,14 +861,17 @@ export function screwGroup(places, o = {}) {
         value: 'P/n and M d / Σd² about the centroid',
         kind: 'spec',
         source:
-          'Eccentrically loaded bolt groups, the elastic method: https://steelcalculator.pages.dev/reference/bolt-group-capacity/ (read 2026-11-15)',
+          'Eccentrically loaded bolt groups, the elastic method: ' +
+          'https://steelcalculator.pages.dev/reference/bolt-group-capacity/ (read 2026-11-15)',
       },
       {
         name: 'the elastic method, in tension',
         value: 'a plane of tension through the centroid',
         kind: 'estimate',
         source:
-          "No source read: a moment shared as the shear is, each screw's pull growing with its distance from the centroid, which holds while the clamped parts stay pressed together. A joint that opens tips about its edge and loads its far screws more",
+          "No source read: a moment shared as the shear is, each screw's pull growing with its distance from " +
+          'the centroid, which holds while the clamped parts stay pressed together. A joint that opens tips ' +
+          'about its edge and loads its far screws more',
       },
     ],
   };
@@ -799,18 +883,22 @@ export function screwGroup(places, o = {}) {
  * on it (a printed part is far softer than a steel screw, so little of the pull goes into easing the clamp), with
  * its shear, against its proof load; the thread takes the same pull and preload against its stripping load; the clamp
  * is eased by the whole pull for slipping, the safe side each time. The thread's margin is its stripping load over the
- * preload and the pull together. With no torque given, the preload is the most that leaves the thread fixings.load_margin
- * times the preload and the pull, within the seat's take over fixings.load_margin and three quarters of the proof
- * load, and the torque for it is said: a stripping load is an estimate, and the clamp a torque gives scatters by a
- * quarter to a third, so the preload is held to at most half the stripping load.
- * @param {Fixing | string} m @param {{ tension?: number, shear?: number, depth?: number, material?: string | object, end?: string, torque?: number, most?: number, K?: number, friction?: number, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
+ * preload and the pull together. With no torque given, the preload is the most that leaves the thread
+ * fixings.load_margin times the preload and the pull, within the seat's take over fixings.load_margin and three
+ * quarters of the proof load, and the torque for it is said: a stripping load is an estimate, and the clamp a torque
+ * gives scatters by a quarter to a third, so the preload is held to at most half the stripping load.
+ * @param {Fixing | string} m @param {{ tension?: number, shear?: number, depth?: number, material?: string | object,
+ * end?: string, torque?: number, most?: number, K?: number, friction?: number, screw?: 'steel' | 'stainless', proof?:
+ * number, sets?: object }} o
  *   tension, shear: the screw's share, in N; depth and material: the thread engaged and what it is in (a pilot, tap or
  *   printed thread), or end: 'insert' or 'nut' where the thread is metal; torque: the tightening torque given, N·m;
- *   most: the most clamp force the seat under the head takes, N; friction: between the clamped parts (default fixings.clamp_friction)
- * @returns {{ thread: string, tension: number, shear: number, preload: { force: number, torque: number, given: boolean }, proof: number, strip: number | null,
- *   margins: { screw: number, thread: number | null, slip: number | null }, margin: number, governs: string, rests: object[], findings: object[] }}
- *   margins: how many times the load each holds, the thread's counting the preload with the pull (null: not checked);
- *   margin: the least of the screw's and the thread's
+ *   most: the most clamp force the seat under the head takes, N; friction: between the clamped parts (default
+ *   fixings.clamp_friction)
+ * @returns {{ thread: string, tension: number, shear: number, preload: { force: number, torque: number,
+ * given: boolean }, proof: number, strip: number | null,
+ *   margins: { screw: number, thread: number | null, slip: number | null }, margin: number, governs: string, rests:
+ *   object[], findings: object[] }} margins: how many times the load each holds, the thread's counting the preload with
+ *   the pull (null: not checked); margin: the least of the screw's and the thread's
  */
 export function screwLoad(m, o = {}) {
   const what = 'screwLoad';
@@ -851,7 +939,8 @@ export function screwLoad(m, o = {}) {
         0,
         Math.min((o.most ?? Infinity) / want, DEFAULTS.preload_share.value * P, st ? st.strip / want - T : Infinity),
       ),
-      t = Math.floor(((K * d * F) / 1000) * 100 + 1e-9) / 100; // (the thread left want times the preload and the pull: at most half its stripping load; the torque rounded down)
+      // (the thread left want times the preload and the pull: at most half its stripping load; the torque rounded down)
+      t = Math.floor(((K * d * F) / 1000) * 100 + 1e-9) / 100;
     pre = { force: n1((t * 1000) / (K * d)), torque: t, given: false };
   }
   const Fp = pre.force,
@@ -866,9 +955,18 @@ export function screwLoad(m, o = {}) {
     k2 = (x) => (x === Infinity ? 'any number of' : mm(n2(x)));
   const level = margin < 1 ? 'fail' : margin < want ? 'warn' : 'pass',
     load = `${mm(n1(T))} N of pull and ${mm(n1(S))} N of shear`;
-  const clamp = `clamped with ${mm(Fp)} N (${mm(pre.torque)} N·m${pre.given ? '' : ', the torque to tighten to'}, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by a quarter to a third${pre.given || !st ? '' : ", so the preload is held to at most the thread's stripping load over fixings.load_margin"})`;
+  const clamp =
+    `clamped with ${mm(Fp)} N (${mm(pre.torque)} N·m` +
+    (pre.given ? '' : ', the torque to tighten to') +
+    `, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by ` +
+    `a quarter to a third` +
+    (pre.given || !st
+      ? ''
+      : ", so the preload is held to at most the thread's stripping load over fixings.load_margin") +
+    `)`;
   const threadSays = st
-    ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear), ${Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times the preload and this pull together`}`
+    ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear), ` +
+      (Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times the preload and this pull together`)
     : o.end === 'insert'
       ? "its thread is in a brass insert, whose hold in the plastic is its maker's figure and not checked here"
       : o.end === 'nut'
@@ -877,7 +975,14 @@ export function screwLoad(m, o = {}) {
   const out = [
     finding(
       level,
-      `${a(fx.thread)} screw with ${load}, ${clamp}: ${threadSays}; the screw yields at ${k2(screwK)} times it (proof load ${mm(P)} N). ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times ${governs === 'thread' ? 'the preload and the load' : 'the load'}, the ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`,
+      `${a(fx.thread)} screw with ${load}, ${clamp}: ${threadSays}; the screw yields at ${k2(screwK)} times ` +
+        `it (proof load ${mm(P)} N). ` +
+        (margin === Infinity
+          ? 'Nothing pulls on it'
+          : `It holds ${k2(margin)} times ` +
+            (governs === 'thread' ? 'the preload and the load' : 'the load') +
+            `, the ${governs} first`) +
+        (level === 'pass' ? '' : `, where the kit asks ${want} times`),
       'screwLoad.margin',
       {
         values: {
@@ -898,7 +1003,9 @@ export function screwLoad(m, o = {}) {
     out.push(
       finding(
         slipK >= want ? 'pass' : 'warn',
-        `the clamp of ${mm(Fp)} N, eased by the pull, holds the ${mm(n1(S))} N of shear by friction ${mm(n2(slipK))} times over (fixings.clamp_friction ${mm(mu)}, an estimate)${slipK >= want ? '' : `: under ${want} times the parts may slip until the screw bears on its hole`}`,
+        `the clamp of ${mm(Fp)} N, eased by the pull, holds the ${mm(n1(S))} N of shear by friction ` +
+          `${mm(n2(slipK))} times over (fixings.clamp_friction ${mm(mu)}, an estimate)` +
+          (slipK >= want ? '' : `: under ${want} times the parts may slip until the screw bears on its hole`),
         'screwLoad.slip',
         { values: { slip: n2(slipK), friction: mu } },
       ),

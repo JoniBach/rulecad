@@ -4,13 +4,15 @@
 // nutTrap, squareNutSlot, captiveNut, insertBoss), and light solids of the hardware for an assembly (screw, nut,
 // washer, insert), a real thread to print where one is wanted (thread), and first sums for a joint: thread engaged,
 // the load that strips it, clamp force from torque, pressure under a head, and the sold length that fits a stack
-// (engagement, stripping, preload, seating, lengthFor), and pins that hold two parts with no thread: a printed snap pin, a
-// steel dowel, a length of filament or a printed peg, each with its hole's fit from the printer's rules (pinModel, pinHole,
-// pin), and magnets pressed, glued or held by crush ribs in a pocket from the printer's rules, with their pull (magnetModel,
-// magnetSeatModel, magnetSeat, magnet), printed bolts with their own strength (printedBoltModel, printedBolt), and annular snaps, a
-// lid that clicks on to a round box, with the forces and hoop strain from the Bayer snap-fit guide (annularSnapModel, annularBead, annularGroove). Where it applies each comes as a pair: one function gives the
-// numbers with findings (holeModel), its twin the solid (hole). Every thread's figures live in @rulecad/rules as open data: this package holds no
-// screw's numbers of its own. Units: mm, degrees, grams. The plan is https://github.com/JoniBach/rulecad/issues/212.
+// (engagement, stripping, preload, seating, lengthFor), and pins that hold two parts with no thread: a printed snap
+// pin, a steel dowel, a length of filament or a printed peg, each with its hole's fit from the printer's rules
+// (pinModel, pinHole, pin), and magnets pressed, glued or held by crush ribs in a pocket from the printer's rules, with
+// their pull (magnetModel, magnetSeatModel, magnetSeat, magnet), printed bolts with their own strength
+// (printedBoltModel, printedBolt), and annular snaps, a lid that clicks on to a round box, with the forces and hoop
+// strain from the Bayer snap-fit guide (annularSnapModel, annularBead, annularGroove). Where it applies each comes as a
+// pair: one function gives the numbers with findings (holeModel), its twin the solid (hole). Every thread's figures
+// live in @rulecad/rules as open data: this package holds no screw's numbers of its own. Units: mm, degrees, grams. The
+// plan is https://github.com/JoniBach/rulecad/issues/212.
 import { fixingModel } from './model.mjs';
 import { holeModel, hole } from './holes.mjs';
 import {
@@ -178,12 +180,15 @@ const SOLIDS = {
  * Every function of this package with a workspace's rule sets and printer already in hand, so a design writes
  * `fixings.hole('M3', { kind: 'pilot' })` and gets its own project's figures. This is the hook a host such as
  * @rulecad/cad calls once per design: the package itself reads no files.
- * @param {{ sets?: object, printer?: object, ops?: { union: Function, subtract: Function }, display?: 'thread' | 'plain' }} [workspace]
- *   sets: the workspace's rule sets, by name ({ m3: { name, rules } }) or as a list: one for a thread is used before the
- *   kit's; printer: the printer's rule set ({ name, rules }, so each figure keeps its kind and source) or its values;
- *   ops: the design's booleans (v.ops); display: how a printed thread is drawn where a call does not say (thread and a
- *   hole of kind 'thread'): 'plain' for a viewer or a link, where a real thread's thousands of triangles are not wanted
- * @returns {Record<string, Function>} fixingModel(name, change, opts) and the rest, each taking (fixing, options); lengthFor takes (stack, fixing, options)
+ * @param {{ sets?: object, printer?: object, ops?: { union: Function, subtract: Function },
+ * display?: 'thread' | 'plain' }} [workspace]
+ *   sets: the workspace's rule sets, by name ({ m3: { name, rules } }) or as a list: one for a thread is used before
+ *   the kit's; printer: the printer's rule set ({ name, rules }, so each figure keeps its kind and source) or its
+ *   values; ops: the design's booleans (v.ops); display: how a printed thread is drawn where a call does not say
+ *   (thread and a hole of kind 'thread'): 'plain' for a viewer or a link, where a real thread's thousands of triangles
+ *   are not wanted
+ * @returns {Record<string, Function>} fixingModel(name, change, opts) and the rest, each taking (fixing, options);
+ * lengthFor takes (stack, fixing, options)
  */
 export function fixingsFor({ sets, printer, ops, display } = {}) {
   const with_ = (o) =>

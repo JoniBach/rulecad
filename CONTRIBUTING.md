@@ -47,6 +47,16 @@ or say why it does not.
   `packages/create-rulecad/machines`, `packages/cad/templates`) and the examples, which keep the designs' own style,
   and made files (`.prettierignore`).
   To leave the formatting commit out of `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+- Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
+  check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
+  failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
+  one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
+  functions). Faults that were there before the lint came in are listed per file and rule in
+  `eslint-suppressions.json`, so only new code is held to the rules. Never add to that list by hand; when you fix one
+  of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it off. The one exception: when you
+  move or rename a listed file, rename its entry in the list to match, as its old faults are not new. In
+  `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding in pieces
+  joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
 - The small packages depend on nothing but each other, and run in browsers as well as Node: `npm test` checks that

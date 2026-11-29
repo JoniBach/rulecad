@@ -13,37 +13,45 @@ import { screwModel, screw } from './hardware.mjs';
 
 const { translate, rotateX } = jscad.transforms;
 
-const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`; // (a plain word's article: model's a() is for thread names)
+// (a plain word's article: model's a() is for thread names)
+const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
 const n1 = (x) => +x.toFixed(1),
   n2 = (x) => +x.toFixed(2);
-/** What a printed bolt can go in: a printed nut or a thread printed in the part (half the gap each), or a standard thread, 'steel': a bought nut, a heat-set insert or a tapped hole (the bolt takes the whole gap). */
+/** What a printed bolt can go in: a printed nut or a thread printed in the part (half the gap each), or a standard
+ * thread, 'steel': a bought nut, a heat-set insert or a tapped hole (the bolt takes the whole gap). */
 export const BOLT_NUTS = ['printed', 'steel'];
 
-// The area of a circle of radius r less the segment past a chord f from its centre (a bolt lying on its side, on its flat)
+// The area of a circle of radius r less the segment past a chord f from its centre (a bolt lying on its side, on its
+// flat)
 const segmentless = (r, f) =>
   f == null || f >= r ? Math.PI * r * r : Math.PI * r * r - (r * r * Math.acos(f / r) - f * Math.sqrt(r * r - f * f));
 
 /**
- * @typedef {{ kind: 'printed-bolt', name: string, thread: string, head: string, length: number, nut: 'printed' | 'steel', axis: 'x' | 'y' | 'z', material: string,
- *   root: number, rootArea: number, engaged: number, tension: { strength: number, load: number, rule: string }, strip: { area: number, shear: number, load: number, nutArea: number | null },
- *   headShear: number | null, breaking: number, governs: 'tension' | 'strip' | 'head', load: number | null, margin: number | null, grams: number, threaded: object, rests: object[], findings: object[] }} PrintedBolt
- *   root: the bolt's root diameter as drawn, mm; rootArea: its section there (less its flat, lying), mm²; engaged: thread in the nut, mm;
- *   tension: the plastic's strength the root is pulled at (across its layers standing, along them lying) and the load it breaks at, N;
- *   strip: the shear area of the bolt's teeth in the nut (and of a printed nut's own), the shear strength and the load they shear at;
- *   headShear: the load that shears the head off the shank; breaking: the least of the three, N, governs: which
+ * @typedef {{ kind: 'printed-bolt', name: string, thread: string, head: string, length: number,
+ * nut: 'printed' | 'steel', axis: 'x' | 'y' | 'z', material: string,
+ *   root: number, rootArea: number, engaged: number, tension: { strength: number, load: number, rule: string }, strip:
+ *   { area: number, shear: number, load: number, nutArea: number | null }, headShear: number | null, breaking: number,
+ *   governs: 'tension' | 'strip' | 'head', load: number | null, margin: number | null, grams: number, threaded: object,
+ *   rests: object[], findings: object[] }} PrintedBolt root: the bolt's root diameter as drawn, mm; rootArea: its
+ *   section there (less its flat, lying), mm²; engaged: thread in the nut, mm; tension: the plastic's strength the root
+ *   is pulled at (across its layers standing, along them lying) and the load it breaks at, N; strip: the shear area of
+ *   the bolt's teeth in the nut (and of a printed nut's own), the shear strength and the load they shear at; headShear:
+ *   the load that shears the head off the shank; breaking: the least of the three, N, governs: which
  */
 
 /**
  * A printed bolt's strength: the load along it that breaks it, from the plastic's strength by how it prints, and that
  * load against the one it carries. Standing on its head (axis z, the way it prints with no support), the pull goes
  * across its layers; lying on a flat (axis x or y), along them.
- * @param {string | object} m a screw's name or model ('M8x20 hex printed', or 'M8x20 hex'), or a thread with { length, head }
- * @param {{ material?: string | object, printer?: object, nut?: 'printed' | 'steel', depth?: number, axis?: 'x' | 'y' | 'z', load?: number, length?: number, head?: string,
+ * @param {string | object} m a screw's name or model ('M8x20 hex printed', or 'M8x20 hex'), or a thread with
+ * { length, head }
+ * @param {{ material?: string | object, printer?: object, nut?: 'printed' | 'steel', depth?: number,
+ * axis?: 'x' | 'y' | 'z', load?: number, length?: number, head?: string,
  *   gap?: number, sets?: object }} [o]
  *   material: the plastic (default PLA); nut: printed (a printed nut or a thread printed in the part, the default) or
- *   steel (a standard thread: a bought nut, a heat-set insert or a tapped hole); depth: thread engaged in the nut, mm (default the thread's hex nut height); axis: how it
- *   prints, z standing on its head (the default), or x or y lying on a flat; load: the pull along it, N, held to
- *   fixings.load_margin; gap: in place of the printer's thread_gap
+ *   steel (a standard thread: a bought nut, a heat-set insert or a tapped hole); depth: thread engaged in the nut, mm
+ *   (default the thread's hex nut height); axis: how it prints, z standing on its head (the default), or x or y lying
+ *   on a flat; load: the pull along it, N, held to fixings.load_margin; gap: in place of the printer's thread_gap
  * @returns {PrintedBolt}
  */
 export function printedBoltModel(m, o = {}) {
@@ -57,7 +65,8 @@ export function printedBoltModel(m, o = {}) {
     mat = materialOf(what, o.material ?? 'pla', o.sets);
   if (mat.cls !== 'plastic')
     throw new Error(
-      `${what}: ${mat.name} is ${an(mat.cls)}, not a plastic: a printed bolt is printed in a plastic (pla, petg, or a plastic's rule set)`,
+      `${what}: ${mat.name} is ${an(mat.cls)}, not a plastic: a printed bolt is printed in a plastic (pla, ` +
+        `petg, or a plastic's rule set)`,
     );
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('hex') ? 'hex' : fx.made.heads[0]),
     sc = screwModel(fx, {
@@ -68,7 +77,8 @@ export function printedBoltModel(m, o = {}) {
     }); // (a printed name is weighed in its plastic by screwModel)
   const out = [],
     rests = [];
-  // Its thread, as it prints: refused where the printer cannot resolve the pitch, naming the smallest thread that prints
+  // Its thread, as it prints: refused where the printer cannot resolve the pitch, naming the smallest thread that
+  // prints
   const shank = r3(sc.length - sc.sink),
     t = threadModel(fx, {
       what,
@@ -93,8 +103,9 @@ export function printedBoltModel(m, o = {}) {
     sTension = axis === 'z' ? w.f : mat.strength,
     tensionLoad = sTension.value * rootArea;
   rests.push(rest(sTension.name, sTension));
-  // The teeth in the nut, on the basic profile: the bolt's at the nut's minor diameter D1 = d - 1.0825 P, a tooth 0.75 P
-  // wide there (the nut's crest flat is P/4); a printed nut's own at the bolt's major d, 0.875 P wide (the bolt's crest is P/8)
+  // The teeth in the nut, on the basic profile: the bolt's at the nut's minor diameter D1 = d - 1.0825 P, a tooth 0.75
+  // P wide there (the nut's crest flat is P/4); a printed nut's own at the bolt's major d, 0.875 P wide (the bolt's
+  // crest is P/8)
   const P = fx.pitch,
     d = fx.major,
     D1 = d - (5 / 8) * Math.sqrt(3) * P,
@@ -117,7 +128,21 @@ export function printedBoltModel(m, o = {}) {
   out.push(
     finding(
       'info',
-      `${a(fx.thread)} printed bolt in ${mat.name} breaks at about ${mm(n1(breaking))} N, ${governs === 'tension' ? 'pulled apart across its root' : governs === 'strip' ? 'its teeth sheared off in the nut' : 'its head sheared off'}: its ${mm(root)} mm root, ${mm(n2(rootArea))} mm², pulled ${across} at ${sTension.name} ${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears its ${nut === 'printed' ? 'weaker teeth' : 'teeth'} over ${mm(n2(stripArea))} mm² (0.75 π D1 Le${nut === 'printed' ? ", the nut's own 0.875 π d Le" : ''}) at ${mm(n2(tau))} MPa, ${mm(n1(stripLoad))} N${headShear != null ? `; its ${mm(sc.headHeight)} mm head shears off at ${mm(n1(headShear))} N` : ''}. Every strength is an estimate: test one that matters`,
+      `${a(fx.thread)} printed bolt in ${mat.name} breaks at about ${mm(n1(breaking))} N, ` +
+        (governs === 'tension'
+          ? 'pulled apart across its root'
+          : governs === 'strip'
+            ? 'its teeth sheared off in the nut'
+            : 'its head sheared off') +
+        `: its ${mm(root)} mm root, ${mm(n2(rootArea))} mm², pulled ${across} at ${sTension.name} ` +
+        `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears ` +
+        `its ` +
+        (nut === 'printed' ? 'weaker teeth' : 'teeth') +
+        ` over ${mm(n2(stripArea))} mm² (0.75 π D1 Le` +
+        (nut === 'printed' ? ", the nut's own 0.875 π d Le" : '') +
+        `) at ${mm(n2(tau))} MPa, ${mm(n1(stripLoad))} N` +
+        (headShear != null ? `; its ${mm(sc.headHeight)} mm head shears off at ${mm(n1(headShear))} N` : '') +
+        `. Every strength is an estimate: test one that matters`,
       'bolt.strength',
       {
         values: {
@@ -140,7 +165,13 @@ export function printedBoltModel(m, o = {}) {
     out.push(
       finding(
         margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
-        `a pull of ${mm(load)} N on the printed bolt is held ${mm(margin)} times over${margin >= want ? '' : margin >= 1 ? `, under the ${mm(want)} times fixings.load_margin asks` : ': it breaks'} (${governs} first). Do it up by hand: a printed thread takes no wrench's torque`,
+        `a pull of ${mm(load)} N on the printed bolt is held ${mm(margin)} times over` +
+          (margin >= want
+            ? ''
+            : margin >= 1
+              ? `, under the ${mm(want)} times fixings.load_margin asks`
+              : ': it breaks') +
+          ` (${governs} first). Do it up by hand: a printed thread takes no wrench's torque`,
         'bolt.load',
         { values: { load, margin, breaking: n1(breaking) } },
       ),
@@ -150,7 +181,8 @@ export function printedBoltModel(m, o = {}) {
     out.push(
       finding(
         'info',
-        `in a standard thread (a bought steel nut, a heat-set insert or a tapped hole), the printed bolt takes the whole of the thread's gap and the nut's teeth hold: the bolt's teeth shear first`,
+        `in a standard thread (a bought steel nut, a heat-set insert or a tapped hole), the printed bolt ` +
+          `takes the whole of the thread's gap and the nut's teeth hold: the bolt's teeth shear first`,
         'bolt.nut',
         { values: { nut } },
       ),
@@ -195,7 +227,8 @@ export function printedBoltModel(m, o = {}) {
 /**
  * A printed bolt's solid: the screw with its thread drawn (screw's display: 'thread'), turned over to stand on its head
  * as it prints: the head's top on the bed at z = 0, its tip up.
- * @param {string | object} m as printedBoltModel @param {object} [o] as printedBoltModel @param {{ union: Function, subtract: Function }} [ops]
+ * @param {string | object} m as printedBoltModel @param {object} [o] as
+ * printedBoltModel @param {{ union: Function, subtract: Function }} [ops]
  * @returns {object} a JSCAD geom3 with .model holding printedBoltModel's numbers
  */
 export function printedBolt(m, o = {}, ops) {
@@ -203,7 +236,8 @@ export function printedBolt(m, o = {}, ops) {
     fx = fixingOf('printedBolt', m, { ...o, anyLength: true });
   if (b.axis !== 'z')
     throw new Error(
-      'printedBolt: the solid is drawn standing on its head (axis z); a bolt lying on its flat is thread(..., { axis, flat: true }) with a head of your own',
+      'printedBolt: the solid is drawn standing on its head (axis z); a bolt lying on its flat is ' +
+        'thread(..., { axis, flat: true }) with a head of your own',
     );
   const g = screw(
     fx,

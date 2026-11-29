@@ -75,7 +75,9 @@ export const DEFAULTS = {
   nut_slack: {
     value: 1,
     unit: 'layers',
-    rule: 'A nut dropped in mid-print lies at least this far under the layer printed over it, so the nozzle clears a nut that sits a little high',
+    rule:
+      'A nut dropped in mid-print lies at least this far under the layer printed over it, so the nozzle clears ' +
+      'a nut that sits a little high',
     kind: 'estimate',
     source: 'A working margin of this package, to be measured on the fixings coupon',
     checked: '2026-11-15',
@@ -83,30 +85,40 @@ export const DEFAULTS = {
   pitch_diameter: {
     value: (3 * Math.sqrt(3)) / 8,
     unit: '× pitch',
-    rule: "A 60° thread's pitch diameter is its major diameter less 0.6495 of its pitch: the diameter a threaded length weighs as",
+    rule:
+      "A 60° thread's pitch diameter is its major diameter less 0.6495 of its pitch: the diameter a threaded " +
+      'length weighs as',
     kind: 'spec',
     source:
-      'The ISO 68-1 basic profile, as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread (D_p = D_maj - 0.649519 P)',
+      'The ISO 68-1 basic profile, as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread (D_p = ' +
+      'D_maj - 0.649519 P)',
     checked: '2026-11-15',
   },
   steel_density: {
     ...s275.rules.density,
-    rule: "Density of steel, for a screw's, nut's or washer's mass (the kit's S275 figure: carbon steels differ by under 1%)",
+    rule:
+      "Density of steel, for a screw's, nut's or washer's mass (the kit's S275 figure: carbon steels differ by " +
+      'under 1%)',
   },
   stainless_density: { ...ss304.rules.density, rule: 'Density of 304 stainless steel (A2), for stainless hardware' },
   thread_layers: {
     value: 5,
     unit: 'layers',
-    rule: 'A printed thread needs this many layers to a pitch: a layer or two on each flank and one on the crest. Finer, and the layers no longer draw the tooth',
+    rule:
+      'A printed thread needs this many layers to a pitch: a layer or two on each flank and one on the crest. ' +
+      'Finer, and the layers no longer draw the tooth',
     kind: 'estimate',
     source:
-      'A working figure of this package: at a 0.2 mm layer it makes M6 (1 mm pitch) the smallest metric thread drawn. To be measured on the fixings coupon',
+      'A working figure of this package: at a 0.2 mm layer it makes M6 (1 mm pitch) the smallest metric ' +
+      'thread drawn. To be measured on the fixings coupon',
     checked: '2026-11-15',
   },
   thread_lines: {
     value: 1,
     unit: 'lines',
-    rule: "A printed thread's tooth is at least this many print lines deep, measured on the standard's basic profile: a shallower tooth is lost in the wall's outer line",
+    rule:
+      "A printed thread's tooth is at least this many print lines deep, measured on the standard's basic " +
+      "profile: a shallower tooth is lost in the wall's outer line",
     kind: 'estimate',
     source: 'A working figure of this package, to be measured on the fixings coupon',
     checked: '2026-11-15',
@@ -114,43 +126,59 @@ export const DEFAULTS = {
   thread_crest: {
     value: 0.125,
     unit: '× pitch',
-    rule: 'The least flat left on the crest of a printed tooth whose down-facing flank has been laid back: an eighth of the pitch, the crest flat ISO 68-1 gives an external thread',
+    rule:
+      'The least flat left on the crest of a printed tooth whose down-facing flank has been laid back: an ' +
+      'eighth of the pitch, the crest flat ISO 68-1 gives an external thread',
     kind: 'default',
     source:
-      "ISO 68-1 basic profile (the outermost eighth of the triangle's height is cut off), as worked at https://en.wikipedia.org/wiki/ISO_metric_screw_thread",
+      "ISO 68-1 basic profile (the outermost eighth of the triangle's height is cut off), as worked at " +
+      'https://en.wikipedia.org/wiki/ISO_metric_screw_thread',
     checked: '2026-11-15',
   },
   shear_ratio: {
     value: 1 / Math.sqrt(3),
     unit: '× strength',
-    rule: "A material's shear strength is taken as its tensile strength (a plastic's) or yield strength (a metal's) over the square root of 3: an estimate. In a printed part the bond between layers and the walls round the hole decide the real figure",
+    rule:
+      "A material's shear strength is taken as its tensile strength (a plastic's) or yield strength (a " +
+      "metal's) over the square root of 3: an estimate. In a printed part the bond between layers and the " +
+      'walls round the hole decide the real figure',
     kind: 'estimate',
     source:
-      'The von Mises criterion: in pure shear a material yields at its tensile yield stress over √3, https://en.wikipedia.org/wiki/Von_Mises_yield_criterion',
+      'The von Mises criterion: in pure shear a material yields at its tensile yield stress over √3, ' +
+      'https://en.wikipedia.org/wiki/Von_Mises_yield_criterion',
     checked: '2026-11-15',
   },
   nut_factor: {
     value: 0.2,
     unit: 'T / (d F)',
-    rule: 'The nut factor K in T = K d F, for plain steel threads with a friction of about 0.15: an estimate. Preload from a torque wrench scatters by 25% lubricated and 35% dry, and a lubricated or plated screw has a lower K',
+    rule:
+      'The nut factor K in T = K d F, for plain steel threads with a friction of about 0.15: an estimate. ' +
+      'Preload from a torque wrench scatters by 25% lubricated and 35% dry, and a lubricated or plated screw ' +
+      'has a lower K',
     kind: 'estimate',
     source:
-      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (K about 0.20 at a friction of 0.15; the accuracy of each tightening method)',
+      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (K about 0.20 at a friction of 0.15; the ' +
+      'accuracy of each tightening method)',
     checked: '2026-11-15',
   },
   preload_share: {
     value: 0.75,
     unit: '× proof load',
-    rule: 'A screw tightened fully carries about three quarters of its proof load: the preload taken where none is given',
+    rule:
+      'A screw tightened fully carries about three quarters of its proof load: the preload taken where none is ' +
+      'given',
     kind: 'community',
     source:
-      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (a preload of at least 75% of the proof load for structural joints, up to 90% for permanent ones)',
+      'Bolted joint, https://en.wikipedia.org/wiki/Bolted_joint (a preload of at least 75% of the proof load ' +
+      'for structural joints, up to 90% for permanent ones)',
     checked: '2026-11-15',
   },
   insert_engagement: {
     value: 1,
     unit: '× diameter',
-    rule: 'A screw engages a brass heat-set insert by at least its own diameter, or the whole insert where that is shorter: an estimate, the figure the engagement rules give for steel',
+    rule:
+      'A screw engages a brass heat-set insert by at least its own diameter, or the whole insert where that is ' +
+      'shorter: an estimate, the figure the engagement rules give for steel',
     kind: 'estimate',
     source:
       "A working figure of this package, after engagement.steel in @rulecad/rules; no insert maker's figure was found",
@@ -159,7 +187,9 @@ export const DEFAULTS = {
   tip_room: {
     value: 1,
     unit: 'mm',
-    rule: "A screw's tip stops at least this far short of the bottom of a blind hole, so it tightens on its head and not on its tip: an estimate, the millimetre an insert's blind hole is given past the insert",
+    rule:
+      "A screw's tip stops at least this far short of the bottom of a blind hole, so it tightens on its head " +
+      "and not on its tip: an estimate, the millimetre an insert's blind hole is given past the insert",
     kind: 'estimate',
     source:
       "A working figure of this package, after insert_depth in the thread rule sets (the insert's length and 1 mm)",
@@ -176,55 +206,88 @@ export const DEFAULTS = {
   clamp_friction: {
     value: 0.3,
     unit: '× clamp force',
-    rule: 'The friction between two printed parts clamped by screws, for whether a joint slips before its screws bear on their holes: an estimate. No measured figure for PLA on PLA at rest was found; the figures found are for printed PLA sliding on steel, about 0.38 to 0.57, and 0.3 is taken under them',
+    rule:
+      'The friction between two printed parts clamped by screws, for whether a joint slips before its screws ' +
+      'bear on their holes: an estimate. No measured figure for PLA on PLA at rest was found; the figures ' +
+      'found are for printed PLA sliding on steel, about 0.38 to 0.57, and 0.3 is taken under them',
     kind: 'estimate',
     source:
-      'Sliding friction of printed PLA on steel: Pawlak, kinetic 0.49 (https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-f7c60c77-2f7e-4c4f-8d4e-f962d0c503e7/c/pawlak.pdf), and Sirin et al., Rapid Prototyping Journal 2023, 0.38 to 0.57 pin on disc (https://www.emerald.com/insight/content/doi/10.1108/RPJ-03-2022-0081/full/html); to be measured on the fixings coupon',
+      'Sliding friction of printed PLA on steel: Pawlak, kinetic 0.49 ' +
+      '(https://yadda.icm.edu.pl/baztech/element/' +
+      'bwmeta1.element.baztech-f7c60c77-2f7e-4c4f-8d4e-f962d0c503e7/c/pawlak.pdf), ' +
+      'and Sirin et al., Rapid Prototyping Journal 2023, 0.38 to 0.57 pin on disc ' +
+      '(https://www.emerald.com/insight/content/doi/10.1108/RPJ-03-2022-0081/full/html); to be measured on ' +
+      'the fixings coupon',
     checked: '2026-11-15',
   },
   snap_play: {
     value: 0.5,
     unit: 'mm',
-    rule: "A snap pin's shaft may be at most this much longer than the parts it goes through: the barb clicks out that far past the far face. Longer, and the pin rattles in its hole",
+    rule:
+      "A snap pin's shaft may be at most this much longer than the parts it goes through: the barb clicks out " +
+      'that far past the far face. Longer, and the pin rattles in its hole',
     kind: 'estimate',
     source:
-      "A working figure of this package: the launcher's pins are drawn 0.2 mm (x1c.fit) longer than their parts. No coupon row measures it, so it stays an estimate: snap pins a step longer each through one plate, the longest that does not rattle, would measure it",
+      "A working figure of this package: the launcher's pins are drawn 0.2 mm (x1c.fit) longer than their " +
+      'parts. No coupon row measures it, so it stays an estimate: snap pins a step longer each through one ' +
+      'plate, the longest that does not rattle, would measure it',
     checked: '2026-11-21',
   },
   pin_least: {
     value: 2,
     unit: 'mm',
-    rule: 'The thinnest snap pin or printed plain pin: under this a peg is a few print lines across and breaks as it goes in. Thinner pins are filament or steel',
+    rule:
+      'The thinnest snap pin or printed plain pin: under this a peg is a few print lines across and breaks as ' +
+      'it goes in. Thinner pins are filament or steel',
     kind: 'estimate',
     source:
-      "A working figure of this package: about five 0.42 mm lines across, the thinnest the kit draws a snap pin (2.5 mm, the tensioner's) less a margin. No coupon row measures it (the holds coupon's thinnest snap pin is 3 mm), so it stays an estimate: snap pins of 1.5, 2 and 2.5 mm pushed through their sockets, the thinnest that does not break, would measure it",
+      'A working figure of this package: about five 0.42 mm lines across, the thinnest the kit draws a snap ' +
+      "pin (2.5 mm, the tensioner's) less a margin. No coupon row measures it (the holds coupon's thinnest " +
+      'snap pin is 3 mm), so it stays an estimate: snap pins of 1.5, 2 and 2.5 mm pushed through their ' +
+      'sockets, the thinnest that does not break, would measure it',
     checked: '2026-11-21',
   },
   magnet_floor: {
     value: 3,
     unit: 'layers',
-    rule: "The least floor left under a magnet's pocket: three solid layers, so the floor prints whole and the magnet cannot be pulled through it. A floor the magnet pulls through is also its gap, so thinner pulls harder",
+    rule:
+      "The least floor left under a magnet's pocket: three solid layers, so the floor prints whole and the " +
+      'magnet cannot be pulled through it. A floor the magnet pulls through is also its gap, so thinner pulls ' +
+      'harder',
     kind: 'estimate',
     source:
-      "A working figure of this package, after Bambu Studio's default of three bottom shell layers. No coupon row measures it (the holds coupon's pockets have a hole under them), so it stays an estimate: pockets with floors of 2, 3 and 4 layers, the thinnest a magnet does not pull through or show through, would measure it",
+      "A working figure of this package, after Bambu Studio's default of three bottom shell layers. No " +
+      "coupon row measures it (the holds coupon's pockets have a hole under them), so it stays an estimate: " +
+      'pockets with floors of 2, 3 and 4 layers, the thinnest a magnet does not pull through or show ' +
+      'through, would measure it',
     checked: '2026-11-21',
   },
   brass_density: {
     value: 8.47,
     unit: 'g/cm³',
-    rule: "Density of free-machining brass CW614N (CuZn39Pb3), taken for a heat-set insert. The insert maker's sheet names no alloy, so the alloy is assumed",
+    rule:
+      "Density of free-machining brass CW614N (CuZn39Pb3), taken for a heat-set insert. The insert maker's " +
+      'sheet names no alloy, so the alloy is assumed',
     kind: 'estimate',
     source:
-      'Aalco, CW614N brass rod datasheet, https://www.aalco.co.uk/datasheets/Copper-and-Copper-Alloys-CW614N-Brass-Rod_31.ashx',
+      'Aalco, CW614N brass rod datasheet, ' +
+      'https://www.aalco.co.uk/datasheets/Copper-and-Copper-Alloys-CW614N-Brass-Rod_31.ashx',
     checked: '2026-11-15',
   },
   snap_brief: {
     value: 0.7,
     unit: '× yield strain',
-    rule: 'An annular snap may strain a plastic to this share of its yield strain as it snaps: the guide gives about 70% for an amorphous plastic in a single brief snap (a partly crystalline one may go almost to yield). Printed PLA and PETG are amorphous and the guide lists neither, so it is applied to them unchecked; the yield strain is taken as strength over modulus, which sits below the real one, on the safe side',
+    rule:
+      'An annular snap may strain a plastic to this share of its yield strain as it snaps: the guide gives ' +
+      'about 70% for an amorphous plastic in a single brief snap (a partly crystalline one may go almost to ' +
+      'yield). Printed PLA and PETG are amorphous and the guide lists neither, so it is applied to them ' +
+      'unchecked; the yield strain is taken as strength over modulus, which sits below the real one, on the ' +
+      'safe side',
     kind: 'community',
     source:
-      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 11, Permissible undercut',
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at ' +
+      'https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 11, ' +
+      'Permissible undercut',
     checked: '2026-11-23',
   },
   snap_often: {
@@ -233,43 +296,61 @@ export const DEFAULTS = {
     rule: 'A snap opened and closed often, as a lid is, is held to this share of the brief-snap strain',
     kind: 'community',
     source:
-      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 12, Table 2: for frequent separation and rejoining, use about 60% of these values',
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at ' +
+      'https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 12, ' +
+      'Table 2: for frequent separation and rejoining, use about 60% of these values',
     checked: '2026-11-23',
   },
   snap_remote: {
     value: 3,
     unit: '× near-end force',
-    rule: "An annular snap at least 1.8 √(d t) in from its tube's free end is about this many times as stiff as one at the end: four times in theory, and tests rarely give more than three. Between the two the kit takes a straight line, an estimate",
+    rule:
+      "An annular snap at least 1.8 √(d t) in from its tube's free end is about this many times as stiff as " +
+      'one at the end: four times in theory, and tests rarely give more than three. Between the two the kit ' +
+      'takes a straight line, an estimate',
     kind: 'community',
     source:
-      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 22',
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at ' +
+      'https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 22',
     checked: '2026-11-23',
   },
   snap_friction: {
     value: 0.5,
     unit: 'μ',
-    rule: 'Friction between two printed parts of one plastic sliding over each other as a snap goes home: an estimate. The guide lists no PLA or PETG; for the glassy plastics nearest them it gives 0.40 to 0.60 on steel (PS, SAN, PC, PMMA), and 1.2 times that for a plastic on itself',
+    rule:
+      'Friction between two printed parts of one plastic sliding over each other as a snap goes home: an ' +
+      'estimate. The guide lists no PLA or PETG; for the glassy plastics nearest them it gives 0.40 to 0.60 on ' +
+      'steel (PS, SAN, PC, PMMA), and 1.2 times that for a plastic on itself',
     kind: 'estimate',
     source:
-      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 15, Table 3',
+      'Bayer MaterialScience, Snap-Fit Joints for Plastics: A Design Guide, copy at ' +
+      'https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf, page 15, ' +
+      'Table 3',
     checked: '2026-11-23',
   },
   snap_least: {
     value: 0.2,
     unit: 'mm',
-    rule: "The least radial undercut an annular snap is drawn with: twice x1c.hole_comp, the error a printed round comes out with, so the print's own error cannot take the whole of it",
+    rule:
+      'The least radial undercut an annular snap is drawn with: twice x1c.hole_comp, the error a printed round ' +
+      "comes out with, so the print's own error cannot take the whole of it",
     kind: 'estimate',
     source:
-      'A working figure of this package, from x1c.hole_comp (0.1 mm); the fixings coupon has no snap ring yet to measure it',
+      'A working figure of this package, from x1c.hole_comp (0.1 mm); the fixings coupon has no snap ring ' +
+      'yet to measure it',
     checked: '2026-11-23',
   },
   snap_slot: {
     value: 1,
     unit: 'mm',
-    rule: "The width a slotted snap skirt's slots are drawn: wide enough to print apart with room to spare (x1c.print_gap, 0.3 mm, is the narrowest gap that does) and to keep clean, and narrow enough to leave the fingers most of the skirt. An estimate",
+    rule:
+      "The width a slotted snap skirt's slots are drawn: wide enough to print apart with room to spare " +
+      '(x1c.print_gap, 0.3 mm, is the narrowest gap that does) and to keep clean, and narrow enough to leave ' +
+      'the fingers most of the skirt. An estimate',
     kind: 'estimate',
     source:
-      'A working figure of this package, over x1c.print_gap (0.3 mm); the fixings coupon has no slotted skirt yet to measure it',
+      'A working figure of this package, over x1c.print_gap (0.3 mm); the fixings coupon has no slotted ' +
+      'skirt yet to measure it',
     checked: '2026-11-23',
   },
 };
@@ -330,7 +411,8 @@ export const GRAMMAR = [
   '        | [ "hex" | "square" | "lock" ] "nut"                           a nut (hex if not said)',
   '        | "washer" | "insert"                                           a plain washer, a heat-set insert',
   "        | a variant of the thread's rule set                            torx, on a PT screw",
-  '        | "printed"                                                     a screw or nut printed with its thread, not bought',
+  '        | "printed"                                                     a screw or nut printed with its ' +
+    'thread, not bought',
 ].join('\n');
 
 /** The head forms a screw's name can say. */
@@ -366,12 +448,17 @@ const inches = (text) => {
 /**
  * A fixing's name read by the grammar, before any rule set is looked at.
  * @param {string} name 'M3', 'M3x12 cap', '1/4-20 x 1/2 cap', 'M4 lock nut', 'K30x10 pan torx'
- * @returns {{ thread: string, form: 'metric' | 'unified' | 'plastic', length: number | null, unit: 'mm' | 'in' | null, item: 'thread' | 'screw' | 'nut' | 'washer' | 'insert', head: string | null, nut: string | null, extra: string[], printed?: boolean }}
- *   length: as written, in unit (null: the thread's own, mm or inches); extra: words left for the rule set's variants; printed: the word printed was said
+ * @returns {{ thread: string, form: 'metric' | 'unified' | 'plastic', length: number | null, unit: 'mm' | 'in' | null,
+ * item: 'thread' | 'screw' | 'nut' | 'washer' | 'insert', head: string | null, nut: string | null, extra: string[],
+ * printed?: boolean }}
+ *   length: as written, in unit (null: the thread's own, mm or inches); extra: words left for the rule set's variants;
+ *   printed: the word printed was said
  */
 export function parseName(name) {
   const what = 'fixing name',
-    help = `A name is a thread, then a length and what it is where it has them: 'M3', 'M3x12 cap', '1/4-20 x 1/2 button', 'M4 lock nut', 'M3 insert'`;
+    help =
+      `A name is a thread, then a length and what it is where it has them: 'M3', 'M3x12 cap', '1/4-20 x 1/2 ` +
+      `button', 'M4 lock nut', 'M3 insert'`;
   if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
   const s = name.trim();
   let t, thread, form;
@@ -412,14 +499,17 @@ export function parseName(name) {
     extra = others.filter((w) => !(w in table));
   if (forms.length > 1)
     throw new Error(
-      `${what}: "${name}" says ${forms.join(' and ')}: ${item === 'nut' ? 'a nut is one of' : 'a head is one of'} ${(item === 'nut' ? NUTS : HEADS).join(', ')}`,
+      `${what}: "${name}" says ${forms.join(' and ')}: ` +
+        (item === 'nut' ? 'a nut is one of' : 'a head is one of') +
+        ` ${(item === 'nut' ? NUTS : HEADS).join(', ')}`,
     );
   if (item === 'nut' || item === 'washer') {
     if (length != null) throw new Error(`${what}: "${name}": a ${item} has no length`);
   }
   if (printed && (item === 'washer' || item === 'insert' || form === 'plastic'))
     throw new Error(
-      `${what}: "${name}": only a screw or a nut is printed with its thread${form === 'plastic' ? ' (a screw for plastic forms its own thread, and is bought)' : ''}`,
+      `${what}: "${name}": only a screw or a nut is printed with its thread` +
+        (form === 'plastic' ? ' (a screw for plastic forms its own thread, and is bought)' : ''),
     );
   return {
     thread,
@@ -435,7 +525,8 @@ export function parseName(name) {
 }
 
 // ---------- rule sets by thread ----------
-// The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's PT
+// The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's
+// PT
 const keysOf = (text) => {
   const k = squash(text);
   return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
@@ -518,7 +609,8 @@ export function figure(what, m, n) {
   if (!f) throw new Error(`${what}: ${m.thread} has no ${n} in its rule set (${m.set})`);
   if (!isNum(f.value))
     throw new Error(
-      `${what}: ${cite(m, n)} is written as ${shown(f.value)}: a number is needed here (hand in the rule set with its values worked out)`,
+      `${what}: ${cite(m, n)} is written as ${shown(f.value)}: a number is needed here (hand in the rule set ` +
+        `with its values worked out)`,
     );
   return f.value;
 }
@@ -532,7 +624,8 @@ export function headOf(what, m, form) {
   oneOf(what, 'head', form, HEADS);
   if (!m.made.heads.includes(form))
     throw new Error(
-      `${what}: ${m.thread} is not made with a ${form} head, by its rule set (${m.set}): it comes as ${list(m.made.heads)}`,
+      `${what}: ${m.thread} is not made with a ${form} head, by its rule set (${m.set}): it comes as ` +
+        `${list(m.made.heads)}`,
     );
   const names = HEAD_FIGURES[form],
     h = { form, diameter: 0, height: 0, across: 0, figures: Object.values(names).filter((n) => m.figures[n]) };
@@ -545,7 +638,8 @@ export function headOf(what, m, form) {
 /**
  * A nut on a thread, from its figures: refused by name where that size has none.
  * @param {string} what @param {Fixing} m @param {string} kind hex, square or lock
- * @returns {{ kind: string, flats: number, height: number, across: number, figures: string[] }} across: over the corners
+ * @returns {{ kind: string, flats: number, height: number, across: number, figures: string[] }} across: over the
+ * corners
  */
 export function nutOf(what, m, kind) {
   oneOf(what, 'kind', kind, NUTS);
@@ -577,7 +671,8 @@ const INCH = 25.4,
   };
 const said = (m, L) => (m.form === 'unified' ? `${frac(L / INCH)} in (${mm(L)} mm)` : `${mm(L)} mm`);
 
-/** A screw's name in its one spelling: 'M3x12 cap', '1/4-20 UNC x 1/2 cap'. @param {Fixing} m @param {number | null} length mm @param {string} form @returns {string} */
+/** A screw's name in its one spelling: 'M3x12 cap', '1/4-20 UNC x 1/2
+ * cap'. @param {Fixing} m @param {number | null} length mm @param {string} form @returns {string} */
 export const screwName = (m, length, form) =>
   `${m.thread}${length == null ? '' : m.form === 'unified' ? ` x ${frac(length / INCH)}` : `x${mm(length)}`} ${form}`;
 
@@ -599,31 +694,43 @@ export function lengthOf(what, m, length, allow = false) {
     above = f.value.find((x) => x > length),
     nearest = [below, above].filter((x) => x != null).map((x) => said(m, x));
   throw new Error(
-    `${what}: ${a(m.thread)} screw is not sold ${said(m, length)} long: the nearest ${nearest.length > 1 ? 'are' : 'is'} ${nearest.join(' and ')} (${cite(m, 'lengths')}: ${f.value.map((x) => (m.form === 'unified' ? frac(x / INCH) : mm(x))).join(', ')}${m.form === 'unified' ? ' in' : ' mm'}, the socket cap screw's). For a length you know you can buy, pass { anyLength: true }`,
+    `${what}: ${a(m.thread)} screw is not sold ${said(m, length)} long: the nearest ` +
+      `${nearest.length > 1 ? 'are' : 'is'} ${nearest.join(' and ')} (${cite(m, 'lengths')}: ` +
+      `${f.value.map((x) => (m.form === 'unified' ? frac(x / INCH) : mm(x))).join(', ')}` +
+      `${m.form === 'unified' ? ' in' : ' mm'}, the socket cap screw's). For a length you know you can buy, ` +
+      `pass { anyLength: true }`,
   );
 }
 
 /**
- * @typedef {{ value: number | string | number[], unit?: string, kind: string, source: string, rule?: string, checked?: string, from?: 'workspace' | 'kit' }} Figure
- *   one figure of a thread: its value, how far to trust it (kind: spec, measured, community, estimate, default, derived or given) and where it comes from
- * @typedef {{ form: string, diameter: number, height: number, across: number, key?: number, flats?: number, angle?: number, point?: number, drive?: string, figures: string[] }} Head
- *   a head: its diameter (0 for a hexagon head, which has flats, and for a set screw), its height (0 for a set screw), across: the widest it is; figures: the rules it was read from
- * @typedef {{ kind: 'fixing', item: 'thread' | 'screw' | 'nut' | 'washer' | 'insert', name: string, said: string, set: string, thread: string,
- *   form: 'metric' | 'unified' | 'plastic', major: number, pitch: number, length: number | null, sold: boolean | null, head: Head | null,
- *   nut: { kind: string, flats: number, height: number, across: number, figures: string[] } | null, variant: string | null,
- *   made: { heads: string[], nuts: string[], washer: boolean, insert: boolean }, figures: Record<string, Figure> }} Fixing
- *   name: the name in its one spelling; said: as it was asked for; set: the rule set's name; major, pitch: the thread, mm;
- *   length: a screw's, from under its head (a countersunk screw's and a set screw's: overall), or an insert's; sold: whether that length
- *   is in the thread's list (null: it lists none); made: the head forms, nuts, washer and insert this size has figures for
+ * @typedef {{ value: number | string | number[], unit?: string, kind: string, source: string, rule?: string,
+ * checked?: string, from?: 'workspace' | 'kit' }} Figure
+ *   one figure of a thread: its value, how far to trust it (kind: spec, measured, community, estimate, default, derived
+ *   or given) and where it comes from
+ * @typedef {{ form: string, diameter: number, height: number, across: number, key?: number, flats?: number,
+ * angle?: number, point?: number, drive?: string, figures: string[] }} Head
+ *   a head: its diameter (0 for a hexagon head, which has flats, and for a set screw), its height (0 for a set screw),
+ *   across: the widest it is; figures: the rules it was read from
+ * @typedef {{ kind: 'fixing', item: 'thread' | 'screw' | 'nut' | 'washer' | 'insert', name: string, said: string,
+ * set: string, thread: string,
+ *   form: 'metric' | 'unified' | 'plastic', major: number, pitch: number, length: number | null, sold: boolean | null,
+ *   head: Head | null, nut: { kind: string, flats: number, height: number, across: number, figures: string[] } | null,
+ *   variant: string | null, made: { heads: string[], nuts: string[], washer: boolean, insert: boolean }, figures:
+ *   Record<string, Figure> }} Fixing name: the name in its one spelling; said: as it was asked for; set: the rule set's
+ *   name; major, pitch: the thread, mm; length: a screw's, from under its head (a countersunk screw's and a set
+ *   screw's: overall), or an insert's; sold: whether that length is in the thread's list (null: it lists none); made:
+ *   the head forms, nuts, washer and insert this size has figures for
  */
 
 /**
  * A fixing by name, from its thread's rule set: a thread ('M3', '1/4-20'), or a whole screw ('M3x12 cap'), nut
  * ('M4 lock nut'), washer or insert on it. See GRAMMAR for what a name may say.
  * @param {string} name
- * @param {Record<string, number | string | number[] | Partial<Figure>>} [change] a different or measured figure, by its rule's name:
+ * @param {Record<string, number | string | number[] | Partial<Figure>>} [change] a different or measured figure, by its
+ * rule's name:
  *   { clearance: 3.3 } or { pilot: { value: 2.8, kind: 'measured', source: 'my coupon, 2026-11-20' } }
- * @param {{ sets?: object, anyLength?: boolean, variant?: string }} [opts] sets: the workspace's rule sets, by name or as a
+ * @param {{ sets?: object, anyLength?: boolean, variant?: string }} [opts] sets: the workspace's rule sets, by name or
+ * as a
  *   list, where a set for this thread is used before the kit's (its figures first, the kit's for what it lacks);
  *   anyLength: take a length the thread's list does not have; variant: a variant of the rule set, by its name
  * @returns {Fixing}
@@ -638,9 +745,12 @@ export function fixingModel(name, change = {}, opts = {}) {
     kit = KIT_INDEX.get(key);
   if (!own && !kit) {
     const all = threads(opts),
-      close = all.filter((t) => keysOf(t).some((k) => near(key, k) <= 1)); // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
+      // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
+      close = all.filter((t) => keysOf(t).some((k) => near(key, k) <= 1));
     throw new Error(
-      `${what}: no thread "${p.thread}"${close.length === 1 ? ` (did you mean ${close[0]}?)` : ''}. There are: ${all.join(', ')}. For another thread, hand in its rule set ({ sets })`,
+      `${what}: no thread "${p.thread}"` +
+        (close.length === 1 ? ` (did you mean ${close[0]}?)` : '') +
+        `. There are: ${all.join(', ')}. For another thread, hand in its rule set ({ sets })`,
     );
   }
   const set = own ?? kit,
@@ -671,7 +781,9 @@ export function fixingModel(name, change = {}, opts = {}) {
     const v = find(w);
     if (!v)
       throw new Error(
-        `${what}: "${name}": nothing is called "${w}". A head form is one of ${HEADS.join(', ')}; a nut is 'hex nut', 'square nut' or 'lock nut'; and there are 'washer' and 'insert'${variantNames.length ? `. ${set.name}'s variants: ${list(variantNames)}` : ''}`,
+        `${what}: "${name}": nothing is called "${w}". A head form is one of ${HEADS.join(', ')}; a nut is ` +
+          `'hex nut', 'square nut' or 'lock nut'; and there are 'washer' and 'insert'` +
+          (variantNames.length ? `. ${set.name}'s variants: ${list(variantNames)}` : ''),
       );
     variant = apply(v);
   }
@@ -693,7 +805,8 @@ export function fixingModel(name, change = {}, opts = {}) {
   for (const n of ['thread', 'thread_form', 'major_diameter', 'pitch'])
     if (!figures[n])
       throw new Error(
-        `${what}: ${set.name} is no thread's rule set: it has no ${n} (a thread needs thread, thread_form, major_diameter and pitch)`,
+        `${what}: ${set.name} is no thread's rule set: it has no ${n} (a thread needs thread, thread_form, ` +
+          `major_diameter and pitch)`,
       );
   const form = oneOf(`${what}: ${set.name}.thread_form`, 'the form', figures.thread_form.value, [
     'metric',
@@ -735,7 +848,8 @@ export function fixingModel(name, change = {}, opts = {}) {
     m.head = headOf(what, m, p.head ?? (m.made.heads.includes('cap') ? 'cap' : m.made.heads[0]));
     // (the list of lengths is the socket cap screw's: a set screw is sold shorter, so its length is not held to it)
     if (given != null && m.head.form === 'set') m.length = positive(what, 'length', given);
-    else if (given != null) Object.assign(m, lengthOf(what, m, given, !!opts?.anyLength || !!p.printed)); // (a printed screw is printed at any length)
+    // (a printed screw is printed at any length)
+    else if (given != null) Object.assign(m, lengthOf(what, m, given, !!opts?.anyLength || !!p.printed));
   } else if (p.item === 'nut') m.nut = nutOf(what, m, p.nut);
   else if (p.item === 'washer') {
     if (!m.made.washer) throw new Error(`${what}: ${m.thread} has no washer in its rule set (${set.name})`);
@@ -743,10 +857,19 @@ export function fixingModel(name, change = {}, opts = {}) {
     if (!m.made.insert) throw new Error(`${what}: ${m.thread} has no heat-set insert in its rule set (${set.name})`);
     if (given != null && Math.abs(given - figure(what, m, 'insert_length')) > 1e-3) {
       const fits = variantNames.filter((v) => Math.abs((variants[v].values?.insert_length ?? NaN) - given) < 1e-3);
-      if (!fits.length)
+      if (!fits.length) {
+        const listed = [
+          set.rules.insert_length?.value ?? kit?.rules.insert_length?.value,
+          ...variantNames.map((v) => variants[v].values?.insert_length),
+        ]
+          .filter(isNum)
+          .map(mm)
+          .join(', ');
         throw new Error(
-          `${what}: ${a(m.thread)} insert is not listed ${mm(given)} mm long: its rule set (${set.name}) has ${[set.rules.insert_length?.value ?? kit?.rules.insert_length?.value, ...variantNames.map((v) => variants[v].values?.insert_length)].filter(isNum).map(mm).join(', ')} mm`,
+          `${what}: ${a(m.thread)} insert is not listed ${mm(given)} mm long: its rule set (${set.name}) has ` +
+            `${listed} mm`,
         );
+      }
       m.variant = apply(fits[0]);
     }
     m.length = figure(what, m, 'insert_length');
@@ -770,7 +893,8 @@ export function fixingModel(name, change = {}, opts = {}) {
 
 /**
  * A fixing from what a function was handed: its model as it is, or a name read with the caller's rule sets.
- * @param {string} what the function asking, for its refusals @param {Fixing | string} m @param {{ sets?: object, anyLength?: boolean }} [o]
+ * @param {string} what the function asking, for its
+ * refusals @param {Fixing | string} m @param {{ sets?: object, anyLength?: boolean }} [o]
  * @returns {Fixing}
  */
 export function fixingOf(what, m, o = {}) {
@@ -801,15 +925,17 @@ const BASICS = [
   'print_gap',
 ];
 /**
- * @typedef {{ name: string, figure: (k: string) => (Figure & { name: string, borrowed?: boolean }) | null, n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object }} Printer
- *   figure: a rule of the printer's own (never borrowed); n: a basic clearance as a number, the printer's own or, where it
- *   has none, the X1C's; cite: the name that number is cited by
+ * @typedef {{ name: string, figure: (k: string) => (Figure & { name: string, borrowed?: boolean }) | null,
+ * n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object }} Printer
+ *   figure: a rule of the printer's own (never borrowed); n: a basic clearance as a number, the printer's own or, where
+ *   it has none, the X1C's; cite: the name that number is cited by
  */
 /**
  * The printer's rules as fixings reads them. Handed nothing, the kit's X1C. Handed a rule set ({ name, rules }), its
  * figures with their kinds and sources. Handed plain numbers (a design's v.x1c), those, marked as given. A basic
- * clearance the printer lacks (hole_comp, fit, layer, line, chamfer, bridge, overhang, slip, press, thread_gap, snap_clearance, pin_press, pin_slip, magnet_press, magnet_glue, magnet_crush, print_gap) is borrowed from the X1C
- * and cited as the X1C's; a measured figure (pilot_m3) is never borrowed, since it was measured on that machine.
+ * clearance the printer lacks (hole_comp, fit, layer, line, chamfer, bridge, overhang, slip, press, thread_gap,
+ * snap_clearance, pin_press, pin_slip, magnet_press, magnet_glue, magnet_crush, print_gap) is borrowed from the X1C and
+ * cited as the X1C's; a measured figure (pilot_m3) is never borrowed, since it was measured on that machine.
  * @param {string} what @param {object} [p] @returns {Printer}
  */
 export function printerOf(what, p) {
@@ -818,7 +944,8 @@ export function printerOf(what, p) {
   if (p != null) {
     if (typeof p !== 'object' || Array.isArray(p))
       throw new Error(
-        `${what}: printer is the printer's rule set ({ name, rules }) or its values ({ hole_comp: 0.1, fit: 0.2, layer: 0.2 }), not ${shown(p)}`,
+        `${what}: printer is the printer's rule set ({ name, rules }) or its values ({ hole_comp: 0.1, fit: ` +
+          `0.2, layer: 0.2 }), not ${shown(p)}`,
       );
     if (isSet(p)) {
       name = p.name ?? 'the printer';

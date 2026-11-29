@@ -38,7 +38,8 @@ const HOLES = {
   pilot: { figure: 'pilot', printed: false, blind: true, says: 'pilot' },
   insert: { figure: 'insert_hole', printed: false, blind: true, says: 'insert hole' },
 };
-/** The kinds of hole: what each is for. `thread` is a thread modelled to print (threadModel), for a screw of about M6 or more. */
+/** The kinds of hole: what each is for. `thread` is a thread modelled to print (threadModel), for a screw of about M6
+ * or more. */
 export const HOLE_KINDS = [...Object.keys(HOLES), 'thread'];
 
 /**
@@ -68,7 +69,8 @@ export function optionsOf(what, o, example) {
 }
 /**
  * A hole or a seat held to the part it is in: refused by name where it is deeper than the part is thick there.
- * @param {string} what @param {{ thickness?: number }} o thickness: the part's, along the hole, in mm @param {number} deep how deep the cut goes @param {string} says what the cut is
+ * @param {string} what @param {{ thickness?: number }} o thickness: the part's, along the hole, in
+ * mm @param {number} deep how deep the cut goes @param {string} says what the cut is
  * @returns {number | null} the thickness, where one was given
  */
 export function inPart(what, o, deep, says) {
@@ -76,7 +78,8 @@ export function inPart(what, o, deep, says) {
   positive(what, 'thickness', o.thickness);
   if (deep > o.thickness - 1e-9)
     throw new Error(
-      `${what}: ${says} goes ${mm(deep)} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than the part, and would break out of its far face. Make it shallower, or the part thicker`,
+      `${what}: ${says} goes ${mm(deep)} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than ` +
+        `the part, and would break out of its far face. Make it shallower, or the part thicker`,
     );
   return o.thickness;
 }
@@ -92,29 +95,32 @@ const HOW = {
 export const said = (into) => HOW[into];
 
 /**
- * @typedef {{ thread: string, kind: string, diameter: number, nominal: number, comp: number, depth: number | null, through: boolean, into: string,
- *   axis: 'x' | 'y' | 'z', teardrop: boolean, lead: number, point: number, basis: { rule: string, kind: string, source: string },
- *   rests: object[], findings: object[] }} Hole
- *   diameter: as drawn; nominal: the rule's figure; comp: the hole compensation added across it (0 where the figure is as drawn);
- *   depth: null for a clearance hole not told the thickness it passes; teardrop: it lies on its side and gets a 45° roof;
- *   lead: the lead-in chamfer at its mouth; point: the height of the 45° point a blind hole going up from the bed ends in;
- *   basis: the rule the diameter rests on, and how far to trust it; rests: every figure used
+ * @typedef {{ thread: string, kind: string, diameter: number, nominal: number, comp: number, depth: number | null,
+ * through: boolean, into: string,
+ *   axis: 'x' | 'y' | 'z', teardrop: boolean, lead: number, point: number, basis:
+ *   { rule: string, kind: string, source: string }, rests: object[], findings: object[] }} Hole
+ *   diameter: as drawn; nominal: the rule's figure; comp: the hole compensation added across it (0 where the figure is
+ *   as drawn); depth: null for a clearance hole not told the thickness it passes; teardrop: it lies on its side and
+ *   gets a 45° roof; lead: the lead-in chamfer at its mouth; point: the height of the 45° point a blind hole going up
+ *   from the bed ends in; basis: the rule the diameter rests on, and how far to trust it; rests: every figure used
  */
 
 /**
  * A hole for a fixing, as numbers, sized by what it is for.
  * @param {Fixing | string} m a fixing's model, or its name ('M3')
- * @param {{ kind?: string, depth?: number, through?: boolean, thickness?: number, printer?: object, material?: string, axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object,
- *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?: number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o]
- *   kind: clearance (the normal hole a screw passes through, the default), close, loose, pilot (the screw forms its own
- *   thread in the plastic), tap (the tap drill), insert (a heat-set insert; a pilot and an insert read the
- *   printer's measured pilot_<set> or insert_<set>, as x1c.pilot_m3, before the thread's starting figure), or thread (a thread modelled to print, which
- *   also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat);
- *   depth: how deep, or the thickness passed through; through: out of the far face (the default for the clearances);
+ * @param {{ kind?: string, depth?: number, through?: boolean, thickness?: number, printer?: object, material?: string,
+ * axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object,
+ *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?:
+ *   number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o] kind: clearance (the
+ *   normal hole a screw passes through, the default), close, loose, pilot (the screw forms its own thread in the
+ *   plastic), tap (the tap drill), insert (a heat-set insert; a pilot and an insert read the printer's measured
+ *   pilot_<set> or insert_<set>, as x1c.pilot_m3, before the thread's starting figure), or thread (a thread modelled to
+ *   print, which also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat); depth:
+ *   how deep, or the thickness passed through; through: out of the far face (the default for the clearances);
  *   thickness: the part's, along the hole: a hole through it is that deep, and a blind one deeper than it is refused;
  *   printer: the printer's rule set, or its values (default the kit's X1C); material: the plastic, for a pilot ('PLA',
- *   'PETG'), or what a tapped hole is in ('aluminium'); axis: z for a hole standing up, x or y for one on its side
- *   (or into, a direction: '+x', '-z'); lead: the lead-in chamfer; sets: the workspace's rule sets, where m is a name
+ *   'PETG'), or what a tapped hole is in ('aluminium'); axis: z for a hole standing up, x or y for one on its side (or
+ *   into, a direction: '+x', '-z'); lead: the lead-in chamfer; sets: the workspace's rule sets, where m is a name
  * @returns {Hole}
  */
 export function holeModel(m, o = {}) {
@@ -128,7 +134,8 @@ export function holeModel(m, o = {}) {
     dir = directionOf(what, o),
     out = [],
     rests = [];
-  // The figure the diameter rests on: for a pilot or an insert, the printer's measured rule for this thread (and plastic) before the thread's starting figure
+  // The figure the diameter rests on: for a pilot or an insert, the printer's measured rule for this thread (and
+  // plastic) before the thread's starting figure
   let basis = null;
   const plastic =
     o.material == null
@@ -146,11 +153,13 @@ export function holeModel(m, o = {}) {
   if (!basis) {
     if (!fx.figures[spec.figure])
       throw new Error(
-        `${what}: ${fx.thread} has no ${spec.figure} in its rule set (${fx.set}), so no ${kind} hole: it has figures for ${
-          Object.keys(HOLES)
-            .filter((k) => fx.figures[HOLES[k].figure])
-            .join(', ') || 'none'
-        }`,
+        `${what}: ${fx.thread} has no ${spec.figure} in its rule set (${fx.set}), so no ${kind} hole: it has ` +
+          `figures for ` +
+          `${
+            Object.keys(HOLES)
+              .filter((k) => fx.figures[HOLES[k].figure])
+              .join(', ') || 'none'
+          }`,
       );
     basis = { ...fx.figures[spec.figure], name: cite(fx, spec.figure) };
   }
@@ -171,12 +180,16 @@ export function holeModel(m, o = {}) {
       default: 'a default',
       derived: 'a derived figure',
     }[basis.kind] ?? `a ${basis.kind} figure`;
-  let text = `${a(fx.thread)} ${spec.says} drawn ${mm(diameter)} mm: it rests on ${basis.name} (${mm(nominal)} mm), ${trust}`;
+  let text =
+    `${a(fx.thread)} ${spec.says} drawn ${mm(diameter)} mm: it rests on ${basis.name} (${mm(nominal)} mm), ` +
+    `${trust}`;
   text += spec.printed
     ? `, plus ${pr.cite('hole_comp')} ${mm(comp)} mm across, since a printed hole comes out small`
     : ', as drawn (the figure is already sized for printing, so no hole compensation is added)';
   if ((kind === 'pilot' || kind === 'insert') && !own)
-    text += `. That is the thread's starting figure: ${pr.name} has no measured ${kind}_${fx.set}, so measure it on this printer`;
+    text +=
+      `. That is the thread's starting figure: ${pr.name} has no measured ${kind}_${fx.set}, so measure it on ` +
+      `this printer`;
   out.push(
     finding('info', text, 'hole.drawn', {
       values: { diameter, nominal, comp },
@@ -200,7 +213,8 @@ export function holeModel(m, o = {}) {
     out.push(
       finding(
         'warn',
-        `${basis.name} does not name ${o.material}: the pilot was sized in another plastic, so try it before trusting it`,
+        `${basis.name} does not name ${o.material}: the pilot was sized in another plastic, so try it before ` +
+          `trusting it`,
         'hole.material',
         { refs: { rule: basis.name, material: o.material } },
       ),
@@ -227,7 +241,8 @@ export function holeModel(m, o = {}) {
     out.push(
       finding(
         'warn',
-        `${a(fx.thread)} ${spec.says} ${mm(depth)} mm deep is short: ${rests.at(-1).name} asks ${mm(need)} mm${kind === 'insert' && !through ? ' of blind hole' : ' of thread'}`,
+        `${a(fx.thread)} ${spec.says} ${mm(depth)} mm deep is short: ${rests.at(-1).name} asks ${mm(need)} mm` +
+          (kind === 'insert' && !through ? ' of blind hole' : ' of thread'),
         'hole.depth',
         { values: { depth, need } },
       ),
@@ -265,7 +280,8 @@ export function holeModel(m, o = {}) {
     out.push(
       finding(
         'warn',
-        `a pilot lying on its side has a teardrop's roof, and ${basis.name} is for a hole standing upright: the screw has less to bite, so try it`,
+        `a pilot lying on its side has a teardrop's roof, and ${basis.name} is for a hole standing upright: ` +
+          `the screw has less to bite, so try it`,
         'hole.side',
       ),
     );
@@ -292,9 +308,11 @@ export function holeModel(m, o = {}) {
  * A hole for a fixing, to subtract: round standing up, a teardrop lying on its side (through @rulecad/shapes'
  * teardropHole), with its lead-in where it has one, and a 45° point where it ends going up from the bed.
  * @param {Fixing | string} m
- * @param {{ kind?: string, depth?: number, through?: boolean, thickness?: number, printer?: object, material?: string, axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object, at?: number[],
- *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?: number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o]
- *   as holeModel, and at: the point on the face where the hole starts. A clearance hole needs depth: the thickness it passes
+ * @param {{ kind?: string, depth?: number, through?: boolean, thickness?: number, printer?: object, material?: string,
+ * axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object, at?: number[],
+ *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?:
+ *   number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o] as holeModel, and
+ *   at: the point on the face where the hole starts. A clearance hole needs depth: the thickness it passes
  * @returns {object} a JSCAD geom3 to subtract, with .model holding holeModel's numbers
  */
 export function hole(m, o = {}) {

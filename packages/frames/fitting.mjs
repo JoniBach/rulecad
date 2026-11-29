@@ -1318,7 +1318,6 @@ function plateSolid(m, pr, tongues = true, ops = null) {
       hole(m.thread, {
         kind: 'clearance',
         into: '+z',
-        depth: t + 4,
         at: [q.at[0], -q.at[1], -1],
         ...fx,
         depth: t + 2 + Math.max(0, ...m.tongues.map((g) => g.depth)),

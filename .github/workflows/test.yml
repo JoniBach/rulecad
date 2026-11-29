@@ -19,7 +19,9 @@ jobs:
     # The test files that take under a minute (node scripts/test.mjs --quick: every file not in its table of slow ones),
     # on Linux: a first verdict in a few minutes. The same files run again in the parts below, on every platform.
     # First, every .mjs and .js under packages, test, scripts and docs must be as the formatter writes it (Prettier,
-    # .prettierrc.json): a line left unformatted fails here, and `npm run format` puts it right.
+    # .prettierrc.json): a line left unformatted fails here, and `npm run format` puts it right. Then the lint
+    # (eslint.config.mjs): an unused name, an empty block, a key given twice, a shadowed name or a function over
+    # complexity 30 in new code fails here; the faults already there are listed in eslint-suppressions.json.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,6 +31,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run format:check
+      - run: npm run lint
       - run: npm test -- --quick
   test:
     # Every test file, in three parts run side by side on each platform (scripts/test.mjs shares the files out by how long
