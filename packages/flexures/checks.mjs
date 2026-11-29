@@ -147,7 +147,7 @@ export async function checksStage({ arches, bridges, carried, cuts, ends, f, fin
       const last = steps.at(-1) ?? { t: 1, q: tr.end, forces: [] }, peak = kept.map((x) => ({ x, w: total(loadsAt(x)) })).reduce((a, b) => (b.w > a.w + 1e-9 ? b : a), { x: last, w: total(loadsAt(last)) }).x;
       for (const step of peak === last ? [last] : [peak, last]) loadAt(tr, step, run.find((y) => Math.abs(y.t - step.t) < 1e-9) ?? run.at(-1));
     });
-    if (unheld) f('warn', `the frame isn't held where its springs load it (${unheld.from} to ${unheld.to}), so how it bends can't be worked out: say where it is held with grip (by default, its back quarter)`, 'lamina.frame', { from: unheld.from, to: unheld.to });
+    if (unheld) f('warn', `the frame isn't held where its springs, or what pushes on it, load it (${unheld.from} to ${unheld.to}), so how it bends can't be worked out: say where it is held with grip (by default, its back quarter)`, 'lamina.frame', { from: unheld.from, to: unheld.to });
     // When it was loaded, and with what (the three that bear hardest), for the finding
     const momentOf = (w) => (w.t >= 1 - 1e-9 ? `at ${w.to}` : `going from ${w.from} to ${w.to}, ${Math.round(w.t * 100)}% of the way`);
     const withWhat = (w) => `${w.loads.slice(0, 3).map((s) => `${what(s.by)} ${s.kind === 'spring' ? 'pulling' : 'pushing'} ${s.force.toFixed(2)} N`).join(', ')}${w.loads.length > 3 ? ' and more' : ''}${w.hand ? ` (the hand's ${w.hand.toFixed(2)} N comes back to the frame where it is held)` : ''}`;

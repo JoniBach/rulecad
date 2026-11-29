@@ -8,7 +8,6 @@ import { compare } from '@rulecad/versions';
 import { resolve, lint } from '@rulecad/variables';
 import { keys } from '@rulecad/keyboard-layout';
 import { screwLoad } from '@rulecad/fixings';
-import { lamina } from '@rulecad/flexures';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -63,5 +62,6 @@ export const checks = {
   screwload: ({ fixing, options }) => screwLoad(fixing, options).findings,
 
   // a lamina's spec (an .mjs case, since it holds JSCAD shapes): lamina()'s own findings, lamina.frame and the rest
-  lamina: async (spec) => (await lamina(spec)).findings,
+  // (loaded when asked for, so the quick checks' cases don't wait on the flexures and their physics loading)
+  lamina: async (spec) => (await (await import('@rulecad/flexures')).lamina(spec)).findings,
 };
