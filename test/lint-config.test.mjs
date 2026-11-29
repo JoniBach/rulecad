@@ -3,10 +3,12 @@
 // name, a function over complexity 30, a line in @rulecad/fixings over the formatter's width.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import * as prettier from 'prettier';
 import config, { prettierIgnores } from '../eslint.config.mjs';
 import { FOLDERS, hint } from '../scripts/lint.mjs';
 
@@ -29,7 +31,10 @@ test('the list of old faults names only files that exist and are linted, each wi
   const listed = JSON.parse(fs.readFileSync(path.join(root, 'eslint-suppressions.json'), 'utf8'));
   assert.ok(Object.keys(listed).length > 0);
   for (const [file, rules] of Object.entries(listed)) {
-    assert.ok(fs.existsSync(path.join(root, file)), `${file} exists`);
+    assert.ok(
+      fs.existsSync(path.join(root, file)),
+      `eslint-suppressions.json lists ${file}, which is gone: run \`npm run lint -- --prune-suppressions\` (a file moved: rename its entry)`,
+    );
     assert.ok(FOLDERS.includes(file.split('/')[0]), `${file} is in a folder the lint reads`);
     assert.equal(await eslint.isPathIgnored(path.join(root, file)), false, `${file} is linted`);
     const seen = await eslint.calculateConfigForFile(path.join(root, file));
@@ -51,6 +56,30 @@ test('the lint leaves out what the formatter leaves out', async () => {
   ])
     assert.equal(await eslint.isPathIgnored(path.join(root, file)), true, `${file} is left out`);
   assert.equal(await eslint.isPathIgnored(path.join(root, 'packages/fixings/bolts.mjs')), false);
+  // and over every file in the repository: the lint reads exactly the files the formatter lays out
+  const files = execFileSync('git', ['ls-files', ...FOLDERS], { cwd: root, encoding: 'utf8' })
+    .split('\n')
+    .filter((f) => /\.(mjs|js)$/.test(f));
+  assert.ok(files.length > 100, `${files.length} files`);
+  const differ = [];
+  for (const file of files) {
+    const formatted = !(
+      await prettier.getFileInfo(path.join(root, file), {
+        ignorePath: ['.gitignore', '.prettierignore'].map((f) => path.join(root, f)),
+      })
+    ).ignored;
+    if (formatted !== !(await eslint.isPathIgnored(path.join(root, file)))) differ.push(file);
+  }
+  assert.deepEqual(differ, [], 'each of these is read by only one of the formatter and the lint');
+});
+
+test("a .prettierignore line that brings a file back (!) is read as ESLint's unignore", () => {
+  assert.deepEqual(prettierIgnores('a/\n!a/keep.mjs\n/b/\n# note\nc.js\n'), [
+    '**/a/**',
+    '!a/keep.mjs',
+    'b/**',
+    '**/c.js',
+  ]);
 });
 
 test('new code fails on an unused name, an empty block, a key given twice and a shadowed name', async () => {
@@ -101,5 +130,11 @@ test("a line in @rulecad/fixings over the formatter's 120 columns fails; a test'
 test("the lint's failure says to run the formatter first, and how to take a fixed old fault off the list", () => {
   assert.match(hint('1 problem'), /Run `npm run format` first.*then `npm run lint` again/);
   assert.doesNotMatch(hint('1 problem'), /prune/);
-  assert.match(hint('There are suppressions left that do not occur anymore.'), /npm run lint -- --prune-suppressions/);
+  const fixed = hint('There are suppressions left that do not occur anymore.');
+  assert.match(fixed, /npm run lint -- --prune-suppressions/);
+  assert.doesNotMatch(fixed, /npm run format/, 'only the list to prune, when nothing else is wrong');
+  assert.match(
+    hint('✖ 2 problems (2 errors, 0 warnings)\nThere are suppressions left that do not occur anymore.'),
+    /format[\s\S]*prune/,
+  );
 });

@@ -21,13 +21,16 @@ export const FOLDERS = ['packages', 'test', 'scripts', 'docs'];
  * @returns {string}
  */
 export function hint(output) {
-  const lines = [
-    'The lint found something to put right (above: each file, line and rule).',
-    'Run `npm run format` first, as it puts right the layout, then `npm run lint` again.',
-    'Unused names: remove them. An empty block: say in a comment inside it why there is nothing to do.',
-    'A function over complexity 30: split it into smaller functions, each with a name that says what it does.',
-  ];
-  if (/suppressions left that do not occur anymore/.test(output))
+  const unpruned = /suppressions left that do not occur anymore/.test(output);
+  const lines = [];
+  if (!unpruned || /\d+ problems? \(/.test(output))
+    lines.push(
+      'The lint found something to put right (above: each file, line and rule).',
+      'Run `npm run format` first, as it puts right the layout, then `npm run lint` again.',
+      'Unused names: remove them. An empty block: say in a comment inside it why there is nothing to do.',
+      'A function over complexity 30: split it into smaller functions, each with a name that says what it does.',
+    );
+  if (unpruned)
     lines.push(
       'You fixed a fault that was on the list of old ones: run `npm run lint -- --prune-suppressions` to take it off',
       'the list (eslint-suppressions.json), and commit the list.',

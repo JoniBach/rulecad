@@ -13,20 +13,22 @@ import { readFileSync } from 'node:fs';
 
 /**
  * The patterns in .prettierignore, as ESLint's ignore patterns (a gitignore-style line: `dir/` is that folder at any
- * depth when it has no other slash, and at the root when it has one).
+ * depth when it has no other slash, and at the root when it has one; a line starting `!` brings a file back).
+ * @param {string} [text] the lines, by default those of .prettierignore beside this file
  * @returns {string[]}
  */
-export function prettierIgnores() {
-  const text = readFileSync(new URL('./.prettierignore', import.meta.url), 'utf8');
+export function prettierIgnores(text = readFileSync(new URL('./.prettierignore', import.meta.url), 'utf8')) {
   return text
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-    .map((line) => {
+    .map((whole) => {
+      const back = whole.startsWith('!'),
+        line = back ? whole.slice(1) : whole;
       const folder = line.endsWith('/');
       const path = folder ? line.slice(0, -1) : line;
       const anchored = path.includes('/') ? path.replace(/^\//, '') : `**/${path}`;
-      return folder ? `${anchored}/**` : anchored;
+      return `${back ? '!' : ''}${folder ? `${anchored}/**` : anchored}`;
     });
 }
 
