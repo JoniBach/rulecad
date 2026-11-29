@@ -10,11 +10,12 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
+import { deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
 import { fromTriangles, fromShapes, stl, encode, frame, zip } from '@rulecad/model-link';
 import { tri } from './jscad.mjs';
-import { CHROME, startChrome } from './chrome.mjs';
+import { CHROME, startChrome, devtools } from './chrome.mjs';
 
 const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url));
 // The model page draws with the GPU where there is one (four times quicker than software GL on a desktop); on Linux,
@@ -22,6 +23,8 @@ const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url))
 const GL = { softwareGL: process.platform === 'linux' };
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css' };
 const BUILD = fileURLToPath(new URL('../packages/viewer/scripts/build.mjs', import.meta.url));
+// A link token packed without encode()'s checks, as a crafted or hand-edited link is (encode() refuses these)
+const raw = (model) => `1.${deflateRawSync(Buffer.from(JSON.stringify(model))).toString('base64url')}`;
 
 // Set up before the page loads, on every page the tab opens: each refusal by the page's content policy is passed to
 // the test (through the rulecadCsp binding, so a reload loses none), and the files the page makes (blob: links) are
@@ -64,49 +67,18 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
   let chrome;
   try {
     chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
-    const ws = new WebSocket(chrome.wsUrl);
-    await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-    let id = 0;
-    const waiting = new Map(),
-      errors = [],
-      refused = [],
+    const refused = [],
       gists = [];
-    ws.addEventListener('message', (e) => {
-      const m = JSON.parse(e.data);
-      if (m.id && waiting.has(m.id)) {
-        waiting.get(m.id)(m);
-        waiting.delete(m.id);
-      }
-      if (m.method === 'Runtime.exceptionThrown')
-        errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error')
-        errors.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
-      if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp') refused.push(m.params.payload);
-      if (m.method === 'Fetch.requestPaused') {
-        gists.push(m.params.request.url);
-        answerGist(m.params, m.sessionId);
-      }
+    const { send, sessionId, run, errors, close } = await devtools(chrome.wsUrl, {
+      domains: ['Runtime', 'Log', 'Page'],
+      onEvent: (m) => {
+        if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp') refused.push(m.params.payload);
+        if (m.method === 'Fetch.requestPaused') {
+          gists.push(m.params.request.url);
+          answerGist(m.params, m.sessionId);
+        }
+      },
     });
-    // A question Chrome leaves unanswered fails after ms; its late answer, if one comes, is dropped
-    const send = (method, params = {}, sessionId, ms = 30000) =>
-      new Promise((r, no) => {
-        const i = ++id;
-        waiting.set(i, r);
-        ws.send(JSON.stringify({ id: i, method, params, sessionId }));
-        setTimeout(() => {
-          if (waiting.delete(i)) no(new Error(`Chrome didn't answer ${method} within ${ms / 1000} s`));
-        }, ms).unref();
-      });
-    // The page opened as the other browser tests open theirs: a blank tab, watched, then sent to the page
-    const {
-      result: { targetId },
-    } = await send('Target.createTarget', { url: 'about:blank' });
-    const {
-      result: { sessionId },
-    } = await send('Target.attachToTarget', { targetId, flatten: true });
-    await send('Runtime.enable', {}, sessionId);
-    await send('Log.enable', {}, sessionId);
-    await send('Page.enable', {}, sessionId);
     await watchPolicy(send, sessionId);
     // A short link's Gist, answered here as GitHub would (so the test needs no network): the API's answer says the file
     // is too big to include, so the page fetches it from gist.githubusercontent.com too, both hosts the policy allows
@@ -140,9 +112,6 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
       },
       sessionId,
     );
-    const run = async (expression, ms) =>
-      (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId, ms)).result
-        .result?.value;
     // Polls until expr is true, for up to ms (45 s: a cold CI machine can be slow to load the page). Each look gets
     // 10 s, so a look Chrome never answers costs that, not the whole wait.
     // (a page mid-reload answers with no result: that's not yet, so it's asked again rather than failing the test)
@@ -287,7 +256,7 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
       'no fab zip, no button',
     );
     // A link whose "fab zip" is any other bytes is refused, and no button offers them
-    const notZip = await encode({
+    const notZip = raw({
       title: 'board fake',
       ...fromTriangles(tee),
       fab: [{ name: 'evil.zip', zip: Buffer.from('MZ not a zip').toString('base64') }],
@@ -509,7 +478,7 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     );
     await shot('viewer-phone.png');
     assert.deepEqual(refused, [], 'nothing the page did was refused by its content policy');
-    ws.close();
+    close();
   } finally {
     server.close();
     await chrome?.stop(); // and waited for: its profile folder is in use until then
@@ -633,52 +602,21 @@ test(
     let chrome;
     try {
       chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
-      const wsUrl = chrome.wsUrl;
-      const sock = new WebSocket(wsUrl);
-      await new Promise((r) => sock.addEventListener('open', r, { once: true }));
-      let id = 0;
-      const waiting = new Map();
-      sock.addEventListener('message', (e) => {
-        const m = JSON.parse(e.data);
-        if (m.id && waiting.has(m.id)) {
-          waiting.get(m.id)(m);
-          waiting.delete(m.id);
-        }
-        if (m.method === 'Runtime.exceptionThrown')
-          errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-        if (
-          m.method === 'Log.entryAdded' &&
-          m.params.entry.level === 'error' &&
-          !/favicon|Failed to load resource/.test(m.params.entry.text)
-        )
-          errors.push(m.params.entry.text);
-        if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
-          errors.push(`content policy: ${m.params.payload}`);
+      const {
+        send,
+        sessionId,
+        value: run,
+        close,
+      } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page', 'DOM'],
+        errors,
+        ignore: /favicon|Failed to load resource/,
+        onEvent: (m) => {
+          if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
+            errors.push(`content policy: ${m.params.payload}`);
+        },
       });
-      const send = (method, params = {}, sessionId) =>
-        new Promise((r, no) => {
-          const i = ++id;
-          waiting.set(i, r);
-          sock.send(JSON.stringify({ id: i, method, params, sessionId }));
-          setTimeout(() => no(new Error(`Chrome didn't answer ${method}`)), 30000).unref();
-        });
-      const {
-        result: { targetId },
-      } = await send('Target.createTarget', { url: 'about:blank' });
-      const {
-        result: { sessionId },
-      } = await send('Target.attachToTarget', { targetId, flatten: true });
-      await send('Runtime.enable', {}, sessionId);
-      await send('Log.enable', {}, sessionId);
-      await send('Page.enable', {}, sessionId);
-      await send('DOM.enable', {}, sessionId);
       await watchPolicy(send, sessionId);
-      const run = async (expression) => {
-        const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-        if (r.result.exceptionDetails)
-          throw new Error(r.result.exceptionDetails.exception?.description ?? 'page error');
-        return r.result.result.value;
-      };
       const until = async (expr, ms = 45000) => {
         for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150)))
           if (await run(expr).catch(() => false)) return true;
@@ -837,7 +775,7 @@ test(
       );
       await shot('viewer-pen-phone.png');
       assert.deepEqual(errors, [], 'no script errors');
-      sock.close();
+      close();
     } finally {
       server.close();
       await chrome?.stop();
@@ -910,50 +848,21 @@ test(
     let chrome;
     try {
       chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
-      const sock = new WebSocket(chrome.wsUrl);
-      await new Promise((r) => sock.addEventListener('open', r, { once: true }));
-      let id = 0;
-      const waiting = new Map();
-      sock.addEventListener('message', (e) => {
-        const m = JSON.parse(e.data);
-        if (m.id && waiting.has(m.id)) {
-          waiting.get(m.id)(m);
-          waiting.delete(m.id);
-        }
-        if (m.method === 'Runtime.exceptionThrown')
-          errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-        if (
-          m.method === 'Log.entryAdded' &&
-          m.params.entry.level === 'error' &&
-          !/favicon|Failed to load resource/.test(m.params.entry.text)
-        )
-          errors.push(m.params.entry.text);
-        if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
-          errors.push(`content policy: ${m.params.payload}`);
+      const {
+        send,
+        sessionId,
+        value: run,
+        close,
+      } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page'],
+        errors,
+        ignore: /favicon|Failed to load resource/,
+        onEvent: (m) => {
+          if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
+            errors.push(`content policy: ${m.params.payload}`);
+        },
       });
-      const send = (method, params = {}, sessionId) =>
-        new Promise((r, no) => {
-          const i = ++id;
-          waiting.set(i, r);
-          sock.send(JSON.stringify({ id: i, method, params, sessionId }));
-          setTimeout(() => no(new Error(`Chrome didn't answer ${method}`)), 30000).unref();
-        });
-      const {
-        result: { targetId },
-      } = await send('Target.createTarget', { url: 'about:blank' });
-      const {
-        result: { sessionId },
-      } = await send('Target.attachToTarget', { targetId, flatten: true });
-      await send('Runtime.enable', {}, sessionId);
-      await send('Log.enable', {}, sessionId);
-      await send('Page.enable', {}, sessionId);
       await watchPolicy(send, sessionId);
-      const run = async (expression) => {
-        const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-        if (r.result.exceptionDetails)
-          throw new Error(r.result.exceptionDetails.exception?.description ?? 'page error');
-        return r.result.result.value;
-      };
       const until = async (expr, ms = 45000) => {
         for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150)))
           if (await run(expr).catch(() => false)) return true;
@@ -1022,7 +931,7 @@ test(
         'mark E offered for y3',
       );
       assert.deepEqual(errors, [], 'no script errors');
-      sock.close();
+      close();
     } finally {
       server.close();
       await chrome?.stop();
@@ -1032,6 +941,132 @@ test(
       } catch {
         // (a temp folder: the system clears it anyway)
       }
+    }
+  },
+);
+
+// Links the page can't show, from an older or newer cad, edited by hand or made to do harm: each says what is wrong, in
+// words, and never leaves an empty stage. Those the link's checks refuse say so in place of the page; a build page one
+// part of which the page can't read says so in that part, and shows the rest.
+test(
+  'hostile links: each shows a message, not a black page',
+  { skip: !CHROME && 'no Chrome', timeout: 180000 },
+  async () => {
+    const { cuboid } = jscad.primitives;
+    const body = fromTriangles(tri(cuboid({ size: [10, 10, 10], center: [0, 0, 5] })));
+    execFileSync(process.execPath, [BUILD], { stdio: 'ignore' }); // the page's link format, current
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-hostile-'));
+    const server = http
+      .createServer((q, r) => {
+        const f = path.join(
+          SITE,
+          decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'),
+        );
+        if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+          r.writeHead(404);
+          return r.end();
+        }
+        r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+        fs.createReadStream(f).pipe(r);
+      })
+      .listen(0);
+    const port = server.address().port,
+      errors = [];
+    const x = (n) => 'x'.repeat(n);
+    // [what is wrong, the model, the words the page must show]
+    const refused = [
+      ['rules that are text', { title: 'h', ...body, rules: 'abc' }, /rules card/],
+      ['rules that are a number and an object', { title: 'h', ...body, rules: [5, { a: 1 }] }, /rules card/],
+      [
+        'a shopping list row with no items',
+        { title: 'h', ...body, build: { list: { bought: [{ qty: 1 }], totals: {} } } },
+        /build page/,
+      ],
+      [
+        'a 1 MB name in the motion',
+        {
+          title: 'h',
+          ...body,
+          parts: [['a', 'part', 'a', 0, body.t.length / 3]],
+          motion: { items: [[x(1e6)]], joints: [], part: [0] },
+        },
+        /more than a link may hold/,
+      ],
+      [
+        'a 3 MB cell in the rules sheet',
+        { title: 'h', ...body, sheet: [['plate', x(3e6)]] },
+        /more than a link may hold/,
+      ],
+      [
+        'a 5 MB view name',
+        { title: 'h', ...body, views: [[x(5e6), '<svg xmlns="http://www.w3.org/2000/svg"/>']] },
+        /more than a link may hold/,
+      ],
+      [
+        'a placement that is not a row',
+        { title: 'h', shapes: [{ role: 'part', label: 'cap', ...body }], place: [{ for: 1 }] },
+        /broken placement/,
+      ],
+    ];
+    let chrome;
+    try {
+      chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
+      const { send, sessionId, run, close } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page'],
+        errors,
+        ignore: /favicon|Failed to load resource/,
+        onEvent: (m) => {
+          if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
+            errors.push(`content policy: ${m.params.payload}`);
+        },
+      });
+      await watchPolicy(send, sessionId);
+      const until = async (expr, ms = 45000) => {
+        for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150)))
+          if (await run(expr, 10000).catch(() => false)) return true;
+        return false;
+      };
+      // each link opened afresh (a page of its own, not a hash change on the last one)
+      const visit = (token, n) =>
+        send('Page.navigate', { url: `http://localhost:${port}/?${n}#m=${token}` }, sessionId);
+      const shown = `(() => { const p = document.querySelector('.problem'); const r = p?.getBoundingClientRect(); return p && r.width > 0 && r.height > 0 ? p.textContent : ''; })()`;
+      for (const [n, [what, model, words]] of refused.entries()) {
+        errors.length = 0;
+        await visit(raw(model), n);
+        const said = (await until(`${shown}.length > 0`)) ? await run(shown) : '';
+        assert.match(said, words, `${what}: the page says what is wrong (it showed "${said}")`);
+        assert.ok(!/TypeError|is not a function|undefined/.test(said), `${what}: in plain words: ${said}`);
+        assert.deepEqual(errors, [], `${what}: no script errors`);
+      }
+      // A build page whose shopping list the page can't read (packs to buy, but no pack size) passes the link's checks:
+      // that part says so, and the wiring sheet beside it still shows
+      errors.length = 0;
+      await visit(
+        raw({
+          title: 'half a build',
+          ...body,
+          build: {
+            list: { fasteners: [{ qty: 4, fastener: 'M3 × 8', packs: 1, spare: 2, from: ['a'] }], totals: {} },
+            wires: [{ id: 'w1', from: 'a', to: 'b', length: 300, conductors: 2, current: 0.5, why: 'as given' }],
+          },
+        }),
+        refused.length,
+      );
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'half a build'`), 'the link opens');
+      assert.ok(await until(`!document.getElementById('buildbtn').hidden`), 'with its build page');
+      const build = await run(`document.getElementById('build').textContent`);
+      assert.match(
+        build,
+        /What to buy\s*Couldn't make this part of the page: the link's data for it isn't in the form this page reads/,
+      );
+      assert.match(build, /Wiring.*w1/s, 'the wiring sheet still shows');
+      assert.ok(await until(`!!document.querySelector('#stage canvas')`), 'and the model is drawn');
+      assert.deepEqual(errors, [], 'no script errors');
+      close();
+    } finally {
+      server.close();
+      await chrome?.stop();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   },
 );

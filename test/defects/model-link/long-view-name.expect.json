@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a view whose name is millions of characters long must be refused with a message",
+  "finding": "viewer-links-8",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "more than a link may hold"
+}

@@ -761,9 +761,6 @@
     }
   },
   "packages/viewer/site/view.mjs": {
-    "complexity": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 11
     }

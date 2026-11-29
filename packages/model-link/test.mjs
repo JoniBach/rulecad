@@ -16,6 +16,7 @@ import {
   placeItems,
   fromShapes,
 } from '@rulecad/model-link';
+import { token } from './test/token.mjs';
 
 const tris = [
   [
@@ -69,7 +70,7 @@ test('damaged, future and foreign links are refused', async () => {
   await assert.rejects(decode('1.AAAA'), /damaged/);
   await assert.rejects(decode('2.abc'), /newer page/);
   await assert.rejects(decode('x'), /isn't a model link/);
-  await assert.rejects(decode(await encode({ ...model, t: [0, 1, 99] })), /broken/);
+  await assert.rejects(decode(token({ ...model, t: [0, 1, 99] })), /broken/);
 });
 
 test('a rules sheet travels as text rows, and a malformed one is refused', async () => {
@@ -78,14 +79,14 @@ test('a rules sheet travels as text rows, and a malformed one is refused', async
     ['x1c', 'line', '0.42', 'mm', 'Line width', '', 'spec', 'https://example.org', '2026-10-11'],
   ];
   assert.deepEqual((await decode(await encode({ ...model, sheet }))).sheet, sheet);
-  await assert.rejects(decode(await encode({ ...model, sheet: [['plate', 40]] })), /rules sheet/);
+  await assert.rejects(decode(token({ ...model, sheet: [['plate', 40]] })), /rules sheet/);
 });
 
 test('an assembly of five boards carries both drawings of each: ten flat views', async () => {
   const views = (n) =>
     Array.from({ length: n }, (_, i) => [`board ${i >> 1} ${i % 2 ? 'Schematic' : 'Board: both sides'}`, '<svg/>']);
   assert.equal((await decode(await encode({ ...model, views: views(10) }))).views.length, 10);
-  await assert.rejects(decode(await encode({ ...model, views: views(33) })), /33 flat views/);
+  await assert.rejects(decode(token({ ...model, views: views(33) })), /33 flat views/);
 });
 
 test('fromSTL reads what stl() writes, and text STL too', async () => {
@@ -168,9 +169,9 @@ test('motion: each joint type moves its child as it says, followers follow, and 
     motion: { ...mo, part: [1, 2] },
   };
   assert.deepEqual((await decode(await encode(m))).motion.joints[1].follow, ['j', 2, 1]);
-  await assert.rejects(decode(await encode({ ...m, motion: { ...m.motion, part: [1, 9] } })), /broken motion/);
+  await assert.rejects(decode(token({ ...m, motion: { ...m.motion, part: [1, 9] } })), /broken motion/);
   await assert.rejects(
-    decode(await encode({ ...m, motion: { ...m.motion, joints: [{ ...mo.joints[0], type: 'constructor' }] } })),
+    decode(token({ ...m, motion: { ...m.motion, joints: [{ ...mo.joints[0], type: 'constructor' }] } })),
     /broken motion/,
   );
 });
@@ -178,14 +179,14 @@ test('motion: each joint type moves its child as it says, followers follow, and 
 test('a link is held to its limits before it is unpacked or copied out: far corners, a long title, many copies of a big shape', async () => {
   const far = { q: 1, p: [1e300, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 1, 2] };
   await assert.rejects(
-    decode(await encode(far)),
+    decode(token(far)),
     /from the origin/,
     'its corners could send the file writers walking for ever',
   );
-  await assert.rejects(decode(await encode({ ...model, title: 'x'.repeat(5000) })), /broken title/);
-  await assert.rejects(decode(await encode({ ...model, set: 5 })), /broken set/);
-  await assert.rejects(decode(await encode({ ...model, q: '1' })), /bad grid size/);
-  await assert.rejects(decode(await encode({ ...model, parts: [['a', 'part', 'a', 0, -3]] })), /broken parts list/);
+  await assert.rejects(decode(token({ ...model, title: 'x'.repeat(5000) })), /broken title/);
+  await assert.rejects(decode(token({ ...model, set: 5 })), /broken set/);
+  await assert.rejects(decode(token({ ...model, q: '1' })), /bad grid size/);
+  await assert.rejects(decode(token({ ...model, parts: [['a', 'part', 'a', 0, -3]] })), /broken parts list/);
   // 400 copies of a 2,000-triangle shape: refused by counting, not by building 800,000 triangles first
   const p = [],
     t = [];
@@ -199,7 +200,7 @@ test('a link is held to its limits before it is unpacked or copied out: far corn
     place: Array.from({ length: 400 }, (_, n) => [0, 1, 0, 0, n, 0, 1, 0, 0, 0, 0, 1, 0]),
   };
   const t0 = Date.now();
-  await assert.rejects(decode(await encode(many)), /model too big for a link/);
+  await assert.rejects(decode(token(many)), /model too big for a link/);
   assert.ok(Date.now() - t0 < 2000, `refused in ${Date.now() - t0} ms`);
 });
 

@@ -7,17 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import {
-  encode,
-  decode,
-  check,
-  fromTriangles,
-  fromParts,
-  fromShapes,
-  threemf,
-  bambu3mf,
-  zip,
-} from '@rulecad/model-link';
+import { decode, check, fromTriangles, fromParts, fromShapes, threemf, bambu3mf, zip } from '@rulecad/model-link';
+import { token } from './token.mjs';
 
 const tris = [
   [
@@ -43,7 +34,8 @@ const tris = [
 ];
 const base = { title: 'tet', ...fromTriangles(tris) };
 const INJECT = '2"/><metadata key="evil" value="1';
-const roundTrip = async (m) => decode(await encode(m));
+// (packed without encode()'s checks, as a crafted link is: decode() must refuse it by itself)
+const roundTrip = async (m) => decode(token(m));
 
 // The files in a zip, by name (stored or deflated)
 function unzip(z) {

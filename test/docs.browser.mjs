@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { CHROME, startChrome } from './chrome.mjs';
+import { CHROME, startChrome, devtools } from './chrome.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TYPES = {
@@ -67,41 +67,10 @@ test(
     let chrome;
     try {
       chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,900' });
-      const ws = new WebSocket(chrome.wsUrl);
-      await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-      let id = 0;
-      const waiting = new Map(),
-        errors = [];
-      ws.addEventListener('message', (e) => {
-        const m = JSON.parse(e.data);
-        if (m.id && waiting.has(m.id)) {
-          waiting.get(m.id)(m);
-          waiting.delete(m.id);
-        }
-        if (m.method === 'Runtime.exceptionThrown')
-          errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-        if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error')
-          errors.push(`${m.params.entry.text} ${m.params.entry.url || ''}`);
+      const { send, sessionId, run, errors } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page'],
+        timeout: 60000,
       });
-      const send = (method, params = {}, sessionId) =>
-        new Promise((r, no) => {
-          const i = ++id;
-          waiting.set(i, r);
-          ws.send(JSON.stringify({ id: i, method, params, sessionId }));
-          setTimeout(() => no(new Error(`Chrome didn't answer ${method}`)), 60000).unref();
-        });
-      const {
-        result: { targetId },
-      } = await send('Target.createTarget', { url: 'about:blank' });
-      const {
-        result: { sessionId },
-      } = await send('Target.attachToTarget', { targetId, flatten: true });
-      await send('Runtime.enable', {}, sessionId);
-      await send('Log.enable', {}, sessionId);
-      await send('Page.enable', {}, sessionId);
-      const run = async (expression) =>
-        (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result
-          .result?.value;
       const pages = [
         'index',
         ...fs

@@ -1,7 +1,7 @@
 // Model links: a design or an assembly as the model page's data (@rulecad/model-link): its parts (each on its filament
 // slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show.
 import path from 'node:path';
-import { fromParts, fromShapes, encode, check as checkLink, expand } from '@rulecad/model-link';
+import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt } from './rules.mjs';
 import { paths, config } from './workspace.mjs';
 import { readJson } from './host.mjs';
@@ -24,9 +24,13 @@ export const slots = (fil) => {
 export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
 /** A link to the model page; one the page would turn away is an error here, not when someone opens it. */
 export async function linkTo(model) {
-  const errors = checkLink(model.shapes ? expand(model) : model);
-  if (errors.length) throw new Error(`no link: ${errors[0].text}`);
-  return `${VIEW}#m=${await encode(model)}`;
+  let token;
+  try {
+    token = await encode(model); // (encode() checks the model as the page will)
+  } catch (e) {
+    throw new Error(`no link: ${e.message}`);
+  }
+  return `${VIEW}#m=${token}`;
 }
 
 // The rules sheet: each object's variables, then the rules they use (once each)
