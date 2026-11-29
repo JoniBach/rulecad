@@ -125,7 +125,7 @@ function releases() {
   console.log(made ? `made ${made} release${made > 1 ? 's' : ''}` : 'no new releases');
   if (missing.length) {
     console.error(
-      `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, run the workflow again (CONTRIBUTING.md, Releasing).`,
+      `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, open this run in the Actions tab and choose "Re-run all jobs": it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
     );
     process.exitCode = 1;
   }
