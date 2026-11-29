@@ -216,20 +216,19 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
         const along = o.size ? o.size[0] : Math.max(...o.outline.map((q) => q[0])) - Math.min(...o.outline.map((q) => q[0]));
         Object.assign(op, { depth, ...(o.size ? { size: [...o.size], radius } : { outline: o.outline.map((q) => [...q]) }), along });
         op.line = `pocket ${o.size ? `${mm(o.size[0])} x ${mm(o.size[1])} mm, corners R${mm(radius)},` : 'by outline,'} ${mm(depth)} mm deep in ${place.name}, centred ${mm(z)} mm from end a`;
-        // its extent in the face's frame: along the beam from its address, across the face, and in from the face
-        const [u0, u1] = o.size ? [-o.size[0] / 2, o.size[0] / 2] : [Math.min(...o.outline.map((q) => q[0])), Math.max(...o.outline.map((q) => q[0]))];
+        // its extent across the face, from its address
         const [v0, v1] = o.size ? [-o.size[1] / 2, o.size[1] / 2] : [Math.min(...o.outline.map((q) => q[1])), Math.max(...o.outline.map((q) => q[1]))];
         const over = Math.max(c0 - v0, v1 - c1);
         if (over > 1e-6) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the pocket at ${at} is ${mm(v1 - v0)} mm across, and the ${place.face} face is ${mm(c1 - c0)} mm wide: it runs ${mm(over)} mm off ${Math.abs((c0 - v0) - (v1 - c1)) < 1e-6 ? 'each side' : 'one side'}. Make it narrower, or move it across the face`, values: { across: r3(v1 - v0), width: r3(c1 - c0), over: r3(over) }, refs: { op: i, at } });
         if (depth > thru + 1e-6) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the pocket at ${at} is ${mm(depth)} mm deep, and the beam is ${mm(thru)} mm through there: a pocket cannot go deeper than the beam. Make it ${mm(thru)} mm deep or less`, values: { depth, through: r3(thru) }, refs: { op: i, at } });
-        cuts.push([i, op, { box: [[u0, u1], [v0, v1], [-depth, 0]], plain: true }]);
+        cuts.push([i, op, { outline: pocketOutline(op), depth, plain: true }]);
       }
       if (o.op === 'notch') {
         if (!place.slot) throw new Error(`${ow}: a notch cuts a slot's lips away, and ${place.name} is a closed face: name a face's place with a slot`);
         const s = p.slots[place.slot], length = num('length', { need: true }), depth = r3(s.lip + ((s.cavityWidth - s.opening) / 2) * Math.tan((s.lipAngle * Math.PI) / 180));
         Object.assign(op, { length, width: s.cavityWidth, depth });
         op.line = `notch ${place.name}'s lips ${mm(length)} mm long, ${mm(s.cavityWidth)} mm across and ${mm(depth)} mm deep, centred ${mm(z)} mm from end a`;
-        cuts.push([i, op, { box: [[-length / 2, length / 2], [-s.cavityWidth / 2, s.cavityWidth / 2], [-depth, 0]], plain: true }]);
+        cuts.push([i, op, { outline: [[-length / 2, -s.cavityWidth / 2], [length / 2, -s.cavityWidth / 2], [length / 2, s.cavityWidth / 2], [-length / 2, s.cavityWidth / 2]], depth, plain: true }]);
       }
     }
     out.push(op);
@@ -318,10 +317,14 @@ function endPlanes(b, mitres) {
     return { end, g, c: (end === 'a' ? -m.wide * t / 2 : L - m.wide * t / 2) / k, mitre: m };
   });
 }
+// A pocket's edge on its face, as the cutter makes it (its rounded corners too): points [along, across] about its address
+function pocketOutline(op) {
+  return op.size ? geom2.toPoints(roundedRectangle({ size: op.size, roundRadius: Math.min(op.radius, Math.min(...op.size) / 2 - 1e-3), segments: SEGMENTS })) : op.outline;
+}
 // The end a cut nearest it: how much metal is left between its edge and each end's cut. A hole is its cylinders
 // ({ round: [[radius, depth], ...]}, a counterbore's seat and its hole), down the face's normal from the face; a
-// pocket or a notch its box in the face's frame ({ box: [[u0, u1], [v0, v1], [w0, w1]] }: along the beam from its
-// address, across the face, and out of it). Measured square to the cut, so a mitre's slant counts: a hole on the
+// pocket or a notch its edge on the face ({ outline: [[along, across], ...], depth }: about its address), cut straight
+// down to its depth. Measured square to the cut, so a mitre's slant counts: a hole on the
 // top's centre line meets a 45° cut about top where the cut crosses it, half the beam's width from the end.
 function nearEnd(b, op, i, findings, shape, planes) {
   const pl = b.places.find((q) => q.name === op.place), [nx, ny] = pl.normal, z = op.distance;
@@ -335,7 +338,7 @@ function nearEnd(b, op, i, findings, shape, planes) {
       // normal leans off the axis
       const lean = Math.sqrt(Math.max(0, 1 - (g[0] * nx + g[1] * ny) ** 2));
       for (const [r, depth] of shape.round) gap = Math.min(gap, Math.min(f(at(0, 0, 0)), f(at(0, 0, -depth))) - r * lean);
-    } else for (const u of shape.box[0]) for (const v of shape.box[1]) for (const w of shape.box[2]) gap = Math.min(gap, f(at(u, v, w)));
+    } else for (const [u, v] of shape.outline) for (const w of [0, -shape.depth]) gap = Math.min(gap, f(at(u, v, w)));
     const slide = Math.abs(g[2]), cut = mitre ? `end ${e}'s mitre` : `end ${e}`; // (how far the gap grows per mm the op moves along the beam)
     const values = mitre ? { gap: r3(gap), move: r3(-gap / slide) } : { gap: r3(gap) };
     if (gap < -1e-9) findings.push({ level: 'fail', code: 'beam.op', text: `${b.name}: the ${op.op} at ${op.at} runs off end ${e}${mitre ? ', past its mitre' : ''}: its edge is ${mm(-gap)} mm past ${mitre ? 'the cut' : 'it'}. Move it ${mm(-gap / slide)} mm or more toward the middle`, values, refs: { op: i, at: op.at, end: e } });
@@ -352,17 +355,29 @@ function crossings(b, cuts, findings) {
     const pl = b.places.find((q) => q.name === op.place), c = pl.at[0] * pl.normal[1] - pl.at[1] * pl.normal[0]; // (where the place is across its face)
     const name = op.seat ? `Ø${mm(op.seat.diameter)} mm seat` : op.diameter != null ? `Ø${mm(op.diameter)} mm` : op.size ? `${mm(op.size[0])} x ${mm(op.size[1])} mm` : 'by outline';
     if (op.op !== 'pocket') return { i, op, name, circle: [op.distance, c, (op.seat?.diameter ?? op.diameter) / 2] };
-    const pts = op.size ? geom2.toPoints(roundedRectangle({ size: op.size, roundRadius: Math.min(op.radius, Math.min(...op.size) / 2 - 1e-3), segments: SEGMENTS })) : op.outline;
-    return { i, op, name, poly: pts.map(([u, v]) => [op.distance + u, c + v]) };
+    return { i, op, name, poly: pocketOutline(op).map(([u, v]) => [op.distance + u, c + v]) };
   });
   const edges = (s) => s.poly.map((q, k) => [q, s.poly[(k + 1) % s.poly.length]]);
   const toSeg = (p, [a, q]) => { const dx = q[0] - a[0], dy = q[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy); };
   const side = (a, q, p) => Math.sign(Math.round(((q[0] - a[0]) * (p[1] - a[1]) - (q[1] - a[1]) * (p[0] - a[0])) * 1e9));
   const meet = ([a, q], [c, d]) => side(a, q, c) * side(a, q, d) < 0 && side(c, d, a) * side(c, d, q) < 0;
+  // where a point is to a polygon: 1 inside, -1 outside, 0 on its edge
+  const where = (p, s) => {
+    if (edges(s).some((e) => toSeg(p, e) < 1e-6)) return 0;
+    let inside = false;
+    for (const [a, q] of edges(s)) if ((a[1] > p[1]) !== (q[1] > p[1]) && p[0] < a[0] + ((p[1] - a[1]) * (q[0] - a[0])) / (q[1] - a[1])) inside = !inside;
+    return inside ? 1 : -1;
+  };
+  // x's edge both inside y and outside it: they overlap, and neither holds the other (edges that lie along one line,
+  // as two square-cornered outlines side by side, cross at no point but overlap all the same)
+  const straddles = (x, y) => {
+    const at = new Set(edges(x).flatMap(([a, q]) => [0, 0.25, 0.5, 0.75].map((k) => where([a[0] + k * (q[0] - a[0]), a[1] + k * (q[1] - a[1])], y))));
+    return at.has(1) && at.has(-1);
+  };
   const cross = (x, y) => {
     if (x.circle && y.circle) { const d = Math.hypot(x.circle[0] - y.circle[0], x.circle[1] - y.circle[1]); return d < x.circle[2] + y.circle[2] - 1e-6 && d > Math.abs(x.circle[2] - y.circle[2]) + 1e-6; }
     if (x.circle || y.circle) { const [o, s] = x.circle ? [x.circle, y] : [y.circle, x], p = [o[0], o[1]]; return edges(s).some((e) => toSeg(p, e) < o[2] - 1e-6 && Math.max(Math.hypot(e[0][0] - p[0], e[0][1] - p[1]), Math.hypot(e[1][0] - p[0], e[1][1] - p[1])) > o[2] + 1e-6); }
-    return edges(x).some((e) => edges(y).some((f) => meet(e, f)));
+    return edges(x).some((e) => edges(y).some((f) => meet(e, f))) || straddles(x, y) || straddles(y, x);
   };
   for (const [k, y] of shapes.entries()) for (const x of shapes.slice(0, k)) {
     if (x.op.face !== y.op.face || !cross(x, y)) continue;

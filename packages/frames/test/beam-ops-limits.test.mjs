@@ -90,3 +90,23 @@ test('a valid beam with a mitre, holes, a pocket and a counterbore gives the sam
   ]);
   assert.deepEqual(b.findings.filter((f) => f.level !== 'info').map((f) => `${f.level} ${f.code}`), ['warn beam.op']); // (the counterbore's seat over the slot's lips, as before)
 });
+
+test('pockets by outline that overlap along a shared edge line fail, as sized ones do', () => {
+  // square-cornered outlines whose long edges lie on one line: no edge crosses another at a point, yet they overlap 10 mm
+  const box = [[-10, -5], [10, -5], [10, 5], [-10, 5]];
+  const two = fails(beam([{ op: 'pocket', at: 'top@150', outline: box, depth: 1 }, { op: 'pocket', at: 'top@160', outline: box, depth: 2 }]));
+  assert.equal(two.length, 1); assert.deepEqual(two[0].refs, { op: 1, at: 'top@160', with: 0 });
+  // the same outline twice, or one inside the other, is one cut (a step), and end to end they only touch
+  assert.deepEqual(fails(beam([{ op: 'pocket', at: 'top@150', outline: box, depth: 1 }, { op: 'pocket', at: 'top@150', outline: box, depth: 2 }])), []);
+  assert.deepEqual(fails(beam([{ op: 'pocket', at: 'top@150', outline: box, depth: 1 }, { op: 'pocket', at: 'top@150', outline: [[-5, -5], [5, -5], [5, 5], [-5, 5]], depth: 2 }])), []);
+  assert.deepEqual(fails(beam([{ op: 'pocket', at: 'top@150', outline: box, depth: 1 }, { op: 'pocket', at: 'top@170', outline: box, depth: 1 }])), []);
+});
+
+test('a pocket near a mitre is measured by its own outline, its rounded corners as cut', () => {
+  // 45° about top: the cut runs across the top face, along z + x = 10. A Ø10 round pocket at top@18 is clear of it
+  // (8/√2 - 5 = 0.66 mm of metal, square to the cut), though the corner of the square around it is 2 mm past the cut
+  assert.deepEqual(fails(beam([MITRE, { op: 'pocket', at: 'top@18', size: [10, 10], radius: 4.99, depth: 1 }])), []);
+  assert.equal(fails(beam([MITRE, { op: 'pocket', at: 'top@16', size: [10, 10], radius: 4.99, depth: 1 }])).length, 1);
+  // a triangle by outline, its point toward the cut: its box would be past it, the triangle is not
+  assert.deepEqual(fails(beam([MITRE, { op: 'pocket', at: 'top@17', outline: [[-5, 0], [5, -5], [5, 5]], depth: 1 }])), []);
+});
