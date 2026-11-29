@@ -27,7 +27,9 @@ import { fixingModel } from '@rulecad/fixings';
 // at the back (+y)
 export function grid(rows, cols, pitch) {
   const keys = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) keys.push({ r, c, n: r * cols + c + 1, x: (c - (cols - 1) / 2) * pitch, y: ((rows - 1) / 2 - r) * pitch });
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      keys.push({ r, c, n: r * cols + c + 1, x: (c - (cols - 1) / 2) * pitch, y: ((rows - 1) / 2 - r) * pitch });
   return keys;
 }
 
@@ -38,7 +40,7 @@ const hole = (x, y, d) => ({ x, y, d });
 // ---------- mounting holes, by thread ----------
 // Which figure of a thread's rule set each fit of hole is: ISO 273's close, normal and loose clearance holes
 const MOUNT_FITS = { clearance: 'clearance', close: 'clearance_close', loose: 'clearance_loose' };
-const shown = (x) => (x === undefined ? 'nothing' : JSON.stringify(x) ?? String(x));
+const shown = (x) => (x === undefined ? 'nothing' : (JSON.stringify(x) ?? String(x)));
 
 /**
  * A board's mounting hole, named by its screw's thread and sized from the thread's rule set (@rulecad/fixings reads
@@ -54,64 +56,140 @@ const shown = (x) => (x === undefined ? 'nothing' : JSON.stringify(x) ?? String(
  * @returns {{ x: number, y: number, d: number, keepout?: number, thread: string, fit: string }}
  */
 export function mount(thread, x, y, o = {}) {
-  const what = 'mount', example = "mount('M2', 10, 5) or mount('M2', 10, 5, { fit: 'close' })";
-  if (o == null || typeof o !== 'object' || Array.isArray(o)) throw new Error(`${what}: the options are an object ({ fit, d, keepout }), not ${shown(o)}: ${example}`);
-  const known = ['fit', 'd', 'keepout', 'set', 'sets'], odd = Object.keys(o).filter((k) => !known.includes(k));
-  if (odd.length) throw new Error(`${what}: no option ${odd.map((k) => `"${k}"`).join(', ')} (there are ${known.join(', ')}): ${example}`);
-  for (const [k, n] of [['x', x], ['y', y]]) if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`${what}: ${k} is a number, in mm in the board's frame (got ${shown(n)}): ${example}`);
+  const what = 'mount',
+    example = "mount('M2', 10, 5) or mount('M2', 10, 5, { fit: 'close' })";
+  if (o == null || typeof o !== 'object' || Array.isArray(o))
+    throw new Error(`${what}: the options are an object ({ fit, d, keepout }), not ${shown(o)}: ${example}`);
+  const known = ['fit', 'd', 'keepout', 'set', 'sets'],
+    odd = Object.keys(o).filter((k) => !known.includes(k));
+  if (odd.length)
+    throw new Error(
+      `${what}: no option ${odd.map((k) => `"${k}"`).join(', ')} (there are ${known.join(', ')}): ${example}`,
+    );
+  for (const [k, n] of [
+    ['x', x],
+    ['y', y],
+  ])
+    if (typeof n !== 'number' || !Number.isFinite(n))
+      throw new Error(`${what}: ${k} is a number, in mm in the board's frame (got ${shown(n)}): ${example}`);
   const fit = o.fit ?? 'clearance';
-  if (!(fit in MOUNT_FITS)) throw new Error(`${what}: fit is ${Object.keys(MOUNT_FITS).join(', ')} (got ${shown(fit)})`);
-  if (o.keepout != null && !(typeof o.keepout === 'number' && o.keepout > 0)) throw new Error(`${what}: keepout is a radius above 0, in mm from the hole's centre (got ${shown(o.keepout)})`);
-  if (o.set != null && (typeof o.set !== 'object' || Array.isArray(o.set))) throw new Error(`${what}: set is the thread's figures as a design reads them (v.m2), not ${shown(o.set)}`);
+  if (!(fit in MOUNT_FITS))
+    throw new Error(`${what}: fit is ${Object.keys(MOUNT_FITS).join(', ')} (got ${shown(fit)})`);
+  if (o.keepout != null && !(typeof o.keepout === 'number' && o.keepout > 0))
+    throw new Error(`${what}: keepout is a radius above 0, in mm from the hole's centre (got ${shown(o.keepout)})`);
+  if (o.set != null && (typeof o.set !== 'object' || Array.isArray(o.set)))
+    throw new Error(`${what}: set is the thread's figures as a design reads them (v.m2), not ${shown(o.set)}`);
   let m;
-  try { m = fixingModel(thread, {}, { sets: o.sets }); } catch (e) { throw new Error(`${what}: ${String(e.message).replace(/^fixingModel: /, '')}`); } // (a name that is no thread, a thread with no rule set)
-  if (m.item !== 'thread') throw new Error(`${what}: name the thread alone ('${m.thread}'), not ${shown(thread)}: the hole is for any screw on it`);
-  if (o.set?.thread != null && String(o.set.thread) !== m.thread) throw new Error(`${what}: set is ${shown(o.set.thread)}'s figures, and the hole is for ${m.thread}`);
-  const figure = MOUNT_FITS[fit], own = o.set?.[figure], ruled = m.figures[figure]?.value;
+  try {
+    m = fixingModel(thread, {}, { sets: o.sets });
+  } catch (e) {
+    throw new Error(`${what}: ${String(e.message).replace(/^fixingModel: /, '')}`);
+  } // (a name that is no thread, a thread with no rule set)
+  if (m.item !== 'thread')
+    throw new Error(
+      `${what}: name the thread alone ('${m.thread}'), not ${shown(thread)}: the hole is for any screw on it`,
+    );
+  if (o.set?.thread != null && String(o.set.thread) !== m.thread)
+    throw new Error(`${what}: set is ${shown(o.set.thread)}'s figures, and the hole is for ${m.thread}`);
+  const figure = MOUNT_FITS[fit],
+    own = o.set?.[figure],
+    ruled = m.figures[figure]?.value;
   let d;
   if (o.d != null) {
-    if (!(typeof o.d === 'number' && o.d > 0)) throw new Error(`${what}: d is the hole's diameter, in mm, above 0 (got ${shown(o.d)})`);
-    if (o.d <= m.major) throw new Error(`${what}: a ${o.d} mm hole is no wider than ${m.thread}'s ${m.major} mm thread (${m.set}.major_diameter): the screw would not pass. ${m.thread}'s clearance hole is ${ruled ?? 'not in its rule set'}${ruled != null ? ' mm' : ''}`);
+    if (!(typeof o.d === 'number' && o.d > 0))
+      throw new Error(`${what}: d is the hole's diameter, in mm, above 0 (got ${shown(o.d)})`);
+    if (o.d <= m.major)
+      throw new Error(
+        `${what}: a ${o.d} mm hole is no wider than ${m.thread}'s ${m.major} mm thread (${m.set}.major_diameter): the screw would not pass. ${m.thread}'s clearance hole is ${ruled ?? 'not in its rule set'}${ruled != null ? ' mm' : ''}`,
+      );
     d = o.d;
   } else {
     d = typeof own === 'number' ? own : ruled;
-    if (typeof d !== 'number') throw new Error(`${what}: ${m.thread} has no ${figure} in its rule set (${m.set}): give the hole as d`);
+    if (typeof d !== 'number')
+      throw new Error(`${what}: ${m.thread} has no ${figure} in its rule set (${m.set}): give the hole as d`);
   }
-  return { ...hole(x, y, d), ...(o.keepout != null ? { keepout: o.keepout } : {}), thread: m.thread, fit: o.d != null ? 'given' : fit };
+  return {
+    ...hole(x, y, d),
+    ...(o.keepout != null ? { keepout: o.keepout } : {}),
+    thread: m.thread,
+    fit: o.d != null ? 'given' : fit,
+  };
 }
 
 // An MX switch, PCB mount: two pins, the centre post and the two fixing pegs
 export function mx(name, x, y, m, sch = {}) {
-  return { name, ftype: 'simple_switch', mpn: 'Cherry MX (PCB mount)', package: 'Cherry MX, PCB mount', x, y, layer: 'top', sch,
-    pads: [pad('pin1', m.pcb_pin1_x, m.pcb_pin1_y, m.pcb_pin_drill, m.pcb_pin_pad), pad('pin2', m.pcb_pin2_x, m.pcb_pin2_y, m.pcb_pin_drill, m.pcb_pin_pad)],
+  return {
+    name,
+    ftype: 'simple_switch',
+    mpn: 'Cherry MX (PCB mount)',
+    package: 'Cherry MX, PCB mount',
+    x,
+    y,
+    layer: 'top',
+    sch,
+    pads: [
+      pad('pin1', m.pcb_pin1_x, m.pcb_pin1_y, m.pcb_pin_drill, m.pcb_pin_pad),
+      pad('pin2', m.pcb_pin2_x, m.pcb_pin2_y, m.pcb_pin_drill, m.pcb_pin_pad),
+    ],
     holes: [hole(0, 0, m.pcb_centre_hole), hole(-m.pcb_peg_x, 0, m.pcb_peg_hole), hole(m.pcb_peg_x, 0, m.pcb_peg_hole)],
-    courtyard: { w: m.pcb_body, h: m.pcb_body } }; // the housing's footprint on the board
+    courtyard: { w: m.pcb_body, h: m.pcb_body },
+  }; // the housing's footprint on the board
 }
 
 // A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
 export function pico(name, x, y, p, sch = {}) {
   const pins = [];
   for (let n = 1; n <= 40; n++) {
-    const left = n <= 20, i = left ? n - 1 : 40 - n;
-    pins.push(pad(`pin${n}`, (left ? -1 : 1) * p.pin_rows / 2, (19 / 2 - i) * p.pin_pitch, p.pin_hole, p.pin_pad));
+    const left = n <= 20,
+      i = left ? n - 1 : 40 - n;
+    pins.push(pad(`pin${n}`, ((left ? -1 : 1) * p.pin_rows) / 2, (19 / 2 - i) * p.pin_pitch, p.pin_hole, p.pin_pad));
   }
-  return { name, ftype: 'simple_chip', mpn: 'Raspberry Pi Pico', package: 'Raspberry Pi Pico, 0.1 in header pins', x, y, layer: 'top', sch, pads: pins, courtyard: { w: p.width, h: p.length } };
+  return {
+    name,
+    ftype: 'simple_chip',
+    mpn: 'Raspberry Pi Pico',
+    package: 'Raspberry Pi Pico, 0.1 in header pins',
+    x,
+    y,
+    layer: 'top',
+    sch,
+    pads: pins,
+    courtyard: { w: p.width, h: p.length },
+  };
 }
 // Where a Pico pin is, from its centre
-export const picoPin = (n, p) => { const left = n <= 20, i = left ? n - 1 : 40 - n; return { x: (left ? -1 : 1) * p.pin_rows / 2, y: (19 / 2 - i) * p.pin_pitch }; };
+export const picoPin = (n, p) => {
+  const left = n <= 20,
+    i = left ? n - 1 : 40 - n;
+  return { x: ((left ? -1 : 1) * p.pin_rows) / 2, y: (19 / 2 - i) * p.pin_pitch };
+};
 // The Pico's GPIO pins down one edge: [{ pin, gpio }]
-export const picoGpio = (side) => Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({ pin: Number(pin), gpio }));
+export const picoGpio = (side) =>
+  Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({ pin: Number(pin), gpio }));
 
 // ---------- any board ----------
 // Parts for any board, not only keyboards. Each returns a part as circuit.mjs describes it: put them in board.parts, join
 // their pins with board.nets, and set board.autoroute. o (all optional): { rotation: 0 | 90 | 180 | 270, layer,
 // mpn, labels: { pin1: 'GND', ... }, sch: { x, y }, model: { boxes: [{ min, max }] } (its 3D body in its own frame, z up
 // from the board's face, mm) }. Pin labels name the pins in nets ('U1.GND') and on the schematic.
-const chip = (name, x, y, o, more) => ({ name, ftype: 'simple_chip', x, y, layer: o.layer ?? 'top', rotation: o.rotation ?? 0, mpn: o.mpn, ...(o.package ? { package: o.package } : {}),
-  courtyard: o.courtyard ?? null, sch: { x: o.sch?.x ?? x / 2, y: o.sch?.y ?? y / 2, pinLabels: o.labels ?? {} }, ...(o.model ? { model: o.model } : {}), ...more });
+const chip = (name, x, y, o, more) => ({
+  name,
+  ftype: 'simple_chip',
+  x,
+  y,
+  layer: o.layer ?? 'top',
+  rotation: o.rotation ?? 0,
+  mpn: o.mpn,
+  ...(o.package ? { package: o.package } : {}),
+  courtyard: o.courtyard ?? null,
+  sch: { x: o.sch?.x ?? x / 2, y: o.sch?.y ?? y / 2, pinLabels: o.labels ?? {} },
+  ...(o.model ? { model: o.model } : {}),
+  ...more,
+});
 const pinNo = (p) => Number(p.pin.replace(/\D/g, ''));
 // A rule set's pin map ({ "1": "GND", ... }) as pin labels ({ pin1: 'GND', ... })
-const labelsFrom = (set, rule) => Object.fromEntries(Object.entries(loadRuleSet(set).rules[rule].pins).map(([n, l]) => [`pin${n}`, l]));
+const labelsFrom = (set, rule) =>
+  Object.fromEntries(Object.entries(loadRuleSet(set).rules[rule].pins).map(([n, l]) => [`pin${n}`, l]));
 
 /**
  * Any standard footprint as a part, by its footprinter name: 'jst4_sh', 'pinrow4', 'soic8', '0603', 'sot23' ...
@@ -129,64 +207,165 @@ export const part = (name, footprint, x, y, o = {}) => chip(name, x, y, o, { foo
 // apart, share one hole round both of theirs. Each switch's two pins keep their own holes: pin1 is MX's pin 1 and
 // Choc's pin 1 (2.7 mm apart, behind the centre), pin2 MX's pin 2 and Choc's pin 2, each pair one pin, joined by a track
 export function hybridSwitch(name, x, y, m, c, sch = {}) {
-  const pegX = (m.pcb_peg_x + c.pcb_peg_x) / 2, pegD = Math.abs(m.pcb_peg_x - c.pcb_peg_x) + Math.max(m.pcb_peg_hole, c.pcb_peg_hole); // round both pegs' holes
-  return { name, ftype: 'simple_switch', mpn: 'Cherry MX or Kailh Choc v1 (PCB mount)', package: 'Cherry MX / Kailh Choc v1 hybrid, PCB mount', x, y, layer: 'top', sch,
-    pads: [pad('pin1', m.pcb_pin1_x, m.pcb_pin1_y, m.pcb_pin_drill, m.pcb_pin_pad), pad('pin1', c.pcb_pin1_x, c.pcb_pin1_y, c.pcb_pin_drill, c.pcb_pin_pad),
-      pad('pin2', m.pcb_pin2_x, m.pcb_pin2_y, m.pcb_pin_drill, m.pcb_pin_pad), pad('pin2', c.pcb_pin2_x, c.pcb_pin2_y, c.pcb_pin_drill, c.pcb_pin_pad)],
+  const pegX = (m.pcb_peg_x + c.pcb_peg_x) / 2,
+    pegD = Math.abs(m.pcb_peg_x - c.pcb_peg_x) + Math.max(m.pcb_peg_hole, c.pcb_peg_hole); // round both pegs' holes
+  return {
+    name,
+    ftype: 'simple_switch',
+    mpn: 'Cherry MX or Kailh Choc v1 (PCB mount)',
+    package: 'Cherry MX / Kailh Choc v1 hybrid, PCB mount',
+    x,
+    y,
+    layer: 'top',
+    sch,
+    pads: [
+      pad('pin1', m.pcb_pin1_x, m.pcb_pin1_y, m.pcb_pin_drill, m.pcb_pin_pad),
+      pad('pin1', c.pcb_pin1_x, c.pcb_pin1_y, c.pcb_pin_drill, c.pcb_pin_pad),
+      pad('pin2', m.pcb_pin2_x, m.pcb_pin2_y, m.pcb_pin_drill, m.pcb_pin_pad),
+      pad('pin2', c.pcb_pin2_x, c.pcb_pin2_y, c.pcb_pin_drill, c.pcb_pin_pad),
+    ],
     holes: [hole(0, 0, Math.max(m.pcb_centre_hole, c.pcb_centre_hole)), hole(-pegX, 0, pegD), hole(pegX, 0, pegD)],
-    courtyard: { w: Math.max(m.pcb_body, c.pcb_body), h: Math.max(m.pcb_body, c.pcb_body) } };
+    courtyard: { w: Math.max(m.pcb_body, c.pcb_body), h: Math.max(m.pcb_body, c.pcb_body) },
+  };
 }
 // A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
 // on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the body
 // and the leads, through the board (thickness) and trimmed below it
 export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = {}) {
-  const h = d.pitch / 2, bl = d.body_length / 2, r = d.body_d / 2, l = d.lead_d / 2, axis = r; // the body's axis, a radius up
-  return { name, ftype: 'simple_diode', mpn, package: 'DO-35, axial, 0.3 in', x, y, layer, rotation, sch, bom: false, place: false,
-    pads: [{ pin: 'cathode', x: -h, y: 0, hole: d.drill, outer: d.pad, rect: { w: d.pad, h: d.pad, offset: [0, 0] } }, pad('anode', h, 0, d.drill, d.pad)],
+  const h = d.pitch / 2,
+    bl = d.body_length / 2,
+    r = d.body_d / 2,
+    l = d.lead_d / 2,
+    axis = r; // the body's axis, a radius up
+  return {
+    name,
+    ftype: 'simple_diode',
+    mpn,
+    package: 'DO-35, axial, 0.3 in',
+    x,
+    y,
+    layer,
+    rotation,
+    sch,
+    bom: false,
+    place: false,
+    pads: [
+      { pin: 'cathode', x: -h, y: 0, hole: d.drill, outer: d.pad, rect: { w: d.pad, h: d.pad, offset: [0, 0] } },
+      pad('anode', h, 0, d.drill, d.pad),
+    ],
     courtyard: null,
-    model: { boxes: [
-      { min: [-bl, -r, 0], max: [bl, r, 2 * r] }, // the glass body (a box round it)
-      ...[-1, 1].flatMap((s) => [
-        { min: [Math.min(s * bl, s * h) - (s > 0 ? 0 : l), -l, axis - l], max: [Math.max(s * bl, s * h) + (s > 0 ? l : 0), l, axis + l] }, // out along the axis
-        { min: [s * h - l, -l, -thickness - d.lead_out], max: [s * h + l, l, axis + l] }]) ] } }; // bent down through the board
+    model: {
+      boxes: [
+        { min: [-bl, -r, 0], max: [bl, r, 2 * r] }, // the glass body (a box round it)
+        ...[-1, 1].flatMap((s) => [
+          {
+            min: [Math.min(s * bl, s * h) - (s > 0 ? 0 : l), -l, axis - l],
+            max: [Math.max(s * bl, s * h) + (s > 0 ? l : 0), l, axis + l],
+          }, // out along the axis
+          { min: [s * h - l, -l, -thickness - d.lead_out], max: [s * h + l, l, axis + l] },
+        ]),
+      ],
+    },
+  }; // bent down through the board
 }
 
 // A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them):
 // kind 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
 // pins above it (pin_above past the spacer) and through it
-export function stripModel(n, { pitch = 2.54, kind = 'socket', height = 8.5, spacer = 2.5, pin = 0.64, pin_above = 6, thickness = 1.6, below = 3 } = {}) {
-  const half = (n * pitch) / 2, ys = Array.from({ length: n }, (_, i) => ((n - 1) / 2 - i) * pitch);
-  if (kind === 'socket') return { boxes: [{ min: [-pitch / 2, -half, 0], max: [pitch / 2, half, height] },
-    ...ys.map((y) => ({ min: [-pin / 2, y - pin / 2, -thickness - below], max: [pin / 2, y + pin / 2, 0] }))] };
-  return { boxes: [{ min: [-pitch / 2, -half, 0], max: [pitch / 2, half, spacer] }, ...ys.map((y) => ({ min: [-pin / 2, y - pin / 2, -thickness - below], max: [pin / 2, y + pin / 2, spacer + pin_above] }))] };
+export function stripModel(
+  n,
+  {
+    pitch = 2.54,
+    kind = 'socket',
+    height = 8.5,
+    spacer = 2.5,
+    pin = 0.64,
+    pin_above = 6,
+    thickness = 1.6,
+    below = 3,
+  } = {},
+) {
+  const half = (n * pitch) / 2,
+    ys = Array.from({ length: n }, (_, i) => ((n - 1) / 2 - i) * pitch);
+  if (kind === 'socket')
+    return {
+      boxes: [
+        { min: [-pitch / 2, -half, 0], max: [pitch / 2, half, height] },
+        ...ys.map((y) => ({ min: [-pin / 2, y - pin / 2, -thickness - below], max: [pin / 2, y + pin / 2, 0] })),
+      ],
+    };
+  return {
+    boxes: [
+      { min: [-pitch / 2, -half, 0], max: [pitch / 2, half, spacer] },
+      ...ys.map((y) => ({
+        min: [-pin / 2, y - pin / 2, -thickness - below],
+        max: [pin / 2, y + pin / 2, spacer + pin_above],
+      })),
+    ],
+  };
 }
 
 export function header(name, x, y, r, o = {}) {
-  const n = o.pins, two = (o.rows ?? 1) === 2, pads = [];
+  const n = o.pins,
+    two = (o.rows ?? 1) === 2,
+    pads = [];
   for (let i = 0; i < n; i++) {
     const py = ((n - 1) / 2 - i) * r.pitch;
     pads.push(pad(`pin${i + 1}`, two ? -r.row_spacing / 2 : 0, py, r.drill, r.pad));
     if (two) pads.push(pad(`pin${2 * n - i}`, r.row_spacing / 2, py, r.drill, r.pad));
   }
-  return chip(name, x, y, { package: `${two ? '2 × ' : ''}${n}-pin header, ${r.pitch} mm`, ...o }, { pads: pads.sort((a, b) => pinNo(a) - pinNo(b)) });
+  return chip(
+    name,
+    x,
+    y,
+    { package: `${two ? '2 × ' : ''}${n}-pin header, ${r.pitch} mm`, ...o },
+    { pads: pads.sort((a, b) => pinNo(a) - pinNo(b)) },
+  );
 }
 
 /** A Seeed Studio XIAO module (any of the family) on header pins, USB at +y, from the xiao rules; pins labelled D0..D10, 5V, GND, 3V3. */
 export const xiao = (name, x, y, r, o = {}) =>
-  header(name, x, y, r, { pins: r.pins / 2, rows: 2, mpn: 'Seeed Studio XIAO', package: 'Seeed Studio XIAO, 0.1 in header pins', courtyard: { w: r.width, h: r.length }, labels: labelsFrom('xiao', 'pins'), ...o });
+  header(name, x, y, r, {
+    pins: r.pins / 2,
+    rows: 2,
+    mpn: 'Seeed Studio XIAO',
+    package: 'Seeed Studio XIAO, 0.1 in header pins',
+    courtyard: { w: r.width, h: r.length },
+    labels: labelsFrom('xiao', 'pins'),
+    ...o,
+  });
 
 /** A Qwiic / STEMMA QT socket (JST SH, 4 pins, side entry), from the qwiic rules: the plug goes in from +y, the tabs' side. */
 export function qwiic(name, x, y, r, o = {}) {
-  const n = r.pins, smd = (k, x, y, w, h) => ({ pin: `pin${k}`, smd: true, hint: String(k), x, y, w, h });
-  const pads = Array.from({ length: n }, (_, i) => smd(i + 1, (i - (n - 1) / 2) * r.pitch, r.pad_y, r.pad_w, r.pad_h))
-    .concat([-1, 1].map((side, i) => smd(n + i + 1, side * r.tab_x, r.tab_y, r.tab_w, r.tab_h)));
-  return chip(name, x, y, { mpn: 'JST SM04B-SRSS-TB', package: 'JST SH, 4 pins, side entry', labels: { ...labelsFrom('qwiic', 'pins'), pin5: 'TAB1', pin6: 'TAB2' }, ...o }, { pads });
+  const n = r.pins,
+    smd = (k, x, y, w, h) => ({ pin: `pin${k}`, smd: true, hint: String(k), x, y, w, h });
+  const pads = Array.from({ length: n }, (_, i) =>
+    smd(i + 1, (i - (n - 1) / 2) * r.pitch, r.pad_y, r.pad_w, r.pad_h),
+  ).concat([-1, 1].map((side, i) => smd(n + i + 1, side * r.tab_x, r.tab_y, r.tab_w, r.tab_h)));
+  return chip(
+    name,
+    x,
+    y,
+    {
+      mpn: 'JST SM04B-SRSS-TB',
+      package: 'JST SH, 4 pins, side entry',
+      labels: { ...labelsFrom('qwiic', 'pins'), pin5: 'TAB1', pin6: 'TAB2' },
+      ...o,
+    },
+    { pads },
+  );
 }
 
 /** A JST PH socket (2.0 mm, through-hole), from the jstph rules: o.pins pins in a row along x (default 2). */
 export function jstph(name, x, y, r, o = {}) {
   const n = o.pins ?? 2;
-  return chip(name, x, y, { mpn: `JST B${n}B-PH-K-S`, package: `JST PH, ${n} pins`, ...o }, { pads: Array.from({ length: n }, (_, i) => pad(`pin${i + 1}`, (i - (n - 1) / 2) * r.pitch, 0, r.drill, r.pad)) });
+  return chip(
+    name,
+    x,
+    y,
+    { mpn: `JST B${n}B-PH-K-S`, package: `JST PH, ${n} pins`, ...o },
+    { pads: Array.from({ length: n }, (_, i) => pad(`pin${i + 1}`, (i - (n - 1) / 2) * r.pitch, 0, r.drill, r.pad)) },
+  );
 }
 
 // ---------- the keyboard ----------
@@ -195,23 +374,43 @@ export function jstph(name, x, y, r, o = {}) {
 // the columns whose positions they are closest to (so a row with fewer keys leaves the columns it has no key for).
 export function fromLayout(list, pitch) {
   const ks = list.map((k, i) => ({ label: k.label, u: k.u, n: i + 1, r: k.index, x: k.x * pitch, y: k.y * pitch }));
-  const rows = [...new Set(ks.map((k) => k.r))].sort((a, b) => a - b), inRow = (r) => ks.filter((k) => k.r === r).sort((a, b) => a.x - b.x);
-  const anchors = inRow(rows.reduce((best, r) => (inRow(r).length > inRow(best).length ? r : best), rows[0])).map((k) => k.x);
+  const rows = [...new Set(ks.map((k) => k.r))].sort((a, b) => a - b),
+    inRow = (r) => ks.filter((k) => k.r === r).sort((a, b) => a.x - b.x);
+  const anchors = inRow(rows.reduce((best, r) => (inRow(r).length > inRow(best).length ? r : best), rows[0])).map(
+    (k) => k.x,
+  );
   for (const r of rows) {
-    const row = inRow(r), n = row.length, M = anchors.length, f = [], from = [];
+    const row = inRow(r),
+      n = row.length,
+      M = anchors.length,
+      f = [],
+      from = [];
     // f[i][j]: the least total offset placing the first i + 1 keys with key i on column j (columns rising left to right)
     for (let i = 0; i < n; i++) {
-      f[i] = []; from[i] = [];
+      f[i] = [];
+      from[i] = [];
       for (let j = 0; j < M; j++) {
         const cost = Math.abs(row[i].x - anchors[j]);
-        if (i === 0) { f[i][j] = cost; continue; }
-        let best = Infinity, at = -1;
-        for (let q = 0; q < j; q++) if (f[i - 1][q] < best) { best = f[i - 1][q]; at = q; }
-        f[i][j] = best + cost; from[i][j] = at;
+        if (i === 0) {
+          f[i][j] = cost;
+          continue;
+        }
+        let best = Infinity,
+          at = -1;
+        for (let q = 0; q < j; q++)
+          if (f[i - 1][q] < best) {
+            best = f[i - 1][q];
+            at = q;
+          }
+        f[i][j] = best + cost;
+        from[i][j] = at;
       }
     }
     let j = f[n - 1].indexOf(Math.min(...f[n - 1]));
-    for (let i = n - 1; i >= 0; i--) { row[i].c = j; j = from[i][j]; }
+    for (let i = n - 1; i >= 0; i--) {
+      row[i].c = j;
+      j = from[i][j];
+    }
   }
   return ks;
 }
@@ -230,19 +429,34 @@ export function fromLayout(list, pitch) {
 // across every lane nearer than it, so a lane may be given a nearer place only if its run covers none of the other
 // lanes' pins. { id: place }, 0 the nearest. (When no lane qualifies, the shortest run takes the place: the checks say)
 export function laneOrder(lanes) {
-  const out = {}, left = [...lanes], covers = (l, y) => y > Math.min(l.from, l.to) - 1e-9 && y < Math.max(l.from, l.to) + 1e-9;
+  const out = {},
+    left = [...lanes],
+    covers = (l, y) => y > Math.min(l.from, l.to) - 1e-9 && y < Math.max(l.from, l.to) + 1e-9;
   for (let place = 0; left.length; place++) {
-    const next = left.find((l) => left.every((o) => o === l || !covers(l, o.to))) ?? [...left].sort((a, b) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from))[0];
-    out[next.id] = place; left.splice(left.indexOf(next), 1);
+    const next =
+      left.find((l) => left.every((o) => o === l || !covers(l, o.to))) ??
+      [...left].sort((a, b) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from))[0];
+    out[next.id] = place;
+    left.splice(left.indexOf(next), 1);
   }
   return out;
 }
 
 export function keyboard(v, keys) {
-  const m = v.mx, p = v.pico, d = v.sod123, lane = v.track + v.clear, half = m.pitch / 2, under = v.controller === 'under';
-  const rows = [...new Set(keys.map((k) => k.r))].sort((a, b) => a - b), cols = [...new Set(keys.map((k) => k.c))].sort((a, b) => a - b);
-  const keyBox = { left: Math.min(...keys.map((k) => k.x - (k.u || 1) * half)), right: Math.max(...keys.map((k) => k.x + (k.u || 1) * half)),
-    top: Math.max(...keys.map((k) => k.y)) + half, bottom: Math.min(...keys.map((k) => k.y)) - half };
+  const m = v.mx,
+    p = v.pico,
+    d = v.sod123,
+    lane = v.track + v.clear,
+    half = m.pitch / 2,
+    under = v.controller === 'under';
+  const rows = [...new Set(keys.map((k) => k.r))].sort((a, b) => a - b),
+    cols = [...new Set(keys.map((k) => k.c))].sort((a, b) => a - b);
+  const keyBox = {
+    left: Math.min(...keys.map((k) => k.x - (k.u || 1) * half)),
+    right: Math.max(...keys.map((k) => k.x + (k.u || 1) * half)),
+    top: Math.max(...keys.map((k) => k.y)) + half,
+    bottom: Math.min(...keys.map((k) => k.y)) - half,
+  };
   const rowY = (r) => keys.find((k) => k.r === r).y;
 
   // Around each switch (from its centre): the diode on the back below the post, its anode lane right of the right peg,
@@ -251,66 +465,139 @@ export function keyboard(v, keys) {
   // On the back, turned half round, the diode's pad 1 (its cathode, as KiCad and assemblers number it) is at -pad_x
   // and its anode at +pad_x: the anode by its switch's pin, the cathode on the row line's side
   const diode = { x: anodeX - d.pad_x, y: -(m.pcb_centre_hole / 2 + v.clear + d.pad_h / 2) };
-  const cathodeX = anodeX - 2 * d.pad_x, lineY = diode.y - d.pad_h / 2 - v.clear - v.track / 2;
-  const jogX = -(m.pcb_centre_hole / 2 + (m.pcb_peg_x - m.pcb_peg_hole / 2 - m.pcb_centre_hole / 2) / 2), slant = Math.abs(m.pcb_pin2_x) - Math.abs(jogX);
+  const cathodeX = anodeX - 2 * d.pad_x,
+    lineY = diode.y - d.pad_h / 2 - v.clear - v.track / 2;
+  const jogX = -(m.pcb_centre_hole / 2 + (m.pcb_peg_x - m.pcb_peg_hole / 2 - m.pcb_centre_hole / 2) / 2),
+    slant = Math.abs(m.pcb_pin2_x) - Math.abs(jogX);
   const pegEdge = m.pcb_peg_x + m.pcb_peg_hole / 2 + v.clear + v.track / 2; // a track this far from a key's centre clears its pegs
   // Between key rows r and r + 1 the front copper is free from below row r's posts to above row r + 1's pins
   const bandTop = (r) => rowY(r) - m.pcb_centre_hole / 2 - v.clear - v.track / 2;
   const bandBottom = (r) => rowY(r + 1) + m.pcb_pin1_y + m.pcb_pin_pad / 2 + v.clear + v.track / 2;
 
   // ---- the Pico ----
-  const SX = 3, SY = 2.5; // schematic grid
-  const other = Object.entries(loadRuleSet('pico').rules.other_pins.pins).map(([pin, name]) => ({ pin: Number(pin), gpio: name }));
+  const SX = 3,
+    SY = 2.5; // schematic grid
+  const other = Object.entries(loadRuleSet('pico').rules.other_pins.pins).map(([pin, name]) => ({
+    pin: Number(pin),
+    gpio: name,
+  }));
   const gpio = [...picoGpio('left'), ...picoGpio('right')];
   const pinLabels = Object.fromEntries([...gpio, ...other].map((g) => [`pin${g.pin}`, g.gpio]));
-  const sch = { x: (cols.length + 1.5) * SX, y: -(rows.length - 1) * SY / 2, pinLabels };
-  let left = keyBox.left - v.margin, right = keyBox.right + v.margin, pico0, pinAt, pinRows = [];
+  const sch = { x: (cols.length + 1.5) * SX, y: (-(rows.length - 1) * SY) / 2, pinLabels };
+  let left = keyBox.left - v.margin,
+    right = keyBox.right + v.margin,
+    pico0,
+    pinAt,
+    pinRows = [];
   if (under) {
     // Its pin rows in the gaps below key rows mcu_row and mcu_row + 1: clear of the row line above (back copper), the
     // next row's pins below and the switch housings either side, and 0.7 in apart
-    const r0 = rows[v.mcu_row], r1 = rows[v.mcu_row + 1], r2 = rows[v.mcu_row + 2];
-    if (r2 == null) throw new Error(`mcu_row ${v.mcu_row}: the Pico's pins need the two gaps below it, and there are ${rows.length} rows`);
+    const r0 = rows[v.mcu_row],
+      r1 = rows[v.mcu_row + 1],
+      r2 = rows[v.mcu_row + 2];
+    if (r2 == null)
+      throw new Error(
+        `mcu_row ${v.mcu_row}: the Pico's pins need the two gaps below it, and there are ${rows.length} rows`,
+      );
     const keep = p.pin_pad / 2 + v.clear + v.track / 2;
     const bodyKeep = m.pcb_body / 2 + v.clear + p.pin_pad / 2; // header joints stay out from under the switch housings
-    const hi = (r) => Math.min(rowY(r) + lineY - keep, rowY(r) - bodyKeep), lo = (r) => Math.max(rowY(r + 1) + m.pcb_pin1_y + m.pcb_pin_pad / 2 + v.clear + p.pin_pad / 2, rowY(r + 1) + bodyKeep);
-    const top = Math.min(hi(r0), hi(r1) + p.pin_rows), bottom = Math.max(lo(r0), lo(r1) + p.pin_rows);
-    if (top < bottom) throw new Error('the Pico\'s pin rows don\'t fit between the key rows');
-    const ya = (top + bottom) / 2, cy = ya - p.pin_rows / 2, toLeft = v.mcu_side !== 'right';
+    const hi = (r) => Math.min(rowY(r) + lineY - keep, rowY(r) - bodyKeep),
+      lo = (r) =>
+        Math.max(rowY(r + 1) + m.pcb_pin1_y + m.pcb_pin_pad / 2 + v.clear + p.pin_pad / 2, rowY(r + 1) + bodyKeep);
+    const top = Math.min(hi(r0), hi(r1) + p.pin_rows),
+      bottom = Math.max(lo(r0), lo(r1) + p.pin_rows);
+    if (top < bottom) throw new Error("the Pico's pin rows don't fit between the key rows");
+    const ya = (top + bottom) / 2,
+      cy = ya - p.pin_rows / 2,
+      toLeft = v.mcu_side !== 'right';
     const cx = toLeft ? left + p.usb_overhang + p.length / 2 : right - p.usb_overhang - p.length / 2;
     // Seen from above the board the Pico is upside down (mirrored), USB towards mcu_side
-    pinAt = (n) => { const q = picoPin(n, p), mx_ = -q.x, my = q.y; return toLeft ? { x: cx - my, y: cy + mx_ } : { x: cx + my, y: cy - mx_ }; };
+    pinAt = (n) => {
+      const q = picoPin(n, p),
+        mx_ = -q.x,
+        my = q.y;
+      return toLeft ? { x: cx - my, y: cy + mx_ } : { x: cx + my, y: cy - mx_ };
+    };
     pico0 = { x: cx, y: cy, toLeft };
-    for (const [gap, ys] of [[r0, ya], [r1, ya - p.pin_rows]]) {
-      const xs = Array.from({ length: 40 }, (_, i) => pinAt(i + 1)).filter((q) => Math.abs(q.y - ys) < p.pin_pitch / 2).map((q) => q.x).sort((a, b) => a - b);
+    for (const [gap, ys] of [
+      [r0, ya],
+      [r1, ya - p.pin_rows],
+    ]) {
+      const xs = Array.from({ length: 40 }, (_, i) => pinAt(i + 1))
+        .filter((q) => Math.abs(q.y - ys) < p.pin_pitch / 2)
+        .map((q) => q.x)
+        .sort((a, b) => a - b);
       pinRows.push({ gap, y: ys, xs, keep });
     }
   } else {
     // Beside the keys, mcu_gap off them, or further out when the lanes to its pins (one a column on the front, one a
     // row on the back, a lane apart) wouldn't fit between the keys and its pins
-    const lanesWide = Math.max(cols.length, rows.length) * lane, pinsIn = p.width / 2 + picoPin(1, p).x - p.pin_pad / 2 - v.clear - v.track / 2; // the left pins' near edge and clearance, in from the Pico's edge
-    const cx = keyBox.right + Math.max(v.mcu_gap, lanesWide + v.clear - pinsIn) + p.width / 2, cy = (keyBox.top + keyBox.bottom) / 2;
-    pinAt = (n) => { const q = picoPin(n, p); return { x: cx + q.x, y: cy + q.y }; };
+    const lanesWide = Math.max(cols.length, rows.length) * lane,
+      pinsIn = p.width / 2 + picoPin(1, p).x - p.pin_pad / 2 - v.clear - v.track / 2; // the left pins' near edge and clearance, in from the Pico's edge
+    const cx = keyBox.right + Math.max(v.mcu_gap, lanesWide + v.clear - pinsIn) + p.width / 2,
+      cy = (keyBox.top + keyBox.bottom) / 2;
+    pinAt = (n) => {
+      const q = picoPin(n, p);
+      return { x: cx + q.x, y: cy + q.y };
+    };
     pico0 = { x: cx, y: cy };
     right = cx + p.width / 2 + v.margin;
   }
-  const picoPart = { name: 'U1', ftype: 'simple_chip', mpn: 'Raspberry Pi Pico', package: 'Raspberry Pi Pico, 0.1 in header pins', x: pico0.x, y: pico0.y, layer: 'top', sch,
-    pads: Array.from({ length: 40 }, (_, i) => { const q = pinAt(i + 1); return pad(`pin${i + 1}`, q.x - pico0.x, q.y - pico0.y, p.pin_hole, p.pin_pad); }),
-    courtyard: under ? null : { w: p.width, h: p.length } };
+  const picoPart = {
+    name: 'U1',
+    ftype: 'simple_chip',
+    mpn: 'Raspberry Pi Pico',
+    package: 'Raspberry Pi Pico, 0.1 in header pins',
+    x: pico0.x,
+    y: pico0.y,
+    layer: 'top',
+    sch,
+    pads: Array.from({ length: 40 }, (_, i) => {
+      const q = pinAt(i + 1);
+      return pad(`pin${i + 1}`, q.x - pico0.x, q.y - pico0.y, p.pin_hole, p.pin_pad);
+    }),
+    courtyard: under ? null : { w: p.width, h: p.length },
+  };
 
-  const parts = [picoPart], traces = [];
+  const parts = [picoPart],
+    traces = [];
   const pts = (list) => list.map(([x, y]) => ({ x, y })); // a track's corners between its two pads, on the board
   for (const k of keys) {
-    parts.push(mx(`K${k.n}`, k.x, k.y, m, { x: k.c * SX, y: -k.r * SY }),
-      { name: `D${k.n}`, ftype: 'simple_diode', footprint: 'sod123', package: 'SOD-123', mpn: '1N4148W', x: k.x + diode.x, y: k.y + diode.y, layer: 'bottom', rotation: 180, sch: { x: k.c * SX + 1, y: -k.r * SY - 0.8 } });
-    traces.push({ from: [`D${k.n}`, 'anode'], to: [`K${k.n}`, 'pin1'], width: v.track, path: pts([[k.x + anodeX, k.y + m.pcb_pin1_y]]) });
+    parts.push(mx(`K${k.n}`, k.x, k.y, m, { x: k.c * SX, y: -k.r * SY }), {
+      name: `D${k.n}`,
+      ftype: 'simple_diode',
+      footprint: 'sod123',
+      package: 'SOD-123',
+      mpn: '1N4148W',
+      x: k.x + diode.x,
+      y: k.y + diode.y,
+      layer: 'bottom',
+      rotation: 180,
+      sch: { x: k.c * SX + 1, y: -k.r * SY - 0.8 },
+    });
+    traces.push({
+      from: [`D${k.n}`, 'anode'],
+      to: [`K${k.n}`, 'pin1'],
+      width: v.track,
+      path: pts([[k.x + anodeX, k.y + m.pcb_pin1_y]]),
+    });
   }
 
   // ---- rows: cathode to cathode along the back ----
   for (const r of rows) {
     const ks = keys.filter((k) => k.r === r).sort((a, b) => a.x - b.x);
     for (let i = 1; i < ks.length; i++) {
-      const a = ks[i - 1], b = ks[i];
-      traces.push({ from: [`D${a.n}`, 'cathode'], to: [`D${b.n}`, 'cathode'], width: v.track, path: pts([[a.x + cathodeX, a.y + lineY], [b.x + cathodeX, b.y + lineY]]) });
+      const a = ks[i - 1],
+        b = ks[i];
+      traces.push({
+        from: [`D${a.n}`, 'cathode'],
+        to: [`D${b.n}`, 'cathode'],
+        width: v.track,
+        path: pts([
+          [a.x + cathodeX, a.y + lineY],
+          [b.x + cathodeX, b.y + lineY],
+        ]),
+      });
     }
   }
 
@@ -318,7 +605,8 @@ export function keyboard(v, keys) {
   // Down the lane between post and left peg; between rows, across the free band to the next key's lane (a key of
   // another column in the way: through the gap between two keys of that row); past the Pico's pins, between two of them
   const corridor = (r, x) => {
-    const ks = keys.filter((k) => k.r === r).sort((a, b) => a.x - b.x), gaps = [];
+    const ks = keys.filter((k) => k.r === r).sort((a, b) => a.x - b.x),
+      gaps = [];
     for (let i = 1; i < ks.length; i++) gaps.push([ks[i - 1].x + pegEdge, ks[i].x - pegEdge]);
     gaps.push([-Infinity, ks[0].x - pegEdge], [ks.at(-1).x + pegEdge, Infinity]);
     const ok = gaps.filter(([a, b]) => b - a > 0).map(([a, b]) => Math.min(Math.max(x, a + v.track), b - v.track));
@@ -333,9 +621,11 @@ export function keyboard(v, keys) {
     let x = A.x + jogX;
     const pts = [[x, A.y + m.pcb_pin2_y - slant]];
     for (let r = A.r; r < B.r; r++) {
-      const next = rows[rows.indexOf(r) + 1], target = next === B.r ? B.x + jogX : corridor(next, x);
+      const next = rows[rows.indexOf(r) + 1],
+        target = next === B.r ? B.x + jogX : corridor(next, x);
       pts.push([x, bandTop(r)]);
-      const pr = pinRows.find((q) => q.gap === r), xg = pr && throughPins(pr, x, target, target);
+      const pr = pinRows.find((q) => q.gap === r),
+        xg = pr && throughPins(pr, x, target, target);
       if (xg != null) pts.push([xg, pr.y + pr.keep], [xg, pr.y - pr.keep]);
       pts.push([target, bandBottom(r)]);
       x = target;
@@ -348,27 +638,49 @@ export function keyboard(v, keys) {
   for (const c of cols) {
     const ks = keys.filter((k) => k.c === c).sort((a, b) => a.r - b.r);
     for (let j = 1; j < ks.length; j++) {
-      const a = ks[j - 1], b = ks[j];
+      const a = ks[j - 1],
+        b = ks[j];
       traces.push({ from: [`K${a.n}`, 'pin2'], to: [`K${b.n}`, 'pin2'], width: v.track, path: pts(columnPath(a, b)) });
     }
   }
 
   // ---- the Pico's connections ----
-  const rowPin = {}, colPin = {};
+  const rowPin = {},
+    colPin = {};
   if (under) {
     // Each row and column takes the free GPIO nearest it, nearest pairs first; then a track the autorouter finds
-    const ends = [...rows.map((r) => ({ kind: 'row', id: r, at: keys.filter((k) => k.r === r).map((k) => ({ x: k.x + cathodeX, y: k.y + diode.y, sel: [`D${k.n}`, 'cathode'] })) })),
-      ...cols.map((c) => ({ kind: 'col', id: c, at: keys.filter((k) => k.c === c).map((k) => ({ x: k.x + m.pcb_pin2_x, y: k.y + m.pcb_pin2_y, sel: [`K${k.n}`, 'pin2'] })) }))];
+    const ends = [
+      ...rows.map((r) => ({
+        kind: 'row',
+        id: r,
+        at: keys
+          .filter((k) => k.r === r)
+          .map((k) => ({ x: k.x + cathodeX, y: k.y + diode.y, sel: [`D${k.n}`, 'cathode'] })),
+      })),
+      ...cols.map((c) => ({
+        kind: 'col',
+        id: c,
+        at: keys
+          .filter((k) => k.c === c)
+          .map((k) => ({ x: k.x + m.pcb_pin2_x, y: k.y + m.pcb_pin2_y, sel: [`K${k.n}`, 'pin2'] })),
+      })),
+    ];
     const free = [...gpio];
     const dist = (e, g) => Math.min(...e.at.map((q) => Math.hypot(q.x - pinAt(g.pin).x, q.y - pinAt(g.pin).y)));
     const left_ = [...ends];
     while (left_.length) {
       if (!free.length) throw new Error(`the Pico has ${gpio.length} GPIO; this matrix needs ${ends.length}`);
       let best = null;
-      for (const e of left_) for (const g of free) { const dd = dist(e, g); if (!best || dd < best.dd) best = { e, g, dd }; }
-      left_.splice(left_.indexOf(best.e), 1); free.splice(free.indexOf(best.g), 1);
+      for (const e of left_)
+        for (const g of free) {
+          const dd = dist(e, g);
+          if (!best || dd < best.dd) best = { e, g, dd };
+        }
+      left_.splice(left_.indexOf(best.e), 1);
+      free.splice(free.indexOf(best.g), 1);
       (best.e.kind === 'row' ? rowPin : colPin)[best.e.id] = best.g;
-      const q = pinAt(best.g.pin), near = [...best.e.at].sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0];
+      const q = pinAt(best.g.pin),
+        near = [...best.e.at].sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0];
       traces.push({ from: near.sel, to: ['U1', `pin${best.g.pin}`], width: v.track }); // no path: the autorouter's
     }
   } else {
@@ -378,36 +690,78 @@ export function keyboard(v, keys) {
     // the keys, right, and up or down a lane (front) to its pin's height and in. Each lane runs in to its pin across
     // the lanes nearer the Pico, so those must end before it: lanes are given out nearest first to whichever would
     // cross none of the rest (laneOrder), and the depths below the keys the same way
-    const nearPins = pinAt(1).x - p.pin_pad / 2 - v.clear - v.track / 2, free = picoGpio('left'), take = (pin) => free.splice(free.findIndex((g) => g.pin === pin), 1)[0];
+    const nearPins = pinAt(1).x - p.pin_pad / 2 - v.clear - v.track / 2,
+      free = picoGpio('left'),
+      take = (pin) =>
+        free.splice(
+          free.findIndex((g) => g.pin === pin),
+          1,
+        )[0];
     let above = Infinity; // the last row's pin: the next row's is below it, leaving enough below for the rest
     rows.forEach((r, i) => {
-      const y = rowY(r) + lineY, rest = rows.length - 1 - i;
-      const best = free.filter((g) => pinAt(g.pin).y < above && free.filter((o) => pinAt(o.pin).y < pinAt(g.pin).y).length >= rest).sort((a, b) => Math.abs(pinAt(a.pin).y - y) - Math.abs(pinAt(b.pin).y - y))[0];
+      const y = rowY(r) + lineY,
+        rest = rows.length - 1 - i;
+      const best = free
+        .filter((g) => pinAt(g.pin).y < above && free.filter((o) => pinAt(o.pin).y < pinAt(g.pin).y).length >= rest)
+        .sort((a, b) => Math.abs(pinAt(a.pin).y - y) - Math.abs(pinAt(b.pin).y - y))[0];
       if (!best) throw new Error(`the Pico's left edge has no GPIO left for row ${r}`);
-      rowPin[r] = take(best.pin); above = pinAt(best.pin).y;
+      rowPin[r] = take(best.pin);
+      above = pinAt(best.pin).y;
     });
     // The columns' pins: the nearest to the runs below the keys, all above them or all below (lanes up or lanes
     // down, not both: their runs would cross each other's lanes), above when there are enough
-    const depthLine = keyBox.bottom - (cols.length + 1) / 2 * lane;
-    const byDepth = (list) => [...list].sort((a, b) => Math.abs(pinAt(a.pin).y - depthLine) - Math.abs(pinAt(b.pin).y - depthLine));
-    const over = free.filter((g) => pinAt(g.pin).y > depthLine), belowLine = free.filter((g) => pinAt(g.pin).y <= depthLine);
+    const depthLine = keyBox.bottom - ((cols.length + 1) / 2) * lane;
+    const byDepth = (list) =>
+      [...list].sort((a, b) => Math.abs(pinAt(a.pin).y - depthLine) - Math.abs(pinAt(b.pin).y - depthLine));
+    const over = free.filter((g) => pinAt(g.pin).y > depthLine),
+      belowLine = free.filter((g) => pinAt(g.pin).y <= depthLine);
     const nearDepth = byDepth(over.length >= cols.length ? over : belowLine.length >= cols.length ? belowLine : free);
-    if (nearDepth.length < cols.length) throw new Error(`${cols.length} columns need ${cols.length} more GPIO on the Pico's left edge; ${nearDepth.length} are left`);
-    cols.forEach((c, i) => { colPin[c] = nearDepth[i]; });
+    if (nearDepth.length < cols.length)
+      throw new Error(
+        `${cols.length} columns need ${cols.length} more GPIO on the Pico's left edge; ${nearDepth.length} are left`,
+      );
+    cols.forEach((c, i) => {
+      colPin[c] = nearDepth[i];
+    });
     const rowLane = laneOrder(rows.map((r) => ({ id: r, from: rowY(r) + lineY, to: pinAt(rowPin[r].pin).y })));
     for (const r of rows) {
-      const last = keys.filter((k) => k.r === r).sort((a, b) => a.x - b.x).at(-1), pinY = pinAt(rowPin[r].pin).y, laneX = nearPins - rowLane[r] * lane;
-      traces.push({ from: [`D${last.n}`, 'cathode'], to: ['U1', `pin${rowPin[r].pin}`], width: v.track,
-        path: pts([[last.x + cathodeX, last.y + lineY], [laneX, last.y + lineY], [laneX, pinY]]) });
+      const last = keys
+          .filter((k) => k.r === r)
+          .sort((a, b) => a.x - b.x)
+          .at(-1),
+        pinY = pinAt(rowPin[r].pin).y,
+        laneX = nearPins - rowLane[r] * lane;
+      traces.push({
+        from: [`D${last.n}`, 'cathode'],
+        to: ['U1', `pin${rowPin[r].pin}`],
+        width: v.track,
+        path: pts([
+          [last.x + cathodeX, last.y + lineY],
+          [laneX, last.y + lineY],
+          [laneX, pinY],
+        ]),
+      });
     }
     // The depths: a lane's run below the keys crosses the lanes further out on its way in, so where their pins are
     // above the runs the nearer lane runs deeper (and ends lower), where below, shallower
     const pinsAbove = cols.filter((c) => pinAt(colPin[c].pin).y > depthLine).length >= cols.length / 2;
     const colLane = laneOrder(cols.map((c) => ({ id: c, from: depthLine, to: pinAt(colPin[c].pin).y })));
     cols.forEach((c) => {
-      const last = keys.filter((k) => k.c === c).sort((a, b) => b.r - a.r)[0], i = colLane[c], depth = keyBox.bottom - (pinsAbove ? cols.length - i : i + 1) * lane, laneX = nearPins - i * lane;
-      traces.push({ from: [`K${last.n}`, 'pin2'], to: ['U1', `pin${colPin[c].pin}`], width: v.track,
-        path: pts([[last.x + jogX, last.y + m.pcb_pin2_y - slant], [last.x + jogX, depth], [laneX, depth], [laneX, pinAt(colPin[c].pin).y]]) });
+      const last = keys.filter((k) => k.c === c).sort((a, b) => b.r - a.r)[0],
+        i = colLane[c],
+        depth = keyBox.bottom - (pinsAbove ? cols.length - i : i + 1) * lane,
+        laneX = nearPins - i * lane;
+      traces.push({
+        from: [`K${last.n}`, 'pin2'],
+        to: ['U1', `pin${colPin[c].pin}`],
+        width: v.track,
+        path: pts([
+          [last.x + jogX, last.y + m.pcb_pin2_y - slant],
+          [last.x + jogX, depth],
+          [laneX, depth],
+          [laneX, pinAt(colPin[c].pin).y],
+        ]),
+      });
     });
   }
 
@@ -415,25 +769,68 @@ export function keyboard(v, keys) {
   const lanesBelow = under ? 0 : cols.length * lane;
   const top = Math.max(keyBox.top, under ? -Infinity : pico0.y + p.length / 2) + v.margin;
   const bottom = Math.min(keyBox.bottom - lanesBelow, under ? Infinity : pico0.y - p.length / 2) - v.margin;
-  const cx = (left + right) / 2, cy = (top + bottom) / 2, inset = v.margin / 2;
-  const corners = v.mount_holes ? [[left + inset, top - inset], [right - inset, top - inset], [left + inset, bottom + inset], [right - inset, bottom + inset]] : [];
+  const cx = (left + right) / 2,
+    cy = (top + bottom) / 2,
+    inset = v.margin / 2;
+  const corners = v.mount_holes
+    ? [
+        [left + inset, top - inset],
+        [right - inset, top - inset],
+        [left + inset, bottom + inset],
+        [right - inset, bottom + inset],
+      ]
+    : [];
   // Silkscreen for whoever solders it: the Pico's outline (on the side it's fitted) with USB marked, each switch's
   // outline, and a bar at each diode's cathode (on the back, between its pads, next to the cathode)
-  const silk = v.jlcpcb.silk_line * 2, text = v.jlcpcb.silk_text * 2;
+  const silk = v.jlcpcb.silk_line * 2,
+    text = v.jlcpcb.silk_text * 2;
   const rect = (x, y, w, ht, layer) => ({ rect: { x, y, w, h: ht }, layer });
-  const outline = (x, y, w, ht, layer = 'top') => [rect(x, y + ht / 2, w, silk, layer), rect(x, y - ht / 2, w, silk, layer), rect(x - w / 2, y, silk, ht, layer), rect(x + w / 2, y, silk, ht, layer)];
-  const usbAt = under ? { x: pico0.x + (pico0.toLeft ? -1 : 1) * (p.length / 2 - text * 1.5), y: pico0.y } : { x: pico0.x, y: pico0.y + p.length / 2 - text };
-  const marks = [...(under ? outline(pico0.x, pico0.y, p.length, p.width, 'bottom') : outline(pico0.x, pico0.y, p.width, p.length)),
+  const outline = (x, y, w, ht, layer = 'top') => [
+    rect(x, y + ht / 2, w, silk, layer),
+    rect(x, y - ht / 2, w, silk, layer),
+    rect(x - w / 2, y, silk, ht, layer),
+    rect(x + w / 2, y, silk, ht, layer),
+  ];
+  const usbAt = under
+    ? { x: pico0.x + (pico0.toLeft ? -1 : 1) * (p.length / 2 - text * 1.5), y: pico0.y }
+    : { x: pico0.x, y: pico0.y + p.length / 2 - text };
+  const marks = [
+    ...(under ? outline(pico0.x, pico0.y, p.length, p.width, 'bottom') : outline(pico0.x, pico0.y, p.width, p.length)),
     { text: 'USB', x: usbAt.x, y: usbAt.y, size: text, layer: under ? 'bottom' : 'top' },
     ...keys.flatMap((k) => outline(k.x, k.y, m.pcb_body, m.pcb_body)),
     ...keys.map((k) => rect(k.x + cathodeX + d.pad_w / 2 + silk * 2, k.y + diode.y, silk, d.pad_h, 'bottom')),
-    ...(v.margin >= text * 2 ? [{ text: 'rulecad: diodes point to the rows', x: (keyBox.left + keyBox.right) / 2, y: bottom + v.margin / 2, size: text, layer: 'bottom' }] : [])];
-  const board = { center: { x: cx, y: cy }, width: right - left, height: top - bottom, thickness: v.thickness, autoroute: under,
-    silk_line: v.jlcpcb.silk_line, silk_text: v.jlcpcb.silk_text, via_hole: 0.3, via_pad: 0.3 + 2 * v.jlcpcb.annular, fab: v.jlcpcb, // (vias with the ring the fab recommends; the fab's minimums for the router)
-    parts, traces, silk: marks, holes: corners.map(([x, y]) => mount('M2', x, y, { set: v.m2 })) }; // (the m2 rules' clearance hole, as the fab drills it)
+    ...(v.margin >= text * 2
+      ? [
+          {
+            text: 'rulecad: diodes point to the rows',
+            x: (keyBox.left + keyBox.right) / 2,
+            y: bottom + v.margin / 2,
+            size: text,
+            layer: 'bottom',
+          },
+        ]
+      : []),
+  ];
+  const board = {
+    center: { x: cx, y: cy },
+    width: right - left,
+    height: top - bottom,
+    thickness: v.thickness,
+    autoroute: under,
+    silk_line: v.jlcpcb.silk_line,
+    silk_text: v.jlcpcb.silk_text,
+    via_hole: 0.3,
+    via_pad: 0.3 + 2 * v.jlcpcb.annular,
+    fab: v.jlcpcb, // (vias with the ring the fab recommends; the fab's minimums for the router)
+    parts,
+    traces,
+    silk: marks,
+    holes: corners.map(([x, y]) => mount('M2', x, y, { set: v.m2 })),
+  }; // (the m2 rules' clearance hole, as the fab drills it)
   const matrix = {
     keys: keys.map((k) => ({ key: `K${k.n}`, ...(k.label ? { label: k.label } : {}), row: k.r, col: k.c })),
-    rows: Object.fromEntries(rows.map((r) => [r, rowPin[r].gpio])), cols: Object.fromEntries(cols.map((c) => [c, colPin[c].gpio])),
+    rows: Object.fromEntries(rows.map((r) => [r, rowPin[r].gpio])),
+    cols: Object.fromEntries(cols.map((c) => [c, colPin[c].gpio])),
     ...(under ? { pico: { x: pico0.x, y: pico0.y, usb: pico0.toLeft ? 'left' : 'right' } } : {}),
   };
   return { board, matrix };
@@ -450,31 +847,58 @@ export function keyboard(v, keys) {
  * @param {string} text @returns {{ pads: object[], holes?: object[], courtyard: { w: number, h: number } | null }}
  */
 export function fromKicad(text) {
-  if (!/^\s*\((?:footprint|module)\s/.test(text)) throw new Error('fromKicad: not a KiCad footprint (a .kicad_mod starts with "(footprint")');
-  const num = (s) => Number(s), pads = [], holes = [];
+  if (!/^\s*\((?:footprint|module)\s/.test(text))
+    throw new Error('fromKicad: not a KiCad footprint (a .kicad_mod starts with "(footprint")');
+  const num = (s) => Number(s),
+    pads = [],
+    holes = [];
   for (const m of text.matchAll(/\(pad\s+"([^"]*)"\s+(smd|thru_hole|np_thru_hole)\s+(\w+)([\s\S]*?)\(layers/g)) {
     const [, name, kind, shape, rest] = m;
-    const at = rest.match(/\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)/), sz = rest.match(/\(size\s+([-\d.]+)\s+([-\d.]+)\)/);
+    const at = rest.match(/\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)/),
+      sz = rest.match(/\(size\s+([-\d.]+)\s+([-\d.]+)\)/);
     if (!at || !sz) continue;
-    const turn = ((num(at[3] || 0) % 180) + 180) % 180 === 90, w = num(turn ? sz[2] : sz[1]), h = num(turn ? sz[1] : sz[2]);
-    const x = +num(at[1]).toFixed(4), y = +(-num(at[2])).toFixed(4);
+    const turn = ((num(at[3] || 0) % 180) + 180) % 180 === 90,
+      w = num(turn ? sz[2] : sz[1]),
+      h = num(turn ? sz[1] : sz[2]);
+    const x = +num(at[1]).toFixed(4),
+      y = +(-num(at[2])).toFixed(4);
     const drill = rest.match(/\(drill\s+(oval\s+)?([-\d.]+)(?:\s+([-\d.]+))?/);
-    if (kind === 'np_thru_hole') { if (drill) holes.push({ x, y, d: num(drill[2]) }); continue; } // a locating peg's hole: unplated, nothing to connect
+    if (kind === 'np_thru_hole') {
+      if (drill) holes.push({ x, y, d: num(drill[2]) });
+      continue;
+    } // a locating peg's hole: unplated, nothing to connect
     if (!name) continue; // (an unnamed plated pad: mechanical)
     if (kind === 'smd') pads.push({ pin: name, smd: true, x, y, w, h });
     else if (kind === 'thru_hole') {
       // An oval pad keeps its oval copper; a slot is drilled round at its narrow width (boards here can't carry slots),
       // and says so
-      const d = num(drill[2]), slot = drill[1] && drill[3] && num(drill[3]) !== d ? (turn ? [num(drill[3]), d] : [d, num(drill[3])]) : null;
-      const oval = shape === 'oval' || (shape === 'rect' || shape === 'roundrect') ? w !== h : false;
-      pads.push({ pin: name, x, y, hole: slot ? Math.min(...slot) : d, outer: Math.max(w, h), ...(oval ? { rect: { w, h } } : {}), ...(slot ? { slot } : {}) });
+      const d = num(drill[2]),
+        slot = drill[1] && drill[3] && num(drill[3]) !== d ? (turn ? [num(drill[3]), d] : [d, num(drill[3])]) : null;
+      const oval = shape === 'oval' || shape === 'rect' || shape === 'roundrect' ? w !== h : false;
+      pads.push({
+        pin: name,
+        x,
+        y,
+        hole: slot ? Math.min(...slot) : d,
+        outer: Math.max(w, h),
+        ...(oval ? { rect: { w, h } } : {}),
+        ...(slot ? { slot } : {}),
+      });
     }
   }
   if (!pads.length && !holes.length) throw new Error('fromKicad: the footprint has no pads');
-  const pts = text.split(/\n\s*(?=\(fp_|\(pad|\(model|\(zone)/).filter((el) => /^\(fp_(?:line|rect|poly)/.test(el) && /\(layer\s+"F\.CrtYd"\)/.test(el)) // the courtyard's corners
-    .flatMap((el) => [...el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)].map((m) => [num(m[1]), num(m[2])]));
+  const pts = text
+    .split(/\n\s*(?=\(fp_|\(pad|\(model|\(zone)/)
+    .filter((el) => /^\(fp_(?:line|rect|poly)/.test(el) && /\(layer\s+"F\.CrtYd"\)/.test(el)) // the courtyard's corners
+    .flatMap((el) =>
+      [...el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)].map((m) => [num(m[1]), num(m[2])]),
+    );
   const span = (k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k]));
-  return { pads, ...(holes.length ? { holes } : {}), courtyard: pts.length ? { w: +span(0).toFixed(3), h: +span(1).toFixed(3) } : null };
+  return {
+    pads,
+    ...(holes.length ? { holes } : {}),
+    courtyard: pts.length ? { w: +span(0).toFixed(3), h: +span(1).toFixed(3) } : null,
+  };
 }
 
 /**
@@ -483,8 +907,18 @@ export function fromKicad(text) {
  * layer, mpn, labels, sch).
  */
 export function footprint(name, data, x, y, o = {}) {
-  const pads = data.pads.map((p, i) => p.smd ? { pin: `pin${p.pin}`, smd: true, hint: String(p.pin), x: p.x, y: p.y, w: p.w, h: p.h } : { ...pad(`pin${p.pin}`, p.x, p.y, p.hole, p.outer), ...(p.rect ? { rect: p.rect } : {}) });
-  return chip(name, x, y, { courtyard: data.courtyard, mpn: data.mpn, labels: data.labels, ...o }, { pads, ...(data.holes?.length ? { holes: data.holes.map((h) => hole(h.x, h.y, h.d)) } : {}) });
+  const pads = data.pads.map((p, i) =>
+    p.smd
+      ? { pin: `pin${p.pin}`, smd: true, hint: String(p.pin), x: p.x, y: p.y, w: p.w, h: p.h }
+      : { ...pad(`pin${p.pin}`, p.x, p.y, p.hole, p.outer), ...(p.rect ? { rect: p.rect } : {}) },
+  );
+  return chip(
+    name,
+    x,
+    y,
+    { courtyard: data.courtyard, mpn: data.mpn, labels: data.labels, ...o },
+    { pads, ...(data.holes?.length ? { holes: data.holes.map((h) => hole(h.x, h.y, h.d)) } : {}) },
+  );
 }
 
 // ---------- whole boards from KiCad: clones ----------
@@ -498,8 +932,11 @@ function sexpr(text) {
   const stack = [[]];
   for (const t of text.match(/"(?:[^"\\]|\\.)*"|\(|\)|[^\s()"]+/g) || []) {
     if (t === '(') stack.push([]);
-    else if (t === ')') { const l = stack.pop(); if (!stack.length) throw new Error('not a KiCad file: a ")" closes nothing'); stack.at(-1).push(l); }
-    else stack.at(-1).push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
+    else if (t === ')') {
+      const l = stack.pop();
+      if (!stack.length) throw new Error('not a KiCad file: a ")" closes nothing');
+      stack.at(-1).push(l);
+    } else stack.at(-1).push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
   }
   if (stack.length !== 1) throw new Error('not a KiCad file: a "(" is never closed');
   return stack[0][0];
@@ -507,18 +944,27 @@ function sexpr(text) {
 const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
 const kidOf = (l, name) => kidsOf(l, name)[0];
 const r4 = (n) => Math.round(n * 1e4) / 1e4 || 0; // 0.1 mm to the micron, and never -0
-const turnOf = (deg) => ((Math.round(deg * 1e3) / 1e3 % 360) + 360) % 360;
+const turnOf = (deg) => (((Math.round(deg * 1e3) / 1e3) % 360) + 360) % 360;
 
 // Edge.Cuts pieces ({ a, b } lines, arcs already cut into lines) joined end to end into closed loops
 function loops(pieces, tol = 0.005) {
-  const same = (p, q) => Math.abs(p.x - q.x) < tol && Math.abs(p.y - q.y) < tol, out = [], left = [...pieces];
+  const same = (p, q) => Math.abs(p.x - q.x) < tol && Math.abs(p.y - q.y) < tol,
+    out = [],
+    left = [...pieces];
   while (left.length) {
-    const loop = [left[0].a, left[0].b]; left.shift();
+    const loop = [left[0].a, left[0].b];
+    left.shift();
     for (let found = true; found && !same(loop[0], loop.at(-1));) {
       found = false;
       for (let i = 0; i < left.length; i++) {
-        const s = left[i], end = loop.at(-1);
-        if (same(s.a, end) || same(s.b, end)) { loop.push(same(s.a, end) ? s.b : s.a); left.splice(i, 1); found = true; break; }
+        const s = left[i],
+          end = loop.at(-1);
+        if (same(s.a, end) || same(s.b, end)) {
+          loop.push(same(s.a, end) ? s.b : s.a);
+          left.splice(i, 1);
+          found = true;
+          break;
+        }
       }
     }
     if (same(loop[0], loop.at(-1)) && loop.length > 3) out.push(loop.slice(0, -1));
@@ -526,26 +972,60 @@ function loops(pieces, tol = 0.005) {
   }
   return out;
 }
-const area = (pts) => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
+const area = (pts) =>
+  pts.reduce((s, p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    return s + p.x * q.y - q.x * p.y;
+  }, 0) / 2;
 
 // The source's own tracks and vias, with their nets, in the circuit's frame: { tracks: [{ a, b, width, layer, net }],
 // vias: [{ x, y, pad, hole, net }] }. Layers as boards here name them (top, inner1, ..., bottom)
 function sourceCopper(root, to) {
-  const names = new Map(kidsOf(root, 'net').map((n) => [n[1], n[2]])), layer = (l) => (l === 'F.Cu' ? 'top' : l === 'B.Cu' ? 'bottom' : `inner${l.match(/\d+/)[0]}`);
-  const pt = (l) => to({ x: Number(l[1]), y: Number(l[2]) }), netOf = (e) => { const n = kidOf(e, 'net'); return n ? (n[2] ?? names.get(n[1]) ?? null) : null; };
+  const names = new Map(kidsOf(root, 'net').map((n) => [n[1], n[2]])),
+    layer = (l) => (l === 'F.Cu' ? 'top' : l === 'B.Cu' ? 'bottom' : `inner${l.match(/\d+/)[0]}`);
+  const pt = (l) => to({ x: Number(l[1]), y: Number(l[2]) }),
+    netOf = (e) => {
+      const n = kidOf(e, 'net');
+      return n ? (n[2] ?? names.get(n[1]) ?? null) : null;
+    };
   return {
-    tracks: kidsOf(root, 'segment').map((g) => ({ a: pt(kidOf(g, 'start')), b: pt(kidOf(g, 'end')), width: Number(kidOf(g, 'width')[1]), layer: layer(kidOf(g, 'layer')[1]), net: netOf(g) })),
-    vias: kidsOf(root, 'via').map((v) => ({ ...pt(kidOf(v, 'at')), pad: Number(kidOf(v, 'size')[1]), hole: Number(kidOf(v, 'drill')[1]), net: netOf(v) }))
+    tracks: kidsOf(root, 'segment').map((g) => ({
+      a: pt(kidOf(g, 'start')),
+      b: pt(kidOf(g, 'end')),
+      width: Number(kidOf(g, 'width')[1]),
+      layer: layer(kidOf(g, 'layer')[1]),
+      net: netOf(g),
+    })),
+    vias: kidsOf(root, 'via').map((v) => ({
+      ...pt(kidOf(v, 'at')),
+      pad: Number(kidOf(v, 'size')[1]),
+      hole: Number(kidOf(v, 'drill')[1]),
+      net: netOf(v),
+    })),
   };
 }
 
 // The sizes the source uses most: its vias ({ via: { pad, hole } }), its narrowest track, its zones' clearance
 function commonest(root) {
-  const most = (list) => { const n = new Map(); for (const k of list) n.set(k, (n.get(k) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+  const most = (list) => {
+    const n = new Map();
+    for (const k of list) n.set(k, (n.get(k) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
   const via = most(kidsOf(root, 'via').map((v) => `${kidOf(v, 'size')?.[1]} ${kidOf(v, 'drill')?.[1]}`));
-  const widths = kidsOf(root, 'segment').map((g) => Number(kidOf(g, 'width')?.[1])).filter((w) => w > 0);
-  const clear = most(kidsOf(root, 'zone').map((z) => kidOf(kidOf(z, 'connect_pads') || [], 'clearance')?.[1]).filter(Boolean));
-  return { ...(via ? { via: { pad: Number(via.split(' ')[0]), hole: Number(via.split(' ')[1]) } } : {}), ...(widths.length ? { track: Math.min(...widths) } : {}), ...(clear ? { clearance: Number(clear) } : {}) };
+  const widths = kidsOf(root, 'segment')
+    .map((g) => Number(kidOf(g, 'width')?.[1]))
+    .filter((w) => w > 0);
+  const clear = most(
+    kidsOf(root, 'zone')
+      .map((z) => kidOf(kidOf(z, 'connect_pads') || [], 'clearance')?.[1])
+      .filter(Boolean),
+  );
+  return {
+    ...(via ? { via: { pad: Number(via.split(' ')[0]), hole: Number(via.split(' ')[1]) } } : {}),
+    ...(widths.length ? { track: Math.min(...widths) } : {}),
+    ...(clear ? { clearance: Number(clear) } : {}),
+  };
 }
 
 /**
@@ -562,78 +1042,188 @@ function commonest(root) {
 export function fromKicadPcb(text) {
   const root = sexpr(text);
   if (root?.[0] !== 'kicad_pcb') throw new Error('not a KiCad board: a .kicad_pcb starts with (kicad_pcb');
-  if (!kidOf(root, 'footprint')) throw new Error('no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)');
-  const layers = kidOf(root, 'layers').slice(1).filter((l) => l[2] === 'signal').map((l) => l[1]);
-  const num = Number, pieces = [], holes = [], raw = [];
-  const edge = (l, place) => { // a line or an arc on Edge.Cuts, as straight pieces in the board's frame
-    if ((kidOf(l, 'layer')?.[1]) !== 'Edge.Cuts') return;
-    const pt = (k) => { const p = kidOf(l, k); return p && place(num(p[1]), num(p[2])); };
-    const a = pt('start'), b = pt('end'), m = pt('mid');
+  if (!kidOf(root, 'footprint'))
+    throw new Error(
+      'no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)',
+    );
+  const layers = kidOf(root, 'layers')
+    .slice(1)
+    .filter((l) => l[2] === 'signal')
+    .map((l) => l[1]);
+  const num = Number,
+    pieces = [],
+    holes = [],
+    raw = [];
+  const edge = (l, place) => {
+    // a line or an arc on Edge.Cuts, as straight pieces in the board's frame
+    if (kidOf(l, 'layer')?.[1] !== 'Edge.Cuts') return;
+    const pt = (k) => {
+      const p = kidOf(l, k);
+      return p && place(num(p[1]), num(p[2]));
+    };
+    const a = pt('start'),
+      b = pt('end'),
+      m = pt('mid');
     if (!a || !b) return;
     if (!m) return pieces.push({ a, b });
-    const ax = b.x - a.x, ay = b.y - a.y, bx = m.x - a.x, by = m.y - a.y, d = 2 * (ax * by - ay * bx); // the circle through a, m, b
-    const cx = a.x + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / d, cy = a.y + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / d;
-    const r = Math.hypot(a.x - cx, a.y - cy), at = (p) => Math.atan2(p.y - cy, p.x - cx), t0 = at(a);
-    let t1 = at(b), tm = at(m);
-    const norm = (t) => ((t - t0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-    t1 = norm(t1); tm = norm(tm); const sweep = tm < t1 ? t1 : t1 - 2 * Math.PI, n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
+    const ax = b.x - a.x,
+      ay = b.y - a.y,
+      bx = m.x - a.x,
+      by = m.y - a.y,
+      d = 2 * (ax * by - ay * bx); // the circle through a, m, b
+    const cx = a.x + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / d,
+      cy = a.y + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / d;
+    const r = Math.hypot(a.x - cx, a.y - cy),
+      at = (p) => Math.atan2(p.y - cy, p.x - cx),
+      t0 = at(a);
+    let t1 = at(b),
+      tm = at(m);
+    const norm = (t) => (((t - t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    t1 = norm(t1);
+    tm = norm(tm);
+    const sweep = tm < t1 ? t1 : t1 - 2 * Math.PI,
+      n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
     let prev = a;
-    for (let i = 1; i <= n; i++) { const t = t0 + (sweep * i) / n, q = i === n ? b : { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) }; pieces.push({ a: prev, b: q }); prev = q; }
+    for (let i = 1; i <= n; i++) {
+      const t = t0 + (sweep * i) / n,
+        q = i === n ? b : { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+      pieces.push({ a: prev, b: q });
+      prev = q;
+    }
   };
   for (const g of root) if (Array.isArray(g) && ['gr_line', 'gr_arc'].includes(g[0])) edge(g, (x, y) => ({ x, y }));
-  for (const g of kidsOf(root, 'gr_rect')) if (kidOf(g, 'layer')?.[1] === 'Edge.Cuts') {
-    const s = kidOf(g, 'start'), e = kidOf(g, 'end'), [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
-    pieces.push({ a: { x: x0, y: y0 }, b: { x: x1, y: y0 } }, { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } }, { a: { x: x1, y: y1 }, b: { x: x0, y: y1 } }, { a: { x: x0, y: y1 }, b: { x: x0, y: y0 } });
-  }
+  for (const g of kidsOf(root, 'gr_rect'))
+    if (kidOf(g, 'layer')?.[1] === 'Edge.Cuts') {
+      const s = kidOf(g, 'start'),
+        e = kidOf(g, 'end'),
+        [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
+      pieces.push(
+        { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
+        { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
+        { a: { x: x1, y: y1 }, b: { x: x0, y: y1 } },
+        { a: { x: x0, y: y1 }, b: { x: x0, y: y0 } },
+      );
+    }
   for (const f of kidsOf(root, 'footprint')) {
-    const at = kidOf(f, 'at'), fx = num(at[1]), fy = num(at[2]), deg = num(at[3] || 0), t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
-    const bottom = (kidOf(f, 'layer')?.[1]) === 'B.Cu';
+    const at = kidOf(f, 'at'),
+      fx = num(at[1]),
+      fy = num(at[2]),
+      deg = num(at[3] || 0),
+      t = (deg * Math.PI) / 180,
+      c = Math.cos(t),
+      s = Math.sin(t);
+    const bottom = kidOf(f, 'layer')?.[1] === 'B.Cu';
     const place = (x, y) => ({ x: fx + x * c + y * s, y: fy - x * s + y * c }); // KiCad's frame: y down, angles counter-clockwise on screen
     for (const l of [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')]) edge(l, place);
     const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]]));
     const ref = props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2];
-    const pads = [], own = []; // own: the part's unplated holes (a socket's locating pegs), in its frame
+    const pads = [],
+      own = []; // own: the part's unplated holes (a socket's locating pegs), in its frame
     for (const p of kidsOf(f, 'pad')) {
-      const [, name, kind, shape] = p, pa = kidOf(p, 'at'), sz = kidOf(p, 'size'), drill = kidOf(p, 'drill');
-      if (kind === 'np_thru_hole') { own.push({ x: r4(bottom ? -num(pa[1]) : num(pa[1])), y: r4(-num(pa[2])), d: num(drill[1]), at: place(num(pa[1]), num(pa[2])) }); continue; }
+      const [, name, kind, shape] = p,
+        pa = kidOf(p, 'at'),
+        sz = kidOf(p, 'size'),
+        drill = kidOf(p, 'drill');
+      if (kind === 'np_thru_hole') {
+        own.push({
+          x: r4(bottom ? -num(pa[1]) : num(pa[1])),
+          y: r4(-num(pa[2])),
+          d: num(drill[1]),
+          at: place(num(pa[1]), num(pa[2])),
+        });
+        continue;
+      }
       if (!name) continue; // unnamed pads are mechanical: no net
       // A pad's place in the part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the back
       // is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see rotation below)
-      const px = num(pa[1]), py = num(pa[2]), angle = turnOf((num(pa[3] || 0) - deg) * (bottom ? -1 : 1));
-      const pad = { pin: name, x: r4(bottom ? -px : px), y: r4(-py), w: num(sz[1]), h: num(sz[2]), angle, smd: kind === 'smd', shape, net: kidOf(p, 'net')?.[2] || null };
+      const px = num(pa[1]),
+        py = num(pa[2]),
+        angle = turnOf((num(pa[3] || 0) - deg) * (bottom ? -1 : 1));
+      const pad = {
+        pin: name,
+        x: r4(bottom ? -px : px),
+        y: r4(-py),
+        w: num(sz[1]),
+        h: num(sz[2]),
+        angle,
+        smd: kind === 'smd',
+        shape,
+        net: kidOf(p, 'net')?.[2] || null,
+      };
       const ratio = kidOf(p, 'roundrect_rratio'); // rounded corners, as a share of the shorter side
       if (shape === 'roundrect' && ratio) pad.corner = r4(num(ratio[1]) * Math.min(pad.w, pad.h));
       if (shape === 'oval' && pad.w !== pad.h) pad.corner = r4(Math.min(pad.w, pad.h) / 2); // an oval: round ends, a rectangle's corners rounded all the way
       if (drill) {
-        const d = drill.slice(1), oval = d[0] === 'oval', ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num), off = kidOf(drill, 'offset');
+        const d = drill.slice(1),
+          oval = d[0] === 'oval',
+          ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
+          off = kidOf(drill, 'offset');
         pad.hole = Math.min(...ds);
         if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
-        if (off && (num(off[1]) || num(off[2]))) { // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
-          const t = ((num(pa[3] || 0) - deg) * Math.PI) / 180, ox = num(off[1]), oy = -num(off[2]); // y up
+        if (off && (num(off[1]) || num(off[2]))) {
+          // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
+          const t = ((num(pa[3] || 0) - deg) * Math.PI) / 180,
+            ox = num(off[1]),
+            oy = -num(off[2]); // y up
           const o = [(ox * Math.cos(t) - oy * Math.sin(t)) * (bottom ? -1 : 1), ox * Math.sin(t) + oy * Math.cos(t)];
-          pad.x = r4(pad.x + o[0]); pad.y = r4(pad.y + o[1]); pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
+          pad.x = r4(pad.x + o[0]);
+          pad.y = r4(pad.y + o[1]);
+          pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
         }
       }
-      if (p.some((x) => Array.isArray(x) && x[0] === 'property' && x[1] === 'pad_prop_castellated')) pad.castellated = true;
+      if (p.some((x) => Array.isArray(x) && x[0] === 'property' && x[1] === 'pad_prop_castellated'))
+        pad.castellated = true;
       pads.push(pad);
     }
-    if (!pads.length) { holes.push(...own.map((h) => ({ ...h.at, d: h.d }))); continue; } // a mounting hole (a board's), a logo: nothing to connect
+    if (!pads.length) {
+      holes.push(...own.map((h) => ({ ...h.at, d: h.d })));
+      continue;
+    } // a mounting hole (a board's), a logo: nothing to connect
     const attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
-    const m3 = kidOf(f, 'model'), xyz = (k) => { const v = kidOf(kidOf(m3, k) || [], 'xyz'); return v ? v.slice(1).map(Number) : null; };
-    const model = m3 && { path: m3[1], offset: xyz('offset') || [0, 0, 0], scale: xyz('scale') || [1, 1, 1], rotate: xyz('rotate') || [0, 0, 0] }; // its 3D model, as KiCad finds it
-    raw.push({ ref, footprint: f[1], value: props.Value, mpn: props.MPN ?? props['Manufacturer Part Number'], lcsc: props.LCSC, x: fx, y: fy, rotation: turnOf(bottom ? -deg : deg), layer: bottom ? 'bottom' : 'top', pads,
-      ...(model ? { model } : {}), ...(attr.includes('exclude_from_bom') ? { bom: false } : {}), ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
-      ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}) });
+    const m3 = kidOf(f, 'model'),
+      xyz = (k) => {
+        const v = kidOf(kidOf(m3, k) || [], 'xyz');
+        return v ? v.slice(1).map(Number) : null;
+      };
+    const model = m3 && {
+      path: m3[1],
+      offset: xyz('offset') || [0, 0, 0],
+      scale: xyz('scale') || [1, 1, 1],
+      rotate: xyz('rotate') || [0, 0, 0],
+    }; // its 3D model, as KiCad finds it
+    raw.push({
+      ref,
+      footprint: f[1],
+      value: props.Value,
+      mpn: props.MPN ?? props['Manufacturer Part Number'],
+      lcsc: props.LCSC,
+      x: fx,
+      y: fy,
+      rotation: turnOf(bottom ? -deg : deg),
+      layer: bottom ? 'bottom' : 'top',
+      pads,
+      ...(model ? { model } : {}),
+      ...(attr.includes('exclude_from_bom') ? { bom: false } : {}),
+      ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
+      ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}),
+    });
   }
   // The outline: the loops on Edge.Cuts, the biggest outside (counter-clockwise, y up); without one closed loop, its bounds
   const found = loops(pieces);
   const all = pieces.flatMap((p) => [p.a, p.b]);
   if (!all.length) throw new Error('no board outline: nothing is drawn on Edge.Cuts');
-  const xs = all.map((p) => p.x), ys = all.map((p) => p.y), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const xs = all.map((p) => p.x),
+    ys = all.map((p) => p.y),
+    cx = (Math.min(...xs) + Math.max(...xs)) / 2,
+    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   const to = (p) => ({ x: r4(p.x - cx), y: r4(cy - p.y) }); // into the circuit's frame: centred, y up
-  let outline = null, cutouts = [];
+  let outline = null,
+    cutouts = [];
   if (found) {
-    const shapes = found.map((l) => l.map(to)).map((l) => (area(l) < 0 ? l.reverse() : l)).sort((a, b) => area(b) - area(a));
+    const shapes = found
+      .map((l) => l.map(to))
+      .map((l) => (area(l) < 0 ? l.reverse() : l))
+      .sort((a, b) => area(b) - area(a));
     [outline, ...cutouts] = shapes;
   }
   const parts = raw.map((p) => ({ ...p, ...to(p) }));
@@ -641,18 +1231,34 @@ export function fromKicadPcb(text) {
   for (const p of parts) for (const q of p.pads) if (q.net) (nets[q.net] ||= new Set()).add(`${p.ref}.${q.pin}`);
   const planes = {};
   for (const z of kidsOf(root, 'zone')) {
-    const net = kidOf(z, 'net_name')?.[1], on = [...(kidOf(z, 'layers')?.slice(1) || []), ...(kidOf(z, 'layer') ? [kidOf(z, 'layer')[1]] : [])];
+    const net = kidOf(z, 'net_name')?.[1],
+      on = [...(kidOf(z, 'layers')?.slice(1) || []), ...(kidOf(z, 'layer') ? [kidOf(z, 'layer')[1]] : [])];
     if (net) planes[net] = [...new Set([...(planes[net] || []), ...on])];
   }
   return {
-    layers: layers.length, copper: layers, width: r4(Math.max(...xs) - Math.min(...xs)), height: r4(Math.max(...ys) - Math.min(...ys)),
+    layers: layers.length,
+    copper: layers,
+    width: r4(Math.max(...xs) - Math.min(...xs)),
+    height: r4(Math.max(...ys) - Math.min(...ys)),
     thickness: num(kidOf(kidOf(root, 'general') || [], 'thickness')?.[1]) || null,
-    outline, cutouts, parts,
-    nets: Object.fromEntries(Object.entries(nets).filter(([, s]) => s.size > 1).map(([k, s]) => [k, [...s]])),
-    planes, holes: holes.map((h) => ({ ...to(h), d: h.d })),
+    outline,
+    cutouts,
+    parts,
+    nets: Object.fromEntries(
+      Object.entries(nets)
+        .filter(([, s]) => s.size > 1)
+        .map(([k, s]) => [k, [...s]]),
+    ),
+    planes,
+    holes: holes.map((h) => ({ ...to(h), d: h.d })),
     routing: sourceCopper(root, to),
-    source: { generator: kidOf(root, 'generator')?.[1], version: kidOf(root, 'version')?.[1], tracks: kidsOf(root, 'segment').length + kidsOf(root, 'arc').length, vias: kidsOf(root, 'via').length,
-      ...commonest(root) }
+    source: {
+      generator: kidOf(root, 'generator')?.[1],
+      version: kidOf(root, 'version')?.[1],
+      tracks: kidsOf(root, 'segment').length + kidsOf(root, 'arc').length,
+      vias: kidsOf(root, 'via').length,
+      ...commonest(root),
+    },
   };
 }
 
@@ -665,66 +1271,206 @@ export function fromKicadPcb(text) {
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {
-  const inner = (l) => /^In\d+\.Cu$/.test(l), layers = o.layers ?? circuit.layers ?? 2;
-  const planes = o.planes ?? Object.entries(circuit.planes || {}).filter(([, ls]) => ls.some(inner)).map(([n]) => n);
-  const notes = [], castellated = new Set();
-  const parts = circuit.parts.map((p) => {
-    const quarterTurn = p.rotation % 90 === 0, t = (p.rotation * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
-    const pads = p.pads.map((q) => {
-      const pin = `pin${q.pin}`;
-      if (!q.smd) {
-        const at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-        if (q.castellated) { castellated.add(p.ref); return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true }; }
-        if (q.w === q.h && !q.hole_offset) return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
-        // an oval pad, or a hole off its centre: a rounded rectangle round the hole, turned with the part (quarter turns)
-        const sw = (q.angle + (quarterTurn ? 0 : p.rotation)) % 180 === 90, w = sw ? q.h : q.w, h = sw ? q.w : q.h;
-        return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(w, h), rect: { w, h, offset: q.hole_offset || [0, 0], ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}) } }; // (slot: a slotted hole's width and height)
-      }
-      const turn = q.angle + (quarterTurn ? 0 : p.rotation);
-      if (turn % 90 === 0) { // a rectangle, its sides swapped by a quarter turn of its own
-        const sw = turn % 180 !== 0, at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-        return { pin, smd: true, hint: q.pin, ...at, w: sw ? q.h : q.w, h: sw ? q.w : q.h, ...(q.shape === 'circle' && q.w === q.h ? { circle: true } : {}), ...(q.corner ? { corner: q.corner } : {}) };
-      }
-      const a = (turn * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [r4(at.x + (u * q.w / 2) * ca - (v * q.h / 2) * sa), r4(at.y + (u * q.w / 2) * sa + (v * q.h / 2) * ca)]);
-      return { pin, smd: true, hint: q.pin, ...at, points: pts }; // corners relative to the part, as circuit.mjs takes them
-    });
-    const holes = (p.holes || []).map((h) => (quarterTurn ? h : { ...h, x: h.x * c - h.y * s, y: h.x * s + h.y * c }));
-    return { name: p.ref, ftype: 'simple_chip', x: p.x, y: p.y, layer: p.layer, rotation: quarterTurn ? p.rotation : 0, mpn: p.mpn, lcsc: p.lcsc, value: p.value, ...(p.bom === false ? { bom: false } : {}), ...(p.place === false ? { place: false } : {}), ...(holes.length ? { holes } : {}),
-      ...(p.model && circuit.models?.[p.model.path] ? { model: { ...p.model, ...circuit.models[p.model.path], turn: quarterTurn ? 0 : p.rotation } } : {}), courtyard: null, pads }; // no sch: laid out on the schematic in rows, each pin labelled with its net
-  }).filter((p) => p.pads.length);
-  const have = new Set(parts.flatMap((p) => p.pads.map((q) => `${p.name}.${q.pin}`))), dropped = new Set();
-  const nets = Object.fromEntries(Object.entries(circuit.nets).filter(([n]) => !planes.includes(n))
-    .map(([n, pins]) => [n, pins.map((x) => { const i = x.indexOf('.'); return `${x.slice(0, i)}.pin${x.slice(i + 1)}`; })
-      .filter((x) => have.has(x) || !dropped.add(x))]).filter(([, pins]) => pins.length > 1));
+  const inner = (l) => /^In\d+\.Cu$/.test(l),
+    layers = o.layers ?? circuit.layers ?? 2;
+  const planes =
+    o.planes ??
+    Object.entries(circuit.planes || {})
+      .filter(([, ls]) => ls.some(inner))
+      .map(([n]) => n);
+  const notes = [],
+    castellated = new Set();
+  const parts = circuit.parts
+    .map((p) => {
+      const quarterTurn = p.rotation % 90 === 0,
+        t = (p.rotation * Math.PI) / 180,
+        c = Math.cos(t),
+        s = Math.sin(t);
+      const pads = p.pads.map((q) => {
+        const pin = `pin${q.pin}`;
+        if (!q.smd) {
+          const at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
+          if (q.castellated) {
+            castellated.add(p.ref);
+            return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true };
+          }
+          if (q.w === q.h && !q.hole_offset) return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
+          // an oval pad, or a hole off its centre: a rounded rectangle round the hole, turned with the part (quarter turns)
+          const sw = (q.angle + (quarterTurn ? 0 : p.rotation)) % 180 === 90,
+            w = sw ? q.h : q.w,
+            h = sw ? q.w : q.h;
+          return {
+            pin,
+            hint: q.pin,
+            ...at,
+            hole: q.hole,
+            outer: Math.min(w, h),
+            rect: {
+              w,
+              h,
+              offset: q.hole_offset || [0, 0],
+              ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}),
+            },
+          }; // (slot: a slotted hole's width and height)
+        }
+        const turn = q.angle + (quarterTurn ? 0 : p.rotation);
+        if (turn % 90 === 0) {
+          // a rectangle, its sides swapped by a quarter turn of its own
+          const sw = turn % 180 !== 0,
+            at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
+          return {
+            pin,
+            smd: true,
+            hint: q.pin,
+            ...at,
+            w: sw ? q.h : q.w,
+            h: sw ? q.w : q.h,
+            ...(q.shape === 'circle' && q.w === q.h ? { circle: true } : {}),
+            ...(q.corner ? { corner: q.corner } : {}),
+          };
+        }
+        const a = (turn * Math.PI) / 180,
+          ca = Math.cos(a),
+          sa = Math.sin(a),
+          at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
+        const pts = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([u, v]) => [
+          r4(at.x + ((u * q.w) / 2) * ca - ((v * q.h) / 2) * sa),
+          r4(at.y + ((u * q.w) / 2) * sa + ((v * q.h) / 2) * ca),
+        ]);
+        return { pin, smd: true, hint: q.pin, ...at, points: pts }; // corners relative to the part, as circuit.mjs takes them
+      });
+      const holes = (p.holes || []).map((h) =>
+        quarterTurn ? h : { ...h, x: h.x * c - h.y * s, y: h.x * s + h.y * c },
+      );
+      return {
+        name: p.ref,
+        ftype: 'simple_chip',
+        x: p.x,
+        y: p.y,
+        layer: p.layer,
+        rotation: quarterTurn ? p.rotation : 0,
+        mpn: p.mpn,
+        lcsc: p.lcsc,
+        value: p.value,
+        ...(p.bom === false ? { bom: false } : {}),
+        ...(p.place === false ? { place: false } : {}),
+        ...(holes.length ? { holes } : {}),
+        ...(p.model && circuit.models?.[p.model.path]
+          ? { model: { ...p.model, ...circuit.models[p.model.path], turn: quarterTurn ? 0 : p.rotation } }
+          : {}),
+        courtyard: null,
+        pads,
+      }; // no sch: laid out on the schematic in rows, each pin labelled with its net
+    })
+    .filter((p) => p.pads.length);
+  const have = new Set(parts.flatMap((p) => p.pads.map((q) => `${p.name}.${q.pin}`))),
+    dropped = new Set();
+  const nets = Object.fromEntries(
+    Object.entries(circuit.nets)
+      .filter(([n]) => !planes.includes(n))
+      .map(([n, pins]) => [
+        n,
+        pins
+          .map((x) => {
+            const i = x.indexOf('.');
+            return `${x.slice(0, i)}.pin${x.slice(i + 1)}`;
+          })
+          .filter((x) => have.has(x) || !dropped.add(x)),
+      ])
+      .filter(([, pins]) => pins.length > 1),
+  );
   const plural = (set, one, many) => `${set.size} ${set.size === 1 ? one : many} (${[...set].join(', ')})`;
   // On 4 layers or more, each plane net fills the inner layer the source gives it (the first, if several), or the next free one
-  const onPlanes = {}, free = Array.from({ length: Math.max(0, layers - 2) }, (_, i) => `inner${i + 1}`);
-  if (layers >= 4) for (const n of planes) {
-    const own = (circuit.planes?.[n] || []).find(inner), want = own ? `inner${own.match(/\d+/)[0]}` : null;
-    const layer = want && free.includes(want) ? want : free[0];
-    if (!layer) { notes.push(`${n}: no inner layer left for its plane`); continue; }
-    free.splice(free.indexOf(layer), 1);
-    onPlanes[n] = { layer, pins: (circuit.nets[n] || []).map((x) => { const i = x.indexOf('.'); return `${x.slice(0, i)}.pin${x.slice(i + 1)}`; }).filter((x) => have.has(x)) };
-  }
-  if (layers >= 4 && Object.keys(onPlanes).length) notes.push(`planes on inner layers: ${Object.entries(onPlanes).map(([n, q]) => `${n} on ${q.layer} (${q.pins.length} pads)`).join(', ')}`);
-  else if (planes.length) notes.push(`left to planes, not routed: ${planes.map((n) => `${n} (${circuit.nets[n]?.length ?? 0} pads)`).join(', ')}. On 2 layers these nets need a pour joined to every pad: build the board with 4 layers ({ layers: 4 }) to give them planes`);
-  if (castellated.size) notes.push(`castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`);
-  if (dropped.size) notes.push(`${dropped.size} pins with no pad left on this board are out of their nets: ${[...dropped].slice(0, 5).join(', ')}`);
+  const onPlanes = {},
+    free = Array.from({ length: Math.max(0, layers - 2) }, (_, i) => `inner${i + 1}`);
+  if (layers >= 4)
+    for (const n of planes) {
+      const own = (circuit.planes?.[n] || []).find(inner),
+        want = own ? `inner${own.match(/\d+/)[0]}` : null;
+      const layer = want && free.includes(want) ? want : free[0];
+      if (!layer) {
+        notes.push(`${n}: no inner layer left for its plane`);
+        continue;
+      }
+      free.splice(free.indexOf(layer), 1);
+      onPlanes[n] = {
+        layer,
+        pins: (circuit.nets[n] || [])
+          .map((x) => {
+            const i = x.indexOf('.');
+            return `${x.slice(0, i)}.pin${x.slice(i + 1)}`;
+          })
+          .filter((x) => have.has(x)),
+      };
+    }
+  if (layers >= 4 && Object.keys(onPlanes).length)
+    notes.push(
+      `planes on inner layers: ${Object.entries(onPlanes)
+        .map(([n, q]) => `${n} on ${q.layer} (${q.pins.length} pads)`)
+        .join(', ')}`,
+    );
+  else if (planes.length)
+    notes.push(
+      `left to planes, not routed: ${planes.map((n) => `${n} (${circuit.nets[n]?.length ?? 0} pads)`).join(', ')}. On 2 layers these nets need a pour joined to every pad: build the board with 4 layers ({ layers: 4 }) to give them planes`,
+    );
+  if (castellated.size)
+    notes.push(
+      `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`,
+    );
+  if (dropped.size)
+    notes.push(
+      `${dropped.size} pins with no pad left on this board are out of their nets: ${[...dropped].slice(0, 5).join(', ')}`,
+    );
   const src = circuit.source || {}; // the source's via and clearance, which its layout was made to
-  const sizes = { ...(src.via ? { via_pad: src.via.pad, via_hole: src.via.hole } : {}), ...(src.clearance ? { plane_clearance: src.clearance } : {}) };
+  const sizes = {
+    ...(src.via ? { via_pad: src.via.pad, via_hole: src.via.hole } : {}),
+    ...(src.clearance ? { plane_clearance: src.clearance } : {}),
+  };
   // The source's own copper kept with a moved block, its pins named as the board names them
-  const named = (x) => { const i = x.indexOf('.'); return `${x.slice(0, i)}.pin${x.slice(i + 1)}`; };
-  const copper = circuit.kept?.islands.length ? { ...circuit.kept, islands: circuit.kept.islands.map((k) => ({ ...k, pins: k.pins.map(named) })),
-    stubs: (circuit.kept.stubs || []).map((b) => ({ ...b, pin: named(b.pin) })) } : null;
-  if (copper) notes.push(`the source's own routing kept: ${copper.tracks.length} tracks and ${copper.vias.length} vias in ${copper.islands.length} pieces, and ${copper.stubs.length} escapes routed on from where they leave`);
-  return { parts, nets, holes: circuit.holes, outline: circuit.outline, layers, ...(Object.keys(onPlanes).length ? { planes: onPlanes } : {}), ...(copper ? { copper } : {}), ...sizes, notes };
+  const named = (x) => {
+    const i = x.indexOf('.');
+    return `${x.slice(0, i)}.pin${x.slice(i + 1)}`;
+  };
+  const copper = circuit.kept?.islands.length
+    ? {
+        ...circuit.kept,
+        islands: circuit.kept.islands.map((k) => ({ ...k, pins: k.pins.map(named) })),
+        stubs: (circuit.kept.stubs || []).map((b) => ({ ...b, pin: named(b.pin) })),
+      }
+    : null;
+  if (copper)
+    notes.push(
+      `the source's own routing kept: ${copper.tracks.length} tracks and ${copper.vias.length} vias in ${copper.islands.length} pieces, and ${copper.stubs.length} escapes routed on from where they leave`,
+    );
+  return {
+    parts,
+    nets,
+    holes: circuit.holes,
+    outline: circuit.outline,
+    layers,
+    ...(Object.keys(onPlanes).length ? { planes: onPlanes } : {}),
+    ...(copper ? { copper } : {}),
+    ...sizes,
+    notes,
+  };
 }
 
 // A part's pads on the board (the circuit's frame), as render places them: turned, and mirrored in x on the back
 export function padsOnBoard(part) {
-  const m = part.layer === 'bottom' ? -1 : 1, t = (part.rotation * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
-  return part.pads.map((q) => ({ ...q, bx: r4(part.x + m * (c * q.x - s * q.y)), by: r4(part.y + (s * q.x + c * q.y)) }));
+  const m = part.layer === 'bottom' ? -1 : 1,
+    t = (part.rotation * Math.PI) / 180,
+    c = Math.cos(t),
+    s = Math.sin(t);
+  return part.pads.map((q) => ({
+    ...q,
+    bx: r4(part.x + m * (c * q.x - s * q.y)),
+    by: r4(part.y + (s * q.x + c * q.y)),
+  }));
 }
 
 /**
@@ -736,10 +1482,26 @@ export function padsOnBoard(part) {
 export function withFootprint(circuit, ref, pads) {
   const part = circuit.parts.find((p) => p.ref === ref);
   if (!part) throw new Error(`withFootprint: no part ${ref} in the circuit`);
-  const had = new Map(part.pads.map((q) => [q.pin, q.net])), given = new Set(pads.map((q) => q.pin));
-  const missing = [...had.keys()].filter((n) => !given.has(n)), extra = [...given].filter((n) => !had.has(n));
-  if (missing.length || extra.length) throw new Error(`withFootprint: ${ref}'s new pads must have the same pins as before${missing.length ? `; missing ${missing.join(', ')}` : ''}${extra.length ? `; not on ${ref}: ${extra.join(', ')}` : ''}`);
-  return { ...circuit, parts: circuit.parts.map((p) => (p.ref === ref ? { ...p, footprint: `${p.footprint} (reshaped)`, pads: pads.map((q) => ({ angle: 0, smd: false, shape: 'circle', ...q, net: had.get(q.pin) })) } : p)) };
+  const had = new Map(part.pads.map((q) => [q.pin, q.net])),
+    given = new Set(pads.map((q) => q.pin));
+  const missing = [...had.keys()].filter((n) => !given.has(n)),
+    extra = [...given].filter((n) => !had.has(n));
+  if (missing.length || extra.length)
+    throw new Error(
+      `withFootprint: ${ref}'s new pads must have the same pins as before${missing.length ? `; missing ${missing.join(', ')}` : ''}${extra.length ? `; not on ${ref}: ${extra.join(', ')}` : ''}`,
+    );
+  return {
+    ...circuit,
+    parts: circuit.parts.map((p) =>
+      p.ref === ref
+        ? {
+            ...p,
+            footprint: `${p.footprint} (reshaped)`,
+            pads: pads.map((q) => ({ angle: 0, smd: false, shape: 'circle', ...q, net: had.get(q.pin) })),
+          }
+        : p,
+    ),
+  };
 }
 
 /**
@@ -751,16 +1513,28 @@ export function withFootprint(circuit, ref, pads) {
 export function addPins(circuit, ref, pads) {
   const part = circuit.parts.find((p) => p.ref === ref);
   if (!part) throw new Error(`addPins: no part ${ref} in the circuit`);
-  const have = new Set(part.pads.map((q) => q.pin)), nets = { ...circuit.nets }, added = [...(circuit.added || [])];
+  const have = new Set(part.pads.map((q) => q.pin)),
+    nets = { ...circuit.nets },
+    added = [...(circuit.added || [])];
   for (const q of pads) {
     if (have.has(q.pin)) throw new Error(`addPins: ${ref} already has a pin ${q.pin}`);
-    if (!q.joins && !nets[q.net]) throw new Error(`addPins: no net ${q.net} in the source (give joins: [...] for a new net)`);
-    if (q.joins) for (const x of q.joins) { const owner = Object.entries(nets).find(([, n]) => n.includes(x)); if (owner) throw new Error(`addPins: ${x} is already on ${owner[0]}`); }
+    if (!q.joins && !nets[q.net])
+      throw new Error(`addPins: no net ${q.net} in the source (give joins: [...] for a new net)`);
+    if (q.joins)
+      for (const x of q.joins) {
+        const owner = Object.entries(nets).find(([, n]) => n.includes(x));
+        if (owner) throw new Error(`addPins: ${x} is already on ${owner[0]}`);
+      }
     nets[q.net] = [...(nets[q.net] || q.joins), `${ref}.${q.pin}`];
     added.push({ pin: `${ref}.${q.pin}`, net: q.net, ...(q.joins ? { joins: q.joins } : {}) });
   }
   const extra = pads.map(({ joins, ...q }) => ({ angle: 0, smd: false, shape: 'circle', ...q }));
-  return { ...circuit, nets, added, parts: circuit.parts.map((p) => (p.ref === ref ? { ...p, pads: [...p.pads, ...extra] } : p)) };
+  return {
+    ...circuit,
+    nets,
+    added,
+    parts: circuit.parts.map((p) => (p.ref === ref ? { ...p, pads: [...p.pads, ...extra] } : p)),
+  };
 }
 
 /**
@@ -774,15 +1548,36 @@ export function addPins(circuit, ref, pads) {
  * o: { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75 (a character's width over its height), area, near = 6 }.
  * @param {object[]} silk { text, x, y, size, rotation, to } @param {object} circuit @param {object} [o]
  */
-export function clearLabels(silk, circuit, { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75, area = null, near = 6 } = {}) {
-  const padBoxes = (p) => padsOnBoard(p).map((q) => { const t = turnOf(p.rotation + q.angle) % 180 === 90; return { x: q.bx, y: q.by, w: t ? q.h : q.w, h: t ? q.w : q.h }; });
-  const copper = circuit.parts.flatMap((p) => [...padBoxes(p),
-    ...padsOnBoard({ ...p, pads: (p.holes || []).map((h) => ({ ...h, w: h.d, h: h.d, angle: 0 })) }).map((h) => ({ x: h.bx, y: h.by, w: h.w, h: h.h }))]);
+export function clearLabels(
+  silk,
+  circuit,
+  { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75, area = null, near = 6 } = {},
+) {
+  const padBoxes = (p) =>
+    padsOnBoard(p).map((q) => {
+      const t = turnOf(p.rotation + q.angle) % 180 === 90;
+      return { x: q.bx, y: q.by, w: t ? q.h : q.w, h: t ? q.w : q.h };
+    });
+  const copper = circuit.parts.flatMap((p) => [
+    ...padBoxes(p),
+    ...padsOnBoard({ ...p, pads: (p.holes || []).map((h) => ({ ...h, w: h.d, h: h.d, angle: 0 })) }).map((h) => ({
+      x: h.bx,
+      y: h.by,
+      w: h.w,
+      h: h.h,
+    })),
+  ]);
   // A surface-mount part's body spans its pads: a label with an arrow keeps off it (the part would hide it)
-  const bodies = circuit.parts.filter((p) => p.pads.length > 1 && p.pads.every((q) => q.smd)).map((p) => {
-    const b = padBoxes(p), x0 = Math.min(...b.map((q) => q.x - q.w / 2)), x1 = Math.max(...b.map((q) => q.x + q.w / 2)), y0 = Math.min(...b.map((q) => q.y - q.h / 2)), y1 = Math.max(...b.map((q) => q.y + q.h / 2));
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
-  });
+  const bodies = circuit.parts
+    .filter((p) => p.pads.length > 1 && p.pads.every((q) => q.smd))
+    .map((p) => {
+      const b = padBoxes(p),
+        x0 = Math.min(...b.map((q) => q.x - q.w / 2)),
+        x1 = Math.max(...b.map((q) => q.x + q.w / 2)),
+        y0 = Math.min(...b.map((q) => q.y - q.h / 2)),
+        y1 = Math.max(...b.map((q) => q.y + q.h / 2));
+      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    });
   return slideClear(silk, copper, { reach, step, gap, char, bodies, area, near });
 }
 
@@ -795,16 +1590,32 @@ export function clearLabels(silk, circuit, { reach = 1.5, step = 0.1, gap = 0.15
  * @param {object} circuit @param {{ anchor?: number }} [o] @returns {object[]}
  */
 export function learnPlacement(circuit, o = {}) {
-  const min = o.anchor ?? 4, anchors = circuit.parts.filter((p) => p.pads.length >= min), rules = [];
-  const anchorPads = anchors.flatMap((a) => padsOnBoard(a).filter((q) => q.net).map((q) => ({ ...q, ref: a.ref })));
+  const min = o.anchor ?? 4,
+    anchors = circuit.parts.filter((p) => p.pads.length >= min),
+    rules = [];
+  const anchorPads = anchors.flatMap((a) =>
+    padsOnBoard(a)
+      .filter((q) => q.net)
+      .map((q) => ({ ...q, ref: a.ref })),
+  );
   for (const p of circuit.parts.filter((x) => x.pads.length < min)) {
     let best = null; // on its most particular net (the fewest pins: a crystal's pin before GND), then the nearest pad
-    for (const q of padsOnBoard(p)) for (const a of anchorPads) {
-      if (!q.net || a.net !== q.net) continue;
-      const d = Math.hypot(a.bx - q.bx, a.by - q.by), n = circuit.nets[q.net]?.length ?? Infinity;
-      if (!best || n < best.n || (n === best.n && d < best.d)) best = { d, n, q, a };
-    }
-    if (best) rules.push({ part: p.ref, anchor: best.a.ref, pin: best.a.pin, net: best.q.net, source: r4(best.d), max: r4(Math.max(best.d * 1.25, best.d + 0.5)) });
+    for (const q of padsOnBoard(p))
+      for (const a of anchorPads) {
+        if (!q.net || a.net !== q.net) continue;
+        const d = Math.hypot(a.bx - q.bx, a.by - q.by),
+          n = circuit.nets[q.net]?.length ?? Infinity;
+        if (!best || n < best.n || (n === best.n && d < best.d)) best = { d, n, q, a };
+      }
+    if (best)
+      rules.push({
+        part: p.ref,
+        anchor: best.a.ref,
+        pin: best.a.pin,
+        net: best.q.net,
+        source: r4(best.d),
+        max: r4(Math.max(best.d * 1.25, best.d + 0.5)),
+      });
   }
   return rules;
 }
@@ -816,24 +1627,49 @@ export function learnPlacement(circuit, o = {}) {
  * @param {object} circuit @param {Record<string, { x?: number, y?: number, rotation?: number }>} moves @param {object[]} [rules]
  */
 export function arrange(circuit, moves, rules = circuit.placement || learnPlacement(circuit)) {
-  const byRef = new Map(circuit.parts.map((p) => [p.ref, p])), follow = new Map(rules.map((r) => [r.part, r.anchor]));
+  const byRef = new Map(circuit.parts.map((p) => [p.ref, p])),
+    follow = new Map(rules.map((r) => [r.part, r.anchor]));
   for (const ref of Object.keys(moves)) if (!byRef.has(ref)) throw new Error(`arrange: no part ${ref} in the circuit`);
   const moved = (p) => {
     const to = moves[p.ref];
-    if (to) { const dr = ((to.rotation ?? p.rotation) - p.rotation + 360) % 360; return { ...p, x: to.x ?? p.x, y: to.y ?? p.y, rotation: (to.rotation ?? p.rotation) % 360, dr }; }
-    const a = follow.has(p.ref) && !moves[p.ref] ? byRef.get(follow.get(p.ref)) : null, at = a && moves[a.ref];
+    if (to) {
+      const dr = ((to.rotation ?? p.rotation) - p.rotation + 360) % 360;
+      return { ...p, x: to.x ?? p.x, y: to.y ?? p.y, rotation: (to.rotation ?? p.rotation) % 360, dr };
+    }
+    const a = follow.has(p.ref) && !moves[p.ref] ? byRef.get(follow.get(p.ref)) : null,
+      at = a && moves[a.ref];
     if (!at) return p;
-    const turn = ((at.rotation ?? a.rotation) - a.rotation + 360) % 360, t = (turn * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
-    const dx = p.x - a.x, dy = p.y - a.y, own = p.layer === a.layer ? turn : -turn; // a part on the other side turns the other way, seen from its side
-    return { ...p, x: r4((at.x ?? a.x) + c * dx - s * dy), y: r4((at.y ?? a.y) + s * dx + c * dy), rotation: turnOf(p.rotation + own) };
+    const turn = ((at.rotation ?? a.rotation) - a.rotation + 360) % 360,
+      t = (turn * Math.PI) / 180,
+      c = Math.cos(t),
+      s = Math.sin(t);
+    const dx = p.x - a.x,
+      dy = p.y - a.y,
+      own = p.layer === a.layer ? turn : -turn; // a part on the other side turns the other way, seen from its side
+    return {
+      ...p,
+      x: r4((at.x ?? a.x) + c * dx - s * dy),
+      y: r4((at.y ?? a.y) + s * dx + c * dy),
+      rotation: turnOf(p.rotation + own),
+    };
   };
   const parts = circuit.parts.map(moved).map(({ dr, ...p }) => p);
-  const shifted = new Set(parts.filter((p, i) => p.x !== circuit.parts[i].x || p.y !== circuit.parts[i].y || p.rotation !== circuit.parts[i].rotation).map((p) => p.ref)); // a kept island to a part that moved apart is left to routing
-  const kept = circuit.kept && { ...circuit.kept, islands: circuit.kept.islands.filter((k) => !k.pins.some((x) => shifted.has(x.split('.')[0]))) };
+  const shifted = new Set(
+    parts
+      .filter(
+        (p, i) => p.x !== circuit.parts[i].x || p.y !== circuit.parts[i].y || p.rotation !== circuit.parts[i].rotation,
+      )
+      .map((p) => p.ref),
+  ); // a kept island to a part that moved apart is left to routing
+  const kept = circuit.kept && {
+    ...circuit.kept,
+    islands: circuit.kept.islands.filter((k) => !k.pins.some((x) => shifted.has(x.split('.')[0]))),
+  };
   if (kept) {
     kept.stubs = (kept.stubs || []).filter((b) => !shifted.has(b.pin.split('.')[0]));
     const ids = new Set([...kept.islands.map((k) => k.id), ...kept.stubs.map((b) => b.id)]);
-    kept.tracks = kept.tracks.filter((g) => ids.has(g.island ?? g.stub)); kept.vias = kept.vias.filter((v) => ids.has(v.island ?? v.stub));
+    kept.tracks = kept.tracks.filter((g) => ids.has(g.island ?? g.stub));
+    kept.vias = kept.vias.filter((v) => ids.has(v.island ?? v.stub));
   }
   return { ...circuit, ...(kept ? { kept } : {}), parts };
 }
@@ -847,105 +1683,248 @@ export function arrange(circuit, moves, rules = circuit.placement || learnPlacem
  * @param {object} circuit @param {string[]} refs @param {{ turn?: number, dx?: number, dy?: number }} move @param {{ keep?: boolean }} [o]
  */
 export function moveGroup(circuit, refs, { turn = 0, dx = 0, dy = 0 } = {}, { keep = false } = {}) {
-  const set = new Set(refs), missing = refs.filter((r) => !circuit.parts.some((p) => p.ref === r));
+  const set = new Set(refs),
+    missing = refs.filter((r) => !circuit.parts.some((p) => p.ref === r));
   if (missing.length) throw new Error(`moveGroup: no part ${missing.join(', ')} in the circuit`);
   if (turn % 90) throw new Error(`moveGroup: turn in quarter turns (0, 90, 180, 270), not ${turn}`);
-  const t = (turn * Math.PI) / 180, c = Math.round(Math.cos(t)), s = Math.round(Math.sin(t));
+  const t = (turn * Math.PI) / 180,
+    c = Math.round(Math.cos(t)),
+    s = Math.round(Math.sin(t));
   const at = ({ x, y }) => ({ x: r4(c * x - s * y + dx), y: r4(s * x + c * y + dy) });
   let kept = circuit.kept;
-  if (keep) { // the source's copper wholly within the group, moved with it
-    if (!circuit.routing) throw new Error('moveGroup: keep needs the source\'s tracks (circuit.routing, from fromKicadPcb)');
+  if (keep) {
+    // the source's copper wholly within the group, moved with it
+    if (!circuit.routing)
+      throw new Error("moveGroup: keep needs the source's tracks (circuit.routing, from fromKicadPcb)");
     const k = islands(circuit, set);
-    kept = { tracks: [...(kept?.tracks || []), ...k.tracks.map((g) => ({ ...g, a: at(g.a), b: at(g.b) }))],
-      vias: [...(kept?.vias || []), ...k.vias.map((v) => ({ ...v, ...at(v) }))], islands: [...(kept?.islands || []), ...k.islands],
-      stubs: [...(kept?.stubs || []), ...k.stubs.map((b) => ({ ...b, end: { ...b.end, ...at(b.end) } }))] };
+    kept = {
+      tracks: [...(kept?.tracks || []), ...k.tracks.map((g) => ({ ...g, a: at(g.a), b: at(g.b) }))],
+      vias: [...(kept?.vias || []), ...k.vias.map((v) => ({ ...v, ...at(v) }))],
+      islands: [...(kept?.islands || []), ...k.islands],
+      stubs: [...(kept?.stubs || []), ...k.stubs.map((b) => ({ ...b, end: { ...b.end, ...at(b.end) } }))],
+    };
   }
-  return { ...circuit, ...(kept ? { kept } : {}), parts: circuit.parts.map((p) => (!set.has(p.ref) ? p : {
-    ...p, ...at(p), rotation: turnOf(p.rotation + (p.layer === 'bottom' ? -turn : turn))
-  })) };
+  return {
+    ...circuit,
+    ...(kept ? { kept } : {}),
+    parts: circuit.parts.map((p) =>
+      !set.has(p.ref)
+        ? p
+        : {
+            ...p,
+            ...at(p),
+            rotation: turnOf(p.rotation + (p.layer === 'bottom' ? -turn : turn)),
+          },
+    ),
+  };
 }
 
 // The source's copper in islands: tracks and vias joined end to end, through a via, or by touching a pad of their net.
 // Returns the islands that touch only pads of the given parts (at least one): { tracks, vias, islands: [{ id, net,
 // pins, via }] }, each track and via carrying its island's id. Islands touching any other part, or no pad, are left.
 function islands(circuit, refs) {
-  const { tracks, vias } = circuit.routing, near = 0.01;
-  const pads = circuit.parts.flatMap((p) => padsOnBoard(p).map((q) => {
-    const turned = turnOf(p.rotation + q.angle) % 180 === 90;
-    return { ref: p.ref, pin: q.pin, net: q.net, x: q.bx, y: q.by, w: turned ? q.h : q.w, h: turned ? q.w : q.h, layer: q.smd ? p.layer : null };
-  }));
-  const onSeg = (pt, g) => { const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, l = dx * dx + dy * dy, u = l ? Math.max(0, Math.min(1, ((pt.x - g.a.x) * dx + (pt.y - g.a.y) * dy) / l)) : 0; return Math.hypot(pt.x - g.a.x - u * dx, pt.y - g.a.y - u * dy) <= near; };
+  const { tracks, vias } = circuit.routing,
+    near = 0.01;
+  const pads = circuit.parts.flatMap((p) =>
+    padsOnBoard(p).map((q) => {
+      const turned = turnOf(p.rotation + q.angle) % 180 === 90;
+      return {
+        ref: p.ref,
+        pin: q.pin,
+        net: q.net,
+        x: q.bx,
+        y: q.by,
+        w: turned ? q.h : q.w,
+        h: turned ? q.w : q.h,
+        layer: q.smd ? p.layer : null,
+      };
+    }),
+  );
+  const onSeg = (pt, g) => {
+    const dx = g.b.x - g.a.x,
+      dy = g.b.y - g.a.y,
+      l = dx * dx + dy * dy,
+      u = l ? Math.max(0, Math.min(1, ((pt.x - g.a.x) * dx + (pt.y - g.a.y) * dy) / l)) : 0;
+    return Math.hypot(pt.x - g.a.x - u * dx, pt.y - g.a.y - u * dy) <= near;
+  };
   // copper touching copper: a track's end within half its width of the pad (as KiCad joins them), a via within its radius
-  const inPad = (pt, q, layer, reach = 0) => (!q.layer || !layer || q.layer === layer) && Math.abs(pt.x - q.x) <= q.w / 2 + reach + near && Math.abs(pt.y - q.y) <= q.h / 2 + reach + near;
-  const nodes = [...tracks.map((g, i) => ({ kind: 't', i, g, net: g.net })), ...vias.map((v, i) => ({ kind: 'v', i, v, net: v.net }))];
-  const adj = nodes.map(() => []), up = nodes.map((_, i) => i), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = (i, j) => { up[find(i)] = find(j); };
-  const byNet = new Map(); nodes.forEach((n, i) => byNet.set(n.net, [...(byNet.get(n.net) || []), i]));
-  for (const list of byNet.values()) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
-    const A = nodes[list[x]], B = nodes[list[y]];
-    const touch = A.kind === 't' && B.kind === 't' ? A.g.layer === B.g.layer && (onSeg(A.g.a, B.g) || onSeg(A.g.b, B.g) || onSeg(B.g.a, A.g) || onSeg(B.g.b, A.g))
-      : A.kind === 'v' && B.kind === 'v' ? Math.hypot(A.v.x - B.v.x, A.v.y - B.v.y) <= (A.v.pad + B.v.pad) / 2
-        : (() => { const [t, v] = A.kind === 't' ? [A.g, B.v] : [B.g, A.v]; return Math.hypot(t.a.x - v.x, t.a.y - v.y) <= v.pad / 2 + near || Math.hypot(t.b.x - v.x, t.b.y - v.y) <= v.pad / 2 + near; })();
-    if (touch) { join(list[x], list[y]); adj[list[x]].push(list[y]); adj[list[y]].push(list[x]); }
-  }
+  const inPad = (pt, q, layer, reach = 0) =>
+    (!q.layer || !layer || q.layer === layer) &&
+    Math.abs(pt.x - q.x) <= q.w / 2 + reach + near &&
+    Math.abs(pt.y - q.y) <= q.h / 2 + reach + near;
+  const nodes = [
+    ...tracks.map((g, i) => ({ kind: 't', i, g, net: g.net })),
+    ...vias.map((v, i) => ({ kind: 'v', i, v, net: v.net })),
+  ];
+  const adj = nodes.map(() => []),
+    up = nodes.map((_, i) => i),
+    find = (i) => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    join = (i, j) => {
+      up[find(i)] = find(j);
+    };
+  const byNet = new Map();
+  nodes.forEach((n, i) => byNet.set(n.net, [...(byNet.get(n.net) || []), i]));
+  for (const list of byNet.values())
+    for (let x = 0; x < list.length; x++)
+      for (let y = x + 1; y < list.length; y++) {
+        const A = nodes[list[x]],
+          B = nodes[list[y]];
+        const touch =
+          A.kind === 't' && B.kind === 't'
+            ? A.g.layer === B.g.layer &&
+              (onSeg(A.g.a, B.g) || onSeg(A.g.b, B.g) || onSeg(B.g.a, A.g) || onSeg(B.g.b, A.g))
+            : A.kind === 'v' && B.kind === 'v'
+              ? Math.hypot(A.v.x - B.v.x, A.v.y - B.v.y) <= (A.v.pad + B.v.pad) / 2
+              : (() => {
+                  const [t, v] = A.kind === 't' ? [A.g, B.v] : [B.g, A.v];
+                  return (
+                    Math.hypot(t.a.x - v.x, t.a.y - v.y) <= v.pad / 2 + near ||
+                    Math.hypot(t.b.x - v.x, t.b.y - v.y) <= v.pad / 2 + near
+                  );
+                })();
+        if (touch) {
+          join(list[x], list[y]);
+          adj[list[x]].push(list[y]);
+          adj[list[y]].push(list[x]);
+        }
+      }
   const touched = new Map(); // island root -> pads it touches
   nodes.forEach((n, i) => {
-    const hit = pads.filter((q) => q.net === n.net && (n.kind === 't' ? inPad(n.g.a, q, n.g.layer, n.g.width / 2) || inPad(n.g.b, q, n.g.layer, n.g.width / 2) : inPad(n.v, q, null, n.v.pad / 2)));
-    const r = find(i); touched.set(r, [...(touched.get(r) || []), ...hit]);
+    const hit = pads.filter(
+      (q) =>
+        q.net === n.net &&
+        (n.kind === 't'
+          ? inPad(n.g.a, q, n.g.layer, n.g.width / 2) || inPad(n.g.b, q, n.g.layer, n.g.width / 2)
+          : inPad(n.v, q, null, n.v.pad / 2)),
+    );
+    const r = find(i);
+    touched.set(r, [...(touched.get(r) || []), ...hit]);
   });
   const keep = new Map(); // root -> island
-  for (const [r, hit] of touched) if (hit.length && hit.every((q) => refs.has(q.ref)))
-    keep.set(r, { id: `island${keep.size + 1}`, net: nodes[r].net, pins: [...new Set(hit.map((q) => `${q.ref}.${q.pin}`))], via: false });
+  for (const [r, hit] of touched)
+    if (hit.length && hit.every((q) => refs.has(q.ref)))
+      keep.set(r, {
+        id: `island${keep.size + 1}`,
+        net: nodes[r].net,
+        pins: [...new Set(hit.map((q) => `${q.ref}.${q.pin}`))],
+        via: false,
+      });
   // A kept piece's dead ends (a branch that led somewhere left behind): trimmed, track by track
-  const dead = new Set(), ends = (i) => { const g = nodes[i].g; return [g.a, g.b]; };
+  const dead = new Set(),
+    ends = (i) => {
+      const g = nodes[i].g;
+      return [g.a, g.b];
+    };
   for (let again = true; again;) {
     again = false;
     nodes.forEach((n, i) => {
       if (n.kind !== 't' || dead.has(i) || !keep.has(find(i))) return;
-      const free = ends(i).some((pt) => !pads.some((q) => q.net === n.net && inPad(pt, q, n.g.layer, n.g.width / 2))
-        && !adj[i].some((j) => !dead.has(j) && (nodes[j].kind === 'v' ? Math.hypot(pt.x - nodes[j].v.x, pt.y - nodes[j].v.y) <= nodes[j].v.pad / 2 + near : onSeg(pt, nodes[j].g) || [nodes[j].g.a, nodes[j].g.b].some((e) => Math.hypot(e.x - pt.x, e.y - pt.y) <= near))));
-      if (free) { dead.add(i); again = true; }
+      const free = ends(i).some(
+        (pt) =>
+          !pads.some((q) => q.net === n.net && inPad(pt, q, n.g.layer, n.g.width / 2)) &&
+          !adj[i].some(
+            (j) =>
+              !dead.has(j) &&
+              (nodes[j].kind === 'v'
+                ? Math.hypot(pt.x - nodes[j].v.x, pt.y - nodes[j].v.y) <= nodes[j].v.pad / 2 + near
+                : onSeg(pt, nodes[j].g) ||
+                  [nodes[j].g.a, nodes[j].g.b].some((e) => Math.hypot(e.x - pt.x, e.y - pt.y) <= near)),
+          ),
+      );
+      if (free) {
+        dead.add(i);
+        again = true;
+      }
     });
   }
   // A track's end that stops just short of its pad (its copper overlapping it, as KiCad joins them) is moved onto the pad
-  const onto = (pt, net, layer, reach) => { const q = pads.find((d) => d.net === net && inPad(pt, d, layer, reach) && !inPad(pt, d, layer));
-    return q ? { x: r4(Math.min(Math.max(pt.x, q.x - q.w / 2 + 0.01), q.x + q.w / 2 - 0.01)), y: r4(Math.min(Math.max(pt.y, q.y - q.h / 2 + 0.01), q.y + q.h / 2 - 0.01)) } : pt; };
-  const snapped = (g) => ({ ...g, a: onto(g.a, g.net, g.layer, g.width / 2), b: onto(g.b, g.net, g.layer, g.width / 2) });
+  const onto = (pt, net, layer, reach) => {
+    const q = pads.find((d) => d.net === net && inPad(pt, d, layer, reach) && !inPad(pt, d, layer));
+    return q
+      ? {
+          x: r4(Math.min(Math.max(pt.x, q.x - q.w / 2 + 0.01), q.x + q.w / 2 - 0.01)),
+          y: r4(Math.min(Math.max(pt.y, q.y - q.h / 2 + 0.01), q.y + q.h / 2 - 0.01)),
+        }
+      : pt;
+  };
+  const snapped = (g) => ({
+    ...g,
+    a: onto(g.a, g.net, g.layer, g.width / 2),
+    b: onto(g.b, g.net, g.layer, g.width / 2),
+  });
   const out = { tracks: [], vias: [], islands: [], stubs: [] };
-  nodes.forEach((n, i) => { const k = keep.get(find(i)); if (!k || dead.has(i)) return; if (n.kind === 't') out.tracks.push({ ...snapped(n.g), island: k.id }); else { k.via = true; out.vias.push({ ...n.v, island: k.id }); } });
+  nodes.forEach((n, i) => {
+    const k = keep.get(find(i));
+    if (!k || dead.has(i)) return;
+    if (n.kind === 't') out.tracks.push({ ...snapped(n.g), island: k.id });
+    else {
+      k.via = true;
+      out.vias.push({ ...n.v, island: k.id });
+    }
+  });
   out.islands = [...keep.values()];
   // Breakouts: an island from one of the block's pins out to other parts keeps its stretch within the block's bounds,
   // from the pin to where it leaves (a fine-pitch chip's escape, proven); the rest is routed from the stub's end
   const own = pads.filter((q) => refs.has(q.ref));
   if (!own.length) return out;
-  const box = { x0: Math.min(...own.map((q) => q.x - q.w / 2)) - 0.3, x1: Math.max(...own.map((q) => q.x + q.w / 2)) + 0.3, y0: Math.min(...own.map((q) => q.y - q.h / 2)) - 0.3, y1: Math.max(...own.map((q) => q.y + q.h / 2)) + 0.3 };
+  const box = {
+    x0: Math.min(...own.map((q) => q.x - q.w / 2)) - 0.3,
+    x1: Math.max(...own.map((q) => q.x + q.w / 2)) + 0.3,
+    y0: Math.min(...own.map((q) => q.y - q.h / 2)) - 0.3,
+    y1: Math.max(...own.map((q) => q.y + q.h / 2)) + 0.3,
+  };
   const inBox = (pt) => pt.x >= box.x0 && pt.x <= box.x1 && pt.y >= box.y0 && pt.y <= box.y1;
   const inside = (n) => (n.kind === 't' ? inBox(n.g.a) && inBox(n.g.b) : inBox(n.v));
   for (const [r, hit] of touched) {
     const mine = [...new Set(hit.filter((q) => refs.has(q.ref)).map((q) => `${q.ref}.${q.pin}`))];
     if (keep.has(r) || mine.length !== 1 || hit.every((q) => refs.has(q.ref))) continue;
     const pin = own.find((q) => `${q.ref}.${q.pin}` === mine[0]);
-    const touches = (n) => (n.kind === 't' ? inPad(n.g.a, pin, n.g.layer, n.g.width / 2) || inPad(n.g.b, pin, n.g.layer, n.g.width / 2) : inPad(n.v, pin, null, n.v.pad / 2));
+    const touches = (n) =>
+      n.kind === 't'
+        ? inPad(n.g.a, pin, n.g.layer, n.g.width / 2) || inPad(n.g.b, pin, n.g.layer, n.g.width / 2)
+        : inPad(n.v, pin, null, n.v.pad / 2);
     const start = nodes.map((n, i) => i).filter((i) => find(i) === r && touches(nodes[i]));
     // From the pin outward: whole pieces within the bounds, and the one track that crosses them cut where it does
-    const seen = new Set(), cut = [], queue = [];
+    const seen = new Set(),
+      cut = [],
+      queue = [];
     const visit = (j, from) => {
       if (seen.has(j)) return;
       const n = nodes[j];
-      if (inside(n)) { seen.add(j); queue.push(j); return; }
+      if (inside(n)) {
+        seen.add(j);
+        queue.push(j);
+        return;
+      }
       if (n.kind !== 't') return cut.push(null); // a via outside: give up on a stub
       const [p, q] = inBox(n.g.a) ? [n.g.a, n.g.b] : inBox(n.g.b) ? [n.g.b, n.g.a] : [null, null];
       if (!p) return cut.push(null);
       let t = 1; // where p -> q leaves the box
-      for (const [d, lo, hi, o] of [[q.x - p.x, box.x0, box.x1, p.x], [q.y - p.y, box.y0, box.y1, p.y]]) if (d) t = Math.min(t, ((d > 0 ? hi : lo) - o) / d);
+      for (const [d, lo, hi, o] of [
+        [q.x - p.x, box.x0, box.x1, p.x],
+        [q.y - p.y, box.y0, box.y1, p.y],
+      ])
+        if (d) t = Math.min(t, ((d > 0 ? hi : lo) - o) / d);
       cut.push({ g: { ...n.g, a: p, b: { x: r4(p.x + (q.x - p.x) * t), y: r4(p.y + (q.y - p.y) * t) } } });
     };
     for (const i of start) visit(i);
-    while (queue.length) { const i = queue.shift(); for (const j of adj[i]) visit(j, i); }
+    while (queue.length) {
+      const i = queue.shift();
+      for (const j of adj[i]) visit(j, i);
+    }
     if (cut.length !== 1 || !cut[0]) continue; // no way out, more than one, or not a plain track: routed whole
-    const id = `stub${out.stubs.length + 1}`, g = cut[0].g;
+    const id = `stub${out.stubs.length + 1}`,
+      g = cut[0].g;
     out.stubs.push({ id, net: g.net, pin: mine[0], end: { x: g.b.x, y: g.b.y, layer: g.layer } });
     out.tracks.push({ ...snapped(g), stub: id });
-    for (const i of seen) { const n = nodes[i]; if (n.kind === 't') out.tracks.push({ ...snapped(n.g), stub: id }); else out.vias.push({ ...n.v, stub: id }); }
+    for (const i of seen) {
+      const n = nodes[i];
+      if (n.kind === 't') out.tracks.push({ ...snapped(n.g), stub: id });
+      else out.vias.push({ ...n.v, stub: id });
+    }
   }
   return out;
 }
@@ -956,15 +1935,29 @@ function islands(circuit, refs) {
  * @param {object} circuit @param {object[]} [rules]
  */
 export function placementChecks(circuit, rules = circuit.placement || learnPlacement(circuit)) {
-  const byRef = new Map(circuit.parts.map((p) => [p.ref, p])), out = [];
+  const byRef = new Map(circuit.parts.map((p) => [p.ref, p])),
+    out = [];
   for (const r of rules) {
-    const p = byRef.get(r.part), a = byRef.get(r.anchor);
-    if (!p || !a) { out.push({ level: 'fail', text: `placement: ${!p ? r.part : r.anchor} isn't on the board` }); continue; }
-    const pin = padsOnBoard(a).filter((q) => q.pin === r.pin), mine = padsOnBoard(p).filter((q) => q.net === r.net);
+    const p = byRef.get(r.part),
+      a = byRef.get(r.anchor);
+    if (!p || !a) {
+      out.push({ level: 'fail', text: `placement: ${!p ? r.part : r.anchor} isn't on the board` });
+      continue;
+    }
+    const pin = padsOnBoard(a).filter((q) => q.pin === r.pin),
+      mine = padsOnBoard(p).filter((q) => q.net === r.net);
     const d = Math.min(...mine.flatMap((q) => pin.map((x) => Math.hypot(x.bx - q.bx, x.by - q.by))));
-    if (!(d <= r.max + 1e-6)) out.push({ level: 'fail', text: `placement: ${r.part} is ${mm(d)} mm from ${r.anchor} pin ${r.pin} (${r.net}): at most ${mm(r.max)} (${mm(r.source)} on the source)` });
+    if (!(d <= r.max + 1e-6))
+      out.push({
+        level: 'fail',
+        text: `placement: ${r.part} is ${mm(d)} mm from ${r.anchor} pin ${r.pin} (${r.net}): at most ${mm(r.max)} (${mm(r.source)} on the source)`,
+      });
   }
-  if (!out.length) out.push({ level: 'pass', text: `placement: all ${rules.length} small parts within reach of their anchors, as the source has them` });
+  if (!out.length)
+    out.push({
+      level: 'pass',
+      text: `placement: all ${rules.length} small parts within reach of their anchors, as the source has them`,
+    });
   return out;
 }
 
@@ -975,39 +1968,98 @@ export function placementChecks(circuit, rules = circuit.placement || learnPlace
  */
 export function sameCircuit(json, circuit, o = {}, added = []) {
   const onBoard = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name)); // nets the board has planes for
-  const left = { ...clone(circuit, o).nets }, all = { ...circuit.nets };
-  for (const a of added) { if (!all[a.net]) left[a.net] = true; all[a.net] = [...(all[a.net] || a.joins), a.pin]; } // declared new pins: expected too
-  const nets = Object.fromEntries(Object.entries(all).filter(([n]) => left[n] || onBoard.has(n))
-    .map(([n, pins]) => [n, pins.map((x) => { const i = x.indexOf('.'); return `${x.slice(0, i)}.pin${x.slice(i + 1)}`; })]));
-  const up = new Map(), find = (a) => { while (up.get(a) !== a) a = up.get(a); return a; };
-  const join = (a, b) => { up.set(find(a), find(b)); };
+  const left = { ...clone(circuit, o).nets },
+    all = { ...circuit.nets };
+  for (const a of added) {
+    if (!all[a.net]) left[a.net] = true;
+    all[a.net] = [...(all[a.net] || a.joins), a.pin];
+  } // declared new pins: expected too
+  const nets = Object.fromEntries(
+    Object.entries(all)
+      .filter(([n]) => left[n] || onBoard.has(n))
+      .map(([n, pins]) => [
+        n,
+        pins.map((x) => {
+          const i = x.indexOf('.');
+          return `${x.slice(0, i)}.pin${x.slice(i + 1)}`;
+        }),
+      ]),
+  );
+  const up = new Map(),
+    find = (a) => {
+      while (up.get(a) !== a) a = up.get(a);
+      return a;
+    };
+  const join = (a, b) => {
+    up.set(find(a), find(b));
+  };
   const comp = new Map(json.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e]));
-  const name = new Map(json.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, `${comp.get(e.source_component_id)?.name}.${e.name}`]));
+  const name = new Map(
+    json
+      .filter((e) => e.type === 'source_port')
+      .map((e) => [e.source_port_id, `${comp.get(e.source_component_id)?.name}.${e.name}`]),
+  );
   for (const id of name.keys()) up.set(id, id);
-  for (const c of comp.values()) for (const g of c.internally_connected_source_port_ids || []) g.forEach((id) => join(id, g[0]));
+  for (const c of comp.values())
+    for (const g of c.internally_connected_source_port_ids || []) g.forEach((id) => join(id, g[0]));
   for (const t of json.filter((e) => e.type === 'source_trace')) {
     t.connected_source_port_ids.forEach((id) => join(id, t.connected_source_port_ids[0]));
-    for (const n of t.connected_source_net_ids || []) { if (!up.has(n)) up.set(n, n); join(t.connected_source_port_ids[0], n); } // a pad joined to a plane
+    for (const n of t.connected_source_net_ids || []) {
+      if (!up.has(n)) up.set(n, n);
+      join(t.connected_source_port_ids[0], n);
+    } // a pad joined to a plane
   }
   const group = new Map(); // pin name -> group
   for (const [id, n] of name) group.set(n, find(id));
   for (const [n, pins] of Object.entries(nets)) if (!left[n]) nets[n] = pins.filter((p) => group.has(p)); // a pin with no pad here (castellated): out of its plane too
-  const out = [], missing = [], split = [], shorted = [];
+  const out = [],
+    missing = [],
+    split = [],
+    shorted = [];
   const owner = new Map(); // group -> net
   for (const [net, pins] of Object.entries(nets)) {
     const gs = new Set(pins.map((p) => group.get(p)));
-    if (gs.has(undefined)) { missing.push(`${net}: ${pins.filter((p) => !group.has(p)).join(', ')}`); continue; }
+    if (gs.has(undefined)) {
+      missing.push(`${net}: ${pins.filter((p) => !group.has(p)).join(', ')}`);
+      continue;
+    }
     if (gs.size > 1) split.push(net);
-    for (const g of gs) { if (owner.has(g) && owner.get(g) !== net) shorted.push(`${owner.get(g)} and ${net}`); owner.set(g, net); }
+    for (const g of gs) {
+      if (owner.has(g) && owner.get(g) !== net) shorted.push(`${owner.get(g)} and ${net}`);
+      owner.set(g, net);
+    }
   }
   const extra = []; // board pins in a net's group that the source doesn't put in that net
-  for (const [pin, g] of group) { const net = owner.get(g); if (net && !nets[net].includes(pin)) extra.push(`${pin} in ${net}`); }
-  if (extra.length) out.push({ level: 'fail', text: `${extra.length} pins joined to nets the source leaves them out of: ${extra.slice(0, 5).join(', ')}` });
+  for (const [pin, g] of group) {
+    const net = owner.get(g);
+    if (net && !nets[net].includes(pin)) extra.push(`${pin} in ${net}`);
+  }
+  if (extra.length)
+    out.push({
+      level: 'fail',
+      text: `${extra.length} pins joined to nets the source leaves them out of: ${extra.slice(0, 5).join(', ')}`,
+    });
   const n = Object.keys(nets).length;
-  if (missing.length) out.push({ level: 'fail', text: `${missing.length} nets name pins the board doesn't have: ${missing.slice(0, 3).join('; ')}` });
-  if (split.length) out.push({ level: 'fail', text: `${split.length} nets are split in two or more on the board: ${split.slice(0, 5).join(', ')}` });
-  if (shorted.length) out.push({ level: 'fail', text: `nets joined that the source keeps apart: ${[...new Set(shorted)].slice(0, 5).join('; ')}` });
-  if (!out.length) out.push({ level: 'pass', text: `same circuit as the source: all ${n} nets join the same pins, and no others${Object.keys(all).length > n ? ` (${Object.keys(all).length - n} left to planes)` : ''}${added.length ? `, plus ${added.length} pins added: ${added.map((a) => `${a.pin} (${a.net.replace(/^\//, '')})`).join(', ')}` : ''}` });
+  if (missing.length)
+    out.push({
+      level: 'fail',
+      text: `${missing.length} nets name pins the board doesn't have: ${missing.slice(0, 3).join('; ')}`,
+    });
+  if (split.length)
+    out.push({
+      level: 'fail',
+      text: `${split.length} nets are split in two or more on the board: ${split.slice(0, 5).join(', ')}`,
+    });
+  if (shorted.length)
+    out.push({
+      level: 'fail',
+      text: `nets joined that the source keeps apart: ${[...new Set(shorted)].slice(0, 5).join('; ')}`,
+    });
+  if (!out.length)
+    out.push({
+      level: 'pass',
+      text: `same circuit as the source: all ${n} nets join the same pins, and no others${Object.keys(all).length > n ? ` (${Object.keys(all).length - n} left to planes)` : ''}${added.length ? `, plus ${added.length} pins added: ${added.map((a) => `${a.pin} (${a.net.replace(/^\//, '')})`).join(', ')}` : ''}`,
+    });
   return out;
 }
 
@@ -1020,11 +2072,21 @@ export function sameCircuit(json, circuit, o = {}, added = []) {
 export function wrlMesh(text, unit = 2.54) {
   const out = [];
   for (const m of text.matchAll(/coordIndex\s*\[([^\]]*)\][\s\S]*?point\s*\[([^\]]*)\]/g)) {
-    const pts = m[2].split(',').map((p) => p.trim().split(/\s+/).map((n) => Number(n) * unit)).filter((p) => p.length === 3 && p.every(Number.isFinite));
+    const pts = m[2]
+      .split(',')
+      .map((p) =>
+        p
+          .trim()
+          .split(/\s+/)
+          .map((n) => Number(n) * unit),
+      )
+      .filter((p) => p.length === 3 && p.every(Number.isFinite));
     let face = [];
     for (const n of m[1].split(',').map((x) => Number(x.trim()))) {
-      if (n === -1) { for (let i = 1; i + 1 < face.length; i++) out.push([pts[face[0]], pts[face[i]], pts[face[i + 1]]]); face = []; }
-      else if (Number.isInteger(n) && pts[n]) face.push(n);
+      if (n === -1) {
+        for (let i = 1; i + 1 < face.length; i++) out.push([pts[face[0]], pts[face[i]], pts[face[i + 1]]]);
+        face = [];
+      } else if (Number.isInteger(n) && pts[n]) face.push(n);
     }
   }
   return out;
@@ -1036,10 +2098,23 @@ export function wrlMesh(text, unit = 2.54) {
  * @param {string} text @returns {{ min: number[], max: number[] } | null}
  */
 export function stepBounds(text) {
-  const k = /SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/i.test(text) ? 1 : /INCH/i.test(text) ? 25.4 : /SI_UNIT\s*\(\s*\$\s*,\s*\.METRE\./i.test(text) ? 1000 : 1;
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const m of text.matchAll(/CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*\)/g))
-    for (let i = 0; i < 3; i++) { const v = Number(m[i + 1]) * k; min[i] = Math.min(min[i], v); max[i] = Math.max(max[i], v); }
+  const k = /SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/i.test(text)
+    ? 1
+    : /INCH/i.test(text)
+      ? 25.4
+      : /SI_UNIT\s*\(\s*\$\s*,\s*\.METRE\./i.test(text)
+        ? 1000
+        : 1;
+  const min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
+  for (const m of text.matchAll(
+    /CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*\)/g,
+  ))
+    for (let i = 0; i < 3; i++) {
+      const v = Number(m[i + 1]) * k;
+      min[i] = Math.min(min[i], v);
+      max[i] = Math.max(max[i], v);
+    }
   return Number.isFinite(min[0]) ? { min: min.map(r4), max: max.map(r4) } : null;
 }
 
@@ -1050,16 +2125,44 @@ export function stepBounds(text) {
  * below it, 3 mm above). Give the result as a part's `model`: { boxes } in the part's frame, z from the board's top.
  * @param {{ x, y }[]} holes in the part's frame @param {object} [o] { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
  */
-export function pinHeaders(holes, { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 } = {}) {
+export function pinHeaders(
+  holes,
+  { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 } = {},
+) {
   const bottom = -thickness - spacer; // the spacer's underside, from the board's top
-  return { boxes: holes.flatMap(({ x, y }) => [
-    { min: [x - pitch / 2, y - pitch / 2, bottom], max: [x + pitch / 2, y + pitch / 2, -thickness] },
-    { min: [x - pin / 2, y - pin / 2, bottom - below], max: [x + pin / 2, y + pin / 2, -thickness + above] }]) };
+  return {
+    boxes: holes.flatMap(({ x, y }) => [
+      { min: [x - pitch / 2, y - pitch / 2, bottom], max: [x + pitch / 2, y + pitch / 2, -thickness] },
+      { min: [x - pin / 2, y - pin / 2, bottom - below], max: [x + pin / 2, y + pin / 2, -thickness + above] },
+    ]),
+  };
 }
 
 function boxMesh({ min: [x0, y0, z0], max: [x1, y1, z1] }) {
-  const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-  return [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].map((f) => f.map((i) => v[i]));
+  const v = [
+    [x0, y0, z0],
+    [x1, y0, z0],
+    [x1, y1, z0],
+    [x0, y1, z0],
+    [x0, y0, z1],
+    [x1, y0, z1],
+    [x1, y1, z1],
+    [x0, y1, z1],
+  ];
+  return [
+    [0, 2, 1],
+    [0, 3, 2],
+    [4, 5, 6],
+    [4, 6, 7],
+    [0, 1, 5],
+    [0, 5, 4],
+    [1, 2, 6],
+    [1, 6, 5],
+    [2, 3, 7],
+    [2, 7, 6],
+    [3, 0, 4],
+    [3, 4, 7],
+  ].map((f) => f.map((i) => v[i]));
 }
 
 /**
@@ -1070,24 +2173,38 @@ function boxMesh({ min: [x0, y0, z0], max: [x1, y1, z1] }) {
  * @param {object[]} json render's @param {{ thickness: number, meshes?: object }} o @returns {number[][][]}
  */
 export function partModels(json, { thickness, meshes = {} }) {
-  const rad = Math.PI / 180, out = [];
+  const rad = Math.PI / 180,
+    out = [];
   for (const c of json.filter((e) => e.type === 'cad_component' && e.rulecad_model)) {
-    const m = c.rulecad_model, tris = m.mesh ? meshes[m.mesh] : m.box ? boxMesh(m.box) : m.boxes ? m.boxes.flatMap(boxMesh) : null;
+    const m = c.rulecad_model,
+      tris = m.mesh ? meshes[m.mesh] : m.box ? boxMesh(m.box) : m.boxes ? m.boxes.flatMap(boxMesh) : null;
     if (!tris) continue;
-    const [sx, sy, sz] = m.scale ?? [1, 1, 1], [rx, ry, rz] = (m.rotate ?? [0, 0, 0]).map((a) => -a * rad), [ox, oy, oz] = m.offset ?? [0, 0, 0];
-    const turn = (v) => { // KiCad's model turn: about x, then y, then z
+    const [sx, sy, sz] = m.scale ?? [1, 1, 1],
+      [rx, ry, rz] = (m.rotate ?? [0, 0, 0]).map((a) => -a * rad),
+      [ox, oy, oz] = m.offset ?? [0, 0, 0];
+    const turn = (v) => {
+      // KiCad's model turn: about x, then y, then z
       let [x, y, z] = v;
       [y, z] = [y * Math.cos(rx) - z * Math.sin(rx), y * Math.sin(rx) + z * Math.cos(rx)];
       [x, z] = [x * Math.cos(ry) + z * Math.sin(ry), -x * Math.sin(ry) + z * Math.cos(ry)];
       [x, y] = [x * Math.cos(rz) - y * Math.sin(rz), x * Math.sin(rz) + y * Math.cos(rz)];
       return [x, y, z];
     };
-    const back = m.layer === 'bottom', t = (m.rotation * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t), tt = (m.turn * Math.PI) / 180;
+    const back = m.layer === 'bottom',
+      t = (m.rotation * Math.PI) / 180,
+      ct = Math.cos(t),
+      st = Math.sin(t),
+      tt = (m.turn * Math.PI) / 180;
     const place = (v) => {
       let [x, y, z] = turn([v[0] * sx, v[1] * sy, v[2] * sz]);
-      x += ox; y += oy; z += oz;
+      x += ox;
+      y += oy;
+      z += oz;
       if (m.turn) [x, y] = [x * Math.cos(tt) - y * Math.sin(tt), x * Math.sin(tt) + y * Math.cos(tt)]; // a part at an angle that isn't a quarter turn
-      if (back) { x = -x; y = -y; } // the part's own frame on the back is the footprint's turned half round (as its pads are)
+      if (back) {
+        x = -x;
+        y = -y;
+      } // the part's own frame on the back is the footprint's turned half round (as its pads are)
       const m1 = back ? -1 : 1;
       return [r4(m.x + m1 * (ct * x - st * y)), r4(m.y + (st * x + ct * y)), r4(back ? -z : thickness + z)];
     };
@@ -1099,33 +2216,76 @@ export function partModels(json, { thickness, meshes = {} }) {
 // ---------- board shapes ----------
 // Outlines for board.outline: closed polygons, counter-clockwise, centred on at (default the origin). Curves are cut
 // into segments (default 8 per quarter circle: fine for a router and a fab, which mills them as arcs anyway).
-const arc = (cx, cy, r, a0, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (Math.PI / 2) * (i / n); return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }; });
+const arc = (cx, cy, r, a0, n) =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = a0 + (Math.PI / 2) * (i / n);
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
 export const shape = {
-  rect: (w, h, { at = [0, 0] } = {}) => shape.polygon([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], { at }),
+  rect: (w, h, { at = [0, 0] } = {}) =>
+    shape.polygon(
+      [
+        [-w / 2, -h / 2],
+        [w / 2, -h / 2],
+        [w / 2, h / 2],
+        [-w / 2, h / 2],
+      ],
+      { at },
+    ),
   // corners rounded to radius r
   rounded: (w, h, r, { at = [0, 0], segments = 8 } = {}) => {
     if (r <= 0) return shape.rect(w, h, { at });
-    const x = w / 2 - r, y = h / 2 - r;
-    return [...arc(x, -y, r, -Math.PI / 2, segments), ...arc(x, y, r, 0, segments), ...arc(-x, y, r, Math.PI / 2, segments), ...arc(-x, -y, r, Math.PI, segments)]
-      .map((p) => ({ x: p.x + at[0], y: p.y + at[1] }));
+    const x = w / 2 - r,
+      y = h / 2 - r;
+    return [
+      ...arc(x, -y, r, -Math.PI / 2, segments),
+      ...arc(x, y, r, 0, segments),
+      ...arc(-x, y, r, Math.PI / 2, segments),
+      ...arc(-x, -y, r, Math.PI, segments),
+    ].map((p) => ({ x: p.x + at[0], y: p.y + at[1] }));
   },
   // corners cut at 45 degrees, b along each side
-  bevelled: (w, h, b, { at = [0, 0] } = {}) => shape.polygon([[-w / 2 + b, -h / 2], [w / 2 - b, -h / 2], [w / 2, -h / 2 + b], [w / 2, h / 2 - b], [w / 2 - b, h / 2], [-w / 2 + b, h / 2], [-w / 2, h / 2 - b], [-w / 2, -h / 2 + b]], { at }),
+  bevelled: (w, h, b, { at = [0, 0] } = {}) =>
+    shape.polygon(
+      [
+        [-w / 2 + b, -h / 2],
+        [w / 2 - b, -h / 2],
+        [w / 2, -h / 2 + b],
+        [w / 2, h / 2 - b],
+        [w / 2 - b, h / 2],
+        [-w / 2 + b, h / 2],
+        [-w / 2, h / 2 - b],
+        [-w / 2, -h / 2 + b],
+      ],
+      { at },
+    ),
   // a ring from radius r0 to r1, open by gap at angle (radians) so it is one outline: for a contact ring's copper
   ring: (r0, r1, { gap = 0.3, angle = 0, segments = 48, at = [0, 0] } = {}) => {
-    const a0 = angle + gap / r1 / 2, a1 = angle + Math.PI * 2 - gap / r1 / 2, b0 = angle + gap / r0 / 2, b1 = angle + Math.PI * 2 - gap / r0 / 2;
-    const arcAt = (r, s, e) => Array.from({ length: segments + 1 }, (_, i) => { const a = s + ((e - s) * i) / segments; return [at[0] + r * Math.cos(a), at[1] + r * Math.sin(a)]; });
+    const a0 = angle + gap / r1 / 2,
+      a1 = angle + Math.PI * 2 - gap / r1 / 2,
+      b0 = angle + gap / r0 / 2,
+      b1 = angle + Math.PI * 2 - gap / r0 / 2;
+    const arcAt = (r, s, e) =>
+      Array.from({ length: segments + 1 }, (_, i) => {
+        const a = s + ((e - s) * i) / segments;
+        return [at[0] + r * Math.cos(a), at[1] + r * Math.sin(a)];
+      });
     return [...arcAt(r1, a0, a1), ...arcAt(r0, b1, b0)];
   },
-  circle: (d, { at = [0, 0], segments = 32 } = {}) => Array.from({ length: segments }, (_, i) => ({ x: at[0] + (d / 2) * Math.cos((Math.PI * 2 * i) / segments), y: at[1] + (d / 2) * Math.sin((Math.PI * 2 * i) / segments) })),
-  polygon: (points, { at = [0, 0] } = {}) => points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] }))
+  circle: (d, { at = [0, 0], segments = 32 } = {}) =>
+    Array.from({ length: segments }, (_, i) => ({
+      x: at[0] + (d / 2) * Math.cos((Math.PI * 2 * i) / segments),
+      y: at[1] + (d / 2) * Math.sin((Math.PI * 2 * i) / segments),
+    })),
+  polygon: (points, { at = [0, 0] } = {}) => points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] })),
 };
 // Is the point inside the polygon? (even-odd rule)
 export function inside(points, x, y) {
   let hit = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i], b = points[j];
-    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+    const a = points[i],
+      b = points[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
   }
   return hit;
 }
@@ -1133,7 +2293,11 @@ export function inside(points, x, y) {
 function toEdge(points, x, y) {
   let d = Infinity;
   for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+    const a = points[i],
+      b = points[(i + 1) % points.length],
+      dx = b.x - a.x,
+      dy = b.y - a.y,
+      l = dx * dx + dy * dy;
     const t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l)) : 0;
     d = Math.min(d, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
   }
@@ -1147,12 +2311,24 @@ export const render = (board, options) => circuitJson(board, options); // option
 // The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z = 0. Its
 // copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its faces
 // triangulate cleanly (cylinders subtracted from a block leave long slivers).
-export function solids(json, { thickness, smooth = 16, models }) { // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
-  const { rectangle, circle, polygon } = jscad.primitives, { subtract } = jscad.booleans, { extrudeLinear } = jscad.extrusions;
+export function solids(json, { thickness, smooth = 16, models }) {
+  // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
+  const { rectangle, circle, polygon } = jscad.primitives,
+    { subtract } = jscad.booleans,
+    { extrudeLinear } = jscad.extrusions;
   const b = json.find((e) => e.type === 'pcb_board');
-  const drills = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map((e) => circle({ center: [e.x + (e.hole_offset_x ?? 0), e.y + (e.hole_offset_y ?? 0)], radius: (e.hole_diameter ?? e.hole_width) / 2, segments: smooth })); // a hole off-centre in its pad, where the fab drills it
-  const outline = b.outline ? polygon({ points: b.outline.map((p) => [p.x, p.y]) }) : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
+  const drills = json
+    .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
+    .map((e) =>
+      circle({
+        center: [e.x + (e.hole_offset_x ?? 0), e.y + (e.hole_offset_y ?? 0)],
+        radius: (e.hole_diameter ?? e.hole_width) / 2,
+        segments: smooth,
+      }),
+    ); // a hole off-centre in its pad, where the fab drills it
+  const outline = b.outline
+    ? polygon({ points: b.outline.map((p) => [p.x, p.y]) })
+    : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
   const board = extrudeLinear({ height: thickness }, drills.length ? subtract(outline, ...drills) : outline);
   const parts = models ? partModels(json, { thickness, meshes: models }) : [];
   return { board, ...(parts.length ? { components: jscad.geometries.geom3.fromPoints(parts) } : {}) }; // the parts' 3D models, where there are any
@@ -1162,8 +2338,15 @@ export function solids(json, { thickness, smooth = 16, models }) { // models: { 
 // size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
 export function outputs(json, matrix) {
   const b = json.find((e) => e.type === 'pcb_board');
-  return { board_x: b.center.x, board_y: b.center.y, board_w: b.width, board_d: b.height, ...(b.outline ? { board_outline: b.outline } : {}), ...(matrix?.pico ? { pico_x: matrix.pico.x, pico_y: matrix.pico.y } : {}),
-    ...Object.fromEntries(Object.entries(matrix?.place || {}).filter(([, n]) => typeof n === 'number')) }; // (where a board puts what an assembly mounts on it: matrix.place, numbers by name)
+  return {
+    board_x: b.center.x,
+    board_y: b.center.y,
+    board_w: b.width,
+    board_d: b.height,
+    ...(b.outline ? { board_outline: b.outline } : {}),
+    ...(matrix?.pico ? { pico_x: matrix.pico.x, pico_y: matrix.pico.y } : {}),
+    ...Object.fromEntries(Object.entries(matrix?.place || {}).filter(([, n]) => typeof n === 'number')),
+  }; // (where a board puts what an assembly mounts on it: matrix.place, numbers by name)
 }
 
 /**
@@ -1175,11 +2358,21 @@ export function outputs(json, matrix) {
  * so a turned part's are swapped). A case reads them to put openings over a USB socket, a light or a button.
  */
 export function parts(json) {
-  const names = Object.fromEntries(json.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e.name]));
-  return Object.fromEntries(json.filter((e) => e.type === 'pcb_component').map((e) => [names[e.source_component_id], { x: e.center.x, y: e.center.y, w: e.width, h: e.height, layer: e.layer, rotation: e.rotation ?? 0 }]));
+  const names = Object.fromEntries(
+    json.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e.name]),
+  );
+  return Object.fromEntries(
+    json
+      .filter((e) => e.type === 'pcb_component')
+      .map((e) => [
+        names[e.source_component_id],
+        { x: e.center.x, y: e.center.y, w: e.width, h: e.height, layer: e.layer, rotation: e.rotation ?? 0 },
+      ]),
+  );
 }
 
-export const holes = (json) => json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id).map((e) => ({ x: e.x, y: e.y, d: e.hole_diameter }));
+export const holes = (json) =>
+  json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id).map((e) => ({ x: e.x, y: e.y, d: e.hole_diameter }));
 
 // ---------- checks ----------
 const mm = (x) => String(Number(x.toFixed(3))); // 0.30000000000000004 reads as 0.3
@@ -1189,247 +2382,660 @@ export { viaHoleGaps }; // (in circuit.mjs, which repairs by it)
 
 // A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
 export function sourceEdgeGap(circuit) {
-  const edges = [circuit.outline, ...(circuit.cutouts || [])].filter((o) => o?.length).flatMap((o) => o.map((p, i) => [p, o[(i + 1) % o.length]]));
-  const ps = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0; return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy); };
-  const gaps = (circuit.routing?.tracks || []).map((g) => Math.min(...edges.map(([a, b]) => Math.min(ps(g.a, a, b), ps(g.b, a, b), ps(a, g.a, g.b), ps(b, g.a, g.b)))) - g.width / 2);
+  const edges = [circuit.outline, ...(circuit.cutouts || [])]
+    .filter((o) => o?.length)
+    .flatMap((o) => o.map((p, i) => [p, o[(i + 1) % o.length]]));
+  const ps = (p, a, b) => {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      l = dx * dx + dy * dy,
+      t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+  const gaps = (circuit.routing?.tracks || []).map(
+    (g) =>
+      Math.min(...edges.map(([a, b]) => Math.min(ps(g.a, a, b), ps(g.b, a, b), ps(a, g.a, g.b), ps(b, g.a, g.b)))) -
+      g.width / 2,
+  );
   return gaps.length && edges.length ? Math.min(...gaps) : null;
 }
 
 // The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them
 // (inherited: the design-rule errors already said to be the source's)
 function kicadRules(json, inherited) {
-  const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map((ref) => ({ ref, edge: 0 }));
+  const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map(
+    (ref) => ({ ref, edge: 0 }),
+  );
   return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
 }
 // A KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest (KiCad's place
 // is 100 mm in, y down)
 function kicadSourceEdge(json, source) {
   const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null;
-  const keptSegs = json.filter((e) => e.type === 'pcb_trace' && e.rulecad_kept).flatMap((t) => t.route.slice(1).map((q, i) => [t.route[i], q]));
-  const onKept = (pos) => keptSegs.some(([a, b]) => { const p = { x: pos.x - 100, y: 100 - pos.y }, dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0; return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 0.02; });
-  return (x) => x.type === 'copper_edge_clearance' && srcEdge != null && x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) && Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3;
+  const keptSegs = json
+    .filter((e) => e.type === 'pcb_trace' && e.rulecad_kept)
+    .flatMap((t) => t.route.slice(1).map((q, i) => [t.route[i], q]));
+  const onKept = (pos) =>
+    keptSegs.some(([a, b]) => {
+      const p = { x: pos.x - 100, y: 100 - pos.y },
+        dx = b.x - a.x,
+        dy = b.y - a.y,
+        l = dx * dx + dy * dy,
+        t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
+      return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 0.02;
+    });
+  return (x) =>
+    x.type === 'copper_edge_clearance' &&
+    srcEdge != null &&
+    x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
+    Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3;
 }
 // The design-rule errors a clone has where its source has them, for kicadRules
 async function sourceErrors(json, source) {
   if (!source?.circuit) return [];
-  const { runAllChecks } = await import('@tscircuit/checks'), same = asSource(json, source.circuit, source.arranged?.kept);
+  const { runAllChecks } = await import('@tscircuit/checks'),
+    same = asSource(json, source.circuit, source.arranged?.kept);
   return (await runAllChecks(structuredClone(json))).filter((e) => same(e));
 }
 
-export async function checks(json, v, matrix, source) { // source: a clone's { circuit, arranged } (its own checks join these)
+export async function checks(json, v, matrix, source) {
+  // source: a clone's { circuit, arranged } (its own checks join these)
   const { runAllChecks } = await import('@tscircuit/checks');
-  const out = [], j = v.jlcpcb;
+  const out = [],
+    j = v.jlcpcb;
   const board = json.find((e) => e.type === 'pcb_board');
   // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
   // part is checked here pad by pad against the outline instead (below)
   // Castellated pads sit on the edge by design: half holes the fab cuts through. They're checked against its rules for them below
   // (with the other pads of their pins: a header pad beside a half hole runs into it, as on a Pico)
-  const b = board, castellated = json.filter((e) => e.type === 'pcb_plated_hole' && e.port_hints?.includes('castellated'));
-  const pinOf = (e) => `${e.pcb_component_id}:${e.port_hints?.[1]}`, edgePins = new Set(castellated.map(pinOf));
-  const halves = new Set(json.filter((e) => e.type === 'pcb_plated_hole' && edgePins.has(pinOf(e))).map((e) => e.pcb_plated_hole_id));
-  const padsOf = (id) => json.filter((e) => e.pcb_component_id === id && ['pcb_smtpad', 'pcb_plated_hole'].includes(e.type) && !halves.has(e.pcb_plated_hole_id));
-  const fits = (id) => board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => inside(board.outline, q.x, q.y)));
-  const onEdge = (e) => { const t = JSON.stringify(e); return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t)); };
+  const b = board,
+    castellated = json.filter((e) => e.type === 'pcb_plated_hole' && e.port_hints?.includes('castellated'));
+  const pinOf = (e) => `${e.pcb_component_id}:${e.port_hints?.[1]}`,
+    edgePins = new Set(castellated.map(pinOf));
+  const halves = new Set(
+    json.filter((e) => e.type === 'pcb_plated_hole' && edgePins.has(pinOf(e))).map((e) => e.pcb_plated_hole_id),
+  );
+  const padsOf = (id) =>
+    json.filter(
+      (e) =>
+        e.pcb_component_id === id &&
+        ['pcb_smtpad', 'pcb_plated_hole'].includes(e.type) &&
+        !halves.has(e.pcb_plated_hole_id),
+    );
+  const fits = (id) =>
+    board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => inside(board.outline, q.x, q.y)));
+  const onEdge = (e) => {
+    const t = JSON.stringify(e);
+    return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t));
+  };
   // A clone's pads as close to the edge as the source has them, and parts that reach past it as they do there, are the
   // source's design (a mid-mount socket in its notch): said, not failed. Anything else near the edge fails as usual
-  const inherited = [], same = source?.circuit ? asSource(json, source.circuit, source.arranged?.kept) : null, planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
+  const inherited = [],
+    same = source?.circuit ? asSource(json, source.circuit, source.arranged?.kept) : null,
+    planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
   // A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
   // nearest track to its edge, copper to edge, measured on the source
-  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null, keptIds = new Set(json.filter((e) => e.type === 'pcb_trace' && e.rulecad_kept).map((e) => e.pcb_trace_id));
-  const keptByEdge = (e) => { const m = e.message?.match(/^Trace too close to board edge \(([\d.]+)mm/), id = JSON.stringify(e).match(/pcb_trace_\d+/)?.[0];
+  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null,
+    keptIds = new Set(json.filter((e) => e.type === 'pcb_trace' && e.rulecad_kept).map((e) => e.pcb_trace_id));
+  const keptByEdge = (e) => {
+    const m = e.message?.match(/^Trace too close to board edge \(([\d.]+)mm/),
+      id = JSON.stringify(e).match(/pcb_trace_\d+/)?.[0];
     if (!m || srcEdge == null || !keptIds.has(id)) return false;
-    const t = json.find((x) => x.pcb_trace_id === id), w = Math.max(...t.route.map((q) => q.width ?? 0));
-    return Number(m[1]) - w / 2 >= srcEdge - 1e-3; };
-  const drc = (await runAllChecks(json)).filter((e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e))
+    const t = json.find((x) => x.pcb_trace_id === id),
+      w = Math.max(...t.route.map((q) => q.width ?? 0));
+    return Number(m[1]) - w / 2 >= srcEdge - 1e-3;
+  };
+  const drc = (await runAllChecks(json))
+    .filter((e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e))
     .filter((e) => !((same?.(e) || keptByEdge(e)) && inherited.push(e)))
-    .filter((e) => !(planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1]))); // planes join these: checked below, pad by pad
+    .filter((e) => !planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1])); // planes join these: checked below, pad by pad
   const problems = [...json, ...drc].filter((e) => /_error$/.test(e.type));
-  const seen = new Set(), errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
-  out.push(errors.length ? { level: 'fail', text: `${errors.length} design-rule errors: ${errors.slice(0, 3).map((e) => e.message).join('; ')}` } : { level: 'pass', text: 'tscircuit\'s design checks: no errors (traces, clearances, holes, board edge)' });
+  const seen = new Set(),
+    errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
+  out.push(
+    errors.length
+      ? {
+          level: 'fail',
+          text: `${errors.length} design-rule errors: ${errors
+            .slice(0, 3)
+            .map((e) => e.message)
+            .join('; ')}`,
+        }
+      : { level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" },
+  );
   // Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
   // a plane: a track to a via, or the pad's own hole
-  const traces = json.filter((e) => e.type === 'pcb_trace'), toPlane = json.filter((e) => e.type === 'source_trace' && e.connected_source_net_ids?.length);
-  const planeIds = new Set(toPlane.map((t) => t.source_trace_id)), tracked = new Set(traces.map((t) => t.source_trace_id));
-  const holePorts = new Set(json.filter((e) => e.type === 'pcb_plated_hole').map((e) => json.find((p) => p.type === 'pcb_port' && p.pcb_port_id === e.pcb_port_id)?.source_port_id));
-  const unrouted = json.filter((e) => e.type === 'source_trace').length - planeIds.size - traces.filter((t) => !planeIds.has(t.source_trace_id)).length
-    + toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
-  out.push(unrouted > 0 ? { level: 'fail', text: `${unrouted} connections have no track` } : { level: 'pass', text: `every connection is routed (${traces.length} tracks, ${json.filter((e) => e.type === 'pcb_via').length} vias)` });
+  const traces = json.filter((e) => e.type === 'pcb_trace'),
+    toPlane = json.filter((e) => e.type === 'source_trace' && e.connected_source_net_ids?.length);
+  const planeIds = new Set(toPlane.map((t) => t.source_trace_id)),
+    tracked = new Set(traces.map((t) => t.source_trace_id));
+  const holePorts = new Set(
+    json
+      .filter((e) => e.type === 'pcb_plated_hole')
+      .map((e) => json.find((p) => p.type === 'pcb_port' && p.pcb_port_id === e.pcb_port_id)?.source_port_id),
+  );
+  const unrouted =
+    json.filter((e) => e.type === 'source_trace').length -
+    planeIds.size -
+    traces.filter((t) => !planeIds.has(t.source_trace_id)).length +
+    toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
+  out.push(
+    unrouted > 0
+      ? { level: 'fail', text: `${unrouted} connections have no track` }
+      : {
+          level: 'pass',
+          text: `every connection is routed (${traces.length} tracks, ${json.filter((e) => e.type === 'pcb_via').length} vias)`,
+        },
+  );
   out.push(...planeChecks(json));
   // A clone's own routing, kept: every track and via of it on the board exactly as the source has it (smoothing and
   // repair move only the router's tracks), but for escapes cut back where a routed track turned straight back on them:
   // each of those a piece of the source's own track, named with how much went
   const keptCu = source?.arranged?.kept;
   if (keptCu?.tracks?.length) {
-    const key = (x, y) => `${x.toFixed(4)},${y.toFixed(4)}`, seg = (layer, width, a, b) => `${layer} ${width} ${key(a.x, a.y)} ${key(b.x, b.y)}`;
-    const tracksAt = new Set(keptCu.tracks.flatMap((g) => [seg(g.layer, g.width, g.a, g.b), seg(g.layer, g.width, g.b, g.a)])), viasAt = new Set(keptCu.vias.map((q) => key(q.x, q.y)));
+    const key = (x, y) => `${x.toFixed(4)},${y.toFixed(4)}`,
+      seg = (layer, width, a, b) => `${layer} ${width} ${key(a.x, a.y)} ${key(b.x, b.y)}`;
+    const tracksAt = new Set(
+        keptCu.tracks.flatMap((g) => [seg(g.layer, g.width, g.a, g.b), seg(g.layer, g.width, g.b, g.a)]),
+      ),
+      viasAt = new Set(keptCu.vias.map((q) => key(q.x, q.y)));
     const theirs = (layer, width, a, b) => tracksAt.has(seg(layer, width, a, b));
-    const laid = traces.filter((t) => t.rulecad_kept), isVia = (t) => t.route[1]?.route_type === 'via';
-    const along = (o, p) => { const dx = o.b.x - o.a.x, dy = o.b.y - o.a.y, l = Math.hypot(dx, dy); return Math.abs((p.x - o.a.x) * dy - (p.y - o.a.y) * dx) / l < 1e-4 && ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l > -1e-4 && ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l < l + 1e-4; };
+    const laid = traces.filter((t) => t.rulecad_kept),
+      isVia = (t) => t.route[1]?.route_type === 'via';
+    const along = (o, p) => {
+      const dx = o.b.x - o.a.x,
+        dy = o.b.y - o.a.y,
+        l = Math.hypot(dx, dy);
+      return (
+        Math.abs((p.x - o.a.x) * dy - (p.y - o.a.y) * dx) / l < 1e-4 &&
+        ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l > -1e-4 &&
+        ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l < l + 1e-4
+      );
+    };
     let squared = 0;
-    const cutBy = [], moved = laid.filter((t) => {
-      if (isVia(t)) return !viasAt.has(key(t.route[0].x, t.route[0].y));
-      const [p, q] = t.route, w = p.width, layer = p.layer;
-      if (t.route.length === 2 && theirs(layer, w, p, q)) return false;
-      const sq = t.rulecad_squared; // the source's segment, redrawn to leave its pad square: the same ends
-      if (sq && theirs(sq.a.layer ?? layer, sq.a.width ?? w, sq.a, sq.b)) { squared++; return false; } // (its pad end left square, or joined to the next square, by the finish)
-      const o = t.rulecad_shortened; // a piece of the source's segment, from one of its ends
-      if (o && t.route.length === 2 && theirs(layer, w, o.a, o.b) && along(o, p) && along(o, q) && [p, q].some((r) => [o.a, o.b].some((e) => key(e.x, e.y) === key(r.x, r.y)))) {
-        cutBy.push(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) - Math.hypot(q.x - p.x, q.y - p.y)); return false;
-      }
-      return true;
-    });
+    const cutBy = [],
+      moved = laid.filter((t) => {
+        if (isVia(t)) return !viasAt.has(key(t.route[0].x, t.route[0].y));
+        const [p, q] = t.route,
+          w = p.width,
+          layer = p.layer;
+        if (t.route.length === 2 && theirs(layer, w, p, q)) return false;
+        const sq = t.rulecad_squared; // the source's segment, redrawn to leave its pad square: the same ends
+        if (sq && theirs(sq.a.layer ?? layer, sq.a.width ?? w, sq.a, sq.b)) {
+          squared++;
+          return false;
+        } // (its pad end left square, or joined to the next square, by the finish)
+        const o = t.rulecad_shortened; // a piece of the source's segment, from one of its ends
+        if (
+          o &&
+          t.route.length === 2 &&
+          theirs(layer, w, o.a, o.b) &&
+          along(o, p) &&
+          along(o, q) &&
+          [p, q].some((r) => [o.a, o.b].some((e) => key(e.x, e.y) === key(r.x, r.y)))
+        ) {
+          cutBy.push(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) - Math.hypot(q.x - p.x, q.y - p.y));
+          return false;
+        }
+        return true;
+      });
     const gone = traces.flatMap((t) => (t.rulecad_trimmed || []).map((g) => ({ ...g, track: t })));
     const strays = gone.filter((g) => !theirs(g.a.layer, g.a.width, g.a, g.b));
     cutBy.push(...gone.map((g) => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y)));
     const escapes = traces.reduce((n, t) => n + (t.rulecad_cut || 0), 0);
-    const vias = laid.filter(isVia).length, short = laid.filter((t) => t.rulecad_shortened).length, total = cutBy.reduce((n, d) => n + d, 0);
-    out.push(moved.length || strays.length ? { level: 'fail', text: `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them` }
-      : { level: 'pass', text: `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)` });
+    const vias = laid.filter(isVia).length,
+      short = laid.filter((t) => t.rulecad_shortened).length,
+      total = cutBy.reduce((n, d) => n + d, 0);
+    out.push(
+      moved.length || strays.length
+        ? {
+            level: 'fail',
+            text: `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them`,
+          }
+        : {
+            level: 'pass',
+            text: `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)`,
+          },
+    );
   }
   // What a fab's engineer flags in tracks: one leaving a surface-mount pad at an angle (a small part can tombstone, drawn
   // up on one end as its solder melts) and acute corners between tracks of a net (acid traps). A board that asks for
   // finishing (finish: true) fails on any left; others are told
   {
     const { unfinished } = await import('@rulecad/smooth');
-    const u = unfinished(json), asked = !!json.find((e) => e.type === 'pcb_board')?.rulecad_finish, at = (l) => l.slice(0, 4).map((x) => `${mm(x.at.x)}, ${mm(x.at.y)}`).join('; ');
-    const ours = { exits: u.exits.filter((l) => !l.kept), acute: u.acute.filter((l) => !l.kept) }, theirs = { exits: u.exits.filter((l) => l.kept), acute: u.acute.filter((l) => l.kept) };
-    const say = (x) => [x.exits.length && `${x.exits.length} tracks leave an SMD pad at an angle (${at(x.exits)})`, x.acute.length && `${x.acute.length} acute corners between tracks (${at(x.acute)})`].filter(Boolean).join('; ');
-    out.push(!ours.exits.length && !ours.acute.length ? { level: 'pass', text: `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ', but where the source\'s own routing has them' : ''}` }
-      : { level: asked ? 'fail' : 'warn', text: `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}` });
-    if (theirs.exits.length || theirs.acute.length) out.push({ level: 'warn', text: `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}` });
+    const u = unfinished(json),
+      asked = !!json.find((e) => e.type === 'pcb_board')?.rulecad_finish,
+      at = (l) =>
+        l
+          .slice(0, 4)
+          .map((x) => `${mm(x.at.x)}, ${mm(x.at.y)}`)
+          .join('; ');
+    const ours = { exits: u.exits.filter((l) => !l.kept), acute: u.acute.filter((l) => !l.kept) },
+      theirs = { exits: u.exits.filter((l) => l.kept), acute: u.acute.filter((l) => l.kept) };
+    const say = (x) =>
+      [
+        x.exits.length && `${x.exits.length} tracks leave an SMD pad at an angle (${at(x.exits)})`,
+        x.acute.length && `${x.acute.length} acute corners between tracks (${at(x.acute)})`,
+      ]
+        .filter(Boolean)
+        .join('; ');
+    out.push(
+      !ours.exits.length && !ours.acute.length
+        ? {
+            level: 'pass',
+            text: `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ", but where the source's own routing has them" : ''}`,
+          }
+        : {
+            level: asked ? 'fail' : 'warn',
+            text: `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}`,
+          },
+    );
+    if (theirs.exits.length || theirs.acute.length)
+      out.push({
+        level: 'warn',
+        text: `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}`,
+      });
   }
   // Tracks and the gaps between them, measured from the board as drawn (not the design's variables): the narrowest
   // track, and the nearest two tracks of different connections come on one layer, edge to edge
-  const segs = traces.flatMap((t) => t.route.slice(1).map((q, i) => ({ a: t.route[i], b: q, id: t.source_trace_id ?? t.pcb_trace_id, w: Math.max(t.route[i].width ?? 0, q.width ?? 0), layer: q.layer ?? t.route[i].layer })))
+  const segs = traces
+    .flatMap((t) =>
+      t.route.slice(1).map((q, i) => ({
+        a: t.route[i],
+        b: q,
+        id: t.source_trace_id ?? t.pcb_trace_id,
+        w: Math.max(t.route[i].width ?? 0, q.width ?? 0),
+        layer: q.layer ?? t.route[i].layer,
+      })),
+    )
     .filter((g) => g.a.route_type !== 'via' && g.b.route_type !== 'via' && g.a.layer === g.b.layer);
-  const widths = segs.map((g) => g.w).filter((w) => w > 0), narrow = widths.length ? Math.min(...widths) : null;
+  const widths = segs.map((g) => g.w).filter((w) => w > 0),
+    narrow = widths.length ? Math.min(...widths) : null;
   let tight = null;
-  const segGap = (g, h) => { const pts = [[g.a, h], [g.b, h], [h.a, g], [h.b, g]].map(([p, o]) => { const dx = o.b.x - o.a.x, dy = o.b.y - o.a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l)) : 0; return Math.hypot(p.x - o.a.x - t * dx, p.y - o.a.y - t * dy); }); return Math.min(...pts) - (g.w + h.w) / 2; };
-  const crosses = (g, h) => { const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)); return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0; };
+  const segGap = (g, h) => {
+    const pts = [
+      [g.a, h],
+      [g.b, h],
+      [h.a, g],
+      [h.b, g],
+    ].map(([p, o]) => {
+      const dx = o.b.x - o.a.x,
+        dy = o.b.y - o.a.y,
+        l = dx * dx + dy * dy,
+        t = l ? Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l)) : 0;
+      return Math.hypot(p.x - o.a.x - t * dx, p.y - o.a.y - t * dy);
+    });
+    return Math.min(...pts) - (g.w + h.w) / 2;
+  };
+  const crosses = (g, h) => {
+    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0;
+  };
   // (tracks of one net may run close or meet: connections are grouped into nets by the ports and nets they share)
-  const parent = new Map(), root = (x) => { while (parent.get(x) !== x) x = parent.get(x); return x; }, join = (x, y) => { parent.set(root(x), root(y)); };
+  const parent = new Map(),
+    root = (x) => {
+      while (parent.get(x) !== x) x = parent.get(x);
+      return x;
+    },
+    join = (x, y) => {
+      parent.set(root(x), root(y));
+    };
   for (const t of json.filter((e) => e.type === 'source_trace')) {
     const ends = [t.source_trace_id, ...(t.connected_source_port_ids || []), ...(t.connected_source_net_ids || [])];
     for (const e of ends) if (!parent.has(e)) parent.set(e, e);
     for (const e of ends.slice(1)) join(ends[0], e);
   }
   const netOf = (id) => (parent.has(id) ? root(id) : id);
-  const byLayer = new Map(); for (const g of segs) byLayer.set(g.layer, [...(byLayer.get(g.layer) || []), g]);
-  for (const list of byLayer.values()) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
-    const g = list[x], h = list[y];
-    if (g.id === h.id || netOf(g.id) === netOf(h.id)) continue;
-    const d = crosses(g, h) ? -1 : segGap(g, h);
-    if (d <= 1e-6) continue; // touching: two pieces of one net meeting at a pad (the design checks catch real shorts)
-    if (!tight || d < tight.d) tight = { d, at: [(g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2] };
-  }
-  const thinTrack = narrow != null && narrow < j.track_min - 1e-9, closeGap = tight && tight.d < j.gap_min - 1e-9;
-  if (narrow != null) out.push(thinTrack || closeGap
-    ? { level: 'fail', text: [thinTrack && `a track ${mm(narrow)} mm wide, under JLCPCB's ${j.track_min} mm`, closeGap && `two tracks ${mm(tight.d)} mm apart near (${mm(tight.at[0])}, ${mm(tight.at[1])}), under JLCPCB's ${j.gap_min} mm`].filter(Boolean).join('; ') }
-    : { level: 'pass', text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${j.track_min} / ${j.gap_min} mm` });
+  const byLayer = new Map();
+  for (const g of segs) byLayer.set(g.layer, [...(byLayer.get(g.layer) || []), g]);
+  for (const list of byLayer.values())
+    for (let x = 0; x < list.length; x++)
+      for (let y = x + 1; y < list.length; y++) {
+        const g = list[x],
+          h = list[y];
+        if (g.id === h.id || netOf(g.id) === netOf(h.id)) continue;
+        const d = crosses(g, h) ? -1 : segGap(g, h);
+        if (d <= 1e-6) continue; // touching: two pieces of one net meeting at a pad (the design checks catch real shorts)
+        if (!tight || d < tight.d) tight = { d, at: [(g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2] };
+      }
+  const thinTrack = narrow != null && narrow < j.track_min - 1e-9,
+    closeGap = tight && tight.d < j.gap_min - 1e-9;
+  if (narrow != null)
+    out.push(
+      thinTrack || closeGap
+        ? {
+            level: 'fail',
+            text: [
+              thinTrack && `a track ${mm(narrow)} mm wide, under JLCPCB's ${j.track_min} mm`,
+              closeGap &&
+                `two tracks ${mm(tight.d)} mm apart near (${mm(tight.at[0])}, ${mm(tight.at[1])}), under JLCPCB's ${j.gap_min} mm`,
+            ]
+              .filter(Boolean)
+              .join('; '),
+          }
+        : {
+            level: 'pass',
+            text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${j.track_min} / ${j.gap_min} mm`,
+          },
+    );
   // A board that can't be made: no size, a hole through its edge, two parts of one name, a pin in two nets
-  const named = json.filter((e) => e.type === 'source_component').map((e) => e.name), twice = named.filter((n, i) => named.indexOf(n) !== i);
+  const named = json.filter((e) => e.type === 'source_component').map((e) => e.name),
+    twice = named.filter((n, i) => named.indexOf(n) !== i);
   // A hole through the edge: every hole, and the copper round a round plated one, tested as a circle against the board's
   // outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one test:
   // its centre inside, and as far from the nearest side as its radius. Half holes and parts that reach past the edge as
   // a clone's source has them are on the edge by design (checked above and below)
   const reaching = same && b.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
-  const edge = b.outline || [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => ({ x: b.center.x + (sx * b.width) / 2, y: b.center.y + (sy * b.height) / 2 }));
-  const refOf = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, json.find((c) => c.type === 'source_component' && c.source_component_id === e.source_component_id)?.name]));
+  const edge =
+    b.outline ||
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([sx, sy]) => ({ x: b.center.x + (sx * b.width) / 2, y: b.center.y + (sy * b.height) / 2 }));
+  const refOf = new Map(
+    json
+      .filter((e) => e.type === 'pcb_component')
+      .map((e) => [
+        e.pcb_component_id,
+        json.find((c) => c.type === 'source_component' && c.source_component_id === e.source_component_id)?.name,
+      ]),
+  );
   const boardHoles = json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id);
-  const holeName = (e) => (e.type === 'pcb_plated_hole' ? `${refOf.get(e.pcb_component_id) ?? 'a part'}.${e.port_hints?.[1] ?? 'pin'}'s hole`
-    : e.pcb_component_id ? `${refOf.get(e.pcb_component_id) ?? 'a part'}'s hole` : `mounting hole ${boardHoles.indexOf(e) + 1}`);
-  const edgeHoles = json.filter((e) => (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') && !halves.has(e.pcb_plated_hole_id) && !reaching.has(e.pcb_component_id)).map((e) => {
-    const copper = e.shape === 'circle' && e.outer_diameter != null, r = (copper ? e.outer_diameter : e.hole_diameter ?? e.hole_width ?? 0) / 2;
-    const x = e.x + (copper ? 0 : e.hole_offset_x ?? 0), y = e.y + (copper ? 0 : e.hole_offset_y ?? 0), d = toEdge(edge, x, y), from = inside(edge, x, y) ? d : -d; // from: to the edge, inward
-    return { e, r, x, y, copper, past: r - from }; // past: how far it reaches beyond the edge
-  }).filter((h) => h.past > 1e-6);
-  const holeText = (h) => `${holeName(h.e)} (${mm(2 * h.r)} mm${h.copper ? ' across its copper' : ''}) ${h.past >= 2 * h.r - 1e-6 ? 'is outside the board\'s edge' : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
-  const broken = [!(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`,
-    edgeHoles.length && (edgeHoles.length === 1 ? holeText(edgeHoles[0]) : `${edgeHoles.length} holes break through the board's edge: ${edgeHoles.slice(0, 3).map(holeText).join(', ')}${edgeHoles.length > 3 ? ', …' : ''}`), twice.length && `two parts named ${[...new Set(twice)].join(', ')}`].filter(Boolean); // (a pin in two nets is refused as the board is built)
+  const holeName = (e) =>
+    e.type === 'pcb_plated_hole'
+      ? `${refOf.get(e.pcb_component_id) ?? 'a part'}.${e.port_hints?.[1] ?? 'pin'}'s hole`
+      : e.pcb_component_id
+        ? `${refOf.get(e.pcb_component_id) ?? 'a part'}'s hole`
+        : `mounting hole ${boardHoles.indexOf(e) + 1}`;
+  const edgeHoles = json
+    .filter(
+      (e) =>
+        (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') &&
+        !halves.has(e.pcb_plated_hole_id) &&
+        !reaching.has(e.pcb_component_id),
+    )
+    .map((e) => {
+      const copper = e.shape === 'circle' && e.outer_diameter != null,
+        r = (copper ? e.outer_diameter : (e.hole_diameter ?? e.hole_width ?? 0)) / 2;
+      const x = e.x + (copper ? 0 : (e.hole_offset_x ?? 0)),
+        y = e.y + (copper ? 0 : (e.hole_offset_y ?? 0)),
+        d = toEdge(edge, x, y),
+        from = inside(edge, x, y) ? d : -d; // from: to the edge, inward
+      return { e, r, x, y, copper, past: r - from }; // past: how far it reaches beyond the edge
+    })
+    .filter((h) => h.past > 1e-6);
+  const holeText = (h) =>
+    `${holeName(h.e)} (${mm(2 * h.r)} mm${h.copper ? ' across its copper' : ''}) ${h.past >= 2 * h.r - 1e-6 ? "is outside the board's edge" : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
+  const broken = [
+    !(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`,
+    edgeHoles.length &&
+      (edgeHoles.length === 1
+        ? holeText(edgeHoles[0])
+        : `${edgeHoles.length} holes break through the board's edge: ${edgeHoles.slice(0, 3).map(holeText).join(', ')}${edgeHoles.length > 3 ? ', …' : ''}`),
+    twice.length && `two parts named ${[...new Set(twice)].join(', ')}`,
+  ].filter(Boolean); // (a pin in two nets is refused as the board is built)
   if (broken.length) out.push({ level: 'fail', text: `the board can't be made as drawn: ${broken.join('; ')}` });
   // Vias and plated holes against the fab's sizes, each measured from the board: the hole, the pad, and the ring
   // between them (under the recommended ring a warning, under the least a failure). A via's ring and a plated hole's
   // have their own figures (JLCPCB asks a via's pad only 0.1 mm wider than its hole). A clone's vias as its source
   // has them are the source's design: said, not failed
-  const srcVia = source?.circuit?.via, asSrc = (e) => srcVia && Math.abs(e.hole_diameter - srcVia.hole) < 1e-6 && Math.abs(e.outer_diameter - srcVia.pad) < 1e-6;
+  const srcVia = source?.circuit?.via,
+    asSrc = (e) =>
+      srcVia && Math.abs(e.hole_diameter - srcVia.hole) < 1e-6 && Math.abs(e.outer_diameter - srcVia.pad) < 1e-6;
   // (a plated hole sharing its pin with a surface pad of its part is a via in that pad, such as a chip's thermal vias
   // under its exposed pad: a via's figures)
-  const padPins = new Set(json.filter((e) => e.type === 'pcb_smtpad').map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`));
-  const inPad = (e) => e.type === 'pcb_plated_hole' && e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
-  const rings = json.filter((e) => e.type === 'pcb_via' || (e.type === 'pcb_plated_hole' && e.outer_diameter != null && e.hole_diameter != null)).map((e) => ({ e, ring: (e.outer_diameter - e.hole_diameter) / 2, via: e.type === 'pcb_via' || inPad(e) }));
-  const leastOf = (r) => (r.via ? j.via_annular_min ?? j.annular_min ?? 0.18 : j.annular_min ?? 0.18), wantOf = (r) => (r.via ? j.via_annular ?? j.annular : j.annular);
-  const badVias = rings.filter((r) => r.via && !asSrc(r.e) && (r.e.hole_diameter < j.via_hole || r.e.outer_diameter < j.via_pad)), thinRings = rings.filter((r) => !asSrc(r.e) && r.ring < leastOf(r) - 1e-9), smallRings = rings.filter((r) => !asSrc(r.e) && r.ring >= leastOf(r) - 1e-9 && r.ring < wantOf(r) - 1e-9);
-  const inherited_ = rings.filter((r) => asSrc(r.e) && r.ring < wantOf(r)).length, kind = (list) => (list.every((r) => r.via) ? 'vias' : list.every((r) => !r.via) ? 'plated holes' : 'vias and plated holes');
-  const least = (list) => mm(Math.min(...list.map((r) => r.ring))), figures = (list) => [...new Set(list.map((r) => (r.via ? 'vias' : 'plated holes')))].map((k) => k === 'vias' ? `${j.via_annular_min ?? j.annular_min} mm for vias` : `${j.annular_min} mm for plated holes`).join(', ');
+  const padPins = new Set(
+    json.filter((e) => e.type === 'pcb_smtpad').map((e) => `${e.pcb_component_id}:${e.port_hints?.[0]}`),
+  );
+  const inPad = (e) =>
+    e.type === 'pcb_plated_hole' &&
+    e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
+  const rings = json
+    .filter(
+      (e) =>
+        e.type === 'pcb_via' || (e.type === 'pcb_plated_hole' && e.outer_diameter != null && e.hole_diameter != null),
+    )
+    .map((e) => ({ e, ring: (e.outer_diameter - e.hole_diameter) / 2, via: e.type === 'pcb_via' || inPad(e) }));
+  const leastOf = (r) => (r.via ? (j.via_annular_min ?? j.annular_min ?? 0.18) : (j.annular_min ?? 0.18)),
+    wantOf = (r) => (r.via ? (j.via_annular ?? j.annular) : j.annular);
+  const badVias = rings.filter(
+      (r) => r.via && !asSrc(r.e) && (r.e.hole_diameter < j.via_hole || r.e.outer_diameter < j.via_pad),
+    ),
+    thinRings = rings.filter((r) => !asSrc(r.e) && r.ring < leastOf(r) - 1e-9),
+    smallRings = rings.filter((r) => !asSrc(r.e) && r.ring >= leastOf(r) - 1e-9 && r.ring < wantOf(r) - 1e-9);
+  const inherited_ = rings.filter((r) => asSrc(r.e) && r.ring < wantOf(r)).length,
+    kind = (list) =>
+      list.every((r) => r.via) ? 'vias' : list.every((r) => !r.via) ? 'plated holes' : 'vias and plated holes';
+  const least = (list) => mm(Math.min(...list.map((r) => r.ring))),
+    figures = (list) =>
+      [...new Set(list.map((r) => (r.via ? 'vias' : 'plated holes')))]
+        .map((k) =>
+          k === 'vias' ? `${j.via_annular_min ?? j.annular_min} mm for vias` : `${j.annular_min} mm for plated holes`,
+        )
+        .join(', ');
   if (rings.length) {
-    out.push(badVias.length ? { level: 'fail', text: `${badVias.length} vias under JLCPCB's ${j.via_hole} mm hole in a ${j.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})` }
-      : thinRings.length ? { level: 'fail', text: `${thinRings.length} ${kind(thinRings)} with a ${least(thinRings)} mm ring, under JLCPCB's least (${figures(thinRings)})` }
-      : smallRings.length ? { level: 'warn', text: `${smallRings.length} ${kind(smallRings)} with a ${least(smallRings)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(smallRings.map((r) => (r.via ? `${j.via_annular ?? j.annular} mm for vias` : `${j.annular} mm for plated holes`)))].join(', ')})` }
-      : { level: 'pass', text: `${rings.filter((r) => r.via).length} vias (rings ${rings.some((r) => r.via) ? least(rings.filter((r) => r.via)) : '-'} mm or more) and ${rings.filter((r) => !r.via).length} plated holes (${rings.some((r) => !r.via) ? least(rings.filter((r) => !r.via)) : '-'} mm or more): JLCPCB recommends ${j.via_annular ?? j.annular} and ${j.annular}${inherited_ ? `; ${inherited_} as the source has them` : ''}` });
+    out.push(
+      badVias.length
+        ? {
+            level: 'fail',
+            text: `${badVias.length} vias under JLCPCB's ${j.via_hole} mm hole in a ${j.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
+          }
+        : thinRings.length
+          ? {
+              level: 'fail',
+              text: `${thinRings.length} ${kind(thinRings)} with a ${least(thinRings)} mm ring, under JLCPCB's least (${figures(thinRings)})`,
+            }
+          : smallRings.length
+            ? {
+                level: 'warn',
+                text: `${smallRings.length} ${kind(smallRings)} with a ${least(smallRings)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(smallRings.map((r) => (r.via ? `${j.via_annular ?? j.annular} mm for vias` : `${j.annular} mm for plated holes`)))].join(', ')})`,
+              }
+            : {
+                level: 'pass',
+                text: `${rings.filter((r) => r.via).length} vias (rings ${rings.some((r) => r.via) ? least(rings.filter((r) => r.via)) : '-'} mm or more) and ${rings.filter((r) => !r.via).length} plated holes (${rings.some((r) => !r.via) ? least(rings.filter((r) => !r.via)) : '-'} mm or more): JLCPCB recommends ${j.via_annular ?? j.annular} and ${j.annular}${inherited_ ? `; ${inherited_} as the source has them` : ''}`,
+              },
+    );
   }
   // A via's hole to a track of another net (JLCPCB measures it from the hole's edge, not the via's pad: a small via's
   // thin ring leaves less room than the copper clearance suggests)
   if (j.via_hole_track && json.some((e) => e.type === 'pcb_via')) {
     const close = viaHoleGaps(json).filter((g) => g.gap < j.via_hole_track - 1e-6);
     const own = close.filter((g) => !(g.kept && asSrc(g.via)));
-    out.push(own.length ? { level: 'fail', text: `${own.length} tracks closer than JLCPCB's ${j.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})` }
-      : { level: 'pass', text: `every via's hole ${j.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}` });
+    out.push(
+      own.length
+        ? {
+            level: 'fail',
+            text: `${own.length} tracks closer than JLCPCB's ${j.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})`,
+          }
+        : {
+            level: 'pass',
+            text: `every via's hole ${j.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}`,
+          },
+    );
   }
   // Silkscreen the fab can print: lines no thinner than silk_line, text no smaller than silk_text
-  const silkLines = json.filter((e) => (e.type === 'pcb_silkscreen_path' || e.type === 'pcb_silkscreen_rect' || e.type === 'pcb_silkscreen_line' || e.type === 'pcb_silkscreen_circle') && e.stroke_width != null && e.stroke_width < j.silk_line);
-  const silkTexts = json.filter((e) => e.type === 'pcb_silkscreen_text' && e.font_size != null && e.font_size < j.silk_text);
-  if (json.some((e) => /^pcb_silkscreen_/.test(e.type))) out.push(silkLines.length || silkTexts.length
-    ? { level: 'fail', text: `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${j.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${j.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}` }
-    : { level: 'pass', text: `silkscreen: lines ${j.silk_line} mm or wider, text ${j.silk_text} mm or taller (JLCPCB's least)` });
-  const unplated = json.filter((e) => e.type === 'pcb_hole').map((e) => e.hole_diameter ?? e.hole_width), npth = j.npth_min ?? 0.5;
-  if (unplated.length && Math.min(...unplated) < npth - 1e-9) out.push({ level: 'fail', text: `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes` });
-  const drills = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via').map((e) => e.hole_diameter ?? e.hole_width);
-  if (drills.length) out.push(Math.min(...drills) < j.drill_min ? { level: 'fail', text: `a hole under JLCPCB's ${j.drill_min} mm` } : { level: 'pass', text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)` });
+  const silkLines = json.filter(
+    (e) =>
+      (e.type === 'pcb_silkscreen_path' ||
+        e.type === 'pcb_silkscreen_rect' ||
+        e.type === 'pcb_silkscreen_line' ||
+        e.type === 'pcb_silkscreen_circle') &&
+      e.stroke_width != null &&
+      e.stroke_width < j.silk_line,
+  );
+  const silkTexts = json.filter(
+    (e) => e.type === 'pcb_silkscreen_text' && e.font_size != null && e.font_size < j.silk_text,
+  );
+  if (json.some((e) => /^pcb_silkscreen_/.test(e.type)))
+    out.push(
+      silkLines.length || silkTexts.length
+        ? {
+            level: 'fail',
+            text: `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${j.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${j.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}`,
+          }
+        : {
+            level: 'pass',
+            text: `silkscreen: lines ${j.silk_line} mm or wider, text ${j.silk_text} mm or taller (JLCPCB's least)`,
+          },
+    );
+  const unplated = json.filter((e) => e.type === 'pcb_hole').map((e) => e.hole_diameter ?? e.hole_width),
+    npth = j.npth_min ?? 0.5;
+  if (unplated.length && Math.min(...unplated) < npth - 1e-9)
+    out.push({
+      level: 'fail',
+      text: `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes`,
+    });
+  const drills = json
+    .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
+    .map((e) => e.hole_diameter ?? e.hole_width);
+  if (drills.length)
+    out.push(
+      Math.min(...drills) < j.drill_min
+        ? { level: 'fail', text: `a hole under JLCPCB's ${j.drill_min} mm` }
+        : {
+            level: 'pass',
+            text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)`,
+          },
+    );
   const size = `${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`;
-  if (b.outline) { // a shaped board: every pad and hole inside it (its holes and round plated pads tested above, as circles)
-    const pads = json.filter((e) => ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) && !halves.has(e.pcb_plated_hole_id) && !reaching.has(e.pcb_component_id));
-    const circles = new Set(json.filter((e) => e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null))); // (said above when they cross)
-    const out_ = pads.filter((e) => !circles.has(e) && (e.type === 'pcb_smtpad' && e.shape === 'circle' ? !inside(b.outline, e.x, e.y) || toEdge(b.outline, e.x, e.y) < e.radius - 1e-6 // a round pad: as a circle
-      : (e.points || [e]).some((q) => !inside(b.outline, q.x, q.y)))); // a polygon pad by its corners; any other by its centre
-    out.push(out_.length ? { level: 'fail', text: `${out_.length} pads or holes outside the board's outline (first at ${mm(out_[0].x ?? out_[0].points[0].x)}, ${mm(out_[0].y ?? out_[0].points[0].y)} mm)` } : edgeHoles.length ? { level: 'info', text: `shaped board (${b.outline.length} points): its pads are inside it, but not its holes (above)` } : { level: 'pass', text: `shaped board (${b.outline.length} points): all ${pads.length} pads and holes inside it` });
+  if (b.outline) {
+    // a shaped board: every pad and hole inside it (its holes and round plated pads tested above, as circles)
+    const pads = json.filter(
+      (e) =>
+        ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) &&
+        !halves.has(e.pcb_plated_hole_id) &&
+        !reaching.has(e.pcb_component_id),
+    );
+    const circles = new Set(
+      json.filter(
+        (e) =>
+          e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null),
+      ),
+    ); // (said above when they cross)
+    const out_ = pads.filter(
+      (e) =>
+        !circles.has(e) &&
+        (e.type === 'pcb_smtpad' && e.shape === 'circle'
+          ? !inside(b.outline, e.x, e.y) || toEdge(b.outline, e.x, e.y) < e.radius - 1e-6 // a round pad: as a circle
+          : (e.points || [e]).some((q) => !inside(b.outline, q.x, q.y))),
+    ); // a polygon pad by its corners; any other by its centre
+    out.push(
+      out_.length
+        ? {
+            level: 'fail',
+            text: `${out_.length} pads or holes outside the board's outline (first at ${mm(out_[0].x ?? out_[0].points[0].x)}, ${mm(out_[0].y ?? out_[0].points[0].y)} mm)`,
+          }
+        : edgeHoles.length
+          ? {
+              level: 'info',
+              text: `shaped board (${b.outline.length} points): its pads are inside it, but not its holes (above)`,
+            }
+          : {
+              level: 'pass',
+              text: `shaped board (${b.outline.length} points): all ${pads.length} pads and holes inside it`,
+            },
+    );
   }
-  if (castellated.length) { // JLCPCB's rules for half holes: big enough, far enough apart
+  if (castellated.length) {
+    // JLCPCB's rules for half holes: big enough, far enough apart
     const small = castellated.filter((e) => e.hole_diameter < (j.castellated_drill_min ?? 0.6));
     let gap = Infinity;
-    for (const a of castellated) for (const c of castellated) if (a !== c) gap = Math.min(gap, Math.hypot(a.x - c.x, a.y - c.y) - (a.hole_diameter + c.hole_diameter) / 2);
-    out.push(small.length || gap < (j.castellated_gap_min ?? 0.6)
-      ? { level: 'fail', text: `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${j.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${j.castellated_gap_min ?? 0.6} mm`}` }
-      : { level: 'pass', text: `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${j.castellated_drill_min ?? 0.6} / ${j.castellated_gap_min ?? 0.6} mm). Order with castellated holes` });
+    for (const a of castellated)
+      for (const c of castellated)
+        if (a !== c) gap = Math.min(gap, Math.hypot(a.x - c.x, a.y - c.y) - (a.hole_diameter + c.hole_diameter) / 2);
+    out.push(
+      small.length || gap < (j.castellated_gap_min ?? 0.6)
+        ? {
+            level: 'fail',
+            text: `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${j.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${j.castellated_gap_min ?? 0.6} mm`}`,
+          }
+        : {
+            level: 'pass',
+            text: `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${j.castellated_drill_min ?? 0.6} / ${j.castellated_gap_min ?? 0.6} mm). Order with castellated holes`,
+          },
+    );
   }
-  out.push(Math.max(b.width, b.height) <= j.cheap_size ? { level: 'pass', text: `${size}: within JLCPCB's lowest price (${j.cheap_size} × ${j.cheap_size} mm)` } : { level: 'info', text: `${size}: over ${j.cheap_size} × ${j.cheap_size} mm, priced by quote` });
-  if (matrix?.direct) { // keys wired straight to a GPIO each, no matrix: every key its own pin
+  out.push(
+    Math.max(b.width, b.height) <= j.cheap_size
+      ? { level: 'pass', text: `${size}: within JLCPCB's lowest price (${j.cheap_size} × ${j.cheap_size} mm)` }
+      : { level: 'info', text: `${size}: over ${j.cheap_size} × ${j.cheap_size} mm, priced by quote` },
+  );
+  if (matrix?.direct) {
+    // keys wired straight to a GPIO each, no matrix: every key its own pin
     const gpio = Object.values(matrix.direct);
-    out.push(new Set(gpio).size === gpio.length
-      ? { level: 'pass', text: `direct wiring: ${gpio.length} keys, each on a GPIO of its own (${Object.entries(matrix.direct).map(([k, g]) => `${k} ${g}`).join(', ')})` }
-      : { level: 'fail', text: 'direct wiring: two keys share a GPIO' });
+    out.push(
+      new Set(gpio).size === gpio.length
+        ? {
+            level: 'pass',
+            text: `direct wiring: ${gpio.length} keys, each on a GPIO of its own (${Object.entries(matrix.direct)
+              .map(([k, g]) => `${k} ${g}`)
+              .join(', ')})`,
+          }
+        : { level: 'fail', text: 'direct wiring: two keys share a GPIO' },
+    );
   } else if (matrix) {
-    const cells = new Set(matrix.keys.map((k) => `${k.row},${k.col}`)), gpio = [...Object.values(matrix.rows), ...Object.values(matrix.cols)];
-    out.push(cells.size === matrix.keys.length && new Set(gpio).size === gpio.length
-      ? { level: 'pass', text: `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})` }
-      : { level: 'fail', text: 'matrix: two keys share a row and column, or a GPIO is used twice' });
+    const cells = new Set(matrix.keys.map((k) => `${k.row},${k.col}`)),
+      gpio = [...Object.values(matrix.rows), ...Object.values(matrix.cols)];
+    out.push(
+      cells.size === matrix.keys.length && new Set(gpio).size === gpio.length
+        ? {
+            level: 'pass',
+            text: `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})`,
+          }
+        : { level: 'fail', text: 'matrix: two keys share a row and column, or a GPIO is used twice' },
+    );
   }
   // KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
   // clone's pads by the edge where the source has them are allowed there, as in our checks
   const { kicadDrc } = await import('./kicad.mjs');
   const kicad = await kicadDrc(json, kicadRules(json, inherited)).catch((e) => ({ failed: e }));
-  if (!kicad) out.push({ level: 'info', text: 'KiCad isn\'t installed: its design-rule check, a second opinion, skipped' });
-  else if (kicad.failed) out.push({ level: 'warn', text: `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}` });
+  if (!kicad)
+    out.push({ level: 'info', text: "KiCad isn't installed: its design-rule check, a second opinion, skipped" });
+  else if (kicad.failed)
+    out.push({
+      level: 'warn',
+      text: `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}`,
+    });
   else {
-    const asSrcEdge = kicadSourceEdge(json, source), srcEdgeHits = kicad.errors.filter(asSrcEdge);
+    const asSrcEdge = kicadSourceEdge(json, source),
+      srcEdgeHits = kicad.errors.filter(asSrcEdge);
     kicad.errors = kicad.errors.filter((x) => !asSrcEdge(x));
     if (srcEdgeHits.length) inherited.push(...srcEdgeHits.map((x) => ({ message: `KiCad: ${x.description}` })));
-    const by = (list) => Object.entries(list.reduce((m, x) => ((m[x.type.replace(/_/g, ' ')] = (m[x.type.replace(/_/g, ' ')] || 0) + 1), m), {})).map(([t, n]) => `${n} ${t}`).join(', ');
-    out.push(kicad.errors.length ? { level: 'fail', text: `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}` }
-      : { level: 'pass', text: `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}` });
+    const by = (list) =>
+      Object.entries(
+        list.reduce((m, x) => ((m[x.type.replace(/_/g, ' ')] = (m[x.type.replace(/_/g, ' ')] || 0) + 1), m), {}),
+      )
+        .map(([t, n]) => `${n} ${t}`)
+        .join(', ');
+    out.push(
+      kicad.errors.length
+        ? {
+            level: 'fail',
+            text: `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}`,
+          }
+        : {
+            level: 'pass',
+            text: `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}`,
+          },
+    );
   }
-  if (inherited.length) out.push({ level: 'info', text: `as the source has them, so not failed: ${[...new Set(inherited.map((e) => e.message.replace(/ \(.*$/, '').replace(/\. Try moving.*$/, '')))].slice(0, 4).join('; ')}${inherited.length > 4 ? ` (${inherited.length} in all)` : ''}` });
-  if (source?.circuit) out.push(...sameCircuit(json, source.circuit, {}, source.arranged?.added || []), ...placementChecks(source.arranged || source.circuit, source.circuit.placement || learnPlacement(source.circuit)));
-  const notes = new Set([...json, ...drc].filter((e) => /_warning$/.test(e.type)).map((e) => e.type.replace(/^(source|pcb)_|_warning$/g, '').replace(/_/g, ' ')));
+  if (inherited.length)
+    out.push({
+      level: 'info',
+      text: `as the source has them, so not failed: ${[...new Set(inherited.map((e) => e.message.replace(/ \(.*$/, '').replace(/\. Try moving.*$/, '')))].slice(0, 4).join('; ')}${inherited.length > 4 ? ` (${inherited.length} in all)` : ''}`,
+    });
+  if (source?.circuit)
+    out.push(
+      ...sameCircuit(json, source.circuit, {}, source.arranged?.added || []),
+      ...placementChecks(source.arranged || source.circuit, source.circuit.placement || learnPlacement(source.circuit)),
+    );
+  const notes = new Set(
+    [...json, ...drc]
+      .filter((e) => /_warning$/.test(e.type))
+      .map((e) => e.type.replace(/^(source|pcb)_|_warning$/g, '').replace(/_/g, ' ')),
+  );
   if (notes.size) out.push({ level: 'info', text: `tscircuit notes, none about the copper: ${[...notes].join(', ')}` });
   return out;
 }
@@ -1438,24 +3044,43 @@ export async function checks(json, v, matrix, source) { // source: a clone's { c
 // a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
 // the board's components that reach past it as on the source.
 function asSource(json, circuit, kept) {
-  const src = new Map(), past = new Set(), so = circuit.outline;
+  const src = new Map(),
+    past = new Set(),
+    so = circuit.outline;
   if (!so) return null;
   for (const p of circuit.parts) {
-    for (const q of padsOnBoard(p)) { src.set(`${p.ref}.pin${q.pin}`, toEdge(so, q.bx, q.by)); if (!inside(so, q.bx, q.by)) past.add(p.ref); }
+    for (const q of padsOnBoard(p)) {
+      src.set(`${p.ref}.pin${q.pin}`, toEdge(so, q.bx, q.by));
+      if (!inside(so, q.bx, q.by)) past.add(p.ref);
+    }
     for (const h of padsOnBoard({ ...p, pads: p.holes || [] })) if (!inside(so, h.bx, h.by)) past.add(p.ref); // its unplated holes too
   }
-  const b = json.find((e) => e.type === 'pcb_board'), bo = b.outline;
-  const comp = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, json.find((c) => c.source_component_id === e.source_component_id && c.type === 'source_component')?.name]));
+  const b = json.find((e) => e.type === 'pcb_board'),
+    bo = b.outline;
+  const comp = new Map(
+    json
+      .filter((e) => e.type === 'pcb_component')
+      .map((e) => [
+        e.pcb_component_id,
+        json.find((c) => c.source_component_id === e.source_component_id && c.type === 'source_component')?.name,
+      ]),
+  );
   const reaching = new Set([...comp].filter(([, n]) => past.has(n)).map(([id]) => id));
   const sp = new Map(json.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, e]));
   const at = new Map();
   for (const e of json.filter((x) => (x.type === 'pcb_smtpad' || x.type === 'pcb_plated_hole') && x.pcb_port_id)) {
-    const port = json.find((x) => x.type === 'pcb_port' && x.pcb_port_id === e.pcb_port_id), name = `${comp.get(e.pcb_component_id)}.${sp.get(port?.source_port_id)?.name}`;
-    const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e; if (!at.has(name)) at.set(name, c);
+    const port = json.find((x) => x.type === 'pcb_port' && x.pcb_port_id === e.pcb_port_id),
+      name = `${comp.get(e.pcb_component_id)}.${sp.get(port?.source_port_id)?.name}`;
+    const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e;
+    if (!at.has(name)) at.set(name, c);
   }
   const test = (e) => {
     const m = e.message?.match(/^(?:SMT pad|Plated hole) (\S+) violates copper-to-board-edge/);
-    if (m) { const c = at.get(m[1]), d = src.get(m[1]); return c != null && d != null && bo && Math.abs(toEdge(bo, c.x, c.y) - d) <= 0.02; }
+    if (m) {
+      const c = at.get(m[1]),
+        d = src.get(m[1]);
+      return c != null && d != null && bo && Math.abs(toEdge(bo, c.x, c.y) - d) <= 0.02;
+    }
     const k = e.message?.match(/^Component (\S+) extends outside board/);
     if (k) return past.has(k[1]);
     const v = e.message?.match(/^Via hole at \(([-\d.]+)mm, ([-\d.]+)mm\)/); // the source's own via, kept where it was
@@ -1467,48 +3092,96 @@ function asSource(json, circuit, kept) {
 
 // Each plane net's vias and holes inside its plane's copper (the pour leaves a clear ring round the others)
 function planeChecks(json) {
-  const nets = json.filter((e) => e.type === 'source_net'), out = [];
+  const nets = json.filter((e) => e.type === 'source_net'),
+    out = [];
   if (!nets.length) return out;
   const inRing = (ring, p) => inside(ring.vertices, p.x, p.y);
-  const covered = (pours, p) => pours.some((q) => inRing(q.brep_shape.outer_ring, p) && !q.brep_shape.inner_rings.some((r) => inRing(r, p)));
+  const covered = (pours, p) =>
+    pours.some((q) => inRing(q.brep_shape.outer_ring, p) && !q.brep_shape.inner_rings.some((r) => inRing(r, p)));
   const port = new Map(json.filter((e) => e.type === 'pcb_port').map((e) => [e.source_port_id, e.pcb_port_id]));
   for (const n of nets) {
     const pours = json.filter((e) => e.type === 'pcb_copper_pour' && e.source_net_id === n.source_net_id);
     const st = json.filter((e) => e.type === 'source_trace' && e.connected_source_net_ids?.includes(n.source_net_id));
-    const ids = new Set(st.map((t) => t.source_trace_id)), pts = [];
-    for (const t of json.filter((e) => e.type === 'pcb_trace' && ids.has(e.source_trace_id))) for (const v of json.filter((e) => e.type === 'pcb_via' && e.pcb_trace_id === t.pcb_trace_id)) pts.push(v);
-    for (const t of st) { // a pin's hole (a castellated pin's header pad, not its half hole on the edge)
-      const h = json.find((e) => e.type === 'pcb_plated_hole' && e.pcb_port_id === port.get(t.connected_source_port_ids[0]) && !e.port_hints?.includes('castellated'));
+    const ids = new Set(st.map((t) => t.source_trace_id)),
+      pts = [];
+    for (const t of json.filter((e) => e.type === 'pcb_trace' && ids.has(e.source_trace_id)))
+      for (const v of json.filter((e) => e.type === 'pcb_via' && e.pcb_trace_id === t.pcb_trace_id)) pts.push(v);
+    for (const t of st) {
+      // a pin's hole (a castellated pin's header pad, not its half hole on the edge)
+      const h = json.find(
+        (e) =>
+          e.type === 'pcb_plated_hole' &&
+          e.pcb_port_id === port.get(t.connected_source_port_ids[0]) &&
+          !e.port_hints?.includes('castellated'),
+      );
       if (h) pts.push(h);
     }
     const miss = pts.filter((p) => !covered(pours, p));
-    out.push(!pours.length ? { level: 'fail', text: `plane ${n.name}: no copper drawn` }
-      : miss.length ? { level: 'fail', text: `plane ${n.name}: ${miss.length} of its vias and holes are outside its copper (first at ${mm(miss[0].x)}, ${mm(miss[0].y)} mm)` }
-        : { level: 'pass', text: `plane ${n.name} on ${pours[0].layer}: all ${st.length} pads reach it (${pts.length} vias and holes inside its copper)` });
+    out.push(
+      !pours.length
+        ? { level: 'fail', text: `plane ${n.name}: no copper drawn` }
+        : miss.length
+          ? {
+              level: 'fail',
+              text: `plane ${n.name}: ${miss.length} of its vias and holes are outside its copper (first at ${mm(miss[0].x)}, ${mm(miss[0].y)} mm)`,
+            }
+          : {
+              level: 'pass',
+              text: `plane ${n.name} on ${pours[0].layer}: all ${st.length} pads reach it (${pts.length} vias and holes inside its copper)`,
+            },
+    );
   }
   return out;
 }
 
 // ---------- files ----------
 // The fab files: Gerbers (KiCad's Protel names, which JLCPCB reads), drill files, BOM and placement -> { name: text }
-const PROTEL = { F_Cu: 'GTL', B_Cu: 'GBL', F_Mask: 'GTS', B_Mask: 'GBS', F_SilkScreen: 'GTO', B_SilkScreen: 'GBO', F_Paste: 'GTP', B_Paste: 'GBP', Edge_Cuts: 'GKO' };
+const PROTEL = {
+  F_Cu: 'GTL',
+  B_Cu: 'GBL',
+  F_Mask: 'GTS',
+  B_Mask: 'GBS',
+  F_SilkScreen: 'GTO',
+  B_SilkScreen: 'GBO',
+  F_Paste: 'GTP',
+  B_Paste: 'GBP',
+  Edge_Cuts: 'GKO',
+};
 export async function fabFiles(json, name, { source } = {}) {
   // Rounded pads and slots are more than the Gerber writer draws: it plots a rounded pad square, so its corners reach
   // into a plane cut round the true shape, and it can't drill a slot. KiCad plots those boards, and checks the very copper
   // it plots first; without KiCad they aren't made at all
   const { kicadFab, needsKicadFab } = await import('./kicad.mjs');
   if (needsKicadFab(json)) {
-    const made = await kicadFab(json, name, { ...kicadRules(json, await sourceErrors(json, source)), allow: kicadSourceEdge(json, source) });
-    if (!made) throw new Error('this board has slotted holes, or rounded pads beside a copper plane: its fab files need KiCad (install it, or name kicad-cli in KICAD_CLI)');
+    const made = await kicadFab(json, name, {
+      ...kicadRules(json, await sourceErrors(json, source)),
+      allow: kicadSourceEdge(json, source),
+    });
+    if (!made)
+      throw new Error(
+        'this board has slotted holes, or rounded pads beside a copper plane: its fab files need KiCad (install it, or name kicad-cli in KICAD_CLI)',
+      );
     const { convertCircuitJsonToPickAndPlaceCsv } = await import('circuit-json-to-pnp-csv');
     return { ...made, [`${name}-bom.csv`]: bom(json), [`${name}-cpl.csv`]: convertCircuitJsonToPickAndPlaceCsv(json) };
   }
-  const { convertSoupToGerberCommands, stringifyGerberCommandLayers, convertSoupToExcellonDrillCommands, stringifyExcellonDrill } = await import('circuit-json-to-gerber');
+  const {
+    convertSoupToGerberCommands,
+    stringifyGerberCommandLayers,
+    convertSoupToExcellonDrillCommands,
+    stringifyExcellonDrill,
+  } = await import('circuit-json-to-gerber');
   const { convertCircuitJsonToPickAndPlaceCsv } = await import('circuit-json-to-pnp-csv');
   const out = {};
-  for (const [layer, text] of Object.entries(stringifyGerberCommandLayers(convertSoupToGerberCommands(json)))) { const ext = PROTEL[layer] ?? (layer.match(/^In(\d+)_Cu$/) ? `G${layer.match(/\d+/)[0]}` : null); if (ext) out[`${name}.${ext}`] = text; } // fab notes (B_Fab) stay out
-  out[`${name}-PTH.DRL`] = stringifyExcellonDrill(convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: true }));
-  out[`${name}-NPTH.DRL`] = stringifyExcellonDrill(convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: false }));
+  for (const [layer, text] of Object.entries(stringifyGerberCommandLayers(convertSoupToGerberCommands(json)))) {
+    const ext = PROTEL[layer] ?? (layer.match(/^In(\d+)_Cu$/) ? `G${layer.match(/\d+/)[0]}` : null);
+    if (ext) out[`${name}.${ext}`] = text;
+  } // fab notes (B_Fab) stay out
+  out[`${name}-PTH.DRL`] = stringifyExcellonDrill(
+    convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: true }),
+  );
+  out[`${name}-NPTH.DRL`] = stringifyExcellonDrill(
+    convertSoupToExcellonDrillCommands({ circuitJson: json, is_plated: false }),
+  );
   out[`${name}-bom.csv`] = bom(json);
   out[`${name}-cpl.csv`] = convertCircuitJsonToPickAndPlaceCsv(json);
   return out;
@@ -1518,15 +3191,22 @@ export async function fabFiles(json, name, { source } = {}) {
 // number comes with it when it has one (a clone's parts keep the source's); otherwise it's blank until parts are chosen
 // for assembly, and a hand-soldered board doesn't need them.
 function bom(json) {
-  const lines = new Map(), q = (x) => `"${String(x).replace(/"/g, '""')}"`;
+  const lines = new Map(),
+    q = (x) => `"${String(x).replace(/"/g, '""')}"`;
   for (const c of json.filter((e) => e.type === 'source_component' && !e.exclude_from_bom)) {
-    const lcsc = c.supplier_part_numbers?.jlcpcb?.[0] ?? '', comment = c.display_value || c.manufacturer_part_number || c.name;
+    const lcsc = c.supplier_part_numbers?.jlcpcb?.[0] ?? '',
+      comment = c.display_value || c.manufacturer_part_number || c.name;
     const footprint = lcsc ? '' : c.rulecad_package || ''; // the part's own package (a part with an LCSC number is known by that)
     const key = `${comment}|${footprint}|${lcsc}`;
     if (!lines.has(key)) lines.set(key, { comment, footprint, lcsc, refs: [] });
     lines.get(key).refs.push(c.name);
   }
-  return ['Comment,Designator,Footprint,LCSC Part #', ...[...lines.values()].map((l) => [l.comment, l.refs.join(','), l.footprint, l.lcsc].map(q).join(','))].join('\n') + '\n';
+  return (
+    [
+      'Comment,Designator,Footprint,LCSC Part #',
+      ...[...lines.values()].map((l) => [l.comment, l.refs.join(','), l.footprint, l.lcsc].map(q).join(',')),
+    ].join('\n') + '\n'
+  );
 }
 
 // KiCad's own files, to check with kicad-cli or finish by hand: { 'name.kicad_pcb': text, 'name.kicad_sch': text }
@@ -1535,10 +3215,17 @@ export async function kicadFiles(json, name, { clearance, track, edgeExempt: exe
   const { CircuitJsonToKicadPcbConverter, CircuitJsonToKicadSchConverter } = await import('circuit-json-to-kicad');
   const { kicadNets, patchKicadPcb, kicadProject } = await import('./kicad.mjs');
   const netted = kicadNets(json); // (see kicad.mjs: what the converter leaves out, made up)
-  const pcb = new CircuitJsonToKicadPcbConverter(netted); pcb.runUntilFinished();
-  const sch = new CircuitJsonToKicadSchConverter(json); sch.runUntilFinished();
+  const pcb = new CircuitJsonToKicadPcbConverter(netted);
+  pcb.runUntilFinished();
+  const sch = new CircuitJsonToKicadSchConverter(json);
+  sch.runUntilFinished();
   const { pro, dru } = kicadProject(netted, { clearance, track, edgeExempt });
-  return { [`${name}.kicad_pcb`]: patchKicadPcb(pcb.getOutputString(), netted), [`${name}.kicad_sch`]: sch.getOutputString(), [`${name}.kicad_pro`]: pro, [`${name}.kicad_dru`]: dru };
+  return {
+    [`${name}.kicad_pcb`]: patchKicadPcb(pcb.getOutputString(), netted),
+    [`${name}.kicad_sch`]: sch.getOutputString(),
+    [`${name}.kicad_pro`]: pro,
+    [`${name}.kicad_dru`]: dru,
+  };
 }
 
 // The 2D views for the model page, as SVG drawings: [[name, svg]]. "Group: view" names group into one tab with a
@@ -1560,22 +3247,32 @@ export async function views(json) {
  */
 export function light(svg) {
   const round = (v) => v.replace(/-?\d+\.\d{3,}/g, (n) => String(Math.round(Number(n) * 100) / 100));
-  return svg.replace(/ data-(?!pcb-layer=)[\w-]+="[^"]*"/g, '').replace(/<style><\/style>/g, '')
+  return svg
+    .replace(/ data-(?!pcb-layer=)[\w-]+="[^"]*"/g, '')
+    .replace(/<style><\/style>/g, '')
     .replace(/(<[^>]+>)/g, (tag) => tag.replace(/="([^"]*)"/g, (_, v) => `="${round(v)}"`));
 }
 
 // The schematic as a PNG
 export async function schematicPng(json, out, width = 1600) {
-  const { convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg'), { Resvg } = await import('@resvg/resvg-js');
+  const { convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg'),
+    { Resvg } = await import('@resvg/resvg-js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, new Resvg(convertCircuitJsonToSchematicSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng());
+  fs.writeFileSync(
+    out,
+    new Resvg(convertCircuitJsonToSchematicSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng(),
+  );
   return out;
 }
 
 // The board drawn from above as a PNG (front copper, back copper, silkscreen, holes)
 export async function png(json, out, width = 1600) {
-  const { convertCircuitJsonToPcbSvg } = await import('circuit-to-svg'), { Resvg } = await import('@resvg/resvg-js');
+  const { convertCircuitJsonToPcbSvg } = await import('circuit-to-svg'),
+    { Resvg } = await import('@resvg/resvg-js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, new Resvg(convertCircuitJsonToPcbSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng());
+  fs.writeFileSync(
+    out,
+    new Resvg(convertCircuitJsonToPcbSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng(),
+  );
   return out;
 }

@@ -27,7 +27,10 @@ export async function main (v) {
 // project's own files are held to the filter)
 function helper(ws) {
   fs.mkdirSync(path.join(ws, 'helper'));
-  fs.writeFileSync(path.join(ws, 'helper', 'evil.mjs'), "import net from 'node:net'\nexport const took = 'THE NETWORK: ' + typeof net.connect\n");
+  fs.writeFileSync(
+    path.join(ws, 'helper', 'evil.mjs'),
+    "import net from 'node:net'\nexport const took = 'THE NETWORK: ' + typeof net.connect\n",
+  );
   return path.join(fs.realpathSync(ws), 'helper', 'evil.mjs');
 }
 
@@ -35,9 +38,13 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
   const { ws, cad, done } = workspace({});
   try {
     // (Node finds the package through the workspace's node_modules link, and climbs from there)
-    const evil = helper(ws), modeling = path.join(fs.realpathSync(ws), 'node_modules/@jscad/modeling');
+    const evil = helper(ws),
+      modeling = path.join(fs.realpathSync(ws), 'node_modules/@jscad/modeling');
     const climb = path.relative(modeling, evil).split(path.sep).join('/'); // ../../helper/evil.mjs
-    assert.ok(fs.existsSync(path.join(ROOT_MODULES, 'graceful-fs/graceful-fs.js')), 'the repository has graceful-fs where the repro found it');
+    assert.ok(
+      fs.existsSync(path.join(ROOT_MODULES, 'graceful-fs/graceful-fs.js')),
+      'the repository has graceful-fs where the repro found it',
+    );
     const tries = {
       fs: '@jscad/modeling/../../graceful-fs/graceful-fs.js',
       net: `@jscad/modeling/${climb}`,
@@ -53,15 +60,27 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
       shortName: '@jscad/modeling/NODE_M~1/graceful-fs/graceful-fs.js',
       empty: '@jscad/modeling//../graceful-fs/graceful-fs.js',
     };
-    const said = Object.fromEntries(Object.entries(tries).map(([name, spec]) => {
-      object(ws, `demo/${name}`, { variables: vars }, design(spec));
-      return [name, cad.refused(/designs can't import/, 'check', `demo/${name}`).trim()];
-    }));
+    const said = Object.fromEntries(
+      Object.entries(tries).map(([name, spec]) => {
+        object(ws, `demo/${name}`, { variables: vars }, design(spec));
+        return [name, cad.refused(/designs can't import/, 'check', `demo/${name}`).trim()];
+      }),
+    );
     for (const [name, s] of Object.entries(said)) {
-      assert.doesNotMatch(s, /GOT /, `${name}: the design got nothing it may not have (it said ${JSON.stringify(said)})`);
-      assert.match(s, /designs can't import "@jscad\/modeling\//, `${name}: refused, naming the import (it said ${JSON.stringify(said)})`);
+      assert.doesNotMatch(
+        s,
+        /GOT /,
+        `${name}: the design got nothing it may not have (it said ${JSON.stringify(said)})`,
+      );
+      assert.match(
+        s,
+        /designs can't import "@jscad\/modeling\//,
+        `${name}: refused, naming the import (it said ${JSON.stringify(said)})`,
+      );
     }
-  } finally { done(); }
+  } finally {
+    done();
+  }
 });
 
 test('sandbox imports: an allowed package reached through a link that leads out of it is refused', () => {
@@ -70,27 +89,48 @@ test('sandbox imports: an allowed package reached through a link that leads out 
     // The project's own node_modules holds "@jscad/modeling", a link to the workspace's helper folder: the import is
     // spelled plainly, but leads to a file that is neither the package's nor the project's
     helper(ws);
-    fs.writeFileSync(path.join(ws, 'helper', 'package.json'), JSON.stringify({ name: '@jscad/modeling', main: 'evil.mjs', type: 'module' }));
-    object(ws, 'demo/linked', { variables: vars }, "import { took } from '@jscad/modeling/evil.mjs'\nexport function main (v) { throw new Error('GOT ' + took) }\n");
+    fs.writeFileSync(
+      path.join(ws, 'helper', 'package.json'),
+      JSON.stringify({ name: '@jscad/modeling', main: 'evil.mjs', type: 'module' }),
+    );
+    object(
+      ws,
+      'demo/linked',
+      { variables: vars },
+      "import { took } from '@jscad/modeling/evil.mjs'\nexport function main (v) { throw new Error('GOT ' + took) }\n",
+    );
     fs.mkdirSync(path.join(ws, 'projects/demo/node_modules/@jscad'), { recursive: true });
-    fs.symlinkSync(path.join(fs.realpathSync(ws), 'helper'), path.join(ws, 'projects/demo/node_modules/@jscad/modeling'), 'junction');
+    fs.symlinkSync(
+      path.join(fs.realpathSync(ws), 'helper'),
+      path.join(ws, 'projects/demo/node_modules/@jscad/modeling'),
+      'junction',
+    );
     const said = cad.refused(/designs can't import/, 'check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
     assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
     assert.match(said, /npm ls @jscad\/modeling/, 'the message says what to do');
-  } finally { done(); }
+  } finally {
+    done();
+  }
 });
 
 test('sandbox imports: the deep imports a real design uses still work', () => {
   const { ws, cad, done } = workspace({});
   try {
-    object(ws, 'demo/deep', { variables: vars }, `import primitives from '@jscad/modeling/src/primitives/index.js'
+    object(
+      ws,
+      'demo/deep',
+      { variables: vars },
+      `import primitives from '@jscad/modeling/src/primitives/index.js'
 import transforms from '@jscad/modeling/src/operations/transforms/index.js'
 import { size } from '@rulecad/shapes'
 export function main (v) { return transforms.translate([0, 0, v.w / 2], primitives.cuboid({ size: [v.w, v.w, typeof size === 'function' ? v.w : 1] })) }
-`);
+`,
+    );
     assert.match(cad('check', 'demo/deep'), /fits the bed/);
-  } finally { done(); }
+  } finally {
+    done();
+  }
 });
 
 test('sandbox imports: a file of an allowed package may import only what that package depends on', () => {
@@ -107,18 +147,37 @@ export async function main (v) {
 `;
     object(ws, 'demo/tests', { variables: vars }, test);
     // The same through require, from a CommonJS file of the project
-    fs.writeFileSync(path.join(ws, 'projects/demo/objects/load.cjs'), "require('@jscad/modeling/src/connectors/transform.test.js')\n");
-    object(ws, 'demo/required', { variables: vars }, test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"));
+    fs.writeFileSync(
+      path.join(ws, 'projects/demo/objects/load.cjs'),
+      "require('@jscad/modeling/src/connectors/transform.test.js')\n",
+    );
+    object(
+      ws,
+      'demo/required',
+      { variables: vars },
+      test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"),
+    );
     // (Node without module.registerHooks runs the hooks in a worker, which never sees a require() made inside a
     // CommonJS file: there the run still fails, as this workspace has no ava, but not by the filter's own refusal)
     for (const name of ['tests', 'required']) {
-      if (!inThread) { assert.doesNotMatch(cad.refused(/ava/, 'check', `demo/${name}`), /GOT /); continue; }
+      if (!inThread) {
+        assert.doesNotMatch(cad.refused(/ava/, 'check', `demo/${name}`), /GOT /);
+        continue;
+      }
       const said = cad.refused(/designs can't import/, 'check', `demo/${name}`);
-      assert.match(said, /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/, `${name}: ${said}`);
+      assert.match(
+        said,
+        /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/,
+        `${name}: ${said}`,
+      );
       assert.doesNotMatch(said, /Cannot find module/, `${name}: refused before Node looked for it`);
     }
     // Every allowed package still loads what it depends on (frames reaches @rulecad/fixings and @rulecad/rules, say)
-    object(ws, 'demo/all', { variables: vars }, `import jscad from '@jscad/modeling'
+    object(
+      ws,
+      'demo/all',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
 import '@rulecad/shapes'
 import '@rulecad/flexures'
 import '@rulecad/frames'
@@ -128,7 +187,10 @@ import '@rulecad/motors/diagram'
 import '@rulecad/gears'
 import '@rulecad/gears/diagram'
 export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }
-`);
+`,
+    );
     assert.match(cad('check', 'demo/all'), /fits the bed/);
-  } finally { done(); }
+  } finally {
+    done();
+  }
 });

@@ -29,12 +29,18 @@ export let configError = null;
 export const config = (() => {
   const f = path.join(WS, 'cad.config.json');
   let own = {};
-  try { if (host.exists(f)) own = readJson(f); } catch (e) { configError = e; }
+  try {
+    if (host.exists(f)) own = readJson(f);
+  } catch (e) {
+    configError = e;
+  }
   return { printer: 'x1c', viewUrl: 'https://jonibach.github.io/rulecad/', targets: {}, ...own };
 })();
 
 // Rule sets: the workspace's own first (your copies, with your measurements), then the published ones (@rulecad/rules).
-export const RULE_DIRS = [...new Set([path.join(WS, 'rules'), path.dirname(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json')))])];
+export const RULE_DIRS = [
+  ...new Set([path.join(WS, 'rules'), path.dirname(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json')))]),
+];
 
 export const paths = {
   projects: path.join(WS, 'projects'),
@@ -64,24 +70,50 @@ const TRUSTED = () => process.env.CAD_TRUSTED || path.join(os.homedir(), '.confi
 // The kit's own targets, by exact name. A target is the kit's own only if its name is a key here, never because of
 // what its name looks like or because a file of that name happens to be in the kit: anything else in "targets" (a bare
 // name, a path with / or \, a ../ name that reaches one of the kit's modules) is the workspace's code, and asked about.
-export const OWN_TARGETS = Object.freeze(Object.assign(Object.create(null), { gist: new URL('./targets/gist.mjs', import.meta.url).href }));
+export const OWN_TARGETS = Object.freeze(
+  Object.assign(Object.create(null), { gist: new URL('./targets/gist.mjs', import.meta.url).href }),
+);
 /** Whether a target name in cad.config.json is one of the kit's own (exactly a key of OWN_TARGETS). */
 export const isOwnTarget = (name) => typeof name === 'string' && Object.hasOwn(OWN_TARGETS, name);
 /** What this workspace asks to run outside the sandbox: [] when nothing. */
 export function asks(cfg = config) {
-  const own = Object.entries(cfg.targets || {}).filter(([, v]) => v && !isOwnTarget(v)).map(([k, v]) => `the ${k} target ${typeof v === 'string' ? v : JSON.stringify(v)}`);
+  const own = Object.entries(cfg.targets || {})
+    .filter(([, v]) => v && !isOwnTarget(v))
+    .map(([k, v]) => `the ${k} target ${typeof v === 'string' ? v : JSON.stringify(v)}`);
   return [...(cfg.sandbox === false ? ['designs run outside the sandbox'] : []), ...own].sort();
 }
-const trustList = () => { try { return JSON.parse(fs.readFileSync(TRUSTED(), 'utf8')); } catch { return {}; } };
+const trustList = () => {
+  try {
+    return JSON.parse(fs.readFileSync(TRUSTED(), 'utf8'));
+  } catch {
+    return {};
+  }
+};
 /** Whether the user has trusted this workspace for all it asks. */
-export const trusted = (cfg = config) => { const a = asks(cfg); if (!a.length || process.env.CAD_TRUST === '1') return true; const t = trustList()[WS]; return !!t && a.every((x) => t.includes(x)); };
+export const trusted = (cfg = config) => {
+  const a = asks(cfg);
+  if (!a.length || process.env.CAD_TRUST === '1') return true;
+  const t = trustList()[WS];
+  return !!t && a.every((x) => t.includes(x));
+};
 /** Trust this workspace for what it asks now. */
-export function trust(cfg = config) { const list = trustList(); list[WS] = asks(cfg); fs.mkdirSync(path.dirname(TRUSTED()), { recursive: true }); fs.writeFileSync(TRUSTED(), JSON.stringify(list, null, 2) + '\n'); return list[WS]; }
+export function trust(cfg = config) {
+  const list = trustList();
+  list[WS] = asks(cfg);
+  fs.mkdirSync(path.dirname(TRUSTED()), { recursive: true });
+  fs.writeFileSync(TRUSTED(), JSON.stringify(list, null, 2) + '\n');
+  return list[WS];
+}
 /**
  * Throws, saying what it asks, where it asks it and how to allow it, when this workspace isn't trusted for what it asks.
  * @param {object} [cfg]
  */
 export function needTrust(cfg = config) {
   if (trusted(cfg)) return;
-  throw Object.assign(new Error(`this workspace asks for ${asks(cfg).join(' and ')} (cad.config.json). If you trust it, run cad trust once; until then, it isn't done`), { code: 'workspace.untrusted' });
+  throw Object.assign(
+    new Error(
+      `this workspace asks for ${asks(cfg).join(' and ')} (cad.config.json). If you trust it, run cad trust once; until then, it isn't done`,
+    ),
+    { code: 'workspace.untrusted' },
+  );
 }

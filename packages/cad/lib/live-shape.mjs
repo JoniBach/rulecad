@@ -13,29 +13,59 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
  */
 export function liveShape({ port = 8090, host = '127.0.0.1', title, job }) {
   const flag = new Int32Array(new SharedArrayBuffer(4));
-  const setup = { room: job.region, root: job.root, tip: job.tip, mirror: job.mirror ?? null, travel: job.travel ?? 0, moves: job.moves ?? 'y' };
+  const setup = {
+    room: job.region,
+    root: job.root,
+    tip: job.tip,
+    mirror: job.mirror ?? null,
+    travel: job.travel ?? 0,
+    moves: job.moves ?? 'y',
+  };
   const worker = new Worker(new URL(import.meta.url), { workerData: { port, host, title, flag, setup } });
   return new Promise((resolve, reject) => {
     worker.once('error', reject);
     worker.once('message', (m) => {
-      if (m.error) { worker.terminate(); reject(new Error(`the live view can't listen on ${host}:${port}: ${m.error}`)); return; }
+      if (m.error) {
+        worker.terminate();
+        reject(new Error(`the live view can't listen on ${host}:${port}: ${m.error}`));
+        return;
+      }
       worker.off('error', reject).on('error', (e) => console.error(`the live view stopped: ${e.message}`));
       resolve({
         url: `http://${host === '0.0.0.0' ? 'localhost' : host}:${m.listening}/`,
         // A round: the paths thinned to every other point (plenty to see by), numbers to three figures
         round: (r) => {
-          const thin = (p) => p?.filter((_, i, a) => i % 2 === 0 || i === a.length - 1).map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]);
-          worker.postMessage({ phase: r.phase, round: r.round, evaluations: r.evaluations, limit: r.limit, want: r.want,
-            tried: r.tried.map(thin), best: r.best && { ...r.best, path: r.best.path.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]), at: r.best.at?.map((t) => +t.toFixed(3)), drawn: thin(r.best.drawn) } });
+          const thin = (p) =>
+            p?.filter((_, i, a) => i % 2 === 0 || i === a.length - 1).map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]);
+          worker.postMessage({
+            phase: r.phase,
+            round: r.round,
+            evaluations: r.evaluations,
+            limit: r.limit,
+            want: r.want,
+            tried: r.tried.map(thin),
+            best: r.best && {
+              ...r.best,
+              path: r.best.path.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]),
+              at: r.best.at?.map((t) => +t.toFixed(3)),
+              drawn: thin(r.best.drawn),
+            },
+          });
         },
         stopped: () => Atomics.load(flag, 0) === 1,
-        close: (summary, { hold = 0 } = {}) => new Promise((done) => { worker.once('exit', () => done()); worker.postMessage({ done: summary ?? 'finished', hold }); }),
+        close: (summary, { hold = 0 } = {}) =>
+          new Promise((done) => {
+            worker.once('exit', () => done());
+            worker.postMessage({ done: summary ?? 'finished', hold });
+          }),
       });
     });
   });
 }
 
-const page = (title) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (
+  title,
+) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <style>body{font:15px system-ui;background:#111;color:#eee;margin:16px;max-width:900px}svg{width:100%;background:#000;border-radius:6px}#view{height:55vh}
 #chart{height:150px;margin-top:8px}#scrub{display:flex;gap:8px;align-items:center;position:sticky;bottom:0;background:#111;padding:10px 0;border-top:1px solid #222}#scrub input{flex:1;height:32px}#at-round{color:#aaa;font-size:13px;min-width:6em}
@@ -100,31 +130,67 @@ stop.onclick = async () => { stop.disabled = true; await fetch('stop', { method:
 </script>`;
 
 if (!isMainThread && workerData?.flag && workerData?.setup) {
-  const { port, host, title, flag, setup } = workerData, clients = new Set(), frames = [], history = [], t0 = Date.now();
-  let latest = null, sent = null, done = null;
+  const { port, host, title, flag, setup } = workerData,
+    clients = new Set(),
+    frames = [],
+    history = [],
+    t0 = Date.now();
+  let latest = null,
+    sent = null,
+    done = null;
   const send = (res, m) => res.write(`data: ${JSON.stringify(m)}\n\n`);
   const server = http.createServer((req, res) => {
     if (req.url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       send(res, { setup, t0, history, ...(latest ? { frame: latest } : {}), ...(done ? { done } : {}) });
-      clients.add(res); req.on('close', () => clients.delete(res));
-    } else if (req.url.startsWith('/round/') && frames[Number(req.url.slice(7))]) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
-    } else if (req.url === '/stop' && req.method === 'POST') { Atomics.store(flag, 0, 1); res.end('stopping'); }
-    else if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(page(title)); }
-    else { res.writeHead(404); res.end(); }
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+    } else if (req.url.startsWith('/round/') && frames[Number(req.url.slice(7))]) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
+    } else if (req.url === '/stop' && req.method === 'POST') {
+      Atomics.store(flag, 0, 1);
+      res.end('stopping');
+    } else if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(page(title));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
   });
   // At most four updates a second, whatever the search's pace
-  const tick = setInterval(() => { if (latest && latest !== sent) { sent = latest; const m = { history, frame: latest }; for (const c of clients) send(c, m); } }, 250);
+  const tick = setInterval(() => {
+    if (latest && latest !== sent) {
+      sent = latest;
+      const m = { history, frame: latest };
+      for (const c of clients) send(c, m);
+    }
+  }, 250);
   parentPort.on('message', (m) => {
     if (m.done) {
-      done = m.done; clearInterval(tick);
-      for (const c of clients) { send(c, { history, ...(latest ? { frame: latest } : {}), done }); c.end(); }
-      const shut = () => { server.close(); server.closeAllConnections(); parentPort.close(); };
-      if (m.hold) setTimeout(shut, m.hold); else shut();
+      done = m.done;
+      clearInterval(tick);
+      for (const c of clients) {
+        send(c, { history, ...(latest ? { frame: latest } : {}), done });
+        c.end();
+      }
+      const shut = () => {
+        server.close();
+        server.closeAllConnections();
+        parentPort.close();
+      };
+      if (m.hold) setTimeout(shut, m.hold);
+      else shut();
       return;
     }
-    m.elapsed = (Date.now() - t0) / 1000; latest = m; frames.push(m);
-    history.push({ strain: m.best?.strain != null ? m.best.strain / m.limit : null, energy: m.best?.energy != null ? m.best.energy / m.want : null });
+    m.elapsed = (Date.now() - t0) / 1000;
+    latest = m;
+    frames.push(m);
+    history.push({
+      strain: m.best?.strain != null ? m.best.strain / m.limit : null,
+      energy: m.best?.energy != null ? m.best.energy / m.want : null,
+    });
   });
   server.once('error', (e) => parentPort.postMessage({ error: e.code || e.message }));
   server.listen(port, host, () => parentPort.postMessage({ listening: server.address().port }));

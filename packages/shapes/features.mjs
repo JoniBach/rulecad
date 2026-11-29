@@ -17,16 +17,24 @@
 //     printer's bridge, a wider one rises at 45° each side to a flat that wide (height is the square part)
 import jscad from '@jscad/modeling';
 
-const { cylinder, cylinderElliptic, cuboid } = jscad.primitives, { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
-const { hull } = jscad.hulls, { union } = jscad.booleans;
+const { cylinder, cylinderElliptic, cuboid } = jscad.primitives,
+  { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
+const { hull } = jscad.hulls,
+  { union } = jscad.booleans;
 const TINY = 1e-3; // a slice's thickness, where a hull comes to a point
 const OUT = 0.1; // how far a cutter starts outside the face it enters by, so no faces lie on each other
 const EDGE = 0.05; // a ridge's width: a sharp point, without the slivers a vanishing one leaves
 
 // A cutter drawn going down from z = 0 (into = -z), turned to go along `into` from the origin, then moved to `at`
 function along(g, into, at = [0, 0, 0]) {
-  const turn = { '-z': (x) => x, '+z': (x) => rotateX(Math.PI, x), '+x': (x) => rotateY(-Math.PI / 2, x), '-x': (x) => rotateY(Math.PI / 2, x),
-    '+y': (x) => rotateX(Math.PI / 2, x), '-y': (x) => rotateX(-Math.PI / 2, x) }[into];
+  const turn = {
+    '-z': (x) => x,
+    '+z': (x) => rotateX(Math.PI, x),
+    '+x': (x) => rotateY(-Math.PI / 2, x),
+    '-x': (x) => rotateY(Math.PI / 2, x),
+    '+y': (x) => rotateX(Math.PI / 2, x),
+    '-y': (x) => rotateX(-Math.PI / 2, x),
+  }[into];
   if (!turn) throw new Error(`into must be +x, -x, +y, -y, +z or -z (got ${into})`);
   return translate(at, turn(g));
 }
@@ -37,27 +45,48 @@ const across = (into) => into in UP;
 // A round cutter from z = z0 down to z1, and its 45° ridge on the up side (r(z) the radius at each end)
 function tear(r0, r1, z0, z1, up) {
   // The ridge: a thin square turned 45° about the cutter's axis, its far corner at r√2, so the roof meets it at 45°
-  const ridge = (r, z) => translate([up[0] * (r * Math.SQRT2 - EDGE / Math.SQRT2), up[1] * (r * Math.SQRT2 - EDGE / Math.SQRT2), z], rotateZ(Math.PI / 4, cuboid({ size: [EDGE, EDGE, TINY] })));
-  const round = r0 === r1 ? translate([0, 0, (z0 + z1) / 2], cylinder({ radius: r0, height: Math.abs(z0 - z1), segments: 48 }))
-    : translate([0, 0, (z0 + z1) / 2], cylinderElliptic({ height: Math.abs(z0 - z1), startRadius: [r1, r1], endRadius: [r0, r0], segments: 48 }));
+  const ridge = (r, z) =>
+    translate(
+      [up[0] * (r * Math.SQRT2 - EDGE / Math.SQRT2), up[1] * (r * Math.SQRT2 - EDGE / Math.SQRT2), z],
+      rotateZ(Math.PI / 4, cuboid({ size: [EDGE, EDGE, TINY] })),
+    );
+  const round =
+    r0 === r1
+      ? translate([0, 0, (z0 + z1) / 2], cylinder({ radius: r0, height: Math.abs(z0 - z1), segments: 48 }))
+      : translate(
+          [0, 0, (z0 + z1) / 2],
+          cylinderElliptic({ height: Math.abs(z0 - z1), startRadius: [r1, r1], endRadius: [r0, r0], segments: 48 }),
+        );
   return up ? hull(round, ridge(r0, z0), ridge(r1, z1)) : round;
 }
 
-
 // Sizes are lengths above 0: a feature given 0 or less (or nothing) says so by name, rather than drawing garbage
-function sizes(what, o) { for (const [k, v] of Object.entries(o)) if (!(typeof v === 'number' && v > 0)) throw new Error(`${what}: ${k} is a size above 0 mm (got ${v})`); }
+function sizes(what, o) {
+  for (const [k, v] of Object.entries(o))
+    if (!(typeof v === 'number' && v > 0)) throw new Error(`${what}: ${k} is a size above 0 mm (got ${v})`);
+}
 
 /** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`. */
 export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop = across(into) }) {
   sizes('countersink', { hole, head, length });
-  const up = teardrop ? UP[into] : null, cone = (head - hole) / 2;
-  return along(union(tear(head / 2, head / 2, OUT, 0, up), tear(head / 2, hole / 2, 0, -cone, up), tear(hole / 2, hole / 2, -cone / 2, -length, up)), into, at); // overlapping, not touching: clean seams
+  const up = teardrop ? UP[into] : null,
+    cone = (head - hole) / 2;
+  return along(
+    union(
+      tear(head / 2, head / 2, OUT, 0, up),
+      tear(head / 2, hole / 2, 0, -cone, up),
+      tear(hole / 2, hole / 2, -cone / 2, -length, up),
+    ),
+    into,
+    at,
+  ); // overlapping, not touching: clean seams
 }
 
 /** A round hole across a part, with a 45° roof so it prints without support. */
 export function teardropHole({ d, length, at = [0, 0, 0], into = '+x', through = false }) {
   sizes('teardropHole', { d, length });
-  if (!across(into)) throw new Error('teardropHole goes across a part: into ±x or ±y (a hole up or down is a plain cylinder)');
+  if (!across(into))
+    throw new Error('teardropHole goes across a part: into ±x or ±y (a hole up or down is a plain cylinder)');
   // through: out past the far face as it starts out past the near one, so a hole exactly as long as its wall leaves no
   // skin of faces lying on each other
   return along(tear(d / 2, d / 2, OUT, -length - (through ? OUT : 0), UP[into]), into, at);
@@ -73,28 +102,50 @@ export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z' }) 
   if (into !== '+z') return along(hex(pocket), into, at);
   // Going up from the bed face: a 45° hexagonal roof from the corners to the hole, so nothing spans
   const rise = corner - hole / 2;
-  const roof = translate([0, 0, -height - rise / 2], cylinderElliptic({ height: rise, startRadius: [hole / 2, hole / 2], endRadius: [corner, corner], segments: 6 }));
+  const roof = translate(
+    [0, 0, -height - rise / 2],
+    cylinderElliptic({ height: rise, startRadius: [hole / 2, hole / 2], endRadius: [corner, corner], segments: 6 }),
+  );
   return along(union(pocket, roof), into, at);
 }
 
 /** Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part. */
 export function crushRibs({ at, into, z, radius, protrude }) {
   sizes('crushRibs', { radius, protrude });
-  return union(...at.map(([x, y], i) => {
-    const [nx, ny] = into[i] || into[0], back = radius - protrude;
-    return translate([x - nx * back, y - ny * back, (z[0] + z[1]) / 2], cylinder({ radius, height: z[1] - z[0], segments: 24 }));
-  }));
+  return union(
+    ...at.map(([x, y], i) => {
+      const [nx, ny] = into[i] || into[0],
+        back = radius - protrude;
+      return translate(
+        [x - nx * back, y - ny * back, (z[0] + z[1]) / 2],
+        cylinder({ radius, height: z[1] - z[0], segments: 24 }),
+      );
+    }),
+  );
 }
 
 /** A square-cornered opening through an upright wall, centred on at (a cable's plug, a switch). */
 export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y', bridge }) {
   sizes('wallOpening', { width, height, depth });
   if (!across(into)) throw new Error('wallOpening goes through an upright wall: into ±x or ±y');
-  const long = depth + OUT, w = into.endsWith('x') ? [long, width, height] : [width, long, height], dir = into[0] === '+' ? 1 : -1;
-  const off = into.endsWith('x') ? [dir * (depth - OUT) / 2, 0, 0] : [0, dir * (depth - OUT) / 2, 0];
+  const long = depth + OUT,
+    w = into.endsWith('x') ? [long, width, height] : [width, long, height],
+    dir = into[0] === '+' ? 1 : -1;
+  const off = into.endsWith('x') ? [(dir * (depth - OUT)) / 2, 0, 0] : [0, (dir * (depth - OUT)) / 2, 0];
   const box = cuboid({ size: w });
-  if (bridge == null || width <= bridge) return translate(at.map((a, k) => a + off[k]), box);
+  if (bridge == null || width <= bridge)
+    return translate(
+      at.map((a, k) => a + off[k]),
+      box,
+    );
   // Wider than the printer bridges: the top rises at 45° each side to a flat as wide as it can span
-  const rise = (width - bridge) / 2, top = translate([0, 0, height / 2 + rise], cuboid({ size: into.endsWith('x') ? [long, bridge, TINY] : [bridge, long, TINY] }));
-  return translate(at.map((a, k) => a + off[k]), hull(box, top));
+  const rise = (width - bridge) / 2,
+    top = translate(
+      [0, 0, height / 2 + rise],
+      cuboid({ size: into.endsWith('x') ? [long, bridge, TINY] : [bridge, long, TINY] }),
+    );
+  return translate(
+    at.map((a, k) => a + off[k]),
+    hull(box, top),
+  );
 }

@@ -9,7 +9,20 @@ import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
 import { locate, locateIn, build, pick, lint, readObject, printer, pcbEngine, objectSets } from '../lib/design.mjs';
-import { git, tags, bump, bigger, newer, compare, snapshot, materialise, files, prints, printsFile, engineId } from '../lib/versions.mjs';
+import {
+  git,
+  tags,
+  bump,
+  bigger,
+  newer,
+  compare,
+  snapshot,
+  materialise,
+  files,
+  prints,
+  printsFile,
+  engineId,
+} from '../lib/versions.mjs';
 import { check } from '@rulecad/printcheck';
 import { preview } from '../lib/preview.mjs';
 import { measure, match } from '../lib/meshcmd.mjs';
@@ -21,7 +34,20 @@ import { schemaFindings } from '../lib/schema.mjs';
 import { readJson } from '../lib/host.mjs';
 import { optimised, readProblem, analysePart, picture, problemFile, densitiesKey } from '../lib/optimise.mjs';
 import { evaluate } from '../lib/rules.mjs';
-import { setVariables, addToAssembly, fastenFromFitsEdit, parseValue, parseSetting, newProject, setProject, newAssembly, newObject, setInAssembly, removeFromAssembly, moveInAssembly } from '../lib/edit.mjs';
+import {
+  setVariables,
+  addToAssembly,
+  fastenFromFitsEdit,
+  parseValue,
+  parseSetting,
+  newProject,
+  setProject,
+  newAssembly,
+  newObject,
+  setInAssembly,
+  removeFromAssembly,
+  moveInAssembly,
+} from '../lib/edit.mjs';
 import { setAt } from '../lib/jsonedit.mjs';
 import { threemf, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
@@ -32,13 +58,24 @@ import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW } from '../l
 function filamentNotes(parts, fil) {
   const used = [...new Set(parts.map((p) => p.filament || 'base'))];
   const missing = used.filter((f) => f !== 'base' && !fil[f]);
-  if (missing.length) return [{ level: 'fail', text: `parts print in ${missing.join(', ')}, which project.json's filaments don't list` }];
-  return [{ level: 'pass', text: used.length > 1 ? `${used.length} filaments: ${used.map((f) => `${f} in AMS slot ${slotOf(fil, f)}${fil[f]?.name ? ` (${fil[f].name})` : ''}`).join(', ')}` : 'one filament' }];
+  if (missing.length)
+    return [{ level: 'fail', text: `parts print in ${missing.join(', ')}, which project.json's filaments don't list` }];
+  return [
+    {
+      level: 'pass',
+      text:
+        used.length > 1
+          ? `${used.length} filaments: ${used.map((f) => `${f} in AMS slot ${slotOf(fil, f)}${fil[f]?.name ? ` (${fil[f].name})` : ''}`).join(', ')}`
+          : 'one filament',
+    },
+  ];
 }
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files
-const openInSlicer = (f) => (process.platform === 'darwin' ? execFileSync('open', ['-a', 'Bambu Studio', f])
-  : execFileSync(process.platform === 'win32' ? 'explorer' : 'xdg-open', [f]));
+const openInSlicer = (f) =>
+  process.platform === 'darwin'
+    ? execFileSync('open', ['-a', 'Bambu Studio', f])
+    : execFileSync(process.platform === 'win32' ? 'explorer' : 'xdg-open', [f]);
 
 const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
 
@@ -165,30 +202,213 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad --version                     this tool's version`;
 
 // Every command and option there is: a misspelt one is refused by name, not passed over
-const COMMANDS = ['new', 'remove', 'move', 'import-kle', 'clone', 'agents', 'trust', 'rules', 'values', 'set', 'add', 'why', 'check', 'preview', 'animate', 'optimise', 'optimize', 'export',
-  'show', 'link', 'status', 'release', 'history', 'diff', 'printed', 'measure', 'measured', 'list', 'beams', 'frame', 'wires', 'machine', 'plot', 'plates', 'order', 'kit', 'match', 'variants', 'compare', 'help'];
-const OPTIONS = ['table', 'calibrate', 'check', 'turns', 'preview', 'gap', 'no-steps', 'all', 'along', 'at', 'bump', 'depth', 'dry-run', 'explode', 'force', 'fresh', 'json', 'licence', 'license', 'long', 'm', 'material', 'md', 'name', 'new',
-  'no-models', 'no-pictures', 'no-rules', 'note', 'open', 'part', 'place', 'pose', 'profile', 'progress', 'push', 'result', 'rules', 'samples', 'set', 'short', 'source', 'steps',
-  'sweep', 'tol', 'trailer', 'ttl', 'version', 'watch', 'line',
-  'unit', 'rule', 'label', 'from', 'out', 'jigs', 'no-jigs', 'expand', 'size', 'write', 'pictures', 'cycles', 'period', // cad set, cad rules, cad beams, cad frame, cad plates, cad kit, cad plot
-  'a', 'b', 'min', 'max', 'poses', 'id', 'type', 'parent', 'child', 'follow', 'value', 'ratio', 'object', 'assembly', 'variant', 'rotate', 'to', 'roll', // cad add
-  'screw', 'through', 'into', 'holes', 'nut', 'washer', 'length', 'torque', 'from-fits', // cad add fasten
-  'kind', 'fitting', // cad add join
-  'title', 'description', 'printer', 'frame', 'inside', 'outside', 'join', 'feet', 'caps', 'with-refs', 'mass', 'joint']; // cad new, cad remove, cad add load
+const COMMANDS = [
+  'new',
+  'remove',
+  'move',
+  'import-kle',
+  'clone',
+  'agents',
+  'trust',
+  'rules',
+  'values',
+  'set',
+  'add',
+  'why',
+  'check',
+  'preview',
+  'animate',
+  'optimise',
+  'optimize',
+  'export',
+  'show',
+  'link',
+  'status',
+  'release',
+  'history',
+  'diff',
+  'printed',
+  'measure',
+  'measured',
+  'list',
+  'beams',
+  'frame',
+  'wires',
+  'machine',
+  'plot',
+  'plates',
+  'order',
+  'kit',
+  'match',
+  'variants',
+  'compare',
+  'help',
+];
+const OPTIONS = [
+  'table',
+  'calibrate',
+  'check',
+  'turns',
+  'preview',
+  'gap',
+  'no-steps',
+  'all',
+  'along',
+  'at',
+  'bump',
+  'depth',
+  'dry-run',
+  'explode',
+  'force',
+  'fresh',
+  'json',
+  'licence',
+  'license',
+  'long',
+  'm',
+  'material',
+  'md',
+  'name',
+  'new',
+  'no-models',
+  'no-pictures',
+  'no-rules',
+  'note',
+  'open',
+  'part',
+  'place',
+  'pose',
+  'profile',
+  'progress',
+  'push',
+  'result',
+  'rules',
+  'samples',
+  'set',
+  'short',
+  'source',
+  'steps',
+  'sweep',
+  'tol',
+  'trailer',
+  'ttl',
+  'version',
+  'watch',
+  'line',
+  'unit',
+  'rule',
+  'label',
+  'from',
+  'out',
+  'jigs',
+  'no-jigs',
+  'expand',
+  'size',
+  'write',
+  'pictures',
+  'cycles',
+  'period', // cad set, cad rules, cad beams, cad frame, cad plates, cad kit, cad plot
+  'a',
+  'b',
+  'min',
+  'max',
+  'poses',
+  'id',
+  'type',
+  'parent',
+  'child',
+  'follow',
+  'value',
+  'ratio',
+  'object',
+  'assembly',
+  'variant',
+  'rotate',
+  'to',
+  'roll', // cad add
+  'screw',
+  'through',
+  'into',
+  'holes',
+  'nut',
+  'washer',
+  'length',
+  'torque',
+  'from-fits', // cad add fasten
+  'kind',
+  'fitting', // cad add join
+  'title',
+  'description',
+  'printer',
+  'frame',
+  'inside',
+  'outside',
+  'join',
+  'feet',
+  'caps',
+  'with-refs',
+  'mass',
+  'joint',
+]; // cad new, cad remove, cad add load
 // The commands that take --dry-run (each checks its edit and writes nothing); any other is refused with it, as a flag
 // it passed over would let the command write
-const takesDryRun = (cmd) => ['new', 'set', 'add', 'remove', 'move', 'release'].includes(cmd) || (cmd === 'frame' && (opt('expand') || (opt('size') && opt('write'))));
-const DRY_RUNS = 'the commands that take one are cad new, set, add, remove, move, release, frame --expand and frame --size --write';
+const takesDryRun = (cmd) =>
+  ['new', 'set', 'add', 'remove', 'move', 'release'].includes(cmd) ||
+  (cmd === 'frame' && (opt('expand') || (opt('size') && opt('write'))));
+const DRY_RUNS =
+  'the commands that take one are cad new, set, add, remove, move, release, frame --expand and frame --size --write';
 // What a command takes, where that isn't <project>/<object>
-const USAGE = { add: 'fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]', why: '<project>/<object>.<variable>', set: '<project>/<object> name=value …, <project>/<assembly> <address>=<value> …, or <project> field=value …',
-  remove: '<project>/<assembly> <id | list.n | id.field> [--with-refs] [--dry-run]', move: '<project>/<assembly> <id> --at x,y,z | --to <address> [--rotate x,y,z] [--dry-run]',
-  optimise: '<project>/<problem>', optimize: '<project>/<problem>', history: '<project>[/<object>]', release: '<project>[/<object>] -m "what changed"',
-  diff: '<project>/<object> <from> [<to>]', compare: '<project>/<object> <a> <b>', match: '<project>/<object> <model.stl|model.3mf>', clone: '<board.kicad_pcb | GitHub link> <name>' };
+const USAGE = {
+  add: 'fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]',
+  why: '<project>/<object>.<variable>',
+  set: '<project>/<object> name=value …, <project>/<assembly> <address>=<value> …, or <project> field=value …',
+  remove: '<project>/<assembly> <id | list.n | id.field> [--with-refs] [--dry-run]',
+  move: '<project>/<assembly> <id> --at x,y,z | --to <address> [--rotate x,y,z] [--dry-run]',
+  optimise: '<project>/<problem>',
+  optimize: '<project>/<problem>',
+  history: '<project>[/<object>]',
+  release: '<project>[/<object>] -m "what changed"',
+  diff: '<project>/<object> <from> [<to>]',
+  compare: '<project>/<object> <a> <b>',
+  match: '<project>/<object> <model.stl|model.3mf>',
+  clone: '<board.kicad_pcb | GitHub link> <name>',
+};
 
 const args = process.argv.slice(2);
 // Options that stand alone. Every other takes the value after it: --name value, or -m for one-letter names
 // (--sweep, --watch and --nut take one or not).
-const FLAGS = ['with-refs', 'table', 'calibrate', 'check', 'preview', 'no-steps', 'all', 'dry-run', 'explode', 'force', 'fresh', 'json', 'long', 'md', 'new', 'no-models', 'no-pictures', 'no-rules', 'open', 'progress', 'push', 'short', 'washer', 'from-fits', 'jigs', 'no-jigs', 'pictures', 'expand', 'size', 'write'];
+const FLAGS = [
+  'with-refs',
+  'table',
+  'calibrate',
+  'check',
+  'preview',
+  'no-steps',
+  'all',
+  'dry-run',
+  'explode',
+  'force',
+  'fresh',
+  'json',
+  'long',
+  'md',
+  'new',
+  'no-models',
+  'no-pictures',
+  'no-rules',
+  'open',
+  'progress',
+  'push',
+  'short',
+  'washer',
+  'from-fits',
+  'jigs',
+  'no-jigs',
+  'pictures',
+  'expand',
+  'size',
+  'write',
+];
 // The options whose value may be left out; a field=value after one is a field to set, not its value (cad new
 // frame/box --assembly title=Box)
 const OPTIONAL = ['sweep', 'watch', 'nut', 'assembly'];
@@ -196,43 +416,85 @@ const opt = (k) => {
   const i = args.findIndex((a) => a === `--${k}` || (k.length === 1 && a === `-${k}`));
   if (i < 0) return undefined;
   if (FLAGS.includes(k)) return true;
-  if (args[i + 1] && !args[i + 1].startsWith('--') && !(OPTIONAL.includes(k) && args[i + 1].includes('='))) return args[i + 1];
+  if (args[i + 1] && !args[i + 1].startsWith('--') && !(OPTIONAL.includes(k) && args[i + 1].includes('=')))
+    return args[i + 1];
   if (OPTIONAL.includes(k)) return true;
   throw new Error(`${args[i]} needs a value after it`);
 };
 // The arguments that aren't options or an option's value: cad values keyboard/case depth width --json
-const takesValue = (a, next) => a === '-m' || (a.startsWith('--') && !FLAGS.includes(a.slice(2)) && !(OPTIONAL.includes(a.slice(2)) && String(next).includes('=')));
-const positional = () => args.filter((a, i) => !a.startsWith('--') && a !== '-m' && !(i > 0 && takesValue(args[i - 1], a)));
+const takesValue = (a, next) =>
+  a === '-m' ||
+  (a.startsWith('--') && !FLAGS.includes(a.slice(2)) && !(OPTIONAL.includes(a.slice(2)) && String(next).includes('=')));
+const positional = () =>
+  args.filter((a, i) => !a.startsWith('--') && a !== '-m' && !(i > 0 && takesValue(args[i - 1], a)));
 // --set name=value,name=value (a value may hold an = of its own)
-const sets = () => Object.fromEntries(String(opt('set') || '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), undefined] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
-const suffix = (set) => Object.entries(set).map(([k, v]) => `-${k}=${v}`).join('').replace(/[^\w.=+-]/g, '_'); // in file names: nothing that could name another folder
+const sets = () =>
+  Object.fromEntries(
+    String(opt('set') || '')
+      .split(',')
+      .filter(Boolean)
+      .map((p) => {
+        const i = p.indexOf('=');
+        return i < 0 ? [p.trim(), undefined] : [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+      }),
+  );
+const suffix = (set) =>
+  Object.entries(set)
+    .map(([k, v]) => `-${k}=${v}`)
+    .join('')
+    .replace(/[^\w.=+-]/g, '_'); // in file names: nothing that could name another folder
 
 // --progress: what a long build or sweep is doing, on one line of stderr
 const showProgress = (e) => {
   if (!opt('progress')) return;
-  process.stderr.write(`\r\x1b[K${e.stage === 'sweep' ? `sweeping ${e.joint} ${e.step}/${e.steps}` : `building ${e.item} (${e.done})`}`);
+  process.stderr.write(
+    `\r\x1b[K${e.stage === 'sweep' ? `sweeping ${e.joint} ${e.step}/${e.steps}` : `building ${e.item} (${e.done})`}`,
+  );
 };
 // Findings: as text (a mark and the words), or with --json as data: { ...about, findings: [{ level, text, code, values, refs, at }] }
 // Every measurement says why it is what it is, and every object its name: a variable with a value and no rule (or an
 // object with no name) is a warning, not a failure, so an older design still builds
 function unruled(object, file) {
-  const out = [], none = Object.entries(object.variables || {}).filter(([, v]) => v && v.value !== undefined && !v.type && !v.rule).map(([n]) => n);
-  if (none.length) out.push({ level: 'warn', text: `${none.length === 1 ? 'a variable has' : `${none.length} variables have`} no rule saying why ${none.length === 1 ? 'it is' : 'they are'} what ${none.length === 1 ? 'it is' : 'they are'}: ${none.slice(0, 6).join(', ')}${none.length > 6 ? ', …' : ''}`, code: 'var.no-rule', refs: { file, variables: none } });
-  if (!object.name) out.push({ level: 'warn', text: 'the object has no "name": give it the file\'s name, so links and releases say what it is', code: 'object.no-name', refs: { file } });
+  const out = [],
+    none = Object.entries(object.variables || {})
+      .filter(([, v]) => v && v.value !== undefined && !v.type && !v.rule)
+      .map(([n]) => n);
+  if (none.length)
+    out.push({
+      level: 'warn',
+      text: `${none.length === 1 ? 'a variable has' : `${none.length} variables have`} no rule saying why ${none.length === 1 ? 'it is' : 'they are'} what ${none.length === 1 ? 'it is' : 'they are'}: ${none.slice(0, 6).join(', ')}${none.length > 6 ? ', …' : ''}`,
+      code: 'var.no-rule',
+      refs: { file, variables: none },
+    });
+  if (!object.name)
+    out.push({
+      level: 'warn',
+      text: 'the object has no "name": give it the file\'s name, so links and releases say what it is',
+      code: 'object.no-name',
+      refs: { file },
+    });
   return out;
 }
 
 function report(findings, about = {}) {
   if (opt('json')) console.log(JSON.stringify({ ...about, findings }, null, 2));
-  else { const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' }; for (const r of findings) console.log(`  ${mark[r.level]} ${r.text}`); }
+  else {
+    const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' };
+    for (const r of findings) console.log(`  ${mark[r.level]} ${r.text}`);
+  }
   return findings.some((r) => r.level === 'fail');
 }
-const say = (...a) => { if (!opt('json')) console.log(...a); }; // text output that --json leaves out
+const say = (...a) => {
+  if (!opt('json')) console.log(...a);
+}; // text output that --json leaves out
 
 const sig = (n) => (Number.isFinite(n) ? String(Number(n.toPrecision(3))) : String(n)); // three significant figures
 // A case's stiffness, and in words: a twist turns (degrees under N·m, N·m a degree), anything else moves along its load
 const stiffOf = (c) => (c.moment ? c.torsion : c.stiffness);
-const howFar = (c) => (c.moment ? `turns ${sig(c.angle * 180 / Math.PI)}° under ${sig(c.moment / 1000)} N·m, ${sig(c.torsion / 1000 * Math.PI / 180)} N·m a degree` : `moves ${sig(c.deflection)} mm along its load, ${sig(c.stiffness)} N/mm`);
+const howFar = (c) =>
+  c.moment
+    ? `turns ${sig((c.angle * 180) / Math.PI)}° under ${sig(c.moment / 1000)} N·m, ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m a degree`
+    : `moves ${sig(c.deflection)} mm along its load, ${sig(c.stiffness)} N/mm`;
 // cad optimise: run a problem (with a progress line), then report it and draw it: a 2D layout as an SVG of its
 // densities, a 3D one as the preview's views of its surface
 async function optimiseProblem(ref, { preview: previewing = false } = {}) {
@@ -241,30 +503,63 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   const file = problemFile(project, name.split(':')[0]);
   if (fs.existsSync(file)) {
     const bad = schemaFindings(JSON.parse(fs.readFileSync(file, 'utf8')), 'problem', path.relative(WS, file));
-    if (bad.length) { report(bad); process.exitCode = 1; return; }
+    if (bad.length) {
+      report(bad);
+      process.exitCode = 1;
+      return;
+    }
   }
   const live = !opt('json') && process.stderr.isTTY;
   // --watch [port]: the live view, served while it runs (a watched run is always run afresh, so there is something to watch)
   const watch = opt('watch');
-  if (watch && watch !== true && !(Number(watch) > 0 && Number(watch) < 65536)) throw new Error(`--watch takes a port number (got "${watch}")`);
-  const view = watch ? await liveView({ port: watch === true ? 8090 : Number(watch), title: `cad optimise ${ref}` }) : null;
+  if (watch && watch !== true && !(Number(watch) > 0 && Number(watch) < 65536))
+    throw new Error(`--watch takes a port number (got "${watch}")`);
+  const view = watch
+    ? await liveView({ port: watch === true ? 8090 : Number(watch), title: `cad optimise ${ref}` })
+    : null;
   if (view) say(`watching at ${view.url}`);
   let r;
   const rec = recorder(); // each step kept, so the run can be watched again (cad preview <project>/problems/<name>)
   try {
-    r = await optimised(project, name, { fresh: !!opt('fresh') || !!view, onStep: (s) => {
-      rec.step(s);
-      if (live) process.stderr.write(`\r\x1b[Kstep ${s.step}/${s.steps}  compliance ${s.compliance.toPrecision(5)} N·mm  change ${s.change.toFixed(3)}  sharpness ${s.beta}`);
-      if (view) { view.step(s); if (view.stopped()) throw new Error(`stopped from the live view at step ${s.step}`); }
-    } });
-  } catch (e) { await view?.close(e.message); throw e; } finally { if (live) process.stderr.write('\r\x1b[K'); }
+    r = await optimised(project, name, {
+      fresh: !!opt('fresh') || !!view,
+      onStep: (s) => {
+        rec.step(s);
+        if (live)
+          process.stderr.write(
+            `\r\x1b[Kstep ${s.step}/${s.steps}  compliance ${s.compliance.toPrecision(5)} N·mm  change ${s.change.toFixed(3)}  sharpness ${s.beta}`,
+          );
+        if (view) {
+          view.step(s);
+          if (view.stopped()) throw new Error(`stopped from the live view at step ${s.step}`);
+        }
+      },
+    });
+  } catch (e) {
+    await view?.close(e.message);
+    throw e;
+  } finally {
+    if (live) process.stderr.write('\r\x1b[K');
+  }
   // The page keeps showing the end for ten minutes (the process waits for it), so a finished run isn't a dead link
-  if (view) { view.close(`finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`, { hold: 10 * 60e3 }); say(`the live view shows the result for ten more minutes (Ctrl-C to stop it)`); }
-  const p = await readProblem(project, name), cells = r.dim === 3 ? `${r.grid.nx} × ${r.grid.ny} × ${r.grid.nz}` : `${r.grid.nx} × ${r.grid.ny}`;
-  const lines = [`${p.material.name}${r.dim === 2 ? `, ${fmt(r.thickness)} mm thick` : ''}: ${r.cases.map((c) => c.moment ? `${c.name} ${sig(c.angle * 180 / Math.PI)}° (${sig(c.torsion / 1000 * Math.PI / 180)} N·m/°)` : `${c.name} ${sig(c.deflection)} mm (${sig(c.stiffness)} N/mm)`).join(', ')}`,
+  if (view) {
+    view.close(`finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`, { hold: 10 * 60e3 });
+    say(`the live view shows the result for ten more minutes (Ctrl-C to stop it)`);
+  }
+  const p = await readProblem(project, name),
+    cells = r.dim === 3 ? `${r.grid.nx} × ${r.grid.ny} × ${r.grid.nz}` : `${r.grid.nx} × ${r.grid.ny}`;
+  const lines = [
+    `${p.material.name}${r.dim === 2 ? `, ${fmt(r.thickness)} mm thick` : ''}: ${r.cases.map((c) => (c.moment ? `${c.name} ${sig((c.angle * 180) / Math.PI)}° (${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°)` : `${c.name} ${sig(c.deflection)} mm (${sig(c.stiffness)} N/mm)`)).join(', ')}`,
     `${fmt(r.volume * 100)}% of the space, ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? '' : ' (stopped: not settled)'}${r.overhang ? `, printable built ${r.overhang}` : ''}${r.stress ? `, peak stress ${sig(r.stress.peak)} MPa (limit ${sig(r.stress.limit)})` : ''}${r.dropped ? `; ${r.dropped.length} loose ${r.dropped.length === 1 ? 'piece' : 'pieces'} dropped (${sig(r.dropped.reduce((t, v) => t + v, 0))} mm³)` : ''}${r.emptied ? `; ${r.emptied} ${r.emptied === 1 ? 'cell' : 'cells'} that wouldn't print emptied` : ''}${r.cleared ? `; sliced as the printer will, ${r.cleared} ${r.cleared === 1 ? 'cell' : 'cells'} under islands emptied` : ''}`,
-    ...(r.unsupported > 0.01 ? [`${fmt(r.unsupported * 100)}% of the kept regions has nothing holding it up (at ${r.overhang ? 'the printer\'s overhang limit' : '45°'} or less): give the part more material to stand them on, or keep less`] : []),
-    ...(r.process ? [processLine(r)] : []), ...(r.feature ? [featureLine(r)] : []), ...(r.voids?.length ? [voidsLine(r)] : [])];
+    ...(r.unsupported > 0.01
+      ? [
+          `${fmt(r.unsupported * 100)}% of the kept regions has nothing holding it up (at ${r.overhang ? "the printer's overhang limit" : '45°'} or less): give the part more material to stand them on, or keep less`,
+        ]
+      : []),
+    ...(r.process ? [processLine(r)] : []),
+    ...(r.feature ? [featureLine(r)] : []),
+    ...(r.voids?.length ? [voidsLine(r)] : []),
+  ];
   let out;
   if (r.dim === 3) {
     out = paths.preview(project, `${name.replace(':', '-')}-optimised.png`);
@@ -276,46 +571,115 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     fs.writeFileSync(out, picture(r, { title: r.title, lines }));
   }
   // The run, to watch again: kept by the densities' key when it was recorded here, else its end alone
-  const done = `finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`, kept = paths.cache('runs', `${densitiesKey(p.problem)}.html`);
-  if (rec.steps()) { fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.writeFileSync(kept, rec.page(`cad optimise ${ref}`, done)); }
-  const run = paths.preview(project, `${name.replace(':', '-')}-run.html`), recorded = fs.existsSync(kept);
+  const done = `finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`,
+    kept = paths.cache('runs', `${densitiesKey(p.problem)}.html`);
+  if (rec.steps()) {
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.writeFileSync(kept, rec.page(`cad optimise ${ref}`, done));
+  }
+  const run = paths.preview(project, `${name.replace(':', '-')}-run.html`),
+    recorded = fs.existsSync(kept);
   fs.mkdirSync(path.dirname(run), { recursive: true });
-  fs.writeFileSync(run, recorded ? fs.readFileSync(kept, 'utf8') : endOnly(`cad optimise ${ref}`, r, `${done} (its steps weren't recorded: run it again with --fresh to watch them)`));
+  fs.writeFileSync(
+    run,
+    recorded
+      ? fs.readFileSync(kept, 'utf8')
+      : endOnly(
+          `cad optimise ${ref}`,
+          r,
+          `${done} (its steps weren't recorded: run it again with --fresh to watch them)`,
+        ),
+  );
   if (opt('json')) return console.log(JSON.stringify((({ density, history, mesh, ...x }) => x)(r), null, 2));
   console.log(`${r.title}${r.cached ? ' (cached)' : ` (${fmt(r.seconds)} s)`}`);
   for (const c of r.cases) console.log(`  ${c.name}: ${howFar(c)}`);
-  if (r.mechanism) console.log(`  the output moves ${sig(r.mechanism.travel)} mm its way for ${sig(r.mechanism.input)} mm of push: an advantage of ${sig(r.mechanism.advantage)}`);
-  if (r.stress && r.mechanism) console.log(`  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along`);
-  else if (r.stress) console.log(`  peak stress ${sig(r.stress.peak)} MPa, the limit ${sig(r.stress.limit)} MPa${r.stress.peak > r.stress.limit * 1.02 ? ': over it (raise the volume, ease the limit, or use a smaller cell)' : ''}`);
-  if (r.stress?.copies) console.log(`  made a little thin, peak stress ${sig(r.stress.copies.eroded)} MPa; a little thick, ${sig(r.stress.copies.dilated)} MPa${Math.max(r.stress.copies.eroded, r.stress.copies.dilated) > r.stress.limit * 1.02 ? ` (over the limit: ${p.problem?.robust ? 'a smaller cell or a looser limit' : 'give the problem robust: true'})` : ''}`);
-  if (r.mechanism?.copies) console.log(`  made a little thin, its output moves ${sig(r.mechanism.copies.eroded)} mm; a little thick, ${sig(r.mechanism.copies.dilated)} mm`);
-  if (r.dim === 3) console.log(`  ${fmt(r.volume * 100)}% of the space filled: ${fmt(r.solid / 1000)} cm³ (${fmt(r.solid / 1000 * (p.material.density || 0))} g of ${p.material.name})${r.overhang ? `, printable built ${r.overhang}` : ''}`);
-  else console.log(`  ${fmt(r.volume * 100)}% of the space filled, outline ${fmt(r.area)} mm² (${fmt(r.area * r.thickness / 1000)} cm³ before bosses and holes are made exact)`);
-  if (r.reduced) console.log(`  ${r.reduced.before} triangles reduced to ${r.reduced.after} (${fmt(r.reduced.after / r.reduced.before * 100)}%), the surface kept within ${fmt(r.reduced.tolerance)} mm`);
-  console.log(`  ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? ', settled' : ': stopped before it settled (raise steps)'}`);
+  if (r.mechanism)
+    console.log(
+      `  the output moves ${sig(r.mechanism.travel)} mm its way for ${sig(r.mechanism.input)} mm of push: an advantage of ${sig(r.mechanism.advantage)}`,
+    );
+  if (r.stress && r.mechanism)
+    console.log(
+      `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along`,
+    );
+  else if (r.stress)
+    console.log(
+      `  peak stress ${sig(r.stress.peak)} MPa, the limit ${sig(r.stress.limit)} MPa${r.stress.peak > r.stress.limit * 1.02 ? ': over it (raise the volume, ease the limit, or use a smaller cell)' : ''}`,
+    );
+  if (r.stress?.copies)
+    console.log(
+      `  made a little thin, peak stress ${sig(r.stress.copies.eroded)} MPa; a little thick, ${sig(r.stress.copies.dilated)} MPa${Math.max(r.stress.copies.eroded, r.stress.copies.dilated) > r.stress.limit * 1.02 ? ` (over the limit: ${p.problem?.robust ? 'a smaller cell or a looser limit' : 'give the problem robust: true'})` : ''}`,
+    );
+  if (r.mechanism?.copies)
+    console.log(
+      `  made a little thin, its output moves ${sig(r.mechanism.copies.eroded)} mm; a little thick, ${sig(r.mechanism.copies.dilated)} mm`,
+    );
+  if (r.dim === 3)
+    console.log(
+      `  ${fmt(r.volume * 100)}% of the space filled: ${fmt(r.solid / 1000)} cm³ (${fmt((r.solid / 1000) * (p.material.density || 0))} g of ${p.material.name})${r.overhang ? `, printable built ${r.overhang}` : ''}`,
+    );
+  else
+    console.log(
+      `  ${fmt(r.volume * 100)}% of the space filled, outline ${fmt(r.area)} mm² (${fmt((r.area * r.thickness) / 1000)} cm³ before bosses and holes are made exact)`,
+    );
+  if (r.reduced)
+    console.log(
+      `  ${r.reduced.before} triangles reduced to ${r.reduced.after} (${fmt((r.reduced.after / r.reduced.before) * 100)}%), the surface kept within ${fmt(r.reduced.tolerance)} mm`,
+    );
+  console.log(
+    `  ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? ', settled' : ': stopped before it settled (raise steps)'}`,
+  );
   if (r.process) console.log(`  ${processLine(r)}`);
-  if (r.symmetry || r.extrude) console.log(`  ${[r.symmetry?.mirror ? `mirrored across ${[...r.symmetry.mirror].join(' and ')}` : '', r.symmetry?.turns ? `the same each ${r.symmetry.turns === 4 ? 'quarter' : 'half'} turn about ${r.symmetry.axis || 'z'}` : '', r.extrude ? `one section along ${r.extrude}` : ''].filter(Boolean).join(', ')}`);
+  if (r.symmetry || r.extrude)
+    console.log(
+      `  ${[r.symmetry?.mirror ? `mirrored across ${[...r.symmetry.mirror].join(' and ')}` : '', r.symmetry?.turns ? `the same each ${r.symmetry.turns === 4 ? 'quarter' : 'half'} turn about ${r.symmetry.axis || 'z'}` : '', r.extrude ? `one section along ${r.extrude}` : ''].filter(Boolean).join(', ')}`,
+    );
   if (r.feature) console.log(`  ${r.feature.thin ? 'warning: ' : ''}${featureLine(r)}`);
   if (r.grey > 0.1) console.log(`  warning: ${greyLine(r)}`);
-  if (r.voids?.length) { console.log(`  error: ${voidsLine(r)}`); process.exitCode = 1; } else if (r.vented) console.log('  voids prevented: none enclosed, every empty pocket open to the outside');
+  if (r.voids?.length) {
+    console.log(`  error: ${voidsLine(r)}`);
+    process.exitCode = 1;
+  } else if (r.vented) console.log('  voids prevented: none enclosed, every empty pocket open to the outside');
   console.log(out);
-  if (previewing) console.log(`${run}\n  ${recorded ? `the run, step by step: open it to watch it again (${r.steps} steps)` : 'the run\'s end only: its steps weren\'t recorded (cad preview --fresh runs it again and records them)'}`);
+  if (previewing)
+    console.log(
+      `${run}\n  ${recorded ? `the run, step by step: open it to watch it again (${r.steps} steps)` : "the run's end only: its steps weren't recorded (cad preview --fresh runs it again and records them)"}`,
+    );
 }
 // How a milled or cast result is made, and its undercuts (none, unless an avoid region or the space's own shape sits
 // behind material: the optimiser keeps every cell as solid as those on its way out, but can't fill a cell it mustn't)
 function processLine(r) {
-  const p = r.process, sides = [p.mill].flat(), tool = p.tool ? ` by a tool of ${fmt(p.tool)} mm radius` : '';
+  const p = r.process,
+    sides = [p.mill].flat(),
+    tool = p.tool ? ` by a tool of ${fmt(p.tool)} mm radius` : '';
   const draft = p.draft ? ` with a ${fmt(p.draft)}° draft (a step out every ${p.every} layers: ${fmt(p.made)}°)` : '';
-  const how = p.mill ? `milled from ${sides.length > 1 ? `${sides.slice(0, -1).join(', ')} and ${sides.at(-1)}` : sides[0]}${tool}` : typeof p.cast === 'string' ? `cast, drawn off ${p.cast}${draft}` : `cast in two halves drawn off along ${p.cast.draw} from ${fmt(p.cast.parting)} mm${draft}`;
-  const n = r.narrow, narrow = !n ? '' : [n.design ? `${n.design} ${n.design === 1 ? 'cell' : 'cells'} of the design too narrow for the tool` : '', n.avoided ? `${n.avoided} ${n.avoided === 1 ? 'cell' : 'cells'} of avoid regions narrower than the tool: drill those holes, or give a smaller tool` : ''].filter(Boolean).join('; ');
+  const how = p.mill
+    ? `milled from ${sides.length > 1 ? `${sides.slice(0, -1).join(', ')} and ${sides.at(-1)}` : sides[0]}${tool}`
+    : typeof p.cast === 'string'
+      ? `cast, drawn off ${p.cast}${draft}`
+      : `cast in two halves drawn off along ${p.cast.draw} from ${fmt(p.cast.parting)} mm${draft}`;
+  const n = r.narrow,
+    narrow = !n
+      ? ''
+      : [
+          n.design ? `${n.design} ${n.design === 1 ? 'cell' : 'cells'} of the design too narrow for the tool` : '',
+          n.avoided
+            ? `${n.avoided} ${n.avoided === 1 ? 'cell' : 'cells'} of avoid regions narrower than the tool: drill those holes, or give a smaller tool`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('; ');
   const tail = narrow ? `; ${narrow}` : n ? ', and nothing narrower than the tool' : '';
-  return r.undercuts ? `${how}: ${r.undercuts} ${r.undercuts === 1 ? 'cell is' : 'cells are'} undercut (an avoid region, or the edge of the space, with material between it and the ${p.mill ? 'tool' : 'draw'}: move it, or make it from that side)${tail}` : `${how}: no undercuts${tail}`;
+  return r.undercuts
+    ? `${how}: ${r.undercuts} ${r.undercuts === 1 ? 'cell is' : 'cells are'} undercut (an avoid region, or the edge of the space, with material between it and the ${p.mill ? 'tool' : 'draw'}: move it, or make it from that side)${tail}`
+    : `${how}: no undercuts${tail}`;
 }
 // The thinnest member asked (a printer's two lines): met by the grid itself, or held to three cells, with any cells left
 // in members narrower
 function featureLine(r) {
-  const f = r.feature, h = f.holds / (2 * f.cells + 1);
-  if (!f.cells) return `thinnest member ${fmt(f.asked)} mm: every member is at least a cell (${fmt(h)} mm), so the grid holds it`;
+  const f = r.feature,
+    h = f.holds / (2 * f.cells + 1);
+  if (!f.cells)
+    return `thinnest member ${fmt(f.asked)} mm: every member is at least a cell (${fmt(h)} mm), so the grid holds it`;
   return `thinnest member ${fmt(f.asked)} mm: held to three cells (${fmt(f.holds)} mm)${f.thin ? `, and ${f.thin} solid ${f.thin === 1 ? 'cell is' : 'cells are'} still in a narrower member or a square outside corner: give a bigger filter radius` : ', none narrower'}`;
 }
 // A grey result (warned of above a tenth): its design cells between a tenth and nine tenths solid. A clear design has
@@ -331,106 +695,299 @@ function voidsLine(r) {
 
 // An object's analyses for cad check: each problem's load cases on the part, and its volume against a target
 function place(triangles, [rx, ry, rz], move) {
-  const [cx, sx, cy, sy, cz, sz] = [rx, ry, rz].flatMap((deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
-  return triangles.map((t) => t.map((p) => {
-    let [x, y, z = 0] = p;
-    [y, z] = [y * cx - z * sx, y * sx + z * cx];
-    [x, z] = [x * cy + z * sy, -x * sy + z * cy];
-    [x, y] = [x * cz - y * sz, x * sz + y * cz];
-    return [x + move[0], y + move[1], z + (move[2] || 0)].slice(0, p.length);
-  }));
+  const [cx, sx, cy, sy, cz, sz] = [rx, ry, rz].flatMap((deg) => [
+    Math.cos((deg * Math.PI) / 180),
+    Math.sin((deg * Math.PI) / 180),
+  ]);
+  return triangles.map((t) =>
+    t.map((p) => {
+      let [x, y, z = 0] = p;
+      [y, z] = [y * cx - z * sx, y * sx + z * cx];
+      [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+      [x, y] = [x * cz - y * sz, x * sz + y * cz];
+      return [x + move[0], y + move[1], z + (move[2] || 0)].slice(0, p.length);
+    }),
+  );
 }
 
 // A part's analysis report, in Markdown: what was analysed, how, each load case's numbers and where, and what it
 // doesn't cover
-function reportText({ turn, object, title, version, a, r, m, strength, weaker, grid, limit, minSafety, records, found }) {
+function reportText({
+  turn,
+  object,
+  title,
+  version,
+  a,
+  r,
+  m,
+  strength,
+  weaker,
+  grid,
+  limit,
+  minSafety,
+  records,
+  found,
+}) {
   const at = (p) => `(${p.map(fmt).join(', ')})`;
   const pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x * 100)}%`;
-  const rows = r.cases.map((c) => `| ${c.name} | ${c.moment ? `${sig(c.moment / 1000)} N·m | ${sig(c.angle * 180 / Math.PI)}° | ${sig(c.torsion / 1000 * Math.PI / 180)} N·m/°` : `${fmt(c.force)} | ${sig(c.deflection)} | ${sig(c.stiffness)}`}${c.change ? ` (${pct(c.change.stiffness)})` : ''} | ${sig(c.stress)}${c.change ? ` (${pct(c.change.stress)})` : ''} at ${at(c.stressAt)} | ${strength ? `${sig(strength / c.stress)}×` : '–'}${m.fatigue ? ` (fatigue ${sig(m.fatigue / c.stress)}×)` : ''} | ${sig(c.movement)} at ${at(c.movementAt)} |`);
+  const rows = r.cases.map(
+    (c) =>
+      `| ${c.name} | ${c.moment ? `${sig(c.moment / 1000)} N·m | ${sig((c.angle * 180) / Math.PI)}° | ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°` : `${fmt(c.force)} | ${sig(c.deflection)} | ${sig(c.stiffness)}`}${c.change ? ` (${pct(c.change.stiffness)})` : ''} | ${sig(c.stress)}${c.change ? ` (${pct(c.change.stress)})` : ''} at ${at(c.stressAt)} | ${strength ? `${sig(strength / c.stress)}×` : '–'}${m.fatigue ? ` (fatigue ${sig(m.fatigue / c.stress)}×)` : ''} | ${sig(c.movement)} at ${at(c.movementAt)} |`,
+  );
   return [
-    `# ${title}: analysed under ${a.problem}`, '',
-    `${object} ${version || ''}. Analysed on ${grid}, ${m.name} (modulus ${fmt(m.modulus)} MPa${strength ? `, strength ${fmt(strength)} MPa${weaker ? ' across its layers' : ''}` : ''}${m.fatigue ? `, fatigue strength ${fmt(m.fatigue)} MPa` : ''}). Positions are in mm, in the problem's frame${turn ? ' (the part turned back from how it prints)' : ''}.${r.cases[0]?.change ? ` In brackets: the change from ${fmt(r.cases[0].change.cell)} mm cells. Stiffness that changes by 5% or less has settled; peak stress at a sharp inside corner keeps rising as cells shrink, so read it with its change.` : ' On the problem\'s own cells: a quick check. Give the analysis a smaller cell to verify it.'}`, '',
+    `# ${title}: analysed under ${a.problem}`,
+    '',
+    `${object} ${version || ''}. Analysed on ${grid}, ${m.name} (modulus ${fmt(m.modulus)} MPa${strength ? `, strength ${fmt(strength)} MPa${weaker ? ' across its layers' : ''}` : ''}${m.fatigue ? `, fatigue strength ${fmt(m.fatigue)} MPa` : ''}). Positions are in mm, in the problem's frame${turn ? ' (the part turned back from how it prints)' : ''}.${r.cases[0]?.change ? ` In brackets: the change from ${fmt(r.cases[0].change.cell)} mm cells. Stiffness that changes by 5% or less has settled; peak stress at a sharp inside corner keeps rising as cells shrink, so read it with its change.` : " On the problem's own cells: a quick check. Give the analysis a smaller cell to verify it."}`,
+    '',
     '| Load case | Force (N) | Moves its load (mm) | Stiffness (N/mm) | Peak stress (MPa) | Safety factor | Largest movement (mm) |',
-    '|---|---|---|---|---|---|---|', ...rows, '',
-    `Volume ${fmt(r.volume)} mm³.${limit != null ? ` Limit on movement: ${fmt(limit)} mm.` : ''}${minSafety != null ? ` Least safety factor: ${fmt(minSafety)}×.` : ''}`, '',
-    '## Findings', '', ...found.map((f) => `- ${f.level}: ${f.text}`), '',
-    '## Verification', '',
-    ...(records.length ? records.map((v) => `- ${v.kind}, ${v.date}${v.by ? `, by ${v.by}` : ''}: ${v.summary}${v.source ? ` (${v.source})` : ''}`) : [r.critical ? '**Unverified.** This part is safety-critical: do not rely on it until a test or an independent analysis is recorded.' : 'None recorded.']), '',
-    '## What this doesn\'t cover', '',
+    '|---|---|---|---|---|---|---|',
+    ...rows,
+    '',
+    `Volume ${fmt(r.volume)} mm³.${limit != null ? ` Limit on movement: ${fmt(limit)} mm.` : ''}${minSafety != null ? ` Least safety factor: ${fmt(minSafety)}×.` : ''}`,
+    '',
+    '## Findings',
+    '',
+    ...found.map((f) => `- ${f.level}: ${f.text}`),
+    '',
+    '## Verification',
+    '',
+    ...(records.length
+      ? records.map(
+          (v) => `- ${v.kind}, ${v.date}${v.by ? `, by ${v.by}` : ''}: ${v.summary}${v.source ? ` (${v.source})` : ''}`,
+        )
+      : [
+          r.critical
+            ? '**Unverified.** This part is safety-critical: do not rely on it until a test or an independent analysis is recorded.'
+            : 'None recorded.',
+        ]),
+    '',
+    "## What this doesn't cover",
+    '',
     '- The analysis is linear and static, on cubes: a design aid, not engineering sign-off. Stress at sharp inside corners, and where supports and loads are applied, depends on the cell size; compare a finer cell before trusting a peak.',
     '- Material values are data-sheet figures. Printed parts vary with the printer, settings and spool, and are weaker across their layers; measure your own.',
-    '- Buckling, impact, creep, heat and wear are not checked.', '',
+    '- Buckling, impact, creep, heat and wear are not checked.',
+    '',
   ].join('\n');
 }
 
 async function analyses(b, d, tag) {
-  const lookup = (n) => { const v = n.split('.').reduce((o, k) => (o == null ? o : o[k]), b.values); if (typeof v !== 'number') throw new Error(`analysis: "${n}" isn't a number`); return v; };
+  const lookup = (n) => {
+    const v = n.split('.').reduce((o, k) => (o == null ? o : o[k]), b.values);
+    if (typeof v !== 'number') throw new Error(`analysis: "${n}" isn't a number`);
+    return v;
+  };
   const all = [];
-  for (const a of b.object.analysis || []) all.push(...await (async () => {
-    const part = a.part ? b.parts.find((p) => p.name === a.part) : b.parts.find((p) => p.role !== 'support');
-    if (!part) return [{ level: 'fail', text: `analysis: no part "${a.part}"`, code: 'fea.part' }];
-    // A part drawn in its print orientation, turned back into the problem's frame: rotated (degrees about x, then y,
-    // then z, as JSCAD's rotate), then moved
-    const turn = (a.rotate || []).map((x) => evaluate(x, lookup)).some(Boolean) || (a.move || []).map((x) => evaluate(x, lookup)).some(Boolean);
-    const turned = turn ? place(part.triangles, (a.rotate || [0, 0, 0]).map((x) => evaluate(x, lookup)), (a.move || [0, 0, 0]).map((x) => evaluate(x, lookup))) : part.triangles;
-    const cell = a.cell != null ? evaluate(a.cell, lookup) : undefined;
-    const r = await analysePart(turned, d.project, a.problem, { cell }), m = r.material;
-    // A check of the check: with a cell given, the part is analysed again on cells a quarter bigger, and how much each
-    // number changes says whether the cells are small enough. Peak stress at a sharp inside corner never settles (in
-    // theory it's endless there), so it's reported, not judged.
-    if (cell) {
-      const coarser = await analysePart(turned, d.project, a.problem, { cell: cell * 1.25 });
-      r.cases.forEach((c, n) => { const o = coarser.cases[n]; c.change = { stiffness: stiffOf(c) / stiffOf(o) - 1, stress: c.stress / o.stress - 1, cell: coarser.grid.h }; });
-    }
-    const limit = a.max_deflection != null ? evaluate(a.max_deflection, lookup) : null;
-    const minSafety = a.min_safety != null ? evaluate(a.min_safety, lookup) : null;
-    let out = null;
-    if (r.dim !== 3) { // a flat part's picture: its cells as analysed, with the supports and loads
-      out = paths.preview(d.project, `${d.name}${tag}-analysis-${a.problem.replace(':', '-')}.svg`);
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, picture({ ...r, ...(await readProblem(d.project, a.problem)).problem }, { title: `${b.object.title || d.name}: ${a.problem}`, lines: r.cases.map((c) => `${c.name}: ${sig(c.deflection)} mm, ${sig(c.stiffness)} N/mm, peak stress ${sig(c.stress)} MPa`) }));
-    }
-    // Safety factors: against the material's strength (its weaker one across a print's layers, where it has one), and
-    // its fatigue strength where it has one
-    const strength = m.strength ? Math.min(m.strength, m.strength_z ?? Infinity) : null, weaker = m.strength_z != null && m.strength_z < m.strength;
-    const grid = `${[r.grid.nx, r.grid.ny, r.grid.nz].filter(Boolean).join(' × ')} cells of ${fmt(r.grid.h)} mm`;
-    const at = (p) => `(${p.map(fmt).join(', ')})`;
-    const found = r.cases.flatMap((c) => {
-      const safety = strength ? strength / c.stress : null, fatigue = m.fatigue ? m.fatigue / c.stress : null;
-      const text = c.moment ? `${a.problem} ${c.name}: ${howFar(c)}` : `${a.problem} ${c.name}: moves ${sig(c.deflection)} mm under ${fmt(c.force)} N, ${sig(c.stiffness)} N/mm`;
-      const values = { ...(c.moment ? { angle: c.angle, moment: c.moment, torsion: c.torsion } : { deflection: c.deflection, force: c.force, stiffness: c.stiffness }), stress: c.stress, ...(limit != null ? { limit } : {}) };
-      const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
-      const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
-      const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);
-      const settled = c.change ? [{ level: Math.abs(c.change.stiffness) <= 0.05 ? 'pass' : 'warn', code: 'fea.settled', values: c.change,
-        text: `${a.problem} ${c.name}: stiffness ${c.change.stiffness >= 0 ? '+' : ''}${fmt(c.change.stiffness * 100)}% from ${fmt(c.change.cell)} mm cells${Math.abs(c.change.stiffness) <= 0.05 ? ', settled (within 5%)' : ': not settled, use a smaller cell'}` }] : [];
-      return [
-        { level: limit == null || c.moment ? 'info' : c.deflection <= limit ? 'pass' : 'fail', text: limit == null ? text : `${text} (at most ${fmt(limit)})`, code: 'fea.deflection', values, refs }, ...settled,
-        { level: minSafety == null ? 'info' : least >= minSafety ? 'pass' : 'fail', text: `${a.problem} ${c.name}: ${strong}${minSafety != null ? ` (at least ${fmt(minSafety)}×)` : ''}`, code: 'fea.strength',
-          values: { stress: c.stress, at: c.stressAt, ...(safety != null ? { safety } : {}), ...(fatigue != null ? { fatigue } : {}), ...(minSafety != null ? { min: minSafety } : {}) }, refs },
-      ];
-    });
-    // Members the grid is too coarse for: under four cells thick, a cell's stiffness is a rough figure
-    if (r.thin && r.thin.share > 0.05) found.push({ level: 'warn', code: 'fea.coarse', values: { share: r.thin.share, cells: r.thin.cells, cell: r.grid.h }, refs: { problem: a.problem, part: part.name },
-      text: `${a.problem}: ${fmt(r.thin.share * 100)}% of the part is in members under ${r.thin.cells} cells (${fmt(r.thin.cells * r.grid.h)} mm) thick, where the stiffness is rough: use a smaller cell (${fmt(r.grid.h / 2)} mm) and see that it settles` });
-    const grams = m.density ? ` (${fmt((r.volume / 1000) * m.density)} g of ${m.name})` : '';
-    if (a.volume != null) {
-      const want = evaluate(a.volume, lookup), tol = a.tolerance ?? 0.01, off = (r.volume - want) / want;
-      found.push({ level: Math.abs(off) <= tol ? 'pass' : 'fail', text: `volume ${fmt(r.volume)} mm³${grams}: ${off >= 0 ? '+' : ''}${fmt(off * 100)}% from ${fmt(want)} (within ${fmt(tol * 100)}%)`, code: 'fea.volume', values: { volume: r.volume, target: want, off } });
-    } else found.push({ level: 'info', text: `volume ${fmt(r.volume)} mm³${grams}`, code: 'fea.volume', values: { volume: r.volume } });
-    // A safety-critical part stays unverified until a test or an independent analysis is recorded against it
-    const records = b.object.verification || [];
-    if (r.critical) found.push(records.length
-      ? { level: 'pass', text: `${a.problem} is safety-critical: verified by ${records.map((v) => `${v.kind} (${v.date})`).join(', ')}`, code: 'fea.verified', values: { records } }
-      : { level: 'warn', text: `${a.problem} is safety-critical and unverified: rulecad's analysis is a design aid. Test it, or have it analysed independently, and record that under "verification"`, code: 'fea.unverified' });
-    // The report: everything above, with where, written next to the previews
-    const report = paths.preview(d.project, `${d.name}${tag}-report-${a.problem.replace(':', '-')}.md`);
-    fs.mkdirSync(path.dirname(report), { recursive: true });
-    fs.writeFileSync(report, reportText({ turn, object: `${d.project}/${d.name}${tag}`, title: b.object.title || d.name, version: b.object.version, a, r, m, strength, weaker, grid, limit, minSafety, records, found }));
-    fs.writeFileSync(report.replace(/\.md$/, '.json'), JSON.stringify({ object: `${d.project}/${d.name}${tag}`, version: b.object.version, problem: a.problem, critical: r.critical, verification: records, material: { name: m.name, modulus: m.modulus, strength: m.strength, ...(m.strength_z != null ? { strength_z: m.strength_z } : {}), ...(m.fatigue != null ? { fatigue: m.fatigue } : {}) }, grid: r.grid, volume: r.volume, cases: r.cases, findings: found.map(({ level, code, text }) => ({ level, code, text })) }, null, 2) + '\n');
-    found.push({ level: 'info', text: `report (${grid}): ${path.relative(WS, report)}`, code: 'fea.report', refs: { report: path.relative(WS, report) } });
-    return found;
-  })());
+  for (const a of b.object.analysis || [])
+    all.push(
+      ...(await (async () => {
+        const part = a.part ? b.parts.find((p) => p.name === a.part) : b.parts.find((p) => p.role !== 'support');
+        if (!part) return [{ level: 'fail', text: `analysis: no part "${a.part}"`, code: 'fea.part' }];
+        // A part drawn in its print orientation, turned back into the problem's frame: rotated (degrees about x, then y,
+        // then z, as JSCAD's rotate), then moved
+        const turn =
+          (a.rotate || []).map((x) => evaluate(x, lookup)).some(Boolean) ||
+          (a.move || []).map((x) => evaluate(x, lookup)).some(Boolean);
+        const turned = turn
+          ? place(
+              part.triangles,
+              (a.rotate || [0, 0, 0]).map((x) => evaluate(x, lookup)),
+              (a.move || [0, 0, 0]).map((x) => evaluate(x, lookup)),
+            )
+          : part.triangles;
+        const cell = a.cell != null ? evaluate(a.cell, lookup) : undefined;
+        const r = await analysePart(turned, d.project, a.problem, { cell }),
+          m = r.material;
+        // A check of the check: with a cell given, the part is analysed again on cells a quarter bigger, and how much each
+        // number changes says whether the cells are small enough. Peak stress at a sharp inside corner never settles (in
+        // theory it's endless there), so it's reported, not judged.
+        if (cell) {
+          const coarser = await analysePart(turned, d.project, a.problem, { cell: cell * 1.25 });
+          r.cases.forEach((c, n) => {
+            const o = coarser.cases[n];
+            c.change = {
+              stiffness: stiffOf(c) / stiffOf(o) - 1,
+              stress: c.stress / o.stress - 1,
+              cell: coarser.grid.h,
+            };
+          });
+        }
+        const limit = a.max_deflection != null ? evaluate(a.max_deflection, lookup) : null;
+        const minSafety = a.min_safety != null ? evaluate(a.min_safety, lookup) : null;
+        let out = null;
+        if (r.dim !== 3) {
+          // a flat part's picture: its cells as analysed, with the supports and loads
+          out = paths.preview(d.project, `${d.name}${tag}-analysis-${a.problem.replace(':', '-')}.svg`);
+          fs.mkdirSync(path.dirname(out), { recursive: true });
+          fs.writeFileSync(
+            out,
+            picture(
+              { ...r, ...(await readProblem(d.project, a.problem)).problem },
+              {
+                title: `${b.object.title || d.name}: ${a.problem}`,
+                lines: r.cases.map(
+                  (c) =>
+                    `${c.name}: ${sig(c.deflection)} mm, ${sig(c.stiffness)} N/mm, peak stress ${sig(c.stress)} MPa`,
+                ),
+              },
+            ),
+          );
+        }
+        // Safety factors: against the material's strength (its weaker one across a print's layers, where it has one), and
+        // its fatigue strength where it has one
+        const strength = m.strength ? Math.min(m.strength, m.strength_z ?? Infinity) : null,
+          weaker = m.strength_z != null && m.strength_z < m.strength;
+        const grid = `${[r.grid.nx, r.grid.ny, r.grid.nz].filter(Boolean).join(' × ')} cells of ${fmt(r.grid.h)} mm`;
+        const at = (p) => `(${p.map(fmt).join(', ')})`;
+        const found = r.cases.flatMap((c) => {
+          const safety = strength ? strength / c.stress : null,
+            fatigue = m.fatigue ? m.fatigue / c.stress : null;
+          const text = c.moment
+            ? `${a.problem} ${c.name}: ${howFar(c)}`
+            : `${a.problem} ${c.name}: moves ${sig(c.deflection)} mm under ${fmt(c.force)} N, ${sig(c.stiffness)} N/mm`;
+          const values = {
+            ...(c.moment
+              ? { angle: c.angle, moment: c.moment, torsion: c.torsion }
+              : { deflection: c.deflection, force: c.force, stiffness: c.stiffness }),
+            stress: c.stress,
+            ...(limit != null ? { limit } : {}),
+          };
+          const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
+          const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
+          const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);
+          const settled = c.change
+            ? [
+                {
+                  level: Math.abs(c.change.stiffness) <= 0.05 ? 'pass' : 'warn',
+                  code: 'fea.settled',
+                  values: c.change,
+                  text: `${a.problem} ${c.name}: stiffness ${c.change.stiffness >= 0 ? '+' : ''}${fmt(c.change.stiffness * 100)}% from ${fmt(c.change.cell)} mm cells${Math.abs(c.change.stiffness) <= 0.05 ? ', settled (within 5%)' : ': not settled, use a smaller cell'}`,
+                },
+              ]
+            : [];
+          return [
+            {
+              level: limit == null || c.moment ? 'info' : c.deflection <= limit ? 'pass' : 'fail',
+              text: limit == null ? text : `${text} (at most ${fmt(limit)})`,
+              code: 'fea.deflection',
+              values,
+              refs,
+            },
+            ...settled,
+            {
+              level: minSafety == null ? 'info' : least >= minSafety ? 'pass' : 'fail',
+              text: `${a.problem} ${c.name}: ${strong}${minSafety != null ? ` (at least ${fmt(minSafety)}×)` : ''}`,
+              code: 'fea.strength',
+              values: {
+                stress: c.stress,
+                at: c.stressAt,
+                ...(safety != null ? { safety } : {}),
+                ...(fatigue != null ? { fatigue } : {}),
+                ...(minSafety != null ? { min: minSafety } : {}),
+              },
+              refs,
+            },
+          ];
+        });
+        // Members the grid is too coarse for: under four cells thick, a cell's stiffness is a rough figure
+        if (r.thin && r.thin.share > 0.05)
+          found.push({
+            level: 'warn',
+            code: 'fea.coarse',
+            values: { share: r.thin.share, cells: r.thin.cells, cell: r.grid.h },
+            refs: { problem: a.problem, part: part.name },
+            text: `${a.problem}: ${fmt(r.thin.share * 100)}% of the part is in members under ${r.thin.cells} cells (${fmt(r.thin.cells * r.grid.h)} mm) thick, where the stiffness is rough: use a smaller cell (${fmt(r.grid.h / 2)} mm) and see that it settles`,
+          });
+        const grams = m.density ? ` (${fmt((r.volume / 1000) * m.density)} g of ${m.name})` : '';
+        if (a.volume != null) {
+          const want = evaluate(a.volume, lookup),
+            tol = a.tolerance ?? 0.01,
+            off = (r.volume - want) / want;
+          found.push({
+            level: Math.abs(off) <= tol ? 'pass' : 'fail',
+            text: `volume ${fmt(r.volume)} mm³${grams}: ${off >= 0 ? '+' : ''}${fmt(off * 100)}% from ${fmt(want)} (within ${fmt(tol * 100)}%)`,
+            code: 'fea.volume',
+            values: { volume: r.volume, target: want, off },
+          });
+        } else
+          found.push({
+            level: 'info',
+            text: `volume ${fmt(r.volume)} mm³${grams}`,
+            code: 'fea.volume',
+            values: { volume: r.volume },
+          });
+        // A safety-critical part stays unverified until a test or an independent analysis is recorded against it
+        const records = b.object.verification || [];
+        if (r.critical)
+          found.push(
+            records.length
+              ? {
+                  level: 'pass',
+                  text: `${a.problem} is safety-critical: verified by ${records.map((v) => `${v.kind} (${v.date})`).join(', ')}`,
+                  code: 'fea.verified',
+                  values: { records },
+                }
+              : {
+                  level: 'warn',
+                  text: `${a.problem} is safety-critical and unverified: rulecad's analysis is a design aid. Test it, or have it analysed independently, and record that under "verification"`,
+                  code: 'fea.unverified',
+                },
+          );
+        // The report: everything above, with where, written next to the previews
+        const report = paths.preview(d.project, `${d.name}${tag}-report-${a.problem.replace(':', '-')}.md`);
+        fs.mkdirSync(path.dirname(report), { recursive: true });
+        fs.writeFileSync(
+          report,
+          reportText({
+            turn,
+            object: `${d.project}/${d.name}${tag}`,
+            title: b.object.title || d.name,
+            version: b.object.version,
+            a,
+            r,
+            m,
+            strength,
+            weaker,
+            grid,
+            limit,
+            minSafety,
+            records,
+            found,
+          }),
+        );
+        fs.writeFileSync(
+          report.replace(/\.md$/, '.json'),
+          JSON.stringify(
+            {
+              object: `${d.project}/${d.name}${tag}`,
+              version: b.object.version,
+              problem: a.problem,
+              critical: r.critical,
+              verification: records,
+              material: {
+                name: m.name,
+                modulus: m.modulus,
+                strength: m.strength,
+                ...(m.strength_z != null ? { strength_z: m.strength_z } : {}),
+                ...(m.fatigue != null ? { fatigue: m.fatigue } : {}),
+              },
+              grid: r.grid,
+              volume: r.volume,
+              cases: r.cases,
+              findings: found.map(({ level, code, text }) => ({ level, code, text })),
+            },
+            null,
+            2,
+          ) + '\n',
+        );
+        found.push({
+          level: 'info',
+          text: `report (${grid}): ${path.relative(WS, report)}`,
+          code: 'fea.report',
+          refs: { report: path.relative(WS, report) },
+        });
+        return found;
+      })()),
+    );
   return all;
 }
 
@@ -438,108 +995,220 @@ async function analyses(b, d, tag) {
 function ruleSheets(what, names) {
   if (what === 'check') {
     // a set fails on a finding of level fail; a warning or a note is said and the set still passes
-    const results = checkSets(names), fails = (r) => r.findings.filter((x) => x.level === 'fail').length, bad = results.filter(fails), noted = results.filter((r) => r.findings.length && !fails(r));
-    if (opt('json')) console.log(JSON.stringify(results.map((r) => ({ name: r.name, findings: r.findings, ...(r.notes ? { notes: r.notes } : {}) })), null, 2));
+    const results = checkSets(names),
+      fails = (r) => r.findings.filter((x) => x.level === 'fail').length,
+      bad = results.filter(fails),
+      noted = results.filter((r) => r.findings.length && !fails(r));
+    if (opt('json'))
+      console.log(
+        JSON.stringify(
+          results.map((r) => ({ name: r.name, findings: r.findings, ...(r.notes ? { notes: r.notes } : {}) })),
+          null,
+          2,
+        ),
+      );
     else {
-      for (const r of results.filter((x) => x.findings.length)) { console.log(`${r.name}: ${fails(r) ? `${fails(r)} to fix` : `passes, ${r.findings.length} to know`}`); for (const x of r.findings) console.log(`  ${{ fail: 'FAIL', warn: 'WARN', info: 'NOTE' }[x.level] ?? 'FAIL'}  ${x.text}  (${x.code})`); }
+      for (const r of results.filter((x) => x.findings.length)) {
+        console.log(`${r.name}: ${fails(r) ? `${fails(r)} to fix` : `passes, ${r.findings.length} to know`}`);
+        for (const x of r.findings)
+          console.log(`  ${{ fail: 'FAIL', warn: 'WARN', info: 'NOTE' }[x.level] ?? 'FAIL'}  ${x.text}  (${x.code})`);
+      }
       // notes never fail: an alias names one line per set, what a copy lacks of the kit's set says it whole
       for (const r of results.filter((x) => x.notes)) {
-        const alias = r.notes.filter((x) => x.code === 'rules.alias'), rest = r.notes.filter((x) => x.code !== 'rules.alias');
-        if (alias.length) console.log(`${r.name}: NOTE  ${alias.map((x) => `${x.rule} is also read as ${x.values.alias}`).join(', ')}  (rules.alias)`);
+        const alias = r.notes.filter((x) => x.code === 'rules.alias'),
+          rest = r.notes.filter((x) => x.code !== 'rules.alias');
+        if (alias.length)
+          console.log(
+            `${r.name}: NOTE  ${alias.map((x) => `${x.rule} is also read as ${x.values.alias}`).join(', ')}  (rules.alias)`,
+          );
         for (const x of rest) console.log(`${r.name}: NOTE  ${x.text}  (${x.code})`);
       }
-      console.log(`${results.length - bad.length} of ${results.length} rule sets pass${noted.length ? ` (${noted.length} with something to know)` : ''}`);
+      console.log(
+        `${results.length - bad.length} of ${results.length} rule sets pass${noted.length ? ` (${noted.length} with something to know)` : ''}`,
+      );
     }
     process.exitCode = bad.length ? 1 : 0;
     return;
   }
   const name = names[0];
-  if (!name) throw new Error(`usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>` : ''}`);
-  if (what === 'draw') { const to = opt('out') || `${name}.svg`; fs.writeFileSync(to, drawSet(name)); return console.log(`drew ${to}: compare it with the datasheet`); }
+  if (!name)
+    throw new Error(
+      `usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>` : ''}`,
+    );
+  if (what === 'draw') {
+    const to = opt('out') || `${name}.svg`;
+    fs.writeFileSync(to, drawSet(name));
+    return console.log(`drew ${to}: compare it with the datasheet`);
+  }
   const save = (as, set) => {
-    const to = insideWorkspace(path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`)); // (from the command line: never ../, nor through a link out of rules/)
-    if (fs.existsSync(to) && !opt('force')) throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
-    fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, JSON.stringify(set, null, 2) + '\n');
+    const to = insideWorkspace(
+      path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`),
+    ); // (from the command line: never ../, nor through a link out of rules/)
+    if (fs.existsSync(to) && !opt('force'))
+      throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, JSON.stringify(set, null, 2) + '\n');
     return to;
   };
   // cad rules draft profile <name>: every field of the vocabulary for that part, to fill from a sheet
   if (draftParts().includes(name) && !opt('from')) {
-    const part = name, as = names[1];
+    const part = name,
+      as = names[1];
     if (!as) throw new Error(`usage: cad rules draft ${part} <name>`);
     const to = save(as, draftPart(part, as));
-    return console.log(`a draft ${part.replace('_', ' ')} in ${path.relative(WS, to)}, every figure an estimate: fill it from the maker's sheet (source, page, date), then cad rules check ${as} and cad rules draw ${as}`);
+    return console.log(
+      `a draft ${part.replace('_', ' ')} in ${path.relative(WS, to)}, every figure an estimate: fill it from the maker's sheet (source, page, date), then cad rules check ${as} and cad rules draw ${as}`,
+    );
   }
-  if (!opt('from')) throw new Error(`usage: cad rules draft <name> --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>`);
+  if (!opt('from'))
+    throw new Error(
+      `usage: cad rules draft <name> --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>`,
+    );
   const { set, found } = draftSet(name, opt('from'));
-  if (!found) return console.log(`no figures in ${opt('from')}'s text: it's probably a picture of a drawing, so read it by eye and write rules/${name}.json by hand`);
+  if (!found)
+    return console.log(
+      `no figures in ${opt('from')}'s text: it's probably a picture of a drawing, so read it by eye and write rules/${name}.json by hand`,
+    );
   const to = save(name, set);
-  return console.log(`${found} figures in ${path.relative(WS, to)}, every one an estimate: name them from the vocabulary, check them against the datasheet, then cad rules check ${name}`);
+  return console.log(
+    `${found} figures in ${path.relative(WS, to)}, every one an estimate: name them from the vocabulary, check them against the datasheet, then cad rules check ${name}`,
+  );
 }
 
 async function main() {
-  const first = args[0], pos = positional(), [cmd = first, ref] = pos; // names first or options first: cad check --json keyboard/case
+  const first = args[0],
+    pos = positional(),
+    [cmd = first, ref] = pos; // names first or options first: cad check --json keyboard/case
   if (!first || ['help', '--help', '-h'].includes(first)) return console.log(HELP);
-  if (['--version', '-v', 'version'].includes(first)) return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
-  if (!COMMANDS.includes(cmd)) { const guess = near(cmd, COMMANDS); throw new Error(`no command "${cmd}"${guess ? ` (did you mean "${guess}"?)` : ''}: cad help lists them`); }
+  if (['--version', '-v', 'version'].includes(first))
+    return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  if (!COMMANDS.includes(cmd)) {
+    const guess = near(cmd, COMMANDS);
+    throw new Error(`no command "${cmd}"${guess ? ` (did you mean "${guess}"?)` : ''}: cad help lists them`);
+  }
   const odd = args.find((a) => a.startsWith('--') && !OPTIONS.includes(a.slice(2)));
-  if (odd) { const guess = near(odd.slice(2), OPTIONS); throw new Error(`no option ${odd}${guess ? ` (did you mean --${guess}?)` : ''}: cad help lists them`); }
+  if (odd) {
+    const guess = near(odd.slice(2), OPTIONS);
+    throw new Error(`no option ${odd}${guess ? ` (did you mean --${guess}?)` : ''}: cad help lists them`);
+  }
   if (configError) throw configError;
-  if (opt('dry-run') && !takesDryRun(cmd)) throw new Error(`cad ${cmd}${opt('size') ? ' --size' : ''} takes no --dry-run, so nothing is run: ${DRY_RUNS}`);
+  if (opt('dry-run') && !takesDryRun(cmd))
+    throw new Error(`cad ${cmd}${opt('size') ? ' --size' : ''} takes no --dry-run, so nothing is run: ${DRY_RUNS}`);
 
-  if (cmd === 'new' && (opt('assembly') || !String(ref || '').includes('/'))) return newCommand(ref ?? (typeof opt('assembly') === 'string' ? opt('assembly') : undefined));
-  if (cmd === 'new') { // an object, from the template; --dry-run and --json as the other edits
-    const r = newObject(ref, { dryRun: !!opt('dry-run') }), [project, name] = String(ref).split('/');
+  if (cmd === 'new' && (opt('assembly') || !String(ref || '').includes('/')))
+    return newCommand(ref ?? (typeof opt('assembly') === 'string' ? opt('assembly') : undefined));
+  if (cmd === 'new') {
+    // an object, from the template; --dry-run and --json as the other edits
+    const r = newObject(ref, { dryRun: !!opt('dry-run') }),
+      [project, name] = String(ref).split('/');
     return edited(r, 'new', {}, `${r.dryRun ? 'would make' : 'made'} projects/${project}/objects/${name}.{js,json}`);
   }
 
   if (cmd === 'rules' && ['check', 'draw', 'draft'].includes(ref)) return ruleSheets(ref, pos.slice(2));
 
-  if (cmd === 'trust') { // this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
+  if (cmd === 'trust') {
+    // this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
     const what = asks();
     if (!what.length) return console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
     trust();
-    return console.log(`trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`);
+    return console.log(
+      `trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
+    );
   }
 
-  if (cmd === 'agents') { // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it)
-    const to = path.join(WS, 'AGENTS.md'), ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'), record = paths.cache('agents.md');
+  if (cmd === 'agents') {
+    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it)
+    const to = path.join(WS, 'AGENTS.md'),
+      ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
+      record = paths.cache('agents.md');
     // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
     // brought up to date; one edited here is kept, unless --force
-    const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null, last = fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : null;
-    const ourCopy = mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
-    if (!ourCopy && !opt('force')) throw new Error('AGENTS.md here has been edited (or isn\'t rulecad\'s): it is kept as it is (cad agents --force replaces it)');
-    fs.writeFileSync(to, ours); fs.mkdirSync(path.dirname(record), { recursive: true }); fs.writeFileSync(record, ours);
+    const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
+      last = fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : null;
+    const ourCopy =
+      mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
+    if (!ourCopy && !opt('force'))
+      throw new Error(
+        "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
+      );
+    fs.writeFileSync(to, ours);
+    fs.mkdirSync(path.dirname(record), { recursive: true });
+    fs.writeFileSync(record, ours);
     const claude = path.join(WS, 'CLAUDE.md');
     if (!fs.existsSync(claude)) fs.writeFileSync(claude, '@AGENTS.md\n');
     else if (!fs.readFileSync(claude, 'utf8').includes('@AGENTS.md')) fs.appendFileSync(claude, '\n@AGENTS.md\n');
-    return console.log(`wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`);
+    return console.log(
+      `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
+    );
   }
-  if (cmd === 'import-kle') { // a layout from keyboard-layout-editor.com into a project's layouts/
+  if (cmd === 'import-kle') {
+    // a layout from keyboard-layout-editor.com into a project's layouts/
     const [project, name] = String(pos[2] || '').split('/');
-    if (!ref || !fs.existsSync(ref) || !project || !/^[a-z][a-z0-9-]*$/.test(name || '')) throw new Error('usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)');
+    if (!ref || !fs.existsSync(ref) || !project || !/^[a-z][a-z0-9-]*$/.test(name || ''))
+      throw new Error(
+        'usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)',
+      );
     const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
     const to = path.join(paths.project(project), 'layouts', `${name}.json`);
-    if (fs.existsSync(to) && !opt('force')) throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
+    if (fs.existsSync(to) && !opt('force'))
+      throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
-    console.log(`made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`);
+    console.log(
+      `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
+    );
     for (const n of notes) console.log(`  note: ${n}`);
     return;
   }
-  if (cmd === 'clone') return cloneBoard(ref, pos[2], { source: opt('source'), licence: opt('licence') || opt('license'), force: !!opt('force'), noModels: !!opt('no-models') });
+  if (cmd === 'clone')
+    return cloneBoard(ref, pos[2], {
+      source: opt('source'),
+      licence: opt('licence') || opt('license'),
+      force: !!opt('force'),
+      noModels: !!opt('no-models'),
+    });
   if (cmd === 'status') return status(ref);
   if (cmd === 'measure') {
-    if (!ref) throw new Error('usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>');
+    if (!ref)
+      throw new Error(
+        'usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>',
+      );
     if (opt('profile')) {
       const { measureProfile } = await import('../lib/profilemeasure.mjs');
-      return measureProfile(ref, { profile: opt('profile'), along: opt('along'), tol: opt('tol') && opt('tol') !== true ? opt('tol') : undefined, source: opt('source'), licence: opt('licence') || opt('license'), force: !!opt('force'), pictures: !opt('no-pictures') });
+      return measureProfile(ref, {
+        profile: opt('profile'),
+        along: opt('along'),
+        tol: opt('tol') && opt('tol') !== true ? opt('tol') : undefined,
+        source: opt('source'),
+        licence: opt('licence') || opt('license'),
+        force: !!opt('force'),
+        pictures: !opt('no-pictures'),
+      });
     }
-    if (/\.dxf$/i.test(ref)) throw new Error('a DXF is a drawing of a section, not a model: cad measure <section.dxf> --profile <name> reads a beam\'s profile from it');
-    const list = (k) => (opt(k) && opt(k) !== true ? String(opt(k)).split(k === 'line' ? ';' : ',').filter(Boolean) : []);
-    return measure(ref, { along: opt('along'), at: list('at'), line: list('line'), rules: opt('rules'), source: opt('source'), licence: opt('licence') || opt('license'), force: !!opt('force'), pictures: !opt('no-pictures') });
+    if (/\.dxf$/i.test(ref))
+      throw new Error(
+        "a DXF is a drawing of a section, not a model: cad measure <section.dxf> --profile <name> reads a beam's profile from it",
+      );
+    const list = (k) =>
+      opt(k) && opt(k) !== true
+        ? String(opt(k))
+            .split(k === 'line' ? ';' : ',')
+            .filter(Boolean)
+        : [];
+    return measure(ref, {
+      along: opt('along'),
+      at: list('at'),
+      line: list('line'),
+      rules: opt('rules'),
+      source: opt('source'),
+      licence: opt('licence') || opt('license'),
+      force: !!opt('force'),
+      pictures: !opt('no-pictures'),
+    });
   }
   if (!ref || (cmd === 'add' && !pos[2])) throw new Error(`usage: cad ${cmd} ${USAGE[cmd] || '<project>/<object>'}`);
-  if (cmd === 'release') return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
+  if (cmd === 'release')
+    return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
   if (cmd === 'variants') return variants(locate(ref));
   if (cmd === 'compare') return compareVariants(locate(ref), pos[2], pos[3]);
   if (cmd === 'measured') return measuredCommand(ref);
@@ -552,32 +1221,50 @@ async function main() {
   if (cmd === 'diff') return diff(locate(ref), pos[2], pos[3] || null);
   if (cmd === 'printed') return printed(locate(ref));
   if (cmd === 'why') return explainValue(ref);
-  if (cmd === 'set') return isAssembly(ref) ? editFields(ref) : !ref.includes('/') ? editProject(ref) : editVariables(ref);
+  if (cmd === 'set')
+    return isAssembly(ref) ? editFields(ref) : !ref.includes('/') ? editProject(ref) : editVariables(ref);
   if (cmd === 'add') return editAssembly(pos[1], pos[2]);
   if (cmd === 'remove' || cmd === 'move') return removeOrMove(cmd, ref, pos[2]);
   if (cmd === 'optimise' || cmd === 'optimize') return await optimiseProblem(ref);
   // A problem file's preview: its result drawn, and its run to watch again (or live, with --watch)
   const problemRef = /^(?:projects[\\/])?([^\\/]+)[\\/]problems[\\/]([^\\/:]+?)(?:\.json)?(:[^\\/]+)?$/.exec(ref || '');
-  if (cmd === 'preview' && problemRef) return await optimiseProblem(`${problemRef[1]}/${problemRef[2]}${problemRef[3] || ''}`, { preview: true });
+  if (cmd === 'preview' && problemRef)
+    return await optimiseProblem(`${problemRef[1]}/${problemRef[2]}${problemRef[3] || ''}`, { preview: true });
   if (isAssembly(ref)) return assembly(cmd, ref);
   const [base, at] = ref.split('@');
-  const d = at ? materialise(locate(base), at) : locate(ref), set = sets();
+  const d = at ? materialise(locate(base), at) : locate(ref),
+    set = sets();
   // A check reads the files against their schemas first: a broken .json is said as that, before a build fails on it
   if (cmd === 'check' && !at && fs.existsSync(d.json)) {
     const bad = schemaFindings(readJson(d.json), 'object', path.relative(WS, d.json)).filter((f) => f.level === 'fail'); // (readJson: broken JSON is named with its file)
-    if (bad.length) { say(`${d.project}/${d.name}`); report(bad, { object: `${d.project}/${d.name}` }); process.exitCode = 1; return; }
+    if (bad.length) {
+      say(`${d.project}/${d.name}`);
+      report(bad, { object: `${d.project}/${d.name}` });
+      process.exitCode = 1;
+      return;
+    }
   }
   const b = opt('part') ? pick(await build(d, set), { part: opt('part') }) : await build(d, set);
   const tag = `${d.variant ? `-${d.variant}` : ''}${suffix(set)}${opt('part') ? `-${opt('part')}` : ''}`; // in file names
-  const title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`, version = b.object.version || '0.0.0';
+  const title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
+    version = b.object.version || '0.0.0';
 
   if (b.circuit && ['check', 'preview', 'export'].includes(cmd)) return board(cmd, d, b, { title, version, tag });
 
   if (cmd === 'match') {
     const file = pos[2];
-    if (!file || file.startsWith('--')) throw new Error(`usage: cad match ${ref} <model.stl|model.3mf> [--tol 0.2] [--place "rz90 t1,2,3"]`);
-    const tol = opt('tol') ? Number(opt('tol')) : printer(b, d).fit ?? 0.2;
-    const ok = await match(b, d, file, { place: opt('place'), tol, samples: Number(opt('samples')) || 20000, at: opt('at') ? String(opt('at')).split(',') : [], title: `${title} ${version}`, tag, pictures: !opt('no-pictures') });
+    if (!file || file.startsWith('--'))
+      throw new Error(`usage: cad match ${ref} <model.stl|model.3mf> [--tol 0.2] [--place "rz90 t1,2,3"]`);
+    const tol = opt('tol') ? Number(opt('tol')) : (printer(b, d).fit ?? 0.2);
+    const ok = await match(b, d, file, {
+      place: opt('place'),
+      tol,
+      samples: Number(opt('samples')) || 20000,
+      at: opt('at') ? String(opt('at')).split(',') : [],
+      title: `${title} ${version}`,
+      tag,
+      pictures: !opt('no-pictures'),
+    });
     process.exitCode = ok ? 0 : 1;
     return;
   }
@@ -585,60 +1272,152 @@ async function main() {
   if (cmd === 'values') {
     const list = valuesOf(b, positional().slice(2));
     if (opt('json')) return console.log(JSON.stringify({ object: `${d.project}/${d.name}`, values: list }, null, 2));
-    for (const v of list) console.log(`${v.name.padEnd(18)} ${`${fmt(v.value)} ${v.unit}`.padEnd(14)} ${v.expr ? `= ${v.expr}` : ''}`);
+    for (const v of list)
+      console.log(`${v.name.padEnd(18)} ${`${fmt(v.value)} ${v.unit}`.padEnd(14)} ${v.expr ? `= ${v.expr}` : ''}`);
     return;
   }
 
   if (cmd === 'rules') {
-    if (opt('json')) return console.log(JSON.stringify({ object: `${d.project}/${d.name}`, variables: b.entries.map((e) => ({ name: e.name, value: e.value, unit: e.unit || null, expr: e.expr || null, rule: e.rule || null, ...(e.source ? { source: e.source, kind: e.kind || null } : {}) })) }, null, 2));
-    for (const e of b.entries) console.log(`${e.name.padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`);
+    if (opt('json'))
+      return console.log(
+        JSON.stringify(
+          {
+            object: `${d.project}/${d.name}`,
+            variables: b.entries.map((e) => ({
+              name: e.name,
+              value: e.value,
+              unit: e.unit || null,
+              expr: e.expr || null,
+              rule: e.rule || null,
+              ...(e.source ? { source: e.source, kind: e.kind || null } : {}),
+            })),
+          },
+          null,
+          2,
+        ),
+      );
+    for (const e of b.entries)
+      console.log(
+        `${e.name.padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
+      );
     return;
   }
 
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
-    const raw = lint(fs.readFileSync(d.js, 'utf8')), file = path.relative(WS, d.js);
+    const raw = lint(fs.readFileSync(d.js, 'utf8')),
+      file = path.relative(WS, d.js);
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
-    const own = (f) => path.relative(WS, f), ruleFiles = (b.object.uses || []).filter((u) => !u.includes('/')).map((u) => path.join(WS, 'rules', `${u}.json`)).filter((f) => fs.existsSync(f));
-    const problemFiles = [...new Set([...Object.values(b.object.variables || {}).filter((v) => v.type === 'problem').flatMap((v) => v.choice || [v.value]), ...(b.object.analysis || []).map((a) => a.problem)].map((n) => problemFile(d.project, String(n).split(':')[0])))].filter((f) => fs.existsSync(f));
-    const schemaProblems = [...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)), ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f)))];
-    const failed = report([
-      ...(schemaProblems.length ? schemaProblems : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
-      ...(b.units || []).map((u) => ({ level: 'warn', text: `units: ${u.message}`, code: 'units', refs: { file: own(d.json), path: u.path, variable: u.name } })),
-      ...unruled(b.object, own(d.json)),
-      raw.length ? { level: 'fail', text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`, code: 'lint.numbers', refs: { file, numbers: raw } }
-        : { level: 'pass', text: 'every measurement is a variable', code: 'lint.numbers', refs: { file } },
-      ...(b.object.role === 'reference'
-        ? [{ level: 'pass', text: `a reference (${(await import('@rulecad/printcheck')).bounds(b.triangles).size.map(fmt).join(' × ')} mm), not printed: no print checks`, code: 'print.reference' }]
-        : await printChecks(b, d)),
-      ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
-      ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
-      ...(await analyses(b, d, tag)),
-    ], { object: `${d.project}/${d.name}`, title, version, ...(Object.keys(set).length ? { set } : {}), orientation: b.object.orientation, parts: b.parts.map((p) => ({ name: p.name, role: p.role || 'part' })) });
+    const own = (f) => path.relative(WS, f),
+      ruleFiles = (b.object.uses || [])
+        .filter((u) => !u.includes('/'))
+        .map((u) => path.join(WS, 'rules', `${u}.json`))
+        .filter((f) => fs.existsSync(f));
+    const problemFiles = [
+      ...new Set(
+        [
+          ...Object.values(b.object.variables || {})
+            .filter((v) => v.type === 'problem')
+            .flatMap((v) => v.choice || [v.value]),
+          ...(b.object.analysis || []).map((a) => a.problem),
+        ].map((n) => problemFile(d.project, String(n).split(':')[0])),
+      ),
+    ].filter((f) => fs.existsSync(f));
+    const schemaProblems = [
+      ...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)),
+      ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
+      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f))),
+    ];
+    const failed = report(
+      [
+        ...(schemaProblems.length
+          ? schemaProblems
+          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
+        ...(b.units || []).map((u) => ({
+          level: 'warn',
+          text: `units: ${u.message}`,
+          code: 'units',
+          refs: { file: own(d.json), path: u.path, variable: u.name },
+        })),
+        ...unruled(b.object, own(d.json)),
+        raw.length
+          ? {
+              level: 'fail',
+              text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`,
+              code: 'lint.numbers',
+              refs: { file, numbers: raw },
+            }
+          : { level: 'pass', text: 'every measurement is a variable', code: 'lint.numbers', refs: { file } },
+        ...(b.object.role === 'reference'
+          ? [
+              {
+                level: 'pass',
+                text: `a reference (${(await import('@rulecad/printcheck')).bounds(b.triangles).size.map(fmt).join(' × ')} mm), not printed: no print checks`,
+                code: 'print.reference',
+              },
+            ]
+          : await printChecks(b, d)),
+        ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
+        ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
+        ...(await analyses(b, d, tag)),
+      ],
+      {
+        object: `${d.project}/${d.name}`,
+        title,
+        version,
+        ...(Object.keys(set).length ? { set } : {}),
+        orientation: b.object.orientation,
+        parts: b.parts.map((p) => ({ name: p.name, role: p.role || 'part' })),
+      },
+    );
     if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
-    if (b.parts.length > 1) say(`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`);
+    if (b.parts.length > 1)
+      say(`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`);
     process.exitCode = failed ? 1 : 0;
     return;
   }
 
   if (cmd === 'animate') {
-    if (!b.mechanism) throw new Error(`${d.project}/${d.name} isn't a lamina mechanism: cad animate plays the sequence of one made with flexures.lamina()`);
+    if (!b.mechanism)
+      throw new Error(
+        `${d.project}/${d.name} isn't a lamina mechanism: cad animate plays the sequence of one made with flexures.lamina()`,
+      );
     const out = paths.preview(d.project, `${d.name}${tag}-sequence.svg`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, (await import('../lib/animate.mjs')).sequenceSvg(b.mechanism, { title: `${title} ${version}: ${(b.mechanism.sequence || []).join(', ')}` }));
+    fs.writeFileSync(
+      out,
+      (await import('../lib/animate.mjs')).sequenceSvg(b.mechanism, {
+        title: `${title} ${version}: ${(b.mechanism.sequence || []).join(', ')}`,
+      }),
+    );
     // and the sequence as data (shapes, forces, energies, strains each frame), with a page that plays it
-    const { playerData, playerHtml } = await import('../lib/player.mjs'), data = playerData(b.mechanism, { title, version, object: `${d.project}/${d.name}` });
-    const json = paths.preview(d.project, `${d.name}${tag}-sequence.json`), html = paths.preview(d.project, `${d.name}${tag}-player.html`);
-    fs.writeFileSync(json, JSON.stringify(data)); fs.writeFileSync(html, playerHtml(data));
-    console.log(out); console.log(json); return console.log(html);
+    const { playerData, playerHtml } = await import('../lib/player.mjs'),
+      data = playerData(b.mechanism, { title, version, object: `${d.project}/${d.name}` });
+    const json = paths.preview(d.project, `${d.name}${tag}-sequence.json`),
+      html = paths.preview(d.project, `${d.name}${tag}-player.html`);
+    fs.writeFileSync(json, JSON.stringify(data));
+    fs.writeFileSync(html, playerHtml(data));
+    console.log(out);
+    console.log(json);
+    return console.log(html);
   }
 
   if (cmd === 'preview') {
     const out = paths.preview(d.project, `${d.name}${tag}${opt('explode') ? '-exploded' : ''}.png`);
-    const size = (await import('@rulecad/printcheck')).bounds(b.triangles).size.map((n) => fmt(n)).join(' × ');
-    const parts = b.parts.length > 1 ? ` · ${b.parts.map((p) => (p.role === 'support' ? `${p.label} (faint)` : p.label)).join(', ')}` : '';
-    await preview(b.parts, { title: `${title} ${version}${opt('part') ? `: ${b.parts[0].label}` : ''}`, meta: [`${size} mm`, b.object.material].filter(Boolean).join(' · ') + parts, out, explode: !!opt('explode') });
+    const size = (await import('@rulecad/printcheck'))
+      .bounds(b.triangles)
+      .size.map((n) => fmt(n))
+      .join(' × ');
+    const parts =
+      b.parts.length > 1
+        ? ` · ${b.parts.map((p) => (p.role === 'support' ? `${p.label} (faint)` : p.label)).join(', ')}`
+        : '';
+    await preview(b.parts, {
+      title: `${title} ${version}${opt('part') ? `: ${b.parts[0].label}` : ''}`,
+      meta: [`${size} mm`, b.object.material].filter(Boolean).join(' · ') + parts,
+      out,
+      explode: !!opt('explode'),
+    });
     return console.log(out);
   }
 
@@ -646,10 +1425,28 @@ async function main() {
     const out = paths.exports(d.project, `${d.name}@${version}${tag}.3mf`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const fil = filaments(d.project); // one object, a part per part, each in its filament
-    fs.writeFileSync(out, await threemf([{ name: `${d.name}${d.variant ? ` ${d.variant}` : ''}`, parts: b.parts.map((p) => ({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) })) }], { filaments: slots(fil) }));
+    fs.writeFileSync(
+      out,
+      await threemf(
+        [
+          {
+            name: `${d.name}${d.variant ? ` ${d.variant}` : ''}`,
+            parts: b.parts.map((p) => ({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) })),
+          },
+        ],
+        { filaments: slots(fil) },
+      ),
+    );
     const notes = filamentNotes(b.parts, fil);
     if (opt('open')) openInSlicer(out);
-    if (opt('json')) return console.log(JSON.stringify({ object: `${d.project}/${d.name}`, version, file: path.relative(WS, out), findings: notes }, null, 2)); // (one object: the file is in it, not a line after)
+    if (opt('json'))
+      return console.log(
+        JSON.stringify(
+          { object: `${d.project}/${d.name}`, version, file: path.relative(WS, out), findings: notes },
+          null,
+          2,
+        ),
+      ); // (one object: the file is in it, not a line after)
     report(notes);
     return console.log(out);
   }
@@ -660,8 +1457,18 @@ async function main() {
     const light = b.object.mirror && !opt('part') ? await build(d, set, { mirror: true }) : b; // the object's mirror settings
     const shown = pick(light, { forMirror: true }); // the design itself, not what holds it up while printing, nor fine detail
     // The rules card: the variables marked show, one line each
-    const items = b.entries.filter((e) => e.show).slice(0, 6).map((e) => `${e.label || e.name} ${fmt(e.value)} ${e.unit || ''}${e.set ? ' (set)' : ''}`.trim());
-    await (await target('show'))({ title: `${title} ${version}`, ttl: opt('ttl') || '10m', mesh: { polygons: shown.polygons }, card: { title: `${title} rules`, items } });
+    const items = b.entries
+      .filter((e) => e.show)
+      .slice(0, 6)
+      .map((e) => `${e.label || e.name} ${fmt(e.value)} ${e.unit || ''}${e.set ? ' (set)' : ''}`.trim());
+    await (
+      await target('show')
+    )({
+      title: `${title} ${version}`,
+      ttl: opt('ttl') || '10m',
+      mesh: { polygons: shown.polygons },
+      card: { title: `${title} rules`, items },
+    });
     return await printLinks(await links(d, b, set));
   }
 
@@ -676,10 +1483,23 @@ async function main() {
 // keeping the file's layout; refused if the variables wouldn't resolve
 async function editVariables(ref) {
   const pairs = positional().slice(2);
-  if (!ref || !pairs.length || pairs.some((p) => !p.includes('='))) throw new Error('usage: cad set <project>/<object> name=value [name=value …] [--unit mm] [--rule "why"] [--label "Label"] [--new]');
-  const extra = Object.fromEntries(['unit', 'rule', 'label'].filter((k) => typeof opt(k) === 'string').map((k) => [k, opt(k)]));
-  if (pairs.length > 1 && (extra.rule || extra.label)) throw new Error(`--${extra.rule ? 'rule' : 'label'} describes one variable: set ${pairs.map((p) => p.split('=')[0]).join(' and ')} one at a time`);
-  const changes = Object.fromEntries(pairs.map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), { value: parseValue(p.slice(i + 1).trim()), ...extra }]; }));
+  if (!ref || !pairs.length || pairs.some((p) => !p.includes('=')))
+    throw new Error(
+      'usage: cad set <project>/<object> name=value [name=value …] [--unit mm] [--rule "why"] [--label "Label"] [--new]',
+    );
+  const extra = Object.fromEntries(
+    ['unit', 'rule', 'label'].filter((k) => typeof opt(k) === 'string').map((k) => [k, opt(k)]),
+  );
+  if (pairs.length > 1 && (extra.rule || extra.label))
+    throw new Error(
+      `--${extra.rule ? 'rule' : 'label'} describes one variable: set ${pairs.map((p) => p.split('=')[0]).join(' and ')} one at a time`,
+    );
+  const changes = Object.fromEntries(
+    pairs.map((p) => {
+      const i = p.indexOf('=');
+      return [p.slice(0, i).trim(), { value: parseValue(p.slice(i + 1).trim()), ...extra }];
+    }),
+  );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
   if (opt('json')) return console.log(JSON.stringify(r));
   console.log(`${r.dryRun ? `dry run, nothing written: would set` : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`);
@@ -687,86 +1507,265 @@ async function editVariables(ref) {
 
 // cad add fit|joint|item|loop|pose|fasten|join <project>/<assembly> --key value …: add to an assembly, keeping its layout
 async function editAssembly(what, ref) {
-  const list = (k) => (typeof opt(k) === 'string' ? opt(k).split(',').map((x) => parseValue(x.trim())) : undefined);
-  const pick = (keys) => Object.fromEntries(keys.map((k) => [k, typeof opt(k) === 'string' ? parseValue(opt(k)) : undefined]).filter(([, v]) => v !== undefined));
-  const text = (keys) => Object.fromEntries(keys.filter((k) => typeof opt(k) === 'string').map((k) => [k, String(opt(k))]));
+  const list = (k) =>
+    typeof opt(k) === 'string'
+      ? opt(k)
+          .split(',')
+          .map((x) => parseValue(x.trim()))
+      : undefined;
+  const pick = (keys) =>
+    Object.fromEntries(
+      keys
+        .map((k) => [k, typeof opt(k) === 'string' ? parseValue(opt(k)) : undefined])
+        .filter(([, v]) => v !== undefined),
+    );
+  const text = (keys) =>
+    Object.fromEntries(keys.filter((k) => typeof opt(k) === 'string').map((k) => [k, String(opt(k))]));
   // (an item's at is a point, 1,2,3, or an address on a beam: --at x1.top@50%)
-  const at = () => (typeof opt('at') !== 'string' ? {} : /^[a-z][\w-]*\./i.test(opt('at')) ? { at: String(opt('at')) } : { at: list('at') });
+  const at = () =>
+    typeof opt('at') !== 'string'
+      ? {}
+      : /^[a-z][\w-]*\./i.test(opt('at'))
+        ? { at: String(opt('at')) }
+        : { at: list('at') };
   let entry;
-  if (what === 'fit') entry = { ...text(['a', 'b']), ...pick(['min', 'max']), ...(list('poses') ? { poses: list('poses').map(String) } : {}), ...text(['note', 'label']) };
-  else if (what === 'joint') entry = { ...text(['id', 'type', 'parent', 'child', 'label', 'follow']), ...pick(['min', 'max', 'value', 'ratio']) };
+  if (what === 'fit')
+    entry = {
+      ...text(['a', 'b']),
+      ...pick(['min', 'max']),
+      ...(list('poses') ? { poses: list('poses').map(String) } : {}),
+      ...text(['note', 'label']),
+    };
+  else if (what === 'joint')
+    entry = {
+      ...text(['id', 'type', 'parent', 'child', 'label', 'follow']),
+      ...pick(['min', 'max', 'value', 'ratio']),
+    };
   else if (what === 'beam') {
-    if (typeof opt('profile') !== 'string') throw new Error('usage: cad add beam <project>/<assembly> --id x1 --profile 2020-misumi-hfs5 --from 0,0,0 --to 300,0,0 [--roll 90] [--length 300] [--material al6063-t5], or --length 300 --at 0,0,0 --rotate 0,90,0');
-    entry = { ...text(['id']), beam: { profile: String(opt('profile')), ...pick(['length']), ...text(['material']) }, ...(list('from') ? { from: list('from') } : {}), ...(list('to') ? { to: list('to') } : {}), ...pick(['roll']), ...at(), ...(list('rotate') ? { rotate: list('rotate') } : {}) };
-  } else if (what === 'item') entry = { ...text(['id', 'object', 'assembly', 'variant']), ...at(), ...(list('rotate') ? { rotate: list('rotate') } : {}),
-    ...(typeof opt('set') === 'string' ? { set: Object.fromEntries(sets() && Object.entries(sets()).map(([k, v]) => [k, parseValue(v)])) } : {}) };
+    if (typeof opt('profile') !== 'string')
+      throw new Error(
+        'usage: cad add beam <project>/<assembly> --id x1 --profile 2020-misumi-hfs5 --from 0,0,0 --to 300,0,0 [--roll 90] [--length 300] [--material al6063-t5], or --length 300 --at 0,0,0 --rotate 0,90,0',
+      );
+    entry = {
+      ...text(['id']),
+      beam: { profile: String(opt('profile')), ...pick(['length']), ...text(['material']) },
+      ...(list('from') ? { from: list('from') } : {}),
+      ...(list('to') ? { to: list('to') } : {}),
+      ...pick(['roll']),
+      ...at(),
+      ...(list('rotate') ? { rotate: list('rotate') } : {}),
+    };
+  } else if (what === 'item')
+    entry = {
+      ...text(['id', 'object', 'assembly', 'variant']),
+      ...at(),
+      ...(list('rotate') ? { rotate: list('rotate') } : {}),
+      ...(typeof opt('set') === 'string'
+        ? { set: Object.fromEntries(sets() && Object.entries(sets()).map(([k, v]) => [k, parseValue(v)])) }
+        : {}),
+    };
   else if (what === 'loop') entry = text(['a', 'b', 'label']);
-  else if (what === 'fasten' && opt('from-fits')) { // a holes fit and a fit that fastens, put as one fasten
-    const s = await buildAssembly(ref), { fastenFromFits } = await import('../lib/fasten.mjs');
-    const r = fastenFromFitsEdit(ref, fastenFromFits(s), { screw: typeof opt('screw') === 'string' ? opt('screw') : undefined, dryRun: !!opt('dry-run') });
+  else if (what === 'fasten' && opt('from-fits')) {
+    // a holes fit and a fit that fastens, put as one fasten
+    const s = await buildAssembly(ref),
+      { fastenFromFits } = await import('../lib/fasten.mjs');
+    const r = fastenFromFitsEdit(ref, fastenFromFits(s), {
+      screw: typeof opt('screw') === 'string' ? opt('screw') : undefined,
+      dryRun: !!opt('dry-run'),
+    });
     if (opt('json')) return console.log(JSON.stringify(r));
     if (r.dryRun) console.log('dry run, nothing written:');
-    for (const x of r.added) console.log(`${r.dryRun ? 'would add' : 'added'} a fasten to ${rel(r.file)} in place of its holes fit and its fit that fastens: ${JSON.stringify(x)}`);
+    for (const x of r.added)
+      console.log(
+        `${r.dryRun ? 'would add' : 'added'} a fasten to ${rel(r.file)} in place of its holes fit and its fit that fastens: ${JSON.stringify(x)}`,
+      );
     return console.log(`check its screws: cad check ${ref}`);
-  }
-  else if (what === 'fasten') { // --screw "M3 cap" --through bracket --into base --at bracket.h1,bracket.h2 | --holes bracket.body [--nut [hex] --washer --length 12 --torque 0.5 --note …]
-    const names = (k) => (typeof opt(k) === 'string' ? opt(k).split(',').map((x) => x.trim()).filter(Boolean) : undefined);
-    entry = { ...text(['screw']), through: names('through') ?? [], ...text(['into']), ...(names('at') ? { at: names('at') } : {}), ...text(['holes']), ...(opt('nut') ? { nut: opt('nut') === true ? true : String(opt('nut')) } : {}), ...(opt('washer') ? { washer: true } : {}), ...pick(['length', 'torque']), ...text(['note']) };
-  }
-  else if (what === 'join') entry = text(['kind', 'a', 'b', 'fitting', 'screw', 'note']);
+  } else if (what === 'fasten') {
+    // --screw "M3 cap" --through bracket --into base --at bracket.h1,bracket.h2 | --holes bracket.body [--nut [hex] --washer --length 12 --torque 0.5 --note …]
+    const names = (k) =>
+      typeof opt(k) === 'string'
+        ? opt(k)
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : undefined;
+    entry = {
+      ...text(['screw']),
+      through: names('through') ?? [],
+      ...text(['into']),
+      ...(names('at') ? { at: names('at') } : {}),
+      ...text(['holes']),
+      ...(opt('nut') ? { nut: opt('nut') === true ? true : String(opt('nut')) } : {}),
+      ...(opt('washer') ? { washer: true } : {}),
+      ...pick(['length', 'torque']),
+      ...text(['note']),
+    };
+  } else if (what === 'join') entry = text(['kind', 'a', 'b', 'fitting', 'screw', 'note']);
   else if (what === 'pose') {
     const pairs = positional().slice(3);
-    if (typeof opt('name') !== 'string' || !pairs.length) throw new Error('usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …]');
-    entry = { name: opt('name'), values: Object.fromEntries(pairs.map((p) => { const [k, v] = p.split('='); return [k.trim(), v.includes(',') ? v.split(',').map(parseValue) : parseValue(v)]; })) };
+    if (typeof opt('name') !== 'string' || !pairs.length)
+      throw new Error('usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …]');
+    entry = {
+      name: opt('name'),
+      values: Object.fromEntries(
+        pairs.map((p) => {
+          const [k, v] = p.split('=');
+          return [k.trim(), v.includes(',') ? v.split(',').map(parseValue) : parseValue(v)];
+        }),
+      ),
+    };
   } else if (what === 'load') entry = { ...text(['joint']), ...pick(['mass', 'torque']), ...at(), ...text(['note']) };
   else if (what === 'guide' || what === 'wire') entry = { ...text(['id', 'kind', 'note']) };
-  else throw new Error('usage: cad add fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]');
+  else
+    throw new Error(
+      'usage: cad add fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]',
+    );
   // field=value pairs, for any field (nested by dots: motor.model=nema17), over the options
-  if (what !== 'pose') for (const [k, v] of pairsOf(positional().slice(3), 'cad add')) { const keys = k.split('.'); let o = entry; for (const x of keys.slice(0, -1)) o = (o[x] ??= {}); o[keys.at(-1)] = v; }
+  if (what !== 'pose')
+    for (const [k, v] of pairsOf(positional().slice(3), 'cad add')) {
+      const keys = k.split('.');
+      let o = entry;
+      for (const x of keys.slice(0, -1)) o = o[x] ??= {};
+      o[keys.at(-1)] = v;
+    }
   const r = addToAssembly(ref, what === 'beam' ? 'item' : what, entry, { dryRun: !!opt('dry-run') });
-  edited(r, 'add', { added: entry }, `${opt('dry-run') ? 'would add' : 'added'} ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what} to ${rel(r.file)} (${r.changes[0].path})`);
+  edited(
+    r,
+    'add',
+    { added: entry },
+    `${opt('dry-run') ? 'would add' : 'added'} ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what} to ${rel(r.file)} (${r.changes[0].path})`,
+  );
 }
 
 // name=value pairs from the command line, each value as cad set takes it; refused by name where one has no =
 function pairsOf(list, what) {
   const bad = list.find((p) => !p.includes('='));
   if (bad) throw new Error(`${what}: "${bad}" isn't field=value`);
-  return list.map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), parseSetting(p.slice(i + 1))]; });
+  return list.map((p) => {
+    const i = p.indexOf('=');
+    return [p.slice(0, i).trim(), parseSetting(p.slice(i + 1))];
+  });
 }
 const rel = (f) => path.relative(WS, f).split(path.sep).join('/');
-const shownValue = (v) => (v === undefined ? 'nothing' : JSON.stringify(v).length > 70 ? `${JSON.stringify(v).slice(0, 67)}...` : JSON.stringify(v));
+const shownValue = (v) =>
+  v === undefined
+    ? 'nothing'
+    : JSON.stringify(v).length > 70
+      ? `${JSON.stringify(v).slice(0, 67)}...`
+      : JSON.stringify(v);
 // What an edit did, as words or as data (--json): its changes, then its checks
 function edited(r, command, extra = {}, head = null) {
-  if (opt('json')) return console.log(JSON.stringify({ command, file: rel(r.file), written: r.written, ...(r.dryRun ? { dryRun: true } : {}), ...(r.made ? { made: r.made.map(rel) } : {}), ...extra, changes: r.changes, findings: r.findings }, null, 2));
-  const verb = { set: 'set', add: 'added', remove: 'removed', make: 'made' }, would = r.dryRun ? 'would be ' : '';
-  console.log(`${r.dryRun ? 'dry run, nothing written: ' : ''}${head ?? `${rel(r.file)}${r.dryRun || r.written ? '' : ' (no change)'}`}`);
-  if (!head) for (const c of r.changes) console.log(`  ${would}${verb[c.op]} ${c.path}${c.op === 'set' ? `: ${shownValue(c.before)} → ${shownValue(c.after)}` : c.op === 'add' ? `: ${shownValue(c.after)}` : c.because ? ` (it ${c.because})` : ''}`);
+  if (opt('json'))
+    return console.log(
+      JSON.stringify(
+        {
+          command,
+          file: rel(r.file),
+          written: r.written,
+          ...(r.dryRun ? { dryRun: true } : {}),
+          ...(r.made ? { made: r.made.map(rel) } : {}),
+          ...extra,
+          changes: r.changes,
+          findings: r.findings,
+        },
+        null,
+        2,
+      ),
+    );
+  const verb = { set: 'set', add: 'added', remove: 'removed', make: 'made' },
+    would = r.dryRun ? 'would be ' : '';
+  console.log(
+    `${r.dryRun ? 'dry run, nothing written: ' : ''}${head ?? `${rel(r.file)}${r.dryRun || r.written ? '' : ' (no change)'}`}`,
+  );
+  if (!head)
+    for (const c of r.changes)
+      console.log(
+        `  ${would}${verb[c.op]} ${c.path}${c.op === 'set' ? `: ${shownValue(c.before)} → ${shownValue(c.after)}` : c.op === 'add' ? `: ${shownValue(c.after)}` : c.because ? ` (it ${c.because})` : ''}`,
+      );
   report(r.findings);
 }
 
 // cad new <project> [--title --description --material --printer], cad new <project>/<assembly> --assembly [--frame ...]
 async function newCommand(ref) {
-  const dryRun = !!opt('dry-run'), str = (k) => (typeof opt(k) === 'string' ? opt(k) : undefined);
-  if (!ref) throw new Error('usage: cad new <project>/<object>, cad new <project>, or cad new <project>/<assembly> --assembly');
-  if (!ref.includes('/')) return edited(newProject(ref, { title: str('title'), description: str('description'), material: str('material'), printer: str('printer'), dryRun }), 'new');
+  const dryRun = !!opt('dry-run'),
+    str = (k) => (typeof opt(k) === 'string' ? opt(k) : undefined);
+  if (!ref)
+    throw new Error('usage: cad new <project>/<object>, cad new <project>, or cad new <project>/<assembly> --assembly');
+  if (!ref.includes('/'))
+    return edited(
+      newProject(ref, {
+        title: str('title'),
+        description: str('description'),
+        material: str('material'),
+        printer: str('printer'),
+        dryRun,
+      }),
+      'new',
+    );
   let frame;
   // the frame's options go with --frame, and a join's fitting and screw with --join: none is dropped unsaid
-  const FRAME_OPTS = ['inside', 'outside', 'profile', 'join', 'fitting', 'screw', 'feet', 'caps'], loose = FRAME_OPTS.filter((k) => opt(k) !== undefined);
-  if (!opt('frame') && loose.length) throw new Error(`--${loose.join(', --')} ${loose.length === 1 ? 'is a frame option' : 'are frame options'}: give --frame box|portal|table|gantry|shelf with ${loose.length === 1 ? 'it' : 'them'}, or set the fields after with cad set ${ref} frame.<field>=…`);
-  if (opt('frame') && !str('join') && (str('fitting') || str('screw'))) throw new Error(`--${['fitting', 'screw'].filter((k) => str(k)).join(' and --')} ${str('fitting') && str('screw') ? 'say' : 'says'} how the join is made: give the join's kind with ${str('fitting') && str('screw') ? 'them' : 'it'}, as --join blind`);
+  const FRAME_OPTS = ['inside', 'outside', 'profile', 'join', 'fitting', 'screw', 'feet', 'caps'],
+    loose = FRAME_OPTS.filter((k) => opt(k) !== undefined);
+  if (!opt('frame') && loose.length)
+    throw new Error(
+      `--${loose.join(', --')} ${loose.length === 1 ? 'is a frame option' : 'are frame options'}: give --frame box|portal|table|gantry|shelf with ${loose.length === 1 ? 'it' : 'them'}, or set the fields after with cad set ${ref} frame.<field>=…`,
+    );
+  if (opt('frame') && !str('join') && (str('fitting') || str('screw')))
+    throw new Error(
+      `--${['fitting', 'screw'].filter((k) => str(k)).join(' and --')} ${str('fitting') && str('screw') ? 'say' : 'says'} how the join is made: give the join's kind with ${str('fitting') && str('screw') ? 'them' : 'it'}, as --join blind`,
+    );
   if (opt('frame')) {
-    const nums = (k) => (str(k) ? str(k).split(',').map((x) => parseValue(x.trim())) : undefined);
-    const join = str('join') && (str('fitting') || str('screw')) ? { kind: str('join'), ...(str('fitting') ? { fitting: str('fitting') } : {}), ...(str('screw') ? { screw: str('screw') } : {}) } : str('join');
-    frame = Object.fromEntries(Object.entries({ kind: str('frame'), inside: nums('inside'), outside: nums('outside'), profile: str('profile'), join, feet: str('feet'), caps: str('caps') != null ? parseSetting(str('caps')) : undefined }).filter(([, v]) => v !== undefined));
-    if (opt('frame') === true || !frame.profile || (!frame.inside && !frame.outside)) throw new Error('usage: cad new <project>/<assembly> --assembly --frame box|portal|table|gantry|shelf --inside 300,300,350 (or --outside) --profile <set> [--join blind] [--feet levelling]');
+    const nums = (k) =>
+      str(k)
+        ? str(k)
+            .split(',')
+            .map((x) => parseValue(x.trim()))
+        : undefined;
+    const join =
+      str('join') && (str('fitting') || str('screw'))
+        ? {
+            kind: str('join'),
+            ...(str('fitting') ? { fitting: str('fitting') } : {}),
+            ...(str('screw') ? { screw: str('screw') } : {}),
+          }
+        : str('join');
+    frame = Object.fromEntries(
+      Object.entries({
+        kind: str('frame'),
+        inside: nums('inside'),
+        outside: nums('outside'),
+        profile: str('profile'),
+        join,
+        feet: str('feet'),
+        caps: str('caps') != null ? parseSetting(str('caps')) : undefined,
+      }).filter(([, v]) => v !== undefined),
+    );
+    if (opt('frame') === true || !frame.profile || (!frame.inside && !frame.outside))
+      throw new Error(
+        'usage: cad new <project>/<assembly> --assembly --frame box|portal|table|gantry|shelf --inside 300,300,350 (or --outside) --profile <set> [--join blind] [--feet levelling]',
+      );
   }
-  edited(newAssembly(ref, { title: str('title'), kind: str('kind'), description: str('description'), frame, fields: Object.fromEntries(pairsOf(positional().slice(2), 'cad new')), project: { material: str('material'), printer: str('printer') }, dryRun }), 'new');
+  edited(
+    newAssembly(ref, {
+      title: str('title'),
+      kind: str('kind'),
+      description: str('description'),
+      frame,
+      fields: Object.fromEntries(pairsOf(positional().slice(2), 'cad new')),
+      project: { material: str('material'), printer: str('printer') },
+      dryRun,
+    }),
+    'new',
+  );
 }
 
 // cad set <project>/<assembly> <address>=<value> …
 function editFields(ref) {
   const pairs = pairsOf(positional().slice(2), 'cad set');
-  if (!pairs.length) throw new Error(`usage: cad set ${ref} <address>=<value> … (x1.at=[0,0,20], joins.0.kind=bracket, frame.join.fitting=printed)`);
+  if (!pairs.length)
+    throw new Error(
+      `usage: cad set ${ref} <address>=<value> … (x1.at=[0,0,20], joins.0.kind=bracket, frame.join.fitting=printed)`,
+    );
   edited(setInAssembly(ref, Object.fromEntries(pairs), { dryRun: !!opt('dry-run') }), 'set');
 }
 // cad set <project> field=value …
@@ -777,34 +1776,89 @@ function editProject(project) {
 }
 // cad remove <project>/<assembly> <address> [--with-refs], cad move <project>/<assembly> <id> --at | --to [--rotate]
 function removeOrMove(cmd, ref, what) {
-  if (!what || !isAssembly(ref)) throw new Error(`usage: cad ${cmd} ${USAGE[cmd]}${ref && !isAssembly(ref) ? ` (there is no assembly ${ref})` : ''}`);
-  if (cmd === 'remove') return edited(removeFromAssembly(ref, what, { withRefs: !!opt('with-refs'), dryRun: !!opt('dry-run') }), 'remove');
-  const list = (k) => (typeof opt(k) === 'string' ? opt(k).split(',').map((x) => parseValue(x.trim())) : undefined);
+  if (!what || !isAssembly(ref))
+    throw new Error(
+      `usage: cad ${cmd} ${USAGE[cmd]}${ref && !isAssembly(ref) ? ` (there is no assembly ${ref})` : ''}`,
+    );
+  if (cmd === 'remove')
+    return edited(removeFromAssembly(ref, what, { withRefs: !!opt('with-refs'), dryRun: !!opt('dry-run') }), 'remove');
+  const list = (k) =>
+    typeof opt(k) === 'string'
+      ? opt(k)
+          .split(',')
+          .map((x) => parseValue(x.trim()))
+      : undefined;
   const at = typeof opt('at') !== 'string' ? undefined : opt('at').includes(',') ? list('at') : parseValue(opt('at'));
-  edited(moveInAssembly(ref, what, { at, to: typeof opt('to') === 'string' ? opt('to') : undefined, rotate: list('rotate'), dryRun: !!opt('dry-run') }), 'move');
+  edited(
+    moveInAssembly(ref, what, {
+      at,
+      to: typeof opt('to') === 'string' ? opt('to') : undefined,
+      rotate: list('rotate'),
+      dryRun: !!opt('dry-run'),
+    }),
+    'move',
+  );
 }
 
 // cad why <project>/<object>.<name>: the value, and what it reads, down to the rules (estimates marked)
 async function explainValue(ref) {
   const m = /^([^/]+\/[^.]+)\.(.+)$/.exec(ref || '');
-  if (!m) throw new Error('usage: cad why <project>/<object>.<variable> (or .<set>.<rule>), e.g. cad why keyboard/case.depth');
+  if (!m)
+    throw new Error(
+      'usage: cad why <project>/<object>.<variable> (or .<set>.<rule>), e.g. cad why keyboard/case.depth',
+    );
   const tree = await why(m[1], m[2], { depth: Number(opt('depth')) || 12 });
   if (opt('json')) return console.log(JSON.stringify(tree, null, 2));
   const line = (n, pad) => {
     const about = n.kind ? `  [${n.kind === 'estimate' ? 'ESTIMATE' : n.kind}${n.source ? `: ${n.source}` : ''}]` : '';
     const where = n.via ? `  (${n.object})` : '';
-    console.log(`${pad}${n.name} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`);
+    console.log(
+      `${pad}${n.name} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`,
+    );
     if (!n.seen && n.rule && !pad) console.log(`  ${n.rule}`);
-    if (n.problem) { // the result a problem variable picks, and what it is made from
-      const q = n.problem, vals = Object.entries(q.variables);
-      console.log(`${pad}  optimised from ${q.file}: ${q.title}, ${q.material}${q.set ? `, with ${Object.entries(q.set).map(([k, v]) => `${k} = ${v}`).join(', ')}` : ''}`);
+    if (n.problem) {
+      // the result a problem variable picks, and what it is made from
+      const q = n.problem,
+        vals = Object.entries(q.variables);
+      console.log(
+        `${pad}  optimised from ${q.file}: ${q.title}, ${q.material}${
+          q.set
+            ? `, with ${Object.entries(q.set)
+                .map(([k, v]) => `${k} = ${v}`)
+                .join(', ')}`
+            : ''
+        }`,
+      );
       console.log(`${pad}  rule sets: ${q.uses.join(', ')}`);
-      if (vals.length) console.log(`${pad}  its values: ${vals.map(([k, v]) => `${k} = ${typeof v === 'number' ? fmt(v) : v}`).join(', ')}`);
+      if (vals.length)
+        console.log(
+          `${pad}  its values: ${vals.map(([k, v]) => `${k} = ${typeof v === 'number' ? fmt(v) : v}`).join(', ')}`,
+        );
       if (q.parts.length) console.log(`${pad}  parts read: ${q.parts.join(', ')}`);
-      if (q.assembly) { const A = q.assembly, bits = [...(A.joints.length ? [`joints read: ${A.joints.map((j) => `${j.joint} at (${j.at.map(fmt).join(', ')})`).join(', ')}`] : []), ...(A.sweeps.length ? [`swept: ${A.sweeps.map((w) => `${w.sweep} through ${w.through}, ${fmt(w.from)} to ${fmt(w.to)} in ${w.steps} steps`).join(', ')}`] : [])]; console.log(`${pad}  in the assembly ${A.name}, item ${A.item}${A.pose ? `, pose ${A.pose}` : ''}${bits.length ? `: ${bits.join('; ')}` : ''}`); }
-      if (q.anchors.length) console.log(`${pad}  anchors read: ${q.anchors.map((a) => `${a.anchor} at (${a.at.map(fmt).join(', ')})`).join(', ')}`);
+      if (q.assembly) {
+        const A = q.assembly,
+          bits = [
+            ...(A.joints.length
+              ? [`joints read: ${A.joints.map((j) => `${j.joint} at (${j.at.map(fmt).join(', ')})`).join(', ')}`]
+              : []),
+            ...(A.sweeps.length
+              ? [
+                  `swept: ${A.sweeps.map((w) => `${w.sweep} through ${w.through}, ${fmt(w.from)} to ${fmt(w.to)} in ${w.steps} steps`).join(', ')}`,
+                ]
+              : []),
+          ];
+        console.log(
+          `${pad}  in the assembly ${A.name}, item ${A.item}${A.pose ? `, pose ${A.pose}` : ''}${bits.length ? `: ${bits.join('; ')}` : ''}`,
+        );
+      }
+      if (q.anchors.length)
+        console.log(
+          `${pad}  anchors read: ${q.anchors.map((a) => `${a.anchor} at (${a.at.map(fmt).join(', ')})`).join(', ')}`,
+        );
       console.log(`${pad}  filter ${fmt(q.filter.value)} mm: ${q.filter.from}`);
-      console.log(`${pad}  ${q.made ? `kept in ${q.densities}` : `not made yet (cad optimise ${n.object.split('/')[0]}/${q.problem}); it will be kept in ${q.densities}`}: made again only when one of these, or the solver, changes`);
+      console.log(
+        `${pad}  ${q.made ? `kept in ${q.densities}` : `not made yet (cad optimise ${n.object.split('/')[0]}/${q.problem}); it will be kept in ${q.densities}`}: made again only when one of these, or the solver, changes`,
+      );
     }
     for (const c of n.reads || []) line(c, `${pad}  `);
   };
@@ -812,21 +1866,53 @@ async function explainValue(ref) {
 }
 
 async function board(cmd, d, b, { title, version, tag }) {
-  const pcb = await pcbEngine(), name = `${d.name}@${version}${tag}`;
+  const pcb = await pcbEngine(),
+    name = `${d.name}@${version}${tag}`;
   if (cmd === 'check') {
     say(`${title} ${version}`);
     const raw = lint(fs.readFileSync(d.js, 'utf8'));
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
-    const own = (f) => path.relative(WS, f), ruleFiles = (b.object.uses || []).filter((u) => !u.includes('/')).map((u) => path.join(WS, 'rules', `${u}.json`)).filter((f) => fs.existsSync(f));
-    const problemFiles = [...new Set([...Object.values(b.object.variables || {}).filter((v) => v.type === 'problem').flatMap((v) => v.choice || [v.value]), ...(b.object.analysis || []).map((a) => a.problem)].map((n) => problemFile(d.project, String(n).split(':')[0])))].filter((f) => fs.existsSync(f));
-    const schemaProblems = [...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)), ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f)))];
-    const failed = report([
-      ...(schemaProblems.length ? schemaProblems : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
-      ...(b.units || []).map((u) => ({ level: 'warn', text: `units: ${u.message}`, code: 'units', refs: { file: own(d.json), path: u.path, variable: u.name } })),
-      raw.length ? { level: 'fail', text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}` } : { level: 'pass', text: 'every measurement is a variable' },
-      ...(await pcb.checks(b.circuit, b.values, b.matrix, b.source)),
-    ], { object: `${d.project}/${d.name}`, title, version });
+    const own = (f) => path.relative(WS, f),
+      ruleFiles = (b.object.uses || [])
+        .filter((u) => !u.includes('/'))
+        .map((u) => path.join(WS, 'rules', `${u}.json`))
+        .filter((f) => fs.existsSync(f));
+    const problemFiles = [
+      ...new Set(
+        [
+          ...Object.values(b.object.variables || {})
+            .filter((v) => v.type === 'problem')
+            .flatMap((v) => v.choice || [v.value]),
+          ...(b.object.analysis || []).map((a) => a.problem),
+        ].map((n) => problemFile(d.project, String(n).split(':')[0])),
+      ),
+    ].filter((f) => fs.existsSync(f));
+    const schemaProblems = [
+      ...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)),
+      ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
+      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f))),
+    ];
+    const failed = report(
+      [
+        ...(schemaProblems.length
+          ? schemaProblems
+          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
+        ...(b.units || []).map((u) => ({
+          level: 'warn',
+          text: `units: ${u.message}`,
+          code: 'units',
+          refs: { file: own(d.json), path: u.path, variable: u.name },
+        })),
+        raw.length
+          ? {
+              level: 'fail',
+              text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`,
+            }
+          : { level: 'pass', text: 'every measurement is a variable' },
+        ...(await pcb.checks(b.circuit, b.values, b.matrix, b.source)),
+      ],
+      { object: `${d.project}/${d.name}`, title, version },
+    );
     if (b.object.orientation) say(`  ${b.object.orientation}`);
     process.exitCode = failed ? 1 : 0;
     return;
@@ -834,22 +1920,46 @@ async function board(cmd, d, b, { title, version, tag }) {
   if (cmd === 'preview') {
     const top = await pcb.png(b.circuit, paths.preview(d.project, `${d.name}${tag}-pcb.png`));
     const sch = await pcb.schematicPng(b.circuit, paths.preview(d.project, `${d.name}${tag}-schematic.png`));
-    const size = (await import('@rulecad/printcheck')).bounds(b.triangles).size.map((n) => fmt(n)).join(' × ');
+    const size = (await import('@rulecad/printcheck'))
+      .bounds(b.triangles)
+      .size.map((n) => fmt(n))
+      .join(' × ');
     const out = paths.preview(d.project, `${d.name}${tag}.png`);
     await preview(b.parts, { title: `${title} ${version}`, meta: `${size} mm · a circuit board`, out, explode: false });
     return console.log(`${top}\n${sch}\n${out}`);
   }
   // export: exports/<project>/<name>-fab.zip (Gerbers, drills, BOM, placement: upload it to JLCPCB as it is), KiCad's
   // board and schematic beside it, and the matrix for firmware
-  const dir = paths.exports(d.project), { zip: zipOf } = await import('@rulecad/model-link');
+  const dir = paths.exports(d.project),
+    { zip: zipOf } = await import('@rulecad/model-link');
   fs.mkdirSync(dir, { recursive: true });
-  const fab = await pcb.fabFiles(b.circuit, d.name, { source: b.source }), zip = path.join(dir, `${name}-fab.zip`);
+  const fab = await pcb.fabFiles(b.circuit, d.name, { source: b.source }),
+    zip = path.join(dir, `${name}-fab.zip`);
   fs.writeFileSync(zip, await zipOf(Object.entries(fab)));
   const written = [zip];
-  for (const [f, t] of Object.entries(await pcb.kicadFiles(b.circuit, name, { source: b.source }))) { fs.writeFileSync(path.join(dir, f), t); written.push(path.join(dir, f)); }
-  if (b.matrix) { const f = path.join(dir, `${name}-matrix.json`); fs.writeFileSync(f, JSON.stringify(b.matrix, null, 2) + '\n'); written.push(f); }
-  const done = [{ level: 'pass', text: `fab zip: ${Object.keys(fab).length} files (${Object.keys(fab).filter((f) => !/\.(csv|DRL)$/.test(f)).length} Gerber layers, 2 drill files, BOM, placement)` }];
-  if (opt('json')) return console.log(JSON.stringify({ object: `${d.project}/${d.name}`, version, files: written.map((f) => path.relative(WS, f)), findings: done }, null, 2));
+  for (const [f, t] of Object.entries(await pcb.kicadFiles(b.circuit, name, { source: b.source }))) {
+    fs.writeFileSync(path.join(dir, f), t);
+    written.push(path.join(dir, f));
+  }
+  if (b.matrix) {
+    const f = path.join(dir, `${name}-matrix.json`);
+    fs.writeFileSync(f, JSON.stringify(b.matrix, null, 2) + '\n');
+    written.push(f);
+  }
+  const done = [
+    {
+      level: 'pass',
+      text: `fab zip: ${Object.keys(fab).length} files (${Object.keys(fab).filter((f) => !/\.(csv|DRL)$/.test(f)).length} Gerber layers, 2 drill files, BOM, placement)`,
+    },
+  ];
+  if (opt('json'))
+    return console.log(
+      JSON.stringify(
+        { object: `${d.project}/${d.name}`, version, files: written.map((f) => path.relative(WS, f)), findings: done },
+        null,
+        2,
+      ),
+    );
   report(done);
   for (const f of written) console.log(f);
 }
@@ -857,7 +1967,9 @@ async function board(cmd, d, b, { title, version, tag }) {
 // ---------- assemblies ----------
 async function assembly(cmd, ref) {
   const pose = typeof opt('pose') === 'string' ? opt('pose') : undefined;
-  const s = await buildAssembly(ref, [], {}, { pose, progress: showProgress }), a = s.a, title = `${a.title || s.name}${pose ? ` (${pose})` : ''}`;
+  const s = await buildAssembly(ref, [], {}, { pose, progress: showProgress }),
+    a = s.a,
+    title = `${a.title || s.name}${pose ? ` (${pose})` : ''}`;
   const versions = [...new Map(s.objects.map((o) => [o.objName, `${o.objName} ${o.version}`])).values()].join(', ');
   const rules = (ns) => Object.fromEntries(Object.keys(loadRuleSet(ns).rules).map((k) => [k, s.num(`${ns}.${k}`)]));
   const printed = s.parts.filter((p) => p.role !== 'reference');
@@ -866,67 +1978,148 @@ async function assembly(cmd, ref) {
     say(`${title} (${a.kind || 'fit'}: ${versions})`);
     // Each pose (or the one asked for): what's the same in every pose is said once, the rest under the pose's name
     const findings = assemblyFindings(s, a, pose);
-    if (opt('sweep')) findings.push(...sweep(s, { joint: typeof opt('sweep') === 'string' ? opt('sweep') : undefined, steps: Number(opt('steps')) || 24, progress: showProgress }));
-    if (a.kind === 'plate') findings.push(...check(printed.flatMap((p) => p.triangles), rules(printerOf(s.project)), { parts: printed }));
-    process.exitCode = report(findings, { assembly: ref, title, kind: a.kind || 'fit', ...(pose ? { pose } : {}) }) ? 1 : 0;
+    if (opt('sweep'))
+      findings.push(
+        ...sweep(s, {
+          joint: typeof opt('sweep') === 'string' ? opt('sweep') : undefined,
+          steps: Number(opt('steps')) || 24,
+          progress: showProgress,
+        }),
+      );
+    if (a.kind === 'plate')
+      findings.push(
+        ...check(
+          printed.flatMap((p) => p.triangles),
+          rules(printerOf(s.project)),
+          { parts: printed },
+        ),
+      );
+    process.exitCode = report(findings, { assembly: ref, title, kind: a.kind || 'fit', ...(pose ? { pose } : {}) })
+      ? 1
+      : 0;
     return;
   }
   if (cmd === 'animate') {
-    if (!s.gait) { // a motor turning what it drives: the gears cut across their shafts, the load's part turning with them
-      const { driveSvg } = await import('../lib/drive.mjs'), out = paths.preview(s.project, `${s.name}-drive.svg`);
+    if (!s.gait) {
+      // a motor turning what it drives: the gears cut across their shafts, the load's part turning with them
+      const { driveSvg } = await import('../lib/drive.mjs'),
+        out = paths.preview(s.project, `${s.name}-drive.svg`);
       fs.mkdirSync(path.dirname(out), { recursive: true });
       fs.writeFileSync(out, driveSvg(s, { title, ...(opt('turns') ? { turns: Number(opt('turns')) } : {}) }));
       return console.log(out);
     }
-    const { gaitSvg, gaitData } = await import('../lib/animate.mjs'), { framesOf } = await import('../lib/gait.mjs'), r = framesOf(s);
-    if (!r.frames.length) throw new Error(`${ref}'s gait has nothing to play: ${r.findings.map((x) => x.text).join('; ')}`);
-    const svg = paths.preview(s.project, `${s.name}-gait.svg`), json = paths.preview(s.project, `${s.name}-gait.json`);
+    const { gaitSvg, gaitData } = await import('../lib/animate.mjs'),
+      { framesOf } = await import('../lib/gait.mjs'),
+      r = framesOf(s);
+    if (!r.frames.length)
+      throw new Error(`${ref}'s gait has nothing to play: ${r.findings.map((x) => x.text).join('; ')}`);
+    const svg = paths.preview(s.project, `${s.name}-gait.svg`),
+      json = paths.preview(s.project, `${s.name}-gait.json`);
     fs.mkdirSync(path.dirname(svg), { recursive: true });
-    fs.writeFileSync(svg, gaitSvg(s, r, { title: `${title}: ${typeof a.gait.pattern === 'string' ? a.gait.pattern : 'a gait'}` })); fs.writeFileSync(json, JSON.stringify(gaitData(s, r)));
-    console.log(svg); return console.log(json);
+    fs.writeFileSync(
+      svg,
+      gaitSvg(s, r, { title: `${title}: ${typeof a.gait.pattern === 'string' ? a.gait.pattern : 'a gait'}` }),
+    );
+    fs.writeFileSync(json, JSON.stringify(gaitData(s, r)));
+    console.log(svg);
+    return console.log(json);
   }
   if (cmd === 'preview') {
     const check = !!opt('check'); // the check view: each motor's torque labelled at its joints, never on the rest view
-    const out = paths.preview(s.project, `${s.name}${pose ? `-${pose}` : ''}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`);
+    const out = paths.preview(
+      s.project,
+      `${s.name}${pose ? `-${pose}` : ''}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`,
+    );
     let marks = null;
     if (check) {
-      if (!s.motion?.drives?.length) throw new Error(`${ref} has no motor: cad preview --check labels the torque a motor sends through its joints`);
+      if (!s.motion?.drives?.length)
+        throw new Error(`${ref} has no motor: cad preview --check labels the torque a motor sends through its joints`);
       marks = (await import('../lib/motorsvg.mjs')).workMarks(s);
     }
-    const size = (await import('@rulecad/printcheck')).bounds(s.triangles).size.map((n) => fmt(n)).join(' × ');
-    const built = s.a.show === 'built' // (show: built: references drawn solid, as the thing built)
-    const faint = [...new Set(s.parts.filter((p) => p.role !== 'part' && !(built && p.role === 'reference')).map((p) => `${p.object || p.item}${p.role === 'support' ? ' supports' : ''}`))]; // each kind once
-    await preview([...s.parts, ...wireTubesOf(s)], { title: check ? `${title}: the motor at work` : title, meta: `${size} mm · ${versions}${faint.length ? ` · faint: ${faint.join(', ')}` : ''}`, out, explode: !!opt('explode'), marks, built });
+    const size = (await import('@rulecad/printcheck'))
+      .bounds(s.triangles)
+      .size.map((n) => fmt(n))
+      .join(' × ');
+    const built = s.a.show === 'built'; // (show: built: references drawn solid, as the thing built)
+    const faint = [
+      ...new Set(
+        s.parts
+          .filter((p) => p.role !== 'part' && !(built && p.role === 'reference'))
+          .map((p) => `${p.object || p.item}${p.role === 'support' ? ' supports' : ''}`),
+      ),
+    ]; // each kind once
+    await preview([...s.parts, ...wireTubesOf(s)], {
+      title: check ? `${title}: the motor at work` : title,
+      meta: `${size} mm · ${versions}${faint.length ? ` · faint: ${faint.join(', ')}` : ''}`,
+      out,
+      explode: !!opt('explode'),
+      marks,
+      built,
+    });
     // each motor at work beside it: its curve with the working point, and the torque through its train (said before
     // the picture, which stays the last line, for whatever reads it)
     if (s.motion?.drives?.length && !pose && !opt('explode') && !check) {
       const { motorWork, workCurve, trainSvg } = await import('../lib/motorsvg.mjs');
       for (const w of motorWork(s)) {
-        for (const [kind, svg] of [['curve', workCurve(w)], ['train', trainSvg(w)]]) {
+        for (const [kind, svg] of [
+          ['curve', workCurve(w)],
+          ['train', trainSvg(w)],
+        ]) {
           const file = paths.preview(s.project, `${s.name}-${w.id}-${kind}.svg`);
-          fs.writeFileSync(file, svg); console.log(file);
+          fs.writeFileSync(file, svg);
+          console.log(file);
         }
       }
     }
     return console.log(out);
   }
   if (cmd === 'export') {
-    if (a.kind !== 'plate') throw new Error(`${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`);
+    if (a.kind !== 'plate')
+      throw new Error(
+        `${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`,
+      );
     const out = paths.exports(s.project, `${s.name}.3mf`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament
-    const fil = filaments(s.project), things = new Map();
-    for (const p of printed) { if (!things.has(p.leaf)) things.set(p.leaf, []); things.get(p.leaf).push({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) }); }
-    fs.writeFileSync(out, await threemf([...things].map(([name, parts]) => ({ name, parts })), { filaments: slots(fil) }));
+    const fil = filaments(s.project),
+      things = new Map();
+    for (const p of printed) {
+      if (!things.has(p.leaf)) things.set(p.leaf, []);
+      things.get(p.leaf).push({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) });
+    }
+    fs.writeFileSync(
+      out,
+      await threemf(
+        [...things].map(([name, parts]) => ({ name, parts })),
+        { filaments: slots(fil) },
+      ),
+    );
     report(filamentNotes(printed, fil));
     if (opt('open')) openInSlicer(out);
     return console.log(out);
   }
   const link = async () => {
-    const model = await assemblyModel(s, { title, versions, filaments: filaments(s.project), noRules: !!opt('no-rules'), steps: opt('no-steps') ? false : opt('steps') });
-    if (model.steps) say(`carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`);
+    const model = await assemblyModel(s, {
+      title,
+      versions,
+      filaments: filaments(s.project),
+      noRules: !!opt('no-rules'),
+      steps: opt('no-steps') ? false : opt('steps'),
+    });
+    if (model.steps)
+      say(
+        `carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`,
+      );
     const url = await linkTo(model);
-    return { view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, src: model.src, size: url.length, title, version: '' };
+    return {
+      view: url,
+      stl: `${url}&get=stl`,
+      '3mf': `${url}&get=3mf`,
+      src: model.src,
+      size: url.length,
+      title,
+      version: '',
+    };
   };
   if (cmd === 'link') return await printLinks(await link());
   if (cmd === 'show') {
@@ -935,9 +2128,18 @@ async function assembly(cmd, ref) {
     const m = await buildAssembly(ref, [], {}, { mirror: true, pose });
     const placed = shapes(m.parts.filter((p) => p.role !== 'support' && p.mirror !== false));
     // The card: what the checks found, one short line each
-    const items = checkAssembly(s).filter((x) => x.card).slice(0, 6).map((x) => x.card);
-    await (await target('show'))({ title, ttl: opt('ttl') || '10m', mesh: { shapes: placed.shapes.map((x) => x.polygons), place: placed.place },
-      card: { title: a.kind === 'plate' ? `${title}: ${versions}` : `${title}: checks`, items } });
+    const items = checkAssembly(s)
+      .filter((x) => x.card)
+      .slice(0, 6)
+      .map((x) => x.card);
+    await (
+      await target('show')
+    )({
+      title,
+      ttl: opt('ttl') || '10m',
+      mesh: { shapes: placed.shapes.map((x) => x.polygons), place: placed.place },
+      card: { title: a.kind === 'plate' ? `${title}: ${versions}` : `${title}: checks`, items },
+    });
     return await printLinks(await link());
   }
   throw new Error(`cad ${cmd} doesn't work on an assembly (check, preview, export, show, link do)`);
@@ -945,20 +2147,42 @@ async function assembly(cmd, ref) {
 
 // The model as a link: full print precision (triangles), the rules card, and exactly which version it is.
 async function links(d, b, set) {
-  const s = d.tag ? { kind: null } : await since(d), fil = filaments(d.project);
+  const s = d.tag ? { kind: null } : await since(d),
+    fil = filaments(d.project);
   const version = d.version || b.object.version || '0.0.0';
   const src = `${d.project}/${d.name}${d.variant ? `:${d.variant}` : ''}@${version}${s.kind && s.kind !== 'first' ? '+changes' : s.kind === 'first' ? '+unreleased' : ''}`;
-  const model = await objectModel(b, { title: `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`, version, src, set: Object.keys(set).length ? suffix(set).slice(1).replace(/-(?=\w+=)/g, ',') : null, filaments: fil, noRules: !!opt('no-rules') });
+  const model = await objectModel(b, {
+    title: `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
+    version,
+    src,
+    set: Object.keys(set).length
+      ? suffix(set)
+          .slice(1)
+          .replace(/-(?=\w+=)/g, ',')
+      : null,
+    filaments: fil,
+    noRules: !!opt('no-rules'),
+  });
   const url = await linkTo(model);
-  return { view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, src, size: url.length, title: model.title, version };
+  return {
+    view: url,
+    stl: `${url}&get=stl`,
+    '3mf': `${url}&get=3mf`,
+    src,
+    size: url.length,
+    title: model.title,
+    version,
+  };
 }
 
 // Short links: the model's data stored by the shorten target (a secret Gist), and a link that carries only its ID. The
 // same model reuses its ID (.cache/links.json, by the data's hash). Without a shorten target, links stay long.
 async function shorten(l) {
   if (!hasTarget('shorten')) return l;
-  const token = l.view.split('#m=')[1], hash = (await import('node:crypto')).createHash('sha256').update(token).digest('hex').slice(0, 16);
-  const file = paths.cache('links.json'), cache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const token = l.view.split('#m=')[1],
+    hash = (await import('node:crypto')).createHash('sha256').update(token).digest('hex').slice(0, 16);
+  const file = paths.cache('links.json'),
+    cache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   if (!cache[hash]) {
     cache[hash] = await (await target('shorten'))(token, { desc: `model: ${l.src}` });
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -973,18 +2197,31 @@ async function shorten(l) {
 const TOO_LONG = 8000; // characters: past this, chat apps and email cut a link short or refuse it
 async function printLinks(l) {
   if ((opt('md') && !opt('long')) || opt('short')) l = await shorten(l);
-  if (!l.short && l.view.length > TOO_LONG) console.error(`this link is ${(l.view.length / 1024).toFixed(0)} KB, too long for chat or email. ${hasTarget('shorten')
-    ? 'Leave out --long for a short one.' : 'For short links, add "shorten": "gist" to "targets" in cad.config.json: each model you share is then stored in a secret GitHub Gist (needs the gh command, signed in).'}`);
+  if (!l.short && l.view.length > TOO_LONG)
+    console.error(
+      `this link is ${(l.view.length / 1024).toFixed(0)} KB, too long for chat or email. ${
+        hasTarget('shorten')
+          ? 'Leave out --long for a short one.'
+          : 'For short links, add "shorten": "gist" to "targets" in cad.config.json: each model you share is then stored in a secret GitHub Gist (needs the gh command, signed in).'
+      }`,
+    );
   // One link: the page picks which parts go in a download (all of them, one key, only the case)
-  if (opt('md')) return console.log(`**${[l.title, l.version].filter(Boolean).join(' ')}**${l.src.includes('+') ? ' (not a release)' : ''}: [View and download](${l.view})`);
-  console.log(`${l.src}, ${l.short ? 'short links (data in a secret Gist)' : `${(l.size / 1024).toFixed(1)} KB links`}${l.src.includes('+') ? ' (not a release: the link shows it)' : ''}`);
+  if (opt('md'))
+    return console.log(
+      `**${[l.title, l.version].filter(Boolean).join(' ')}**${l.src.includes('+') ? ' (not a release)' : ''}: [View and download](${l.view})`,
+    );
+  console.log(
+    `${l.src}, ${l.short ? 'short links (data in a secret Gist)' : `${(l.size / 1024).toFixed(1)} KB links`}${l.src.includes('+') ? ' (not a release: the link shows it)' : ''}`,
+  );
   // A long link is the whole model: printed only when asked for (--long), else written to a file (a link of a
   // keyboard is megabytes: in a terminal or an agent's context it's only noise)
   if (!l.short && !opt('long')) {
     const f = paths.cache('links', `${l.src.replace(/[^\w@.+-]+/g, '-')}.txt`);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`);
-    return console.log(`  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`);
+    return console.log(
+      `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
+    );
   }
   console.log(`  view  ${l.view}`);
   console.log(`  stl   ${l.stl}`);
@@ -1009,16 +2246,23 @@ async function since(d) {
 // docs). What it can't release past is uncommitted shared code (lib/, bin/) or a rule or layout it uses: those would
 // be in the build but not in the release.
 function onlyChanged(allowed) {
-  const dirty = git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ''));
+  const dirty = git('status', '--porcelain', '--untracked-files=all')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.slice(3).replace(/^"|"$/g, ''));
   const shared = dirty.filter((f) => !allowed.includes(f) && /^(lib|bin)\//.test(f));
-  if (shared.length) throw new Error(`commit shared code first (the release would build with it): ${shared.join(', ')}`);
+  if (shared.length)
+    throw new Error(`commit shared code first (the release would build with it): ${shared.join(', ')}`);
 }
 
 function commitAndTag(paths, subject, tag, message) {
   git('add', '--', ...paths);
   git('commit', '-q', '-m', subject, ...(opt('trailer') ? ['--trailer', opt('trailer')] : []), '--', ...paths); // only these, whatever else is staged
   git('tag', '-a', tag, '-m', message);
-  if (opt('push')) { git('push', '-q', 'origin', 'HEAD'); git('push', '-q', 'origin', tag); }
+  if (opt('push')) {
+    git('push', '-q', 'origin', 'HEAD');
+    git('push', '-q', 'origin', tag);
+  }
 }
 
 function changelog(dir, heading, message, reasons) {
@@ -1031,23 +2275,42 @@ function changelog(dir, heading, message, reasons) {
 
 // An object's print checks: printcheck's, and for parts printed in place, theirs (lib/inplace.mjs)
 async function printChecks(b, d) {
-  const pr = printer(b, d), printed = check(b.triangles, pr, { parts: b.parts });
-  return b.object.printInPlace ? [...printed, ...(await (await import('../lib/inplace.mjs')).inPlaceChecks(b, pr, printed))] : printed;
+  const pr = printer(b, d),
+    printed = check(b.triangles, pr, { parts: b.parts });
+  return b.object.printInPlace
+    ? [...printed, ...(await (await import('../lib/inplace.mjs')).inPlaceChecks(b, pr, printed))]
+    : printed;
 }
 
 async function releaseObject(d, { batch = false } = {}) {
   const message = opt('m');
   if (!message || message === true) throw new Error('say what changed: -m "Wider slot for a looser fit"');
-  const object = readObject(d), b = await build(d);
-  const raw = lint(fs.readFileSync(d.js, 'utf8')), fails = (b.circuit ? await (await pcbEngine()).checks(b.circuit, b.values, b.matrix, b.source) // boards: the board's checks
-    : b.object.role === 'reference' ? [] : [...(await printChecks(b, d)), ...(b.mechanism?.findings || [])]).filter((r) => r.level === 'fail'); // references aren't printed; a mechanism's own checks count
-  if (raw.length || fails.length) throw new Error(`fix the check first: ${[...raw.map((r) => `raw number ${r.text} on line ${r.line}`), ...fails.map((f) => f.text)].join('; ')}`);
+  const object = readObject(d),
+    b = await build(d);
+  const raw = lint(fs.readFileSync(d.js, 'utf8')),
+    fails = (
+      b.circuit
+        ? await (await pcbEngine()).checks(b.circuit, b.values, b.matrix, b.source) // boards: the board's checks
+        : b.object.role === 'reference'
+          ? []
+          : [...(await printChecks(b, d)), ...(b.mechanism?.findings || [])]
+    ).filter((r) => r.level === 'fail'); // references aren't printed; a mechanism's own checks count
+  if (raw.length || fails.length)
+    throw new Error(
+      `fix the check first: ${[...raw.map((r) => `raw number ${r.text} on line ${r.line}`), ...fails.map((f) => f.text)].join('; ')}`,
+    );
   let { last, kind, reasons } = await since(d);
   if (!kind) throw new Error(`nothing has changed since ${last.version}`);
   const asked = opt('bump');
   if (asked && last) {
     if (!KINDS.includes(asked)) throw new Error('--bump is major, minor or patch');
-    if (bigger(asked, kind) !== asked && !opt('force')) throw new Error(`the changes need at least a ${kind} release (${reasons.filter((r) => r.kind === kind).map((r) => r.text).join('; ')}); --force to override`);
+    if (bigger(asked, kind) !== asked && !opt('force'))
+      throw new Error(
+        `the changes need at least a ${kind} release (${reasons
+          .filter((r) => r.kind === kind)
+          .map((r) => r.text)
+          .join('; ')}); --force to override`,
+      );
     kind = asked;
   }
   const version = last ? bump(last.version, kind) : object.version || '0.1.0';
@@ -1055,57 +2318,105 @@ async function releaseObject(d, { batch = false } = {}) {
   console.log(`${tag} (${kind}${last ? `, from ${last.version}` : ''})`);
   for (const r of reasons) console.log(`  ${r.kind.padEnd(5)} ${r.text}`);
   if (opt('dry-run')) return;
-  const allowed = [...files(d, object), `projects/${d.project}/CHANGELOG.md`, path.relative(WS, printsFile(d)).split(path.sep).join('/')];
+  const allowed = [
+    ...files(d, object),
+    `projects/${d.project}/CHANGELOG.md`,
+    path.relative(WS, printsFile(d)).split(path.sep).join('/'),
+  ];
   if (!batch) onlyChanged(allowed); // releaseAll checked the whole tree first
   fs.writeFileSync(d.json, setAt(fs.readFileSync(d.json, 'utf8'), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
-  commitAndTag([...files(d, object), log].filter((f) => fs.existsSync(path.join(WS, f))), `${tag}: ${message}`, tag, `${kind}: ${message}${b.circuit ? `\n\nengine: ${engineId()}` : ''}`);
+  commitAndTag(
+    [...files(d, object), log].filter((f) => fs.existsSync(path.join(WS, f))),
+    `${tag}: ${message}`,
+    tag,
+    `${kind}: ${message}${b.circuit ? `\n\nengine: ${engineId()}` : ''}`,
+  );
   console.log(`tagged ${tag}${opt('push') ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`);
 }
 
 // A project's project.json, or a plain word that there's no such project (and which there are)
 function projectFile(project) {
   const pj = path.join(paths.project(project), 'project.json');
-  if (!fs.existsSync(pj)) { const have = projects(); throw new Error(`no project "${project}"${have.length ? ` (projects: ${have.join(', ')})` : ': cad new <project>/<object> starts one'}`); }
+  if (!fs.existsSync(pj)) {
+    const have = projects();
+    throw new Error(
+      `no project "${project}"${have.length ? ` (projects: ${have.join(', ')})` : ': cad new <project>/<object> starts one'}`,
+    );
+  }
   return pj;
 }
 // The workspace's projects: the folders under projects/ that hold a project.json (not a stray file, such as .DS_Store)
-const projects = () => (fs.existsSync(paths.projects) ? fs.readdirSync(paths.projects).filter((p) => isPlainName(p) && fs.existsSync(path.join(paths.project(p), 'project.json'))).sort() : []); // (a folder whose name isn't plain is not a project the tool can name)
+const projects = () =>
+  fs.existsSync(paths.projects)
+    ? fs
+        .readdirSync(paths.projects)
+        .filter((p) => isPlainName(p) && fs.existsSync(path.join(paths.project(p), 'project.json')))
+        .sort()
+    : []; // (a folder whose name isn't plain is not a project the tool can name)
 
 async function releaseProject(project) {
   const message = opt('m');
   if (!message || message === true) throw new Error('say what this release is: -m "First full set"');
-  const dir = paths.project(project), pj = projectFile(project);
-  const p = JSON.parse(fs.readFileSync(pj, 'utf8')), manifest = {};
+  const dir = paths.project(project),
+    pj = projectFile(project);
+  const p = JSON.parse(fs.readFileSync(pj, 'utf8')),
+    manifest = {};
   for (const name of p.objects) {
-    const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`), s = await since(d);
+    const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`),
+      s = await since(d);
     if (!s.last) throw new Error(`${name} has no release yet: cad release ${project}/${name} -m "…"`);
     if (s.kind) throw new Error(`${name} has changes since ${s.last.version}: release it first`);
     manifest[name] = s.last.version;
   }
   const last = tags(project).at(-1);
-  let kind = 'first', reasons = [];
+  let kind = 'first',
+    reasons = [];
   if (last) {
-    const before = JSON.parse(git('cat-file', '-p', `refs/tags/${last.tag}`).split('\n\n').slice(1).join('\n\n').split('\n').find((l) => l.startsWith('{')) || '{}');
+    const before = JSON.parse(
+      git('cat-file', '-p', `refs/tags/${last.tag}`)
+        .split('\n\n')
+        .slice(1)
+        .join('\n\n')
+        .split('\n')
+        .find((l) => l.startsWith('{')) || '{}',
+    );
     for (const [name, v] of Object.entries(manifest)) {
       if (!before[name]) reasons.push({ kind: 'minor', text: `${name} ${v} added` });
       else if (before[name] !== v) {
-        const k = tags(project, name).filter((t) => newer(t.version, before[name]) && !newer(t.version, v)).reduce((m, t) => bigger(m, t.kind === 'first' ? 'patch' : t.kind || 'patch'), 'patch');
+        const k = tags(project, name)
+          .filter((t) => newer(t.version, before[name]) && !newer(t.version, v))
+          .reduce((m, t) => bigger(m, t.kind === 'first' ? 'patch' : t.kind || 'patch'), 'patch');
         reasons.push({ kind: k, text: `${name} ${before[name]} → ${v}` });
       }
     }
-    for (const name of Object.keys(before)) if (!manifest[name]) reasons.push({ kind: 'major', text: `${name} removed` });
+    for (const name of Object.keys(before))
+      if (!manifest[name]) reasons.push({ kind: 'major', text: `${name} removed` });
     if (!reasons.length) throw new Error(`nothing has changed since ${project}@${last.version}`);
     kind = reasons.reduce((k, r) => bigger(k, r.kind), 'patch');
   }
   const version = last ? bump(last.version, kind) : p.version || '0.1.0';
-  console.log(`${project}@${version} (${kind}): ${Object.entries(manifest).map(([n, v]) => `${n}@${v}`).join(', ')}`);
+  console.log(
+    `${project}@${version} (${kind}): ${Object.entries(manifest)
+      .map(([n, v]) => `${n}@${v}`)
+      .join(', ')}`,
+  );
   if (opt('dry-run')) return;
-  onlyChanged([`projects/${project}/project.json`, `projects/${project}/CHANGELOG.md`, `projects/${project}/prints.jsonl`]);
-  p.version = version; p.release = manifest;
+  onlyChanged([
+    `projects/${project}/project.json`,
+    `projects/${project}/CHANGELOG.md`,
+    `projects/${project}/prints.jsonl`,
+  ]);
+  p.version = version;
+  p.release = manifest;
   fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n');
   const log = changelog(dir, `${project} ${version} (${kind}), ${today()}`, message, reasons);
-  commitAndTag([`projects/${project}/project.json`, log], `${project}@${version}: ${message}`, `${project}@${version}`, `${kind}: ${message}\n\n${JSON.stringify(manifest)}`);
+  commitAndTag(
+    [`projects/${project}/project.json`, log],
+    `${project}@${version}: ${message}`,
+    `${project}@${version}`,
+    `${kind}: ${message}\n\n${JSON.stringify(manifest)}`,
+  );
   console.log(`tagged ${project}@${version}`);
 }
 
@@ -1113,9 +2424,16 @@ async function releaseProject(project) {
 async function releaseAll(project) {
   const pj = JSON.parse(fs.readFileSync(projectFile(project), 'utf8'));
   const changed = [];
-  for (const n of pj.objects) { const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`); if ((await since(d)).kind) changed.push(d); }
-  const allowed = new Set([`projects/${project}/project.json`, `projects/${project}/CHANGELOG.md`, `projects/${project}/prints.jsonl`,
-    ...changed.flatMap((d) => files(d, readObject(d)))]);
+  for (const n of pj.objects) {
+    const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`);
+    if ((await since(d)).kind) changed.push(d);
+  }
+  const allowed = new Set([
+    `projects/${project}/project.json`,
+    `projects/${project}/CHANGELOG.md`,
+    `projects/${project}/prints.jsonl`,
+    ...changed.flatMap((d) => files(d, readObject(d))),
+  ]);
   onlyChanged([...allowed]);
   for (const d of changed) await releaseObject(d, { batch: true });
   if (!opt('dry-run')) await releaseProject(project);
@@ -1125,8 +2443,14 @@ async function releaseAll(project) {
 function variants(d) {
   const v = readObject(d).variants || {};
   if (opt('json')) return console.log(JSON.stringify({ object: `${d.project}/${d.name}`, variants: v }, null, 2));
-  if (!Object.keys(v).length) return console.log(`${d.name} has no variants: add "variants": { "name": { …inputs } } to its .json`);
-  for (const [n, set] of Object.entries(v)) console.log(`${`${d.project}/${d.name}:${n}`.padEnd(32)} ${Object.entries(set).map(([k, x]) => `${k}=${x}`).join(', ')}`);
+  if (!Object.keys(v).length)
+    return console.log(`${d.name} has no variants: add "variants": { "name": { …inputs } } to its .json`);
+  for (const [n, set] of Object.entries(v))
+    console.log(
+      `${`${d.project}/${d.name}:${n}`.padEnd(32)} ${Object.entries(set)
+        .map(([k, x]) => `${k}=${x}`)
+        .join(', ')}`,
+    );
 }
 
 // Two variants or releases side by side in one preview, the second to the right of the first
@@ -1135,89 +2459,231 @@ async function compareVariants(d, a, b) {
   const one = async (x) => build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: x }, sets());
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
-  const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4, dx = bounds(A.triangles).hi[0] - bounds(B.triangles).lo[0] + gap;
+  const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,
+    dx = bounds(A.triangles).hi[0] - bounds(B.triangles).lo[0] + gap;
   const moved = (p) => ({ ...p, triangles: p.triangles.map((t) => t.map(([x, y, z]) => [x + dx, y, z])) });
-  const parts = [...A.parts.map((p) => ({ ...p, item: a, label: `${a}: ${p.label}` })), ...B.parts.map((p) => moved({ ...p, item: b, label: `${b}: ${p.label}` }))];
+  const parts = [
+    ...A.parts.map((p) => ({ ...p, item: a, label: `${a}: ${p.label}` })),
+    ...B.parts.map((p) => moved({ ...p, item: b, label: `${b}: ${p.label}` })),
+  ];
   const out = paths.preview(d.project, `${d.name}-${a}-vs-${b}.png`);
-  await preview(parts, { title: `${A.object.title || d.name}: ${a} and ${b}`, meta: `${a} on the left, ${b} on the right`, out, explode: false });
+  await preview(parts, {
+    title: `${A.object.title || d.name}: ${a} and ${b}`,
+    meta: `${a} on the left, ${b} on the right`,
+    out,
+    explode: false,
+  });
   console.log(out);
 }
 
 async function status(project) {
-  if (!project && !projects().length) return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
+  if (!project && !projects().length)
+    return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
   for (const p of project ? [project] : projects()) {
     const pj = JSON.parse(fs.readFileSync(projectFile(p), 'utf8'));
     console.log(`${p}${pj.version ? `@${pj.version}` : ''}`);
     for (const name of pj.objects) {
       const s = await since(locateIn(p, name, `projects/${p}/project.json, its "objects"`));
-      console.log(`  ${name.padEnd(16)} ${s.last ? s.last.version.padEnd(8) : 'unreleased'} ${s.kind === 'first' ? '' : s.kind ? `changed since: needs a ${s.kind} release` : 'up to date'}`);
+      console.log(
+        `  ${name.padEnd(16)} ${s.last ? s.last.version.padEnd(8) : 'unreleased'} ${s.kind === 'first' ? '' : s.kind ? `changed since: needs a ${s.kind} release` : 'up to date'}`,
+      );
     }
   }
 }
 
 async function machineCommand(what, ref) {
-  if (!isAssembly(ref)) throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
-  const m = await import('../lib/machine.mjs'), s = await buildAssembly(ref);
-  if (what === 'machine') { const out = m.machineOf(s), file = m.writeMachine(s, out); (await import('../lib/buildpage.mjs')).writeWiring(s); return console.log(opt('json') ? JSON.stringify(out, null, 2) : file); }
-  const source = positional()[2], tol = opt('tol') != null ? Number(opt('tol')) : undefined;
+  if (!isAssembly(ref))
+    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  const m = await import('../lib/machine.mjs'),
+    s = await buildAssembly(ref);
+  if (what === 'machine') {
+    const out = m.machineOf(s),
+      file = m.writeMachine(s, out);
+    (await import('../lib/buildpage.mjs')).writeWiring(s);
+    return console.log(opt('json') ? JSON.stringify(out, null, 2) : file);
+  }
+  const source = positional()[2],
+    tol = opt('tol') != null ? Number(opt('tol')) : undefined;
   if (!source && !opt('calibrate') && s.gait && !s.task?.sheet) return gaitPlot(m, s, ref);
-  if (!source && !opt('calibrate')) throw new Error('usage: cad plot <project>/<assembly> <drawing.svg> [--calibrate], or cad plot <project>/<assembly> on an assembly with a gait');
-  const { sheetFrame } = await import('@rulecad/robots'), f = s.task?.sheet ? sheetFrame(s.task.sheet) : null;
-  const svg = opt('calibrate') ? m.CALIBRATION(f?.width ?? 148, f?.height ?? 210) : fs.readFileSync(source, 'utf8'), base = `${s.name}-${opt('calibrate') ? 'calibration' : path.basename(source, path.extname(source))}`;
+  if (!source && !opt('calibrate'))
+    throw new Error(
+      'usage: cad plot <project>/<assembly> <drawing.svg> [--calibrate], or cad plot <project>/<assembly> on an assembly with a gait',
+    );
+  const { sheetFrame } = await import('@rulecad/robots'),
+    f = s.task?.sheet ? sheetFrame(s.task.sheet) : null;
+  const svg = opt('calibrate') ? m.CALIBRATION(f?.width ?? 148, f?.height ?? 210) : fs.readFileSync(source, 'utf8'),
+    base = `${s.name}-${opt('calibrate') ? 'calibration' : path.basename(source, path.extname(source))}`;
   const r = m.plot(s, svg, { tolerance: tol, name: base });
   const failed = !r.ok;
-  if (opt('json')) { console.log(JSON.stringify({ ok: r.ok, findings: r.findings, ...(r.time ? { time: r.time } : {}), ...(r.ok ? { file: m.writePlot(s, r, base).file } : {}) }, null, 2)); process.exitCode = failed ? 1 : 0; return; }
+  if (opt('json')) {
+    console.log(
+      JSON.stringify(
+        {
+          ok: r.ok,
+          findings: r.findings,
+          ...(r.time ? { time: r.time } : {}),
+          ...(r.ok ? { file: m.writePlot(s, r, base).file } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+    process.exitCode = failed ? 1 : 0;
+    return;
+  }
   report(r.findings, { assembly: ref, title: `${ref}: ${base}` });
-  if (r.ok) { const w = m.writePlot(s, r, base); console.log(path.relative(WS, w.file)); console.log(path.relative(WS, w.preview)); }
+  if (r.ok) {
+    const w = m.writePlot(s, r, base);
+    console.log(path.relative(WS, w.file));
+    console.log(path.relative(WS, w.preview));
+  }
   process.exitCode = failed ? 1 : 0;
 }
 
 // A gait as a step file: --cycles (3), --period (s a cycle; default the gait's), --pose (where it starts and ends; default the one shown)
 async function gaitPlot(m, s, ref) {
-  const cycles = opt('cycles') != null ? Number(opt('cycles')) : 3, period = opt('period') != null ? Number(opt('period')) : undefined;
-  if (!Number.isInteger(cycles) || cycles < 1) throw new Error(`--cycles is a whole number, 1 or more (got ${opt('cycles')})`);
-  if (period != null && !(period > 0)) throw new Error(`--period is the seconds of one cycle, above 0 (got ${opt('period')})`);
+  const cycles = opt('cycles') != null ? Number(opt('cycles')) : 3,
+    period = opt('period') != null ? Number(opt('period')) : undefined;
+  if (!Number.isInteger(cycles) || cycles < 1)
+    throw new Error(`--cycles is a whole number, 1 or more (got ${opt('cycles')})`);
+  if (period != null && !(period > 0))
+    throw new Error(`--period is the seconds of one cycle, above 0 (got ${opt('period')})`);
   const r = m.plotGait(s, { cycles, period, from: opt('pose') });
-  if (opt('json')) { console.log(JSON.stringify({ ok: r.ok, findings: r.findings, time: r.time, ...(r.ok ? { file: m.writeGait(s, r).file } : {}) }, null, 2)); process.exitCode = r.ok ? 0 : 1; return; }
+  if (opt('json')) {
+    console.log(
+      JSON.stringify(
+        { ok: r.ok, findings: r.findings, time: r.time, ...(r.ok ? { file: m.writeGait(s, r).file } : {}) },
+        null,
+        2,
+      ),
+    );
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
   report(r.findings, { assembly: ref, title: `${ref}: its gait` });
-  if (r.ok) { const w = m.writeGait(s, r); console.log(path.relative(WS, w.file)); console.log(path.relative(WS, w.preview)); }
+  if (r.ok) {
+    const w = m.writeGait(s, r);
+    console.log(path.relative(WS, w.file));
+    console.log(path.relative(WS, w.preview));
+  }
   process.exitCode = r.ok ? 0 : 1;
 }
 
 async function platesCommand(what, ref) {
-  if (!isAssembly(ref)) throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  if (!isAssembly(ref))
+    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
   const s = await buildAssembly(ref);
   if (what === 'order') {
-    const { orderOf, orderText, stepPictures } = await import('../lib/order.mjs'), { withPreload } = await import('../lib/slotnuts.mjs'), r = withPreload(s, orderOf(s));
+    const { orderOf, orderText, stepPictures } = await import('../lib/order.mjs'),
+      { withPreload } = await import('../lib/slotnuts.mjs'),
+      r = withPreload(s, orderOf(s));
     // a frame (beams with joins): from bars to a square frame, its sides built flat, nuts loaded before the join that would shut them in
-    const frame = s.joins?.length ? (await import('../lib/framebuild.mjs')) : null, fb = frame ? frame.frameBuild(s) : null;
-    if (opt('json')) { console.log(JSON.stringify(fb ? { ...r, frame: fb } : r, null, 2)); if (r.stuck || fb?.stuck) process.exitCode = 1; return; }
+    const frame = s.joins?.length ? await import('../lib/framebuild.mjs') : null,
+      fb = frame ? frame.frameBuild(s) : null;
+    if (opt('json')) {
+      console.log(JSON.stringify(fb ? { ...r, frame: fb } : r, null, 2));
+      if (r.stuck || fb?.stuck) process.exitCode = 1;
+      return;
+    }
     console.log(fb ? frame.frameBuildText(ref, fb) : orderText(ref, r));
-    if (r.stuck || fb?.stuck) { process.exitCode = 1; return; }
-    if (opt('preview') && fb) { for (const { n, parts } of frame.frameStepPictures(s, fb)) { const st = fb.steps[n - 1], out = paths.preview(s.project, `${s.name}-step-${String(n).padStart(2, '0')}.png`); await preview(parts, { title: `${s.a.title || s.name}: step ${n} of ${fb.steps.length}`, meta: st.text, out }); console.log(path.relative(WS, out)); } return; } // (numbered as the frame's build is)
-    if (opt('preview')) { const pics = stepPictures(s, r); for (const [i, parts] of pics.entries()) { const st = r.steps[i], out = paths.preview(s.project, `${s.name}-step-${String(st.n).padStart(2, '0')}.png`); await preview(parts, { title: `${s.a.title || s.name}: step ${st.n} of ${r.steps.length}`, meta: st.text, out }); console.log(path.relative(WS, out)); } }
+    if (r.stuck || fb?.stuck) {
+      process.exitCode = 1;
+      return;
+    }
+    if (opt('preview') && fb) {
+      for (const { n, parts } of frame.frameStepPictures(s, fb)) {
+        const st = fb.steps[n - 1],
+          out = paths.preview(s.project, `${s.name}-step-${String(n).padStart(2, '0')}.png`);
+        await preview(parts, { title: `${s.a.title || s.name}: step ${n} of ${fb.steps.length}`, meta: st.text, out });
+        console.log(path.relative(WS, out));
+      }
+      return;
+    } // (numbered as the frame's build is)
+    if (opt('preview')) {
+      const pics = stepPictures(s, r);
+      for (const [i, parts] of pics.entries()) {
+        const st = r.steps[i],
+          out = paths.preview(s.project, `${s.name}-step-${String(st.n).padStart(2, '0')}.png`);
+        await preview(parts, {
+          title: `${s.a.title || s.name}: step ${st.n} of ${r.steps.length}`,
+          meta: st.text,
+          out,
+        });
+        console.log(path.relative(WS, out));
+      }
+    }
     return;
   }
-  const { platesOf, checkPlate } = await import('../lib/plates.mjs'), gap = opt('gap') != null ? Number(opt('gap')) : undefined;
+  const { platesOf, checkPlate } = await import('../lib/plates.mjs'),
+    gap = opt('gap') != null ? Number(opt('gap')) : undefined;
   if (gap != null && !(gap > 0)) throw new Error(`--gap is a distance in mm, above 0 (got ${opt('gap')})`);
   // a frame's jigs (its beams' drill and tap guides, length stops and squaring corners) on beds of their own, in the
   // project's plastic: exports/<project>/<assembly>.jigs.3mf, as cad beams --jigs writes them (--no-jigs leaves them)
-  const { cutListOf } = await import('../lib/beams.mjs'), jigs = !opt('no-jigs') && cutListOf(s) ? await (await import('../lib/jigs.mjs')).writeJigs(s) : null;
+  const { cutListOf } = await import('../lib/beams.mjs'),
+    jigs = !opt('no-jigs') && cutListOf(s) ? await (await import('../lib/jigs.mjs')).writeJigs(s) : null;
   let r;
-  try { r = await platesOf(s, { write: true, gap }); } catch (e) { if (e.code !== 'plates.empty' || !jigs?.jigs.length) throw e; r = { bed: null, gap: null, plates: [], touched: [], removed: [], findings: [] }; } // (bought fittings only: the jigs are what it prints)
+  try {
+    r = await platesOf(s, { write: true, gap });
+  } catch (e) {
+    if (e.code !== 'plates.empty' || !jigs?.jigs.length) throw e;
+    r = { bed: null, gap: null, plates: [], touched: [], removed: [], findings: [] };
+  } // (bought fittings only: the jigs are what it prints)
   const results = [];
-  for (const p of r.plates.filter((x) => !x.stood)) results.push({ name: p.name, findings: await checkPlate(`${s.project}/${p.name}`) });
-  const jigRows = jigs ? { plates: jigs.plates.map((p) => ({ ...p, file: path.relative(WS, p.file) })), count: jigs.jigs.length, grams: +jigs.jigs.reduce((t, x) => t + x.grams, 0).toFixed(1), findings: jigs.findings } : null;
-  const fails = [...r.findings, ...results.flatMap((x) => x.findings), ...(jigs?.findings ?? [])].some((x) => x.level === 'fail');
-  if (opt('json')) { console.log(JSON.stringify({ assembly: ref, bed: r.bed, gap: r.gap, plates: r.plates, repacked: r.touched, removed: r.removed, findings: r.findings, checks: results, ...(jigRows ? { jigs: jigRows } : {}) }, null, 2)); process.exitCode = fails ? 1 : 0; return; }
+  for (const p of r.plates.filter((x) => !x.stood))
+    results.push({ name: p.name, findings: await checkPlate(`${s.project}/${p.name}`) });
+  const jigRows = jigs
+    ? {
+        plates: jigs.plates.map((p) => ({ ...p, file: path.relative(WS, p.file) })),
+        count: jigs.jigs.length,
+        grams: +jigs.jigs.reduce((t, x) => t + x.grams, 0).toFixed(1),
+        findings: jigs.findings,
+      }
+    : null;
+  const fails = [...r.findings, ...results.flatMap((x) => x.findings), ...(jigs?.findings ?? [])].some(
+    (x) => x.level === 'fail',
+  );
+  if (opt('json')) {
+    console.log(
+      JSON.stringify(
+        {
+          assembly: ref,
+          bed: r.bed,
+          gap: r.gap,
+          plates: r.plates,
+          repacked: r.touched,
+          removed: r.removed,
+          findings: r.findings,
+          checks: results,
+          ...(jigRows ? { jigs: jigRows } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+    process.exitCode = fails ? 1 : 0;
+    return;
+  }
   report(r.findings);
-  if (r.plates.length) say(`${ref}: ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}, parts ${r.gap} mm apart (the first layer's rule)`);
-  for (const p of r.plates) say(`  ${p.name}${p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map((x) => x.id).join(', ')}`);
+  if (r.plates.length)
+    say(
+      `${ref}: ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}, parts ${r.gap} mm apart (the first layer's rule)`,
+    );
+  for (const p of r.plates)
+    say(
+      `  ${p.name}${p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map((x) => x.id).join(', ')}`,
+    );
   if (r.removed.length) say(`  removed ${r.removed.join(', ')} (nothing is on them now)`);
-  for (const x of results) { const bad = x.findings.filter((y) => (y.level === 'fail' || y.level === 'warn') && y.code !== 'rules.estimate'); say(`  ${x.name}: ${bad.length ? `${bad.length} to look at` : 'prints clean'}`); for (const y of bad) say(`    [${y.level}] ${y.text}`); }
+  for (const x of results) {
+    const bad = x.findings.filter((y) => (y.level === 'fail' || y.level === 'warn') && y.code !== 'rules.estimate');
+    say(`  ${x.name}: ${bad.length ? `${bad.length} to look at` : 'prints clean'}`);
+    for (const y of bad) say(`    [${y.level}] ${y.text}`);
+  }
   if (jigRows?.count) {
-    say(`${ref}: ${jigRows.count} jig${jigRows.count === 1 ? '' : 's'} for its beams, ${jigRows.grams} g, on ${jigRows.plates.length} plate${jigRows.plates.length === 1 ? '' : 's'} of their own (cad beams ${ref} --jigs says what each is for)`);
-    for (const p of jigRows.plates) say(`  ${p.file}: ${p.material}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}`);
+    say(
+      `${ref}: ${jigRows.count} jig${jigRows.count === 1 ? '' : 's'} for its beams, ${jigRows.grams} g, on ${jigRows.plates.length} plate${jigRows.plates.length === 1 ? '' : 's'} of their own (cad beams ${ref} --jigs says what each is for)`,
+    );
+    for (const p of jigRows.plates)
+      say(`  ${p.file}: ${p.material}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}`);
     for (const f of jigRows.findings) say(`  [${f.level}] ${f.text}`);
   }
   process.exitCode = fails ? 1 : 0;
@@ -1227,95 +2693,212 @@ async function platesCommand(what, ref) {
 // said once and the rest under the pose's name, after its files' schema check. cad kit counts the same list
 function assemblyFindings(s, a, pose) {
   const poses = pose ? [pose] : Object.keys(s.motion.poses);
-  const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`), layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
-  const schemaProblems = [...(fs.existsSync(file) ? schemaFindings(JSON.parse(fs.readFileSync(file, 'utf8')), 'assembly', path.relative(WS, file)) : []),
-    ...[...layouts].map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`)).filter((f) => fs.existsSync(f)).flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'layout', path.relative(WS, f)))];
+  const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),
+    layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
+  const schemaProblems = [
+    ...(fs.existsSync(file)
+      ? schemaFindings(JSON.parse(fs.readFileSync(file, 'utf8')), 'assembly', path.relative(WS, file))
+      : []),
+    ...[...layouts]
+      .map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`))
+      .filter((f) => fs.existsSync(f))
+      .flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'layout', path.relative(WS, f))),
+  ];
   let findings = checkAssembly(s);
   if (poses.length > 1) {
-    const each = poses.map((p) => [p, checkAssembly(s.at(p))]), same = (x) => each.every(([, list]) => list.some((y) => y.text === x.text && y.level === x.level));
-    findings = [{ level: 'pass', text: `${poses.length} poses checked: ${poses.join(', ')}`, code: 'poses', refs: { poses } }, ...each[0][1].filter(same),
-      ...each.flatMap(([p, list]) => list.filter((x) => !same(x)).map((x) => ({ ...x, text: `${p}: ${x.text}`, ...(x.card ? { card: `${p}: ${x.card}` } : {}), refs: { ...x.refs, pose: p } })))];
+    const each = poses.map((p) => [p, checkAssembly(s.at(p))]),
+      same = (x) => each.every(([, list]) => list.some((y) => y.text === x.text && y.level === x.level));
+    findings = [
+      { level: 'pass', text: `${poses.length} poses checked: ${poses.join(', ')}`, code: 'poses', refs: { poses } },
+      ...each[0][1].filter(same),
+      ...each.flatMap(([p, list]) =>
+        list
+          .filter((x) => !same(x))
+          .map((x) => ({
+            ...x,
+            text: `${p}: ${x.text}`,
+            ...(x.card ? { card: `${p}: ${x.card}` } : {}),
+            refs: { ...x.refs, pose: p },
+          })),
+      ),
+    ];
   }
-  findings.unshift(...(schemaProblems.length ? schemaProblems : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]));
+  findings.unshift(
+    ...(schemaProblems.length
+      ? schemaProblems
+      : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
+  );
   return findings;
 }
 
 // cad kit: the folder to build an assembly from, without the model (lib/kit.mjs)
 async function kitCommand(ref) {
-  if (!isAssembly(ref)) throw new Error(`cad kit works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  if (!isAssembly(ref))
+    throw new Error(`cad kit works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
   // (laying out its plates reads the printer's rule set: a fresh workspace gets its own copy in rules/, as cad plates
   // gives it, and the kit says which it copied)
-  const rulesDir = path.join(WS, 'rules'), had = new Set(fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : []);
-  const s = await buildAssembly(ref), { writeKit } = await import('../lib/kit.mjs');
+  const rulesDir = path.join(WS, 'rules'),
+    had = new Set(fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : []);
+  const s = await buildAssembly(ref),
+    { writeKit } = await import('../lib/kit.mjs');
   const r = await writeKit(s, assemblyFindings(s, s.a, undefined), { pictures: !!opt('pictures'), preview });
-  const copied = (fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : []).filter((f) => f.endsWith('.json') && !had.has(f)).map((f) => `rules/${f}`);
-  const shown = { assembly: ref, dir: path.relative(WS, r.dir), files: r.files, copied, plates: r.plates.map(({ name, material, filament, parts, grams, minutes, file, issues }) => ({ name, material, filament, parts: parts.length, grams, minutes, file, issues })), jigs: r.jigs, sheets: r.sheets, steps: r.steps, warnings: r.findings.map((f) => f.text) };
+  const copied = (fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : [])
+    .filter((f) => f.endsWith('.json') && !had.has(f))
+    .map((f) => `rules/${f}`);
+  const shown = {
+    assembly: ref,
+    dir: path.relative(WS, r.dir),
+    files: r.files,
+    copied,
+    plates: r.plates.map(({ name, material, filament, parts, grams, minutes, file, issues }) => ({
+      name,
+      material,
+      filament,
+      parts: parts.length,
+      grams,
+      minutes,
+      file,
+      issues,
+    })),
+    jigs: r.jigs,
+    sheets: r.sheets,
+    steps: r.steps,
+    warnings: r.findings.map((f) => f.text),
+  };
   if (opt('json')) return console.log(JSON.stringify(shown, null, 2));
   say(`${ref}: the kit to build it from, in ${shown.dir}${path.sep}`);
-  say(`  README.md: what the checks say, what to buy, what to print${r.sheets.length ? ', the cut list, the drilling and tapping' : ''}${r.steps ? `, and the build in ${r.steps} steps` : ''}`);
+  say(
+    `  README.md: what the checks say, what to buy, what to print${r.sheets.length ? ', the cut list, the drilling and tapping' : ''}${r.steps ? `, and the build in ${r.steps} steps` : ''}`,
+  );
   say('  buy.csv: the shopping list');
-  for (const p of shown.plates) say(`  ${p.file}: ${p.material}, ${p.parts} part${p.parts === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min${p.issues.length ? ` (${p.issues.length} to look at)` : ''}`);
+  for (const p of shown.plates)
+    say(
+      `  ${p.file}: ${p.material}, ${p.parts} part${p.parts === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min${p.issues.length ? ` (${p.issues.length} to look at)` : ''}`,
+    );
   for (const p of r.jigs?.plates ?? []) say(`  ${p.file}: ${r.jigs.count} jigs for the beams, ${p.parts} parts`);
   for (const x of r.sheets) say(`  ${x.file}: mark ${x.mark} (${x.items.join(', ')})`);
   const pics = r.files.filter((f) => f.startsWith('pictures/'));
   if (pics.length) say(`  pictures/: ${pics.length} pictures (the whole, and the steps of the build)`);
   for (const w of shown.warnings) say(`  warning: ${w}`);
-  for (const f of copied) say(`and copied ${f} into this workspace: the rule set its plates were laid out by, yours to keep and edit (the next kit reads your copy)`);
+  for (const f of copied)
+    say(
+      `and copied ${f} into this workspace: the rule set its plates were laid out by, yours to keep and edit (the next kit reads your copy)`,
+    );
 }
 
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
-  if (!isAssembly(ref)) throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
-  const { expandFrame, frameText } = await import('../lib/framegen.mjs'), { assemblyPath } = await import('../lib/assembly.mjs');
-  const file = assemblyPath(ref), raw = readJson(file);
+  if (!isAssembly(ref))
+    throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  const { expandFrame, frameText } = await import('../lib/framegen.mjs'),
+    { assemblyPath } = await import('../lib/assembly.mjs');
+  const file = assemblyPath(ref),
+    raw = readJson(file);
   if (opt('size')) {
-    const { frameSizing, sizingText, writeSizing, sizeOption } = await import('../lib/framesize.mjs'), { placeItems, jointValues, mul } = await import('@rulecad/model-link');
-    const s = await buildAssembly(ref), r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
-    if (!r) throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
-    const rows = r.rows, out = { assembly: ref, ok: r.ok, total: r.total, drawn: r.drawn, tried: r.tried, search: r.search, groups: rows, limits: r.limits };
+    const { frameSizing, sizingText, writeSizing, sizeOption } = await import('../lib/framesize.mjs'),
+      { placeItems, jointValues, mul } = await import('@rulecad/model-link');
+    const s = await buildAssembly(ref),
+      r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
+    if (!r)
+      throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
+    const rows = r.rows,
+      out = {
+        assembly: ref,
+        ok: r.ok,
+        total: r.total,
+        drawn: r.drawn,
+        tried: r.tried,
+        search: r.search,
+        groups: rows,
+        limits: r.limits,
+      };
     if (opt('write')) {
-      if (!r.ok) throw new Error(`${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`);
-      if (opt('dry-run')) { // the sizing and the check above, nothing written
-        if (opt('json')) return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
+      if (!r.ok)
+        throw new Error(
+          `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
+        );
+      if (opt('dry-run')) {
+        // the sizing and the check above, nothing written
+        if (opt('json'))
+          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
         console.log(sizingText(r).join('\n'));
         return console.log(`dry run, nothing written: would write ${rel(file)}`);
       }
-      fs.writeFileSync(file, `${JSON.stringify(writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r), null, 2)}\n`);
+      fs.writeFileSync(
+        file,
+        `${JSON.stringify(writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r), null, 2)}\n`,
+      );
       if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(WS, file) }, null, 2));
       console.log(sizingText(r).join('\n'));
-      return console.log(`wrote ${path.relative(WS, file)}: ${rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`);
+      return console.log(
+        `wrote ${path.relative(WS, file)}: ${rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
+      );
     }
     if (opt('json')) return console.log(JSON.stringify(out, null, 2));
-    return console.log(`${ref}: ${sizingText(r).join('\n')}\n(cad frame ${ref} --size --write writes these profiles into the assembly)`);
+    return console.log(
+      `${ref}: ${sizingText(r).join('\n')}\n(cad frame ${ref} --size --write writes these profiles into the assembly)`,
+    );
   }
-  if (raw.frame?.kind == null) throw new Error(`${ref} asks for no generated frame: give it "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind" }`);
-  const s = await buildAssembly(ref), m = s.generated, out = expandFrame(raw, s.num).a;
+  if (raw.frame?.kind == null)
+    throw new Error(
+      `${ref} asks for no generated frame: give it "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind" }`,
+    );
+  const s = await buildAssembly(ref),
+    m = s.generated,
+    out = expandFrame(raw, s.num).a;
   if (opt('expand') && opt('dry-run')) {
-    if (opt('json')) return console.log(JSON.stringify({ assembly: ref, file: rel(file), written: false, dryRun: true, frame: m, expanded: out }, null, 2));
-    return console.log(`dry run, nothing written: would write ${rel(file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings`);
+    if (opt('json'))
+      return console.log(
+        JSON.stringify(
+          { assembly: ref, file: rel(file), written: false, dryRun: true, frame: m, expanded: out },
+          null,
+          2,
+        ),
+      );
+    return console.log(
+      `dry run, nothing written: would write ${rel(file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings`,
+    );
   }
   if (opt('expand')) {
     fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
-    if (opt('json')) return console.log(JSON.stringify({ assembly: ref, file: path.relative(WS, file), frame: m }, null, 2));
-    return console.log(`wrote ${path.relative(WS, file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings, to edit by hand (its "frame" keeps only how it is solved)`);
+    if (opt('json'))
+      return console.log(JSON.stringify({ assembly: ref, file: path.relative(WS, file), frame: m }, null, 2));
+    return console.log(
+      `wrote ${path.relative(WS, file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings, to edit by hand (its "frame" keeps only how it is solved)`,
+    );
   }
   if (opt('json')) return console.log(JSON.stringify({ assembly: ref, frame: m, expanded: out }, null, 2));
-  console.log(`${ref}: ${frameText(m).join('\n')}\n(cad frame ${ref} --expand writes these into the assembly, to edit by hand)`);
+  console.log(
+    `${ref}: ${frameText(m).join('\n')}\n(cad frame ${ref} --expand writes these into the assembly, to edit by hand)`,
+  );
 }
 
 async function listCommand(what, ref) {
-  if (!isAssembly(ref)) throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  if (!isAssembly(ref))
+    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
   const s = await buildAssembly(ref);
   if (what === 'list') {
-    const { shoppingList, listText } = await import('../lib/list.mjs'), l = shoppingList(s);
+    const { shoppingList, listText } = await import('../lib/list.mjs'),
+      l = shoppingList(s);
     return console.log(opt('json') ? JSON.stringify(l, null, 2) : listText(ref, l));
   }
   if (what === 'beams' && opt('jigs')) {
-    const { writeJigs, jigsText } = await import('../lib/jigs.mjs'), r = await writeJigs(s), rel = (f) => path.relative(WS, f);
+    const { writeJigs, jigsText } = await import('../lib/jigs.mjs'),
+      r = await writeJigs(s),
+      rel = (f) => path.relative(WS, f);
     const shown = { ...r, plates: r.plates.map((p) => ({ ...p, file: rel(p.file) })) };
     if (opt('preview') && r.parts.length) {
       const out = paths.preview(s.project, `${s.name}-jigs.png`);
-      await preview(r.parts.flatMap((o) => o.parts.map((p) => ({ name: p.name, label: p.name, role: 'part', triangles: p.triangles }))), { title: `${s.a.title || s.name}: jigs`, meta: `${r.jigs.length} jigs on ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}`, out });
+      await preview(
+        r.parts.flatMap((o) =>
+          o.parts.map((p) => ({ name: p.name, label: p.name, role: 'part', triangles: p.triangles })),
+        ),
+        {
+          title: `${s.a.title || s.name}: jigs`,
+          meta: `${r.jigs.length} jigs on ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}`,
+          out,
+        },
+      );
       shown.preview = rel(out);
     }
     delete shown.parts;
@@ -1326,35 +2909,81 @@ async function listCommand(what, ref) {
     return;
   }
   if (what === 'beams') {
-    const { writeBeamSheets } = await import('../lib/beams.mjs'), sheets = writeBeamSheets(s);
-    if (opt('json')) return console.log(JSON.stringify(sheets.map((x) => ({ ...x, file: path.relative(WS, x.file) })), null, 2));
+    const { writeBeamSheets } = await import('../lib/beams.mjs'),
+      sheets = writeBeamSheets(s);
+    if (opt('json'))
+      return console.log(
+        JSON.stringify(
+          sheets.map((x) => ({ ...x, file: path.relative(WS, x.file) })),
+          null,
+          2,
+        ),
+      );
     if (!sheets.length) return console.log(`${ref} has no beams`);
     for (const x of sheets) say(`  mark ${x.mark} (${x.items.join(', ')}), 1:${x.scale}: ${path.relative(WS, x.file)}`);
-    const { writeFrameShape, writeFrameMode } = await import('../lib/framecheck.mjs'), sag = writeFrameShape(s), mode = writeFrameMode(s);
-    if (sag) say(`  the frame's sag, drawn ${+sag.scale.toPrecision(3)} times its size (a check view): ${path.relative(WS, sag.file)}`);
-    if (mode) say(`  the frame's lowest mode, ${+mode.Hz.toPrecision(3)} Hz, animated (a check view): ${path.relative(WS, mode.file)}`);
+    const { writeFrameShape, writeFrameMode } = await import('../lib/framecheck.mjs'),
+      sag = writeFrameShape(s),
+      mode = writeFrameMode(s);
+    if (sag)
+      say(
+        `  the frame's sag, drawn ${+sag.scale.toPrecision(3)} times its size (a check view): ${path.relative(WS, sag.file)}`,
+      );
+    if (mode)
+      say(
+        `  the frame's lowest mode, ${+mode.Hz.toPrecision(3)} Hz, animated (a check view): ${path.relative(WS, mode.file)}`,
+      );
     return;
   }
-  const { wiresFor } = await import('../lib/assembly.mjs'), { wiringSheet } = await import('../lib/wires.mjs'), rows = wiresFor(s);
-  if (opt('json')) return console.log(JSON.stringify(rows.map(({ route, ...r }) => r), null, 2));
+  const { wiresFor } = await import('../lib/assembly.mjs'),
+    { wiringSheet } = await import('../lib/wires.mjs'),
+    rows = wiresFor(s);
+  if (opt('json'))
+    return console.log(
+      JSON.stringify(
+        rows.map(({ route, ...r }) => r),
+        null,
+        2,
+      ),
+    );
   if (!rows.length) return console.log(`${ref} has no "wires"`);
-  if (opt('out')) { fs.writeFileSync(path.resolve(opt('out')), wiringSheet(rows) + '\n'); return console.log(`wrote ${opt('out')}`); }
-  const { writeWiring } = await import('../lib/buildpage.mjs'), file = writeWiring(s);
-  console.log(wiringSheet(rows)); say(path.relative(WS, file));
+  if (opt('out')) {
+    fs.writeFileSync(path.resolve(opt('out')), wiringSheet(rows) + '\n');
+    return console.log(`wrote ${opt('out')}`);
+  }
+  const { writeWiring } = await import('../lib/buildpage.mjs'),
+    file = writeWiring(s);
+  console.log(wiringSheet(rows));
+  say(path.relative(WS, file));
 }
 
 async function measuredCommand(ref) {
   const { recordMeasured, assumptionsTable, writeTable, ledgerLines } = await import('../lib/measured.mjs');
   if (opt('table')) {
     const table = await assumptionsTable(ref);
-    if (opt('out')) { writeTable(path.resolve(opt('out')), table); return console.log(`wrote the table to ${opt('out')}`); }
+    if (opt('out')) {
+      writeTable(path.resolve(opt('out')), table);
+      return console.log(`wrote the table to ${opt('out')}`);
+    }
     return console.log(table);
   }
-  const values = Object.fromEntries(positional().slice(2).map((x) => { const i = x.indexOf('='); if (i < 1) throw new Error(`usage: cad measured <project>/<assembly> <name>=<value> … (got "${x}")`); return [x.slice(0, i), Number(x.slice(i + 1))]; }));
+  const values = Object.fromEntries(
+    positional()
+      .slice(2)
+      .map((x) => {
+        const i = x.indexOf('=');
+        if (i < 1) throw new Error(`usage: cad measured <project>/<assembly> <name>=<value> … (got "${x}")`);
+        return [x.slice(0, i), Number(x.slice(i + 1))];
+      }),
+  );
   const r = await recordMeasured(ref, values, { unit: opt('unit'), source: opt('source'), rule: opt('rule') });
   if (opt('json')) return console.log(JSON.stringify({ entries: r.entries, moved: r.moved }, null, 2));
   for (const l of ledgerLines(r.entries)) say(l);
-  for (const m of r.moved) say(m.figure ? `  ${m.figure}: ${Number(m.from.toFixed(4))} ${m.unit} to ${Number(m.to.toFixed(4))} ${m.unit}` : `  ${m.code}: ${m.text}`);
+  for (const m of r.moved)
+    say(
+      m.figure
+        ? `  ${m.figure}: ${Number(m.from.toFixed(4))} ${m.unit} to ${Number(m.to.toFixed(4))} ${m.unit}`
+        : `  ${m.code}: ${m.text}`,
+    );
   if (!r.moved.length) say('  nothing the checks say has moved');
 }
 
@@ -1370,29 +2999,55 @@ async function history(ref) {
     const { rows, lines } = await ledger(project, name);
     if (opt('json')) return console.log(JSON.stringify({ assembly: ref, ledger: rows }, null, 2));
     if (!lines.length) return say(`${ref}: nothing measured yet (cad measured ${ref} <name>=<value>)`);
-    say('predicted against measured:'); for (const l of lines) say(`  ${l}`);
+    say('predicted against measured:');
+    for (const l of lines) say(`  ${l}`);
     return;
   }
   if (!name) {
     const { rows, lines } = await ledger(project);
-    if (lines.length && !opt('json')) { console.log('predicted against measured:'); for (const l of lines) console.log(`  ${l}`); }
-    if (opt('json')) return console.log(JSON.stringify({ project, releases: tags(project).reverse(), ledger: rows }, null, 2));
+    if (lines.length && !opt('json')) {
+      console.log('predicted against measured:');
+      for (const l of lines) console.log(`  ${l}`);
+    }
+    if (opt('json'))
+      return console.log(JSON.stringify({ project, releases: tags(project).reverse(), ledger: rows }, null, 2));
     for (const t of tags(project).reverse()) console.log(`${t.tag}  ${t.date}  ${t.kind}  ${t.message}`);
     return status(project);
   }
-  const d = locate(ref), done = prints(d);
+  const d = locate(ref),
+    done = prints(d);
   const s = await since(d);
-  if (opt('json')) return console.log(JSON.stringify({ object: ref, unreleased: s.kind && s.last ? { kind: s.kind, reasons: s.reasons.map((r) => r.text) } : null, releases: tags(d.project, d.name).reverse().map((t) => ({ ...t, prints: done.filter((x) => x.version === t.version) })) }, null, 2));
-  if (s.kind && s.last) { console.log(`unreleased (needs ${s.kind}):`); for (const r of s.reasons) console.log(`  ${r.text}`); }
+  if (opt('json'))
+    return console.log(
+      JSON.stringify(
+        {
+          object: ref,
+          unreleased: s.kind && s.last ? { kind: s.kind, reasons: s.reasons.map((r) => r.text) } : null,
+          releases: tags(d.project, d.name)
+            .reverse()
+            .map((t) => ({ ...t, prints: done.filter((x) => x.version === t.version) })),
+        },
+        null,
+        2,
+      ),
+    );
+  if (s.kind && s.last) {
+    console.log(`unreleased (needs ${s.kind}):`);
+    for (const r of s.reasons) console.log(`  ${r.text}`);
+  }
   for (const t of tags(d.project, d.name).reverse()) {
     console.log(`${t.version.padEnd(8)} ${t.date}  ${t.kind.padEnd(5)}  ${t.message}`);
-    for (const p of done.filter((x) => x.version === t.version)) console.log(`         printed ${p.date} in ${p.material}: ${p.result}${p.note ? `, ${p.note}` : ''}${p.set ? ` (${p.set})` : ''}`);
+    for (const p of done.filter((x) => x.version === t.version))
+      console.log(
+        `         printed ${p.date} in ${p.material}: ${p.result}${p.note ? `, ${p.note}` : ''}${p.set ? ` (${p.set})` : ''}`,
+      );
   }
 }
 
 async function diff(d, from, to) {
   if (!from) throw new Error('usage: cad diff <project>/<object> <from> [<to>]');
-  const a = await snap(materialise(d, from)), b = await snap(to ? materialise(d, to) : d);
+  const a = await snap(materialise(d, from)),
+    b = await snap(to ? materialise(d, to) : d);
   const r = compare(a, b);
   console.log(`${d.project}/${d.name} ${from} → ${to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
   for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
@@ -1400,16 +3055,40 @@ async function diff(d, from, to) {
 
 function printed(d) {
   const result = opt('result');
-  if (!['ok', 'failed'].includes(result)) throw new Error('--result ok or --result failed (and --note "what happened")');
-  const object = readObject(d), released = tags(d.project, d.name).map((t) => t.version), version = opt('version') || released.at(-1) || object.version;
-  if (opt('version') && version !== object.version && !released.includes(version)) throw new Error(`${d.name} has no version ${version} (${released.length ? `releases: ${released.join(', ')}` : `unreleased, at ${object.version}`})`);
-  const entry = { date: today(), object: d.name, version, ...(opt('set') ? { set: opt('set') } : {}), material: opt('material') || object.material, result, ...(opt('note') ? { note: opt('note') } : {}) };
+  if (!['ok', 'failed'].includes(result))
+    throw new Error('--result ok or --result failed (and --note "what happened")');
+  const object = readObject(d),
+    released = tags(d.project, d.name).map((t) => t.version),
+    version = opt('version') || released.at(-1) || object.version;
+  if (opt('version') && version !== object.version && !released.includes(version))
+    throw new Error(
+      `${d.name} has no version ${version} (${released.length ? `releases: ${released.join(', ')}` : `unreleased, at ${object.version}`})`,
+    );
+  const entry = {
+    date: today(),
+    object: d.name,
+    version,
+    ...(opt('set') ? { set: opt('set') } : {}),
+    material: opt('material') || object.material,
+    result,
+    ...(opt('note') ? { note: opt('note') } : {}),
+  };
   fs.appendFileSync(printsFile(d), JSON.stringify(entry) + '\n');
   console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
 }
 
 main().catch((e) => {
-  if (opt('json')) console.log(JSON.stringify({ error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }) }, null, 2));
-  else console.error(`${e.message}${e.file ? ` (${path.relative(WS, e.file)}${e.line ? `:${e.line}` : ''}${e.path ? `: ${e.path}` : ''})` : ''}`);
+  if (opt('json'))
+    console.log(
+      JSON.stringify(
+        { error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }) },
+        null,
+        2,
+      ),
+    );
+  else
+    console.error(
+      `${e.message}${e.file ? ` (${path.relative(WS, e.file)}${e.line ? `:${e.line}` : ''}${e.path ? `: ${e.path}` : ''})` : ''}`,
+    );
   process.exit(1);
 });

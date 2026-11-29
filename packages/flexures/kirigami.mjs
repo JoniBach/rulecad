@@ -25,25 +25,39 @@ const { translate } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 
 /** @returns {never} */
-const refuse = (code, text) => { throw Object.assign(new Error(`${code}: ${text}`), { code }); };
+const refuse = (code, text) => {
+  throw Object.assign(new Error(`${code}: ${text}`), { code });
+};
 const said = (v) => JSON.stringify(v) ?? String(v);
 const DEG = Math.PI / 180;
-const size = (what, p, k, text) => { if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0)) refuse('kirigami.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`); return p[k]; };
+const size = (what, p, k, text) => {
+  if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
+    refuse('kirigami.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
+  return p[k];
+};
 
 // The one-sided neck, solved by the kit's plane-stress elements on a grid of w / 25 (neckFE at h = 0.04 for w = 1):
 // rho = r / w; k = the stiffness over E b w² (the turn read 1 w out beyond the round end, either side); e = the peak
 // strain per radian of turn, on the round side (cells cut by the round end take the share of them that is solid, so
 // the edge is not a staircase). Kind: derived (computed here 2026-11-25, scratch table in the step's report).
 const NECK = [
-  [0.5, 0.04944, 0.4007], [0.75, 0.04457, 0.3378], [1, 0.04088, 0.2967], [1.5, 0.03507, 0.2459],
-  [2, 0.03159, 0.2110], [3, 0.02666, 0.1744], [4, 0.02347, 0.1531], [6, 0.01952, 0.1256],
+  [0.5, 0.04944, 0.4007],
+  [0.75, 0.04457, 0.3378],
+  [1, 0.04088, 0.2967],
+  [1.5, 0.03507, 0.2459],
+  [2, 0.03159, 0.211],
+  [3, 0.02666, 0.1744],
+  [4, 0.02347, 0.1531],
+  [6, 0.01952, 0.1256],
 ];
 const RHO = [NECK[0][0], NECK[NECK.length - 1][0]];
 // straight lines between the rows, in log rho and log value (both fall as a power of rho)
 // (rho is clamped to the table first: the refusal lets a hair past either end through, which findIndex would miss)
 const lookup = (rho0, col) => {
   const rho = Math.min(RHO[1], Math.max(RHO[0], rho0));
-  const i = Math.max(0, NECK.findIndex((row) => row[0] >= rho) - 1), a = NECK[i], b = NECK[Math.min(i + 1, NECK.length - 1)];
+  const i = Math.max(0, NECK.findIndex((row) => row[0] >= rho) - 1),
+    a = NECK[i],
+    b = NECK[Math.min(i + 1, NECK.length - 1)];
   if (a === b) return a[col];
   const u = Math.log(rho / a[0]) / Math.log(b[0] / a[0]);
   return Math.exp(Math.log(a[col]) + u * Math.log(b[col] / a[col]));
@@ -59,27 +73,66 @@ const lookup = (rho0, col) => {
  * @returns {{ stiffness: number, strain: number, flat: number }} flat: the peak strain per radian on the straight side
  */
 export function neckFE(rho, h = 0.04) {
-  if (!(typeof rho === 'number' && rho >= RHO[0] && rho <= RHO[1])) refuse('kirigami.radius', `neckFE: rho is the round end's radius over the neck, from ${RHO[0]} to ${RHO[1]} (got ${said(rho)})`);
-  if (!(typeof h === 'number' && h > 0 && h <= 0.1)) refuse('kirigami.size', `neckFE: h is the grid's cell as a share of the neck, above 0 and at most 0.1 (got ${said(h)})`);
-  const r = rho, w = 1, arm = 3, tall = 3, X = r + arm, H = w + r + tall, nx = Math.round((2 * X) / h), ny = Math.round(H / h), g = grid({ nx, ny, h });
-  const cut = (x, y) => Math.abs(x) <= r && y >= w + r - Math.sqrt(Math.max(0, r * r - x * x)), density = new Float64Array(g.cells);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    let solid = 0; // the share of the cell that is solid, from 6 × 6 points
-    for (let a = 0; a < 6; a++) for (let c = 0; c < 6; c++) if (!cut(-X + (i + (a + 0.5) / 6) * h, (j + (c + 0.5) / 6) * h)) solid++;
-    density[j * nx + i] = Math.max(1e-6, solid / 36);
+  if (!(typeof rho === 'number' && rho >= RHO[0] && rho <= RHO[1]))
+    refuse(
+      'kirigami.radius',
+      `neckFE: rho is the round end's radius over the neck, from ${RHO[0]} to ${RHO[1]} (got ${said(rho)})`,
+    );
+  if (!(typeof h === 'number' && h > 0 && h <= 0.1))
+    refuse(
+      'kirigami.size',
+      `neckFE: h is the grid's cell as a share of the neck, above 0 and at most 0.1 (got ${said(h)})`,
+    );
+  const r = rho,
+    w = 1,
+    arm = 3,
+    tall = 3,
+    X = r + arm,
+    H = w + r + tall,
+    nx = Math.round((2 * X) / h),
+    ny = Math.round(H / h),
+    g = grid({ nx, ny, h });
+  const cut = (x, y) => Math.abs(x) <= r && y >= w + r - Math.sqrt(Math.max(0, r * r - x * x)),
+    density = new Float64Array(g.cells);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      let solid = 0; // the share of the cell that is solid, from 6 × 6 points
+      for (let a = 0; a < 6; a++)
+        for (let c = 0; c < 6; c++) if (!cut(-X + (i + (a + 0.5) / 6) * h, (j + (c + 0.5) / 6) * h)) solid++;
+      density[j * nx + i] = Math.max(1e-6, solid / 36);
+    }
+  const fixed = new Uint8Array(g.dofs),
+    load = new Float64Array(g.dofs),
+    ys = Array.from({ length: ny + 1 }, (_, j) => j * h),
+    I = ys.reduce((s, y) => s + (y - H / 2) ** 2, 0);
+  for (let j = 0; j <= ny; j++) {
+    const n = g.node(0, j);
+    fixed[2 * n] = 1;
+    fixed[2 * n + 1] = 1;
+    load[2 * g.node(nx, j) + 0] = -(ys[j] - H / 2) / I;
   }
-  const fixed = new Uint8Array(g.dofs), load = new Float64Array(g.dofs), ys = Array.from({ length: ny + 1 }, (_, j) => j * h), I = ys.reduce((s, y) => s + (y - H / 2) ** 2, 0);
-  for (let j = 0; j <= ny; j++) { const n = g.node(0, j); fixed[2 * n] = 1; fixed[2 * n + 1] = 1; load[2 * g.node(nx, j) + 0] = -(ys[j] - H / 2) / I; }
-  const res = analyse({ grid: g, density, material: { E: 1, nu: 0.35 }, thickness: 1, fixed, loads: [load] }), u = res.u[0], s = res.stress[0];
-  const turnAt = (x) => { const i = Math.round((x + X) / h), j0 = Math.round(0.2 / h), j1 = Math.round((H - 0.2) / h); return -(u[2 * g.node(i, j1)] - u[2 * g.node(i, j0)]) / ((j1 - j0) * h); };
-  const turn = turnAt(r + 1) - turnAt(-r - 1), out = w / 2 / (w / 2 - h / 2);
-  let flat = 0, round = 0;
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x = -X + (i + 0.5) * h, y = (j + 0.5) * h, e = j * nx + i;
-    if (Math.abs(x) > r + 0.5) continue;
-    if (j === 0) flat = Math.max(flat, s[e]);
-    if (y > w / 2 && density[e] > 0.999) round = Math.max(round, s[e]);
-  }
+  const res = analyse({ grid: g, density, material: { E: 1, nu: 0.35 }, thickness: 1, fixed, loads: [load] }),
+    u = res.u[0],
+    s = res.stress[0];
+  const turnAt = (x) => {
+    const i = Math.round((x + X) / h),
+      j0 = Math.round(0.2 / h),
+      j1 = Math.round((H - 0.2) / h);
+    return -(u[2 * g.node(i, j1)] - u[2 * g.node(i, j0)]) / ((j1 - j0) * h);
+  };
+  const turn = turnAt(r + 1) - turnAt(-r - 1),
+    out = w / 2 / (w / 2 - h / 2);
+  let flat = 0,
+    round = 0;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = -X + (i + 0.5) * h,
+        y = (j + 0.5) * h,
+        e = j * nx + i;
+      if (Math.abs(x) > r + 0.5) continue;
+      if (j === 0) flat = Math.max(flat, s[e]);
+      if (y > w / 2 && density[e] > 0.999) round = Math.max(round, s[e]);
+    }
   return { stiffness: 1 / turn, strain: (round * out) / turn, flat: (flat * out) / turn };
 }
 
@@ -95,14 +148,26 @@ export function neckFE(rho, h = 0.04) {
  *   limit: the most it turns within the material's strain limit (radians)
  */
 export function neckHingeModel(p, m) {
-  if (!p || typeof p !== 'object') refuse('kirigami.input', `neckHingeModel: a neck is { neck, radius, depth } (got ${said(p)})`);
-  const w = size('neckHingeModel', p, 'neck', 'the narrowest width'), r = size('neckHingeModel', p, 'radius', "the slot end's radius"), b = size('neckHingeModel', p, 'depth', "the sheet's thickness");
-  if (!(m && m.E > 0)) refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  if (!p || typeof p !== 'object')
+    refuse('kirigami.input', `neckHingeModel: a neck is { neck, radius, depth } (got ${said(p)})`);
+  const w = size('neckHingeModel', p, 'neck', 'the narrowest width'),
+    r = size('neckHingeModel', p, 'radius', "the slot end's radius"),
+    b = size('neckHingeModel', p, 'depth', "the sheet's thickness");
+  if (!(m && m.E > 0))
+    refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
   const rho = r / w;
-  if (!(rho >= RHO[0] - 1e-9 && rho <= RHO[1] + 1e-9)) refuse('kirigami.radius', `neckHingeModel: the slot end's radius over the neck is ${rho.toFixed(3)}; from ${RHO[0]} to ${RHO[1]} is modelled (a radius from ${(RHO[0] * w).toFixed(2)} to ${(RHO[1] * w).toFixed(2)} mm for this neck)`);
-  const k = m.E * b * w * w * lookup(rho, 1), e = lookup(rho, 2);
+  if (!(rho >= RHO[0] - 1e-9 && rho <= RHO[1] + 1e-9))
+    refuse(
+      'kirigami.radius',
+      `neckHingeModel: the slot end's radius over the neck is ${rho.toFixed(3)}; from ${RHO[0]} to ${RHO[1]} is modelled (a radius from ${(RHO[0] * w).toFixed(2)} to ${(RHO[1] * w).toFixed(2)} mm for this neck)`,
+    );
+  const k = m.E * b * w * w * lookup(rho, 1),
+    e = lookup(rho, 2);
   return {
-    stiffness: k, strain: (th) => e * Math.abs(th), turn: (s) => s / e, rho,
+    stiffness: k,
+    strain: (th) => e * Math.abs(th),
+    turn: (s) => s / e,
+    rho,
     thinNeck: (2 * m.E * b * w ** 2.5) / (9 * Math.PI * Math.sqrt(2 * r)),
     ...(m.strainLimit != null ? { limit: m.strainLimit / e } : {}),
   };
@@ -114,18 +179,40 @@ export function neckHingeModel(p, m) {
  *   (its ends round, radius g / 2); depth: b, the sheet's thickness up z; across, rows: whole squares along x and y
  */
 function sheetOf(what, p) {
-  if (!p || typeof p !== 'object') refuse('kirigami.input', `${what}: a sheet is { pitch, neck, slot, depth, across, rows } (got ${said(p)})`);
-  const a = size(what, p, 'pitch', "the squares' size"), w = size(what, p, 'neck', "each neck's width"), g = size(what, p, 'slot', "every slot's width"), b = size(what, p, 'depth', "the sheet's thickness");
-  for (const k of ['across', 'rows']) if (!(Number.isInteger(p[k]) && p[k] >= 2)) refuse('kirigami.count', `${what}: ${k} is a whole number of squares, 2 or more (got ${said(p[k])})`);
-  const r = g / 2, reach = a - r - w; // a slot's tip from its vertex
-  if (!(reach >= r + 1e-9)) refuse('kirigami.pitch', `${what}: a pitch of ${a} mm leaves no room for a slot ${g} mm wide and a neck of ${w} mm: over ${(2 * r + w).toFixed(2)} mm`);
-  const d = r + w / 2, s = Math.hypot(a - d, d), alpha0 = Math.atan2(d, a - d);
+  if (!p || typeof p !== 'object')
+    refuse('kirigami.input', `${what}: a sheet is { pitch, neck, slot, depth, across, rows } (got ${said(p)})`);
+  const a = size(what, p, 'pitch', "the squares' size"),
+    w = size(what, p, 'neck', "each neck's width"),
+    g = size(what, p, 'slot', "every slot's width"),
+    b = size(what, p, 'depth', "the sheet's thickness");
+  for (const k of ['across', 'rows'])
+    if (!(Number.isInteger(p[k]) && p[k] >= 2))
+      refuse('kirigami.count', `${what}: ${k} is a whole number of squares, 2 or more (got ${said(p[k])})`);
+  const r = g / 2,
+    reach = a - r - w; // a slot's tip from its vertex
+  if (!(reach >= r + 1e-9))
+    refuse(
+      'kirigami.pitch',
+      `${what}: a pitch of ${a} mm leaves no room for a slot ${g} mm wide and a neck of ${w} mm: over ${(2 * r + w).toFixed(2)} mm`,
+    );
+  const d = r + w / 2,
+    s = Math.hypot(a - d, d),
+    alpha0 = Math.atan2(d, a - d);
   return { a, w, g, b, r, reach, d, s, alpha0, n: p.across, m: p.rows };
 }
-const stadium = (cx, cy, along, half, r) => { // a slot through (cx, cy), along x or y, its tips half from the centre
-  const pts = [], c = half - r, steps = 16;
-  for (let k = 0; k <= steps; k++) { const t = -Math.PI / 2 + (Math.PI * k) / steps; pts.push([c + r * Math.cos(t), r * Math.sin(t)]); }
-  for (let k = 0; k <= steps; k++) { const t = Math.PI / 2 + (Math.PI * k) / steps; pts.push([-c + r * Math.cos(t), r * Math.sin(t)]); }
+const stadium = (cx, cy, along, half, r) => {
+  // a slot through (cx, cy), along x or y, its tips half from the centre
+  const pts = [],
+    c = half - r,
+    steps = 16;
+  for (let k = 0; k <= steps; k++) {
+    const t = -Math.PI / 2 + (Math.PI * k) / steps;
+    pts.push([c + r * Math.cos(t), r * Math.sin(t)]);
+  }
+  for (let k = 0; k <= steps; k++) {
+    const t = Math.PI / 2 + (Math.PI * k) / steps;
+    pts.push([-c + r * Math.cos(t), r * Math.sin(t)]);
+  }
   return pts.map(([x, y]) => (along === 'x' ? [cx + x, cy + y] : [cx - y, cy + x]));
 };
 
@@ -137,9 +224,22 @@ const stadium = (cx, cy, along, half, r) => { // a slot through (cx, cy), along 
  * @returns {object} the shape, a JSCAD geom3
  */
 export function rotatingSquares(p) {
-  const S = sheetOf('rotatingSquares', p), { a, b, r, reach, n, m } = S, W = n * a, H = m * a;
+  const S = sheetOf('rotatingSquares', p),
+    { a, b, r, reach, n, m } = S,
+    W = n * a,
+    H = m * a;
   const cuts = [];
-  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) cuts.push(translate([0, 0, -1], extrudeLinear({ height: b + 2 }, polygon({ points: stadium(i * a, j * a, (i + j) % 2 ? 'y' : 'x', reach, r) }))));
+  for (let j = 0; j <= m; j++)
+    for (let i = 0; i <= n; i++)
+      cuts.push(
+        translate(
+          [0, 0, -1],
+          extrudeLinear(
+            { height: b + 2 },
+            polygon({ points: stadium(i * a, j * a, (i + j) % 2 ? 'y' : 'x', reach, r) }),
+          ),
+        ),
+      );
   return subtract(cuboid({ center: [W / 2, H / 2, b / 2], size: [W, H, b] }), union(cuts));
 }
 
@@ -162,39 +262,81 @@ export function rotatingSquares(p) {
  *   strain limit; solid: the share of the plate that is left after the slots
  */
 export function rotatingSquaresModel(p, m) {
-  const S = sheetOf('rotatingSquaresModel', p), { a, w, b, r, reach, s, alpha0: a0, n, m: rows } = S;
-  if (!(m && m.E > 0)) refuse('kirigami.material', `rotatingSquaresModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  const neck = neckHingeModel({ neck: w, radius: r, depth: b }, m), K = neck.stiffness, N = (n - 1) * rows + n * (rows - 1);
-  const X = (al) => n * s * (Math.cos(al) + Math.sin(al)), X0 = X(a0);
+  const S = sheetOf('rotatingSquaresModel', p),
+    { a, w, b, r, reach, s, alpha0: a0, n, m: rows } = S;
+  if (!(m && m.E > 0))
+    refuse('kirigami.material', `rotatingSquaresModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  const neck = neckHingeModel({ neck: w, radius: r, depth: b }, m),
+    K = neck.stiffness,
+    N = (n - 1) * rows + n * (rows - 1);
+  const X = (al) => n * s * (Math.cos(al) + Math.sin(al)),
+    X0 = X(a0);
   const force = (al) => (N * 4 * K * (al - a0)) / (n * s * (Math.cos(al) - Math.sin(al))); // dU/dα over dX/dα, U = N ½ K (2(α - α0))²
-  const alphaAt = (x) => { let lo = a0, hi = Math.PI / 4; for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (X(mid) - X0 < x) lo = mid; else hi = mid; } return (lo + hi) / 2; };
-  if (X(Math.PI / 4) - X0 <= 0) refuse('kirigami.pitch', 'rotatingSquaresModel: the squares are already fully open at rest');
+  const alphaAt = (x) => {
+    let lo = a0,
+      hi = Math.PI / 4;
+    for (let k = 0; k < 60; k++) {
+      const mid = (lo + hi) / 2;
+      if (X(mid) - X0 < x) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  if (X(Math.PI / 4) - X0 <= 0)
+    refuse('kirigami.pitch', 'rotatingSquaresModel: the squares are already fully open at rest');
   const at = (x) => {
-    if (!(typeof x === 'number' && x >= 0 && x < X(Math.PI / 4) - X0)) refuse('kirigami.stretch', `rotatingSquaresModel: a stretch is from 0 to under ${(X(Math.PI / 4) - X0).toFixed(3)} mm, where the squares are fully open (got ${said(x)})`);
-    const al = alphaAt(x), turn = 2 * (al - a0);
+    if (!(typeof x === 'number' && x >= 0 && x < X(Math.PI / 4) - X0))
+      refuse(
+        'kirigami.stretch',
+        `rotatingSquaresModel: a stretch is from 0 to under ${(X(Math.PI / 4) - X0).toFixed(3)} mm, where the squares are fully open (got ${said(x)})`,
+      );
+    const al = alphaAt(x),
+      turn = 2 * (al - a0);
     return { turn: turn / DEG, force: force(al), strain: neck.strain(turn), sheet: x / X0 };
   };
-  const c = Math.cos(a0), sn = Math.sin(a0), stiffness = (N * 4 * K) / (n * n * s * s * (c - sn) ** 2);
+  const c = Math.cos(a0),
+    sn = Math.sin(a0),
+    stiffness = (N * 4 * K) / (n * n * s * s * (c - sn) ** 2);
   let limit;
   if (neck.limit != null) {
-    const al = Math.min(Math.PI / 4, a0 + neck.limit / 2), x = X(al) - X0;
+    const al = Math.min(Math.PI / 4, a0 + neck.limit / 2),
+      x = X(al) - X0;
     limit = { stretch: x, turn: (2 * (al - a0)) / DEG, force: force(al), sheet: x / X0 };
   }
   // the slots' area inside the sheet: each a stadium, cut in half by an edge it lies on, in four at a corner
   const slot = Math.PI * r * r + 2 * r * 2 * (reach - r);
   let cut = 0;
-  for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) cut += slot * (i === 0 || i === n ? 0.5 : 1) * (j === 0 || j === rows ? 0.5 : 1);
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= n; i++) cut += slot * (i === 0 || i === n ? 0.5 : 1) * (j === 0 || j === rows ? 0.5 : 1);
   const area = n * a * rows * a - cut;
   // the stretch a pull gives: the force rises with the turn up to fully open, so a bisection on the turn finds it
   const stretchFor = (F) => {
-    if (!(typeof F === 'number' && F >= 0)) refuse('kirigami.force', `rotatingSquaresModel: a pull is a force of 0 N or more (got ${said(F)})`);
-    let lo = a0, hi = Math.PI / 4 - 1e-9;
-    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (force(mid) < F) lo = mid; else hi = mid; }
+    if (!(typeof F === 'number' && F >= 0))
+      refuse('kirigami.force', `rotatingSquaresModel: a pull is a force of 0 N or more (got ${said(F)})`);
+    let lo = a0,
+      hi = Math.PI / 4 - 1e-9;
+    for (let k = 0; k < 60; k++) {
+      const mid = (lo + hi) / 2;
+      if (force(mid) < F) lo = mid;
+      else hi = mid;
+    }
     return X((lo + hi) / 2) - X0;
   };
   return {
-    neck, side: s, rest: a0 / DEG, necks: N, stretchFor, E: (8 * K) / (s * s * b * (1 - Math.sin(2 * a0))), poisson: -1, stiffness, at,
-    ...(limit ? { limit } : {}), size: [n * a, rows * a, b], area, volume: area * b, solid: area / (n * a * rows * a),
+    neck,
+    side: s,
+    rest: a0 / DEG,
+    necks: N,
+    stretchFor,
+    E: (8 * K) / (s * s * b * (1 - Math.sin(2 * a0))),
+    poisson: -1,
+    stiffness,
+    at,
+    ...(limit ? { limit } : {}),
+    size: [n * a, rows * a, b],
+    area,
+    volume: area * b,
+    solid: area / (n * a * rows * a),
     ...(m.density ? { grams: (area * b * m.density) / 1000 } : {}),
   };
 }
@@ -211,20 +353,63 @@ export function rotatingSquaresModel(p, m) {
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string, values?: object }[]}
  */
 export function kirigamiFindings(p, printer, material, model) {
-  const { w, g, b } = sheetOf('kirigamiFindings', p), out = [], f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (!(printer && printer.line > 0 && printer.layer > 0)) refuse('kirigami.printer', `kirigamiFindings: the printer needs its line width and layer height above 0 mm (got ${said(printer)})`);
-  const lines = w / printer.line, least = (printer.wall_min ?? 2 * printer.line) / printer.line;
-  if (lines < least - 0.05) f('fail', `necks ${w} mm wide are under ${least} lines of ${printer.line} mm: too thin to print`, 'kirigami.neck', { neck: w, lines });
-  else if (Math.abs(lines - Math.round(lines)) > 0.05) f('warn', `necks ${w} mm wide are ${lines.toFixed(2)} lines of ${printer.line} mm: a whole number prints as drawn (${(Math.round(lines) * printer.line).toFixed(2)} mm)`, 'kirigami.neck', { neck: w, lines });
-  else f('pass', `necks ${w} mm wide: ${Math.round(lines)} lines of ${printer.line} mm`, 'kirigami.neck', { neck: w, lines: Math.round(lines) });
+  const { w, g, b } = sheetOf('kirigamiFindings', p),
+    out = [],
+    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
+  if (!(printer && printer.line > 0 && printer.layer > 0))
+    refuse(
+      'kirigami.printer',
+      `kirigamiFindings: the printer needs its line width and layer height above 0 mm (got ${said(printer)})`,
+    );
+  const lines = w / printer.line,
+    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+  if (lines < least - 0.05)
+    f('fail', `necks ${w} mm wide are under ${least} lines of ${printer.line} mm: too thin to print`, 'kirigami.neck', {
+      neck: w,
+      lines,
+    });
+  else if (Math.abs(lines - Math.round(lines)) > 0.05)
+    f(
+      'warn',
+      `necks ${w} mm wide are ${lines.toFixed(2)} lines of ${printer.line} mm: a whole number prints as drawn (${(Math.round(lines) * printer.line).toFixed(2)} mm)`,
+      'kirigami.neck',
+      { neck: w, lines },
+    );
+  else
+    f('pass', `necks ${w} mm wide: ${Math.round(lines)} lines of ${printer.line} mm`, 'kirigami.neck', {
+      neck: w,
+      lines: Math.round(lines),
+    });
   const open = 2 * printer.line;
-  f(g >= open ? 'pass' : 'fail', `slots ${g} mm wide${g >= open ? '' : `, under two lines (${open.toFixed(2)} mm): the squares would print joined`}`, 'kirigami.slot', { slot: g, least: open });
+  f(
+    g >= open ? 'pass' : 'fail',
+    `slots ${g} mm wide${g >= open ? '' : `, under two lines (${open.toFixed(2)} mm): the squares would print joined`}`,
+    'kirigami.slot',
+    { slot: g, least: open },
+  );
   const layers = b / printer.layer;
-  if (Math.abs(layers - Math.round(layers)) > 0.05) f('warn', `${b} mm thick is ${layers.toFixed(2)} layers of ${printer.layer} mm: a whole number prints as drawn`, 'kirigami.layers', { depth: b, layers });
-  f('pass', "the squares lie in the bed's plane: every neck bends within its layers, and the sheet prints flat with no overhangs", 'kirigami.direction');
+  if (Math.abs(layers - Math.round(layers)) > 0.05)
+    f(
+      'warn',
+      `${b} mm thick is ${layers.toFixed(2)} layers of ${printer.layer} mm: a whole number prints as drawn`,
+      'kirigami.layers',
+      { depth: b, layers },
+    );
+  f(
+    'pass',
+    "the squares lie in the bed's plane: every neck bends within its layers, and the sheet prints flat with no overhangs",
+    'kirigami.direction',
+  );
   if (p.stretch != null && model) {
-    const x = model.at(p.stretch), limit = material?.strainLimit;
-    if (limit != null) f(x.strain <= limit ? 'pass' : 'fail', `pulled ${+p.stretch.toFixed(2)} mm (${(x.sheet * 100).toFixed(2)}%), each neck turns ${x.turn.toFixed(2)}° and sees ${(x.strain * 100).toFixed(2)}% strain${x.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${x.strain > limit && model.limit ? `: at most ${model.limit.stretch.toFixed(2)} mm` : ` (${(limit / x.strain).toFixed(2)} times)`}`, 'kirigami.strain', { stretch: p.stretch, strain: x.strain, limit, force: x.force });
+    const x = model.at(p.stretch),
+      limit = material?.strainLimit;
+    if (limit != null)
+      f(
+        x.strain <= limit ? 'pass' : 'fail',
+        `pulled ${+p.stretch.toFixed(2)} mm (${(x.sheet * 100).toFixed(2)}%), each neck turns ${x.turn.toFixed(2)}° and sees ${(x.strain * 100).toFixed(2)}% strain${x.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${x.strain > limit && model.limit ? `: at most ${model.limit.stretch.toFixed(2)} mm` : ` (${(limit / x.strain).toFixed(2)} times)`}`,
+        'kirigami.strain',
+        { stretch: p.stretch, strain: x.strain, limit, force: x.force },
+      );
   }
   return out;
 }

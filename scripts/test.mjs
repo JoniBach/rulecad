@@ -60,7 +60,10 @@ export function testFiles(root = ROOT) {
   const list = (dir, keep) => {
     const abs = path.join(root, dir);
     if (!fs.existsSync(abs)) return [];
-    return fs.readdirSync(abs, { withFileTypes: true }).filter(keep).map((d) => `${dir}/${d.name}`);
+    return fs
+      .readdirSync(abs, { withFileTypes: true })
+      .filter(keep)
+      .map((d) => `${dir}/${d.name}`);
   };
   for (const pkg of list('packages', (d) => d.isDirectory())) {
     if (fs.existsSync(path.join(root, pkg, 'test.mjs'))) out.push(`${pkg}/test.mjs`);
@@ -77,10 +80,12 @@ export function testFiles(root = ROOT) {
  * @returns {string[]}
  */
 export function shard(files, index, total, minutes = MINUTES) {
-  if (!Number.isInteger(total) || total < 1 || !Number.isInteger(index) || index < 1 || index > total) throw new Error(`--shard is a part and how many parts, as 2/3 (got ${index}/${total})`);
+  if (!Number.isInteger(total) || total < 1 || !Number.isInteger(index) || index < 1 || index > total)
+    throw new Error(`--shard is a part and how many parts, as 2/3 (got ${index}/${total})`);
   const cost = (f) => minutes[f] ?? QUICK;
   const order = [...files].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : a > b ? 1 : 0));
-  const load = new Array(total).fill(0), parts = Array.from({ length: total }, () => /** @type {string[]} */ ([]));
+  const load = new Array(total).fill(0),
+    parts = Array.from({ length: total }, () => /** @type {string[]} */ ([]));
   for (const f of order) {
     const i = load.indexOf(Math.min(...load));
     parts[i].push(f);
@@ -93,34 +98,55 @@ export function shard(files, index, total, minutes = MINUTES) {
 export const quick = (files, minutes = MINUTES) => files.filter((f) => !(f in minutes));
 
 /** The files that hold a test marked SLOW: `test('...', SLOW, ...)`. @param {string[]} files @param {string} [root] */
-export const slow = (files, root = ROOT) => files.filter((f) => /\btest\((['"`]).*?\1,\s*SLOW\s*,/.test(fs.readFileSync(path.join(root, f), 'utf8')));
+export const slow = (files, root = ROOT) =>
+  files.filter((f) => /\btest\((['"`]).*?\1,\s*SLOW\s*,/.test(fs.readFileSync(path.join(root, f), 'utf8')));
 
 /** What a command line asks for: `{ shard: [i, n] | null, quick, slow, rest }`. @param {string[]} argv */
 export function options(argv) {
-  const o = { shard: /** @type {[number, number] | null} */ (null), quick: false, slow: false, rest: /** @type {string[]} */ ([]) };
+  const o = {
+    shard: /** @type {[number, number] | null} */ (null),
+    quick: false,
+    slow: false,
+    rest: /** @type {string[]} */ ([]),
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--quick') o.quick = true;
     else if (a === '--slow') o.slow = true;
     else if (a === '--shard' || a.startsWith('--shard=')) {
-      const v = a === '--shard' ? argv[++i] : a.slice('--shard='.length), m = /^(\d+)\/(\d+)$/.exec(v || '');
-      if (!m) throw new Error(`--shard is a part and how many parts, as 2/3 (got ${v === undefined ? 'nothing' : JSON.stringify(v)})`);
+      const v = a === '--shard' ? argv[++i] : a.slice('--shard='.length),
+        m = /^(\d+)\/(\d+)$/.exec(v || '');
+      if (!m)
+        throw new Error(
+          `--shard is a part and how many parts, as 2/3 (got ${v === undefined ? 'nothing' : JSON.stringify(v)})`,
+        );
       o.shard = [Number(m[1]), Number(m[2])];
     } else o.rest.push(a);
   }
-  if ([o.quick, o.slow, !!o.shard].filter(Boolean).length > 1) throw new Error('--shard, --quick and --slow each choose the files: give one of them');
+  if ([o.quick, o.slow, !!o.shard].filter(Boolean).length > 1)
+    throw new Error('--shard, --quick and --slow each choose the files: give one of them');
   return o;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let o;
-  try { o = options(process.argv.slice(2)); } catch (e) { console.error(/** @type {Error} */ (e).message); process.exit(2); }
+  try {
+    o = options(process.argv.slice(2));
+  } catch (e) {
+    console.error(/** @type {Error} */ (e).message);
+    process.exit(2);
+  }
   const all = testFiles();
   const files = o.shard ? shard(all, ...o.shard) : o.quick ? quick(all) : o.slow ? slow(all) : all;
   // (node --test given no files looks for tests everywhere, node_modules' own among them)
-  if (!files.length) { console.log('no test files in this part'); process.exit(0); }
+  if (!files.length) {
+    console.log('no test files in this part');
+    process.exit(0);
+  }
   const env = o.slow ? { ...process.env, RULECAD_SLOW_TESTS: '1' } : process.env;
-  console.log(`${files.length} of ${all.length} test files${o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`);
+  console.log(
+    `${files.length} of ${all.length} test files${o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`,
+  );
   const r = spawnSync(process.execPath, ['--test', ...o.rest, ...files], { cwd: ROOT, stdio: 'inherit', env });
   process.exit(r.status ?? 1);
 }

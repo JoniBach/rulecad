@@ -23,16 +23,25 @@ export const checks = {
   // { a, b, reach }: fit.overlap (fail) where the two solids run into each other, fit.clear (pass) otherwise
   fit: ({ a, b, reach = 2 }) => {
     const r = closestAt(a, b, reach);
-    return [r.overlap ? { level: 'fail', code: 'fit.overlap', text: `the solids run into each other at ${JSON.stringify(r.at)}` }
-      : { level: 'pass', code: 'fit.clear', text: `gap ${r.gap} mm` }];
+    return [
+      r.overlap
+        ? { level: 'fail', code: 'fit.overlap', text: `the solids run into each other at ${JSON.stringify(r.at)}` }
+        : { level: 'pass', code: 'fit.clear', text: `gap ${r.gap} mm` },
+    ];
   },
 
   // { before, after }, each { object, sets?, js? }: versions.release at the level of the release it needs (major,
   // minor or patch; none for no change), with its reasons as the text
   versions: ({ before, after }) => {
-    const snap = (s) => ({ object: s.object, entries: resolve(s.object, { sets: s.sets || {} }).entries, js: s.js ?? '' });
+    const snap = (s) => ({
+      object: s.object,
+      entries: resolve(s.object, { sets: s.sets || {} }).entries,
+      js: s.js ?? '',
+    });
     const { kind, reasons } = compare(snap(before), snap(after));
-    return [{ level: kind ?? 'none', code: 'versions.release', text: reasons.map((r) => `${r.kind}: ${r.text}`).join('; ') }];
+    return [
+      { level: kind ?? 'none', code: 'versions.release', text: reasons.map((r) => `${r.kind}: ${r.text}`).join('; ') },
+    ];
   },
 
   // { object, sets, set }: the error's own code (fail) if resolve() refuses, var.resolved (pass) if it gives values
@@ -48,7 +57,8 @@ export const checks = {
   // { source }: lint.number (fail) for each number the design should have named, lint.clean (pass) if none
   lint: ({ source }) => {
     const found = lint(source);
-    return found.length ? found.map((n) => ({ level: 'fail', code: 'lint.number', text: `line ${n.line}: ${n.text}` }))
+    return found.length
+      ? found.map((n) => ({ level: 'fail', code: 'lint.number', text: `line ${n.line}: ${n.text}` }))
       : [{ level: 'pass', code: 'lint.clean', text: 'every measurement is a variable' }];
   },
 
@@ -70,7 +80,8 @@ export const checks = {
   gears: ({ a, b, centre, measure }) => {
     const o = centre === undefined ? {} : { centre };
     if (measure) return contact(a, b, o).findings;
-    const { kind, ...p } = b, B = kind === 'internal' ? internalModel(p) : kind === 'rack' ? rackModel(p) : gearModel(p);
+    const { kind, ...p } = b,
+      B = kind === 'internal' ? internalModel(p) : kind === 'rack' ? rackModel(p) : gearModel(p);
     return mesh(gearModel(a), B, o).findings;
   },
 
@@ -92,8 +103,12 @@ export const checks = {
   // { profile, length, ops }: the beam's own beam.op findings (warn or fail), as beamModel gives them; beam.ops.clean
   // (pass) if it has none
   'beam-ops': ({ profile, length, ops }) => {
-    const found = beamModel(profile, { length, ops }).findings.filter((f) => f.code === 'beam.op' && f.level !== 'info');
-    return found.length ? found : [{ level: 'pass', code: 'beam.ops.clean', text: 'no operation runs off the beam or into another' }];
+    const found = beamModel(profile, { length, ops }).findings.filter(
+      (f) => f.code === 'beam.op' && f.level !== 'info',
+    );
+    return found.length
+      ? found
+      : [{ level: 'pass', code: 'beam.ops.clean', text: 'no operation runs off the beam or into another' }];
   },
 
   // { board }: a board as @rulecad/pcb's render() takes it, drawn and checked against JLCPCB's rules. The board check
@@ -103,14 +118,19 @@ export const checks = {
     const { render, checks: boardChecks } = await import('@rulecad/pcb');
     const rules = (await import('@rulecad/rules/jlcpcb.json', { with: { type: 'json' } })).default.rules;
     const jlcpcb = Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.value]));
-    return (await boardChecks(await render(board), { jlcpcb })).map((f) => ({ level: f.level, code: 'pcb.check', text: f.text }));
+    return (await boardChecks(await render(board), { jlcpcb })).map((f) => ({
+      level: f.level,
+      code: 'pcb.check',
+      text: f.text,
+    }));
   },
 
   // { model, options } for sizing() of @rulecad/fea/frame: its refusal's own code (fail) if it refuses, else
   // sizing.met (pass) or sizing.not-met (fail), with each group's choice as the text
   'frame-sizing': ({ model, options }) => {
     try {
-      const r = sizing(model, options), text = r.groups.map((g) => `${g.name}: ${g.choice}`).join(', ');
+      const r = sizing(model, options),
+        text = r.groups.map((g) => `${g.name}: ${g.choice}`).join(', ');
       return [r.ok ? { level: 'pass', code: 'sizing.met', text } : { level: 'fail', code: 'sizing.not-met', text }];
     } catch (e) {
       return [{ level: 'fail', code: e.code || 'sizing.error', text: e.message }];

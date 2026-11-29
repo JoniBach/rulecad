@@ -22,7 +22,11 @@ export function liveView({ port = 8090, host = '127.0.0.1', title }) {
   return new Promise((resolve, reject) => {
     worker.once('error', reject);
     worker.once('message', (m) => {
-      if (m.error) { worker.terminate(); reject(new Error(`the live view can't listen on ${host}:${port}: ${m.error}`)); return; }
+      if (m.error) {
+        worker.terminate();
+        reject(new Error(`the live view can't listen on ${host}:${port}: ${m.error}`));
+        return;
+      }
       worker.off('error', reject).on('error', (e) => console.error(`the live view stopped: ${e.message}`));
       resolve({
         url: `http://${host === '0.0.0.0' ? 'localhost' : host}:${m.listening}/`,
@@ -31,12 +35,30 @@ export function liveView({ port = 8090, host = '127.0.0.1', title }) {
           const { nx, ny, nz, h } = s.grid;
           // A 3D grid's densities too, a byte a cell, for its surface (drawn when the page asks for it)
           const cells = nz > 1 ? Uint8Array.from(s.density, (d) => Math.round(d * 255)) : null;
-          worker.postMessage({ grid: { nx, ny, nz, h }, step: s.step, steps: s.steps, compliance: s.compliance, change: s.change, beta: s.beta, volume: s.volume, stress: s.stress, travel: s.travel, views: list, cells },
-            [...list.map((v) => v.image.buffer), ...(cells ? [cells.buffer] : [])]);
+          worker.postMessage(
+            {
+              grid: { nx, ny, nz, h },
+              step: s.step,
+              steps: s.steps,
+              compliance: s.compliance,
+              change: s.change,
+              beta: s.beta,
+              volume: s.volume,
+              stress: s.stress,
+              travel: s.travel,
+              views: list,
+              cells,
+            },
+            [...list.map((v) => v.image.buffer), ...(cells ? [cells.buffer] : [])],
+          );
         },
         stopped: () => Atomics.load(flag, 0) === 1,
         // hold: keep showing the end for this long (ms), for whoever opens the page late
-        close: (summary, { hold = 0 } = {}) => new Promise((done) => { worker.once('exit', () => done()); worker.postMessage({ done: summary ?? 'finished', hold }); }),
+        close: (summary, { hold = 0 } = {}) =>
+          new Promise((done) => {
+            worker.once('exit', () => done());
+            worker.postMessage({ done: summary ?? 'finished', hold });
+          }),
       });
     });
   });
@@ -46,17 +68,23 @@ export function liveView({ port = 8090, host = '127.0.0.1', title }) {
 // along its line of sight
 function views(d, { nx, ny, nz = 1 }) {
   const view = (name, w, h) => ({ name, w, h, image: new Uint8Array(w * h) });
-  const z = view(nz > 1 ? 'along z' : '', nx, ny), y = view('along y', nx, nz), x = view('along x', ny, nz);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const v = Math.round(d[(k * ny + j) * nx + i] * 255);
-    if (v > z.image[j * nx + i]) z.image[j * nx + i] = v;
-    if (v > y.image[k * nx + i]) y.image[k * nx + i] = v;
-    if (v > x.image[k * ny + j]) x.image[k * ny + j] = v;
-  }
+  const z = view(nz > 1 ? 'along z' : '', nx, ny),
+    y = view('along y', nx, nz),
+    x = view('along x', ny, nz);
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const v = Math.round(d[(k * ny + j) * nx + i] * 255);
+        if (v > z.image[j * nx + i]) z.image[j * nx + i] = v;
+        if (v > y.image[k * nx + i]) y.image[k * nx + i] = v;
+        if (v > x.image[k * ny + j]) x.image[k * ny + j] = v;
+      }
   return nz > 1 ? [y, x, z] : [z];
 }
 
-const page = (title) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (
+  title,
+) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <style>body{font:15px system-ui;background:#111;color:#eee;margin:16px;max-width:900px}canvas{background:#000;border-radius:6px}.chart{width:100%}#hint{color:#888;font-size:12px;text-align:center;margin:-4px 0 8px}#model{height:50vh;margin-bottom:8px;border-radius:6px;overflow:hidden;background:#000;cursor:grab;touch-action:none}#views{display:flex;gap:8px;align-items:flex-end}figure{flex:1;min-width:0;margin:0;text-align:center}figure canvas{width:100%;height:40vh;object-fit:contain;background:none}figcaption{color:#aaa;font-size:13px;text-align:center}
 #chart{height:160px;touch-action:none}#scrub{display:flex;gap:8px;align-items:center;position:sticky;bottom:0;z-index:2;background:#111;padding:10px 0;border-top:1px solid #222}#scrub input{flex:1;height:32px}#at-step{color:#aaa;font-size:13px;min-width:5.5em}#live{background:#357}table{border-collapse:collapse;margin:10px 0;width:100%}td{padding:3px 8px 3px 0;vertical-align:top}td:first-child{color:#999;white-space:nowrap;width:1%}button{font:inherit;padding:8px 16px;border-radius:6px;border:0;background:#d33;color:#fff}button:disabled{background:#555}#state{margin:10px 0}</style>
@@ -196,14 +224,34 @@ if (window.wanted3d) window.model3d(...window.wanted3d);
  * @returns {{ step: (s: object) => void, steps: () => number, page: (title: string, done: string) => string }}
  */
 export function recorder() {
-  const frames = [], history = { compliance: [], change: [] }, t0 = Date.now(), times = [];
+  const frames = [],
+    history = { compliance: [], change: [] },
+    t0 = Date.now(),
+    times = [];
   return {
     step(s) {
-      const now = Date.now(); times.push(now);
-      const last = times.slice(-11), perStep = last.length > 1 ? (last.at(-1) - last[0]) / (last.length - 1) / 1000 : null, { nx, ny, nz, h } = s.grid;
-      frames.push({ index: frames.length, grid: { nx, ny, nz, h }, step: s.step, steps: s.steps, compliance: s.compliance, change: s.change, beta: s.beta, volume: s.volume, stress: s.stress, travel: s.travel,
-        elapsed: (now - t0) / 1000, perStep, views: views(s.density, s.grid).map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })) });
-      history.compliance.push(s.compliance); history.change.push(s.change);
+      const now = Date.now();
+      times.push(now);
+      const last = times.slice(-11),
+        perStep = last.length > 1 ? (last.at(-1) - last[0]) / (last.length - 1) / 1000 : null,
+        { nx, ny, nz, h } = s.grid;
+      frames.push({
+        index: frames.length,
+        grid: { nx, ny, nz, h },
+        step: s.step,
+        steps: s.steps,
+        compliance: s.compliance,
+        change: s.change,
+        beta: s.beta,
+        volume: s.volume,
+        stress: s.stress,
+        travel: s.travel,
+        elapsed: (now - t0) / 1000,
+        perStep,
+        views: views(s.density, s.grid).map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })),
+      });
+      history.compliance.push(s.compliance);
+      history.change.push(s.change);
     },
     steps: () => frames.length,
     page: (title, done) => replay(title, { history, frames, done }),
@@ -217,16 +265,31 @@ export function recorder() {
  */
 export function endOnly(title, r, done) {
   const { nx, ny, nz, h } = r.grid;
-  const frame = { index: Math.max(0, (r.history?.length || 1) - 1), grid: { nx, ny, nz, h }, step: r.steps, steps: r.steps, compliance: r.compliance, change: 0, beta: '', elapsed: r.seconds ?? null, perStep: null,
-    views: views(r.density, r.grid).map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })) };
-  return replay(title, { history: { compliance: r.history?.length ? r.history : [r.compliance], change: [] }, frames: [frame], done });
+  const frame = {
+    index: Math.max(0, (r.history?.length || 1) - 1),
+    grid: { nx, ny, nz, h },
+    step: r.steps,
+    steps: r.steps,
+    compliance: r.compliance,
+    change: 0,
+    beta: '',
+    elapsed: r.seconds ?? null,
+    perStep: null,
+    views: views(r.density, r.grid).map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })),
+  };
+  return replay(title, {
+    history: { compliance: r.history?.length ? r.history : [r.compliance], change: [] },
+    frames: [frame],
+    done,
+  });
 }
 
 // The live view's page with its server's two answers read from the run instead: the stream of steps (one message: the
 // whole history, the last step and how it ended) and any step asked for (the nearest one kept at or before it). Long
 // runs keep every few steps, so the page stays under about 8 MB.
 function replay(title, { history, frames, done }) {
-  const size = frames.reduce((t, f) => t + f.views.reduce((u, v) => u + v.image.length, 0), 0), every = Math.max(1, Math.ceil(size / 8e6));
+  const size = frames.reduce((t, f) => t + f.views.reduce((u, v) => u + v.image.length, 0), 0),
+    every = Math.max(1, Math.ceil(size / 8e6));
   const kept = frames.filter((f, k) => k % every === 0 || k === frames.length - 1);
   const run = JSON.stringify({ history, frames: kept, done }).replace(/</g, '\\u003c');
   const shim = `<script>
@@ -242,61 +305,130 @@ window.fetch = async (u) => { const k = Number(String(u).replace('frame/', ''));
 const THREE = path.dirname(createRequire(import.meta.url).resolve('three')); // three's build files, for the 3D view
 
 if (!isMainThread && workerData?.flag) {
-  const { port, host, title, flag } = workerData, clients = new Set(), history = { compliance: [], change: [] }, frames = [], densities = [], meshes = new Map(), times = [], t0 = Date.now();
+  const { port, host, title, flag } = workerData,
+    clients = new Set(),
+    history = { compliance: [], change: [] },
+    frames = [],
+    densities = [],
+    meshes = new Map(),
+    times = [],
+    t0 = Date.now();
   // What a reader might want beside the numbers of each step: what ran it, where and when
-  const cpus = os.cpus(), about = [['Started', new Date(t0).toLocaleString('en-GB')], ['Machine', `${cpus[0]?.model.trim() ?? os.arch()}, ${cpus.length} cores, ${Math.round(os.totalmem() / 2 ** 30)} GB`],
-    ['Software', `@rulecad/cad ${JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}, Node ${process.versions.node}, ${os.type()}`]];
-  let latest = null, sent = null, done = null;
+  const cpus = os.cpus(),
+    about = [
+      ['Started', new Date(t0).toLocaleString('en-GB')],
+      [
+        'Machine',
+        `${cpus[0]?.model.trim() ?? os.arch()}, ${cpus.length} cores, ${Math.round(os.totalmem() / 2 ** 30)} GB`,
+      ],
+      [
+        'Software',
+        `@rulecad/cad ${JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}, Node ${process.versions.node}, ${os.type()}`,
+      ],
+    ];
+  let latest = null,
+    sent = null,
+    done = null;
   const send = (res, m) => res.write(`data: ${JSON.stringify(m)}\n\n`);
-  const frame = (f) => ({ ...f, views: f.views.map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })) });
+  const frame = (f) => ({
+    ...f,
+    views: f.views.map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })),
+  });
   const server = http.createServer((req, res) => {
     if (req.url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       send(res, { about, history, ...(latest ? { frame: latest } : {}), ...(done ? { done } : {}) });
-      clients.add(res); req.on('close', () => clients.delete(res));
-    // Any earlier step, for the scrubber: every one is kept (about a byte a pixel of its views)
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      // Any earlier step, for the scrubber: every one is kept (about a byte a pixel of its views)
     } else if (req.url.startsWith('/mesh/') && densities[Number(req.url.slice(6))]) {
       // A step's surface: vertex and face counts, then the vertices (float32 x, y, z) and the faces (uint32 corners).
       // The last few are kept, as the page asks for the same step again while it turns.
       const n = Number(req.url.slice(6));
       if (!meshes.has(n)) {
-        const g = frames[n].grid, { vertices, faces } = surface(g, Float64Array.from(densities[n], (d) => d / 255), [0, 0, 0]);
-        const buf = Buffer.alloc(8 + vertices.length * 12 + faces.length * 12), out = new DataView(buf.buffer, buf.byteOffset);
-        out.setUint32(0, vertices.length, true); out.setUint32(4, faces.length, true);
-        vertices.forEach((v, i) => { for (let a = 0; a < 3; a++) out.setFloat32(8 + (i * 3 + a) * 4, v[a], true); });
-        faces.forEach((f, i) => { for (let a = 0; a < 3; a++) out.setUint32(8 + vertices.length * 12 + (i * 3 + a) * 4, f[a], true); });
-        meshes.set(n, buf); if (meshes.size > 4) meshes.delete(meshes.keys().next().value);
+        const g = frames[n].grid,
+          { vertices, faces } = surface(
+            g,
+            Float64Array.from(densities[n], (d) => d / 255),
+            [0, 0, 0],
+          );
+        const buf = Buffer.alloc(8 + vertices.length * 12 + faces.length * 12),
+          out = new DataView(buf.buffer, buf.byteOffset);
+        out.setUint32(0, vertices.length, true);
+        out.setUint32(4, faces.length, true);
+        vertices.forEach((v, i) => {
+          for (let a = 0; a < 3; a++) out.setFloat32(8 + (i * 3 + a) * 4, v[a], true);
+        });
+        faces.forEach((f, i) => {
+          for (let a = 0; a < 3; a++) out.setUint32(8 + vertices.length * 12 + (i * 3 + a) * 4, f[a], true);
+        });
+        meshes.set(n, buf);
+        if (meshes.size > 4) meshes.delete(meshes.keys().next().value);
       }
-      res.writeHead(200, { 'content-type': 'application/octet-stream' }); res.end(meshes.get(n));
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.end(meshes.get(n));
     } else if (req.url.startsWith('/three/') && fs.existsSync(path.join(THREE, path.basename(req.url)))) {
-      res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(fs.readFileSync(path.join(THREE, path.basename(req.url))));
-    } else if (req.url.startsWith('/frame/') && frames[Number(req.url.slice(7))]) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
+      res.writeHead(200, { 'content-type': 'text/javascript' });
+      res.end(fs.readFileSync(path.join(THREE, path.basename(req.url))));
+    } else if (req.url.startsWith('/frame/') && frames[Number(req.url.slice(7))]) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
     } else if (req.url === '/stop' && req.method === 'POST') {
       // Only this page may stop the run: a request from another page (any site open in the browser can post here) comes
       // with that page's Origin, and is refused
-      const origin = req.headers.origin, host = req.headers.host;
-      if (origin && origin !== `http://${host}`) { res.writeHead(403); return res.end('not from the live view'); }
-      Atomics.store(flag, 0, 1); res.end('stopping');
+      const origin = req.headers.origin,
+        host = req.headers.host;
+      if (origin && origin !== `http://${host}`) {
+        res.writeHead(403);
+        return res.end('not from the live view');
+      }
+      Atomics.store(flag, 0, 1);
+      res.end('stopping');
+    } else if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(page(title));
+    } else {
+      res.writeHead(404);
+      res.end();
     }
-    else if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(page(title)); }
-    else { res.writeHead(404); res.end(); }
   });
   // At most four frames a second, whatever the optimiser's pace
-  const tick = setInterval(() => { if (latest && latest !== sent) { sent = latest; const m = { history, frame: latest }; for (const c of clients) send(c, m); } }, 250);
+  const tick = setInterval(() => {
+    if (latest && latest !== sent) {
+      sent = latest;
+      const m = { history, frame: latest };
+      for (const c of clients) send(c, m);
+    }
+  }, 250);
   parentPort.on('message', (m) => {
     if (m.done) {
-      done = m.done; clearInterval(tick);
-      for (const c of clients) { send(c, { history, ...(latest ? { frame: latest } : {}), done }); c.end(); }
-      const shut = () => { server.close(); server.closeAllConnections(); parentPort.close(); };
-      if (m.hold) setTimeout(shut, m.hold); else shut();
+      done = m.done;
+      clearInterval(tick);
+      for (const c of clients) {
+        send(c, { history, ...(latest ? { frame: latest } : {}), done });
+        c.end();
+      }
+      const shut = () => {
+        server.close();
+        server.closeAllConnections();
+        parentPort.close();
+      };
+      if (m.hold) setTimeout(shut, m.hold);
+      else shut();
       return;
     }
     // Timing: the mean of the last ten steps, and what's left at that pace (at most: it may settle sooner)
-    const now = Date.now(); times.push(now);
-    const last = times.slice(-11), perStep = last.length > 1 ? (last.at(-1) - last[0]) / (last.length - 1) / 1000 : null;
-    const { cells, ...rest } = m; m = rest; densities.push(cells);
-    latest = frame({ ...m, elapsed: (now - t0) / 1000, perStep, left: perStep && (m.steps - m.step) * perStep }); frames.push(latest);
-    history.compliance.push(m.compliance); history.change.push(m.change);
+    const now = Date.now();
+    times.push(now);
+    const last = times.slice(-11),
+      perStep = last.length > 1 ? (last.at(-1) - last[0]) / (last.length - 1) / 1000 : null;
+    const { cells, ...rest } = m;
+    m = rest;
+    densities.push(cells);
+    latest = frame({ ...m, elapsed: (now - t0) / 1000, perStep, left: perStep && (m.steps - m.step) * perStep });
+    frames.push(latest);
+    history.compliance.push(m.compliance);
+    history.change.push(m.change);
   });
   server.once('error', (e) => parentPort.postMessage({ error: e.code || e.message }));
   server.listen(port, host, () => parentPort.postMessage({ listening: server.address().port }));

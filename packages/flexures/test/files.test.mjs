@@ -8,11 +8,21 @@ import { fileURLToPath } from 'node:url';
 
 test('flexures packs every module, takes its declarations by pattern, and packs none of its tests', () => {
   const dir = fileURLToPath(new URL('..', import.meta.url));
-  const packed = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' }))[0].files.map((f) => f.path.replace(/\\/g, '/'));
+  const packed = JSON.parse(
+    execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+      cwd: dir,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    }),
+  )[0].files.map((f) => f.path.replace(/\\/g, '/'));
   const modules = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'));
   for (const m of modules) assert.ok(packed.includes(m), `${m} is packed`);
   // (the declarations are made at publishing, scripts/types.mjs, beside each module: the pattern takes them all)
   assert.ok(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).files.includes('*.d.mts'));
-  assert.deepEqual(packed.filter((f) => /(^|\/)test(\.mjs|\/)|\.test\.mjs$/.test(f)), [], 'no test is packed');
+  assert.deepEqual(
+    packed.filter((f) => /(^|\/)test(\.mjs|\/)|\.test\.mjs$/.test(f)),
+    [],
+    'no test is packed',
+  );
   assert.ok(packed.includes('README.md') && packed.includes('package.json'));
 });

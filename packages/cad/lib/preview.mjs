@@ -13,31 +13,62 @@ import { createRequire } from 'node:module';
 import { TOOL } from './workspace.mjs';
 
 // Any Chrome or Chromium: $CAD_CHROME, else the usual places on macOS, Linux and Windows
-const CHROME = process.env.CAD_CHROME || [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/opt/pw-browsers/chromium',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-].find((f) => fs.existsSync(f));
+const CHROME =
+  process.env.CAD_CHROME ||
+  [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/opt/pw-browsers/chromium',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ].find((f) => fs.existsSync(f));
 const THREE = path.dirname(createRequire(import.meta.url).resolve('three')); // wherever npm put it
 
 export async function preview(parts, { title = '', meta = '', out, explode = false, marks = null, built = false }) {
-  const flat = (tris) => { const positions = []; for (const t of tris) for (let i = 1; i < t.length - 1; i++) positions.push(...t[0], ...t[i], ...t[i + 1]); return positions; };
-  const data = JSON.stringify({ title, meta, explode, marks, parts: parts.map((p) => ({ name: p.name, role: built && p.role === 'reference' ? 'part' : p.role, label: p.label, item: p.object || p.item, ...(p.lift ? { lift: p.lift, with: p.with } : {}), positions: flat(p.triangles) })) });
+  const flat = (tris) => {
+    const positions = [];
+    for (const t of tris) for (let i = 1; i < t.length - 1; i++) positions.push(...t[0], ...t[i], ...t[i + 1]);
+    return positions;
+  };
+  const data = JSON.stringify({
+    title,
+    meta,
+    explode,
+    marks,
+    parts: parts.map((p) => ({
+      name: p.name,
+      role: built && p.role === 'reference' ? 'part' : p.role,
+      label: p.label,
+      item: p.object || p.item,
+      ...(p.lift ? { lift: p.lift, with: p.with } : {}),
+      positions: flat(p.triangles),
+    })),
+  });
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x').pathname;
-    const send = (type, body) => { res.writeHead(200, { 'Content-Type': type }); res.end(body); };
+    const send = (type, body) => {
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(body);
+    };
     if (u === '/') return send('text/html', fs.readFileSync(path.join(TOOL, 'lib/preview/page.html')));
     if (u === '/data.json') return send('application/json', data);
     const f = path.join(THREE, path.basename(u)); // only three's build files
     if (u.startsWith('/three/') && fs.existsSync(f)) return send('text/javascript', fs.readFileSync(f));
-    res.writeHead(404); res.end();
+    res.writeHead(404);
+    res.end();
   });
   return shoot(server, out);
 }
 
 // Any page as an image: html served on this Mac for the few seconds Chrome takes (an SVG drawing, a report)
 export async function picture(html, out, { width = 1800, height = 1200 } = {}) {
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(html); });
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(html);
+  });
   return shoot(server, out, { width, height });
 }
 
@@ -49,17 +80,53 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
   try {
     await new Promise((resolve, reject) => {
       if (!CHROME) return reject(new Error('no Chrome or Chromium found for previews: set CAD_CHROME to one'));
-      const p = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1',
-        `--window-size=${width},${height}`, '--virtual-time-budget=8000', `--screenshot=${out}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
-      const t = setTimeout(() => { p.kill(); reject(new Error('Chrome took too long to render the preview')); }, 60000);
-      p.on('error', (e) => { clearTimeout(t); reject(new Error(`couldn't start Chrome for the preview (${CHROME}): ${e.message}. Set CAD_CHROME to a Chrome or Chromium`)); });
-      p.on('exit', () => { clearTimeout(t); fs.existsSync(out) ? resolve() : reject(new Error(`Chrome made no screenshot (${CHROME}): set CAD_CHROME to a Chrome or Chromium that runs headless`)); });
+      const p = spawn(
+        CHROME,
+        [
+          '--headless=new',
+          `--user-data-dir=${profile}`,
+          '--no-first-run',
+          '--hide-scrollbars',
+          '--force-device-scale-factor=1',
+          `--window-size=${width},${height}`,
+          '--virtual-time-budget=8000',
+          `--screenshot=${out}`,
+          `http://127.0.0.1:${server.address().port}/`,
+        ],
+        { stdio: 'ignore' },
+      );
+      const t = setTimeout(() => {
+        p.kill();
+        reject(new Error('Chrome took too long to render the preview'));
+      }, 60000);
+      p.on('error', (e) => {
+        clearTimeout(t);
+        reject(
+          new Error(
+            `couldn't start Chrome for the preview (${CHROME}): ${e.message}. Set CAD_CHROME to a Chrome or Chromium`,
+          ),
+        );
+      });
+      p.on('exit', () => {
+        clearTimeout(t);
+        fs.existsSync(out)
+          ? resolve()
+          : reject(
+              new Error(
+                `Chrome made no screenshot (${CHROME}): set CAD_CHROME to a Chrome or Chromium that runs headless`,
+              ),
+            );
+      });
     });
   } finally {
     server.close();
     // Chrome's helpers can still be writing to its profile as it exits (macOS: "Directory not empty"): try a few
     // times, and leave it in the temporary folder rather than fail a picture that was made
-    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the OS clears it */ }
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      /* the OS clears it */
+    }
   }
   return out;
 }

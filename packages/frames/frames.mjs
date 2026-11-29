@@ -27,22 +27,173 @@
 export * from './profile.mjs';
 export { beamModel, beam, beamAnchor, printable, workOrder } from './beam.mjs';
 export { OPS, OP_DEFAULTS } from './ops.mjs';
-export { JOINS, JOIN_STIFFNESS, JOIN_PLAY, JOIN_SCALE, JOIN_TAP, JOIN_SET, joinRuleSet, joinStiffness, joinModel, boughtStiffness } from './join.mjs';
+export {
+  JOINS,
+  JOIN_STIFFNESS,
+  JOIN_PLAY,
+  JOIN_SCALE,
+  JOIN_TAP,
+  JOIN_SET,
+  joinRuleSet,
+  joinStiffness,
+  joinModel,
+  boughtStiffness,
+} from './join.mjs';
 export { BOUGHT_KINDS, boughtFittings, boughtFittingModel, boughtFitting, printedCost } from './bought.mjs';
 export { CUT_DEFAULTS, beamMarks, packBars, cutList, cutListText } from './cutlist.mjs';
 export { beamSheet } from './cutsheet.mjs';
-export { slotNutModel, nutFit, slotNut, nutFor, carrierModel, carrier, CARRIER_DEFAULTS, NUT_KINDS } from './slotnut.mjs';
+export {
+  slotNutModel,
+  nutFit,
+  slotNut,
+  nutFor,
+  carrierModel,
+  carrier,
+  CARRIER_DEFAULTS,
+  NUT_KINDS,
+} from './slotnut.mjs';
 export { FITTINGS, FITTING_DEFAULTS, bracketModel, bracket, plateModel, plate, fittingFE } from './fitting.mjs';
-export { SHEETS, PANEL_DEFAULTS, panelModel, panel, panelClipModel, panelClip, panelCornerModel, panelCorner, slotCoverModel, slotCover, panelEdgeModel, panelEdge, gasketStripModel, gasketStrip } from './panel.mjs';
-export { DOOR_DEFAULTS, hingeModel, hinge, handleModel, handle, latchModel, latch, magnetCatchModel, magnetCatch } from './door.mjs';
-export { SERVICE_DEFAULTS, FANS, DIN_RAIL, deviceMountModel, deviceMount, fanMountModel, fanMount, dragChainEndModel, dragChainEnd, dinRailAdapterModel, dinRailAdapter, cableClipModel, cableClip, runClips, tieAnchorModel, tieAnchor, spoolHolderModel, spoolHolder } from './services.mjs';
-export { GUIDE_KINDS, GUIDE_DEFAULTS, rails, railModel, rail, carriage, carriageMargin, guideFit, railTerms, railJigModel, railJig } from './guide.mjs';
-export { WHEEL_DEFAULTS, wheels, trackFit, wheelsModel, wheelPlate, vWheel, wheelMargin, sliderModel, slider } from './wheels.mjs';
-export { BELT_DEFAULTS, beltPlateModel, beltPlate, beltClampModel, beltClamp, beltIdlerModel, beltIdler, beltLayout, path as beltPath, beltRub } from './belts.mjs';
-export { ROD_DEFAULTS, rodsLayout, rodHolderModel, rodHolder, motorPlateModel, motorPlate, rodCarriageModel, rodCarriage, endstopMountModel, endstopMount, rodMargin } from './rods.mjs';
-export { END_DEFAULTS, endCapModel, endCap, footModel, foot, levellingFootModel, levellingFoot, castorPlateModel, castorPlate, stackingFootModel, stackingFoot } from './ends.mjs';
-export { JIG_KINDS, JIG_DEFAULTS, drillGuideModel, drillGuide, tapGuideModel, tapGuide, lengthStopModel, lengthStop, squareCornerModel, squareCorner } from './jig.mjs';
+export {
+  SHEETS,
+  PANEL_DEFAULTS,
+  panelModel,
+  panel,
+  panelClipModel,
+  panelClip,
+  panelCornerModel,
+  panelCorner,
+  slotCoverModel,
+  slotCover,
+  panelEdgeModel,
+  panelEdge,
+  gasketStripModel,
+  gasketStrip,
+} from './panel.mjs';
+export {
+  DOOR_DEFAULTS,
+  hingeModel,
+  hinge,
+  handleModel,
+  handle,
+  latchModel,
+  latch,
+  magnetCatchModel,
+  magnetCatch,
+} from './door.mjs';
+export {
+  SERVICE_DEFAULTS,
+  FANS,
+  DIN_RAIL,
+  deviceMountModel,
+  deviceMount,
+  fanMountModel,
+  fanMount,
+  dragChainEndModel,
+  dragChainEnd,
+  dinRailAdapterModel,
+  dinRailAdapter,
+  cableClipModel,
+  cableClip,
+  runClips,
+  tieAnchorModel,
+  tieAnchor,
+  spoolHolderModel,
+  spoolHolder,
+} from './services.mjs';
+export {
+  GUIDE_KINDS,
+  GUIDE_DEFAULTS,
+  rails,
+  railModel,
+  rail,
+  carriage,
+  carriageMargin,
+  guideFit,
+  railTerms,
+  railJigModel,
+  railJig,
+} from './guide.mjs';
+export {
+  WHEEL_DEFAULTS,
+  wheels,
+  trackFit,
+  wheelsModel,
+  wheelPlate,
+  vWheel,
+  wheelMargin,
+  sliderModel,
+  slider,
+} from './wheels.mjs';
+export {
+  BELT_DEFAULTS,
+  beltPlateModel,
+  beltPlate,
+  beltClampModel,
+  beltClamp,
+  beltIdlerModel,
+  beltIdler,
+  beltLayout,
+  path as beltPath,
+  beltRub,
+} from './belts.mjs';
+export {
+  ROD_DEFAULTS,
+  rodsLayout,
+  rodHolderModel,
+  rodHolder,
+  motorPlateModel,
+  motorPlate,
+  rodCarriageModel,
+  rodCarriage,
+  endstopMountModel,
+  endstopMount,
+  rodMargin,
+} from './rods.mjs';
+export {
+  END_DEFAULTS,
+  endCapModel,
+  endCap,
+  footModel,
+  foot,
+  levellingFootModel,
+  levellingFoot,
+  castorPlateModel,
+  castorPlate,
+  stackingFootModel,
+  stackingFoot,
+} from './ends.mjs';
+export {
+  JIG_KINDS,
+  JIG_DEFAULTS,
+  drillGuideModel,
+  drillGuide,
+  tapGuideModel,
+  tapGuide,
+  lengthStopModel,
+  lengthStop,
+  squareCornerModel,
+  squareCorner,
+} from './jig.mjs';
 export { squareness } from './square.mjs';
-export { PRINTED_DEFAULTS, PRINTED_SERIES, PRINTED_CHECKED, printedProfile, printedSection, printerFigures, beamCreep } from './printing.mjs';
+export {
+  PRINTED_DEFAULTS,
+  PRINTED_SERIES,
+  PRINTED_CHECKED,
+  printedProfile,
+  printedSection,
+  printerFigures,
+  beamCreep,
+} from './printing.mjs';
 export { printedBeam, printedInPlace, spliceModel, splice } from './printed.mjs';
-export { FRAME_KINDS, FRAME_JOINS, FRAME_FEET, FRAME_GEN, frameModel, box, portal, table, gantry, shelf } from './generate.mjs';
+export {
+  FRAME_KINDS,
+  FRAME_JOINS,
+  FRAME_FEET,
+  FRAME_GEN,
+  frameModel,
+  box,
+  portal,
+  table,
+  gantry,
+  shelf,
+} from './generate.mjs';

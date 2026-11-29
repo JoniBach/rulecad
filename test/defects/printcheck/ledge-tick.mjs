@@ -3,4 +3,12 @@
 import jscad from '@jscad/modeling';
 import { printer, trianglesOf } from './_mesh.mjs';
 const { cylinder } = jscad.primitives;
-export default () => ({ triangles: trianglesOf(jscad.booleans.union(cylinder({ radius: 5, height: 20, center: [0, 0, 10], segments: 48 }), cylinder({ radius: 20, height: 3, center: [0, 0, 21.5], segments: 96 }))), printer });
+export default () => ({
+  triangles: trianglesOf(
+    jscad.booleans.union(
+      cylinder({ radius: 5, height: 20, center: [0, 0, 10], segments: 48 }),
+      cylinder({ radius: 20, height: 3, center: [0, 0, 21.5], segments: 96 }),
+    ),
+  ),
+  printer,
+});

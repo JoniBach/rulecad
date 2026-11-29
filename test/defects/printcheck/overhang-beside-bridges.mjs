@@ -3,4 +3,7 @@
 import jscad from '@jscad/modeling';
 import { printer, trianglesOf } from './_mesh.mjs';
 import { block, wedge, ribbed } from './_overhangs.mjs';
-export default () => ({ triangles: trianglesOf(jscad.booleans.union(wedge(), ribbed(), block([0, 20, 0], [40, 24, 2]))), printer });
+export default () => ({
+  triangles: trianglesOf(jscad.booleans.union(wedge(), ribbed(), block([0, 20, 0], [40, 24, 2]))),
+  printer,
+});

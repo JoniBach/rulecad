@@ -17,24 +17,36 @@ const isOptions = (o) => o && typeof o === 'object' && !Array.isArray(o);
  *   found: the findings of every model made, each said once (values.count where it came up again); used: whether the design called any of it
  */
 export function designFixings({ sets, printer, material, ops } = {}) {
-  const bound = fixingsFor({ ...(sets && Object.keys(sets).length ? { sets } : {}), ...(printer ? { printer } : {}), ...(ops ? { ops } : {}) });
-  const found = new Map(); let calls = 0;
+  const bound = fixingsFor({
+    ...(sets && Object.keys(sets).length ? { sets } : {}),
+    ...(printer ? { printer } : {}),
+    ...(ops ? { ops } : {}),
+  });
+  const found = new Map();
+  let calls = 0;
   const keep = (r) => {
     const list = Array.isArray(r) ? r : (r?.model ?? r)?.findings;
-    if (Array.isArray(list)) for (const x of list) {
-      if (!x || typeof x.text !== 'string' || typeof x.level !== 'string') continue;
-      const k = `${x.level}|${x.code}|${x.text}`, had = found.get(k);
-      if (had) had.values = { ...had.values, count: (had.values?.count ?? 1) + 1 }; else found.set(k, { ...x });
-    }
+    if (Array.isArray(list))
+      for (const x of list) {
+        if (!x || typeof x.text !== 'string' || typeof x.level !== 'string') continue;
+        const k = `${x.level}|${x.code}|${x.text}`,
+          had = found.get(k);
+        if (had) had.values = { ...had.values, count: (had.values?.count ?? 1) + 1 };
+        else found.set(k, { ...x });
+      }
     return r;
   };
   const fixings = {};
   for (const [k, f] of Object.entries(bound)) {
-    if (typeof f !== 'function') { fixings[k] = f; continue; }
+    if (typeof f !== 'function') {
+      fixings[k] = f;
+      continue;
+    }
     const lead = k === 'lengthFor' ? 2 : 1; // (lengthFor takes the stack first: its options come third)
     fixings[k] = (...a) => {
       calls++;
-      if (material && IN_PART.includes(k) && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null) a[lead] = { material, ...a[lead] };
+      if (material && IN_PART.includes(k) && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null)
+        a[lead] = { material, ...a[lead] };
       return keep(f(...a));
     };
   }

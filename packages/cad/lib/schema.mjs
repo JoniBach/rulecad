@@ -15,7 +15,8 @@ export function schema(name) {
 }
 
 const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
-const fits = (v, t) => t === typeOf(v) || (t === 'number' && typeof v === 'number') || (t === 'integer' && Number.isInteger(v));
+const fits = (v, t) =>
+  t === typeOf(v) || (t === 'number' && typeof v === 'number') || (t === 'integer' && Number.isInteger(v));
 
 /**
  * Problems with a value against a schema: [{ path, message }], empty when it's valid.
@@ -23,8 +24,19 @@ const fits = (v, t) => t === typeOf(v) || (t === 'number' && typeof v === 'numbe
  * @returns {{ path: string, message: string }[]}
  */
 export function validate(value, s, root = s, at = '') {
-  const out = [], here = at || '(top)', p = (k) => (at ? `${at}.${k}` : String(k));
-  if (s.$ref) return validate(value, s.$ref.replace('#/$defs/', '').split('/').reduce((o, k) => o[k], root.$defs), root, at);
+  const out = [],
+    here = at || '(top)',
+    p = (k) => (at ? `${at}.${k}` : String(k));
+  if (s.$ref)
+    return validate(
+      value,
+      s.$ref
+        .replace('#/$defs/', '')
+        .split('/')
+        .reduce((o, k) => o[k], root.$defs),
+      root,
+      at,
+    );
   if (s.anyOf) {
     const each = s.anyOf.map((x) => validate(value, x, root, at));
     // Report the alternative that got furthest (the fewest problems), so a near miss says what's wrong with it
@@ -34,23 +46,37 @@ export function validate(value, s, root = s, at = '') {
   }
   if (s.type) {
     const types = [].concat(s.type);
-    if (!types.some((t) => fits(value, t))) return [{ path: here, message: `should be ${types.join(' or ')}, not ${typeOf(value)}` }];
+    if (!types.some((t) => fits(value, t)))
+      return [{ path: here, message: `should be ${types.join(' or ')}, not ${typeOf(value)}` }];
   }
-  if (s.enum && !s.enum.includes(value)) out.push({ path: here, message: `should be one of ${s.enum.map((x) => JSON.stringify(x)).join(', ')} (got ${JSON.stringify(value)})` });
+  if (s.enum && !s.enum.includes(value))
+    out.push({
+      path: here,
+      message: `should be one of ${s.enum.map((x) => JSON.stringify(x)).join(', ')} (got ${JSON.stringify(value)})`,
+    });
   // (a pattern with a description says what it wants in words; one without, the pattern itself)
-  if (s.pattern && typeof value === 'string' && !new RegExp(s.pattern).test(value)) out.push({ path: here, message: `"${value}" isn't in the expected form: ${s.description || s.pattern}` });
+  if (s.pattern && typeof value === 'string' && !new RegExp(s.pattern).test(value))
+    out.push({ path: here, message: `"${value}" isn't in the expected form: ${s.description || s.pattern}` });
   if (typeOf(value) === 'object') {
     for (const k of s.required || []) if (!(k in value)) out.push({ path: here, message: `needs "${k}"` });
     const props = s.properties || {};
     for (const [k, v] of Object.entries(value)) {
       if (props[k]) out.push(...validate(v, props[k], root, p(k)));
-      else if (s.additionalProperties === false) { const guess = near(k, Object.keys(props)); out.push({ path: p(k), message: `not allowed here${guess ? ` (did you mean "${guess}"?)` : ` (allowed: ${Object.keys(props).join(', ')})`}` }); }
-      else if (s.additionalProperties && typeof s.additionalProperties === 'object') out.push(...validate(v, s.additionalProperties, root, p(k)));
+      else if (s.additionalProperties === false) {
+        const guess = near(k, Object.keys(props));
+        out.push({
+          path: p(k),
+          message: `not allowed here${guess ? ` (did you mean "${guess}"?)` : ` (allowed: ${Object.keys(props).join(', ')})`}`,
+        });
+      } else if (s.additionalProperties && typeof s.additionalProperties === 'object')
+        out.push(...validate(v, s.additionalProperties, root, p(k)));
     }
   }
   if (Array.isArray(value)) {
-    if (s.minItems != null && value.length < s.minItems) out.push({ path: here, message: `needs at least ${s.minItems} entries` });
-    if (s.maxItems != null && value.length > s.maxItems) out.push({ path: here, message: `takes at most ${s.maxItems} entries` });
+    if (s.minItems != null && value.length < s.minItems)
+      out.push({ path: here, message: `needs at least ${s.minItems} entries` });
+    if (s.maxItems != null && value.length > s.maxItems)
+      out.push({ path: here, message: `takes at most ${s.maxItems} entries` });
     value.forEach((v, i) => {
       const item = s.prefixItems?.[i] || s.items;
       if (item) out.push(...validate(v, item, root, `${at}[${i}]`));
@@ -61,5 +87,10 @@ export function validate(value, s, root = s, at = '') {
 
 /** Problems with a file's JSON as findings (code schema), for cad check. @param {any} json @param {'object' | 'assembly' | 'project' | 'rules' | 'layout' | 'problem'} kind @param {string} file */
 export function schemaFindings(json, kind, file) {
-  return validate(json, schema(kind)).map((x) => ({ level: 'fail', text: `${file}: ${x.path}: ${x.message}`, code: 'schema', refs: { file, path: x.path } }));
+  return validate(json, schema(kind)).map((x) => ({
+    level: 'fail',
+    text: `${file}: ${x.path}: ${x.message}`,
+    code: 'schema',
+    refs: { file, path: x.path },
+  }));
 }

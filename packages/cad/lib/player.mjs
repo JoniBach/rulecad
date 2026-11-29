@@ -17,18 +17,45 @@ export function playerData(mechanism, { title = '', version = '', object = '' } 
   const frames = mechanism.frames || [];
   if (!frames.length) throw new Error('the mechanism has no sequence to play: give its lamina a sequence of states');
   const flexures = new Set(Object.keys(mechanism.joints || {}));
-  const kinds = Object.fromEntries([...new Set(frames.flatMap((fr) => Object.keys(fr.parts)))].map((n) => [n, n === 'ground' ? 'ground' : flexures.has(n) ? 'flexure' : 'body']));
+  const kinds = Object.fromEntries(
+    [...new Set(frames.flatMap((fr) => Object.keys(fr.parts)))].map((n) => [
+      n,
+      n === 'ground' ? 'ground' : flexures.has(n) ? 'flexure' : 'body',
+    ]),
+  );
   return {
-    title, version, object, kinds,
+    title,
+    version,
+    object,
+    kinds,
     ground: frames[0].parts.ground ? loopsOf(frames[0].parts.ground) : [],
     frames: frames.map((fr) => ({
-      label: fr.label || (fr.from === fr.to ? fr.from : `${fr.from} to ${fr.to}`), from: fr.from, to: fr.to, t: fr.t,
-      parts: Object.fromEntries(Object.entries(fr.parts).filter(([n]) => n !== 'ground').map(([n, o]) => [n, loopsOf(o)])),
-      ...(fr.forces ? { forces: fr.forces } : {}), ...(fr.energy ? { energy: fr.energy } : {}), ...(fr.strain ? { strain: fr.strain } : {}),
+      label: fr.label || (fr.from === fr.to ? fr.from : `${fr.from} to ${fr.to}`),
+      from: fr.from,
+      to: fr.to,
+      t: fr.t,
+      parts: Object.fromEntries(
+        Object.entries(fr.parts)
+          .filter(([n]) => n !== 'ground')
+          .map(([n, o]) => [n, loopsOf(o)]),
+      ),
+      ...(fr.forces ? { forces: fr.forces } : {}),
+      ...(fr.energy ? { energy: fr.energy } : {}),
+      ...(fr.strain ? { strain: fr.strain } : {}),
     })),
-    curves: (mechanism.curves || []).map((c) => ({ from: c.from, to: c.to, curve: c.curve, events: c.events || [], ...(c.holding ? { holding: c.holding } : {}) })),
-    sequence: mechanism.sequence || [], limit: mechanism.limit ?? null, friction: mechanism.friction ?? 0,
-    joints: mechanism.joints || {}, trip: mechanism.trip || null, shot: mechanism.shot || null,
+    curves: (mechanism.curves || []).map((c) => ({
+      from: c.from,
+      to: c.to,
+      curve: c.curve,
+      events: c.events || [],
+      ...(c.holding ? { holding: c.holding } : {}),
+    })),
+    sequence: mechanism.sequence || [],
+    limit: mechanism.limit ?? null,
+    friction: mechanism.friction ?? 0,
+    joints: mechanism.joints || {},
+    trip: mechanism.trip || null,
+    shot: mechanism.shot || null,
     findings: (mechanism.findings || []).map((f) => ({ level: f.level, code: f.code, text: f.text })),
   };
 }
@@ -40,7 +67,8 @@ export function playerData(mechanism, { title = '', version = '', object = '' } 
  */
 export function playerHtml(data) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
+  const esc = (s) =>
+    String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(`${data.title} ${data.version}`.trim())}</title>

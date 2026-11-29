@@ -13,7 +13,8 @@
 /** @typedef {{ label: string, u: number, units: number, row: string | number, index: number, col: number, x: number, y: number, [property: string]: any }} Key */
 
 // A key as { label, u, …properties }
-const key = (k) => (typeof k === 'string' ? { label: k, u: 1 } : Array.isArray(k) ? { label: k[0], u: k[1] ?? 1 } : { u: 1, ...k });
+const key = (k) =>
+  typeof k === 'string' ? { label: k, u: 1 } : Array.isArray(k) ? { label: k[0], u: k[1] ?? 1 } : { u: 1, ...k };
 const rowOf = (r) => (Array.isArray(r) ? { keys: r } : r);
 // A gap between keys: { "gap": 0.5 } in a row, in key units (no key there, but the keys after it move along)
 const isGap = (k) => k && typeof k === 'object' && !Array.isArray(k) && k.gap != null && k.label == null;
@@ -26,16 +27,30 @@ const isGap = (k) => k && typeof k === 'object' && !Array.isArray(k) && k.gap !=
  * @returns {Key[]}
  */
 export function keys(layout) {
-  const rows = (layout.rows || []).map(rowOf), defaults = layout.defaults || {};
-  const across = width(layout), out = [];
+  const rows = (layout.rows || []).map(rowOf),
+    defaults = layout.defaults || {};
+  const across = width(layout),
+    out = [];
   rows.forEach((r, row) => {
     const { keys: list = [], ...shared } = r;
-    let x = -across / 2, col = 0;
+    let x = -across / 2,
+      col = 0;
     list.forEach((k) => {
-      if (isGap(k)) { x += k.gap; return; }
+      if (isGap(k)) {
+        x += k.gap;
+        return;
+      }
       const props = { ...defaults, ...shared, ...key(k) };
       for (const [n, v] of Object.entries(props)) if (v === '@label') props[n] = props.label; // e.g. legend: the key's label
-      out.push({ ...props, row: props.row ?? row, index: row, col: col++, units: props.u, x: x + props.u / 2, y: (rows.length - 1) / 2 - row });
+      out.push({
+        ...props,
+        row: props.row ?? row,
+        index: row,
+        col: col++,
+        units: props.u,
+        x: x + props.u / 2,
+        y: (rows.length - 1) / 2 - row,
+      });
       x += props.u;
     });
   });
@@ -44,14 +59,20 @@ export function keys(layout) {
 
 // width(layout): the widest row, in key units; depth(layout): the number of rows
 /** The widest row, in key units. @param {Layout} layout @returns {number} */
-export const width = (layout) => Math.max(...(layout.rows || []).map(rowOf).map((r) => (r.keys || []).reduce((s, k) => s + (isGap(k) ? k.gap : key(k).u), 0)));
+export const width = (layout) =>
+  Math.max(
+    ...(layout.rows || []).map(rowOf).map((r) => (r.keys || []).reduce((s, k) => s + (isGap(k) ? k.gap : key(k).u), 0)),
+  );
 /** The number of rows. @param {Layout} layout @returns {number} */
 export const depth = (layout) => (layout.rows || []).length;
 
 // project(layout, fields): only the fields something reads, key by key, so a change to anything else (a legend, when
 // only positions matter) isn't a change to it. Positions always count.
 /** Only the fields something reads, key by key (positions always). @param {Layout} layout @param {string[]} [fields] @returns {object[]} */
-export const project = (layout, fields = []) => keys(layout).map((k) => Object.fromEntries(['row', 'index', 'col', 'u', 'x', 'y', ...fields].map((f) => [f, k[f] ?? null]))); // (x and y too: a gap moves the keys after it)
+export const project = (layout, fields = []) =>
+  keys(layout).map((k) =>
+    Object.fromEntries(['row', 'index', 'col', 'u', 'x', 'y', ...fields].map((f) => [f, k[f] ?? null])),
+  ); // (x and y too: a gap moves the keys after it)
 
 /**
  * A layout from keyboard-layout-editor.com: its JSON download, or the "Raw data" text. Rows, widths and the gaps
@@ -64,10 +85,14 @@ export const project = (layout, fields = []) => keys(layout).map((k) => Object.f
 export function fromKLE(kle) {
   const data = typeof kle === 'string' ? parseRaw(kle) : kle;
   if (!Array.isArray(data)) throw new Error("this isn't a keyboard-layout-editor layout (a list of rows)");
-  const notes = new Set(), rows = [];
+  const notes = new Set(),
+    rows = [];
   let title;
   for (const row of data) {
-    if (!Array.isArray(row)) { if (row && typeof row === 'object') title = row.name; continue; } // the layout's own settings
+    if (!Array.isArray(row)) {
+      if (row && typeof row === 'object') title = row.name;
+      continue;
+    } // the layout's own settings
     const keys = [];
     let next = {};
     for (const item of row) {
@@ -78,8 +103,10 @@ export function fromKLE(kle) {
         continue;
       }
       if (next.x) keys.push({ gap: next.x });
-      if ((next.h && next.h !== 1) || next.w2 || next.h2 || next.x2 || next.y2) notes.add(`${legendOf(item).label || 'a key'} is tall or stepped: placed as ${next.w || 1}u wide`);
-      const { label, legend2 } = legendOf(item), u = next.w || 1;
+      if ((next.h && next.h !== 1) || next.w2 || next.h2 || next.x2 || next.y2)
+        notes.add(`${legendOf(item).label || 'a key'} is tall or stepped: placed as ${next.w || 1}u wide`);
+      const { label, legend2 } = legendOf(item),
+        u = next.w || 1;
       keys.push(legend2 ? { label, u, legend2 } : u === 1 ? label : [label, u]);
       next = {};
     }
@@ -92,13 +119,22 @@ export function fromKLE(kle) {
 function parseRaw(text) {
   // (one row on its own is a list with no lists in it: a three-key macropad's raw data. It is a layout of one row)
   const rows = (data) => (Array.isArray(data) && data.length && !data.some(Array.isArray) ? [data] : data);
-  try { return rows(JSON.parse(text)); } catch {}
+  try {
+    return rows(JSON.parse(text));
+  } catch {}
   const quoted = `[${text}]`.replace(/([{,]\s*)([A-Za-z_][\w]*)\s*:/g, '$1"$2":');
-  try { return rows(JSON.parse(quoted)); } catch { throw new Error("this isn't keyboard-layout-editor data: paste its Raw data, or use its JSON download"); }
+  try {
+    return rows(JSON.parse(quoted));
+  } catch {
+    throw new Error("this isn't keyboard-layout-editor data: paste its Raw data, or use its JSON download");
+  }
 }
 
 // A key's legends: "Q", or "!\n1" (top-left shifted, bottom-left main), up to twelve positions
 function legendOf(text) {
-  const all = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
+  const all = String(text)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
   return all.length > 1 ? { label: all[all.length - 1], legend2: all[0] } : { label: all[0] || '' };
 }

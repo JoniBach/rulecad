@@ -12,5 +12,8 @@ test("create-rulecad's cad range covers the cad in this repository", () => {
   const [a, b, c] = JSON.parse(read('cad/package.json')).version.split('.').map(Number);
   const [ra, rb, rc] = m.slice(1).map(Number);
   const covered = ra === 0 ? a === 0 && b === rb && c >= rc : a === ra && (b > rb || (b === rb && c >= rc));
-  assert.ok(covered, `CAD is ^${ra}.${rb}.${rc} but cad is ${a}.${b}.${c}: raise CAD in create-rulecad/index.mjs to ^${a}.${b}.0`);
+  assert.ok(
+    covered,
+    `CAD is ^${ra}.${rb}.${rc} but cad is ${a}.${b}.${c}: raise CAD in create-rulecad/index.mjs to ^${a}.${b}.0`,
+  );
 });
