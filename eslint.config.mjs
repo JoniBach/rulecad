@@ -5,8 +5,9 @@
 //
 // Code that broke these rules before they came in is listed, per file and rule, in eslint-suppressions.json, so only
 // new code is held to them. The list holds only shadowed names and complexity: the unused names, empty blocks and
-// repeated keys were all put right (#489), and test/lint-clean.test.mjs fails if one is listed again. When you fix one of those, `npm run lint` says so: run `npm run lint -- --prune-suppressions`
-// to take it off the list. Never add to that list by hand.
+// repeated keys were all put right (#489), and test/lint-clean.test.mjs fails if one is listed again. When you fix one
+// of those, `npm run lint` says so: run `npm run lint -- --prune-suppressions` to take it off the list. Never add to
+// that list by hand.
 //
 // The files linted are the ones the formatter lays out (.mjs and .js under packages, test, scripts and docs), less
 // what .prettierignore leaves out: the designs copied into workspaces, the examples and made files.
