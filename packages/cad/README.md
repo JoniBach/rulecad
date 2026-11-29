@@ -1508,9 +1508,9 @@ the rest by addresses (`examples/bench` `axes/x-belt` is one, written by the edi
   only with the two spans equal. The check walks the travel for where the spans differ most (on the kit's layouts, the
   travel's start, near the motor, where span a is short and takes most of the push), and says where the carriage is
   then, which span it is, both lengths and its share; `values.at` is that place, mm along the beam. On the bench's X
-  axis span a takes 92% of the push there. `belt.rub` fails a run that rubs the beam, the rail, the carriage, the clamp or anything else on the
-  carriage (by its box) anywhere through the travel, naming the run, the part and where; for a part on the carriage it
-  gives the `height` that clears it by 1 mm. Its pass says how far the return run passes over the carriage's top
+  axis span a takes 92% of the push there. `belt.rub` fails a run that rubs the beam, the rail, the carriage, the
+  clamp or anything else on the carriage (by its box) anywhere through the travel, naming the run, the part and where;
+  for a part on the carriage it gives the `height` that clears it by 1 mm. Its pass says how far the return run passes over the carriage's top
   (3.4 mm for an MGN12H on a 2020), the room a part on the carriage's free holes has under it.
   `belt.line` fails an idler off the pulley's line past 0.25° (an estimate). `belt.tensioner` says where the block
   must slide along its slot to tension the belt as cut, and fails when the slot has no room left there, saying how
