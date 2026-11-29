@@ -1,35 +1,116 @@
 // The sandbox's import hook: code in the design's project may import @jscad/modeling, @rulecad/shapes, @rulecad/flexures, @rulecad/gears, @rulecad/motors, @rulecad/frames, @rulecad/fixings and files of
 // its own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
+// An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
+// otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
+import fs from 'node:fs';
+import path from 'node:path';
 import { builtinModules } from 'node:module';
-
-let project = '';
-export async function initialize(data) { project = data?.project || ''; }
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ALLOWED = ['@jscad/modeling', '@rulecad/shapes', '@rulecad/flexures', '@rulecad/gears', '@rulecad/motors', '@rulecad/frames', '@rulecad/fixings'];
+
+// Each allowed package's real folder, as the tool itself finds it (from its entry up to the package.json of that
+// name: exports may hide that file), found once; null where the tool can't find the package
+function home(name) {
+  try {
+    for (let d = path.dirname(fileURLToPath(import.meta.resolve(name))); path.dirname(d) !== d; d = path.dirname(d)) {
+      const pj = path.join(d, 'package.json');
+      if (fs.existsSync(pj) && JSON.parse(fs.readFileSync(pj, 'utf8')).name === name) return pathToFileURL(fs.realpathSync(d) + path.sep).href;
+    }
+  } catch { /* not where the tool can find it */ }
+  return null;
+}
+
+// What a file of each package may import by name: the allowed packages and what its package.json says it depends on
+function needs(url) {
+  try {
+    const j = JSON.parse(fs.readFileSync(new URL('package.json', url), 'utf8'));
+    return [...ALLOWED, ...['dependencies', 'peerDependencies', 'optionalDependencies'].flatMap((k) => Object.keys(j[k] || {}))];
+  } catch { return ALLOWED; }
+}
+
+/**
+ * Each allowed package's real folder (a file: URL ending in a slash), or null where the tool can't find it. Found in
+ * the tool's own thread: older Node runs these hooks in a worker, where import.meta.resolve can't find packages, so
+ * the preload works them out and hands them over.
+ * @returns {Record<string, string | null>}
+ */
+export const homesOf = () => Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
+
+let project = '', homes = {}, deps = {};
+/**
+ * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.
+ * @param {{ project?: string, homes?: Record<string, string | null> }} [data]
+ */
+export async function initialize(data) {
+  project = data?.project || '';
+  homes = data?.homes || homesOf();
+  deps = Object.fromEntries(ALLOWED.filter((a) => homes[a]).map((a) => [a, needs(homes[a])]));
+}
+
 const deny = (spec, why) => Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
 // The same check, for in-thread hooks (synchronous) and worker hooks (async)
 export function resolveHook(spec, context, next) {
   const fromDesign = check(spec, context), r = next(spec, context);
-  return fromDesign ? after(spec, r) : r;
+  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
 }
 export async function resolve(spec, context, next) {
   const fromDesign = check(spec, context), r = await next(spec, context);
-  return fromDesign ? after(spec, r) : r;
+  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
+}
+// A design may reach any file of an allowed package, and such a file isn't the design's, so it is free of the rules
+// above: one that imports something the package doesn't depend on would hand that to the design. @jscad/modeling's
+// own tests require('ava'), and an "ava" the workspace installs (a file: dependency, say) may do anything. So a file
+// of an allowed package (not of a package kept in its node_modules) may import only the allowed packages, what its
+// package.json depends on, and its own files.
+const packageAt = (url) => ALLOWED.find((a) => homes[a] && url?.startsWith(homes[a]) && !url.slice(homes[a].length).split('/').some((s) => s.toLowerCase() === 'node_modules'));
+// (before Node looks for a name, and after it finds a relative file)
+function packageCheck(spec, context) {
+  const name = packageAt(context.parentURL);
+  if (name && !isRelative(spec) && (spec.startsWith('node:') || builtinModules.includes(spec) || !deps[name].some((d) => spec === d || spec.startsWith(`${d}/`)))) {
+    throw deny(spec, `${fileURLToPath(context.parentURL)} would import it, and its package ${name} doesn't depend on it (a design may use a package's own files, not the tools its tests use)`);
+  }
+}
+function inPackage(spec, context, r) {
+  const name = isRelative(spec) && packageAt(context.parentURL);
+  if (name && !r.url.startsWith(homes[name])) throw deny(spec, `${fileURLToPath(context.parentURL)} would reach outside its package, ${name}`);
+  return r;
 }
 const isRelative = (spec) => spec.startsWith('./') || spec.startsWith('../');
+const packageOf = (spec) => ALLOWED.find((a) => spec === a || spec.startsWith(`${a}/`));
 // A design's own files are its project's. A path that leaves it is refused wherever it leads: into the workspace's
-// node_modules, say, where any package may be. (The allowed packages are named bare, and may live anywhere.)
+// node_modules, say, where any package may be. An allowed package must lead into its own folder, the one the tool
+// uses, or a copy in the project: not through a link out of the project to some other folder of the same name.
 const after = (spec, r) => {
-  if (isRelative(spec) && !r.url.startsWith(project)) throw deny(spec, 'it is outside the project');
+  if (isRelative(spec)) {
+    if (!r.url.startsWith(project)) throw deny(spec, 'it is outside the project');
+    return r;
+  }
+  const name = packageOf(spec), inside = homes[name];
+  if (!r.url.startsWith(project) && !(inside && r.url.startsWith(inside))) {
+    const to = r.url.startsWith('file:') ? fileURLToPath(r.url) : r.url;
+    const own = inside ? ` (${fileURLToPath(inside)})` : '';
+    throw deny(spec, `it leads outside the package ${name}, to ${to}. A design may use only the copy rulecad itself uses${own} or one inside its project: if the workspace installs another copy, give it the version rulecad uses (npm ls ${name} lists the copies)`);
+  }
   return r;
 };
+// A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters, and
+// never in the package's own node_modules (another package, which may read files: a nested graceful-fs, say). Windows
+// drops a name's trailing dots and spaces and knows NODE_M~1 for node_modules, so those spellings are refused too.
+const odd = (s) => { const t = s.replace(/[. ]+$/, '').toLowerCase(); return t === '' || t === 'node_modules' || s.includes('~'); };
+const climbs = (spec, name) => /[\\%]/.test(spec) || (spec !== name && spec.slice(name.length + 1).split('/').some(odd));
 // Everything under the project is the design's code, a node_modules folder there included
 function check(spec, context) {
   const fromDesign = project && context.parentURL?.startsWith(project);
+  if (!fromDesign) packageCheck(spec, context);
   if (fromDesign) {
     if (spec.startsWith('node:') || builtinModules.includes(spec)) throw deny(spec, 'a design only makes shapes (no files, network or programs)');
-    if (!isRelative(spec) && !ALLOWED.some((a) => spec === a || spec.startsWith(`${a}/`))) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
+    if (!isRelative(spec)) {
+      const name = packageOf(spec);
+      if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
+      if (climbs(spec, name)) throw deny(spec, `a file of ${name} is named by its path inside the package, with no "." or ".." folders, node_modules, backslashes, "%" or "~", and no folder whose name ends in a dot or a space`);
+    }
   }
   return fromDesign;
 }

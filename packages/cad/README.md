@@ -137,7 +137,7 @@ else the current folder:
 ```
 
 - `printer`: the rule set prints are checked against (bed, overhang, layer, bridge, support_gap); a project.json's
-  `printer` wins.
+  `printer` wins. Either is a rule set's plain name (letters, digits, `-` and `_`; see Variables).
 - `targets`: optional. `show` puts a model on display: a module of yours, exporting `show({ title, ttl, mesh, card })`
   (lib/targets.mjs describes it): a smart mirror, a second screen, a slicer. `shorten` stores a link's data for
   short links (`gist`: a secret Gist, through the `gh` command). Leave one out and `cad show` says so, and links stay
@@ -243,6 +243,12 @@ own copy anywhere and name it in `viewUrl`.
   share-alike) carries over to boards made from it: keep such a rule set apart from your others.
 - An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions (`mx_switch.housing_top`),
   since a hyphen there is a minus.
+- Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting
+  with a letter or digit (`x1c`, `m1_6`, `profile-2020-bosch`). Each becomes part of a file's name (`rules/x1c.json`,
+  `projects/keyboard/`), so a name with a space, a dot, a slash or a backslash is refused, with the file and field it
+  was read from (`projects/p/project.json: the "printer" field "../x" is not a plain name`): a workspace's own files
+  cannot make the tool read or write anywhere but where it means to. In `"uses"`, another object is
+  `<project>/<object>`, optionally with `:<variant>` and `@<version>`, never a path to a file.
 - Rules carry `kind`: spec (manufacturer), default (slicer), community (rule of thumb) or measured (your own test
   print, which beats the rest), plus `source` and `checked`.
 
@@ -382,11 +388,19 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   can't write or delete files, start programs or workers, or load addons, and it reads only the workspace and the
   packages designs use, by their real paths (a `node_modules` link spelled through another link, as macOS spells its
   temporary folders through `/tmp` and `/var`, is refused by name: make the link with the real path). To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
-  `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/fixings` and files in its own project (no `node:` modules), `fetch` and its kin are gone, and it is
+  `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings` and files in its own project (no `node:` modules).
+  An import of a package must lead inside that package: a file of it is named by its path there
+  (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or `~`, and the file it finds must be
+  the package's own, as rulecad finds it, or one in the project, so no path or link climbs out of it to another file.
+  A file of such a package may in turn import only what that package depends on (its own tests' tools are refused).
+  `fetch` and its kin are gone, and it is
   started with none of your environment (no tokens). Those shut the ordinary roads to the network, not every one:
   before Node 25 the permission model doesn't cover the network, so a design written to get round them might still
   reach it. Run only designs you trust. It gets its values as data and returns its parts; what it prints
-  (`console.log`) comes out on stderr. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
+  (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
+  written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
+  only files written from a reply are the cache's slow stages, each directly in `.cache/stages/` under a name of the
+  form the cache makes. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
   (or `CAD_TRUST=1`). Board designs (`"engine": "pcb"` in the object's JSON) run in the tool's process, with the board
   engine, not in the sandbox, so a workspace with any is asked about first (below).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:

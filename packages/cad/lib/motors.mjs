@@ -14,6 +14,7 @@ import { threadsBackend } from '@rulecad/fea/threads';
 import { host } from './host.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
+import { isPlainName } from './names.mjs';
 import { solidFill } from './optimise.mjs';
 
 const require = createRequire(import.meta.url);
@@ -164,7 +165,8 @@ export function workingSpeed(model, spec, supply) {
   return model.type === 'dc' ? p.limit / 2 : model.figures.pull_in_torque ? p.limit : model.type === 'servo' ? p.limit : model.type === 'brushless' ? p.limit / 4 : p.limit / 5;
 }
 
-const material = (name) => { const n = String(name || 'pla').toLowerCase().split(/\s/)[0]; try { return { name: n, ...Object.fromEntries(Object.entries(require(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value])) }; } catch { return null; } };
+const material = (name) => { const n = String(name || 'pla').toLowerCase().split(/\s/)[0]; if (!isPlainName(n)) return null; try { // (a name from project.json: never a path out of the kit's rules)
+    return { name: n, ...Object.fromEntries(Object.entries(require(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value])) }; } catch { return null; } };
 
 // The findings: f(level, text, card, extra), as the assembly's check makes them
 export function motorChecks(s, f, helpers, materialName) {

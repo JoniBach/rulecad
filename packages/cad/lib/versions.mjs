@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
+import { plainName, isPlainName } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
 
@@ -57,10 +58,11 @@ export function materialise(d, version) {
   const js = path.join(base, `${d.name}.js`), json = path.join(base, `${d.name}.json`);
   fs.writeFileSync(js, show(rel(d.js)));
   fs.writeFileSync(json, JSON.stringify(object, null, 2));
-  for (const u of (object.uses || []).filter((x) => !x.includes('/'))) fs.writeFileSync(path.join(base, 'rules', `${u}.json`), show(`rules/${u}.json`)); // objects it reads are released on their own
+  // (names from the release's own file, each written as a file here: plain names only, never ../)
+  for (const u of (object.uses || []).filter((x) => !x.includes('/'))) fs.writeFileSync(path.join(base, 'rules', `${plainName(u, 'rule set name', `${tag}'s ${d.name}.json, in its "uses"`)}.json`), show(`rules/${u}.json`)); // objects it reads are released on their own
   // The layouts it could pick, as they were then (only files that existed in that release)
   fs.mkdirSync(path.join(base, 'layouts'), { recursive: true });
-  for (const v of Object.values(object.variables || {})) if (v.type === 'layout') for (const n of v.choice || [v.value]) {
+  for (const v of Object.values(object.variables || {})) if (v.type === 'layout') for (const n of (v.choice || [v.value]).filter(isPlainName)) { // (another name is refused where the layout is read)
     try { fs.writeFileSync(path.join(base, 'layouts', `${n}.json`), show(`projects/${d.project}/layouts/${n}.json`)); } catch {} // a built-in (grid)
   }
   return { ...d, js, json, rulesDir: path.join(base, 'rules'), layoutsDir: path.join(base, 'layouts'), version, tag };

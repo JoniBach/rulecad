@@ -7,6 +7,7 @@ import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema } from './schema.mjs';
 import { CadError } from './errors.mjs';
 import { paths } from './workspace.mjs';
+import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
@@ -58,7 +59,7 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
 }
 
 const assemblyFile = (ref) => {
-  const [project, name] = ref.split('/'), file = path.join(paths.project(project), 'assemblies', `${name}.json`);
+  const [project, name] = ref.split('/'), file = path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`); // (from the command line: never ../, nor ..\ on Windows)
   if (!fs.existsSync(file)) throw new CadError('assembly.missing', `no assembly at ${path.relative(paths.project(project), file)}`, { file });
   return file;
 };
@@ -197,8 +198,8 @@ function entryProblems(what, entry, { ref, file, known, self }) {
     if (!it && made(item)) continue; // a guide's part or a repeated item's copy (key-0-3)
     if (!it) throw new CadError('edit.part', `fit ${side}: no item "${item}" in ${ref} (items: ${list(ids)})`, { file });
     if (it.object) {
-      const [project] = ref.split('/'), obj = path.join(paths.project(project), 'objects', `${String(it.object).split(/[@:]/)[0]}.json`);
-      const parts = fs.existsSync(obj) ? Object.keys(JSON.parse(fs.readFileSync(obj, 'utf8')).parts || { body: {} }) : null;
+      const [project] = ref.split('/'), own = String(it.object).split(/[@:]/)[0], obj = isPlainName(own) && path.join(paths.project(project), 'objects', `${own}.json`); // (a name from the assembly's file: read only where it is plain)
+      const parts = obj && fs.existsSync(obj) ? Object.keys(JSON.parse(fs.readFileSync(obj, 'utf8')).parts || { body: {} }) : null;
       if (parts && !parts.includes(part)) throw new CadError('edit.part', `fit ${side}: ${it.object} has no part "${part}" (parts: ${parts.join(', ')})`, { file });
     }
   }

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { bounds, check as printCheck } from '@rulecad/printcheck';
-import { locate, build } from './design.mjs';
+import { locateIn, build } from './design.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { CadError } from './errors.mjs';
@@ -39,7 +39,7 @@ async function plateParts(s) {
     const it = o.fitting ? items.get(o.id) : null;
     if (o.fitting && !it?.fitting) continue;
     const fitting = it ? { ...it.fitting, pose: 'print' } : null;
-    const b = fitting ? (await fittingBuilt({ ...it, fitting }, o.id, framesContext(), plasticOf(s.project))).b : await build({ ...locate(`${s.project}/${o.objName}`), ...(o.variant ? { variant: o.variant } : {}) }, o.set || {});
+    const b = fitting ? (await fittingBuilt({ ...it, fitting }, o.id, framesContext(), plasticOf(s.project))).b : await build({ ...locateIn(s.project, o.objName), ...(o.variant ? { variant: o.variant } : {}) }, o.set || {});
     const tris = b.parts.flatMap((p) => p.triangles), { lo, hi } = bounds(tris);
     const fil = [...new Set(b.parts.filter((p) => p.role !== 'support').map((p) => p.filament || 'base'))].sort().join('+') || 'base';
     out.push({ id: o.id.replace(/\./g, '_'), source: o.id, object: o.objName, ...(fitting ? { fitting } : {}), variant: o.variant, set: o.set || {}, filament: fil, material: own, hash: b.hash, lo, size: [hi[0] - lo[0], hi[1] - lo[1]], height: hi[2] - lo[2] });

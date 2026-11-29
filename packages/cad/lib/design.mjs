@@ -19,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
-import { runSandboxed, sandboxed } from './sandbox.mjs';
+import { runSandboxed, sandboxed, stageFile } from './sandbox.mjs';
 export { polygons };
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +38,7 @@ import { designFrames, framesContext } from './frames.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
+import { plainName, isObjectRefName } from './names.mjs';
 
 const require = createRequire(import.meta.url);
 const jscad = require('@jscad/modeling');
@@ -51,11 +52,24 @@ export function locate(ref) {
   if (!base.includes(path.sep) || !host.exists(`${base}.json`)) {
     const [project, name] = ref.split('/');
     if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
-    base = path.join(paths.project(project), 'objects', name);
+    base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
   }
+  return designAt(base, variant);
+}
+const designAt = (base, variant) => {
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
   const dir = path.dirname(path.dirname(base));
   return { project: path.basename(dir), name: path.basename(base), js: `${base}.js`, json: `${base}.json`, dir, ...(variant ? { variant } : {}) };
+};
+/**
+ * A design named in a workspace's own file (an assembly's item, a project's "objects", a problem's): `name` is an
+ * object of `project`, optionally with :<variant>, and only ever a plain name. Never a path, as locate() also takes
+ * from the command line: "../../elsewhere/x" in a file would otherwise read a design outside the workspace.
+ * @param {string} project @param {string} name @param {string} [where] the file and field it was read from
+ */
+export function locateIn(project, name, where) {
+  const [plain, variant] = String(name).split(':');
+  return designAt(path.join(paths.project(project), 'objects', plainName(plain, 'object name', where)), variant);
 }
 
 // ---------- objects that read each other ----------
@@ -67,14 +81,18 @@ export const isObjectRef = (u) => String(u).includes('/');
 const building = new Set();
 export async function objectSets(d, object, { trusted = false } = {}) {
   const refs = (object.uses || []).filter(isObjectRef), sets = {}, extra = {};
+  // Its rule sets (the entries without a slash) become paths, rules/<name>.json: plain names only, said with the file they're in
+  for (const u of object.uses || []) if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
   if (!refs.length) return { sets, extra };
   const self = `${d.project}/${d.name}`;
   building.add(self);
   try {
     for (const u of refs) {
+      // (from the object's file: a design reference, never a path that locate() would also take)
+      if (!isObjectRefName(u)) throw new Error(`${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`);
       const [ref, want] = u.split('@'), exact = /^\d+\.\d+\.\d+$/.test(want || '');
       if (building.has(ref)) throw new Error(`${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`);
-      const base = locate(ref), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
+      const base = locateIn(...ref.split('/')), b = await build(exact ? materialise(base, want) : base, {}, { trusted }), version = b.object.version;
       if (want && !exact && !satisfies(version, want)) throw new Error(`${self} uses ${ref} ${want}, but ${ref} is ${version}: change the range, or the design to suit ${version}`);
       const units = Object.fromEntries(Object.entries(b.object.variables || {}).map(([k, x]) => [k, x.unit]));
       const rules = {};
@@ -143,10 +161,28 @@ const own = crypto.createHash('sha256').update(source(import.meta.url) + source(
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes them
 const STAGES = paths.cache('stages'), stageSalt = crypto.createHash('sha256').update(helperSources(flexuresDir) + helperSources(feaDir)).digest('hex');
+// A workspace cloned from elsewhere may hold links of its own in .cache/: a cache file that is a link to a file outside
+// (the trust list, say) would have the tool write what a sandboxed design handed back through it, and a cache folder
+// that is a link would have cache files written, and pruned, somewhere else. So a cache file is written only when it
+// and every folder between it and the workspace are a plain file and plain folders, or not there yet.
+function ownCacheFile(file, root = WS) {
+  if (host.name === 'memory') return true; // (held in memory: nothing on disk to follow)
+  const top = path.resolve(root);
+  let p = path.resolve(file);
+  if (!p.startsWith(top + path.sep)) return false;
+  for (let first = true; p !== top; p = path.dirname(p), first = false) {
+    let st;
+    try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') continue; return false; }
+    if (first ? !(st.isFile() && st.nlink === 1) : !st.isDirectory()) return false;
+  }
+  return true;
+}
 const stageStore = () => ({
   salt: stageSalt,
-  get: (k) => { const f = path.join(STAGES, `${k}.json`); if (process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
-  put: (k, text) => { try { prune(STAGES, STAGES_KEEP); host.writeText(path.join(STAGES, `${k}.json`), text); } catch {} }, // (a cache that can't be written is only slower)
+  // (stageFile: a key that would put its file anywhere but directly in .cache/stages/ has none, a second guard after the
+  // sandbox's own check of the keys a design hands back)
+  get: (k) => { const f = stageFile(STAGES, k); if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined; try { host.touch(f); } catch {} return host.readText(f); }, // (CAD_NO_CACHE: computed afresh, and kept)
+  put: (k, text) => { const f = stageFile(STAGES, k); if (!f || !ownCacheFile(f)) return; try { prune(STAGES, STAGES_KEEP); host.writeText(f, text); } catch {} }, // (a cache that can't be written is only slower)
 });
 const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
 export const pcbEngine = () => import('@rulecad/pcb').catch((e) => {
@@ -164,7 +200,7 @@ export function fixingsContext(d) {
   for (const f of host.list(dir).filter((x) => x.endsWith('.json')).sort()) {
     try { const raw = host.readText(path.join(dir, f)), s = JSON.parse(raw); if (s && s.rules && typeof s.rules === 'object') { sets[s.name ?? f.slice(0, -5)] = s; text.push(raw); } } catch {} // (a broken set is cad check's to name, where a design uses it)
   }
-  const name = printerOf(d.project), peek = (n) => { const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x)); if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`); return readJson(f); };
+  const name = printerOf(d.project), peek = (n) => { plainName(n, 'rule set name'); const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x)); if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`); return readJson(f); };
   let printer = null;
   try { // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
     const set = peek(name), values = resolveWith({ uses: [name] }, { load: peek }).values[name];
@@ -307,7 +343,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     if (df.used()) fixings = df.found();
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
-  try {
+  if (ownCacheFile(hit)) try {
     prune();
     host.writeText(hit, JSON.stringify({ used: entries.filter((e) => e.used).map((e) => e.name), parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })), ...(board || {}), ...(mechanism ? { mechanism } : {}), ...(fixings || mounted ? { fixed: fixed().hash } : {}), ...(fixings ? { fixings } : {}) }));
   } catch {} // a cache that can't be written is only slower

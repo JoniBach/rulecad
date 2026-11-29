@@ -13,7 +13,7 @@
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
     "description": { "type": "string" },
     "note": { "type": "string" },
-    "uses": { "type": "array", "items": { "type": "string" }, "description": "Rule sets (x1c, m3) and other objects (project/object, optionally @version). A screw's holes need none listed: v.fixings reads the thread's set, the printer and the material itself" },
+    "uses": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*(:[^/@]+)?(@[^/]+)?)?$", "description": "a rule set's plain name (letters, digits, - and _, as x1c), or another object as <project>/<object>, optionally with :<variant> and @<version> (keyboard/keycap@^1.0.0), never a path to a file" }, "description": "Rule sets (x1c, m3) and other objects (project/object, optionally :variant and @version), each name plain: letters, digits, - and _. A screw's holes need none listed: v.fixings reads the thread's set, the printer and the material itself" },
     "material": { "type": "string" },
     "orientation": { "type": "string", "description": "How it sits on the bed, and anything the printer or the person assembling it should know" },
     "role": { "enum": ["part", "reference", "board"], "description": "reference: drawn faint and never printed (a switch, a tablet); board: a circuit board" },

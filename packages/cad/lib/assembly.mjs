@@ -27,7 +27,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { paths, printerOf } from './workspace.mjs';
-import { locate, build, readObject, jscad } from './design.mjs';
+import { plainName, isPlainName } from './names.mjs';
+import { locateIn, build, readObject, jscad } from './design.mjs';
 import { materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
 import { bounds } from '@rulecad/printcheck';
@@ -64,8 +65,8 @@ import { frameSquareChecks, frameBuild } from './framebuild.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
 
-export const assemblyPath = (ref) => { const [project, name] = String(ref).split('/'); return path.join(paths.project(project || ''), 'assemblies', `${name || ''}.json`); };
-export const isAssembly = (ref) => String(ref).includes('/') && host.exists(assemblyPath(ref.split('@')[0]));
+export const assemblyPath = (ref) => { const [project, name] = String(ref).split('/'); return path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`); };
+export const isAssembly = (ref) => { const [project, name] = String(ref).split('@')[0].split('/'); return isPlainName(project) && isPlainName(name) && host.exists(assemblyPath(`${project}/${name}`)); }; // (a path or a name that climbs is not an assembly: locate() says what it is)
 
 export { satisfies }; // from @rulecad/versions
 
@@ -161,21 +162,21 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       if (typeof x !== 'string') return x;
       try { return num(x); } catch {}
       if (!it.object || !new RegExp(`\\b${it.id}\\.`).test(x)) return x;
-      if (!own) { const [r, named] = String(it.object).split(':'), [objName, pin] = r.split('@'), d = locate(`${project}/${objName}`); own = (await build({ ...(pin ? materialise(d, pin) : d), ...((named || it.variant) ? { variant: named || it.variant } : {}) }, base, opts)).values; }
+      if (!own) { const [r, named] = String(it.object).split(':'), [objName, pin] = r.split('@'), d = locateIn(project, objName, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`); own = (await build({ ...(pin ? materialise(d, pin) : d), ...((named || it.variant) ? { variant: named || it.variant } : {}) }, base, opts)).values; }
       return evaluate(x, (n) => { if (n.startsWith(`${it.id}.`)) { const v = own[n.slice(it.id.length + 1)]; if (typeof v === 'number') return v; } return lookup(n); });
     };
     const posed = {};
     for (const [k, x] of Object.entries(ownSets[it.id] || {})) posed[k] = await ownValue(x);
     const set = { ...(it.set || {}), ...from, ...posed, ...(overrides[it.id] || {}), ...(it.assembly ? {} : extra) };
     // Built for the mirror, an object's mirror settings win (no legends), so copies that differ only there are one shape
-    if (opts.mirror && it.object) for (const k of Object.keys(readObject(locate(`${project}/${String(it.object).split(/[:@]/)[0]}`)).mirror || {})) delete set[k];
+    if (opts.mirror && it.object) for (const k of Object.keys(readObject(locateIn(project, String(it.object).split(/[:@]/)[0], `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`)).mirror || {})) delete set[k];
     const sub = it.assembly ? extra : {}; // a component's values go to its items: { cap: { units: 1.5 } }
     const key = JSON.stringify([it.object, it.variant, it.assembly, set, sub]);
     if (!built.has(key)) {
       if (it.assembly) built.set(key, { key, sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], sub, { ...opts, pose: undefined }) }); // a pose names the outer assembly's joints
       else {
         const [ref, named] = String(it.object).split(':'), [objName, pin] = ref.split('@'), variant = named || it.variant;
-        const d = locate(`${project}/${objName}`), at = { ...(pin ? materialise(d, pin) : d), ...(variant ? { variant } : {}) };
+        const d = locateIn(project, objName, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "object"`), at = { ...(pin ? materialise(d, pin) : d), ...(variant ? { variant } : {}) };
         const b = await build(at, set, opts);
         built.set(key, { key, objName, b, version: pin || b.object.version, variant, role: ['reference', 'board'].includes(b.object.role) ? 'reference' : 'part', set: base }); // a board is made by a fab: checked, never printed. set: what it's made with, as printed (not bent by a pose)
       }
@@ -193,7 +194,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     if (rl) {
       // A layout file in the project's layouts/, or (older assemblies) object/name: a layout kept in an object's .json
       const [lp, ln] = String(rl).includes('/') ? String(rl).split('/') : [null, rl];
-      const data = lp ? readObject(locate(`${project}/${lp}`)).layouts?.[ln] : readLayout(project, ln);
+      const data = lp ? readObject(locateIn(project, lp, `projects/${project}/assemblies/${name}.json, item ${it.id}'s "repeat" layout`)).layouts?.[ln] : readLayout(project, ln);
       if (!data) throw new Error(`item ${it.id}: no layout "${ln}" in ${lp}.json`);
       const step = num(it.repeat.step);
       // Values each copy sets: its width, a value for its row (rows: { "cap.row": ["R1", …] }) and constants (each)
