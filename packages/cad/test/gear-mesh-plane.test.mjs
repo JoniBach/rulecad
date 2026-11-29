@@ -42,8 +42,9 @@ test("a meshed pair's faces must overlap along their axes: lifted clear fails, a
       "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [40, 30, v.t], center: [0, -40, v.t / 2] }) }\n",
     );
     fs.mkdirSync(path.join(ws, 'projects/demo/assemblies'));
-    // the pinion, the wheel and the rack each lifted this far above the plate (no engage fit anywhere)
-    const train = ({ pinion = 0, wheel = 0, rack = 0 } = {}) =>
+    // the pinion, the wheel and the rack each lifted this far above the plate (no engage fit anywhere); shift, the
+    // wheel's profile shift as its mesh gives it (the wheel is drawn unshifted)
+    const train = ({ pinion = 0, wheel = 0, rack = 0, shift = 0 } = {}) =>
       fs.writeFileSync(
         path.join(ws, 'projects/demo/assemblies/train.json'),
         JSON.stringify({
@@ -71,7 +72,12 @@ test("a meshed pair's faces must overlap along their axes: lifted clear fails, a
               child: 'wheel.axis',
               min: -360,
               max: 360,
-              mesh: { with: 'drive', module: 'pinion.module', teeth: ['pinion.teeth', 'wheel.teeth'] },
+              mesh: {
+                with: 'drive',
+                module: 'pinion.module',
+                teeth: ['pinion.teeth', 'wheel.teeth'],
+                ...(shift ? { shift: [0, shift] } : {}),
+              },
             },
             {
               id: 'slide',
@@ -130,6 +136,15 @@ test("a meshed pair's faces must overlap along their axes: lifted clear fails, a
     assert.equal(dropped.slide.level, 'fail');
     assert.match(dropped.slide.text, /drive and slide \(pinion and bar\): faces overlap 0 of 5\.75 mm/);
     assert.equal(dropped.turn.level, 'pass');
+
+    // the mesh says the wheel is shifted by half a module, but it is drawn unshifted: its teeth are not on the tip
+    // circle the mesh gives, so the overlap is unchecked, and said so (not passed)
+    train({ shift: 0.5 });
+    const unshifted = faces(JSON.stringify({ findings: cad.findings('check', 'demo/train', '--json') }));
+    assert.equal(unshifted.turn.level, 'warn', JSON.stringify(unshifted.turn));
+    assert.match(unshifted.turn.text, /drive and turn \(pinion and wheel\): no teeth found on wheel's tip circle/);
+    assert.equal(unshifted.turn.values, undefined);
+    assert.equal(unshifted.slide.level, 'pass');
   } finally {
     done();
   }
