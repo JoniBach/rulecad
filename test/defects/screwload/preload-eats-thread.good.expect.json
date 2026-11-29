@@ -1,0 +1,8 @@
+{
+  "check": "screwload",
+  "about": "the same screw tightened to 0.33 N m clamps with 550 N, so the thread holds the preload and the pull twice over",
+  "finding": "fixings-1",
+  "code": "screwLoad.margin",
+  "level": "pass",
+  "text": "2.02 times the preload and this pull together"
+}

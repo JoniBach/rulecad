@@ -7,6 +7,7 @@ import { closestAt } from '@rulecad/fit';
 import { compare } from '@rulecad/versions';
 import { resolve, lint } from '@rulecad/variables';
 import { keys } from '@rulecad/keyboard-layout';
+import { screwLoad } from '@rulecad/fixings';
 
 /** @typedef {{ level: string, code: string, text?: string }} Finding */
 
@@ -56,4 +57,7 @@ export const checks = {
       return [{ level: 'fail', code: 'layout.refused', text: e.message }];
     }
   },
+
+  // { fixing, options }: screwLoad's own findings for one screw under its share (screwLoad.margin, screwLoad.slip)
+  screwload: ({ fixing, options }) => screwLoad(fixing, options).findings,
 };

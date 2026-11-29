@@ -763,22 +763,23 @@ test('screwGroup: a load shared between screws, across the joint by distance fro
   assert.throws(() => screwGroup([], {}), /places lists each screw's \[x, y\]/); assert.throws(() => screwGroup([[0, 0]], { force: [1, 'a'] }), /force is \[x, y, z\] in numbers/);
 });
 
-test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 30.3 times its load, the thread first, as worked by hand', () => {
+test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63 times its preload and load, the thread first, as worked by hand', () => {
   // By hand: W = 2 kg × 9.80665 = 19.613 N, all on one screw (screwGroup above).
   // Thread: 0.875 π d Le = 0.875 π 3 × 5 = 41.233 mm², at 39 MPa (pla.strength) / √3 = 22.517 MPa: strips at 928.4 N.
   // Preload at 0.2 N·m: F = T / (K d) = 0.2 / (0.2 × 0.003) = 333.3 N (fixings.nut_factor 0.2).
-  // Thread margin: (928.4 - 333.3) / 19.613 = 30.34. Screw: proof load (π/4)(3 - 0.9382 × 0.5)² × 580 = 2917.9 N, (2917.9 - 333.3) / 19.613 = 131.78.
+  // Thread margin: the preload and the pull together, 928.4 / (333.3 + 19.613) = 2.63. Screw: proof load (π/4)(3 - 0.9382 × 0.5)² × 580 = 2917.9 N, (2917.9 - 333.3) / 19.613 = 131.78.
   const W = 2 * 9.80665, l = screwLoad('M3', { tension: W, depth: 5, material: 'pla', torque: 0.2 });
   assert.equal(l.strip, 928.4); assert.equal(l.proof, 2917.9); assert.deepEqual(l.preload, { force: 333.3, torque: 0.2, given: true });
-  near(l.margins.thread, (928.4 - 333.3) / W, 0.01, 'the thread'); near(l.margins.screw, (2917.9 - 333.3) / W, 0.01, 'the screw'); assert.equal(l.margin, l.margins.thread); assert.equal(l.governs, 'thread'); assert.equal(l.margins.slip, null);
-  assert.equal(l.findings[0].level, 'pass'); assert.match(l.findings[0].text, /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate\): its thread in pla strips at about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 30\.34 times this pull over the preload; the screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 30\.34 times the load, the thread first$/);
+  near(l.margins.thread, 928.4 / (333.3 + W), 0.01, 'the thread'); near(l.margins.screw, (2917.9 - 333.3) / W, 0.01, 'the screw'); assert.equal(l.margin, l.margins.thread); assert.equal(l.governs, 'thread'); assert.equal(l.margins.slip, null);
+  assert.equal(l.findings[0].level, 'pass'); assert.match(l.findings[0].text, /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 2\.63 times the preload and this pull together; the screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, the thread first$/);
   for (const k of ['pla.strength', 'fixings.shear_ratio', 'fixings.load_margin', 'm3.proof_stress']) assert.ok(l.rests.some((r) => r.name === k), k);
-  // no torque given: the most that leaves the thread twice the pull, within the seat's 550 N: the seat's, at 0.33 N·m; with 5 N of shear it slips 15 times short of it
+  // no torque given: the most that leaves the thread twice the preload and the pull (928.4 / 2 - 19.6 = 444.6 N), within
+  // half the seat's 553 N (276.5 N): the seat's, 0.2 × 0.003 × 276.5 = 0.166, rounded down to 0.16 N·m, 266.7 N; with 5 N of shear it slips 7.3 times short of it
   const free = screwLoad('M3', { tension: W, shear: 5, depth: 5, material: 'pla', most: 553 });
-  assert.deepEqual(free.preload, { force: 550, torque: 0.33, given: false }); near(free.margins.slip, (0.3 * 550) / (5 + 0.3 * W), 0.01, 'μ F / (S + μ T)');
+  assert.deepEqual(free.preload, { force: 266.7, torque: 0.16, given: false }); near(free.margins.slip, (0.3 * 266.7) / (5 + 0.3 * W), 0.01, 'μ F / (S + μ T)');
   assert.ok(free.rests.some((r) => r.name === 'fixings.clamp_friction' && r.kind === 'estimate')); assert.equal(free.findings[1].code, 'screwLoad.slip');
-  // a heavy pull: the preload is held down to leave the thread twice it, and the torque said; past half the strip load it warns, past it fails
-  const heavy = screwLoad('M3', { tension: 400, depth: 5, material: 'pla' }); assert.equal(heavy.preload.torque, 0.07); assert.ok(heavy.margin >= 2, heavy.margin);
+  // a heavy pull: the preload is held down to leave the thread twice the two (928.4 / 2 - 400 = 64.2 N, 0.03 N·m), and the torque said; past half the strip load it warns, past it fails
+  const heavy = screwLoad('M3', { tension: 400, depth: 5, material: 'pla' }); assert.equal(heavy.preload.torque, 0.03); assert.ok(heavy.margin >= 2, heavy.margin);
   assert.equal(screwLoad('M3', { tension: 600, depth: 5, material: 'pla' }).findings[0].level, 'warn'); assert.equal(screwLoad('M3', { tension: 1000, depth: 5, material: 'pla' }).findings[0].level, 'fail');
   // shear and pull on the screw itself: von Mises on its stress area; in an insert or a nut the thread is not checked, and says why
   const nutted = screwLoad('M3', { tension: 1000, shear: 500, end: 'nut', torque: 1 }); assert.equal(nutted.margins.thread, null); assert.equal(nutted.governs, 'screw'); assert.match(nutted.findings[0].text, /in a steel nut, not checked here/);

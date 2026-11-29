@@ -6389,9 +6389,10 @@ What the check says, screw by screw:
   of 0.33 N m; the countersunk heads sit in an 89.8° countersink, flush with the back.
 - `fasten.access`: a 2.5 mm hex key reaches each cap head along its axis, and a 2 mm key each countersunk head, with
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
-- `fasten.load`: with the shelf's 2 kg, the front screws hold 41.4 times the load, the pilot's thread in PLA first;
-  the back screws 32.6 times, the screw first (the nut's thread is steel and not checked). Each holds its shear by
-  friction 9.5 and 3.6 times over. The torque on the back screws is given (0.3 N m), because the check holds the
+- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.16 N m, half what the seat under the head
+  takes, and the pilot's thread in PLA holds that preload and the pull 4.3 times over; the back screws hold 32.6 times
+  the load, the screw first (the nut's thread is steel and not checked). Each holds its shear by friction 4.6 and 3.6
+  times over. The torque on the back screws is given (0.3 N m), because the check holds the
   pressure under a flat seat and not yet on a countersink's cone.
 
 Each relation is reckoned as if it held the bracket alone, so the two figures are each the worst case. They rest on
@@ -6411,7 +6412,7 @@ The design rule is the smallest part that carries its load about twice over. By 
 |---|---|---|---|---|
 | Bracket's web | At the foot, 23.6 mm in from the shelf's weight, a section 44 mm deep and 3 mm thick | 463 N mm | 0.48 MPa | 81 times |
 | Plate | At the lowest post, 19 mm above its bottom edge, which bears on the wall; the top wall screw pulls 780 / 64 = 12.2 N | 232 N mm | 7.7 MPa | 5 times |
-| Front screws | `fasten.load` | 16.3 N of pull | | 41.4 times |
+| Front screws | `fasten.load` | 16.3 N of pull and a 266.7 N preload | | 4.3 times |
 | Back screws | `fasten.load` | 65.2 N of pull | | 32.6 times |
 
 The web's section modulus is 3 × 44² / 6 = 968 mm³ and the plate's 20 × 3² / 6 = 30 mm³; each stress is the moment

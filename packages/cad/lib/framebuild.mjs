@@ -302,16 +302,17 @@ function buildFrame(s) {
     });
     // a join made before its bay is squared is left snug, and tightened at that square step, which says so too
     steps.forEach((x, i) => { if (x.kind !== 'join' || !x.joins?.length) return; const sq = steps.slice(i + 1).find((y) => y.kind === 'square'); if (sq) x.lines = [...(x.lines ?? []), `Snug for now: tightened to its torque at step ${sq.n}, once square`]; });
-    // the tightening of each kind of join: the least its screws' seats take, or the torque given
+    // the tightening of each kind of join: the least its screws' seats take, or the torque given (thread: where that
+    // least is half what a thread in plastic strips at)
     const byKind = new Map();
     for (const j of joins) for (const f of s.fits.filter((q) => j.fasten.includes(q.fasten) && q.tighten)) {
-      const k = byKind.get(j.kind) ?? { kind: j.kind, joins: 0, fasteners: new Set(), keys: new Set(), torque: Infinity, given: false, load: false };
-      k.torque = Math.min(k.torque, f.tighten.torque); k.given ||= !!f.tighten.given; k.load ||= !!f.tighten.load; if (f.fastener) k.fasteners.add(f.fastener); if (f.key) k.keys.add(f.key);
+      const k = byKind.get(j.kind) ?? { kind: j.kind, joins: 0, fasteners: new Set(), keys: new Set(), torque: Infinity, given: false, load: false, thread: false };
+      k.thread = f.tighten.torque < k.torque ? !!f.tighten.thread : k.thread || (f.tighten.torque === k.torque && !!f.tighten.thread); k.torque = Math.min(k.torque, f.tighten.torque); k.given ||= !!f.tighten.given; k.load ||= !!f.tighten.load; if (f.fastener) k.fasteners.add(f.fastener); if (f.key) k.keys.add(f.key);
       byKind.set(j.kind, k);
     }
     for (const j of joins) if (byKind.has(j.kind)) byKind.get(j.kind).joins++;
     const torques = [...byKind.values()].map((k) => ({ kind: k.kind, joins: k.joins, fasteners: [...k.fasteners], key: [...k.keys].join(' or '), torque: k.torque,
-      why: k.given ? 'as given' : k.load ? 'what the joint\'s load leaves the thread' : 'at most: what the seat under the head takes (a slot\'s lips under a blind join\'s head, an estimate), or the screw tightened fully, the less' }));
+      why: k.given ? 'as given' : k.load ? 'what the joint\'s load leaves the thread' : k.thread ? 'at most: half what the thread in plastic is estimated to strip at, less than the seat under the head takes' : 'at most: what the seat under the head takes (a slot\'s lips under a blind join\'s head, an estimate), or the screw tightened fully, the less' }));
     return { steps, torques };
   }
 }
