@@ -279,12 +279,20 @@ function ownCacheFile(file, root = WS) {
 // The files of the workspace a design imported (its project's helpers: lid.js's ./box.js), as each reads now: { path in
 // the workspace, with forward slashes: its SHA-256 }. A kept build was made from them as much as from the design's own
 // text, so it holds only while each reads as it did when the build was made. Null when one of them can't be read
-// as a file of the workspace (gone, or reached through a link out of it): such a build is never kept, nor a kept one
-// used.
+// as a file of the workspace (gone, outside it, in its node_modules, or reached through a link out of it): such a build
+// is never kept, nor a kept one used. (A kept build's list comes from .cache/, which a cloned workspace may bring: a
+// path that climbs out, or names a file elsewhere, is never read, whatever it hashed to.)
+const ownPath = (f) =>
+  typeof f === 'string' &&
+  f !== '' &&
+  !path.isAbsolute(f) &&
+  !path.posix.isAbsolute(f) &&
+  !/^[a-zA-Z]:|\\/.test(f) &&
+  f.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && s.toLowerCase() !== 'node_modules');
 function importHashes(files) {
   const out = {};
   for (const f of files) {
-    if (typeof f !== 'string' || !f) return null;
+    if (!ownPath(f)) return null;
     try {
       out[f] = crypto
         .createHash('sha256')

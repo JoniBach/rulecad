@@ -92,12 +92,14 @@ export async function resolve(spec, context, next) {
   const r = await next(spec, context);
   return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
-// IMPORTED's text: the list as it stands (the runner imports it once, after the design's main has run)
+/** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after
+ * the design's main has run); any other module as Node loads it. */
 export function loadHook(url, context, next) {
   return url === IMPORTED
     ? { format: 'module', source: `export default ${JSON.stringify([...imported])};`, shortCircuit: true }
     : next(url, context);
 }
+/** The import hook's load, in a worker (older Node): as loadHook. */
 export async function load(url, context, next) {
   return url === IMPORTED ? loadHook(url, context) : next(url, context);
 }

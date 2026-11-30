@@ -149,6 +149,68 @@ test('cache imports: cad check and cad export of the starter lid follow an edit 
   }
 });
 
+test('cache imports: a file from outside the workspace is never followed, so its build is not kept, nor one a cloned .cache lists', () => {
+  const { ws, done } = workspace();
+  const outside = fs.mkdtempSync(path.join(path.dirname(ws), 'rulecad-outside-'));
+  try {
+    helped(ws);
+    const far = path.join(outside, 'far.js');
+    fs.writeFileSync(far, 'export const far = 0\n');
+    const script = (body) =>
+      spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const { build, locate } = await import(${lib('design.mjs')});
+          const out = [];
+          ${body}
+          console.log(JSON.stringify(out));
+        `,
+        ],
+        {
+          cwd: ws,
+          encoding: 'utf8',
+          env: { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json'), CAD_TRUST: '1' },
+        },
+      );
+    const run = (body) => {
+      const r = script(body);
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout.trim().split('\n').pop());
+    };
+    // a kept build whose list a cloned .cache has added a file outside the workspace to (with that file's true hash):
+    // the file is not read, and the build is made afresh
+    const kept = path.join(ws, '.cache/builds');
+    assert.deepEqual(
+      run(`
+        out.push(!!(await build(locate('demo/held'))).cached);
+        for (const f of fs.readdirSync(${JSON.stringify(kept)})) {
+          const p = path.join(${JSON.stringify(kept)}, f), j = JSON.parse(fs.readFileSync(p, 'utf8'));
+          j.imports[path.relative(${JSON.stringify(ws)}, ${JSON.stringify(far)}).split(path.sep).join('/')] =
+            (await import('node:crypto')).createHash('sha256').update(fs.readFileSync(${JSON.stringify(far)})).digest('hex');
+          fs.writeFileSync(p, JSON.stringify(j));
+        }
+        out.push(!!(await build(locate('demo/held'))).cached);
+      `),
+      [false, false],
+    );
+    // a trusted design that imports a file outside the workspace: built afresh each time, never kept
+    const held = path.join(ws, 'projects/demo/objects/held.js');
+    fs.writeFileSync(held, `import ${JSON.stringify(pathToFileURL(far).href)}\n${fs.readFileSync(held, 'utf8')}`);
+    assert.deepEqual(run(`for (let i = 0; i < 2; i++) out.push(!!(await build(locate('demo/held'))).cached);`), [
+      false,
+      false,
+    ]);
+  } finally {
+    fs.rmSync(outside, { recursive: true, force: true });
+    done();
+  }
+});
+
 test('cache imports: a reply from the sandbox may list only files of its project, and only as a list of names', async () => {
   const { checkReply } = await import(new URL('./lib/sandbox.mjs', CAD));
   assert.equal(checkReply({ parts: [], read: [], imports: ['file:///p/objects/box.js'] }), null);
