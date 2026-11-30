@@ -189,6 +189,19 @@ test('the placed-shapes form is checked before decode() expands it: a shape, a p
   }
 });
 
+test("a placed-shapes link's own q, p, t and parts are left out, not the model made from its shapes", async () => {
+  const shape = { role: 'part', label: 'cap', ...fromTriangles(tris) },
+    placed = { title: 'keys', shapes: [shape], place: [[0, ...I]], q: 1, p: [0, 0, 0], t: [], parts: [['x', 'part']] },
+    warnings = [],
+    m = await decode(token(placed), { warnings });
+  assert.deepEqual(
+    warnings.map((f) => f.values.path),
+    ['q', 'p', 't', 'parts'],
+  );
+  assert.deepEqual(m, await decode(token({ title: 'keys', shapes: [shape], place: [[0, ...I]] })));
+  assert.equal(m.t.length, 6);
+});
+
 test('a field the table does not have is warned about and left out, not refused', async () => {
   const model = { ...base, colour: 'red', motion: { ...arm.motion, joints: [{ ...joint('j', 0), spring: 3 }] } },
     found = check(model);

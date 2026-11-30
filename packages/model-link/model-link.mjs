@@ -204,7 +204,8 @@ export async function decode(token, { warnings } = {}) {
     if (Array.isArray(holder)) holder.length = Math.min(holder.length, key);
     else {
       delete holder[key];
-      if (holder === model) delete made[key];
+      // (a placed-shapes link's own q, p, t or parts are not what spread() made in their place: those stay)
+      if (holder === model && !(made !== model && SPREAD.includes(key))) delete made[key];
     }
   }
   warnings?.push(...found.filter((f) => f.level === 'warn'));
@@ -1116,7 +1117,8 @@ export function expand(m) {
   if (bad) throw new Error(message(bad));
   return spread(m);
 }
-// (the copies made, once the shapes and places are known to be sound)
+// (the copies made, once the shapes and places are known to be sound; SPREAD: the fields it makes)
+const SPREAD = ['q', 'p', 't', 'parts'];
 function spread(m) {
   const { shapes, place, ...meta } = m;
   const list = place.map(([i, ...rest], n) => {
