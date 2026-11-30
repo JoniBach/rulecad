@@ -2,7 +2,7 @@
 // check) does its file work through `host`; the CLI uses Node's (the default). A test, or later a browser, swaps in
 // another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
 // packages, the published rule sets) from disk.
-//   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)
+//   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
 //   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
 //   tool's own process (a trusted one)
 //   host.runDesign(request): run a design in the sandbox, another process that can't write files, start programs or
@@ -29,6 +29,7 @@ export const nodeHost = {
   },
   list: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
   mtime: (f) => fs.statSync(f).mtimeMs,
+  size: (f) => fs.statSync(f).size,
   remove: (f) => fs.rmSync(f, { force: true }),
   touch: (f) => {
     const now = new Date();
@@ -147,6 +148,7 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       ];
     },
     mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : fs.statSync(f).mtimeMs),
+    size: (f) => (inside(f) ? Buffer.byteLength(mem.get(path.resolve(f)) ?? '', 'utf8') : fs.statSync(f).size),
     remove: (f) => {
       mem.delete(path.resolve(f));
     },

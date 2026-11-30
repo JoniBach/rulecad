@@ -21,6 +21,7 @@ import { located, lineOf } from './errors.mjs';
 import { host, readJson, cached } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
+import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
 import { Worker } from 'node:worker_threads';
 export { polygons };
 import fs from 'node:fs';
@@ -300,6 +301,39 @@ function clearOldStages() {
         // (left for another run)
       }
 }
+// Room for a file of n bytes in a design's own folder (dir) of a cache written from replies (top: .cache/stages or
+// .cache/routes), within what that folder and every design's folder there may hold (kept.mjs STAGES_HELD): the files
+// that would take it past go first (roomFor). False when there is none. Only the design folders' own plain files are
+// counted and removed, never through a link (a flat file of .cache/routes is the tool's own route cache: not one of these).
+function makeRoom(top, dir, n, held) {
+  const plain = (p, folder) => {
+    if (host.name === 'memory') return true;
+    try {
+      const st = fs.lstatSync(p);
+      return folder ? st.isDirectory() : st.isFile() && st.nlink === 1;
+    } catch {
+      return false;
+    }
+  };
+  const files = [];
+  for (const sub of host.list(top)) {
+    const folder = path.join(top, sub);
+    if (!plain(folder, true)) continue;
+    for (const f of host.list(folder)) {
+      const p = path.join(folder, f);
+      if (!plain(p, false)) continue;
+      try {
+        files.push({ p, own: folder === dir, t: host.mtime(p), size: host.size(p) });
+      } catch {
+        // (gone meanwhile)
+      }
+    }
+  }
+  const gone = roomFor(files, n, held);
+  if (!gone) return false;
+  for (const p of gone) host.remove(p);
+  return true;
+}
 function stageStore(d) {
   const dir = designFolder(STAGES, d);
   return {
@@ -323,7 +357,7 @@ function stageStore(d) {
       try {
         clearOldStages();
         prune(dir, STAGES_KEEP);
-        host.writeText(f, text);
+        if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) host.writeText(f, text);
       } catch {
         // (a cache that can't be written is only slower)
       }
@@ -350,7 +384,7 @@ const routeStore = (d) => {
       if (!f || !ownCacheFile(f)) return;
       try {
         prune(dir, ROUTES_KEEP);
-        host.writeText(f, text);
+        if (makeRoom(paths.cache('routes'), dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) host.writeText(f, text);
       } catch {
         // (a cache that can't be written is only slower)
       }

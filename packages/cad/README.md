@@ -416,7 +416,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
   which no other design reads, under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
   build (a design that makes more is built all the same, the rest made again next time; a reply that hands back more
-  is refused). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
+  is refused). Each design's folder holds at most 512 MB, and `.cache/stages/` 2 GB in all: past a folder's limit its own
+  oldest files go, past the whole cache's the oldest of any design's, so many designs, or one built again and again, can't fill the disk either
+  (a stage that goes is worked out again next time). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
   more in all (Node itself, typed arrays, WebAssembly memory, output not yet sent): past any limit its process is
   stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
   ever or fills memory without end can't hang the command or take the machine down with it. What a design sends back
@@ -432,7 +434,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   and memory limits. The routes the autorouter finds come back the same way and are written
   to the design's own folder of `.cache/routes/`, read back by that board alone, each under a name of the form the
   route cache makes (a route cache you share between workspaces with `RULECAD_ROUTE_CACHE` is read, never written,
-  from the sandbox). A board build takes a little longer for
+  from the sandbox; these folders hold at most 128 MB each, 512 MB in all). A board build takes a little longer for
   it (a second process starts and loads the engine).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:
   `"sandbox": false` or a target that is a module of its own (in cad.config.json). Only the kit's own targets, by their

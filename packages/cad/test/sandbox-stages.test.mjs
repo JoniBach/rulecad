@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspace, object } from './helpers.mjs';
@@ -207,3 +208,79 @@ test("the sandbox's runner keeps no more than the cap the tool takes, so an hone
   small.put(key(4), '1');
   assert.equal(small.kept[key(4)], undefined, 'full again');
 });
+
+// A way round the cap on one reply: many designs (a workspace cloned from someone else), or one design built again and
+// again with other inputs, each handing back its 256 MB, filled the disk all the same. So each design's folder, and the
+// cache as a whole, hold no more than kept.mjs says: past it the oldest files go, the design's own first.
+test('the files to make room for a stage: the design folder’s own oldest first, then the oldest of the cache', async () => {
+  const { roomFor } = await import(LIB('kept.mjs'));
+  const held = { folder: { count: 3, bytes: 10 }, all: { count: 5, bytes: 20 } },
+    f = (p, own, t, size) => ({ p, own, t, size });
+  assert.deepEqual(roomFor([f('a', true, 1, 4), f('b', false, 0, 4)], 4, held), [], 'room already');
+  assert.deepEqual(
+    roomFor([f('a', true, 2, 4), f('b', true, 1, 4), f('x', false, 0, 1)], 4, held),
+    ['b'],
+    'own oldest',
+  );
+  assert.deepEqual(
+    roomFor([f('a', true, 3, 1), f('b', true, 2, 1), f('c', true, 1, 1)], 1, held),
+    ['c'],
+    'own folder by number too',
+  );
+  assert.deepEqual(
+    roomFor([f('a', true, 5, 2), f('x', false, 1, 9), f('y', false, 2, 9)], 2, held),
+    ['x'],
+    'the whole cache: oldest of anyone',
+  );
+  assert.equal(roomFor([], 11, held), null, 'a file larger than a folder takes');
+  assert.equal(roomFor([], 1, { folder: { count: NaN, bytes: NaN }, all: held.all }), null);
+});
+
+test(
+  "designs handing back stage after stage don't take the stages cache past what it may hold",
+  { skip: process.platform === 'win32' && 'needs sparse files' },
+  async () => {
+    const { STAGES_HELD } = await import(LIB('kept.mjs'));
+    const w = untrusted();
+    try {
+      // (sparse files: as large as a folder, or the whole cache, may hold, taking no room on the disk; older than
+      // anything written now)
+      const stagesDir = path.join(w.ws, '.cache', 'stages'),
+        hex = (i) => i.toString(16).padStart(64, '0'),
+        folderOf = (rel) => crypto.createHash('sha256').update(rel).digest('hex').slice(0, 16),
+        own = path.join(stagesDir, folderOf('projects/p/objects/filler.js')),
+        sparse = (dir, i, bytes, age) => {
+          fs.mkdirSync(dir, { recursive: true });
+          const f = path.join(dir, `physics-${hex(i)}.json`);
+          fs.writeFileSync(f, '');
+          fs.truncateSync(f, bytes);
+          const t = new Date(Date.now() - age * 3600e3);
+          fs.utimesSync(f, t, t);
+          return f;
+        };
+      const others = [1, 2, 3].map((i) =>
+        sparse(path.join(stagesDir, `${i}`.repeat(16)), i, STAGES_HELD.all.bytes / 2 - 1024, 10 - i),
+      );
+      const mine = sparse(own, 9, STAGES_HELD.folder.bytes, 1);
+      const key = `physics-${'e'.repeat(64)}`;
+      object(w.ws, 'p/filler', { variables: { s: n(10) } }, FORGER({ parts: [], read: [], stages: { [key]: '{}' } }));
+      w.cad.run('check', 'p/filler');
+      assert.ok(fs.existsSync(path.join(own, `${key}.json`)), 'the stage it handed back is kept');
+      assert.ok(!fs.existsSync(mine), "its own folder's oldest went first, to keep the folder to what it may hold");
+      const sizes = fs
+        .readdirSync(stagesDir, { recursive: true })
+        .map(String)
+        .map((f) => fs.statSync(path.join(stagesDir, f)))
+        .filter((st) => st.isFile())
+        .reduce((a, st) => a + st.size, 0);
+      assert.ok(sizes <= STAGES_HELD.all.bytes, `the cache holds ${sizes} bytes, no more than it may`);
+      assert.deepEqual(
+        others.map((f) => fs.existsSync(f)),
+        [false, true, true],
+        'and the oldest of the rest went, the newer kept',
+      );
+    } finally {
+      w.done();
+    }
+  },
+);
