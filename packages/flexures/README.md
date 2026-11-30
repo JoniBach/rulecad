@@ -682,9 +682,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   frame is loaded twice: at the step's end, and at the moment the most bears on it away from where it is held (a
   catch is pushed hardest part-way, as something rides over it). Each time, every gap to what moves, where it is at
   that moment, is checked again on the frame as it bends (loose parts too, a disc in its channel, carried along as the
-  frame round it moves, so what counts is its channel closing on it). A frame that closes onto what moves, prongs
-  either side of a channel pulled together or a catch's arm pushed onto what passes it, fails. The `lamina.frame`
-  finding says when (the step, and how far through it) and what loaded the frame then, and how hard. `check.frame:
+  frame round it moves, so what counts is its channel closing on it). With a `fire`, the shot is loaded the same way,
+  at its moment of most force on the frame and at its end (a disc pressing open the barrel it flies down), the disc
+  where the shot has it then. A frame that closes onto what moves, prongs either side of a channel pulled together or
+  a catch's arm pushed onto what passes it, fails. A piece of the frame the plate does not join to where it is held (a
+  post standing apart, held by straps over and under it) is left out: neither what pushes on it nor a spring rooted on
+  it loads the plate, and the finding names such springs (`untied`). The `lamina.frame` finding says when (the step,
+  and how far through it, or how long into the shot) and what loaded the frame then, and how hard. `check.frame:
   false` turns it off.
 - Every moving body is pushed across the plane, at its farthest point from what holds it, by the hand's pull 15° off
   the plane (`check.side` to set it). A lamina's flexures are stiff bending across the plane but soft twisting, so a

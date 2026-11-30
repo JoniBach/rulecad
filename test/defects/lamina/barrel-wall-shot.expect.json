@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a disc pressing open a thin wall of its barrel as it fires pushes the wall onto the pusher's arm beside it, though nothing touches the wall at any planned step",
+  "code": "lamina.frame",
+  "level": ["fail", "warn"],
+  "text": "in the shot from drawn"
+}

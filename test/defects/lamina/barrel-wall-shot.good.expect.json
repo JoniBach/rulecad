@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same barrel with straight walls: the disc runs clear of them, and the frame closes no gap",
+  "code": ["lamina.frame", "lamina.room"],
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}
