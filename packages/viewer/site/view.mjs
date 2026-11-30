@@ -2495,7 +2495,10 @@ async function main() {
   try {
     open(model, gist ? `#s=${gist}` : `#m=${token}`);
     if (warnings.length) {
-      const said = `This link holds ${warnings.length === 1 ? 'a field' : `${warnings.length} fields`} this page doesn't read (${warnings.map((w) => w.values.path).join(', ')}), left out: it may have been made by a newer version of cad.`;
+      // (past the first few, one warning stands for the rest: values.more, how many)
+      const count = warnings.reduce((n, w) => n + (w.values.more ?? 1), 0),
+        named = warnings.map((w) => (w.values.more ? `${w.values.path} and ${w.values.more - 1} more` : w.values.path));
+      const said = `This link holds ${count === 1 ? 'a field' : `${count} fields`} this page doesn't read (${named.join(', ')}), left out: it may have been made by a newer version of cad.`;
       $('note').textContent = [$('note').textContent, said].filter(Boolean).join(' ');
       $('about').hidden = false;
     }

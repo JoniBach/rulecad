@@ -233,6 +233,46 @@ test('an extra entry in a row is warned about and left out too: a rules line wit
   assert.deepEqual(m.rules, [['wall', 2, 'mm']]);
 });
 
+test("a field spelt as the table spells an optional one ('title?') is unknown too, not let through unread", async () => {
+  const joints = [{ ...joint('j', 0), 'label?': { x: 'B'.repeat(50000) } }],
+    model = { ...base, 'title?': 'A'.repeat(100000), 'motion?': 5, motion: { ...arm.motion, joints } },
+    warnings = [],
+    m = await decode(token(model), { warnings });
+  assert.deepEqual(warnings.map((f) => f.values.path).sort(), [
+    '["motion?"]',
+    '["title?"]',
+    'motion.joints[0]["label?"]',
+  ]);
+  assert.equal('title?' in m, false, 'left out of the model the page gets');
+  assert.equal('motion?' in m, false);
+  assert.deepEqual(m.motion.joints[0], joint('j', 0));
+  await assert.rejects(encode({ ...base, 'title?': 'x' }), /can't carry \["title\?"\]/);
+});
+
+test('a link with a great many unknown entries names the first 20 and counts the rest, and still opens', async () => {
+  const drawn = Array.from({ length: 200000 }, () => [0, [], null, 'extra']),
+    warnings = [],
+    m = await decode(token({ ...base, steps: { names: ['x'], spu: [1], start: [0], b: [], drawn } }), { warnings });
+  assert.equal(warnings.length, 21);
+  assert.equal(warnings[0].values.path, 'steps.drawn[0][3]');
+  assert.deepEqual(warnings[20].values, { path: 'steps.drawn[20][3]', more: 200000 - 20 });
+  assert.match(
+    warnings[20].text,
+    /holds 199980 more fields this page doesn't read, the first at steps\.drawn\[20\]\[3\]/,
+  );
+  assert.ok(
+    m.steps.drawn.every((d) => d.length === 3),
+    'every one left out, not only those named',
+  );
+  // (21 are each named: one more is not worth a warning of its own)
+  const few = [];
+  await decode(token({ ...base, ...Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`u${i}`, 1])) }), {
+    warnings: few,
+  });
+  assert.equal(few.length, 21);
+  assert.equal(few[20].values.more, undefined);
+});
+
 const source = fs.readFileSync(path.join(here, '../model-link.mjs'), 'utf8');
 
 test("the header comment's field list is the table's", () => {

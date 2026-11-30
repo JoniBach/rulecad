@@ -208,7 +208,7 @@ export async function decode(token, { warnings } = {}) {
       if (holder === model && !(made !== model && SPREAD.includes(key))) delete made[key];
     }
   }
-  warnings?.push(...found.filter((f) => f.level === 'warn'));
+  for (const f of found) if (f.level === 'warn') warnings?.push(f);
   return made;
 }
 
@@ -848,7 +848,7 @@ const KINDS = {
     const bad = walkAll(v, node.items.keys(), (i) => node.items[i], path, cx);
     if (bad || v.length <= node.items.length) return bad;
     if (node.rest) return walkAll(v, range(node.items.length, v.length), () => node.rest, path, cx);
-    cx.unknown.push([[...path, node.items.length], v, node.items.length]);
+    unknownAt(cx, [...path, node.items.length], v, node.items.length);
     return null;
   },
   obj(v, node, fault, path, cx) {
@@ -904,14 +904,25 @@ function objFields(v, node, fault, path, cx) {
   }
   return null;
 }
+// Whether k is one of fields' names: as the link spells it, so 'title' is, and 'title?' (the table's own spelling of an
+// optional field) is not: a link's 'title?' is a field the table doesn't have, unknown like any other
+const known = (fields, k) => !k.endsWith('?') && (Object.hasOwn(fields, k) || Object.hasOwn(fields, `${k}?`));
+// At most this many unknown fields are each named in a warning; one more says how many others there are. (A crafted
+// link's long list of rows, each with an extra entry, would otherwise make a warning for every row: millions of them,
+// from a link of a few kilobytes.)
+const WARNED = 20;
+// Notes holder[key] as unknown, at path: every one is left out, the first WARNED + 1 keep their path for the warnings
+function unknownAt(cx, path, holder, key) {
+  cx.unknown.push([cx.unknown.length <= WARNED ? [...path] : null, holder, key]);
+}
 // An object's other fields: data in an open one, else noted as unknown (unless skip: another walk reads them)
 function objOthers(v, node, fault, path, cx) {
   if (node.skip) return null;
   for (const k of Object.keys(v)) {
-    if (Object.hasOwn(node.fields, k) || Object.hasOwn(node.fields, `${k}?`) || v[k] === undefined) continue;
+    if (known(node.fields, k) || v[k] === undefined) continue;
     path.push(k);
     const bad = k.length > LIMITS.text ? fault('', { long: k.length }) : node.open ? dataFault(v[k], path) : null;
-    if (!bad && !node.open) cx.unknown.push([[...path], v, k]);
+    if (!bad && !node.open) unknownAt(cx, path, v, k);
     path.pop();
     if (bad) return bad;
   }
@@ -1015,14 +1026,21 @@ function inspect(m) {
   }
   cx.up.pop();
   for (const k of Object.keys(m))
-    if (!Object.hasOwn(node.fields, k) && !Object.hasOwn(node.fields, `${k}?`) && m[k] !== undefined)
-      cx.unknown.push([[k.length > 40 ? `${k.slice(0, 40)}…` : k], m, k]);
-  const warnings = cx.unknown.map(([path]) => ({
-    level: 'warn',
-    text: `this link holds a field this page doesn't read, at ${pathText(path)}: it is left out (the link may have been made by a newer version of cad)`,
-    code: 'link.data',
-    values: { path: pathText(path) },
-  }));
+    if (!known(node.fields, k) && m[k] !== undefined) unknownAt(cx, [k.length > 40 ? `${k.slice(0, 40)}…` : k], m, k);
+  const more = cx.unknown.length - WARNED,
+    warnings = cx.unknown.slice(0, more > 1 ? WARNED : WARNED + 1).map(([path]) => ({
+      level: 'warn',
+      text: `this link holds a field this page doesn't read, at ${pathText(path)}: it is left out (the link may have been made by a newer version of cad)`,
+      code: 'link.data',
+      values: { path: pathText(path) },
+    }));
+  if (more > 1)
+    warnings.push({
+      level: 'warn',
+      text: `this link holds ${more} more fields this page doesn't read, the first at ${pathText(cx.unknown[WARNED][0])}: they are left out (the link may have been made by a newer version of cad)`,
+      code: 'link.data',
+      values: { path: pathText(cx.unknown[WARNED][0]), more },
+    });
   return { findings: [...fails, ...warnings], unknown: cx.unknown, model };
 }
 const pickFields = (fields, names) =>

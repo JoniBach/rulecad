@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a field spelt 'title?', as the table spells an optional field, is not a link's field and must be refused when the link is made",
+  "finding": "cq-foundations-web-3",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "can't carry [\"title?\"]"
+}
