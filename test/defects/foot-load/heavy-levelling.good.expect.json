@@ -1,0 +1,9 @@
+{
+  "check": "foot-load",
+  "about": "the same foot under 400 N from the frame: its stem bends to about 10 MPa, within the 2 times asked",
+  "finding": "gap-frames-generators-ends-2",
+  "code": "fitting.margin",
+  "level": "pass",
+  "text": "the frame's largest reaction at z1.a",
+  "must_not": [{ "code": "fitting.margin", "level": "fail" }]
+}

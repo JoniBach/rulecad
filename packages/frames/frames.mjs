@@ -162,6 +162,7 @@ export {
   castorPlate,
   stackingFootModel,
   stackingFoot,
+  footAt,
 } from './ends.mjs';
 export {
   JIG_KINDS,

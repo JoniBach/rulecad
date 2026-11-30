@@ -1,0 +1,8 @@
+{
+  "check": "foot-load",
+  "about": "a printed M12 levelling foot on 2020 under a box carrying 400 kg: the frame puts 987 N on it, where its stem bends to 25 MPa, 1.56 times under PLA's 39 MPa; it was judged at the default 250 N and passed 6.16 times",
+  "finding": "gap-frames-generators-ends-2",
+  "code": "fitting.margin",
+  "level": "fail",
+  "text": "987 N down the foot"
+}

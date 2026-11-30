@@ -6722,7 +6722,7 @@ Each printed part is sized from a named load to about twice the margin, where it
 | Carriage | 23.6 | 50 N on its middle, between its bearings | 6.04 |
 | Motor plate | 10.5 | 50 N along the beam at the shaft's height | 4.95 |
 | Rod holder (× 2) | 17.6 | 50 N along the beam at the rods' height | 24.3 |
-| Foot (× 4) | 7.0 | 250 N down the post | 78.8 |
+| Foot (× 4) | 7.0 | 250 N down the post, on the beam's 182.5 mm² section | 28.5 |
 | End cap (× 4) | 1.3 | none: pushed on | |
 | Board plate | 5.1 | its screws' seat: 1124 N under each head | |
 
@@ -7165,7 +7165,7 @@ Each printed part is sized from a named load to about twice the margin, where it
 | Board mount | 27.1 | 50 N on the board at its farthest hole | 4.62 |
 | Fan mount | 17.5 | 50 N on the fan at its farthest hole | 5.65 |
 | Panel clip (× 32) | 1.6 | 30 N pushing the panel out | 2.12 |
-| Foot (× 4) | 4.6 | 250 N down the post | 73.8 |
+| Foot (× 4) | 4.6 | 250 N down the post, on the beam's 182.5 mm² section | 24.8 |
 | End cap (× 4) | 1.3 | none: pushed on | |
 
 The beams are sized by their slots, not their bending: the frame's highest stress is 0.04 MPa, in `x1`, 633 times

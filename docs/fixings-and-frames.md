@@ -406,6 +406,7 @@ pose.
 | `frame.square` | The diagonal error that cut tolerances and joint play allow, and the two diagonals to measure when building |
 | `frame.heat` | Printed fittings near a heater or inside an enclosure, against the plastic's softening point |
 | `frame.cut` | Lengths against the sold lengths, the saw's kerf and tolerance |
+| `fitting.margin` (a printed foot's) | Each printed foot, levelling foot, castor plate and stacking foot judged at the load the frame puts on it: the largest downward reaction at its beam's end over the load cases, named in the finding |
 
 The solver is new in `@rulecad/fea`: three-dimensional beam elements with shear, joined rigidly, pinned or through a
 spring, with static, buckling and modal solves, verified against textbook cases (a cantilever, a portal frame, a
