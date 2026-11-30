@@ -23,6 +23,13 @@ test('a board with no size is refused, saying it needs one', async () => {
 
 test('a part placed at NaN is refused by name, NaN shown as NaN', async () => {
   await assert.rejects(render(base({ parts: [part('R1', '0603', NaN, 0)] })), /part R1: x is NaN/);
+  const pads = [{ pin: '1', smd: true, x: 0, y: NaN, w: 1, h: 1 }, null];
+  await assert.rejects(render(base({ parts: [{ ...part('U1', '0603', 0, 0), pads }] })), /part U1, pad 1: y is NaN/);
+  pads[0].y = 0;
+  await assert.rejects(
+    render(base({ parts: [{ ...part('U1', '0603', 0, 0), pads }] })),
+    /part U1, pad 2: x is nothing/,
+  );
 });
 
 test("a board hole or a track's point that isn't a number is refused, saying which", async () => {
@@ -44,7 +51,7 @@ test('a mounting hole at NaN says it got NaN, not null', () => {
 
 test('a header with no pin count is refused, not built as an "undefined-pin header"', () => {
   assert.throws(
-    () => header('J1', 0, 0, { pitch: 2.54, drill: 1, pad: 1.7 }),
+    () => header('J1', 0, 0, 0, { pitch: 2.54, drill: 1, pad: 1.7 }),
     /header J1: how many pins\? pins is nothing/,
   );
 });

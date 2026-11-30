@@ -166,12 +166,12 @@ function checkBoard(board) {
   for (const part of board.parts || []) {
     const who = `part ${part?.name ?? '(no name)'}`;
     place(who, { x: part?.x, y: part?.y });
-    (part.pads || []).forEach((p) => place(`${who}, pad ${p.pin}`, { x: p.x, y: p.y }));
-    (part.holes || []).forEach((h, i) => place(`${who}, hole ${i + 1}`, { x: h.x, y: h.y, d: h.d }));
+    (part.pads || []).forEach((p, i) => place(`${who}, pad ${p?.pin ?? i + 1}`, { x: p?.x, y: p?.y }));
+    (part.holes || []).forEach((h, i) => place(`${who}, hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
   }
   (board.holes || []).forEach((h, i) => place(`the board's hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
   (board.traces || []).forEach((t, i) =>
-    (t.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
+    (t?.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
   );
 }
 

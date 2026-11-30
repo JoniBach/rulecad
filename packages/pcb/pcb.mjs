@@ -932,9 +932,10 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
  * (KiCad's y is down). Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
  * a design never reads files. SMD pads: { pin, smd: true, x, y, w, h } (a pad turned a quarter: its w and h swapped),
  * or, turned by any other angle, { pin, smd: true, x, y, points: [[x, y], ...] } (its copper's outline, rounded as
- * KiCad's oval and rounded pads are). Plated holes: { pin, x, y, hole, outer }; one that isn't round (oval copper, a
- * slotted hole, a hole off its pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h] }: its copper's size,
- * the hole's place from the copper's centre (x, y), and a slotted hole's size. Unplated holes in holes: [{ x, y, d }].
+ * KiCad's oval and rounded pads are; no solder paste is laid on such a pad). Plated holes: { pin, x, y, hole, outer };
+ * one that isn't round (oval copper, a slotted hole, a hole off its pad's centre) has rect: { w, h, offset: [x, y],
+ * slot?: [w, h] }: its copper's size, the hole's place from the copper's centre (x, y), and a slotted hole's size.
+ * Unplated holes in holes: [{ x, y, d }].
  * Pads named alike (several GND pads) keep their name; unnamed plated pads (mechanical) are left out. Text that isn't
  * a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, and a through-hole pad that isn't round turned
  * by other than a quarter turn are refused.
