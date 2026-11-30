@@ -74,17 +74,22 @@ test('sandbox docs: a run that builds two designs in the sandbox says the networ
     assert.equal(r.status, 0, r.out);
     assert.match(r.stderr, /built 10/);
     assert.match(r.stderr, /built 12/, 'both designs ran in the sandbox');
-    const said = r.stderr.split('designs can reach the network on Node').length - 1;
-    assert.equal(said, MAJOR < 25 ? 1 : 0, r.stderr);
-    if (MAJOR < 25)
-      assert.match(r.stderr, new RegExp(`on Node ${MAJOR}: use Node 25 or above for designs you did not write`));
+    // (runCad keeps the note apart from stderr, in notes, so that other tests read the same on every Node)
+    assert.deepEqual(
+      r.notes,
+      MAJOR < 25
+        ? [`Note: designs can reach the network on Node ${MAJOR}: use Node 25 or above for designs you did not write\n`]
+        : [],
+      r.stderr,
+    );
+    assert.doesNotMatch(r.stderr, /reach the network/);
     // a trusted workspace's designs run in the tool's own process: nothing to say about the sandbox
     fs.writeFileSync(path.join(ws, 'cad.config.json'), JSON.stringify({ sandbox: false }));
     cad('trust');
     fs.writeFileSync(path.join(ws, 'projects/demo/objects/one.js'), box.replace('v.w / 2', 'v.w / 2 + 0'));
     const t = cad.run('check', 'demo/pair');
     assert.equal(t.status, 0, t.out);
-    assert.doesNotMatch(t.stderr, /reach the network/);
+    assert.deepEqual(t.notes, []);
   } finally {
     done();
   }

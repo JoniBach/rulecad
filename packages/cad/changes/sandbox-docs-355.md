@@ -5,7 +5,7 @@ bump: minor
 
 ### Added
 
-- Before Node 25, cad says once a run, as it runs the first design in the sandbox: `Note: designs can reach the
+- Before Node 25, cad says once a run, on stderr, as it runs the first design in the sandbox: `Note: designs can reach the
   network on Node 24: use Node 25 or above for designs you did not write` (with your Node's number). Node's
   permission model covers the network only from Node 25; before that, a design written to get round the sandbox's
   import rules can still send what it reads. Nothing is said from Node 25 on, nor for a trusted workspace, whose
