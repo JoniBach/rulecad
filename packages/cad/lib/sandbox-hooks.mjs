@@ -66,6 +66,12 @@ export const homesOf = () => Object.fromEntries(ALLOWED.map((a) => [a, home(a)])
 let project = '',
   homes = {},
   deps = {};
+// The files of its own project the design imported (file: URLs, without a query), for the build's cache: a kept build
+// holds while each of them reads as it did (design.mjs). The runner asks for them by importing IMPORTED, a module these
+// hooks make up, which works the same whether they run in the runner's thread or in a worker of their own (older Node).
+const imported = new Set();
+/** The name the runner imports to learn which of its project's files the design imported (a list of file: URLs). */
+export const IMPORTED = 'rulecad-imports:list';
 /**
  * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.
  * @param {{ project?: string, homes?: Record<string, string | null> }} [data]
@@ -79,16 +85,43 @@ export async function initialize(data) {
 const deny = (spec, why) =>
   Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
-// The same check, for in-thread hooks (synchronous) and worker hooks (async)
+// The same check, for in-thread hooks (synchronous) and worker hooks (async). (IMPORTED only after the check: a design
+// that imports it by name is refused, as any name that isn't an allowed package is.)
 export function resolveHook(spec, context, next) {
-  const fromDesign = check(spec, context),
-    r = next(spec, context);
-  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
+  const fromDesign = check(spec, context);
+  if (spec === IMPORTED) return { url: IMPORTED, shortCircuit: true };
+  const r = next(spec, context);
+  return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
 export async function resolve(spec, context, next) {
-  const fromDesign = check(spec, context),
-    r = await next(spec, context);
-  return fromDesign ? after(spec, r) : inPackage(spec, context, r);
+  const fromDesign = check(spec, context);
+  if (spec === IMPORTED) return { url: IMPORTED, shortCircuit: true };
+  const r = await next(spec, context);
+  return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
+}
+/** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after
+ * the design's main has run); any other module as Node loads it. */
+export function loadHook(url, context, next) {
+  return url === IMPORTED
+    ? { format: 'module', source: `export default ${JSON.stringify([...imported])};`, shortCircuit: true }
+    : next(url, context);
+}
+/** The import hook's load, in a worker (older Node): as loadHook. */
+export async function load(url, context, next) {
+  return url === IMPORTED ? loadHook(url, context) : next(url, context);
+}
+// A file of the project the design reached by a relative path is noted (a package's copy kept in the project's
+// node_modules is not the design's own code: it changes with an install, as the tool's packages do)
+function noted(spec, r) {
+  if (isRelative(spec) && r.url.startsWith(project)) {
+    const u = new URL(r.url);
+    if (!u.pathname.split('/').some((s) => s.toLowerCase() === 'node_modules')) {
+      u.search = '';
+      u.hash = '';
+      imported.add(u.href);
+    }
+  }
+  return r;
 }
 // A design may reach any file of an allowed package, and such a file isn't the design's, so it is free of the rules
 // above: one that imports something the package doesn't depend on would hand that to the design. @jscad/modeling's
