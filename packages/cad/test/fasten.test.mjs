@@ -182,12 +182,8 @@ test('fasten: a bracket screwed to a base passes; moved 1 mm, a 3 mm hole, a sho
     );
     assert.match(
       r.of('fasten.seat')[0].text,
-      /a flat seat on bracket, whole out to the head's 5\.5 mm; on pla \(39 MPa\) its 14\.2 mm² takes 55\d N, a tightening of 0\.33 N m; its thread in pla strips at about 928 N, an estimate, so tighten to 0\.27 N m at most, half that$/,
-    );
-    assert.ok(
-      !/washer would raise/.test(r.of('fasten.seat')[0].text),
-      'a washer would not raise what the thread takes',
-    );
+      /a flat seat on bracket, whole out to the head's 5\.5 mm; on pla \(39 MPa\) its 14\.2 mm² takes 55\d N, a tightening of 0\.33 N m, so tighten to 0\.16 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\); the M3 washer would raise what it takes to 1127 N, so it could be tightened to 0\.27 N m$/,
+    ); // (on its washer the seat takes 0.33 N m at most, more than the 0.27 half what the pilot strips at: the thread's)
     // every finding points at the screw: under its head, and from there to its tip
     for (const x of r.findings.filter((y) => y.code.startsWith('fasten.'))) {
       assert.deepEqual(x.at, [-12, 0, 17]);
@@ -539,8 +535,10 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
     assert.deepEqual(r.fails, ['fasten.seat']);
     assert.match(
       r.of('fasten.seat')[0].text,
-      /at 0\.5 N m the screw clamps with 833\.3 N: 5\d(\.\d)? MPa under the head on pla, whose strength is 39 MPa\. The seat takes 55\d N \(0\.33 N m\), and its thread in pla strips at about 928 N, an estimate: tighten to 0\.27 N m at most, half that$/,
+      /at 0\.5 N m the screw clamps with 833\.3 N: 5\d(\.\d)? MPa under the head on pla, whose strength is 39 MPa\. The seat takes 55\d N, a tightening of 0\.33 N m, so tighten to 0\.16 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\), or spread the load wider$/,
     );
+    // and 833.3 N is past half what the pilot strips at (928 N): fasten.torque warns
+    assert.equal(r.of('fasten.torque')[0].level, 'warn', r.of('fasten.torque')[0].text);
     write({ base: { end: 'trap' }, fasten: { torque: 0.5 } });
     r = check(); // (into a steel nut: the seat alone, and the washer brings it within)
     assert.match(
@@ -740,9 +738,9 @@ test('fasten: access and order: the key reaches each head, a part over a screw g
       /^bracket to base, 2 M3 cap screws: a 2\.5 mm hex key reaches the head along its axis: nothing within 1\.375 mm of it for 58\.5 mm over the head \(hexkey\.corners, hexkey\.long_arm\)/,
     );
     assert.deepEqual(r.of('fasten.access')[0].values, { key: 2.5, radius: 1.375, reach: 58.5 });
-    // each step names its screws, their key and how tight, where no torque is given: the most the seat under the head takes
-    // (0.33 N m), held to half what the thread strips at: 5 mm of PLA pilot strips at 928.4 N, half is 464.2 N, 0.2 × 3 × 464.2 / 1000
-    // = 0.2785 N m, rounded down to 0.27
+    // each step names its screws, their key and how tight, where no torque is given: half what the seat under the head
+    // takes (553 N, so 276.6 N: 0.2 × 3 × 276.6 / 1000 = 0.166 N m, rounded down to 0.16), held to half what the thread
+    // strips at (5 mm of PLA pilot strips at 928.4 N, half is 464.2 N, 0.27 N m): the seat's
     const order = JSON.parse(cad('order', 'demo/joint', '--json'));
     assert.deepEqual(order.steps[1].fasteners, [
       {
@@ -750,12 +748,12 @@ test('fasten: access and order: the key reaches each head, a part over a screw g
         fastener: 'M3x10 cap',
         count: 2,
         key: '2.5 mm hex key',
-        tighten: { torque: 0.27, given: false, thread: true },
+        tighten: { torque: 0.16, given: false },
       },
     ]);
     assert.match(
       cad('order', 'demo/joint'),
-      /2\. bracket goes on: bracket fastened to base \(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.27 N m at most \(half what the thread strips at\)/,
+      /2\. bracket goes on: bracket fastened to base \(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.16 N m at most \(half what the seat takes\)/,
     );
     write({ fasten: { torque: 0.25 } });
     assert.match(cad('order', 'demo/joint'), /\(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.25 N m$/m);

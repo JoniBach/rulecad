@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same screws done up to 0.3 N m: the 500 N clamp is under half what the thread strips at",
+  "code": "fasten.torque",
+  "level": "pass",
+  "must_not": ["fasten.torque"]
+}

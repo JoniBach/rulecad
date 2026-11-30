@@ -830,17 +830,31 @@ function lipsTake(F, s, item, fx, D, w) {
     force = limit * area,
     torque = (K * fx.major * force) / 1000,
     by = torque <= full.torque ? 'lips' : 'screw';
-  const T = +Math.min(torque, full.torque).toFixed(2);
+  const T = +Math.min(torque, full.torque).toFixed(2),
+    most = seatMost(fx, force, full.torque);
   return {
     area: +area.toFixed(2),
     limit,
     force: +force.toFixed(1),
     torque: T,
+    most,
     text:
       by === 'lips'
-        ? `on ${name} (${mm(limit)} MPa) the ${mm(+area.toFixed(1))} mm² either side of the opening takes ${mm(+force.toFixed(0))} N, a tightening of ${mm(T)} N m (the lips' bending not counted: an estimate)`
-        : `the lips take ${mm(+force.toFixed(0))} N on ${mm(+area.toFixed(1))} mm² of ${name}, more than the screw tightened fully: ${mm(T)} N m, three quarters of its proof load`,
+        ? `on ${name} (${mm(limit)} MPa) the ${mm(+area.toFixed(1))} mm² either side of the opening takes ${mm(+force.toFixed(0))} N, a tightening of ${mm(T)} N m (the lips' bending not counted: an estimate), so tighten to ${mm(most)} N m at most, ${HALF_THAT}`
+        : `the lips take ${mm(+force.toFixed(0))} N on ${mm(+area.toFixed(1))} mm² of ${name}, more than the screw tightened fully: ${mm(T)} N m, three quarters of its proof load${most < hundredthDown(full.torque) ? `; half what the lips take, ${mm(most)} N m, is the most to tighten to (${SCATTER})` : ''}`,
   };
+}
+// The most torque to tighten a screw to on a seat that takes `force` N (issue #582): half what the seat takes
+// (fixings.load_margin, since the clamp a torque gives scatters by a quarter to a third), within a screw tightened
+// fully (three quarters of its proof load, `full` N m), rounded down to the hundredth. The rule screwLoad of
+// @rulecad/fixings keeps under a load, so a joint is tightened alike with a load on it and without
+const hundredthDown = (t) => Math.floor(t * 100 + 1e-9) / 100,
+  SCATTER = "fixings.load_margin: a torque's clamp scatters by a quarter to a third",
+  HALF_THAT = `half that (${SCATTER})`;
+function seatMost(fx, force, full = Infinity) {
+  return hundredthDown(
+    Math.min((DEFAULTS.nut_factor.value * fx.major * force) / DEFAULTS.load_margin.value / 1000, full),
+  );
 }
 // "into" as a slot on a beam (x1.top, x1.top.2, x1.top@120): the beam, the face's slots the screws may go in, the distance
 // where one is given; null where into is not a beam's face (a part, or a beam's end: a tap there is read from its ops)
@@ -2372,13 +2386,13 @@ export function fastenOf(s, worlds, opts = {}) {
           const bt = lipsTake(F, s, x.lips.item, fx, across, lips.opening),
             v2 = bt ? { ...values, area: bt.area, limit: bt.limit, force: bt.force, torque: bt.torque } : values;
           if (bt) {
-            sc.most = bt.torque;
+            sc.most = bt.most;
             sc.seatForce = bt.force;
           }
           say(
             'fasten.seat',
             'pass',
-            `the head, ${mm(across)} mm across, bears on the lips of ${of} ${lips.inside ? `from inside, in its ${mm(lips.cavityWidth)} mm cavity (${mm(head.height)} mm of the ${mm(lips.room)} mm under the lips)` : 'from outside'}, on each side of its ${mm(lips.opening)} mm opening${bt ? `; ${bt.text}${threadSays(bt.torque)}` : ''}`,
+            `the head, ${mm(across)} mm across, bears on the lips of ${of} ${lips.inside ? `from inside, in its ${mm(lips.cavityWidth)} mm cavity (${mm(head.height)} mm of the ${mm(lips.room)} mm under the lips)` : 'from outside'}, on each side of its ${mm(lips.opening)} mm opening${bt ? `; ${bt.text}${threadSays(bt.most)}` : ''}`,
             v2,
           );
         }
@@ -2484,8 +2498,28 @@ export function fastenOf(s, worlds, opts = {}) {
                   force: +takes.toFixed(1),
                   ...(fx.printed ? {} : { torque: +torqueOf(takes).toFixed(3) }),
                 }; // (a printed bolt: no tightening torque)
+              // the most to tighten to: half what the seat takes, within a screw tightened fully (seatMost), with a load
+              // on the joint or without
+              const seatSafe = fx.printed ? null : seatMost(fx, takes, F.preload(fx, { force: 1 }).full.torque),
+                takesSays = `takes ${mm(+takes.toFixed(0))} N, a tightening of ${mm(+torqueOf(takes).toFixed(2))} N m`,
+                safeSays =
+                  seatSafe == null
+                    ? ''
+                    : seatSafe < hundredthDown(torqueOf(takes) / DEFAULTS.load_margin.value)
+                      ? `, more than the screw tightened fully: tighten to ${mm(seatSafe)} N m at most, three quarters of its proof load`
+                      : `, so tighten to ${mm(seatSafe)} N m at most, ${HALF_THAT}`;
+              // a washer, where there is none, would let the screw be tightened further: the most it allows, held to half
+              // what a thread in plastic strips at, where that is more than without it
+              const onIt =
+                  !washer && onWasher && sunk <= 0.01 && seatSafe != null
+                    ? Math.min(
+                        seatMost(fx, st.limit * onWasher, F.preload(fx, { force: 1 }).full.torque),
+                        threadMost?.torque ?? Infinity,
+                      )
+                    : null,
+                washerMost = onIt != null && onIt > Math.min(seatSafe, threadMost?.torque ?? Infinity) ? onIt : null;
               if (!fx.printed) {
-                sc.most = +torqueOf(takes).toFixed(2);
+                sc.most = seatSafe;
                 sc.seatForce = takes;
               } // (a printed bolt is done up by hand: no torque to tighten to)
               if (torque == null && fx.printed)
@@ -2499,7 +2533,7 @@ export function fastenOf(s, worlds, opts = {}) {
                 say(
                   'fasten.seat',
                   'pass',
-                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm² takes ${mm(+takes.toFixed(0))} N, a tightening of ${mm(+torqueOf(takes).toFixed(2))} N m${!washer && onWasher && sunk <= 0.01 && !(threadMost && threadMost.torque <= +torqueOf(takes).toFixed(2)) ? `: the ${fx.thread} washer would raise that to ${mm(+(st.limit * onWasher).toFixed(0))} N (${mm(+torqueOf(st.limit * onWasher).toFixed(2))} N m)` : ''}${threadSays(+torqueOf(takes).toFixed(2))}`,
+                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm² ${takesSays}${safeSays}${washerMost != null ? `; the ${fx.thread} washer would raise what it takes to ${mm(+(st.limit * onWasher).toFixed(0))} N, so it could be tightened to ${mm(washerMost)} N m` : ''}${threadSays(seatSafe)}`,
                   v2,
                 );
               else {
@@ -2540,7 +2574,7 @@ export function fastenOf(s, worlds, opts = {}) {
                   say(
                     'fasten.seat',
                     'fail',
-                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, within: give "washer": true` : threadMost && threadMost.torque < +torqueOf(takes).toFixed(2) ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${sc.intoMaterial} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): ${fx.printed ? 'turn it no further than that' : 'tighten to that'}, or spread the load wider`}`,
+                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, within: give "washer": true` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${sc.intoMaterial} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
                     { ...v2, pressure: +p.toFixed(1), ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
                   );
               }
@@ -2548,10 +2582,38 @@ export function fastenOf(s, worlds, opts = {}) {
           }
         }
       }
-      // the torque to tighten to: the seat's take, held to half what a thread in plastic strips at
+      // the torque to tighten to: half the seat's take, held to half what a thread in plastic strips at
       if (sc.most != null && threadMost && threadMost.torque < sc.most) {
         sc.most = threadMost.torque;
         sc.mostBy = 'thread';
+      }
+      // a torque given for a steel screw into a thread in plastic, with a load on the joint or without: its clamp held
+      // against what the thread is estimated to strip at, fixings.load_margin times over (issue #582)
+      if (torque != null && threadMost) {
+        const K = DEFAULTS.nut_factor.value,
+          want = DEFAULTS.load_margin.value,
+          force = (torque * 1000) / (K * fx.major),
+          strip = threadMost.strip,
+          level = force * want <= strip + 1e-9 ? 'pass' : force <= strip + 1e-9 ? 'warn' : 'fail',
+          of = `the ${mm(+strip.toFixed(0))} N its thread in ${sc.intoMaterial} is estimated to strip at`;
+        say(
+          'fasten.torque',
+          level,
+          `at ${mm(torque)} N m the screw clamps with about ${mm(+force.toFixed(1))} N (T = K d F, fixings.nut_factor ${mm(K)}, an estimate)${
+            level === 'pass'
+              ? `, ${mm(+(strip / force).toFixed(2))} times under ${of}`
+              : level === 'warn'
+                ? `: more than half ${of}, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the thread may strip as it is done up. Tighten to ${mm(threadMost.torque)} N m at most`
+                : `: more than ${of}, so tightening it that far strips the thread. Tighten to ${mm(threadMost.torque)} N m at most`
+          }`,
+          {
+            torque,
+            force: +force.toFixed(1),
+            strip: +strip.toFixed(1),
+            margin: +(strip / force).toFixed(2),
+            most: threadMost.torque,
+          },
+        );
       }
 
       // The hardware, each piece where it sits: its own frame, the item it moves with, the way it comes out, what it may overlap
@@ -2814,14 +2876,9 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
   const cases = (torques.length ? [1, -1] : [1]).map((sign) =>
     screwGroup(places, { force: local(Fw), moment: local(add(Mc, Mt, sign)).map((m) => m / 1000), pivot }),
   );
-  const screws = ok.map((sc, i) => {
-    const pick = cases
-      .map((gp) => gp.screws[i])
-      .reduce((a, b) =>
-        b.tension > a.tension + 1e-9 || (Math.abs(b.tension - a.tension) <= 1e-9 && b.shear > a.shear) ? b : a,
-      );
+  const loadOn = (sc, pick, most = sc.seatForce) => {
     const threaded = ['pilot', 'tap', 'thread'].includes(sc.endKind) && sc.intoMaterial && sc.engaged > 0;
-    const r = fx.printed
+    return fx.printed
       ? printedLoad(F, fx, sc, pick, material)
       : F.screwLoad(fx, {
           tension: Math.max(0, pick.tension),
@@ -2831,23 +2888,50 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
             : ['insert', 'nut'].includes(sc.endKind)
               ? { end: sc.endKind }
               : {}),
-          ...(rel.torque != null ? { torque: rel.torque } : sc.seatForce ? { most: sc.seatForce } : {}),
+          ...(rel.torque != null ? { torque: rel.torque } : most > 0 ? { most } : {}),
         });
-    return { sc, tension: pick.tension, shear: pick.shear, r };
+  };
+  let screws = ok.map((sc, i) => {
+    const pick = cases
+      .map((gp) => gp.screws[i])
+      .reduce((a, b) =>
+        b.tension > a.tension + 1e-9 || (Math.abs(b.tension - a.tension) <= 1e-9 && b.shear > a.shear) ? b : a,
+      );
+    return { sc, tension: pick.tension, shear: pick.shear, pick, r: loadOn(sc, pick) };
   });
+  // All the screws are tightened to the least torque any of them takes (issue #582), so each is reckoned at that
+  // torque's preload, not at its own: a screw that could take more holds less preload than its own figure says.
+  // screwLoad tightens to the least of the seat's take over fixings.load_margin and its own limits, so a seat's take of
+  // load_margin times the least torque's clamp brings it to that torque, rounded down to the same hundredth
+  const least = rel.torque == null && !fx.printed ? Math.min(...screws.map((x) => x.r.preload.torque)) : null;
+  if (least != null)
+    screws = screws.map((x) =>
+      x.r.preload.torque > least
+        ? {
+            ...x,
+            r: loadOn(
+              x.sc,
+              x.pick,
+              Math.max(((least * 1000) / (DEFAULTS.nut_factor.value * fx.major)) * DEFAULTS.load_margin.value, 1e-9),
+            ), // (at least a whisker: a thread that a neighbour's pull strips leaves them all at no torque)
+          }
+        : x,
+    );
   const share = torques.length
     ? Math.max(
         ...screwGroup(places, { moment: [0, 0, torques.reduce((t, q) => t + q.about, 0)] }).screws.map((x) => x.shear),
       )
     : null;
-  // (worst: at the same margin, the screw pulled harder, since a thread's margin counts its preload and an unloaded screw can tie)
+  // (worst: at the same margin, the screw pulled harder, since a thread's margin counts its preload and an unloaded screw
+  // can tie; alike: every screw at the worst's margin, to the hundredth, which share the most between them)
   const worst = screws.reduce((a, b) =>
       b.r.margin < a.r.margin || (b.r.margin === a.r.margin && b.tension > a.tension) ? b : a,
     ),
+    alike = screws.filter((x) => x.r.margin === worst.r.margin),
     slip = screws
       .filter((x) => x.r.margins.slip != null)
       .reduce((a, b) => (!a || b.r.margins.slip < a.r.margins.slip ? b : a), null);
-  const tighten = rel.torque == null && !fx.printed ? Math.min(...screws.map((x) => x.r.preload.torque)) : null; // (a printed bolt is done up by hand)
+  const tighten = least; // (a printed bolt is done up by hand)
   const rests = [
     ...new Map(
       screws
@@ -2865,6 +2949,7 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     share,
     screws,
     worst,
+    alike,
     slip,
     tighten,
     rests,
@@ -3072,6 +3157,17 @@ function loadSays(s, f, rel, lead) {
   const carries = `${L.beyond.join(', ')}, ${mm(+L.kg.toFixed(3))} kg${L.hung ? ` with the load${L.hung > 1 ? 's' : ''} hung on ${L.beyond.length > 1 ? 'them' : 'it'}` : ''}${motor ? `, and ${motor}` : ''}`;
   const x0 = w.r.findings[0],
     rests = L.rests.length ? ` It rests on estimates: ${L.rests.join(', ')}` : '';
+  // the screw that takes the most, or, where several hold the same margin to the hundredth, all of them alike: the one
+  // whose figures follow is the one pulled harder
+  const tied = L.alike.length > 1 ? L.alike : null,
+    names = (xs) =>
+      xs
+        .map(who)
+        .join(', ')
+        .replace(/, ([^,]*)$/, ' and $1'),
+    most = tied
+      ? `${names(tied)} take the most alike${tied.some((x) => r1(Math.max(0, x.tension)) !== r1(Math.max(0, w.tension))) ? `, ${who(w)} pulled the harder` : ''}`
+      : `${who(w)} takes the most`;
   const values = {
     margin: w.r.margin === Infinity ? null : w.r.margin,
     tension: r1(Math.max(0, w.tension)),
@@ -3089,14 +3185,19 @@ function loadSays(s, f, rel, lead) {
   };
   f(
     x0.level,
-    `${lead} carry ${carries}: ${who(w)} takes the most: ${x0.text}${L.tighten != null && rel.torque == null ? `. Tighten to ${mm(L.tighten)} N m` : ''}.${rests}`,
+    `${lead} carry ${carries}: ${most}: ${x0.text}${L.tighten != null && rel.torque == null ? `. Tighten to ${mm(L.tighten)} N m` : ''}.${rests}`,
     x0.level === 'pass' ? null : `${rel.label}: load`,
     {
       code: 'fasten.load',
       at: w.sc.at.map(r3),
       between: w.sc.between.map((p) => p.map(r3)),
       values,
-      refs: { ...refs, rests: L.rests, ...(equal ? { each: true } : {}) },
+      refs: {
+        ...refs,
+        rests: L.rests,
+        ...(equal ? { each: true } : {}),
+        ...(tied ? { alike: tied.map((x) => x.sc.name) } : {}),
+      },
     },
   );
   if (L.slip) {

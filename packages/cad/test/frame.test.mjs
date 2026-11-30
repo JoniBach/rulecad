@@ -1267,14 +1267,15 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
         'foot2, cap2, foot4, cap4, foot3, cap3 (cap) go on',
       ],
     );
-    // each join's screw with its key and torque: the lips of the post's slot under the head take 3677 N on 17.9 mm²
+    // each join's screw with its key and torque: the lips of the post's slot under the head take 3677 N on 17.9 mm²,
+    // 3.68 N m, and half that (fixings.load_margin), 1838.5 N, is 0.2 × 5 × 1838.5 / 1000 = 1.8385 N m, rounded down
     assert.match(
       text,
-      /4\. Side 1 \(p1, p2, x1 and x3\): x1 goes on, joined to p1\n\s+blind join of x1\.a to p1\.back@30 \(1 × M5x12 button\) with a 3 mm hex key, to 3\.68 N m at most \(what the seat takes\)\n\s+Snug for now: tightened to its torque at step 8, once square\n/,
+      /4\. Side 1 \(p1, p2, x1 and x3\): x1 goes on, joined to p1\n\s+blind join of x1\.a to p1\.back@30 \(1 × M5x12 button\) with a 3 mm hex key, to 1\.83 N m at most \(half what the seat takes\)\n\s+Snug for now: tightened to its torque at step 8, once square\n/,
     );
     assert.match(
       text,
-      /Tightening, by kind of join:\n\s+blind \(16 joins, M5x12 button with a 3 mm hex key\): 3\.68 N m, at most/,
+      /Tightening, by kind of join:\n\s+blind \(16 joins, M5x12 button with a 3 mm hex key\): 1\.83 N m, at most/,
     );
     const json = JSON.parse(cad('order', 'frame/box', '--json'));
     assert.deepEqual(
@@ -1316,7 +1317,7 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     assert.deepEqual(
       json.frame.torques.map((x) => [x.kind, x.joins, x.torque]),
-      [['blind', 16, 3.68]],
+      [['blind', 16, 1.83]],
     );
     // on cad check: frame.square for each bay, and the seat under a blind join's head with what its lips take
     const r = JSON.parse(
@@ -1355,7 +1356,7 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     assert.match(
       r.seat.text,
-      /on al6n01-t5 \(205 MPa\) the 17\.9 mm² either side of the opening takes 3677 N, a tightening of 3\.68 N m \(the lips' bending not counted: an estimate\)/,
+      /on al6n01-t5 \(205 MPa\) the 17\.9 mm² either side of the opening takes 3677 N, a tightening of 3\.68 N m \(the lips' bending not counted: an estimate\), so tighten to 1\.83 N m at most, half that/,
     );
     assert.deepEqual(r.page, { steps: 23, bays: [328.02, 340.59, 340.59, 328.02], torques: 1, stuck: null });
     // the build page gives the frame's build as its one sequence (no assembly order beside it), and the pictures of cad
