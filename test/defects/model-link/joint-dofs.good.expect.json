@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same ball joint with its three values opens",
+  "finding": "cq-foundations-web-3",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "wrist",
+  "must_not": ["link.refused"]
+}

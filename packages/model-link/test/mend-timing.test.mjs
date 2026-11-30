@@ -211,13 +211,17 @@ test('a link whose parts name more triangles than a link can hold, or more parts
   assert.deepEqual(check({ ...big, parts: each(400, 1000) }), []);
   assert.deepEqual(
     check({ ...big, parts: each(401, 1000) }).map((f) => f.text),
-    ['model too big for a link'],
+    [
+      `model too big for a link: its parts name more than ${LIMITS.triangles} triangles, or are more than ${LIMITS.places}`,
+    ],
   );
   // a long list of empty parts: the 3MF writer wrote every one's name and settings (a million took 41 s)
   assert.deepEqual(check({ ...m, parts: each(LIMITS.places, 0) }), []);
   assert.deepEqual(
     check({ ...m, parts: each(LIMITS.places + 1, 0) }).map((f) => f.text),
-    ['model too big for a link'],
+    [
+      `model too big for a link: its parts name more than ${LIMITS.triangles} triangles, or are more than ${LIMITS.places}`,
+    ],
   );
 });
 

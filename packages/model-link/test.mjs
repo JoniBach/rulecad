@@ -86,7 +86,10 @@ test('an assembly of five boards carries both drawings of each: ten flat views',
   const views = (n) =>
     Array.from({ length: n }, (_, i) => [`board ${i >> 1} ${i % 2 ? 'Schematic' : 'Board: both sides'}`, '<svg/>']);
   assert.equal((await decode(await encode({ ...model, views: views(10) }))).views.length, 10);
-  await assert.rejects(decode(token({ ...model, views: views(33) })), /33 flat views/);
+  await assert.rejects(
+    decode(token({ ...model, views: views(33) })),
+    /broken flat views: views holds 33 entries, more than a link may hold \(32\)/,
+  );
 });
 
 test('fromSTL reads what stl() writes, and text STL too', async () => {
@@ -183,7 +186,10 @@ test('a link is held to its limits before it is unpacked or copied out: far corn
     /from the origin/,
     'its corners could send the file writers walking for ever',
   );
-  await assert.rejects(decode(token({ ...model, title: 'x'.repeat(5000) })), /broken title/);
+  await assert.rejects(
+    decode(token({ ...model, title: 'x'.repeat(5000) })),
+    /text in the link's title is 5000 characters long/,
+  );
   await assert.rejects(decode(token({ ...model, set: 5 })), /broken set/);
   await assert.rejects(decode(token({ ...model, q: '1' })), /bad grid size/);
   await assert.rejects(decode(token({ ...model, parts: [['a', 'part', 'a', 0, -3]] })), /broken parts list/);
@@ -240,7 +246,9 @@ test("a 3MF carries the model's own title, and text in it is escaped; parts are 
 
 test("check gives findings, the kit's one result shape", async () => {
   const { check } = await import('@rulecad/model-link');
-  assert.deepEqual(check(null), [{ level: 'fail', text: 'no model in the link', code: 'link.data' }]);
+  assert.deepEqual(check(null), [
+    { level: 'fail', text: 'no model in the link', code: 'link.data', values: { path: '' } },
+  ]);
   assert.deepEqual(check({ q: 1, p: [0, 0, 0, 1, 0, 0, 0, 1, 0], t: [0, 1, 2] }), []);
 });
 
@@ -319,7 +327,7 @@ test("a board's fab zip rides in its link, by name and bytes; a name that could 
     { name: 'x.zip' },
   ])
     assert.deepEqual(
-      check({ ...m, fab }).map((f) => f.text),
+      check({ ...m, fab }).map((f) => f.text.split(':')[0]),
       ['broken fab files'],
     );
 });

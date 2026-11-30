@@ -1062,6 +1062,16 @@ test(
       assert.match(build, /Wiring.*w1/s, 'the wiring sheet still shows');
       assert.ok(await until(`!!document.querySelector('#stage canvas')`), 'and the model is drawn');
       assert.deepEqual(errors, [], 'no script errors');
+      // A link holding a field this page doesn't read (from a newer cad, say) opens, and says what it left out
+      errors.length = 0;
+      await visit(raw({ title: 'from a newer cad', ...body, colour: 'red' }), `${refused.length}-newer`);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'from a newer cad'`), 'the link opens');
+      assert.match(
+        await run(`document.getElementById('note').textContent`),
+        /This link holds a field this page doesn't read \(colour\), left out/,
+      );
+      assert.equal(await run(`document.getElementById('about').hidden`), false, 'under Details');
+      assert.deepEqual(errors, [], 'no script errors');
       // A sound link the page itself fails on, part way through opening it (made to fail here: its copy button can't
       // be wired up): the page says so in words, with the script's error last to report, not a half-drawn page
       errors.length = 0;

@@ -625,10 +625,10 @@
   },
   "packages/model-link/model-link.mjs": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "no-shadow": {
-      "count": 7
+      "count": 2
     }
   },
   "packages/model-link/test.mjs": {

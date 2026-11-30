@@ -611,14 +611,14 @@ test("a gait of one leg: its foot out of the hip anchor's plane, a joint behind 
     assert.ok(Math.abs(seq.q[0][1]) > 1 && hip > 40 && hip < 140, `${seq.q[0]}`);
     assert.equal(seq.period, 2);
     const { check } = await import('@rulecad/model-link');
-    assert.equal(
+    assert.match(
       check({
         q: 1,
         p: [],
         t: [],
-        motion: { items: [['a']], joints: [], part: [], sequence: { period: 2, names: ['nope'], q: [[0]] } },
+        motion: { items: [['a']], joints: [], part: [0], sequence: { period: 2, names: ['nope'], q: [[0]] } },
       })[0].text,
-      'broken motion',
+      /^broken motion: motion\.sequence\.names\[0\] must name one of the motion's joints/,
       'a sequence is data, checked',
     );
   } finally {

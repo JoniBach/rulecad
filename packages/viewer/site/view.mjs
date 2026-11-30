@@ -2482,10 +2482,11 @@ async function main() {
   const { token: long, gist, get } = parseHash(location.hash);
   let model,
     token = long;
+  const warnings = [];
   try {
     if (!token && gist) token = await fromGist(gist); // a short link: the data is in a Gist
     if (!token) return welcome();
-    model = await decode(token);
+    model = await decode(token, { warnings }); // (fields this page doesn't read are left out, and named here)
   } catch (e) {
     return problem(e.message);
   }
@@ -2493,6 +2494,11 @@ async function main() {
   // stopping half drawn over an empty stage)
   try {
     open(model, gist ? `#s=${gist}` : `#m=${token}`);
+    if (warnings.length) {
+      const said = `This link holds ${warnings.length === 1 ? 'a field' : `${warnings.length} fields`} this page doesn't read (${warnings.map((w) => w.values.path).join(', ')}), left out: it may have been made by a newer version of cad.`;
+      $('note').textContent = [$('note').textContent, said].filter(Boolean).join(' ');
+      $('about').hidden = false;
+    }
     if (get === 'stl' || get === '3mf') download(model, get); // older links: every printed part
   } catch (e) {
     problem(unshown(e));

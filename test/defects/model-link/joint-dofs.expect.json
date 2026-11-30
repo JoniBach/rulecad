@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a ball joint with one value where it takes three must be refused with a message naming the field",
+  "finding": "cq-foundations-web-3",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "motion.joints[0].dofs must be 3"
+}

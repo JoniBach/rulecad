@@ -2,7 +2,13 @@
 // host, so a public page can open private designs. Data only, never code. Runs in browsers and Node (18+).
 //
 //   https://<host>/#m=1.<base64url(deflate-raw(JSON))>[&get=stl|3mf]
-//   JSON: { title, version, src, set, material, orientation, rules: [[label, value, unit]], q, p, t, parts }
+//   JSON: { q, p, t, parts?, title?, version?, src?, set?, material?, orientation?, sheet?, views?, fab?, motion?, task?,
+//           steps?, wires?, show?, rules?, build? }
+//     Every field is described once, in the table LINK below (the checks and their messages come from it), and this
+//     list is held to it by test/schema.test.mjs. A field the table doesn't have opens with a warning and is left out.
+//     title, version, src, set, material, orientation: text (the design's name, version, where it came from, its rule
+//     set, its material, how it lies on the bed). rules: [[label, value, unit?]], the rules card; sheet: rows of up
+//     to 9 text cells, the rules sheet.
 //     p: [x, y, z, …] whole multiples of q (mm); t: [a, b, c, …] triangles as vertex indices, counter-clockwise
 //     seen from outside; Z up, the bed at z = 0.
 //     parts (optional): [[name, role, label, first, count, slot?]], runs of triangles in t; role "support" is printed,
@@ -22,7 +28,7 @@
 // "1." is the format version: newer pages must keep reading old links.
 
 /** @typedef {[[number, number, number], [number, number, number], [number, number, number]]} Triangle corners in mm, counter-clockwise seen from outside, Z up */
-/** @typedef {{ title?: string, version?: string, src?: string, material?: string, orientation?: string, fab?: { name: string, zip: string }[], rules?: [string, any, string][], q?: number, p?: number[], t?: number[], parts?: any[], shapes?: any[], place?: any[], views?: [string, string][], motion?: any }} Model */
+/** @typedef {{ q?: number, p?: number[], t?: number[], parts?: any[], title?: string, version?: string, src?: string, set?: string, material?: string, orientation?: string, sheet?: string[][], views?: [string, string][], fab?: { name: string, zip: string }[], motion?: any, task?: any, steps?: any, wires?: any[], show?: 'built', rules?: [string, any, string?][], build?: any, shapes?: any[], place?: any[] }} Model */
 
 export const VERSION = 1;
 export const LIMITS = {
@@ -138,8 +144,15 @@ export function fromParts(list) {
  * @param {Model} model @returns {Promise<string>} @throws an Error saying what is wrong with the model
  */
 export async function encode(model) {
-  const errors = problems(model && Array.isArray(model.shapes) ? expand(model) : model);
-  if (errors.length) throw new Error(errors[0]);
+  const found = inspect(model).findings,
+    bad = found.find((f) => f.level === 'fail');
+  if (bad) throw new Error(bad.text);
+  // (a field the page doesn't read would be left out when the link is opened: the link would not be what was made)
+  const extra = found.find((f) => f.level === 'warn');
+  if (extra)
+    throw new Error(
+      `a link can't carry ${extra.values.path}: it is not one of a link's fields, so the page would leave it out (the fields are listed in @rulecad/model-link)`,
+    );
   const bytes = await pipe(new TextEncoder().encode(JSON.stringify(model)), new CompressionStream('deflate-raw'));
   return `${VERSION}.${b64(bytes)}`;
 }
@@ -164,8 +177,13 @@ export async function fromGist(id) {
   return (f.truncated ? await (await fetch(f.raw_url)).text() : f.content).trim();
 }
 
-/** A link token back to a model, checked: damaged, newer or oversized links are refused. @param {string} token @returns {Promise<Model>} */
-export async function decode(token) {
+/**
+ * A link token back to a model, checked: damaged, newer or oversized links are refused, with a message naming the field
+ * (check() gives the same as findings). A field a link doesn't have is left out, not refused, so links made by a newer
+ * cad still open: give options.warnings, a list, for a warning about each (findings, level 'warn').
+ * @param {string} token @param {{ warnings?: any[] }} [options] @returns {Promise<Model>}
+ */
+export async function decode(token, { warnings } = {}) {
   const m = String(token || '').match(/^(\d+)\.([\w-]+)$/);
   if (!m) throw new Error("this isn't a model link");
   if (Number(m[1]) > VERSION) throw new Error(`this link needs a newer page (format ${m[1]})`);
@@ -178,244 +196,24 @@ export async function decode(token) {
     if (e?.tooBig) throw e;
     throw new Error('This link is damaged: it may have been cut short when it was shared. Copy the whole link again.');
   }
-  if (model && Array.isArray(model.shapes)) model = expand(model);
-  const errors = problems(model);
-  if (errors.length) throw new Error(errors[0]);
-  return model;
-}
-
-function problems(m) {
-  if (!m || typeof m !== 'object' || !Array.isArray(m.p) || !Array.isArray(m.t)) return ['no model in the link'];
-  if (typeof m.q !== 'number' || !Number.isFinite(m.q) || !(m.q > 0)) return ['bad grid size'];
-  if (m.p.length % 3 || m.t.length % 3) return ['broken model data'];
-  if (m.p.length / 3 > LIMITS.vertices || m.t.length / 3 > LIMITS.triangles) return ['model too big for a link'];
-  const n = m.p.length / 3,
-    far = LIMITS.size / m.q;
-  if (m.p.some((x) => !Number.isInteger(x)) || m.t.some((i) => !Number.isInteger(i) || i < 0 || i >= n))
-    return ['broken model data'];
-  if (m.p.some((x) => Math.abs(x) > far))
-    return [`a corner is more than ${LIMITS.size / 1000} m from the origin: too far for a link`];
-  // what the page and the file writers read as text is text, and short
-  for (const k of ['title', 'version', 'src', 'set', 'material', 'orientation'])
-    if (m[k] != null && (typeof m[k] !== 'string' || m[k].length > LIMITS.text)) return [`broken ${k}`];
-  if (
-    m.sheet != null &&
-    (!Array.isArray(m.sheet) ||
-      m.sheet.length > LIMITS.sheet ||
-      m.sheet.some((r) => !Array.isArray(r) || r.length > 9 || r.some((c) => typeof c !== 'string')))
-  )
-    return ['broken rules sheet'];
-  if (Array.isArray(m.views) && m.views.length > LIMITS.views)
-    return [`${m.views.length} flat views: more than a link can hold (${LIMITS.views})`];
-  if (
-    m.views != null &&
-    (!Array.isArray(m.views) ||
-      m.views.some(
-        (v) =>
-          !Array.isArray(v) || typeof v[0] !== 'string' || typeof v[1] !== 'string' || v[1].length > LIMITS.viewSize,
-      ))
-  )
-    return ['broken views'];
-  if (
-    m.fab != null &&
-    (!Array.isArray(m.fab) ||
-      m.fab.length > LIMITS.fab ||
-      m.fab.some(
-        (f) =>
-          !f ||
-          typeof f.name !== 'string' ||
-          !/^[\w@.+-]{1,200}\.zip$/.test(f.name) ||
-          typeof f.zip !== 'string' ||
-          f.zip.length > LIMITS.fabSize ||
-          !/^[A-Za-z0-9+/]*={0,2}$/.test(f.zip),
-      ))
-  )
-    return ['broken fab files'];
-  // the page offers each fab file under its own "Download for JLCPCB" button, so each must be what it says: a zip of a
-  // board's files, and nothing else (a link could otherwise hand out any file at all from the project's own site)
-  if (m.fab != null && m.fab.some((f) => !fabZipOk(f.zip)))
-    return [
-      "the link's fab file is not a board's zip (Gerbers, drill files, parts list and placement): the link may be damaged, or was not made by rulecad",
-    ];
-  if (m.motion != null && !motionOk(m.motion, m.parts?.length ?? 1)) return ['broken motion'];
-  if (m.task != null && !taskOk(m.task)) return ['broken task'];
-  if (m.steps != null && !stepsOk(m.steps)) return ['broken step file'];
-  if (m.wires != null && !wiresOk(m.wires)) return ['broken wires'];
-  if (m.show != null && m.show !== 'built') return ['broken show'];
-  if (
-    m.parts != null &&
-    (!Array.isArray(m.parts) ||
-      m.parts.some(
-        (x) =>
-          !Array.isArray(x) ||
-          x
-            .slice(0, 3)
-            .some((name, k) =>
-              k === 2 && name == null ? false : typeof name !== 'string' || name.length > LIMITS.text,
-            ) ||
-          !Number.isInteger(x[3]) ||
-          !Number.isInteger(x[4]) ||
-          x[3] < 0 ||
-          x[4] < 0 ||
-          x[3] + x[4] > m.t.length / 3,
-      ))
-  )
-    return ['broken parts list'];
-  // a part's filament slot is written into the 3MF's settings for the slicer: a whole number, never text
-  if (m.parts != null && m.parts.some((x) => x.length > 5 && x[5] != null && !slotOk(x[5]))) return [SLOT_PROBLEM];
-  if (m.slot != null && !slotOk(m.slot)) return [SLOT_PROBLEM]; // (a placed shape's, checked before it is expanded)
-  // parts may share triangles, but all of them together are held to the link's limit: a short list of parts each
-  // naming every triangle would otherwise make the file writers write (and mend) the model hundreds of times over.
-  // The list itself is held to an assembly's limit on places: a long list of empty parts made the 3MF writer write
-  // hundreds of megabytes of part names for nothing.
-  if (m.parts != null && (m.parts.length > LIMITS.places || m.parts.reduce((n, x) => n + x[4], 0) > LIMITS.triangles))
-    return ['model too big for a link'];
-  if (m.rules != null && !rulesOk(m.rules)) return [RULES_PROBLEM];
-  if (m.build != null) {
-    const bad = buildProblem(m.build);
-    if (bad) return [bad];
+  const { findings: found, unknown, model: made } = inspect(model),
+    bad = found.find((f) => f.level === 'fail');
+  if (bad) throw new Error(bad.text);
+  // what the page doesn't read is left out, so nothing in the model it gets went unchecked
+  for (const [, holder, key] of unknown) {
+    if (Array.isArray(holder)) holder.length = Math.min(holder.length, key);
+    else {
+      delete holder[key];
+      if (holder === model) delete made[key];
+    }
   }
-  // every piece of text the page shows is short, wherever it is (a name in the motion, a cell of the rules sheet, a
-  // view's name): only a view's drawing and a fab file's bytes are long, and they have limits of their own
-  const long = longText(m);
-  if (long)
-    return [
-      `a piece of text in the link's ${FIELD_NAMES[long.at] || `"${long.at}"`} is ${long.length} characters long, more than a link may hold (${LIMITS.text}): the link may be damaged, or was not made by rulecad`,
-    ];
-  return [];
-}
-
-// What a link's fields are called on the page, for a message that says where the trouble is
-const FIELD_NAMES = {
-  rules: 'rules card',
-  sheet: 'rules sheet',
-  views: 'flat views',
-  parts: 'parts list',
-  motion: 'motion',
-  build: 'build page',
-  task: 'task',
-  steps: 'step file',
-  wires: 'wires',
-  fab: 'fab files',
-};
-// The first string (or object key) in the link longer than LIMITS.text, as { at: the top-level field, length }; or
-// null. Read without recursion, so a deeply nested link can't overflow the stack. The model's numbers (p, t) are
-// skipped, and so are the two long strings a link may carry: a view's drawing (views[n][1]) and a fab file's bytes.
-function longText(m) {
-  const stack = [];
-  for (const [k, v] of Object.entries(m)) {
-    if (k.length > LIMITS.text) return { at: k.slice(0, 40), length: k.length };
-    if (k === 'p' || k === 't') continue;
-    if (k === 'views' && Array.isArray(v))
-      v.forEach((x) => stack.push([k, Array.isArray(x) ? [x[0], ...x.slice(2)] : x]));
-    else if (k === 'fab' && Array.isArray(v))
-      v.forEach((x) => stack.push([k, x && typeof x === 'object' ? { ...x, zip: '' } : x]));
-    else stack.push([k, v]);
-  }
-  while (stack.length) {
-    const [at, v] = stack.pop();
-    if (typeof v === 'string') {
-      if (v.length > LIMITS.text) return { at, length: v.length };
-    } else if (v && typeof v === 'object')
-      for (const [k, x] of Object.entries(v)) {
-        if (k.length > LIMITS.text) return { at, length: k.length };
-        if (typeof x === 'string' || (x && typeof x === 'object')) stack.push([at, x]);
-      }
-  }
-  return null;
-}
-
-// The rules card: [[label, value, unit?]], each label text, each value text or a number, each unit text if given
-const RULES_PROBLEM = 'broken rules card: each of its lines must be a name, a value and (if it has one) a unit';
-const rulesOk = (rules) =>
-  Array.isArray(rules) &&
-  rules.length <= LIMITS.sheet &&
-  rules.every(
-    (r) =>
-      Array.isArray(r) &&
-      r.length >= 2 &&
-      r.length <= 3 &&
-      typeof r[0] === 'string' &&
-      (typeof r[1] === 'string' || (typeof r[1] === 'number' && Number.isFinite(r[1]))) &&
-      (r[2] == null || typeof r[2] === 'string'),
-  );
-
-// The build page's known sections, by the shape the page reads them in: a list is [item], an object { field }, a
-// field ending in ? may be missing (or null). 'obj' is any object, 'num' a number, 'text' text, 'cell' what a table
-// cell shows (text, a number, true or false, or nothing). Only what the page takes apart is held here: the rest is
-// written as text, and plain() keeps it to data. A section may instead be { error } (what cad couldn't make), or null.
-const cells = ['cell'];
-const BUILD_SECTIONS = {
-  list: {
-    'bought?': [{ items: cells }],
-    'fasteners?': [{ from: cells }],
-    'wires?': [{ runs: cells }],
-    'printed?': ['obj'],
-    totals: { 'pack?': 'obj', 'noMassFor?': cells },
-    'cut?': {
-      marks: [{ ops: cells, items: cells }],
-      stock: [{ buy: ['obj'], bars: [{ cuts: ['obj'] }] }],
-      rules: 'obj',
-    },
-  },
-  beams: { 'sheets?': [{ items: cells }] },
-  plates: { plates: [{ parts: ['obj'] }] },
-  wires: [{ current: 'num' }],
-  order: {
-    'stuck?': { text: 'text' },
-    'steps?': [{ items: cells, 'load?': cells, fasteners: [{ 'tighten?': 'obj' }] }],
-  },
-  frame: {
-    'stuck?': { text: 'text' },
-    'steps?': [{ 'lines?': cells, 'shown?': cells, 'now?': cells }],
-    'notFlat?': ['obj'],
-    'torques?': [{ fasteners: cells }],
-    'bays?': ['obj'],
-  },
-  machine: { task: 'obj', axes: [{ limits: cells, 'homing?': 'obj' }] },
-};
-const BUILD_TITLES = {
-  list: 'What to buy',
-  beams: 'Cut-and-drill sheets',
-  plates: 'Plates',
-  wires: 'Wiring',
-  order: 'Assembly',
-  frame: 'Building the frame',
-  machine: 'Machine settings',
-};
-function fits(x, spec) {
-  if (spec === 'text') return typeof x === 'string';
-  if (spec === 'num') return typeof x === 'number' && Number.isFinite(x);
-  if (spec === 'cell') return x == null || ['string', 'number', 'boolean'].includes(typeof x);
-  if (!x || typeof x !== 'object') return false;
-  if (spec === 'obj') return !Array.isArray(x);
-  if (Array.isArray(spec)) return Array.isArray(x) && x.every((y) => fits(y, spec[0]));
-  if (Array.isArray(x)) return false;
-  return Object.entries(spec).every(([k, s]) => {
-    const optional = k.endsWith('?'),
-      v = x[optional ? k.slice(0, -1) : k];
-    return optional && v == null ? true : fits(v, s);
-  });
-}
-// What's wrong with the build page, in words, or ''
-function buildProblem(b) {
-  if (!plain(b) || Array.isArray(b) || typeof b !== 'object')
-    return `broken build page: it holds something other than text and numbers, or a piece of text longer than a link may hold (${LIMITS.text} characters)`;
-  for (const [k, spec] of Object.entries(BUILD_SECTIONS)) {
-    const s = b[k];
-    if (s == null) continue;
-    const ok =
-      s && typeof s === 'object' && !Array.isArray(s) && 'error' in s ? typeof s.error === 'string' : fits(s, spec);
-    if (!ok)
-      return `broken build page: its part "${BUILD_TITLES[k]}" is not in the form the page reads (the link may be damaged, or made by another version of cad)`;
-  }
-  return '';
+  warnings?.push(...found.filter((f) => f.level === 'warn'));
+  return made;
 }
 
 // A filament slot: one of the printer's filament feeders, numbered from 1 (Bambu's AMS units hold 4 each, 16 at most)
 const SLOTS = 16;
 const slotOk = (s) => Number.isInteger(s) && s >= 1 && s <= SLOTS;
-const SLOT_PROBLEM = `a part's filament slot must be a whole number from 1 to ${SLOTS}`;
 
 // The extensions a board's fab zip holds: Gerbers (.gbr, and the Protel names: .gtl top copper, .g1 an inner layer,
 // .gko the outline, .gm1 a mechanical layer, …), drill files (.drl, .xln), the parts list and placement (.csv, .pos)
@@ -507,90 +305,211 @@ function fabZipOk(b64) {
   return next === dir;
 }
 
-/**
- * What's wrong with a model's data, as findings (the kit's one result shape): [{ level: 'fail', text, code: 'link.data' }],
- * empty when it's sound.
- * @param {any} m @returns {{ level: 'fail', text: string, code: string }[]}
- */
-export function check(m) {
-  return problems(m).map((text) => ({ level: 'fail', text, code: 'link.data' }));
-}
+// ---------- the link's fields, in one table ----------
+// Every field a link may hold is described once, in LINK below (and PLACED, for the placed-shapes form): its kind, its
+// limits, the shape of its entries and whether it may be missing. readNode() reads a link against the table and gives the
+// first thing wrong in each field, with where it is (values.path, such as 'motion.joints[3].dofs'), so encode(),
+// decode() and check() all say the same. A field the table doesn't have is not refused, since links made by a newer
+// cad must still open here: it is named in a warning and left out of the model decode() gives, so nothing the page
+// reads went unchecked. test/schema.test.mjs holds the header comment's field list and the Model typedef to this table.
+//
+// A node: { is, ...options }. Kinds:
+//   text (a string of at most LIMITS.text characters, or max), num (a finite number: min, above, max), int (a whole
+//   number: min, max), one (one of values), list (of: the entries' node; length, least, most), tuple (items, by place:
+//   opt() marks one that may be missing; rest: the node for entries after them, else extras are unknown), obj (fields:
+//   a name ending in ? may be missing or null; open: other fields are plain data, else unknown), map (any names, each
+//   value of: of), any (the first of nodes that fits), all (every one of nodes), data (plain data: text, numbers,
+//   booleans, null, lists and objects of those, nested at most 8 deep).
+// Options on any node: test(value, cx) for what the kinds can't say (one field against another), returning '' or
+// what's wrong ({ at: the path below this node, why, says? }, or a string); why, the words when the node doesn't fit;
+// says, the message for anything wrong at or under it, with {path} where the path goes.
+const S = {
+  text: (o) => ({ is: 'text', ...o }),
+  num: (o) => ({ is: 'num', ...o }),
+  int: (o) => ({ is: 'int', ...o }),
+  one: (values, o) => ({ is: 'one', values, ...o }),
+  list: (of, o) => ({ is: 'list', of, ...o }),
+  tuple: (items, o) => ({ is: 'tuple', items, ...o }),
+  obj: (fields, o) => ({ is: 'obj', fields, ...o }),
+  map: (of, o) => ({ is: 'map', of, ...o }),
+  any: (nodes, o) => ({ is: 'any', nodes, ...o }),
+  all: (nodes, o) => ({ is: 'all', nodes, ...o }),
+  data: (o) => ({ is: 'data', ...o }),
+};
+const numbers = (n) => `${n} number${n === 1 ? '' : 's'}`;
+const opt = (node) => ({ ...node, optional: true });
+const INT = 2 ** 31;
+const nums = (length, why) => S.list(S.num(), { length, why });
+const xyz = nums(3, 'must be three numbers: x, y and z');
+const frame12 = nums(12, 'must be 12 numbers: a 3 × 4 transform, by rows');
+const whole = S.int({ min: -INT + 1, max: INT - 1 });
+const SLOT_PROBLEM = `a part's filament slot must be a whole number from 1 to ${SLOTS}`;
+const slotNode = S.int({ min: 1, max: SLOTS, says: `${SLOT_PROBLEM} (at {path})` });
+const MODEL_GONE = 'no model in the link';
 
-// A link's motion, as data: numbers where numbers go, items and joints that exist, nothing that could run
-const nums = (a, n) =>
-  Array.isArray(a) && (n == null || a.length === n) && a.every((x) => typeof x === 'number' && Number.isFinite(x));
-function motionOk(mo, places) {
-  if (
-    !mo ||
-    typeof mo !== 'object' ||
-    !Array.isArray(mo.items) ||
-    !Array.isArray(mo.joints) ||
-    mo.items.length > LIMITS.places ||
-    mo.joints.length > LIMITS.places
-  )
-    return false;
-  const n = mo.items.length,
-    item = (i) => Number.isInteger(i) && i >= -1 && i < n;
-  if (mo.items.some((x) => !Array.isArray(x) || typeof x[0] !== 'string' || !(x.length === 1 || nums(x.slice(1), 12))))
-    return false;
-  if (
-    mo.joints.some(
-      (j) =>
-        !j ||
-        typeof j.id !== 'string' ||
-        !Object.hasOwn(DOFS, j.type) ||
-        (j.cone != null && !nums([j.cone])) ||
-        !item(j.parent) ||
-        !item(j.child) ||
-        j.child < 0 ||
-        !nums(j.a, 12) ||
-        !nums(j.b, 12) ||
-        !Array.isArray(j.dofs) ||
-        j.dofs.length !== DOFS[j.type].length ||
-        !j.dofs.every((d) => nums(d, 3)) ||
-        (j.type === 'path' &&
-          !(
-            Array.isArray(j.path) &&
-            j.path.length >= 2 &&
-            j.path.length <= LIMITS.places &&
-            j.path.every((p) => nums(p, 3))
-          )) ||
-        (j.follow != null && !(Array.isArray(j.follow) && typeof j.follow[0] === 'string' && nums(j.follow.slice(1)))),
-    )
-  )
-    return false;
-  if (!Array.isArray(mo.part) || mo.part.length !== places || !mo.part.every(item)) return false;
-  if (
-    mo.poses != null &&
-    (typeof mo.poses !== 'object' ||
-      Object.values(mo.poses).some(
-        (p) => !p || typeof p !== 'object' || Object.values(p).some((v) => !(typeof v === 'number' || nums(v))),
-      ))
-  )
-    return false;
-  const pair = (x) => Array.isArray(x) && x.length === 2 && x.every((i) => Number.isInteger(i) && i >= 0 && i < places);
-  if (
-    mo.swap != null &&
-    (typeof mo.swap !== 'object' ||
-      Object.entries(mo.swap).some(([n, list]) => !mo.poses?.[n] || !Array.isArray(list) || !list.every(pair)))
-  )
-    return false;
-  if (
-    mo.sequence != null &&
-    !(
-      mo.sequence &&
-      Array.isArray(mo.sequence.names) &&
-      mo.sequence.names.every((n) => typeof n === 'string' && mo.joints.some((j) => j.id === n)) &&
-      Array.isArray(mo.sequence.q) &&
-      mo.sequence.q.length <= LIMITS.places &&
-      mo.sequence.q.every((row) => nums(row, mo.sequence.names.length)) &&
-      typeof mo.sequence.period === 'number' &&
-      mo.sequence.period > 0
-    )
-  )
-    return false;
-  return mo.allow == null || (Array.isArray(mo.allow) && mo.allow.every(pair));
-}
+// The model itself: q, the grid (mm); p, the corners as whole multiples of q; t, the triangles as corners' indices
+const core = {
+  q: S.num({ above: 0, says: 'bad grid size: {path} must be a number above 0' }),
+  p: S.list(null, {
+    says: 'broken model data: {path} {why}',
+    test: (p, cx) => {
+      if (p.length % 3) return 'must hold three numbers for each corner';
+      if (p.length / 3 > LIMITS.vertices)
+        return { why: '', says: `model too big for a link: more than ${LIMITS.vertices} corners` };
+      const far = LIMITS.size / cx.up[cx.up.length - 1].q;
+      for (let i = 0; i < p.length; i++) {
+        if (!Number.isInteger(p[i])) return { at: [i], why: 'must be a whole number' };
+        if (Math.abs(p[i]) > far)
+          return {
+            at: [i],
+            says: `a corner is more than ${LIMITS.size / 1000} m from the origin: too far for a link (at {path})`,
+          };
+      }
+      return '';
+    },
+  }),
+  t: S.list(null, {
+    says: 'broken model data: {path} {why}',
+    test: (t, cx) => {
+      if (t.length % 3) return 'must hold three corners for each triangle';
+      if (t.length / 3 > LIMITS.triangles)
+        return { why: '', says: `model too big for a link: more than ${LIMITS.triangles} triangles` };
+      const n = cx.up[cx.up.length - 1].p.length / 3;
+      for (let i = 0; i < t.length; i++)
+        if (!Number.isInteger(t[i]) || t[i] < 0 || t[i] >= n)
+          return { at: [i], why: `must be the number of one of the ${n} corners (0 to ${n - 1})` };
+      return '';
+    },
+  }),
+};
+
+// parts: [[name, role, label, first, count, slot?]], runs of triangles in t. Parts may share triangles, but all of them
+// together are held to the link's limit, and the list to an assembly's limit on places: a short list each naming
+// every triangle, or a long list of empty parts, made the file writers write (and mend) for nothing.
+const partsNode = S.list(
+  S.tuple([S.text(), S.text(), opt(S.text()), S.int({ min: 0 }), S.int({ min: 0 }), opt(slotNode)], {
+    why: 'must be a part: its name, role, label, first triangle and count',
+    test: (x, cx) =>
+      x[3] + x[4] > cx.root.t.length / 3
+        ? { at: [4], why: `runs past the model's last triangle (${cx.root.t.length / 3})` }
+        : '',
+  }),
+  {
+    test: (list) =>
+      list.length > LIMITS.places || list.reduce((n, x) => n + x[4], 0) > LIMITS.triangles
+        ? {
+            why: '',
+            says: `model too big for a link: its parts name more than ${LIMITS.triangles} triangles, or are more than ${LIMITS.places}`,
+          }
+        : '',
+  },
+);
+
+// The rules card: [[label, value, unit?]], each label text, each value text or a number, each unit text if given
+const RULES_PROBLEM =
+  'broken rules card at {path}: each of its lines must be a name, a value and (if it has one) a unit';
+
+// ---------- motion ----------
+// Joints between items, so a page (or a tool) can move them: an assembly's hinges, rails and ball joints.
+//   motion: { items: [[name, …12?]], joints: [joint], poses: { name: { joint: value } }, pose?, part: [item per place],
+//             sequence?: { period, names: [joint], q: [values per frame], kind? } (a gait, played), allow?: [[place, place]],
+//             swap?: { pose: [[place, place]] } }
+//   An item with 12 numbers sits there (a 3 × 4 transform by rows, as in place); one without is placed by the joint
+//   whose child it is. part[n] is the item place n moves with (-1: it never moves); allow pairs may overlap (press fits).
+//   pose: the pose the page opens in. swap: in a pose, each part (its place) is drawn as another (a "pose" part's
+//   place): the shape it takes there.
+//   joint: { id, type, parent (item, -1 the world), child (item), a (the parent's anchor, 12 numbers, in its own
+//   frame), b (the child's anchor), dofs: [[min, max, value]], label?, follow?: [joint id, ratio, offset],
+//   path?: [[x, y, z], …], cone?, step? (a slider's step) }. At value 0 the child's anchor lies on the parent's.
+//   Types and their dofs: see DOFS.
+const items = (cx) => cx.root.motion.items.length;
+const placeNode = S.int({
+  min: 0,
+  test: (i, cx) => (i < cx.places ? '' : `must be a place from 0 to ${cx.places - 1}`),
+});
+const pair = S.tuple([placeNode, placeNode], { why: 'must be two places' });
+const poseName = (n, cx) =>
+  cx.root.motion.poses && Object.hasOwn(cx.root.motion.poses, n) ? '' : "must name one of the motion's poses";
+const jointId = (n, cx) =>
+  cx.root.motion.joints.some((j) => j.id === n) ? '' : "must name one of the motion's joints";
+const joint = S.obj(
+  {
+    id: S.text(),
+    type: S.text({
+      test: (type) =>
+        Object.hasOwn(DOFS, type) ? '' : `must be one of the joint types: ${Object.keys(DOFS).join(', ')}`,
+    }),
+    parent: S.int({ min: -1 }),
+    child: S.int({ min: 0 }),
+    a: frame12,
+    b: frame12,
+    dofs: S.list(nums(3, 'must be three numbers: the least, the most and the value')),
+    'label?': S.text(),
+    'follow?': S.tuple([S.text(), opt(S.num()), opt(S.num())], { why: 'must be a joint, a ratio and an offset' }),
+    'path?': S.list(xyz, { least: 2, most: LIMITS.places }),
+    'cone?': S.num(),
+    'step?': S.num(),
+  },
+  {
+    why: 'must be a joint: its id, type, parent, child, anchors and values',
+    test: (j, cx) => {
+      const n = items(cx);
+      if (j.parent >= n)
+        return { at: ['parent'], why: `must be one of the ${n} items (0 to ${n - 1}), or -1, the world` };
+      if (j.child >= n) return { at: ['child'], why: `must be one of the ${n} items (0 to ${n - 1})` };
+      const k = DOFS[j.type].length;
+      if (j.dofs.length !== k)
+        return { at: ['dofs'], why: `must be ${k} [least, most, value] for a ${j.type} joint, not ${j.dofs.length}` };
+      if (j.type === 'path' && j.path == null) return { at: ['path'], why: 'is missing: a path joint needs its path' };
+      return '';
+    },
+  },
+);
+const motionNode = S.obj(
+  {
+    items: S.list(S.tuple([S.text()], { rest: S.num() }), {
+      most: LIMITS.places,
+      test: (list) => {
+        const k = list.findIndex((x) => x.length !== 1 && x.length !== 13);
+        return k < 0 ? '' : { at: [k], why: 'must be a name alone, or a name and 12 numbers' };
+      },
+    }),
+    joints: S.list(joint, { most: LIMITS.places }),
+    'poses?': S.map(S.map(S.any([S.num(), S.list(S.num())], { why: 'must be a number, or a list of numbers' }))),
+    'pose?': S.text({ test: poseName }),
+    part: S.list(
+      S.int({
+        min: -1,
+        test: (i, cx) => (i < items(cx) ? '' : `must be one of the ${items(cx)} items, or -1 (it never moves)`),
+      }),
+      {
+        test: (list, cx) =>
+          list.length === cx.places ? '' : `must name an item for each of the ${cx.places} places, not ${list.length}`,
+      },
+    ),
+    'allow?': S.list(pair),
+    'swap?': S.map(S.list(pair), {
+      test: (swap, cx) => {
+        const k = Object.keys(swap).find((n) => poseName(n, cx));
+        return k == null ? '' : { at: [k], why: "must be one of the motion's poses" };
+      },
+    }),
+    'sequence?': S.obj({
+      'kind?': S.text(), // (what the sequence is: 'gait', in links from earlier versions of cad)
+      names: S.list(S.text({ test: jointId })),
+      q: S.list(S.list(S.num()), {
+        most: LIMITS.places,
+        test: (q, cx) => {
+          const n = cx.up[cx.up.length - 1].names.length,
+            k = q.findIndex((row) => row.length !== n);
+          return k < 0 ? '' : { at: [k], why: `must be ${numbers(n)}, one for each joint named` };
+        },
+      }),
+      period: S.num({ above: 0 }),
+    }),
+  },
+  { why: 'must be the motion: its items, joints and the item each place moves with' },
+);
 
 // ---------- a machine's link ----------
 //   task: { tool, item, point: [x, y, z], plane: { at, u, v, n, width, height }, elbow?, speed?, accuracy?, deflection?,
@@ -598,116 +517,532 @@ function motionOk(mo, places) {
 //           { joint, value }], gravity?: [x, y, z], torque?: [{ joint, available }], heat?: { motor, case, softening } }:
 //     the tool's anchor as chainFromMotion takes it (@rulecad/robots), the plane the pen moves on, and what the margins
 //     read at each pose: error terms (degrees) carried to the tool, masses carried beyond each joint, what each motor gives.
-//   steps: a step file from cad plot, cut down by compactSteps: { name, machine?, names, spu, start, b, drawn }.
+//   steps: a step file from cad plot, cut down by compactSteps: { name?, machine?, names, spu, start, b, drawn }.
 //     b: blocks, [kind, milliseconds, stroke, …axis steps]; kind 0 travel, 1 draw, 2 pen up, 3 pen down (those last two
 //     are only [kind, milliseconds]). drawn: lines, [stroke, [x, y, z, …] in 0.01 mm, [predicted error in microns, per
 //     point] | null], stroke matching a block's.
 //   wires: [[id, [[item (index, -1 fixed), x, y, z], …]]], routes drawn faint, moving with their items; never parts.
 //   build: the build page's content, read as text and numbers (the shopping list, plates, wiring, steps, settings).
 //   show (optional): 'built', an assembly shown as the thing built: its references drawn solid, as its parts are.
-const INT = 2 ** 31;
-const int = (x) => Number.isInteger(x) && Math.abs(x) < INT;
-const text = (x) => typeof x === 'string' && x.length <= LIMITS.text;
-// Only data: strings in bounds, finite numbers, booleans, null, and arrays or plain objects of those
-function plain(x, depth = 0) {
-  if (x === null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || text(x)) return true;
-  if (depth > 8 || typeof x !== 'object') return false;
-  return Array.isArray(x)
-    ? x.length <= LIMITS.places * 4 && x.every((y) => plain(y, depth + 1))
-    : Object.keys(x).length <= 200 && Object.values(x).every((y) => plain(y, depth + 1));
-}
-function taskOk(t) {
-  if (
-    !t ||
-    typeof t !== 'object' ||
-    !text(t.tool) ||
-    !text(t.item) ||
-    !nums(t.point, 3) ||
-    !t.plane ||
-    !['at', 'u', 'v', 'n'].every((k) => nums(t.plane[k], 3)) ||
-    !(t.plane.width > 0) ||
-    !(t.plane.height > 0)
-  )
-    return false;
-  if (
-    t.terms != null &&
-    !(
-      Array.isArray(t.terms) &&
-      t.terms.every((x) => Array.isArray(x) && Number.isInteger(x[0]) && text(x[1]) && nums([x[2]]) && text(x[3]))
-    )
-  )
-    return false;
-  if (
-    t.loads != null &&
-    !(
-      Array.isArray(t.loads) &&
-      t.loads.every(
-        (l) =>
-          l &&
-          typeof l === 'object' &&
-          (typeof l.joint === 'string' ? nums([l.value]) : Number.isInteger(l.item) && nums(l.at, 3) && nums([l.mass])),
-      )
-    )
-  )
-    return false;
-  if (
-    t.torque != null &&
-    !(Array.isArray(t.torque) && t.torque.every((x) => x && text(x.joint) && nums([x.available])))
-  )
-    return false;
-  if (t.gravity != null && !nums(t.gravity, 3)) return false;
-  for (const k of ['speed', 'accuracy', 'deflection']) if (t[k] != null && !nums([t[k]])) return false;
-  return (
-    (t.elbow == null || ['left', 'right'].includes(t.elbow)) &&
-    (t.heat == null || (text(t.heat.motor) && nums([t.heat.case, t.heat.softening], 2)))
-  );
-}
-function stepsOk(x) {
-  if (
-    !x ||
-    typeof x !== 'object' ||
-    !Array.isArray(x.names) ||
-    !x.names.every(text) ||
-    !nums(x.spu, x.names.length) ||
-    !nums(x.start, x.names.length) ||
-    !Array.isArray(x.b) ||
-    !Array.isArray(x.drawn)
-  )
-    return false;
-  const n = x.names.length;
-  if (
-    x.b.some(
-      (r) =>
-        !Array.isArray(r) ||
-        !int(r[0]) ||
-        r[0] < 0 ||
-        r[0] > 3 ||
-        !int(r[1]) ||
-        (r[0] < 2 ? r.length !== n + 3 || !r.slice(2).every(int) : r.length !== 2),
-    )
-  )
-    return false;
-  return x.drawn.every(
-    (d) =>
-      Array.isArray(d) &&
-      int(d[0]) &&
-      Array.isArray(d[1]) &&
-      d[1].length % 3 === 0 &&
-      d[1].every(int) &&
-      (d[2] === null || (Array.isArray(d[2]) && d[2].length === d[1].length / 3 && d[2].every(int))),
-  );
-}
-const wiresOk = (w) =>
-  Array.isArray(w) &&
-  w.every(
-    (x) =>
-      Array.isArray(x) &&
-      text(x[0]) &&
-      Array.isArray(x[1]) &&
-      x[1].every(
-        (p) => Array.isArray(p) && p.length === 4 && p.every((v) => typeof v === 'number' && Number.isFinite(v)),
+const taskNode = S.obj({
+  tool: S.text(),
+  item: S.text(),
+  point: xyz,
+  plane: S.obj({
+    at: xyz,
+    u: xyz,
+    v: xyz,
+    n: xyz,
+    width: S.num({ above: 0 }),
+    height: S.num({ above: 0 }),
+  }),
+  'elbow?': S.one(['left', 'right']),
+  'speed?': S.num(),
+  'accuracy?': S.num(),
+  'deflection?': S.num(),
+  'terms?': S.list(S.tuple([S.int(), S.text(), S.num(), S.text()]), {
+    why: 'must be a list of [joint, name, degrees, kind]',
+  }),
+  'loads?': S.list(
+    S.any([S.obj({ joint: S.text(), value: S.num() }), S.obj({ item: S.int(), at: xyz, mass: S.num() })], {
+      why: 'must be a load: { item, at, mass }, or { joint, value }',
+    }),
+  ),
+  'gravity?': xyz,
+  'torque?': S.list(S.obj({ joint: S.text(), available: S.num() })),
+  'heat?': S.obj({ motor: S.text(), case: S.num(), softening: S.num() }),
+});
+const stepsNode = S.obj(
+  {
+    'name?': S.text(),
+    'machine?': S.text(),
+    names: S.list(S.text()),
+    spu: S.list(S.num()),
+    start: S.list(S.num()),
+    b: S.list(S.tuple([S.int({ min: 0, max: 3 }), whole], { rest: whole })),
+    drawn: S.list(
+      S.tuple(
+        [
+          whole,
+          S.list(whole),
+          S.any([S.one([null]), S.list(whole)], { why: 'must be a list of whole numbers, or null' }),
+        ],
+        {
+          why: 'must be a line: its stroke, its points and their errors (or null)',
+          test: (d) =>
+            d[1].length % 3
+              ? { at: [1], why: 'must hold three numbers for each point' }
+              : d[2] && d[2].length !== d[1].length / 3
+                ? { at: [2], why: `must be ${numbers(d[1].length / 3)}, one for each point` }
+                : '',
+        },
       ),
-  );
+    ),
+  },
+  {
+    test: (x) => {
+      const n = x.names.length;
+      if (x.spu.length !== n) return { at: ['spu'], why: `must be ${numbers(n)}, one for each axis` };
+      if (x.start.length !== n) return { at: ['start'], why: `must be ${numbers(n)}, one for each axis` };
+      const k = x.b.findIndex((r) => r.length !== (r[0] < 2 ? n + 3 : 2));
+      return k < 0
+        ? ''
+        : {
+            at: ['b', k],
+            why: x.b[k][0] < 2 ? `must be a kind, a time, a stroke and ${n} axis steps` : 'must be a kind and a time',
+          };
+    },
+  },
+);
+const wiresNode = S.list(S.tuple([S.text(), S.list(nums(4, 'must be four numbers: an item, then x, y and z'))]), {
+  why: 'must be a list of [id, points]',
+});
+
+// The build page's known sections, by the shape the page reads them in: a list is [item], an object { field }, a
+// field ending in ? may be missing (or null). 'obj' is any object, 'num' a number, 'text' text, 'cell' what a table
+// cell shows (text, a number, true or false, or nothing). Only what the page takes apart is held here: the rest is
+// written as text, so it is data (no unknown fields inside a section). A section may instead be { error } (what cad
+// couldn't make), or null.
+const cells = ['cell'];
+const BUILD_SECTIONS = {
+  list: {
+    'bought?': [{ items: cells }],
+    'fasteners?': [{ from: cells }],
+    'wires?': [{ runs: cells }],
+    'printed?': ['obj'],
+    totals: { 'pack?': 'obj', 'noMassFor?': cells },
+    'cut?': {
+      marks: [{ ops: cells, items: cells }],
+      stock: [{ buy: ['obj'], bars: [{ cuts: ['obj'] }] }],
+      rules: 'obj',
+    },
+  },
+  beams: { 'sheets?': [{ items: cells }] },
+  plates: { plates: [{ parts: ['obj'] }] },
+  wires: [{ current: 'num' }],
+  order: {
+    'stuck?': { text: 'text' },
+    'steps?': [{ items: cells, 'load?': cells, fasteners: [{ 'tighten?': 'obj' }] }],
+  },
+  frame: {
+    'stuck?': { text: 'text' },
+    'steps?': [{ 'lines?': cells, 'shown?': cells, 'now?': cells }],
+    'notFlat?': ['obj'],
+    'torques?': [{ fasteners: cells }],
+    'bays?': ['obj'],
+  },
+  machine: { task: 'obj', axes: [{ limits: cells, 'homing?': 'obj' }] },
+};
+const BUILD_TITLES = {
+  list: 'What to buy',
+  beams: 'Cut-and-drill sheets',
+  plates: 'Plates',
+  wires: 'Wiring',
+  order: 'Assembly',
+  frame: 'Building the frame',
+  machine: 'Machine settings',
+};
+const section = (spec) =>
+  spec === 'text'
+    ? S.text()
+    : spec === 'num'
+      ? S.num()
+      : spec === 'cell'
+        ? S.any([S.one([null]), S.text(), S.num(), S.one([true, false])])
+        : spec === 'obj'
+          ? S.obj({}, { open: true })
+          : Array.isArray(spec)
+            ? S.list(section(spec[0]))
+            : S.obj(Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, section(s)])), { open: true });
+const buildNode = S.all(
+  [
+    S.data({
+      says: `broken build page at {path}: it holds something other than text and numbers, or a piece of text longer than a link may hold (${LIMITS.text} characters)`,
+    }),
+    S.obj(
+      Object.fromEntries(
+        Object.entries(BUILD_SECTIONS).map(([k, spec]) => [
+          `${k}?`,
+          S.any([S.obj({ error: S.text() }, { open: true }), section(spec)], {
+            says: `broken build page: its part "${BUILD_TITLES[k]}" is not in the form the page reads, at {path} (the link may be damaged, or made by another version of cad)`,
+          }),
+        ]),
+      ),
+    ),
+  ],
+  { why: 'must be the build page, its parts by name' },
+);
+
+// The fields of a link, top to bottom in the order they are checked; FIELD_NAMES are what the page calls them, for a
+// message that says where the trouble is.
+const FIELD_NAMES = {
+  rules: 'rules card',
+  sheet: 'rules sheet',
+  views: 'flat views',
+  parts: 'parts list',
+  motion: 'motion',
+  build: 'build page',
+  task: 'task',
+  steps: 'step file',
+  wires: 'wires',
+  fab: 'fab files',
+  shapes: 'shapes',
+  place: 'placement',
+};
+const META = {
+  'title?': S.text(),
+  'version?': S.text(),
+  'src?': S.text(),
+  'set?': S.text(),
+  'material?': S.text(),
+  'orientation?': S.text(),
+  'sheet?': S.list(S.list(S.text(), { most: 9 }), { most: LIMITS.sheet }),
+  'views?': S.list(
+    S.tuple([S.text(), S.text({ max: LIMITS.viewSize })], { why: 'must be a view: a name and a drawing' }),
+    {
+      most: LIMITS.views,
+    },
+  ),
+  'fab?': S.list(
+    S.obj(
+      {
+        name: S.text({
+          test: (n) =>
+            /^[\w@.+-]{1,200}\.zip$/.test(n) ? '' : "must be a zip file's name, letters, digits and . _ - @ +",
+        }),
+        zip: S.text({
+          max: LIMITS.fabSize,
+          test: (z) =>
+            !/^[A-Za-z0-9+/]*={0,2}$/.test(z)
+              ? "must be the zip's bytes, in base64"
+              : fabZipOk(z)
+                ? ''
+                : {
+                    says: "the link's fab file at {path} is not a board's zip (Gerbers, drill files, parts list and placement): the link may be damaged, or was not made by rulecad",
+                  },
+        }),
+      },
+      { why: 'must be a fab file: a name and a zip' },
+    ),
+    { most: LIMITS.fab },
+  ),
+  'motion?': motionNode,
+  'task?': taskNode,
+  'steps?': stepsNode,
+  'wires?': wiresNode,
+  'show?': S.one(['built']),
+  'rules?': S.list(S.tuple([S.text(), S.any([S.text(), S.num()]), opt(S.text())]), {
+    most: LIMITS.sheet,
+    says: RULES_PROBLEM,
+  }),
+  'build?': buildNode,
+};
+// A link: the model, its parts, then everything else
+const LINK = S.obj({ ...core, 'parts?': partsNode, ...META }, { why: MODEL_GONE });
+const CORE = S.obj({ ...core, 'parts?': partsNode }, { skip: true });
+// A placed shape: { role?, label?, slot?, q, p, t }, and a place: [shape, a, b, c, d, e, f, g, h, i, j, k, l, name?]
+const SHAPE = S.obj({ 'role?': S.text(), 'label?': S.text(), 'slot?': slotNode, ...core });
+const PLACE_ROW = S.tuple(
+  [
+    S.int({
+      min: 0,
+      test: (i, cx) => (i < cx.root.shapes.length ? '' : `must be one of the ${cx.root.shapes.length} shapes`),
+    }),
+    ...Array.from({ length: 12 }, () => S.num()),
+    opt(S.text()),
+  ],
+  { says: 'broken placement at {path}: each copy must name one of the shapes, then give 12 numbers' },
+);
+// The placed-shapes form, before decode() expands it: its shapes and places in place of q, p, t and parts. Copies are
+// counted before any is made: a few placements of a big shape would otherwise be built in full, then refused.
+const PLACED = S.obj(
+  {
+    shapes: S.list(SHAPE, { most: LIMITS.shapes, says: 'model too big for a link: more than {most} shapes' }),
+    place: S.list(PLACE_ROW, {
+      most: LIMITS.places,
+      test: (place, cx) => {
+        let count = 0;
+        for (const [i] of place) count += cx.root.shapes[i].t.length / 3;
+        return count > LIMITS.triangles
+          ? { why: '', says: `model too big for a link: its copies hold more than ${LIMITS.triangles} triangles` }
+          : '';
+      },
+    }),
+    ...META,
+  },
+  { why: MODEL_GONE },
+);
+/** The names of a link's fields, from the table (the header comment and the Model typedef are held to it). @type {string[]} */
+export const FIELDS = [...new Set([...Object.keys(LINK.fields), ...Object.keys(PLACED.fields)])].map((k) =>
+  k.replace(/\?$/, ''),
+);
+
+// a path as text: motion.joints[3].dofs
+const pathText = (path) =>
+  path
+    .map((k, i) =>
+      typeof k === 'number'
+        ? `[${k}]`
+        : /^[A-Za-z_$][\w$]*$/.test(k)
+          ? `${i ? '.' : ''}${k}`
+          : `[${JSON.stringify(k.length > 40 ? `${k.slice(0, 40)}…` : k)}]`,
+    )
+    .join('');
+const kindOf = (v) =>
+  v === null
+    ? 'nothing'
+    : Array.isArray(v)
+      ? 'a list'
+      : typeof v === 'object'
+        ? 'a group of fields'
+        : typeof v === 'string'
+          ? 'text'
+          : typeof v === 'number'
+            ? 'a number'
+            : typeof v;
+const plainKind = (v) => v === null || ['boolean', 'number', 'string'].includes(typeof v);
+
+// How each kind of node reads a value: null when it fits, else what's wrong (from fault(why, extra)).
+const KINDS = {
+  text: (v, node, fault) =>
+    typeof v !== 'string'
+      ? fault(`must be text, not ${kindOf(v)}`)
+      : v.length <= (node.max ?? LIMITS.text)
+        ? null
+        : node.max
+          ? fault(`is ${v.length} characters long, more than a link may hold (${node.max})`)
+          : fault('', { long: v.length }),
+  num: (v, node, fault) =>
+    typeof v !== 'number' || !Number.isFinite(v)
+      ? fault(`must be a number, not ${kindOf(v)}`)
+      : node.above != null && !(v > node.above)
+        ? fault(`must be more than ${node.above}`)
+        : null,
+  int: (v, { min, max }, fault) =>
+    Number.isInteger(v) && !(min != null && v < min) && !(max != null && v > max)
+      ? null
+      : fault(
+          min != null && max != null
+            ? `must be a whole number from ${min} to ${max}`
+            : min != null
+              ? `must be a whole number, ${min} or more`
+              : 'must be a whole number',
+        ),
+  one: (v, node, fault) =>
+    node.values.includes(v) ? null : fault(`must be ${node.values.map((x) => JSON.stringify(x)).join(' or ')}`),
+  list(v, node, fault, path, cx) {
+    if (!Array.isArray(v)) return fault(node.why || `must be a list, not ${kindOf(v)}`);
+    if (node.length != null && v.length !== node.length)
+      return fault(node.why || `must hold ${node.length} entries, not ${v.length}`);
+    if (node.least != null && v.length < node.least) return fault(`must hold ${node.least} entries or more`);
+    if (node.most != null && v.length > node.most)
+      return fault(`holds ${v.length} entries, more than a link may hold (${node.most})`, {
+        says: node.says?.replace('{most}', node.most),
+      });
+    return node.of ? walkAll(v, v.keys(), () => node.of, path, cx) : null;
+  },
+  tuple(v, node, fault, path, cx) {
+    const least = node.items.findLastIndex((x) => !x.optional) + 1;
+    if (!Array.isArray(v) || v.length < least) return fault(node.why || `must be a list of ${least} or more`);
+    const bad = walkAll(v, node.items.keys(), (i) => node.items[i], path, cx);
+    if (bad || v.length <= node.items.length) return bad;
+    if (node.rest) return walkAll(v, range(node.items.length, v.length), () => node.rest, path, cx);
+    cx.unknown.push([[...path, node.items.length], v, node.items.length]);
+    return null;
+  },
+  obj(v, node, fault, path, cx) {
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+      return fault(node.why || `must be a group of fields, not ${kindOf(v)}`);
+    cx.up.push(v);
+    const bad = objFields(v, node, fault, path, cx) || objOthers(v, node, fault, path, cx);
+    cx.up.pop();
+    return bad;
+  },
+  map(v, node, fault, path, cx) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return fault(`must be a group of fields, not ${kindOf(v)}`);
+    cx.up.push(v);
+    let bad = null;
+    for (const k of Object.keys(v)) {
+      path.push(k);
+      bad = k.length > LIMITS.text ? fault('', { long: k.length }) : readNode(v[k], node.of, path, cx);
+      path.pop();
+      if (bad) break;
+    }
+    cx.up.pop();
+    return bad;
+  },
+  any(v, node, fault, path, cx) {
+    const seen = cx.unknown.length;
+    let bad = null;
+    for (const n of node.nodes) {
+      bad = readNode(v, n, path, cx);
+      if (!bad) return null;
+      cx.unknown.length = seen; // (what a node that didn't fit noted is not the link's)
+    }
+    // the last kind tried says what's wrong, unless the node has words of its own
+    return node.why ? fault(node.why) : bad;
+  },
+  all(v, node, fault, path, cx) {
+    for (const n of node.nodes) {
+      const bad = readNode(v, n, path, cx);
+      if (bad) return bad;
+    }
+    return null;
+  },
+  data: (v, node, fault, path) => dataFault(v, path),
+};
+// An object's own fields, in the table's order: the first fault
+function objFields(v, node, fault, path, cx) {
+  for (const [name, field] of Object.entries(node.fields)) {
+    const optional = name.endsWith('?'),
+      k = optional ? name.slice(0, -1) : name;
+    path.push(k);
+    const bad = v[k] == null ? (optional ? null : fault('is missing')) : readNode(v[k], field, path, cx);
+    path.pop();
+    if (bad) return bad;
+  }
+  return null;
+}
+// An object's other fields: data in an open one, else noted as unknown (unless skip: another walk reads them)
+function objOthers(v, node, fault, path, cx) {
+  if (node.skip) return null;
+  for (const k of Object.keys(v)) {
+    if (Object.hasOwn(node.fields, k) || Object.hasOwn(node.fields, `${k}?`) || v[k] === undefined) continue;
+    path.push(k);
+    const bad = k.length > LIMITS.text ? fault('', { long: k.length }) : node.open ? dataFault(v[k], path) : null;
+    if (!bad && !node.open) cx.unknown.push([[...path], v, k]);
+    path.pop();
+    if (bad) return bad;
+  }
+  return null;
+}
+
+// Reads v against node. Returns null when it fits, else what's wrong: { path, why, says?, long? } (long: a piece of
+// text's length, over LIMITS.text). path is the walk's own, pushed and popped, so a long list isn't paid for in copies;
+// a fault copies it. cx: { root (the link), places (how many parts it has), up (the objects and lists above), unknown
+// (where to note what the table doesn't have: [path, holder, key]) }.
+function readNode(v, node, path, cx) {
+  const fault = (why, extra) => ({ path: [...path], why, ...extra });
+  let bad = KINDS[node.is](v, node, fault, path, cx);
+  if (!bad && node.test) {
+    const r = node.test(v, cx);
+    if (r)
+      bad = typeof r === 'string' ? fault(r) : { path: [...path, ...(r.at || [])], why: r.why ?? '', says: r.says };
+  }
+  if (bad && node.says && bad.says == null && !bad.long) bad.says = node.says;
+  return bad;
+}
+const range = (from, to) => Array.from({ length: to - from }, (_, i) => from + i);
+// Each of v's entries (by index) against its node, with the list on cx.up; the first fault, or null
+function walkAll(v, keys, nodeOf, path, cx) {
+  cx.up.push(v);
+  let bad = null;
+  for (const i of keys) {
+    const node = nodeOf(i);
+    if (v[i] == null && node.optional) continue;
+    path.push(i);
+    bad = readNode(v[i], node, path, cx);
+    path.pop();
+    if (bad) break;
+  }
+  cx.up.pop();
+  return bad;
+}
+// Only data: text in bounds, finite numbers, booleans, null, and lists or plain objects of those, at most 8 deep and
+// not too many: read without recursion, so a deeply nested link can't overflow the stack
+function dataFault(v, path) {
+  const stack = [[v, [], 0]];
+  while (stack.length) {
+    const [x, at, depth] = stack.pop(),
+      fault = (why, extra) => ({ path: [...path, ...at], why, ...extra });
+    if (typeof x === 'string') {
+      if (x.length > LIMITS.text) return fault('', { long: x.length });
+    } else if (x === null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x))) continue;
+    else if (typeof x !== 'object') return fault(`must be data: text, numbers, true or false, not ${kindOf(x)}`);
+    else if (depth > 8) return fault('holds lists and groups more than 8 deep');
+    else if (Array.isArray(x) ? x.length > LIMITS.places * 4 : Object.keys(x).length > 200)
+      return fault('holds more entries than a link may hold');
+    else
+      for (const [k, y] of Object.entries(x)) {
+        if (k.length > LIMITS.text) return fault('', { long: k.length });
+        if (!plainKind(y) || typeof y === 'string')
+          stack.push([y, [...at, Array.isArray(x) ? Number(k) : k], depth + 1]);
+        else if (typeof y === 'number' && !Number.isFinite(y))
+          return { path: [...path, ...at, Array.isArray(x) ? Number(k) : k], why: 'must be a finite number' };
+      }
+  }
+  return null;
+}
+
+// A fault in words, for a person opening the link
+function message(bad) {
+  const where = pathText(bad.path),
+    top = bad.path[0],
+    name = FIELD_NAMES[top] || top;
+  if (bad.long)
+    return `a piece of text in the link's ${name} is ${bad.long} characters long, more than a link may hold (${LIMITS.text}), at ${where}: the link may be damaged, or was not made by rulecad`;
+  if (bad.says) return bad.says.replace('{path}', where).replace('{why}', bad.why);
+  if (!bad.path.length) return bad.why;
+  if (top === 'p' || top === 't' || top === 'q' || bad.why === MODEL_GONE) return `${MODEL_GONE}: ${where} ${bad.why}`;
+  return `broken ${name}: ${where} ${bad.why}`;
+}
+
+// A link read against the table: { findings, unknown, model }. findings: each field's first fault (level 'fail'), then a
+// warning for each thing the table doesn't have; unknown: where those are ([path, holder, key]); model: the link's own
+// model, or for the placed-shapes form what spread() makes of it (its shapes and places checked first: everything
+// after reads them). A fault in the model itself (q, p, t, parts, or shapes and places) is the only finding: the rest
+// can't be read without it.
+function inspect(m) {
+  const cx = { root: m, places: 1, up: [], unknown: [] },
+    placed = Array.isArray(m?.shapes),
+    node = placed ? PLACED : LINK,
+    first = placed ? ['shapes', 'place'] : ['q', 'p', 't', 'parts'],
+    gone = (bad) => ({ findings: [finding(bad)], unknown: [], model: m });
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return gone({ path: [], why: MODEL_GONE });
+  let bad = readNode(m, S.obj(pickFields(node.fields, first), { skip: true }), [], cx);
+  if (bad) return gone(bad);
+  const model = placed ? spread(m) : m;
+  // (what spread() made is held to the link's limits too: its corners, its parts)
+  if (placed && (bad = readNode(model, CORE, [], { ...cx, root: model, unknown: [] }))) return gone(bad);
+  cx.places = placed ? m.place.length : (m.parts?.length ?? 1);
+  const fails = [];
+  cx.up.push(m);
+  for (const [name, field] of Object.entries(node.fields)) {
+    const k = name.replace(/\?$/, '');
+    if (first.includes(k) || m[k] == null) continue;
+    if ((bad = readNode(m[k], field, [k], cx))) fails.push(finding(bad));
+  }
+  cx.up.pop();
+  for (const k of Object.keys(m))
+    if (!Object.hasOwn(node.fields, k) && !Object.hasOwn(node.fields, `${k}?`) && m[k] !== undefined)
+      cx.unknown.push([[k.length > 40 ? `${k.slice(0, 40)}…` : k], m, k]);
+  const warnings = cx.unknown.map(([path]) => ({
+    level: 'warn',
+    text: `this link holds a field this page doesn't read, at ${pathText(path)}: it is left out (the link may have been made by a newer version of cad)`,
+    code: 'link.data',
+    values: { path: pathText(path) },
+  }));
+  return { findings: [...fails, ...warnings], unknown: cx.unknown, model };
+}
+const pickFields = (fields, names) =>
+  Object.fromEntries(Object.entries(fields).filter(([k]) => names.includes(k.replace(/\?$/, ''))));
+const finding = (bad) => ({
+  level: 'fail',
+  text: message(bad),
+  code: 'link.data',
+  values: { path: pathText(bad.path) },
+});
+
+/**
+ * What's wrong with a model's data, as findings (the kit's one result shape): the first fault in each field
+ * ({ level: 'fail', text, code: 'link.data', values: { path } }, path naming the field, such as
+ * 'motion.joints[3].dofs'), then a warning for each field a link doesn't have (level 'warn': decode() leaves those out,
+ * encode() refuses them). Empty when it's sound. Takes a model or its placed-shapes form.
+ * @param {any} m @returns {{ level: 'fail' | 'warn', text: string, code: string, values: { path: string } }[]}
+ */
+export function check(m) {
+  return inspect(m).findings;
+}
 
 /**
  * A step file (rulecad.steps/1, from cad plot) as a link or a page carries it: what playback needs, in whole numbers.
@@ -768,39 +1103,25 @@ export function compactSteps(steps, { maxBlocks = 4000, maxPoints = 8000 } = {})
   };
 }
 
-// Placed shapes -> one model ({ q, p, t, parts }), each copy its own part.
+// Placed shapes -> one model ({ q, p, t, parts }), each copy its own part. Checked as decode() checks it.
+/** @param {any} m the placed-shapes form, { shapes, place, … } @returns {Model} @throws an Error saying what is wrong */
 export function expand(m) {
+  if (!Array.isArray(m?.shapes)) throw new Error(`${MODEL_GONE}: shapes must be a list`);
+  const bad = readNode(m, S.obj(pickFields(PLACED.fields, ['shapes', 'place']), { skip: true }), [], {
+    root: m,
+    places: 1,
+    up: [],
+    unknown: [],
+  });
+  if (bad) throw new Error(message(bad));
+  return spread(m);
+}
+// (the copies made, once the shapes and places are known to be sound)
+function spread(m) {
   const { shapes, place, ...meta } = m;
-  if (!Array.isArray(shapes) || !Array.isArray(place)) throw new Error('no model in the link');
-  if (shapes.length > LIMITS.shapes || place.length > LIMITS.places) throw new Error('model too big for a link');
-  // each place a row: which shape, its 12 numbers, perhaps a name (read before the rows are counted or taken apart)
-  if (
-    place.some(
-      (r) =>
-        !Array.isArray(r) ||
-        !Number.isInteger(r[0]) ||
-        r[0] < 0 ||
-        r[0] >= shapes.length ||
-        r.length < 13 ||
-        r.length > 14 ||
-        (r[13] != null && typeof r[13] !== 'string'),
-    )
-  )
-    throw new Error('broken placement: each copy must name one of the shapes, then give 12 numbers');
-  for (const sh of shapes) {
-    const e = problems(sh);
-    if (e.length) throw new Error(e[0]);
-  }
-  // (counted before any copy is made: a few placements of a big shape would otherwise be built in full, then refused)
-  let count = 0;
-  for (const [i] of place) {
-    count += (shapes[i]?.t.length || 0) / 3;
-    if (count > LIMITS.triangles) throw new Error('model too big for a link');
-  }
   const list = place.map(([i, ...rest], n) => {
     const sh = shapes[i],
       t = rest.slice(0, 12);
-    if (!sh || t.length !== 12 || t.some((x) => !Number.isFinite(x))) throw new Error('broken placement');
     const at = ([x, y, z]) => [
       t[0] * x + t[1] * y + t[2] * z + t[3],
       t[4] * x + t[5] * y + t[6] * z + t[7],
@@ -856,7 +1177,7 @@ export const posesOf = (m) => (m.parts || []).map((part, k) => ({ k, part })).fi
 
 // ---------- motion ----------
 // Joints between items, so a page (or a tool) can move them: an assembly's hinges, rails and ball joints.
-//   motion: { items: [[name, …12?]], joints: [joint], poses: { name: { joint: value } }, pose?, part: [item per place], sequence?: { period, names: [joint], q: [values per frame] } (a gait, played),
+//   motion: { items: [[name, …12?]], joints: [joint], poses: { name: { joint: value } }, pose?, part: [item per place], sequence?: { period, names: [joint], q: [values per frame], kind? } (a gait, played),
 //             allow?: [[place, place]], swap?: { pose: [[place, place]] } }
 //   An item with 12 numbers sits there (a 3 × 4 transform by rows, as in place); one without is placed by the joint
 //   whose child it is. part[n] is the item place n moves with (-1: it never moves); allow pairs may overlap (press fits).

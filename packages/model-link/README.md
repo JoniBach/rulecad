@@ -40,6 +40,13 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   in the link, is held to `LIMITS.text` (a flat view's drawing and a fab file's bytes have limits of their own).
   `encode()` makes the same checks and throws an error saying what is wrong, so a link the page would turn away is
   refused when it is made, not when someone opens it.
+- **One table of fields:** every field a link may hold is described once, in a table in `model-link.mjs` (`FIELDS`
+  lists their names), and every check reads it. A refusal names the field that is wrong by its path and says what it
+  should be: "broken motion: motion.joints[3].dofs must be 1 [least, most, value] for a revolute joint, not 2".
+  `check(model)` gives the same as findings, `{ level, text, code: 'link.data', values: { path } }`. A field the table
+  doesn't have (from a newer cad, say) is not refused: `decode(token, { warnings })` leaves it out of the model and
+  adds a warning to `warnings`, and `check()` gives it as a `warn` finding. `encode()` refuses one, so a link made
+  today holds only what the page reads.
 - **Short links:** `parseHash(location.hash)` also reads `#s=<id>`, a GitHub Gist holding the data, and
   `fromGist(id)` fetches it without signing in.
 - **The file says who made it:** `stl(m, keep, { generator })` and `threemf(m, keep, { generator })`; the default is

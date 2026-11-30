@@ -1,0 +1,124 @@
+{
+  "archive-bench-beam-coupon": {
+    "from": "rulecad-archive m/bench-beam-coupon/ (archived 2026-11-21, github.com/JoniBach/rulecad-archive)"
+  },
+  "archive-legion-go-rail-test": {
+    "from": "rulecad-archive m/legion-go-rail-test/ (archived 2026-10-25, github.com/JoniBach/rulecad-archive)"
+  },
+  "archive-legion-go-rail-test-box-short": {
+    "from": "rulecad-archive m/legion-go-rail-test-box-short/ (archived 2026-10-25, github.com/JoniBach/rulecad-archive)"
+  },
+  "archive-bench-servo-stand": {
+    "from": "rulecad-archive m/bench-servo-stand/ (archived 2026-11-09, github.com/JoniBach/rulecad-archive)"
+  },
+  "archive-2026-11-23-arm-jaws-check": {
+    "from": "rulecad-archive m/2026-11-23-arm-jaws-check/ (archived 2026-11-23, github.com/JoniBach/rulecad-archive)"
+  },
+  "archive-2026-11-09-arm-arm": {
+    "from": "rulecad-archive m/2026-11-09-arm-arm/ (archived 2026-11-22, github.com/JoniBach/rulecad-archive): task, steps and wires",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-2026-11-10-leg-stand": {
+    "from": "rulecad-archive m/2026-11-10-leg-stand/ (archived 2026-11-23, github.com/JoniBach/rulecad-archive): a gait: motion.sequence with kind",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-2026-11-10-arm-gripper-check": {
+    "from": "rulecad-archive m/2026-11-10-arm-gripper-check/ (archived 2026-11-13, github.com/JoniBach/rulecad-archive)",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-bench-joint-rig": {
+    "from": "rulecad-archive m/bench-joint-rig/ (archived 2026-11-21, github.com/JoniBach/rulecad-archive)",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-2026-11-17-frame-box": {
+    "from": "rulecad-archive m/2026-11-17-frame-box/ (archived 2026-11-17, github.com/JoniBach/rulecad-archive): the frame build page",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-2026-11-20-printed-case": {
+    "from": "rulecad-archive m/2026-11-20-printed-case/ (archived 2026-11-20, github.com/JoniBach/rulecad-archive)",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "archive-thin-module-macropad-rear": {
+    "from": "rulecad-archive m/thin-module-macropad-rear/ (archived 2026-11-22, github.com/JoniBach/rulecad-archive): show and fab zips",
+    "cut": [
+      "shapes",
+      "views"
+    ]
+  },
+  "archive-xiao-core-32": {
+    "from": "rulecad-archive m/xiao-core-32/ (archived 2026-11-13, github.com/JoniBach/rulecad-archive): a board with motion and its fab zip",
+    "cut": [
+      "shapes",
+      "views"
+    ]
+  },
+  "example-tpl-home-lidded-box": {
+    "from": "cad link home/lidded-box --long in packages/create-rulecad/template, at 408a1594 (2026-11-30): an assembly with a build page"
+  },
+  "example-tpl-home-box": {
+    "from": "cad link home/box --long in packages/create-rulecad/template, at 408a1594 (2026-11-30)"
+  },
+  "example-tpl-home-lid": {
+    "from": "cad link home/lid --long in packages/create-rulecad/template, at 408a1594 (2026-11-30)"
+  },
+  "example-tpl-home-soap-tray": {
+    "from": "cad link home/soap-tray --long in packages/create-rulecad/template, at 408a1594 (2026-11-30)"
+  },
+  "example-bench-flexures-block": {
+    "from": "cad link flexures/block --long in examples/bench, at 408a1594 (2026-11-30)"
+  },
+  "example-bench-leg-scale": {
+    "from": "cad link leg/scale --long in examples/bench, at 408a1594 (2026-11-30)"
+  },
+  "example-bench-flexures-spring": {
+    "from": "cad link flexures/spring --long in examples/bench, at 408a1594 (2026-11-30)"
+  },
+  "example-picro-thin-picro-choc-keycap": {
+    "from": "cad link thin-picro/choc-keycap --long in examples/thin-picro, at 408a1594 (2026-11-30)"
+  },
+  "example-bench-benchmarks-servo-test": {
+    "from": "cad link benchmarks/servo-test --long in examples/bench, at 408a1594 (2026-11-30): motion and a build page"
+  },
+  "example-bench-axes-x-belt": {
+    "from": "cad link axes/x-belt --long in examples/bench, at 408a1594 (2026-11-30): views, motion and a build page",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "example-bench-arm-arm-z": {
+    "from": "cad link arm/arm-z --long in examples/bench, at 408a1594 (2026-11-30): a machine: task",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "example-bench-leg-stand": {
+    "from": "cad link leg/stand --long in examples/bench, at 408a1594 (2026-11-30): wires and a gait",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "example-bench-launcher-cartridges": {
+    "from": "cad link launcher/cartridges --long in examples/bench, at 408a1594 (2026-11-30)",
+    "cut": [
+      "shapes"
+    ]
+  },
+  "example-picro-thin-picro-macropad": {
+    "from": "cad link thin-picro/macropad --long in examples/thin-picro, at 408a1594 (2026-11-30): a board: views and its fab zip",
+    "cut": [
+      "views"
+    ]
+  }
+}
