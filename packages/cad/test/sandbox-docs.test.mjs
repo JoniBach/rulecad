@@ -36,7 +36,7 @@ test('sandbox docs: every document that lists what a design may import lists wha
     );
   // The code's own comments point at ALLOWED rather than copy it (a copy is what drifted: frames was left out)
   for (const file of ['packages/cad/lib/sandbox.mjs', 'packages/cad/lib/sandbox-hooks.mjs']) {
-    const header = /^(\/\/.*\n)+/.exec(read(file))[0];
+    const header = /^(\/\/.*\r?\n)+/.exec(read(file))[0];
     assert.ok(!header.includes('@rulecad/motors'), `${file}'s header doesn't copy the list`);
     assert.match(header, /ALLOWED/, `${file}'s header points at ALLOWED`);
   }
