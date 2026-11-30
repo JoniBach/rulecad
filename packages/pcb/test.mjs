@@ -353,7 +353,7 @@ test("tracks and gaps measured from the board as drawn; a board that can't be ma
   );
 });
 
-test("fromKicad: unplated holes kept, an oval pad oval, a slot drilled at its narrow width, and text that isn't a footprint refused", () => {
+test("fromKicad: unplated holes kept, an oval pad oval, a slot kept with it, and text that isn't a footprint refused", () => {
   const mod = `(footprint "Test" (layer "F.Cu")
   (pad "" np_thru_hole circle (at 0 0) (size 1.7 1.7) (drill 1.7) (layers "*.Cu" "*.Mask"))
   (pad "1" thru_hole oval (at 2.5 0) (size 1.2 2.4) (drill oval 0.8 1.8) (layers "*.Cu" "*.Mask"))
@@ -365,7 +365,7 @@ test("fromKicad: unplated holes kept, an oval pad oval, a slot drilled at its na
   assert.deepEqual(f.holes, [{ x: 0, y: 0, d: 1.7 }]);
   assert.deepEqual(
     f.pads.find((p) => p.pin === '1'),
-    { pin: '1', x: 2.5, y: 0, hole: 0.8, outer: 2.4, rect: { w: 1.2, h: 2.4 }, slot: [0.8, 1.8] },
+    { pin: '1', x: 2.5, y: 0, hole: 0.8, outer: 2.4, rect: { w: 1.2, h: 2.4, offset: [0, 0], slot: [0.8, 1.8] } },
   );
   assert.deepEqual(
     f.pads.find((p) => p.pin === '3'),
@@ -399,14 +399,15 @@ test('the fab files read back: every pad and hole flashed or drilled where the b
   const plated = holesIn(fab['pad-PTH.DRL']),
     want = json.filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_via');
   assert.equal(plated.length, want.length, 'every plated hole drilled');
+  // signed places, so a drill file mirrored in y fails (the board isn't the same mirrored: some hole has no twin)
+  const at = (p, x, y) => Math.abs(p.x - x) < 0.01 && Math.abs(p.y - y) < 0.01;
+  assert.ok(
+    want.some((h) => !want.some((q) => at(q, h.x, -h.y))),
+    'the board is not symmetric in y, so a mirror would show',
+  );
   for (const h of want)
     assert.ok(
-      plated.some(
-        (p) =>
-          Math.abs(p.x - h.x) < 0.01 &&
-          Math.abs(Math.abs(p.y) - Math.abs(h.y)) < 0.01 &&
-          Math.abs(p.d - h.hole_diameter) < 0.01,
-      ),
+      plated.some((p) => at(p, h.x, h.y) && Math.abs(p.d - h.hole_diameter) < 0.01),
       `a hole at ${h.x}, ${h.y}`,
     );
   // Gerber: a flash (D03) for every pad on the front copper

@@ -43,7 +43,8 @@
 //            a source's own routing, kept (moveGroup's keep): laid as it is; its pins count as joined. An island marked
 //            after: true is laid once the rest is routed, unseen by the router
 //   pads may be castellated ({ castellated: true }: a half hole on the edge, joined at its inner edge) or a rounded
-//            rectangle round their hole ({ rect: { w, h, offset: [x, y] } }: an oval pad, a hole off-centre)
+//            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h] } }: an oval pad, a hole off-centre
+//            (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
 import { symbols } from 'schematic-symbols';
@@ -133,7 +134,49 @@ export function smtBounds(e) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
 }
 
+// A number as a message shows it: NaN and Infinity as themselves (JSON writes them null), nothing as nothing
+const shownNumber = (n) =>
+  n === undefined ? 'nothing' : typeof n === 'number' ? String(n) : (JSON.stringify(n) ?? String(n));
+const isPlace = (n) => typeof n === 'number' && Number.isFinite(n);
+
+// A board refused before anything is built, in plain words, where it has no size or a place that isn't a number (a
+// mistake that would otherwise surface far away, as "reading toFixed" or "Illegal Parameters")
+function checkBoard(board) {
+  if (board == null || typeof board !== 'object' || Array.isArray(board))
+    throw new Error(
+      `the board is an object ({ center, width, height, thickness, parts, ... }), not ${shownNumber(board)}`,
+    );
+  const place = (what, at) => {
+    for (const [k, n] of Object.entries(at))
+      if (!isPlace(n)) throw new Error(`${what}: ${k} is ${shownNumber(n)}, and it must be a number, in mm`);
+  };
+  if (board.outline) {
+    if (!Array.isArray(board.outline)) throw new Error('the board outline is a list of points ({ x, y }, in mm)');
+    board.outline.forEach((q, i) => place(`the board outline's point ${i + 1}`, { x: q?.x, y: q?.y }));
+  } else {
+    for (const k of ['width', 'height'])
+      if (!(isPlace(board[k]) && board[k] > 0))
+        throw new Error(
+          `the board needs a size: its ${k} is ${shownNumber(board[k])}, and it must be a number above 0, in mm (or give an outline, a list of points)`,
+        );
+    if (board.center == null || typeof board.center !== 'object')
+      throw new Error(`the board needs its centre: center is ${shownNumber(board.center)}, and it is { x, y }, in mm`);
+    place("the board's centre", { x: board.center.x, y: board.center.y });
+  }
+  for (const part of board.parts || []) {
+    const who = `part ${part?.name ?? '(no name)'}`;
+    place(who, { x: part?.x, y: part?.y });
+    (part.pads || []).forEach((p, i) => place(`${who}, pad ${p?.pin ?? i + 1}`, { x: p?.x, y: p?.y }));
+    (part.holes || []).forEach((h, i) => place(`${who}, hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
+  }
+  (board.holes || []).forEach((h, i) => place(`the board's hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
+  (board.traces || []).forEach((t, i) =>
+    (t?.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
+  );
+}
+
 export async function circuitJson(board, { route = defaultRouter } = {}) {
+  checkBoard(board);
   board = { parts: [], traces: [], silk: [], ...board }; // the lists are optional
   if (board.outline) {
     if (board.outline.length < 3) throw new Error('a board outline needs at least 3 points');
@@ -358,7 +401,8 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
         // an oval pad or a hole off-centre: a rounded rectangle, its hole offset turned with the part
         const sz = size(p.rect.w, p.rect.h),
           o0 = at(0, 0),
-          o1 = at(p.rect.offset[0], p.rect.offset[1]);
+          [ox, oy] = p.rect.offset ?? [0, 0], // (a hole at the copper's centre when the pad gives no offset)
+          o1 = at(ox, oy);
         const slot = p.rect.slot && size(p.rect.slot[0], p.rect.slot[1]); // (a slotted hole, as a USB-C socket's shell legs need)
         add('pcb_plated_hole', {
           ...own,
@@ -1743,6 +1787,7 @@ function diodePorts(part, pads) {
 // A net's connections: its pins joined by the shortest set of straight links between them (Prim's minimum spanning
 // tree, ties to the earlier pin), so the router gets short, sensible connections to route rather than a long chain
 function netTraces(board, port, joined = new Map()) {
+  const diodes = (board.parts || []).filter((q) => q.ftype === 'simple_diode').map((q) => q.name);
   return Object.entries(board.nets || {}).flatMap(([net, spec]) => {
     const list = Array.isArray(spec) ? spec : spec.pins,
       width = (Array.isArray(spec) ? undefined : spec.width) ?? board.track;
@@ -1759,6 +1804,14 @@ function netTraces(board, port, joined = new Map()) {
     const at = pins.map((p) => port(...p)),
       group = pins.map((p) => joined.get(p.join('.'))),
       links = [];
+    // a net on both ends of one diode joins its cathode to its anode: the diode is shorted, and does nothing
+    for (const d of diodes) {
+      const ends = new Set(pins.flatMap((p, i) => (p[0] === d ? [at[i].source.name] : [])));
+      if (ends.size > 1)
+        throw new Error(
+          `net ${net}: it joins both ends of diode ${d} (its cathode and its anode), which shorts the diode: take one of them off the net`,
+        );
+    }
     const linked = [],
       take = (i) => {
         for (let j = 0; j < pins.length; j++)

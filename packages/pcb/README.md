@@ -45,9 +45,19 @@ export function main(v) {
   keyboard recipe's corner holes (`mount_holes: 1`) are `mount('M2')`. A case reads them (`board_holes`) and puts an
   insert's boss under each (`v.fixings.insertBoss('M2', ...)`); an assembly then screws the board down with `fasten`
   and `"holes": "<item>.board"` (cad's EXAMPLES, chapter 6).
-- **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`) into pad data (y up) and its
-  courtyard. Keep the result in a rule set's `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`),
-  then place it with `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network.
+- **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`, KiCad 6 or later; open a KiCad 5
+  one in KiCad and save it first) into pad data (y up) and its courtyard. Keep the result in a rule set's
+  `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
+  `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
+  (a USB-C socket's shell legs, a barrel jack's pins) and holes set off a pad's centre come through as KiCad draws
+  them, and an SMD pad turned by any angle keeps its turn. A through-hole pad that isn't round can turn only by
+  quarter turns: one at another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
+
+  ```js
+  // (pad "1" thru_hole oval (at 0 0) (size 1.2 2) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))
+  { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }
+  // placed on a board: footprint('SW1', v.parts.footprints.switch, 10, 5)
+  ```
 - **Whole boards from KiCad (clones):** `fromKicadPcb(text)` reads a published board (`.kicad_pcb`, KiCad 6 or later)
   as a circuit: its parts (each with its pads, value and LCSC number, where the source put it), its nets, the nets it
   fills as planes, its outline and holes. `cad clone` keeps it in a rule set's `"circuit"` with its source and licence.

@@ -40,7 +40,8 @@ const hole = (x, y, d) => ({ x, y, d });
 // ---------- mounting holes, by thread ----------
 // Which figure of a thread's rule set each fit of hole is: ISO 273's close, normal and loose clearance holes
 const MOUNT_FITS = { clearance: 'clearance', close: 'clearance_close', loose: 'clearance_loose' };
-const shown = (x) => (x === undefined ? 'nothing' : (JSON.stringify(x) ?? String(x)));
+const shown = (x) =>
+  x === undefined ? 'nothing' : typeof x === 'number' ? String(x) : (JSON.stringify(x) ?? String(x)); // (NaN as NaN)
 
 /**
  * A board's mounting hole, named by its screw's thread and sized from the thread's rule set (@rulecad/fixings reads
@@ -306,6 +307,10 @@ export function stripModel(
 }
 
 export function header(name, x, y, r, o = {}) {
+  if (!(Number.isInteger(o.pins) && o.pins > 0))
+    throw new Error(
+      `header ${name}: how many pins? pins is ${shown(o.pins)}, and it must be a whole number above 0: header('${name}', x, y, r, { pins: 4 })`,
+    );
   const n = o.pins,
     two = (o.rows ?? 1) === 2,
     pads = [];
@@ -837,61 +842,124 @@ export function keyboard(v, keys) {
 }
 
 // ---------- footprints from KiCad ----------
+// A pad's copper turned by deg (counter-clockwise, y up) about its centre (x, y): its outline as points relative to the
+// part, the corners rounded to r (KiCad's oval and rounded pads), as circuit.mjs takes copper of any shape
+function turnedPad(x, y, w, h, deg, r) {
+  const a = (deg * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  const outline = r > 0 ? shape.rounded(w, h, Math.min(r, w / 2, h / 2), { segments: 4 }) : shape.rect(w, h);
+  const pts = outline.map((q) => [r4(x + q.x * c - q.y * s), r4(y + q.x * s + q.y * c)]);
+  return pts.filter((q, i) => {
+    const n = pts[(i + 1) % pts.length];
+    return q[0] !== n[0] || q[1] !== n[1];
+  }); // (a stadium's arcs meet: one point where they do)
+}
+
+// One KiCad pad (the text from its name to its layers) as fromKicad gives it, or null for a pad with nothing to place
+function kicadPad(name, kind, shape_, rest, holes) {
+  const at = rest.match(/\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)/),
+    sz = rest.match(/\(size\s+([-\d.]+)\s+([-\d.]+)\)/);
+  if (!at || !sz) return null;
+  const deg = turnOf(Number(at[3] || 0)),
+    turn = deg % 180 === 90;
+  const p = {
+    name,
+    shape: shape_,
+    rest,
+    deg,
+    turn,
+    quarter: deg % 90 === 0,
+    size: [Number(sz[1]), Number(sz[2])], // (KiCad's own, before any turn)
+    w: Number(turn ? sz[2] : sz[1]),
+    h: Number(turn ? sz[1] : sz[2]),
+    x: r4(Number(at[1])),
+    y: r4(-Number(at[2])),
+    drill: rest.match(/\(drill\s+(oval\s+)?([-\d.]+)(?:\s+([-\d.]+))?/),
+  };
+  if (kind === 'np_thru_hole') {
+    if (p.drill) holes.push({ x: p.x, y: p.y, d: Number(p.drill[2]) });
+    return null;
+  } // a locating peg's hole: unplated, nothing to connect
+  if (!name) return null; // (an unnamed plated pad: mechanical)
+  if (kind === 'smd') return kicadSmdPad(p);
+  return kind === 'thru_hole' ? kicadPlatedPad(p) : null;
+}
+
+// An SMD pad: a rectangle, or turned by other than a quarter, its copper as points, turned
+function kicadSmdPad({ name, shape, rest, deg, quarter, size, w, h, x, y }) {
+  const round = shape === 'circle' || (shape === 'oval' && w === h); // (the same however it's turned)
+  if (quarter || round) return { pin: name, smd: true, x, y, w, h };
+  const ratio = rest.match(/\(roundrect_rratio\s+([\d.]+)\)/),
+    short = Math.min(...size);
+  const r = shape === 'oval' ? short / 2 : shape === 'roundrect' ? (ratio ? Number(ratio[1]) : 0.25) * short : 0;
+  return { pin: name, smd: true, x, y, points: turnedPad(x, y, size[0], size[1], deg, r) };
+}
+
+// A plated pad: round, or with rect for oval copper, a slotted hole or a hole off its centre
+function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, drill }) {
+  if (!drill) throw new Error(`fromKicad: pad "${name}" is a through-hole pad with no drill`);
+  // A hole set off the pad's centre: KiCad drills at the pad's place and moves its copper by the offset, turned with
+  // the pad. Here a pad sits at its copper, with the hole's offset from it
+  const off = rest.match(/\(offset\s+([-\d.]+)\s+([-\d.]+)\)/),
+    ox = off ? Number(off[1]) : 0,
+    oy = off ? -Number(off[2]) : 0,
+    t = (deg * Math.PI) / 180,
+    o = [r4(ox * Math.cos(t) - oy * Math.sin(t)), r4(ox * Math.sin(t) + oy * Math.cos(t))];
+  // An oval pad keeps its oval copper, a slotted hole its slot ([w, h], turned with the pad)
+  const d = Number(drill[2]),
+    long = Number(drill[3]),
+    slot = drill[1] && drill[3] && long !== d ? (turn ? [long, d] : [d, long]) : null;
+  const oval = ['oval', 'rect', 'roundrect'].includes(shape) && w !== h;
+  if (!quarter && (oval || slot))
+    throw new Error(
+      `fromKicad: pad "${name}" is turned ${deg}°, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
+    );
+  return {
+    pin: name,
+    x: r4(x + o[0]),
+    y: r4(y + o[1]),
+    hole: slot ? Math.min(...slot) : d,
+    outer: Math.max(w, h),
+    ...(oval || slot || o[0] || o[1]
+      ? { rect: { w, h, offset: [r4(-o[0]), r4(-o[1])], ...(slot ? { slot } : {}) } }
+      : {}),
+  };
+}
+
 /**
- * A KiCad footprint (.kicad_mod text) as pad data: { pads, courtyard: { w, h } }, in mm, y up (KiCad's y is down).
- * Keep the result in a rule set's "footprints" (with its source), and place it with footprint(): a design never
- * reads files. SMD pads: { pin, smd: true, x, y, w, h } (a turned pad's w and h swapped); plated holes: { pin, x, y,
- * hole, outer }, an oval one with rect: { w, h } (its copper) and slot: [w, h] (drilled round at the narrow width);
- * unplated holes in holes: [{ x, y, d }]. Pads named alike (several GND pads) keep their name; unnamed plated pads
- * (mechanical) are left out. Text that isn't a footprint, or one with nothing on it, is refused.
+ * A KiCad footprint (.kicad_mod text, KiCad 6 or later) as pad data: { pads, courtyard: { w, h } }, in mm, y up
+ * (KiCad's y is down). Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
+ * a design never reads files. SMD pads: { pin, smd: true, x, y, w, h } (a pad turned a quarter: its w and h swapped),
+ * or, turned by any other angle, { pin, smd: true, x, y, points: [[x, y], ...] } (its copper's outline, rounded as
+ * KiCad's oval and rounded pads are; no solder paste is laid on such a pad). Plated holes: { pin, x, y, hole, outer };
+ * one that isn't round (oval copper, a slotted hole, a hole off its pad's centre) has rect: { w, h, offset: [x, y],
+ * slot?: [w, h] }: its copper's size, the hole's place from the copper's centre (x, y), and a slotted hole's size.
+ * Unplated holes in holes: [{ x, y, d }].
+ * Pads named alike (several GND pads) keep their name; unnamed plated pads (mechanical) are left out. Text that isn't
+ * a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, and a through-hole pad that isn't round turned
+ * by other than a quarter turn are refused.
  * @param {string} text @returns {{ pads: object[], holes?: object[], courtyard: { w: number, h: number } | null }}
  */
 export function fromKicad(text) {
-  if (!/^\s*\((?:footprint|module)\s/.test(text))
+  if (typeof text === 'string' && /^\s*\(module\s/.test(text))
+    throw new Error(
+      'fromKicad: this is a KiCad 5 footprint (it starts with "(module"): open it in KiCad 6 or later, save it, and import the saved file',
+    );
+  if (typeof text !== 'string' || !/^\s*\(footprint\s/.test(text))
     throw new Error('fromKicad: not a KiCad footprint (a .kicad_mod starts with "(footprint")');
-  const num = (s) => Number(s),
-    pads = [],
+  const pads = [],
     holes = [];
   for (const m of text.matchAll(/\(pad\s+"([^"]*)"\s+(smd|thru_hole|np_thru_hole)\s+(\w+)([\s\S]*?)\(layers/g)) {
-    const [, name, kind, shape, rest] = m;
-    const at = rest.match(/\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)/),
-      sz = rest.match(/\(size\s+([-\d.]+)\s+([-\d.]+)\)/);
-    if (!at || !sz) continue;
-    const turn = ((num(at[3] || 0) % 180) + 180) % 180 === 90,
-      w = num(turn ? sz[2] : sz[1]),
-      h = num(turn ? sz[1] : sz[2]);
-    const x = +num(at[1]).toFixed(4),
-      y = +(-num(at[2])).toFixed(4);
-    const drill = rest.match(/\(drill\s+(oval\s+)?([-\d.]+)(?:\s+([-\d.]+))?/);
-    if (kind === 'np_thru_hole') {
-      if (drill) holes.push({ x, y, d: num(drill[2]) });
-      continue;
-    } // a locating peg's hole: unplated, nothing to connect
-    if (!name) continue; // (an unnamed plated pad: mechanical)
-    if (kind === 'smd') pads.push({ pin: name, smd: true, x, y, w, h });
-    else if (kind === 'thru_hole') {
-      // An oval pad keeps its oval copper; a slot is drilled round at its narrow width (boards here can't carry slots),
-      // and says so
-      const d = num(drill[2]),
-        slot = drill[1] && drill[3] && num(drill[3]) !== d ? (turn ? [num(drill[3]), d] : [d, num(drill[3])]) : null;
-      const oval = shape === 'oval' || shape === 'rect' || shape === 'roundrect' ? w !== h : false;
-      pads.push({
-        pin: name,
-        x,
-        y,
-        hole: slot ? Math.min(...slot) : d,
-        outer: Math.max(w, h),
-        ...(oval ? { rect: { w, h } } : {}),
-        ...(slot ? { slot } : {}),
-      });
-    }
+    const p = kicadPad(m[1], m[2], m[3], m[4], holes);
+    if (p) pads.push(p);
   }
   if (!pads.length && !holes.length) throw new Error('fromKicad: the footprint has no pads');
   const pts = text
     .split(/\n\s*(?=\(fp_|\(pad|\(model|\(zone)/)
     .filter((el) => /^\(fp_(?:line|rect|poly)/.test(el) && /\(layer\s+"F\.CrtYd"\)/.test(el)) // the courtyard's corners
     .flatMap((el) =>
-      [...el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)].map((m) => [num(m[1]), num(m[2])]),
+      [...el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]),
     );
   const span = (k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k]));
   return {
@@ -904,14 +972,19 @@ export function fromKicad(text) {
 /**
  * A part from footprint data (fromKicad's, kept in a rule set): pads as given, pins named by pad name (GND pads
  * alike are joined in the part); data.labels ({ pin1: 'GND' }) and data.mpn name them. o: as part() (rotation,
- * layer, mpn, labels, sch).
+ * layer, mpn, labels, sch). A plated pad's rect (oval copper, its hole's offset and slot) is kept; data from before
+ * the slot moved into rect (slot beside it, no offset) is read the same.
  */
 export function footprint(name, data, x, y, o = {}) {
-  const pads = data.pads.map((p) =>
-    p.smd
-      ? { pin: `pin${p.pin}`, smd: true, hint: String(p.pin), x: p.x, y: p.y, w: p.w, h: p.h }
-      : { ...pad(`pin${p.pin}`, p.x, p.y, p.hole, p.outer), ...(p.rect ? { rect: p.rect } : {}) },
-  );
+  const pads = data.pads.map((p) => {
+    const hint = String(p.pin);
+    if (p.smd && p.points) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, points: p.points };
+    if (p.smd) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, w: p.w, h: p.h };
+    const slot = p.rect?.slot ?? p.slot;
+    const rect =
+      p.rect || slot ? { w: p.outer, h: p.outer, offset: [0, 0], ...p.rect, ...(slot ? { slot } : {}) } : null;
+    return { ...pad(`pin${p.pin}`, p.x, p.y, p.hole, p.outer), ...(rect ? { rect } : {}) };
+  });
   return chip(
     name,
     x,
@@ -2234,6 +2307,10 @@ export const shape = {
     ),
   // corners rounded to radius r
   rounded: (w, h, r, { at = [0, 0], segments = 8 } = {}) => {
+    if (r > Math.min(w, h) / 2)
+      throw new Error(
+        `shape.rounded: a corner radius of ${r} mm is more than half the shorter side (${Math.min(w, h) / 2} mm of ${w} x ${h}), so the outline would cross itself: make it ${Math.min(w, h) / 2} or less`,
+      );
     if (r <= 0) return shape.rect(w, h, { at });
     const x = w / 2 - r,
       y = h / 2 - r;
