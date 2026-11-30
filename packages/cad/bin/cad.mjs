@@ -43,7 +43,15 @@ import { valuesOf, why } from '../lib/explain.mjs';
 import { errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson } from '../lib/host.mjs';
-import { optimised, readProblem, analysePart, picture, problemFile, densitiesKey } from '../lib/optimise.mjs';
+import {
+  optimised,
+  readProblem,
+  analysePart,
+  picture,
+  problemFile,
+  densitiesKey,
+  settledFinding,
+} from '../lib/optimise.mjs';
 import { evaluate } from '../lib/rules.mjs';
 import {
   setVariables,
@@ -748,7 +756,7 @@ function reportText({
   return [
     `# ${title}: analysed under ${a.problem}`,
     '',
-    `${object} ${version || ''}. Analysed on ${grid}, ${m.name} (modulus ${fmt(m.modulus)} MPa${strength ? `, strength ${fmt(strength)} MPa${weaker ? ' across its layers' : ''}` : ''}${m.fatigue ? `, fatigue strength ${fmt(m.fatigue)} MPa` : ''}). Positions are in mm, in the problem's frame${turn ? ' (the part turned back from how it prints)' : ''}.${r.cases[0]?.change ? ` In brackets: the change from ${fmt(r.cases[0].change.cell)} mm cells. Stiffness that changes by 5% or less has settled; peak stress at a sharp inside corner keeps rising as cells shrink, so read it with its change.` : " On the problem's own cells: a quick check. Give the analysis a smaller cell to verify it."}`,
+    `${object} ${version || ''}. Analysed on ${grid}, ${m.name} (modulus ${fmt(m.modulus)} MPa${strength ? `, strength ${fmt(strength)} MPa${weaker ? ' across its layers' : ''}` : ''}${m.fatigue ? `, fatigue strength ${fmt(m.fatigue)} MPa` : ''}). Positions are in mm, in the problem's frame${turn ? ' (the part turned back from how it prints)' : ''}.${r.cases[0]?.change ? ` In brackets: the change from ${fmt(r.cases[0].change.cell)} mm cells. Stiffness that changes by 5% or less has settled${minSafety != null ? ', and with a least safety factor asked, the peak stress must too' : ''}; peak stress at a sharp inside corner, or beside a support or load held at a few points, keeps rising as cells shrink, so read it with its change.` : " On the problem's own cells: a quick check. Give the analysis a smaller cell to verify it."}`,
     '',
     '| Load case | Force (N) | Moves its load (mm) | Stiffness (N/mm) | Peak stress (MPa) | Safety factor | Largest movement (mm) |',
     '|---|---|---|---|---|---|---|',
@@ -809,8 +817,9 @@ async function analyses(b, d, tag) {
         const r = await analysePart(turned, d.project, a.problem, { cell }),
           m = r.material;
         // A check of the check: with a cell given, the part is analysed again on cells a quarter bigger, and how much each
-        // number changes says whether the cells are small enough. Peak stress at a sharp inside corner never settles (in
-        // theory it's endless there), so it's reported, not judged.
+        // number changes says whether the cells are small enough (settledFinding). The peak stress is judged only where
+        // the part is held to a safety factor (min_safety): at a sharp inside corner it never settles (in theory it's
+        // endless there), so elsewhere it's reported, not judged.
         if (cell) {
           const coarser = await analysePart(turned, d.project, a.problem, { cell: cell * 1.25 });
           r.cases.forEach((c, n) => {
@@ -865,16 +874,7 @@ async function analyses(b, d, tag) {
           const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
           const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
           const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);
-          const settled = c.change
-            ? [
-                {
-                  level: Math.abs(c.change.stiffness) <= 0.05 ? 'pass' : 'warn',
-                  code: 'fea.settled',
-                  values: c.change,
-                  text: `${a.problem} ${c.name}: stiffness ${c.change.stiffness >= 0 ? '+' : ''}${fmt(c.change.stiffness * 100)}% from ${fmt(c.change.cell)} mm cells${Math.abs(c.change.stiffness) <= 0.05 ? ', settled (within 5%)' : ': not settled, use a smaller cell'}`,
-                },
-              ]
-            : [];
+          const settled = c.change ? [settledFinding(a.problem, c.name, c.change, minSafety != null)] : [];
           return [
             {
               level: limit == null || c.moment ? 'info' : c.deflection <= limit ? 'pass' : 'fail',

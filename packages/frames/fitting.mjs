@@ -11,7 +11,7 @@
 // z = 0; it prints contact face up (its tongues on top). Units: mm, N, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, counterbore, fixingModel } from '@rulecad/fixings';
-import { grid as feGrid, analyse } from '@rulecad/fea';
+import { grid as feGrid, analyse, surfaceStress } from '@rulecad/fea';
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
@@ -395,7 +395,13 @@ const MEMO = new Map();
  * A fitting bent by its load, by finite elements on cubes (@rulecad/fea): cells in the part where inside() holds at
  * their sample points, held where held() holds, the force shared over the nodes where loaded() holds. Read: the
  * loaded nodes' mean movement along the force, and the peak von Mises stress away from the screws (the clamp's own
- * edge is where the model, not the part, is stiff), lifted from a cell's centre to the surface.
+ * edge is where the model, not the part, is stiff), read at the part's surface (fea's surfaceStress, at the cubes'
+ * corners: within about 5% of beam theory at the three cubes across a part this uses; the cells' centres, half a cube
+ * inside, read it 10 to 15% low, which a lift of across / (across - 1) once made up for only in part). The cubes are
+ * laid from the origin, so a face drawn at 0 (a leg's, a plate's) is a face of cubes, not cut through them. The peak is
+ * read on the part's faces and outside edges: a corner where a face steps inward, from cubes laid over a round or a
+ * tongue's root, reads more the finer the cubes (fea's README), a stress of the grid, not of the part, so it is left
+ * out. The fittings' own inside corners are rounded, so the faces beside them carry what they take.
  * @param {{ box: { lo: number[], hi: number[] }, inside: (p: number[]) => boolean, held: (p: number[]) => boolean, loaded: (p: number[]) => boolean, near: (p: number[]) => boolean,
  *   force: number[], thin: number, E: number, nu: number, key: string, budget?: number, cache?: { get: (k: string) => any, set: (k: string, v: any) => void } }} o
  * @returns {{ deflection: number, stress: number, cell: number, across: number, cells: number }}
@@ -408,12 +414,16 @@ export function fittingFE(o) {
     if (o.cache && !kept) o.cache.set(key, hit);
     return hit;
   }
-  const { lo, hi } = o.box,
-    span = hi.map((x, k) => x - lo[k]),
+  const hi = o.box.hi,
     budget = o.budget ?? 12000;
   let cell = o.thin / FITTING_DEFAULTS.cells.value;
-  const count = (h) => span.reduce((t, x) => t * Math.max(1, Math.ceil(x / h)), 1);
+  // (the box's low corner moved down to a whole number of cubes from the origin, so the faces at 0 lie between cubes:
+  // laid from a tongue's depth instead, a leg's cubes straddled its faces and it bent as a thicker leg, reading low)
+  const from = (h) => o.box.lo.map((x) => (x < 0 ? -Math.ceil(-x / h - 1e-9) * h : x)),
+    count = (h) => hi.reduce((t, x, k) => t * Math.max(1, Math.ceil((x - from(h)[k]) / h)), 1);
   while (count(cell) > budget) cell *= 1.08;
+  const lo = from(cell),
+    span = hi.map((x, k) => x - lo[k]);
   const n = span.map((x) => Math.max(1, Math.ceil(x / cell))),
     g = feGrid({ nx: n[0], ny: n[1], nz: n[2], h: cell });
   const density = new Float64Array(g.cells),
@@ -457,18 +467,24 @@ export function fittingFE(o) {
   const deflection =
     loadedNodes.reduce((t, id) => t + u[3 * id] * dir[0] + u[3 * id + 1] * dir[1] + u[3 * id + 2] * dir[2], 0) /
     loadedNodes.length;
-  const across = Math.max(2, Math.round(o.thin / cell)),
-    lift = across / (across - 1);
+  const across = Math.max(2, Math.round(o.thin / cell));
+  // the stress at each node of the part (analyse's surface is each cell's largest corner, these nodes), read where 1 to
+  // 4 of the node's 8 cubes are solid: a face (4), an outside edge (2) or corner (1); not inside the part (8), nor where
+  // a face steps inward (5 to 7), whose reading is the grid's stair
+  const modulus = Float64Array.from(density, (x) => o.E * 1e-9 + x * (o.E - o.E * 1e-9)),
+    nodes = surfaceStress(g, u, modulus, o.nu, density).nodes,
+    solid = new Uint8Array(g.nodes);
+  for (let e = 0; e < g.cells; e++)
+    if (density[e] >= 0.5) for (let c = 0; c < 8; c++) solid[g.edof[e * 24 + 3 * c] / 3]++;
   let stress = 0;
-  for (let e = 0; e < g.cells; e++) {
-    if (density[e] < 0.5) continue;
-    const i = e % n[0],
-      j = Math.floor(e / n[0]) % n[1],
-      k = Math.floor(e / (n[0] * n[1])),
-      p = [lo[0] + (i + 0.5) * cell, lo[1] + (j + 0.5) * cell, lo[2] + (k + 0.5) * cell];
-    if (o.near(p)) continue;
-    stress = Math.max(stress, a.stress[0][e] * lift);
-  }
+  for (let k = 0; k <= n[2]; k++)
+    for (let j = 0; j <= n[1]; j++)
+      for (let i = 0; i <= n[0]; i++) {
+        const id = g.node(i, j, k);
+        if (!solid[id] || solid[id] > 4 || nodes[id] <= stress) continue;
+        if (o.near([lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell])) continue;
+        stress = nodes[id];
+      }
   const out = { deflection: r3(Math.abs(deflection)), stress: r3(stress), cell: r3(cell), across, cells: g.cells };
   MEMO.set(key, out);
   o.cache?.set(key, out);
@@ -541,6 +557,23 @@ export function sold(t, step, sides, thread) {
     if (got.every((L) => L != null)) return { t: tt, lengths: got, windows: wins };
   }
   return null;
+}
+
+// Thick enough that a length sold fits every side, and still within the margin there: a part thickened for a screw's
+// length is solved again (its cubes change with its thickness, and so can its reading), and while it falls short it
+// goes on to the next thickness a length sold fits. The part as sized, with the lengths at that thickness, or null
+// where none fits. (It stops at the last thickness solved, with that thickness's lengths, when no thicker one takes a
+// sold length or after 8 steps: the margin finding then says it falls short.)
+function fitSold(r, tOf, step, solve, want, sides, thread) {
+  let fits = sold(tOf(r), step, sides, thread);
+  for (let k = 0; fits && fits.t > tOf(r) + 1e-9; k++) {
+    r = solve(fits.t);
+    if (r.margin >= want - 1e-9 || k >= 7) break;
+    const next = sold(r3(fits.t + step), step, sides, thread);
+    if (!next) break;
+    fits = next;
+  }
+  return { r, fits };
 }
 
 // The figures a screw's head and hole give a fitting
@@ -681,7 +714,7 @@ export function bracketModel(profile, o = {}) {
     const loaded = ([x, y, z]) => Math.hypot(y - s, z - c) <= grip && x <= t + 1e-6;
     const near = ([x, y, z]) =>
       Math.hypot(x - s, z - c) <= grip + 1.5 * (t / 3) || Math.hypot(y - s, z - c) <= grip + 1.5 * (t / 3);
-    const key = JSON.stringify(['bracket', 1, section, G.pocket, w, c, r, grip, dB, dA, tw(sb), tw(sa), F, E, nu]);
+    const key = JSON.stringify(['bracket', 3, section, G.pocket, w, c, r, grip, dB, dA, tw(sb), tw(sa), F, E, nu]);
     const fe = fittingFE({
       key,
       box: { lo: [-dA, -dB, 0], hi: [L, L, w] },
@@ -699,11 +732,11 @@ export function bracketModel(profile, o = {}) {
   };
   // the start: the base leg bent at its root by F at the upright's screw, s from the corner, a stress raiser of 1.5
   const start = Math.sqrt((want * 6 * F * 1.5 * (2.5 * least + sc.dk / 2)) / (w * S));
-  let { G, fe, margin } = sizeBy(start, least, layer, solve, want);
+  const first = sizeBy(start, least, layer, solve, want),
+    sized = first.G.t;
   // thick enough that a length sold engages each slot nut fully and stops short of the slot's floor
-  const fits = sold(G.t, layer, [sb, sa], sb.thread),
-    sized = G.t;
-  if (fits && fits.t > G.t + 1e-9) ({ G, fe, margin } = solve(fits.t));
+  const { r: got, fits } = fitSold(first, (q) => q.G.t, layer, solve, want, [sb, sa], sb.thread),
+    { G, fe, margin } = got;
   const { t, s, L } = G;
   const linear = r3(F / Math.max(fe.deflection, 1e-9)),
     bending = Math.round((F * s * s) / Math.max(fe.deflection, 1e-9));
@@ -856,7 +889,7 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
   out.push(
     finding(
       ok ? 'pass' : 'fail',
-      `under ${m.load.what}, the stress peaks at ${mm(fe.stress)} MPa away from the screws, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want}× asked` : `short of the ${want}× asked`}); it moves ${mm(fe.deflection)} mm there (finite elements on ${mm(fe.cell)} mm cubes, ${fe.across} across its thickness: an estimate, as cells this coarse read a part 10 to 20% stiffer than it is)`,
+      `under ${m.load.what}, the stress peaks at ${mm(fe.stress)} MPa away from the screws, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want}× asked` : `short of the ${want}× asked`}); it moves ${mm(fe.deflection)} mm there (finite elements on ${mm(fe.cell)} mm cubes, ${fe.across} across its thickness, the stress read on the part's faces, leaving out the corners where the cubes step inward: within about 5% of beam theory on a plain bent leg, but an estimate, as cells this coarse read a part a few percent stiffer than it is and round no corner finer than a cube)`,
       'fitting.margin',
       {
         values: { load: F, stress: fe.stress, strength: S, margin: m.margin, deflection: fe.deflection, cell: fe.cell },
@@ -1162,7 +1195,7 @@ export function plateModel(profile, o = {}) {
     const near = ([x, y]) => screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) <= grip + t / 2);
     const xs = outline.map((q) => q[0]),
       ys = outline.map((q) => q[1]);
-    const key = JSON.stringify(['plate', 1, outline, screws, t, r, grip, F, E, nu]);
+    const key = JSON.stringify(['plate', 3, outline, screws, t, r, grip, F, E, nu]);
     const fe = fittingFE({
       key,
       box: { lo: [Math.min(...xs), Math.min(...ys), 0], hi: [Math.max(...xs), Math.max(...ys), t] },
@@ -1179,11 +1212,10 @@ export function plateModel(profile, o = {}) {
     return { t, fe, margin: S / Math.max(fe.stress, 1e-9), far };
   };
   const least = r3(Math.max(FITTING_DEFAULTS.least.value * sc.major, 2 * layer));
-  let r = sizeBy(least, least, layer, solve, want);
-  const fits = sold(r.t, layer, sa ? [sd, sa] : [sd], sd.thread),
-    sizedT = r.t,
+  const byLoad = sizeBy(least, least, layer, solve, want),
+    sizedT = byLoad.t,
+    { r, fits } = fitSold(byLoad, (q) => q.t, layer, solve, want, sa ? [sd, sa] : [sd], sd.thread),
     lengthOf = (leg) => fits?.lengths[leg === 'a' && sa ? 1 : 0] ?? null;
-  if (fits && fits.t > r.t + 1e-9) r = solve(fits.t);
   const { t, fe, margin, far } = r;
   const linear = r3(F / Math.max(fe.deflection, 1e-9)),
     bending = Math.round((F * far * far) / Math.max(fe.deflection, 1e-9));

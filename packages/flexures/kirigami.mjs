@@ -120,6 +120,12 @@ export function neckFE(rho, h = 0.04) {
       j1 = Math.round((H - 0.2) / h);
     return -(u[2 * g.node(i, j1)] - u[2 * g.node(i, j0)]) / ((j1 - j0) * h);
   };
+  // The peak strain is read at the cells' centres (res.stress), half a cell inside the edge, and carried out to it by
+  // out, (w / 2) / (w / 2 - h / 2), as bending's strain grows straight out from the middle of the neck. It keeps that
+  // reading rather than fea's surface stress (res.surface, which every strength check of the kit reads): on the 25
+  // cells across the neck it is made on, the centre reading carried out is within about 1% of the edge's, the round
+  // end's edge is stepped into cells, where a surface reading keeps rising as they shrink (fea's README), and the table
+  // behind neckHingeModel was made from it.
   const turn = turnAt(r + 1) - turnAt(-r - 1),
     out = w / 2 / (w / 2 - h / 2);
   let flat = 0,

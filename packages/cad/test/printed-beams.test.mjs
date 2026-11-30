@@ -137,15 +137,15 @@ test("a printed beam's end in a frame: a post printed standing takes a foot's sc
     assert.match(nut.text, /4\.1 mm of M4 thread from 3\.15 to 7\.25 mm under the face/);
     const len = said('fasten.length', /the bracket into x1/)[0],
       eng = said('fasten.engagement', /the bracket into x1/)[0];
-    // the bracket's 5.2 mm under the head and the 3.95 mm to the seat: 9.15 mm; M4x12's tip 12 - 5.2 = 6.8 mm in, so
-    // 6.8 - 3.15 = 3.65 mm engaged (M4x10's would be 1.65), its floor 7.85 mm down, 1.05 mm past the tip
+    // the bracket's 5 mm under the head and the 3.95 mm to the seat: 8.95 mm; M4x12's tip 12 - 5 = 7 mm in, so
+    // 7 - 3.15 = 3.85 mm engaged (M4x10's would be 1.85), its floor 7.85 mm down, 0.85 mm past the tip
     assert.equal(len.level, 'pass', len.text);
     assert.match(
       len.text,
-      /M4x12 cap chosen, the shortest sold that fits: 9\.15 mm under its head \(x1-p1-bracket and the 3\.95 mm down to its nut's seat under the slot's sloped 2 mm lips\), 3\.65 mm into its nut, its tip 6\.8 mm into the slot and 1\.05 mm short of its floor/,
+      /M4x12 cap chosen, the shortest sold that fits: 8\.95 mm under its head \(x1-p1-bracket and the 3\.95 mm down to its nut's seat under the slot's sloped 2 mm lips\), 3\.85 mm into its nut, its tip 7 mm into the slot and 0\.85 mm short of its floor/,
     );
     assert.equal(eng.level, 'pass', eng.text);
-    assert.equal(eng.values.engaged, 3.65);
+    assert.equal(eng.values.engaged, 3.85);
     // a foot drawn for the aluminium post's M5 tap: its screw refused by name, with the thread the printed end takes
     fs.writeFileSync(at('assemblies/post.json'), JSON.stringify(frame({}, 'M5 cap')));
     const m5 = findings('post').find((x) => x.code === 'fasten.end' && /^Foot 1/.test(x.text));

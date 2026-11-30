@@ -832,7 +832,7 @@ export function mountFE({
       .createHash('sha256')
       .update(
         JSON.stringify([
-          3,
+          4,
           tris,
           holes,
           hole,
@@ -970,20 +970,21 @@ export function mountFE({
     );
   };
   const deflection = Math.max(...a.u.map(rigid));
-  // A cell's stress is read at its centre, inside the surface: across k cells, bending reads (k - 1) / k of the surface's
-  const across = Math.max(2, Math.round(plate / cell)),
-    lift = across / (across - 1);
+  // The stress at the plate's surface (fea's analyse().surface), where bending puts its peak: a cell's centre stress,
+  // half a cell inside, reads it low (it was once lifted here by k / (k - 1) for k cells across, which fea now does
+  // properly for every caller)
+  const across = Math.max(2, Math.round(plate / cell));
   let stress = 0,
     atHoles = false;
-  for (const st of a.stress)
+  for (const st of a.surface)
     for (let e = 0; e < density.length; e++) {
-      if (density[e] < 0.5 || st[e] * lift <= stress) continue;
+      if (density[e] < 0.5 || st[e] <= stress) continue;
       const p = add3(lo, [
         ((e % n[0]) + 0.5) * cell,
         ((Math.floor(e / n[0]) % n[1]) + 0.5) * cell,
         (Math.floor(e / (n[0] * n[1])) + 0.5) * cell,
       ]);
-      stress = st[e] * lift;
+      stress = st[e];
       atHoles = holes.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) <= grip + cell);
     }
   const out = { deflection, relative: !!base, stress, atHoles, cell, across, held: heldBy, cells: g.cells };

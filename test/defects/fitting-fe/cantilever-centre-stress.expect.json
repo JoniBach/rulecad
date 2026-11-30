@@ -1,0 +1,7 @@
+{
+  "check": "fitting-fe",
+  "about": "a cantilever 30 x 3 x 10 mm under 10 N bends at 16.0 MPa by beam theory two thicknesses from its hold, 1.9 times under 30.4 MPa: short of twice, though its cubes' centres, lifted, read 14.7 MPa and passed it",
+  "finding": "frames-structure-5",
+  "code": "fitting.margin",
+  "level": "fail"
+}

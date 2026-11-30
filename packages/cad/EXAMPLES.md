@@ -284,7 +284,7 @@ npx cad check home/arm
 
 `optimise` draws the layout in `.preview/` and reports how far the load moves; the result is kept until the problem
 or the solver changes. `check` analyses the part as drawn, on cells half the size and again a quarter bigger, and says
-whether the stiffness has settled.
+whether the stiffness has settled (and, with `min_safety`, the peak stress).
 
 ## 6. A board, and a case that reads it
 
@@ -6690,7 +6690,7 @@ What the check says, piece by piece:
   diameters in aluminium, `engagement.aluminium`), its head bearing on the post's lips from inside: 17.9 mm² of
   aluminium either side of the opening takes 3677 N (3.68 N m), so it is tightened to half that, 1.83 N m at most: the
   clamp a torque gives scatters by a quarter to a third.
-- A bracket: 4.8 mm thick and 4.07 g, 2.86 times under PLA's strength at its 100 N by finite elements, two M4x10 cap
+- A bracket: 4.8 mm thick and 4.07 g, 3.06 times under PLA's strength at its 100 N by finite elements, two M4x10 cap
   screws, each into a drop-in nut with 4 mm of thread.
 - The feet: an M5x16 cap through each foot's 5 mm floor and 11 mm into the post's tapped end.
 - The board plate: each screw over the centre line of `x1`'s top slot (`fasten.slot`), at 105 and 155 mm from its end
@@ -6707,7 +6707,7 @@ What the check says, piece by piece:
   estimate), stacked worst case; 0.65 mm root-sum-square. Once it is squared, the difference measured goes back with
   `cad measured frame/box frame.square.p1-p2-x1-x3=<mm>`.
 - `join.stiffness`: what each join puts at the rail's end when the frame is solved. A blind join is 1.5 N·m/mrad in
-  bending and 0.3 in twist, an estimate; a bracket's bending, 0.095 N·m/mrad, is its own by finite elements, and the
+  bending and 0.3 in twist, an estimate; a bracket's bending, 0.099 N·m/mrad, is its own by finite elements, and the
   slot nuts and lips are in neither. Both stay estimates until the joint rig (issue 264) measures one.
 
 The sweep moves the carriage from one end of its travel to the other, 0 to 99.5 mm in 12 steps: nothing collides.
@@ -6718,7 +6718,7 @@ Each printed part is sized from a named load to about twice the margin, where it
 
 | Part | Grams | Load it is sized for | Margin |
 |---|---|---|---|
-| Corner bracket (× 4) | 4.1 | 100 N across the rail at its screw | 2.86, by finite elements |
+| Corner bracket (× 4) | 4.1 | 100 N across the rail at its screw | 3.06, by finite elements |
 | Carriage | 23.6 | 50 N on its middle, between its bearings | 6.04 |
 | Motor plate | 10.5 | 50 N along the beam at the shaft's height | 4.95 |
 | Rod holder (× 2) | 17.6 | 50 N along the beam at the rods' height | 24.3 |
@@ -6729,7 +6729,7 @@ Each printed part is sized from a named load to about twice the margin, where it
 The bracket is the part its load sizes: thinner, it would bend past its margin. The others are sized by what they hold
 rather than what they carry: the carriage by its two bearings' pockets and the nut's bore, the holder by the 608
 bearing pressed into it, the plate by the motor's boss and its four screws, the foot by the counterbore its screw's
-head sinks into. Each is as small as those allow. The margins under 2.86 come from beam formulas or coarse finite
+head sinks into. Each is as small as those allow. The margins under 3.06 come from beam formulas or coarse finite
 elements on PLA's 39 MPa (`pla.strength`, a community figure), so each is an estimate, and the finding says so.
 
 ### Cut, drilled and tapped
