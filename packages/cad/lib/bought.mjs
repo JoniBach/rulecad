@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import jscad from '@jscad/modeling';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { RULE_DIRS } from './workspace.mjs';
+import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';
 
@@ -23,7 +24,7 @@ export function boughtSets() {
       for (const f of fs.readdirSync(d)) {
         if (!f.endsWith('.json') || f === 'vocabulary.json' || f === 'package.json') continue;
         try {
-          const set = JSON.parse(fs.readFileSync(`${d}/${f}`, 'utf8'));
+          const set = readJson(`${d}/${f}`);
           if (set.part && !out.has(set.name)) out.set(set.name, set.part);
         } catch {
           // (a rule set that can't be read is cad rules check's to name: here it is just not a bought part)

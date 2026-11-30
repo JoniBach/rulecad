@@ -202,3 +202,66 @@ test(
     }
   },
 );
+
+test('a rules/ folder or a project folder that is itself a link out of the workspace is refused', LINKS, () => {
+  const w = linked();
+  try {
+    // rules/ as a whole, linked to a folder elsewhere: refused before the design runs, though the design uses no set
+    secret(
+      w.away,
+      'mine.json',
+      JSON.stringify({ name: 'mine', rules: { gap: { value: 4, unit: 'mm', rule: 'A gap' } } }),
+    );
+    fs.symlinkSync(w.away, path.join(w.ws, 'rules'), 'dir');
+    let e = w.refused('check', 'p/box');
+    assert.equal(e.code, 'workspace.outside', e.message);
+    assert.match(e.message, /^rules is a link to/);
+    // and cad rules check reads the set no more than a build does
+    e = w.refused('rules', 'check', 'mine');
+    assert.equal(e.code, 'workspace.outside', e.message);
+    fs.rmSync(path.join(w.ws, 'rules'));
+    // a whole project linked in from elsewhere
+    const moved = path.join(w.away, 'p');
+    fs.renameSync(path.join(w.ws, 'projects/p'), moved);
+    fs.symlinkSync(moved, path.join(w.ws, 'projects/p'), 'dir');
+    e = w.refused('check', 'p/box');
+    assert.equal(e.code, 'workspace.outside', e.message);
+    assert.match(e.message, /projects[\\/]p is a link to/);
+  } finally {
+    w.done();
+  }
+});
+
+test("the kit's other readers of rule sets skip or refuse a rules/<name>.json that links out too", LINKS, () => {
+  const w = linked();
+  try {
+    // a printed plastic's set that also names a bought part: each reader below would list or draw it if it read it
+    const pla = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../rules/pla.json', import.meta.url)), 'utf8'));
+    const outside = secret(w.away, 'mine.json', JSON.stringify({ ...pla, name: 'mine', part: 'bearing' }));
+    fs.mkdirSync(path.join(w.ws, 'rules'));
+    fs.symlinkSync(outside, path.join(w.ws, 'rules/mine.json'));
+    const LIB = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href);
+    const out = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { boughtSets } = await import(${LIB('bought.mjs')});
+         const { plastics } = await import(${LIB('fittings.mjs')});
+         const { drawSet, checkSets } = await import(${LIB('sheet.mjs')});
+         const code = (f) => { try { f(); return 'read'; } catch (e) { return e.code; } };
+         console.log(JSON.stringify({ bought: boughtSets().has('mine'), plastic: plastics().includes('mine'),
+           draw: code(() => drawSet('mine')), check: code(() => checkSets(['mine'])) }));`,
+      ],
+      { cwd: w.ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: w.ws } },
+    );
+    assert.deepEqual(JSON.parse(out), {
+      bought: false,
+      plastic: false,
+      draw: 'workspace.outside',
+      check: 'workspace.outside',
+    });
+  } finally {
+    w.done();
+  }
+});

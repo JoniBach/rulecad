@@ -6,6 +6,7 @@ import path from 'node:path';
 import { bounds, check as printCheck } from '@rulecad/printcheck';
 import { locateIn, build } from './design.mjs';
 import { paths, printerOf } from './workspace.mjs';
+import { readJson } from './host.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { CadError } from './errors.mjs';
 import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
@@ -146,7 +147,7 @@ function existing(s) {
     if (!f.endsWith('.json')) continue;
     let a;
     try {
-      a = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      a = readJson(path.join(dir, f));
     } catch {
       continue;
     }

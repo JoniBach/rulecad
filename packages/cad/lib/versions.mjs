@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
+import { readJson, readOwnText } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
@@ -167,7 +168,7 @@ function taggedEngine(tag) {
 // Resolve a design as it is on disk, or as materialised from a release.
 // refs: the numbers of objects it reads (design.mjs objectSets), which a snapshot can't build itself.
 export function snapshot(d, refs = {}) {
-  const object = JSON.parse(fs.readFileSync(d.json, 'utf8'));
+  const object = readJson(d.json); // (the workspace's own files only where they really are inside it: host.mjs)
   const sets = {
     ...(d.rulesDir
       ? Object.fromEntries(
@@ -182,7 +183,7 @@ export function snapshot(d, refs = {}) {
   return {
     object,
     entries: resolve(object, { sets }).entries,
-    js: fs.readFileSync(d.js, 'utf8'),
+    js: readOwnText(d.js),
     layouts,
     ...(engine != null ? { engine } : {}),
   };

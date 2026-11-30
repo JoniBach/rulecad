@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
-import { host } from './host.mjs';
+import { host, readJson } from './host.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { givenFor } from './frames.mjs';
@@ -176,7 +176,7 @@ export function plastics() {
     for (const f of files) {
       let r;
       try {
-        r = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')).rules;
+        r = readJson(path.join(d, f)).rules;
       } catch {
         continue;
       }

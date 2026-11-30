@@ -10,7 +10,7 @@
 //               (megabytes): sandbox.mjs designLimits; above the defaults, only once the workspace is trusted
 import fs from 'node:fs';
 import path from 'node:path';
-import { host, readJson, guardReads } from './host.mjs';
+import { host, readJson, guardReads, readOwnText } from './host.mjs';
 import { fileURLToPath } from 'node:url';
 import { plainName } from './names.mjs';
 
@@ -141,7 +141,9 @@ export function noLinksOut(dirs) {
     for (const d of dirs) {
       if (!d) continue;
       const abs = path.resolve(d);
-      if (within(WS, abs) || within(wsReal(), abs)) look(abs, abs);
+      if (!within(WS, abs) && !within(wsReal(), abs)) continue;
+      ownFile(abs); // (the folder itself, or one on its way, a link out: projects/p or rules/ linked in from elsewhere)
+      look(abs, abs);
     }
   } catch (e) {
     walked.clear(); // (looked through afresh next time: the link may be put right by then)
@@ -149,8 +151,8 @@ export function noLinksOut(dirs) {
   }
 }
 
-/** One of the workspace's text files, read only where it really is inside it (ownFile). @param {string} file */
-export const readOwnText = (file) => host.readText(ownFile(file));
+// One of the workspace's text files, read only where it really is inside it (ownFile): host.mjs's, held to ownFile below
+export { readOwnText };
 // Every JSON file the tool reads (readJson) is held to this: the workspace's rule sets, projects, designs, assemblies
 guardReads(ownFile);
 

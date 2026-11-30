@@ -62,9 +62,16 @@ export function guardReads(check) {
   guard = check;
 }
 
+/**
+ * A text file, read through the host, checked first as readJson checks it: a file of the workspace (a rule set, a
+ * design's code) only where it really is inside the workspace. For readers that hash or show the text as it is.
+ * @param {string} f
+ */
+export const readOwnText = (f) => host.readText(guard(f));
+
 /** A JSON file, read through the host. One that doesn't parse is named, with where it stops. @param {string} f */
 export function readJson(f) {
-  const text = host.readText(guard(f));
+  const text = readOwnText(f);
   try {
     return JSON.parse(text);
   } catch (e) {
