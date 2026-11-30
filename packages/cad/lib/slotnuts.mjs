@@ -8,6 +8,7 @@
 //   frame.preload: the nuts with a way in that a join closes and none that stays open (the other end capped): they
 //     go into the slot before that join is made. cad order and the build page list them at the step that makes it.
 import { nutFor } from '@rulecad/frames';
+import { fixingModel } from '@rulecad/fixings';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 
@@ -102,12 +103,25 @@ function crowdedOf(s, groups) {
       for (let j = i + 1; j < nuts.length && nuts[j].span[0] < nuts[i].span[1] - EPS; j++)
         out.push({ nut: nuts[j], other: nuts[i], by: nuts[i].span[1] - nuts[j].span[0] });
     const { g } = nuts[0];
-    for (const c of closuresOf(s, g.item, g.place).filter((q) => q.head))
+    for (const c of closuresOf(s, g.item, g.place).filter((q) => q.head)) {
+      // (the head is no point either: it takes its own width of the slot, half either side of the join's screw)
+      const half = headAcross(c.join) / 2,
+        lo = c.at - half,
+        hi = c.at + half;
       for (const n of nuts)
-        if (c.at > n.span[0] + EPS && c.at < n.span[1] - EPS)
-          out.push({ nut: n, head: c, by: Math.min(c.at - n.span[0], n.span[1] - c.at) });
+        if (lo < n.span[1] - EPS && hi > n.span[0] + EPS)
+          out.push({ nut: n, head: c, across: 2 * half, by: Math.min(hi - n.span[0], n.span[1] - lo) });
+    }
   }
   return out;
+}
+// How wide a blind join's screw head is across, from its thread set (0 where the screw does not read)
+function headAcross(join) {
+  try {
+    return fixingModel(String(join.model.screws[0].screw), {}, { anyLength: true }).head?.across ?? 0;
+  } catch {
+    return 0; // (a screw the kit cannot read is said by the join's own checks)
+  }
 }
 const nutsSay = (g) => `${g.at.length} ${g.kind} nut${g.at.length > 1 ? 's' : ''} (${g.nut})`;
 
@@ -225,7 +239,7 @@ export function slotNutChecks(s, f) {
       sc = g.screws[c.nut.i],
       len = span[1] - span[0];
     const what = c.head
-      ? `the head of the ${c.head.join.label}, which sits in that slot at ${mm(c.head.at)} mm`
+      ? `the head of the ${c.head.join.label}, which sits in that slot at ${mm(c.head.at)} mm${c.across ? ` (${mm(c.across)} mm across)` : ''}, by ${mm(c.by)} mm`
       : `the nut at ${mm(c.other.at)} mm${c.other.g.rel !== g.rel ? ` (${c.other.g.rel.label})` : ''}, by ${mm(c.by)} mm`;
     f(
       'fail',

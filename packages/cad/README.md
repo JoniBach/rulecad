@@ -1079,7 +1079,7 @@ a brace in both bays that way about 240 times ("frame checks: an open cube racks
   and the finding names each, with an item placed at that end (`foot1 off until then`). Where joins close both ways,
   the check fails and names the nut of that thread that goes in through the opening (`give "nut": "drop-in"`).
   Each nut takes its length of the slot, half either side of its screw (the nut set's `length`): two nuts whose
-  lengths overlap, or a nut that runs under the head of a blind join in that slot, fail by name with how far, and a nut
+  lengths overlap, or a nut that runs under the head of a blind join in that slot (the head taken at its width), fail by name with how far, and a nut
   that runs past the beam's end fails as `fasten.slot`.
 - `frame.preload`: nuts with a way in that a join closes and no way that stays open (the other end capped by an item
   placed there, such as a foot) go in before that join is made. The finding names the beam, the slot, the end, the

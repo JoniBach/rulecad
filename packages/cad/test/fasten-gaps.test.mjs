@@ -214,6 +214,36 @@ test('frame.nut: two slot nuts whose lengths overlap in one slot fail, naming bo
   }
 });
 
+test("frame.nut: a slot nut that runs under a blind join's head fails, the head taken at its width, not as a point", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/frame/project.json', { name: 'frame', title: 'A tee', material: 'PLA', objects: [] });
+    // y1's end is screwed to x1's back slot at 120 mm, the M5 button head (9.5 mm across) in the slot from 115.25 to
+    // 124.75 mm; the gusset's nut, 10 mm long round its screw at 128 mm, takes 123 to 133 mm: 1.75 mm under the head,
+    // though the head's middle is clear of the nut
+    write(ws, 'projects/frame/assemblies/tee.json', {
+      title: 'A plate by a blind join',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [300, 0, 0] },
+        { id: 'y1', beam: { profile: '2020-misumi-hfs5' }, from: [120, 10, 0], to: [120, 210, 0] },
+        { id: 'gp', fitting: { kind: 'gusset', profile: '2020-misumi-hfs5', count: 1 }, at: 'x1.back@106' },
+      ],
+      joins: [{ kind: 'blind', a: 'y1.a', b: 'x1.back@120' }],
+      fasten: [{ screw: 'M5 cap', through: ['gp'], into: 'x1.back', at: ['gp.b1'], note: 'the plate' }],
+    });
+    const f = cad.findings('check', 'frame/tee', '--json'),
+      crowd = f.filter((x) => x.code === 'frame.nut' && x.level === 'fail');
+    assert.equal(crowd.length, 1, JSON.stringify(f.filter((x) => x.code === 'frame.nut')));
+    assert.match(
+      crowd[0].text,
+      /^the plate: the nut at 128 mm in x1's back slot .*runs into the head of the blind join of y1\.a to x1\.back@120, which sits in that slot at 120 mm \(9\.5 mm across\), by 1\.75 mm/,
+    );
+  } finally {
+    done();
+  }
+});
+
 test('fasten: every code a screw is said under is in CODES, so none of its findings is dropped', () => {
   const src = fs.readFileSync(new URL('../lib/fasten.mjs', import.meta.url), 'utf8'),
     said = new Set([...src.matchAll(/\bsay\(\s*'(fasten\.[a-z]+)'/g)].map((m) => m[1]));

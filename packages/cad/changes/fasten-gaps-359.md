@@ -13,7 +13,7 @@ bump: minor
   hole with less wall than its thread set's `insert_wall`, or a pilot, tapped or printed thread with less than a boss
   twice the screw's diameter leaves (`fixings.boss_diameter`, from `@rulecad/fixings`), warns, naming the thin side.
 - `frame.nut` fails two slot nuts whose lengths overlap in one slot, and a nut that runs under the head of a blind join
-  in that slot.
+  in that slot, the head taken at its width across.
 
 ### Changed
 
