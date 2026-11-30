@@ -2,6 +2,61 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.0: the stress of each cell is worked out by the one von Mises formula; frame sizing refuses a choice without a strength or section modulus, and frames refuse keys they do not know; needs Node 22.13 or later, the version the kit is tested on; frame sizing can give each design its own end springs; frame sizing names the members its stress limit could not check, and refuses options it does not use
+
+### Changed
+
+- `stress()` now calls `vonMises()` rather than writing the same formula out again, so a fix to it is made in one
+  place. The figures are the same, except that a stress so small that rounding made the sum under the square root a
+  hair below zero now reads 0 rather than not-a-number. Two values the code never read are gone. No printed size
+  moves, and nothing a design or a check does changes.
+
+- @rulecad/fea now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and the
+  tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30 April
+  2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9 `cad`
+  stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a design
+  stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
+### Fixed
+
+- `sizing` with a stress limit passed over, without a word, any member whose material had no strength or whose section had no section modulus, and then called the lightest section good: a 5 mm bar at 96,000 MPa came back as meeting every limit. Now every choice a group may take is asked, before anything is solved, for a strength (its own material's, or the member's where it gives no material) and a section modulus (`cy` and `cz`, or `Wy` and `Wz`). One without is refused by name: `fea.frame.material` or `fea.frame.section`, with `choice` and `group`.
+- `frame()`, `statics()`, `buckling()` and `modes()` took any key and ignored the ones they did not know, so `load:` for `loads:` gave a frame that did not move, which reads as perfectly stiff. A key that the model, an element, a load, `frame()`'s options or a solve's options do not have is now refused as `fea.frame.input`, naming the nearest key it has (`did you mean "loads"?`, and `suggest` on the error). `sizing` also refuses unknown keys in a load case (`cases`) and in a limit (`limits.stress`, `limits.buckling`, `limits.frequency`, each `limits.deflection`).
+
+- `sizing(model, o)` with a stress limit passed over, without a word, every member outside the groups whose material
+  has no strength or whose section has no section modulus (so no stress is read in it): a join's rigid link, a
+  panel. The result read as if the whole frame had been held to the limit. It now returns `unchecked`, each such
+  member once (by the member its pieces came from) with why: `{ member: 'join 3', why: 'no strength and no section
+  modulus' }`. It is empty where every member was checked, and where there is no stress limit.
+- `sizing` took an option, `bounds`, that nothing read: it is now refused by name, as any other option it does not
+  take.
+- A choice's keys were never checked, so a misspelt `mass` (`mas`) was passed over and the choice weighed from its
+  density instead. A choice now takes `name`, `section`, `material`, `mass`, `cost` and `roll`, and may carry
+  `profile` and `title` for the caller's own use (`profileChoices` in @rulecad/frames gives both); any other key is
+  refused by name (`fea.frame.input`), with the nearest key it takes.
+
+Upgrading: a call that passed `bounds`, or a choice with a key other than these, is now refused: take it out (it was
+never read). Nothing else changes, and no printed size moves.
+
+### Added
+
+- `statics(model, o)`, `buckling(model, o)` and `modes(model, o)` say in their types that they take the solve's own options (`loads`, `gravity`, `masses`, `samples`, `count`) beside `shear`, as they always did.
+- A frame's material says in its types that it takes `strength` (MPa), which sizing's stress limit reads.
+
+Upgrading: a call that passes a key a frame does not use, or misspells one, now gets an error where it got a result; take the key out or spell it as the error says. Sizing with a stress limit now refuses a choice without a strength or section modulus: give each one, or leave the stress limit out. Results that were right before do not change, and no printed size moves.
+
+- `sizing(model, o)` takes `ends`: a function of a design (each group's choice by name) that gives the element end
+  springs that change with it, `{ [element id]: { a, b } }`. Each end given takes the place of the frame's own for
+  that design; the ends it leaves out are kept. A join's stiffness follows the size of the beams it joins, so a
+  frame of joined beams can now be sized with each section on its own join's spring rather than the drawn one's.
+  It is asked once a design, of the frame alone: the other frames in a model list (the same frame joined other
+  ways, its joins rigid) keep their ends. Refused by name (`fea.frame.input`): an `ends` that is not a function, or
+  that returns anything but `{ [element id]: { a, b } }` naming elements of the frame.
+
+Upgrading: nothing changes for a call without `ends`. No printed size moves.
+
 ## 0.3.0: the stress at a part's surface, and a warning where the grid is too coarse to read it
 
 ### Added

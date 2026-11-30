@@ -1,9 +1,11 @@
----
-title: needs Node 22.13 or later, the version the kit is tested on
-bump: minor
----
+# Changelog: @rulecad/keyboard-layout
+
+## 0.2.0: an ignored failure explained; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed
+
+- Where a layout that isn't JSON is read as raw KLE text, a comment now says so. No printed size moves, and nothing a
+  design or a check does changes.
 
 - @rulecad/keyboard-layout now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad
   package, and the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its
@@ -14,3 +16,4 @@ bump: minor
 
 Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
 or later (24 recommended). Nothing else changes, and no printed size moves.
+
