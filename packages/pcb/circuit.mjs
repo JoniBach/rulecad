@@ -2554,10 +2554,12 @@ async function routeCache(input) {
 }
 
 async function routeOnce(json, toRoute, board, limit = 0) {
-  // The autorouter uses JavaScript features from Node 22 (iterator helpers): say so, rather than fail inside it
+  // The autorouter uses JavaScript features from Node 22 (iterator helpers), and stops inside itself on anything
+  // older: say what pcb needs instead. pcb states Node 24 (package.json engines, for circuit-to-svg and
+  // jscad-electronics), the number the message gives; routing is left to run on 22 and 23, as it did before.
   if (Number(process.versions.node.split('.')[0]) < 22)
     throw new Error(
-      `routing a board's remaining connections needs Node 22 or newer (this is Node ${process.versions.node}); boards drawn wholly by rule build on Node 20`,
+      `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
     );
   const router = await import('@tscircuit/capacity-autorouter');
   const srj = await routeInput(json, toRoute, board);

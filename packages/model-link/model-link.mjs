@@ -1,5 +1,5 @@
 // Model links: a printable model in a URL fragment. The fragment never reaches the web
-// host, so a public page can open private designs. Data only, never code. Runs in browsers and Node (18+).
+// host, so a public page can open private designs. Data only, never code. Runs in browsers and Node 22.13 or later.
 //
 //   https://<host>/#m=1.<base64url(deflate-raw(JSON))>[&get=stl|3mf]
 //   JSON: { q, p, t, parts?, title?, version?, src?, set?, material?, orientation?, sheet?, views?, fab?, motion?, task?,

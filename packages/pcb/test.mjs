@@ -439,7 +439,7 @@ test(
 );
 
 test(
-  'on Node 20, routing says what it needs instead of failing inside the router',
+  'below Node 22, routing says what pcb needs instead of failing inside the router',
   { skip: node22 && 'Node 22 or newer' },
   async () => {
     const v = values({
@@ -447,7 +447,7 @@ test(
       margin: { value: -2 },
       mount_holes: { value: 0 },
     });
-    await assert.rejects(build(v, 4, 6), /needs Node 22 or newer/);
+    await assert.rejects(build(v, 4, 6), /needs Node 24 or newer, which @rulecad\/pcb asks for/);
   },
 );
 

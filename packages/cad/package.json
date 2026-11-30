@@ -46,7 +46,7 @@
     "cli"
   ],
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22.13"
   },
   "repository": {
     "type": "git",

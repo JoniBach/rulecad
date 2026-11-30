@@ -10,6 +10,9 @@
     "CHANGELOG.md"
   ],
   "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
   "keywords": [
     "3d-viewer",
     "stl",
