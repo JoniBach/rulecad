@@ -2,7 +2,8 @@
 // the same lowest Node it runs on in its package.json `engines`, except the listed exceptions, and no package states a
 // floor below that of anything it installs: the floor is checked against every package in its dependency closure, as
 // package-lock.json resolves it. Both test workflows run the exact floor (not the newest release of its line, which is
-// what `node: 22` would mean) and the newest Node 24. The documents name the same number.
+// what `node: 22` would mean) and the newest Node 24. The documents, and the opening comment of each module a package
+// ships, name the same number.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -189,13 +190,23 @@ test('the documents name the floor, not another number', () => {
     }
   };
   walk('');
+  // and the opening comment of each module a package ships, which says where it runs (model-link's said Node 18)
+  const headers = workspaces.flatMap((dir) =>
+    fs
+      .readdirSync(path.join(ROOT, dir))
+      .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'test.mjs')
+      .map((f) => `${dir}/${f}`),
+  );
+  const opening = (file) => read(file).match(/^(?:#!.*\n)?(?:\s*\/\/.*\n)*/)[0];
   const wrong = [];
-  for (const doc of docs) {
+  for (const doc of [...docs, ...headers]) {
     const pkg = doc.match(/^packages\/[^/]+/)?.[0];
     const want = stated(pkg ? floorOf(manifest(pkg).name) : FLOOR).slice(2);
-    for (const m of read(doc).matchAll(/Node(?:\.js)?\s+(\d+(?:\.\d+)?)(\+|\s+(?:or later|or newer|and later))/g))
+    const text = doc.endsWith('.mjs') ? opening(doc) : read(doc);
+    for (const m of text.matchAll(/Node(?:\.js)?\s+\(?v?(\d+(?:\.\d+)?)(\+|\s+(?:or later|or newer|and later))/g))
       if (m[1] !== want) wrong.push(`${doc}: "${m[0].replace(/\s+/g, ' ')}" (the floor is ${want})`);
   }
   assert.ok(docs.includes('README.md') && docs.includes('packages/pcb/README.md'), 'the documents were found');
+  assert.ok(headers.includes('packages/model-link/model-link.mjs'), "the modules' opening comments were found");
   assert.deepEqual(wrong, []);
 });
