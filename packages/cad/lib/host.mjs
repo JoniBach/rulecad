@@ -4,7 +4,9 @@
 // packages, the published rule sets) from disk.
 //   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
 //   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
-//   tool's own process (a trusted one)
+//   tool's own process (a trusted one), loaded afresh when it or a file it imports has changed (design-imports.mjs)
+//   host.importsOf(file): a promise of the files of its own (not a package's) the design has imported since its last
+//   loadModule, as absolute paths, asked after its main has run, for the build's cache to follow
 //   host.runDesign(request): run a design in the sandbox, another process that can't write files, start programs or
 //   reach the network (sandbox.mjs's runSandboxed, whose request this is). build() uses it for every design it doesn't
 //   run in its own process, a board's too, so a host for a browser or an editor's server never runs a design's code in
@@ -35,7 +37,8 @@ export const nodeHost = {
     const now = new Date();
     fs.utimesSync(f, now, now);
   },
-  loadModule: (f) => import(`${pathToFileURL(f).href}?t=${fs.statSync(f).mtimeMs}`), // a fresh copy after each edit
+  loadModule: async (f) => (await import('./design-imports.mjs')).loadDesign(path.resolve(f)), // (its import hook is set up only when a design is first run here)
+  importsOf: async (f) => (await import('./design-imports.mjs')).importsOf(path.resolve(f)),
   runDesign: (request) => import('./sandbox.mjs').then((s) => s.runSandboxed(request)), // (loaded when first used: sandbox.mjs reads the workspace, which reads through this host)
 };
 
@@ -162,6 +165,7 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       );
       return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
     },
+    importsOf: async () => [], // (a module loaded from its text can't import a file of its project)
     runDesign: async (request) => {
       const { d } = request,
         project = path.resolve(path.dirname(path.dirname(d.js)));

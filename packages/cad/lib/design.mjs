@@ -201,7 +201,7 @@ export function variantSet(d, object, set = {}) {
 }
 
 const CACHE = paths.cache('builds'),
-  CACHE_VERSION = 3;
+  CACHE_VERSION = 4; // (4: a kept build lists the files its design imported, and holds only while they read the same)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -276,6 +276,45 @@ function ownCacheFile(file, root = WS) {
   }
   return true;
 }
+// The files of the workspace a design imported (its project's helpers: lid.js's ./box.js), as each reads now: { path in
+// the workspace, with forward slashes: its SHA-256 }. A kept build was made from them as much as from the design's own
+// text, so it holds only while each reads as it did when the build was made. Null when one of them can't be read
+// as a file of the workspace (gone, or reached through a link out of it): such a build is never kept, nor a kept one
+// used.
+function importHashes(files) {
+  const out = {};
+  for (const f of files) {
+    if (typeof f !== 'string' || !f) return null;
+    try {
+      out[f] = crypto
+        .createHash('sha256')
+        .update(readOwnText(path.resolve(WS, f)))
+        .digest('hex');
+    } catch {
+      return null;
+    }
+  }
+  return out;
+}
+const sameHashes = (a, b) =>
+  !!a && !!b && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((f) => a[f] === b[f]);
+// (a path inside the workspace, with forward slashes, as importHashes takes them: Node names an imported file by its
+// real path, so a workspace reached through a link, /var for /private/var, is matched by its real path too)
+let realWS = null;
+function inWorkspace(f) {
+  const leaves = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  let rel = path.relative(WS, f);
+  if (leaves(rel)) {
+    try {
+      realWS ||= fs.realpathSync(WS);
+    } catch {
+      realWS = WS;
+    }
+    if (!leaves(path.relative(realWS, f))) rel = path.relative(realWS, f);
+  }
+  return rel.split(path.sep).join('/');
+}
+
 // A design's own folder of a cache: named by a hash of its file's path in the workspace, so it stays the same when the
 // workspace moves, and one design's results are never read by another
 const designFolder = (dir, d) =>
@@ -664,6 +703,8 @@ export async function boardChecks(b, d) {
 //   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
 //   parts: [{ name, role, label, geometry, polygons, triangles }]; polygons and triangles: every part together
+//   imports: the files of the workspace the design imported (its project's helpers), paths inside the workspace with
+//   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
 export async function build(d, set = {}, { mirror = false, trusted = false } = {}) {
   const object = readObject(d);
   set = variantSet(d, object, set);
@@ -726,18 +767,25 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     .digest('hex');
   const hit = path.join(CACHE, `${key}.json`);
   // (a build that called v.fixings is also made from the workspace's thread sets, its printer and material: it holds
-  // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot)
+  // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot.
+  // Likewise the files the design imported: a kept build holds while they read the same, and is known by them)
   let fx = null;
   const fixed = () => (fx ||= fixingsContext(d)),
-    known = (f) =>
-      f
+    known = (f, imported) => {
+      const more = (f || '') + (imported && Object.keys(imported).length ? JSON.stringify(imported) : '');
+      return more
         ? crypto
             .createHash('sha256')
-            .update(key + f)
+            .update(key + more)
             .digest('hex')
         : key;
+    };
   const kept = !process.env.CAD_NO_CACHE && cached(hit) ? JSON.parse(host.readText(hit)) : null;
-  if (kept && (!kept.fixed || kept.fixed === fixed().hash)) {
+  const keptImports =
+    kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
+      ? importHashes(Object.keys(kept.imports))
+      : null;
+  if (kept && sameHashes(keptImports, kept.imports) && (!kept.fixed || kept.fixed === fixed().hash)) {
     const c = kept;
     try {
       host.touch(hit);
@@ -757,7 +805,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       polygons: parts.flatMap((p) => p.polygons),
       triangles: parts.flatMap((p) => p.triangles),
       cached: true,
-      hash: known(c.fixed),
+      hash: known(c.fixed, keptImports),
+      imports: Object.keys(keptImports),
       ...(c.fixings ? { fixings: c.fixings } : {}),
       ...(c.mechanism ? { mechanism: c.mechanism } : {}),
       ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}),
@@ -770,6 +819,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   let parts,
     board = null,
     read,
+    imported = [], // the files of the workspace the design imported (paths inside it, forward slashes)
     mechanism = null,
     fixings = null,
     mounted = false;
@@ -800,6 +850,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         throw syntaxAt(e, d);
       });
     ({ parts, read, mechanism, fixings } = r);
+    const project = path.dirname(path.dirname(path.resolve(d.js)));
+    imported = (r.imports || []).map((f) => inWorkspace(path.resolve(project, f)));
     if (pcb) {
       board = r.board;
       mounted = r.mounted;
@@ -863,15 +915,20 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         throw located(e, d.js, 'design.run');
       }
     if (df.used()) fixings = df.found();
+    imported = ((await host.importsOf?.(d.js)) || []).map(inWorkspace); // (after main: it may import as it runs)
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
-  if (ownCacheFile(hit))
+  // (read after the run: a helper saved while the design ran is then read as it is now, and the build kept under it,
+  // until the next edit; a window of the run's length, against a cache that otherwise never sees the helper at all)
+  const importsNow = importHashes([...new Set(imported)].sort());
+  if (importsNow && ownCacheFile(hit))
     try {
       prune();
       host.writeText(
         hit,
         JSON.stringify({
           used: entries.filter((e) => e.used).map((e) => e.name),
+          imports: importsNow,
           parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })),
           ...(board || {}),
           ...(mechanism ? { mechanism } : {}),
@@ -891,7 +948,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     parts,
     polygons: parts.flatMap((p) => p.polygons),
     triangles: parts.flatMap((p) => p.triangles),
-    hash: known(fixings || mounted ? fixed().hash : null),
+    hash: known(fixings || mounted ? fixed().hash : null, importsNow || { [crypto.randomUUID()]: 'unread' }), // (one not read: known by no other build)
+    imports: [...new Set(imported)].sort(),
     ...(fixings ? { fixings } : {}),
     ...(board || {}),
     ...(mechanism ? { mechanism } : {}),

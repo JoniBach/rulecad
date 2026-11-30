@@ -206,6 +206,24 @@ const ownFolder = (dir) => {
   }
 };
 
+// The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
+// slashes): only files of the project are kept (the reply is untrusted, and the tool reads and hashes what is listed)
+function inProject(urls, project) {
+  const top = fileURLToPath(project),
+    out = new Set();
+  for (const u of urls) {
+    let f;
+    try {
+      f = fileURLToPath(u);
+    } catch {
+      continue;
+    }
+    const rel = path.relative(top, f);
+    if (rel && !path.isAbsolute(rel) && !rel.split(path.sep).includes('..')) out.add(rel.split(path.sep).join('/'));
+  }
+  return [...out].sort();
+}
+
 /** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
 export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
 
@@ -239,7 +257,7 @@ const point = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof
 const faceList = (x) => Array.isArray(x) && x.every((f) => Array.isArray(f) && f.every(point));
 const PART = { name: 'string', role: 'string', label: 'string', filament: 'string', mirror: 'boolean' },
   PART_FACES = ['solid', 'polygons', 'triangles'];
-const REPLY = ['parts', 'read', 'mechanism', 'fixings', 'stages', 'board', 'mounted', 'routes'],
+const REPLY = ['parts', 'read', 'imports', 'mechanism', 'fixings', 'stages', 'board', 'mounted', 'routes'],
   ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
 
@@ -270,8 +288,8 @@ function checkBoard(b) {
 
 /**
  * What is wrong with a reply from the sandbox's runner, in a few words, or null when it is one the runner makes:
- * `{ parts, read, mechanism?, fixings?, stages? }`, a board design's `{ parts: [], read, board: { circuit, matrix?,
- * source? }, mounted?, fixings?, routes? }`, or `{ error }`. Its stages no more than `stagesMost` (STAGES_MOST), its
+ * `{ parts, read, imports?, mechanism?, fixings?, stages? }`, a board design's `{ parts: [], read, imports?, board: {
+ * circuit, matrix?, source? }, mounted?, fixings?, routes? }`, or `{ error }`. Its stages no more than `stagesMost` (STAGES_MOST), its
  * routes no more than ROUTES_MOST.
  * @param {unknown} r the child's stdout, parsed
  * @param {{ count: number, bytes: number }} [stagesMost] @returns {string | null}
@@ -300,6 +318,8 @@ export function checkReply(r, stagesMost = STAGES_MOST) {
   }
   if (!Array.isArray(r.read) || !r.read.every((n) => typeof n === 'string'))
     return 'what it read is not a list of names';
+  if (r.imports != null && !(Array.isArray(r.imports) && r.imports.every((u) => typeof u === 'string')))
+    return 'what it imported is not a list of files';
   if (r.mechanism != null && !plain(r.mechanism)) return 'its mechanism is not an object';
   if (r.fixings != null && !(Array.isArray(r.fixings) && r.fixings.every(plain)))
     return 'its fixings are not a list of findings';
@@ -486,7 +506,8 @@ const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective
  * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
  * @param {{ routes?: { dir: string, shared?: string | null, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads this design's own folder, dir, then the route cache the tool's own process writes, shared; what it routes is handed back and put in dir only)
  * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
- * @returns {Promise<{ parts: object[], read: Set<string>, mechanism: object | null, fixings: object[] | null, board?: { circuit: object[], matrix?: object, source?: object }, mounted?: boolean }>}
+ * @returns {Promise<{ parts: object[], read: Set<string>, imports: string[], mechanism: object | null, fixings: object[] | null, board?: { circuit: object[], matrix?: object, source?: object }, mounted?: boolean }>}
+ *   imports: the files of its project the design imported, each by its path inside the project ('objects/box.js')
  */
 export function runSandboxed({
   d,
@@ -656,6 +677,7 @@ export function runSandboxed({
       resolve({
         parts: r.parts.map(({ solid, ...p }) => ({ ...p, geometry: fromFaces(solid) })),
         read: new Set(r.read),
+        imports: inProject(r.imports || [], project),
         mechanism: r.mechanism || null,
         fixings: r.fixings || null,
         ...(board ? { board: r.board, mounted: r.mounted === true } : {}),

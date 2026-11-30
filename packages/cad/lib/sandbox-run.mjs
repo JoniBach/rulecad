@@ -14,6 +14,7 @@ import { designFixings } from './fixings.mjs';
 import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
 import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { IMPORTED } from './sandbox-hooks.mjs';
 
 for (const k of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'Request', 'Response']) delete globalThis[k];
 // and the ways round the import hook that process itself offers: Node's own modules by name, its internals, other
@@ -120,8 +121,11 @@ try {
     optional,
   );
   const { shapes: made, mechanism } = unpack(await mod.main(v));
+  // the files of its project the design imported, as the import hook saw them (after main: it may import as it runs)
+  const imports = (await import(IMPORTED)).default;
   const found = {
     read: [...read],
+    imports,
     ...(mechanism ? { mechanism } : {}),
     ...(df.used() ? { fixings: df.found() } : {}),
     ...(Object.keys(kept).length ? { stages: kept } : {}),
