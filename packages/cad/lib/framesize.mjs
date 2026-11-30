@@ -26,7 +26,7 @@ import {
   stackingFootModel,
 } from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
-import { frameModelOf, FRAME_CHECK, excitesOf, rackOf, sideways, freeSaid } from './framecheck.mjs';
+import { frameModelOf, FRAME_CHECK, excitesOf, rackOf, sideways, freeSaid, endSprings } from './framecheck.mjs';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
@@ -632,13 +632,22 @@ export function frameSizing(s, helpers, given) {
   };
   const springs = fm.springs.filter((p) => p.el && pairs.includes(p.x));
   const ends = (design) => {
-    const out = {};
+    // (each element end that changes with the design, from every join at it: a brace's spring adds to its join's)
+    const at = new Map();
     for (const p of springs) {
       const pa = asSized(p.x.A, design),
         pb = asSized(p.x.B, design);
       if (pa.drawn && pb.drawn) continue;
-      const { k } = springOf(p.x, pa, pb);
-      (out[p.el.id] ??= {})[p.end] = { rx: k.twist, ry: k.bending, rz: k.bending };
+      if (!at.has(p.el.id)) at.set(p.el.id, []);
+      at.get(p.el.id).push(p);
+    }
+    const out = {};
+    for (const [id, list] of at) {
+      // an end kept is still held by every join there, the ones the design leaves as drawn too
+      const all = springs.filter((p) => p.el.id === id && list.some((q) => q.end === p.end));
+      out[id] = endSprings(
+        all.map((p) => ({ end: p.end, k: springOf(p.x, asSized(p.x.A, design), asSized(p.x.B, design)).k })),
+      );
     }
     return out;
   };

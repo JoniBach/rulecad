@@ -372,6 +372,22 @@ const howSaid = (hs) =>
 const waysAt = (solved, ls) =>
   (solved?.mechanisms ?? []).filter((m) => ls.some((l) => l.node === m.node && l.freedom === m.freedom));
 
+/**
+ * The springs at an element's ends from the joins there, { a, b }: where two joins hold one end (a printed brace
+ * bracket beside the blind join asked for), their springs stand side by side, so their stiffnesses add, each way.
+ * @param {{ end: 'a' | 'b', k: { twist: number, bending: number } }[]} list @returns {Record<string, { rx: number, ry: number, rz: number }>}
+ */
+export function endSprings(list) {
+  const out = {};
+  for (const { end, k } of list) {
+    const e = (out[end] ??= { rx: 0, ry: 0, rz: 0 });
+    e.rx += k.twist;
+    e.ry += k.bending;
+    e.rz += k.bending;
+  }
+  return out;
+}
+
 // what a join's spring rests on, in a few words
 const restsWord = (k) =>
   k.measured?.bending && k.measured?.twist
@@ -979,7 +995,9 @@ export function frameModelOf(s, helpers) {
     const an = nodeAt(x.A, x.za),
       bn = nodeAt(x.B, x.zb),
       gap = Math.hypot(...sub(nodes[an], nodes[bn]));
-    if (gap > 1e-6) elements.push({ id: `join ${x.j.index + 1}`, a: bn, b: an, section: 'link', material: 'link' });
+    // (one rigid link from b's place to a's end, however many joins hold that end there: a brace beside a blind join)
+    if (gap > 1e-6 && !elements.some((q) => q.section === 'link' && q.a === bn && q.b === an))
+      elements.push({ id: `join ${x.j.index + 1}`, a: bn, b: an, section: 'link', material: 'link' });
     const el = elements.find((q) => q.of === x.A.id && (x.e === 'a' ? q.a === an : q.b === an));
     springs.push({ x, el, end: x.e === 'a' ? 'a' : 'b' });
   }
@@ -1032,7 +1050,7 @@ export function frameModelOf(s, helpers) {
       return sp.length
         ? {
             ...q,
-            ends: Object.fromEntries(sp.map((p) => [p.end, { rx: p.x.k.twist, ry: p.x.k.bending, rz: p.x.k.bending }])),
+            ends: endSprings(sp.map((p) => ({ end: p.end, k: p.x.k }))),
           }
         : q;
     }),
