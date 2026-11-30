@@ -1,0 +1,8 @@
+{
+  "check": "fitting-bracket",
+  "about": "a PETG bracket from MISUMI's 2020 to the kit's printable 2020 on M4 drop-in nuts at 100 N is 5 mm thick, twice under its strength, and takes M4x10 and M4x12; read at the cubes' stepped inside corners it sized itself 6 mm, where no sold M4 fits both nuts",
+  "finding": "frames-structure-5",
+  "code": "fitting.screw",
+  "level": "pass",
+  "text": "M4x10 cap and M4x12 cap"
+}

@@ -1,0 +1,6 @@
+{
+  "check": "fitting-bracket",
+  "about": "the same bracket at 200 N must be thicker than the 5.6 mm at which a sold M4 still fits both nuts, so no length fits and it says so",
+  "code": "fitting.screw",
+  "level": "warn"
+}
