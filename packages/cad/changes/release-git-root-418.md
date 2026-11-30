@@ -12,8 +12,9 @@ bump: patch
 - A release whose commit or tag git refused (a pre-commit hook that fails, a tag that can't be signed) left the bumped
   version and changelog entry behind, and running it again wrote the changelog entry twice. Now the version, the
   changelog, what was staged and any commit already made are put back as they were, and the message says, in plain
-  words, that nothing was released and what git said. A changelog entry already there for the same name and version
-  is replaced, never repeated.
+  words, that nothing was released and what git said. A changelog entry for the same name and version that was
+  never committed (left by such a release) is replaced, never repeated; a committed one (an object named as its
+  project, released at the same version as the project) is kept.
 - After `cad release <project>` (or `--all`), `cad set <project>` was refused for ever ("version: not allowed here"):
   the release wrote `version` and `release` into `project.json`, which the project schema did not allow. The schema
   now has both fields, and the release writes them into the file as it is laid out, changing nothing else. `cad set

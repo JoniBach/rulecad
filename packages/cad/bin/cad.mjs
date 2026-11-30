@@ -2388,21 +2388,35 @@ function commitAndTag(paths, subject, tag, message, kept) {
     }
 }
 
-// Add a release's entry at the top of its project's changelog. An entry already there for the same release (the name
-// and version, from a release that went wrong part way) is replaced, never repeated.
+// Add a release's entry at the top of its project's changelog. An entry for the same name and version that was never
+// committed (left by a release that went wrong part way) is replaced, never repeated. One that was committed is a real
+// release and stays: an object named as its project (lamp/lamp) has entries headed as the project's own (lamp 0.1.0).
 function changelog(dir, heading, message, reasons) {
   const f = path.join(dir, 'CHANGELOG.md');
-  const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`;
+  const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`,
+    logFile = path.relative(WS, f).split(path.sep).join('/');
+  const entries = (text) => text.replace(/^# .*\n+/, '').split(/^(?=## )/m);
+  const committed = new Map(); // heading -> how many committed entries have it
+  try {
+    for (const e of entries(git('show', `HEAD:./${logFile}`)))
+      if (e.startsWith(same)) committed.set(e.split('\n')[0], (committed.get(e.split('\n')[0]) || 0) + 1);
+  } catch {
+    // (no commit yet, or the changelog was never committed: every entry for this release is a leftover)
+  }
   const old = fs.existsSync(insideWorkspace(f))
-    ? readOwnText(f)
-        .replace(/^# .*\n+/, '')
-        .split(/^(?=## )/m)
-        .filter((e) => !e.startsWith(same))
+    ? entries(readOwnText(f))
+        .filter((e) => {
+          if (!e.startsWith(same)) return true;
+          const h = e.split('\n')[0],
+            n = committed.get(h) || 0;
+          committed.set(h, n - 1);
+          return n > 0;
+        })
         .join('')
     : '';
   const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
   fs.writeFileSync(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`);
-  return path.relative(WS, f).split(path.sep).join('/'); // (git's terms: forward slashes)
+  return logFile; // (git's terms: forward slashes)
 }
 
 // An object's print checks: printcheck's, and for parts printed in place, theirs (lib/inplace.mjs)

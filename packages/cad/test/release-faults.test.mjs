@@ -202,3 +202,45 @@ test('a release is refused in plain words outside a git repository, or with no n
     done();
   }
 });
+
+test("an object named as its project keeps its changelog entry when the project's release of the same version follows", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const git = repo(ws);
+    cad('new', 'lamp/lamp');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'A lamp');
+    assert.match(cad('release', 'lamp', '--all', '-m', 'Everything'), /tagged lamp@0\.1\.0/);
+    const log = read(ws, 'projects/lamp/CHANGELOG.md');
+    // Both releases are lamp 0.1.0 (the object lamp/lamp@0.1.0 and the project lamp@0.1.0): neither replaces the other
+    assert.equal(log.match(/^## lamp 0\.1\.0 /gm)?.length, 2, log);
+  } finally {
+    done();
+  }
+});
+
+test('a release whose tag git refuses takes its commit back, and leaves the files and what was staged as they were', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const git = repo(ws);
+    cad('new', 'home/tray');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'A tray');
+    // A tag named home stands where the release's tag (home/tray@0.1.0) would go, so git refuses to make it
+    git('tag', 'home');
+    // Work in progress, staged, that the release must leave staged
+    fs.writeFileSync(path.join(ws, 'notes.txt'), 'staged\n');
+    git('add', 'notes.txt');
+    const head = git('rev-parse', 'HEAD'),
+      json = read(ws, 'projects/home/objects/tray.json'),
+      log = read(ws, 'projects/home/CHANGELOG.md');
+    const out = cad.refused(/not released: git refused the release's tag/, 'release', 'home/tray', '-m', 'First tray');
+    assert.doesNotMatch(out, /Command failed/);
+    assert.equal(git('rev-parse', 'HEAD'), head, 'the commit is taken back');
+    assert.equal(read(ws, 'projects/home/objects/tray.json'), json);
+    assert.equal(read(ws, 'projects/home/CHANGELOG.md'), log);
+    assert.equal(git('diff', '--cached', '--name-only').trim(), 'notes.txt', 'only what was staged before');
+  } finally {
+    done();
+  }
+});
