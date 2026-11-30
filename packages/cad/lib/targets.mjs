@@ -7,6 +7,7 @@
 //              mesh: { polygons } (one solid) or { shapes, place } (each shape once, then a 3 × 4 transform per copy);
 //              card: { title, items } (short lines) to go with it
 //   shorten: export async function shorten(data, { desc }) stores a model link's data and returns an ID for #s=<id>
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WS, config, needTrust, isOwnTarget, OWN_TARGETS } from './workspace.mjs';
@@ -31,17 +32,25 @@ export async function target(kind) {
       throw new Error(
         `the ${kind} target in cad.config.json should be the name of a module file, not ${JSON.stringify(name)}`,
       );
-    const file = path.resolve(WS, name),
-      rel = path.relative(WS, file);
+    // (by real paths, as design.mjs mayRunHere: /var and /private/var are one folder, and a link out is out)
+    const real = (f) => {
+        try {
+          return fs.realpathSync(f);
+        } catch {
+          return path.resolve(f);
+        }
+      },
+      file = path.resolve(WS, name),
+      rel = path.relative(real(WS), real(file));
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw Object.assign(
         new Error(
-          `the ${kind} target ${name} (cad.config.json) is outside this workspace (${WS}), so it isn't run. Put the module in the workspace's folder and name it from there`,
+          `the ${kind} target ${name} (cad.config.json) is outside this workspace (${WS})${real(file) !== file ? `: it leads to ${real(file)}` : ''}, so it isn't run. Put the module in the workspace's folder and name it from there (a copy, not a link to one elsewhere)`,
         ),
         { code: 'workspace.outside' },
       );
     }
-    href = pathToFileURL(file).href;
+    href = pathToFileURL(real(file)).href;
   }
   const mod = await import(href);
   if (typeof mod[kind] !== 'function') throw new Error(`target ${name} has no ${kind}()`);

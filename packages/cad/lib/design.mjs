@@ -29,7 +29,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths, printerOf, RULE_DIRS } from './workspace.mjs';
+import { WS, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
@@ -338,7 +338,7 @@ export function fixingsContext(d) {
     .filter((x) => x.endsWith('.json'))
     .sort()) {
     try {
-      const raw = host.readText(path.join(dir, f)),
+      const raw = readOwnText(path.join(dir, f)), // (a set linked in from outside the workspace is not read)
         s = JSON.parse(raw);
       if (s && s.rules && typeof s.rules === 'object') {
         sets[s.name ?? f.slice(0, -5)] = s;
@@ -640,7 +640,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         own,
         framed.hash,
         object.engine === 'pcb' ? engineId() : booleans(object),
-        host.readText(d.js),
+        readOwnText(d.js),
         reads,
         ruleText,
         files,
@@ -702,6 +702,9 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   const stages = stageStore();
   if (!runsHere(trusted)) {
+    // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
+    // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
+    noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
     let until; // (the design's time limit, here as in its sandbox, where a limit that isn't a number is refused)
     try {
       until = Date.now() + designLimits().timeout * 1000;

@@ -10,7 +10,7 @@
 //               (megabytes): sandbox.mjs designLimits; above the defaults, only once the workspace is trusted
 import fs from 'node:fs';
 import path from 'node:path';
-import { host, readJson } from './host.mjs';
+import { host, readJson, guardReads } from './host.mjs';
 import { fileURLToPath } from 'node:url';
 import { plainName } from './names.mjs';
 
@@ -25,6 +25,135 @@ function find() {
 }
 
 export const WS = find();
+
+// Links out of the workspace. A workspace can come from anyone, and git carries symbolic links: a rules/x.json, a
+// design's .json or a folder of a project that is a link to a file of the user's elsewhere (a key in their home folder)
+// would be read as the workspace's own, and what is read can end up in a model link or an exported file. So the
+// workspace's own files are read only where they really are inside it: by the file's real path (every link on its way
+// followed) against the workspace's real path. node_modules is left alone: packages are linked in from elsewhere as a
+// matter of course (npm link, a workspace of packages), and the sandbox holds what a design may load of them.
+let realWs = null;
+const wsReal = () => {
+  if (realWs == null)
+    try {
+      realWs = fs.realpathSync(WS);
+    } catch {
+      realWs = path.resolve(WS);
+    }
+  return realWs;
+};
+const within = (dir, f) => {
+  const rel = path.relative(dir, f);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+};
+/**
+ * The error for a link in the workspace that leads out of it: code workspace.outside, naming the link.
+ * @param {string} link the link, inside the workspace @param {string} to where it really leads
+ */
+export function outsideError(link, to) {
+  const name = path.relative(WS, link) || link;
+  return Object.assign(
+    new Error(
+      `${name} is a link to ${to}, outside this workspace (${WS}), so it isn't read: a workspace may read only its own files, and a link could hand a file of yours elsewhere to a design or a model link. To share a file between workspaces, copy it into the workspace, or put it in a package and install that`,
+    ),
+    { code: 'workspace.outside', file: link },
+  );
+}
+/**
+ * `file`, when it is not the workspace's (one of the kit's rule sets, a package), or when it really is inside the
+ * workspace; else an error (code workspace.outside) naming the link on its way that leads out. A file not there yet is
+ * returned as it is: reading it finds nothing, and says so.
+ * @param {string} file
+ * @returns {string}
+ */
+export function ownFile(file) {
+  if (host.name !== 'node') return file; // (a workspace in memory has no links)
+  const abs = path.resolve(file),
+    base = within(WS, abs) ? WS : within(wsReal(), abs) ? wsReal() : null;
+  if (!base) return file; // (not the workspace's)
+  if (path.relative(base, abs).split(path.sep).includes('node_modules')) return file;
+  let real;
+  try {
+    real = fs.realpathSync(abs);
+  } catch {
+    return file;
+  }
+  if (within(wsReal(), real)) return file;
+  // the link that leads out: the first on the way down from the workspace whose real path is outside it
+  const parts = path.relative(base, abs).split(path.sep);
+  for (let i = 1; i <= parts.length; i++) {
+    const p = path.join(base, ...parts.slice(0, i));
+    try {
+      if (fs.lstatSync(p).isSymbolicLink() && !within(wsReal(), fs.realpathSync(p)))
+        throw outsideError(path.join(WS, ...parts.slice(0, i)), fs.realpathSync(p));
+    } catch (e) {
+      if (e.code === 'workspace.outside') throw e;
+    }
+  }
+  throw outsideError(path.join(WS, ...parts), real);
+}
+// The folders already looked through this run (by real path): a run builds many designs of one project, and its
+// links don't change under it, so each folder is walked once
+const walked = new Set();
+/**
+ * Throws (code workspace.outside, naming the link) if any of these folders of the workspace, or a folder in them,
+ * holds a link whose real path is outside the workspace. The sandbox may read the whole workspace, and Node's
+ * permission model follows a link even to a place it was not allowed to read: so before a design runs there, the
+ * folders it may read (its project, the rule sets) are looked through. A link that stays inside the workspace is
+ * followed and its folder looked through too; node_modules is left to the sandbox's import hook (sandbox-hooks.mjs),
+ * and a folder outside the workspace (a design named by a path elsewhere) is not the workspace's to look through.
+ * @param {string[]} dirs
+ */
+export function noLinksOut(dirs) {
+  if (host.name !== 'node') return;
+  const look = (dir, shown) => {
+    let real;
+    try {
+      real = fs.realpathSync(dir);
+    } catch {
+      return; // (no such folder)
+    }
+    if (walked.has(real) || !within(wsReal(), real)) return;
+    walked.add(real);
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.name === 'node_modules') continue;
+      const p = path.join(dir, e.name),
+        named = path.join(shown, e.name);
+      if (e.isSymbolicLink()) {
+        let to;
+        try {
+          to = fs.realpathSync(p);
+        } catch {
+          continue; // (a link to nothing: reading it finds nothing)
+        }
+        if (!within(wsReal(), to)) throw outsideError(named, to);
+        if (fs.statSync(p).isDirectory()) look(p, named);
+      } else if (e.isDirectory()) look(p, named);
+    }
+  };
+  try {
+    for (const d of dirs) {
+      if (!d) continue;
+      const abs = path.resolve(d);
+      if (within(WS, abs) || within(wsReal(), abs)) look(abs, abs);
+    }
+  } catch (e) {
+    walked.clear(); // (looked through afresh next time: the link may be put right by then)
+    throw e;
+  }
+}
+
+/** One of the workspace's text files, read only where it really is inside it (ownFile). @param {string} file */
+export const readOwnText = (file) => host.readText(ownFile(file));
+// Every JSON file the tool reads (readJson) is held to this: the workspace's rule sets, projects, designs, assemblies
+guardReads(ownFile);
+
 // A cad.config.json that doesn't parse is kept as configError for the command to report in its own words: this runs
 // as the tool is loaded, where an error would reach a person as a stack trace
 export let configError = null;

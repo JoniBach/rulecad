@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
-import { RULE_DIRS, WS } from './workspace.mjs';
+import { RULE_DIRS, WS, readOwnText } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 
@@ -21,7 +21,7 @@ export function loadRuleSet(name, dir) {
   const own = path.join(WS, 'rules', `${name}.json`);
   if (!dir && file !== own) {
     insideWorkspace(own);
-    host.writeText(own, host.readText(file));
+    host.writeText(own, readOwnText(file));
     console.error(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
   }
   return readJson(own);
@@ -51,7 +51,9 @@ export function insideWorkspace(file) {
   }
   return file;
 }
-// A rule set read as it is, the workspace's if it has one: for figures a check only reads, leaving the workspace alone
+// A rule set read as it is, the workspace's if it has one: for figures a check only reads, leaving the workspace alone.
+// (Both read through readJson, which reads a file of the workspace only where it really is inside it: a rules/x.json
+// that is a link to a file elsewhere is refused, code workspace.outside. workspace.mjs ownFile.)
 export function peekRuleSet(name) {
   plainName(name, 'rule set name');
   const file = RULE_DIRS.map((d) => path.join(d, `${name}.json`)).find((f) => host.exists(f));

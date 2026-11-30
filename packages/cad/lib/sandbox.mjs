@@ -41,7 +41,9 @@ const inThread = typeof nodeModule.registerHooks === 'function'; // import hooks
 export const sandboxed = () => !!flag && process.env.CAD_TRUST !== '1' && !(config.sandbox === false && trusted());
 
 // What the sandbox may read: the workspace, and the packages designs and the runner load (wherever npm put them), and
-// what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings)
+// what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings). Node's permission
+// model follows a link inside these folders wherever it leads, so a link in the design's project or rules/ that leads
+// out of the workspace is refused before the sandbox starts (workspace.mjs noLinksOut, from design.mjs).
 function readable({ board = false, extra = [] } = {}) {
   const real = (p) => {
     try {

@@ -395,7 +395,13 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 - **Sandbox:** a JSCAD design runs in a separate Node process under Node's permission model. Whatever it does, it
   can't write or delete files, start programs or workers, or load addons, and it reads only the workspace and the
   packages designs use, by their real paths (a `node_modules` link spelled through another link, as macOS spells its
-  temporary folders through `/tmp` and `/var`, is refused by name: make the link with the real path). To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
+  temporary folders through `/tmp` and `/var`, is refused by name: make the link with the real path). A link inside
+  the workspace that leads out of it (a design's file, a folder of its project or a rule set in `rules/` that is a
+  link to a file elsewhere, which a workspace cloned from someone else can hold) is refused before the design runs,
+  and whenever rulecad reads one of the workspace's own files, with `workspace.outside` and the link's name, so no file
+  of yours elsewhere is read into a build or a model link. To share a file between workspaces, copy it into each, or
+  put it in a package and install that (`node_modules` is the packages' own, and may link anywhere). A target named in
+  cad.config.json is held to the same, by its real path. To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings` and files in its own project (no `node:` modules).
   An import of a package must lead inside that package: a file of it is named by its path there
   (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or `~`, and the file it finds must be

@@ -50,9 +50,21 @@ export function useHost(h) {
   };
 }
 
+// What a file is checked by before readJson reads it: workspace.mjs sets this to its ownFile, so that a JSON file of the
+// workspace (a rule set, a project, a design, an assembly) is read only where it really is inside the workspace, never
+// through a link to a file elsewhere. (Set from there: this module is what workspace.mjs reads its own files with.)
+let guard = (f) => f;
+/**
+ * Check every file readJson reads with this first: it returns the file to read, or throws.
+ * @param {(f: string) => string} check
+ */
+export function guardReads(check) {
+  guard = check;
+}
+
 /** A JSON file, read through the host. One that doesn't parse is named, with where it stops. @param {string} f */
 export function readJson(f) {
-  const text = host.readText(f);
+  const text = host.readText(guard(f));
   try {
     return JSON.parse(text);
   } catch (e) {
