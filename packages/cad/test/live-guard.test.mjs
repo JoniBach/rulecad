@@ -36,7 +36,7 @@ const portOf = (view) => Number(new URL(view.url).port);
 
 test("the shaping live view refuses another site's stop and a page by another name (DNS rebinding), and lets in this computer, its addresses (Tailscale's) and the names asked for", async () => {
   const { liveShape } = await import('../lib/live-shape.mjs');
-  const view = await liveShape({ port: 0, title: 'guard', job: JOB, allowHosts: ['jcs-macbook-pro'] });
+  const view = await liveShape({ port: 0, title: 'guard', job: JOB, allowHosts: ['my-laptop'] });
   try {
     const port = portOf(view);
     // Another site's page posting to the stop button: refused, and the run goes on
@@ -66,9 +66,9 @@ test("the shaping live view refuses another site's stop and a page by another na
       `LOCALHOST:${port}`,
       `[::1]:${port}`,
       'localhost:9000',
-      `100.105.235.40:${port}`,
+      `100.101.102.103:${port}`,
       `192.168.1.5:${port}`,
-      `jcs-macbook-pro:${port}`,
+      `my-laptop:${port}`,
     ]) {
       assert.equal((await ask(port, { host })).status, 200, host);
       assert.equal((await ask(port, { host, path: '/events' })).status, 200, host);
@@ -81,7 +81,7 @@ test("the shaping live view refuses another site's stop and a page by another na
         await ask(port, {
           method: 'POST',
           path: '/stop',
-          host: `100.105.235.40:${port}`,
+          host: `100.101.102.103:${port}`,
           origin: 'http://evil.example',
         })
       ).status,
@@ -90,8 +90,8 @@ test("the shaping live view refuses another site's stop and a page by another na
     const own = await ask(port, {
       method: 'POST',
       path: '/stop',
-      host: `100.105.235.40:${port}`,
-      origin: `http://100.105.235.40:${port}`,
+      host: `100.101.102.103:${port}`,
+      origin: `http://100.101.102.103:${port}`,
     });
     assert.equal(own.status, 200);
     assert.equal(view.stopped(), true);
@@ -115,8 +115,8 @@ test("the optimiser's live view has the same guard: no page by another name, no 
     assert.equal(rebound.status, 421);
     assert.equal((await ask(port, { method: 'POST', path: '/stop', origin: 'http://evil.example' })).status, 403);
     assert.equal(view.stopped(), false);
-    assert.equal((await ask(port, { host: `jcs-macbook-pro:${port}` })).status, 421);
-    assert.equal((await ask(port, { host: `100.105.235.40:${port}` })).status, 200);
+    assert.equal((await ask(port, { host: `my-laptop:${port}` })).status, 421);
+    assert.equal((await ask(port, { host: `100.101.102.103:${port}` })).status, 200);
     assert.equal((await ask(port, { path: '/events' })).status, 200);
     assert.equal((await ask(port, { method: 'POST', path: '/stop', origin: `http://127.0.0.1:${port}` })).status, 200);
     assert.equal(view.stopped(), true);
@@ -129,16 +129,16 @@ test('the guard on its own: names read from a Host header with or without its po
   const { hostName, liveGuard } = await import('../lib/live-guard.mjs');
   assert.equal(hostName('LocalHost:8090'), 'localhost');
   assert.equal(hostName('[::1]:8090'), '::1');
-  assert.equal(hostName('100.105.235.40'), '100.105.235.40');
+  assert.equal(hostName('100.101.102.103'), '100.101.102.103');
   assert.equal(hostName('localhost.:8090'), 'localhost');
   assert.equal(hostName(undefined), '');
   const answered = [];
   const res = { setHeader: () => {}, writeHead: (s) => answered.push(s), end: () => {} };
-  const guard = liveGuard({ host: 'studio.local', allowHosts: ['Jcs-MacBook-Pro.tail1234.ts.net'] });
+  const guard = liveGuard({ host: 'studio.local', allowHosts: ['My-Laptop.tail0000.ts.net'] });
   const req = (host, method = 'GET', origin) => ({ method, headers: { host, ...(origin ? { origin } : {}) } });
   assert.equal(guard(req('studio.local:8090'), res), true, 'the name it was told to listen on');
-  assert.equal(guard(req('jcs-macbook-pro.tail1234.ts.net:8090'), res), true, 'a name given, in any case');
-  assert.equal(guard(req('jcs-macbook-pro:8090'), res), false);
+  assert.equal(guard(req('my-laptop.tail0000.ts.net:8090'), res), true, 'a name given, in any case');
+  assert.equal(guard(req('my-laptop:8090'), res), false);
   assert.equal(guard(req(undefined), res), false, 'no Host at all');
   assert.equal(guard(req('localhost:8090', 'POST', 'null'), res), false, "a sandboxed page's stop");
   assert.equal(guard(req('localhost:8090', 'POST', 'http://LOCALHOST:8090'), res), true);
@@ -175,7 +175,7 @@ test("neither live view may be shown in another page's frame, where a hidden vie
 
 test('cad optimise --allow-host: a name or names for the live view, given only with --watch', () => {
   const { cad } = workspace();
-  cad.refused(/--allow-host goes with --watch/, 'optimise', 'beam/arm', '--allow-host', 'jcs-macbook-pro');
+  cad.refused(/--allow-host goes with --watch/, 'optimise', 'beam/arm', '--allow-host', 'my-laptop');
   cad.refused(/--allow-host takes a computer's name/, 'optimise', 'beam/arm', '--watch', '--allow-host', 'http://x/');
   cad.refused(/--allow-host takes a computer's name/, 'optimise', 'beam/arm', '--watch', '--allow-host');
 });

@@ -2,7 +2,7 @@
 // servers on this computer, and any web page open in the browser can send requests to them. Two checks keep those pages
 // out:
 // - The Host the request names must be this computer: 127.0.0.1, localhost or [::1], the address the server was told
-//   to listen on, any other written-out address (192.168.1.5, 100.105.235.40, [fd7a::1]), or a name the person asked
+//   to listen on, any other written-out address (192.168.1.5, 100.101.102.103, [fd7a::1]), or a name the person asked
 //   for (allowHosts). A page on someone's site can point its own name at 127.0.0.1 (DNS rebinding) and then read the
 //   view as if it were its own; its requests still carry its own name as the Host, and are refused. A written-out
 //   address can't be pointed anywhere, so accepting every one is as safe as accepting this computer's own, and it lets
@@ -38,7 +38,7 @@ export function hostName(host) {
  * that isn't this computer's, 403 for another page's POST) and says whether to go on. Every answer refuses to be shown
  * in another page's frame.
  * @param {{ host?: string, allowHosts?: string[] }} [o] host: the address the server listens on; allowHosts: more
- *   names to accept, such as a Tailscale MagicDNS name (jcs-macbook-pro)
+ *   names to accept, such as a Tailscale MagicDNS name (my-laptop)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => boolean} true when
  *   the request may go on
  */

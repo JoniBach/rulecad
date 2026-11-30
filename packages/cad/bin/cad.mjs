@@ -460,7 +460,7 @@ const allowedHosts = () => {
   for (const n of names)
     if (!n || !/^[\w.-]+$/.test(n))
       throw new Error(
-        `--allow-host takes a computer's name, such as jcs-macbook-pro or jcs-macbook-pro.tail1234.ts.net (got "${n ?? ''}")`,
+        `--allow-host takes a computer's name, such as my-laptop or my-laptop.tail0000.ts.net (got "${n ?? ''}")`,
       );
   return names;
 };
