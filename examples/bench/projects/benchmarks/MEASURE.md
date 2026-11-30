@@ -138,7 +138,9 @@ join (`c1`), a printed corner bracket (`c2`) and a bought fitting (`c3`, MISUMI'
 hanger on each one's free end carries the mass on a hook under the beam, in line with the plate's middle, and its top
 edge is flush with the beam's top for the dial's plunger. `cad check benchmarks/joint-test` predicts each drop
 (join.drop): the beam's own bending, F L³ / 3 E I from its profile's sheet, and the join turning on its spring k,
-F L² / k. The drop is mostly the join, so the reading measures the join. Written back, cad takes the beam's own
+F L² / k. That takes the base beam as held along its length, as the clamps hold it to the table, so the rig gives no
+supports (`"frame": { "supports" }`): with them, the drop would be taken from the frame's solve on those supports
+instead, as it is on any other frame. The drop is mostly the join, so the reading measures the join. Written back, cad takes the beam's own
 bending off it and writes the join's spring, k = F L² / (drop less the beam's own), into the rule the estimate was
 in, as measured with the date: the kind's figure in your workspace's `rules/joins.json` (made from the kit's
 estimates the first time), the printed bracket's share of its own stiffness by finite elements, or the bought

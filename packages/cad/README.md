@@ -842,18 +842,30 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   caps it), and `join.stiffness` (the spring each join puts at a's end when the frame is solved, from
   `@rulecad/frames`' `JOIN_STIFFNESS`: every figure an estimate until the joint rig measures it, and the finding says
   which, measured with its date or an estimate).
-- `join.drop` predicts a beam held by one join and nothing else, with a `mass` load on it (on the beam or on an item
-  at one of its addresses), as a cantilever from that join: its drop is the beam's own bending, F L³ / 3 E I, and the
-  join turning on its spring k, F L² / k. It is a prediction `cad measured` takes as `<beam>.drop=<mm>`: the measured
-  drop less the beam's own bending gives the join's spring, k = F L² / (drop less F L³ / 3 E I), written as measured
-  to the rule the spring came from. That is the kind's figure in the workspace's `rules/joins.json` (part `joins`,
-  made from `@rulecad/frames`' estimates the first time: `blind_bending`, `end_tap_twist` and the rest, for a 20 mm
-  profile), a printed fitting's share of its own stiffness by finite elements (`bracket_printed_share`), or a bought
-  fitting's `bending_stiffness`. Its sentence becomes what was measured, and the drop goes in its source. A drop no
-  more than the beam bends by itself is refused, and a refusal of any value writes nothing, not even the joins set's
-  first copy. The joint rig in
-  `examples/bench/projects/benchmarks` (MEASURE.md, rows 34 to 37) is built for it, and also measures a slot nut's
-  hold along its slot, written to the nut's own set as `hold_along`.
+- `join.drop` predicts the drop of a beam held by one join and nothing else, with a `mass` load on it (on the beam or
+  on an item at one of its addresses). A beam that something else also holds gets none: another join, a support or a
+  foot on it, or a fasten, a fit or a joint between it (or an item it carries) and a part it does not carry. Where the
+  frame is solved on supports it is given (`"frame": { "supports" }`, or its feet), the drop is the frame's own: the
+  load alone, with the join's spring, the same figure `frame.deflection` gives for that load alone, and the drop with
+  the join held rigid, so the beam the join hangs from bends and turns in it too. Every other join whose spring comes
+  from the same rule (another blind join, say) moves with it in that solve, as a figure written back moves them all. Where it is not (no supports said),
+  the beam the join hangs from is taken as held along its length, as the joint rig's base beam is clamped to the
+  bench, and only where it lies along the bench (its whole length at the assembly's lowest): the drop is then the
+  beam's own bending, F L³ / 3 E I, and the join turning on its spring k, F L² / k, and the finding says it takes the
+  base beam as held. On any other frame with no supports said the drop is not predicted, and the finding says to give
+  them. It is a prediction `cad measured` takes as `<beam>.drop=<mm>`: it finds the join's spring that gives the drop
+  read from the same model, solving the frame again at each step of a bisection over the spring (at most 80 solves),
+  or from the rig's closed form, k = F L² / (drop less F L³ / 3 E I), and writes it as measured to the rule the spring
+  came from. That is the kind's figure in the workspace's `rules/joins.json` (part `joins`, made from
+  `@rulecad/frames`' estimates the first time: `blind_bending`, `end_tap_twist` and the rest, for a 20 mm profile), a
+  printed fitting's share of its own stiffness by finite elements (`bracket_printed_share`), or a bought fitting's
+  `bending_stiffness`. Its sentence becomes what was measured, and where (the joint rig, or the frame by name), and the
+  drop goes in its source. A drop no more than the beam gives with the join rigid is refused, as is one more than the
+  join could give a million times softer, and a refusal of any value writes nothing, not even the joins set's first
+  copy. A spring is the same in every frame: measure it on the joint rig where you can, as a frame's own drop rests on
+  everything else the frame's solve assumes too. The joint rig in `examples/bench/projects/benchmarks` (MEASURE.md,
+  rows 34 to 37) is built for it, and also measures a slot nut's hold along its slot, written to the nut's own set as
+  `hold_along`.
 - `cad add join <project>/<assembly> --kind blind --a y1.a --b x1.back@120 [--screw "M5 button"] [--fitting printed]`
   adds one.
 

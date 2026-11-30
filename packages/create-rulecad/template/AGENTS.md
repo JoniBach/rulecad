@@ -127,8 +127,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   or slot: choose another set, never edit the set to pass. The other kinds are checked where they meet and say their
   fitting comes later (`join.fitting`). Move the beam to fix `join.geometry`, never the address, unless the
   address is what was wrong; `join.stiffness` says whether it rests on an estimate or on the joint rig's
-  measurement (and its date): report it as it says. A `join.drop` is a prediction for a beam held by one join, to
-  measure and write back with `cad measured`, never a figure to tune. `frame.deflection` gives each sag twice, on
+  measurement (and its date): report it as it says. A `join.drop` is a prediction for a beam held by one join and nothing
+  else, from the frame's solve on the supports it is given (or, on the joint rig, its base beam held along its
+  length), to measure and write back with `cad measured`, never a figure to tune. `frame.deflection` gives each sag twice, on
   the joins' springs and with the joins rigid: report the first with what it rests on (`refs.restsOn`), never the
   rigid one alone. Say where the frame stands with `"frame": { "supports" }` or fitted feet, not by moving beams. A `frame.solve` warning that its supports are guessed means neither is given.
   `frame.rack` gives the racking stiffness each way and the gain each change (gussets, a brace, a panel) solves to:
