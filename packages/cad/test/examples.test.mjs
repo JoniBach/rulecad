@@ -156,7 +156,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     );
     assert.match(
       shoulder,
-      /motor into out: 7\.442 N m there against 0\.735 N m needed/,
+      /motor into out(?: and \d+ more)?: 7\.442 N m there against 0\.735 N m needed/,
       'the worst of its range, from a mass on the output',
     );
     assert.match(shoulder, /out holds with the power off: the gears/);
