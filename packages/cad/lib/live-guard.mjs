@@ -10,6 +10,9 @@
 //   passes the phone's requests to 127.0.0.1 with the Host the phone used.
 // - A POST (the stop button) that says which page sent it (Origin) must come from the view's own page: the Origin must
 //   be http:// and the Host. A page on any other site that posts here names its own site, and is refused.
+// - No other page may show the view inside itself (a frame): a page that frames it, nearly invisible, under a button of
+//   its own gets the person's click on the view's stop button, which then comes from the view's own page. Every answer
+//   says it may not be framed.
 // The port is not checked: the name is what a page can't fake, and a view reached through a forwarded port (ssh -L
 // 9000:localhost:8090) arrives with another port in its Host.
 import net from 'node:net';
@@ -32,7 +35,8 @@ export function hostName(host) {
 
 /**
  * Makes the check a live view's server runs on each request. It answers a refused request itself (421 for a Host
- * that isn't this computer's, 403 for another page's POST) and says whether to go on.
+ * that isn't this computer's, 403 for another page's POST) and says whether to go on. Every answer refuses to be shown
+ * in another page's frame.
  * @param {{ host?: string, allowHosts?: string[] }} [o] host: the address the server listens on; allowHosts: more
  *   names to accept, such as a Tailscale MagicDNS name (jcs-macbook-pro)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => boolean} true when
@@ -42,6 +46,8 @@ export function liveGuard({ host, allowHosts = [] } = {}) {
   const names = new Set([...LOCAL, ...[host, ...allowHosts].filter(Boolean).map(hostName)]);
   const accepted = (name) => names.has(name) || net.isIP(name) !== 0;
   return (req, res) => {
+    res.setHeader('content-security-policy', "frame-ancestors 'none'");
+    res.setHeader('x-frame-options', 'DENY');
     const given = req.headers.host;
     if (!given || !accepted(hostName(given))) {
       res.writeHead(421, { 'content-type': 'text/plain; charset=utf-8' });

@@ -10,7 +10,8 @@ bump: patch
   answer only when they are opened as `localhost`, `127.0.0.1`, `[::1]`, the address they listen on, or any other
   address written out in numbers (a Tailscale address such as `100.105.235.40` included). A web page from another site
   could stop a shaping run, and a page that pointed its own name at this computer could read either view; both are now
-  refused. No printed size moves.
+  refused. Neither view can be shown inside another page's frame any more, so a page that hid the view under a button
+  of its own can't turn the person's click into a stop. No printed size moves.
 
 ### Added
 
