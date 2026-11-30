@@ -15,7 +15,7 @@
 // (its copper is in the 2D views). A board design runs in the sandbox as any design does, with the board engine there:
 // it hands back its circuit as data, and the tool makes the board's solid from it (boardBuild).
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
-// stages apart in .cache/stages/ (see stageStore).
+// stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
 import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson, cached } from './host.mjs';
@@ -244,7 +244,11 @@ const own = crypto
   .digest('hex'); // every shapes module, not just its entry
 // A lamina's slow stages (the physics, the flood's probe) are kept apart from the builds, keyed by the library's code
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
-// at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes them
+// at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes
+// them. Each design has a folder of its own there (designFolder), the only one it reads: a stage's key is a hash of its
+// name, its inputs and the library's code, which anyone can work out, so a design that came with a cloned workspace
+// could otherwise hand back a false result under the key another design (the user's own) reads, and pass a mechanism
+// that would fail.
 const STAGES = paths.cache('stages'),
   stageSalt = crypto
     .createHash('sha256')
@@ -271,52 +275,87 @@ function ownCacheFile(file, root = WS) {
   }
   return true;
 }
-const stageStore = () => ({
-  salt: stageSalt,
-  // (stageFile: a key that would put its file anywhere but directly in .cache/stages/ has none, a second guard after the
-  // sandbox's own check of the keys a design hands back)
-  get: (k) => {
-    const f = stageFile(STAGES, k);
-    if (!f || process.env.CAD_NO_CACHE || !cached(f)) return undefined;
-    try {
-      host.touch(f);
-    } catch {
-      // (a cache file that can't be marked as used may be pruned sooner: only slower)
-    }
-    return host.readText(f);
-  }, // (CAD_NO_CACHE: computed afresh, and kept)
-  put: (k, text) => {
-    const f = stageFile(STAGES, k);
-    if (!f || !ownCacheFile(f)) return;
-    try {
-      prune(STAGES, STAGES_KEEP);
-      host.writeText(f, text);
-    } catch {
-      // (a cache that can't be written is only slower)
-    }
-  },
-});
-const STAGES_KEEP = 60; // (a launcher's physics is 5 MB, its probe 9)
-// The autorouter's results, for a board built in the sandbox: the child reads them from the route cache's folder, and
-// what it routes comes back to be written here, under a key of the route cache's form only (ROUTE_KEY), directly in
-// the folder, never through a link (ownCacheFile). None with CAD_NO_CACHE.
-const routeStore = () => {
-  const dir = process.env.RULECAD_ROUTE_CACHE;
-  if (!dir) return null;
-  const within = path.relative(WS, path.resolve(dir)),
-    root = !path.isAbsolute(within) && !within.startsWith('..') ? WS : dir; // (a folder of the user's own choosing elsewhere: its files, not what leads to it)
+// A design's own folder of a cache: named by a hash of its file's path in the workspace, so it stays the same when the
+// workspace moves, and one design's results are never read by another
+const designFolder = (dir, d) =>
+  path.join(
+    dir,
+    crypto
+      .createHash('sha256')
+      .update(path.relative(WS, path.resolve(d.js)).split(path.sep).join('/'))
+      .digest('hex')
+      .slice(0, 16),
+  );
+// Stages kept before each design had its own folder, directly in .cache/stages/: read by no one now, so cleared once a
+// run (only plain files of the workspace's own folder: never through a link)
+let oldStagesCleared = false;
+function clearOldStages() {
+  if (oldStagesCleared) return;
+  oldStagesCleared = true;
+  for (const f of host.list(STAGES))
+    if (f.endsWith('.json') && ownCacheFile(path.join(STAGES, f)))
+      try {
+        host.remove(path.join(STAGES, f));
+      } catch {
+        // (left for another run)
+      }
+}
+function stageStore(d) {
+  const dir = designFolder(STAGES, d);
   return {
     dir,
-    put: (k, text) => {
-      const f = ROUTE_KEY.test(k) && stageFile(dir, k);
-      if (!f || !ownCacheFile(f, root)) return;
+    salt: stageSalt,
+    // (stageFile: a key that would put its file anywhere but directly in the design's folder has none, a second guard
+    // after the sandbox's own check of the keys a design hands back)
+    get: (k) => {
+      const f = stageFile(dir, k);
+      if (!f || process.env.CAD_NO_CACHE || !cached(f)) return undefined;
       try {
+        host.touch(f);
+      } catch {
+        // (a cache file that can't be marked as used may be pruned sooner: only slower)
+      }
+      return host.readText(f);
+    }, // (CAD_NO_CACHE: computed afresh, and kept)
+    put: (k, text) => {
+      const f = stageFile(dir, k);
+      if (!f || !ownCacheFile(f)) return;
+      try {
+        clearOldStages();
+        prune(dir, STAGES_KEEP);
         host.writeText(f, text);
       } catch {
         // (a cache that can't be written is only slower)
       }
     },
-  }; // (a cache that can't be written is only slower; kept as @rulecad/pcb keeps its own, unpruned)
+  };
+}
+const STAGES_KEEP = 60, // (a launcher's physics is 5 MB, its probe 9; a reply may hand back no more than sandbox.mjs STAGES_MOST)
+  ROUTES_KEEP = 60;
+// The autorouter's results, for a board built in the sandbox: the child reads them from the design's own folder of the
+// workspace's route cache (.cache/routes/<design>/), then from the route cache the tool's own process writes
+// (RULECAD_ROUTE_CACHE: .cache/routes/, or a folder the user shares between workspaces). What it routes comes back to
+// be written in the design's own folder only, under a key of the route cache's form (ROUTE_KEY), never through a link
+// (ownCacheFile): the tool can't tell which keys the design really looked up, so a route it hands back is read by
+// that design alone, never by another board or another workspace. None with CAD_NO_CACHE.
+const routeStore = (d) => {
+  const shared = process.env.RULECAD_ROUTE_CACHE;
+  if (!shared) return null;
+  const dir = designFolder(paths.cache('routes'), d);
+  return {
+    dir,
+    shared,
+    put: (k, text) => {
+      const f = ROUTE_KEY.test(k) && stageFile(dir, k);
+      if (!f || !ownCacheFile(f)) return;
+      try {
+        prune(dir, ROUTES_KEEP);
+        host.writeText(f, text);
+      } catch {
+        // (a cache that can't be written is only slower)
+      }
+    },
+  };
 };
 export const pcbEngine = () =>
   import('@rulecad/pcb').catch((e) => {
@@ -701,7 +740,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     fixings = null,
     mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
-  const stages = stageStore();
+  const stages = stageStore(d);
   if (!runsHere(trusted)) {
     // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
     // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
@@ -721,7 +760,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         optional,
         stages,
         bound: { frames: framed, fixings: fixed().context },
-        board: pcb ? { routes: routeStore() } : null,
+        board: pcb ? { routes: routeStore(d) } : null,
       })
       .catch((e) => {
         throw syntaxAt(e, d);

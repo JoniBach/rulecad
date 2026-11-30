@@ -21,7 +21,7 @@ import { spawn, execFile } from 'node:child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, paths, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
+import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 
@@ -188,7 +188,9 @@ function refused(e) {
 // stdout the reply is read from, and end the process before the runner prints the real one. So every field is checked
 // before it is used (checkReply), and the only thing written from it is a stage of the cache: under a key of the form
 // the stage cache makes (@rulecad/flexures cache.mjs: `${name}-${sha256 hex}`, a name such as "physics" or "flood
-// probe"), as a file directly in the stages folder (stageFile). A reply that is not one the runner makes is refused
+// probe"), as a file directly in the design's own stages folder (stageFile), which only that design reads: a key is a
+// hash anyone can work out, so a stage handed back under another design's key must never be read by that design. A
+// reply that is not one the runner makes, or that hands back more stages than a build makes (STAGES_MOST), is refused
 // whole, with nothing written.
 
 // A cache folder the sandbox reads (the stages, the routes): one of the workspace's only where it really is inside it.
@@ -205,6 +207,23 @@ const ownFolder = (dir) => {
 
 /** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
 export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
+
+// How many stages one reply may hand back, and how much text in all. The kit's largest launcher makes a handful, its
+// physics about 5 MB and its flood's probe about 9 (November 2026); a bench of several flexures a few dozen small ones.
+// A reply past either is refused whole: it would fill the disk, or push the design's honest stages out of its folder
+// of the cache, which keeps the latest 60 (design.mjs STAGES_KEEP). Routes likewise: a board routes a few times a build.
+/** The most stages one sandboxed reply may hand back: their number and their text in all, in bytes. */
+export const STAGES_MOST = { count: 40, bytes: 256 * 1024 * 1024 };
+/** The most routes one sandboxed board's reply may hand back: their number and their text in all, in bytes. */
+export const ROUTES_MOST = { count: 40, bytes: 64 * 1024 * 1024 };
+// What is wrong with a reply's stages or routes past its cap, or null
+const overCap = (o, most, what) => {
+  const all = Object.values(o),
+    bytes = all.reduce((n, text) => n + Buffer.byteLength(text, 'utf8'), 0);
+  if (all.length > most.count) return `it hands back ${all.length} ${what}, more than the ${most.count} a build makes`;
+  if (bytes > most.bytes) return `it hands back ${bytes} bytes of ${what}, more than the ${most.bytes} a build makes`;
+  return null;
+};
 
 /**
  * The file a stage of the cache is kept in, or null when its key would put it anywhere but directly in `dir`.
@@ -255,10 +274,12 @@ function checkBoard(b) {
 /**
  * What is wrong with a reply from the sandbox's runner, in a few words, or null when it is one the runner makes:
  * `{ parts, read, mechanism?, fixings?, stages? }`, a board design's `{ parts: [], read, board: { circuit, matrix?,
- * source? }, mounted?, fixings?, routes? }`, or `{ error }`.
- * @param {unknown} r the child's stdout, parsed @returns {string | null}
+ * source? }, mounted?, fixings?, routes? }`, or `{ error }`. Its stages no more than `stagesMost` (STAGES_MOST), its
+ * routes no more than ROUTES_MOST.
+ * @param {unknown} r the child's stdout, parsed
+ * @param {{ count: number, bytes: number }} [stagesMost] @returns {string | null}
  */
-export function checkReply(r) {
+export function checkReply(r, stagesMost = STAGES_MOST) {
   if (!plain(r)) return 'it is not an object';
   if ('error' in r) {
     if (Object.keys(r).length !== 1 || !plain(r.error)) return 'its error is not one the runner makes';
@@ -289,6 +310,8 @@ export function checkReply(r) {
     if (!plain(r.stages)) return 'its stages are not an object';
     const bad = Object.entries(r.stages).find(([k, text]) => !STAGE_KEY.test(k) || typeof text !== 'string');
     if (bad) return STAGE_KEY.test(bad[0]) ? 'a stage is not text' : "a stage's key is not one the stage cache makes";
+    const over = overCap(r.stages, stagesMost, 'slow stages');
+    if (over) return over;
   }
   if (r.board != null) {
     const bad = checkBoard(r.board);
@@ -301,6 +324,8 @@ export function checkReply(r) {
     if (!plain(r.routes)) return 'its routes are not an object';
     const bad = Object.entries(r.routes).find(([k, text]) => !ROUTE_KEY.test(k) || typeof text !== 'string');
     if (bad) return ROUTE_KEY.test(bad[0]) ? 'a route is not text' : "a route's key is not one the route cache makes";
+    const over = overCap(r.routes, ROUTES_MOST, 'routes');
+    if (over) return over;
   }
   if (r.mechanism != null && polluting(r.mechanism)) return 'its mechanism has a field named __proto__';
   return null;
@@ -460,9 +485,9 @@ const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective
  * @param {object} request.values @param {object} request.meta the .json's parts
  * @param {'jscad' | 'manifold'} [request.engine] v.ops's booleans
  * @param {string[]} [request.optional] names main may read that aren't among the values (the display's own inputs)
- * @param {{ salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [request.stages] where a lamina's slow stages are kept: the child reads them from the cache (it may read the workspace) and hands back what it made, which is written here
+ * @param {{ dir: string, salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [request.stages] where a lamina's slow stages are kept: the child reads them from this design's own folder of the cache, dir (it may read the workspace), and hands back what it made, which is written there
  * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
- * @param {{ routes?: { dir: string, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads the folder; what it routes is handed back and put here)
+ * @param {{ routes?: { dir: string, shared?: string | null, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads this design's own folder, dir, then the route cache the tool's own process writes, shared; what it routes is handed back and put in dir only)
  * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
  * @returns {Promise<{ parts: object[], read: Set<string>, mechanism: object | null, fixings: object[] | null, board?: { circuit: object[], matrix?: object, source?: object }, mounted?: boolean }>}
  */
@@ -478,7 +503,7 @@ export function runSandboxed({
   read: more = [],
 }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const routes = board?.routes?.dir ? [path.resolve(board.routes.dir)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
+  const routes = board?.routes?.shared ? [path.resolve(board.routes.shared)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
   let limits;
   try {
     limits = designLimits();
@@ -496,8 +521,7 @@ export function runSandboxed({
   ];
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
   const js = fs.realpathSync(d.js),
-    project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href,
-    stagesDir = paths.cache('stages');
+    project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href;
   // The child gets none of this process's environment but what Node needs to start: tokens and keys stay out of it
   const env = Object.fromEntries(
     ['PATH', 'SystemRoot', 'windir', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'PHYS_DEBUG', 'LAMINA_TIMES']
@@ -647,9 +671,22 @@ export function runSandboxed({
         meta,
         engine,
         optional,
-        ...(stages ? { stages: { dir: ownFolder(stagesDir), salt: stages.salt } } : {}),
+        ...(stages ? { stages: { dir: ownFolder(path.resolve(stages.dir)), salt: stages.salt } } : {}),
         bound,
-        ...(board ? { board: { ...(board.routes ? { routes: ownFolder(path.resolve(board.routes.dir)) } : {}) } } : {}),
+        ...(board
+          ? {
+              board: {
+                ...(board.routes
+                  ? {
+                      routes: [board.routes.dir, board.routes.shared]
+                        .filter(Boolean)
+                        .map((dir) => ownFolder(path.resolve(dir)))
+                        .filter(Boolean),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
       }),
     );
   });

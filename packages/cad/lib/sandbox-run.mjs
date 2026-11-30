@@ -68,15 +68,24 @@ if (stages)
     },
   });
 // A board's engine: @rulecad/pcb, loaded only for a board design, its mount bound to the workspace's thread sets (as
-// data, like v.fixings), and its routes kept as the stages are
-const routes = {};
+// data, like v.fixings), and its routes kept as the stages are: read from the design's own folder of the route cache,
+// then from the one the tool's own process writes (board.routes, in that order), and handed back to go in the first
+const routes = {},
+  routeFolders = (board?.routes || []).map(fromFolder),
+  routeOf = (k) => {
+    for (const get of routeFolders) {
+      const text = get(k);
+      if (text !== undefined) return text;
+    }
+    return undefined;
+  };
 let pcb = null,
   mounted = false;
 if (board) {
   pcb = await import('@rulecad/pcb');
   if (pcb.routeStore)
     pcb.routeStore({
-      get: board.routes ? fromFolder(board.routes) : () => undefined,
+      get: routeOf,
       put: (k, text) => {
         routes[k] = text;
       },

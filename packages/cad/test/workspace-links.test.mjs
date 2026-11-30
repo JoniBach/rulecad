@@ -326,8 +326,10 @@ export function main (v) {
       );
       const first = cad.run('check', 'p/flick');
       assert.match(first.out, /rest to bent: clear all the way/);
-      // a kept stage of the workspace's own is read in the sandbox as before (not made and written again)
-      const stages = path.join(w.ws, '.cache/stages'),
+      // a kept stage of the workspace's own is read in the sandbox as before (not made and written again), from the
+      // design's own folder of .cache/stages/
+      const [own] = fs.readdirSync(path.join(w.ws, '.cache/stages')),
+        stages = path.join(w.ws, '.cache/stages', own),
         old = new Date(Date.now() - 3600e3);
       for (const f of fs.readdirSync(stages)) fs.utimesSync(path.join(stages, f), old, old);
       fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });

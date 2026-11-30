@@ -413,8 +413,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   reach it. Run only designs you trust. It gets its values as data and returns its parts; what it prints
   (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
-  only files written from a reply are the cache's slow stages, each directly in `.cache/stages/` under a name of the
-  form the cache makes. A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
+  only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
+  which no other design reads, under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
+  build (a reply with more is refused). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
   more in all (Node itself, typed arrays, WebAssembly memory, output not yet sent): past any limit its process is
   stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
   ever or fills memory without end can't hang the command or take the machine down with it. What a design sends back
@@ -428,7 +429,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   as `v.pcb`, and it hands back its board's Circuit JSON, which is checked like the rest of a reply before the tool
   makes the board's solid and files from it; the solid and the board's checks are made within the design's time
   and memory limits. The routes the autorouter finds come back the same way and are written
-  to `.cache/routes/`, each under a name of the form the route cache makes. A board build takes a little longer for
+  to the design's own folder of `.cache/routes/`, read back by that board alone, each under a name of the form the
+  route cache makes (a route cache you share between workspaces with `RULECAD_ROUTE_CACHE` is read, never written,
+  from the sandbox). A board build takes a little longer for
   it (a second process starts and loads the engine).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:
   `"sandbox": false` or a target that is a module of its own (in cad.config.json). Only the kit's own targets, by their
@@ -1904,7 +1907,7 @@ about 10 s, and a re-check after an edit measures only what the edit moved. The 
 recently used builds, keyed by what a build is made from: the design's code, its values resolved, its parts' names
 and roles, the rule sets and the tool's own code; a rule's words, a label or the version change nothing it builds,
 so they don't start one. A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
-`.cache/stages/`, keyed by their own inputs, so a build that changes only what comes after them (a strap, a check)
+a folder of each design's own in `.cache/stages/`, keyed by their own inputs, so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
 it made for the tool to write. `CAD_NO_CACHE=1` computes everything afresh (and keeps it).
 
