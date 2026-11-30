@@ -149,7 +149,7 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     [--allow-host <name>: open the live view by that name too, a Tailscale name say];
                                     each run is kept to watch again: <problem>-run.html in .preview/
   cad preview <project>/problems/<problem>  a problem's result and its run, step by step, as a page that needs no
-                                    server (or the run live, with --watch [port])
+                                    server (or the run live, with --watch [port], and --allow-host as for cad optimise)
   cad export <project>/<object>     a 3MF for Bambu Studio in exports/ [--open: open it in Bambu Studio]
   cad show <project>/<object>       the model on display through your show target, with its rules [--ttl 10m]
   cad link <project>/<object>       links to open the model in a browser, and to download its STL or 3MF
