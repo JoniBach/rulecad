@@ -1209,8 +1209,12 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   does.
 - A gantry's outside height is its inside plus three widths: the two rings and `g`, which lies on the top side beams
   between the uprights' tops, its top level with theirs.
-- `"feet"`: `foot`, `levelling`, `castor` or `stacking` (printed) or a bought foot's set by name, under the upright
-  beams' lower ends. A printed foot, levelling foot or stacking foot is screwed into its upright's end: the end is
+- `"feet"`: `foot`, `levelling` or `stacking` (printed), a bought foot's set by name, or a printed castor plate,
+  `{ "kind": "castor", "holes": [100, 40], "thread": "M6" }` (the castor's bolt holes' spacing and bolts from its
+  maker's drawing, and `"top"`, its top plate's thickness, 3 mm where left out, an estimate), under the upright beams'
+  lower ends; `"castor"` alone is refused, naming holes and thread. A castor plate's four bolts, with their nuts and
+  the washers their seat on the plastic needs, go on `cad list`, and its `fitting.seat` finding gives the torque to
+  tighten them to. A printed foot, levelling foot, castor plate or stacking foot is screwed into its upright's end: the end is
   tapped as the foot's model says (an M5 tap 18.5 mm deep in 2020) and a `fasten` holds it (an M5x16 cap screw), so
   the tap is on the sheet, the screw on the list and its step in the build. Where the join drills the uprights
   (`blind`, `end-tap`, `hidden`, `anchor`: an access or clearance hole at the bottom ring's centre line), the bottom
