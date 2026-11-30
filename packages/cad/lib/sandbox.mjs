@@ -1,15 +1,16 @@
-// Designs are code. A JSCAD design runs in a sandbox: another Node process with the permission model on. What that
-// promises, whatever the design does: it can't write or delete files, start programs or workers, or load addons, and
-// it reads only the workspace and the packages designs use. That much is Node's own boundary.
-// On top of it, to keep a design to making shapes: an import hook (sandbox-hooks.mjs) lets it import only
-// @jscad/modeling, @rulecad/shapes, @rulecad/flexures, @rulecad/gears, @rulecad/motors, @rulecad/frames, @rulecad/fixings and
-// files in its own project (no node: modules); the runner
-// takes away fetch and its kin and process's own ways to Node's modules; and it is started with none of this
-// process's environment (no tokens). Those close the ordinary roads to the network, not every one: before Node 25
-// the permission model doesn't cover the network, so a design written to get round them might still reach it, and
-// read the workspace as it does. So: run only designs you trust, as with any code.
+// Designs are code. A JSCAD design runs in a sandbox: another Node process with Node's permission model on, started
+// with no --allow-fs-write, --allow-child-process, --allow-addons, --allow-wasi or --allow-net, reads allowed only in
+// the folders readable() lists, and none of this process's environment (no tokens). On top of Node's boundary, to keep
+// a design to making shapes: the import hook (sandbox-hooks.mjs) lets it import only the packages in ALLOWED there and
+// files of its own project, and the runner takes away fetch and its kin and process's own ways to Node's modules.
+// What that leaves a design, Node version by Node version, is the table in the README's Sandbox paragraph (its rows
+// tried by test/sandbox-docs.test.mjs and sandbox.test.mjs): it can never write files or start programs; before
+// Node 25 the permission model doesn't cover the network, and a design can reach it (through its own standard
+// output's socket class, and before Node 22.15, where the hook runs in a worker that require() passes by, by Node's
+// own modules); from Node 25 the permission model shuts it. Before Node 25 cad says so once a run (networkWarning).
+// So: run only designs you trust, as with any code.
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
-// "sandbox": false in cad.config.json (or CAD_TRUST=1).
+// "sandbox": false in cad.config.json (counted once the user has run cad trust there) or CAD_TRUST=1.
 // Board designs (engine pcb) run here too, with the board engine: the sandbox may then also read @rulecad/pcb and what
 // it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mount reads the
 // workspace's thread sets, handed in as data), the runner builds the board's Circuit JSON, and the reply carries it
@@ -25,6 +26,7 @@ import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } fro
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { ALLOWED } from './sandbox-hooks.mjs';
 
 const flag = (() => {
   const f = process.allowedNodeEnvironmentFlags;
@@ -78,13 +80,7 @@ function readable({ board = false, extra = [] } = {}) {
     TOOL,
     ...[...up(WS), ...up(TOOL)].filter((d) => fs.existsSync(d)),
     ...[
-      '@jscad/modeling',
-      '@rulecad/shapes',
-      '@rulecad/flexures',
-      '@rulecad/gears',
-      '@rulecad/motors',
-      '@rulecad/frames',
-      '@rulecad/fixings',
+      ...ALLOWED, // (what a design may import, and what the runner loads besides)
       '@rulecad/rules/x1c.json',
       '@rulecad/fea',
       '@rulecad/variables',
@@ -331,6 +327,19 @@ export function checkReply(r, stagesMost = STAGES_MOST) {
 /** Whether designs can be sandboxed here at all: Node has the permission model. */
 export const canSandbox = () => !!flag;
 
+/**
+ * What cad says before the first design it runs in the sandbox, where Node's permission model doesn't cover the
+ * network (before Node 25: no --allow-net to withhold), or null where it does.
+ * @param {string} [version] Node's version, as process.version gives it @returns {string | null}
+ */
+export function networkWarning(version = process.version) {
+  const major = Number(/^v?(\d+)/.exec(version)?.[1]);
+  return major < 25
+    ? `designs can reach the network on Node ${major}: use Node 25 or above for designs you did not write`
+    : null;
+}
+let warned = false; // (said once a run)
+
 // How long a design may run and how much memory it may use, in the sandbox. A design with an endless loop would
 // otherwise hang every command that builds it, with no word said, and one that fills memory without end would grow
 // until the system stopped it, taking other work with it. Past either limit the design's process is stopped, and the
@@ -506,6 +515,11 @@ export function runSandboxed({
     limits = designLimits();
   } catch (e) {
     return Promise.reject(located(e, d.js, 'design.limit'));
+  }
+  if (!warned) {
+    warned = true;
+    const w = networkWarning();
+    if (w) process.stderr.write(`Note: ${w}\n`);
   }
   const args = [
     flag,
