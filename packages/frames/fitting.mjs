@@ -561,13 +561,17 @@ export function sold(t, step, sides, thread) {
 
 // Thick enough that a length sold fits every side, and still within the margin there: a part thickened for a screw's
 // length is solved again (its cubes change with its thickness, and so can its reading), and while it falls short it
-// goes on to the next thickness a length sold fits. The part as sized, with the lengths, or null where none fits
+// goes on to the next thickness a length sold fits. The part as sized, with the lengths at that thickness, or null
+// where none fits. (It stops at the last thickness solved, with that thickness's lengths, when no thicker one takes a
+// sold length or after 8 steps: the margin finding then says it falls short.)
 function fitSold(r, tOf, step, solve, want, sides, thread) {
   let fits = sold(tOf(r), step, sides, thread);
-  for (let k = 0; fits && fits.t > tOf(r) + 1e-9 && k < 8; k++) {
+  for (let k = 0; fits && fits.t > tOf(r) + 1e-9; k++) {
     r = solve(fits.t);
-    if (r.margin >= want - 1e-9) break;
-    fits = sold(r3(fits.t + step), step, sides, thread);
+    if (r.margin >= want - 1e-9 || k >= 7) break;
+    const next = sold(r3(fits.t + step), step, sides, thread);
+    if (!next) break;
+    fits = next;
   }
   return { r, fits };
 }
