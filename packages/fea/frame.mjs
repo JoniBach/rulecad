@@ -1639,6 +1639,8 @@ export function subdivide(model, pieces = 4) {
  * @property {number} [cost] per metre, in any one currency, for sizing by cost
  * @property {number} [roll] degrees added to the member's roll: the same section turned about its length (a 20 x 40
  *   standing on edge in place of lying flat)
+ * @property {string} [profile] carried along for the caller, not read (profileChoices gives the profile's name)
+ * @property {string} [title] carried along for the caller, not read; any key not listed here is refused by name
  */
 /**
  * @typedef {object} SizingLimits What every design must meet; leave one out and it sets nothing
@@ -1665,21 +1667,10 @@ export function subdivide(model, pieces = 4) {
 const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const named = (v, table) => (typeof v === 'string' ? table?.[v] : v);
 const SIZE_LIMITS = ['deflection', 'stress', 'buckling', 'frequency'];
-const SIZE_KEYS = [
-  'groups',
-  'choices',
-  'only',
-  'fits',
-  'ends',
-  'limits',
-  'cases',
-  'bounds',
-  'by',
-  'pieces',
-  'search',
-  'every',
-];
+const SIZE_KEYS = ['groups', 'choices', 'only', 'fits', 'ends', 'limits', 'cases', 'by', 'pieces', 'search', 'every'];
 const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits'];
+// a choice's keys: the ones sizing reads, and two a caller may carry along for its own use (profileChoices gives both)
+const CHOICE_KEYS = ['name', 'section', 'material', 'mass', 'cost', 'roll', 'profile', 'title'];
 const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
   DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases'];
 
@@ -1692,10 +1683,12 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  * group's result names the limit that set it: the one its next lighter choice would break, with the other groups as
  * chosen. The geometry stays as drawn: only sections, materials and rolls change, and members outside every group
  * keep theirs; with ends, each design's element end springs are its own too (a join's spring follows the size of the
- * beams it joins). Refused by name: unknown options (and unknown keys in a load case or a limit), a member in no element
+ * beams it joins). Refused by name: unknown options (and unknown keys in a choice, a load case or a limit; a choice
+ * may also carry profile and title, which sizing does not read), a member in no element
  * or in two groups, a choice with no section, a limit that is not above 0, sizing by cost where a choice has none,
  * and, under a stress limit, a choice a group may take with no strength (its material's, or the member's where it
- * has none: fea.frame.material) or no section modulus (cy and cz, or Wy and Wz: fea.frame.section).
+ * has none: fea.frame.material) or no section modulus (cy and cz, or Wy and Wz: fea.frame.section). A member outside
+ * every group with either missing is not refused but cannot be held to the stress limit: it is named in `unchecked`.
  * @param {FrameModel | FrameModel[]} model the frame; or a list, the first the frame and the rest the same frame
  *   joined other ways (its joins rigid), whose stress is checked too, as a join's moment grows as it stiffens
  * @param {{ groups: Record<string, (string | number)[]>, choices: SizingChoice[], only?: Record<string, string[]>,
@@ -1718,11 +1711,15 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  * @returns {{ ok: boolean, by: 'mass' | 'cost', search: 'every' | 'steps', tried: number, total: number,
  *   groups: { name: string, members: (string | number)[], choice: string, length: number, mass: number, cost: number | null,
  *     lighter: string | null, governs: (SizingCheck & { lighter: string, broken: number }) | { limit: 'fit', where: string, why: string, lighter: string, broken: null } | null, margin: number | null }[],
- *   checks: SizingCheck[], worst: SizingCheck | null, model: FrameModel }}
+ *   checks: SizingCheck[], unchecked: { member: string, why: 'no strength' | 'no section modulus' | 'no strength and no section modulus' }[],
+ *   worst: SizingCheck | null, model: FrameModel }}
  *   ok: the limits are met (else the design that came nearest, and its checks say by how much); total: kg (or cost) of
  *   the grouped members; tried: designs solved; each group's length (mm), mass (kg) and cost; lighter: the next choice
  *   that weighs (or costs) less; governs: the limit that lighter choice breaks, its ratio there as `broken`; margin: how many times inside
- *   that limit the design is, as chosen; model: the frame with the chosen sections
+ *   that limit the design is, as chosen; unchecked: under a stress limit, the members outside every group whose stress
+ *   it could not check, each once (by the member its pieces came from) with why: its material has no strength, or its
+ *   section no section modulus, so no stress is read in it (a join's rigid link, a panel); empty with no stress limit;
+ *   model: the frame with the chosen sections
  */
 export function sizing(model, o = {}) {
   const models = Array.isArray(model) ? model : [model],
@@ -1754,6 +1751,8 @@ export function sizing(model, o = {}) {
     if (!c || typeof c !== 'object' || typeof c.name !== 'string' || !c.name)
       refuse('input', `choice ${i + 1} is ${said(c)}: a choice is { name, section, material, mass, cost, roll }`);
     if (choices.has(c.name)) refuse('input', `choice ${said(c.name)} is listed twice`);
+    // (a misspelt key, `mas` for `mass`, would be passed over and the choice weighed from its density instead)
+    onlyKeys(c, CHOICE_KEYS, `choice ${said(c.name)}`);
     if (!c.section || typeof c.section !== 'object')
       refuse('section', `choice ${said(c.name)} has no section: { A, Iy, Iz, J } in mm² and mm⁴`);
     for (const key of ['A', 'Iy', 'Iz', 'J'])
@@ -2035,6 +2034,7 @@ export function sizing(model, o = {}) {
     tried++;
     const m = apply(base, pick),
       checks = [],
+      unchecked = new Map(),
       worse = (c) => {
         const was = checks.find((q) => q.limit === c.limit && q.where === c.where);
         if (!was) checks.push(c);
@@ -2090,7 +2090,15 @@ export function sizing(model, o = {}) {
             s.elements.forEach((r, i) => {
               const e = mm.elements[i],
                 st = strengthOf(mm, e);
-              if (!r.stress || !st) return;
+              if (!r.stress || !st) {
+                // passed over, and said so: a member outside every group (a join's link, a panel) with no strength
+                // or no section modulus (so no stress is read in it)
+                const u = unchecked.get(memberOf(e, i)) ?? { strength: false, modulus: false };
+                if (!st) u.strength = true;
+                if (!r.stress) u.modulus = true;
+                unchecked.set(memberOf(e, i), u);
+                return;
+              }
               worse({
                 limit: 'stress',
                 where: memberOf(e, i),
@@ -2144,8 +2152,17 @@ export function sizing(model, o = {}) {
         }
     }
     const broke = () => checks.some((c) => c.ratio > 1);
+    const passed = [...unchecked].map(([member, u]) => ({
+      member,
+      why:
+        u.strength && u.modulus
+          ? 'no strength and no section modulus'
+          : u.strength
+            ? 'no strength'
+            : 'no section modulus',
+    }));
     if (quick && broke()) {
-      const r = { checks, ok: false, complete: false };
+      const r = { checks, unchecked: passed, ok: false, complete: false };
       memo.set(key, r);
       return r;
     }
@@ -2168,7 +2185,7 @@ export function sizing(model, o = {}) {
         }
       });
     if (quick && broke()) {
-      const r = { checks, ok: false, complete: false };
+      const r = { checks, unchecked: passed, ok: false, complete: false };
       memo.set(key, r);
       return r;
     }
@@ -2187,7 +2204,7 @@ export function sizing(model, o = {}) {
           case: c.label,
         });
       });
-    const r = { checks, ok: !broke(), complete: true, model: m };
+    const r = { checks, unchecked: passed, ok: !broke(), complete: true, model: m };
     memo.set(pick.join(','), r);
     memo.set(key, r);
     return r;
@@ -2403,6 +2420,7 @@ export function sizing(model, o = {}) {
     total: measure(pick),
     groups: results,
     checks: final.checks,
+    unchecked: final.unchecked,
     worst: worstOf(final.checks),
     model: final.model ?? apply(base, pick),
   };

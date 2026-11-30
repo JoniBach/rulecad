@@ -703,6 +703,7 @@ export function frameSizing(s, helpers, given) {
     tried: sized.tried,
     search: sized.search,
     worst: sized.worst,
+    unchecked: sized.unchecked,
     sized,
     fm,
   };
@@ -728,6 +729,34 @@ const sayLimit = (g) => {
 };
 
 /**
+ * The members the sizing's stress limit could not check, in words: join links, panels and braces counted (they are
+ * many, and named by number), any beam by name, each with why. Null where it checked every member.
+ * @param {{ member: string, why: string }[]} list sizing's unchecked @returns {string | null}
+ */
+export function uncheckedText(list) {
+  if (!list?.length) return null;
+  const kinds = [
+    ['join link', 'join links', /^join /],
+    ['panel', 'panels', /^panel /],
+    ['brace', 'braces', /^brace /],
+  ];
+  const parts = new Map();
+  for (const u of list) {
+    const k = kinds.find(([, , re]) => re.test(u.member)),
+      key = `${k ? k[0] : 'beam'}|${u.why}`;
+    if (!parts.has(key)) parts.set(key, { kind: k, ids: [], why: u.why });
+    parts.get(key).ids.push(u.member);
+  }
+  const said = [...parts.values()].map(({ kind, ids, why }) => {
+    const n = ids.length;
+    const who = kind ? `${n} ${n > 1 ? kind[1] : kind[0]}` : `${n > 1 ? 'beams' : 'beam'} ${ids.join(', ')}`;
+    return `${who} (${why})`;
+  });
+  const all = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0];
+  return `the stress limit does not reach ${all}: their stress is not checked by the sizing`;
+}
+
+/**
  * The sizing as a table, one line a group. @param {object} r frameSizing's @returns {string[]}
  */
 export function sizingText(r) {
@@ -742,6 +771,8 @@ export function sizingText(r) {
   lines.push(
     `limits: ${r.limits.map((l) => `${l.limit} ${l.limit === 'rack' ? `${l.where}: ${l.what}` : l.limit === 'deflection' ? `${n3(l.value, 3)} mm at ${l.what ?? l.where}` : l.limit === 'frequency' ? `${n3(l.value, 1)} Hz` : `${n3(l.value, 2)}x`} (${l.from})`).join('; ')}`,
   );
+  const passed = uncheckedText(r.unchecked);
+  if (passed) lines.push(`not checked: ${passed}`);
   return lines;
 }
 
@@ -779,6 +810,15 @@ export function sizeChecks(s, f, helpers) {
       refs: { groups: r.rows, limits: r.limits, search: r.search },
     },
   );
+  // what the stress limit passed over (a join's rigid link, a panel: no strength, no section modulus), said once, so
+  // the sizing does not read as if every member's stress had been held to it
+  const passed = uncheckedText(r.unchecked);
+  if (passed)
+    f('info', `frame.size: ${passed}`, null, {
+      code: 'frame.size.unchecked',
+      values: { members: r.unchecked.length },
+      refs: { unchecked: r.unchecked },
+    });
 }
 
 /**

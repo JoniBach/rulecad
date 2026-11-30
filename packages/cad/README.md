@@ -1286,7 +1286,12 @@ joins' springs, the loads and mounted items):
 - `"by"`: `mass`. No profile set in the kit gives a price per metre yet, so `cost` is refused by name.
 
 `cad check` gives `frame.size`: each group's profile, its mass, the limit that set it and how many times inside that
-limit it stands. `cad frame <project>/<assembly> --size` prints the table:
+limit it stands. The stress limit cannot reach a member with no strength or no section modulus: each join's rigid
+link, each panel, a beam whose alloy gives no strength. Those it passed over are said once, as
+`frame.size.unchecked` (info): `the stress limit does not reach 12 join links (no strength and no section modulus):
+their stress is not checked by the sizing` (`frame.stress` holds each join's moment against its fitting's strength, where the kit gives one);
+`--size` prints the same as its last line, and `--json` lists them as `unchecked`. `cad frame <project>/<assembly>
+--size` prints the table:
 
 ```
 sized: 3.348 kg of grouped beams (drawn 2.74 kg), 14 designs solved (every design ranked by mass)
