@@ -127,11 +127,23 @@ test('stripping: a looser pilot strips at a lower load, and no hole keeps the fu
     stripping('M3', { depth: 6, material: 'pla', hole: holeModel('M3', { kind: 'tap' }) }).strip,
     tight.strip,
   );
-  // a printed thread: its overlap with the screw against the standard's
+  // a printed thread: how far its drawn tips reach into the steel screw's crests (on its 8 mm major), against the
+  // standard's tooth. The hole is drawn for a printed bolt by default, which it overlaps by only 0.163 mm; a steel
+  // screw at its basic size reaches further in, (8 - 7.112) / 2 = 0.444 mm of the standard's 0.677 mm
   const printed = holeModel('M8', { kind: 'thread' }),
     s = stripping('M8', { depth: 12, material: 'pla', hole: printed });
-  near(s.hole.share, printed.threaded.overlap / printed.threaded.standardOverlap, 0.01, 'a printed thread');
+  assert.equal(printed.threaded.drawn.minor, 7.112);
+  near(s.hole.engaged, (8 - 7.112) / 2, 0.001, 'the tooth the printed thread leaves a steel screw');
+  near(s.hole.share, (8 - 7.112) / 2 / ((5 / 8) * (Math.sqrt(3) / 2) * 1.25), 0.01, 'its share');
+  assert.ok(s.hole.engaged > printed.threaded.overlap, 'more than it overlaps a printed bolt');
   assert.ok(s.strip < stripping('M8', { depth: 12, material: 'pla' }).strip);
+  // drawn for a bought screw, its teeth reach as far as its overlap with that screw says
+  const bought = holeModel('M8', { kind: 'thread', mate: 'bought' });
+  assert.equal(stripping('M8', { depth: 12, material: 'pla', hole: bought }).hole.engaged, bought.threaded.overlap);
+  assert.throws(
+    () => stripping('M8', { depth: 12, material: 'pla', hole: holeModel('M8', { kind: 'thread', pitch: 1 }) }),
+    /1 mm in pitch, the M8 screw's 1\.25 mm/,
+  );
   // holes that hold nothing are refused by name
   assert.throws(() => stripping('M3', { depth: 6, material: 'pla', hole: 3 }), /as wide as the M3 screw/);
   assert.throws(

@@ -513,8 +513,8 @@ M3x10 is the screw: M3x12 would bottom out.
 `hole`, the shear area is scaled by the depth of tooth the hole leaves against the standard's (5/8 of the thread's
 triangle, 0.271 mm on the radius for M3): `hole` is a diameter as it is in the part, a pilot's or a tap drill's
 `holeModel` (its nominal size: a printed pilot's figure is the size drawn, and it prints a little smaller), or a
-threaded hole's model (its modelled overlap with the screw). Under half the standard's tooth it warns
-(`stripping.hole`). `screwLoad` passes it on.
+threaded hole's model (how far its drawn tips reach into the screw's crests, whatever mate it was drawn for). Under
+half the standard's tooth it warns (`stripping.hole`). `screwLoad` passes it on.
 
 ```js
 import { stripping } from '@rulecad/fixings';
@@ -1029,7 +1029,7 @@ with its `rule`, `kind` and `source`.
 | Shear area of an internal thread | A = π n Le Ds [1/(2n) + 0.57735 (Ds - En)], which at basic sizes (Ds = d, En = d2, n = 1/P) is 0.875 π d Le | Machinery's Handbook and FED-STD-H28/2B, as given at Engineers Edge (thread shear area) and Roymech (Thread calcs). Applied at basic sizes, with no tolerances |
 | Shear strength | τ = strength / √3 | The von Mises criterion (Wikipedia). An estimate for a printed plastic |
 | Load that strips the thread | F = τ A | The two rows above |
-| The tooth a hole leaves | A × min(1, e / (5H/8)), e = (d - D) / 2 for a hole D across, or a printed thread's overlap; 5H/8 = 0.5413 P, the standard's tooth | ISO 68-1 basic profile; scaling the area by the tooth's depth is an estimate of this package |
+| The tooth a hole leaves | A × min(1, e / (5H/8)), e = (d - D) / 2 for a hole D across, D a threaded hole's drawn minor diameter; 5H/8 = 0.5413 P, the standard's tooth | ISO 68-1 basic profile; scaling the area by the tooth's depth is an estimate of this package |
 | A printed pair's overlap | warns under `fixings.thread_overlap` (0.5) of the standard's (5H/8, or 0.5 P trapezoidal); fails under half the printer's `hole_comp` | Working lines of this package, estimates, to be checked on the fixings coupon |
 | A screw's stress area and proof load | At = (π/4) (d - 0.9382 P)², or (d - 0.9743 P)² for an inch thread; Fp = At × proof stress | ISO 898-1's stress area as Machinery's Handbook gives it (SolidWorks help, Tensile stress area of bolt); proof stress in the thread's rule set |
 | Clamp force from torque | T = K d F, with K = 0.2 | The short form of the torque relation, as at Wikipedia, Bolted joint. VDI 2230 splits K into thread friction, head friction and pitch: that fuller form is not applied here |

@@ -19,9 +19,9 @@ bump: minor
 ### Added
 
 - `stripping` and `screwLoad` take `hole`: the hole the thread is in, as a diameter, a pilot's or tap drill's
-  `holeModel`, or a threaded hole's or an internal thread's model. The shear area is scaled by the depth of tooth the
-  hole leaves against the standard's, and a hole that leaves under half the standard's tooth warns
-  (`stripping.hole`). With no hole the load is as before, and the finding says the hole was not given.
+  `holeModel`, or a threaded hole's or an internal thread's model (how far its drawn tips reach into the screw's
+  crests). The shear area is scaled by the depth of tooth the hole leaves against the standard's, and a hole that
+  leaves under half the standard's tooth warns (`stripping.hole`). With no hole the load is as before, and the finding says the hole was not given.
 - `threadModel` gives `shear`: the width each member's tooth has where the pair would shear, and on which cylinder.
 - `DEFAULTS.thread_overlap`: the share of the standard's overlap under which a thread pair is warned of (0.5).
 

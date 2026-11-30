@@ -244,19 +244,28 @@ function holeOf(what, fx, hole) {
     const t = hole.kind === 'thread' && hole.threaded ? hole.threaded : hole;
     if (hole.thread != null && hole.thread !== fx.thread)
       throw new Error(`${what}: the hole is for ${a(hole.thread)} thread, not ${a(fx.thread)}: give the screw's own`);
-    if (t.kind === 'thread' && isNum(t.overlap) && isNum(t.standardOverlap)) {
+    if (t.kind === 'thread' && isNum(t.drawn?.minor) && isNum(t.standardOverlap)) {
       if (!t.internal)
         throw new Error(`${what}: hole is the internal thread the screw goes in, not an external one (internal: true)`);
-      if (!(t.overlap > 0))
+      if (isNum(t.pitch) && Math.abs(t.pitch - fx.pitch) > 1e-9)
         throw new Error(
-          `${what}: the printed ${t.thread} thread does not overlap the screw's (${mm(t.overlap)} mm): it holds ` +
-            'nothing',
+          `${what}: the hole's thread is ${mm(t.pitch)} mm in pitch, the ${fx.thread} screw's ${mm(fx.pitch)} mm: ` +
+            "give the screw's own",
+        );
+      // The screw here is a bought one at its basic size, its crests on its major diameter: the hole's teeth reach in
+      // from that to the hole's drawn tips, whatever mate the thread was drawn for (one drawn for a printed bolt
+      // overlaps that bolt by less than it does a steel screw)
+      const engaged = r3((fx.major - t.drawn.minor) / 2);
+      if (!(engaged > 0))
+        throw new Error(
+          `${what}: the ${t.thread} thread's tips, ${mm(t.drawn.minor)} mm across, do not reach the screw's crests ` +
+            `(${mm(fx.major)} mm): it holds nothing`,
         );
       h = {
         diameter: null,
-        engaged: t.overlap,
+        engaged,
         standard: t.standardOverlap,
-        says: `the printed ${t.thread} thread, which overlaps the screw by ${mm(t.overlap)} mm`,
+        says: `the ${t.thread} thread as drawn`,
       };
     } else if (hole.kind === 'pilot' || hole.kind === 'tap')
       h = sized(hole.nominal, `the ${mm(hole.nominal)} mm ${hole.kind === 'pilot' ? 'pilot' : 'hole to tap'}`);
@@ -283,7 +292,8 @@ function holeOf(what, fx, hole) {
  *   depth: the length of thread engaged; material: what the internal thread is in; hole: the hole the thread is in, its
  *   diameter in mm as it is in the part, or a pilot's or tapped hole's model (holeModel; its nominal size is taken:
  *   a printed pilot's figure is the size drawn, and it prints a little smaller, so this is on the safe side),
- *   or a threaded hole's or an internal thread's model (its overlap with the screw is taken); a hole wider than the
+ *   or a threaded hole's or an internal thread's model (how far its drawn tips reach into a bought screw's crests
+ *   is taken); a hole wider than the
  *   basic minor diameter leaves a shallower tooth, and the area is scaled by the depth of tooth it leaves; screw: steel
  *   (its property class, the default) or stainless; proof: another screw's proof stress in MPa (830 for class 10.9);
  *   load: the load the joint carries along the screw, in N, to hold with twice the margin
@@ -345,7 +355,8 @@ export function stripping(m, o = {}) {
           `(an estimate): the thread strips at about ${mm(n1(strip))} N and may skip. ` +
           (hole.diameter != null
             ? `A smaller hole holds more, so long as the screw still goes in straight without splitting the part`
-            : `Its flanks overlap little: see the thread's own findings`) +
+            : `A thread drawn for a bought screw ({ mate: 'bought' }) or with the standard's flanks ` +
+              `({ flanks: 'standard' }) holds more`) +
           `; test one that matters`,
         'stripping.hole',
         {
