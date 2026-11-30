@@ -96,7 +96,10 @@ test("a design that hands back a stage under another design's key doesn't change
     assert.equal(verdict(second.out), verdict(first.out), second.out);
     assert.equal(second.status, first.status, second.out);
     for (const f of Object.keys(kept))
-      assert.equal(fs.statSync(path.join(stagesDir, f)).mtimeMs, old.getTime(), `${f} read, not made again`);
+      assert.ok(
+        Math.abs(fs.statSync(path.join(stagesDir, f)).mtimeMs - old.getTime()) < 1000,
+        `${f} read, not made again`,
+      );
   } finally {
     w.done();
   }

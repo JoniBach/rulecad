@@ -45,22 +45,19 @@ const stageKeeper = keeper(STAGES_MOST),
 // A file of a cache folder, read only where it really is in that folder: a cloned workspace may hold its own .cache/,
 // and a stage's file there that is a link to a file elsewhere (a key in the user's home folder) would be read, under
 // the permission model, which follows links, and handed to the design. Such a file is a miss: the stage is made afresh.
-const fromFolder = (dir) => {
-  let real = null;
+// The folder itself the tool hands over only where its real path is inside the workspace (sandbox.mjs ownFolder), so
+// here a key must name a file directly in it (no folder in the key) that is not itself a link. (Not by real path: the
+// native one spells a Windows folder by its long name where the permission model was given its short one, and refuses
+// the read; Node's own is refused the lstat of /var on macOS.)
+const fromFolder = (dir) => (k) => {
+  if (!dir) return undefined;
+  const f = path.join(dir, `${k}.json`);
+  if (path.dirname(f) !== path.resolve(dir)) return undefined;
   try {
-    real = fs.realpathSync.native(dir); // (native: the permission model refuses the lstat of /var that Node's own makes)
+    return fs.lstatSync(f).isFile() ? fs.readFileSync(f, 'utf8') : undefined;
   } catch {
-    // (no folder yet: nothing kept)
+    return undefined;
   }
-  return (k) => {
-    if (!real) return undefined;
-    try {
-      const f = fs.realpathSync.native(path.join(dir, `${k}.json`));
-      return path.dirname(f) === real ? fs.readFileSync(f, 'utf8') : undefined;
-    } catch {
-      return undefined;
-    }
-  };
 };
 if (stages)
   flexures.laminaCache({

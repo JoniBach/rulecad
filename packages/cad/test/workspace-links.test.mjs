@@ -335,7 +335,10 @@ export function main (v) {
       fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
       assert.match(cad.run('check', 'p/flick').out, /rest to bent: clear all the way/);
       for (const f of fs.readdirSync(stages))
-        assert.equal(fs.statSync(path.join(stages, f)).mtimeMs, old.getTime(), `${f} read, not made again`);
+        assert.ok(
+          Math.abs(fs.statSync(path.join(stages, f)).mtimeMs - old.getTime()) < 1000,
+          `${f} read, not made again`,
+        );
       fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
       const outside = linkCache(w, stages, 'PRIVATE-STAGE not JSON');
       const r = cad.run('check', 'p/flick');

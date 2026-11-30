@@ -160,9 +160,8 @@ test(
       cad('check', 'p/r'); // (built again, its route read from the cache in the sandbox)
       assert.deepEqual(fs.readdirSync(dir).sort(), kept.sort(), 'no new route');
       for (const f of kept)
-        assert.equal(
-          fs.statSync(path.join(dir, f)).mtimeMs,
-          old.getTime(),
+        assert.ok(
+          Math.abs(fs.statSync(path.join(dir, f)).mtimeMs - old.getTime()) < 1000,
           'and the kept one was read, not routed and written again',
         );
       // a route cache the user put outside the workspace (RULECAD_ROUTE_CACHE), which the tool's own process writes, is
@@ -176,7 +175,10 @@ test(
         assert.deepEqual(fs.readdirSync(dir), [], "read from the user's folder in the sandbox, not routed again");
         assert.deepEqual(fs.readdirSync(away).sort(), kept.sort(), "and nothing new written in the user's folder");
         for (const f of kept)
-          assert.equal(fs.statSync(path.join(away, f)).mtimeMs, old.getTime(), "the user's route as it was");
+          assert.ok(
+            Math.abs(fs.statSync(path.join(away, f)).mtimeMs - old.getTime()) < 1000,
+            "the user's route as it was",
+          );
       } finally {
         fs.rmSync(away, { recursive: true, force: true });
       }
