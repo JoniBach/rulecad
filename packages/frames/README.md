@@ -1124,8 +1124,12 @@ holes, a rail that starts under the plate, and an idler block that meets the rai
 | `endCapModel(profile)` | A plate the beam's outline, pegs pushed into each slot's opening and the bore, their roots chamfered 45°; `endCap(m, { tongues: false })` is the plate alone, as an overlap check measures it | Plate down |
 | `footModel(profile)` | A pad 2 mm past the beam each way, screwed into the end's tapped bore through a counterbore in its underside | As it stands |
 | `levellingFootModel(profile, { stud? })` | A body screwed into the end's bore and a pad that screws up and down a printed thread (10 mm of travel, one diameter always engaged): the first of `END_DEFAULTS.studs` (M12, Tr16x4, Tr20x4, Tr24x5) whose bore passes the end screw's head, so M12 on a 20 series (M5) and Tr20x4 on a 30 or 40 series (M8, a 13 mm head); `stud: 'Tr24x5'` names one. Or, with `stud: 'M8'`, an M8 nut sunk in the body for a bought foot's stud | As they stand, threads upright |
-| `castorPlateModel(profile, { holes, thread })` | A plate for a castor whose hole spacing (from its maker's drawing) and bolts are given, screwed into the end's bore. Refused where the castor's bolts' heads would sit under the beam | Beam side down |
+| `castorPlateModel(profile, { holes, thread, top? })` | A plate for a castor whose hole spacing (from its maker's drawing) and bolts are given, screwed into the end's bore. Its thickness is sized from bending at the beam's edge each way, each pair of bolts on its own lever over its own section, the worse taken: a rectangular castor's long lever governs. Its four bolts are its `hardware` (chosen to length through the plate and the castor's top plate, `top`, 3 mm where not given, an estimate, into a nut), with a plain washer under each head where the bare seat cannot take the bolt tightened fully, and `torque`, the most to tighten them to (finding `fitting.seat`). Refused where the castor's bolts' heads (or washers) would sit under the beam | Beam side down |
 | `stackingFootModel(profile)` | A plate on the end with a socket under it that fits over the end of the same profile below | Beam side down |
+
+Each part screwed into the end gives the most torque to tighten its screw to (finding `fitting.torque`): half what
+the plastic under the head takes, by `seating` of @rulecad/fixings, as cad's fasten check gives it (an M5 cap on a PLA
+foot: 0.62 N·m).
 
 A part screwed into the end says the tap the end needs (`ops`: `{ op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }`,
 as a join's tap) and the screw sold that engages the aluminium and stops inside it. Where the end has several bores
@@ -1341,8 +1345,9 @@ m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'fo
 | `shelf(o)` | A box with `shelves` rings between (default 1), spacing its height into equal clear bays | `[width, depth, height]` |
 
 `frameModel(kind, o)` is any of them by name. The options: `inside` or `outside` (one of them), `profile` (square:
-2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut }`), `feet` (`foot`, `levelling`, `castor`, `stacking`,
-or a bought set's name), `caps` (`true`, `false` or a bought set's name), `braces` and `panels.sides` (the upright
+2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut }`), `feet` (`foot`, `levelling`, `stacking`,
+a bought set's name, or a castor plate as `{ kind: 'castor', holes: [x, y], thread: 'M6', top }`, its castor's hole
+spacing, bolts and top plate from its maker's drawing; `'castor'` alone is refused, naming holes and thread), `caps` (`true`, `false` or a bought set's name), `braces` and `panels.sides` (the upright
 sides `front`, `back`, `left`, `right`), `panels` (`{ sheet, thickness, sides }`), `shelves`, and `given` (other rule
 sets, as `profileModel` takes them).
 

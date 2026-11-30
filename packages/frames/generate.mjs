@@ -15,7 +15,7 @@
 // Axes: x is the width, y the depth, z up; the frame's outside starts at the origin. Units: mm.
 import { profileModel } from './profile.mjs';
 import { JOINS } from './join.mjs';
-import { footModel, levellingFootModel, stackingFootModel } from './ends.mjs';
+import { footModel, levellingFootModel, stackingFootModel, castorPlateModel, END_DEFAULTS } from './ends.mjs';
 import { nutFor } from './slotnut.mjs';
 import { fixingModel } from '@rulecad/fixings';
 
@@ -94,14 +94,22 @@ const KEYS = ['inside', 'outside', 'profile', 'join', 'feet', 'caps', 'braces', 
 const THROUGH = ['drop-in', 'roll-in', 'hammer', 't-bolt']; // (the slot nuts that go in through the opening)
 const SIDE_OUT = { front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0] };
 // the printed feet screwed into an upright's end, by the model that says the tap and screw they take
-const FOOT_MODELS = { foot: footModel, 'levelling-foot': levellingFootModel, 'stacking-foot': stackingFootModel };
+const FOOT_MODELS = {
+  foot: footModel,
+  'levelling-foot': levellingFootModel,
+  'castor-plate': castorPlateModel,
+  'stacking-foot': stackingFootModel,
+};
+// the keys a foot given as an object takes beside its kind: a castor's hole spacing, its bolts' thread and the thickness
+// of its top plate, from its maker's drawing (#377)
+const FOOT_KEYS = { castor: ['holes', 'thread', 'top'] };
 // the joins that drill an upright where a butting beam meets it (an access hole for the key, a clearance hole)
 const DRILLS_POST = ['blind', 'end-tap', 'hidden', 'anchor'];
 const feetFix = new Map(); // (each kind's tap and screw in each profile, worked out once)
-function footFix(kind, profile, given) {
-  const key = `${kind}|${typeof profile === 'string' ? profile : profile?.name}|${JSON.stringify(given ?? {})}`;
+function footFix(kind, profile, given, more = {}) {
+  const key = `${kind}|${typeof profile === 'string' ? profile : profile?.name}|${JSON.stringify(given ?? {})}|${JSON.stringify(more)}`;
   if (!feetFix.has(key)) {
-    const m = FOOT_MODELS[kind](profile, { end: 'a', ...(given ? { given } : {}) }),
+    const m = FOOT_MODELS[kind](profile, { end: 'a', ...more, ...(given ? { given } : {}) }),
       t = m.ops.find((x) => x.op === 'tap'),
       sc = m.screws.find((x) => x.into === 'bore');
     feetFix.set(key, t && sc ? { thread: t.thread, depth: t.depth, head: sc.head, bore: t.at.slice(1) } : null);
@@ -109,18 +117,50 @@ function footFix(kind, profile, given) {
   return feetFix.get(key);
 }
 
+// The feet asked for: a kind by name (foot, levelling, stacking), a bought foot's set, or a castor as { kind: 'castor',
+// holes, thread, top }, whose plate cannot be drawn without its hole spacing and bolts (#377). Refused by name otherwise
+function feetOf(w, f) {
+  const kinds = `${Object.keys(FRAME_FEET)
+    .filter((k) => !FOOT_KEYS[k])
+    .join(
+      ', ',
+    )}, a bought foot's set by name (fitting-motedis-foot-m6-d19), or { kind: 'castor', holes: [x, y], thread: 'M6' }`;
+  if (f == null) return { feet: null, footWith: {} };
+  if (typeof f === 'string') {
+    if (FOOT_KEYS[f])
+      throw new Error(
+        `${w}: feet ${shown(f)} needs its ${f}'s own figures, from its maker's drawing: give feet { kind: '${f}', holes: [x, y], thread: 'M6' }, holes its bolt holes' spacing in mm and thread its bolts' (top, its top plate's thickness, is taken as ${END_DEFAULTS.top.value} mm where left out, an estimate)`,
+      );
+    if (!FRAME_FEET[f] && !f.startsWith('fitting-')) throw new Error(`${w}: feet is ${kinds} (got ${shown(f)})`);
+    return { feet: f, footWith: {} };
+  }
+  if (typeof f !== 'object' || Array.isArray(f) || !FOOT_KEYS[f.kind])
+    throw new Error(`${w}: feet is ${kinds} (got ${shown(f)})`);
+  const { kind, ...rest } = f;
+  for (const k of Object.keys(rest))
+    if (!FOOT_KEYS[kind].includes(k))
+      throw new Error(`${w}: feet { kind: '${kind}' } has no "${k}": it takes ${FOOT_KEYS[kind].join(', ')}`);
+  for (const k of ['holes', 'thread'])
+    if (rest[k] == null)
+      throw new Error(
+        `${w}: feet { kind: '${kind}' } needs holes (its bolt holes' spacing [x, y] in mm) and thread (its bolts', as 'M6'), from its maker's drawing (got no ${k})`,
+      );
+  return { feet: kind, footWith: rest };
+}
+
 /**
  * A frame from a size: its beams (each { id, role, length, from, to }, placed by its ends, a its from), its joins
  * ({ kind, a, b } and the fitting or screw the join was given), the fittings at the ends no join covers ({ id, at,
- * fitting } for a printed one by kind, or { id, at, bought } for a set), its panels ({ id, sheet, thickness, bay, out }),
+ * fitting, with } for a printed one by kind, with its own options where it takes them: a castor plate's holes, thread
+ * and top; or { id, at, bought } for a set), its panels ({ id, sheet, thickness, bay, out }),
  * a gantry's moving beam (moving: { id, length, from, to, track, along, travel }), and its sizes: inside and outside
  * [x, y, z] (a portal's y is the profile's width) and the cut lengths. Refused by name: an unknown kind or key, no size
  * or both, a size that leaves no room for the beams, a profile that is not square, a join the generators do not
  * arrange, a blind or end-tap join on a profile with no bore in its ends, a join's nut that slides in or that has no
- * printed fitting to hold, feet with a cube join, braces on a bracket join not printed, and a side with no bay.
+ * printed fitting to hold, castor feet without their holes and thread, feet with a cube join, braces on a bracket join not printed, and a side with no bay.
  * Braces add a printed corner bracket beside the join at each corner of the sides named (braced counts those corners).
  * @param {string} kind box, portal, table, gantry or shelf (FRAME_KINDS)
- * @param {{ inside?: number[], outside?: number[], profile: string, join?: string | { kind: string, fitting?: string, screw?: string, nut?: string }, feet?: string | null, caps?: boolean | string, braces?: string[], panels?: { sheet: string, thickness: number, sides?: string[] }, shelves?: number, given?: object }} o
+ * @param {{ inside?: number[], outside?: number[], profile: string, join?: string | { kind: string, fitting?: string, screw?: string, nut?: string }, feet?: string | { kind: 'castor', holes: number[], thread: string, top?: number } | null, caps?: boolean | string, braces?: string[], panels?: { sheet: string, thickness: number, sides?: string[] }, shelves?: number, given?: object }} o
  * @returns {{ kind: string, profile: string, width: number, join: object, arrangement: 'face' | 'node', inside: number[], outside: number[], beams: object[], joins: object[], braced: number, ends: object[], panels: object[], moving: object | null, lengths: { length: number, count: number, ids: string[] }[] }}
  */
 export function frameModel(kind, o = {}) {
@@ -234,17 +274,14 @@ export function frameModel(kind, o = {}) {
     throw new Error(
       `${w}: braces put a printed corner bracket beside each of a side's joins, and a bracket join's own bracket stands where it would: join with { kind: 'bracket', fitting: 'printed' }, whose brackets the braces draw with a web across the inside corner, or join blind and brace it, or leave braces out`,
     );
-  if (o.feet != null && (typeof o.feet !== 'string' || (!FRAME_FEET[o.feet] && !o.feet.startsWith('fitting-'))))
-    throw new Error(
-      `${w}: feet is ${Object.keys(FRAME_FEET).join(', ')}, or a bought foot's set by name (fitting-motedis-foot-m6-d19) (got ${shown(o.feet)})`,
-    );
+  const { feet, footWith } = feetOf(w, o.feet);
   // a printed foot is screwed into its upright's end bore: its tap and screw, from its own model. Where the join drills
   // the uprights (an access or clearance hole across, at the bottom ring's centre line), the bottom ring rises up the
   // uprights by the tap's depth, so those holes, within half a width of its centre line, stand clear of the tapped end
   let fix = null;
-  if (FOOT_MODELS[FRAME_FEET[o.feet]]) {
+  if (FOOT_MODELS[FRAME_FEET[feet]]) {
     try {
-      fix = footFix(FRAME_FEET[o.feet], o.profile, o.given);
+      fix = footFix(FRAME_FEET[feet], o.profile, o.given, footWith);
     } catch (e) {
       throw new Error(`${w}: feet: ${String(e.message).replace(/^\w+: /, '')}`);
     }
@@ -475,7 +512,8 @@ export function frameModel(kind, o = {}) {
         ends.push({
           id: `foot-${b.id}`,
           at,
-          ...(FRAME_FEET[o.feet] ? { fitting: FRAME_FEET[o.feet] } : { bought: o.feet }),
+          ...(FRAME_FEET[feet] ? { fitting: FRAME_FEET[feet] } : { bought: feet }),
+          ...(Object.keys(footWith).length ? { with: { ...footWith } } : {}),
           role: 'foot',
           ...(fix
             ? {

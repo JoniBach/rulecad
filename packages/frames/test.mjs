@@ -2828,7 +2828,7 @@ test("the parts for a beam's end: an end cap, a foot, a levelling foot, a castor
   await prints(levellingFoot(bought), 'a body for a bought stud');
   assert.throws(
     () => castorPlateModel('2020-misumi-hfs5', { holes: [20, 20], thread: 'M6' }),
-    /the castor's holes 20 x 20 mm apart lie 10 mm from the middle, under the beam's outline and an M6 head/,
+    /the castor's holes 20 x 20 mm apart lie 10 mm from the middle, under the beam's outline and an M6 washer/,
   );
   assert.throws(() => footModel('tube-al-20x20x2'), /has no bore with a thread in its end/);
   assert.throws(() => endCapModel('2020-misumi-hfs5', { end: 'c' }), /end is a or b/);

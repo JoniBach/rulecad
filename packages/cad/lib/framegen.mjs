@@ -83,7 +83,7 @@ export function frameParts(m, a, num) {
   for (const e of m.ends) {
     items.push(
       e.fitting
-        ? { id: e.id, fitting: { kind: e.fitting, profile }, at: e.at }
+        ? { id: e.id, fitting: { kind: e.fitting, profile, ...(e.with ?? {}) }, at: e.at }
         : { id: e.id, bought: e.bought, at: e.at },
     );
     if (!e.tap) continue;
