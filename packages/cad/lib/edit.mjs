@@ -1141,13 +1141,21 @@ export function setProject(project, changes, { dryRun = false } = {}) {
   const before = readOwnText(file);
   let text = before;
   const done = [],
-    fields = Object.keys(schema('project').properties).filter((k) => !['$schema', 'objects', 'name'].includes(k));
+    fields = Object.keys(schema('project').properties).filter(
+      (k) => !['$schema', 'objects', 'name', 'version', 'release'].includes(k),
+    );
   for (const [address, value] of Object.entries(changes)) {
     const p = segmentsOf(address);
     if (p[0] === 'objects')
       throw new CadError(
         'edit.address',
         "a project's objects are listed by cad new <project>/<object>, as each is made",
+        { file },
+      );
+    if (p[0] === 'version' || p[0] === 'release')
+      throw new CadError(
+        'edit.address',
+        `a project's ${p[0]} is written by cad release ${project}, as each release is made`,
         { file },
       );
     if (p[0] === 'name')

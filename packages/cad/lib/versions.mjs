@@ -85,7 +85,8 @@ export function materialise(d, version) {
     );
   }
   const base = paths.versions(d.project, `${d.name}@${version}`);
-  const show = (rel) => git('show', `${tag}:${rel}`);
+  // (./: the path from the workspace, which may be a folder below the repository's root; tag:path alone is from the root)
+  const show = (rel) => git('show', `${tag}:./${rel}`);
   const object = JSON.parse(show(rel(d.json)));
   fs.mkdirSync(path.join(base, 'rules'), { recursive: true });
   const js = path.join(base, `${d.name}.js`),
@@ -159,7 +160,7 @@ function taggedEngine(tag) {
   const m = git('tag', '-l', '--format=%(contents)', tag).match(/^engine: (\w+)$/m);
   if (m) return m[1];
   try {
-    return engineHash(git('show', `${tag}:lib/pcb.mjs`));
+    return engineHash(git('show', `${tag}:./lib/pcb.mjs`));
   } catch {
     return '';
   } // (the engine once lived in the workspace)

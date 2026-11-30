@@ -270,7 +270,11 @@ Every object has its own semver version, kept as a git tag (`keyboard/keycap@1.2
 
 A lower `--bump` than the changes need is refused (`--force` overrides). Releases are logged in the project's
 `CHANGELOG.md`. A project release (`cad release keyboard`) records the version of each object, and its bump is the
-biggest of theirs. `cad printed` logs what you printed and how it came out in `prints.jsonl`; `cad history` shows
+biggest of theirs: it writes `version` and `release` (each object's version) into the project's `project.json`, and
+`cad set <project>` goes on working after it. A release is a git commit and tag, so the workspace must be in a git
+repository (it may be a folder of a larger one) with a name and email address set (`git config user.name`, `git config
+user.email`); `cad release` says what to run if either is missing. If git refuses the commit or the tag (a hook that
+fails), the version and changelog are put back as they were, and the release can simply be run again. `cad printed` logs what you printed and how it came out in `prints.jsonl`; `cad history` shows
 releases and prints together.
 
 ```sh
