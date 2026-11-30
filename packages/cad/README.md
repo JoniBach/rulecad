@@ -415,7 +415,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
   which no other design reads, under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
-  build (a reply with more is refused). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
+  build (a design that makes more is built all the same, the rest made again next time; a reply that hands back more
+  is refused). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
   more in all (Node itself, typed arrays, WebAssembly memory, output not yet sent): past any limit its process is
   stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
   ever or fills memory without end can't hang the command or take the machine down with it. What a design sends back

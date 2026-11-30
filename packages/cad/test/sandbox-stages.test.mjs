@@ -182,3 +182,28 @@ test('every stage the flexures library keeps has a name the sandbox takes back',
   for (const k of made) assert.match(k, STAGE_KEY);
   assert.doesNotMatch('Physics-' + 'a'.repeat(64), STAGE_KEY);
 });
+
+test("the sandbox's runner keeps no more than the cap the tool takes, so an honest design with more is still built", async () => {
+  const { keeper, STAGES_MOST: most } = await import(LIB('kept.mjs'));
+  const { checkReply, STAGES_MOST, ROUTES_MOST } = await import(LIB('sandbox.mjs'));
+  assert.equal(STAGES_MOST, most, 'one cap, the runner and the tool alike');
+  assert.ok(ROUTES_MOST.count > 0 && ROUTES_MOST.bytes > 0);
+  const key = (i) => `physics-${i.toString(16).padStart(64, '0')}`;
+  // in number: past it, a stage is used but not kept
+  const many = keeper(most);
+  for (let i = 0; i < most.count + 10; i++) many.put(key(i), '{}');
+  assert.equal(Object.keys(many.kept).length, most.count);
+  assert.equal(checkReply({ parts: [], read: [], stages: JSON.parse(JSON.stringify(many.kept)) }), null);
+  // in size, counted in bytes as written; a key kept again replaces its text, and its old size with it
+  const small = keeper({ count: 10, bytes: 10 });
+  small.put(key(1), '123456');
+  small.put(key(2), 'éé'); // (4 bytes: 10 in all)
+  small.put(key(3), '1');
+  assert.deepEqual(Object.keys(small.kept), [key(1), key(2)]);
+  small.put(key(1), '12');
+  small.put(key(3), '1234');
+  assert.deepEqual(small.kept[key(1)], '12');
+  assert.equal(small.kept[key(3)], '1234');
+  small.put(key(4), '1');
+  assert.equal(small.kept[key(4)], undefined, 'full again');
+});

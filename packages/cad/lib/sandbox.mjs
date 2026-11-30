@@ -24,6 +24,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
+import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 
 const flag = (() => {
   const f = process.allowedNodeEnvironmentFlags;
@@ -208,14 +209,10 @@ const ownFolder = (dir) => {
 /** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
 export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
 
-// How many stages one reply may hand back, and how much text in all. The kit's largest launcher makes a handful, its
-// physics about 5 MB and its flood's probe about 9 (November 2026); a bench of several flexures a few dozen small ones.
-// A reply past either is refused whole: it would fill the disk, or push the design's honest stages out of its folder
-// of the cache, which keeps the latest 60 (design.mjs STAGES_KEEP). Routes likewise: a board routes a few times a build.
-/** The most stages one sandboxed reply may hand back: their number and their text in all, in bytes. */
-export const STAGES_MOST = { count: 40, bytes: 256 * 1024 * 1024 };
-/** The most routes one sandboxed board's reply may hand back: their number and their text in all, in bytes. */
-export const ROUTES_MOST = { count: 40, bytes: 64 * 1024 * 1024 };
+// How many stages one reply may hand back, and how much text in all (kept.mjs, which the runner keeps to): a reply past
+// either is refused whole, since it would fill the disk, or push the design's honest stages out of its folder of the
+// cache. Routes likewise.
+export { STAGES_MOST, ROUTES_MOST };
 // What is wrong with a reply's stages or routes past its cap, or null
 const overCap = (o, most, what) => {
   const all = Object.values(o),

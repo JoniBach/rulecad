@@ -13,6 +13,7 @@ import { designFrames } from './frames.mjs';
 import { designFixings } from './fixings.mjs';
 import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
+import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 
 for (const k of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'Request', 'Response']) delete globalThis[k];
 // and the ways round the import hook that process itself offers: Node's own modules by name, its internals, other
@@ -37,8 +38,10 @@ for await (const c of process.stdin) chunks.push(c);
 const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(Buffer.concat(chunks).toString('utf8')),
   context = bound?.fixings;
 // A lamina's slow stages: read from the tool's cache (the workspace is readable), and what this run makes handed back
-// with the parts for the tool to write (this process can't)
-const kept = {}; // (what this run made of them)
+// with the parts for the tool to write (this process can't), up to the cap the tool takes (kept.mjs: past it, a stage
+// is used but not kept)
+const stageKeeper = keeper(STAGES_MOST),
+  kept = stageKeeper.kept; // (what this run made of them)
 // A file of a cache folder, read only where it really is in that folder: a cloned workspace may hold its own .cache/,
 // and a stage's file there that is a link to a file elsewhere (a key in the user's home folder) would be read, under
 // the permission model, which follows links, and handed to the design. Such a file is a miss: the stage is made afresh.
@@ -63,14 +66,13 @@ if (stages)
   flexures.laminaCache({
     salt: stages.salt,
     get: fromFolder(stages.dir),
-    put: (k, text) => {
-      kept[k] = text;
-    },
+    put: stageKeeper.put,
   });
 // A board's engine: @rulecad/pcb, loaded only for a board design, its mount bound to the workspace's thread sets (as
 // data, like v.fixings), and its routes kept as the stages are: read from the design's own folder of the route cache,
 // then from the one the tool's own process writes (board.routes, in that order), and handed back to go in the first
-const routes = {},
+const routeKeeper = keeper(ROUTES_MOST),
+  routes = routeKeeper.kept,
   routeFolders = (board?.routes || []).map(fromFolder),
   routeOf = (k) => {
     for (const get of routeFolders) {
@@ -86,9 +88,7 @@ if (board) {
   if (pcb.routeStore)
     pcb.routeStore({
       get: routeOf,
-      put: (k, text) => {
-        routes[k] = text;
-      },
+      put: routeKeeper.put,
     });
 }
 const engineFor = () => ({
