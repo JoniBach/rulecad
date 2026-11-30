@@ -845,15 +845,96 @@ export function fittedStiffness(k, fm) {
 export function fittingFindings(s, f) {
   for (const o of s.objects)
     if (o.fitting && !o.unplaced)
-      for (const x of o.fitting.findings)
-        f(
-          x.level,
-          `${o.id}: ${x.text}`,
-          x.level === 'fail' || x.level === 'warn' ? `${o.id}: ${x.code.split('.')[1]}` : null,
-          {
-            code: x.code,
-            ...(x.values ? { values: x.values } : {}),
-            refs: { item: o.id, fitting: o.fitting.name, ...(x.refs ?? {}) },
-          },
-        );
+      for (const x of o.fitting.findings) if (!(isFoot(o) && AT_LOAD.includes(x.code))) said(f, o, x);
+}
+const said = (f, o, x, refs = {}) =>
+  f(
+    x.level,
+    `${o.id}: ${x.text}`,
+    x.level === 'fail' || x.level === 'warn' ? `${o.id}: ${x.code.split('.')[1]}` : null,
+    {
+      code: x.code,
+      ...(x.values ? { values: x.values } : {}),
+      refs: { item: o.id, fitting: o.fitting.name, ...(x.refs ?? {}), ...refs },
+    },
+  );
+
+// The printed parts a frame stands on, and their findings that hang on the load they carry: said by footFindings once
+// the frame is solved, at the load the frame puts on each (#378)
+const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'],
+  AT_LOAD = ['fitting.margin', 'fitting.seat'];
+const isFoot = (o) => FEET.includes(o.fitting?.fitting);
+
+/**
+ * Each printed foot's (a foot's, a levelling foot's, a castor plate's or a stacking foot's) fitting.margin, and a castor
+ * plate's fitting.seat, judged at the load the frame puts on it: the largest downward reaction at the beam's end it
+ * stands under, over the frame's load cases, with the joins' springs and with them rigid (the larger taken). A load
+ * given in the item's fitting is kept where it is the larger. Where the frame is not solved, or holds nothing at that
+ * end, the part is judged at the load it was drawn for, and a default load is said to be one, not the frame's.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ model: object, results: object[] } | null} frame frameChecks's result: the frame's model and each case's solve
+ */
+export function footFindings(s, f, frame) {
+  const items = new Map((s.a.items ?? []).map((it) => [it.id, it]));
+  for (const o of s.objects) {
+    if (!isFoot(o) || o.unplaced || !o.fitting.findings.some((x) => AT_LOAD.includes(x.code))) continue;
+    const it = items.get(o.id),
+      m = o.fitting,
+      given = it?.fitting?.load != null,
+      R = frame && it ? reactionAt(frame, it.at) : null;
+    let at, refs;
+    if (R && R.force > 0 && (!given || R.force > m.load.force)) {
+      const F = +R.force.toFixed(1),
+        resize =
+          m.fitting === 'castor-plate' && F > m.load.force
+            ? `; the plate was drawn for ${mm(m.load.force)} N: give its fitting "load": ${Math.ceil(F)} to size it for this`
+            : given
+              ? `, more than the ${mm(m.load.force)} N its fitting gives`
+              : '';
+      at = frames.footAt(m, F, {
+        from: `the frame's largest reaction at ${R.where}${R.cases > 1 ? `, worst ${R.label}, of its ${R.cases} load cases` : ''}${R.rigid ? ', with the joins rigid' : ''}${resize}`,
+      });
+      refs = { support: R.where, reaction: F };
+    } else if (given)
+      at = frames.footAt(m, m.load.force, {
+        from:
+          R && R.force > 0
+            ? `its fitting's load, more than the frame's reaction of ${mm(R.force)} N`
+            : "its fitting's load",
+      });
+    else
+      at = frames.footAt(m, m.load.force, {
+        from: `the default ${mm(frames.END_DEFAULTS.load.value)} N for one foot, not the frame's load: ${
+          !frame
+            ? 'no frame is solved here'
+            : !R
+              ? `the frame's solve holds nothing at ${it?.at ?? 'its end'}`
+              : 'the frame lifts off it or puts no weight on it in every load case'
+        }`,
+      });
+    for (const x of at.findings) if (AT_LOAD.includes(x.code)) said(f, o, x, refs);
+  }
+}
+// The largest downward force the frame puts on a support at a beam's end (as "z1.a"), over its cases: with the joins'
+// springs, or with them rigid where that is more than a hundredth larger. { force, where, label, cases, rigid }, or
+// null where the solve holds nothing there
+function reactionAt({ model: fm, results }, addr) {
+  const m = typeof addr === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(addr.trim()) : null,
+    b = m && fm.beams.get(m[1]);
+  if (!b) return null;
+  const node = fm.nodeAt(b, m[2] === 'a' ? 0 : b.L),
+    most = (rigid) => {
+      let best = null;
+      for (const r of results ?? []) {
+        const six = (rigid ? r.rigid : r.spring)?.reactions?.[node];
+        if (!six) continue;
+        const force = -dot(six.slice(0, 3), fm.down); // (the support pushes up on the frame: the foot carries its opposite)
+        if (!best || force > best.force) best = { force, where: `${m[1]}.${m[2]}`, label: r.case.label, rigid };
+      }
+      return best;
+    };
+  const spring = most(false),
+    rigid = most(true),
+    best = rigid && (!spring || rigid.force > 1.01 * spring.force) ? rigid : spring;
+  return best && { ...best, cases: results.length };
 }

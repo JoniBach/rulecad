@@ -23,8 +23,9 @@ import {
   lengthFor,
 } from '@rulecad/fixings';
 import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf } from './fitting.mjs';
-import { partSetup, loadOk, weigh, closingFindings, bendMargin } from './panel.mjs';
+import { partSetup, loadOk, weigh, closingFindings, bendMargin, marginFinding } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
+import { section } from './profile.mjs';
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -387,6 +388,91 @@ export function endCap(m, o = {}) {
 }
 
 // ---------- feet ----------
+const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
+// What bears a foot's load: the smaller of its pad (or a bought stud's nut seat) and the beam's own section, which is
+// all of the beam's end that touches it (#378)
+function bearsOn(p, pad, nut = null) {
+  const sec = section(p, { torsion: false }).area,
+    on = [['pad', pad], ['section', sec], ...(nut != null ? [['nut', nut]] : [])].reduce((a, b) =>
+      b[1] < a[1] ? b : a,
+    );
+  return { on: on[0], area: r3(on[1]), pad: r3(pad), section: r3(sec), ...(nut != null ? { nut: r3(nut) } : {}) };
+}
+const bearSaid = (b) =>
+  !b
+    ? ''
+    : ` on ${mm(b.area)} mm² ${b.on === 'section' ? "of the beam's section (its pad is wider)" : b.on === 'nut' ? "under the stud's nut (its hex seat less the stud's hole)" : 'of its pad (less its counterbore)'}`;
+// A foot's load in words, at F N
+function loadWhat(kind, F, o = {}) {
+  if (kind === 'foot') return `${mm(F)} N down the beam onto the floor`;
+  if (kind === 'levelling-foot')
+    return o.printed
+      ? `${mm(F)} N down the foot, and a tenth of it across the pad's stem`
+      : `${mm(F)} N down the stud's nut onto the body`;
+  if (kind === 'castor-plate')
+    return `${mm(F)} N up the castor, half on each pair of its bolts, ${mm(o.lever)} mm past the beam's edge`;
+  return `${mm(F)} N of the frame above on the beam below, through the floor`;
+}
+// What a foot's load does to it, for its fitting.margin
+function marginSaid(m) {
+  const at = `${mm(m.stress)} MPa`;
+  if (m.fitting === 'castor-plate') return `under ${m.load.what}, it bends at the beam's edge to ${at}`;
+  if (m.fitting === 'levelling-foot' && m.printed) return `under ${m.load.what}, the stem bends to ${at}`;
+  if (m.fitting === 'levelling-foot') return `under ${m.load.what}, the body bears to ${at}${bearSaid(m.bearing)}`;
+  return `under ${m.load.what}, it bears at ${at}${bearSaid(m.bearing)}`;
+}
+// A castor plate's bolts: tightened as the seat allows, each clamps the castor with twice its share of the load
+// (a quarter of it), or the seat warns
+function boltsFinding(m, F) {
+  const share = F / 4,
+    enough = m.bolts.clamp >= FITTING_DEFAULTS.margin.value * share;
+  return finding(
+    enough ? 'pass' : 'warn',
+    `${m.bolts.said}. ${enough ? `That clamps it with ${Math.round(m.bolts.clamp)} N, more than twice its share of the load (${mm(share)} N)` : `That clamps it with ${Math.round(m.bolts.clamp)} N, less than twice its share of the load (${mm(share)} N): a castor with more or larger bolts`}. The plastic's strength under a head is an estimate`,
+    'fitting.seat',
+    { values: { ...m.bolts.values, share: r3(share) } },
+  );
+}
+
+/**
+ * A foot, a levelling foot, a castor plate or a stacking foot as drawn, judged at another load: the frame's reaction
+ * at the end it stands under, where that is known. Its sizes stay as drawn (a castor plate's thickness is sized from
+ * the load it was drawn for: give that load to size it for this one), its stress scales with the load, and its
+ * fitting.margin (and a castor plate's fitting.seat) are said again at this load.
+ * @param {object} m the part's model (footModel, levellingFootModel, castorPlateModel, stackingFootModel)
+ * @param {number} F the load, N @param {{ from?: string }} [o] from: where the load comes from, said after it
+ * @returns {object} the model at that load: load, stress, margin and findings changed, drawnFor the load it was drawn for
+ */
+export function footAt(m, F, o = {}) {
+  if (!FEET.includes(m?.fitting))
+    throw new Error(
+      `footAt: give a foot's, a levelling foot's, a castor plate's or a stacking foot's model, not ${shown(m?.fitting ?? m)}`,
+    );
+  loadOk('footAt', F, 'the force on the foot');
+  if (o.from != null && typeof o.from !== 'string')
+    throw new Error(`footAt: from is where the load comes from, in words (got ${shown(o.from)})`);
+  const was = m.load.force,
+    stress = r3((m.stress * F) / was),
+    at = {
+      ...m,
+      load: {
+        ...m.load,
+        force: F,
+        what: `${loadWhat(m.fitting, F, { printed: m.printed, lever: m.load.lever })}${o.from ? ` (${o.from})` : ''}`,
+      },
+      stress,
+      margin: r3(m.strength / stress),
+      drawnFor: m.drawnFor ?? was,
+    };
+  at.findings = m.findings.map((x) =>
+    x.code === 'fitting.margin'
+      ? marginFinding(at, m.strength, marginSaid(at))
+      : x.code === 'fitting.seat' && m.bolts
+        ? boltsFinding(at, F)
+        : x,
+  );
+  return at;
+}
 // A pad on the end: the outline grown by rim, a counterbore for the screw into the end's bore from its far side
 function padModel(what, kind, profile, o, keys, printedEnd = null) {
   const { end, p, k, rect, map } = endSetup(what, profile, o, keys),
@@ -429,8 +515,9 @@ export function footModel(profile, o = {}) {
   const floor = Math.max(up(FITTING_DEFAULTS.least.value * sc.major, k.layer), up(4 * k.layer, k.layer)),
     sink = up((fixingModel(b.thread).figures.head_height?.value ?? sc.major) + 0.5, k.layer),
     t = r3(floor + sink);
-  const area = (p.width + 2 * rim) * (p.height + 2 * rim) - (Math.PI * (sc.dk + 1) ** 2) / 4,
-    stress = r3(F / area),
+  // the end bears on the pad over the smaller of the pad (less its counterbore) and the beam's own section (#378)
+  const bearing = bearsOn(p, (p.width + 2 * rim) * (p.height + 2 * rim) - (Math.PI * (sc.dk + 1) ** 2) / 4),
+    stress = r3(F / bearing.area),
     margin = r3(k.S / stress),
     fits = b.printed
       ? { thread: b.thread, floor, printed: true, length: null, tap: null }
@@ -462,9 +549,11 @@ export function footModel(profile, o = {}) {
       },
     ],
     ops: [{ op: 'tap', at: s.tapAt, thread: b.thread, ...(fits.tap != null ? { depth: fits.tap } : {}) }],
-    load: { force: F, what: `${F} N down the beam onto the floor` },
+    load: { force: F, what: loadWhat('foot', F) },
     stress,
     margin,
+    strength: k.S,
+    bearing,
     size: { thickness: t, floor, rim },
     volume: 0,
     grams: 0,
@@ -485,7 +574,7 @@ export function footModel(profile, o = {}) {
   closingFindings(m, {
     S: k.S,
     sizeText: `${mm(t)} mm thick (a ${mm(floor)} mm floor under a ${mm(sink)} mm counterbore for the head), ${mm(rim)} mm past the beam each way`,
-    marginText: `under ${m.load.what}, it bears at ${mm(stress)} MPa`,
+    marginText: marginSaid(m),
     pose: "as it stands, the beam's side down, its counterbore opening up",
   });
   return m;
@@ -556,16 +645,16 @@ export function levellingFootModel(profile, o = {}) {
     pad = r3(across + 2 * s.rim);
   const fits = { ...endScrew(b.thread, floor), floor },
     at = s.map(b.at);
-  // the pad's stem in bending at its root under a side push of a tenth of the load, as on uneven ground
   // printed: the pad's stem bent at its root by a side push of a tenth of the load, as on uneven ground; bought (a steel
-  // stud): the body's floor bearing the load
+  // stud): the stud's nut bearing on the body over its hex seat less the stud's hole, or the body on the beam's end
+  // where that is smaller (#378)
   const side = F / 10,
     root = st.core,
-    stress = r3(
-      printed
-        ? (32 * side * threadLen) / (Math.PI * root ** 3)
-        : F / ((Math.PI / 4) * (across ** 2 - (st.major + 0.6) ** 2)),
-    ),
+    studHole = (Math.PI / 4) * (st.major + 0.6) ** 2,
+    bearing = printed
+      ? null
+      : bearsOn(p, (Math.PI / 4) * across ** 2 - studHole, (Math.sqrt(3) / 2) * nutModel(stud).flats ** 2 - studHole),
+    stress = r3(printed ? (32 * side * threadLen) / (Math.PI * root ** 3) : F / bearing.area),
     margin = r3(k.S / stress);
   const m = {
     kind: 'fitting',
@@ -605,14 +694,11 @@ export function levellingFootModel(profile, o = {}) {
           { kind: 'nut', name: nutModel(stud).name, thread: stud, count: 1 },
           { kind: 'foot', name: `a levelling foot on an ${stud} stud`, thread: stud, count: 1 },
         ],
-    load: {
-      force: F,
-      what: printed
-        ? `${F} N down the foot, and a tenth of it across the pad's stem`
-        : `${F} N down the stud's nut onto the body`,
-    },
+    load: { force: F, what: loadWhat('levelling-foot', F, { printed }) },
     stress,
     margin,
+    strength: k.S,
+    bearing,
     size: { height: r3(floor + well + threadLen + nutH), range, across },
     volume: 0,
     grams: 0,
@@ -638,7 +724,7 @@ export function levellingFootModel(profile, o = {}) {
   closingFindings(m, {
     S: k.S,
     sizeText: `a body ${mm(across)} mm across and ${mm(floor + well + (printed ? threadLen : nutH + range))} mm high, ${printed ? `its ${stud} thread printed, the pad's stem ${mm(threadLen)} mm: ${mm(range)} mm of travel with ${mm(engage)} mm always engaged` : `an ${stud} nut sunk in its top for the bought foot's stud`}`,
-    marginText: `under ${m.load.what}, ${printed ? 'the stem bends' : 'the body bears'} to ${mm(stress)} MPa`,
+    marginText: marginSaid(m),
     pose: `as they stand, threads upright${printed ? ', the pad on its foot' : ''}`,
   });
   return m;
@@ -894,12 +980,10 @@ export function castorPlateModel(profile, o = {}) {
     ],
     torque: held.torque,
     ops: [{ op: 'tap', at: s.tapAt, thread: b.thread, depth: fits.tap }],
-    load: {
-      force: F,
-      what: `${F} N up the castor, half on each pair of its bolts, ${mm(worst.lever)} mm past the beam's edge`,
-    },
+    load: { force: F, what: loadWhat('castor-plate', F, { lever: worst.lever }), lever: r3(worst.lever) },
     stress,
     margin,
+    strength: k.S,
     size: { thickness: t, x: 2 * X, y: 2 * Y },
     volume: 0,
     grams: 0,
@@ -917,31 +1001,24 @@ export function castorPlateModel(profile, o = {}) {
   ending(m, k, fits);
   // the castor's bolts: their heads on the plate's beam side, what the plastic under each takes and the torque for it.
   // Tightened so, each clamps the castor with twice its share of the load, a quarter of it, or more
-  const share = F / 4,
-    enough = held.clamp >= FITTING_DEFAULTS.margin.value * share;
-  m.findings.push(
-    finding(
-      enough ? 'pass' : 'warn',
-      `four ${len.name} bolts hold the castor, their heads on the plate's beam side${washer ? `, each on ${an(wm.name)}` : ''}, through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate${o.top == null ? ' (END_DEFAULTS.top, an estimate: give top from its drawing)' : ''} into ${an(nutModel(o.thread).name)} under it. ${washer ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), so each has a washer, ${mm(wm.diameter)} mm across: ` : ''}${cramped ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), and ${an(wants.name)}, ${mm(wants.diameter)} mm across, has no room beside the beam (the holes lie ${mm(Math.min(hx, hy))} mm from the middle, ${mm(room(Math.max(bolt.dk, wants.diameter)))} mm wanted), so each head bears on the plate bare: ` : ''}tighten each to ${mm(held.torque)} N·m at most: ${washer ? 'the washer' : 'its head'} bears on ${mm(held.area)} mm² of ${k.mat.name.toUpperCase()}, ${seatSays(held).replace(/\. The plastic's.*$/, '')}. ${enough ? `That clamps it with ${Math.round(held.clamp)} N, more than twice its share of the load (${mm(share)} N)` : `That clamps it with ${Math.round(held.clamp)} N, less than twice its share of the load (${mm(share)} N): a castor with more or larger bolts`}. The plastic's strength under a head is an estimate`,
-      'fitting.seat',
-      {
-        values: {
-          torque: held.torque,
-          clamp: held.clamp,
-          takes: held.takes,
-          full: held.full,
-          washer,
-          length: len.length,
-          count: 4,
-          share: r3(share),
-        },
-      },
-    ),
-  );
+  m.bolts = {
+    clamp: held.clamp,
+    said: `four ${len.name} bolts hold the castor, their heads on the plate's beam side${washer ? `, each on ${an(wm.name)}` : ''}, through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate${o.top == null ? ' (END_DEFAULTS.top, an estimate: give top from its drawing)' : ''} into ${an(nutModel(o.thread).name)} under it. ${washer ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), so each has a washer, ${mm(wm.diameter)} mm across: ` : ''}${cramped ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), and ${an(wants.name)}, ${mm(wants.diameter)} mm across, has no room beside the beam (the holes lie ${mm(Math.min(hx, hy))} mm from the middle, ${mm(room(Math.max(bolt.dk, wants.diameter)))} mm wanted), so each head bears on the plate bare: ` : ''}tighten each to ${mm(held.torque)} N·m at most: ${washer ? 'the washer' : 'its head'} bears on ${mm(held.area)} mm² of ${k.mat.name.toUpperCase()}, ${seatSays(held).replace(/\. The plastic's.*$/, '')}`,
+    values: {
+      torque: held.torque,
+      clamp: held.clamp,
+      takes: held.takes,
+      full: held.full,
+      washer,
+      length: len.length,
+      count: 4,
+    },
+  };
+  m.findings.push(boltsFinding(m, F));
   closingFindings(m, {
     S: k.S,
     sizeText: `${mm(2 * X)} x ${mm(2 * Y)} mm, ${mm(t)} mm thick, a counterbore ${mm(sink)} mm deep on its castor side for the screw into the end, four ${o.thread} holes for the castor`,
-    marginText: `under ${m.load.what}, it bends at the beam's edge to ${mm(stress)} MPa`,
+    marginText: marginSaid(m),
     pose: 'its beam side down, the counterbore opening up',
   });
   return m;
@@ -993,8 +1070,11 @@ export function stackingFootModel(profile, o = {}) {
   const t = r3(floor + sink + depth),
     fits = { ...endScrew(b.thread, floor), floor },
     at = s.map(b.at);
+  // the beam above bears on the floor over the smaller of the floor (less its counterbore) and the beam's own section,
+  // and the floor on the beam below the same way (#378)
   const area = 2 * (p.width + p.height + 4 * k.fit) * wall,
-    stress = r3(F / ((p.width + 2 * wall) * (p.height + 2 * wall) - Math.PI * (sc.dk / 2 + 0.5) ** 2)),
+    bearing = bearsOn(p, (p.width + 2 * wall) * (p.height + 2 * wall) - Math.PI * (sc.dk / 2 + 0.5) ** 2),
+    stress = r3(F / bearing.area),
     margin = r3(k.S / stress);
   const m = {
     kind: 'fitting',
@@ -1025,9 +1105,11 @@ export function stackingFootModel(profile, o = {}) {
       },
     ],
     ops: [{ op: 'tap', at: s.tapAt, thread: b.thread, depth: fits.tap }],
-    load: { force: F, what: `${F} N of the frame above on the beam below, through the floor` },
+    load: { force: F, what: loadWhat('stacking-foot', F) },
     stress,
     margin,
+    strength: k.S,
+    bearing,
     size: { thickness: t, depth, wall },
     volume: 0,
     grams: 0,
@@ -1048,7 +1130,7 @@ export function stackingFootModel(profile, o = {}) {
   closingFindings(m, {
     S: k.S,
     sizeText: `${mm(t)} mm thick: a ${mm(floor)} mm floor, a ${mm(sink)} mm counterbore for the head, a socket ${mm(depth)} mm deep the beam's outline and the fit, its wall ${mm(wall)} mm`,
-    marginText: `under ${m.load.what}, it bears at ${mm(stress)} MPa`,
+    marginText: marginSaid(m),
     pose: 'its beam side down, the socket up',
   });
   return m;

@@ -276,16 +276,8 @@ export function sidePart({ loop, width, tongue = null, holes = [], pockets = [],
 
 // The kit's findings every printed part ends with: its size, its margin at its named load, how it prints, its mass
 function closing(m, { S, sizeText, marginText, pose }) {
-  const ok = m.margin >= want() - 1e-9;
   m.findings.push(finding('info', `${m.title}: ${sizeText}`, 'fitting.size', { values: { ...m.size } }));
-  m.findings.push(
-    finding(
-      ok ? 'pass' : 'fail',
-      `${marginText}, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want()}× asked` : `short of the ${want()}× asked`}): by beam formulas, an estimate`,
-      'fitting.margin',
-      { values: { load: m.load.force, stress: m.stress, strength: S, margin: m.margin } },
-    ),
-  );
+  m.findings.push(marginFinding(m, S, marginText));
   m.findings.push(
     finding(
       'info',
@@ -307,6 +299,19 @@ export function weigh(m, solid, density) {
 }
 /** @internal The closing findings, shared with the door's and the ends' parts. */
 export { closing as closingFindings };
+/**
+ * @internal A part's fitting.margin: its strength over its stress at its load, against the margin asked.
+ * @param {{ margin: number, material: string, load: { force: number }, stress: number }} m @param {number} S the plastic's strength, MPa @param {string} marginText what the load does @returns {object}
+ */
+export function marginFinding(m, S, marginText) {
+  const ok = m.margin >= want() - 1e-9;
+  return finding(
+    ok ? 'pass' : 'fail',
+    `${marginText}, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want()}× asked` : `short of the ${want()}× asked`}): by beam formulas, an estimate`,
+    'fitting.margin',
+    { values: { load: m.load.force, stress: m.stress, strength: S, margin: m.margin } },
+  );
+}
 const screwFinding = (m, fits, sc) =>
   m.findings.push(
     fits

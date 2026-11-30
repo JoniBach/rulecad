@@ -1127,6 +1127,27 @@ holes, a rail that starts under the plate, and an idler block that meets the rai
 | `castorPlateModel(profile, { holes, thread, top? })` | A plate for a castor whose hole spacing (from its maker's drawing) and bolts are given, screwed into the end's bore. Its thickness is sized from bending at the beam's edge each way, each pair of bolts on its own lever over its own section, the worse taken: a rectangular castor's long lever governs. Its four bolts are its `hardware` (chosen to length through the plate and the castor's top plate, `top`, 3 mm where not given, an estimate, into a nut), with a plain washer under each head where the bare seat cannot take the bolt tightened fully and the washer has room beside the beam, and `torque`, the most to tighten them to (finding `fitting.seat`). Refused where the castor's bolts' heads would sit under the beam | Beam side down |
 | `stackingFootModel(profile)` | A plate on the end with a socket under it that fits over the end of the same profile below | Beam side down |
 
+Each foot is judged at a named load, `load` in newtons, the force down the beam onto it (`END_DEFAULTS.load`, 250 N,
+a quarter of a 100 kg machine, where none is given). A foot and a stacking foot bear on the smaller of their pad and
+the beam's own section, since the beam's end touches no more of the pad than that: a 2020 foot at 250 N bears on the
+beam's 182.49 mm², 1.37 MPa, 28.5 times under PLA's strength. A levelling foot on a bought stud bears on the stud's
+nut, its hex seat less the stud's hole. A printed levelling foot's stem is bent by a tenth of the load across it, as
+on uneven ground; a castor plate is bent at the beam's edge, and is the one end part whose thickness is sized from the
+load.
+
+`footAt(m, load, { from })` judges a part as drawn at another load: its stress scales with the load, its sizes stay,
+and its `fitting.margin` (and a castor plate's `fitting.seat`) are said again, `from` said after the load. cad's check
+does this for every printed foot under a frame it solves, at the largest downward reaction at that beam's end over
+the frame's load cases, and names it: a box carrying 400 kg on four printed M12 levelling feet puts about 987 N on
+each, where the stem bends to 25 MPa, 1.56 times under PLA's strength, short of the 2 times asked. Where no frame is
+solved, the margin says its load is the default, not the frame's. A castor plate under a frame heavier than it was
+drawn for says to give its fitting that load, so it is sized for it.
+
+```js
+footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.56: short of the 2× asked
+footModel('2020-misumi-hfs5').bearing                       // { on: 'section', area: 182.488, pad: 505.118, section: 182.488 }
+```
+
 Each part screwed into the end gives the most torque to tighten its screw to (finding `fitting.torque`): half what
 the plastic under the head takes, by `seating` of @rulecad/fixings, as cad's fasten check gives it (an M5 cap on a PLA
 foot: 0.62 N·m).
@@ -1653,7 +1674,7 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `JIG_KINDS`, `JIG_DEFAULTS`, `drillGuideModel(beam, op, { from?, load? })`, `drillGuide(m, { pose?, mark? })`, `tapGuideModel(beam, op, { shank?, load? })`, `tapGuide(m, { pose?, mark? })`, `lengthStopModel(profile, length, { load? })`, `lengthStop(m, { part?, mark? })`, `squareCornerModel({ profile, face?, end?, length? }, { profile, face?, edge? }, { hand?, load? })`, `squareCorner(m, { pose?, mark? })` | Jigs for hand tools: a drill guide and a tap guide from a beam's operations, a cut-length stop with its gauge, and a squaring corner; each takes `printer` and `material` too |
 | `FRAME_KINDS`, `FRAME_JOINS`, `FRAME_FEET`, `FRAME_GEN`, `frameModel(kind, o)`, `box(o)`, `portal(o)`, `table(o)`, `gantry(o)`, `shelf(o)` | Frames from a size: the kinds, the joins and feet a generator takes, its working figures, and each generator's beams, joins and ends (Frames from a size) |
 | `squareness(width, height, { tolerance?, cuts?, plays? })` | A bay's two diagonals, inside corner to inside corner, and the difference between them to accept, stacked from its cuts and its joins' play, with the lean it stands for |
-| `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate`, `stackingFootModel`, `stackingFoot` | The printed parts for a beam's end |
+| `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate`, `stackingFootModel`, `stackingFoot`, `footAt(m, load, { from })` | The printed parts for a beam's end, and a foot as drawn judged at another load |
 | `beamModel(profile, { length, ends?, ops?, material?, given?, cells?, printed? })` | A beam's model: mass, centre of mass, figures, places, anchors, operations; printed, a printed part |
 | `printedProfile(series, { nut?, printer?, pull?, material? })`, `PRINTED_SERIES` | A printable profile and its slot as rule sets, and the nut each size is drawn round |
 | `printedSection(profile, { walls?, infill?, line?, between? })`, `PRINTED_DEFAULTS`, `printerFigures(what, printer)` | A printed section's figures from its walls and infill (`between: [x0, x1]`: the part between two upright cuts, as a splice's half); the working figures printed beams use; a printer's figures |

@@ -36,9 +36,14 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
       assert.deepEqual([s.values.count, s.values.length, s.values.washer, s.values.torque], [4, 25, true, 1.82]);
       assert.match(s.text, /four M6x25 cap bolts hold the castor/);
     }
-    // its plate's margin is the long lever's: 40 mm over its 54 mm depth, 11 mm thick, 4.59 MPa, 8.49 times under PLA's
-    const margin = findings.find((x) => x.code === 'fitting.margin' && x.refs?.item === 'foot-z1');
-    assert.ok(Math.abs(margin.values.margin - 39 / ((6 * 125 * 40) / (54 * 11 * 11))) < 0.05 * 8.49, margin.text);
+    // its plate's margin is the long lever's: 40 mm over its 54 mm depth, 11 mm thick (sized for 250 N: 4.59 MPa, 8.49
+    // times under PLA's), judged at the frame's reaction at its end, half of it on each pair of bolts (#378)
+    const margin = findings.find((x) => x.code === 'fitting.margin' && x.refs?.item === 'foot-z1'),
+      F = margin.values.load,
+      want = 39 / ((6 * (F / 2) * 40) / (54 * 11 * 11));
+    assert.ok(F > 0 && F < 250, `the cart's own reaction, well under the default: ${margin.text}`);
+    assert.ok(Math.abs(margin.values.margin - want) < 0.05 * want, margin.text);
+    assert.match(margin.text, /\(the frame's largest reaction at z1\.a(, with the joins rigid)?\)/);
     // each plate is screwed into its upright's tapped end, and its screw is seated and given a torque by the fasten check
     const fastenSeat = findings.filter((x) => x.code === 'fasten.seat' && /foot-z\d screwed into/.test(x.text));
     assert.equal(fastenSeat.length, 4);
