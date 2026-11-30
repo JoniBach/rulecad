@@ -13,10 +13,33 @@ const MAX_NESTING = 256;
 function parseXML(text) {
   const root = { name: '#root', attrs: {}, children: [] },
     stack = [root];
+  // Read from one < to the next, each tried once where it stands: a comment, CDATA or <?…?> runs to its own end, and
+  // one never closed is refused (a pattern that looked for its end from every < would take time by the square of the
+  // file, minutes for a megabyte of "<!--").
   const re =
-    /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE(?:[^[>]|\[[\s\S]*?\])*>|<\/\s*([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/gi;
+    /<\/\s*([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<!DOCTYPE(?:[^[>]|\[[^\]]*\])*>/iy;
+  const ends = [
+    ['<!--', '-->', 'a comment'],
+    ['<![CDATA[', ']]>', 'a CDATA section'],
+    ['<?', '?>', 'an instruction (<?)'],
+  ];
   let m;
-  while ((m = re.exec(text))) {
+  for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at)) {
+    const end = ends.find(([open]) => text.startsWith(open, at));
+    if (end) {
+      const e = text.indexOf(end[1], at + end[0].length);
+      if (e < 0) throw refuse('svg.input', `svgToStrokes: this SVG has ${end[2]} that is never closed: it is refused`);
+      at = e + end[1].length;
+      continue;
+    }
+    re.lastIndex = at;
+    if (!(m = re.exec(text))) {
+      if (/^<!DOCTYPE/i.test(text.slice(at, at + 9)))
+        throw refuse('svg.input', 'svgToStrokes: this SVG has a <!DOCTYPE that is never closed: it is refused');
+      at++;
+      continue;
+    }
+    at = re.lastIndex;
     if (m[1]) {
       for (let i = stack.length - 1; i > 0; i--)
         if (stack[i].name === m[1]) {
@@ -55,7 +78,8 @@ const applyM = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y +
 function parseTransform(s, findings, where) {
   let M = [1, 0, 0, 1, 0, 0];
   if (!s) return M;
-  const re = /([a-zA-Z]+)\s*\(([^)]*)\)/g;
+  // (no ( inside the brackets, so that "a(a(a(…" is read in one pass, not once from each opening)
+  const re = /([a-zA-Z]+)\s*\(([^()]*)\)/g;
   let m;
   while ((m = re.exec(s))) {
     const a = (m[2].match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) || []).map(Number);
@@ -119,10 +143,19 @@ const lengthMM = (l) =>
           : null;
 
 // ---------- flattening ----------
-function flatten(out, p0, p1, p2, p3, tol, depth = 0) {
+// A drawing is flattened into at most two million points: a curve with control points far out (1e300, or a scale that
+// puts them there) halves to the full depth, 16 million points from one curve, and a few such fill memory.
+const MAX_POINTS = 2_000_000;
+const tooManyPoints = () =>
+  refuse(
+    'svg.input',
+    `svgToStrokes: this SVG flattens to more than ${MAX_POINTS.toLocaleString('en-GB')} points, more than a drawing needs: it is refused (look for a curve or a scale far larger than the page)`,
+  );
+function flatten(out, p0, p1, p2, p3, tol, room, depth = 0) {
   const d1 = Math.hypot(p1[0] - (2 * p0[0] + p3[0]) / 3, p1[1] - (2 * p0[1] + p3[1]) / 3);
   const d2 = Math.hypot(p2[0] - (p0[0] + 2 * p3[0]) / 3, p2[1] - (p0[1] + 2 * p3[1]) / 3);
   if (0.75 * Math.max(d1, d2) <= tol || depth >= 24) {
+    if (--room.left < 0) throw tooManyPoints();
     out.push(p3);
     return;
   }
@@ -133,8 +166,8 @@ function flatten(out, p0, p1, p2, p3, tol, depth = 0) {
     ab = mid(a, b),
     bc = mid(b, c),
     m = mid(ab, bc);
-  flatten(out, p0, a, ab, m, tol, depth + 1);
-  flatten(out, m, bc, c, p3, tol, depth + 1);
+  flatten(out, p0, a, ab, m, tol, room, depth + 1);
+  flatten(out, m, bc, c, p3, tol, room, depth + 1);
 }
 
 // An SVG arc as cubic pieces in user space (SVG 1.1 F.6.5, then at most 30 degrees a piece)
@@ -348,12 +381,15 @@ function parsePath(d, findings, where) {
   return segs;
 }
 
-function strokeOf(sub, M, tol) {
+function strokeOf(sub, M, tol, room) {
   const points = [applyM(M, sub.start)];
   for (const s of sub.segs) {
     const p0 = points[points.length - 1];
-    if (s.line) points.push(applyM(M, s.line));
-    else if (s.cubic) flatten(points, p0, applyM(M, s.cubic[0]), applyM(M, s.cubic[1]), applyM(M, s.cubic[2]), tol);
+    if (s.line) {
+      if (--room.left < 0) throw tooManyPoints();
+      points.push(applyM(M, s.line));
+    } else if (s.cubic)
+      flatten(points, p0, applyM(M, s.cubic[0]), applyM(M, s.cubic[1]), applyM(M, s.cubic[2]), tol, room);
     else {
       const q = applyM(M, s.quad[0]),
         p3 = applyM(M, s.quad[1]);
@@ -364,6 +400,7 @@ function strokeOf(sub, M, tol) {
         [p3[0] + (2 / 3) * (q[0] - p3[0]), p3[1] + (2 / 3) * (q[1] - p3[1])],
         p3,
         tol,
+        room,
       );
     }
   }
@@ -630,14 +667,15 @@ export function svgToStrokes(svgText, opts = {}) {
     strokes = [],
     tol = tolerance / 2,
     counts = {},
-    skipped = {};
+    skipped = {},
+    room = { left: MAX_POINTS };
   const vp = viewportMatrix(rootEl, opts, findings, true, ctx);
   const emit = (el, M) => {
     const tag = local(el.name);
     counts[tag] = (counts[tag] || 0) + 1;
     const base = el.attrs.id || `${tag}${counts[tag]}`;
     shapeSubs(el, ctx, findings, base).forEach((sub, i, all) => {
-      const s = strokeOf(sub, M, tol);
+      const s = strokeOf(sub, M, tol, room);
       if (s.points.length >= 2)
         strokes.push({ name: all.length > 1 ? `${base}#${i + 1}` : base, points: s.points, closed: s.closed });
     });

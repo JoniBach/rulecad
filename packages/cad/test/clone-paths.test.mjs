@@ -46,3 +46,25 @@ test("cad clone refuses a board's model path that climbs out of the board's fold
     done();
   }
 });
+
+test("cad clone refuses a remote model path that leads out of the board's repository or KiCad's library", async () => {
+  const { modelSource } = await import('../lib/clone.mjs');
+  const got = { github: { owner: 'o', repo: 'r', commit: 'abc', file: 'hw/board.kicad_pcb' }, licence: 'MIT' };
+  // a web address reads %2e%2e as .. and a backslash as /: these climb to another repository under the board's licence
+  for (const p of [
+    '${KIPRJMOD}/%2e%2e/%2e%2e/%2e%2e/%2e%2e/evil/repo/main/x.wrl',
+    '${KIPRJMOD}/..\\..\\..\\..\\evil\\repo\\main\\x.wrl',
+  ])
+    await assert.rejects(() => modelSource(p, got), /its path leaves the board's repository/, p);
+  // and out of KiCad's library on gitlab.com, to be copied in under KiCad's licence
+  for (const p of [
+    '${KICAD6_3DMODEL_DIR}/../../../../../evil/x/-/raw/main/x.wrl',
+    '${KICAD6_3DMODEL_DIR}/%2E%2E/%2e%2e/x.wrl',
+  ])
+    await assert.rejects(() => modelSource(p, got), /its path leaves KiCad's model library/, p);
+  const ok = await modelSource('${KICAD6_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl', got);
+  assert.equal(
+    ok.url,
+    'https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/6.0.11/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl',
+  );
+});

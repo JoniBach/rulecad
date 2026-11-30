@@ -143,11 +143,16 @@ export function read3mf(buf, limits = {}) {
   );
   const root = Object.keys(models).find((n) => /^\/3D\/3dmodel\.model$/i.test(n)) || Object.keys(models)[0];
   if (!root) throw new Error('no 3D model in the 3MF');
-  const objects = readObjects3mf(models, most);
-  const items = [...models[root].matchAll(/<item\b([^>]*)\/>/g)].map((it) => ({
-    ref: `${attr3mf(it[1], 'p:path') || root}#${attr3mf(it[1], 'objectid')}`,
-    transform: attr3mf(it[1], 'transform'),
-  }));
+  const objects = readObjects3mf(models, most, follows);
+  const items = [];
+  for (const it of models[root].matchAll(/<item\b([^>]*)\/>/g)) {
+    // (counted as they are read: a small file can name millions of build items, each one more placing)
+    if (items.length >= follows) throw tooManyPlaces(follows);
+    items.push({
+      ref: `${attr3mf(it[1], 'p:path') || root}#${attr3mf(it[1], 'objectid')}`,
+      transform: attr3mf(it[1], 'transform'),
+    });
+  }
   const tops = items.length
     ? items
     : Object.keys(objects)
@@ -178,15 +183,18 @@ export function read3mf(buf, limits = {}) {
   }
   if (total[0] > most)
     throw new Error(`the 3MF places ${grouped(total[0])} triangles, more than the ${grouped(most)} cad reads`);
-  if (total[1] > follows)
-    throw new Error(
-      `the 3MF places its objects ${grouped(total[1])} times, more than the ${grouped(follows)} cad follows`,
-    );
+  if (total[1] > follows) throw tooManyPlaces(follows, total[1]);
   const out = [];
   const place = (key, M, depth = 0) => {
     const o = objects[key];
     if (!o || depth > 16) return;
-    for (const t of o.tris) out.push(t.map((v) => apply3mf(M, v)));
+    for (const t of o.tris) {
+      const placed = t.map((v) => apply3mf(M, v));
+      // (finite corners and finite transforms can still multiply past what a number holds: 1e200 placed at 1e200)
+      if (!placed.every(finite))
+        throw new Error(`the 3MF places object ${key.split('#')[1]} so far out that its corners are not numbers`);
+      out.push(placed);
+    }
     for (const c of o.components) place(c.ref, mul3mf(parse3mf(c.transform), M), depth + 1);
   };
   for (const it of tops) place(it.ref, parse3mf(it.transform));
@@ -198,22 +206,27 @@ const attr3mf = (s, k) => {
   return m ? m[1] : undefined;
 };
 // Every object in a 3MF's model files: "<file>#<id>" -> { tris, components }, its corners checked as it is read
-function readObjects3mf(models, most) {
+// (Everything is counted as it is read, not after: a file that unpacks to 512 MB of corners, triangles or components
+// would otherwise hold gigabytes before a limit was looked at. A part holds at most three corners for each triangle.)
+function readObjects3mf(models, most, follows) {
   const objects = {};
-  let held = 0;
+  let held = 0,
+    corners = 0,
+    named = 0;
   for (const [file, xml] of Object.entries(models)) {
-    for (const m of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
-      const id = attr3mf(m[1], 'id'),
-        body = m[2],
+    for (const [attrs, body] of objects3mf(xml)) {
+      const id = attr3mf(attrs, 'id'),
         where = `object ${id} (${file.slice(1)})`;
       const verts = [];
       for (const v of body.matchAll(/<vertex\b([^>]*)\/>/g)) {
+        if (++corners > most * 3) throw new Error(`the 3MF holds more than the ${grouped(most * 3)} corners cad reads`);
         const p = ['x', 'y', 'z'].map((k) => Number(attr3mf(v[1], k) ?? NaN));
         if (!finite(p)) throw new Error(`the 3MF's corner ${verts.length + 1} of ${where} is not three numbers`);
         verts.push(p);
       }
       const tris = [];
       for (const t of body.matchAll(/<triangle\b([^>]*)\/>/g)) {
+        if (++held > most) throw new Error(`the 3MF holds more than the ${grouped(most)} triangles cad reads`);
         const ids = ['v1', 'v2', 'v3'].map((k) => Number(attr3mf(t[1], k)));
         const bad = ids.find((i) => !(Number.isInteger(i) && i >= 0 && i < verts.length));
         if (bad !== undefined)
@@ -222,16 +235,44 @@ function readObjects3mf(models, most) {
           );
         tris.push(ids.map((i) => verts[i]));
       }
-      if ((held += tris.length) > most)
-        throw new Error(`the 3MF holds more than the ${grouped(most)} triangles cad reads`);
-      const components = [...body.matchAll(/<component\b([^>]*)\/>/g)].map((c) => ({
-        ref: `${attr3mf(c[1], 'p:path') || file}#${attr3mf(c[1], 'objectid')}`,
-        transform: attr3mf(c[1], 'transform'),
-      }));
+      const components = [];
+      for (const c of body.matchAll(/<component\b([^>]*)\/>/g)) {
+        // (each component named is a placing, or names nothing: either way more than cad follows is refused)
+        if (++named > follows) throw tooManyPlaces(follows);
+        components.push({
+          ref: `${attr3mf(c[1], 'p:path') || file}#${attr3mf(c[1], 'objectid')}`,
+          transform: attr3mf(c[1], 'transform'),
+        });
+      }
       objects[`${file}#${id}`] = { tris, components };
     }
   }
   return objects;
+}
+const tooManyPlaces = (follows, n) =>
+  new Error(
+    n
+      ? `the 3MF places its objects ${grouped(n)} times, more than the ${grouped(follows)} cad follows`
+      : `the 3MF places its objects more than the ${grouped(follows)} times cad follows`,
+  );
+// Each <object …>…</object> in a model file, as [its attributes, what it holds], read in one pass. (A pattern that
+// looks for the closing tag from every opening one takes time by the square of the file: a few kilobytes of <object>
+// with no </object> would hold cad for minutes.) An object never closed ends the reading, as nothing after it can be.
+function* objects3mf(xml) {
+  for (let at = 0; ;) {
+    const s = xml.indexOf('<object', at);
+    if (s < 0) return;
+    if (/\w/.test(xml[s + 7] ?? '')) {
+      at = s + 7; // <objects…>, another tag
+      continue;
+    }
+    const open = xml.indexOf('>', s);
+    if (open < 0) return;
+    const close = xml.indexOf('</object>', open);
+    if (close < 0) return;
+    yield [xml.slice(s + 7, open), xml.slice(open + 1, close)];
+    at = close + 9;
+  }
 }
 // 3MF transforms are 3 × 4, row vectors: p' = p · M (m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32)
 const parse3mf = (s) => {

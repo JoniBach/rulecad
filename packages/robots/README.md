@@ -122,7 +122,8 @@ groups. Text, images and `use` are not drawn, and a finding says so. Lengths fol
 `width` in mm scales to it; without a viewBox a user unit is a CSS pixel; with no size at all a user unit is taken as a
 millimetre, and a finding says so (`unit` overrides all of this). Strokes keep the page's coordinates, x right and y
 down, from the top left. A file whose elements nest more than 256 deep is refused (`svg.input`): no drawing needs that,
-and one made that way to hurt would otherwise run the reader out of stack.
+and one made that way to hurt would otherwise run the reader out of stack. So is a file that flattens to more than
+2,000,000 points, or has a comment, CDATA section or `<!DOCTYPE` that is never closed.
 
 `planToolpath` puts a stroke's `(0, 0)` at the sheet's top left corner, x along `u` and y down the sheet, so a drawing
 is not mirrored. Without a `sheet` or a `transform`, points are used as they are. Each stroke's segments are solved at

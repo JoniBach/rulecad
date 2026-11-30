@@ -115,3 +115,60 @@ test('an empty mesh has no size and no volume: bounds and volume say so', () => 
   assert.deepEqual(m.bounds(t).size, [1, 1, 0]);
   assert.equal(m.volume(t), 0);
 });
+
+// Ways round the limits above, found after the fix: each is counted as it is read, or refused, not held first.
+test('a 3MF naming millions of build items or components is refused as they are read, not after', async () => {
+  const many = (n, s) => s.repeat(n);
+  // two million build items: a small file, refused before they are all held (they took seconds and a gigabyte)
+  const items = await threemf(
+    model(mesh(1), 1).replace('</build>', `${many(2_000_000, '<item objectid="1"/>')}</build>`),
+  );
+  assert.ok(items.length < 512 * 1024, `the file is small (${items.length} bytes)`);
+  const t0 = Date.now();
+  assert.throws(() => m.read3mf(items), /the 3MF places its objects more than the 100,000 times cad follows/);
+  assert.ok(Date.now() - t0 < 5000, `refused in ${Date.now() - t0} ms`);
+  // two million components naming an object that isn't there: each named is counted
+  const parts = `<object id="2" type="model"><components>${many(2_000_000, '<component objectid="9"/>')}</components></object>`;
+  await assert.rejects(
+    async () => m.read3mf(await threemf(model(mesh(1) + parts, 1))),
+    /the 3MF places its objects more than the 100,000 times cad follows/,
+  );
+});
+
+test('a 3MF holding more corners than its triangles could use is refused as they are read', async () => {
+  const lots = '<vertex x="0" y="0" z="0"/>'.repeat(31) + corners;
+  await assert.rejects(
+    async () => m.read3mf(await threemf(model(mesh(1, lots), 1)), { triangles: 10 }),
+    /the 3MF holds more than the 30 corners cad reads/,
+  );
+  assert.equal((await m.read3mf(await threemf(model(mesh(1), 1)), { triangles: 10 })).length, 1);
+});
+
+test('a 3MF placing its corners past what a number holds is refused, not read as sizes that are not numbers', async () => {
+  const far = (t) =>
+    threemf(model(mesh(1), 1).replace('<item objectid="1"/>', `<item objectid="1" transform="${t}"/>`));
+  await assert.rejects(
+    async () => m.read3mf(await far('1e308 0 0 0 1 0 0 0 1 1e308 0 0')),
+    /the 3MF places object 1 so far out that its corners are not numbers/,
+  );
+  // two finite turns, one inside the other, that multiply past a number
+  const nest = `<object id="2"><components><component objectid="1" transform="1e200 0 0 0 1e200 0 0 0 1e200 0 0 0"/></components></object>`;
+  const xml = model(mesh(1) + nest, 2).replace(
+    'objectid="2"/>',
+    'objectid="2" transform="1e200 0 0 0 1e200 0 0 0 1e200 0 0 0"/>',
+  );
+  await assert.rejects(async () => m.read3mf(await threemf(xml)), /so far out that its corners are not numbers/);
+});
+
+test('a 3MF with many objects never closed is read in one pass, not stuck for minutes', async () => {
+  const open = await threemf(model('<object id="1">'.repeat(40_000), 1));
+  const t0 = Date.now();
+  // (an object never closed is not read, as before)
+  assert.throws(() => m.read3mf(open), /the 3MF has no triangles/);
+  assert.ok(Date.now() - t0 < 3000, `read in ${Date.now() - t0} ms (it took 40 s)`);
+  assert.equal(
+    (await m.read3mf(await threemf(model(mesh(1) + '<objects/>' + mesh(2), 2)))).length,
+    1,
+    '<objects> is not <object>',
+  );
+});

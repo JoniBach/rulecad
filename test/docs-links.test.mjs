@@ -22,3 +22,9 @@ test('docs links: a quote in an address is escaped, so it stays inside the href'
     '<a href="https://r.org/a&quot;b">c</a>',
   );
 });
+
+test('docs links: an address with a control character is shown as its words', () => {
+  // a browser skips control characters before a scheme: "\u0001javascript:" would run
+  assert.equal(inline('[run](\u0001javascript:alert)'), 'run');
+  assert.equal(inline('[run](\u001fjavascript:alert)'), 'run');
+});

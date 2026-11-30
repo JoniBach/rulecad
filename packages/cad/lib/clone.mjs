@@ -93,12 +93,32 @@ function inside(dir, file) {
   }
 }
 
-// Where a model's file comes from: { url, licence } (or { file } for a board read from a file), or null
-async function modelSource(path, got) {
+// base + rest, refused if the address it makes leads out of base. (A web address reads "%2e%2e" and a backslash as
+// ".." and "/", so a path the checks on its words pass can still climb to another repository, or out of KiCad's
+// library, and be copied in under a licence that isn't its own.)
+function under(base, rest, what) {
+  const url = base + rest;
+  if (!new URL(url).pathname.startsWith(new URL(base).pathname))
+    throw new Error(`its path leaves ${what}, so cad clone doesn't follow it`);
+  return url;
+}
+
+/**
+ * Where a model's file comes from: { url, licence } (or { file } for a board read from a file), or null. A path that
+ * leads out of the board's folder, its repository or KiCad's library is refused.
+ * @param {string} path the model's path as the board gives it
+ * @param {{ dir?: string, github?: { owner: string, repo: string, commit: string, file: string }, licence?: string }} got where the board came from
+ * @returns {Promise<{ url?: string, file?: string, dir?: string, licence?: string | null, kicad?: boolean } | null>}
+ */
+export async function modelSource(path, got) {
   const kicad = path.match(/^\$\{(?:KICAD(\d+)_3DMODEL_DIR|KISYS3DMOD)\}\/(.+)$/);
   if (kicad)
     return {
-      url: `https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/${KICAD[kicad[1]] ?? KICAD[6]}/${kicad[2]}`,
+      url: under(
+        `https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/${KICAD[kicad[1]] ?? KICAD[6]}/`,
+        kicad[2],
+        "KiCad's model library",
+      ),
       licence: KICAD_LICENCE,
       kicad: true,
     };
@@ -118,6 +138,11 @@ async function modelSource(path, got) {
     parts = nodePath.posix.normalize(nodePath.posix.join(nodePath.posix.dirname(file), own[1])).split('/');
   if (parts[0] === '..' || parts[0] === '')
     throw new Error(`its path leaves the board's repository, so cad clone doesn't follow it`);
+  const inRepo = under(
+    `https://raw.githubusercontent.com/${owner}/${repo}/${commit}/`,
+    parts.join('/'),
+    "the board's repository",
+  );
   const api = (o, r, x) => getJSON(`https://api.github.com/repos/${o}/${r}/${x}`);
   const top = await api(owner, repo, `contents/${encodeURIComponent(parts[0])}?ref=${commit}`).catch(() => null);
   const licenceOf = async (o, r) => (await api(o, r, 'license').catch(() => null))?.license?.spdx_id;
@@ -126,12 +151,16 @@ async function modelSource(path, got) {
     if (!m) return null;
     const lic = await licenceOf(m[1], m[2]);
     return {
-      url: `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${top.sha}/${parts.slice(1).join('/')}`,
+      url: under(
+        `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${top.sha}/`,
+        parts.slice(1).join('/'),
+        "the board's repository",
+      ),
       licence: lic && lic !== 'NOASSERTION' ? lic : null,
     };
   }
   return {
-    url: `https://raw.githubusercontent.com/${owner}/${repo}/${commit}/${parts.join('/')}`,
+    url: inRepo,
     licence: got.licence,
   };
 }
