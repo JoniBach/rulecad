@@ -1,6 +1,6 @@
 // Shape the in-line action's sear hinge: run once after changing the catch's layout or the arms (they set the print's
 // height), and it writes objects/inline-hinge.mjs, which the design reads.
-//   node examples/bench/projects/launcher/shape-hinge.mjs [--watch [port]] [--dry] [--evaluations n]
+//   node examples/bench/projects/launcher/shape-hinge.mjs [--watch [port] [--allow-host name]] [--dry] [--evaluations n]
 // The job: a curve from the frame to the sear that turns about the hinge's middle when the trigger is pulled, storing a
 // little (to bring the sear back), with the least strain, and giving no more than a hair along the line the tooth pulls
 // on under a far stronger spring's pull: a hinge that is also a strut
@@ -20,7 +20,7 @@ const material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.s
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? null : process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true }
 const C = catchOf(v, shaped.params.width), t0 = Date.now(), watch = arg('watch'), dry = !!arg('dry'), evaluations = Number(arg('evaluations')) || v.hinge_evaluations
 const { liveShape } = watch ? await import('../../../../packages/cad/lib/live-shape.mjs') : {}
-const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the sear\'s hinge', job: C.hingeJob }) : null
+const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the sear\'s hinge', job: C.hingeJob, allowHosts: typeof arg('allow-host') === 'string' ? arg('allow-host').split(',') : [] }) : null
 if (view) console.log(`watching at ${view.url}`)
 const r = f.shapeCurve({ ...C.hingeJob, material, evaluations, starts: 30, smooth: 6, runs: 3, onRound: view && ((x) => { view.round(x); return view.stopped() }) })
 const held = f.curveSolver({ ...r.params, width: shaped.params.width }, material).loaded(C.hingeJob.hold.force, C.hingeJob.hold.at)

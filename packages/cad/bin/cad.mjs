@@ -145,10 +145,11 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     assembly with a motor or gears: the drive turning them, cut across the shafts [--turns n]
   cad optimise <project>/<problem>  the stiffest layout for a problem in the project's problems/ (name:variant for a
                                     variant): a picture in .preview/, the result kept for designs [--fresh] [--json]
-                                    [--watch [port]: a live view of it at http://127.0.0.1:8090/, with a stop button];
+                                    [--watch [port]: a live view of it at http://127.0.0.1:8090/, with a stop button]
+                                    [--allow-host <name>: open the live view by that name too, a Tailscale name say];
                                     each run is kept to watch again: <problem>-run.html in .preview/
   cad preview <project>/problems/<problem>  a problem's result and its run, step by step, as a page that needs no
-                                    server (or the run live, with --watch [port])
+                                    server (or the run live, with --watch [port], and --allow-host as for cad optimise)
   cad export <project>/<object>     a 3MF for Bambu Studio in exports/ [--open: open it in Bambu Studio]
   cad show <project>/<object>       the model on display through your show target, with its rules [--ttl 10m]
   cad link <project>/<object>       links to open the model in a browser, and to download its STL or 3MF
@@ -314,6 +315,7 @@ const OPTIONS = [
   'ttl',
   'version',
   'watch',
+  'allow-host',
   'line',
   'unit',
   'rule',
@@ -447,6 +449,21 @@ const takesValue = (a, next) =>
   (a.startsWith('--') && !FLAGS.includes(a.slice(2)) && !(OPTIONAL.includes(a.slice(2)) && String(next).includes('=')));
 const positional = () =>
   args.filter((a, i) => !a.startsWith('--') && a !== '-m' && !(i > 0 && takesValue(args[i - 1], a)));
+// --allow-host name[,name …], as often as wanted: the names a live view (--watch) answers to beside this computer's own
+// (lib/live-guard.mjs), such as a Tailscale name. A name only: a scheme, a path or a port is refused, as a typo.
+const allowedHosts = () => {
+  const names = args
+    .flatMap((a, i) => (a === '--allow-host' ? [args[i + 1]] : []))
+    .flatMap((v) => (v === undefined || v.startsWith('--') ? [undefined] : v.split(',').map((n) => n.trim())));
+  if (names.length && !opt('watch'))
+    throw new Error('--allow-host goes with --watch: it names the live view by another name, so watch the run too');
+  for (const n of names)
+    if (!n || !/^[\w.-]+$/.test(n))
+      throw new Error(
+        `--allow-host takes a computer's name, such as my-laptop or my-laptop.tail0000.ts.net (got "${n ?? ''}")`,
+      );
+  return names;
+};
 // --set name=value,name=value (a value may hold an = of its own)
 const sets = () =>
   Object.fromEntries(
@@ -520,6 +537,7 @@ const howFar = (c) =>
 async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   const [project, name] = String(ref).split('/');
   if (!project || !name) throw new Error('usage: cad optimise <project>/<problem>[:variant]');
+  const allowHosts = allowedHosts();
   const file = problemFile(project, name.split(':')[0]);
   if (fs.existsSync(file)) {
     const bad = schemaFindings(readJson(file), 'problem', path.relative(WS, file));
@@ -535,7 +553,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   if (watch && watch !== true && !(Number(watch) > 0 && Number(watch) < 65536))
     throw new Error(`--watch takes a port number (got "${watch}")`);
   const view = watch
-    ? await liveView({ port: watch === true ? 8090 : Number(watch), title: `cad optimise ${ref}` })
+    ? await liveView({ port: watch === true ? 8090 : Number(watch), title: `cad optimise ${ref}`, allowHosts })
     : null;
   if (view) say(`watching at ${view.url}`);
   let r;

@@ -1,6 +1,6 @@
 // Shape the slide's spring: the curve that brings the pull ring's slide home once the trigger holds the shuttle. Run it
 // after changing the layout or the arms (it prints as tall as they do), and it writes objects/inline-slide.mjs.
-//   node examples/bench/projects/launcher/shape-slide.mjs [--watch [port]] [--dry] [--evaluations n]
+//   node examples/bench/projects/launcher/shape-slide.mjs [--watch [port] [--allow-host name]] [--dry] [--evaluations n]
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +17,7 @@ const material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.s
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? null : process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true }
 const S = slideOf(v, f, shaped.params.width), t0 = Date.now(), watch = arg('watch'), dry = !!arg('dry'), evaluations = Number(arg('evaluations')) || v.slide_evaluations
 const { liveShape } = watch ? await import('../../../../packages/cad/lib/live-shape.mjs') : {}
-const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the slide\'s spring', job: S.job }) : null
+const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the slide\'s spring', job: S.job, allowHosts: typeof arg('allow-host') === 'string' ? arg('allow-host').split(',') : [] }) : null
 if (view) console.log(`watching at ${view.url}`)
 const r = f.shapeCurve({ ...S.job, material, evaluations, starts: 30, smooth: 4, runs: 3, onRound: view && ((x) => { view.round(x); return view.stopped() }) })
 const summary = `${((Date.now() - t0) / 1000).toFixed(0)} s, ${r.evaluations} tries${r.stopped ? ' (stopped)' : ''}: ${(r.strain * 100).toFixed(2)}% strain, ${r.energy.toFixed(2)} mJ${r.ok ? '' : `; ${r.why.join('; ')}`}`

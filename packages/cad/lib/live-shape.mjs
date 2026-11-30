@@ -5,13 +5,16 @@
 // thread posts each round, and the page's stop button sets a shared flag it reads between rounds.
 import http from 'node:http';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { liveGuard } from './live-guard.mjs';
 
 /**
  * Starts the server; resolves once it listens.
- * @param {{ port?: number, host?: string, title: string, job: { region: { lo: number[], hi: number[] }, root: number[], tip: number[], mirror?: number, travel?: number, moves?: string } }} o
+ * @param {{ port?: number, host?: string, title: string, allowHosts?: string[], job: { region: { lo: number[], hi: number[] }, root: number[], tip: number[], mirror?: number, travel?: number, moves?: string } }} o
+ *   allowHosts: names the page may be opened by beside this computer's own names and addresses, such as a Tailscale
+ *   name (live-guard.mjs)
  * @returns {Promise<{ url: string, round: (r: object) => void, stopped: () => boolean, close: (summary?: string, o?: { hold?: number }) => Promise<void> }>}
  */
-export function liveShape({ port = 8090, host = '127.0.0.1', title, job }) {
+export function liveShape({ port = 8090, host = '127.0.0.1', title, job, allowHosts = [] }) {
   const flag = new Int32Array(new SharedArrayBuffer(4));
   const setup = {
     room: job.region,
@@ -21,7 +24,7 @@ export function liveShape({ port = 8090, host = '127.0.0.1', title, job }) {
     travel: job.travel ?? 0,
     moves: job.moves ?? 'y',
   };
-  const worker = new Worker(new URL(import.meta.url), { workerData: { port, host, title, flag, setup } });
+  const worker = new Worker(new URL(import.meta.url), { workerData: { port, host, title, flag, setup, allowHosts } });
   return new Promise((resolve, reject) => {
     worker.once('error', reject);
     worker.once('message', (m) => {
@@ -130,7 +133,8 @@ stop.onclick = async () => { stop.disabled = true; await fetch('stop', { method:
 </script>`;
 
 if (!isMainThread && workerData?.flag && workerData?.setup) {
-  const { port, host, title, flag, setup } = workerData,
+  const { port, host, title, flag, setup, allowHosts } = workerData,
+    allowed = liveGuard({ host, allowHosts }),
     clients = new Set(),
     frames = [],
     history = [],
@@ -140,6 +144,8 @@ if (!isMainThread && workerData?.flag && workerData?.setup) {
     done = null;
   const send = (res, m) => res.write(`data: ${JSON.stringify(m)}\n\n`);
   const server = http.createServer((req, res) => {
+    // Only this computer's own names, and only the view's own page may stop the run (live-guard.mjs)
+    if (!allowed(req, res)) return;
     if (req.url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       send(res, { setup, t0, history, ...(latest ? { frame: latest } : {}), ...(done ? { done } : {}) });
