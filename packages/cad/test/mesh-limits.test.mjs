@@ -3,6 +3,7 @@
 // words, before it can fill memory or turn into sizes that are not numbers. (The hostile files are built here.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
 import { zip } from '@rulecad/model-link';
 import * as m from '../lib/mesh.mjs';
 
@@ -52,6 +53,17 @@ test('a zip entry that unpacks past the limit is refused, naming the limit', asy
     ]),
   );
   assert.throws(() => m.unzip(two, { max: 6 * MB }), /the zip unpacks to more than 6 MB/);
+  // the entry is stopped as it unpacks, not unpacked whole and then weighed: zlib is never asked for more than is left
+  const real = zlib.inflateRawSync,
+    asked = [];
+  zlib.inflateRawSync = (data, o) => (asked.push(o?.maxOutputLength ?? Infinity), real(data, o));
+  try {
+    assert.throws(() => m.unzip(one, { max: MB }), /more than 1 MB/);
+    assert.throws(() => m.unzip(two, { max: 6 * MB }), /more than 6 MB/);
+  } finally {
+    zlib.inflateRawSync = real;
+  }
+  assert.deepEqual(asked, [MB + 1, 6 * MB + 1, 2 * MB + 1], 'each entry may unpack to one byte more than is left');
   // read3mf passes the same limit on
   assert.throws(() => m.read3mf(one, { max: MB }), /the zip unpacks to more than 1 MB/);
 });

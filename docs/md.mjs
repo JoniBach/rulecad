@@ -15,7 +15,8 @@ export function inline(text, link = (u) => u) {
   s = s
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => {
       const url = u.replace(/&amp;/g, '&');
-      return safeLink(url) ? `<a href="${link(url).replace(/"/g, '&quot;')}">${t}</a>` : t;
+      // (written back with & and quotes escaped, so that an entity such as &#58; can't spell a scheme in the href)
+      return safeLink(url) ? `<a href="${esc(link(url)).replace(/"/g, '&quot;')}">${t}</a>` : t;
     })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');

@@ -5,10 +5,13 @@ import assert from 'node:assert/strict';
 import { inline } from '../docs/md.mjs';
 
 test('docs links: http(s), relative and # links are kept, any other kind is shown as its words', () => {
-  assert.equal(inline('[a](https://x.org/?a=1&b=2)'), '<a href="https://x.org/?a=1&b=2">a</a>');
+  assert.equal(inline('[a](https://x.org/?a=1&b=2)'), '<a href="https://x.org/?a=1&amp;b=2">a</a>');
   assert.equal(inline('[d](#top) [e](../y.md)'), '<a href="#top">d</a> <a href="../y.md">e</a>');
   assert.equal(inline('[run](javascript:alert`1`)'), 'run');
   assert.equal(inline('[run](JavaScript:x) [pic](data:text/html,x)'), 'run pic');
+  // a scheme spelt with an entity (&#58; and &colon; are colons once a browser reads the href) stays words in the href
+  assert.equal(inline('[run](javascript&#58;alert)'), '<a href="javascript&amp;#58;alert">run</a>');
+  assert.equal(inline('[run](javascript&colon;alert)'), '<a href="javascript&amp;colon;alert">run</a>');
 });
 
 test('docs links: a quote in an address is escaped, so it stays inside the href', () => {
