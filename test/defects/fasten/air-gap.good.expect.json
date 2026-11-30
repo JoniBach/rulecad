@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the same bracket standing on the base: the parts meet face to face along the screws",
+  "finding": "cad-assembly-1",
+  "code": "fasten.stack",
+  "level": "pass",
+  "must_not": ["fasten.stack"]
+}

@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "a base 3.2 mm deep round 2.9 mm M3 pilots: 0.15 mm of plastic each side, which splits as the screw cuts its thread, so the wall must warn",
+  "finding": "cad-assembly-11",
+  "code": "fasten.wall",
+  "level": "warn",
+  "text": "only 0.15 mm of plastic round its pilot"
+}

@@ -87,6 +87,22 @@ export const FASTEN = {
     source: 'A working figure of @rulecad/cad',
     checked: '2026-11-16',
   },
+  stack: {
+    value: 0.05,
+    unit: 'mm',
+    rule: 'Two parts a screw holds lie face to face along it when the far face of one is within this of the near face of the next: more is air the screw is lengthened across, and the parts are not clamped',
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad: the closest gap a fit of parts that touch is given (0 to 0.05 mm)',
+    checked: '2026-11-29',
+  },
+  wall: {
+    value: 0.05,
+    unit: 'mm',
+    rule: "The plastic round a fasten's far hole is taken as the wall its rule asks when it is within this of it: the play of a hole and a boss drawn in flats",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-11-29',
+  },
   countersink: {
     value: 2,
     unit: '°',
@@ -440,6 +456,66 @@ const reach = (segs) => {
   const on = segs.filter((s) => s.solid || s.hole);
   return on.length ? [Math.min(...on.map((s) => s.z0)), Math.max(...on.map((s) => s.z1))] : null;
 };
+// fasten.stack: the parts a screw holds, walked along its axis from under the head, each one's far face held to the
+// next one's near face. A gap is air the screw is lengthened across: a part placed wrong, which the length chosen would
+// hide. Where a fit between the two parts gives a range that holds the gap, the gap is meant (a fit that says so), and
+// it is a warning; otherwise a failure. A part's faces are where it has any material within R of the axis, not only
+// round it: a hole's lead-in that breaks out of a thin wall leaves the part's face where it is, not lower.
+// A gap that a beam's own material fills, within R of the axis, from one face to the next, is no air: the screw clamps
+// the beam's lips between the two, as a rail screwed through a slot into a strip of nuts under the lips does.
+// runs: the members in order, each with its stretches along the axis; across(z0, z1): the beam that fills z0 to z1, or null
+function stackSays(runs, R, fits, num, say, across = () => null) {
+  if (runs.length < 2) return;
+  const faces = runs.map((r) =>
+    reach(r.segs.map((g) => (Math.min(g.a.free, g.b.free) < R - 1e-6 ? { ...g, solid: true } : g))),
+  );
+  const gaps = [],
+    bridged = [];
+  for (let j = 0; j + 1 < runs.length; j++) {
+    const a = runs[j],
+      b = runs[j + 1],
+      gap = faces[j + 1][0] - faces[j][1];
+    if (gap <= FASTEN.stack.value + EPS) continue;
+    const beam = across(faces[j][1], faces[j + 1][0]);
+    if (beam) bridged.push(`${a.name} and ${b.name} clamp ${beam} between them`);
+    else gaps.push({ a, b, gap });
+  }
+  if (!gaps.length)
+    return say(
+      'fasten.stack',
+      'pass',
+      `${runs.map((r) => r.name).join(', ')} lie face to face along the screw, nothing between them more than ${mm(FASTEN.stack.value)} mm apart${bridged.length ? ` (${bridged.join('; ')})` : ''}`,
+    );
+  for (const { a, b, gap } of gaps) {
+    const pair = [top(a.name), top(b.name)].sort().join(),
+      fit = (fits || []).find((x) => {
+        if (x.fastens || x.holes || typeof x.a !== 'string' || typeof x.b !== 'string') return false;
+        if ([top(x.a), top(x.b)].sort().join() !== pair) return false;
+        try {
+          const lo = x.min == null ? 0 : num(x.min),
+            hi = x.max == null ? Infinity : num(x.max);
+          return gap >= lo - FASTEN.stack.value && gap <= hi + FASTEN.stack.value;
+        } catch {
+          return false; // (a range that does not read is no declared gap: said by the fit's own check)
+        }
+      }),
+      values = { gap: r3(gap), between: [a.name, b.name] };
+    if (fit)
+      say(
+        'fasten.stack',
+        'warn',
+        `${a.name} and ${b.name} are ${mm2(gap)} mm apart along the screw, as the fit "${fit.note || `${fit.a} and ${fit.b}`}" allows: the screw is lengthened across the gap and holds them apart, not clamped face to face. A spacer in the gap, named in "through", carries the clamp`,
+        { ...values, fit: fit.note ?? null },
+      );
+    else
+      say(
+        'fasten.stack',
+        'fail',
+        `${a.name} and ${b.name} are ${mm2(gap)} mm apart along the screw: the screw would be lengthened across the air and clamp nothing. Move ${b.name} or ${a.name} so they meet, or name the spacer that fills the gap in "through"`,
+        values,
+      );
+  }
+}
 // Whether there is material at each of a ring of points round the axis in one slice: counted from the axis outwards,
 // each wall crossed changes it. `from`: whether the axis itself is in material there
 function ring(near, z, radius, from, n = 24) {
@@ -447,21 +523,46 @@ function ring(near, z, radius, from, n = 24) {
   let solid = 0;
   for (let k = 0; k < n; k++) {
     const a = ((k + 0.37) * 2 * Math.PI) / n,
-      dx = Math.cos(a),
-      dy = Math.sin(a);
-    let inside = from;
-    for (const [p, q] of segs) {
-      const ex = q[0] - p[0],
-        ey = q[1] - p[1],
-        den = dx * ey - dy * ex;
-      if (Math.abs(den) < 1e-12) continue;
-      const t = (p[0] * ey - p[1] * ex) / den,
-        u = (p[0] * dy - p[1] * dx) / den;
-      if (t > 1e-9 && t < radius && u >= 0 && u < 1) inside = !inside;
-    }
-    if (inside) solid++;
+      crossed = crossings(segs, Math.cos(a), Math.sin(a)).filter((t) => t < radius).length;
+    if (from !== (crossed % 2 === 1)) solid++;
   }
   return solid / n;
+}
+// How far along a ray from the axis (dx, dy) each wall of a slice is crossed, nearest first
+function crossings(segs, dx, dy) {
+  const out = [];
+  for (const [p, q] of segs) {
+    const ex = q[0] - p[0],
+      ey = q[1] - p[1],
+      den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = (p[0] * ey - p[1] * ex) / den,
+      u = (p[0] * dy - p[1] * dx) / den;
+    if (t > 1e-9 && u >= 0 && u < 1) out.push(t);
+  }
+  return out.sort((a, b) => a - b);
+}
+// The plastic round a hole on the axis, side by side: on each of a ring of rays from the axis in one slice, from the
+// hole's wall (the first wall crossed) to the part's outside (the next). A side the slice sees no outside on within
+// `radius` (the part goes on past what was gathered) is at least radius less the hole, and is taken as no thinner than
+// any side seen whole; one with no wall at all is open. Gives the thinnest side: its wall, its angle in the slice, and
+// atLeast where no side's outside was seen (the wall is then more than the figure)
+function thinnest(near, z, radius, n = 48) {
+  const segs = slice(near, z);
+  let worst = null,
+    beyond = null;
+  for (let k = 0; k < n; k++) {
+    const a = ((k + 0.37) * 2 * Math.PI) / n,
+      t = crossings(segs, Math.cos(a), Math.sin(a));
+    if (t.length === 1) {
+      const w = Math.max(0, radius - t[0]);
+      if (!beyond || w < beyond.wall) beyond = { wall: w, angle: a, open: false, atLeast: true };
+      continue;
+    }
+    const wall = t.length ? t[1] - t[0] : 0;
+    if (!worst || wall < worst.wall) worst = { wall, angle: a, open: !t.length, atLeast: false };
+  }
+  return worst ?? beyond;
 }
 
 // ---------- the holes of a part, where a relation names a part and not anchors ----------
@@ -784,6 +885,64 @@ const lipSays = (sl) =>
   sl.seat > sl.lip + 1e-6
     ? `the ${mm2(sl.seat)} mm down to its nut's seat under the slot's sloped ${mm2(sl.lip)} mm lips`
     : `the slot's ${mm2(sl.lip)} mm lip`;
+// The world's axis a direction lies nearest, as a side is named: "+x", "-z"
+const sideOf = (v) => {
+  const k = [0, 1, 2].reduce((m, i) => (Math.abs(v[i]) > Math.abs(v[m]) ? i : m), 0);
+  return `${v[k] < 0 ? '-' : '+'}${'xyz'[k]}`;
+};
+// fasten.wall: the plastic round the far hole, side by side at the middle of its first full-size stretch, where the screw forms or holds
+// its thread in a printed part (a pilot, a tapped or printed thread, a heat-set insert). The thinnest side is held to
+// the insert's least wall (the thread set's insert_wall), or, for a thread in the plastic itself, to the wall a boss
+// fixings.boss_diameter across leaves round the hole as drawn. A thin side splits as the screw goes in or the insert is
+// pressed, and the joint holds less than its engagement says. Said as a warning: the figures are makers' guides
+function wallSays(end, { x, fx, flip, R, intoMat, say }) {
+  if (!['pilot', 'tap', 'thread', 'insert'].includes(end.kind) || end.beamTap || end.motor || end.slot) return;
+  if (intoMat.cls !== 'plastic' || !end.main?.of?.near || !(end.depth > 0)) return;
+  const insert = end.kind === 'insert',
+    holeD = insert ? end.d : end.kind === 'thread' ? end.free : end.d;
+  let want, rule;
+  if (insert) {
+    const w = fx.figures.insert_wall?.value;
+    if (typeof w !== 'number') return;
+    want = w;
+    rule = `${fx.set}.insert_wall asks ${mm(w)} mm`;
+  } else {
+    const k = DEFAULTS.boss_diameter.value,
+      outer = k * fx.major;
+    want = (outer - holeD) / 2;
+    rule = `fixings.boss_diameter asks a boss ${mm(k)} diameters across, ${mm(outer)} mm, so ${mm2(want)} mm round its ${mm2(holeD)} mm hole`;
+  }
+  // (the middle of the hole's first stretch at its full size, where the thread is: a hole that runs on through a cavity,
+  // as a set screw's down through a wall into a bore, has only air round it there)
+  const lo = Math.max(end.mouth, end.main.z0 ?? end.mouth),
+    hi = Math.min(end.mouth + end.depth, end.main.z1 ?? end.mouth + end.depth),
+    z = hi > lo ? (lo + hi) / 2 : end.mouth + end.depth / 2,
+    down = z - end.mouth,
+    t = thinnest(end.main.of.near, flip ? -z : z, R);
+  if (!t) return;
+  const pr = end.main.of,
+    local = [0, 1, 2].map((c) => pr.x[c] * Math.cos(t.angle) + pr.y[c] * Math.sin(t.angle)),
+    m = end.main.part?.m,
+    world = m ? [0, 1, 2].map((r) => m[r] * local[0] + m[4 + r] * local[1] + m[8 + r] * local[2]) : local,
+    side = sideOf(world),
+    what = insert ? "its heat-set insert's hole" : end.kind === 'pilot' ? 'its pilot' : 'its thread',
+    values = { wall: r3(t.wall), least: r3(want), side, depth: r3(down) };
+  if (t.atLeast || t.wall >= want - FASTEN.wall.value)
+    say(
+      'fasten.wall',
+      'pass',
+      // (said the same for each screw that passes, so the screws share one finding; the wall measured is in values)
+      `${x.into} has at least ${mm2(want)} mm of plastic round ${what} on every side, ${mm2(down)} mm down: ${rule}`,
+      values,
+    );
+  else
+    say(
+      'fasten.wall',
+      'warn',
+      `${x.into} has ${t.open ? 'no plastic' : `only ${mm2(t.wall)} mm of plastic`} round ${what} on its ${side} side, ${mm2(down)} mm down, where ${rule}: the wall can split as the ${insert ? 'insert is pressed in' : 'screw cuts its thread'}, and the joint holds less than its thread says. Move the hole in from that side, or give ${x.into} more material there`,
+      values,
+    );
+}
 // A screw into a slot (into is slotInto's): where its axis meets the face, read in the beam's own frame, held to a slot's
 // centre line within the play its hole gives it (fasten.slot); then the slot nut under the lips, as the far end: its
 // thread from its tongue down, the slot's floor under it. null where the screw is not over a slot, said as fasten.slot
@@ -849,6 +1008,15 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
     );
   if (h.along < -1e-3 || h.along > L + 1e-3)
     return bad(`the screw meets ${face} ${mm(h.along)} mm from its end a, past the beam: it is ${mm(L)} mm long`);
+  // the nut is no point: it runs half its length either side of the screw along the slot, and all of it is in the slot
+  const half = (n.length ?? 0) / 2,
+    span = [h.along - half, h.along + half],
+    past = span[0] < -1e-3 ? { end: 'a', by: -span[0] } : span[1] > L + 1e-3 ? { end: 'b', by: span[1] - L } : null;
+  if (past)
+    return bad(
+      `the screw meets ${face} ${mm(h.along)} mm from its end a, and its nut, ${n.name}, is ${mm(n.length)} mm long along the slot: it runs ${mm(+past.by.toFixed(3))} mm past ${item}'s end ${past.end}, out of the slot (the beam is ${mm(L)} mm long). Move ${part}'s hole at least ${mm(+past.by.toFixed(3))} mm in from end ${past.end}`,
+      { ...values, length: n.length, span: span.map(r3), end: past.end, past: r3(past.by) },
+    );
   say(
     'fasten.slot',
     'pass',
@@ -869,6 +1037,7 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
     face: at.face,
     slot: h.p.slot,
     distance: r3(h.along),
+    span: span.map(r3),
     nut: n.name,
     kind: n.nutKind,
     entry: n.entry,
@@ -1350,6 +1519,24 @@ export function fastenOf(s, worlds, opts = {}) {
           'fail',
           `${order.name} lies before ${runs[runs.indexOf(order) - 1].name} along the screw: "through" lists the parts in order from under the head, and "into" comes last`,
         );
+      // (a beam that is not one of the members, whose material within R runs the whole way from one face to the next)
+      const beamAcross = (z0, z1) => {
+        for (const id of new Set(parts.filter((p) => s.objects.find((o) => o.id === p.leaf)?.beam).map((p) => p.item)))
+          if (!members.some((m) => m.parts.some((p) => p.item === id))) {
+            const segs = along(
+              parts.filter((p) => p.item === id),
+              O,
+              ax.D,
+              R,
+              flip,
+            ).filter((g) => g.solid || Math.min(g.a.free, g.b.free) < R - 1e-6);
+            let z = z0 + FASTEN.stack.value;
+            for (const g of segs) if (g.z0 <= z + EPS && g.z1 > z) z = g.z1;
+            if (z >= z1 - FASTEN.stack.value) return id;
+          }
+        return null;
+      };
+      if (!yoke) stackSays(runs, R, s.a.fits, s.num, say, beamAcross);
       const tol = 1e-3,
         B = runs.at(-1),
         A = through.length ? runs[0] : null,
@@ -2065,6 +2252,8 @@ export function fastenOf(s, worlds, opts = {}) {
             lenValues,
           );
       }
+
+      wallSays(end, { x, fx, flip, R, intoMat, say });
 
       // fasten.engagement: thread engaged at the far end, against the rule for what it is in
       if (end.motor && form !== 'set') {
@@ -2790,12 +2979,16 @@ export function hardwarePart(h, hostWorld) {
   };
 }
 
-const CODES = [
+// Every code a screw's findings are said under, in the order said: a code missing here has its findings dropped
+// (test/fasten-gaps.test.mjs holds this list to the codes said in this file)
+export const CODES = [
   'fasten.holes',
+  'fasten.stack',
   'fasten.slot',
   'fasten.clearance',
   'fasten.end',
   'fasten.length',
+  'fasten.wall',
   'fasten.engagement',
   'fasten.seat',
   'fasten.torque',

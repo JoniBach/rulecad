@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "a bracket placed 3 mm over the base it is screwed to: the screw would be lengthened across the air, so the stack must fail, naming both parts and the gap",
+  "finding": "cad-assembly-1",
+  "code": "fasten.stack",
+  "level": "fail",
+  "text": "bracket and base are 3 mm apart along the screw"
+}

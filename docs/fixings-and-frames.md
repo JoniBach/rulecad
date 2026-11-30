@@ -166,8 +166,10 @@ chooses it. Reference screws, nuts and washers are placed in the model as bought
 | Finding | What it checks |
 |---|---|
 | `fasten.holes` | The holes share an axis through the whole stack |
+| `fasten.stack` | The parts meet face to face along the screw, with no air between them (a gap a fit declares warns) |
 | `fasten.clearance` | Each hole passed through is a clearance hole for this thread, as drawn |
 | `fasten.end` | The far end is a pilot, a tapped hole, an insert or a nut of this thread |
+| `fasten.wall` | Enough plastic round the far hole on every side: the insert's least wall, or a boss twice the screw's diameter |
 | `fasten.length` | The chosen length is sold, reaches, and does not bottom out or stand proud |
 | `fasten.engagement` | Enough thread is engaged for the material it is in |
 | `fasten.seat` | The head has a flat seat as wide as itself, and the pressure under it is within the material |

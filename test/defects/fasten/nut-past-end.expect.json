@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "a gusset's screw 299 mm along a 300 mm beam: its 10 mm slide-in nut runs 4 mm past the beam's end, so the slot must fail, naming the end",
+  "finding": "gap-cad-frame-modules-5",
+  "code": "fasten.slot",
+  "level": "fail",
+  "text": "runs 4 mm past x1's end b"
+}
