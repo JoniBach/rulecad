@@ -134,11 +134,6 @@
       "count": 3
     }
   },
-  "packages/cad/lib/live.mjs": {
-    "no-shadow": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/loads.mjs": {
     "complexity": {
       "count": 1

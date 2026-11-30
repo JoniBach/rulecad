@@ -1,6 +1,6 @@
 // Shape the in-line action's spring: run once after changing the layout or the rules, and it writes
 // objects/inline-spring.mjs, which the design reads (shaping takes a minute or two, too long for every build).
-//   node examples/bench/projects/launcher/shape-inline.mjs [--watch [port]] [--dry] [--evaluations n]
+//   node examples/bench/projects/launcher/shape-inline.mjs [--watch [port] [--allow-host name]] [--dry] [--evaluations n]
 // --watch: a live view of the search at http://127.0.0.1:8090/ (each round's shapes, the best so far, a stop button);
 // --dry: shape it, but don't write it; --evaluations: try this many shapes, not the design's number
 import fs from 'node:fs'
@@ -18,7 +18,7 @@ const material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.s
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? null : process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true }
 const L = layout(v, f), t0 = Date.now(), watch = arg('watch'), dry = !!arg('dry'), evaluations = Number(arg('evaluations')) || v.evaluations
 const { liveShape } = watch ? await import('../../../../packages/cad/lib/live-shape.mjs') : {}
-const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the in-line action\'s arms', job: L.job }) : null
+const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the in-line action\'s arms', job: L.job, allowHosts: typeof arg('allow-host') === 'string' ? arg('allow-host').split(',') : [] }) : null
 if (view) console.log(`watching at ${view.url}`)
 const r = f.shapeCurve({ ...L.job, material, evaluations, starts: 30, smooth: 4, runs: 2, onRound: view && ((x) => { view.round(x); return view.stopped() }) })
 const params = r.params

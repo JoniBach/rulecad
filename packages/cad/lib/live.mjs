@@ -9,16 +9,19 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { surface } from '@rulecad/topopt';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { liveGuard } from './live-guard.mjs';
 
 /**
  * Starts the server; resolves once it listens.
- * @param {{ port?: number, host?: string, title: string }} o host: 127.0.0.1 unless asked (Tailscale's userspace mode
- *   forwards to it; plain 0.0.0.0 would open it to the local network)
+ * @param {{ port?: number, host?: string, title: string, allowHosts?: string[] }} o host: 127.0.0.1 unless asked
+ *   (Tailscale's userspace mode forwards to it; plain 0.0.0.0 would open it to the local network); allowHosts: names
+ *   the page may be opened by beside this computer's own names and addresses, such as a Tailscale name
+ *   (live-guard.mjs)
  * @returns {Promise<{ url: string, step: (s: object) => void, stopped: () => boolean, close: (summary?: string) => Promise<void> }>}
  */
-export function liveView({ port = 8090, host = '127.0.0.1', title }) {
+export function liveView({ port = 8090, host = '127.0.0.1', title, allowHosts = [] }) {
   const flag = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(new URL(import.meta.url), { workerData: { port, host, title, flag } });
+  const worker = new Worker(new URL(import.meta.url), { workerData: { port, host, title, flag, allowHosts } });
   return new Promise((resolve, reject) => {
     worker.once('error', reject);
     worker.once('message', (m) => {
@@ -305,7 +308,8 @@ window.fetch = async (u) => { const k = Number(String(u).replace('frame/', ''));
 const THREE = path.dirname(createRequire(import.meta.url).resolve('three')); // three's build files, for the 3D view
 
 if (!isMainThread && workerData?.flag) {
-  const { port, host, title, flag } = workerData,
+  const { port, host, title, flag, allowHosts } = workerData,
+    allowed = liveGuard({ host, allowHosts }),
     clients = new Set(),
     history = { compliance: [], change: [] },
     frames = [],
@@ -335,6 +339,8 @@ if (!isMainThread && workerData?.flag) {
     views: f.views.map((v) => ({ ...v, image: Buffer.from(v.image).toString('base64') })),
   });
   const server = http.createServer((req, res) => {
+    // Only this computer's own names, and only the view's own page may stop the run (live-guard.mjs)
+    if (!allowed(req, res)) return;
     if (req.url === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       send(res, { about, history, ...(latest ? { frame: latest } : {}), ...(done ? { done } : {}) });
@@ -374,14 +380,6 @@ if (!isMainThread && workerData?.flag) {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
     } else if (req.url === '/stop' && req.method === 'POST') {
-      // Only this page may stop the run: a request from another page (any site open in the browser can post here) comes
-      // with that page's Origin, and is refused
-      const origin = req.headers.origin,
-        host = req.headers.host;
-      if (origin && origin !== `http://${host}`) {
-        res.writeHead(403);
-        return res.end('not from the live view');
-      }
       Atomics.store(flag, 0, 1);
       res.end('stopping');
     } else if (req.url === '/') {
