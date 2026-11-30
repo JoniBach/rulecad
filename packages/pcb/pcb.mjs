@@ -2380,6 +2380,107 @@ function toEdge(points, x, y) {
   }
   return d;
 }
+// Do two line segments (a-b and c-d) cross, each passing through the other (not where they only touch)?
+function segmentsCross(a, b, c, d) {
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+// How near two line segments (a-b and c-d) come, in mm: 0 where they cross or touch
+function segmentGap(a, b, c, d) {
+  if (segmentsCross(a, b, c, d)) return 0;
+  return Math.min(
+    toEdge([c, d], a.x, a.y),
+    toEdge([c, d], b.x, b.y),
+    toEdge([a, b], c.x, c.y),
+    toEdge([a, b], d.x, d.y),
+  );
+}
+// A pad's or a hole's whole shape, as the edge test takes it: a core (one point, the two ends of a slot's middle line,
+// or a rectangle's or polygon's corners), in the board's frame, and how far the shape reaches round it (r: a circle's
+// or a slot's radius, a rounded rectangle's corner radius). deg turns it counter-clockwise about its centre (cx, cy)
+function coreShape(cx, cy, corners, r, deg = 0) {
+  const a = (Number(deg || 0) * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  return { pts: corners.map(([x, y]) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c })), r };
+}
+// a slot, a pill or an oval (taken as a slot: the oval's ellipse lies inside it): two circles at its ends and the band
+const slotShape = (cx, cy, w, h, deg) => {
+  const r = Math.min(w, h) / 2,
+    l = Math.abs(w - h) / 2;
+  return coreShape(cx, cy, w >= h ? [[-l, 0], [l, 0]] : [[0, -l], [0, l]], r, deg); // prettier-ignore
+};
+// a rectangle, its corners rounded to br (none: square corners)
+const rectShape = (cx, cy, w, h, br, deg) => {
+  const r = Math.max(0, Math.min(br ?? 0, w / 2, h / 2)),
+    x = w / 2 - r,
+    y = h / 2 - r;
+  return coreShape(cx, cy, [[-x, -y], [x, -y], [x, y], [-x, y]], r, deg); // prettier-ignore
+};
+// A hole as the fab drills it (a plated hole's drill, off its pad's centre where it's set off): a circle, a slot or a
+// rectangle. kind says which, w and h its size before any turn
+function holeShape(e) {
+  const x = e.x + (e.hole_offset_x ?? 0),
+    y = e.y + (e.hole_offset_y ?? 0),
+    deg = e.hole_ccw_rotation ?? e.ccw_rotation ?? 0;
+  if (e.hole_width != null && e.hole_height != null && e.hole_shape !== 'circle') {
+    const [w, h] = [e.hole_width, e.hole_height];
+    return e.hole_shape === 'rect'
+      ? { ...rectShape(x, y, w, h, 0, deg), kind: 'rect', w, h }
+      : { ...slotShape(x, y, w, h, deg), kind: 'slot', w, h };
+  }
+  const d = e.hole_diameter ?? e.hole_width ?? 0;
+  return e.hole_shape === 'square'
+    ? { ...rectShape(x, y, d, d, 0, 0), kind: 'rect', w: d, h: d }
+    : { ...coreShape(x, y, [[0, 0]], d / 2), kind: 'circle', w: d, h: d };
+}
+// A pad's copper (a surface pad, or the copper round a plated hole; an unplated hole, its hole), its whole shape
+function copperShape(e) {
+  if (e.type === 'pcb_hole') return holeShape(e);
+  if (e.type === 'pcb_smtpad') {
+    if (e.shape === 'circle') return coreShape(e.x, e.y, [[0, 0]], e.radius);
+    if (e.shape === 'polygon') return { pts: e.points.map((q) => ({ x: q.x, y: q.y })), r: 0 };
+    if (e.shape === 'pill' || e.shape === 'rotated_pill') return slotShape(e.x, e.y, e.width, e.height, e.ccw_rotation);
+    return rectShape(e.x, e.y, e.width, e.height, e.corner_radius ?? e.rect_border_radius, e.ccw_rotation);
+  }
+  if (e.shape === 'circle') return coreShape(e.x, e.y, [[0, 0]], e.outer_diameter / 2);
+  if (e.shape === 'oval' || e.shape === 'pill')
+    return slotShape(e.x, e.y, e.outer_width, e.outer_height, e.ccw_rotation);
+  if (e.shape === 'hole_with_polygon_pad')
+    return coreShape(
+      e.x,
+      e.y,
+      e.pad_outline.map((q) => [q.x, q.y]),
+      0,
+      e.ccw_rotation,
+    );
+  if (e.rect_pad_width != null)
+    return rectShape(e.x, e.y, e.rect_pad_width, e.rect_pad_height, e.rect_border_radius, e.rect_ccw_rotation);
+  return coreShape(e.x, e.y, [[0, 0]], 0); // (a shape this doesn't know: its centre, as before)
+}
+// How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
+// crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
+function reachPast(outline, s) {
+  const from = s.pts.map((q) => (inside(outline, q.x, q.y) ? 1 : -1) * toEdge(outline, q.x, q.y)); // inward
+  if (from.some((f) => f < 0)) return s.r - Math.min(...from); // a corner outside: the farthest out, and its rounding
+  let near = Infinity, // every corner inside: how near the outline's sides come to the core's (0 where they cross)
+    crossed = false;
+  const n = s.pts.length,
+    sides = n < 3 ? [[0, n - 1]] : s.pts.map((_, i) => [i, (i + 1) % n]);
+  for (const [i, k] of sides)
+    for (let j = 0; j < outline.length; j++) {
+      const c = outline[j],
+        d = outline[(j + 1) % outline.length];
+      crossed ||= segmentsCross(s.pts[i], s.pts[k], c, d);
+      near = Math.min(near, segmentGap(s.pts[i], s.pts[k], c, d));
+    }
+  // The outline cuts into the core (a notch in the board poking into a pad between its corners): the shape crosses the
+  // edge even with square corners (r 0), by as deep as the outline's corners reach into it
+  const deep =
+    n < 3 ? 0 : Math.max(0, ...outline.filter((q) => inside(s.pts, q.x, q.y)).map((q) => toEdge(s.pts, q.x, q.y)));
+  if (crossed || deep > 1e-9) return s.r + Math.max(deep, 1e-3);
+  return s.r - near;
+}
 
 // ---------- building ----------
 // render(board) -> Circuit JSON (circuit.mjs)
@@ -2798,9 +2899,10 @@ export async function checks(json, v, matrix, source) {
   // A board that can't be made: no size, a hole through its edge, two parts of one name, a pin in two nets
   const named = json.filter((e) => e.type === 'source_component').map((e) => e.name),
     twice = named.filter((n, i) => named.indexOf(n) !== i);
-  // A hole through the edge: every hole, and the copper round a round plated one, tested as a circle against the board's
-  // outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one test:
-  // its centre inside, and as far from the nearest side as its radius. Half holes and parts that reach past the edge as
+  // A hole through the edge: every hole, and the copper round a round plated one, tested by its whole shape against the
+  // board's outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one
+  // test: a round hole as a circle, a slot as its two end circles and the band between them, turned as it is, a square
+  // or rectangular hole by its corners (holeShape, reachPast). Half holes and parts that reach past the edge as
   // a clone's source has them are on the edge by design (checked above and below)
   const reaching = same && b.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
   const edge =
@@ -2835,16 +2937,28 @@ export async function checks(json, v, matrix, source) {
     )
     .map((e) => {
       const copper = e.shape === 'circle' && e.outer_diameter != null,
-        r = (copper ? e.outer_diameter : (e.hole_diameter ?? e.hole_width ?? 0)) / 2;
-      const x = e.x + (copper ? 0 : (e.hole_offset_x ?? 0)),
-        y = e.y + (copper ? 0 : (e.hole_offset_y ?? 0)),
-        d = toEdge(edge, x, y),
-        from = inside(edge, x, y) ? d : -d; // from: to the edge, inward
-      return { e, r, x, y, copper, past: r - from }; // past: how far it reaches beyond the edge
+        s = copper ? { ...copperShape(e), kind: 'circle', w: e.outer_diameter } : holeShape(e);
+      // outside: every part of it beyond the edge (each point of its core at least its radius out)
+      const outside = s.pts.every((q) => !inside(edge, q.x, q.y) && toEdge(edge, q.x, q.y) >= s.r - 1e-6);
+      return {
+        e,
+        s,
+        x: e.x + (copper ? 0 : (e.hole_offset_x ?? 0)),
+        y: e.y + (copper ? 0 : (e.hole_offset_y ?? 0)),
+        copper,
+        outside,
+        past: reachPast(edge, s), // how far it reaches beyond the edge
+      };
     })
     .filter((h) => h.past > 1e-6);
+  const holeSize = ({ s, copper }) =>
+    s.kind === 'slot'
+      ? `a ${mm(s.w)} × ${mm(s.h)} mm slot`
+      : s.kind === 'rect'
+        ? `${mm(s.w)} × ${mm(s.h)} mm`
+        : `${mm(s.w)} mm${copper ? ' across its copper' : ''}`;
   const holeText = (h) =>
-    `${holeName(h.e)} (${mm(2 * h.r)} mm${h.copper ? ' across its copper' : ''}) ${h.past >= 2 * h.r - 1e-6 ? "is outside the board's edge" : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
+    `${holeName(h.e)} (${holeSize(h)}) ${h.outside ? "is outside the board's edge" : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
   const broken = [
     !(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`,
     edgeHoles.length &&
@@ -2978,7 +3092,7 @@ export async function checks(json, v, matrix, source) {
     );
   const size = `${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`;
   if (b.outline) {
-    // a shaped board: every pad and hole inside it (its holes and round plated pads tested above, as circles)
+    // a shaped board: every pad and hole inside it, by its whole shape (its holes and round plated pads tested above)
     const pads = json.filter(
       (e) =>
         ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) &&
@@ -2991,13 +3105,10 @@ export async function checks(json, v, matrix, source) {
           e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null),
       ),
     ); // (said above when they cross)
-    const out_ = pads.filter(
-      (e) =>
-        !circles.has(e) &&
-        (e.type === 'pcb_smtpad' && e.shape === 'circle'
-          ? !inside(b.outline, e.x, e.y) || toEdge(b.outline, e.x, e.y) < e.radius - 1e-6 // a round pad: as a circle
-          : (e.points || [e]).some((q) => !inside(b.outline, q.x, q.y))),
-    ); // a polygon pad by its corners; any other by its centre
+    // each pad by its whole copper (copperShape): a round pad as a circle, a rectangular one by its corners, turned as it
+    // is, its rounded corners as rounded, a pill as a slot, a polygon by its corners and sides; the copper of a plated
+    // hole in a rectangular or pill pad the same (its hole is tested above)
+    const out_ = pads.filter((e) => !circles.has(e) && reachPast(b.outline, copperShape(e)) > 1e-6);
     out.push(
       out_.length
         ? {

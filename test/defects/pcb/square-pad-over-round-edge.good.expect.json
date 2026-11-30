@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same square pad 1 mm further in is wholly on the board",
+  "code": "pcb.check",
+  "level": "pass",
+  "text": "all 1 pads and holes inside it",
+  "must_not": [{ "code": "pcb.check", "level": "fail" }, { "code": "pcb.check", "level": "warn" }]
+}

@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "a 1 x 4 mm slot running towards the rim of a 30 mm round board has its end 0.3 mm past the edge, so the board can't be made as drawn",
+  "code": "pcb.check",
+  "level": "fail",
+  "text": "J1.1's hole (a 1 × 4 mm slot) breaks through the board's edge by 0.3",
+  "must_not": [{ "code": "pcb.check", "level": "pass", "text": "pads and holes inside it" }]
+}

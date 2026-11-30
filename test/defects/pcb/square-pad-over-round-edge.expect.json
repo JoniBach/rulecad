@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "a 4 mm square pad whose corner is 0.5 mm past the rim of a 30 mm round board is not wholly on the board",
+  "code": "pcb.check",
+  "level": "fail",
+  "text": "1 pads or holes outside the board's outline",
+  "must_not": [{ "code": "pcb.check", "level": "pass", "text": "pads and holes inside it" }]
+}
