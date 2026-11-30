@@ -36,18 +36,26 @@ test('every part passed: the check passes and says nothing of macOS', () => {
 });
 
 test('no macOS runner for any part: the check passes and says macOS did not run', () => {
-  const v = run([...others(), ...[1, 2, 3].map((p) => noRunner('macos', p))], { macOS: 'cancelled' });
+  const v = run([...others(), ...[1, 2, 3].map((p) => noRunner('macos', p))], { macOS: 'abandoned' });
   assert.equal(v.ok, true, v.lines.join('\n'));
   assert.equal(v.notice, 'macOS did not run: GitHub had no runner; Linux and Windows passed');
 });
 
 test('no macOS runner for some parts: the check passes and names the parts that did not run', () => {
-  const v = run([...others(), ran('macos', 1), noRunner('macos', 2), noRunner('macos', 3)], { macOS: 'cancelled' });
+  const v = run([...others(), ran('macos', 1), noRunner('macos', 2), noRunner('macos', 3)], { macOS: 'abandoned' });
   assert.equal(v.ok, true, v.lines.join('\n'));
   assert.equal(
     v.notice,
     'macOS ran in part only: GitHub had no runner for test (macos-latest, 24, part 2 of 3), test (macos-latest, 24, part 3 of 3); Linux and Windows passed',
   );
+});
+
+test('the macOS job result GitHub gives a part with no runner (abandoned, as in run 46467731298) passes; others fail', () => {
+  const lost = [...others(), ran('macos', 1), noRunner('macos', 2), noRunner('macos', 3)];
+  for (const r of ['abandoned', 'cancelled']) assert.equal(run(lost, { macOS: r }).ok, true, r);
+  for (const r of ['failure', 'skipped', '']) assert.equal(run(lost, { macOS: r }).ok, false, r || 'empty');
+  // macOS judged but no macOS part listed (renamed, say): fail rather than pass on nothing
+  assert.equal(run(others(), { macOS: 'success' }).ok, false);
 });
 
 test('a macOS part that ran and failed fails the check, even beside parts that had no runner', () => {

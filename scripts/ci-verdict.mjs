@@ -12,8 +12,9 @@
 //
 //   --prefix TEXT       the parts are the jobs whose names start with TEXT
 //   --need NAME=RESULT  another job's result (needs.<job>.result), which must be success; may be given more than once
-//   --macos RESULT      the macOS job's own needs result, where macOS is a job of its own: success, or cancelled when
-//                       GitHub had no runner; anything else fails the check
+//   --macos RESULT      the macOS job's own needs result, where macOS is a job of its own: success, or abandoned or
+//                       cancelled when GitHub had no runner for a part (GitHub gave abandoned in runs 46432751419 and
+//                       46467731298); anything else fails the check. Each part's own record then decides.
 // It prints its reasons, adds the macOS line to $GITHUB_STEP_SUMMARY when there is one, and exits 1 on a fail.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,13 @@ import { pathToFileURL } from 'node:url';
  * @typedef {{ name: string, conclusion: string | null, labels?: string[], runner_id?: number | null,
  *   runner_name?: string | null, steps?: unknown[] }} Job  one job as GitHub's API lists it
  */
+
+/**
+ * The needs result GitHub may give the macOS job when it had no runner for a part: "abandoned" is what it gave in runs
+ * 46432751419 and 46467731298 (2026-11-30); "cancelled" is allowed too. Either passes only when every macOS part's own
+ * record shows it passed or never had a runner.
+ */
+const MAC_RESULTS = new Set(['success', 'abandoned', 'cancelled']);
 
 /** Whether a job ran, or was to run, on macOS. */
 const isMac = (/** @type {Job} */ job) =>
@@ -40,7 +48,7 @@ function noRunner(/** @type {Job} */ job) {
  * @param {Job[]} jobs  every job of the run (the latest attempt: a re-run's list holds the jobs it kept too)
  * @param {{ prefix: string, needs?: Record<string, string>, macos?: string }} o
  *   prefix: the parts' names start with it; needs: other jobs' results, each of which must be success; macos: the
- *   macOS job's own result, where it is a job of its own (success or cancelled)
+ *   macOS job's own result, where it is a job of its own (success, or abandoned or cancelled when a part had no runner)
  * @returns {{ ok: boolean, lines: string[], notice: string | null }}  lines: the reasons, one per line; notice: what
  *   to tell a reader when macOS did not run, else null
  */
@@ -53,7 +61,7 @@ export function verdict(jobs, { prefix, needs = {}, macos }) {
   }
   if (macos !== undefined) {
     lines.push(`macOS: ${macos}`);
-    if (macos !== 'success' && macos !== 'cancelled') ok = false;
+    if (!MAC_RESULTS.has(macos)) ok = false;
   }
   const parts = jobs.filter((j) => j.name.startsWith(prefix));
   if (!parts.length) {
@@ -71,6 +79,10 @@ export function verdict(jobs, { prefix, needs = {}, macos }) {
     }
   }
   const macParts = parts.filter(isMac);
+  if (macos !== undefined && parts.length && !macParts.length) {
+    lines.push(`no macOS part found among the jobs whose names start with "${prefix}": macOS was not judged`);
+    ok = false;
+  }
   let notice = null;
   if (ok && missing.length)
     notice =
