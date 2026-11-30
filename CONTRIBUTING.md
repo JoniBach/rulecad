@@ -102,7 +102,13 @@ or say why it does not.
   minute (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
   long each took on CI, from the table at its top: when one part runs much longer than the others, refresh the table
   from a run's log. A file that takes many minutes still holds up its part, so keep a slow command's tests apart from
-  its quick ones, in a file of their own.
+  its quick ones, in a file of their own. The three macOS parts are a job of their own that starts once the quick job
+  has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold three). When
+  GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the `tests` check
+  then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and in the
+  run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed, which
+  still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
+  differently on macOS; the nightly slow tests are the backstop.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone) and the fresh `--machine arm`, `leg` and `frame`
   workspaces checked from end to end (`packages/create-rulecad/test.mjs`, three to five minutes each). They run every
@@ -209,9 +215,10 @@ trusts the publish job only: the workflow file `publish.yml`, in the environment
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
-tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, so the ruleset names one check, whatever
-the parts are called. A failed or cancelled one blocks the merge. Where the ruleset isn't set up yet, keep to the same
-rule by hand: never merge with a check that failed or was cancelled.
+tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner and
+the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled `tests`
+check blocks the merge. Where the ruleset isn't set up yet, keep to the same rule by hand: never merge with a `tests`
+check that failed or was cancelled.
 
 ## Security problems
 

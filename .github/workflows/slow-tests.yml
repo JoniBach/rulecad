@@ -5,7 +5,10 @@
 # replay or a CHANGELOG: a release pull request (scripts/release.mjs) is the one kind that writes CHANGELOGs, so every
 # release is walked through before it is published. Started by hand: gh workflow run slow-tests.yml --ref <branch>.
 # A failure here does not stop publishing (publish.yml follows the test workflow): it shows in the Actions tab, and
-# GitHub emails whoever last changed the schedule.
+# GitHub emails whoever last changed the schedule. This is the backstop for macOS: when GitHub has no macOS runner for
+# the test workflow, its tests check passes without macOS and says so. Here a macOS job GitHub found no runner for
+# shows as cancelled, and the summary job says plainly that macOS did not run (scripts/ci-verdict.mjs, as the tests
+# check): start the run again by hand then, so that macOS is tested that day.
 name: slow tests
 on:
   schedule:
@@ -44,3 +47,22 @@ jobs:
           node-version: ${{ matrix.platform.node }}
       - run: npm ci
       - run: npm test -- --slow
+  summary:
+    # What ran: fails when a job ran and failed, and says "macOS did not run: GitHub had no runner" when that is why the
+    # macOS job was cancelled, as the tests check does in the test workflow.
+    needs: slow
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to read whether the macOS job had a runner
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[]' > jobs.jsonl
+          node scripts/ci-verdict.mjs --prefix 'slow tests (' < jobs.jsonl

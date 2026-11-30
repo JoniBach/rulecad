@@ -1,5 +1,10 @@
 # Every pull request and every push to main: the tests on Linux, macOS and Windows, on the oldest and newest Node
-# rulecad supports, each platform's in three parts side by side, and the quick files alone for a first verdict. A
+# rulecad supports, each platform's in three parts side by side, and the quick files alone for a first verdict. GitHub
+# is sometimes short of macOS runners: a macOS part that finds none in about 25 minutes is cancelled by GitHub, and the
+# `tests` check then passes if everything else did, saying in its log and the run's summary that macOS did not run (a
+# macOS part that ran and failed still fails it). The nightly slow tests run on macOS too, as the backstop. GitHub
+# does not count a run with cancelled parts as passed, so publish.yml, which follows only a run that passed as a whole,
+# waits until the macOS parts of a release's run are rerun (gh run rerun <id> --failed) and pass. A
 # branch is tested through its pull request, so each commit runs once (a push to a branch with no pull request is not
 # tested). A newer push to a pull request cancels the run it replaces, which then shows as
 # cancelled. On main each commit has a group of its own, so its run is neither cancelled nor queued behind the last
@@ -45,7 +50,6 @@ jobs:
         platform:
           - { os: ubuntu-latest, node: 22.13.0 }
           - { os: ubuntu-latest, node: 24 }
-          - { os: macos-latest, node: 24 }
           - { os: windows-latest, node: 24 }
         shard: [1, 2, 3]
     runs-on: ${{ matrix.platform.os }}
@@ -59,20 +63,54 @@ jobs:
       - run: npm test -- --shard ${{ matrix.shard }}/3
       - if: matrix.shard == 1
         run: npm run types # the JSDoc must make valid declarations (once a platform: it doesn't depend on the part)
+  test-macos:
+    # The same three parts on macOS, in a job of their own so that the tests check can tell a part GitHub found no
+    # runner for from one that failed. They wait for the quick job, so a pull request that fails it (a formatting
+    # slip, a quick test) does not hold three of GitHub's scarce macOS runners; every test still runs on macOS.
+    name: test (macos-latest, 24, part ${{ matrix.shard }} of 3)
+    needs: quick
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test -- --shard ${{ matrix.shard }}/3
+      - if: matrix.shard == 1
+        run: npm run types
   tests:
-    # One check that stands for all the tests, for a ruleset to require: it passes only when the quick job and every
-    # part on every platform passed, so the names of the parts can change without the ruleset changing.
-    needs: [quick, test]
+    # One check that stands for all the tests, for a ruleset to require, so the names of the parts can change without
+    # the ruleset changing. It passes when the quick job and every part on Linux and Windows passed, and every macOS
+    # part passed or was cancelled by GitHub before any runner took it (no runner, no step: GitHub's API shows which,
+    # and scripts/ci-verdict.mjs reads it). Then it says "macOS did not run: GitHub had no runner; Linux and Windows
+    # passed" in its log and the run's summary, so nobody reads it as a pass on macOS. A part that ran and failed, or
+    # was stopped after it started, fails it on any platform. Rerun the cancelled parts (gh run rerun <id> --failed)
+    # when macOS matters to the change.
+    needs: [quick, test, test-macos]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to read which macOS parts had a runner
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: scripts
       - env:
+          GH_TOKEN: ${{ github.token }}
           QUICK: ${{ needs.quick.result }}
           PARTS: ${{ needs.test.result }}
+          MACOS: ${{ needs.test-macos.result }}
         run: |
-          echo "quick: $QUICK, the parts on every platform: $PARTS"
-          [ "$QUICK" = success ] && [ "$PARTS" = success ]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[]' > jobs.jsonl
+          node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
     # The fixings migration's guards: screw sizes typed by hand held to the recorded count, and the dimension table's own
     # test. These fail the run when they fail.

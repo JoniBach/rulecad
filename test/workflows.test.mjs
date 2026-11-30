@@ -1,7 +1,8 @@
 // The workflows' own guards, read from the YAML as text: each commit is tested once, a newer push stops the run it
 // replaces, publishing has a time limit, and the Pages deploy is a job of its own that tries twice. Then the test job
-// in parts (scripts/test.mjs shares the files out), a quick job, and the slowest tests nightly and on release pull
-// requests (slow-tests.yml).
+// in parts (scripts/test.mjs shares the files out), macOS's parts in a job of their own so that a part GitHub had no
+// runner for does not fail the tests check (scripts/ci-verdict.mjs), a quick job, and the slowest tests nightly and on
+// release pull requests (slow-tests.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -112,11 +113,27 @@ test('the test job runs in parts side by side on each platform, each part a shar
     parts.length,
     'the n in --shard i/n is the number of parts in the matrix, or some files would run in no part',
   );
+  assert.match(job, /platform:[\s\S]*ubuntu-latest[\s\S]*windows-latest/, 'Linux and Windows run every part');
+  // macOS runs the same parts in a job of its own, so that the tests check can tell a part GitHub had no runner for
+  // from one that failed (scripts/ci-verdict.mjs)
+  const mac = block(block(read('test.yml'), 'jobs'), 'test-macos', 2);
+  assert.ok(mac, 'test.yml has a test-macos job');
+  assert.doesNotMatch(job, /macos/, 'macOS is not in the Linux and Windows matrix as well');
+  assert.match(mac, /runs-on:\s*macos-latest/);
   assert.match(
-    job,
-    /platform:[\s\S]*ubuntu-latest[\s\S]*macos-latest[\s\S]*windows-latest/,
-    'every platform still runs every part',
+    mac,
+    /name:\s*test \(macos-latest, 24, part \$\{\{\s*matrix\.shard\s*\}\} of 3\)/,
+    'its parts are named as the others are, so the tests check finds them',
   );
+  assert.equal(mac.match(/^ {8}shard:\s*\[([^\]]*)\]/m)?.[1], shards[1], 'macOS runs the same parts');
+  assert.match(mac, /run:\s*npm test -- --shard \$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/);
+  assert.equal(Number(mac.match(/--shard \$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/)[1]), parts.length);
+  assert.match(
+    mac,
+    /needs:\s*quick/,
+    'it waits for the quick job, so a pull request that fails it takes no macOS runner',
+  );
+  assert.match(mac, /fail-fast:\s*false/);
   const limit = Number(job.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]);
   assert.ok(
     limit > 0 && limit <= 45,
@@ -135,12 +152,39 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   );
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
-  assert.match(all, /needs:\s*\[\s*quick,\s*test\s*\]/);
+  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-macos\s*\]/);
   assert.match(
     all,
     /if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/,
     'it runs, and fails, when a part failed (a plain needs would skip it, and a skipped check counts as passed)',
   );
+  // The verdict: every part passed, or a macOS part had no runner (said plainly); a part that ran and failed fails it.
+  // test/ci-verdict.test.mjs holds both rules against jobs as GitHub's API lists them.
+  assert.match(all, /actions:\s*read/, "it may read the run's jobs, to see which macOS parts had a runner");
+  assert.match(
+    all,
+    /attempts\/\$GITHUB_RUN_ATTEMPT\/jobs/,
+    "the jobs of this attempt (a re-run's list keeps those it kept)",
+  );
+  assert.match(all, /node scripts\/ci-verdict\.mjs --prefix 'test \(' /);
+  assert.match(all, /--need "quick=\$QUICK"/);
+  assert.match(all, /QUICK:\s*\$\{\{\s*needs\.quick\.result\s*\}\}/);
+  assert.match(all, /--need "[^"=]*=\$PARTS"/);
+  assert.match(all, /PARTS:\s*\$\{\{\s*needs\.test\.result\s*\}\}/);
+  assert.match(all, /--macos "\$MACOS"/);
+  assert.match(all, /MACOS:\s*\$\{\{\s*needs\.test-macos\.result\s*\}\}/);
+  assert.doesNotMatch(all, /continue-on-error/, 'the verdict fails the check when it fails');
+});
+
+test('the nightly slow tests say so when GitHub had no macOS runner, and fail when a job failed', () => {
+  const jobs = block(read('slow-tests.yml'), 'jobs');
+  const sum = block(jobs, 'summary', 2);
+  assert.ok(sum, 'slow-tests.yml has a summary job');
+  assert.match(sum, /needs:\s*slow/);
+  assert.match(sum, /if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/);
+  assert.match(sum, /actions:\s*read/);
+  assert.match(sum, /node scripts\/ci-verdict\.mjs --prefix 'slow tests \('/);
+  assert.match(block(jobs, 'slow', 2), /name:\s*slow tests \(/, "the slow jobs' names start as the summary looks for");
 });
 
 test('the slowest tests run nightly, on every platform, and on release pull requests', () => {
