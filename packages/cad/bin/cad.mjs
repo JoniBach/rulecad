@@ -2843,6 +2843,7 @@ async function frameCommand(ref) {
         search: r.search,
         groups: rows,
         limits: r.limits,
+        unchecked: r.unchecked,
       };
     if (opt('write')) {
       if (!r.ok)

@@ -257,7 +257,7 @@ A braced box of 50 beams (108 unknowns) solves statically in about 3 ms on a lap
 posts) from a list, so the frame meets its limits for the least mass, or the least cost where every choice gives
 one. Each design is the same frame with its groups' sections, materials and rolls changed, solved under every load
 case. A frame of tubes from a layout optimiser and a frame of extrusions from an assembly go through the same solver
-and the same limits.
+and the same limits. Any option it does not take is refused by name (`fea.frame.input`).
 
 ```js
 import { sizing } from '@rulecad/fea/frame';
@@ -279,7 +279,7 @@ r.groups[0];  // { name: 'legs', choice: 'bar 10', lighter: null, governs: null 
 | Part | Shape | Notes |
 |---|---|---|
 | `groups` | `{ name: [members] }` | Each member an element's `id`, or the member its pieces came from (`of`). Members in no group keep their sections |
-| `choices` | `[{ name, section, material, mass, cost, roll }]` | `material` its own (the member's if left out), with `strength` in MPa for the stress limit; `mass` and `cost` per metre (mass from the area and density if left out); `roll` degrees added to the member's roll, the same section turned (a 20 x 40 on edge) |
+| `choices` | `[{ name, section, material, mass, cost, roll }]` | `material` its own (the member's if left out), with `strength` in MPa for the stress limit; `mass` and `cost` per metre (mass from the area and density if left out); `roll` degrees added to the member's roll, the same section turned (a 20 x 40 on edge). A choice may also carry `profile` and `title` for the caller's own use (`profileChoices` gives both); any other key is refused by name (`fea.frame.input`), so a misspelt `mass` is not passed over |
 | `only` | `{ group: [choice names] }` | The choices a group may take (all of them if left out) |
 | `fits` | `(design) => [{ where, why }]` | Whether a design's choices go together, given each group's choice by name: what does not (a join between two groups that one's choice cannot make with the other's), empty where it fits. A design that does not fit is never solved |
 | `ends` | `(design) => { [element id]: { a, b } }` | Each design's own end springs, given each group's choice by name: the element ends that change with it (a join's spring follows the size of the beams it joins), each end given in place of the frame's own, the rest kept. Asked once a design, for the frame alone: the others in a model list keep theirs |
@@ -306,6 +306,12 @@ choice has no `governs`, and its margin is its own members' nearest check. Where
 with the others' (`fits` lists something), that set it: `governs` is `{ limit: 'fit', where, why, lighter }`, and the
 margin is its own members' nearest check. Where no design meets the limits, `ok` is
 false and the result is the design that came nearest, with `worst` saying which limit it breaks and by how much.
+
+**What the stress limit could not check.** A member outside every group keeps its own section and material, and it
+is held to the stress limit too where it can be. One whose material has no strength, or whose section has no section
+modulus (so no stress is read in it: a join's rigid link, a panel), cannot be; it is not refused, but it is named in
+`unchecked`, once each (by the member its pieces came from), with why: `{ member: 'join 3', why: 'no strength and no
+section modulus' }`. It is empty where every member was checked, and where there is no stress limit.
 
 **Designs that fit.** With `fits`, only designs whose choices go together are solved: the steps start from the
 lightest design that fits, found lightest first. Where none of the list's designs fits, sizing is refused
