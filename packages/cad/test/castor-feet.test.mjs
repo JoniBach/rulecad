@@ -63,3 +63,19 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
     done();
   }
 });
+
+test("an expanded frame on castors still matches the assembly schema, its castor plates' top included", async () => {
+  const { validate, schema } = await import('../lib/schema.mjs');
+  const { expandFrame } = await import('../lib/framegen.mjs');
+  const a = frame({ kind: 'castor', holes: [100, 40], thread: 'M6', top: 4 });
+  assert.deepEqual(validate(a, schema('assembly')), []);
+  const x = expandFrame(a, (s) => +s).a;
+  assert.deepEqual(x.items.find((i) => i.id === 'foot-z1').fitting, {
+    kind: 'castor-plate',
+    profile: '2020-misumi-hfs5',
+    holes: [100, 40],
+    thread: 'M6',
+    top: 4,
+  });
+  assert.deepEqual(validate(x, schema('assembly')), []);
+});

@@ -78,10 +78,24 @@ test("a castor plate's four bolts are its hardware, with their nuts and washers,
     () => castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6', top: 0 }),
     /top is the castor's top plate's thickness/,
   );
-  // a washer under each head needs room beside the beam: holes that leave a head room, and not its washer, are refused
+  // a washer under each head needs room beside the beam: holes that leave a head room, and not its washer, keep the
+  // bare head, tightened to what its own seat takes (half of 1688 N: 1.01 N·m), and no washer is listed
+  const cramped = castorPlateModel('2020-misumi-hfs5', { holes: [32, 32], thread: 'M6' }),
+    cs = cramped.findings.find((x) => x.code === 'fitting.seat');
+  assert.deepEqual(
+    cramped.hardware.map((h) => h.kind),
+    ['screw', 'nut'],
+  );
+  assert.deepEqual([cs.level, cs.values.washer, cs.values.torque, cramped.torque], ['pass', false, 1.01, 1.01]);
+  assert.match(
+    cs.text,
+    /an M6 washer, 12 mm across, has no room beside the beam .* so each head bears on the plate bare/,
+  );
+  assert.ok(cramped.screws.filter((x) => x.into === 'castor').every((x) => !x.washer));
+  // holes under the head itself are refused
   assert.throws(
-    () => castorPlateModel('2020-misumi-hfs5', { holes: [32, 32], thread: 'M6' }),
-    /under the beam's outline and an M6 washer \(17 mm\)/,
+    () => castorPlateModel('2020-misumi-hfs5', { holes: [30, 30], thread: 'M6' }),
+    /under the beam's outline and an M6 head \(16 mm\)/,
   );
 });
 

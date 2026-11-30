@@ -705,6 +705,27 @@ export function levellingFoot(m, o = {}) {
   );
 }
 
+// A castor's bolts' heads on the plastic: a plain washer under each where the bare seat cannot take a full tightening
+// and the washer has room beside the beam (its edge a reach clear of the beam's half width); where it has none
+// (cramped), the bare head, tightened to what its own seat takes. room(d): how far from the middle a hole must lie
+// for a bearing d across beside the beam; near: the holes' least distance from the middle
+function castorSeat(thread, k, bolt, half, near) {
+  const seat = seatOf(thread, k),
+    room = (d) => half + d / 2 + FITTING_DEFAULTS.reach.value,
+    wants = !seat.within && seat.hasWasher ? washerModel(thread) : null,
+    washer = !!wants && near >= room(Math.max(bolt.dk, wants.diameter)) - 1e-9;
+  return {
+    seat,
+    room,
+    wants,
+    washer,
+    cramped: !!wants && !washer,
+    held: washer ? seatOf(thread, k, true) : seat,
+    wm: washer ? wants : null,
+    bearing: Math.max(bolt.dk, washer ? wants.diameter : 0),
+  };
+}
+
 /**
  * A printed castor plate: a plate under a beam's end that a castor's top plate bolts to, screwed into the end's tapped
  * bore through a counterbore on its castor side. The castor's holes are given (its maker's drawing): they must lie
@@ -712,7 +733,8 @@ export function levellingFoot(m, o = {}) {
  * the castor's plate. Sized from the named load, half of it on each pair of bolts, bending the plate from the beam's
  * edge each way, each on its own lever over its own section, the worse taken. Its four bolts are chosen to length
  * (through the plate and the castor's top plate into a nut) and listed as its hardware, with a plain washer under each
- * head where the bare seat on the plastic cannot take a full tightening, and the torque the seat takes. It prints its
+ * head where the bare seat on the plastic cannot take a full tightening and the washer has room beside the beam, and the
+ * torque the seat takes. It prints its
  * beam side down.
  * @param {string | object} profile @param {{ holes: number[], thread: string, top?: number, end?: 'a' | 'b', load?: number, printer?: object, material?: string | object, given?: object }} o
  *   holes: [x, y] the castor's hole spacing, from its maker's drawing; thread: its bolts'; top: its top plate's
@@ -747,16 +769,17 @@ export function castorPlateModel(profile, o = {}) {
     throw new Error(
       `${what}: top is the castor's top plate's thickness, in mm, above 0 and up to 20, from its maker's drawing (got ${shown(o.top)})`,
     );
-  // the bolts' heads on the plastic: a plain washer under each where the bare seat cannot take a full tightening
-  const seat = seatOf(o.thread, k),
-    washer = !seat.within && seat.hasWasher,
-    held = washer ? seatOf(o.thread, k, true) : seat,
-    wm = washer ? washerModel(o.thread) : null,
-    bearing = Math.max(bolt.dk, wm ? wm.diameter : 0);
-  const need = half + bearing / 2 + FITTING_DEFAULTS.reach.value;
+  const { seat, room, wants, washer, cramped, held, wm, bearing } = castorSeat(
+    o.thread,
+    k,
+    bolt,
+    half,
+    Math.min(hx, hy),
+  );
+  const need = room(bearing);
   if (Math.min(hx, hy) < need - 1e-9)
     throw new Error(
-      `${what}: the castor's holes ${mm(o.holes[0])} x ${mm(o.holes[1])} mm apart lie ${mm(Math.min(hx, hy))} mm from the middle, under the beam's outline and ${an(o.thread)} ${wm ? 'washer' : 'head'} (${mm(need)} mm): its bolts' heads would sit under the beam. A castor with wider holes, or a plate between`,
+      `${what}: the castor's holes ${mm(o.holes[0])} x ${mm(o.holes[1])} mm apart lie ${mm(Math.min(hx, hy))} mm from the middle, under the beam's outline and ${an(o.thread)} head (${mm(need)} mm): its bolts' heads would sit under the beam. A castor with wider holes, or a plate between`,
     );
   const endBy = Math.max(FITTING_DEFAULTS.end.value * bolt.hd, bearing / 2 + FITTING_DEFAULTS.reach.value),
     X = r3(hx + endBy),
@@ -899,7 +922,7 @@ export function castorPlateModel(profile, o = {}) {
   m.findings.push(
     finding(
       enough ? 'pass' : 'warn',
-      `four ${len.name} bolts hold the castor, their heads on the plate's beam side${washer ? `, each on ${an(wm.name)}` : ''}, through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate${o.top == null ? ' (END_DEFAULTS.top, an estimate: give top from its drawing)' : ''} into ${an(nutModel(o.thread).name)} under it. ${washer ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), so each has a washer, ${mm(wm.diameter)} mm across: ` : ''}tighten each to ${mm(held.torque)} N·m at most: ${washer ? 'the washer' : 'its head'} bears on ${mm(held.area)} mm² of ${k.mat.name.toUpperCase()}, ${seatSays(held).replace(/\. The plastic's.*$/, '')}. ${enough ? `That clamps it with ${Math.round(held.clamp)} N, more than twice its share of the load (${mm(share)} N)` : `That clamps it with ${Math.round(held.clamp)} N, less than twice its share of the load (${mm(share)} N): a castor with more or larger bolts`}. The plastic's strength under a head is an estimate`,
+      `four ${len.name} bolts hold the castor, their heads on the plate's beam side${washer ? `, each on ${an(wm.name)}` : ''}, through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate${o.top == null ? ' (END_DEFAULTS.top, an estimate: give top from its drawing)' : ''} into ${an(nutModel(o.thread).name)} under it. ${washer ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), so each has a washer, ${mm(wm.diameter)} mm across: ` : ''}${cramped ? `A bare head's seat on ${k.mat.name.toUpperCase()} takes ${mm(seat.takes)} N, short of the bolt tightened fully (${mm(seat.full)} N), and ${an(wants.name)}, ${mm(wants.diameter)} mm across, has no room beside the beam (the holes lie ${mm(Math.min(hx, hy))} mm from the middle, ${mm(room(Math.max(bolt.dk, wants.diameter)))} mm wanted), so each head bears on the plate bare: ` : ''}tighten each to ${mm(held.torque)} N·m at most: ${washer ? 'the washer' : 'its head'} bears on ${mm(held.area)} mm² of ${k.mat.name.toUpperCase()}, ${seatSays(held).replace(/\. The plastic's.*$/, '')}. ${enough ? `That clamps it with ${Math.round(held.clamp)} N, more than twice its share of the load (${mm(share)} N)` : `That clamps it with ${Math.round(held.clamp)} N, less than twice its share of the load (${mm(share)} N): a castor with more or larger bolts`}. The plastic's strength under a head is an estimate`,
       'fitting.seat',
       {
         values: {

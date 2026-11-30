@@ -18,14 +18,15 @@ bump: minor
 ### Added
 
 - `castorPlateModel` lists its four bolts as `hardware`, chosen to length through the plate and the castor's top
-  plate into a nut, with their nuts and, where the bare seat on the plastic cannot take a bolt tightened fully, a plain
-  washer under each head; `torque` and the finding `fitting.seat` give the most to tighten them to.
+  plate into a nut, with their nuts and, where the bare seat on the plastic cannot take a bolt tightened fully and
+  there is room for it beside the beam, a plain washer under each head; `torque` and the finding `fitting.seat` give the most to tighten them to.
 - `END_DEFAULTS.top`: the castor's top plate taken as 3 mm (an estimate) where none is given.
 - Every end part screwed into a beam's end (foot, levelling foot, castor plate, stacking foot) has a `fitting.torque`
   finding: the most torque to tighten its screw to, half what the plastic under its head takes (an M5 cap on PLA:
   0.62 N·m), as cad's fasten check gives it.
 
 For someone upgrading: rectangular castor plates come out thicker (a [100, 40] plate on 2020 at 250 N, 10.6 to 11 mm),
-and every castor plate is a little wider where its bolts take washers (a [60, 60] plate, 73.4 to 74 mm across). A
-castor whose holes leave room for a bolt's head but not its washer beside the beam is now refused. `feet: 'castor'`
+and every castor plate is a little wider where its bolts take washers (a [60, 60] plate, 73.4 to 74 mm across). Where
+a castor's holes leave room beside the beam for a bolt's head but not its washer, the head bears on the plate bare and
+is given the lower torque its own seat takes (no washer listed). `feet: 'castor'`
 alone is refused: give `{ kind: 'castor', holes, thread }`.
