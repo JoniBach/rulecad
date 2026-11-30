@@ -178,7 +178,9 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     // 0.4694 = 1.682 N m at the hip and at the knee alike. The load is what rides the rods, leg.riding 1.01 kg, over the
     // robot's 0.75 kg share; the statics are linear in it, so the knee's 0.451 N m at 0.75 kg (before, on a NEMA 14)
     // becomes 0.451 × 1.01 / 0.75 = 0.607 N m: 1.682 / 0.607 = 2.8 times. The hip's 0.147 becomes 0.198, 8.5 times
-    const legTorque = (j) => of('motor.torque').find((x) => x.refs?.joint === j).values;
+    // (the gait's finding: the leg's own motor.torque, which now counts the parts' weight hanging from each joint, is
+    // the leg in the air; the gait's is the leg carrying the robot)
+    const legTorque = (j) => of('motor.torque').find((x) => x.refs?.joint === j && /^gait: /.test(x.text)).values;
     assert.ok(
       Math.abs(
         legTorque('knee').available -

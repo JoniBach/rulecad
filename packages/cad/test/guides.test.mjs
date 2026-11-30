@@ -493,10 +493,9 @@ test('guides: a belt X axis on a 2020 built by the edit commands, an MGN12H carr
       give = (axis.torque600 * 0.6 * 0.95 * 2 * Math.PI * 1000) / 40;
     const mt = by(axis, 'motor.torque').find((x) => x.values?.margin != null);
     assert.ok(Math.abs(mt.values.needed - need) < 0.01, `${mt.values.needed} N needed against ${need} by hand`);
-    assert.ok(
-      Math.abs((mt.values.available * 2 * Math.PI * 1000) / 40 - give) < 0.05,
-      `${mt.text} against ${give} N by hand`,
-    );
+    // (a slide's available is the force at the belt, in N, as its need is: values.unit)
+    assert.equal(mt.values.unit, 'N');
+    assert.ok(Math.abs(mt.values.available - give) < 0.05, `${mt.text} against ${give} N by hand`);
     assert.ok(Math.abs(mt.values.margin - give / need) < 0.05 && mt.level === 'pass', mt.text);
     // the belt's length by hand: the runs twice from the pulley at x = -22.15 to the idler at 364, less the 2 mm between
     // its ends in the clamp, half round each 12.73 mm pitch circle: 2 × 386.15 - 2 + π × 12.731 = 810.296 mm; cut 808 mm
@@ -692,7 +691,7 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
   }
 });
 
-test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and endstop all placed by addresses, gives its motor checks the same margin; a screw drives only rods, and an endstop out of reach is refused with where it would go", () => {
+test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and endstop all placed by addresses, gives its motor the same drive (15.5 N); a screw drives only rods, and an endstop out of reach is refused with where it would go", () => {
   const { ws, cad, done } = workspace();
   try {
     // chapter 13's own Z axis, as EXAMPLES.md writes it: its rules, its frame and carriage, its assembly
@@ -788,13 +787,21 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
     const by = (r, code) => r.findings.filter((x) => x.code === code);
     const ch = probe('arm-z'),
       z = probe('z-rods');
-    // the same margin: 15.5 N from the 28BYJ-48 through the 8 mm lead against 2.45 N, 6.32 times over in both
+    // the same drive: 15.5 N from the 28BYJ-48 through the 8 mm lead in both, against the weight each carriage lifts,
+    // the declared 250 g (lift.z_mass) and the parts it carries as drawn, which differ: the chapter's own carriage,
+    // or the guide's (issue #366: the parts' own weight is counted, so the two margins are no longer the same)
     const [t0] = by(ch, 'motor.torque'),
       [t1] = by(z, 'motor.torque');
     assert.equal(t1.level, 'pass');
-    assert.equal(t1.values.margin, t0.values.margin);
-    assert.equal(+t1.values.margin.toFixed(2), 6.32);
-    assert.match(t1.text, /15\.5 N there against 2\.45 N needed/);
+    for (const t of [t0, t1]) {
+      assert.match(t.text, /15\.5 N there against [\d.]+ N needed/);
+      assert.equal(t.values.unit, 'N');
+      const kg = t.values.counted.parts + t.values.counted.payload;
+      assert.ok(kg > 0.25, `${t.text}: more than the declared 250 g`);
+      assert.ok(Math.abs(t.values.needed - kg * 9.80665) < 0.01, `${t.text}: ${kg} kg by hand`);
+      assert.ok(Math.abs(t.values.margin - t.values.available / t.values.needed) < 1e-9, t.text);
+    }
+    assert.equal(+t0.values.available.toFixed(1), +t1.values.available.toFixed(1));
     assert.deepEqual(z.joint, ['g1-1', [z.joint[1][0], z.joint[1][1]], ['screw', 8]]);
     assert.deepEqual(
       by(z, 'motor.holds').map((x) => x.level),
