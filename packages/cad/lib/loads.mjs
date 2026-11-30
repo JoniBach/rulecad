@@ -427,8 +427,10 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
 
 // The inertia a joint's motor turns and the gravity it holds, both at the joint that leads it: kg mm² and N m. A
 // revolute's masses by their distance from its axis; a slide's through its lever (mm per radian of its lead), so a
-// lead screw's mass reflects as m (lead / 2π)², and the weight along the travel takes the force times the same lever
-function inertiaAt(motion, carried, loads, j, { base, poses, slide, lever, placeItems, mul }) {
+// lead screw's mass reflects as m (lead / 2π)², and the weight along the travel takes the force times the same lever.
+// The inertia reads the masses this joint owns (each counted once along the train); the gravity reads every mass beyond
+// the joint, as motor.torque does: a weight beyond two joints of one train loads the motor through both
+function inertiaAt(motion, carried, loads, j, { base, poses, slide, lever, placeItems, mul, all = carried }) {
   const axis = axisOf(motion, base, j, mul);
   let I = 0,
     gravity = 0;
@@ -443,7 +445,7 @@ function inertiaAt(motion, carried, loads, j, { base, poses, slide, lever, place
     }
   for (const p of poses) {
     // the weight along the slide, or its moment about the axis, with what is declared on the joint (lib/carried.mjs)
-    const q = Math.abs(driveLoadAt(motion, carried, loads, placeItems(motion, p.values), j, mul));
+    const q = Math.abs(driveLoadAt(motion, all, loads, placeItems(motion, p.values), j, mul));
     gravity = Math.max(gravity, slide ? (q * lever) / 1000 : q);
   }
   return { I, gravity, at: axis.O };
@@ -463,7 +465,8 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
     lever = leverOf(j, t),
     at = axisOf(motion, base, j, mul).O;
   // Everything the motor turns: each joint of its train (the gears it drives and what they drive, as motor.torque sums
-  // them), each mass counted once, at the nearest joint of the train up its chain. Summed at the motor's shaft, then
+  // them), each mass's inertia counted once, at the nearest joint of the train up its chain, and its weight at every
+  // joint of the train it is beyond, as motor.torque counts it. Summed at the motor's shaft, then
   // given at this joint (through its own ratio), so a single joint reads as it did
   const train = motion.joints.filter((x) => x === j || trainFrom(motion, x.id).root === t.root),
     nearest = (item) => {
@@ -487,7 +490,7 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
         carried.filter((c) => owner.get(c) === x),
         loads,
         x,
-        { base, poses, slide: lx != null, lever: lx, placeItems, mul },
+        { base, poses, slide: lx != null, lever: lx, placeItems, mul, all: carried },
       );
     atMotorI += q.I / (tx.ratio * tx.ratio * tx.efficiency);
     atMotorG += q.gravity / (tx.ratio * tx.efficiency);
@@ -524,7 +527,17 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
       code: 'motor.accel',
       at,
       refs,
-      values: { alpha, unit, inertia: kgmm2, load: I, rotor, torque: left, gravity, counted: counted.values },
+      values: {
+        alpha,
+        unit,
+        available: avail,
+        inertia: kgmm2,
+        load: I,
+        rotor,
+        torque: left,
+        gravity,
+        counted: counted.values,
+      },
     },
   );
   return alpha;

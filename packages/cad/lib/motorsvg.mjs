@@ -39,7 +39,8 @@ export function motorWork(s) {
   return out
     .map(({ id, findings }) => {
       const d = (s.motion?.drives || []).find((x) => x.id === id),
-        torque = findings.find((x) => x.code === 'motor.torque' && x.values);
+        // (the finding with what reaches the joint: not the one that says nothing it drives is loaded)
+        torque = findings.find((x) => x.code === 'motor.torque' && x.values?.available != null);
       if (!d || !torque) return null;
       const joint = torque.refs.joint,
         t = trainFrom(s.motion, joint),

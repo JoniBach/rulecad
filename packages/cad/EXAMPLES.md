@@ -2789,8 +2789,9 @@ it without `--json` and read them. What it says:
 - `m1 into out` gives 7.3 times the 0.22 N m the task asks at the shoulder, at the 0.5 A chosen, and `m2 into elbow` 20
   times its 0.08 N m, both at 300 rpm on the supply's 12 V. (On 24 V, with a NEMA 14 at the elbow and 0.2 N m asked at
   the shoulder, they were 8.4 and 17.7 times.) Both joints hold with the power off: 38:1 at 47% can't be driven backwards.
-- `motor.accel` and `task.time`: the 12 V torque still accelerates the pen at up to 5898 mm/s² (7174 on 24 V), twelve
-  times the 500 the task plans, so a move across the sheet takes 5.24 s either way: the speed sets it, not the torque.
+- `motor.accel` and `task.time`: what the 12 V torque leaves once the declared shoulder and elbow torques are held still
+  accelerates the pen at up to 5088 mm/s², ten times the 500 the task plans, so a move across the sheet takes 5.24 s:
+  the speed sets it, not the torque.
 - Each `fasten` is followed screw by screw: the holes line up, each far end is a pilot (an M3's 2.9 mm, `x1c.pilot_m3`,
   measured; an M2's 2.1 mm, `m2.pilot`, a community figure) or the yoke's nut, the length is the shortest sold that fits
   (M3x8 into the base's columns, M3x10 into the posts, M3x8 countersunk into the output's flange, M3x12 into the elbow's,

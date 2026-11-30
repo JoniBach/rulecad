@@ -14,14 +14,18 @@ bump: minor
 - `motor.accel` now runs for every driven joint, with or without a `task` or a `"gravity"` key.
 - `motor.accel` read only the motor's own joint, so through gears (a planetary to an arm, a pinion to a reel) it left
   out what the gears turn: the arm's weight, a declared torque and the arm's inertia. It now reads the motor's whole
-  train, as `motor.torque` does, each mass once, and with no task gives one finding a motor, named for the joint at the
-  far end of its gears.
+  train, as `motor.torque` does: each mass's inertia once, at the nearest joint of the train, and its weight at every
+  joint of the train it rides beyond, as `motor.torque` counts it. With no task it gives one finding a motor, named for
+  the joint at the far end of its gears.
 - `motor.accel` treated a slide (a lead screw or a belt) as a turn: its inertia came out thousands of times too big,
   its weight along the travel counted as nothing, and the result read in °/s². It now reflects the slide's mass
   through the lead's mm per radian (m (lead / 2π)², divided by the drive's efficiency, plus the rotor), holds the
   weight along the travel against the same lever, and gives the acceleration in mm/s². A 1.26 kg block on an 8 mm lead
   vertical screw read 757 °/s² on 31,561 kg mm²; it now reads 42,235 mm/s² on 11.8 kg mm² (2.0 of it the block).
   `task.accel` and `task.time` follow from it.
+- A machine's link (`cad link`) carries the masses the motor checks count in its `task.loads` (the parts, the bought
+  parts, the declared masses and the payload, each as a point on its item), not only the declared ones, so the torque
+  chip on the machine's page agrees with `motor.torque`.
 - For a slide, `motor.torque`'s `values.available` was the torque at the screw (N m) while `values.needed` was the force
   (N). Both are now in the joint's own unit, given as `values.unit` (`N m` or `N`); `values.shaft` is the torque at the
   motor's shaft.
@@ -30,6 +34,9 @@ bump: minor
 
 - A declared joint `torque` or `force` is added the way that makes the load worse, as a belt's push already was:
   a declared 12 N no longer cancels the weight of what a vertical slide lifts.
+- `motor.accel` holds a joint's declared `torque` or `force` against its motor as well as the weight, as `motor.torque`
+  does, so the acceleration it gives falls where loads are declared: the kit's `arm/arm` pen from 5898 to 5088 mm/s²
+  on 12 V (`task.time` is unchanged, as the speed sets it).
 - A mass declared at the task's tool is taken to be the task's `payload`, so the two are counted once (the larger).
 - Where one motor drives more than one loaded joint (a gear on its own shaft, then the joint it turns), `motor.torque`
   names the joint that asks most of it, not the first in the train.

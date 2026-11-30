@@ -133,6 +133,11 @@ test("a machine's link: the task, the step file, the wires and the build page tr
     assert.equal(m.task.tool, 'fore.tip');
     assert.equal(m.task.plane.width, 148);
     assert.ok(m.task.torque.length && m.task.elbow, JSON.stringify(m.task).slice(0, 300));
+    // the page's torque chip reads what motor.torque counts: the parts' own masses beside the declared torque (#366)
+    assert.ok(
+      m.task.loads.some((l) => l.mass > 0) && m.task.loads.some((l) => l.joint === 'elbow' && l.value === 0.05),
+      JSON.stringify(m.task.loads),
+    );
     assert.ok(m.steps.b.length && m.steps.drawn[0][2].length, 'the drawing with its predicted errors');
     assert.equal(m.wires[0][0], 'elbow-motor');
     assert.ok(

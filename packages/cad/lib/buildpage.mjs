@@ -5,12 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sheetFrame } from '@rulecad/robots';
-import { compactSteps } from '@rulecad/model-link';
+import { compactSteps, placeItems, jointValues } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
 import { host } from './host.mjs';
 import { accuracyOf, sample, chainOf } from './task.mjs';
 import { machineOf } from './machine.mjs';
-import { shoppingList } from './list.mjs';
+import { shoppingList, materialOf } from './list.mjs';
+import { carriedMasses } from './motors.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
 import { wiresFor } from './assembly.mjs';
 import { orderOf, isBuilt } from './order.mjs';
@@ -66,11 +67,20 @@ export function taskData(s, findings) {
     t.accuracy != null
       ? accuracyOf(s).list.flatMap((j, i) => j.terms.map((x) => [i, x.term, r(x.value), x.kind ?? '']))
       : [];
-  const loads = (s.motion.loads || []).map((l) =>
-    l.mass != null
-      ? { item: l.item, at: [l.frame[3], l.frame[7], l.frame[11]].map(r), mass: l.mass }
-      : { joint: l.joint, value: l.value },
-  );
+  // what the motors lift, as motor.torque counts it (lib/carried.mjs): every mass on the machine (the parts as drawn,
+  // the bought parts, the declared masses, the payload) as a point on its item, and the torques and forces declared on
+  // joints (less a belt carriage's own weight, which its parts count already), so the page's torque chip and the check agree
+  const worlds = s.motion.drives?.length
+      ? placeItems(s.motion, s.jointValues ?? jointValues(s.motion, s.motion.pose ?? undefined))
+      : null,
+    loads = [
+      ...(worlds ? carriedMasses(s, worlds, materialOf(s.project)) : [])
+        .filter((m) => m.kg > 0)
+        .map((m) => ({ item: m.item, at: m.point.map(r), mass: m.kg })),
+      ...(s.motion.loads || [])
+        .filter((l) => l.mass == null && l.joint != null && !l.beltWeight)
+        .map((l) => ({ joint: l.joint, value: l.value })),
+    ];
   const torque = findings
     .filter((x) => x.code === 'motor.torque' && x.values?.available != null)
     .map((x) => ({ joint: x.refs.joint, available: r(x.values.available) }));
