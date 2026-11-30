@@ -132,8 +132,14 @@ export function fromParts(list) {
   return { ...m, parts };
 }
 
-/** A model as a link token ('1.' + compressed data), for #m= in a URL. @param {Model} model @returns {Promise<string>} */
+/**
+ * A model as a link token ('1.' + compressed data), for #m= in a URL. Checked first, as decode() checks it: a model the
+ * page would turn away is refused here, when the link is made, not when someone opens it.
+ * @param {Model} model @returns {Promise<string>} @throws an Error saying what is wrong with the model
+ */
 export async function encode(model) {
+  const errors = problems(model && Array.isArray(model.shapes) ? expand(model) : model);
+  if (errors.length) throw new Error(errors[0]);
   const bytes = await pipe(new TextEncoder().encode(JSON.stringify(model)), new CompressionStream('deflate-raw'));
   return `${VERSION}.${b64(bytes)}`;
 }
@@ -235,7 +241,6 @@ function problems(m) {
   if (m.task != null && !taskOk(m.task)) return ['broken task'];
   if (m.steps != null && !stepsOk(m.steps)) return ['broken step file'];
   if (m.wires != null && !wiresOk(m.wires)) return ['broken wires'];
-  if (m.build != null && !plain(m.build)) return ['broken build page'];
   if (m.show != null && m.show !== 'built') return ['broken show'];
   if (
     m.parts != null &&
@@ -265,7 +270,146 @@ function problems(m) {
   // hundreds of megabytes of part names for nothing.
   if (m.parts != null && (m.parts.length > LIMITS.places || m.parts.reduce((n, x) => n + x[4], 0) > LIMITS.triangles))
     return ['model too big for a link'];
+  if (m.rules != null && !rulesOk(m.rules)) return [RULES_PROBLEM];
+  if (m.build != null) {
+    const bad = buildProblem(m.build);
+    if (bad) return [bad];
+  }
+  // every piece of text the page shows is short, wherever it is (a name in the motion, a cell of the rules sheet, a
+  // view's name): only a view's drawing and a fab file's bytes are long, and they have limits of their own
+  const long = longText(m);
+  if (long)
+    return [
+      `a piece of text in the link's ${FIELD_NAMES[long.at] || `"${long.at}"`} is ${long.length} characters long, more than a link may hold (${LIMITS.text}): the link may be damaged, or was not made by rulecad`,
+    ];
   return [];
+}
+
+// What a link's fields are called on the page, for a message that says where the trouble is
+const FIELD_NAMES = {
+  rules: 'rules card',
+  sheet: 'rules sheet',
+  views: 'flat views',
+  parts: 'parts list',
+  motion: 'motion',
+  build: 'build page',
+  task: 'task',
+  steps: 'step file',
+  wires: 'wires',
+  fab: 'fab files',
+};
+// The first string (or object key) in the link longer than LIMITS.text, as { at: the top-level field, length }; or
+// null. Read without recursion, so a deeply nested link can't overflow the stack. The model's numbers (p, t) are
+// skipped, and so are the two long strings a link may carry: a view's drawing (views[n][1]) and a fab file's bytes.
+function longText(m) {
+  const stack = [];
+  for (const [k, v] of Object.entries(m)) {
+    if (k.length > LIMITS.text) return { at: k.slice(0, 40), length: k.length };
+    if (k === 'p' || k === 't') continue;
+    if (k === 'views' && Array.isArray(v))
+      v.forEach((x) => stack.push([k, Array.isArray(x) ? [x[0], ...x.slice(2)] : x]));
+    else if (k === 'fab' && Array.isArray(v))
+      v.forEach((x) => stack.push([k, x && typeof x === 'object' ? { ...x, zip: '' } : x]));
+    else stack.push([k, v]);
+  }
+  while (stack.length) {
+    const [at, v] = stack.pop();
+    if (typeof v === 'string') {
+      if (v.length > LIMITS.text) return { at, length: v.length };
+    } else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) {
+        if (k.length > LIMITS.text) return { at, length: k.length };
+        if (typeof x === 'string' || (x && typeof x === 'object')) stack.push([at, x]);
+      }
+  }
+  return null;
+}
+
+// The rules card: [[label, value, unit?]], each label text, each value text or a number, each unit text if given
+const RULES_PROBLEM = 'broken rules card: each of its lines must be a name, a value and (if it has one) a unit';
+const rulesOk = (rules) =>
+  Array.isArray(rules) &&
+  rules.length <= LIMITS.sheet &&
+  rules.every(
+    (r) =>
+      Array.isArray(r) &&
+      r.length >= 2 &&
+      r.length <= 3 &&
+      typeof r[0] === 'string' &&
+      (typeof r[1] === 'string' || (typeof r[1] === 'number' && Number.isFinite(r[1]))) &&
+      (r[2] == null || typeof r[2] === 'string'),
+  );
+
+// The build page's known sections, by the shape the page reads them in: a list is [item], an object { field }, a
+// field ending in ? may be missing (or null). 'obj' is any object, 'num' a number, 'text' text, 'cell' what a table
+// cell shows (text, a number, true or false, or nothing). Only what the page takes apart is held here: the rest is
+// written as text, and plain() keeps it to data. A section may instead be { error } (what cad couldn't make), or null.
+const cells = ['cell'];
+const BUILD_SECTIONS = {
+  list: {
+    'bought?': [{ items: cells }],
+    'fasteners?': [{ from: cells }],
+    'wires?': [{ runs: cells }],
+    'printed?': ['obj'],
+    totals: { 'pack?': 'obj', 'noMassFor?': cells },
+    'cut?': {
+      marks: [{ ops: cells, items: cells }],
+      stock: [{ buy: ['obj'], bars: [{ cuts: ['obj'] }] }],
+      rules: 'obj',
+    },
+  },
+  beams: { 'sheets?': [{ items: cells }] },
+  plates: { plates: [{ parts: ['obj'] }] },
+  wires: [{ current: 'num' }],
+  order: {
+    'stuck?': { text: 'text' },
+    'steps?': [{ items: cells, 'load?': cells, fasteners: [{ 'tighten?': 'obj' }] }],
+  },
+  frame: {
+    'stuck?': { text: 'text' },
+    'steps?': [{ 'lines?': cells, 'shown?': cells, 'now?': cells }],
+    'notFlat?': ['obj'],
+    'torques?': [{ fasteners: cells }],
+    'bays?': ['obj'],
+  },
+  machine: { task: 'obj', axes: [{ limits: cells, 'homing?': 'obj' }] },
+};
+const BUILD_TITLES = {
+  list: 'What to buy',
+  beams: 'Cut-and-drill sheets',
+  plates: 'Plates',
+  wires: 'Wiring',
+  order: 'Assembly',
+  frame: 'Building the frame',
+  machine: 'Machine settings',
+};
+function fits(x, spec) {
+  if (spec === 'text') return typeof x === 'string';
+  if (spec === 'num') return typeof x === 'number' && Number.isFinite(x);
+  if (spec === 'cell') return x == null || ['string', 'number', 'boolean'].includes(typeof x);
+  if (!x || typeof x !== 'object') return false;
+  if (spec === 'obj') return !Array.isArray(x);
+  if (Array.isArray(spec)) return Array.isArray(x) && x.every((y) => fits(y, spec[0]));
+  if (Array.isArray(x)) return false;
+  return Object.entries(spec).every(([k, s]) => {
+    const optional = k.endsWith('?'),
+      v = x[optional ? k.slice(0, -1) : k];
+    return optional && v == null ? true : fits(v, s);
+  });
+}
+// What's wrong with the build page, in words, or ''
+function buildProblem(b) {
+  if (!plain(b) || Array.isArray(b) || typeof b !== 'object')
+    return `broken build page: it holds something other than text and numbers, or a piece of text longer than a link may hold (${LIMITS.text} characters)`;
+  for (const [k, spec] of Object.entries(BUILD_SECTIONS)) {
+    const s = b[k];
+    if (s == null) continue;
+    const ok =
+      s && typeof s === 'object' && !Array.isArray(s) && 'error' in s ? typeof s.error === 'string' : fits(s, spec);
+    if (!ok)
+      return `broken build page: its part "${BUILD_TITLES[k]}" is not in the form the page reads (the link may be damaged, or made by another version of cad)`;
+  }
+  return '';
 }
 
 // A filament slot: one of the printer's filament feeders, numbered from 1 (Bambu's AMS units hold 4 each, 16 at most)
@@ -627,8 +771,22 @@ export function compactSteps(steps, { maxBlocks = 4000, maxPoints = 8000 } = {})
 // Placed shapes -> one model ({ q, p, t, parts }), each copy its own part.
 export function expand(m) {
   const { shapes, place, ...meta } = m;
-  if (!Array.isArray(place) || shapes.length > LIMITS.shapes || place.length > LIMITS.places)
-    throw new Error('model too big for a link');
+  if (!Array.isArray(shapes) || !Array.isArray(place)) throw new Error('no model in the link');
+  if (shapes.length > LIMITS.shapes || place.length > LIMITS.places) throw new Error('model too big for a link');
+  // each place a row: which shape, its 12 numbers, perhaps a name (read before the rows are counted or taken apart)
+  if (
+    place.some(
+      (r) =>
+        !Array.isArray(r) ||
+        !Number.isInteger(r[0]) ||
+        r[0] < 0 ||
+        r[0] >= shapes.length ||
+        r.length < 13 ||
+        r.length > 14 ||
+        (r[13] != null && typeof r[13] !== 'string'),
+    )
+  )
+    throw new Error('broken placement: each copy must name one of the shapes, then give 12 numbers');
   for (const sh of shapes) {
     const e = problems(sh);
     if (e.length) throw new Error(e[0]);

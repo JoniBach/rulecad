@@ -1796,298 +1796,328 @@ function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
     close = el('button', null, 'Close');
   head.append(el('h2', null, 'Build'), close);
   const parts = [head];
+  // Each part of the page made on its own: one the page can't read (a link from a newer or older cad) says so in its
+  // place, and the rest still shows
+  const attempt = (title, make) => {
+    const before = parts.length;
+    try {
+      make();
+    } catch (e) {
+      parts.length = before;
+      parts.push(
+        section(
+          title,
+          trouble({ error: `the link's data for it isn't in the form this page reads (${e?.message ?? e})` }),
+        ),
+      );
+    }
+  };
   // What to buy
   const L = b.list;
-  if (L?.error) parts.push(section('What to buy', trouble(L)));
-  else if (L) {
-    const kids = [];
-    if (L.bought?.length)
-      kids.push(
-        el('h3', null, 'Bought'),
-        table(
-          ['Qty', 'Part', 'What', 'Items'],
-          L.bought.map((x) => [
-            x.qty,
-            `${x.set}${x.variant ? ` (${x.variant})` : ''}${x.have ? ', in hand' : ''}`,
-            x.part,
-            x.items.join(', '),
-          ]),
-        ),
-      );
-    if (L.fasteners?.length)
-      kids.push(
-        el('h3', null, 'Fasteners'),
-        table(
-          ['Qty', 'Fastener', 'Grams', 'Buy', 'Where'],
-          L.fasteners.map((x) => [
-            x.qty,
-            x.fastener,
-            x.mass ?? '',
-            x.packs ? `${x.packs} × ${L.totals.pack.size}, ${x.spare} spare` : '',
-            x.from.join('; '),
-          ]),
-        ),
-      );
-    if (L.wires?.length)
-      kids.push(
-        el('h3', null, 'Wire'),
-        table(
-          ['mm', 'Gauge', 'Runs'],
-          L.wires.map((x) => [x.length, x.gauge ?? 'not given', x.runs.join(', ')]),
-        ),
-      );
-    if (L.printed?.length)
-      kids.push(
-        el('h3', null, `Printed (${L.totals.material})`),
-        table(
-          ['Grams', 'Minutes', 'Part'],
-          L.printed.map((x) => [x.grams, x.minutes, x.id]),
-        ),
-      );
-    kids.push(
-      el(
-        'p',
-        null,
-        `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
-      ),
-    );
-    parts.push(section('What to buy', ...kids));
-  }
-  // The cut list: each mark of beam, the bars to buy with the cuts on each, and each mark's cut-and-drill sheet
-  const C = L && !L.error ? L.cut : null,
-    BS = b.beams;
-  if (C) {
-    const mmf = (x) => String(+Number(x).toFixed(2)),
-      kids = [
-        table(
-          ['Mark', 'Qty', 'Profile', 'mm', 'g each', 'Work', 'Items'],
-          C.marks.map((m) => [
-            m.mark,
-            m.count,
-            m.profile,
-            m.length,
-            m.grams ?? '',
-            m.ops.length ? m.ops.join('; ') : 'cut square',
-            m.items.join(', '),
-          ]),
-        ),
-      ];
-    for (const st of C.stock) {
-      kids.push(
-        el('h3', null, `${st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mmf(x.length)} mm`).join(', ')}`),
-      );
-      kids.push(
-        table(
-          ['Bar', 'mm', 'Cuts, in order', 'Offcut'],
-          st.bars.map((x, i) => [
-            i + 1,
-            x.length,
-            x.cuts.map((c) => `${c.mark} ${mmf(c.length)} (${c.item})`).join(', '),
-            mmf(x.offcut),
-          ]),
-        ),
-      );
-    }
-    kids.push(
-      el(
-        'p',
-        null,
-        `Kerf ${C.rules.kerf.value} mm at every cut, ${C.rules.trim.value} mm trimmed off each bar's first end.`,
-      ),
-    );
-    if (BS?.error) kids.push(trouble(BS));
-    else if (BS?.sheets?.length)
-      kids.push(
-        el('h3', null, 'Cut-and-drill sheets'),
-        table(
-          ['Mark', 'Items', 'Sheet'],
-          BS.sheets.map((x) => [
-            x.mark,
-            x.items.join(', '),
-            x.written ? x.file : `${x.file} (not written yet: cad beams)`,
-          ]),
-        ),
-      );
-    parts.push(section('Cut list', ...kids));
-  }
-  // Plates
-  const PL = b.plates;
-  if (PL?.error) parts.push(section('Plates', trouble(PL)));
-  else if (PL)
-    parts.push(
-      section(
-        'Plates',
-        ...PL.plates.flatMap((p) => {
-          const NS = 'http://www.w3.org/2000/svg',
-            svg = document.createElementNS(NS, 'svg'),
-            tag = (n, a) => {
-              const e = document.createElementNS(NS, n);
-              for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
-              return e;
-            };
-          svg.setAttribute('viewBox', `0 0 ${PL.bed} ${PL.bed}`);
-          svg.setAttribute('class', 'bed');
-          for (const q of p.parts) {
-            const r = tag('rect', {
-                x: q.x,
-                y: PL.bed - q.y - q.d,
-                width: q.w,
-                height: q.d,
-                fill: 'rgba(255,255,255,0.12)',
-                stroke: '#b4b4b4',
-                'stroke-width': 0.6,
-              }),
-              t = tag('title', {});
-            t.textContent = `${q.id}: ${q.w} × ${q.d} mm`;
-            r.append(t);
-            const lab = tag('text', {
-              x: q.x + q.w / 2,
-              y: PL.bed - q.y - q.d / 2,
-              'font-size': Math.min(8, q.d * 0.5),
-              'text-anchor': 'middle',
-              'dominant-baseline': 'middle',
-            });
-            lab.textContent = q.id;
-            svg.append(r, lab);
-          }
-          return [
-            el('h3', null, `${p.name} (${p.filament})`),
-            el(
-              'p',
-              null,
-              `${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min`,
-            ),
-            svg,
-          ];
-        }),
-        el('p', null, `Parts ${PL.gap} mm apart. Print each with cad export <project>/<plate>.`),
-      ),
-    );
-  // Wiring
-  if (b.wires?.error) parts.push(section('Wiring', trouble(b.wires)));
-  else if (b.wires?.length)
-    parts.push(
-      section(
-        'Wiring',
-        table(
-          ['Wire', 'From', 'To', 'mm', 'Gauge', 'Cores', 'Colour', 'Connectors', 'Board pins', 'Carries'],
-          b.wires.map((w) => [
-            w.id,
-            w.from,
-            w.to,
-            w.length,
-            w.gauge ?? '',
-            w.conductors,
-            w.colour ?? '',
-            Array.isArray(w.connectors) ? w.connectors.join(' to ') : (w.connectors ?? ''),
-            w.pins ?? '',
-            `${Number(w.current.toFixed(2))} A, ${w.why}`,
-          ]),
-        ),
-      ),
-    );
-  // Steps
-  const O = b.order;
-  if (O) {
-    if (O.error) parts.push(section('Assembly', trouble(O)));
-    else if (O.stuck) parts.push(section('Assembly', el('p', 'problem-line', O.stuck.text)));
-    else {
-      const ol = el('ol', 'steps');
-      O.steps.forEach((st, i) => {
-        const li = el('li'),
-          but = el('button');
-        but.append(
-          `${st.n}. ${st.items.join(', ')}${st.object && !st.items.includes(st.object) ? ` (${st.object})` : ''}`,
+  attempt('What to buy', () => {
+    if (L?.error) parts.push(section('What to buy', trouble(L)));
+    else if (L) {
+      const kids = [];
+      if (L.bought?.length)
+        kids.push(
+          el('h3', null, 'Bought'),
+          table(
+            ['Qty', 'Part', 'What', 'Items'],
+            L.bought.map((x) => [
+              x.qty,
+              `${x.set}${x.variant ? ` (${x.variant})` : ''}${x.have ? ', in hand' : ''}`,
+              x.part,
+              x.items.join(', '),
+            ]),
+          ),
         );
-        if (st.load?.length) but.append(el('span', 'fix', `First, ${st.load.join('; ')}`));
-        if (st.fasteners.length) but.append(el('span', 'fix', st.fasteners.map(fastenerText).join('; ')));
-        const shown = new Set(O.steps.slice(0, i + 1).flatMap((x) => x.items));
-        but.onclick = () => {
-          const on = view.step?.n === st.n;
-          view.step = on ? null : { n: st.n, shown, now: new Set(st.items), dir: st.dir };
-          if (!on) spin(false);
-          box.querySelectorAll('ol.steps button').forEach((x) => x.classList.toggle('on', !on && x === but));
-          apply();
-        };
-        li.append(but);
-        ol.append(li);
-      });
-      parts.push(section('Assembly', ol));
-    }
-  }
-  // A frame, from bars to square: numbered steps (cut, drill, sides built flat, nuts to load, joins, diagonals, the rest),
-  // the tightening of each kind of join, and each bay's diagonals
-  const FR = b.frame;
-  if (FR?.error) parts.push(section('Building the frame', trouble(FR)));
-  else if (FR?.stuck) parts.push(section('Building the frame', el('p', 'problem-line', FR.stuck.text)));
-  else if (FR) {
-    // each step a button, as the assembly's are: it shows what is in view then (the side on the bench, or the frame so
-    // far), with what goes on in it held off along its way
-    const ol = el('ol', 'steps frame-steps');
-    for (const st of FR.steps) {
-      const li = el('li', st.kind),
-        but = el('button');
-      but.append(`${st.n}. ${st.text}`);
-      for (const l of st.lines ?? []) but.append(el('span', 'fix', l));
-      if (st.shown?.length)
-        but.onclick = () => {
-          const on = view.step?.n === st.n;
-          view.step = on ? null : { n: st.n, shown: new Set(st.shown), now: new Set(st.now), dir: st.dir };
-          if (!on) spin(false);
-          box.querySelectorAll('ol.steps button').forEach((x) => x.classList.toggle('on', !on && x === but));
-          apply();
-        };
-      li.append(but);
-      ol.append(li);
-    }
-    const kids = [ol];
-    for (const x of FR.notFlat ?? [])
-      kids.push(el('p', null, `The bay of ${x.name} is built on the frame, not flat: ${x.why}`));
-    if (FR.torques?.length)
+      if (L.fasteners?.length)
+        kids.push(
+          el('h3', null, 'Fasteners'),
+          table(
+            ['Qty', 'Fastener', 'Grams', 'Buy', 'Where'],
+            L.fasteners.map((x) => [
+              x.qty,
+              x.fastener,
+              x.mass ?? '',
+              x.packs ? `${x.packs} × ${L.totals.pack.size}, ${x.spare} spare` : '',
+              x.from.join('; '),
+            ]),
+          ),
+        );
+      if (L.wires?.length)
+        kids.push(
+          el('h3', null, 'Wire'),
+          table(
+            ['mm', 'Gauge', 'Runs'],
+            L.wires.map((x) => [x.length, x.gauge ?? 'not given', x.runs.join(', ')]),
+          ),
+        );
+      if (L.printed?.length)
+        kids.push(
+          el('h3', null, `Printed (${L.totals.material})`),
+          table(
+            ['Grams', 'Minutes', 'Part'],
+            L.printed.map((x) => [x.grams, x.minutes, x.id]),
+          ),
+        );
       kids.push(
-        el('h3', null, 'Tightening, by kind of join'),
-        table(
-          ['Join', 'Joins', 'Screws', 'Key', 'N m', 'Why'],
-          FR.torques.map((t) => [t.kind, t.joins, t.fasteners.join(', '), t.key, t.torque, t.why]),
-        ),
-      );
-    if (FR.bays?.length)
-      kids.push(
-        el('h3', null, 'Diagonals'),
-        table(
-          ['Bay', 'Opening, mm', 'Each diagonal, mm', 'Accept up to, mm'],
-          FR.bays.map((x) => [x.name, `${x.width} × ${x.height}`, x.diagonal, x.accept]),
-        ),
-      );
-    parts.push(section('Building the frame', ...kids));
-  }
-  // Settings
-  const M = b.machine;
-  if (M?.error) parts.push(section('Machine settings', trouble(M)));
-  else if (M)
-    parts.push(
-      section(
-        'Machine settings',
         el(
           'p',
           null,
-          `${M.kinematics} machine, tool ${M.tool}, speed ${M.task.speed ?? '?'} mm/s, accuracy ${M.task.accuracy ?? '?'} mm, acceleration ${M.task.accel} mm/s²`,
+          `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
         ),
-        table(
-          ['Axis', 'Motor', 'Steps per', 'Range', 'Max steps/s', 'Micro', 'Ratio', 'Homing'],
-          M.axes.map((a) => [
-            a.name,
-            a.model,
-            `${a.stepsPerUnit} per ${a.unit}`,
-            `${a.limits[0]} to ${a.limits[1]} ${a.unit}`,
-            a.maxRate,
-            `1/${a.microsteps}`,
-            a.ratio,
-            a.homing ? `${a.homing.endstop}, ${a.homing.direction > 0 ? '+' : '-'}` : 'none',
-          ]),
+      );
+      parts.push(section('What to buy', ...kids));
+    }
+  });
+  // The cut list: each mark of beam, the bars to buy with the cuts on each, and each mark's cut-and-drill sheet
+  const C = L && !L.error ? L.cut : null,
+    BS = b.beams;
+  attempt('Cut list', () => {
+    if (C) {
+      const mmf = (x) => String(+Number(x).toFixed(2)),
+        kids = [
+          table(
+            ['Mark', 'Qty', 'Profile', 'mm', 'g each', 'Work', 'Items'],
+            C.marks.map((m) => [
+              m.mark,
+              m.count,
+              m.profile,
+              m.length,
+              m.grams ?? '',
+              m.ops.length ? m.ops.join('; ') : 'cut square',
+              m.items.join(', '),
+            ]),
+          ),
+        ];
+      for (const st of C.stock) {
+        kids.push(
+          el('h3', null, `${st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mmf(x.length)} mm`).join(', ')}`),
+        );
+        kids.push(
+          table(
+            ['Bar', 'mm', 'Cuts, in order', 'Offcut'],
+            st.bars.map((x, i) => [
+              i + 1,
+              x.length,
+              x.cuts.map((c) => `${c.mark} ${mmf(c.length)} (${c.item})`).join(', '),
+              mmf(x.offcut),
+            ]),
+          ),
+        );
+      }
+      kids.push(
+        el(
+          'p',
+          null,
+          `Kerf ${C.rules.kerf.value} mm at every cut, ${C.rules.trim.value} mm trimmed off each bar's first end.`,
         ),
-      ),
-    );
+      );
+      if (BS?.error) kids.push(trouble(BS));
+      else if (BS?.sheets?.length)
+        kids.push(
+          el('h3', null, 'Cut-and-drill sheets'),
+          table(
+            ['Mark', 'Items', 'Sheet'],
+            BS.sheets.map((x) => [
+              x.mark,
+              x.items.join(', '),
+              x.written ? x.file : `${x.file} (not written yet: cad beams)`,
+            ]),
+          ),
+        );
+      parts.push(section('Cut list', ...kids));
+    }
+  });
+  // Plates
+  const PL = b.plates;
+  attempt('Plates', () => {
+    if (PL?.error) parts.push(section('Plates', trouble(PL)));
+    else if (PL)
+      parts.push(
+        section(
+          'Plates',
+          ...PL.plates.flatMap((p) => {
+            const NS = 'http://www.w3.org/2000/svg',
+              svg = document.createElementNS(NS, 'svg'),
+              tag = (n, a) => {
+                const e = document.createElementNS(NS, n);
+                for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
+                return e;
+              };
+            svg.setAttribute('viewBox', `0 0 ${PL.bed} ${PL.bed}`);
+            svg.setAttribute('class', 'bed');
+            for (const q of p.parts) {
+              const r = tag('rect', {
+                  x: q.x,
+                  y: PL.bed - q.y - q.d,
+                  width: q.w,
+                  height: q.d,
+                  fill: 'rgba(255,255,255,0.12)',
+                  stroke: '#b4b4b4',
+                  'stroke-width': 0.6,
+                }),
+                t = tag('title', {});
+              t.textContent = `${q.id}: ${q.w} × ${q.d} mm`;
+              r.append(t);
+              const lab = tag('text', {
+                x: q.x + q.w / 2,
+                y: PL.bed - q.y - q.d / 2,
+                'font-size': Math.min(8, q.d * 0.5),
+                'text-anchor': 'middle',
+                'dominant-baseline': 'middle',
+              });
+              lab.textContent = q.id;
+              svg.append(r, lab);
+            }
+            return [
+              el('h3', null, `${p.name} (${p.filament})`),
+              el(
+                'p',
+                null,
+                `${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min`,
+              ),
+              svg,
+            ];
+          }),
+          el('p', null, `Parts ${PL.gap} mm apart. Print each with cad export <project>/<plate>.`),
+        ),
+      );
+  });
+  // Wiring
+  attempt('Wiring', () => {
+    if (b.wires?.error) parts.push(section('Wiring', trouble(b.wires)));
+    else if (b.wires?.length)
+      parts.push(
+        section(
+          'Wiring',
+          table(
+            ['Wire', 'From', 'To', 'mm', 'Gauge', 'Cores', 'Colour', 'Connectors', 'Board pins', 'Carries'],
+            b.wires.map((w) => [
+              w.id,
+              w.from,
+              w.to,
+              w.length,
+              w.gauge ?? '',
+              w.conductors,
+              w.colour ?? '',
+              Array.isArray(w.connectors) ? w.connectors.join(' to ') : (w.connectors ?? ''),
+              w.pins ?? '',
+              `${Number(w.current.toFixed(2))} A, ${w.why}`,
+            ]),
+          ),
+        ),
+      );
+  });
+  // Steps
+  const O = b.order;
+  attempt('Assembly', () => {
+    if (O) {
+      if (O.error) parts.push(section('Assembly', trouble(O)));
+      else if (O.stuck) parts.push(section('Assembly', el('p', 'problem-line', O.stuck.text)));
+      else {
+        const ol = el('ol', 'steps');
+        O.steps.forEach((st, i) => {
+          const li = el('li'),
+            but = el('button');
+          but.append(
+            `${st.n}. ${st.items.join(', ')}${st.object && !st.items.includes(st.object) ? ` (${st.object})` : ''}`,
+          );
+          if (st.load?.length) but.append(el('span', 'fix', `First, ${st.load.join('; ')}`));
+          if (st.fasteners.length) but.append(el('span', 'fix', st.fasteners.map(fastenerText).join('; ')));
+          const shown = new Set(O.steps.slice(0, i + 1).flatMap((x) => x.items));
+          but.onclick = () => {
+            const on = view.step?.n === st.n;
+            view.step = on ? null : { n: st.n, shown, now: new Set(st.items), dir: st.dir };
+            if (!on) spin(false);
+            box.querySelectorAll('ol.steps button').forEach((x) => x.classList.toggle('on', !on && x === but));
+            apply();
+          };
+          li.append(but);
+          ol.append(li);
+        });
+        parts.push(section('Assembly', ol));
+      }
+    }
+  });
+  // A frame, from bars to square: numbered steps (cut, drill, sides built flat, nuts to load, joins, diagonals, the rest),
+  // the tightening of each kind of join, and each bay's diagonals
+  const FR = b.frame;
+  attempt('Building the frame', () => {
+    if (FR?.error) parts.push(section('Building the frame', trouble(FR)));
+    else if (FR?.stuck) parts.push(section('Building the frame', el('p', 'problem-line', FR.stuck.text)));
+    else if (FR) {
+      // each step a button, as the assembly's are: it shows what is in view then (the side on the bench, or the frame so
+      // far), with what goes on in it held off along its way
+      const ol = el('ol', 'steps frame-steps');
+      for (const st of FR.steps) {
+        const li = el('li', st.kind),
+          but = el('button');
+        but.append(`${st.n}. ${st.text}`);
+        for (const l of st.lines ?? []) but.append(el('span', 'fix', l));
+        if (st.shown?.length)
+          but.onclick = () => {
+            const on = view.step?.n === st.n;
+            view.step = on ? null : { n: st.n, shown: new Set(st.shown), now: new Set(st.now), dir: st.dir };
+            if (!on) spin(false);
+            box.querySelectorAll('ol.steps button').forEach((x) => x.classList.toggle('on', !on && x === but));
+            apply();
+          };
+        li.append(but);
+        ol.append(li);
+      }
+      const kids = [ol];
+      for (const x of FR.notFlat ?? [])
+        kids.push(el('p', null, `The bay of ${x.name} is built on the frame, not flat: ${x.why}`));
+      if (FR.torques?.length)
+        kids.push(
+          el('h3', null, 'Tightening, by kind of join'),
+          table(
+            ['Join', 'Joins', 'Screws', 'Key', 'N m', 'Why'],
+            FR.torques.map((t) => [t.kind, t.joins, t.fasteners.join(', '), t.key, t.torque, t.why]),
+          ),
+        );
+      if (FR.bays?.length)
+        kids.push(
+          el('h3', null, 'Diagonals'),
+          table(
+            ['Bay', 'Opening, mm', 'Each diagonal, mm', 'Accept up to, mm'],
+            FR.bays.map((x) => [x.name, `${x.width} × ${x.height}`, x.diagonal, x.accept]),
+          ),
+        );
+      parts.push(section('Building the frame', ...kids));
+    }
+  });
+  // Settings
+  const M = b.machine;
+  attempt('Machine settings', () => {
+    if (M?.error) parts.push(section('Machine settings', trouble(M)));
+    else if (M)
+      parts.push(
+        section(
+          'Machine settings',
+          el(
+            'p',
+            null,
+            `${M.kinematics} machine, tool ${M.tool}, speed ${M.task.speed ?? '?'} mm/s, accuracy ${M.task.accuracy ?? '?'} mm, acceleration ${M.task.accel} mm/s²`,
+          ),
+          table(
+            ['Axis', 'Motor', 'Steps per', 'Range', 'Max steps/s', 'Micro', 'Ratio', 'Homing'],
+            M.axes.map((a) => [
+              a.name,
+              a.model,
+              `${a.stepsPerUnit} per ${a.unit}`,
+              `${a.limits[0]} to ${a.limits[1]} ${a.unit}`,
+              a.maxRate,
+              `1/${a.microsteps}`,
+              a.ratio,
+              a.homing ? `${a.homing.endstop}, ${a.homing.direction > 0 ? '+' : '-'}` : 'none',
+            ]),
+          ),
+        ),
+      );
+  });
   box.replaceChildren(...parts);
   let panelWas = false; // the parts panel makes way (on a phone, the footer too), and comes back with it
   const set = (on) => {
@@ -2459,9 +2489,20 @@ async function main() {
   } catch (e) {
     return problem(e.message);
   }
-  open(model, gist ? `#s=${gist}` : `#m=${token}`);
-  if (get === 'stl' || get === '3mf') download(model, get); // older links: every printed part
+  // (and the page made from it: a link the checks let through that the page still can't show says so, rather than
+  // stopping half drawn over an empty stage)
+  try {
+    open(model, gist ? `#s=${gist}` : `#m=${token}`);
+    if (get === 'stl' || get === '3mf') download(model, get); // older links: every printed part
+  } catch (e) {
+    problem(unshown(e));
+  }
 }
+
+// What to say when the page itself fails on a link: the page's own fault, or a link made by a newer or older cad.
+// The script's words (a TypeError) mean nothing to the person opening the link, so they come last, to report.
+const unshown = (e) =>
+  `This page couldn't show the model in this link: its data isn't in the form this page reads. The link may have been made by a newer or older version of cad, or edited by hand. If it came straight from cad, please report it at github.com/JoniBach/rulecad/issues, quoting: ${e?.message ?? e}`;
 
 function problem(message) {
   document.body.innerHTML = `<div class="problem"></div>`;
@@ -2521,9 +2562,18 @@ function welcome() {
       const tris = fromSTL(await file.arrayBuffer()),
         name = file.name.replace(/\.stl$/i, '');
       const model = { title: name, src: file.name, ...fromTriangles(tris) };
-      const hash = `#m=${await encode(model)}`;
-      history.replaceState(null, '', hash); // the link, without reloading
+      // the link, without reloading; a model no link can hold (encode() refuses what the page couldn't open) is still
+      // shown and checked here, with no link to copy
+      let hash = '',
+        noLink = null;
+      try {
+        hash = `#m=${await encode(model)}`;
+        history.replaceState(null, '', hash);
+      } catch (e) {
+        noLink = { level: 'warn', text: `no link can be made of this file: ${e.message}` };
+      }
       document.body.replaceChildren(...page.cloneNode(true).childNodes);
+      if (noLink) $('copy').hidden = true;
       // The quick checks at once (no slicing), the page up and turning; then the whole check, sliced, off the page's
       // thread, its findings in place of these when it's done
       const said = {
@@ -2534,6 +2584,7 @@ function welcome() {
         ...check(tris, PRINTER, { slice: false }).filter((f) => f.code !== 'print.unsliced'),
         { level: 'info', text: 'slicing it, layer by layer…' },
         said,
+        ...(noLink ? [noLink] : []),
       ]);
       const worker = new Worker(new URL('./check.mjs', import.meta.url), { type: 'module' }),
         flat = Float32Array.from(tris.flat(2));
@@ -2541,8 +2592,8 @@ function welcome() {
         worker.terminate();
         showFindings(
           data.findings
-            ? [...data.findings, said]
-            : [{ level: 'warn', text: `the sliced check stopped: ${data.error}` }, said],
+            ? [...data.findings, said, ...(noLink ? [noLink] : [])]
+            : [{ level: 'warn', text: `the sliced check stopped: ${data.error}` }, said, ...(noLink ? [noLink] : [])],
         );
       };
       worker.postMessage({ tris: flat, printer: PRINTER }, [flat.buffer]);

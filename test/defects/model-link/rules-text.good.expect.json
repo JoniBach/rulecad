@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same rules card as rows of a name, a value and a unit opens",
+  "finding": "viewer-links-8",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "cap",
+  "must_not": ["link.refused"]
+}

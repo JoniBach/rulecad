@@ -79,3 +79,59 @@ export async function startChrome({ profile, size = '1200,800', softwareGL = tru
     throw e;
   }
 }
+
+// A DevTools session on a new blank tab of a started Chrome, as every browser test opens its page:
+//   const { send, sessionId, run, value, errors } = await devtools(chrome.wsUrl, { domains: ['Runtime', 'Page'] });
+// send(method, params, sessionId, ms) asks Chrome and fails after ms (timeout) if it never answers; its late answer is
+// dropped. run(expression) is the page's answer, undefined if the page threw or is mid-reload; value(expression) the
+// same, but throws what the page threw. errors collects what the page throws, and, with the Log domain, what it logs as
+// an error (but what ignore matches); pass errors to collect into a list of the test's own. onEvent sees every message.
+export async function devtools(
+  wsUrl,
+  { domains = ['Runtime'], timeout = 30000, errors = [], ignore = null, onEvent = null } = {},
+) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((r, no) => {
+    ws.addEventListener('open', r, { once: true });
+    ws.addEventListener('error', () => no(new Error("couldn't reach Chrome's DevTools")), { once: true });
+  });
+  let id = 0;
+  const waiting = new Map();
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) {
+      waiting.get(m.id)(m);
+      waiting.delete(m.id);
+    }
+    if (m.method === 'Runtime.exceptionThrown')
+      errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !ignore?.test(m.params.entry.text))
+      errors.push(`${m.params.entry.text}${m.params.entry.url ? ` ${m.params.entry.url}` : ''}`);
+    onEvent?.(m);
+  });
+  const send = (method, params = {}, sessionId, ms = timeout) =>
+    new Promise((r, no) => {
+      const i = ++id;
+      waiting.set(i, r);
+      ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+      setTimeout(() => {
+        if (waiting.delete(i)) no(new Error(`Chrome didn't answer ${method} within ${ms / 1000} s`));
+      }, ms).unref();
+    });
+  const {
+    result: { targetId },
+  } = await send('Target.createTarget', { url: 'about:blank' });
+  const {
+    result: { sessionId },
+  } = await send('Target.attachToTarget', { targetId, flatten: true });
+  for (const d of domains) await send(`${d}.enable`, {}, sessionId);
+  const evaluate = (expression, ms) =>
+    send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId, ms);
+  const run = async (expression, ms) => (await evaluate(expression, ms)).result?.result?.value;
+  const value = async (expression, ms) => {
+    const r = await evaluate(expression, ms);
+    if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'page error');
+    return r.result.result.value;
+  };
+  return { send, sessionId, targetId, run, value, errors, close: () => ws.close() };
+}

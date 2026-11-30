@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a rules card that is text, not a list of rules, must be refused with a message",
+  "finding": "viewer-links-8",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "broken rules card"
+}

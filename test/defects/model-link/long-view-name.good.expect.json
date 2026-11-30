@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same view with a short name opens",
+  "finding": "viewer-links-8",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "board",
+  "must_not": ["link.refused"]
+}

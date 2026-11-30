@@ -35,7 +35,11 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   and refuses links from a newer format version. A part's filament slot must be a whole number from 1 to 16, and a
   board's fab file must be a zip holding only a board's files (Gerbers, drill files, parts list, placement and notes,
   by their file extensions), so a link can't put text of its own into a 3MF or hand out any other file. The 3MF writers
-  refuse a slot that isn't a whole number from 1 to 16 too.
+  refuse a slot that isn't a whole number from 1 to 16 too. The rules card's lines must each be a name, a value and
+  perhaps a unit; the build page's parts must be in the form the page reads; and every piece of text, wherever it is
+  in the link, is held to `LIMITS.text` (a flat view's drawing and a fab file's bytes have limits of their own).
+  `encode()` makes the same checks and throws an error saying what is wrong, so a link the page would turn away is
+  refused when it is made, not when someone opens it.
 - **Short links:** `parseHash(location.hash)` also reads `#s=<id>`, a GitHub Gist holding the data, and
   `fromGist(id)` fetches it without signing in.
 - **The file says who made it:** `stl(m, keep, { generator })` and `threemf(m, keep, { generator })`; the default is
