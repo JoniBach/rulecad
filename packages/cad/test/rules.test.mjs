@@ -81,7 +81,7 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
     );
     assert.match(
       copy.stdout,
-      /m3: NOTE {2}your copy is used as it is; the kit's m3 now also has thread_form, thread, .* and \d+ more \(--json lists them\): copy any you want into rules\/m3\.json, or delete it to read the kit's own {2}\(rules\.new\)/,
+      /m3: NOTE {2}your copy is used as it is; the kit's m3 now also has thread_form, thread, .* and \d+ more \(--json lists them\): copy any you want into rules\/m3\.json, or cad rules update m3 adds them all and keeps what is yours {2}\(rules\.new\)/,
     );
     const added = JSON.parse(cad('rules', 'check', 'm3', '--json'))[0].notes.find((n) => n.code === 'rules.new').refs
       .rules;

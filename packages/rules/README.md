@@ -150,7 +150,8 @@ read under the vocabulary's shared names for the screw a part mounts by, which a
 lists them as aliases in `"interface"` (`screw_clearance` is `clearance`, `screw_head` is `head`, `screw_head_height`
 is `head_height`), and `cad rules check` says so as a note, never a failure. A workspace keeps its own copy of a set
 it has used (`rules/m3.json`), and the copy is read as it is after an upgrade: `cad rules check m3` lists what the
-kit's set has that the copy lacks, to copy across, or the copy can be deleted to read the kit's. Where an older
+kit's set has that the copy lacks and the figures it has corrected since, and `cad rules update m3` takes them while
+keeping the copy's measured figures and its own rules. Where an older
 DIN and the current ISO disagree (a 16 mm M10 nut where DIN 934 made it 17), the set holds the ISO figure and its rule
 says so: measure the nuts you have before cutting a pocket for them.
 

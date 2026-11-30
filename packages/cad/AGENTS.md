@@ -8,7 +8,10 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 1. **Rules first.** Find the facts the part depends on: standards, the thing it fits, the printer. Put shared ones in
    `rules/<set>.json` with `kind`, `source` and `checked`. Research them, don't guess. Ask the person to measure what
    can't be looked up, and record it as `"kind": "measured"`; something nobody has published goes in as
-   `"kind": "estimate"`, and the check will flag it.
+   `"kind": "estimate"`, and the check will flag it. A set from the kit is copied into `rules/` the first time a design
+   uses it; when `npx cad rules check` notes `rules.changed` or `rules.new` (the kit has corrected or added figures
+   since), run `npx cad rules update <set>`: it takes the kit's figures and keeps the measured ones. Say in your report
+   which figures moved, and check the designs that use them.
 2. `npx cad new <project>/<object>`, then write the variables in the .json and the shape in the .js. No numbers in
    the .js other than 0, 1 and 2: `cad check` fails on any other.
 3. `npx cad check`, then `npx cad preview`, and **look at the preview image** before saying it's done. Check the views

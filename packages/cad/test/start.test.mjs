@@ -127,7 +127,7 @@ test('--dry-run writes nothing in every command that takes it, and any other com
       assert.match(
         out,
         new RegExp(
-          `cad ${a[0]}${a[2] === '--size' ? ' --size' : ''} takes no --dry-run, so nothing is run: the commands that take one are cad new, set, add, remove, move, release, frame --expand and frame --size --write`,
+          `cad ${a[0]}${a[2] === '--size' ? ' --size' : ''} takes no --dry-run, so nothing is run: the commands that take one are cad new, set, add, remove, move, release, rules update, frame --expand and frame --size --write`,
         ),
         a.join(' '),
       );
