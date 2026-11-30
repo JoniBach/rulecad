@@ -2235,7 +2235,8 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
     pattern(
       /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = /,
       /0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at /,
-      /about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 2\.63 times the preload and this pull together; the /,
+      /about 928\.4 N \(an estimate: 22\.52 MPa in shear, over the standard's full tooth as no hole was given\), /,
+      /2\.63 times the preload and this pull together; the /,
       /screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, /,
       /the thread first$/,
     ),
@@ -3230,11 +3231,13 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
   // its half of x1c.thread_gap (0.1 mm) each side: radius 3.3234 - 0.1 = 3.223 mm, 6.446 mm across.
   //   Tension: (π/4) × 6.446² = 32.634 mm² × pla.strength 39 MPa (PLA has no strength_z: the strength along the layers
   //   stands for it, and the finding says so) = 1272.7 N.
-  //   Teeth in the nut, 6.8 mm deep (m8.nut_height): the bolt's, 0.75 π D1 Le with D1 = 8 - 1.0825 × 1.25 = 6.6468 mm,
-  //   is 0.75 × π × 6.6468 × 6.8 = 106.50 mm²; the nut's, 0.875 π d Le = 0.875 × π × 8 × 6.8 = 149.54 mm²; at 39 / √3 =
-  //   22.517 MPa, the lesser shears at 2397.9 N.
+  //   Teeth in the nut, 6.8 mm deep (m8.nut_height), as drawn (issue #391): the flanks overlap 0.163 mm on the radius.
+  //   The bolt's shear on the cylinder through the nut's tips, 7.438 - 2 × 0.163 = 7.112 mm across, where a tooth is
+  //   its 0.156 mm crest and 0.163 × (tan 30° + tan 45°) wider, 0.413 mm: π × 7.112 × 6.8 × 0.413 / 1.25 = 50.19 mm²;
+  //   the nut's on the bolt's crests, 7.438 mm, 0.413 mm wide: 52.49 mm². At 39 / √3 = 22.517 MPa the lesser shears at
+  //   1130.1 N.
   //   The head, 5.3 mm high (m8.hex_head_height): 22.517 × π × 8 × 5.3 = 2999.3 N.
-  //   So it breaks at 1272.7 N, pulled apart across its root: 6.36 times a 200 N pull.
+  //   So it breaks at 1130.1 N, its teeth sheared off in the nut: 5.65 times a 200 N pull.
   const b = printedBoltModel('M8x20 hex printed', { load: 200 });
   assert.deepEqual(
     [
@@ -3250,9 +3253,9 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
       b.governs,
       b.margin,
     ],
-    [6.446, 32.63, 1272.7, 106.5, 149.54, 22.52, 2397.9, 2999.3, 1272.7, 'tension', 6.36],
+    [6.446, 32.63, 1272.7, 50.19, 52.49, 22.52, 1130.1, 2999.3, 1130.1, 'strip', 5.65],
   );
-  near(b.breaking, (Math.PI / 4) * 6.446 ** 2 * 39, 0.05, 'the breaking load worked by hand');
+  near(b.tension.load, (Math.PI / 4) * 6.446 ** 2 * 39, 0.05, 'the tension load worked by hand');
   assert.match(
     b.findings.find((f) => f.code === 'bolt.strength').text,
     /pla has no strength across its layers, strength_z/,
@@ -3269,9 +3272,10 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
   // in a steel nut it takes the whole 0.2 mm gap: radius 3.3234 - 0.2 = 3.123, 6.246 mm; (π/4) 6.246² × 39 = 1195.0 N
   const steel = printedBoltModel('M8x20 hex printed', { nut: 'steel' });
   assert.deepEqual([steel.root, steel.breaking, steel.strip.nutArea], [6.246, 1195, null]);
-  // PETG standing pulls across its layers at petg.strength_z 23 MPa: 23 × 32.634 = 750.6 N; lying on a flat, along them
+  // PETG standing pulls across its layers at petg.strength_z 23 MPa: 23 × 32.634 = 750.6 N, and its teeth shear at
+  // 23 / √3 × 50.19 = 666.5 N, first; lying on a flat, along them
   const petg = printedBoltModel('M8x20 hex printed', { material: 'petg' });
-  assert.deepEqual([petg.tension.rule, petg.breaking], ['petg.strength_z', 750.6]);
+  assert.deepEqual([petg.tension.rule, petg.tension.load, petg.breaking], ['petg.strength_z', 750.6, 666.5]);
   const lying = printedBoltModel('M8x20 hex printed', { material: 'petg', axis: 'x' });
   assert.equal(lying.tension.rule, 'petg.strength');
   assert.ok(lying.rootArea < b.rootArea, 'lying, its flat takes some of the root away');
@@ -3342,7 +3346,7 @@ test('a printed bolt has no proof load: screwLoad, preload, torqueFor, stripping
     () => seating('M8x20 hex printed', { material: 'pla' }),
     /seating: .*printed bolt.*seating with a force \(N\) given/,
   );
-  assert.equal(printedBoltModel('M8x20 hex printed').breaking, 1272.7, 'where its strength is read');
+  assert.equal(printedBoltModel('M8x20 hex printed').breaking, 1130.1, 'where its strength is read');
   // the pressure under a printed head at a force given needs no proof load: 500 N on the hex's ring
   assert.ok(seating('M8x20 hex printed', { material: 'pla', force: 500 }).pressure > 0);
   // a printed nut takes a bought screw, whose proof load stands: the steel screw is still read

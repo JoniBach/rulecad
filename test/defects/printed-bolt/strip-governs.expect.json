@@ -1,0 +1,8 @@
+{
+  "check": "printed-bolt",
+  "about": "an M8 printed bolt in a printed nut under a 1200 N pull: its drawn teeth shear at about 1130 N, before the 1272.7 N its root parts at, so it breaks",
+  "finding": "fixings-2",
+  "code": "bolt.load",
+  "level": "fail",
+  "text": "strip first"
+}

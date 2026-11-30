@@ -849,7 +849,7 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
     near(main.values.margin, 2.63, 0.01, 'as written in the comment');
     assert.match(
       main.text,
-      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 928\.4 N \(an estimate: 22\.52 MPa in shear\), 2\.63 times the preload and this pull together; the screw yields at 131\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, the thread first\. It rests on estimates: /,
+      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 928\.4 N \(an estimate: 22\.52 MPa in shear, over the standard's full tooth as no hole was given\), 2\.63 times the preload and this pull together; the screw yields at 131\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, the thread first\. It rests on estimates: /,
     );
     for (const k of ['pla.strength', 'fixings.shear_ratio', 'fixings.nut_factor'])
       assert.ok(main.refs.rests.includes(k), `rests on ${k}`);
@@ -1526,8 +1526,9 @@ export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], cen
     // 20 kg hung over screw 2 pulls it with about 20 × 9.80665 = 196.1 N (and the bracket's own few grams). By hand, the M8
     // printed bolt's root as drawn: the basic minor 8 - 2 × (5/8)(√3/2)(1.25) = 6.6467 mm, less its half of x1c.thread_gap
     // (0.1 mm) each side, 6.446 mm; (π/4) 6.446² = 32.634 mm² at pla.strength 39 MPa (no strength_z, so the strength along
-    // the layers stands for it) = 1272.7 N. Its teeth in 24 mm of printed thread shear over 0.75 π D1 Le = 0.75 π × 6.6467
-    // × Le, far more. So it breaks at 1272.7 N: 1272.7 / 196.1 = 6.49 times the pull, about.
+    // the layers stands for it) = 1272.7 N. Its teeth in the printed thread shear over the teeth as drawn (fixings #391):
+    // π × 7.112 × Le × 0.413 / 1.25, 7.38 mm² for each mm engaged at 22.517 MPa, so above 1272.7 N for any Le over 7.7 mm.
+    // So it breaks at 1272.7 N: 1272.7 / 196.1 = 6.49 times the pull, about.
     write('M8 hex printed', 20);
     const found = check(),
       load = found.find((x) => x.code === 'fasten.load' && x.values?.margin != null);
@@ -1586,8 +1587,8 @@ export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], cen
     );
     // Into a heat-set insert or a tapped hole: a standard thread, so the bolt takes the whole 0.2 mm x1c.thread_gap and not half.
     // By hand: root radius 3.3234 - 0.2 = 3.1234 mm, 6.246 mm across; (π/4) 6.246² = 30.640 mm² × 39 MPa = 1195.0 N (not the
-    // 1272.7 N of a printed pair). Its teeth in the insert (0.75 π × 6.6467 × Le at 22.517 MPa) shear above 1195 N for any Le
-    // over 3.4 mm, so tension governs: 1195.0 / 196.1 = 6.09 times the pull
+    // 1272.7 N of a printed pair). Its teeth in the insert (π × 6.647 × Le × 0.622 / 1.25, the teeth as drawn, at 22.517
+    // MPa) shear above 1195 N for any Le over 5.1 mm, so tension governs: 1195.0 / 196.1 = 6.09 times the pull
     for (const kind of ['insert', 'tap']) {
       write('M8 hex printed', 20, 'M8', kind);
       const got = check(),

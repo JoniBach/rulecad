@@ -1,0 +1,8 @@
+{
+  "check": "screwload",
+  "about": "an M3 screw in a 2.9 mm hole in PLA has teeth 0.05 mm deep, under a fifth of the standard's: its thread strips far sooner than a full one",
+  "finding": "fixings-6",
+  "code": "stripping.hole",
+  "level": "warn",
+  "text": "18.5% of the standard's"
+}

@@ -1,0 +1,8 @@
+{
+  "check": "screwload",
+  "about": "the same screw in a 2.5 mm hole has 92% of the standard's tooth and holds its load twice over",
+  "finding": "fixings-6",
+  "code": "screwLoad.margin",
+  "level": "pass",
+  "must_not": ["stripping.hole"]
+}

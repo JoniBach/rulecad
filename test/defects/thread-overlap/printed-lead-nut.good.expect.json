@@ -1,0 +1,8 @@
+{
+  "check": "thread-overlap",
+  "about": "the same nut in the standard's own form for the bought T8 screw overlaps it by 0.75 mm, three quarters of the standard",
+  "finding": "fixings-3",
+  "code": "thread.overlap",
+  "level": "info",
+  "text": "75%"
+}

@@ -1,0 +1,8 @@
+{
+  "check": "thread-overlap",
+  "about": "an M5 printed pair at a 0.1 mm layer overlaps by 0.014 mm on the radius, less than the printer's error on a hole: it may not engage at all",
+  "finding": "fixings-3",
+  "code": "thread.overlap",
+  "level": "fail",
+  "text": "may not engage at all"
+}

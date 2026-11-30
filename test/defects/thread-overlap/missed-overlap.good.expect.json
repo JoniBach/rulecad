@@ -1,0 +1,7 @@
+{
+  "check": "thread-overlap",
+  "about": "the same M5 thread in the standard's form for a bought nut overlaps it by more than half the standard's tooth",
+  "finding": "fixings-3",
+  "code": "thread.overlap",
+  "level": "info"
+}

@@ -135,6 +135,20 @@ export const DEFAULTS = {
       'https://en.wikipedia.org/wiki/ISO_metric_screw_thread',
     checked: '2026-11-15',
   },
+  thread_overlap: {
+    value: 0.5,
+    unit: "× the standard's overlap",
+    rule:
+      "A thread pair whose flanks overlap by less than this share of the standard's overlap, on the radius, is " +
+      'warned of: its teeth are shallow, so they strip at a lower load and may skip under a load. A screw in a ' +
+      'hole too wide for its thread is held to the same share of the standard tooth',
+    kind: 'estimate',
+    source:
+      'A working line of this package (issue #391), half the standard tooth: a reasoned guess. To be checked on ' +
+      'the fixings coupon, which prints M6 to M12 threads at three clearances (docs/fixings-and-frames.md, ' +
+      'section 2.5)',
+    checked: '2026-11-30',
+  },
   shear_ratio: {
     value: 1 / Math.sqrt(3),
     unit: '× strength',

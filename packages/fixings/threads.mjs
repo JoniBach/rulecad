@@ -395,17 +395,22 @@ export function threadModel(spec, o = {}) {
   if (laid) rests.push(rest('fixings.thread_crest', DEFAULTS.thread_crest));
   const me = drawnMember(b, internal, gap + comp / 2, beta, crestLeast),
     std = basicMember(b, internal);
+  // The mate: a printed one drawn the same way (an internal one with hole_comp as well), a bought one on the basic
+  // profile (a member with its flanks at the standard's angle and no shift is the basic one)
   const other =
     mate === 'printed'
       ? drawnMember(b, !internal, gap + (internal ? 0 : pr.n('hole_comp') / 2), beta, crestLeast)
-      : {
-          tip: (() => {
-            const x = basicMember(b, !internal);
-            return x.out ? x.root + x.h : x.root - x.h;
-          })(),
-        };
+      : drawnMember(b, !internal, 0, b.alpha, crestLeast);
   const overlap = r3(internal ? other.tip - me.tip : me.tip - other.tip),
     standardOverlap = r3(b.form === 'trapezoidal' ? 0.5 * P : std.h);
+  // Where the pair shears when it strips: this member's teeth along the cylinder through its mate's tips, the mate's
+  // along the one through this member's tips. A tooth is its crest wide at its tip and widens down both flanks, so
+  // where it is cut, the overlap in from its tip, it is its crest and the overlap times the two flanks' slopes wide
+  const widthIn = (m) => Math.min(P - m.rootFlat, m.crest + overlap * ((m.up + m.down) / m.h));
+  const shear =
+    overlap > 0
+      ? { plane: r3(2 * other.tip), width: r3(widthIn(me)), matePlane: r3(2 * me.tip), mateWidth: r3(widthIn(other)) }
+      : null;
   if (!(me.crest > 1e-9 && me.h > 1e-9))
     throw new Error(
       `${what}: ${b.said} leaves no tooth once its flank is laid back to ${mm(limit)}° (a crest of ` +
@@ -567,15 +572,48 @@ export function threadModel(spec, o = {}) {
         { values: { top, standard: overhang.standard, drawn: overhang.standard, limit } },
       ),
     );
+  // How far the flanks overlap: under half the printer's hole_comp (its error on a hole, on the radius) the pair may
+  // not engage at all, and under fixings.thread_overlap of the standard's the teeth are shallow
+  const share = overlap / standardOverlap,
+    leastOverlap = pr.n('hole_comp') / 2,
+    overlapRule = DEFAULTS.thread_overlap;
+  if (!comp) rests.push(pr.rest('hole_comp'));
+  rests.push(rest('fixings.thread_overlap', overlapRule));
+  const overlapLevel =
+    overlap <= 0 || overlap < leastOverlap - 1e-9 ? 'fail' : share < overlapRule.value - 1e-9 ? 'warn' : 'info';
+  const better =
+    (flanks === 'printed' && laid ? "flanks: 'standard' (the standard's own form, if the printer lays it), " : '') +
+    `a smaller gap than ${gapRule ? pr.cite('thread_gap') : 'the one given'} ({ gap }), ` +
+    (mate === 'printed' ? 'a bought mate, ' : '') +
+    'or a coarser thread';
   out.push(
     finding(
-      overlap > 0 ? 'info' : 'fail',
+      overlapLevel,
       `its flanks overlap ` +
         (mate === 'printed' ? 'a printed mate drawn the same way' : 'a bought mate at its basic size') +
         ` by ${mm(overlap)} mm on the radius, where the standard's overlap ${mm(standardOverlap)} mm (` +
-        `${mm(r3((overlap / standardOverlap) * 100))}%)`,
+        `${mm(+(share * 100).toFixed(1))}%)` +
+        (overlapLevel === 'fail'
+          ? overlap <= 0
+            ? ': the teeth miss each other, so the pair does not hold'
+            : `: less than half ${pr.cite('hole_comp')} (${mm(r3(leastOverlap))} mm on the radius), the error a ` +
+              `printed hole is drawn to make up, so the pair may not engage at all. Use ${better}`
+          : overlapLevel === 'warn'
+            ? `, under the ${mm(overlapRule.value * 100)}% fixings.thread_overlap asks (an estimate): its teeth are ` +
+              `shallow, so they strip at a lower load and may skip. For deeper teeth use ${better}; test one ` +
+              `that matters`
+            : ''),
       'thread.overlap',
-      { values: { overlap, standard: standardOverlap } },
+      {
+        values: {
+          overlap,
+          standard: standardOverlap,
+          share: r3(share),
+          least: r3(leastOverlap),
+          want: overlapRule.value,
+        },
+        refs: { rule: 'fixings.thread_overlap', kind: overlapRule.kind },
+      },
     ),
   );
   return {
@@ -602,6 +640,7 @@ export function threadModel(spec, o = {}) {
     mate,
     overlap,
     standardOverlap,
+    shear,
     leadIn,
     run,
     segments,
