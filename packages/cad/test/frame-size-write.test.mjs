@@ -46,6 +46,8 @@ function frames() {
       '--note',
       '5 kg on the middle of the top front beam',
     );
+    // and, as section 4 then says, fixed to the bench: standing free with 5 kg on x3 it fails frame.tip
+    cad('set', `frame/${n}`, ...['z1', 'z2', 'z3', 'z4'].map((z) => `frame.supports["${z}.a"]=pinned`));
   };
   const read = (n) => fs.readFileSync(file(n), 'utf8');
   return { ws, cad, done, box, read, file };

@@ -138,6 +138,11 @@ else the current folder:
 
 - `printer`: the rule set prints are checked against (bed, overhang, layer, bridge, support_gap); a project.json's
   `printer` wins. Either is a rule set's plain name (letters, digits, `-` and `_`; see Variables).
+- `designTimeout` and `designMemory`: optional. How long a design may run in the sandbox, in seconds (3600, an hour, if
+  left out), and how much memory its JavaScript may hold, in megabytes (4096). A design past either is stopped with
+  `design.time` or `design.memory` (see Sandbox). `CAD_DESIGN_TIMEOUT` and `CAD_DESIGN_MEMORY` set them for one run.
+  A value above the default is used once you have trusted the workspace (`cad trust`), as `"sandbox": false` is;
+  until then the default holds, so a workspace cloned from elsewhere can't take the limits away by itself.
 - `targets`: optional. `show` puts a model on display: a module of yours, exporting `show({ title, ttl, mesh, card })`
   (lib/targets.mjs describes it): a smart mirror, a second screen, a slicer. `shorten` stores a link's data for
   short links (`gist`: a secret Gist, through the `gh` command). Leave one out and `cad show` says so, and links stay
@@ -400,11 +405,20 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each directly in `.cache/stages/` under a name of the
-  form the cache makes. A workspace that trusts its designs sets `"sandbox": false` in cad.config.json
-  (or `CAD_TRUST=1`). Board designs (`"engine": "pcb"` in the object's JSON) run in the sandbox too, with the board
+  form the cache makes. A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
+  more in all (Node itself, typed arrays, WebAssembly memory, output not yet sent): past any limit its process is
+  stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
+  ever or fills memory without end can't hang the command or take the machine down with it. What a design sends back
+  is kept only up to its memory limit, and what it prints only its last megabyte, so it can't fill the tool's own
+  process either. A slow design that needs more raises them in cad.config.json (`"designTimeout"` in seconds,
+  `"designMemory"` in megabytes; above the defaults, once the workspace is trusted with `cad trust`) or with
+  `CAD_DESIGN_TIMEOUT` and `CAD_DESIGN_MEMORY`, which win. A workspace that trusts its designs sets
+  `"sandbox": false` in cad.config.json (or `CAD_TRUST=1`); its designs then run in the tool's own process, without
+  either limit. Board designs (`"engine": "pcb"` in the object's JSON) run in the sandbox too, with the board
   engine: the sandbox may then also read `@rulecad/pcb` and the packages it loads, the design reaches the engine only
   as `v.pcb`, and it hands back its board's Circuit JSON, which is checked like the rest of a reply before the tool
-  makes the board's solid and files from it. The routes the autorouter finds come back the same way and are written
+  makes the board's solid and files from it; the solid and the board's checks are made within the design's time
+  and memory limits. The routes the autorouter finds come back the same way and are written
   to `.cache/routes/`, each under a name of the form the route cache makes. A board build takes a little longer for
   it (a second process starts and loads the engine).
 - **Trust, asked once:** what a workspace asks to run outside the sandbox isn't done until you run `cad trust` in it:

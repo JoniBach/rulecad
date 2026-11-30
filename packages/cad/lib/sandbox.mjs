@@ -17,10 +17,11 @@
 // from. The autorouter's results come back the same way as a lamina's stages, for the tool to keep.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, paths, trusted } from './workspace.mjs';
+import { WS, TOOL, config, paths, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 
@@ -294,6 +295,146 @@ export function checkReply(r) {
 /** Whether designs can be sandboxed here at all: Node has the permission model. */
 export const canSandbox = () => !!flag;
 
+// How long a design may run and how much memory it may use, in the sandbox. A design with an endless loop would
+// otherwise hang every command that builds it, with no word said, and one that fills memory without end would grow
+// until the system stopped it, taking other work with it. Past either limit the design's process is stopped, and the
+// build fails with design.time or design.memory, naming the design. The time limit was set from the kit's slowest
+// example built from nothing: the launcher's in-line action (examples/projects/launcher, its physics and flooded
+// frame) took 2210 s, 1766 s of it working, on an 8 GB laptop shared with other work (November 2026), so an hour
+// leaves room; the memory limit is the most the design's JavaScript may hold, and its process as a whole may hold
+// MEMORY_ROOM more (Node itself, and what lies outside the JavaScript: typed arrays, WebAssembly memory, output not
+// yet sent), watched from here. What the design sends back or prints is kept here only up to a bound, so it can't
+// fill this process instead. A workspace's cad.config.json that raises a limit above the default is used once the
+// workspace is trusted (cad trust), as "sandbox": false is: until then the default holds. A trusted workspace
+// ("sandbox": false) runs its designs in the tool's own process, without either limit.
+export { DESIGN_TIMEOUT, DESIGN_MEMORY };
+/** How much more than the design's memory limit its process as a whole may hold, in megabytes. */
+export const MEMORY_ROOM = 512;
+
+/**
+ * The time and memory limits a design runs under in the sandbox: CAD_DESIGN_TIMEOUT (seconds) and CAD_DESIGN_MEMORY
+ * (megabytes) if set, else cad.config.json's "designTimeout" and "designMemory", else 3600 s and 4096 MB. A value that
+ * is not a number above nothing is refused, with what to write, rather than left to run without a limit. A value in
+ * cad.config.json above the default is used only once the workspace is trusted; until then the default is, and held
+ * says what the workspace asked for.
+ * @param {Record<string, string | undefined>} [env] @param {{ designTimeout?: unknown, designMemory?: unknown }} [cfg]
+ * @param {() => boolean} [ok] whether the workspace is trusted for what it asks
+ * @returns {{ timeout: number, memory: number, held?: { timeout?: number, memory?: number } }} timeout in seconds, memory in megabytes
+ */
+export function designLimits(env = process.env, cfg = config, ok = () => trusted(cfg)) {
+  const held = {};
+  const one = (name, key, fallback, unit, least, which) => {
+    const fromEnv = env[name] != null && env[name] !== '';
+    const raw = fromEnv ? env[name] : cfg[key];
+    if (raw == null) return fallback;
+    const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+    if (Number.isFinite(n) && n >= least) {
+      if (fromEnv || n <= fallback || ok()) return n;
+      held[which] = n; // (a cloned workspace can't take the limits away by itself: cad trust)
+      return fallback;
+    }
+    const where = fromEnv ? name : `"${key}" in cad.config.json`;
+    throw Object.assign(
+      new Error(
+        `${where} is ${JSON.stringify(raw)}: it should be a number of ${unit} (at least ${least}), as ${fallback}, the default`,
+      ),
+      { code: 'design.limit', ...(fromEnv ? {} : { file: 'cad.config.json', path: key }) },
+    );
+  };
+  const timeout = one('CAD_DESIGN_TIMEOUT', 'designTimeout', DESIGN_TIMEOUT, 'seconds', 0.1, 'timeout'),
+    memory = Math.round(one('CAD_DESIGN_MEMORY', 'designMemory', DESIGN_MEMORY, 'megabytes', 16, 'memory'));
+  return { timeout, memory, ...(Object.keys(held).length ? { held } : {}) };
+}
+// What a workspace's raised limit, held back until it is trusted, adds to the message of a design stopped at the limit
+const heldBack = (n, unit) =>
+  n != null
+    ? ` (this workspace's cad.config.json asks for ${n} ${unit}: that is used once you trust it, with cad trust)`
+    : '';
+
+/**
+ * The memory a process holds, in bytes (its resident set: what it has in the machine's memory), or null where that
+ * can't be told. Read from /proc on Linux, from ps on other Unix systems and from tasklist on Windows.
+ * @param {number} pid @returns {Promise<number | null>}
+ */
+export function processMemory(pid) {
+  return new Promise((resolve) => {
+    if (process.platform === 'linux') {
+      try {
+        const m = /VmRSS:\s*(\d+)\s*kB/.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
+        return resolve(m ? Number(m[1]) * 1024 : null);
+      } catch {
+        return resolve(null);
+      }
+    }
+    const [cmd, args, read] =
+      process.platform === 'win32'
+        ? [
+            'tasklist',
+            ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+            (t) => /"([\d.,\s\u00a0]+)\s*K"\s*$/m.exec(t)?.[1],
+          ]
+        : ['ps', ['-o', 'rss=', '-p', String(pid)], (t) => /^\s*(\d+)\s*$/.exec(t)?.[1]];
+    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (e, text) => {
+      const kb = e ? null : read(String(text));
+      resolve(kb ? Number(kb.replace(/\D/g, '')) * 1024 : null);
+    });
+  });
+}
+// How often the design's process's memory is looked at, in milliseconds
+const WATCH_EVERY = 250;
+// On a Mac, memory the system has squeezed (compressed) or set aside on disk leaves the resident set, so a process can
+// hold far more than ps says once the machine is short of memory: footprint (the Mac's own tool) counts it, once a
+// second as it runs
+const FOOTPRINT = '/usr/bin/footprint';
+/**
+ * Look at a process's memory until told to stop, and call over() once it holds more than most bytes.
+ * @param {number} pid @param {number} most @param {() => void} over @returns {() => void} stops looking
+ */
+function watchMemory(pid, most, over) {
+  let looking = false,
+    ended = false;
+  const past = (held) => {
+    if (!ended && held != null && held > most) {
+      ended = true;
+      over();
+    }
+  };
+  const every = setInterval(() => {
+    if (looking || ended) return;
+    looking = true;
+    processMemory(pid).then((held) => {
+      looking = false;
+      past(held);
+    });
+  }, WATCH_EVERY);
+  every.unref();
+  let deep = null;
+  if (process.platform === 'darwin' && fs.existsSync(FOOTPRINT)) {
+    deep = spawn(FOOTPRINT, ['--sample', '1', '--noCategories', '-f', 'bytes', '-p', String(pid)], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    deep.on('error', () => {}); // (without it, ps alone)
+    let text = '';
+    deep.stdout.on('data', (b) => {
+      text += b;
+      const lines = text.split('\n');
+      text = lines.pop();
+      for (const l of lines) past(Number(/^\s*phys_footprint:\s*(\d+)\s*B/.exec(l)?.[1] ?? NaN) || null);
+    });
+    deep.unref();
+    deep.stdout.unref?.();
+  }
+  return () => {
+    ended = true;
+    clearInterval(every);
+    if (deep && deep.exitCode == null) deep.kill();
+  };
+}
+// The most of what the design prints that is kept, to pass on after it (its last lines: a crash's own words are there)
+const PRINT_KEPT = 1 << 20;
+// What Node prints as it stops a process whose JavaScript ran out of the memory it may hold (V8's own words)
+const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective mark-compacts near heap limit/;
+
 /**
  * Run a design's main(values) in the sandbox: { parts, read, mechanism, fixings } as the build makes them, and for a
  * board design (board set) its { board: { circuit, matrix?, source? }, mounted } too, parts empty: the tool makes the
@@ -324,8 +465,15 @@ export function runSandboxed({
 }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const routes = board?.routes?.dir ? [path.resolve(board.routes.dir)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
+  let limits;
+  try {
+    limits = designLimits();
+  } catch (e) {
+    return Promise.reject(located(e, d.js, 'design.limit'));
+  }
   const args = [
     flag,
+    `--max-old-space-size=${limits.memory}`,
     ...readable({ board: !!board, extra: [...more, ...routes] }).map((p) => `--allow-fs-read=${p}`),
     ...(inThread ? [] : ['--allow-worker']),
     '--import',
@@ -347,26 +495,97 @@ export function runSandboxed({
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...env, CAD_SANDBOX_PROJECT: project, NODE_NO_WARNINGS: '1' },
     }); // (its stderr is passed on: what the design prints, not Node's notes on its own flags)
+    const MB = 1024 * 1024,
+      memoryMessage = (what) =>
+        `the design ${what}, so it was stopped: it may make shapes or lists without end. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY${heldBack(limits.held?.memory, 'MB')}`;
+    // What it sends back is kept up to what its JavaScript could hold (a reply is made there), and never past the
+    // longest text this process can read; what it prints, only its last PRINT_KEPT bytes
+    const replyMost = Math.min(limits.memory * MB, bufferConstants.MAX_STRING_LENGTH);
     const out = [],
       err = [];
-    child.stdout.on('data', (b) => out.push(b));
-    child.stderr.on('data', (b) => err.push(b));
-    child.on('error', reject);
+    let sent = 0,
+      kept = 0,
+      dropped = 0,
+      over = null; // (why the process was stopped: 'time', 'memory', 'reply')
+    const stop = (why) => {
+      if (over) return;
+      over = why;
+      child.kill('SIGKILL');
+    };
+    child.stdout.on('data', (b) => {
+      if (over) return;
+      sent += b.length;
+      if (sent > replyMost) return stop('reply');
+      out.push(b);
+    });
+    child.stderr.on('data', (b) => {
+      err.push(b);
+      kept += b.length;
+      while (kept - err[0].length >= PRINT_KEPT) {
+        kept -= err[0].length;
+        dropped += err.shift().length;
+      }
+    });
+    // The time limit: past it the process is stopped outright (a design can't catch SIGKILL, nor delay it with a loop)
+    // (a timer holds at most about 24 days: a longer limit would fire at once, so it waits that long instead)
+    const timer = setTimeout(() => stop('time'), Math.min(limits.timeout * 1000, 2 ** 31 - 1));
+    // The memory of the process as a whole, looked at from here (the design can't stop that)
+    const unwatch = watchMemory(child.pid, (limits.memory + MEMORY_ROOM) * MB, () => stop('memory'));
+    const done = () => {
+      clearTimeout(timer);
+      unwatch();
+    };
+    // Why the process was stopped from here, said as an error naming the design and the limit
+    const stopped = (why) =>
+      why === 'time'
+        ? located(
+            new Error(
+              `the design ran for longer than ${limits.timeout} s, so it was stopped: it may loop for ever. If it is only slow, raise the limit: "designTimeout" (seconds) in cad.config.json, or CAD_DESIGN_TIMEOUT${heldBack(limits.held?.timeout, 's')}`,
+            ),
+            d.js,
+            'design.time',
+          )
+        : located(
+            new Error(
+              memoryMessage(
+                why === 'memory'
+                  ? `held more than ${limits.memory + MEMORY_ROOM} MB in all (${limits.memory} MB for its JavaScript, and ${MEMORY_ROOM} MB more for the rest: typed arrays, WebAssembly memory, output)`
+                  : `sent back more than ${Math.floor(replyMost / MB)} MB, more than a reply it could make`,
+              ),
+            ),
+            d.js,
+            'design.memory',
+          );
+    child.on('error', (e) => {
+      done();
+      reject(e);
+    });
     child.on('close', () => {
+      done();
+      if (over) return reject(stopped(over));
       let r;
       try {
         r = JSON.parse(Buffer.concat(out).toString('utf8'));
       } catch {
+        // No reply: the process stopped before it gave one. Node's own words say whether it ran out of memory
+        const said = Buffer.concat(err).toString('utf8');
+        if (HEAP_DEATH.test(said))
+          return reject(
+            located(
+              new Error(memoryMessage(`used more than the ${limits.memory} MB of memory it may`)),
+              d.js,
+              'design.memory',
+            ),
+          );
         return reject(
           located(
-            new Error(
-              `the design's sandbox stopped: ${Buffer.concat(err).toString('utf8').trim().split('\n').slice(-3).join(' ') || 'no output'}`,
-            ),
+            new Error(`the design's sandbox stopped: ${said.trim().split('\n').slice(-3).join(' ') || 'no output'}`),
             d.js,
             'design.sandbox',
           ),
         );
       }
+      if (dropped) process.stderr.write(`(the design printed ${dropped} bytes more before this, not kept)\n`);
       if (err.length) process.stderr.write(Buffer.concat(err)); // what the design printed
       const wrong =
         checkReply(r) ||
