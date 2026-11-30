@@ -19,6 +19,10 @@ bump: patch
   the release wrote `version` and `release` into `project.json`, which the project schema did not allow. The schema
   now has both fields, and the release writes them into the file as it is laid out, changing nothing else. `cad set
   <project>` leaves them to `cad release` and says so.
+- On Windows (where git writes files with Windows line endings), every design showed as "changed since" its last
+  release straight after it was released, and a project release refused to go ahead ("has changes since"): the
+  design's code was compared with the release's line by line, endings included. Line endings are no longer counted
+  as a change.
 
 ### Changed
 

@@ -184,7 +184,7 @@ export function snapshot(d, refs = {}) {
   return {
     object,
     entries: resolve(object, { sets }).entries,
-    js: readOwnText(d.js),
+    js: readOwnText(d.js).replace(/\r\n/g, '\n'), // (git keeps \n; a Windows checkout may write \r\n)
     layouts,
     ...(engine != null ? { engine } : {}),
   };

@@ -244,3 +244,20 @@ test('a release whose tag git refuses takes its commit back, and leaves the file
     done();
   }
 });
+
+test('a design whose code has Windows line endings is up to date straight after its release', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const git = repo(ws);
+    git('config', 'core.autocrlf', 'true'); // (as git on Windows is set up: \r\n in the files, \n in the repository)
+    cad('new', 'home/tray');
+    const js = path.join(ws, 'projects/home/objects/tray.js');
+    fs.writeFileSync(js, fs.readFileSync(js, 'utf8').replace(/\r?\n/g, '\r\n'));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'A tray');
+    assert.match(cad('release', 'home/tray', '-m', 'First tray'), /tagged home\/tray@0\.1\.0/);
+    assert.match(cad('status'), /tray +0\.1\.0 +up to date/);
+  } finally {
+    done();
+  }
+});
