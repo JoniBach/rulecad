@@ -7,8 +7,10 @@
 // (@rulecad/frames printedOf: walls and infill, the plastic's figures for its pose, or the beam coupon's where
 // measured). The frame is solved again with that one beam printed, every other beam as it is, and the printed beam is
 // held to the limits the frame's own checks use: every sag (each load's point, each named point, each guide and the
-// beam along its length) against its limit; its stress against its plastic's strength with twice the margin; Euler's
-// load with twice the margin; its sustained stress against the creep limit (beam.creep); its sag as it creeps (the
+// beam along its length) against its limit; its stress against its plastic's strength with twice the margin; the whole
+// frame's buckling with it printed (the frame's own buckling solve, so a post fixed at its foot and free at its top
+// buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, or
+// with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against the creep limit (beam.creep); its sag as it creeps (the
 // frame solved again with the beam's modulus at PRINTED_DEFAULTS.creep_modulus of it) against the same limits; and
 // where the task's moves excite the frame, its lowest mode at twice their rate. A sag the frame as drawn already misses
 // (frame.deflection fails there in the beams' own material) is no fault of printing: there the printed beam is held to
@@ -154,6 +156,7 @@ const swapped = (base, cands, k = 1) => ({
 // a beam's own sag along its length, as a target
 const alongOf = (b, ctx) => ({
   what: `${b.id} along its length`,
+  along: true,
   beam: b,
   from: 0,
   to: b.L,
@@ -178,17 +181,34 @@ function drawnSags(fm, ctx, targets) {
   for (const t of all) {
     let worst = 0;
     for (const cs of fm.cases) worst = Math.max(worst, out.get(`${t.what}|${cs.label}`));
-    if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit });
+    if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit, along: !!t.along });
   }
   return { sags: out, missed };
 }
 
+// The whole frame's first buckling factor under these loads, and the beam that moves most in its shape, as
+// frame.buckling's second finding solves it (each element in four, for the bow); null where it is not found (no
+// compression, a frame that tips over before it buckles, or a solve that fails)
+function frameBuckling(model, loads) {
+  try {
+    const bk = solveFrame(subdivide(model, 4)).buckling({ loads, count: 1 });
+    if (bk.tipped || !(bk.factors[0] > 0)) return null;
+    const shape = bk.modes[0].shape,
+      lead = Object.entries(shape).reduce((p, q) =>
+        Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
+      );
+    return { factor: bk.factors[0], lead: lead[0].split(/[.@#/]/)[0] };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Every margin of a frame with these beams printed, each 1 where it just holds: the sags against their limits (and
- * each printed beam along its length), as it creeps too; per printed beam its stress, Euler's load and its sustained
- * stress; and the lowest mode against the task's moves.
+ * each printed beam along its length), as it creeps too; per printed beam its stress, the whole frame's buckling factor
+ * in the case that squeezes it most, and its sustained stress; and the lowest mode against the task's moves.
  */
-function evaluate(s, fm, ctx, cands, targets, drawn) {
+function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
   const down = fm.down,
     margin = ctx.margin,
     model = swapped(fm.model, cands),
@@ -201,7 +221,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn) {
     t.node ? ctx.sagAt(res, t.node(values), down) : ctx.sagAlong(res, t.beam, t.from, t.to, down).sag;
   let def = null,
     creepSag = null;
-  const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null }]));
+  const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null, squeezed: null }]));
   for (const cs of fm.cases) {
     const loads = fm.nodeLoads(cs.values, null, cs.push, cs.stall),
       res = stamp(fm, model, solver.statics({ loads })),
@@ -227,9 +247,22 @@ function evaluate(s, fm, ctx, cands, targets, drawn) {
         p.stress = e.stress.peak;
         p.case = cs.label;
       }
-      if (e.axial < -p.compression) p.compression = -e.axial;
+      if (e.axial < -p.compression) {
+        p.compression = -e.axial;
+        p.squeezed = cs;
+      }
     }
   }
+  // the whole frame's buckling with these beams printed, in the case that squeezes each most (as frame.buckling's
+  // second finding solves the frame as drawn), against the frame as drawn in the same case
+  const buckled = new Map();
+  const bucklingIn = (cs) => {
+    if (!buckled.has(cs.label)) {
+      const loads = fm.nodeLoads(cs.values, null, cs.push, cs.stall);
+      buckled.set(cs.label, { printed: frameBuckling(model, loads), drawn: bk.drawn(cs, loads) });
+    }
+    return buckled.get(cs.label);
+  };
   let freq = null;
   const moves = ctx.excitesOf(s).filter((x) => x.kind === 'move');
   if (moves.length) {
@@ -245,11 +278,35 @@ function evaluate(s, fm, ctx, cands, targets, drawn) {
     const p = per.get(c.b.id),
       I = Math.min(c.section.Iy, c.section.Iz),
       Pcr = (Math.PI ** 2 * c.E * I) / c.b.L ** 2;
+    // the frame's factor where it is found; where it is not (the solve fails, or the frame tips as drawn), Euler's load
+    // with an end free to sway, twice the beam's length: the cautious one
+    let buckle = null;
+    if (p.compression > 1e-9) {
+      const q = bucklingIn(p.squeezed),
+        drawnFactor = q.drawn?.factor,
+        held = drawnFactor != null && drawnFactor < margin ? drawnFactor / (1 + DRAWN_SLACK) : margin;
+      buckle = q.printed
+        ? {
+            factor: q.printed.factor,
+            lead: q.printed.lead,
+            held,
+            drawn: drawnFactor != null && drawnFactor < margin ? drawnFactor : null,
+            case: p.squeezed.label,
+          }
+        : {
+            factor: Pcr / 4 / p.compression,
+            lead: null,
+            held: margin,
+            drawn: null,
+            sway: true,
+            case: p.squeezed.label,
+          };
+    }
     const m = {
       deflection: def?.margin ?? Infinity,
       creepSag: creepSag?.margin ?? Infinity,
       stress: p.stress > 0 ? c.strength / p.stress / margin : Infinity,
-      buckling: p.compression > 1e-9 ? Pcr / p.compression / margin : Infinity,
+      buckling: buckle ? buckle.factor / buckle.held : Infinity,
       creep: p.stress > 0 ? c.creepLimit / p.stress : Infinity,
       ...(freq ? { frequency: freq.margin } : {}),
     };
@@ -262,6 +319,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn) {
       stress: p.stress,
       compression: p.compression,
       euler: Pcr,
+      buckle,
       def,
       creepSag,
       freq,
@@ -308,8 +366,17 @@ function sayMargin(r, k) {
     return `${x(m)} on sag as it creeps (${sagSaid(r.creepSag)} mm at ${r.creepSag.what}${r.creepSag.drawn != null ? ` against ${held(r.creepSag)}` : ''})`;
   if (k === 'stress')
     return `${x(m)} on stress (${n3(r.stress, 2)} MPa against ${n3(r.c.strength, 1)} MPa${r.c.spliced ? ' as spliced' : ''}, twice the margin wanted)`;
-  if (k === 'buckling')
-    return `${x(m)} on buckling (${n3(r.compression, 1)} N against Euler's ${n3(r.euler, 0)} N, twice wanted)`;
+  if (k === 'buckling') {
+    const q = r.buckle,
+      wanted =
+        q.drawn != null
+          ? `held to the frame as drawn, which buckles at ${n3(q.drawn, 2)} times, ${DRAWN_SLACK * 100}% less`
+          : 'twice wanted';
+    const how = q.sway
+      ? `the whole frame's buckling is not found, so it is taken free to sway at one end, at a quarter of Euler's load with both ends pinned`
+      : `the whole frame with it printed buckles at ${n3(q.factor, 2)} times its load${q.lead && q.lead !== r.c.b.id ? `, ${q.lead} moving most` : ''}`;
+    return `${x(m)} on buckling (${how}: about ${n3(q.factor * r.compression, 0)} N along it against its ${n3(r.compression, 1)} N, ${wanted}; Euler's load for it alone, both ends pinned, is ${n3(r.euler, 0)} N)`;
+  }
   if (k === 'creep') return `${x(m)} on creep (${n3(r.stress, 2)} MPa held against ${n3(r.c.creepLimit, 2)} MPa)`;
   return `${x(m)} on its lowest mode (${n3(r.freq.low, 1)} Hz against ${n3(r.freq.need, 1)} Hz, twice the task's moves)`;
 }
@@ -346,6 +413,15 @@ export function printableCheck(s, fm, f, ctx) {
     none = [],
     cache = new Map(),
     drawn = drawnSags(fm, ctx, targets);
+  // the frame as drawn, its buckling in a case, solved once each: a printed beam is not blamed for a frame that
+  // already buckles sooner than twice its load
+  const drawnBuckling = new Map(),
+    bk = {
+      drawn: (cs, loads) => {
+        if (!drawnBuckling.has(cs.label)) drawnBuckling.set(cs.label, frameBuckling(fm.model, loads));
+        return drawnBuckling.get(cs.label);
+      },
+    };
   for (const b of fm.beams.values()) {
     let pick = null,
       why = null;
@@ -356,7 +432,7 @@ export function printableCheck(s, fm, f, ctx) {
         why = c.why;
         break;
       }
-      const r = evaluate(s, fm, ctx, [c], targets, drawn.sags).get(b.id);
+      const r = evaluate(s, fm, ctx, [c], targets, drawn.sags, bk).get(b.id);
       if (!pick || r.least > pick.least * 1.01) pick = r; // (lying down, its stronger way, unless standing is clearly better)
     }
     if (!pick) {
@@ -388,9 +464,16 @@ export function printableCheck(s, fm, f, ctx) {
         ? `. Its joins as drawn need changing to print it: ${change.map((x) => x.why).join('; ')}. A bracket or a gusset on its top slot takes it, its spring then a printed fitting's`
         : '';
     r.change = change;
-    const text = ok
-      ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${order.map((k) => sayMargin(r, k)).join('; ')}${joinsSaid}. It rests on ${rests}`
-      : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${order.map((k) => sayMargin(r, k)).join('; ')}. It rests on ${rests}`;
+    // a beam drawn printed is tried as it is drawn, in its own plastic: it stays printed, and has no metal to go back to
+    const own = b.m.printed ? (b.m.material?.name ?? opts.material).toUpperCase() : plastic,
+      margins = order.map((k) => sayMargin(r, k)).join('; ');
+    const text = b.m.printed
+      ? ok
+        ? `${b.id} stays printed (it is drawn printed), in ${own}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}. It rests on ${rests}`
+        : `${b.id} stays printed (it is drawn printed): in ${own}, ${poseSaid(c)} (${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}: a deeper section, a shorter span, or a metal beam. ${margins}. It rests on ${rests}`
+      : ok
+        ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}${joinsSaid}. It rests on ${rests}`
+        : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}. It rests on ${rests}`;
     f(ok ? 'pass' : 'info', text, null, {
       code: 'beam.printable',
       at: r4(add(b.A, scale(b.u, b.L / 2))),
@@ -426,7 +509,7 @@ export function printableCheck(s, fm, f, ctx) {
     back = [],
     least = null;
   while (together.length) {
-    const rs = evaluate(s, fm, ctx, together, targets, drawn.sags),
+    const rs = evaluate(s, fm, ctx, together, targets, drawn.sags, bk),
       worst = [...rs.values()].reduce((p, q) => (q.least < p.least ? q : p));
     if (worst.least >= 1) {
       least = worst;
@@ -449,7 +532,7 @@ export function printableCheck(s, fm, f, ctx) {
         )} g of ${plastic} in all`
       : `${together.length} of the frame's ${all} beams can be printed in ${plastic}${together.length ? ` (${together.map((c) => c.b.id).join(', ')}), printed together and solved once more, the least margin ${sayMargin(least, least.governs)}` : ''}; ${metal.join(', ')} stay${metal.length === 1 ? 's' : ''} as ${metal.length === 1 ? 'it is' : 'they are'}${back.length ? `, of them ${back.join(', ')} passing alone but not printed with the rest` : ''}`;
   const missedSaid = drawn.missed.length
-    ? `. As drawn, unprinted, the frame already misses ${drawn.missed.map((x) => `${fig(x.sag)} mm at ${x.what} (against ${fig(x.limit.value)} mm)`).join(', ')} (frame.deflection says so): there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and blamed only where printing it makes that sag worse`
+    ? `. As drawn, unprinted, the frame already misses ${drawn.missed.map((x) => `${fig(x.sag)} mm at ${x.what} (against ${fig(x.limit.value)} mm)${x.along ? ' (along the beam, where frame.deflection does not look: it checks the load points, named points and guides)' : ' (frame.deflection fails there)'}`).join(', ')}: there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and blamed only where printing it makes that sag worse`
     : '';
   f(together.length === all ? 'pass' : 'info', `${text}${changeSaid}${missedSaid}. It rests on ${rests}`, null, {
     code: 'beam.printable',

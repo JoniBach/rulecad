@@ -440,7 +440,7 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
       assert.deepEqual(sum.refs.missed, ['x2.top@30%', 'x2 along its length']);
       assert.match(
         sum.text,
-        /As drawn, unprinted, the frame already misses [\d.]+ mm at x2\.top@30% \(against 0\.0075 mm\).*\(frame\.deflection says so\): there a printed beam is held to the frame as drawn, within 2%, and blamed only where printing it makes that sag worse/,
+        /As drawn, unprinted, the frame already misses [\d.]+ mm at x2\.top@30% \(against 0\.0075 mm\) \(frame\.deflection fails there\), [\d.]+ mm at x2 along its length \(against 0\.0075 mm\) \(along the beam, where frame\.deflection does not look: it checks the load points, named points and guides\): there a printed beam is held to the frame as drawn, within 2%, and blamed only where printing it makes that sag worse/,
       );
     }
   } finally {
@@ -524,6 +524,165 @@ test("beam.printable with a stalled motor (#302): a printed beam's options take 
       `its stress margin, 17 MPa spliced over its stress over 2: ${stalled.values.margins.stress}`,
     );
     assert.equal(stalled.refs.printable, false);
+  } finally {
+    done();
+  }
+});
+
+// Printed beams held to what their maths allows (#367): a free-standing post's buckling, a shelf's sag after creep, a
+// printed beam's softening point and its plastic's own growth, and beam.printable's words.
+function printedProbe(ws, name, x) {
+  const at = (f) => path.join(ws, 'projects/frame', f);
+  fs.mkdirSync(at('assemblies'), { recursive: true });
+  fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
+  fs.writeFileSync(at(`assemblies/${name}.json`), JSON.stringify(x));
+  return JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      const { buildAssembly, checkAssembly } = await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '../lib/assembly.mjs')).href)});
+      const s = await buildAssembly('frame/${name}');
+      console.log(JSON.stringify(checkAssembly(s).filter((f) => /^(beam\\.(printable|creep)|frame\\.(deflection|buckling|heat))$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
+    `,
+      ],
+      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+    ),
+  );
+}
+
+test('beam.printable: a free-standing post tried printed buckles as the whole frame does, its foot fixed and its top free, not as a beam pinned at both ends (#367)', () => {
+  const { ws, done } = workspace();
+  try {
+    // A 2020 post 400 mm tall, fixed at its foot, free at its top, 30 kg on it, tried printed in PLA. Printed (lying
+    // down, spliced: longer than the bed) its section gives Euler's load with both ends pinned of about 1257 N. A post
+    // fixed at one end and free at the other buckles at a quarter of that (effective length twice its length, Roark
+    // table 15.1 case 1b): about 314 N, against its 295 N along it. Wanted twice, the margin is 314 / 295 / 2 = 0.53.
+    // Before, it passed at 2.13 on Euler's pinned load.
+    const r = printedProbe(ws, 'column', {
+      title: 'column',
+      kind: 'fit',
+      frame: { supports: { 'z1.a': 'fixed' }, printed: 'pla' },
+      items: [{ id: 'z1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [0, 0, 400] }],
+      loads: [{ mass: 30, at: 'z1.b' }],
+    });
+    const z1 = r.find((x) => x.code === 'beam.printable' && x.refs.beam === 'z1');
+    assert.deepEqual([z1.level, z1.refs.printable, z1.refs.governs], ['info', false, 'buckling'], z1.text);
+    const euler = Number(z1.text.match(/Euler's load for it alone, both ends pinned, is ([\d.]+) N/)[1]),
+      along = Number(z1.text.match(/N along it against its ([\d.]+) N,/)[1]),
+      buckles = Number(z1.text.match(/buckles at [\d.]+ times its load: about ([\d.]+) N along it/)[1]);
+    assert.ok(
+      Math.abs(buckles - euler / 4) / (euler / 4) < 0.03,
+      `buckles at ${buckles} N against a quarter of ${euler}`,
+    );
+    assert.ok(Math.abs(buckles - 314) < 10, `about 314 N: ${buckles}`);
+    assert.ok(
+      Math.abs(z1.values.margins.buckling - euler / 4 / along / 2) < 0.02,
+      `margin ${z1.values.margins.buckling} against ${euler / 4 / along / 2}`,
+    );
+    assert.match(z1.text, /^z1 needs al6n01-t5: printed in PLA, .* it misses by [\d.]+ times on buckling\./);
+  } finally {
+    done();
+  }
+});
+
+test('frame.deflection: a beam drawn printed is held to its sag after creep, the worse of the two, said as an estimate (#367)', () => {
+  const { ws, done } = workspace();
+  try {
+    // A printed 2020 cantilever 150 mm long, fixed at x1.a, 4 kg at its middle. Its short-term sag there is 0.273 mm,
+    // within the 0.417 mm its span allows (150 / 360). Under a load held for months its modulus is taken at 0.5 of the
+    // short-term figure (PRINTED_DEFAULTS.creep_modulus), and the frame is all this one beam: the sag doubles to about
+    // 0.546 mm, 1.31 times over. Before, frame.deflection passed on the short-term sag alone.
+    const r = printedProbe(ws, 'shelf', {
+      title: 'beam coupon',
+      kind: 'fit',
+      frame: { supports: { 'x1.a': 'fixed' } },
+      items: [{ id: 'x1', beam: { profile: '2020-printed', printed: true }, from: [0, 0, 0], to: [150, 0, 0] }],
+      loads: [{ mass: 4, at: 'x1.top@50%' }],
+    });
+    const d = r.find((x) => x.code === 'frame.deflection');
+    assert.equal(d.level, 'fail', d.text);
+    assert.ok(Math.abs(d.values.creep - d.values.sag / 0.5) / d.values.creep < 0.01, JSON.stringify(d.values));
+    assert.ok(Math.abs(d.values.sag - 0.273) < 0.002 && d.values.limit === 0.417, JSON.stringify(d.values));
+    assert.match(
+      d.text,
+      /after creep \(estimate\): [\d.]+ mm, x1 printed bending as if at 0\.5 of its modulus under a load held for months \(PRINTED_DEFAULTS\.creep_modulus, a working figure/,
+    );
+    assert.match(
+      d.text,
+      /against 0\.417 mm, x1's span, 150 mm, over 360 \(frame\.sag\): 1\.3\d times over after creep/,
+    );
+    assert.deepEqual([d.refs.creep.beams, d.refs.creep.kind], [['x1'], 'estimate']);
+  } finally {
+    done();
+  }
+});
+
+test("frame.heat: a printed beam is held to its plastic's softening point as a printed fitting is, and grows by its plastic's own expansion (#367)", () => {
+  const { ws, done } = workspace();
+  try {
+    // A printed PLA 2020 240 mm long beside an aluminium one, in 70 °C air: PLA softens at 57 °C, so the printed beam
+    // works 13 °C over it and fails. It grows by PLA's 68e-6 /K (pla.expansion): 68e-6 x 240 x 50 = 0.816 mm; the
+    // aluminium beam (MISUMI's 6N01) by 23.3e-6 x 240 x 50 = 0.2796 mm. Before, the printed beam got no finding and grew
+    // by aluminium's 23.4e-6 /K (FRAME_HEAT.expansion).
+    const r = printedProbe(ws, 'warm', {
+      title: 'Warm',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-printed', printed: true }, from: [0, 0, 0], to: [240, 0, 0] },
+        { id: 'y1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 100, 0], to: [240, 100, 0] },
+      ],
+      frame: { heat: { air: 70 } },
+    }).filter((x) => x.code === 'frame.heat');
+    const hot = r.find((x) => x.refs?.item === 'x1');
+    assert.equal(hot?.level, 'fail', JSON.stringify(r.map((x) => x.text)));
+    assert.deepEqual([hot.values.temperature, hot.values.softening, hot.values.spare], [70, 57, -13]);
+    assert.match(
+      hot.text,
+      /^x1 \(profile-2020-printed, a printed beam, PLA\) works at 70 °C \(the air\), 13 °C over its 57 °C softening point/,
+    );
+    const grow = r.find((x) => x.values?.grows);
+    assert.deepEqual(grow.values.beams, [
+      { id: 'x1', grows: 0.816 },
+      { id: 'y1', grows: 0.2796 },
+    ]);
+    assert.deepEqual(grow.refs.expansion.sort(), ['al6n01-t5.expansion', 'pla.expansion']);
+    assert.match(
+      grow.text,
+      /\. Its beams are of more than one material, which grow apart: al6n01-t5 by 23\.3 x 10⁻⁶ \/K, pla by 68 x 10⁻⁶ \/K, so over 240 mm the difference is 0\.536 mm/,
+    );
+  } finally {
+    done();
+  }
+});
+
+test("beam.printable's words: a sag missed along a beam is not said to be frame.deflection's, and a beam drawn printed stays printed (#367)", () => {
+  const { ws, done } = workspace();
+  try {
+    // The printed cantilever of the creep test with "frame": { "printed": "pla" }: frame.deflection checks the load's
+    // point, while the beam misses its limit along its length, at its tip. The summary says frame.deflection does not
+    // look there; the beam, printed already, is not told it needs PLA.
+    const r = printedProbe(ws, 'shelf', {
+      title: 'beam coupon',
+      kind: 'fit',
+      frame: { supports: { 'x1.a': 'fixed' }, printed: 'pla' },
+      items: [{ id: 'x1', beam: { profile: '2020-printed', printed: true }, from: [0, 0, 0], to: [150, 0, 0] }],
+      loads: [{ mass: 4, at: 'x1.top@50%' }],
+    });
+    const x1 = r.find((x) => x.code === 'beam.printable' && x.refs.beam === 'x1' && x.refs.printable !== undefined),
+      sum = r.find((x) => x.code === 'beam.printable' && !x.refs.beam && Array.isArray(x.refs.printable));
+    assert.match(
+      x1.text,
+      /^x1 stays printed \(it is drawn printed\): in PLA, lying down \(profile-2020-printed\), it misses by/,
+    );
+    assert.doesNotMatch(x1.text, /needs/);
+    assert.doesNotMatch(sum.text, /frame\.deflection says so/);
+    assert.match(
+      sum.text,
+      /the frame already misses [\d.]+ mm at x1 along its length \(against 0\.417 mm\) \(along the beam, where frame\.deflection does not look: it checks the load points, named points and guides\)/,
+    );
   } finally {
     done();
   }

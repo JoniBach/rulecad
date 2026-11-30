@@ -939,7 +939,12 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   `estimate` while any join's spring is one, even where the springs change no figure; `measured` when every join's
   is; `beams` with no joins); the rigid figure is the least the sag can be. The limit is a rail's own parallelism
   under a guide, else `"frame": { "limit": 0.2 }`, else the task's accuracy, else the beam's span over 360. Over it fails.
-  A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm).
+  A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
+  the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each
+  printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under every case but
+  a motor stalled against its stop. The worse of the two is held to the limit, and the finding says so, 'after creep
+  (estimate)' (`values.creep`, `refs.creep`). A printed 2020 cantilever 150 mm long with 4 kg at its middle sags 0.273 mm
+  at first, within its 0.417 mm, and about 0.546 mm after creep: it fails.
 - `frame.stress`: the largest stress in each beam (axial and bending, from the section moduli) against its alloy's
   strength, and the bending moment at each join against what its printed fitting takes (its design load at its
   screw's distance from the corner, times its margin by finite elements). Under 2 times warns, under 1 fails. A join
@@ -1004,14 +1009,23 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   height. The frame is solved again with that beam printed and every other as it is, and the beam is held to six
   margins, each 1 where it just holds: every sag the frame checks (each load's point, each named point, each guide)
   and the beam along its length, against the same limits as `frame.deflection`; its stress against its strength with
-  twice the margin; Euler's load with twice the margin; its stress against the creep limit; every sag again with the
+  twice the margin; the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each
+  beam cut in four, in the case that squeezes it most) with twice the margin, or within 2% of the frame as drawn where
+  that already buckles under twice its load (Euler's load for the beam alone with both ends pinned is given in words
+  only: a post fixed at its foot and free at its top buckles at a quarter of it, and the whole frame's solve takes that
+  in; where that solve is not found, the beam is taken free to sway at one end, at that quarter); its stress against
+  the creep limit; every sag again with the
   beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate), its sag as it creeps; and where the task's
   moves shake the frame, its lowest mode at twice their rate. The least is the beam's margin. Where the frame as drawn
   already misses a sag (`frame.deflection` fails there in the beams' own material), that is no fault of printing: there
   the printed beam is held to the drawn frame's own sag and 2% more, so it misses only where printing it makes that
-  sag worse, and the frame's finding names each such point (`refs.missed`). A beam that holds says
-  so (pass), with its pose and grams; one that does not says it needs its own material and the margin it misses by,
-  `1 / margin`, and on what (info: a design choice, not a fault). It also names the joins that would need changing: a
+  sag worse, and the frame's finding names each such point (`refs.missed`), saying where `frame.deflection` fails too
+  and where it does not look: it checks the load points, named points and guides, not each beam along its length. A
+  beam that holds says so (pass), with its pose and grams; one that does not says it needs its own material and the
+  margin it misses by, `1 / margin`, and on what (info: a design choice, not a fault). A beam drawn printed is tried as
+  it is drawn, in its own plastic, and stays printed: one that misses says so, and that a deeper section, a shorter
+  span or a metal beam would hold. A 2020 post 400 mm tall fixed at its foot with 30 kg on its top, tried in PLA,
+  buckles at about 315 N against its 295 N, 0.53 of the twice wanted: it misses. It also names the joins that would need changing: a
   blind, end-tap or anchor join screws into the beam's end, where a printed beam has an insert, and a join on a face
   other than the top lands where a printed beam is closed; a bracket or a gusset on its top slot takes either. Then
   the beams that hold alone are printed together and solved once more, any that miss together put back the worst
@@ -1042,6 +1056,7 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
 | Sag limit with nothing tighter | span / 360 | International Building Code, Table 1604.3, floor members under live load (as reproduced in 780 CMR 1604.3) |
 | Beam stress | \|N\| / A + \|My\| / Wy + \|Mz\| / Wz | Beam theory; the section moduli from the profile's rule set |
 | A beam in compression | P = π² E I / L² (both ends pinned) | Euler's column; Roark's Formulas for Stress and Strain, 7th ed., table 15.1, case 1a |
+| A post fixed at its foot, free at its top (beam.printable, where the frame's buckling is not found) | P = π² E I / (2 L)², a quarter of the pinned load | Roark's Formulas for Stress and Strain, 7th ed., table 15.1, case 1b; else the whole frame's buckling factor |
 | A printed fitting's moment | design load × its distance from the corner × its margin | The fitting's own finite-element margin at its design load, scaled linearly |
 | The solve | Timoshenko beam elements, end springs condensed out | `@rulecad/fea/frame` (its README lists its sources) |
 | Sway limit with nothing tighter | height / 400 | ASCE/SEI 7-22, Commentary to Appendix C, CC.2.2: drift limits in common use are 1/600 to 1/400 of the height |
@@ -1055,12 +1070,12 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
 | A bay's diagonal difference to accept (frame.square) | Σ t × span / d over the beams that set the opening, plus Σ s × span / d over its joins; root-sum-square beside it | The derivative of d = √(w² + h²) with a side, ∂d/∂w = w / d; stacked as an arm's error budget stacks its joints |
 | A join's play s (frame.square) | 0.1 to 0.3 mm by kind; end-tap 0.25 mm | `JOIN_PLAY` in `@rulecad/frames`, estimates; end-tap is half ISO 273's medium clearance for M5 (5.5 mm) |
 | A beam's twist at the tool | twist per metre × length × π / 180 × the tool's distance from the beam's axis | The profile's `twist_per_metre` (MISUMI's JIS special grade figure for its 2020 HFS5) |
-| A frame's growth (frame.heat) | α L ΔT, α = 23.4e-6 /K | 6063 aluminium (Wikipedia's table; suppliers' 6063-T5 sheets 23.4 to 23.5 µm/m °C), a community figure where the alloy's set gives none |
+| A frame's growth (frame.heat) | α L ΔT, α each beam's material's `expansion` | The material's set: Hydro's EN AW-6063, 6060 and 6005A sheets (23.5, 23.4, 23.3e-6 /K), item's (23.6), EN 1993-1-1 for S275 (12), the figures quoted from ASM's pages for 6061, 7075, 304 and Ti-6Al-4V (community); the plastics' are estimates (no maker's sheet gives one: PLA 68, PETG 60, ABS and ASA 90, TPU 150, PAHT-CF 23e-6 /K). Where a set gives none, 23.4e-6 /K, 6063's (FRAME_HEAT.expansion, community) |
 | A printed beam's creep limit | 0.15 × its strength for its pose | Waseem et al. (2020), Polymers 12, 2962: printed PLA held at 0.3 of its strength broke in 1.2 to 2.3 hours; half that share an estimate |
 | A printed beam's sag as it creeps | the frame solved with its modulus × 0.5 | An estimate (`PRINTED_DEFAULTS.creep_modulus`), until a sustained load on the beam coupon measures it |
 | The beam coupon's sag, between two bars L apart | F L³ / (48 E I) | Roark's Formulas for Stress and Strain, table 8.1, case 1e (simply supported, load at the middle) |
 | The beam coupon's modulus and strength | E × sag predicted / sag measured; stress of its own weight + stress per kg × kg at break | The solve is linear in E and in the load |
-| A printed fitting's softening | the plastic's heat deflection temperature, ISO 75 at 0.45 MPa, warned within 10 °C | The plastic's set (`pla.softening` 57 °C, `petg.softening` 69 °C, Bambu's data sheets); the 10 °C an estimate |
+| A printed fitting's or beam's softening | the plastic's heat deflection temperature, ISO 75 at 0.45 MPa, warned within 10 °C | The plastic's set (`pla.softening` 57 °C, `petg.softening` 69 °C, Bambu's data sheets; `abs.softening` 100 °C, Polymaker's PolyLite ABS sheet); the 10 °C an estimate |
 
 A worked check: a 2020 shelf frame, legs 400 mm, a 600 mm front beam joined blind to the legs 390 mm up, 5 kg at its
 middle, sags 0.215 mm by hand with the joins rigid (a beam whose ends turn with the corners the legs and the side
@@ -1123,9 +1138,11 @@ a brace in both bays that way about 240 times ("frame checks: an open cube racks
   cuts and joins allow passes, more warns that the bay leans. The build page's bays carry the same figures.
 - `frame.heat`, where the assembly gives `"frame": { "heat": { "air": 45, "built": 20, "heaters": [{ "name": "bed",
   "at": [150, 150, 60], "temperature": 60, "reach": 40 }] } }`: the frame grows from the air it was built in (`built`,
-  20 °C where left out) to the air it runs in by its alloy's expansion, ΔL = α L ΔT, for the longest beam and for the
-  span of its beams each way (α from the alloy's set where it gives `expansion`, else 23.4e-6 /K for 6063, a community
-  figure). A frame of one alloy grows alike every way, so it stays square. Each printed fitting is held to its plastic's
+  20 °C where left out) to the air it runs in by its material's expansion, ΔL = α L ΔT, for each beam and for the
+  span of its beams each way, the span at the largest of its beams' figures (α from the alloy's or plastic's set,
+  `expansion`, which every set of the kit's metals and plastics gives; else 23.4e-6 /K for 6063, a community figure).
+  A frame of one material grows alike every way, so it stays square; one of several says how far its beams grow apart
+  over the longest. Each printed fitting, and each printed beam, is held to its plastic's
   `softening` (the heat deflection temperature its set gives, ISO 75 at 0.45 MPa) at the air's temperature, or a
   heater's where its drawn parts come within the heater's `reach` of its middle: over it fails, within 10 °C of it
   warns (`FRAME_HEAT.margin`, an estimate), and the rest pass in one finding naming the nearest. Bad input is refused by

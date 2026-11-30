@@ -1,0 +1,4 @@
+{
+  "air": 70,
+  "beams": [{ "id": "x1", "length": 240, "at": [0, 0, 0], "material": "petg", "printed": true }]
+}

@@ -1,7 +1,8 @@
-// frame.heat: a frame that runs warm. Its beams grow with the air round them by their alloy's expansion, so a frame
-// squared and measured at the workshop's temperature is larger when it runs in a warm enclosure; and each printed
-// fitting is held to its plastic's softening point (the heat deflection temperature its set gives), at the air's
-// temperature or at a heater's where it is within that heater's reach.
+// frame.heat: a frame that runs warm. Its beams grow with the air round them by their material's expansion (the
+// expansion rule of its alloy's or plastic's set), so a frame squared and measured at the workshop's temperature is
+// larger when it runs in a warm enclosure; and each printed fitting and each printed beam is held to its plastic's
+// softening point (the heat deflection temperature its set gives), at the air's temperature or at a heater's where it
+// is within that heater's reach.
 //   "frame": { "heat": { "air": 45, "built": 20, "heaters": [{ "name": "bed", "at": [150, 150, 60], "temperature": 60, "reach": 40 }] } }
 // Growth: ΔL = α L ΔT, with ΔT = air - built, for each beam and for the frame's extent each way.
 import { placeItems } from '@rulecad/model-link';
@@ -15,7 +16,7 @@ export const FRAME_HEAT = {
   expansion: {
     value: 23.4e-6,
     unit: '1/K',
-    rule: "How much an aluminium beam grows for each degree it warms, a share of its length, where its alloy's set gives no expansion: the figure for 6063, taken for the 6000 series extrusions the profiles are made of",
+    rule: "How much a beam grows for each degree it warms, a share of its length, where its material's set gives no expansion (every set of the kit's alloys and plastics gives one; a workspace's own may not): the figure for 6063, taken for the 6000 series extrusions the profiles are made of",
     kind: 'community',
     source:
       "6063 aluminium alloy, Wikipedia's table (2.34e-5 /K); 6063-T5 suppliers' sheets give 23.4 µm/m °C over 20 to 100 °C (Alliance, Aerospace Metals) and Hydro's EN AW-6063 sheet 23.5, found by search and not each opened",
@@ -32,7 +33,7 @@ export const FRAME_HEAT = {
   margin: {
     value: 10,
     unit: '°C',
-    rule: "A printed fitting within this many degrees under its plastic's softening point is warned of: the heat deflection temperature is measured under a light load (0.45 MPa), and a fitting under its working load creeps sooner",
+    rule: "A printed fitting or beam within this many degrees under its plastic's softening point is warned of: the heat deflection temperature is measured under a light load (0.45 MPa), and a fitting under its working load creeps sooner",
     kind: 'estimate',
     source: 'A working figure of @rulecad/cad, without a test behind it',
     checked: '2026-11-17',
@@ -81,6 +82,18 @@ function heatOf(s) {
   return { air, built, heaters, airGiven: air != null };
 }
 
+// A beam's material: a printed beam's model keeps its plastic's name, and its set's figures stay on its profile
+function materialOf(o) {
+  const own = o.beam.material,
+    pm = o.beam.profile?.material;
+  return {
+    name: own?.name ?? pm?.name ?? null,
+    figures: own?.figures ?? (pm && (!own || own.name === pm.name) ? pm.figures : null),
+  };
+}
+// what the printed parts held to softening are, in a word: fittings, beams, or parts where both
+const kindOf = (rows) => (rows.every((x) => x.beam) ? 'beam' : rows.some((x) => x.beam) ? 'part' : 'fitting');
+
 // The nearest point of an item's drawn parts to a point, and how far: its bounding box as drawn
 function nearest(s, id, P) {
   const tri = s.parts
@@ -115,8 +128,8 @@ export function frameHeatChecks(s, f) {
       ends = [];
     const rows = beams.map((o) => {
       const W = at[o.id],
-        m = o.beam.material ?? o.beam.profile.material,
-        own = m?.figures?.expansion?.value,
+        m = materialOf(o),
+        own = m.figures?.expansion?.value,
         alpha = typeof own === 'number' ? own : FRAME_HEAT.expansion.value;
       if (W) {
         const A = [W[3], W[7], W[11]],
@@ -130,6 +143,7 @@ export function frameHeatChecks(s, f) {
         id: o.id,
         length: o.beam.length,
         alpha,
+        material: m.name,
         from: typeof own === 'number' ? `${m.name}.expansion` : 'FRAME_HEAT.expansion',
         grows: alpha * o.beam.length * dT,
       };
@@ -140,7 +154,13 @@ export function frameHeatChecks(s, f) {
       ),
       grows = size.map((x) => alpha * x * dT);
     const most = rows.reduce((a, b) => (Math.abs(b.grows) > Math.abs(a.grows) ? b : a)),
-      kinds = [...new Set(rows.map((x) => x.from))];
+      kinds = [...new Set(rows.map((x) => x.from))],
+      alphas = [...new Map(rows.map((x) => [x.alpha, x])).values()].sort((a, b) => a.alpha - b.alpha);
+    // one material grows alike every way; beams of several grow apart, each by its own figure
+    const apart =
+      alphas.length > 1
+        ? `its beams are of more than one material, which grow apart: ${alphas.map((x) => `${x.material ?? 'one of no set'} by ${n3(x.alpha * 1e6, 1)} x 10⁻⁶ /K`).join(', ')}, so over ${n3(most.length, 0)} mm the difference is ${n3((alphas[alphas.length - 1].alpha - alphas[0].alpha) * most.length * Math.abs(dT), 3)} mm, which bows or slides the joins between them`
+        : 'a frame of one material grows alike every way, so it stays square; a rail or rod of another metal on it grows by its own figure, and the difference bows or slides it';
     f(
       'info',
       `at ${n3(h.air, 1)} °C the frame is ${n3(Math.abs(dT), 1)} °C ${dT >= 0 ? 'warmer' : 'cooler'} than the ${n3(h.built, 1)} °C it was built in, so it ${dT >= 0 ? 'grows' : 'shrinks'} by ${size
@@ -150,7 +170,7 @@ export function frameHeatChecks(s, f) {
         .filter(Boolean)
         .join(
           ', ',
-        )}; the longest beam, ${most.id} (${n3(most.length, 0)} mm), by ${n3(Math.abs(most.grows), 3)} mm. A frame of one alloy grows alike every way, so it stays square; a rail or rod of another metal on it grows by its own figure, and the difference bows or slides it`,
+        )}; the longest beam, ${most.id} (${n3(most.length, 0)} mm), by ${n3(Math.abs(most.grows), 3)} mm. ${apart[0].toUpperCase()}${apart.slice(1)}`,
       null,
       {
         code: 'frame.heat',
@@ -159,6 +179,7 @@ export function frameHeatChecks(s, f) {
           built: h.built,
           change: dT,
           expansion: alpha,
+          expansions: alphas.map((x) => x.alpha),
           size: size.map((x) => +x.toFixed(2)),
           grows: grows.map((x) => +x.toFixed(4)),
           beams: rows.map((x) => ({ id: x.id, grows: +x.grows.toFixed(4) })),
@@ -167,17 +188,20 @@ export function frameHeatChecks(s, f) {
       },
     );
   }
-  // each printed fitting against its plastic's softening point
+  // each printed fitting and each printed beam against its plastic's softening point
   const rows = [];
   for (const o of s.objects) {
-    if (!o.fitting || o.unplaced || o.fitting.bought) continue;
-    const mat = o.fitting.material ?? 'pla';
-    let soft = null;
-    try {
-      soft = peekRuleSet(mat).rules?.softening ?? null;
-    } catch {
-      // (the material has no rule set to read: no softening figure for it)
-    }
+    const beam = o.beam?.printed && !o.unplaced;
+    if (!beam && (!o.fitting || o.unplaced || o.fitting.bought)) continue;
+    const m = beam ? materialOf(o) : null,
+      mat = beam ? m.name : (o.fitting.material ?? 'pla');
+    let soft = m?.figures?.softening ?? null;
+    if (!soft)
+      try {
+        soft = peekRuleSet(mat).rules?.softening ?? null;
+      } catch {
+        // (the material has no rule set to read: no softening figure for it)
+      }
     let temp = h.air ?? h.built,
       by = h.airGiven ? 'the air' : 'the room',
       near = null;
@@ -189,7 +213,16 @@ export function frameHeatChecks(s, f) {
         near = x.name;
       }
     }
-    rows.push({ id: o.id, fitting: o.fitting.name, mat, soft, temp, by, near });
+    rows.push({
+      id: o.id,
+      fitting: beam ? `${o.beam.profile?.name ?? o.beam.name}, a printed beam` : o.fitting.name,
+      beam,
+      mat,
+      soft,
+      temp,
+      by,
+      near,
+    });
   }
   const margin = FRAME_HEAT.margin.value,
     out = [];
@@ -212,12 +245,19 @@ export function frameHeatChecks(s, f) {
     }
     f(
       level,
-      `${r.id} (${r.fitting}, ${r.mat.toUpperCase()}) works at ${n3(r.temp, 1)} °C (${r.by}), ${level === 'fail' ? `${n3(-spare, 1)} °C over` : `only ${n3(spare, 1)} °C under`} its ${n3(r.soft.value, 1)} °C softening point (${r.soft.rule.split(':')[0]}): it ${level === 'fail' ? 'softens and creeps under its load' : 'creeps under its load sooner than the figure says'}. Print it in a plastic that softens higher, or move it from the heat`,
+      `${r.id} (${r.fitting}, ${r.mat.toUpperCase()}) works at ${n3(r.temp, 1)} °C (${r.by}), ${level === 'fail' ? `${n3(-spare, 1)} °C over` : `only ${n3(spare, 1)} °C under`} its ${n3(r.soft.value, 1)} °C softening point (${r.soft.rule.split(':')[0]}): it ${level === 'fail' ? 'softens and creeps under its load' : 'creeps under its load sooner than the figure says'}. Print it in a plastic that softens higher${r.beam ? ', make it a metal beam,' : ''} or move it from the heat`,
       `${r.id}: ${level === 'fail' ? 'too hot' : 'near softening'}`,
       {
         code: 'frame.heat',
         values: { temperature: r.temp, softening: r.soft.value, spare: +spare.toFixed(2), margin },
-        refs: { item: r.id, material: r.mat, heater: r.near, softening: `${r.mat}.softening`, rule: r.soft.kind },
+        refs: {
+          item: r.id,
+          material: r.mat,
+          heater: r.near,
+          softening: `${r.mat}.softening`,
+          rule: r.soft.kind,
+          ...(r.beam ? { beam: true } : {}),
+        },
       },
     );
   }
@@ -225,7 +265,7 @@ export function frameHeatChecks(s, f) {
     const low = out.reduce((a, b) => (b.spare < a.spare ? b : a));
     f(
       'pass',
-      `${out.length === rows.length ? (out.length > 1 ? 'every printed fitting' : 'its printed fitting') : `${out.length} printed fitting${out.length > 1 ? 's' : ''}`} stay${out.length > 1 && out.length !== rows.length ? '' : 's'} at least ${margin} °C under its plastic's softening point: the nearest is ${low.id} (${low.mat.toUpperCase()}), ${n3(low.temp, 1)} °C (${low.by}) against ${n3(low.soft.value, 1)} °C`,
+      `${out.length === rows.length ? (out.length > 1 ? `every printed ${kindOf(out)}` : `its printed ${kindOf(out)}`) : `${out.length} printed ${kindOf(out)}${out.length > 1 ? 's' : ''}`} stay${out.length > 1 && out.length !== rows.length ? '' : 's'} at least ${margin} °C under its plastic's softening point: the nearest is ${low.id} (${low.mat.toUpperCase()}), ${n3(low.temp, 1)} °C (${low.by}) against ${n3(low.soft.value, 1)} °C`,
       null,
       {
         code: 'frame.heat',
