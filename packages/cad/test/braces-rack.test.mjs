@@ -89,3 +89,48 @@ test("braces: the default box braced on any side racks no more than the plain bo
     done();
   }
 });
+
+test('braces: frame sizing holds an end by every join there, as the check does, so a braced end sizes on both springs', () => {
+  // A post 400 mm tall fixed at its foot and an arm out from it at 300 mm, in 2020, 0.1 kg at the arm's tip, the arm's
+  // end held by a blind join and a printed corner bracket beside it (as a brace stands beside a generated frame's
+  // join). Sized as drawn (2020 the only profile), sizing's margin on the tip's sag is the check's: before, sizing kept
+  // one of the two springs at that end, the last join's, and promised a figure the check did not give.
+  const { ws, cad, done } = workspace();
+  try {
+    const at = (f) => path.join(ws, 'projects/frame', f);
+    fs.mkdirSync(at('assemblies'), { recursive: true });
+    fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
+    const profile = '2020-misumi-hfs5',
+      where = { a: 'y1.a', b: 'z1.top@300' };
+    fs.writeFileSync(
+      at('assemblies/two.json'),
+      JSON.stringify({
+        title: 'two joins at one end',
+        kind: 'fit',
+        items: [
+          { id: 'z1', beam: { profile }, from: [0, 0, 0], to: [0, 0, 400] },
+          { id: 'y1', beam: { profile }, from: [0, 10, 300], to: [0, 310, 300] },
+        ],
+        joins: [
+          { kind: 'blind', ...where },
+          { kind: 'bracket', fitting: 'printed', ...where },
+        ],
+        loads: [{ mass: 0.1, at: 'y1.b' }],
+        frame: { supports: { 'z1.a': 'fixed' }, size: { profiles: [profile], groups: { all: ['z1', 'y1'] } } },
+      }),
+    );
+    const f = cad.findings('check', 'frame/two', '--json');
+    assert.deepEqual(
+      f.filter((x) => x.level === 'fail').map((x) => `${x.code}: ${x.text}`),
+      [],
+    );
+    const d = f.find((x) => x.code === 'frame.deflection' && x.refs.where === 'y1.b').values,
+      checked = d.limit / d.sag;
+    const out = cad('frame', 'frame/two', '--size', '--json');
+    const g = JSON.parse(out).groups[0];
+    assert.equal(g.choice, profile);
+    assert.ok(Math.abs(g.margin / checked - 1) < 0.005, `sized ${g.margin}x, checked ${checked}x`);
+  } finally {
+    done();
+  }
+});
