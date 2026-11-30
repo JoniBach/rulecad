@@ -259,6 +259,8 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
   const fan = (polys) => polys.flatMap((p) => p.slice(1, -1).map((_, i) => [p[0], p[i + 1], p[i + 2]]));
   const parts = b.parts.filter((p) => p.role !== 'support'),
     design = fan(parts.flatMap((p) => p.triangles));
+  if (!design.length)
+    throw new Error(`${title} has no triangles to hold against ${path.basename(file)}: it draws nothing`);
   const ref = readMesh(file);
   const placed = place ? { ...parsePlacement(place), name: place, score: null } : align(ref, design);
   const R = turn(ref, placed.M, placed.shift);

@@ -63,7 +63,7 @@ import { setAt } from '../lib/jsonedit.mjs';
 import { threemf, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
 import { checkSets, drawSet, draftSet, draftPart, draftParts } from '../lib/sheet.mjs';
-import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW } from '../lib/links.mjs';
+import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW, viewNote } from '../lib/links.mjs';
 
 // What the print file asks of the AMS: which filament each kind of part prints in
 function filamentNotes(parts, fil) {
@@ -2208,6 +2208,8 @@ async function shorten(l) {
 const TOO_LONG = 8000; // characters: past this, chat apps and email cut a link short or refuse it
 async function printLinks(l) {
   if ((opt('md') && !opt('long')) || opt('short')) l = await shorten(l);
+  // (on stderr, so that --md still prints one line to paste)
+  if (viewNote()) console.error(viewNote());
   if (!l.short && l.view.length > TOO_LONG)
     console.error(
       `this link is ${(l.view.length / 1024).toFixed(0)} KB, too long for chat or email. ${

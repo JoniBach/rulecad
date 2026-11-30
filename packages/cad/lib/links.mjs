@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt } from './rules.mjs';
-import { paths, config } from './workspace.mjs';
+import { paths, config, DEFAULT_VIEW } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { pcbEngine } from './design.mjs';
 import { shapes, motionData, checkAssembly, wireRoutesOf } from './assembly.mjs';
@@ -22,6 +22,17 @@ export const slots = (fil) => {
 };
 
 export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
+/**
+ * A line to print with links when they open a model page other than the kit's own: a workspace from elsewhere can
+ * name any site in its cad.config.json, and the person sharing a link should see where it leads. Null for the kit's.
+ * @param {string} [view] the page the links open
+ * @returns {string | null}
+ */
+export function viewNote(view = VIEW) {
+  if (view === DEFAULT_VIEW) return null;
+  const from = view === process.env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
+  return `note: these links open ${view}, the model page ${from} names, not the kit's own (${DEFAULT_VIEW})`;
+}
 /** A link to the model page; one the page would turn away is an error here, not when someone opens it. */
 export async function linkTo(model) {
   let token;

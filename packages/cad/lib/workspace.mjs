@@ -28,6 +28,8 @@ export const WS = find();
 // A cad.config.json that doesn't parse is kept as configError for the command to report in its own words: this runs
 // as the tool is loaded, where an error would reach a person as a stack trace
 export let configError = null;
+/** The kit's own model page, which links open unless a workspace names another (viewUrl in cad.config.json). */
+export const DEFAULT_VIEW = 'https://jonibach.github.io/rulecad/';
 export const config = (() => {
   const f = path.join(WS, 'cad.config.json');
   let own = {};
@@ -36,7 +38,7 @@ export const config = (() => {
   } catch (e) {
     configError = e;
   }
-  return { printer: 'x1c', viewUrl: 'https://jonibach.github.io/rulecad/', targets: {}, ...own };
+  return { printer: 'x1c', viewUrl: DEFAULT_VIEW, targets: {}, ...own };
 })();
 
 // Rule sets: the workspace's own first (your copies, with your measurements), then the published ones (@rulecad/rules).
