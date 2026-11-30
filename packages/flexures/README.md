@@ -711,7 +711,10 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   quarter of it, and more than 0.05 mm, warns, as the body is then a spring of its own. What its own flexures pull on
   it with is taken where it is held, so the strain of the body right at a flexure's root is the flexure's check
   (`lamina.peak`), not this one. A piece of a body that stands apart in the plane (a pin joined to it only by a strap
-  over it) is left out, with what pushes on it: the plate can't carry it. With the physics off (`physics: false`) each body says its strength isn't checked.
+  over it) is left out, with what pushes on it: the plate can't carry it. The plate's grid is sized by the whole body, so
+  where a member is too thin for it to read closely (a thin lip on a large body), the strain there is read again on a
+  finer grid over a window round the member and the pushes near it, the body held where the window cuts it, and the
+  larger reading counts. With the physics off (`physics: false`) each body says its strength isn't checked.
   The plates are kept between builds by the bodies' outlines and what loads them. `check.body: false` turns it off.
 - `physics: { friction }` adds friction to every contact (Coulomb, μ, smoothed over a hundredth of a mm): each point
   touching a body at the start of a step is anchored there, and sliding from it costs μ times the push it touched with.

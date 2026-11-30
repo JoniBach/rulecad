@@ -48,6 +48,20 @@ test('the same catch with a stout lip passes lamina.body', async () => {
   assert.ok(f.flex > 0 && f.flex < 0.05, `it bends ${f.flex} mm`);
 });
 
+test('the thin lip still fails on a large body, whose grid is too coarse to read the lip closely', async () => {
+  // (the plate is laid on a grid sized by the whole body, a third of a mm a square here: the 0.6 mm lip is under two
+  // squares through, and its strain read 0.77% on that grid alone; it is read again on a finer grid round the lip and
+  // the push near it)
+  const m = await lamina(hookLipCatch({ lip: 0.6, large: true }));
+  const [f] = bodyOf(m, 'catch');
+  assert.ok(f, said(m));
+  assert.equal(f.level, 'fail', said(m));
+  assert.ok(f.strain > f.limit, `${f.strain} over ${f.limit}`);
+  assert.ok(Math.abs(f.at[1] - 21) < 0.5 && f.at[0] > 63.5 && f.at[0] < 64.6, `at the lip's root: ${f.at}`);
+  const stout = bodyOf(await lamina(hookLipCatch({ lip: 2.5, large: true })), 'catch')[0];
+  assert.equal(stout?.level, 'pass', said(m));
+});
+
 test('the body check is a stage kept between builds: a second build reads it back', async () => {
   const files = new Map(),
     log = [];

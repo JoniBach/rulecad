@@ -4,7 +4,7 @@
 // print, held where its flexures and pins meet it, and loaded by what touches it and by the hand at the moment of each
 // step the most pushes on it: its peak strain against the material's limit, and how far it bends against how far the
 // spring that drives it moves.
-import { FE_MOST, empty, union, intersect, grow, box } from './plane.mjs';
+import { FE_MOST, empty, union, intersect, subtract, grow, box } from './plane.mjs';
 import { coverage } from './bent.mjs';
 import { stage } from './cache.mjs';
 import { grid as feaGrid, analyse as feaAnalyse } from '@rulecad/fea';
@@ -20,6 +20,9 @@ const CONTACT_SPREAD = 0.5,
 // A body that bends more than this share of its spring's travel, and more than BODY_FLEX mm, is a spring itself
 const FLEX_SHARE = 0.25,
   BODY_FLEX = 0.05;
+// A member too thin for its body's grid is read again over a window this far round it at most (mm), with the loads
+// that bear within it
+const ZOOM_REACH = 15;
 
 // A point and a force in the world at a step, back on the body as it is drawn (at rest): the body's pose undone
 const toRest = (sim, b, q) => {
@@ -220,14 +223,69 @@ function analyseBody({ shape, held, loads, material, height }) {
       at = mid(e);
     }
   }
+  // (where the finite elements say a member is too thin for the grid to read its stress closely, and how thick it is)
+  const thin = r.findings[0];
   return {
     strain: peak,
     at: at && at.map((v) => +v.toFixed(2)),
     flex,
     cell: side,
-    coarse: r.findings.length > 0,
+    coarse: !!thin,
+    ...(thin ? { thin: { at: [x0 + thin.at[0], y0 + thin.at[1]], through: thin.values.cells * side } } : {}),
   };
 }
+
+// A body's grid is sized by the whole body, so on a large body a thin lip is a cell or two through and its strain reads
+// low. Where the finite elements say so, the strain there is read again on a grid fine for the window round the thin
+// member and the loads that bear near it: the body cut to the window, held where it is cut as well as where it was
+// held. The larger reading counts. Null when there is nothing near to read
+function zoomed({ shape, held, loads, material, height }, r) {
+  const c = r.thin.at,
+    near = loads.filter((L) => Math.hypot(L.at[0] - c[0], L.at[1] - c[1]) <= ZOOM_REACH);
+  if (!near.length) return null;
+  const margin = Math.max(2, 4 * r.thin.through),
+    pts = [c, ...near.map((L) => L.at)],
+    lo = [0, 1].map((k) => Math.min(...pts.map((p) => p[k])) - margin),
+    hi = [0, 1].map((k) => Math.max(...pts.map((p) => p[k])) + margin);
+  const rect = (a, b) => [
+    [
+      [a[0], a[1]],
+      [b[0], a[1]],
+      [b[0], b[1]],
+      [a[0], b[1]],
+    ],
+  ];
+  const win = rect(lo, hi),
+    cut = intersect(shape, win);
+  if (empty(cut)) return null;
+  // (the band along the window's edge held: a few of the window's own cells, so the cut is held across it)
+  const side = Math.max(BODY_CELL, Math.sqrt(((hi[0] - lo[0]) * (hi[1] - lo[1])) / BODY_MOST)),
+    band = 3 * side,
+    inner = rect(
+      lo.map((v) => v + band),
+      hi.map((v) => v - band),
+    );
+  const z = analyseBody({
+    shape: cut,
+    held: union([intersect(held, win), subtract(cut, inner)]),
+    loads: near,
+    material,
+    height,
+  });
+  return z.unheld ? null : z;
+}
+
+// How far the spring that drives body b moves at q: its tip, where it meets the body, against where it is on the body
+// it grows from (the most of its springs)
+const travelOf = (sim, b, springs, q) =>
+  Math.max(
+    0,
+    ...springs.map((s) => {
+      const a = placed(sim, b, q, s.at),
+        o = placed(sim, s.from, q, s.at);
+      return Math.hypot(a[0] - o[0], a[1] - o[1]);
+    }),
+  );
 
 // For each body: each transition's step where the most pushes on it, its plate loaded then, and the worst of them
 function bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }) {
@@ -246,21 +304,18 @@ function bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }) {
         .reduce((a, x) => (sizeOf(x.loads) > sizeOf(a.loads) + 1e-9 ? x : a), { step: null, loads: [] });
       if (!peak.step || sizeOf(peak.loads) < 1e-3) continue;
       most = Math.max(most, sizeOf(peak.loads));
-      const r = analyseBody({ shape: parts[b].shape, held, loads: peak.loads, material, height });
+      const plate = { shape: parts[b].shape, held, loads: peak.loads, material, height };
+      let r = analyseBody(plate);
       if (r.unheld) {
         out[b] = { unheld: true };
         break;
       }
-      // How far the spring that drives it moves then: its tip, where it meets the body, against where it is on the
-      // body it grows from (the most of its springs)
-      const travel = Math.max(
-        0,
-        ...springs.map((s) => {
-          const a = placed(sim, b, peak.step.q, s.at),
-            o = placed(sim, s.from, peak.step.q, s.at);
-          return Math.hypot(a[0] - o[0], a[1] - o[1]);
-        }),
-      );
+      if (r.thin) {
+        const z = zoomed(plate, r);
+        if (z && z.strain > r.strain) r = { ...r, strain: z.strain, at: z.at, cell: z.cell, coarse: z.coarse };
+      }
+      delete r.thin;
+      const travel = travelOf(sim, b, springs, peak.step.q);
       const when = { from: tr.from, to: tr.to, t: peak.step.t };
       const it = { ...r, ...when, travel, loads: shares(peak.loads) };
       if (!worst || badness(it, material) > badness(worst, material)) worst = it;
@@ -307,19 +362,33 @@ export async function bodyStage({ f, parts, joints, pinsOf, sim, material, heigh
   }
   // (the loads are worked out here, cheaply, so the stage is kept by them: a change that moves no force on a body
   // costs nothing)
+  // (and by when each step is, and how far each body's springs move then, which the findings say; and by the limit,
+  // which picks each body's worst transition)
   const key = {
     check: 'body plates, held at flexures and pins, worst step each transition',
     E: material.E,
+    strainLimit: material.strainLimit,
     height,
     bodies: Object.fromEntries(
-      bodies.map((b) => [
-        b,
-        {
-          shape: parts[b].shape,
-          held: holdsOf(b, { parts, joints, pinsOf }).held,
-          loads: stepsOf(sim).map(({ steps }) => steps.map((s) => loadsOn(sim, b, s))),
-        },
-      ]),
+      bodies.map((b) => {
+        const { held, springs } = holdsOf(b, { parts, joints, pinsOf });
+        return [
+          b,
+          {
+            shape: parts[b].shape,
+            held,
+            steps: stepsOf(sim).map(({ tr, steps }) => ({
+              from: tr.from,
+              to: tr.to,
+              at: steps.map((s) => ({
+                t: s.t,
+                loads: loadsOn(sim, b, s),
+                travel: +travelOf(sim, b, springs, s.q).toFixed(4),
+              })),
+            })),
+          },
+        ];
+      }),
     ),
   };
   const results = await stage('body', key, () => bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }));
@@ -364,7 +433,7 @@ function say(f, what, b, r, material) {
       : `it bends ${r.flex.toFixed(3)} mm`;
   f(
     level,
-    `${what(b)}: ${moment}, with ${by}, it sees ${pct(r.strain)} strain at its worst, near (${r.at.join(', ')}), ${over ? 'over' : 'within'} the limit of ${pct(limit)}; ${flexText}${over ? ': it bends past where it yields, and can snap there. Thicken it there, or round the corner it bends at' : soft ? ': it gives like a spring of its own. Stiffen it' : ''}${r.coarse ? ` (the grid, ${r.cell.toFixed(2)} mm squares, is coarse there: the strain may read low)` : ''}`,
+    `${what(b)}: ${moment}, with ${by}, it sees ${pct(r.strain)} strain at its worst${r.at ? `, near (${r.at.join(', ')})` : ''}, ${over ? 'over' : 'within'} the limit of ${pct(limit)}; ${flexText}${over ? ': it bends past where it yields, and can snap there. Thicken it there, or round the corner it bends at' : soft ? ': it gives like a spring of its own. Stiffen it' : ''}${r.coarse ? ` (the grid, ${r.cell.toFixed(2)} mm squares, is coarse there: the strain may read low)` : ''}`,
     'lamina.body',
     {
       body: b,

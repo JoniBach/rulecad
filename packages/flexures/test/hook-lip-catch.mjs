@@ -22,8 +22,12 @@ const rect = (x0, y0, x1, y1) =>
   });
 const poly = (points) => jscad.primitives.polygon({ points });
 
-/** The lamina spec. @param {{ lip?: number }} [o] */
-export function hookLipCatch({ lip = 0.6 } = {}) {
+/**
+ * The lamina spec. `large` adds a wide plate to the catch, up and to the left of the lip, joined on beside the lip's
+ * block: the same lip on a body whose grid is many times coarser.
+ * @param {{ lip?: number, large?: boolean }} [o]
+ */
+export function hookLipCatch({ lip = 0.6, large = false } = {}) {
   const x0 = 67.5; // the wall's face
   return {
     height: 6,
@@ -54,6 +58,7 @@ export function hookLipCatch({ lip = 0.6 } = {}) {
           [x0 - 0.3, 27.7],
           [64.5, 28.9],
         ]),
+        ...(large ? [rect(60, 20.9, 61, 31), rect(10, 31, 61, 40)] : []),
       ],
     },
     joints: {
