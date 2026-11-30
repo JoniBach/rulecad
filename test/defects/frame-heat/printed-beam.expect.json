@@ -1,0 +1,8 @@
+{
+  "check": "frame-heat",
+  "about": "a printed PLA beam in 70 °C air, 13 °C over PLA's 57 °C softening point: frame.heat held printed fittings to it, not printed beams, so it gave the beam no finding",
+  "finding": "gap-cad-frame-modules-8",
+  "code": "frame.heat",
+  "level": "fail",
+  "text": "13 °C over its 57 °C softening point"
+}

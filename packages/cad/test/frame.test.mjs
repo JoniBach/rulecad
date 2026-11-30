@@ -1497,17 +1497,18 @@ test("frame.heat: a frame grows with the air it runs in by its alloy's expansion
     const check = (name) => cad.findings('check', `frame/${name}`, '--json').filter((x) => x.code === 'frame.heat');
     const warm = check('warm'),
       grow = warm.find((x) => x.values?.grows);
-    // growth by hand, ΔT = 45 - 20 = 25 °C, α = 23.4e-6 /K (FRAME_HEAT.expansion, a community figure): the beams span
-    // 280 mm in x (axis to axis), 300 mm in z: 23.4e-6 × 280 × 25 = 0.1638 mm and 23.4e-6 × 300 × 25 = 0.1755 mm
+    // growth by hand, ΔT = 45 - 20 = 25 °C, α = 23.3e-6 /K (al6n01-t5.expansion, MISUMI's alloy taken as EN AW-6005A's):
+    // the beams span 280 mm in x (axis to axis), 300 mm in z: 23.3e-6 × 280 × 25 = 0.1631 mm and 23.3e-6 × 300 × 25 =
+    // 0.17475 mm
     assert.deepEqual(
       [grow.values.change, grow.values.size, grow.values.grows],
-      [25, [280, 0, 300], [0.1638, 0, 0.1755]],
+      [25, [280, 0, 300], [0.1631, 0, 0.1748]],
     );
     assert.match(
       grow.text,
-      /^at 45 °C the frame is 25 °C warmer than the 20 °C it was built in, so it grows by 0\.164 mm over the 280 mm its beams span in x, 0\.176 mm over the 300 mm its beams span in z; the longest beam, p1 \(300 mm\), by 0\.176 mm/,
+      /^at 45 °C the frame is 25 °C warmer than the 20 °C it was built in, so it grows by 0\.163 mm over the 280 mm its beams span in x, 0\.175 mm over the 300 mm its beams span in z; the longest beam, p1 \(300 mm\), by 0\.175 mm\. A frame of one material grows alike every way/,
     );
-    assert.deepEqual(grow.refs.expansion, ['FRAME_HEAT.expansion']);
+    assert.deepEqual(grow.refs.expansion, ['al6n01-t5.expansion']);
     // the foot is within the bed's reach, so at 60 °C, over PLA's 57 °C (its heat deflection temperature); the cap is in
     // the 45 °C air, 12 °C under, past the 10 °C margin
     const foot = warm.find((x) => x.refs?.item === 'foot1');

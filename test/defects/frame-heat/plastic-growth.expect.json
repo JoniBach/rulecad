@@ -1,0 +1,8 @@
+{
+  "check": "frame-heat",
+  "about": "a printed PETG beam 240 mm long warmed 50 °C grows by PETG's 60e-6 /K, 0.72 mm: frame.heat took aluminium's 23.4e-6 /K for every beam, as no set gave an expansion, and said 0.281 mm",
+  "finding": "cad-frames-6",
+  "code": "frame.heat",
+  "level": "info",
+  "text": "the longest beam, x1 (240 mm), by 0.72 mm"
+}

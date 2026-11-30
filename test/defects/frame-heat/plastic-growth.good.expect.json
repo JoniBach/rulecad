@@ -1,0 +1,8 @@
+{
+  "check": "frame-heat",
+  "about": "the same beam in 6063 aluminium grows by its alloy's 23.5e-6 /K, 0.282 mm",
+  "finding": "cad-frames-6",
+  "code": "frame.heat",
+  "level": "info",
+  "text": "the longest beam, x1 (240 mm), by 0.282 mm"
+}

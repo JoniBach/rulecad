@@ -149,15 +149,16 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   what they say, or leave out the profile that breaks them), then check again. A task on a guide counts the beam's sag (the
   frame's own figure where the frame is solved), straightness and twist in `task.accuracy`: report the biggest term
   as it is named. `frame.heat` (given `"frame": { "heat": { "air": 45 } }`) says how much the frame grows and holds
-  each printed fitting to its plastic's softening point: move a failing fitting from the heat or print it in a plastic
-  that softens higher, never raise the softening figure. `beam.printable` (given `"frame": { "printed": "petg" }`)
+  each printed fitting and printed beam to its plastic's softening point: move a failing part from the heat or print it
+  in a plastic that softens higher (a beam can be metal), never raise the softening figure. `beam.printable` (given `"frame": { "printed": "petg" }`)
   says which beams could be printed and the margin each misses by: report the margin and what governs it, say it
   rests on estimates (the printed section, creep) until the beam coupon is measured, and name the joins it says need
   changing. A `beam.coupon` sag or break is a prediction to measure on the bench and write back with `cad measured`,
   never a figure to tune; `beam.creep` fails a printed beam held too hard for months: a deeper section or aluminium.
   A beam that needs slots in more than its top face prints standing up from the metal's profile
   (`"printed": { "pose": "standing", "end": "nut" }`): its tapped end takes the thread `beam.end` names, and a foot
-  under it takes that `"thread"`. Report each printed beam's pose, grams and the sag `frame.deflection` gives.
+  under it takes that `"thread"`. Report each printed beam's pose, grams and the sag `frame.deflection` gives, after creep too where it says so (an
+  estimate).
 - **A frame for a size starts from a generator**: `"frame": { "kind": "box", "inside": [w, d, h], "profile",
   "join": "blind" }` (also portal, table, gantry, shelf) expands into beams, joins, feet and caps before anything is
   checked. Ask by `inside` for what it must enclose, `outside` for what it must fit in; never work the lengths out by

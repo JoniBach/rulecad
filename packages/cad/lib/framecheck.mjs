@@ -1429,13 +1429,24 @@ export function frameChecks(s, f, helpers) {
   );
 
   // ---- frame.deflection: each load's point, each named point, every guide ----
+  // A beam drawn printed creeps under a load it holds for months: the frame solved again, with the joins' springs, its
+  // printed beams bending as if at their creep share of their modulus (PRINTED_DEFAULTS.creep_modulus, an estimate), in
+  // every case but a motor stalled against its stop (a moment, not a load held)
+  const crept = creptOf(fm, results);
   const worst = (fn) => {
-    let w = null;
+    let w = null,
+      long = null;
     for (const r of results) {
       const v = fn(r.spring, r),
         v0 = fn(r.rigid, r);
       if (!w || v.sag > w.sag) w = { ...v, rigid: v0.sag, case: { ...r.case, alone: r.alone } };
+      const c = crept?.results.get(r);
+      if (c) {
+        const vc = fn(c, r);
+        if (!long || vc.sag > long.sag) long = { sag: vc.sag, z: vc.z, case: r.case };
+      }
     }
+    if (w && long) w.creep = long;
     return w;
   };
   const limitFor = (b, own) => {
@@ -1448,11 +1459,17 @@ export function frameChecks(s, f, helpers) {
     };
   };
   const report = (what, where, b, w, own, alone, P) => {
+    // held to the worse of its sag now and after creep, where a beam of the frame is printed
+    const long = w.creep && w.creep.sag > w.sag ? w.creep : null,
+      sagHeld = long ? long.sag : w.sag;
     const lim = limitFor(b, own),
-      level = w.sag > lim.value ? 'fail' : 'pass',
+      level = sagHeld > lim.value ? 'fail' : 'pass',
       soft = estimates && w.sag > w.rigid * 1.001;
-    const text = `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.label}` : ''}, with the joins' springs; ${sagN(w.rigid)} mm with the joins rigid${alone ? ` (of these, ${sagN(alone.sag)} and ${sagN(alone.rigid)} mm from ${alone.what} alone)` : ''}. ${soft ? `The first rests on ${restsJoins}, so the true sag lies near it, and the rigid figure is the least it can be` : `It rests on ${restsJoins}`}: against ${n3(lim.value)} mm, ${lim.from}${level === 'fail' ? `: ${n3(w.sag / lim.value, 2)} times over. Stiffen the beam (a deeper profile), shorten its span, or stiffen its joins` : ''}`;
-    f(level, text, level === 'fail' ? `${where}: sags ${n3(w.sag, 2)} mm` : null, {
+    const creepSaid = long
+      ? `; after creep (estimate): ${sagN(long.sag)} mm${fm.cases.length > 1 && long.case.label !== w.case.label ? `, worst ${long.case.label}` : ''}, ${crept.said} under a load held for months (PRINTED_DEFAULTS.creep_modulus, a working figure with no long test behind it), held to the limit as the worse`
+      : '';
+    const text = `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.label}` : ''}, with the joins' springs; ${sagN(w.rigid)} mm with the joins rigid${alone ? ` (of these, ${sagN(alone.sag)} and ${sagN(alone.rigid)} mm from ${alone.what} alone)` : ''}${creepSaid}. ${soft ? `The first rests on ${restsJoins}, so the true sag lies near it, and the rigid figure is the least it can be` : `It rests on ${restsJoins}`}: against ${n3(lim.value)} mm, ${lim.from}${level === 'fail' ? `: ${n3(sagHeld / lim.value, 2)} times over${long ? ' after creep' : ''}. Stiffen the beam (a deeper profile), shorten its span, or stiffen its joins` : ''}`;
+    f(level, text, level === 'fail' ? `${where}: sags ${n3(sagHeld, 2)} mm${long ? ' after creep' : ''}` : null, {
       code: 'frame.deflection',
       at: r4(P),
       values: {
@@ -1460,8 +1477,17 @@ export function frameChecks(s, f, helpers) {
         rigid: sagR(w.rigid),
         limit: r3(lim.value),
         ...(alone ? { alone: sagR(alone.sag), aloneRigid: sagR(alone.rigid) } : {}),
+        ...(w.creep ? { creep: sagR(w.creep.sag) } : {}),
       },
-      refs: { beam: b.id, where, pose: w.case.label, limit: lim.from, rests, restsOn },
+      refs: {
+        beam: b.id,
+        where,
+        pose: w.case.label,
+        limit: lim.from,
+        rests,
+        restsOn,
+        ...(w.creep ? { creep: crept.refs } : {}),
+      },
     });
   };
   for (const l of fm.loads) {
@@ -2252,6 +2278,59 @@ export function writeFrameMode(s) {
 }
 
 // every pose's solve, with the springs and rigid; and, as drawn, each load alone
+// The frame after creep, where any beam is drawn printed: each printed beam's modulus at its creep share
+// (PRINTED_DEFAULTS.creep_modulus, the share beamCreep takes), the joins' springs as they are, solved in each case
+// but a motor's stall (a moment, not a load held for months). Null where no beam is printed or the solve fails.
+function creptOf(fm, results) {
+  const printed = [...fm.beams.values()].filter((b) => b.m?.printed?.creep?.modulus > 0);
+  if (!printed.length) return null;
+  const share = (b) => b.m.printed.creep.modulus,
+    model = {
+      ...fm.model,
+      materials: {
+        ...fm.model.materials,
+        ...Object.fromEntries(
+          printed.map((b) => {
+            const m = fm.model.materials[b.id];
+            return [b.id, { ...m, E: m.E * share(b), G: m.G * share(b) }];
+          }),
+        ),
+      },
+    };
+  let solver;
+  try {
+    solver = solveFrame(model);
+  } catch (e) {
+    // (a fault in the kit is thrown on, not taken for a frame it cannot solve)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+    return null;
+  }
+  const out = new Map();
+  for (const r of results) {
+    if (r.case.stall) continue;
+    const res = solver.statics({ loads: r.loads });
+    for (const e of res.elements)
+      if (e.of != null) {
+        const b = fm.beams.get(e.of),
+          el = model.elements.find((q) => q.id === e.id);
+        e._from = dot(sub(fm.nodes[el.a], b.A), b.u);
+      }
+    out.set(r, res);
+  }
+  const shares = [...new Set(printed.map(share))],
+    ids = printed.map((b) => b.id);
+  return {
+    results: out,
+    said: `${ids.join(', ')} printed bending as if at ${shares.join(' or ')} of ${ids.length > 1 ? 'their' : 'its'} modulus`,
+    refs: {
+      beams: ids,
+      share: shares.length === 1 ? shares[0] : shares,
+      rule: 'PRINTED_DEFAULTS.creep_modulus',
+      kind: 'estimate',
+    },
+  };
+}
+
 function solveAll(fm) {
   let fs, fr, results;
   try {

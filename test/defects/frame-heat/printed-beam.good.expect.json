@@ -1,0 +1,9 @@
+{
+  "check": "frame-heat",
+  "about": "the same printed PLA beam in 30 °C air, 27 °C under its softening point: it passes",
+  "finding": "gap-cad-frame-modules-8",
+  "code": "frame.heat",
+  "level": "pass",
+  "text": "its printed beam stays at least 10 °C under",
+  "must_not": [{ "code": "frame.heat", "level": "fail" }, { "code": "frame.heat", "level": "warn" }]
+}
