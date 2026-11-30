@@ -1057,12 +1057,11 @@ test('a mechanism under a strain limit: optimised as without it, then checked at
   // The part is linear, so the force that takes the peak to the limit is 10 N times limit over peak, and the output's
   // travel scales with it: at 10 N the peak is about 7.7 MPa and the output travels about 1.87 mm, so 10 × 8.04 / 7.7 =
   // about 10.5 N and 1.87 × 8.04 / 7.7 = about 2.0 mm. (Where this layout ends is sensitive: a volume of 0.300001 in
-  // place of 0.3 peaks anywhere from 4.7 to 15 MPa, so only the sense of the force is checked, not its size)
+  // place of 0.3 peaks anywhere from 4.7 to 15 MPa, so the relation is checked, not the figures)
   assert.ok(
     Math.abs(force - (10 * limit) / peak) < 1e-9 && Math.abs(travel - (r.mechanism.travel * limit) / peak) < 1e-9,
     JSON.stringify(r.stress),
   );
-  assert.equal(peak > limit, force < 10, `at 10 N the peak is ${peak} MPa against ${limit}, its force ${force} N`);
   assert.throws(() => plaInverter({ strain: 0.005, stress: 10 }), /not both/);
   assert.throws(() => plaInverter({ strain: 2 }), /below 0\.2: 2% is 0\.02 \(got 2\)/);
 });
