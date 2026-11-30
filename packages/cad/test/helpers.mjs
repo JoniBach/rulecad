@@ -27,9 +27,13 @@ export const SLOW = {
     : 'one of the slowest tests: it runs nightly and on release pull requests (RULECAD_SLOW_TESTS=1 runs it here)',
 };
 
+// The note cad prints once a run where the network is open to designs (before Node 25), a line of its own on stderr
+const NETWORK_NOTE = /^Note: designs can reach the network on Node \d+: [^\n]*\n/gm;
+
 /**
  * A run of the cad command in a folder, its exit status kept: the one way cad's tests start the command.
- * `{ status, signal, out, stdout, stderr, json, code }`: out is stdout then stderr; json is stdout read as JSON
+ * `{ status, signal, out, stdout, stderr, notes, json, code }`: out is stdout then stderr; notes is cad's network
+ * note, taken out of stderr (a list: once a run before Node 25, else empty); json is stdout read as JSON
  * (undefined when it is not JSON); code is status under its older name. A run that outlasts `timeout` ms is stopped
  * and its status is null. `env` adds to (or, with a value of undefined, removes from) the environment; `node` is
  * flags for node itself, before the command (`['--import', hooks]`).
@@ -47,13 +51,18 @@ export function runCad(ws, args, { env = {}, timeout, input, node = [] } = {}) {
     maxBuffer: 1 << 28,
   });
   const stdout = r.stdout ?? '',
-    stderr = r.stderr ?? '';
+    said = r.stderr ?? '';
+  // cad's one note a run before Node 25 (sandbox.mjs networkWarning) is kept apart, so that what a test reads of
+  // stderr is the same on every Node; test/sandbox-docs.test.mjs reads it there
+  const notes = said.match(NETWORK_NOTE) ?? [],
+    stderr = said.replace(NETWORK_NOTE, '');
   const result = {
     status: r.status,
     signal: r.signal,
     out: `${stdout}${stderr}`,
     stdout,
     stderr,
+    notes,
     code: r.status,
     args,
     ws,

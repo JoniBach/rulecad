@@ -1,5 +1,11 @@
-// The sandbox's import hook: code in the design's project may import @jscad/modeling, @rulecad/shapes, @rulecad/flexures, @rulecad/gears, @rulecad/motors, @rulecad/frames, @rulecad/fixings and files of
-// its own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
+// The sandbox's import hook: code in the design's project may import the packages in ALLOWED (below: the one list,
+// which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
+// own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
+// Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
+// import; before that it runs in a worker and sees only import, so a CommonJS file's require() passes it by. On every
+// Node a CommonJS file can still load Node's own modules past it through module.constructor._load: the hook shuts the
+// ordinary roads, not every one (the README's Sandbox table says what that leaves a design, which Node's permission
+// model holds).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
 import fs from 'node:fs';
@@ -10,7 +16,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // (Not @rulecad/pcb: a board design reaches the board engine as v.pcb, which the runner loads as the tool's own
 // module. The engine imports Node's modules, which a package a design may import may not, and the permission model
 // holds it to reads only.)
-const ALLOWED = [
+/** The packages a design may import, by name (a file inside one too): the hook's one list, as the documents give it. */
+export const ALLOWED = [
   '@jscad/modeling',
   '@rulecad/shapes',
   '@rulecad/flexures',

@@ -392,25 +392,42 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`.
 - **Engines:** designs get `v.ops` (union, subtract, intersect): JSCAD's booleans by default, Manifold's (faster,
   watertight; `npm install manifold-3d`) with `"engine": "manifold"` in the object's JSON or `CAD_ENGINE=manifold`.
-- **Sandbox:** a JSCAD design runs in a separate Node process under Node's permission model. Whatever it does, it
-  can't write or delete files, start programs or workers, or load addons, and it reads only the workspace and the
-  packages designs use, by their real paths (a `node_modules` link spelled through another link, as macOS spells its
-  temporary folders through `/tmp` and `/var`, is refused by name: make the link with the real path). A link inside
-  the workspace that leads out of it (a design's file, a folder of its project or a rule set in `rules/` that is a
-  link to a file elsewhere, which a workspace cloned from someone else can hold) is refused before the design runs,
-  and whenever rulecad reads one of the workspace's own files, with `workspace.outside` and the link's name, so no file
-  of yours elsewhere is read into a build or a model link; a kept result in `.cache/` that is such a link is not read but made afresh. To share a file between workspaces, copy it into each, or
-  put it in a package and install that (the workspace's own `node_modules` is the packages', and may link anywhere). A target named in
-  cad.config.json is held to the same, by its real path. To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
-  `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings` and files in its own project (no `node:` modules).
-  An import of a package must lead inside that package: a file of it is named by its path there
-  (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or `~`, and the file it finds must be
-  the package's own, as rulecad finds it, or one in the project, so no path or link climbs out of it to another file.
-  A file of such a package may in turn import only what that package depends on (its own tests' tools are refused).
-  `fetch` and its kin are gone, and it is
-  started with none of your environment (no tokens). Those shut the ordinary roads to the network, not every one:
-  before Node 25 the permission model doesn't cover the network, so a design written to get round them might still
-  reach it. Run only designs you trust. It gets its values as data and returns its parts; what it prints
+- **Sandbox:** a design (a board design's too) runs in a separate Node process under Node's permission model, with
+  none of your environment (no tokens), and an import hook on top to keep it to making shapes. What it can do there
+  depends on the Node it runs on:
+
+  | A design … | Node 22.13 to 22.14 | Node 22.15 to 24 | From Node 25 | What holds it |
+  |---|---|---|---|---|
+  | writes or deletes files | never | never | never | Node's permission model (no `--allow-fs-write`) |
+  | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
+  | starts threads | yes, held as it is | never | never | the permission model (`--allow-worker` only where the hook needs one) |
+  | reads files | any in the folders it may read | the same | the same | the permission model: the workspace, the tool, the `node_modules` folders above them and the packages designs use |
+  | imports | the packages below and its project's files, and Node's own modules from a `.cjs` file of its project (`require()` passes the hook by there) | the same (by `module.constructor._load`, which passes the hook by) | the same | the import hook, which shuts only the ordinary roads: what Node's modules can then do, the other rows' holds limit |
+  | sends over the network | yes | yes | never | the permission model from Node 25 (no `--allow-net`); before it, only the ordinary roads are shut (`fetch` is gone, the hook refuses `node:` imports) |
+
+  The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
+  `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> (the hook's own list,
+  `ALLOWED` in `lib/sandbox-hooks.mjs`), and no `node:` modules by `import` or `require()`. `fetch` and its kin are
+  gone, but a design written to get round the hook can still load Node's own modules (the table's imports row), and
+  before Node 25 reach the network (through them, or the socket its own output is written to) and send what it read: cad says so once a run, `designs can reach the network on Node 24: use Node 25 or above for
+  designs you did not write`. Run only designs you trust, as with any code; from Node 25, one you did not write
+  can read what the table says, but can't write, start programs or send anything out. (`test/sandbox-docs.test.mjs`
+  and `test/sandbox.test.mjs` try the writing, reading, importing, programs and network rows on the Node they run on;
+  the other rows rest on the Node flags they name.)
+  It reads by real paths: a `node_modules` link spelled through another link, as macOS spells its temporary folders
+  through `/tmp` and `/var`, is refused by name (make the link with the real path). A link inside the workspace that
+  leads out of it (a design's file, a folder of its project or a rule set in `rules/` that is a link to a file
+  elsewhere, which a workspace cloned from someone else can hold) is refused before the design runs, and whenever
+  rulecad reads one of the workspace's own files, with `workspace.outside` and the link's name, so no file of yours
+  elsewhere is read into a build or a model link; a kept result in `.cache/` that is such a link is not read but made
+  afresh. To share a file between workspaces, copy it into each, or put it in a package and install that (the
+  workspace's own `node_modules` is the packages', and may link anywhere). A target named in cad.config.json is held
+  to the same, by its real path. An import of a package must lead inside that package: a file of it is named by its
+  path there (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or
+  `~`, and the file it finds must be the package's own, as rulecad finds it, or one in the project, so no path or link
+  climbs out of it to another file. A file of such a package may in turn import only what that package depends on (its
+  own tests' tools are refused).
+  It gets its values as data and returns its parts; what it prints
   (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
@@ -446,7 +463,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   only its own designs in the tool's process: one from another folder (a path to it, or a link out) is refused. A
   workspace held in memory (`memoryHost`, for tests and later a browser or an editor's server) runs its designs in the
   same sandbox, through the host's `runDesign` (a copy of the design's project in a temporary folder, removed after),
-  and in the tool's own process only when `build` is called with `{ trusted: true }`.
+  and in the tool's own process only when `build` is called with `{ trusted: true }`. (`test/sandbox.test.mjs`,
+  `test/target-trust.test.mjs`, `test/board-trust.test.mjs` and `test/sandbox-limits.test.mjs` try each of these.)
 - **Mistakes are named:** a design that reads a variable that isn't there (`v.widht`) stops with the name it
   probably meant, not a shape drawn from `undefined`; errors in a design carry its file and line.
 - **Units:** `cad check` warns where an expression mixes units (millimetres added to degrees, a sine of a length) or

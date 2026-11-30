@@ -73,9 +73,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 - Use the print-aware features in `v.shapes` before drawing your own: `teardropHole`, `crushRibs`, `wallOpening`
   print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: the
   workspace can switch them to Manifold (faster, watertight) without touching the design.
-- Designs run sandboxed: they may import only `@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
-  `@rulecad/gears`, `@rulecad/motors`, `@rulecad/fixings` and files in their project, and can't write files or start
-  programs. To see a value while designing, `console.log` it: it comes
+- Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`,
+  `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> and
+  files in their project, and can't write files or start programs. To see a value while designing, `console.log` it: it comes
   out with the command's output. A misspelt `v.name` stops the build and says which name was meant.
   A design may run for an hour (3600 s) and hold 4096 MB: `design.time` or `design.memory` means it was stopped
   there, most often by a loop that never ends. Fix the loop; raise `designTimeout` or `designMemory` in
