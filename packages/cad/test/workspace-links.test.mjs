@@ -265,3 +265,169 @@ test("the kit's other readers of rule sets skip or refuse a rules/<name>.json th
     w.done();
   }
 });
+
+// The workspace's own .cache/ (a clone may carry one): a kept build, or a lamina's kept stage, that is a link to a file
+// elsewhere used to be read as the tool's own, shown in a run's error (a file that isn't JSON is quoted) or handed to
+// the design in its sandbox, whose permission model follows the link. Such a file is now a miss, made afresh.
+const linkCache = (w, dir, text) => {
+  const outside = secret(w.away, 'kept.txt', text),
+    files = fs.readdirSync(dir);
+  assert.ok(files.length, `something kept in ${dir}`);
+  for (const f of files) {
+    fs.rmSync(path.join(dir, f));
+    fs.symlinkSync(outside, path.join(dir, f));
+  }
+  return outside;
+};
+
+test('a kept build in .cache/ that is a link to a file outside the workspace is not read', LINKS, () => {
+  const w = linked();
+  try {
+    const cad = w.cad.with({ env: { CAD_NO_CACHE: undefined } });
+    assert.match(cad('check', 'p/box'), /fits the bed/);
+    const outside = linkCache(w, path.join(w.ws, '.cache/builds'), 'PRIVATE-KEPT not JSON');
+    const r = cad.run('check', 'p/box');
+    assert.doesNotMatch(r.out, /PRIVATE-KEPT/);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'PRIVATE-KEPT not JSON', 'nor written through');
+  } finally {
+    w.done();
+  }
+});
+
+test(
+  "a lamina's kept stage in .cache/stages/ that is a link out is not read, by the tool or in the sandbox",
+  LINKS,
+  () => {
+    const w = linked();
+    try {
+      const cad = w.cad.with({ env: { CAD_NO_CACHE: undefined } });
+      const n = (value) => ({ value, unit: 'mm', rule: 'A size' });
+      object(
+        w.ws,
+        'p/flick',
+        {
+          uses: ['pla'],
+          variables: { len: n(30), t: n(0.84), h: n(6), gap: n(0.3), post: n(0.42), bend: n(0.3), block: n(4) },
+        },
+        `import jscad from '@jscad/modeling'
+const rect = (x0, y0, x1, y1) => jscad.primitives.polygon({ points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] })
+export function main (v) {
+  const f = v.flexures, b = v.block, tipTop = b / 2
+  return f.lamina({
+    height: v.h, gap: v.gap, material: f.flexureMaterial({ modulus: v.pla.modulus, strength: v.pla.strength }),
+    ground: [rect(0 - b, 0 - b, 0, b), rect(v.len, tipTop + v.post, v.len + b, tipTop + v.post + b)],
+    bodies: { tip: rect(v.len - b / 2, 0 - b / 2, v.len + b, tipTop) },
+    joints: { leaf: { kind: 'leaf', params: { length: v.len, thickness: v.t }, at: [0 - 1, 0], from: 'ground', to: 'tip' } },
+    states: { bent: { leaf: v.bend } }, sequence: ['rest', 'bent', 'rest'],
+  })
+}
+`,
+      );
+      const first = cad.run('check', 'p/flick');
+      assert.match(first.out, /rest to bent: clear all the way/);
+      // a kept stage of the workspace's own is read in the sandbox as before (not made and written again)
+      const stages = path.join(w.ws, '.cache/stages'),
+        old = new Date(Date.now() - 3600e3);
+      for (const f of fs.readdirSync(stages)) fs.utimesSync(path.join(stages, f), old, old);
+      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
+      assert.match(cad.run('check', 'p/flick').out, /rest to bent: clear all the way/);
+      for (const f of fs.readdirSync(stages))
+        assert.equal(fs.statSync(path.join(stages, f)).mtimeMs, old.getTime(), `${f} read, not made again`);
+      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
+      const outside = linkCache(w, stages, 'PRIVATE-STAGE not JSON');
+      const r = cad.run('check', 'p/flick');
+      assert.doesNotMatch(r.out, /PRIVATE-STAGE/);
+      assert.match(r.out, /rest to bent: clear all the way/, 'made afresh');
+      assert.equal(fs.readFileSync(outside, 'utf8'), 'PRIVATE-STAGE not JSON', 'nor written through');
+    } finally {
+      w.done();
+    }
+  },
+);
+
+test(
+  "a project's own files read with fs (project.json, prints.jsonl) that link out are refused, and not written through",
+  LINKS,
+  () => {
+    const w = linked();
+    try {
+      // the prints log: read by cad history, appended to by cad printed
+      const prints = secret(w.away, 'prints.txt', 'PRIVATE-PRINTS not JSON\n');
+      fs.symlinkSync(prints, path.join(w.ws, 'projects/p/prints.jsonl'));
+      let r = w.cad.run('history', 'p/box');
+      assert.notEqual(r.status, 0);
+      assert.doesNotMatch(r.out, /PRIVATE-PRINTS/);
+      assert.match(r.out, /prints\.jsonl is a link to/);
+      r = w.cad.run('printed', 'p/box', '--result', 'ok', '--version', '0.1.0');
+      assert.notEqual(r.status, 0, r.out);
+      assert.equal(fs.readFileSync(prints, 'utf8'), 'PRIVATE-PRINTS not JSON\n', 'nothing appended through the link');
+      fs.rmSync(path.join(w.ws, 'projects/p/prints.jsonl'));
+      // the project's own file: read by cad status and cad set <project>
+      const pj = path.join(w.ws, 'projects/p/project.json'),
+        outside = secret(w.away, 'project.txt', 'PRIVATE-PROJECT not JSON');
+      fs.rmSync(pj, { force: true });
+      fs.symlinkSync(outside, pj);
+      for (const args of [
+        ['status', 'p'],
+        ['set', 'p', 'title=Mine'],
+      ]) {
+        const e = w.refused(...args);
+        assert.equal(e.code, 'workspace.outside', `${args.join(' ')}: ${e.message}`);
+        assert.doesNotMatch(JSON.stringify(e), /PRIVATE-PROJECT/);
+      }
+      assert.equal(fs.readFileSync(outside, 'utf8'), 'PRIVATE-PROJECT not JSON');
+    } finally {
+      w.done();
+    }
+  },
+);
+
+test(
+  "a project named node_modules is the workspace's own: a link out of it is refused, and not written through",
+  LINKS,
+  () => {
+    const w = linked();
+    try {
+      // (only the workspace's own node_modules, where packages are linked in from elsewhere, is left to the sandbox)
+      object(w.ws, 'node_modules/box', { variables: VARS }, BOX);
+      const outside = secret(
+        w.away,
+        'private.json',
+        JSON.stringify({ name: 'box', title: 'PRIVATE-TITLE', version: '0.1.0', variables: VARS }, null, 2),
+      );
+      const json = path.join(w.ws, 'projects/node_modules/objects/box.json');
+      fs.rmSync(json);
+      fs.symlinkSync(outside, json);
+      const before = fs.readFileSync(outside, 'utf8');
+      const e = w.refused('set', 'node_modules/box', 'w=12');
+      assert.equal(e.code, 'workspace.outside', e.message);
+      assert.equal(fs.readFileSync(outside, 'utf8'), before, 'nothing written through the link');
+    } finally {
+      w.done();
+    }
+  },
+);
+
+test("the optimiser's kept results in .cache/ that link out are refused before it reads them", LINKS, () => {
+  const w = linked();
+  try {
+    const outside = secret(w.away, 'densities.json', JSON.stringify({ density: [1], note: 'PRIVATE' }));
+    fs.mkdirSync(path.join(w.ws, '.cache/densities'), { recursive: true });
+    fs.symlinkSync(outside, path.join(w.ws, '.cache/densities/0123abcd.json'));
+    const LIB = JSON.stringify(pathToFileURL(fileURLToPath(new URL('../lib/optimise.mjs', import.meta.url))).href);
+    const out = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { ownResults } = await import(${LIB});
+         try { ownResults(); console.log('read'); } catch (e) { console.log(e.code); }`,
+      ],
+      { cwd: w.ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: w.ws } },
+    );
+    assert.equal(out.trim(), 'workspace.outside');
+  } finally {
+    w.done();
+  }
+});

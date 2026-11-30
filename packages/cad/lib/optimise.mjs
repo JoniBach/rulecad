@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { host, readJson } from './host.mjs';
-import { paths, printerOf } from './workspace.mjs';
+import { host, readJson, cached } from './host.mjs';
+import { paths, printerOf, noLinksOut } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { resolve, evaluate, fmt } from './rules.mjs';
 import { located } from './errors.mjs';
@@ -694,6 +694,12 @@ const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).dige
  * that readies the problem for the solver (holdEmpty). Drawing a shape from the densities is not in it.
  * @returns {{ version: number, solver: string, fea: string, threads: string, cad: string }}
  */
+/**
+ * Throws (code workspace.outside, naming the link) where the kept results optimised() reads (.cache/optimise,
+ * .cache/densities) hold a link out of the workspace: a cloned workspace may carry a .cache/ of its own. Called before
+ * optimised(), as its own text is part of the densities key (densityCode).
+ */
+export const ownResults = () => noLinksOut([paths.cache('optimise'), paths.cache('densities')]);
 export const densityCode = () => ({
   version: VERSION,
   solver: source('@rulecad/topopt').split('// ---------- shapes from results ----------')[0],
@@ -974,7 +980,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
         )
         .digest('hex')}.json`,
     );
-    if (!process.env.CAD_NO_CACHE && host.exists(file)) {
+    if (!process.env.CAD_NO_CACHE && cached(file)) {
       const { density, ...x } = JSON.parse(host.readText(file));
       return { ...x, density: Float64Array.from(density) };
     }

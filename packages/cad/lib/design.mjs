@@ -18,7 +18,7 @@
 // stages apart in .cache/stages/ (see stageStore).
 import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
-import { host, readJson } from './host.mjs';
+import { host, readJson, cached } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
 import { Worker } from 'node:worker_threads';
@@ -31,7 +31,7 @@ import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { WS, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
-import { optimised, forDesign } from './optimise.mjs';
+import { optimised, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
 import * as flexures from '@rulecad/flexures';
 import * as gears from '@rulecad/gears';
@@ -169,6 +169,7 @@ export async function problemsOf(d, object, values) {
       if (!out[ref]) {
         // Optimising here can take an hour on a big solid: say so, why, and (on a terminal) how far it's got
         const live = process.stderr.isTTY;
+        ownResults();
         const r = await optimised(d.project, ref, {
           onRun: (why) =>
             console.error(`optimising ${ref} (${why}; the result is kept until the problem or the solver changes)…`),
@@ -276,7 +277,7 @@ const stageStore = () => ({
   // sandbox's own check of the keys a design hands back)
   get: (k) => {
     const f = stageFile(STAGES, k);
-    if (!f || process.env.CAD_NO_CACHE || !host.exists(f)) return undefined;
+    if (!f || process.env.CAD_NO_CACHE || !cached(f)) return undefined;
     try {
       host.touch(f);
     } catch {
@@ -662,7 +663,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
             .update(key + f)
             .digest('hex')
         : key;
-  const kept = !process.env.CAD_NO_CACHE && host.exists(hit) ? JSON.parse(host.readText(hit)) : null;
+  const kept = !process.env.CAD_NO_CACHE && cached(hit) ? JSON.parse(host.readText(hit)) : null;
   if (kept && (!kept.fixed || kept.fixed === fixed().hash)) {
     const c = kept;
     try {

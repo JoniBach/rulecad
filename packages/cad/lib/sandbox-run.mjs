@@ -39,16 +39,30 @@ const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(
 // A lamina's slow stages: read from the tool's cache (the workspace is readable), and what this run makes handed back
 // with the parts for the tool to write (this process can't)
 const kept = {}; // (what this run made of them)
+// A file of a cache folder, read only where it really is in that folder: a cloned workspace may hold its own .cache/,
+// and a stage's file there that is a link to a file elsewhere (a key in the user's home folder) would be read, under
+// the permission model, which follows links, and handed to the design. Such a file is a miss: the stage is made afresh.
+const fromFolder = (dir) => {
+  let real = null;
+  try {
+    real = fs.realpathSync.native(dir); // (native: the permission model refuses the lstat of /var that Node's own makes)
+  } catch {
+    // (no folder yet: nothing kept)
+  }
+  return (k) => {
+    if (!real) return undefined;
+    try {
+      const f = fs.realpathSync.native(path.join(dir, `${k}.json`));
+      return path.dirname(f) === real ? fs.readFileSync(f, 'utf8') : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+};
 if (stages)
   flexures.laminaCache({
     salt: stages.salt,
-    get: (k) => {
-      try {
-        return fs.readFileSync(path.join(stages.dir, `${k}.json`), 'utf8');
-      } catch {
-        return undefined;
-      }
-    },
+    get: fromFolder(stages.dir),
     put: (k, text) => {
       kept[k] = text;
     },
@@ -62,14 +76,7 @@ if (board) {
   pcb = await import('@rulecad/pcb');
   if (pcb.routeStore)
     pcb.routeStore({
-      get: (k) => {
-        if (!board.routes) return undefined;
-        try {
-          return fs.readFileSync(path.join(board.routes, `${k}.json`), 'utf8');
-        } catch {
-          return undefined;
-        }
-      },
+      get: board.routes ? fromFolder(board.routes) : () => undefined,
       put: (k, text) => {
         routes[k] = text;
       },

@@ -42,9 +42,10 @@ import { isAssembly, buildAssembly, checkAssembly, shapes, sweep, wireTubesOf } 
 import { valuesOf, why } from '../lib/explain.mjs';
 import { errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
-import { readJson } from '../lib/host.mjs';
+import { readJson, readOwnText, cached } from '../lib/host.mjs';
 import {
   optimised,
+  ownResults,
   readProblem,
   analysePart,
   picture,
@@ -521,7 +522,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   if (!project || !name) throw new Error('usage: cad optimise <project>/<problem>[:variant]');
   const file = problemFile(project, name.split(':')[0]);
   if (fs.existsSync(file)) {
-    const bad = schemaFindings(JSON.parse(fs.readFileSync(file, 'utf8')), 'problem', path.relative(WS, file));
+    const bad = schemaFindings(readJson(file), 'problem', path.relative(WS, file));
     if (bad.length) {
       report(bad);
       process.exitCode = 1;
@@ -540,6 +541,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   let r;
   const rec = recorder(); // each step kept, so the run can be watched again (cad preview <project>/problems/<name>)
   try {
+    ownResults();
     r = await optimised(project, name, {
       fresh: !!opt('fresh') || !!view,
       onStep: (s) => {
@@ -597,7 +599,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     fs.writeFileSync(kept, rec.page(`cad optimise ${ref}`, done));
   }
   const run = paths.preview(project, `${name.replace(':', '-')}-run.html`),
-    recorded = fs.existsSync(kept);
+    recorded = cached(kept);
   fs.mkdirSync(path.dirname(run), { recursive: true });
   fs.writeFileSync(
     run,
@@ -1316,7 +1318,7 @@ async function main() {
 
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
-    const raw = lint(fs.readFileSync(d.js, 'utf8')),
+    const raw = lint(readOwnText(d.js)),
       file = path.relative(WS, d.js);
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
     const own = (f) => path.relative(WS, f),
@@ -1335,9 +1337,9 @@ async function main() {
       ),
     ].filter((f) => fs.existsSync(f));
     const schemaProblems = [
-      ...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f))),
+      ...schemaFindings(readJson(d.json), 'object', own(d.json)),
+      ...ruleFiles.flatMap((f) => schemaFindings(readJson(f), 'rules', own(f))),
+      ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
     ];
     const failed = report(
       [
@@ -1881,7 +1883,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     name = `${d.name}@${version}${tag}`;
   if (cmd === 'check') {
     say(`${title} ${version}`);
-    const raw = lint(fs.readFileSync(d.js, 'utf8'));
+    const raw = lint(readOwnText(d.js));
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
     const own = (f) => path.relative(WS, f),
       ruleFiles = (b.object.uses || [])
@@ -1899,9 +1901,9 @@ async function board(cmd, d, b, { title, version, tag }) {
       ),
     ].filter((f) => fs.existsSync(f));
     const schemaProblems = [
-      ...schemaFindings(JSON.parse(fs.readFileSync(d.json, 'utf8')), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'rules', own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'problem', own(f))),
+      ...schemaFindings(readJson(d.json), 'object', own(d.json)),
+      ...ruleFiles.flatMap((f) => schemaFindings(readJson(f), 'rules', own(f))),
+      ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
     ];
     const failed = report(
       [
@@ -2193,7 +2195,7 @@ async function shorten(l) {
   const token = l.view.split('#m=')[1],
     hash = (await import('node:crypto')).createHash('sha256').update(token).digest('hex').slice(0, 16);
   const file = paths.cache('links.json'),
-    cache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    cache = cached(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   if (!cache[hash]) {
     cache[hash] = await (await target('shorten'))(token, { desc: `model: ${l.src}` });
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -2280,7 +2282,7 @@ function commitAndTag(paths, subject, tag, message) {
 
 function changelog(dir, heading, message, reasons) {
   const f = path.join(dir, 'CHANGELOG.md');
-  const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').replace(/^# .*\n+/, '') : '';
+  const old = fs.existsSync(insideWorkspace(f)) ? readOwnText(f).replace(/^# .*\n+/, '') : '';
   const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
   fs.writeFileSync(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`);
   return path.relative(WS, f).split(path.sep).join('/'); // (git's terms: forward slashes)
@@ -2300,7 +2302,7 @@ async function releaseObject(d, { batch = false } = {}) {
   if (!message || message === true) throw new Error('say what changed: -m "Wider slot for a looser fit"');
   const object = readObject(d),
     b = await build(d);
-  const raw = lint(fs.readFileSync(d.js, 'utf8')),
+  const raw = lint(readOwnText(d.js)),
     fails = (
       b.circuit
         ? await boardChecks(b, d) // boards: the board's checks (under the design's limits, where it is sandboxed)
@@ -2337,7 +2339,7 @@ async function releaseObject(d, { batch = false } = {}) {
     path.relative(WS, printsFile(d)).split(path.sep).join('/'),
   ];
   if (!batch) onlyChanged(allowed); // releaseAll checked the whole tree first
-  fs.writeFileSync(d.json, setAt(fs.readFileSync(d.json, 'utf8'), ['version'], version)); // the object's own version (added, if it had none), nothing else
+  fs.writeFileSync(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
   commitAndTag(
     [...files(d, object), log].filter((f) => fs.existsSync(path.join(WS, f))),
@@ -2373,7 +2375,7 @@ async function releaseProject(project) {
   if (!message || message === true) throw new Error('say what this release is: -m "First full set"');
   const dir = paths.project(project),
     pj = projectFile(project);
-  const p = JSON.parse(fs.readFileSync(pj, 'utf8')),
+  const p = readJson(pj),
     manifest = {};
   for (const name of p.objects) {
     const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`),
@@ -2435,7 +2437,7 @@ async function releaseProject(project) {
 
 // Release every object in a project that changed, then the project: the tree may hold changes only to their files.
 async function releaseAll(project) {
-  const pj = JSON.parse(fs.readFileSync(projectFile(project), 'utf8'));
+  const pj = readJson(projectFile(project));
   const changed = [];
   for (const n of pj.objects) {
     const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`);
@@ -2493,7 +2495,7 @@ async function status(project) {
   if (!project && !projects().length)
     return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
   for (const p of project ? [project] : projects()) {
-    const pj = JSON.parse(fs.readFileSync(projectFile(p), 'utf8'));
+    const pj = readJson(projectFile(p));
     console.log(`${p}${pj.version ? `@${pj.version}` : ''}`);
     for (const name of pj.objects) {
       const s = await since(locateIn(p, name, `projects/${p}/project.json, its "objects"`));
@@ -2710,13 +2712,11 @@ function assemblyFindings(s, a, pose, raw) {
   const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),
     layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
   const schemaProblems = [
-    ...(raw || fs.existsSync(file)
-      ? schemaFindings(raw ?? JSON.parse(fs.readFileSync(file, 'utf8')), 'assembly', path.relative(WS, file))
-      : []),
+    ...(raw || fs.existsSync(file) ? schemaFindings(raw ?? readJson(file), 'assembly', path.relative(WS, file)) : []),
     ...[...layouts]
       .map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`))
       .filter((f) => fs.existsSync(f))
-      .flatMap((f) => schemaFindings(JSON.parse(fs.readFileSync(f, 'utf8')), 'layout', path.relative(WS, f))),
+      .flatMap((f) => schemaFindings(readJson(f), 'layout', path.relative(WS, f))),
   ];
   let findings = checkAssembly(s);
   if (poses.length > 1) {
@@ -3113,7 +3113,7 @@ function printed(d) {
     result,
     ...(opt('note') ? { note: opt('note') } : {}),
   };
-  fs.appendFileSync(printsFile(d), JSON.stringify(entry) + '\n');
+  fs.appendFileSync(insideWorkspace(printsFile(d)), JSON.stringify(entry) + '\n'); // (never through a link: rules.mjs)
   console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
 }
 

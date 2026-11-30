@@ -195,8 +195,7 @@ export const printsFile = (d) => path.join(d.dir, 'prints.jsonl');
 export function prints(d) {
   const f = printsFile(d);
   if (!fs.existsSync(f)) return [];
-  return fs
-    .readFileSync(f, 'utf8')
+  return readOwnText(f)
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))

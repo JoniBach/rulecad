@@ -21,7 +21,7 @@ import { spawn, execFile } from 'node:child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, paths, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY } from './workspace.mjs';
+import { WS, TOOL, config, paths, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 
@@ -190,6 +190,18 @@ function refused(e) {
 // the stage cache makes (@rulecad/flexures cache.mjs: `${name}-${sha256 hex}`, a name such as "physics" or "flood
 // probe"), as a file directly in the stages folder (stageFile). A reply that is not one the runner makes is refused
 // whole, with nothing written.
+
+// A cache folder the sandbox reads (the stages, the routes): one of the workspace's only where it really is inside it.
+// A cloned workspace's .cache/ that is a link to a folder elsewhere is not read from (null: every stage a miss), and the
+// runner reads a file of the folder only where it really is in it (sandbox-run.mjs fromFolder).
+const ownFolder = (dir) => {
+  try {
+    return ownFile(dir);
+  } catch (e) {
+    if (e.code === 'workspace.outside') return null;
+    throw e;
+  }
+};
 
 /** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
 export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
@@ -635,9 +647,9 @@ export function runSandboxed({
         meta,
         engine,
         optional,
-        ...(stages ? { stages: { dir: stagesDir, salt: stages.salt } } : {}),
+        ...(stages ? { stages: { dir: ownFolder(stagesDir), salt: stages.salt } } : {}),
         bound,
-        ...(board ? { board: { ...(board.routes ? { routes: path.resolve(board.routes.dir) } : {}) } } : {}),
+        ...(board ? { board: { ...(board.routes ? { routes: ownFolder(path.resolve(board.routes.dir)) } : {}) } } : {}),
       }),
     );
   });

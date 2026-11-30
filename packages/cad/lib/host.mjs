@@ -69,6 +69,23 @@ export function guardReads(check) {
  */
 export const readOwnText = (f) => host.readText(guard(f));
 
+/**
+ * Whether a cache file is there to be read: a file of the workspace's .cache/ only where it really is inside the
+ * workspace. A cloned workspace may hold a .cache/ of its own, and a kept build or stage there that is a link to a file
+ * elsewhere would be read as the tool's own and shown, or handed to a design: such a file is a miss, made afresh (and
+ * not written through the link: design.mjs ownCacheFile).
+ * @param {string} f
+ */
+export function cached(f) {
+  try {
+    guard(f);
+  } catch (e) {
+    if (e.code === 'workspace.outside') return false;
+    throw e;
+  }
+  return host.exists(f);
+}
+
 /** A JSON file, read through the host. One that doesn't parse is named, with where it stops. @param {string} f */
 export function readJson(f) {
   const text = readOwnText(f);

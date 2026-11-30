@@ -23,9 +23,9 @@
 // found stands over it (its covers): where no build reaches one, the build is refused with that reason.
 import { squareness, CUT_DEFAULTS, JOIN_PLAY } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
-import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from './workspace.mjs';
+import { readOwnText } from './host.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
 import { orderOf, fastenerText } from './order.mjs';
 import { preloadOf, trappedOf, closuresOf, nutGroupsOf } from './slotnuts.mjs';
@@ -1009,7 +1009,7 @@ export function frameBuildText(ref, b) {
 function measuredOf(s) {
   let text = '';
   try {
-    text = fs.readFileSync(path.join(paths.project(s.project), 'ledger.jsonl'), 'utf8');
+    text = readOwnText(path.join(paths.project(s.project), 'ledger.jsonl'));
   } catch {
     return new Map();
   }

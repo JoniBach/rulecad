@@ -71,7 +71,8 @@ export function ownFile(file) {
   const abs = path.resolve(file),
     base = within(WS, abs) ? WS : within(wsReal(), abs) ? wsReal() : null;
   if (!base) return file; // (not the workspace's)
-  if (path.relative(base, abs).split(path.sep).includes('node_modules')) return file;
+  // (the workspace's own node_modules only: a project, or any other folder, named node_modules is the workspace's)
+  if (path.relative(base, abs).split(path.sep)[0] === 'node_modules') return file;
   let real;
   try {
     real = fs.realpathSync(abs);

@@ -399,8 +399,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   the workspace that leads out of it (a design's file, a folder of its project or a rule set in `rules/` that is a
   link to a file elsewhere, which a workspace cloned from someone else can hold) is refused before the design runs,
   and whenever rulecad reads one of the workspace's own files, with `workspace.outside` and the link's name, so no file
-  of yours elsewhere is read into a build or a model link. To share a file between workspaces, copy it into each, or
-  put it in a package and install that (`node_modules` is the packages' own, and may link anywhere). A target named in
+  of yours elsewhere is read into a build or a model link; a kept result in `.cache/` that is such a link is not read but made afresh. To share a file between workspaces, copy it into each, or
+  put it in a package and install that (the workspace's own `node_modules` is the packages', and may link anywhere). A target named in
   cad.config.json is held to the same, by its real path. To keep it to making shapes it may import only `@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings` and files in its own project (no `node:` modules).
   An import of a package must lead inside that package: a file of it is named by its path there

@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
-import { host } from './host.mjs';
+import { host, cached } from './host.mjs';
 import { paths } from './workspace.mjs';
 import { motorScrews } from './motors.mjs';
 import jscad from '@jscad/modeling';
@@ -605,7 +605,7 @@ function orderFile(s) {
 export function orderOf(s) {
   if (s.orderSteps) return s.orderSteps;
   const file = orderFile(s);
-  if (!process.env.CAD_NO_CACHE && host.exists(file)) return (s.orderSteps = JSON.parse(host.readText(file)));
+  if (!process.env.CAD_NO_CACHE && cached(file)) return (s.orderSteps = JSON.parse(host.readText(file)));
   const r = assemblyOrder(s);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
