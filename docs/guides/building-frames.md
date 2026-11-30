@@ -363,7 +363,7 @@ joins snug, square it, tighten, then join the sides. To square a side, measure b
 corner. For a 300 by 350 mm opening each is √(300² + 350²) = 460.98 mm. Push the corners of the longer one together
 until the two differ by no more than the check allows (0.95 mm here: each of the two cross beams' ±0.5 mm cuts gives
 0.5 × 300 / 460.98 = 0.33 mm, and each of the four joins' play of 0.1 mm, an estimate, 0.1 × 350 / 460.98 = 0.08 mm),
-then tighten each join to its torque (3.68 N m for these). The printed squaring corners hold a join at 90° while you
+then tighten each join to its torque (1.83 N m for these, half what the slot's lips take). The printed squaring corners hold a join at 90° while you
 do.
 
 Once built, write what you measured back:

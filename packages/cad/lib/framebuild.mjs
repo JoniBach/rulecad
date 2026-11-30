@@ -699,8 +699,8 @@ function buildFrame(s) {
         : k.load
           ? "what the joint's load leaves the thread"
           : k.thread
-            ? 'at most: half what the thread in plastic is estimated to strip at, less than the seat under the head takes'
-            : "at most: what the seat under the head takes (a slot's lips under a blind join's head, an estimate), or the screw tightened fully, the less",
+            ? 'at most: half what the thread in plastic is estimated to strip at, less than half what the seat under the head takes'
+            : "at most: half what the seat under the head takes (a slot's lips under a blind join's head, an estimate), or the screw tightened fully, the less",
     }));
     return { steps, torques };
   }

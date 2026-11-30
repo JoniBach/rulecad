@@ -6385,7 +6385,7 @@ What the check says, screw by screw:
 - `fasten.engagement`: 6.6 mm of thread in PLA where `m3.pilot_depth` asks 5 mm; 4.6 mm in the insert, where
   `fixings.insert_engagement` asks a diameter or the whole insert; the nut's whole 2.4 mm.
 - `fasten.seat`: the cap heads sit flat, 3 mm down their counterbores, and PLA under them takes 553 N, a tightening
-  of 0.33 N m; the countersunk heads sit in an 89.8° countersink, flush with the back.
+  of 0.33 N m, so they are tightened to 0.16 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
 - `fasten.access`: a 2.5 mm hex key reaches each cap head along its axis, and a 2 mm key each countersunk head, with
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
 - `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.16 N m, half what the seat under the head
@@ -6696,7 +6696,8 @@ What the check says, piece by piece:
   `join.end`: all 24 beam ends are joined or capped.
 - A blind join's screw, followed as any `fasten` is: an M5x12 button, 10 mm into the rail's own tapped thread (two
   diameters in aluminium, `engagement.aluminium`), its head bearing on the post's lips from inside: 17.9 mm² of
-  aluminium either side of the opening takes 3677 N, so it is tightened to 3.68 N m at most.
+  aluminium either side of the opening takes 3677 N (3.68 N m), so it is tightened to half that, 1.83 N m at most: the
+  clamp a torque gives scatters by a quarter to a third.
 - A bracket: 4.8 mm thick and 4.07 g, 2.86 times under PLA's strength at its 100 N by finite elements, two M4x10 cap
   screws, each into a drop-in nut with 4 mm of thread.
 - The feet: an M5x16 cap through each foot's 5 mm floor and 11 mm into the post's tapped end.
@@ -6807,8 +6808,7 @@ slide-in nut or a head has no such way as its beam goes on, the build loads it a
 ... through its end b, before cap1 goes on`, or `Slide an M5x12 button screw into x3's back slot head first ...`),
 and where no step has one, it is refused with the slot and what is in the way.
 
-It ends with each kind of join's tightening: the twelve blind joins to 3.68 N m (what the lips take), the four bracket
-joins to 0.68 N m (what the PLA under each head takes).
+It ends with each kind of join's tightening: the twelve blind joins to 1.83 N m (half what the lips take).
 
 ### Two mistakes, caught
 
