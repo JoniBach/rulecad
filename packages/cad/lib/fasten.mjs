@@ -461,24 +461,30 @@ const reach = (segs) => {
 // hide. Where a fit between the two parts gives a range that holds the gap, the gap is meant (a fit that says so), and
 // it is a warning; otherwise a failure. A part's faces are where it has any material within R of the axis, not only
 // round it: a hole's lead-in that breaks out of a thin wall leaves the part's face where it is, not lower.
-// runs: the members in order, each with its stretches along the axis
-function stackSays(runs, R, fits, num, say) {
+// A gap that a beam's own material fills, within R of the axis, from one face to the next, is no air: the screw clamps
+// the beam's lips between the two, as a rail screwed through a slot into a strip of nuts under the lips does.
+// runs: the members in order, each with its stretches along the axis; across(z0, z1): the beam that fills z0 to z1, or null
+function stackSays(runs, R, fits, num, say, across = () => null) {
   if (runs.length < 2) return;
   const faces = runs.map((r) =>
     reach(r.segs.map((g) => (Math.min(g.a.free, g.b.free) < R - 1e-6 ? { ...g, solid: true } : g))),
   );
-  const gaps = [];
+  const gaps = [],
+    bridged = [];
   for (let j = 0; j + 1 < runs.length; j++) {
     const a = runs[j],
       b = runs[j + 1],
       gap = faces[j + 1][0] - faces[j][1];
-    if (gap > FASTEN.stack.value + EPS) gaps.push({ a, b, gap });
+    if (gap <= FASTEN.stack.value + EPS) continue;
+    const beam = across(faces[j][1], faces[j + 1][0]);
+    if (beam) bridged.push(`${a.name} and ${b.name} clamp ${beam} between them`);
+    else gaps.push({ a, b, gap });
   }
   if (!gaps.length)
     return say(
       'fasten.stack',
       'pass',
-      `${runs.map((r) => r.name).join(', ')} lie face to face along the screw, nothing between them more than ${mm(FASTEN.stack.value)} mm apart`,
+      `${runs.map((r) => r.name).join(', ')} lie face to face along the screw, nothing between them more than ${mm(FASTEN.stack.value)} mm apart${bridged.length ? ` (${bridged.join('; ')})` : ''}`,
     );
   for (const { a, b, gap } of gaps) {
     const pair = [top(a.name), top(b.name)].sort().join(),
@@ -1513,7 +1519,24 @@ export function fastenOf(s, worlds, opts = {}) {
           'fail',
           `${order.name} lies before ${runs[runs.indexOf(order) - 1].name} along the screw: "through" lists the parts in order from under the head, and "into" comes last`,
         );
-      if (!yoke) stackSays(runs, R, s.a.fits, s.num, say);
+      // (a beam that is not one of the members, whose material within R runs the whole way from one face to the next)
+      const beamAcross = (z0, z1) => {
+        for (const id of new Set(parts.filter((p) => s.objects.find((o) => o.id === p.leaf)?.beam).map((p) => p.item)))
+          if (!members.some((m) => m.parts.some((p) => p.item === id))) {
+            const segs = along(
+              parts.filter((p) => p.item === id),
+              O,
+              ax.D,
+              R,
+              flip,
+            ).filter((g) => g.solid || Math.min(g.a.free, g.b.free) < R - 1e-6);
+            let z = z0 + FASTEN.stack.value;
+            for (const g of segs) if (g.z0 <= z + EPS && g.z1 > z) z = g.z1;
+            if (z >= z1 - FASTEN.stack.value) return id;
+          }
+        return null;
+      };
+      if (!yoke) stackSays(runs, R, s.a.fits, s.num, say, beamAcross);
       const tol = 1e-3,
         B = runs.at(-1),
         A = through.length ? runs[0] : null,

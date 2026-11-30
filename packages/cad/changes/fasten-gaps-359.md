@@ -6,7 +6,7 @@ bump: minor
 ### Added
 
 - `fasten.stack`: `cad check` walks the parts a screw holds along its axis and fails where one does not meet the next
-  (more than 0.05 mm of air), naming both parts and the gap. Before, the screw was lengthened across the gap and every
+  (more than 0.05 mm of air), naming both parts and the gap (a beam's slot lips clamped between them, as under a rail on a strip of nuts, fill it). Before, the screw was lengthened across the gap and every
   check passed, so a part placed wrong was hidden and `cad list` bought too long a screw. A fit between the two parts
   whose range holds the gap declares it: then the finding is a warning that names the fit.
 - `fasten.wall`: the plastic round the far hole is measured side by side halfway along its first full-size stretch, where the thread is. A heat-set insert's
