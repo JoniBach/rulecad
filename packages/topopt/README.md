@@ -212,6 +212,11 @@ falls by 44%. Two things to know:
   cells, not on finer ones. Check the final part on finer cells (cad's `analysis` with a `cell`), and set the limit
   with that margin in mind.
 - **It may not settle within its steps.** This one ran its 1,000 steps with the peak hovering 5% over the limit.
+- **The limit is on each cell's centre, which reads low in bending.** fea's surface stress, which cad's analysis
+  and every strength check of the kit read, is higher in a member that bends, by about a cell's share (27% on four
+  cells through, 10% on ten). The limits keep the centre reading, as each one's gradient comes from its own cell's
+  movements, where the surface stress averages each corner over the cells round it. Set the limit with that margin
+  in mind, and check the part as made (cad's `analysis` with `min_safety`).
 - **Stress at each cell's corners does not round it either.** Limiting every cell at its four corners, where a sharp
   corner's stress shows, in place of its centre, was tried on 2 mm cells: at 25 MPa the peak as made fell from 33.7 to
   28.9 MPa, but the corner stayed solid, and at 20 MPa the run did not settle (a peak of 109 MPa). It is not built in.

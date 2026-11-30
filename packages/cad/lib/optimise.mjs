@@ -11,7 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { host, readJson } from './host.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { plainName } from './names.mjs';
-import { resolve, evaluate } from './rules.mjs';
+import { resolve, evaluate, fmt } from './rules.mjs';
 import { located } from './errors.mjs';
 import {
   discretise,
@@ -1094,15 +1094,18 @@ function analyseSolid(triangles, r, cell) {
 
 // A load case's numbers: how far the load moves along itself (compliance over force) and the stiffness (a twist: the
 // angle it turns, compliance over its moment, and the torsion, N·mm a radian), the largest
-// stress in the part and the centre of the cell it's in, and the largest movement of any point of the part and where
+// stress in the part and the centre of the cell it's in, and the largest movement of any point of the part and where.
+// The stress is fea's surface stress (analyse().surface): read at the cells' centres, half a cell inside the part, a
+// bending part's peak reads 10 to 30% low on the cells a part is usually analysed on, and min_safety passed parts
+// that beam theory fails
 function measures(name, force, moment, a, c, density, { nx, ny, h }, origin) {
   const deflection = force ? a.compliance[c] / force : 0,
     angle = moment ? a.compliance[c] / moment : 0;
   let most = 0,
     cellAt = 0;
   for (let e = 0; e < density.length; e++)
-    if (density[e] >= 0.5 && a.stress[c][e] > most) {
-      most = a.stress[c][e];
+    if (density[e] >= 0.5 && a.surface[c][e] > most) {
+      most = a.surface[c][e];
       cellAt = e;
     }
   const index = [cellAt % nx, Math.floor(cellAt / nx) % ny, Math.floor(cellAt / (nx * ny))];
@@ -1117,6 +1120,34 @@ function measures(name, force, moment, a, c, density, { nx, ny, h }, origin) {
     stressAt,
     movement: d.most,
     movementAt: d.at.map((x, q) => round(x + origin[q], 2)),
+  };
+}
+
+/**
+ * The check of an analysis's check (fea.settled): how much a load case's stiffness and peak stress moved on cells a
+ * quarter bigger. It settles when the stiffness moves 5% or less; when the part is held to a safety factor
+ * (min_safety), the peak stress must too, as the cells can be fine enough for the stiffness while the stress still reads
+ * low. A peak stress at a sharp inside corner, or beside a support or load held at a few points, keeps rising as the
+ * cells shrink (there it has no limit in theory): a fillet, or the hold spread over the face it acts on, is the answer.
+ * @param {string} problem the problem's name @param {string} name the load case's
+ * @param {{ stiffness: number, stress: number, cell: number }} change each as a fraction (0.05 is 5%), cell the coarser cells' size
+ * @param {boolean} strength whether the peak stress is judged too (min_safety was given)
+ * @returns {{ level: 'pass' | 'warn', code: 'fea.settled', values: { stiffness: number, stress: number, cell: number }, text: string }}
+ */
+export function settledFinding(problem, name, change, strength) {
+  const pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x * 100)}%`,
+    stiff = Math.abs(change.stiffness) <= 0.05,
+    strong = !strength || Math.abs(change.stress) <= 0.05,
+    ok = stiff && strong;
+  return {
+    level: ok ? 'pass' : 'warn',
+    code: 'fea.settled',
+    values: { stiffness: change.stiffness, stress: change.stress, cell: change.cell },
+    text: `${problem} ${name}: stiffness ${pct(change.stiffness)} from ${fmt(change.cell)} mm cells, peak stress ${pct(change.stress)}${
+      ok
+        ? `, settled (${strength ? 'both' : 'the stiffness'} within 5%)`
+        : `: not settled, use a smaller cell${strong ? '' : ' (a peak stress that keeps rising as the cells shrink is where stress concentrates: at a sharp inside corner, round it; at a support or load on a few points, spread it over the face it acts on)'}`
+    }`,
   };
 }
 

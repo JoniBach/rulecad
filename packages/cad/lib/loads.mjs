@@ -121,7 +121,7 @@ function bearingMargin(rows, loads) {
 function clipStress(tris, force, modulus, nu, cell) {
   const key = crypto
       .createHash('sha256')
-      .update(JSON.stringify([tris.length, tris[0], force, modulus, cell]))
+      .update(JSON.stringify(['surface', tris.length, tris[0], force, modulus, cell]))
       .digest('hex')
       .slice(0, 20),
     file = paths.cache('clip', key);
@@ -149,8 +149,10 @@ function clipStress(tris, force, modulus, nu, cell) {
   if (!tops.length) return { stress: 0, thin: true };
   for (const id of tops) for (let k = 0; k < 3; k++) f[3 * id + k] = force[k] / tops.length;
   const a = analyse({ grid: g, density, material: { E: modulus, nu }, fixed, loads: [f] });
+  // the stress at the clip's surface (fea's analyse().surface): its cells' centres, half a cell inside, read a bent
+  // clip 10 to 30% low on cells this size
   let most = 0;
-  for (let e = 0; e < density.length; e++) if (density[e] >= 0.5 && a.stress[0][e] > most) most = a.stress[0][e];
+  for (let e = 0; e < density.length; e++) if (density[e] >= 0.5 && a.surface[0][e] > most) most = a.surface[0][e];
   const out = { stress: most, deflection: a.deflection[0].most };
   host.writeText(file, JSON.stringify(out));
   return out;
@@ -258,7 +260,7 @@ export function momentChecks(s, f, helpers, masses, payload) {
 function linkFE(tris, O, far, force, E, nu, cell) {
   const key = crypto
       .createHash('sha256')
-      .update(JSON.stringify([tris.length, tris.slice(0, 4), O, far, force, E, cell]))
+      .update(JSON.stringify(['surface', tris.length, tris.slice(0, 4), O, far, force, E, cell]))
       .digest('hex')
       .slice(0, 20),
     file = paths.cache('link', key);
@@ -291,7 +293,8 @@ function linkFE(tris, O, far, force, E, nu, cell) {
     a = analyse({ grid: g, density, material: { E, nu }, fixed, loads: [f] }),
     out = {
       deflection: size ? a.compliance[0] / size : 0,
-      stress: Array.from(a.stress[0]).reduce((m, x, e) => (density[e] >= 0.5 && x > m ? x : m), 0),
+      // its peak stress at the surface (fea's analyse().surface), not at the cells' centres, which read it low
+      stress: Array.from(a.surface[0]).reduce((m, x, e) => (density[e] >= 0.5 && x > m ? x : m), 0),
       cell,
     };
   host.writeText(file, JSON.stringify(out));

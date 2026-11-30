@@ -1,0 +1,6 @@
+{
+  "check": "fitting-fe",
+  "about": "the same cantilever in a plastic of 36 MPa, 2.25 times its 16.0 MPa by beam theory, keeps twice",
+  "code": "fitting.margin",
+  "level": "pass"
+}

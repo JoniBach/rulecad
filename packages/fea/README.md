@@ -51,7 +51,8 @@ r.thin;            // { share, cells }: how much of the part is in members under
   the stress concentrates there beyond what any grid settles on, so read it with care (a real part has a fillet).
 - **Stress at a point:** `centreStress(h, nu, dim)` is the matrix from a cell's movements to the stress at its centre
   (for Young's modulus 1), and `vonMises(s, dim, grad)` gives von Mises stress and, optionally, its gradient. Stress
-  limits in @rulecad/topopt use both.
+  limits in @rulecad/topopt use both, so they read each cell at its centre, for the gradient (topopt's README says
+  why); the kit's strength checks read `surface`.
 - **Backends:** the few operations `cg` repeats (the stiffness product, its diagonal, dot products) sit behind a small
   interface. `jsBackend`, plain JavaScript in 64-bit floats, is the reference; a WebGPU or TensorFlow.js backend
   implements the same and passes `backend-suite.mjs` in this repository. The matrix is assembled in blocks (a node's

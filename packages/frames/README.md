@@ -1474,7 +1474,7 @@ solver. Refused by name: a profile whose material gives no modulus.
 | A join's spring from the joint rig | k = F L² / (d − F L³ / 3 E I): d the measured drop of a beam held out by the join, F the weight hung at L from the face it meets, E I the beam's across the load | A cantilever's tip deflection, F L³ / 3 E I, plus its root turning on a spring, F L / k, times L (Euler-Bernoulli beam theory; the beam's shear left out, under 1% of the drop of the rig's 150 mm beams) |
 | A beam's centre of mass | (x̄, ȳ, L / 2): the section's centroid, half way along | A prism of constant section and one material |
 | A fitting's first thickness | t = √(2 × 6 F s × 1.5 / (w S)), F the load, s the screw's distance from the corner, w the width, S the strength, 1.5 a stress raiser | Beam theory for a leg bent at its root (σ = 6M / w t²); only a start, the finite elements decide |
-| A fitting's margin | S / σ_peak, σ_peak the largest von Mises stress at a cell's centre away from the screws, times k / (k − 1) for k cells across the leg | `@rulecad/fea`; the lift reads a cell's centre out to the surface, as cad's motor mount check does |
+| A fitting's margin | S / σ_peak, σ_peak the largest von Mises stress at the part's surface away from the screws | `@rulecad/fea`'s surface stress; on a plain cantilever three cubes thick it reads within 5% of 6 F x / (w t²) (`test/fitting-fe-cantilever.test.mjs`) |
 | A fitting's bending stiffness | k = F s² / δ | A force F at distance s turns the joint by δ / s |
 | A screw's tip window in a slot nut | lip − nut tongue + min(nut's thread, hex nut height) ≤ L − t ≤ slot depth − 0.3 | The nut's thread from its tongue down; ISO 4032's nut height; `FITTING_DEFAULTS.floor`, as cad's `FASTEN.floor` |
 | A clip's or a latch's least reach over the sheet | t = √(6 M k / (b S)), M = F × the lever, b the part's width, k the margin asked (2) | Beam theory for a cantilever bent at its root (σ = 6M / b t²) |
@@ -1548,7 +1548,8 @@ Every profile, slot family, bought fitting, rail and material is a rule set in `
 it was read. A printed fitting's working figures (`FITTING_DEFAULTS`) say what each rests on: the margin and load are
 the kit's defaults, the least thickness, the round, the brace and the end distance are estimates until the print
 tests (Frames 2.13) check them, and a fitting's stiffness and margin are finite elements on cubes about a third of
-its thickness, which read a part 10 to 20% stiffer than it is. A dimension the maker prints is `spec`. One scaled off the maker's drawing because no figure is printed
+its thickness, which read a part 10 to 20% stiffer than it is; its stress is read at the part's surface, within about
+5% of beam theory on a plain bent leg. A dimension the maker prints is `spec`. One scaled off the maker's drawing because no figure is printed
 (the width of a slot's floor) is an `estimate`. A figure taken from the section a profile is made to match, or from
 a seller of unbranded stock, is `community`. `model.rests` and each figure's `kind` say which you are standing on.
 

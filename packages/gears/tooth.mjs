@@ -147,8 +147,9 @@ function solveTooth(p, { width, torque, material, cells }) {
       if (density[e] < 0.5) continue;
       const c = [x0 + (i + 0.5) * h, y0 + (j + 0.5) * h];
       if (c[1] > 0 || Math.hypot(c[0] - P[0], c[1] - P[1]) < 0.6 * m) continue;
-      if (r.stress[0][e] > peak) {
-        peak = r.stress[0][e];
+      // (the stress at the part's surface, fea's analyse().surface: the cells' centres, half a cell inside, read it low)
+      if (r.surface[0][e] > peak) {
+        peak = r.surface[0][e];
         where = c;
       }
     }

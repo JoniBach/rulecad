@@ -395,7 +395,9 @@ const MEMO = new Map();
  * A fitting bent by its load, by finite elements on cubes (@rulecad/fea): cells in the part where inside() holds at
  * their sample points, held where held() holds, the force shared over the nodes where loaded() holds. Read: the
  * loaded nodes' mean movement along the force, and the peak von Mises stress away from the screws (the clamp's own
- * edge is where the model, not the part, is stiff), lifted from a cell's centre to the surface.
+ * edge is where the model, not the part, is stiff), read at the part's surface (fea's analyse().surface, within about
+ * 5% of beam theory at the three cubes across a part this uses; the cells' centres, half a cube inside, read it 10 to
+ * 15% low, which a lift of across / (across - 1) once made up for only in part).
  * @param {{ box: { lo: number[], hi: number[] }, inside: (p: number[]) => boolean, held: (p: number[]) => boolean, loaded: (p: number[]) => boolean, near: (p: number[]) => boolean,
  *   force: number[], thin: number, E: number, nu: number, key: string, budget?: number, cache?: { get: (k: string) => any, set: (k: string, v: any) => void } }} o
  * @returns {{ deflection: number, stress: number, cell: number, across: number, cells: number }}
@@ -457,8 +459,7 @@ export function fittingFE(o) {
   const deflection =
     loadedNodes.reduce((t, id) => t + u[3 * id] * dir[0] + u[3 * id + 1] * dir[1] + u[3 * id + 2] * dir[2], 0) /
     loadedNodes.length;
-  const across = Math.max(2, Math.round(o.thin / cell)),
-    lift = across / (across - 1);
+  const across = Math.max(2, Math.round(o.thin / cell));
   let stress = 0;
   for (let e = 0; e < g.cells; e++) {
     if (density[e] < 0.5) continue;
@@ -467,7 +468,7 @@ export function fittingFE(o) {
       k = Math.floor(e / (n[0] * n[1])),
       p = [lo[0] + (i + 0.5) * cell, lo[1] + (j + 0.5) * cell, lo[2] + (k + 0.5) * cell];
     if (o.near(p)) continue;
-    stress = Math.max(stress, a.stress[0][e] * lift);
+    stress = Math.max(stress, a.surface[0][e]);
   }
   const out = { deflection: r3(Math.abs(deflection)), stress: r3(stress), cell: r3(cell), across, cells: g.cells };
   MEMO.set(key, out);
@@ -681,7 +682,7 @@ export function bracketModel(profile, o = {}) {
     const loaded = ([x, y, z]) => Math.hypot(y - s, z - c) <= grip && x <= t + 1e-6;
     const near = ([x, y, z]) =>
       Math.hypot(x - s, z - c) <= grip + 1.5 * (t / 3) || Math.hypot(y - s, z - c) <= grip + 1.5 * (t / 3);
-    const key = JSON.stringify(['bracket', 1, section, G.pocket, w, c, r, grip, dB, dA, tw(sb), tw(sa), F, E, nu]);
+    const key = JSON.stringify(['bracket', 2, section, G.pocket, w, c, r, grip, dB, dA, tw(sb), tw(sa), F, E, nu]);
     const fe = fittingFE({
       key,
       box: { lo: [-dA, -dB, 0], hi: [L, L, w] },
@@ -856,7 +857,7 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
   out.push(
     finding(
       ok ? 'pass' : 'fail',
-      `under ${m.load.what}, the stress peaks at ${mm(fe.stress)} MPa away from the screws, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want}× asked` : `short of the ${want}× asked`}); it moves ${mm(fe.deflection)} mm there (finite elements on ${mm(fe.cell)} mm cubes, ${fe.across} across its thickness: an estimate, as cells this coarse read a part 10 to 20% stiffer than it is)`,
+      `under ${m.load.what}, the stress peaks at ${mm(fe.stress)} MPa away from the screws, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want}× asked` : `short of the ${want}× asked`}); it moves ${mm(fe.deflection)} mm there (finite elements on ${mm(fe.cell)} mm cubes, ${fe.across} across its thickness, the stress read at the part's surface: within about 5% of beam theory on a plain bent leg, but an estimate, as cells this coarse read a part a few percent stiffer than it is and round no corner finer than a cube)`,
       'fitting.margin',
       {
         values: { load: F, stress: fe.stress, strength: S, margin: m.margin, deflection: fe.deflection, cell: fe.cell },
@@ -1162,7 +1163,7 @@ export function plateModel(profile, o = {}) {
     const near = ([x, y]) => screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) <= grip + t / 2);
     const xs = outline.map((q) => q[0]),
       ys = outline.map((q) => q[1]);
-    const key = JSON.stringify(['plate', 1, outline, screws, t, r, grip, F, E, nu]);
+    const key = JSON.stringify(['plate', 2, outline, screws, t, r, grip, F, E, nu]);
     const fe = fittingFE({
       key,
       box: { lo: [Math.min(...xs), Math.min(...ys), 0], hi: [Math.max(...xs), Math.max(...ys), t] },
