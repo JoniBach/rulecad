@@ -164,6 +164,13 @@ export async function lamina(spec) {
     f = (level, text, code, extra = {}) => findings.push({ level, text, code, ...where(extra) });
   if (!(height > 0) || !(gap > 0) || !material?.E || !material?.strainLimit)
     throw new Error('a lamina needs height, gap and material ({ E, strainLimit })');
+  flexures.materialOf('lamina', material); // a limit given as a percent, or a modulus in GPa, refused by name
+  f(
+    'info',
+    `the strain limit (${+(material.strainLimit * 100).toFixed(2)}%${material.name ? ` for ${material.name}` : ''}) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print`,
+    'lamina.limit',
+    { limit: material.strainLimit },
+  );
 
   // The parts: the ground, the bodies and the flexures, each a 2D shape at rest
   // round: the inside corners of the frame and the bodies rounded to this radius (grown by it, then shrunk), so no thin
@@ -1944,12 +1951,12 @@ export async function lamina(spec) {
  */
 export function flexureMaterial({ modulus, strength, name, density, flex_strain }, { safety = 1.5 } = {}) {
   if (!(modulus > 0) || !(strength > 0)) throw new Error('a flexure material needs its modulus and strength (MPa)');
-  if (flex_strain !== undefined && !(flex_strain > 0 && flex_strain < 1))
+  if (flex_strain !== undefined && !(flex_strain > 0 && flex_strain < flexures.STRAIN_CAP))
     throw new Error(
-      `a flexure material's flex_strain is the strain a flexure in it is sized to, a fraction between 0 and 1 (got ${JSON.stringify(flex_strain)})`,
+      `a flexure material's flex_strain is the strain a flexure in it is sized to, a fraction above 0 and under ${flexures.STRAIN_CAP}: 0.25 for 25% (got ${JSON.stringify(flex_strain)})`,
     );
   const yieldStrain = strength / modulus;
-  if (flex_strain === undefined && yieldStrain > 0.5)
+  if (flex_strain === undefined && yieldStrain > flexures.STRAIN_CAP)
     throw new Error(
       `a flexure material with a strength over its modulus of ${yieldStrain.toFixed(2)} is a rubber, whose stiffness does not hold that far: give its flex_strain (the rule set's), the strain a flexure in it is sized to`,
     );

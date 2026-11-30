@@ -1,0 +1,9 @@
+{
+  "check": "flexure-models",
+  "about": "a four-bar in PLA with its strain limit written as a percent (2 for 2%): every strain check once passed it",
+  "finding": "flexures-catalogue-2",
+  "code": "flexure.material",
+  "level": "fail",
+  "text": "strainLimit is a fraction: 0.02 for 2%",
+  "must_not": ["flexure.strain"]
+}

@@ -1,0 +1,6 @@
+{
+  "model": "xyThetaStageModel",
+  "params": { "length": 30, "thickness": 1.26, "width": 8, "gap": 10, "pivot": { "spoke": 10, "thickness": 0.84 } },
+  "material": { "E": 2680, "strainLimit": 0.0097, "name": "PLA" },
+  "options": { "travel": [1, 0.5, 1] }
+}

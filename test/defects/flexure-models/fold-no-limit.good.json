@@ -1,0 +1,10 @@
+{
+  "model": "foldCheck",
+  "params": {
+    "thickness": 1.2,
+    "panels": { "a": [[-20, -6], [0, -6], [0, 6], [-20, 6]], "b": [[0, -6], [20, -6], [20, 6], [0, 6]] },
+    "hinges": [{ "name": "fold", "from": "a", "to": "b", "at": [[0, -6], [0, 6]], "let": { "width": 12, "bar": 1, "slot": 1, "bridge": 1.5 } }]
+  },
+  "material": { "E": 1810, "nu": 0.38, "strainLimit": 0.0125 },
+  "options": { "poses": { "up": { "fold": 10 } } }
+}

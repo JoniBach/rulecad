@@ -11,7 +11,7 @@
 //
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
-import { beamProfile, printable, need } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf } from './bistables.mjs';
 import { size, n2, rad, cornerRound } from './pivots.mjs';
@@ -277,8 +277,7 @@ export function forceGaugeModel(p, m, o = {}) {
   const what = 'forceGaugeModel',
     k = gaugeLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const cal = o.calibration;
   if (cal !== undefined && !(cal && cal.load > 0 && cal.reading > 0))
     throw new Error(
@@ -304,7 +303,7 @@ export function forceGaugeModel(p, m, o = {}) {
     { values: { step: k.step, spacing: s.spacing } },
   );
   f(
-    margin >= 2 ? 'pass' : s.strain <= lim ? 'warn' : 'fail',
+    strainVerdict(s.strain, lim).level,
     `at ${k.range} N the platform travels ${n2(s.travel)} mm and the leaves see ${n2(s.strain * 100, 2)}%, ${margin >= 2 ? `under half the limit of ${n2(lim * 100, 1)}% (${n2(margin, 1)}x)` : s.strain <= lim ? `within the limit of ${n2(lim * 100, 1)}% but with only ${n2(margin, 2)}x the margin: longer or thinner leaves, or a smaller range` : `over the limit of ${n2(lim * 100, 1)}%: longer or thinner leaves, or a smaller range`}`,
     'flexure.strain',
     { values: { strain: s.strain, limit: lim, margin, travel: s.travel } },
@@ -569,8 +568,7 @@ export function slipClutchModel(p, m, o = {}) {
   const what = 'slipClutchModel',
     k = clutchLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const mu = m.friction ?? 0.3;
   if (!(typeof mu === 'number' && mu >= 0 && mu < 1))
     throw new Error(`${what}: friction is μ, 0 or more and under 1 (got ${JSON.stringify(m.friction)})`);
@@ -633,7 +631,7 @@ export function slipClutchModel(p, m, o = {}) {
       { values: { need: o.torque, torque } },
     );
   f(
-    margin >= 2 ? 'pass' : strain <= lim ? 'warn' : 'fail',
+    strainVerdict(strain, lim).level,
     `lifted ${k.y} mm an arm sees ${n2(strain * 100, 2)}%, ${margin >= 2 ? `under half the limit of ${n2(lim * 100, 1)}% (${n2(margin, 1)}x)` : strain <= lim ? `within the limit of ${n2(lim * 100, 1)}% but with only ${n2(margin, 2)}x the margin: it clicks round many times, so a longer sweep or a thinner arm` : `over the limit of ${n2(lim * 100, 1)}%: a longer sweep, a thinner arm or a shallower depth`}`,
     'flexure.strain',
     { values: { strain, limit: lim, margin } },

@@ -12,7 +12,7 @@
 // rising from it with their sides sloped back at 45°. A crease that turns ψ bends its web to a strain t ψ / 2l, and
 // stops when the panels either side meet (its pinch). Units: mm, N, MPa; angles in degrees, as a pose's.
 import jscad from '@jscad/modeling';
-import { need } from './core.mjs';
+import { need, materialOf, strainVerdict } from './core.mjs';
 
 const { polygon, polyhedron } = jscad.primitives;
 const { union } = jscad.booleans;
@@ -96,7 +96,10 @@ const centre = (q) =>
  */
 export function miuraModel(p, m) {
   check('miuraModel', p);
-  if (m !== undefined) need('miuraModel', {}, m);
+  if (m !== undefined) {
+    need('miuraModel', {}, m);
+    materialOf('miuraModel', m, { optional: true });
+  }
   const hg = p.hinge,
     h = p.thickness;
   const pinchOf = (top) => {
@@ -363,7 +366,10 @@ export function kreslingModel(p, m) {
     Array.from({ length: n + 1 }, (_, i) => [i * s + x0, y0]),
   ];
   const out = { sides: { polygon: s, side: Math.sqrt(a2), diagonal: Math.sqrt(b2) }, states, bistable, flat };
-  if (m !== undefined) need('kreslingModel', {}, m);
+  if (m !== undefined) {
+    need('kreslingModel', {}, m);
+    materialOf('kreslingModel', m, { optional: true });
+  }
   if (m && p.panel) {
     need('kreslingModel: panel', { thickness: p.panel.thickness });
     // a bar's stiffness: E × panel thickness × its triangle's height to that side / the side's length (an estimate)
@@ -515,7 +521,10 @@ const waterbombEnd = (n) => Math.asin(Math.cos(Math.PI / n));
  */
 export function waterbombModel(p, m, o = {}) {
   checkW('waterbombModel', p);
-  if (m !== undefined) need('waterbombModel', {}, m);
+  if (m !== undefined) {
+    need('waterbombModel', {}, m);
+    materialOf('waterbombModel', m, { optional: true });
+  }
   const n = p.sides,
     R = p.radius,
     Rm = R * Math.cos(Math.PI / n),
@@ -583,9 +592,10 @@ export function waterbombModel(p, m, o = {}) {
   let margin = null;
   if (m?.strainLimit != null) {
     margin = m.strainLimit / most;
+    const sv = strainVerdict(most, m.strainLimit);
     f(
-      most <= m.strainLimit ? 'pass' : 'fail',
-      `folded ${n2f(check)}° (the corners' droop) its corner creases fold ${n2f(a.folds.corner)}° and its side creases ${n2f(a.folds.side)}°; the webs see at most ${n2f(most * 100)}%, ${most <= m.strainLimit ? 'within' : 'over'} ${m.name ?? 'its'} limit of ${n2f(m.strainLimit * 100)}% (${n2f(margin)} times)`,
+      sv.level,
+      `folded ${n2f(check)}° (the corners' droop) its corner creases fold ${n2f(a.folds.corner)}° and its side creases ${n2f(a.folds.side)}°; the webs see at most ${n2f(most * 100)}%${m.name ? ` in ${m.name}` : ''}, ${sv.says}`,
       'flexure.strain',
       { fold: check, strain: most, limit: m.strainLimit, margin },
     );
@@ -876,11 +886,7 @@ export function kreslingTube(p) {
 export function kreslingTubeModel(p, m, printer = {}) {
   checkKT('kreslingTubeModel', p);
   need('kreslingTubeModel', {}, m);
-  if (!(m.strainLimit > 0))
-    throw refuse(
-      'kresling.material',
-      "kreslingTubeModel: the material needs a strainLimit (flexureMaterial(rules) gives one; a rubber's is its flex_strain)",
-    );
+  materialOf('kreslingTubeModel', m, { code: 'kresling.material' });
   const k = kreslingModel({ ...p, hinge: undefined }, m),
     n = p.sides,
     R = p.radius,
@@ -934,17 +940,19 @@ export function kreslingTubeModel(p, m, printer = {}) {
       'kresling.states',
       { states: k.states, barrier, stretch },
     );
+    const sv = strainVerdict(strain, limit),
+      st = strainVerdict(stretch, limit);
     f(
-      strain <= limit ? 'pass' : 'fail',
-      `from print to the second state the creases turn ${n2f(turns.side)}° (sides), ${n2f(turns.diagonal)}° (diagonals), ${n2f(turns.floor)}° (floor) and ${n2f(turns.ring)}° (ring): the webs see at most ${n2f(strain * 100)}%, ${strain <= limit ? 'within' : 'over'} ${m.name ?? 'its'} limit of ${n2f(limit * 100)}%`,
+      sv.level,
+      `from print to the second state the creases turn ${n2f(turns.side)}° (sides), ${n2f(turns.diagonal)}° (diagonals), ${n2f(turns.floor)}° (floor) and ${n2f(turns.ring)}° (ring): the webs see at most ${n2f(strain * 100)}%${m.name ? ` in ${m.name}` : ''}, ${sv.says}`,
       'flexure.strain',
-      { turns, strain, limit },
+      { turns, strain, limit, margin: sv.margin },
     );
     f(
-      stretch <= limit ? 'pass' : 'fail',
-      `the panels stretch up to ${n2f(stretch * 100)}% between the states, ${stretch <= limit ? 'within' : 'over'} the limit of ${n2f(limit * 100)}%${stretch <= limit ? '' : ": a stiffer material would break; this fold wants a rubber, or a twist nearer the polygon's"}`,
+      st.level,
+      `the panels stretch up to ${n2f(stretch * 100)}% between the states, ${st.says}${st.level === 'fail' ? ": a stiffer material would break; this fold wants a rubber, or a twist nearer the polygon's" : ''}`,
       'kresling.stretch',
-      { stretch, limit },
+      { stretch, limit, margin: st.margin },
     );
   }
   const margin = k.bistable ? limit / Math.max(strain, stretch) : null;

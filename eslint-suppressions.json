@@ -408,11 +408,6 @@
       "count": 2
     }
   },
-  "packages/flexures/gearteeth.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/flexures/gripper.mjs": {
     "complexity": {
       "count": 2

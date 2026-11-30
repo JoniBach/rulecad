@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same clutch with PLA's modulus in MPa: judged, at 0.55% against 0.97%, within the limit but under twice it",
+  "code": "flexure.strain",
+  "level": "warn",
+  "must_not": ["flexure.material"]
+}

@@ -1,0 +1,5 @@
+{
+  "model": "fourBarModel",
+  "params": { "ground": 40, "crank": 15, "coupler": 40, "rocker": 30, "angle": 60, "width": 6, "flex": { "length": 6, "thickness": 0.84 } },
+  "material": { "E": 2680, "strainLimit": 0.0097, "name": "PLA" }
+}

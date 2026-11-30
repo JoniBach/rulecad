@@ -5,7 +5,16 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa,
 // radians in the models (degrees where a parameter says so).
 import jscad from '@jscad/modeling';
-import { beamProfile, need, xyStage, xyStageModel, cartwheel, cartwheelModel } from './core.mjs';
+import {
+  beamProfile,
+  need,
+  materialOf,
+  strainVerdict,
+  xyStage,
+  xyStageModel,
+  cartwheel,
+  cartwheelModel,
+} from './core.mjs';
 import { beamSystem } from './beams.mjs';
 import { stepTo, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 
@@ -314,6 +323,7 @@ export function butterflyPivotModel(p, m) {
   const what = 'butterflyPivotModel',
     k = butterflyLayout(p, what);
   need(what, {}, m);
+  materialOf(what, m, { optional: true });
   const I = (k.w * k.t ** 3) / 12,
     q = k.a / k.L,
     stage = 2 * ((4 * m.E * I) / k.L) * (1 + 3 * q + 3 * q * q),
@@ -360,12 +370,13 @@ export function butterflyPivotModel(p, m) {
   );
   if (m.strainLimit > 0) {
     const at = strain(k.turn),
-      lim = m.strainLimit;
+      lim = m.strainLimit,
+      sv = strainVerdict(at, lim);
     f(
-      at <= lim ? 'pass' : 'fail',
-      `at the drawn turn of ${n2(k.turn / rad, 1)}° the blades see ${n2(at * 100, 2)}%, ${at <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%; the limit allows ${n2(angle(lim) / rad, 1)}° either way`,
+      sv.level,
+      `at the drawn turn of ${n2(k.turn / rad, 1)}° the blades see ${n2(at * 100, 2)}%, ${sv.says}; the limit allows ${n2(angle(lim) / rad, 1)}° either way`,
       'flexure.strain',
-      { values: { strain: at, limit: lim, angle: angle(lim) } },
+      { values: { strain: at, limit: lim, margin: sv.margin, angle: angle(lim) } },
     );
   }
   let grams = null;
@@ -468,16 +479,30 @@ export function xyThetaStage(p) {
  * bends both, E A c² φ² / L + E I φ² / L between them, so a guide turns at 2 E A c² / L + 2 E I / L, and the two guides
  * are in series. Pushed at the hub along x or y, the guides also turn under the push's moment about their middles,
  * so the hub is a little softer than a guide. The strain is the worse of the guides' at the travel and the spokes' at the turn.
+ * The material needs its strainLimit; give the travel the design asks and `flexure.strain` passes, warns or fails it
+ * (strainVerdict); with none, `flexure.strain` warns that the strain is not checked.
  * @param {XYTheta} p @param {import('./core.mjs').Material & { density?: number, name?: string }} m
+ * @param {{ travel?: number[] }} [o] travel: [x, y, turn], how far the hub goes each way: mm along x and y, degrees
+ *   about z
  * @returns {{ xy: ReturnType<typeof xyStageModel>, pivot: ReturnType<typeof cartwheelModel>, stiffness: number[],
  *   turn: number, strain: (travel: number[]) => number, travel: (strain: number) => { x: number, y: number, angle: number },
  *   parasitic: (travel: number[]) => number[], grams: number | null, findings: object[] }} stiffness: at the hub, [x, y] N/mm and
  *   about z N·mm a radian; turn: the XY stage's own turning stiffness, N·mm a radian; strain at [dx, dy, θ]
  */
-export function xyThetaStageModel(p, m) {
+export function xyThetaStageModel(p, m, o = {}) {
   const what = 'xyThetaStageModel',
     k = xyThetaLayout(p, what);
   need(what, {}, m);
+  materialOf(what, m);
+  if (!o || typeof o !== 'object') throw new Error(`${what}: the options are an object { travel? }`);
+  const tv = o.travel;
+  if (
+    tv !== undefined &&
+    !(Array.isArray(tv) && tv.length === 3 && tv.every((x) => typeof x === 'number' && Number.isFinite(x)))
+  )
+    throw new Error(
+      `${what}: travel is how far the hub goes, [x, y, turn]: mm along x and y and degrees about z (got ${JSON.stringify(tv)})`,
+    );
   const xy = xyStageModel(p, m),
     pivot = cartwheelModel(k.cw, m),
     A = p.width * p.thickness,
@@ -502,15 +527,30 @@ export function xyThetaStageModel(p, m) {
     'stage.stiffness',
     { values: { x: kx, y: ky, z: kz, guide: kg, pivot: pivot.stiffness, turn } },
   );
-  if (m.strainLimit > 0) {
-    const tr = travel(m.strainLimit);
+  const tr = travel(m.strainLimit);
+  f(
+    'info',
+    `at ${n2(m.strainLimit * 100, 1)}% it travels ${n2(tr.x)} mm along x and y and turns ${n2(tr.angle / rad, 1)}° either way`,
+    'stage.travel',
+    { values: tr },
+  );
+  if (tv) {
+    const [dx, dy, deg] = tv,
+      e = strain([dx, dy, deg * rad]),
+      sv = strainVerdict(e, m.strainLimit);
     f(
-      'info',
-      `at ${n2(m.strainLimit * 100, 1)}% it travels ${n2(tr.x)} mm along x and y and turns ${n2(tr.angle / rad, 1)}° either way`,
-      'stage.travel',
-      { values: tr },
+      sv.level,
+      `moved ${n2(dx)} mm along x, ${n2(dy)} mm along y and turned ${n2(deg, 1)}°, the guides and spokes see at most ${n2(e * 100, 2)}%, ${sv.says}`,
+      'flexure.strain',
+      { values: { travel: tv, strain: e, limit: m.strainLimit, margin: sv.margin } },
     );
-  }
+  } else
+    f(
+      'warn',
+      `no travel given, so the strain is not checked: give the travel the design asks, { travel: [x, y, turn] } in mm and degrees (the limit allows ${n2(tr.x)} mm and ${n2(tr.angle / rad, 1)}°)`,
+      'flexure.strain',
+      { values: { limit: m.strainLimit } },
+    );
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(xyThetaStage(p)) / 1000) * m.density;
@@ -774,6 +814,7 @@ export function rollingJointModel(p, m) {
   const what = 'rollingJointModel',
     k = rollingLayout(p, what);
   need(what, {}, m);
+  materialOf(what, m, { optional: true });
   const bend = k.t / (2 * k.rho),
     stretch = k.stretch / (2 * (k.rho * k.beta + k.sb));
   const each = bend + stretch;
@@ -821,12 +862,13 @@ export function rollingJointModel(p, m) {
   );
   let tension = null;
   if (m.strainLimit > 0) {
-    const lim = m.strainLimit;
+    const lim = m.strainLimit,
+      sv = strainVerdict(each, lim);
     f(
-      each <= lim ? 'pass' : 'fail',
-      `the bands bend to ${n2(k.rho, 2)} mm round the rollers: ${n2(bend * 100, 2)}%${stretch ? ` and ${n2(stretch * 100, 2)}% from the stretch` : ''}, the same at every angle, ${each <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%${each <= lim ? '' : `: rollers of radius ${n2(k.t / (2 * (lim - stretch)) - k.t / 2, 1)} mm or more, or a thinner band`}`,
+      sv.level,
+      `the bands bend to ${n2(k.rho, 2)} mm round the rollers: ${n2(bend * 100, 2)}%${stretch ? ` and ${n2(stretch * 100, 2)}% from the stretch` : ''}, the same at every angle, ${sv.says}${each <= lim ? '' : `: rollers of radius ${n2(k.t / (2 * (lim - stretch)) - k.t / 2, 1)} mm or more, or a thinner band`}`,
       'flexure.strain',
-      { values: { strain: each, bend, stretch, limit: lim } },
+      { values: { strain: each, bend, stretch, limit: lim, margin: sv.margin } },
     );
     tension = Math.max(0, lim - each) * m.E * (2 * k.wq) * k.t;
     f(

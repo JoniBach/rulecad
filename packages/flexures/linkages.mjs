@@ -6,7 +6,7 @@
 // Drawn flat like every flexure here: the ground pivot of the crank at the origin, the plan in x and y, the print
 // from z = 0 up to the width. Units: mm, N, MPa, degrees in parameters, radians in sums.
 import jscad from '@jscad/modeling';
-import { printable, parallelGuideModel, beamProfile, need } from './core.mjs';
+import { printable, parallelGuideModel, beamProfile, need, materialOf, strainVerdict } from './core.mjs';
 import {
   KNUCKLE,
   flexOf,
@@ -217,7 +217,7 @@ function fourBarMoves(k, d) {
  * @param {FourBar} p
  * @param {{ E: number, strainLimit: number, density?: number, name?: string }} m flexureMaterial(rules)
  * @param {{ travel?: number, printer?: { line: number, layer: number, wall_min?: number } }} [o] travel: the crank's
- *   swing each way that the design asks (degrees; default 0.8 of what the strain limit allows, as travelStop)
+ *   swing each way that the design asks (degrees; default where the most strained flexure sees half the strain limit: a margin of 2)
  * @returns {{ kind: string, grashof: boolean, K: number, swing: number[], travel: number, rocker: (deg: number) => number,
  *   coupler: (deg: number) => number[], transmission: (deg: number) => number, turns: (deg: number) => Record<string, number>,
  *   strain: (deg: number) => number, torque: (deg: number) => number, solve: (deg: number) => { torque: number, strain: number, converged: boolean },
@@ -231,8 +231,7 @@ export function fourBarModel(p, m, o) {
   const what = 'fourBarModel',
     k = fourBarLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   options(what, o);
   const piv = pivotModel(k.fx, k.W, m.E),
     rest = k.rest,
@@ -270,10 +269,10 @@ export function fourBarModel(p, m, o) {
   };
   const torqueR = (d) => (energy(d + 1e-5) - energy(d - 1e-5)) / 2e-5;
   const swing = swings(strainR, (d) => !!k.pose(k.th0 + d), m.strainLimit),
-    travel = o?.travel ?? 0.8 * Math.min(...swing);
+    travel = o?.travel ?? Math.min(...swings(strainR, (d) => !!k.pose(k.th0 + d), m.strainLimit / 2));
   const rests = [];
   if (o?.travel == null)
-    rests.push(`travel ${n2(travel, 1)}°: 0.8 of the least swing the strain limit allows, the travelStop default`);
+    rests.push(`travel ${n2(travel, 1)}°: where the most strained flexure sees half the strain limit, a margin of 2`);
   rests.push(
     "each flexure a pin with a torsion spring (pseudo-rigid-body model); solve() gives the beam solver's figure, the flexures' own give included",
   );
@@ -299,11 +298,12 @@ export function fourBarModel(p, m, o) {
   );
   const e = Math.max(strainR(-travel * rad), strainR(travel * rad)),
     lim = m.strainLimit;
+  const sv = strainVerdict(e, lim);
   f(
-    e <= lim ? 'pass' : 'fail',
-    `swung ±${n2(travel, 1)}° the most strained flexure sees ${n2(e * 100, 2)}%, ${e <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%; the strain limit allows ${n2(swing[0], 1)}° down and ${n2(swing[1], 1)}° up`,
+    sv.level,
+    `swung ±${n2(travel, 1)}° the most strained flexure sees ${n2(e * 100, 2)}%, ${sv.says}; the strain limit allows ${n2(swing[0], 1)}° down and ${n2(swing[1], 1)}° up`,
     'flexure.strain',
-    { values: { strain: e, limit: lim, swing } },
+    { values: { strain: e, limit: lim, margin: sv.margin, swing } },
   );
   const T = Math.max(Math.abs(torqueR(-travel * rad)), Math.abs(torqueR(travel * rad)));
   f(
@@ -541,7 +541,7 @@ function sliderMoves(k, d) {
  * @param {SliderCrank} p
  * @param {{ E: number, strainLimit: number, density?: number, name?: string }} m
  * @param {{ travel?: number, torque?: number, printer?: { line: number, layer: number, wall_min?: number } }} [o]
- *   travel: the crank's swing each way (degrees; default 0.8 of the strain-limited swing); torque: at the crank, N m
+ *   travel: the crank's swing each way (degrees; default where the most strained flexure sees half the strain limit); torque: at the crank, N m
  * @returns {{ stroke: number[], slide: (deg: number) => number, rate: (deg: number) => number, force: (deg: number, torque: number) => number,
  *   torque: (deg: number) => number, strain: (deg: number) => number, swing: number[], travel: number, K: number,
  *   guide: number, drop: number, clear: object, grams: number | null, findings: object[], rests: string[] }}
@@ -554,8 +554,7 @@ export function sliderCrankModel(p, m, o) {
   const what = 'sliderCrankModel',
     k = sliderLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   options(what, o);
   const piv = pivotModel(k.fx, k.W, m.E),
     g = parallelGuideModel(k.gl, m),
@@ -592,10 +591,10 @@ export function sliderCrankModel(p, m, o) {
     return (T * 1000 - sg * torqueR(d)) / Math.abs(rateR(d));
   };
   const swing = swings(strainR, (d) => k.xAt(k.th0 + d) != null, m.strainLimit),
-    travel = o?.travel ?? 0.8 * Math.min(...swing);
+    travel = o?.travel ?? Math.min(...swings(strainR, (d) => k.xAt(k.th0 + d) != null, m.strainLimit / 2));
   const rests = [];
   if (o?.travel == null)
-    rests.push(`travel ${n2(travel, 1)}°: 0.8 of the least swing the strain limit allows, the travelStop default`);
+    rests.push(`travel ${n2(travel, 1)}°: where the most strained flexure sees half the strain limit, a margin of 2`);
   rests.push(
     "each flexure a pin with a torsion spring (pseudo-rigid-body model), the slider kept on its line; the guide's leaves let it drop 3δ²/5L",
   );
@@ -610,11 +609,12 @@ export function sliderCrankModel(p, m, o) {
   );
   const e = Math.max(strainR(-travel * rad), strainR(travel * rad)),
     lim = m.strainLimit;
+  const sv = strainVerdict(e, lim);
   f(
-    e <= lim ? 'pass' : 'fail',
-    `swung ±${n2(travel, 1)}° the most strained flexure sees ${n2(e * 100, 2)}%, ${e <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%; the strain limit allows ${n2(swing[0], 1)}° down and ${n2(swing[1], 1)}° up`,
+    sv.level,
+    `swung ±${n2(travel, 1)}° the most strained flexure sees ${n2(e * 100, 2)}%, ${sv.says}; the strain limit allows ${n2(swing[0], 1)}° down and ${n2(swing[1], 1)}° up`,
     'flexure.strain',
-    { values: { strain: e, limit: lim, swing } },
+    { values: { strain: e, limit: lim, margin: sv.margin, swing } },
   );
   const T = Math.max(Math.abs(torqueR(-travel * rad)), Math.abs(torqueR(travel * rad)));
   f(

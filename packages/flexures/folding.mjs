@@ -9,7 +9,7 @@
 // off the bed (a valley fold seen from above). Angles in poses are in degrees, as a cad assembly's are; the models'
 // strain(θ) take radians, as the package's other hinges do. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
-import { letJointModel, need } from './core.mjs';
+import { letJointModel, need, materialOf } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 
 const { cuboid, cylinder, polygon } = jscad.primitives;
@@ -604,7 +604,8 @@ export function foldSheetModel(S, m) {
  * against the material's limit, and every two rigid bodies (panels and lands) apart by the clearance. The bodies are
  * the panels less their hinges' bands (the bars and webs bend, so they are left out; a living hinge's panels sloped
  * back as printed), each the sheet's thickness; geometry is manifold-3d's (an optional peer dependency).
- * @param {Sheet} S @param {import('./core.mjs').Material & { nu?: number }} m
+ * @param {Sheet} S @param {import('./core.mjs').Material & { nu?: number }} m with its strainLimit (refused without one,
+ *   as fold.material: a fold with no limit would go unchecked)
  * @param {{ poses: Record<string, Record<string, number>>, clearance?: number, steps?: number }} o poses: name to
  *   { hinge: degrees }; clearance: the least gap between bodies (default 0.2 mm); steps: stages from flat (default 6)
  * @returns {Promise<{ ok: boolean, findings: { level: 'pass' | 'warn' | 'fail', text: string, code: string, between?: string[], values?: object, refs?: object }[], poses: Record<string, { gap: number, between: string[] | null, strain: Record<string, number> }> }>}
@@ -613,6 +614,7 @@ export function foldSheetModel(S, m) {
 export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}) {
   const Lo = layout(S, 'foldCheck');
   need('foldCheck', {}, m);
+  materialOf('foldCheck', m, { code: 'fold.material' }); // a fold with no limit would go unchecked, and pass
   if (!poses || typeof poses !== 'object' || !Object.keys(poses).length)
     throw refuse('fold.pose', 'foldCheck: give the poses to check, { name: { hinge: degrees } }');
   if (!(clearance >= 0))
@@ -694,13 +696,12 @@ export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}
           e = strain[g.name],
           lim = m.strainLimit,
           md = model.hinges[g.name];
-        if (lim != null)
-          findings.push({
-            level: e <= lim ? 'pass' : 'fail',
-            text: `${pose}: hinge ${g.name} folded ${+a.toFixed(2)}° (${md.pins} pin${md.pins > 1 ? 's' : ''}) sees ${(e * 100).toFixed(2)}% strain, ${e <= lim ? 'within' : 'over'} the limit of ${(lim * 100).toFixed(2)}%${e <= lim ? '' : `: it folds ${+deg(md.angle(lim)).toFixed(1)}° at most; more joints in series, or a longer web`}`,
-            code: 'fold.strain',
-            values: { pose, hinge: g.name, angle: a, strain: e, limit: lim },
-          });
+        findings.push({
+          level: e <= lim ? 'pass' : 'fail',
+          text: `${pose}: hinge ${g.name} folded ${+a.toFixed(2)}° (${md.pins} pin${md.pins > 1 ? 's' : ''}) sees ${(e * 100).toFixed(2)}% strain, ${e <= lim ? 'within' : 'over'} the limit of ${(lim * 100).toFixed(2)}%${e <= lim ? '' : `: it folds ${+deg(md.angle(lim)).toFixed(1)}° at most; more joints in series, or a longer web`}`,
+          code: 'fold.strain',
+          values: { pose, hinge: g.name, angle: a, strain: e, limit: lim },
+        });
         if (Math.abs(rad(a)) > md.pinch)
           findings.push({
             level: 'fail',

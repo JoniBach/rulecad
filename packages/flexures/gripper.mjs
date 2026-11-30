@@ -13,7 +13,7 @@
 // at +y and the lower one its mirror at -y, the print from z = 0 up to the width. The horn turns in the print's own
 // plane (a design cuts the room it sweeps from its ground, as the bench gripper does). Units: mm, N, MPa, degrees.
 import jscad from '@jscad/modeling';
-import { beamProfile, parallelGuideModel, printable, need } from './core.mjs';
+import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict } from './core.mjs';
 
 const { rectangle, roundedRectangle, circle, polygon } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
@@ -337,8 +337,7 @@ export function gripperJaws(p, { part = 'all' } = {}) {
 export function gripperJawsModel(p, m, o) {
   const k = layout(p, 'gripperJawsModel');
   need('gripperJawsModel', {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error('gripperJawsModel: the material needs a strainLimit (flexureMaterial(rules) gives one)');
+  materialOf('gripperJawsModel', m);
   if (!o || typeof o !== 'object')
     throw new Error('gripperJawsModel: give the servo { torque } in N m (an SG90: 0.1765, sg90.stall_torque)');
   const num = (key, d, ok, says) => {
@@ -554,12 +553,12 @@ export function gripperJawsModel(p, m, o) {
       out.push(x);
   else {
     const e = guide.strain(k.stroke);
-    f(
-      e <= m.strainLimit ? 'pass' : 'fail',
-      `fully open the leaves see ${n2(e * 100, 2)}% strain, ${e <= m.strainLimit ? 'within' : 'over'} the limit of ${n2(m.strainLimit * 100, 2)}%`,
-      'flexure.strain',
-      { strain: e, limit: m.strainLimit },
-    );
+    const sv = strainVerdict(e, m.strainLimit);
+    f(sv.level, `fully open the leaves see ${n2(e * 100, 2)}% strain, ${sv.says}`, 'flexure.strain', {
+      strain: e,
+      limit: m.strainLimit,
+      margin: sv.margin,
+    });
   }
 
   let grams = null;

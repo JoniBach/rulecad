@@ -62,6 +62,80 @@ export function need(what, p = {}, m) {
     throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
 }
 
+// The most a strain limit may be, as a fraction. flexureMaterial holds a rule set's flex_strain to the same, so a rule
+// set it takes is never refused here
+export const STRAIN_CAP = 0.5;
+// The stiffest and softest modulus a printed or machined flexure is made of, in MPa: steel is 210,000 and TPU 9.2.
+// Under SOFT, a material is a rubber, and a rubber bends far: one given a strain limit under 5% is a plastic or a
+// metal whose modulus was given in GPa (2.68 for PLA's 2680)
+const E_LEAST = 1,
+  E_MOST = 300000,
+  SOFT = 250,
+  RUBBER_STRAIN = 0.05;
+
+/**
+ * Checks a flexure's material once, for every model that judges a strain against its limit: refuses one with no strain
+ * limit, a limit given as a percent (2 for 2%) and a modulus given in GPa or Pa, each by name and with what to do.
+ * flexureMaterial(rules) makes a material that always passes.
+ * @param {string} what the model's name, for the message
+ * @param {{ E: number, strainLimit?: number }} m the material: E in MPa, strainLimit a fraction (0.02 for 2%)
+ * @param {{ optional?: boolean, code?: string }} [o] optional: a material with no strainLimit passes (the model
+ *   gives no strain verdict then); code: the refusal's code (default 'flexure.material')
+ * @returns {{ E: number, strainLimit?: number }} the material, as it was given
+ */
+export function materialOf(what, m, { optional = false, code = 'flexure.material' } = {}) {
+  const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code });
+  if (!m || typeof m !== 'object') throw refuse('give the material, flexureMaterial(rules) makes one');
+  const { E, strainLimit: lim } = m;
+  if (!(typeof E === 'number' && E > 0)) throw refuse(`the material needs a modulus E above 0 MPa (got ${E})`);
+  if (lim === undefined || lim === null) {
+    if (!optional)
+      throw refuse(
+        "the material needs a strainLimit, the strain it may see as a fraction (flexureMaterial(rules) gives one; a rubber's is its rule set's flex_strain)",
+      );
+  } else if (!(typeof lim === 'number' && lim > 0))
+    throw refuse(
+      `the material's strainLimit is the strain it may see, a fraction above 0 (got ${JSON.stringify(lim)})`,
+    );
+  else if (lim >= STRAIN_CAP)
+    throw refuse(
+      `strainLimit is a fraction: 0.02 for 2% (got ${lim}, which is ${lim * 100}%). flexureMaterial(rules) gives the right one`,
+    );
+  if (E < E_LEAST || E > E_MOST)
+    throw refuse(
+      `E is in MPa, between ${E_LEAST} and ${E_MOST.toLocaleString('en-GB')}: 2680 for PLA, 210,000 for steel (got ${E}). flexureMaterial(rules) gives the right one`,
+    );
+  if (E < SOFT && lim > 0 && lim < RUBBER_STRAIN)
+    throw refuse(
+      `E is in MPa: 2680 for PLA, not 2.68 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is a plastic's or a metal's, and no plastic or metal is under ${SOFT} MPa). flexureMaterial(rules) gives the right one`,
+    );
+  return m;
+}
+
+/**
+ * How a strain is judged against its limit, the same in every model: a pass with the strain at half the limit or less
+ * (a margin of 2 or more: a print is often weaker than its data sheet, and a flexure bends many times), a warning from
+ * there to the limit, and a fail over it. The margin is the limit over the strain.
+ * @param {number} strain @param {number} limit
+ * @returns {{ level: 'pass' | 'warn' | 'fail', margin: number, says: string }} says: a few words for the finding, with
+ *   the limit as a percent ('within the limit of 1.0% (2.4 times)'; 'within the limit of 1.0% but only 1.5 times
+ *   under it, where twice is asked'; 'over the limit of 1.0%')
+ */
+export function strainVerdict(strain, limit) {
+  const e = Math.abs(strain),
+    margin = e > 0 ? limit / e : Infinity,
+    pc = `${+(limit * 100).toFixed(2)}%`,
+    times = Number.isFinite(margin) ? `${+margin.toFixed(2)} times` : 'nothing bends';
+  if (margin >= 2 - 1e-9) return { level: 'pass', margin, says: `within the limit of ${pc} (${times})` };
+  if (e <= limit)
+    return {
+      level: 'warn',
+      margin,
+      says: `within the limit of ${pc} but only ${times} under it, where twice is asked`,
+    };
+  return { level: 'fail', margin, says: `over the limit of ${pc}` };
+}
+
 /**
  * A leaf spring: a cantilever, fixed at x = 0, pushed along y at its tip. The commonest flexure, and the softest.
  * Stiffness E w t³ / 4L³ (3EI/L³); the strain at the root for a tip travel δ is 3tδ / 2L².

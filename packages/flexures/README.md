@@ -6,19 +6,30 @@ Needs JSCAD, [`@rulecad/fea`](https://github.com/JoniBach/rulecad/tree/main/pack
 [`@rulecad/fixings`](https://github.com/JoniBach/rulecad/tree/main/packages/fixings), whose snap pins it passes on. Part of [rulecad](https://github.com/JoniBach/rulecad).
 
 ```js
-import { leaf, leafModel, parallelGuide, parallelGuideModel, serpentine, notchHinge, notchHingeModel, printable } from '@rulecad/flexures';
+import { leaf, leafModel, parallelGuide, parallelGuideModel, serpentine, notchHinge, notchHingeModel, printable, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
+const r = plaRules.rules;                                           // the kit's PLA: its modulus, strength and density, each with its source
+const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' });
+// { E: 2680, strainLimit: 0.0097, ... }: MPa, and the strain it may see, its yield (39 / 2680, 1.46%) over 1.5
 const spring = { length: 40, thickness: 1.26, width: 8 };          // mm: along x, bending along y, width up z
-const pla = { E: 2680, strainLimit: 0.02, name: 'PLA' };           // MPa, and the strain it may see
 const m = leafModel(spring, pla);
-m.stiffness;        // 0.17 N/mm
-m.travel(0.02);     // 16.9 mm: how far before 2% strain
-m.strain(5);        // 0.0059 at 5 mm
-leaf(spring);       // the shape
+m.stiffness;              // 0.17 N/mm
+m.travel(pla.strainLimit); // 8.2 mm: how far before PLA's 0.97%
+m.strain(5);              // 0.0059 at 5 mm
+leaf(spring);             // the shape
 
 printable({ ...spring, travel: 5 }, { line: 0.42, layer: 0.2, wall_min: 0.84 }, pla, m);
-// [{ level: 'pass', text: '1.26 mm thick: 3 lines of 0.42 mm', code: 'flexure.lines' }, { level: 'pass', text: 'at 5 mm of travel the material sees 0.59% strain, within PLA limit of 2.0%', ... }]
+// [{ level: 'pass', text: '1.26 mm thick: 3 lines of 0.42 mm', code: 'flexure.lines' }, { level: 'pass', text: 'at 5 mm of travel the material sees 0.59% strain, within PLA limit of 1.0%', ... }]
 ```
+
+Build the material with `flexureMaterial` from a rule set, as here, rather than by hand: a strain limit is a fraction
+(0.0097, not 0.97), and E is in MPa (2680, not 2.68). Every model that judges a strain refuses a material that gets
+either wrong, by name. The limit is for a flexure bent and held: no fatigue over many cycles and no creep under a steady
+load are modelled, so a part that flexes thousands of times, or stays loaded, wants a lower one or a test print.
+
+Every model judges a strain the same way: it passes with the strain at half the limit or less (a margin of 2: a print is
+often weaker than its data sheet), warns from there to the limit, and fails over it.
 
 ## The flexures
 
@@ -94,7 +105,7 @@ leaf bent, for a picture of the spring at work or a fit check at full travel. Ch
 tip travel 0.3017 and 0.4935 of the length at load parameters PL²/EI of 1 and 2.
 
 ```js
-elastica({ length: 40, thickness: 0.84, width: 8 }, { E: 2680 }, { travel: 20 });
+elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 }); // the PLA above
 // { force: 1.35, travel: 20, shortening: 6.6, angle: 0.79, strain: 0.018, stiffness: 0.068, centreline: [...] }
 ```
 
@@ -139,7 +150,9 @@ print joined. `foldSheetModel`
 gives each hinge's model and where every body is at a set of folds.
 
 `foldCheck(sheet, material, { poses })` checks each pose on the way from flat, in `steps` stages (default 6):
-- `fold.strain`: each hinge's strain against the material's limit, and how far it may fold
+- `fold.strain`: each hinge's strain against the material's limit, and how far it may fold. The material needs its
+  `strainLimit` (`flexureMaterial` gives it): one without is refused as `fold.material`, since its folds would go
+  unchecked
 - `fold.pinch`: a hinge folded past its pinch
 - `fold.clash` and `fold.clearance`: any two rigid bodies (panels and lands) that overlap, or come nearer than the
   clearance (default 0.2 mm), and how far from flat that happens
@@ -337,12 +350,13 @@ between its two links, and rounds into a disc (a knuckle) on each, so no corner 
 also runs the beam solver on the drawn flexures, where the springs-and-pins sums stop being enough.
 
 ```js
-import { fourBar, fourBarModel, bridgeAmplifierModel, tiltedBistableModel, buckledSwitch, buckledSwitchModel } from '@rulecad/flexures';
+import { fourBar, fourBarModel, bridgeAmplifierModel, tiltedBistableModel, buckledSwitch, buckledSwitchModel, flexureMaterial } from '@rulecad/flexures';
 
-const pla = { E: 2680, strainLimit: 0.02, density: 1.24, name: 'PLA' }, flex = { length: 6, thickness: 0.84 };
+const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const flex = { length: 6, thickness: 0.84 };
 const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, pla);
 m.kind;          // 'crank-rocker'
-m.swing;         // [11.2, 11.9] degrees down and up before a joint reaches 2%
+m.swing;         // [5.5, 5.7] degrees down and up before a joint reaches PLA's 0.97%
 m.torque(10);    // 75.6 N·mm at the crank, 10° on (the beam solver: 75.5)
 ```
 
@@ -350,10 +364,14 @@ The figures for that four-bar, and for one of each of the others, all in PLA, 6 
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±9.0° (0.8 of the limit) the rocker turns 3.4° | 5.2 |
-| `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the links lie flat at 0.608 mm of input | 5.7 |
-| `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.62% | 10.6 (strip and frame) |
+| `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.3 |
+| `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.8 |
+| `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.9 |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.62% | 10.8 (strip and frame) |
+
+In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
+they snap through at 1.6%, past what PLA keeps. They show how each part works; to print one that lasts, give it
+thinner or longer leaves, or a tougher material, and check it again.
 
 - **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work). The
   push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel guide, so it
@@ -390,9 +408,9 @@ The figures for that four-bar, and for one of each of the others, all in PLA, 6 
 ### Three rests, a scale and a clutch
 
 ```js
-import { tiltedTristableModel, forceGauge, forceGaugeModel, slipClutch, slipClutchModel } from '@rulecad/flexures';
+import { tiltedTristableModel, forceGauge, forceGaugeModel, slipClutch, slipClutchModel, flexureMaterial } from '@rulecad/flexures';
 
-const pla = { E: 2680, strainLimit: 0.02, density: 1.24, name: 'PLA' };
+const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
 const t = tiltedTristableModel({ outer: { length: 45, angle: 7 }, inner: { length: 32, angle: 7 }, thickness: 0.84, width: 6 }, pla);
 t.places;        // [0, 7.93, 13.31] mm down: where it rests
 const g = forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, pla);
@@ -403,9 +421,12 @@ c.torque;        // 73.5 N·mm: past this it slips
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.83 N takes it to its middle rest, 7.93 mm down, and 5.08 N to its last, 13.31 mm down; 0.55 N and 0.43 N bring it back; 1.84% on the way | 42.6 |
-| `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.276 N/mm (24EI / L³ without the rounds: 0.257); 5.39 mm and 0.93% at 1.5 N; ticks 1.78 mm apart; the needle drops 0.45 mm | 7.5 |
-| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 1.49 N, so it slips at 73.5 N·mm; 0.55%; 12 clicks a turn | 7.9 (hub and ring) |
+| `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.83 N takes it to its middle rest, 7.93 mm down, and 5.08 N to its last, 13.31 mm down; 0.55 N and 0.43 N bring it back; 1.84% on the way | 43.3 |
+| `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.276 N/mm (24EI / L³ without the rounds: 0.257); 5.39 mm and 0.93% at 1.5 N; ticks 1.78 mm apart; the needle drops 0.45 mm | 7.6 |
+| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 1.49 N, so it slips at 73.5 N·mm; 0.55%; 12 clicks a turn | 8.0 (hub and ring) |
+
+In the kit's PLA the tristable fails `flexure.strain` (1.84% against 0.97%), and the gauge and the clutch warn: they
+are within the limit, but under the twice it asks.
 
 - **The tristable** is two tilted-leaf bistables in series. The outer pair carries a stage, a bar 16 mm deep that holds
   the inner pair's roots, and the inner pair carries the shuttle. Each pair snaps over on its own, so the shuttle rests
@@ -438,9 +459,9 @@ c.torque;        // 73.5 N·mm: past this it slips
 ### Two more bistables, and gear teeth with no play
 
 ```js
-import { youngBistableModel, tensuralBistableModel, splitToothGear, splitToothGearModel } from '@rulecad/flexures';
+import { youngBistableModel, tensuralBistableModel, splitToothGear, splitToothGearModel, flexureMaterial } from '@rulecad/flexures';
 
-const pla = { E: 2680, strainLimit: 0.02, density: 1.24, name: 'PLA' };
+const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
 const y = youngBistableModel({ spacing: 46, thickness: 0.84, width: 6 }, pla);
 y.second;        // 60.7 degrees: the coupler's turn to where it rests again
 const t = tensuralBistableModel({ length: 18, spacing: 12, angle: 7, thickness: 0.84, width: 6 }, pla);
@@ -451,9 +472,11 @@ g.hold;          // 76.6 N·mm carried with no backlash
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `youngBistable`, spacing 46, arms 0.84 | 13.64 N·mm turns the coupler, 12° on; past 30.6° it turns on by itself and rests 60.7° round (the four-bar: 61.8°); 5.12 N·mm brings it back; 0.99% on the way, 0.5% held over (2.03 times under 2%) | 9.1 (mover 5.6, ground 3.4, pins) |
-| `tensuralBistable`, segments 18 at 7°, anchors 12 apart | 2.76 N switches it, 1.14 mm in; past 3.06 mm it snaps on and rests 5.67 mm along; 0.88 N brings it back; 33.6 N in each thin segment through the middle on a rigid slab, 22.1 N as drawn; 0.99% (2.02 times under 2%) | 21.6 |
-| `splitToothGear`, module 2, 24 teeth | each half 16.98 N/mm, pushed back 0.1 mm: 1.7 N on each flank, 0.33%; no backlash up to 76.6 N·mm; a half closes its slit at 5.11 N (1.01%); at the hold 0.67% (2.99 times under 2%) | 11.9 |
+| `youngBistable`, spacing 46, arms 0.84 | 13.64 N·mm turns the coupler, 12° on; past 30.6° it turns on by itself and rests 60.7° round (the four-bar: 61.8°); 5.12 N·mm brings it back; 0.99% on the way, 0.5% held over (a margin of 0.98 on PLA's 0.97%) | 9.2 (mover 5.7, ground 3.5, pins) |
+| `tensuralBistable`, segments 18 at 7°, anchors 12 apart | 2.76 N switches it, 1.14 mm in; past 3.06 mm it snaps on and rests 5.67 mm along; 0.88 N brings it back; 33.6 N in each thin segment through the middle on a rigid slab, 22.1 N as drawn; 0.99% (a margin of 0.98 on PLA's 0.97%) | 21.9 |
+| `splitToothGear`, module 2, 24 teeth | each half 16.98 N/mm, pushed back 0.1 mm: 1.7 N on each flank, 0.33%; no backlash up to 76.6 N·mm; a half closes its slit at 5.11 N (1.01%); at the hold 0.67% (a margin of 1.45 on PLA's 0.97%) | 12.1 |
+
+In the kit's PLA the two bistables are just over the limit and fail `flexure.strain`, and the gear warns.
 
 - **The Young bistable** is the patent's (Jensen, Howell and Roach, US 6215081, FIGS. 4a to 5b): two links. The
   ground carries two pins; the mover is two compliant arms joined by a rigid coupler, each arm turning on its pin at one
@@ -521,9 +544,9 @@ arithmetic:
 
 ```js
 import { size, ports, report, constantForce } from '@rulecad/flexures';
-const trigger = size.constantForce({ force: 10, stroke: 8, width: 8, material: pla }, x1c);   // { leaf: 70, thickness: 3.36, crank: 35, … }
+const trigger = size.constantForce({ force: 5, stroke: 6, width: 8, material: pla }, x1c);    // { leaf: 100, thickness: 3.36, crank: 50, … }
 const pin = ports('constantForce', trigger).pin.at;                                             // where the crank's pin goes
-report([{ name: 'trigger', kind: 'constantForce', params: trigger, travel: 8, stop: 10 }], x1c, pla).ok;
+report([{ name: 'trigger', kind: 'constantForce', params: trigger, travel: 6, stop: 8 }], x1c, pla).ok;
 ```
 
 Requirements belong in the design's variables, each with its rule and source, as the printer's and the material's do;
@@ -815,7 +838,9 @@ push-push latch is built from a plunger module and a track module placed at the 
 - **A stage that turns.** `xyThetaStage` stands a cartwheel on the XY stage, for x, y and a turn about z in one flat
   piece. A z axis would need leaves lying one over another, which cannot print flat without support. Pushed at the
   hub, the guides also turn a little under the push's moment, so the hub is about 18% softer along x than one guide;
-  the model includes it and agrees with the beam solver within 1%.
+  the model includes it and agrees with the beam solver within 1%. Give `xyThetaStageModel(p, material, { travel:
+  [x, y, turn] })` the travel the design asks (mm along x and y, degrees about z) and `flexure.strain` passes, warns or
+  fails it; with none, it warns that the strain is not checked.
 - **A straight stage.** The parallel guide (`parallelGuide`), and the compound guide that cancels its drop, are the
   straight stages: a cross-spring stage adds nothing to them.
 
