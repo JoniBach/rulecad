@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same catch with a 2.5 mm lip bends well within the limit under the same push",
+  "code": "lamina.body",
+  "level": "pass",
+  "must_not": ["lamina.body"]
+}

@@ -71,7 +71,7 @@ export async function flooded(spec, lamina) {
     bridges: undefined,
     guides: undefined,
     finish: undefined,
-    check: { ...(spec.check || {}), fe: false, frame: false },
+    check: { ...(spec.check || {}), fe: false, frame: false, body: false }, // (the probe sweeps the room: no strength checks)
   };
   const probe = await stage('flood probe', probeSpec, async () => {
     const r = await lamina(probeSpec);
