@@ -121,3 +121,29 @@ test('a pad or a slot turned 45 degrees is tested turned', async () => {
   h.ccw_rotation = 90;
   assert.match(madeFail(await checks(slot, { jlcpcb }))?.text ?? '', /slot\) breaks through the board's edge/);
 });
+
+// A board with a notch: a square-cornered pad whose corners are all on the board, but whose middle lies across the
+// notch, has copper over the gap the fab mills out
+test('a square pad lying across a notch in the board fails, though its corners are all on the board', async () => {
+  const notched = shape.polygon([
+    [0, 0],
+    [30, 0],
+    [30, 20],
+    [20, 20],
+    [20, 10],
+    [10, 10],
+    [10, 20],
+    [0, 20],
+  ]);
+  const at = (y) => ({
+    ...squarePad(0),
+    x: 15,
+    y,
+    pads: [{ pin: '1', smd: true, hint: '1', x: 0, y: 0, w: 14, h: 2 }],
+  });
+  const board = (y) => render({ outline: notched, thickness: 1.6, track: 0.25, parts: [at(y)], nets: {} });
+  const across = await checks(await board(12), { jlcpcb });
+  assert.ok(outlineFail(across), `a fail about the outline (the check said: ${said(across)})`);
+  const below = await checks(await board(8), { jlcpcb });
+  assert.ok(!outlineFail(below), `1 mm below the notch it is on the board (the check said: ${said(below)})`);
+});

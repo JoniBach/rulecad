@@ -2380,10 +2380,14 @@ function toEdge(points, x, y) {
   }
   return d;
 }
+// Do two line segments (a-b and c-d) cross, each passing through the other (not where they only touch)?
+function segmentsCross(a, b, c, d) {
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
 // How near two line segments (a-b and c-d) come, in mm: 0 where they cross or touch
 function segmentGap(a, b, c, d) {
-  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
+  if (segmentsCross(a, b, c, d)) return 0;
   return Math.min(
     toEdge([c, d], a.x, a.y),
     toEdge([c, d], b.x, b.y),
@@ -2459,12 +2463,22 @@ function copperShape(e) {
 function reachPast(outline, s) {
   const from = s.pts.map((q) => (inside(outline, q.x, q.y) ? 1 : -1) * toEdge(outline, q.x, q.y)); // inward
   if (from.some((f) => f < 0)) return s.r - Math.min(...from); // a corner outside: the farthest out, and its rounding
-  let near = Infinity; // every corner inside: how near the outline's sides come to the core's (0 where they cross)
+  let near = Infinity, // every corner inside: how near the outline's sides come to the core's (0 where they cross)
+    crossed = false;
   const n = s.pts.length,
     sides = n < 3 ? [[0, n - 1]] : s.pts.map((_, i) => [i, (i + 1) % n]);
   for (const [i, k] of sides)
-    for (let j = 0; j < outline.length; j++)
-      near = Math.min(near, segmentGap(s.pts[i], s.pts[k], outline[j], outline[(j + 1) % outline.length]));
+    for (let j = 0; j < outline.length; j++) {
+      const c = outline[j],
+        d = outline[(j + 1) % outline.length];
+      crossed ||= segmentsCross(s.pts[i], s.pts[k], c, d);
+      near = Math.min(near, segmentGap(s.pts[i], s.pts[k], c, d));
+    }
+  // The outline cuts into the core (a notch in the board poking into a pad between its corners): the shape crosses the
+  // edge even with square corners (r 0), by as deep as the outline's corners reach into it
+  const deep =
+    n < 3 ? 0 : Math.max(0, ...outline.filter((q) => inside(s.pts, q.x, q.y)).map((q) => toEdge(s.pts, q.x, q.y)));
+  if (crossed || deep > 1e-9) return s.r + Math.max(deep, 1e-3);
   return s.r - near;
 }
 
