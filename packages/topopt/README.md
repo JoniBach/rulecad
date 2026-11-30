@@ -186,8 +186,8 @@ result.stress;     // { peak, limit }: the largest stress in the result's solid 
 - **How:** each cell's stress at its centre, as if solid, gets its own limit, scaled by its density so an empty cell's
   limit vanishes (Senhora, Giraldo-Londoño, Menezes, Paulino 2020). An augmented Lagrangian keeps them all: every 5
   steps its multipliers are raised where a limit is broken, and its penalty grows. Each step is a step of the method
-  of moving asymptotes (`mma`, after Svanberg's 2007 code, also exported; that code is under the GPL, see
-  [THIRD-PARTY.md](THIRD-PARTY.md)), and needs one more solve, for the adjoint.
+  of moving asymptotes (`mma`, also exported: written from Svanberg's 1987 paper and his 2007 notes), and needs one
+  more solve, for the adjoint.
 - **Cost:** about a thousand steps, each with two solves, against about two hundred with one for the stiffest layout.
   Start on coarse cells.
 - **Supports and loads:** every cell is limited, those where the part is held and loaded too, so give them some area
@@ -200,12 +200,12 @@ result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells
 | | Space used | Compliance | Peak stress, on its cells | Peak stress, as made |
 |---|---|---|---|---|
 | Stiffest at 40% | 40.0% | 373 N·mm | – | 67.2 MPa |
-| Lightest under 25 MPa | 39.4% | 426 N·mm | 26.2 MPa | 36.6 MPa |
+| Lightest under 25 MPa | 37.5% | 433 N·mm | 26.2 MPa | 37.8 MPa |
 
 ![The L-bracket, stiffest and stress-limited](reference/lbracket.svg)
 
 For the same material, the stress-limited bracket draws its members together with filleted joints, and its peak stress
-falls by 46%. Two things to know:
+falls by 44%. Two things to know:
 
 - **A sharp corner in the space stays sharp.** The domain's inside corner is where both arms meet, and both results
   keep material there; on finer cells its stress keeps rising. The limit holds to within 5% on the optimiser's own
@@ -283,7 +283,7 @@ stiffness (which goes as the width cubed), so `result.mechanism` reports what th
 less than the run's progress figures suggested. `result.mechanism.copies` gives the eroded and dilated copies' travels.
 
 The eroded copy alone leaves the dilated one free to stiffen: made a little thick, the hinges of the PLA inverter
-below fill in and its output moves 0.023 mm against 1.81 mm as made. With `robust: true` the worst of the three copies
+below fill in and its output moves 0.017 mm against 1.87 mm as made. With `robust: true` the worst of the three copies
 is optimised, by the bound formulation (Bendsøe, Olhoff and Taylor 1983, as Wang, Lazarov and Sigmund 2011 use it):
 one more variable z is minimised under each copy's minus travel over the first step's, z for each, so whichever
 copy moves least is the one improved. Two more things come with it, as in da Silva, Beck and Sigmund (2019): the filter
@@ -292,10 +292,12 @@ edge survives erosion and the copies cheat there; and so the cells at the suppor
 
 | PLA inverter, 1 mm cells, 10 N | Travel as made | Made thin | Made thick | Space used |
 |---|---|---|---|---|
-| Eroded copy (default) | 1.81 mm | 0.92 mm | 0.023 mm | 30% |
-| Worst of three (`robust`) | 2.99 mm | 0.92 mm | 0.93 mm | 23.3% |
+| Eroded copy (default) | 1.87 mm | 16.7 mm | 0.017 mm | 29.4% |
+| Worst of three (`robust`) | 2.56 mm | 1.50 mm | 1.50 mm | 23.3% |
 
-The worst copy moves 40 times as far. The robust layout leaves its volume unused (more material would not move the
+The worst copy moves about 90 times as far. (Made a little thin, the default layout's hinges all but part, so it
+moves far and weakly. These layouts are sensitive to where the run goes: a volume of 0.300001 in place of 0.3 moves
+the default layout's output anywhere from 0.3 to 1.9 mm, so read these as one run's figures.) The robust layout leaves its volume unused (more material would not move the
 worst copy further). On these cells, with a 1.5 mm filter, it keeps two joints where cells meet only at a corner, in all
 three copies: a hinge a node wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter moved
 0.02 mm, so on cells this coarse the robust inverter is a layout to read, not a part to print: its members are one
@@ -315,8 +317,8 @@ result.stress; // { peak, limit, strain, strainLimit, force, travel }
 `peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
 `force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
 linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 12.1 MPa and the output moves 1.81 mm,
-so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 12.1 = 6.6 N, its output then 1.2 mm along.
+20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 7.7 MPa and the output moves 1.87 mm,
+so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 7.7 = 10.5 N, its output then 2.0 mm along.
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -328,16 +330,20 @@ solid carry huge stresses, held the output still: the travel went to 0 at every 
 
 | PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
 |---|---|---|---|---|---|
-| Checked only (default) | 12.1 MPa | | | 1.81 mm | 0.023 mm |
-| Optimised under it (`robust`) | 4.03 MPa | 0.72 MPa | 6.66 MPa | 1.90 mm | 1.28 mm |
+| Checked only (default) | 7.67 MPa | | | 1.87 mm | 0.017 mm |
+| Optimised under it (`robust`) | 0.28 MPa | 0.003 MPa | 1.26 MPa | 0.008 mm | 0.008 mm |
 
 **Experimental: the figures above are one machine's.** A mechanism optimised under a limit is sensitive to the
 floating point of the machine it runs on. The same problem in CI ended within 2% of the limit with the worst copy
 moving 0.55 mm and in more than one piece (macOS), 5.7% over (Linux), and within 2% (Windows). It always cuts the
 checked-only layout's peak by more than half, but check the result as drawn (`cad check` finds loose pieces) before
-printing it, and read its peak in `result.stress`. Making it hold the same on every machine is left.
+printing it, and read its peak in `result.stress`. Making it hold the same on every machine is left. Since the method
+of moving asymptotes was rewritten (0.4.0), the run in the table ends well under the limit but hardly moving; with a
+volume of 0.300001 or 0.29999 in place of 0.3 its output moves 0.77 or 0.56 mm, and the code before the rewrite did
+the same (0.66 mm at 0.300001): the result is that sensitive to where the run goes, so try a volume a hair either side
+when one barely moves.
 
-On the machine above, the design as made keeps to the limit and still moves its output 1.9 mm. Made a little thick, its peak is 66% over:
+Before the rewrite, on one machine, the design as made kept to the limit (4.03 MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over:
 the dilated copy's limits are in the problem but did not hold by the time it settled (its stopping test is the travel,
 not the limit). So read `result.stress.copies` before trusting a thick print, and keep the input force under the
 `force` reported. Earlier tries, without the three copies: the augmented Lagrangian added to the eroded copy's travel
@@ -422,9 +428,12 @@ Its gradients agree with finite differences through the filter and the projectio
   Structural Mechanics* 11, 523–544.
 - Svanberg (1987). The method of moving asymptotes: a new method for structural optimization. *International Journal
   for Numerical Methods in Engineering* 24, 359–373.
+- Svanberg (2007). MMA and GCMMA, two methods for nonlinear optimization. Notes, KTH Royal Institute of Technology,
+  Stockholm.
 
 ## Licence
 
-MIT (see [LICENSE](LICENSE)), except the method of moving asymptotes: `mma`, `subsolve` and `gauss` in topopt.mjs
-follow Krister Svanberg's MATLAB code, which is under the GNU General Public License version 3 or later. Until they are
-rewritten, read [THIRD-PARTY.md](THIRD-PARTY.md) before you copy or reuse them.
+MIT (see [LICENSE](LICENSE)), all of it. The method of moving asymptotes (`mma`) is written from Svanberg's published
+papers, his 1987 paper and his 2007 notes (in the references above), since version 0.4.0. Versions 0.2.2 to 0.3.9 carried
+a translation of his MATLAB code, which is under the GNU General Public License version 3 or later: if you copied `mma`
+from one of those, take it again from a later version.
