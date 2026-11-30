@@ -2278,32 +2278,145 @@ async function since(d) {
 // A release commits only its own files, so other work in progress can stay as it is (another object, an assembly, the
 // docs). What it can't release past is uncommitted shared code (lib/, bin/) or a rule or layout it uses: those would
 // be in the build but not in the release.
+// git names the files from the repository's root, which may be above the workspace (a workspace in a folder of a larger
+// repository): only the workspace's own files are asked for (-- .), and named from the workspace.
 function onlyChanged(allowed) {
-  const dirty = git('status', '--porcelain', '--untracked-files=all')
+  let porcelain, prefix;
+  try {
+    porcelain = git('status', '--porcelain', '--untracked-files=all', '--', '.');
+    prefix = git('rev-parse', '--show-prefix');
+  } catch (e) {
+    if (/not a git repository/.test(e.stderr || e.message)) return; // (a dry run outside git: a release is refused first)
+    throw e;
+  }
+  const dirty = porcelain
     .split('\n')
     .filter(Boolean)
-    .map((l) => l.slice(3).replace(/^"|"$/g, ''));
+    .map((l) => l.slice(3).replace(/^"|"$/g, ''))
+    .map((f) => (f.startsWith(prefix) ? f.slice(prefix.length) : f));
   const shared = dirty.filter((f) => !allowed.includes(f) && /^(lib|bin)\//.test(f));
   if (shared.length)
     throw new Error(`commit shared code first (the release would build with it): ${shared.join(', ')}`);
 }
 
-function commitAndTag(paths, subject, tag, message) {
-  git('add', '--', ...paths);
-  git('commit', '-q', '-m', subject, ...(opt('trailer') ? ['--trailer', opt('trailer')] : []), '--', ...paths); // only these, whatever else is staged
-  git('tag', '-a', tag, '-m', message);
-  if (opt('push')) {
-    git('push', '-q', 'origin', 'HEAD');
-    git('push', '-q', 'origin', tag);
+// A release is a git commit and a tag, so before anything is written: git is there, the workspace is in a repository,
+// and git has a name and email address to put on the commit. Each missing one is said in plain words, with what to run.
+function releasable() {
+  try {
+    git('rev-parse', '--is-inside-work-tree');
+  } catch (e) {
+    if (e.code === 'ENOENT')
+      throw new Error(
+        'not released: a release is kept in git (a commit and a tag), and git is not installed on this computer. Install it (https://git-scm.com), then release again',
+      );
+    throw new Error(
+      `not released: a release is kept in git (a commit and a tag), and ${WS} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
+    );
+  }
+  try {
+    git('var', 'GIT_AUTHOR_IDENT');
+    git('var', 'GIT_COMMITTER_IDENT');
+  } catch {
+    throw new Error(
+      'not released: git has no name and email address to put on the release. Run git config user.name "Your Name" and git config user.email "you@example.com" (add --global to use them in every repository), then release again',
+    );
   }
 }
 
+// What git said when it refused, without its hints: the hook's own words, or git's reason
+const gitSaid = (e) =>
+  String(e.stderr || e.stdout || e.message)
+    .split('\n')
+    .map((l) => l.trim().replace(/^(fatal|error): /, ''))
+    .filter((l) => l && !/^hint:/.test(l) && !/^Command failed/.test(l))
+    .join('; ')
+    .replace(/\.$/, '') || 'no reason given';
+
+// The files a release is about to change, as they are now (null: not there yet), to put back if git refuses it
+const keep = (list) => new Map(list.map((f) => [f, fs.existsSync(f) ? readOwnText(f) : null]));
+
+// Commit the release's files and tag the commit. If git refuses either (a hook that fails, a tag that can't be
+// signed), everything is put back as it was before the release: the commit (if it was made), what was staged, and the
+// files in kept (its version and changelog), so that the release can simply be run again.
+function commitAndTag(paths, subject, tag, message, kept) {
+  const head = (() => {
+    try {
+      return git('rev-parse', '--verify', '-q', 'HEAD');
+    } catch {
+      return null; // (a repository with no commit yet)
+    }
+  })();
+  let index = null;
+  try {
+    index = git('write-tree'); // what is staged now, to stage again
+  } catch {
+    // (an index git can't write as a tree: the release's files are unstaged instead)
+  }
+  let step = 'commit';
+  try {
+    git('add', '--', ...paths);
+    git('commit', '-q', '-m', subject, ...(opt('trailer') ? ['--trailer', opt('trailer')] : []), '--', ...paths); // only these, whatever else is staged
+    step = 'tag';
+    git('tag', '-a', tag, '-m', message);
+  } catch (e) {
+    let undone = true;
+    try {
+      if (step === 'tag') head ? git('reset', '-q', '--soft', head) : git('update-ref', '-d', 'HEAD');
+      if (index) git('read-tree', index);
+      else if (head) git('reset', '-q', '--', ...paths);
+      else git('rm', '-q', '--cached', '--ignore-unmatch', '--', ...paths);
+    } catch {
+      undone = false;
+    }
+    for (const [f, text] of kept) text == null ? fs.rmSync(f, { force: true }) : fs.writeFileSync(f, text);
+    throw new Error(
+      `not released: git refused the release's ${step} (${gitSaid(e)}). ${
+        undone
+          ? 'Your files are as they were before the release'
+          : `Your files are as they were before the release, but git's own record may not be: see git status${step === 'tag' ? ' and git log' : ''}`
+      }. Put that right, then release again`,
+    );
+  }
+  if (opt('push'))
+    try {
+      git('push', '-q', 'origin', 'HEAD');
+      git('push', '-q', 'origin', tag);
+    } catch (e) {
+      throw new Error(
+        `released and tagged ${tag} here, but not pushed: git said ${gitSaid(e)}. Push it when you can: git push --follow-tags`,
+      );
+    }
+}
+
+// Add a release's entry at the top of its project's changelog. An entry for the same name and version that was never
+// committed (left by a release that went wrong part way) is replaced, never repeated. One that was committed is a real
+// release and stays: an object named as its project (lamp/lamp) has entries headed as the project's own (lamp 0.1.0).
 function changelog(dir, heading, message, reasons) {
   const f = path.join(dir, 'CHANGELOG.md');
-  const old = fs.existsSync(insideWorkspace(f)) ? readOwnText(f).replace(/^# .*\n+/, '') : '';
+  const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`,
+    logFile = path.relative(WS, f).split(path.sep).join('/');
+  const entries = (text) => text.replace(/^# .*\n+/, '').split(/^(?=## )/m);
+  const committed = new Map(); // heading -> how many committed entries have it
+  try {
+    for (const e of entries(git('show', `HEAD:./${logFile}`)))
+      if (e.startsWith(same)) committed.set(e.split('\n')[0], (committed.get(e.split('\n')[0]) || 0) + 1);
+  } catch {
+    // (no commit yet, or the changelog was never committed: every entry for this release is a leftover)
+  }
+  const old = fs.existsSync(insideWorkspace(f))
+    ? entries(readOwnText(f))
+        .filter((e) => {
+          if (!e.startsWith(same)) return true;
+          const h = e.split('\n')[0],
+            n = committed.get(h) || 0;
+          committed.set(h, n - 1);
+          return n > 0;
+        })
+        .join('')
+    : '';
   const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
   fs.writeFileSync(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`);
-  return path.relative(WS, f).split(path.sep).join('/'); // (git's terms: forward slashes)
+  return logFile; // (git's terms: forward slashes)
 }
 
 // An object's print checks: printcheck's, and for parts printed in place, theirs (lib/inplace.mjs)
@@ -2356,7 +2469,11 @@ async function releaseObject(d, { batch = false } = {}) {
     `projects/${d.project}/CHANGELOG.md`,
     path.relative(WS, printsFile(d)).split(path.sep).join('/'),
   ];
-  if (!batch) onlyChanged(allowed); // releaseAll checked the whole tree first
+  if (!batch) {
+    releasable(); // releaseAll checked these first
+    onlyChanged(allowed);
+  }
+  const kept = keep([d.json, path.join(d.dir, 'CHANGELOG.md')]);
   fs.writeFileSync(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
   commitAndTag(
@@ -2364,6 +2481,7 @@ async function releaseObject(d, { batch = false } = {}) {
     `${tag}: ${message}`,
     tag,
     `${kind}: ${message}${b.circuit ? `\n\nengine: ${engineId()}` : ''}`,
+    kept,
   );
   console.log(`tagged ${tag}${opt('push') ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`);
 }
@@ -2435,20 +2553,22 @@ async function releaseProject(project) {
       .join(', ')}`,
   );
   if (opt('dry-run')) return;
+  releasable();
   onlyChanged([
     `projects/${project}/project.json`,
     `projects/${project}/CHANGELOG.md`,
     `projects/${project}/prints.jsonl`,
   ]);
-  p.version = version;
-  p.release = manifest;
-  fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n');
+  const kept = keep([pj, path.join(dir, 'CHANGELOG.md')]);
+  // The release's version and the versions of its objects (fields of the project schema), the rest of the file as it was
+  fs.writeFileSync(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest));
   const log = changelog(dir, `${project} ${version} (${kind}), ${today()}`, message, reasons);
   commitAndTag(
     [`projects/${project}/project.json`, log],
     `${project}@${version}: ${message}`,
     `${project}@${version}`,
     `${kind}: ${message}\n\n${JSON.stringify(manifest)}`,
+    kept,
   );
   console.log(`tagged ${project}@${version}`);
 }
@@ -2467,6 +2587,7 @@ async function releaseAll(project) {
     `projects/${project}/prints.jsonl`,
     ...changed.flatMap((d) => files(d, readObject(d))),
   ]);
+  if (!opt('dry-run')) releasable(); // (before any object is released)
   onlyChanged([...allowed]);
   for (const d of changed) await releaseObject(d, { batch: true });
   if (!opt('dry-run')) await releaseProject(project);
