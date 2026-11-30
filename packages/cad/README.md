@@ -1290,7 +1290,7 @@ limit it stands. The stress limit cannot reach a member with no strength or no s
 link, each panel, a beam whose alloy gives no strength. Those it passed over are said once, as
 `frame.size.unchecked` (info): `the stress limit does not reach 12 join links (no strength and no section modulus):
 their stress is not checked by the sizing` (`frame.stress` holds each join's moment against its fitting's strength, where the kit gives one);
-`--size` prints the same as its last line, and `--json` lists them as `unchecked`. `cad frame <project>/<assembly>
+`--size` prints the same under its limits, and `--json` lists them as `unchecked`. `cad frame <project>/<assembly>
 --size` prints the table:
 
 ```

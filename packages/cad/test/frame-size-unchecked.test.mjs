@@ -33,6 +33,11 @@ test('frame sizing: a post and an arm joined blind name the join link the stress
     );
     const r = JSON.parse(cad('frame', 'frame/arm', '--size', '--json'));
     assert.deepEqual(r.unchecked, [{ member: 'join 1', why: 'no strength and no section modulus' }]);
+    // the table says the same, under its limits
+    assert.match(
+      cad('frame', 'frame/arm', '--size'),
+      /\nlimits: [^\n]*\nnot checked: the stress limit does not reach 1 join link \(no strength and no section modulus\)/,
+    );
     const f = cad.findings('check', 'frame/arm', '--json'),
       u = f.filter((x) => x.code === 'frame.size.unchecked');
     assert.equal(u.length, 1, f.map((x) => `${x.code}: ${x.text}`).join('\n'));

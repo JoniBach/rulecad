@@ -1,0 +1,10 @@
+{
+  "check": "frame-sizing",
+  "about": "the same cantilever and bars with the 50 mm bar's mass per metre misspelt 'mas': sizing must refuse the key by name rather than pass it over and weigh the bar from its density",
+  "code": "fea.frame.input",
+  "level": "fail",
+  "text": "did you mean \"mass\"",
+  "must_not": [
+    "sizing.met"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "check": "frame-sizing",
+  "about": "the same bars with the 50 mm bar's mass per metre spelt right: the 50 mm bar is the lightest within the margin of 2",
+  "code": "sizing.met",
+  "level": "pass",
+  "text": "g: bar 50"
+}
