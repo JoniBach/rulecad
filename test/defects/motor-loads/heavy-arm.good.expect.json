@@ -1,0 +1,8 @@
+{
+  "check": "motor-loads",
+  "about": "the same motor turning a 15 g arm 120 mm long with the same 10 g payload: about 0.02 N m by hand, well inside the motor's 0.417",
+  "code": "motor.torque",
+  "level": "pass",
+  "text": "counted: the parts' own 15 g, 10 g of payload",
+  "must_not": [{ "code": "motor.accel", "level": "fail" }]
+}

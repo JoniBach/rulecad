@@ -1361,7 +1361,8 @@ async function drawing(model, motion, { turn, tilt, camera, renderer, mid, spin 
     b.textContent = text;
     c.className = `chip${level ? ` ${level}` : ''}`;
   };
-  // A mass carried beyond a joint, at these joint values, as motors.mjs's loadAt
+  // What a joint's motor works against at these joint values, as lib/carried.mjs's driveLoadAt: every mass carried beyond
+  // it (the parts, the bought parts, the declared masses, the payload: the page's task.loads) and the declared torques
   const byChild = new Map(mo.joints.map((x) => [x.child, x]));
   const loadAt = (j, worlds) => {
     const Par = j.parent < 0 ? j.a : mul(worlds[j.parent], j.a),
@@ -1376,9 +1377,10 @@ async function drawing(model, motion, { turn, tilt, camera, renderer, mid, spin 
       }
       return false;
     };
-    let total = 0;
+    let total = 0,
+      push = 0;
     for (const l of T.loads || []) {
-      if (l.joint === j.id) total += l.value;
+      if (l.joint === j.id) push += Math.abs(l.value);
       else if (l.mass != null && beyond(l.item)) {
         const W = worlds[l.item],
           X = [
@@ -1401,7 +1403,8 @@ async function drawing(model, motion, { turn, tilt, camera, renderer, mid, spin 
               ) / 1000;
       }
     }
-    return Math.abs(total);
+    // a declared torque or force adds in the direction that makes it worse, never cancelling the weight (lib/carried.mjs)
+    return Math.abs(total) + push;
   };
   const updateStrip = (worlds, q, tip) => {
     let worst = Infinity;

@@ -16,6 +16,7 @@ import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { isPlainName } from './names.mjs';
 import { solidFill } from './optimise.mjs';
+import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
 
 const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
@@ -233,53 +234,22 @@ export function trainFrom(motion, id) {
   return { root: j.id, ratio, efficiency, stages, slide, locks };
 }
 
-// World axis of a joint and the world position of a point on an item
+// The world position of a point on an item (a joint's axis, the masses it carries and their sum: lib/carried.mjs)
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
-export const axisOf = (motion, worlds, j, mul) => {
-  const P = j.parent < 0 ? j.a : mul(worlds[j.parent], j.a);
-  return { O: [P[3], P[7], P[11]], Z: [P[2], P[6], P[10]] };
-};
+export { axisOf };
 const sub = (a, b) => a.map((x, i) => x - b[i]),
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-// The load at one joint, at one set of joint values (N m on a revolute, N on a slide), from every mass carried beyond it
-function loadAt(motion, loads, worlds, j, mul) {
-  const { O, Z } = axisOf(motion, worlds, j, mul),
-    byChild = new Map(motion.joints.map((x) => [x.child, x]));
-  const beyond = (k) => {
-    for (let i = k, n = 0; i >= 0 && n < 99; n++) {
-      const x = byChild.get(i);
-      if (!x) return false;
-      if (x === j) return true;
-      i = x.parent;
-    }
-    return false;
-  };
-  let total = 0,
-    push = 0;
-  for (const l of loads) {
-    if (l.joint === j.id && l.belt) push += Math.abs(l.value);
-    else if (l.joint === j.id) total += l.value;
-    else if (l.mass != null && beyond(l.item)) {
-      const X = rowsAt(worlds[l.item], [l.frame[3], l.frame[7], l.frame[11]]),
-        g = motion.gravity || [0, 0, -1],
-        F = g.map((c) => (c * l.mass * G) / Math.hypot(...g));
-      total += j.type === 'prismatic' ? dot(Z, F) : dot(Z, cross(sub(X, O), F)) / 1000;
-    }
-  }
-  // (a belt's push at the carriage's acceleration goes either way along the travel, so it adds to the rest in the
-  // direction that makes it worse: on a vertical axis, the weight plus the push upward, never the weight less it)
-  return push ? total + (total < 0 ? -push : push) : total;
-}
-
-// The worst load on a joint: at each named pose, and with the motor run through its range
-function worstLoad(motion, loads, j, drive, { placeItems, jointValues, mul }) {
+// The worst load on a joint (N m, or N on a slide): at each named pose, and with the motor run through its range. The
+// masses are everything the machine carries (pointMasses: its parts, the declared masses, the task's payload); the loads
+// are the torques and forces declared on joints
+function worstLoad(motion, masses, loads, j, drive, { placeItems, jointValues, mul }) {
   let worst = 0,
     where = null;
   const look = (values, label) => {
-    const t = loadAt(motion, loads, placeItems(motion, values), j, mul);
+    const t = driveLoadAt(motion, masses, loads, placeItems(motion, values), j, mul);
     if (Math.abs(t) > Math.abs(worst)) {
       worst = t;
       where = label;
@@ -352,6 +322,32 @@ const material = (name) => {
   }
 };
 
+// g/cm³ of what the project prints in: given (lib/list.mjs materialOf), or from its rule set by name; PLA's 1.25 when
+// neither says, as materialOf assumes
+function densityOf(printed) {
+  if (typeof printed === 'object' && printed?.density > 0) return printed.density;
+  const n = String((typeof printed === 'object' ? printed?.name : printed) || 'pla')
+    .toLowerCase()
+    .split(/\s/)[0];
+  try {
+    const d = isPlainName(n) ? peekRuleSet(n).rules.density?.value : null;
+    return d > 0 ? d : 1.25;
+  } catch {
+    return 1.25;
+  }
+}
+
+/**
+ * Everything an assembly's motors lift, as points on its items: the parts as drawn and the bought parts (their centres
+ * read against the frames the parts were built at), the declared masses and the task's payload. motorChecks and
+ * motor.accel (lib/loads.mjs) both read this, so they count the same weight.
+ * @param {object} s a built assembly @param {number[][]} worlds each item's world matrix as the parts were built
+ * @param {{ density?: number } | string} [printed] the project's material (lib/list.mjs materialOf, or its name)
+ */
+export function carriedMasses(s, worlds, printed) {
+  return pointMasses(s, partMasses(s, worlds, densityOf(printed)));
+}
+
 // The findings: f(level, text, card, extra), as the assembly's check makes them
 export function motorChecks(s, f, helpers, materialName) {
   const motion = s.motion,
@@ -369,6 +365,9 @@ export function motorChecks(s, f, helpers, materialName) {
     return;
   }
   const worlds = placeItems(motion, s.jointValues ?? jointValues(motion, motion.pose ?? undefined));
+  // everything the motors lift: the parts as drawn (their frames as built), the bought parts, the declared masses and the
+  // task's payload, under gravity (down, -Z, when the assembly gives none). motor.accel reads the same (lib/loads.mjs)
+  const masses = carriedMasses(s, worlds, materialName);
   for (const d of drives) {
     const m = d.model,
       grams = n3(m.mass * 1000, 1),
@@ -412,17 +411,17 @@ export function motorChecks(s, f, helpers, materialName) {
     // Everything it drives that carries a load
     const driven = motion.joints
       .filter((x) => trainFrom(motion, x.id).root === d.joint)
-      .map((x) => ({ j: x, t: trainFrom(motion, x.id), load: worstLoad(motion, loads, x, d, helpers) }))
-      .filter((x) => x.load.torque > 0);
+      .map((x) => ({ j: x, t: trainFrom(motion, x.id), load: worstLoad(motion, masses, loads, x, d, helpers) }))
+      .filter((x) => x.load.torque > 1e-9);
     const motorSpeed = workingSpeed(m, d.spec, d.supply),
       loaded = driven.length ? driven : [];
     if (!loaded.length) {
       const here = performance(m, { speed: motorSpeed, supply: d.supply });
       f(
         'info',
-        `${d.id} gives ${n3(here.motor.torque)} N m at ${n3(motorSpeed, 1)} rpm; no loads on what it drives, so nothing to check that against (add "loads")`,
+        `${d.id} gives ${n3(here.motor.torque)} N m at ${n3(motorSpeed, 1)} rpm; nothing it drives is pushed along its motion (${countedFor(s, masses, loads, j).text}), so nothing to check that against (add "loads" for what it works against)`,
         null,
-        { code: 'motor.torque' },
+        { code: 'motor.torque', values: { counted: countedFor(s, masses, loads, j).values } },
       );
       continue;
     }
@@ -442,6 +441,7 @@ export function motorChecks(s, f, helpers, materialName) {
         ? lead(
             worstLoad(
               motion,
+              masses,
               loads.filter((l) => !l.belt),
               x,
               d,
@@ -460,18 +460,22 @@ export function motorChecks(s, f, helpers, materialName) {
         locked = `the gears (${n3(η * 100, 0)}% forwards, under the 50% where they can't be driven backwards)`;
       back += (still / reduction) * ηback;
       backOn += still / reduction;
-      lines.push({ x, t, load, unit, reduction, atLead, η });
+      lines.push({ x, t, load, unit, reduction, atLead, η, needed });
     }
     const speedOut = motorSpeed / loaded[0].t.ratio,
       rated = performance(m, { speed: motorSpeed, supply: d.supply }),
       avail = mountTorque(d),
       margin = need ? avail / need : Infinity;
-    const main = lines[0],
+    // what reaches the loaded joint, in its own unit: N m about a revolute, N along a slide (the torque at the slide's
+    // lead over its mm per radian)
+    // the finding names the joint that asks most of the motor (now that the parts' own weight is counted, a gear on the
+    // motor's shaft carries a little load of its own, and would otherwise be named with 0 N m needed)
+    const main = lines.reduce((a, b) => (b.needed > a.needed ? b : a)),
+      atJoint = avail * main.reduction * main.η,
+      available = main.unit === 'N m' ? atJoint : (atJoint * Math.PI * 1000) / (main.t.slide * 180),
       what = main.unit === 'N m' ? `${n3(main.load.torque)} N m` : `${n3(main.load.torque, 2)} N`,
-      gives =
-        main.unit === 'N m'
-          ? `${n3(avail * main.reduction * main.η)} N m`
-          : `${n3((avail * main.reduction * main.η * Math.PI * 1000) / (main.t.slide * 180), 1)} N`;
+      gives = main.unit === 'N m' ? `${n3(available)} N m` : `${n3(available, 1)} N`,
+      counted = countedFor(s, masses, loads, main.x);
     const trust = rated.rests.filter((k) => k !== 'spec' && k !== 'measured'),
       caveat = trust.length ? ` (rests on ${trust.join(' and ')} figures: measure it)` : '';
     const level = margin < 1 ? 'fail' : margin < K ? 'warn' : 'pass',
@@ -481,16 +485,19 @@ export function motorChecks(s, f, helpers, materialName) {
           : '';
     f(
       level,
-      `${d.id} into ${main.x.id}${lines.length > 1 ? ` and ${lines.length - 1} more` : ''}: ${gives} there against ${what} needed${main.load.where ? ` (worst: ${main.load.where})` : ''}, ${n3(margin, 2)} times over${d.supply ? `, at ${n3(motorSpeed, 1)} rpm on its supply's ${n3(d.supply, 1)} V` : ''}${caveat}.${fix}`,
+      `${d.id} into ${main.x.id}${lines.length > 1 ? ` and ${lines.length - 1} more` : ''}: ${gives} there against ${what} needed${main.load.where ? ` (worst: ${main.load.where})` : ''}, ${n3(margin, 2)} times over${d.supply ? `, at ${n3(motorSpeed, 1)} rpm on its supply's ${n3(d.supply, 1)} V` : ''}${caveat}; ${counted.text}.${fix}`,
       level === 'pass' ? null : `${d.id}: ${n3(margin, 2)}× torque`,
       {
         code: 'motor.torque',
         at: at(main.x),
         refs: { item: d.id, joint: main.x.id },
         values: {
-          available: avail * main.reduction * main.η,
+          available,
           needed: main.load.torque,
+          unit: main.unit,
+          shaft: avail,
           margin,
+          counted: counted.values,
           ...(d.supply ? { supply: d.supply, rpm: motorSpeed } : {}),
         },
       },
@@ -539,16 +546,16 @@ export function motorChecks(s, f, helpers, materialName) {
     else if (off_ != null && back <= off_)
       f(
         'pass',
-        `${main.x.id} holds with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'}`,
+        `${main.x.id} holds with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'} (${counted.text})`,
         null,
-        { code: 'motor.holds', at: at(main.x) },
+        { code: 'motor.holds', at: at(main.x), values: { back, holds: off_, counted: counted.values } },
       );
     else if (off_ != null)
       f(
         'warn',
-        `${main.x.id} drops with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'}. A worm, a ratchet, or more ratio`,
+        `${main.x.id} drops with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'} (${counted.text}). A worm, a ratchet, or more ratio`,
         `${main.x.id}: drops unpowered`,
-        { code: 'motor.holds', at: at(main.x), values: { back, holds: off_ } },
+        { code: 'motor.holds', at: at(main.x), values: { back, holds: off_, counted: counted.values } },
       );
     else
       f(
@@ -560,15 +567,15 @@ export function motorChecks(s, f, helpers, materialName) {
     if (pmargin < 1)
       f(
         'fail',
-        `${main.x.id} slips with the power on: ${n3(backOn)} N m back at the motor against ${n3(on)} N m of ${fig('holding_torque') != null ? 'holding' : 'stall'} torque`,
+        `${main.x.id} slips with the power on: ${n3(backOn)} N m back at the motor against ${n3(on)} N m of ${fig('holding_torque') != null ? 'holding' : 'stall'} torque (${counted.text})`,
         `${main.x.id}: slips`,
-        { code: 'motor.holds', at: at(main.x), values: { back: backOn, holds: on } },
+        { code: 'motor.holds', at: at(main.x), values: { back: backOn, holds: on, counted: counted.values } },
       );
     else
-      f('pass', `${main.x.id} holds with the power on, ${n3(pmargin, 1)} times over`, null, {
+      f('pass', `${main.x.id} holds with the power on, ${n3(pmargin, 1)} times over (${counted.text})`, null, {
         code: 'motor.holds',
         at: at(main.x),
-        values: { margin: pmargin },
+        values: { margin: pmargin, counted: counted.values },
       });
     // The case, against what it's bolted to
     const mat = material(materialName),

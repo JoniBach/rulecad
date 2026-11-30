@@ -39,7 +39,8 @@ export function motorWork(s) {
   return out
     .map(({ id, findings }) => {
       const d = (s.motion?.drives || []).find((x) => x.id === id),
-        torque = findings.find((x) => x.code === 'motor.torque' && x.values);
+        // (the finding with what reaches the joint: not the one that says nothing it drives is loaded)
+        torque = findings.find((x) => x.code === 'motor.torque' && x.values?.available != null);
       if (!d || !torque) return null;
       const joint = torque.refs.joint,
         t = trainFrom(s.motion, joint),
@@ -74,7 +75,7 @@ export function workCurve(w) {
 export function trainSvg(w, { title = '' } = {}) {
   const stages = [...w.train.stages].reverse(),
     slide = w.train.slide != null; // trainFrom walks from the load back to the motor
-  const atMotor = w.available / (w.train.ratio * w.train.efficiency),
+  const atMotor = w.shaft ?? w.available / (w.train.ratio * w.train.efficiency),
     rows = [{ name: `${w.id}'s shaft`, have: atMotor, kind: 'the motor' }];
   let have = atMotor;
   for (const [k, st] of stages.entries()) {
@@ -144,7 +145,7 @@ export function workMarks(s, works = motorWork(s)) {
     out = [];
   for (const w of works) {
     const stages = [...w.train.stages].reverse(),
-      atMotor = w.available / (w.train.ratio * w.train.efficiency);
+      atMotor = w.shaft ?? w.available / (w.train.ratio * w.train.efficiency);
     const where = (id) => {
       const j = motion.joints.find((x) => x.id === id);
       return j ? axisOf(motion, worlds, j, mul).O : null;
@@ -167,7 +168,11 @@ export function workMarks(s, works = motorWork(s)) {
       });
     }
     if (!stages.length && first)
-      out.push({ at: first, text: `${w.joint}: ${fig(w.available)} N m, ${fig(w.margin)}× the load`, level: w.level });
+      out.push({
+        at: first,
+        text: `${w.joint}: ${fig(w.available)} ${w.unit ?? 'N m'}, ${fig(w.margin)}× the load`,
+        level: w.level,
+      });
   }
   return out;
 }

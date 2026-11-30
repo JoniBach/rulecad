@@ -2789,8 +2789,9 @@ it without `--json` and read them. What it says:
 - `m1 into out` gives 7.3 times the 0.22 N m the task asks at the shoulder, at the 0.5 A chosen, and `m2 into elbow` 20
   times its 0.08 N m, both at 300 rpm on the supply's 12 V. (On 24 V, with a NEMA 14 at the elbow and 0.2 N m asked at
   the shoulder, they were 8.4 and 17.7 times.) Both joints hold with the power off: 38:1 at 47% can't be driven backwards.
-- `motor.accel` and `task.time`: the 12 V torque still accelerates the pen at up to 5898 mm/s² (7174 on 24 V), twelve
-  times the 500 the task plans, so a move across the sheet takes 5.24 s either way: the speed sets it, not the torque.
+- `motor.accel` and `task.time`: what the 12 V torque leaves once the declared shoulder and elbow torques are held still
+  accelerates the pen at up to 5088 mm/s², ten times the 500 the task plans, so a move across the sheet takes 5.24 s:
+  the speed sets it, not the torque.
 - Each `fasten` is followed screw by screw: the holes line up, each far end is a pilot (an M3's 2.9 mm, `x1c.pilot_m3`,
   measured; an M2's 2.1 mm, `m2.pilot`, a community figure) or the yoke's nut, the length is the shortest sold that fits
   (M3x8 into the base's columns, M3x10 into the posts, M3x8 countersunk into the output's flange, M3x12 into the elbow's,
@@ -2828,22 +2829,18 @@ The task is a box of points in front of the arm, 80 mm deep and 120 mm tall, wit
 
 | | Drawing (chapter 12) | Lifting (this chapter) |
 |---|---|---|
-| Load on the shoulder | 0.22 N m of pen drag, inertia and bias, no gravity | 1.15 N m, the arm's own weight and 100 g, at the far end of the box |
-| Shoulder motor at 0.5 A, 12 V | 7.3 times over | 1.4 times over: under the 2 times the check asks for |
-| Current | 0.5 A a coil | 0.8 A a coil for the shoulder, 2.2 times over; the elbow stays at 0.5 A |
+| Load on the shoulder | 0.22 N m of pen drag, inertia and bias, no gravity | 0.99 N m, the arm's own weight and 100 g, at the worst of its range |
+| Shoulder motor at 0.5 A, 12 V | 7.3 times over | 1.6 times over: under the 2 times the check asks for |
+| Current | 0.5 A a coil | 0.8 A a coil for the shoulder, 2.6 times over; the elbow stays at 0.5 A |
 | What the links do | 0.3 N of drag sideways, about 0.02 mm | 6.6 N of weight in their plane: the tool drops 2.1 mm, the biggest term in the budget |
 | What the 6800 sees | The pen's drag | 0.189 N m of tipping and 6.6 N across it: 33 N equivalent, against 925 N |
 | The budget | 0.3 mm | 2.5 mm: a gripper, not a pen |
 
-The shoulder has to hold the arm up, and the way to read that is the worst pose: the arm stretched forward with its elbow up, the tool at the box's far side, the masses all as far out as they get. `motor.torque` looks at each loaded joint with its motor run through its range, and at each pose of the assembly. The assembly is drawn in that far pose (named `reach`), so that sweep passes through it. The shoulder needs 1.153 N m and has 2.56 N m at 0.8 A on 12 V through the 38:1 gearbox: 2.2 times over. The kit's other torque figure, `motor.accel`, is worked out across all the box's sampled points: at the worst of them there is still 0.089 N m left at the motor to accelerate with. (With a NEMA 14 at the elbow on 24 V the shoulder needed 1.016 N m and had 2.69: 2.65 times. The 17HS4401's 90 g more at the elbow, 0.14 N m at 160 mm, and the 12 V supply's lower torque at 300 rpm take that down to 2.2.)
+The shoulder has to hold the arm up, and the way to read that is the worst pose: the arm stretched forward with its elbow up, the tool at the box's far side, the masses all as far out as they get. `motor.torque` looks at each loaded joint with its motor run through its range, and at each pose of the assembly. The assembly is drawn in that far pose (named `reach`), so that sweep passes through it. The shoulder needs 0.993 N m and has 2.56 N m at 0.8 A on 12 V through the 38:1 gearbox: 2.58 times over. The kit's other torque figure, `motor.accel`, is worked out across all the box's sampled points: at the worst of them there is still 0.089 N m left at the motor to accelerate with.
 
-Why 0.8 A and not more. Chapter 12 set the current from what the arm has to do, and the same reasoning sets it here: the shoulder gives 3.2 N m an amp at 300 rpm on 12 V, so 0.72 A is the least that keeps it over the check's 2 times, and 0.8 A rounds that up. It also sets what the arm can do to itself when it stalls: at 0.8 A the shoulder can give about 3.8 N m stalled, and that is 19 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 22. At 1 A the torque would be 2.8 times over, but stalled it would put about 4.8 N m on the output, 24 MPa, past PLA's 22: the shaft would break before the motor slipped. Set the shoulder's trimmer to 0.4 V (0.8 A) and the elbow's to 0.25 V, the way chapter 12 says. The machine draws 0.64 A from the 12 V supply, so the same 1.5 A limit covers it. A person running this arm at 0.8 A should print the spindle in PETG or put a steel shaft through it. That is the first thing that changes in the parts, and it's the sort of number a check can't fix for you.
+Why 0.8 A and not more. Chapter 12 set the current from what the arm has to do, and the same reasoning sets it here: the shoulder gives 3.2 N m an amp at 300 rpm on 12 V, so 0.62 A is the least that keeps it over the check's 2 times, and 0.8 A leaves room over that for the gearbox parts the check cannot weigh (below). It also sets what the arm can do to itself when it stalls: at 0.8 A the shoulder can give about 3.8 N m stalled, and that is 19 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 22. At 1 A the torque would be 3.2 times over, but stalled it would put about 4.8 N m on the output, 24 MPa, past PLA's 22: the shaft would break before the motor slipped. Set the shoulder's trimmer to 0.4 V (0.8 A) and the elbow's to 0.25 V, the way chapter 12 says. The machine draws 0.64 A from the 12 V supply, so the same 1.5 A limit covers it. A person running this arm at 0.8 A should print the spindle in PETG or put a steel shaft through it. That is the first thing that changes in the parts, and it's the sort of number a check can't fix for you.
 
-The loads are written in the assembly as three masses at anchors, from the mass table that `joint.moment` prints:
-
-- `lift.upper_mass` 0.466 kg at `upper.elbow` (0.376 kg with a NEMA 14): the upper arm, the elbow's gears and motor, treated as all at the elbow, which overstates it a little: the shoulder's figure is on the safe side.
-- `lift.fore_mass` 0.07 kg at `forearm.cable`, about halfway along the forearm: the forearm and the elbow's output gear.
-- `lift.tool_mass` 0.148 kg at `gripper.tool`: the gripper, its servo and the 100 g payload.
+The motor checks weigh the arm as it is drawn, so the assembly declares no masses of its own: the printed parts by their volume and PLA's density, and the bought parts (the elbow's 17HS4401 among them) by the mass their rule sets give, 574 g beyond the shoulder and 107 g beyond the elbow, with the task's 100 g payload at the tool. Each motor finding says what it counted (`counted: the parts' own 574 g, 100 g of payload, gravity along [0, 0, -1]`). The gearbox parts whose rule sets give no mass (`joint.moment.mass` names them) weigh nothing there, so the figures are a little under the real arm's: that is what the margin over 2 times is for. The masses in `rules/lift.json` (`lift.upper_mass`, `lift.fore_mass`, `lift.tool_mass`) are the same weights worked out by hand, kept to compare against; declaring them in `"loads"` as well would count the arm twice.
 
 ### Holding it with the power off
 
@@ -2852,11 +2849,11 @@ The loads are written in the assembly as three masses at anchors, from the mass 
 | Real efficiency | Backward efficiency | Back at the motor | Against the 0.025 N m detent |
 |---|---|---|---|
 | 47% (the estimate) | under 0 | 0, it can't turn backwards | holds |
-| 60% | 33% | 0.010 N m | holds, 2.5 times over |
-| 75% | 67% | 0.020 N m | holds, 1.2 times over |
-| 85% | 82% | 0.025 N m | on the edge |
+| 60% | 33% | 0.009 N m | holds, 2.9 times over |
+| 75% | 67% | 0.017 N m | holds, 1.4 times over |
+| 85% | 82% | 0.022 N m | holds, 1.2 times over: near the edge |
 
-The back torque there is the shoulder's 1.153 N m worst load through 38:1, times the backward efficiency: the motor's own detent torque, 0.025 N m (the catalogue's figure, an `estimate`), carries it even if the gears run much freer than anything printed is likely to. The elbow, 0.233 N m through the same box against the 17HS4401's 0.025 N m detent, holds by the same arithmetic five times over at 85%: the bigger motor's detent leaves more in hand there than the NEMA 14's 0.008 N m did.
+The back torque there is the shoulder's 0.993 N m worst load through 38:1, times the backward efficiency: the motor's own detent torque, 0.025 N m (the catalogue's figure, an `estimate`), carries it even if the gears run much freer than anything printed is likely to. The elbow, 0.196 N m through the same box against the 17HS4401's 0.025 N m detent, holds by the same arithmetic nearly six times over at 85%: the bigger motor's detent leaves more in hand there than the NEMA 14's 0.008 N m did.
 
 Three things could hold the arm with the power off: the gears' friction, a counter-spring, or a brake. A counter-spring from `@rulecad/flexures` is the usual way to take gravity off a shoulder, and it earns its place when a joint is back-drivable; it would cost a leaf spring strong enough for a newton metre across 90° of swing, a large part, for a joint that already holds. A brake is a bought part and a coil to wire for a problem the gears already solve. So the chapter chooses friction, marks it `estimate`, and bench test 14 in `examples/bench/projects/benchmarks/MEASURE.md` (the gearbox's play, measured at both directions) is where a person learns whether the efficiency is what the figures assume.
 
@@ -3544,11 +3541,6 @@ The project lists the new objects:
     { "id": "home2", "from": "es2.left", "to": "shield.Y", "via": ["upper.cable", "base.cable"], "gauge": "awg26", "colour": "white, black", "conductors": 2, "connectors": ["Crimped spade", "Y limit and GND"] },
     { "id": "power", "from": "psu.terminals", "to": "shield.top", "gauge": "awg22", "colour": "red, black", "conductors": 2, "current": 2, "connectors": ["Ring terminal", "Screw terminal"], "note": "12 V from the bench supply, its current limit at 1.5 A, into the shield's motor terminals" }
   ],
-  "loads": [
-    { "mass": "lift.upper_mass", "at": "upper.elbow", "note": "The upper arm, the elbow's gears and its motor, worst placed at the elbow" },
-    { "mass": "lift.fore_mass", "at": "forearm.cable", "note": "The forearm and the elbow's output gear, about half along" },
-    { "mass": "lift.tool_mass", "at": "gripper.tool", "note": "The gripper, its servo and the payload" }
-  ],
   "task": { "tool": "gripper.tool", "volume": { "x": [170, 250], "y": [-56.6, -56.6], "z": [-60, 60] }, "accuracy": 2.5, "accel": 300, "elbow": "left", "payload": "lift.payload", "grip": { "material": "petg", "servo": "gservo", "horn": "lift.grip_horn", "leaf": { "length": "lift.leaf_l", "thickness": "lift.leaf_t", "width": "lift.leaf_w" }, "travel": "lift.grip_travel", "friction": "lift.friction", "lever": "lift.grip_lever" } },
   "poses": { "reach": { "drive": -1269.4, "edrive": -2679.6, "squeeze": 0 } }
 }
@@ -3750,7 +3742,7 @@ Lifting wants a Z, the tool up and down, and on a flat arm a Z is the only way t
 | What it leaves unchanged | The arm's links and joints, calibrated as they are | Nothing |
 | The choice | Wrist: it lifts a fifth of the mass and needs no new structure | |
 
-So the Z goes at the wrist, bolted into the forearm's yoke where the gripper goes, and on the drawing arm only: on the upright arm a wrist Z runs level, in and out from the wall, and adds to the shoulder's load instead of lifting anything. The motor is the small geared stepper, the 28BYJ-48: 30 g rather than the 190 g NEMA 14, because a 250 g load on an 8 mm lead needs only 2.45 N. Everything turns on the lead's torque, `F = T × 2π × η / lead`: with an 8 mm lead the 28BYJ-48's 0.034 N m gives 15.5 N at about 58% (μ 0.2 on the nut, an `estimate` in the rule set), 6 times over.
+So the Z goes at the wrist, bolted into the forearm's yoke where the gripper goes, and on the drawing arm only: on the upright arm a wrist Z runs level, in and out from the wall, and adds to the shoulder's load instead of lifting anything. The motor is the small geared stepper, the 28BYJ-48: 30 g rather than the 190 g NEMA 14, because a 250 g load on an 8 mm lead needs only 3.2 N, the carriage's own 76 g with it. Everything turns on the lead's torque, `F = T × 2π × η / lead`: with an 8 mm lead the 28BYJ-48's 0.034 N m gives 15.5 N at about 58% (μ 0.2 on the nut, an `estimate` in the rule set), 4.85 times over.
 
 The frame bolts into the yoke, two bars hold two 8 mm rods with teardrop holes, and the screw hangs from a coupler at the top with its far end loose in the bottom bar, steadied only by the nut: this is small enough that the rods keep it straight. The carriage rides the rods on two LM8UUs and carries a flanged T8 nut. Printed standing, its pockets and trap open from the top. The frame's holes come from `v.fixings`: M3 clearance holes for the yoke's two screws, and for the motor's ears a clearance hole for the thread its mount takes, M4, 4.6 mm, as teardrops on their sides. The carriage reads the T8 nut's figures from the kit's `t8-nut` set.
 
@@ -4317,13 +4309,13 @@ npx cad list arm/arm-upright
 
 What it says:
 
-- `motor.torque` passes at 2.22 and 6.88 times over at the far pose, on 12 V (2.65 and 6.1 on 24 V with a NEMA 14 at the elbow); the shoulder needs 0.8 A here, not chapter 12's 0.5, and both figures rest on the catalogue's community motor figures, an estimate until measured.
+- `motor.torque` passes at 2.58 and 8.18 times over at the worst of each joint's range, on 12 V, counting the arm's parts as drawn and the 100 g payload; the shoulder needs 0.8 A here, not chapter 12's 0.5, and both figures rest on the catalogue's community motor figures, an estimate until measured.
 - `motor.holds` passes both joints with the power off, on the gears' 47% (an estimate): the table above says how much that figure can rise before it stops being true, and the detent torque carries it by a wide margin.
 - `joint.moment` gives the shoulder's 6800 28 times over (38 with the lighter NEMA 14), the elbow's clips 35. They aren't the limits; the arm's sag is.
 - `link.deflection` gives 2.1 mm at full stretch from coarse FE on the whole link, an `estimate` (see above), 1.8 mm with the NEMA 14: the elbow motor's 90 g more bends the upper arm. It's the largest error in the stack, and `task.accuracy` warns at 2.36 mm worst case against the 2.5 mm budget (2.08 before).
 - `task.reach` passes with 48.9 mm in hand.
 - `tool.grip` warns at 100 g (1.2 times over) on `arm-upright` and passes on `gripper-check` at 50 g (2.3 times over). `tool.strain` passes at 10% of PETG's strength at full close, in the leaf the check reads as a plain cantilever (`leafModel`).
-- The Z axis gives 512 steps a mm, 15.5 N of force at 6 times over its 2.45 N load, and holds with the power off because of the motor's gearbox. The belt gives 102.4 steps a mm and 5.1 N, 2 times over, with 0.07 mm of stretch in the budget.
+- The Z axis gives 512 steps a mm, 15.5 N of force at 4.85 times over the 3.2 N it lifts (the 250 g load and the carriage's own 76 g), and holds with the power off because of the motor's gearbox. The belt gives 102.4 steps a mm and 5.1 N against the same 3.2 N, 1.6 times over: under the 2 times the check asks for, so `motor.torque` warns, and the screw is the axis to build. Its 0.07 mm of stretch is in the budget.
 - `fasten` chooses every screw and passes each: the housing's three M3x8 caps into the base, the spindle's four M3x8 countersunk, the bridge's and the clips' six M3x10, the forearm's four M3x12, the upper arm's M3x16 into the hexagon, the home switches' four M2x10, and two M3x30 with their nuts through the yoke and the gripper. Each head has room for its hex key. The one warning, the twist on the hexagon's screw, is above.
 - `cad list` prints the same 444.2 g printed as `check`'s mass table, with the gripper's 37 g in it, and buys those screws with the motors' own (4 M3x6 and 4 M3x12 from their mounts): 30.3 g of fixings. To buy: the 6800, the two switches, the screws and the wire; in hand: the two 17HS4401s, the drivers, the shield, the bench supply and the one SG90. The whole machine weighs about 1.05 kg before the wires and the wall (the supply, the drivers and the shield have no mass in their sets).
 

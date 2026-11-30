@@ -10,16 +10,15 @@ import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
 import { materialOf } from './list.mjs';
-import { axisOf, trainFrom, workingSpeed, atCurrent } from './motors.mjs';
+import { trainFrom, workingSpeed, atCurrent, carriedMasses } from './motors.mjs';
+import { axisOf, beyond, partMasses, loadAt as carriedLoadAt, driveLoadAt, countedFor } from './carried.mjs';
 import { sample, chainOf } from './task.mjs';
 import { carriageChecks } from './guides.mjs';
 
 const G = 9.80665,
   sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
-  scale = (a, k) => a.map((x) => x * k);
+const scale = (a, k) => a.map((x) => x * k);
 const norm = (a) => Math.hypot(a[0], a[1], a[2]),
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const rowsAt = (W, p) =>
@@ -33,49 +32,10 @@ const invAt = (W, p) => {
   ];
 };
 
-// A mesh's volume and centroid: signed tetrahedra from the origin
-function solidOf(tris) {
-  let V = 0;
-  const c = [0, 0, 0];
-  for (const [a, b, d] of tris) {
-    const v = dot(a, cross(b, d)) / 6;
-    V += v;
-    for (let k = 0; k < 3; k++) c[k] += (v * (a[k] + b[k] + d[k])) / 4;
-  }
-  return { volume: Math.abs(V), centroid: V ? c.map((x) => x / V) : [0, 0, 0] };
-}
-
-/** Each moving thing's mass in kg and its centre in its item's frame. */
+/** Each moving thing's mass in kg and its centre in its item's frame (lib/carried.mjs partMasses). */
 export function massesOf(s, { placeItems, jointValues }) {
-  const motion = s.motion,
-    ids = motion.items.map((x) => x[0]),
-    W = placeItems(motion, jointValues(motion, motion.pose ?? undefined)),
-    density = materialOf(s.project).density,
-    out = [];
-  ids.forEach((id, k) => {
-    const parts = s.parts.filter((p) => p.item === id && p.role !== 'support');
-    if (!parts.length) return;
-    const o = s.objects.find((x) => x.id === id || String(x.id).startsWith(`${id}.`)),
-      reference = parts.every((p) => p.role === 'reference');
-    let total = 0,
-      c = [0, 0, 0];
-    for (const p of parts) {
-      const q = solidOf(p.triangles);
-      const kg = reference ? 0 : ((q.volume / 1000) * density) / 1000;
-      total += kg;
-      c = add(c, scale(q.centroid, kg || q.volume));
-    }
-    const weightSum = reference ? parts.reduce((t, p) => t + solidOf(p.triangles).volume, 0) : total;
-    const bought = reference ? (o?.bought?.mass ?? null) : null;
-    out.push({
-      item: k,
-      id,
-      kg: reference ? (bought ?? 0) : total,
-      centre: invAt(W[k], weightSum ? scale(c, 1 / weightSum) : c),
-      known: !reference || bought != null,
-    });
-  });
-  return out;
+  const W = placeItems(s.motion, jointValues(s.motion, s.motion.pose ?? undefined));
+  return partMasses(s, W, materialOf(s.project).density);
 }
 
 // A joint's value set through its leader when it follows a motor off the chain (a gearbox's output): the model moves by its leader
@@ -99,40 +59,21 @@ function extent(tris) {
       }
   return { lo, hi };
 }
-/** Whether an item moves with a joint: the joint is on its chain to the base. */
-export const beyond = (motion, j, item) => {
-  const by = new Map(motion.joints.map((x) => [x.child, x]));
-  for (let i = item, n = 0; i >= 0 && n < 99; n++) {
-    const x = by.get(i);
-    if (!x) return false;
-    if (x === j) return true;
-    i = x.parent;
-  }
-  return false;
-};
+export { beyond };
 
-// Force and moment about a joint's origin, at one pose
-function loadAt(motion, masses, payload, worlds, j, mul) {
-  const { O, Z } = axisOf(motion, worlds, j, mul),
-    g = motion.gravity || [0, 0, -1],
-    dir = scale(g, 1 / norm(g));
-  let F = [0, 0, 0],
-    M = [0, 0, 0],
-    carried = 0;
-  const addMass = (kg, X) => {
-    const f = scale(dir, kg * G);
-    F = add(F, f);
-    M = add(M, scale(cross(sub(X, O), f), 1 / 1000));
-    carried += kg;
-  };
-  for (const m of masses) if (beyond(motion, j, m.item)) addMass(m.kg, rowsAt(worlds[m.item], m.centre));
-  if (payload && beyond(motion, j, payload.item)) addMass(payload.kg, rowsAt(worlds[payload.item], payload.point));
-  const axial = dot(F, Z),
-    radial = norm(sub(F, scale(Z, axial))),
-    torque = dot(M, Z),
-    tipping = norm(sub(M, scale(Z, torque)));
-  return { axial: Math.abs(axial), radial, tipping, torque, carried, F, O, Z };
-}
+// Force and moment about a joint's origin, at one pose: the parts' masses and the task's payload (the sum the motor
+// checks read too, lib/carried.mjs)
+const loadAt = (motion, masses, payload, worlds, j, mul) =>
+  carriedLoadAt(
+    motion,
+    [
+      ...masses.map((m) => ({ item: m.item, kg: m.kg, point: m.centre })),
+      ...(payload ? [{ item: payload.item, kg: payload.kg, point: payload.point }] : []),
+    ],
+    worlds,
+    j,
+    mul,
+  );
 
 // The poses the machine will be in: the task's samples, the named poses, or each joint at its ends
 /** The poses the machine will be in: the task's samples, the named poses, or each joint at its ends; and as drawn. */
@@ -484,74 +425,148 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
   return worst.total;
 }
 
-// What the motors can do to the arm's inertia: the worst acceleration at the tool, and the time a move across the task takes
-export function accelChecks(s, f, helpers, masses, payload) {
-  const motion = s.motion,
-    { placeItems, jointValues, mul } = helpers;
-  if (!motion.drives?.length) return null;
-  const c = s.task ? chainOf(s) : null,
-    names = c ? c.names : motion.joints.filter((j) => !j.follow).map((j) => j.id),
-    base = placeItems(motion, jointValues(motion, motion.pose ?? undefined)),
-    limits = [];
-  for (const id of names) {
-    const j = motion.joints.find((x) => x.id === id),
-      t = trainFrom(motion, id),
-      d = motion.drives.find((x) => x.joint === t.root);
-    if (!d) {
-      limits.push(null);
-      continue;
-    }
-    const axis = axisOf(motion, base, j, mul);
-    let I = 0,
-      gravity = 0; // kg mm² about the joint
-    for (const m of masses)
-      if (beyond(motion, j, m.item)) {
-        const X = rowsAt(base[m.item], m.centre),
-          r = sub(X, axis.O),
+// The inertia a joint's motor turns and the gravity it holds, both at the joint that leads it: kg mm² and N m. A
+// revolute's masses by their distance from its axis; a slide's through its lever (mm per radian of its lead), so a
+// lead screw's mass reflects as m (lead / 2π)², and the weight along the travel takes the force times the same lever.
+// The inertia reads the masses this joint owns (each counted once along the train); the gravity reads every mass beyond
+// the joint, as motor.torque does: a weight beyond two joints of one train loads the motor through both
+function inertiaAt(motion, carried, loads, j, { base, poses, slide, lever, placeItems, mul, all = carried }) {
+  const axis = axisOf(motion, base, j, mul);
+  let I = 0,
+    gravity = 0;
+  for (const m of carried)
+    if (beyond(motion, j, m.item)) {
+      if (slide) I += m.kg * lever * lever;
+      else {
+        const r = sub(rowsAt(base[m.item], m.point), axis.O),
           rad = norm(sub(r, scale(axis.Z, dot(r, axis.Z))));
         I += m.kg * rad * rad;
       }
-    if (payload && beyond(motion, j, payload.item)) {
-      const X = rowsAt(base[payload.item], payload.point),
-        r = sub(X, axis.O),
-        rad = norm(sub(r, scale(axis.Z, dot(r, axis.Z))));
-      I += payload.kg * rad * rad;
     }
-    for (const p of posesOf(s, jointValues).slice(0, 30))
-      gravity = Math.max(
-        gravity,
-        Math.abs(loadAt(motion, masses, payload, placeItems(motion, p.values), j, mul).torque),
-      );
-    const m = d.model,
-      speed = workingSpeed(m, d.spec, d.supply),
-      ratio = t.ratio,
-      eff = t.efficiency,
-      rotor = (m.figures.rotor_inertia?.value ?? 0) * 0.1,
-      kgmm2 = I / (ratio * ratio * eff) + rotor; // kg mm²
-    const avail = atCurrent(m, d.spec, performance(m, { speed, supply: d.supply }).motor.torque),
-      left = avail - gravity / (ratio * eff),
-      refs = { joint: id, item: d.id },
-      at = axis.O;
-    if (left <= 0) {
-      f(
-        'fail',
-        `${id} stalls: ${d.id} gives ${n3(avail, 3)} N m at ${n3(speed, 0)} rpm, and the load takes ${n3(gravity / (ratio * eff), 3)} N m of it through ${n3(ratio, 1)}:1`,
-        `${id}: stalls`,
-        { code: 'motor.accel', at, refs, values: { available: avail, gravity } },
-      );
-      limits.push(0);
-      continue;
-    }
-    const alphaMotor = (left * 1e6) / kgmm2,
-      alpha = (alphaMotor / ratio) * (180 / Math.PI); // rad/s² at the motor, deg/s² at the joint
-    limits.push(alpha);
-    f(
-      'info',
-      `${id} can accelerate at ${n3(alpha, 0)} °/s² (reflected inertia ${n3(kgmm2, 1)} kg mm², ${n3(left, 3)} N m left after the load)`,
-      null,
-      { code: 'motor.accel', at, refs, values: { alpha, inertia: kgmm2, torque: left } },
-    );
+  for (const p of poses) {
+    // the weight along the slide, or its moment about the axis, with what is declared on the joint (lib/carried.mjs)
+    const q = Math.abs(driveLoadAt(motion, all, loads, placeItems(motion, p.values), j, mul));
+    gravity = Math.max(gravity, slide ? (q * lever) / 1000 : q);
   }
+  return { I, gravity, at: axis.O };
+}
+
+// One joint's motor.accel: the acceleration its motor can give it (°/s², or mm/s² on a slide), 0 where it stalls, null
+// where no motor leads it
+function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads }) {
+  const motion = s.motion,
+    j = motion.joints.find((x) => x.id === id),
+    t = trainFrom(motion, id),
+    d = motion.drives.find((x) => x.joint === t.root);
+  if (!d) return null;
+  // a slide moves t.slide mm for each degree of the joint that leads it: its lever, in mm per radian
+  const leverOf = (x, tx) => (x.type === 'prismatic' && tx.slide != null ? (tx.slide * 180) / Math.PI : null);
+  const slide = leverOf(j, t) != null,
+    lever = leverOf(j, t),
+    at = axisOf(motion, base, j, mul).O;
+  // Everything the motor turns: each joint of its train (the gears it drives and what they drive, as motor.torque sums
+  // them), each mass's inertia counted once, at the nearest joint of the train up its chain, and its weight at every
+  // joint of the train it is beyond, as motor.torque counts it. Summed at the motor's shaft, then
+  // given at this joint (through its own ratio), so a single joint reads as it did
+  const train = motion.joints.filter((x) => x === j || trainFrom(motion, x.id).root === t.root),
+    nearest = (item) => {
+      const by = new Map(motion.joints.map((x) => [x.child, x]));
+      for (let i = item, n = 0; i >= 0 && n < 99; n++) {
+        const x = by.get(i);
+        if (!x) return null;
+        if (train.includes(x)) return x;
+        i = x.parent;
+      }
+      return null;
+    },
+    owner = new Map(carried.map((c) => [c, nearest(c.item)]));
+  let atMotorI = 0,
+    atMotorG = 0;
+  for (const x of train) {
+    const tx = x === j ? t : trainFrom(motion, x.id),
+      lx = leverOf(x, tx),
+      q = inertiaAt(
+        motion,
+        carried.filter((c) => owner.get(c) === x),
+        loads,
+        x,
+        { base, poses, slide: lx != null, lever: lx, placeItems, mul, all: carried },
+      );
+    atMotorI += q.I / (tx.ratio * tx.ratio * tx.efficiency);
+    atMotorG += q.gravity / (tx.ratio * tx.efficiency);
+  }
+  const m = d.model,
+    speed = workingSpeed(m, d.spec, d.supply),
+    ratio = t.ratio,
+    eff = t.efficiency,
+    I = atMotorI * ratio * ratio * eff, // kg mm² at this joint
+    gravity = atMotorG * ratio * eff, // N m at the joint that leads it
+    rotor = (m.figures.rotor_inertia?.value ?? 0) * 0.1,
+    kgmm2 = atMotorI + rotor; // kg mm² at the motor
+  const avail = atCurrent(m, d.spec, performance(m, { speed, supply: d.supply }).motor.torque),
+    left = avail - atMotorG,
+    counted = countedFor(s, carried, loads, j),
+    refs = { joint: id, item: d.id };
+  if (left <= 0) {
+    f(
+      'fail',
+      `${id} stalls: ${d.id} gives ${n3(avail, 3)} N m at ${n3(speed, 0)} rpm, and the load takes ${n3(atMotorG, 3)} N m of it through ${slide ? `${n3(t.slide * 360, 2)} mm a turn` : `${n3(ratio, 1)}:1`} (${counted.text})`,
+      `${id}: stalls`,
+      { code: 'motor.accel', at, refs, values: { available: avail, gravity, counted: counted.values } },
+    );
+    return 0;
+  }
+  const alphaLead = (left * 1e6) / kgmm2 / ratio, // rad/s² at the joint that leads (the motor's, over the ratio)
+    alpha = slide ? alphaLead * lever : alphaLead * (180 / Math.PI), // mm/s² along a slide, °/s² about a revolute
+    unit = slide ? 'mm/s²' : '°/s²';
+  f(
+    'info',
+    `${id} can accelerate at ${n3(alpha, 0)} ${unit} (reflected inertia ${n3(kgmm2, 1)} kg mm², ${n3(left, 3)} N m left after the load; ${counted.text})`,
+    null,
+    {
+      code: 'motor.accel',
+      at,
+      refs,
+      values: {
+        alpha,
+        unit,
+        available: avail,
+        inertia: kgmm2,
+        load: I,
+        rotor,
+        torque: left,
+        gravity,
+        counted: counted.values,
+      },
+    },
+  );
+  return alpha;
+}
+
+// What the motors can do to the arm's inertia: the worst acceleration at the tool, and the time a move across the task
+// takes. The masses are everything the motors lift (lib/motors.mjs carriedMasses: the parts, the bought parts, the
+// declared masses, the task's payload), the sum motor.torque reads too. A revolute's limit is in °/s², a slide's in mm/s².
+export function accelChecks(s, f, helpers, carried) {
+  const motion = s.motion,
+    { placeItems, jointValues } = helpers;
+  if (!motion.drives?.length) return null;
+  const c = s.task ? chainOf(s) : null,
+    // with no task, one finding a motor, named for the far end of its train (the joint that turns slowest, the reel or
+    // the output of its gears), as jointAccel sums the whole train
+    names = c
+      ? c.names
+      : motion.drives
+          .map((d) => motion.joints.filter((j) => j.id === d.joint || trainFrom(motion, j.id).root === d.joint))
+          .filter((t) => t.length)
+          .map(
+            (t) =>
+              t.reduce((a, b) => (trainFrom(motion, b.id).ratio > trainFrom(motion, a.id).ratio + 1e-9 ? b : a)).id,
+          ),
+    base = placeItems(motion, s.jointValues ?? jointValues(motion, motion.pose ?? undefined)),
+    poses = posesOf(s, jointValues).slice(0, 30),
+    loads = motion.loads || [],
+    limits = [];
+  for (const id of names) limits.push(jointAccel(s, f, helpers, carried, { id, base, poses, loads }));
   if (!s.task || limits.some((x) => x == null)) return limits;
   const { r } = sample(s),
     frame = s.task.sheet ? s.task : null;
@@ -633,7 +648,15 @@ export function loadChecks(s, f, helpers) {
       beyond,
       poses: posesOf(s, helpers.jointValues),
     });
-  if (!motion?.joints?.length || !(s.task || s.a.gravity)) return;
+  if (!motion?.joints?.length) return;
+  // a driven joint is checked for what its motor can accelerate whether or not the assembly gives a task or gravity:
+  // the parts weigh what they weigh, and gravity is down (-Z) unless the assembly says otherwise
+  const worlds = helpers.placeItems(motion, s.jointValues ?? helpers.jointValues(motion, motion.pose ?? undefined)),
+    carried = motion.drives?.length ? carriedMasses(s, worlds, materialOf(s.project)) : null;
+  if (!(s.task || s.a.gravity)) {
+    if (carried) accelChecks(s, f, helpers, carried);
+    return;
+  }
   const masses = massesOf(s, helpers),
     payload = s.task?.payload
       ? { kg: s.task.payload, item: motion.items.findIndex((x) => x[0] === s.task.item), point: s.task.point }
@@ -651,5 +674,5 @@ export function loadChecks(s, f, helpers) {
     const d = deflectionChecks(s, f, helpers, masses, payload);
     if (d && s.a.task?.deflection == null) s.task.deflection = d;
   }
-  accelChecks(s, f, helpers, masses, payload);
+  if (carried) accelChecks(s, f, helpers, carried);
 }
