@@ -3,8 +3,8 @@
 # Releasing). npm trusts this workflow for each package (trusted publishing), so there are no tokens or one-time
 # passwords, and every release carries provenance.
 # It starts when a test run of a push to main finishes (workflow_run), and goes on only if that run passed: the whole of
-# test.yml, on Linux (Node 20 and 24), macOS and Windows, with the fresh install. Three jobs, each holding only the rights
-# it needs:
+# test.yml, on Linux (Node 22.13.0 and 24), macOS and Windows, with the fresh install. Three jobs, each holding only
+# the rights it needs:
 #   plan      read-only, nothing installed: which commit was tested, and whether any version is due (publish-plan.mjs).
 #             Nothing due, and the run ends here. A run publishes the commit its tests passed on, even when main has
 #             moved on since (a pull request merged while a release was being tested must not change what the release
@@ -80,12 +80,12 @@ jobs:
           fi
           echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
           echo "commit $sha, publishing allowed: $allowed"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ steps.commit.outputs.sha }}
           fetch-depth: 2 # and its parent: a version the parent had already was set, and is published, by an earlier commit
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
       - id: plan
@@ -102,12 +102,12 @@ jobs:
       contents: read
       id-token: write # proves to npm that this workflow, in this repository, is publishing
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 2 # the plan is made again here, from the same commit and its parent
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24 # npm 11.5 or later for trusted publishing
           registry-url: https://registry.npmjs.org
@@ -122,12 +122,12 @@ jobs:
     permissions:
       contents: write # a GitHub Release, and its tag, for each published version
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0 # history and tags, for each release's notes
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
       - run: node scripts/publish.mjs --releases-only

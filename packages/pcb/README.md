@@ -170,6 +170,8 @@ export function main(v) {
 }
 ```
 
+pcb needs Node 24 or later: two of the libraries it draws with, `circuit-to-svg` and `jscad-electronics`, ask for it.
+
 ```sh
 npm install @rulecad/pcb
 npx cad check macropad/board      # tscircuit's checks, JLCPCB's limits, the matrix
@@ -183,8 +185,7 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.
 - The board is also a solid, so it takes part in fit checks: switches on the board, plate over it, board in the case.
-- A Pico under the board has its connections autorouted (that needs Node 22 or newer; boards drawn wholly by rule build on
-  Node 20 too). That takes minutes; then the build cache keeps it.
+- A Pico under the board has its connections autorouted. That takes minutes; then the build cache keeps it.
   Everything else is drawn by rule.
 - The autorouter and footprint versions are pinned, so a board builds the same until rulecad moves them on; each move is
   checked against boards built before it (same tracks, same checks, same fab files). Nothing to add to your

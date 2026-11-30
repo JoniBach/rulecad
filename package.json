@@ -17,7 +17,7 @@
     "lint": "node scripts/lint.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "devDependencies": {
     "@jscad/modeling": "^2.13.0",

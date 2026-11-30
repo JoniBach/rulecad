@@ -62,6 +62,13 @@ or say why it does not.
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
 - The small packages depend on nothing but each other, and run in browsers as well as Node: `npm test` checks that
   in every module they ship.
+- Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
+  22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
+  works there. `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
+  `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
+  package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
+  the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
+  READMEs.
 - New behaviour comes with a test. Fix a bug with a test that failed before the fix. New tests go in a file of their
   own (`packages/<name>/test/<topic>.test.mjs`, or `test/<topic>.test.mjs` across packages) rather than at the end of a
   package's `test.mjs`, so two pull requests don't add at the same place.
@@ -153,9 +160,9 @@ node scripts/release.mjs --help      # the options; it refuses any other and cha
 and opens it as the release pull request. A package whose dependency's new minor its range no longer covers is
 released too, as following it. Merging it to `main` publishes, in this order (`.github/workflows/publish.yml`):
 
-1. **The tests, on every platform.** The `test` workflow runs on the merge: Linux with Node 20 and 24, macOS, Windows,
-   the browser tests and the fresh install (the packages installed as a stranger installs them). Nothing is published
-   unless every job passes.
+1. **The tests, on every platform.** The `test` workflow runs on the merge: Linux with Node 22.13.0 (the floor) and the
+   newest 24, macOS, Windows, the browser tests and the fresh install (the packages installed as a stranger installs
+   them). Nothing is published unless every job passes.
 2. **The plan.** When that run passes, the `publish` workflow starts. Its first job, which can only read, checks out
    the commit that was tested and says which versions aren't on npm yet (`node scripts/publish-plan.mjs`). When none
    is, the run ends there: "nothing new to publish". What goes out is always the commit that was tested, even when
@@ -202,8 +209,8 @@ trusts the publish job only: the workflow file `publish.yml`, in the environment
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
-tests on every platform (Linux on Node 20 and 24, macOS, Windows) passed, so the ruleset names one check, whatever the
-parts are called. A failed or cancelled one blocks the merge. Where the ruleset isn't set up yet, keep to the same
+tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, so the ruleset names one check, whatever
+the parts are called. A failed or cancelled one blocks the merge. Where the ruleset isn't set up yet, keep to the same
 rule by hand: never merge with a check that failed or was cancelled.
 
 ## Security problems

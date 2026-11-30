@@ -1,7 +1,7 @@
 # Your first parts with cad
 
 A walk from an empty folder to a part of your own, checked against the thing it fits. It takes about twenty minutes
-and needs Node 20 or later. Every file and command here is run by the tests as written, so what you type is what works.
+and needs Node 22.13 or later. Every file and command here is run by the tests as written, so what you type is what works.
 
 The words used:
 
