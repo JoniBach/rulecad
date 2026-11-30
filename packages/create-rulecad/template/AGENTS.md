@@ -268,8 +268,8 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   region is never emptied: if `cad optimise` says part of one has nothing holding it up, give the part more material
   to stand it on, or keep less. `cad check` tests the part for one piece and nothing starting in mid-air.
 - Before reporting numbers for a final shape, verify them: give the `analysis` a smaller `cell` (solids: about a
-  third of the problem's) and check the stiffness has settled (`fea.settled`). Report the verified numbers, the safety
-  factor, and where the peak stress is.
+  third of the problem's) and check it has settled (`fea.settled`: the stiffness, and with `min_safety` the peak
+  stress too). Report the verified numbers, the safety factor, and where the peak stress is.
 - For a part that must not break (a lever, a pedal), give its problem a `"stress"` limit (the material's strength
   over a safety factor) instead of a `"volume"`: the lightest layout under it. Then verify it on finer cells.
   Add `"robust": true` so it holds made a little thin and a little thick too (`cad optimise` prints both copies'

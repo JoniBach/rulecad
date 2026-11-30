@@ -284,7 +284,7 @@ npx cad check home/arm
 
 `optimise` draws the layout in `.preview/` and reports how far the load moves; the result is kept until the problem
 or the solver changes. `check` analyses the part as drawn, on cells half the size and again a quarter bigger, and says
-whether the stiffness has settled.
+whether the stiffness has settled (and, with `min_safety`, the peak stress).
 
 ## 6. A board, and a case that reads it
 
