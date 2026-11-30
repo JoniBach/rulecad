@@ -22,7 +22,8 @@ test('topopt ships under MIT alone: no GPL note, and nothing it packs says part 
   assert.ok(!packed.includes('THIRD-PARTY.md'), 'no THIRD-PARTY.md: nothing in the package is anyone else’s code');
   assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).license, 'MIT');
   // (the CHANGELOG and the README's Licence section keep the history: which earlier versions carried the translation)
-  const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  // (line ends read as \n, since a Windows checkout may write \r\n)
+  const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const file of packed.filter((f) => !['CHANGELOG.md', 'README.md', 'package.json'].includes(f)))
     assert.doesNotMatch(read(file), /\bGPL\b|General Public License/, `${file} says part of topopt is under the GPL`);
   const readme = read('README.md');
