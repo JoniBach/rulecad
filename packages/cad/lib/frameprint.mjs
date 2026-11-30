@@ -10,9 +10,10 @@
 // beam along its length) against its limit; its stress against its plastic's strength with twice the margin; the whole
 // frame's buckling with it printed (the frame's own buckling solve, so a post fixed at its foot and free at its top
 // buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, or
-// with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against the creep limit (beam.creep); its sag as it creeps (the
-// frame solved again with the beam's modulus at PRINTED_DEFAULTS.creep_modulus of it) against the same limits; and
-// where the task's moves excite the frame, its lowest mode at twice their rate. A sag the frame as drawn already misses
+// with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against
+// the creep limit (beam.creep); its sag as it creeps (the frame solved again with the beam's modulus at
+// PRINTED_DEFAULTS.creep_modulus of it) against the same limits; and where the task's moves excite the frame, its
+// lowest mode at twice their rate. A sag the frame as drawn already misses
 // (frame.deflection fails there in the beams' own material) is no fault of printing: there the printed beam is held to
 // the drawn frame's own sag, within DRAWN_SLACK of it (the kit's choice), so it fails only where printing it makes that
 // sag worse, and the findings name each such point. Each is a margin, 1 where it just
@@ -198,7 +199,9 @@ function frameBuckling(model, loads) {
         Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
       );
     return { factor: bk.factors[0], lead: lead[0].split(/[.@#/]/)[0] };
-  } catch {
+  } catch (e) {
+    // (a fault in the kit is thrown on, not taken for a frame it cannot solve)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
     return null;
   }
 }

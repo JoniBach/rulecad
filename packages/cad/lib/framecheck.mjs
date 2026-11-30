@@ -2300,7 +2300,9 @@ function creptOf(fm, results) {
   let solver;
   try {
     solver = solveFrame(model);
-  } catch {
+  } catch (e) {
+    // (a fault in the kit is thrown on, not taken for a frame it cannot solve)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
     return null;
   }
   const out = new Map();
