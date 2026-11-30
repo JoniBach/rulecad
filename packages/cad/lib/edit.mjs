@@ -7,6 +7,7 @@ import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema } from './schema.mjs';
 import { CadError } from './errors.mjs';
 import { paths } from './workspace.mjs';
+import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet } from './rules.mjs';
@@ -43,7 +44,7 @@ function checked(file, text, kind) {
  */
 export async function setVariables(ref, changes, { create = false, dryRun = false } = {}) {
   const d = locate(ref),
-    before = fs.readFileSync(d.json, 'utf8');
+    before = readOwnText(d.json);
   let text = before;
   for (const [name, c] of Object.entries(changes)) {
     const exists = getAt(text, ['variables', name]) !== undefined;
@@ -112,7 +113,7 @@ const assemblyFile = (ref) => {
  */
 export function addToAssembly(ref, what, entry, { dryRun = false } = {}) {
   const file = assemblyFile(ref),
-    before = fs.readFileSync(file, 'utf8'),
+    before = readOwnText(file),
     list = LIST_OF[what];
   let text = before,
     at;
@@ -166,7 +167,7 @@ export function fastenFromFitsEdit(ref, found, { screw, dryRun = false } = {}) {
       `${ref} has no holes fit with a fit that fastens the same two items (and no fasten for them yet): nothing to put a fasten in place of`,
       { file },
     );
-  let text = fs.readFileSync(file, 'utf8');
+  let text = readOwnText(file);
   const fits = getAt(text, ['fits']),
     drop = new Set(),
     trim = new Set();
@@ -337,9 +338,7 @@ function entryProblems(what, entry, { ref, file, known, self }) {
           own = String(it.object).split(/[@:]/)[0],
           obj = isPlainName(own) && path.join(paths.project(project), 'objects', `${own}.json`); // (a name from the assembly's file: read only where it is plain)
         const parts =
-          obj && fs.existsSync(obj)
-            ? Object.keys(JSON.parse(fs.readFileSync(obj, 'utf8')).parts || { body: {} })
-            : null;
+          obj && fs.existsSync(obj) ? Object.keys(JSON.parse(readOwnText(obj)).parts || { body: {} }) : null;
         if (parts && !parts.includes(part))
           throw new CadError(
             'edit.part',
@@ -750,7 +749,7 @@ const shownPath = (p) =>
  */
 export function setInAssembly(ref, changes, { dryRun = false } = {}) {
   const file = assemblyFile(ref),
-    before = fs.readFileSync(file, 'utf8');
+    before = readOwnText(file);
   let text = before;
   const done = [],
     touched = [];
@@ -857,7 +856,7 @@ function namesOf(json, id, { prefix = false } = {}) {
  */
 export function removeFromAssembly(ref, address, { withRefs = false, dryRun = false } = {}) {
   const file = assemblyFile(ref),
-    before = fs.readFileSync(file, 'utf8'),
+    before = readOwnText(file),
     json = JSON.parse(before);
   const { path: p, entry } = addressPath(json, address, { ref, file });
   const was = getAt(before, p);
@@ -937,7 +936,7 @@ export function removeFromAssembly(ref, address, { withRefs = false, dryRun = fa
  */
 export function moveInAssembly(ref, id, { at, to, rotate, dryRun = false } = {}) {
   const file = assemblyFile(ref),
-    before = fs.readFileSync(file, 'utf8'),
+    before = readOwnText(file),
     json = JSON.parse(before);
   if (at == null && to == null && rotate == null)
     throw new CadError(
@@ -1108,7 +1107,7 @@ export function newProject(name, { dryRun = false, ...fields } = {}) {
 // changes it
 function sameProject(name, given) {
   const file = projectFile(name),
-    own = JSON.parse(fs.readFileSync(file, 'utf8'));
+    own = JSON.parse(readOwnText(file));
   const ownOf = (k) => (k === 'material' ? (own.material ?? 'PLA') : own[k]),
     same = (k, v) => (k === 'material' ? String(ownOf(k)).toLowerCase() === String(v).toLowerCase() : ownOf(k) === v);
   const differ = Object.entries(given).filter(([k, v]) => !same(k, v)),
@@ -1139,7 +1138,7 @@ export function setProject(project, changes, { dryRun = false } = {}) {
       `there is no project ${project} (projects/${project}/project.json): make it with cad new ${project}`,
       { file },
     );
-  const before = fs.readFileSync(file, 'utf8');
+  const before = readOwnText(file);
   let text = before;
   const done = [],
     fields = Object.keys(schema('project').properties).filter((k) => !['$schema', 'objects', 'name'].includes(k));
@@ -1213,7 +1212,7 @@ export function newObject(ref, { dryRun = false } = {}) {
     });
   // its project: made where there is none, else the object added to its list (keeping the file's layout)
   const made = fs.existsSync(pj) ? null : newProject(project, { dryRun: true });
-  const before = made ? '' : fs.readFileSync(pj, 'utf8');
+  const before = made ? '' : readOwnText(pj);
   let text = made ? laidOut(made.changes[0].after) : before,
     listed = [];
   const own = JSON.parse(text);

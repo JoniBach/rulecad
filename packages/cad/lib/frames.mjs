@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as frames from '@rulecad/frames';
+import { readOwnText } from './host.mjs';
 
 // The workspace's own profile, slot, slot nut, material, thread and bought fitting sets, and its joins set (cad measure
 // --profile writes a draft profile there, with its outline in rules/outlines/; cad measured writes a measured figure
@@ -49,7 +50,7 @@ export function framesContext(dir) {
     }
     for (const f of files) {
       try {
-        const raw = fs.readFileSync(path.join(d, f), 'utf8'),
+        const raw = readOwnText(path.join(d, f)), // (a set linked in from outside the workspace is not read)
           s = JSON.parse(raw);
         // (a plastic's or a metal's set has no part: it is a material by its density, and the beam coupon measures into it)
         if (

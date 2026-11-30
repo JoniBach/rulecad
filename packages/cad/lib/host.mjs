@@ -2,7 +2,7 @@
 // check) does its file work through `host`; the CLI uses Node's (the default). A test, or later a browser, swaps in
 // another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
 // packages, the published rule sets) from disk.
-//   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)
+//   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
 //   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
 //   tool's own process (a trusted one)
 //   host.runDesign(request): run a design in the sandbox, another process that can't write files, start programs or
@@ -29,6 +29,7 @@ export const nodeHost = {
   },
   list: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
   mtime: (f) => fs.statSync(f).mtimeMs,
+  size: (f) => fs.statSync(f).size,
   remove: (f) => fs.rmSync(f, { force: true }),
   touch: (f) => {
     const now = new Date();
@@ -50,9 +51,45 @@ export function useHost(h) {
   };
 }
 
+// What a file is checked by before readJson reads it: workspace.mjs sets this to its ownFile, so that a JSON file of the
+// workspace (a rule set, a project, a design, an assembly) is read only where it really is inside the workspace, never
+// through a link to a file elsewhere. (Set from there: this module is what workspace.mjs reads its own files with.)
+let guard = (f) => f;
+/**
+ * Check every file readJson reads with this first: it returns the file to read, or throws.
+ * @param {(f: string) => string} check
+ */
+export function guardReads(check) {
+  guard = check;
+}
+
+/**
+ * A text file, read through the host, checked first as readJson checks it: a file of the workspace (a rule set, a
+ * design's code) only where it really is inside the workspace. For readers that hash or show the text as it is.
+ * @param {string} f
+ */
+export const readOwnText = (f) => host.readText(guard(f));
+
+/**
+ * Whether a cache file is there to be read: a file of the workspace's .cache/ only where it really is inside the
+ * workspace. A cloned workspace may hold a .cache/ of its own, and a kept build or stage there that is a link to a file
+ * elsewhere would be read as the tool's own and shown, or handed to a design: such a file is a miss, made afresh (and
+ * not written through the link: design.mjs ownCacheFile).
+ * @param {string} f
+ */
+export function cached(f) {
+  try {
+    guard(f);
+  } catch (e) {
+    if (e.code === 'workspace.outside') return false;
+    throw e;
+  }
+  return host.exists(f);
+}
+
 /** A JSON file, read through the host. One that doesn't parse is named, with where it stops. @param {string} f */
 export function readJson(f) {
-  const text = host.readText(f);
+  const text = readOwnText(f);
   try {
     return JSON.parse(text);
   } catch (e) {
@@ -111,6 +148,7 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       ];
     },
     mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : fs.statSync(f).mtimeMs),
+    size: (f) => (inside(f) ? Buffer.byteLength(mem.get(path.resolve(f)) ?? '', 'utf8') : fs.statSync(f).size),
     remove: (f) => {
       mem.delete(path.resolve(f));
     },

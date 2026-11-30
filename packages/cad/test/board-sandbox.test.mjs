@@ -120,7 +120,7 @@ test('an untrusted board workspace builds its board in the sandbox, and cad trus
 });
 
 test(
-  "a route the autorouter finds in the sandbox is kept by the tool, in the workspace's route cache or the user's own",
+  "a route the autorouter finds in the sandbox is kept by the tool, in the design's own folder of the route cache, and the user's own is read",
   { skip: !node22 && 'the autorouter needs Node 22' },
   () => {
     const w = boardWorkspace();
@@ -138,8 +138,16 @@ test(
       );
       const cad = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: undefined } });
       cad('check', 'p/r');
-      const dir = path.join(w.ws, '.cache/routes'),
-        kept = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+      // (in the design's own folder of the route cache, .cache/routes/<design>/: a route a sandboxed board hands back
+      // is read by that board alone, issue #581)
+      const routes = path.join(w.ws, '.cache/routes'),
+        folders = fs.readdirSync(routes);
+      assert.ok(
+        folders.length === 1 && fs.statSync(path.join(routes, folders[0])).isDirectory(),
+        `one folder, the design's: ${folders}`,
+      );
+      const dir = path.join(routes, folders[0]),
+        kept = fs.readdirSync(dir);
       assert.ok(
         kept.length >= 1 && kept.every((f) => /^[0-9a-f]{64}\.json$/.test(f)),
         `the route was written by the tool: ${kept}`,
@@ -152,30 +160,24 @@ test(
       cad('check', 'p/r'); // (built again, its route read from the cache in the sandbox)
       assert.deepEqual(fs.readdirSync(dir).sort(), kept.sort(), 'no new route');
       for (const f of kept)
-        assert.equal(
-          fs.statSync(path.join(dir, f)).mtimeMs,
-          old.getTime(),
+        assert.ok(
+          Math.abs(fs.statSync(path.join(dir, f)).mtimeMs - old.getTime()) < 1000,
           'and the kept one was read, not routed and written again',
         );
-      // a route cache the user put outside the workspace (RULECAD_ROUTE_CACHE) is read by the sandbox there too
+      // a route cache the user put outside the workspace (RULECAD_ROUTE_CACHE), which the tool's own process writes, is
+      // read by the sandbox there too, and never written from it
       const away = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-routes-'));
       try {
         const own = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: away } });
+        for (const f of kept) fs.renameSync(path.join(dir, f), path.join(away, f));
         fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
         own('check', 'p/r');
-        const there = fs.readdirSync(away);
-        assert.ok(
-          there.length >= 1 && there.every((f) => /^[0-9a-f]{64}\.json$/.test(f)),
-          `the route was written to the user's folder: ${there}`,
-        );
-        for (const f of there) fs.utimesSync(path.join(away, f), old, old);
-        fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
-        own('check', 'p/r');
-        for (const f of there)
-          assert.equal(
-            fs.statSync(path.join(away, f)).mtimeMs,
-            old.getTime(),
-            "read from the user's folder in the sandbox, not routed again",
+        assert.deepEqual(fs.readdirSync(dir), [], "read from the user's folder in the sandbox, not routed again");
+        assert.deepEqual(fs.readdirSync(away).sort(), kept.sort(), "and nothing new written in the user's folder");
+        for (const f of kept)
+          assert.ok(
+            Math.abs(fs.statSync(path.join(away, f)).mtimeMs - old.getTime()) < 1000,
+            "the user's route as it was",
           );
       } finally {
         fs.rmSync(away, { recursive: true, force: true });

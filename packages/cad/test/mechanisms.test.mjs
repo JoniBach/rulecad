@@ -45,8 +45,11 @@ export function main (v) {
       cad.refused('its strain peaks at a square corner', 'check', 'demo/flick'),
       /✓ rest to bent: clear all the way/,
     ); // the same from the cache
-    // The physics, the slow stage, is kept apart (.cache/stages): the sandbox handed it back and the tool wrote it
-    const stages = path.join(ws, '.cache', 'stages'),
+    // The physics, the slow stage, is kept apart (.cache/stages, in the design's own folder there): the sandbox handed
+    // it back and the tool wrote it
+    const folders = fs.readdirSync(path.join(ws, '.cache', 'stages'));
+    assert.equal(folders.length, 1, `one folder, the design's: ${folders.join(', ')}`);
+    const stages = path.join(ws, '.cache', 'stages', folders[0]),
       kept = fs.readdirSync(stages);
     assert.ok(
       kept.some((f) => f.startsWith('physics-')) &&

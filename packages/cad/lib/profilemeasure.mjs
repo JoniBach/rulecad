@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { signedArea, polygonSection, slotModel } from '@rulecad/frames';
 import { fmt } from './rules.mjs';
 import { WS, paths, RULE_DIRS } from './workspace.mjs';
+import { readJson } from './host.mjs';
 import { picture } from './preview.mjs';
 import { AXES, axisOf, readMesh, bounds, section, profiles, loops as chain, limitingLicence } from './mesh.mjs';
 
@@ -499,9 +500,7 @@ export async function measureProfile(file, o = {}) {
   );
   // ---- slots: alike ones grouped, each group matched to a family or drafted as a new one ----
   const sets = allSets(),
-    families = Object.fromEntries(
-      [...sets].map(([n, f]) => [n, JSON.parse(fs.readFileSync(f, 'utf8'))]).filter(([, s]) => s.part === 'slot'),
-    );
+    families = Object.fromEntries([...sets].map(([n, f]) => [n, readJson(f)]).filter(([, s]) => s.part === 'slot'));
   const groups = [],
     found = Object.values(feat.faces)
       .flat()

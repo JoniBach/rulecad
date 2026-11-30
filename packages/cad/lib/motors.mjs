@@ -11,7 +11,7 @@ import { referenceBuilt } from './bought.mjs';
 import crypto from 'node:crypto';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { threadsBackend } from '@rulecad/fea/threads';
-import { host } from './host.mjs';
+import { host, cached } from './host.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { isPlainName } from './names.mjs';
@@ -853,7 +853,7 @@ export function mountFE({
       .digest('hex')
       .slice(0, 24),
     file = paths.cache('mount', `${key}.json`);
-  if (!process.env.CAD_NO_CACHE && host.exists(file)) return JSON.parse(host.readText(file));
+  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = box3(tris.flat()),
     span = sub3(hi, lo);
   let cell = Math.max(0.4, plate / 2);

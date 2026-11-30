@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
-import { host } from './host.mjs';
+import { host, readJson, cached } from './host.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { givenFor } from './frames.mjs';
@@ -92,7 +92,7 @@ export const fittingCache = {
     if (process.env.CAD_NO_CACHE) return undefined;
     const file = paths.cache('fitting', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.json`);
     try {
-      return host.exists(file) ? JSON.parse(host.readText(file)) : undefined;
+      return cached(file) ? JSON.parse(host.readText(file)) : undefined;
     } catch {
       return undefined;
     }
@@ -119,7 +119,7 @@ export const fittingCache = {
 export function plasticOf(project) {
   let raw;
   try {
-    raw = JSON.parse(fs.readFileSync(path.join(paths.project(project), 'project.json'), 'utf8')).material;
+    raw = readJson(path.join(paths.project(project), 'project.json')).material;
   } catch {
     return 'pla';
   }
@@ -176,7 +176,7 @@ export function plastics() {
     for (const f of files) {
       let r;
       try {
-        r = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')).rules;
+        r = readJson(path.join(d, f)).rules;
       } catch {
         continue;
       }

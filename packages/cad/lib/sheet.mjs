@@ -18,10 +18,11 @@ import {
   nutFit,
 } from '@rulecad/frames';
 import { RULE_DIRS } from './workspace.mjs';
+import { readJson } from './host.mjs';
 import { schema, validate } from './schema.mjs';
 
 const vocabularyFile = fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json'));
-const readSet = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const readSet = (f) => readJson(f); // (a set linked in from outside the workspace is refused: host.mjs)
 export const vocabulary = () => readSet(vocabularyFile);
 
 // Every set by name, a workspace's own copy before the published one

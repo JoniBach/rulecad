@@ -296,7 +296,8 @@ test('a rule set is not copied through a link: rules/ linking to a folder elsewh
       assert.match(
         r.said,
         new RegExp(
-          `${at.replace('/', '[\\\\/]').replace('.', '\\.')} is a link to somewhere else, so nothing was written`,
+          // (refused when written, or, for a rules/ that leads out of the workspace, already when read: #580)
+          `${at.replace('/', '[\\\\/]').replace('.', '\\.')} is a link to (somewhere else, so nothing was written|.* outside this workspace)`,
         ),
         `${at}: ${r.said}`,
       );

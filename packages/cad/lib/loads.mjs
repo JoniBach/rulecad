@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
-import { host } from './host.mjs';
+import { host, cached } from './host.mjs';
 import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
@@ -125,7 +125,7 @@ function clipStress(tris, force, modulus, nu, cell) {
       .digest('hex')
       .slice(0, 20),
     file = paths.cache('clip', key);
-  if (!process.env.CAD_NO_CACHE && host.exists(file)) return JSON.parse(host.readText(file));
+  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
   const gr = { nx: n[0], ny: n[1], nz: n[2], h: cell },
@@ -264,7 +264,7 @@ function linkFE(tris, O, far, force, E, nu, cell) {
       .digest('hex')
       .slice(0, 20),
     file = paths.cache('link', key);
-  if (!process.env.CAD_NO_CACHE && host.exists(file)) return JSON.parse(host.readText(file));
+  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
   const gr = { nx: n[0], ny: n[1], nz: n[2], h: cell },

@@ -16,7 +16,8 @@ import path from 'node:path';
 import { setAt } from './jsonedit.mjs';
 import { CadError } from './errors.mjs';
 import { paths, WS, RULE_DIRS, printerOf } from './workspace.mjs';
-import { loadRuleSet, peekRuleSet } from './rules.mjs';
+import { loadRuleSet, peekRuleSet, insideWorkspace } from './rules.mjs';
+import { readOwnText } from './host.mjs';
 import { buildAssembly, checkAssembly, assemblyPath } from './assembly.mjs';
 import { slotModel, JOIN_SET, joinRuleSet } from '@rulecad/frames';
 import { fixingsContext } from './design.mjs';
@@ -30,8 +31,7 @@ export const ledgerFile = (project) => path.join(paths.project(project), 'ledger
 export const readLedger = (project) => {
   const f = ledgerFile(project);
   return fs.existsSync(f)
-    ? fs
-        .readFileSync(f, 'utf8')
+    ? readOwnText(f)
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
@@ -74,7 +74,7 @@ function ruleFile(name) {
     rule,
     data,
     file,
-    text: fs.readFileSync(from, 'utf8'),
+    text: readOwnText(from),
     copied: from === file ? null : `copied the ${set} rule set into rules/${set}.json: yours to keep and edit`,
   };
 }
@@ -525,7 +525,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     else if (y && y.text !== x.text && !x.predict) moved.push({ code: x.code, text: x.text, was: y.text });
   }
   fs.appendFileSync(
-    ledgerFile(project),
+    insideWorkspace(ledgerFile(project)), // (never through a link: rules.mjs)
     entries.map((e) => JSON.stringify({ ...e, moved: moved.filter((m) => m.figure) })).join('\n') + '\n',
   );
   return { entries, moved, findings: after };
@@ -560,7 +560,7 @@ export async function assumptionsTable(ref) {
 // A table kept in a file, between two markers: the rest of the file stays as written
 export const MARK = ['<!-- cad measured: start -->', '<!-- cad measured: end -->'];
 export function writeTable(file, table) {
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
+  const text = fs.existsSync(file) ? readOwnText(file) : '',
     a = text.indexOf(MARK[0]),
     b = text.indexOf(MARK[1]);
   const block = `${MARK[0]}\n${table}\n${MARK[1]}`;

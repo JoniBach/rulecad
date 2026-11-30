@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspace, object, runCad } from './helpers.mjs';
 
@@ -208,7 +209,9 @@ test('a stage file the workspace holds as a link to the trust list is not writte
       },
     }));
     try {
-      const stages = path.join(w.ws, '.cache', 'stages');
+      // (in the design's own folder of the stages, where the tool would write what it hands back, issue #581)
+      const own = crypto.createHash('sha256').update('projects/p/objects/a.js').digest('hex').slice(0, 16),
+        stages = path.join(w.ws, '.cache', 'stages', own);
       fs.mkdirSync(stages, { recursive: true });
       if (
         !linkOr(() => (kind === 'hard' ? fs.linkSync : fs.symlinkSync)(w.trustFile, path.join(stages, `${key}.json`)))

@@ -20,7 +20,7 @@
 // Its holes are read from the parts as drawn, its screws placed as reference parts, and it holds as a fit that fastens does.
 // Beams are held to each other by joins (lib/joins.mjs): { "kind": "blind", "a": "y1.a", "b": "x1.back@120" }. Each puts
 // its operations on both beams and its screws into fasten before anything is built, and is checked once it is.
-import { host, readJson } from './host.mjs';
+import { host, readJson, cached } from './host.mjs';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -942,7 +942,7 @@ function measured(a, b, centre) {
       .update(JSON.stringify([gearsCode, a, b, +centre.toFixed(6)]))
       .digest('hex')}.json`,
   );
-  if (!process.env.CAD_NO_CACHE && host.exists(file)) return JSON.parse(host.readText(file));
+  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const r = contact(a, b, { centre, steps: 12 }),
     keep = { findings: r.findings, backlash: r.backlash, error: r.error };
   try {
@@ -1725,7 +1725,7 @@ function pairOverlap(pa, pb) {
   if (!pa.hash || !pb.hash) return overlap(solidOf(pa), solidOf(pb));
   remembered ||= (() => {
     try {
-      return JSON.parse(host.readText(OVERLAPS));
+      return cached(OVERLAPS) ? JSON.parse(host.readText(OVERLAPS)) : {};
     } catch {
       return {};
     }
