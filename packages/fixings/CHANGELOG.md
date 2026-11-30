@@ -4,6 +4,36 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.2.0: a boss diameter for threads formed in plastic; an unused figure removed; the long findings and comments are written in short lines; needs Node 22.13 or later, the version the kit is tested on
+
+### Added
+
+- `DEFAULTS.boss_diameter`: plastic a screw forms or cuts its own thread in stands at least twice the screw's
+  diameter across round the hole, a community figure from TR Fastenings' guide for thread-forming screws. `cad check`
+  holds a pilot's, a tapped or a printed thread's wall to it (`fasten.wall`).
+
+Upgrading: nothing changes in what this package draws or returns, besides the new figure. No printed size moves.
+
+### Changed
+
+- A constant the code never read is gone. No printed size moves, and nothing a design or a check does changes.
+
+- No line of the package's code runs past 120 columns any more: each long finding, error message and comment is
+  written in pieces of a line or so, joined, and a long pattern is built from two. Every finding, every message and
+  every figure is word for word as before; nothing the package draws or works out has changed.
+
+Upgrading: nothing to do. cad keys its cached builds on the code of the packages a design uses, so a design that uses
+fixings is built afresh once, with the same results. No printed size moves.
+
+- @rulecad/fixings now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
+  the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
+  April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
+  `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
+  design stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
 ## 0.1.9: screwLoad's torque to tighten to keeps a plastic thread to half its stripping load
 
 ### Fixed

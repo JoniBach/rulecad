@@ -2,6 +2,49 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.0: unused names removed and an ignored failure explained; the model page sets a content policy, and its fallback message is for any visitor; a link the page cannot show says why, instead of leaving an empty page; a link holding fields this page doesn't read opens, and says so; needs Node 22.13 or later, the version the kit is tested on; the build page says "half what the seat takes" for a seat's torque; a machine page's torque chip counts the weight of the parts, as the check does
+
+### Changed
+
+- An option the page passed and never read is gone, and the place that ignores a browser with storage turned off says
+  why in a comment. Nothing the page shows changes.
+
+- A link holding a field this page doesn't read (one made by a newer version of cad, say) opens as before, without that field, and says so under Details: "This link holds a field this page doesn't read (…), left out: it may have been made by a newer version of cad." Past the first 20 such fields, the note names the first of the rest and how many more there are. A link that is refused now says which field is wrong, by its path. No printed size moves.
+
+- @rulecad/viewer now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
+  the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
+  April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
+  `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
+  design stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
+### Fixed
+
+- The page now sets a content policy (a `Content-Security-Policy` in `index.html`): it loads only its own files, pictures it makes itself (`blob:` and `data:`), workers from its own files, and a short link's Gist from `api.github.com` and `gist.githubusercontent.com`; it runs no script or style written into the page, loads no plug-ins and sends no forms. A slip in showing a link's text could otherwise run whatever the link held; now there is a second line of defence. To keep to it, the page's styles moved from `index.html` into `site/view.css`, and its fallback error handler into `site/boot.js`.
+- When the page's script fails to load, it said "send this line to Claude", which meant nothing to a visitor. It now says "Reload the page; if it still fails, the link may be damaged."
+- A link whose fab file is not a board's zip is refused with a plain message, and no "Download for JLCPCB" button is shown (the check is in `@rulecad/model-link`).
+- Upgrading: if you host `site/` yourself, copy the two new files, `view.css` and `boot.js`, with the rest, and serve `.css` files as `text/css`, as web hosts do. No printed size changes.
+
+- A link the page's checks let through but its drawing code could not read (from a newer or older cad, or edited by hand) left the title and buttons over an empty black stage, with nothing to report. The page now shows a message instead: "This page couldn't show the model in this link …", saying the link may come from another version of cad and where to report it, with the error to quote.
+- Each part of the build page is made on its own: a part whose data the page can't read says so in its place, and the other parts still show.
+- Dropping an STL file too big for a link onto the page still shows and checks the model; the copy-link button is hidden and the findings say why no link could be made.
+- Upgrading: nothing to do. No printed size changes.
+
+- A step on the build page said a screw was tightened "at most (what the seat takes)", where `cad` now tightens it to
+  half what the seat under its head takes, as it does under a load. It now says "at most (half what the seat takes)",
+  as `cad order` does.
+
+Upgrading: nothing to do. No printed size moves.
+
+- The torque chip on a machine's page added up only the loads the assembly declared, while `cad check`'s
+  `motor.torque` now also counts the weight of every part the motor moves (issue #366). The chip now reads the same
+  masses the check does (the parts as drawn, the bought parts, the declared masses and the payload, which the link
+  carries in `task.loads`), and a declared torque or force adds the way that makes the load worse, as in the check.
+  A link made by an older `cad` carries only its declared loads, so its chip still leaves the parts' weight out. No
+  printed size moves.
+
 ## 0.3.14: the build page says when a screw's torque is held to half what its thread strips at
 
 ### Fixed

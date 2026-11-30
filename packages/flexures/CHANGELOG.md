@@ -4,6 +4,59 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.6.0: simulate's documentation lists only what it reads; the frame check of a flat flexure design also loads the frame during the shot, and leaves out springs on loose frame pieces; laminas check the strength of every rigid body under what pushes on it; needs Node 22.13 or later, the version the kit is tested on
+
+### Changed
+
+- `simulate()` no longer lists a `force` option: it never read one. The most a hand pulls or pushes is read by
+  `lamina()` from `physics.force` in its spec, as before. Its documentation was also written twice; it is now once,
+  above the function. A comment in bent.mjs that described a second, finer solve the code does not do now says what it
+  does: one solve, with lamina deciding whether the peak sits in a sharp corner. Names set and never read are gone,
+  and an unused helper (`nearest`) is deleted. No printed size moves, and nothing a design or a check does changes.
+
+Upgrading: a call that passed `force` to `simulate()` still works, and is the same as before without it.
+
+- @rulecad/flexures now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
+  the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
+  April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
+  `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
+  design stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
+### Fixed
+
+- `lamina()`'s frame check (`lamina.frame`) now loads the frame during the shot as well as at each step of the planned
+  motions: at the moment of the shot with the most force on the frame, and at its end. A disc pressing open the wall
+  of its barrel as it flies, which nothing touches at any planned step, used to pass unseen; now the frame is bent by
+  its push and every gap to what moves is checked on it, and the finding says when ("in the shot from drawn, 4.2 ms
+  after it lets go") and carries `shot: true`. In the shot, the disc is checked where it is then, not where it was put.
+- A spring rooted on a piece of the frame the plate does not join to where it is held (a post standing apart in the
+  plane, held by straps over and under it) no longer loads the plate, as what pushes on such a piece already did not:
+  the plate carried that piece off on nothing and reported a bend that cannot happen. The finding names the springs
+  left out, in its text and in `untied`.
+
+Upgrading: launchers and other designs with a `fire` may now get a `lamina.frame` warning or failure from the shot:
+stiffen the frame where the finding says, or tie it across. Designs with a spring on a strap-held post lose a bend
+that was never there. The frame stage's cache key changes, so it is rebuilt once on the next build. No printed size
+moves.
+
+### Added
+
+- `lamina()` gives a `lamina.body` finding for each body. The physics moves a body as one rigid piece, so a catch whose
+  hook lip bent past where it yields, or a trigger that flexed instead of its spring, passed every check. Each body is
+  now an elastic plate as tall as the print, held where its flexures and pins meet it, loaded by what touches it and
+  by the hand at the moment of each step the most pushes on it. Its peak strain over the material's limit fails; a
+  body that bends more than a quarter of its spring's travel (and more than 0.05 mm) warns. With the physics off, each
+  body says its strength is not checked. Where a member is too thin for the body's grid (a thin lip on a large body),
+  its strain is read again on a finer grid round it. The plates are a stage kept between builds. `check.body: false`
+  turns it off.
+
+Upgrading: existing lamina designs gain a `lamina.body` finding per body, and thin catches, lips and arms that passed
+may now warn or fail: thicken them where the finding says, or round the corner they bend at. A build on a cold cache
+takes a little longer. No printed size moves.
+
 ## 0.5.18: the lamina frame check loads the frame at each step's worst moment, with what pushes on it
 
 ### Fixed

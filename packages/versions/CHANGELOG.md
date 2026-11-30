@@ -1,11 +1,12 @@
----
-title: needs Node 22.13 or later, the version the kit is tested on
-bump: minor
----
+# Changelog: @rulecad/versions
+
+## 0.2.0: an unused name removed; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed
 
-- @rulecad/frames now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
+- A name the code never used is gone. No printed size moves, and nothing a design or a check does changes.
+
+- @rulecad/versions now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
   the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
   April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
   `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
@@ -13,3 +14,4 @@ bump: minor
 
 Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
 or later (24 recommended). Nothing else changes, and no printed size moves.
+

@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/topopt",
-  "version": "0.3.9",
+  "version": "0.4.0",
   "description": "Topology optimisation for flat and solid parts: the stiffest layout of a fixed amount of material, printable without supports if asked, as outlines or a surface ready to print.",
   "type": "module",
   "exports": {
@@ -38,7 +38,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/fea": "^0.3.0"
+    "@rulecad/fea": "^0.4.0"
   },
   "types": "./topopt.d.mts"
 }

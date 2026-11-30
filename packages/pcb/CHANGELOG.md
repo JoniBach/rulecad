@@ -3,6 +3,46 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.7.0: unused names removed and ignored failures explained; a hole that breaks through a round or rounded board's edge fails; KiCad footprints with oval, slotted or turned pads import; back text mirrored; simple mistakes refused; needs Node 24 or later, as two of the libraries it draws with do; on a shaped board, rectangular pads and slotted holes are checked against the edge by their whole shape
+
+### Changed
+
+- Names the code set and never read are gone, and each place that ignores a failure (a route that is tried another
+  way, a cache that can't be written) says why in a comment. No printed size moves, and nothing a design or a check
+  does changes.
+
+- pcb now states Node 24 or later in its `engines`. It said Node 20.6, while routing needed Node 22 and two of the
+  libraries it draws with, `circuit-to-svg` and `jscad-electronics`, state Node 24 only, so npm warned about them
+  instead of about pcb. The rest of rulecad needs Node 22.13; pcb is the one package that needs more, and the tests hold
+  it to that.
+- Routing a board below Node 22 still stops before the router starts, and now says that pcb needs Node 24 or newer.
+
+Upgrading: on Node 22 or 23, npm now warns at install that pcb needs Node 24; boards still build there as before, but
+only Node 24 and later are supported. Install Node 24. No printed size moves.
+
+### Fixed
+
+- On a board with an `outline` (`shape.circle`, `shape.rounded`, or any other shape), a hole that broke through the edge used to pass: the check asked only whether each hole's centre was inside the board, so an M3 `mount()` hole with 1.2 mm of it past the rim passed, and the fab would mill a notch where the screw goes. Every hole is now checked as a circle against the edge, on every board shape (a rectangular board's edge is its four sides): its centre inside the board and its whole circle within it. A round plated hole is checked by its copper ring, a hole in an oval pad by its drill.
+- The fail names each hole and says how far it breaks out: `the board can't be made as drawn: mounting hole 1 (3.4 mm) breaks through the board's edge by 1.2 mm at (14.5, 0)` (a part's hole reads `J1's hole`, a plated one `J1.pin3's hole`). It used to say only `1 holes break through the board's edge`.
+- A round surface pad on a shaped board is checked as a circle against the edge too, not by its centre alone.
+- Castellated half holes, and a clone's parts that reach past the edge as its source has them, are left out of the test as before (the clone's parts on a shaped board only, as before).
+- On a shaped board a hole that crosses the edge is said once, in that fail, not also as one of the `pads or holes outside the board's outline`; the outline's line then reads `its pads are inside it, but not its holes (above)` (an info) in place of the pass `all N pads and holes inside it`.
+
+Upgrading: a shaped board with a hole that crosses its rim, which passed before, now fails `cad check` (and `checks()`) until the hole is moved in. No printed size moves.
+
+- `fromKicad` then `footprint` (the README's "Parts from KiCad") crashed with `Cannot read properties of undefined (reading '0')` on any through-hole pad whose width and height differ, so USB-C sockets, barrel jacks and slide switches could not be used. Such a pad now renders as KiCad draws it. Its `rect` is `{ w, h, offset, slot }`: `offset` is where the hole is from the copper's centre (a KiCad drill `(offset ...)` is now read, where it used to be ignored), and `slot` is a slotted hole's size, now drilled as a slot. `footprint()` used to drop the slot silently. Footprint data kept from before (`slot` beside `rect`, no `offset`) still reads the same.
+- A pad turned by anything but a quarter turn was read as if it were not turned, giving wrong copper with no warning. An SMD pad so turned now comes through turned, as its copper's outline (`points`), with rounded ends for oval and rounded pads. Such a pad gets no solder paste (as a cloned board's outline pads don't), so a board assembled by a fab needs paste added for it by hand. A through-hole pad that isn't round, turned so, is refused by name: turn it in KiCad by a quarter turn.
+- A KiCad 5 footprint (`(module ...`) was refused as having "no pads". It is now named as a KiCad 5 file, with what to do: open it in KiCad 6 or later and save it.
+- Text on a back layer of the KiCad board (back silkscreen, back fabrication layer) is now always mirrored, so it reads the right way round from below, and `kicadFab` refuses to plot fab files if KiCad's own check still finds back text that isn't mirrored (KiCad counts that only a warning). The back silkscreen texts written today were already mirrored; KiCad's warnings came from the diodes' `+` and `-` marks on the back fabrication layer, which is not plotted.
+- Simple mistakes are refused in plain words before anything is built, where they used to crash far away: a board with no size (`render({})` said `reading 'toFixed'`), a place that isn't a number (`Illegal Parameters`; NaN and Infinity are now shown as themselves, where `mount()` said `got null`), `header()` with no pin count (it built an "undefined-pin header"), `shape.rounded` with a corner radius over half the shorter side (it drew an outline crossing itself), and a net taking in both ends of one diode (shorting it).
+
+Upgrading: a board with no `width`/`height` (or `outline`), no `center` (without an outline), a part, pad, hole or track point that isn't a finite number, a `header()` without `pins`, a `shape.rounded` radius over half the shorter side, or a net on both ends of a diode now throws where it used to build. Data from `fromKicad` has `slot` inside `rect` now; read it there. The back fabrication layer of KiCad boards changes (mirrored text); no printed size moves, and the plotted back silkscreen (GBO) is as before.
+
+- On a board with an `outline` (`shape.circle`, `shape.rounded`, or any other shape), a rectangular surface pad, and the copper of a plated hole in a rectangular (oval) or pill-shaped pad, was checked against the edge by its centre alone: a 4 mm square pad whose corner hung 0.5 mm past a round board's rim passed `shaped board: all N pads and holes inside it`, and the fab would cut through its copper. Each pad is now checked by its whole copper: a rectangle by its corners and sides, turned as it is, its rounded corners as rounded; a pill as a slot; a polygon by its corners and sides. One that crosses the edge fails `N pads or holes outside the board's outline`.
+- A slotted hole was checked as a circle as wide as the hole's width across the board (its x size), so a slot running towards the edge could pass with its end through it (a 1 × 4 mm slot 0.3 mm past a round board's rim passed), and a slot lying along the edge could fail when it was well inside. A slot is now checked as its true shape, its two end circles and the band between them, turned as it is, on every board shape; the fail names it as a slot: `J1.1's hole (a 1 × 4 mm slot) breaks through the board's edge by 0.3 mm at (0, 13.3)`. A rectangular hole from Circuit JSON made elsewhere is checked by its corners.
+
+Upgrading: a shaped board with a rectangular pad or a slot that crosses its rim, which passed before, now fails `cad check` (and `checks()`) until the part is moved in. A board, of any shape, with a slot lying along its edge that used to fail as a hole through the edge may now pass. No printed size moves.
+
 ## 0.6.0: diodes are wired the right way round, with pad 1 as the cathode; routeStore keeps the autorouter's results where its caller says; pcb ships tscircuit's notice for the code it follows
 
 ### Fixed

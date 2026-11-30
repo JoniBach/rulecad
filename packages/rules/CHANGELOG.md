@@ -3,6 +3,32 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.4.0: every metal and plastic set gives its expansion; ABS gives its softening point; needs Node 22.13 or later, the version the kit is tested on
+
+### Added
+
+- An `expansion` rule (how much it grows for each degree it warms, 1/K) in every set of the kit's alloys and plastics
+  (#367): the aluminium alloys from Hydro's and item's data sheets (6063 23.5, 6060 23.4, 6005A 23.3, item's 23.6 x
+  10⁻⁶ /K), 6061 and 7075 (23.6), 304 stainless (17.3) and Ti-6Al-4V (8.6) as widely quoted (community), S275 from
+  EN 1993-1-1 (12); the plastics as estimates, since no maker's sheet gives one: PLA 68, PETG 60, ABS and ASA 90, TPU
+  150, carbon-filled nylon 23 x 10⁻⁶ /K. Printed parts vary with their layers and infill: measure your own where it
+  matters.
+- `abs.softening`: 100 °C, the heat deflection temperature (ISO 75 at 0.45 MPa) from Polymaker's PolyLite ABS sheet.
+
+Upgrading: nothing to change. `@rulecad/cad`'s `frame.heat` reads these figures, so a frame's growth now follows each
+beam's own material. No printed size moves.
+
+### Changed
+
+- @rulecad/rules now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and the
+  tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30 April
+  2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9 `cad`
+  stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a design
+  stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
 ## 0.3.31: the licence says what the public domain dedication covers
 
 ### Changed

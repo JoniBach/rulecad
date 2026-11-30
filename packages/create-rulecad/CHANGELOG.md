@@ -5,6 +5,34 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.4.0: the template's notes for agents say frame sizing checks what it writes; --machine frame offers only boxes that stand; needs Node 22.13 or later, the version the kit is tested on
+
+### Changed
+
+- The template's AGENTS.md (a copy of cad's) now says that `cad frame --size --write` checks the design it would write and writes nothing that fails, naming the checks: fix what they say, or leave out the profile that breaks them. Only the notes change: new workspaces are made as before. No printed size changes.
+
+- `--machine frame` refuses, by name, a box that would tip over under a 20 N push at its top (cad's new
+  `frame.tip`): its height may be at most twice its narrower side less 120 mm in 2020 (both profiles) and less 50 mm
+  in 3030. A 2020 box 50 x 50 x 600 was offered and tipped at about 1 N; a 3030 box 100 x 100 x 300 at 13.5 N. The
+  least 2020 box that stands is 85 x 85 x 50. Sizes inside the new bound are made as before.
+- The box's 5 kg load is now shared over the top: 2.5 kg on the middle of the front beam (x3) and 2.5 kg on the back
+  beam (x4), in place of all 5 kg on the front beam, over the front feet, where the default 300 x 300 x 350 box tipped
+  forward at 8 N. The front beam's sag under its load halves; no printed size moves.
+- The README's table of sizes says what limits each end, as measured, the tipping bound among them.
+
+- A new workspace gets `@rulecad/cad` `^0.9.0`, this release's cad (it was `^0.8.0`). Workspaces made before keep
+  the cad they have: to take up the new one, set `"@rulecad/cad": "^0.9.0"` in the workspace's package.json and run
+  `npm install`.
+
+- create-rulecad now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and the
+  tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30 April
+  2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9 `cad`
+  stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a design
+  stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
 ## 0.3.29: new workspaces get cad 0.8; the template's notes for agents say board designs run in the sandbox; the drivers stay on until the last move has run
 
 ### Changed

@@ -2,6 +2,122 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.2.0: a belt's spans under a push; braces add to a frame's joins; castor feet build, and their plates and bolts are checked and listed; unused names removed and ignored failures explained; a plate's screw holes are written with one depth; feet bear on the area that really bears, and can be judged at the frame's load; needs Node 22.13 or later, the version the kit is tested on; a fitting's stress is read at its surface
+
+### Added
+
+- `beltSpans(layout, { force })` gives a belt drive's two spans' tensions under a push along the travel, at their
+  worst through it: the motor holds the pulley, so span a changes by F b / (a + b) and span b by F a / (a + b), the
+  short one taking the most. It says where the carriage is then, which span, both lengths, its share and whether both
+  stay between the belt's least static and rated tension. cad's `belt.tension` reads it.
+
+- `castorPlateModel` lists its four bolts as `hardware`, chosen to length through the plate and the castor's top
+  plate into a nut, with their nuts and, where the bare seat on the plastic cannot take a bolt tightened fully and
+  there is room for it beside the beam, a plain washer under each head; `torque` and the finding `fitting.seat` give the most to tighten them to.
+- `END_DEFAULTS.top`: the castor's top plate taken as 3 mm (an estimate) where none is given.
+- Every end part screwed into a beam's end (foot, levelling foot, castor plate, stacking foot) has a `fitting.torque`
+  finding: the most torque to tighten its screw to, half what the plastic under its head takes (an M5 cap on PLA:
+  0.62 N·m), as cad's fasten check gives it.
+
+For someone upgrading: rectangular castor plates come out thicker (a [100, 40] plate on 2020 at 250 N, 10.6 to 11 mm),
+and every castor plate is a little wider where its bolts take washers (a [60, 60] plate, 73.4 to 74 mm across). Where
+a castor's holes leave room beside the beam for a bolt's head but not its washer, the head bears on the plate bare and
+is given the lower torque its own seat takes (no washer listed). `feet: 'castor'`
+alone is refused: give `{ kind: 'castor', holes, thread }`.
+
+- `footAt(m, load, { from })`: a foot, levelling foot, castor plate or stacking foot as drawn, judged at another load.
+  Its stress scales with the load and its sizes stay; its `fitting.margin`, and a castor plate's `fitting.seat`, are
+  said again at that load, with `from` (where the load comes from) said after it. `drawnFor` is the load it was drawn
+  for. cad's check uses it to judge each foot at the load its frame puts on it.
+
+For someone upgrading: the reported bearing stresses of feet and stacking feet roughly treble, and their margins fall
+to match; at 250 N each still passes the 2 times asked. No printed size moves.
+
+### Fixed
+
+- The README's row for the spans under a push gave T ∓ F / 2, which holds only with the two spans equal; it now gives
+  the share by the spans' lengths. No printed size moves.
+
+- `braces` on a generated frame replaced the join asked for at each corner of the sides named with a printed corner
+  bracket, so a braced side was held by the brackets alone and racked far more than the same side unbraced (the
+  default box braced on all four sides: 5.34 N/mm, against 65 N/mm plain). The join asked for now stays at every
+  corner, with its screw and its drilling, and the bracket is added beside it as a second join at the same corner:
+  the braced box racks 68 N/mm. A printed gusset keeps its plate on a braced corner too.
+- Where the join is a printed bracket already, a brace draws that bracket braced (a web across its inside corner)
+  instead of putting a second bracket in its place. A bracket join that is bought, or not chosen yet, is refused with
+  braces, by name: its own bracket stands where the brace's would.
+- `frameModel(...).braced` counts the corners a brace stiffens.
+
+For someone upgrading: a braced frame gains the asked join's screws, nuts and drilled holes at each braced corner,
+so its shopping list and drilling sheet grow. No printed size or cut length moves (the bottom ring was already
+lifted by the join asked for). A design with `join: 'bracket'` (not printed) and braces is refused: give
+`{ kind: 'bracket', fitting: 'printed' }`, or leave braces out.
+
+- A generated frame with `feet: 'castor'` stopped every build: the castor plate needs the castor's hole spacing and
+  bolt thread, and the generator had nowhere to take them. `feet` now takes `{ kind: 'castor', holes: [x, y],
+  thread: 'M6', top }` (`top`, the castor's top plate's thickness, is 3 mm where left out, an estimate), and each end
+  item carries them in `with`. `'castor'` alone is refused by name, saying to give holes and thread. A profile with no
+  bore in its end is refused before the build, as for the other printed feet.
+- `castorPlateModel` checked bending with the short lever over the wide section, so a rectangular castor's plate read
+  up to 8.5 times stronger than it is ([100, 40] M6 on 2020: 0.59 MPa, margin 66). It now checks each way with its own
+  lever and section and takes the worse: 4.59 MPa, margin 8.5, and the plate is sized from that.
+- A castor plate's screw into the end is placed at its head's seat, pointing into the beam, as a foot's is, so a
+  fasten through its anchor `b1` seats it.
+
+- A printed foot and a stacking foot took their load over the whole pad, but the beam's end touches no more of it than
+  the beam's own section. They now bear on the smaller of the two: a 2020 foot at 250 N bears on 182.49 mm² at
+  1.37 MPa (it read 0.49 MPa), 28.5 times under PLA's strength (it read 78.8). A levelling foot on a bought stud now
+  bears on the stud's nut, its hex seat less the stud's hole, not on the body's whole ring: an M8 stud's foot on 2020
+  reads about 2.9 times the stress it did. Each of these models has `bearing`: `{ on, area, pad, section }` (and `nut`).
+
+- `fittingFE`, which sizes the printed brackets and plates, read the stress at its cubes' centres and lifted it by
+  across / (across − 1). In bending that still read 8 to 10% low (a plain cantilever three cubes thick), while where
+  the stress runs through the part's whole thickness, as in a plate pulled in its own plane, the lift read it up to
+  50% high. It now reads `@rulecad/fea`'s surface stress at the cubes' corners, on the part's faces and outside
+  edges: within 5% of beam theory on the cantilever (`test/fitting-fe-cantilever.test.mjs`), and the lift is gone.
+  Its cubes are laid so a face drawn at 0 lies between them (laid from a tongue's depth, a leg's cubes straddled its
+  faces and it bent as a thicker leg), and a corner where the cubes step inward, over a round or at a tongue's root,
+  is left out of the peak: its reading grows as the cubes shrink, and it moved a bracket's size by whole millimetres
+  from one thickness to the next. A fitting's finding says what its stress reading rests on.
+- A fitting thickened so a sold screw's length fits was not checked again at its new thickness, where its cubes, and
+  so its reading, change. It is now solved there, and thickened on to the next length that fits while it falls short
+  of its margin.
+
+Upgrading: margins move both ways, most of them up (new over old from 0.77 to 2.12, 1.35 at the median, over every
+kit profile's bracket, L and T gusset and splice in PLA and PETG). Every fitting still keeps its 2× margin. Printed
+sizes that move, at the default load and thread:
+
+- the corner bracket for `profile-2020-bosch`, `profile-2020-motedis-b6` and `profile-2040-bosch`: in PLA from 5 to
+  5.4 mm thick (4.53 to 5.12 g); in PETG from 5.2 to 6.8 mm (4.86 to 7.17 g: sized 5.6 mm from its load, then
+  thickened so an M5x12 fits its slot nut);
+- the corner bracket for `profile-1515-openbeam`: in PLA from 5.8 to 5.2 mm (3.72 to 3.08 g); in PETG from 6 to
+  5.6 mm (3.86 to 3.53 g);
+- the L gusset for `profile-1515-openbeam`: in PLA from 5.2 to 3.4 mm (4.85 to 3.21 g); in PETG from 5.2 to 3.8 mm
+  (4.89 to 3.6 g).
+
+Other loads, threads, nuts and pairs of profiles move too: a bracket of `2020-misumi-hfs5` on M4 drop-in nuts in PETG
+goes from 5.2 to 5 mm. The finite elements kept in a cache are worked out again (their keys changed).
+
+### Changed
+
+- Names the code set and never read are gone, and the two places that ignore a failure say why in a comment. No
+  printed size moves, and nothing a design or a check does changes.
+
+- A plate's screw holes gave the hole's depth twice, and the second always won: the first, unused, is gone. The holes
+  are cut as deep as before.
+
+Upgrading: nothing to do. cad keys its cached builds on the code of the packages a design uses, so a design that uses
+frames is built afresh once, with the same results. No printed size moves.
+
+- @rulecad/frames now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package, and
+  the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
+  April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
+  `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
+  design stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
 ## 0.1.14: a beam's holes, pockets and drills are checked against its real ends and section
 
 ### Fixed

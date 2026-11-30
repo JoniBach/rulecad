@@ -1,5 +1,47 @@
 # Changelog: @rulecad/model-link
 
+## 0.4.0: an unused counter removed; a link's filament slots and fab files are checked before the page offers them; decode() refuses links with a broken rules card, build page or overlong text, and encode() checks a model as decode() does; a link is checked against one table of its fields, and every refusal names the field; needs Node 22.13 or later, the version the kit is tested on
+
+### Changed
+
+- A counter the code never read is gone. No printed size moves, and nothing a design or a check does changes.
+
+- A link's fields are now described once, in one table in `model-link.mjs`, and `decode()`, `encode()`, `check()` and `expand()` all check a link against it. Before, the same fields were checked by hand in several places, and the header comment and the `Model` type listed them again; a field could be left out of one of them and nothing noticed (as the rules card was).
+- Every refusal now names the field that is wrong, by its path, and says what it should be: "broken motion: motion.joints[3].dofs must be 1 [least, most, value] for a revolute joint, not 2" where it used to say only "broken motion". `check()` gives the path as `values.path` on each finding (`{ level, text, code: 'link.data', values: { path } }`), and `decode()` and `encode()` throw the first refusal's words. Code that compared a message word for word ("broken task", "broken step file", "broken parts list", "33 flat views") needs to match its start, or `values.path`, instead.
+- `check()` gives the first fault in each field, not only the first in the link, and reads the placed-shapes form (`shapes`, `place`) as well as a model.
+- The placed-shapes form is checked field by field before it is expanded: a shape's corners and triangles, its filament slot, and each place row, by path (`shapes[1].t[2]`, `place[1][0]`).
+- The motion's `pose` (the pose the page opens in) must name one of its poses, and each name in `swap` too: a link naming a pose it doesn't have stopped the page.
+
+- @rulecad/model-link now states Node 22.13 or later in its `engines`, the same lowest Node as every rulecad package,
+  and the tests run on exactly Node 22.13.0 as well as the newest Node 24. Node 20 reached the end of its support on 30
+  April 2026, and the kit's packages stated five different lowest versions, some of them too low: on Node 20.6 to 20.9
+  `cad` stopped at start-up with "Unexpected token 'with'", and on Node 22.0 to 22.12 every `cad` command that runs a
+  design stops, because the sandbox designs run in cannot start there. npm gave no warning at install for either. Its
+  header said Node 18, where `encode` and `decode` could not run (their `deflate-raw` compression arrived in Node
+  20.12); it now says Node 22.13 too.
+
+Upgrading: on a Node older than 22.13, npm now warns at install that this package needs Node 22.13; install Node 22.13
+or later (24 recommended). Nothing else changes, and no printed size moves.
+
+### Fixed
+
+- A part's filament slot (the sixth field of a link's `parts`, or a placed shape's `slot`) was written into the 3MF's Bambu settings as it was, so a link whose slot read `2"/><metadata key="evil" value="1` put markup of its own into the slicer project. `decode()` now refuses a link whose slot is not a whole number from 1 to 16 ("a part's filament slot must be a whole number from 1 to 16"), and `threemf()` and `bambu3mf()` write each extruder as a number, refusing a slot that is not a whole number from 1 to 16 (no slot is slot 1, as before; a slot given as the text "2" is still written as 2). `fromParts()` and `fromShapes()` store a slot as a number.
+- A board's fab file was checked only for a `.zip` name and base64, so a link could offer any bytes under the page's "Download for JLCPCB" button. `decode()` now reads the zip's list of files (nothing is unpacked) and refuses the link ("the link's fab file is not a board's zip …") unless the bytes are a zip from the first byte, its entries follow one another to its list with nothing hidden between them, the names in its list match its entries, no name leaves the zip's folder or holds a control character or a colon, each entry's own header agrees with its line in the list (name byte for byte, sizes, packing, check sum), the zip and its entries carry no comment, no zip64 records, no second name in an extra field (Info-ZIP's Unicode name) and no link to another file, no entry has its sizes after its bytes, names are UTF-8, and every file is a board's: Gerbers (`.gbr`, `.gtl`, `.gbl`, `.gto`, `.gbo`, `.gts`, `.gbs`, `.gtp`, `.gbp`, `.gko`, `.gm1`, inner layers `.g1`, `.g2`, …, `.gbrjob`), drill files (`.drl`, `.xln`), the parts list and placement (`.csv`, `.pos`) and notes (`.txt`).
+- Upgrading: every link rulecad makes still opens; all 123 links in the public archive (7 of them with fab zips, 5 with parts on other slots) were decoded with the new checks. A hand-made link with a slot of 0, above 16 or written as text, or a fab zip holding other files, or made by another tool with a zip comment, data descriptors or links in it, is now refused. No printed size changes.
+
+- `decode()` let through a link whose rules card was not a list of lines (`rules: 'abc'`, or `rules: [5, { a: 1 }]`), whose build page was data of the wrong shape (a bought row with no `items`, say), or whose text outside the six named fields was any length (a 1 MB name in the motion, a 3 MB cell of the rules sheet, a 5 MB view name). The model page then stopped half drawn. Such a link is now refused with a plain message: "broken rules card: each of its lines must be a name, a value and (if it has one) a unit", "broken build page: its part "What to buy" is not in the form the page reads …", or "a piece of text in the link's motion is 1000000 characters long, more than a link may hold (…)".
+- A placed-shapes link (`shapes` and `place`) has each place row checked (which shape, its 12 numbers, perhaps a name) before the rows are counted, so a row that is not a list is refused as "broken placement" rather than failing inside the count.
+- `encode()` now makes the same checks as `decode()` and throws an error saying what is wrong, so a tool refuses a bad link when it makes it.
+- Upgrading: every link rulecad makes still opens and still encodes. Code that calls `encode()` on a model `decode()` would refuse now gets an error, where before it got a link that would not open. No printed size changes.
+
+### Added
+
+- A field the table doesn't have no longer passes silently. `decode()` opens the link, leaves the field out of the model it gives (so the page never reads anything unchecked), and adds a warning to `options.warnings` if given: `decode(token, { warnings })`. `check()` gives the same warning as a finding of level `warn`. `encode()` refuses such a field, so a link made today holds only what the page reads ("a link can't carry …").
+- Past the first 20, a link's unknown fields are counted in one more warning, not each given their own: that warning's `values.more` says how many. All of them are left out. A field spelt as the table spells an optional one (`title?`) is unknown like any other.
+- `FIELDS`, the names of a link's fields.
+- The `sequence` of a gait may carry `kind` (earlier versions of cad wrote `kind: 'gait'`), and a joint `step` (a slider's step): both were in links already, and are in the table now.
+- Upgrading: every link in the public archive (122, the oldest from October 2026) and 151 links made from the kit's examples and template still open as before, with nothing left out and nothing warned about; 27 of them are kept in `test/links` and checked on every test run. Messages for refused links change wording, as above. No printed size moves.
+
 ## 0.3.3: a link with long open edges no longer freezes the STL and 3MF writers
 
 ### Fixed
