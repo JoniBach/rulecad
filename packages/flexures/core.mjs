@@ -58,36 +58,42 @@ export function need(what, p = {}, m) {
     if (Array.isArray(v) ? !v.every(ok) : !ok(v))
       throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
   }
-  if (m !== undefined && !(m && m.E > 0))
-    throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
+  // the material's units checked here too (a limit as a percent, a modulus in GPa), the limit itself where it is judged
+  if (m !== undefined) materialOf(what, m, { optional: true });
 }
 
 // The most a strain limit may be, as a fraction. flexureMaterial holds a rule set's flex_strain to the same, so a rule
 // set it takes is never refused here
 export const STRAIN_CAP = 0.5;
 // The stiffest and softest modulus a printed or machined flexure is made of, in MPa: steel is 210,000 and TPU 9.2.
-// Under SOFT, a material is a rubber, and a rubber bends far: one given a strain limit under 5% is a plastic or a
-// metal whose modulus was given in GPa (2.68 for PLA's 2680)
+// A modulus given in GPa is told by the strain limit with it. A plastic's in GPa is under 20 (PLA's 2680 MPa is 2.68)
+// with a limit of a few percent, where a material that soft in MPa is a rubber, whose limit is far higher; a metal's in
+// GPa is under 250 (steel's 210) with a limit under 1%, where a material that soft in MPa (a polythene, say, at 200)
+// bends several percent
 const E_LEAST = 1,
   E_MOST = 300000,
-  SOFT = 250,
-  RUBBER_STRAIN = 0.05;
+  GPA = [
+    { under: 20, strain: 0.05, as: "a plastic's" },
+    { under: 250, strain: 0.01, as: "a metal's" },
+  ];
 
 /**
  * Checks a flexure's material once, for every model that judges a strain against its limit: refuses one with no strain
  * limit, a limit given as a percent (2 for 2%) and a modulus given in GPa or Pa, each by name and with what to do.
  * flexureMaterial(rules) makes a material that always passes.
  * @param {string} what the model's name, for the message
- * @param {{ E: number, strainLimit?: number }} m the material: E in MPa, strainLimit a fraction (0.02 for 2%)
- * @param {{ optional?: boolean, code?: string }} [o] optional: a material with no strainLimit passes (the model
- *   gives no strain verdict then); code: the refusal's code (default 'flexure.material')
+ * @param {{ E?: number, strainLimit?: number }} m the material: E in MPa, strainLimit a fraction (0.02 for 2%)
+ * @param {{ optional?: boolean, code?: string, modulus?: boolean }} [o] optional: a material with no strainLimit passes
+ *   (the model gives no strain verdict then); code: the refusal's code (default 'flexure.material'); modulus: false
+ *   for a check that reads only the limit, so a material with no E passes (one given is still checked)
  * @returns {{ E: number, strainLimit?: number }} the material, as it was given
  */
-export function materialOf(what, m, { optional = false, code = 'flexure.material' } = {}) {
+export function materialOf(what, m, { optional = false, code = 'flexure.material', modulus = true } = {}) {
   const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code });
   if (!m || typeof m !== 'object') throw refuse('give the material, flexureMaterial(rules) makes one');
   const { E, strainLimit: lim } = m;
-  if (!(typeof E === 'number' && E > 0)) throw refuse(`the material needs a modulus E above 0 MPa (got ${E})`);
+  if (!(modulus === false && E === undefined) && !(typeof E === 'number' && E > 0))
+    throw refuse(`the material needs a modulus E above 0 MPa (got ${E})`);
   if (lim === undefined || lim === null) {
     if (!optional)
       throw refuse(
@@ -101,13 +107,15 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
     throw refuse(
       `strainLimit is a fraction: 0.02 for 2% (got ${lim}, which is ${lim * 100}%). flexureMaterial(rules) gives the right one`,
     );
+  if (E === undefined) return m;
   if (E < E_LEAST || E > E_MOST)
     throw refuse(
       `E is in MPa, between ${E_LEAST} and ${E_MOST.toLocaleString('en-GB')}: 2680 for PLA, 210,000 for steel (got ${E}). flexureMaterial(rules) gives the right one`,
     );
-  if (E < SOFT && lim > 0 && lim < RUBBER_STRAIN)
+  const gpa = lim > 0 && GPA.find((g) => E < g.under && lim < g.strain);
+  if (gpa)
     throw refuse(
-      `E is in MPa: 2680 for PLA, not 2.68 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is a plastic's or a metal's, and no plastic or metal is under ${SOFT} MPa). flexureMaterial(rules) gives the right one`,
+      `E is in MPa: 2680 for PLA, not 2.68 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is ${gpa.as} modulus in GPa: a material that soft in MPa bends further). flexureMaterial(rules) gives the right one`,
     );
   return m;
 }
@@ -122,6 +130,9 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
  *   under it, where twice is asked'; 'over the limit of 1.0%')
  */
 export function strainVerdict(strain, limit) {
+  // a strain the sums could not give (NaN) is no pass
+  if (!(typeof strain === 'number' && !Number.isNaN(strain)))
+    return { level: 'fail', margin: 0, says: `not worked out (got ${strain}), so not shown within the limit` };
   const e = Math.abs(strain),
     margin = e > 0 ? limit / e : Infinity,
     pc = `${+(limit * 100).toFixed(2)}%`,
@@ -1972,6 +1983,7 @@ export function tweezersModel({ spring: s, thickness: t, width: w, open }, m) {
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
  */
 export function printable({ thickness: t, width: w, travel, stop }, printer, material, model) {
+  if (material != null) materialOf('printable', material, { optional: true, modulus: false });
   const out = [],
     f = (level, text, code) => out.push({ level, text, code });
   const lines = t / printer.line,

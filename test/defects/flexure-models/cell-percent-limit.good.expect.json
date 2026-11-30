@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same cell with PETG's limit as a fraction: its strain is judged, 2.21% pushed through its snap, over the 1.25%",
+  "code": "flexure.strain",
+  "level": "fail",
+  "must_not": ["cell.material"]
+}

@@ -1,0 +1,9 @@
+{
+  "check": "flexure-models",
+  "about": "a curved cell in PETG with its strain limit written as a percent (1.25 for 1.25%): its strain check once passed it",
+  "finding": "flexures-catalogue-2",
+  "code": "cell.material",
+  "level": "fail",
+  "text": "strainLimit is a fraction: 0.02 for 2%",
+  "must_not": ["flexure.strain"]
+}

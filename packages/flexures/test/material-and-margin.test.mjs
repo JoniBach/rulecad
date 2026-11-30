@@ -224,3 +224,71 @@ test('strainVerdict: pass at a margin of 2 or more, warn from 1 to 2, fail over 
   assert.equal(f.strainVerdict(0, 0.01).level, 'pass');
   assert.match(f.strainVerdict(0.004, 0.01).says, /within the limit of 1% \(2\.5 times\)/);
 });
+
+// Review: the sheet, cell, lattice and developable models, their findings, printable and the models that check their
+// material through need() refuse the same wrong units, and their strain verdicts follow the same rule
+const petg = f.flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG' });
+const printer = { line: 0.42, layer: 0.2, wall_min: 0.84 };
+const sheet = { pitch: 10, neck: 0.84, slot: 1.68, depth: 2, across: 6, rows: 6 };
+const block = { slant: 10, upright: 15, angle: -20, thickness: 0.84, depth: 6, across: 2, rows: 4, plate: 3 };
+const tube = { radius: 20, wall: 2.5, height: 20, joints: [210, 150, 30, -30], hinge: { flex: 8, thickness: 0.84 } };
+const cone = {
+  radius: 26,
+  angle: 20,
+  wall: 2.5,
+  height: 20,
+  joints: [200, 140, 60, -20],
+  hinge: { flex: 7, thickness: 0.84 },
+};
+const MORE = {
+  curvedCellModel: (m) => f.curvedCellModel({ length: 60, rise: 3, thickness: 0.84, width: 6 }, m, { steps: 10 }),
+  neckHingeModel: (m) => f.neckHingeModel({ neck: 0.84, radius: 0.84, depth: 2 }, m),
+  rotatingSquaresModel: (m) => f.rotatingSquaresModel(sheet, m),
+  latticeBlockModel: (m) => f.latticeBlockModel(block, m),
+  tubeFourBarModel: (m) => f.tubeFourBarModel(tube, m),
+  coneFourBarModel: (m) => f.coneFourBarModel(cone, m),
+  xyStageModel: (m) => f.xyStageModel({ length: 30, thickness: 1.26, width: 8, gap: 10 }, m),
+  kirigamiFindings: (m) =>
+    f.kirigamiFindings({ ...sheet, stretch: 0.4 }, printer, m, f.rotatingSquaresModel(sheet, petg)),
+  latticeFindings: (m) => f.latticeFindings({ ...block, travel: 1 }, printer, m, f.latticeBlockModel(block, petg)),
+  tubeFourBarFindings: (m) => f.tubeFourBarFindings({ ...tube, turn: 5 }, printer, m, f.tubeFourBarModel(tube, petg)),
+  printable: (m) => f.printable({ thickness: 0.84, width: 6, travel: 1 }, printer, m, f.leafModel(flex, petg)),
+};
+
+test('the sheet, cell, lattice and developable models, their findings and printable refuse the same wrong units', () => {
+  for (const [name, run] of Object.entries(MORE)) {
+    assert.throws(() => run({ E: 1810, strainLimit: 2 }), /strainLimit is a fraction: 0\.02 for 2%/, name);
+    assert.throws(() => run({ E: 1.81, strainLimit: petg.strainLimit }), /E is in MPa: 2680 for PLA, not 2\.68/, name);
+    assert.doesNotThrow(() => run(petg), name);
+  }
+  // the findings read only the limit: a material given without E is still taken
+  assert.doesNotThrow(() => MORE.latticeFindings({ strainLimit: 0.0125, name: 'PETG' }));
+});
+
+test('a soft plastic in MPa is taken, a metal or a plastic in GPa refused, and a strain not worked out fails', () => {
+  // a polythene: 200 MPa, its limit 3.3%; steel in GPa: 210 with 0.3%; PLA in GPa: 2.68 with 0.97%
+  const pe = f.flexureMaterial({ modulus: 200, strength: 10, name: 'LDPE' });
+  assert.equal(f.materialOf('pe', pe), pe);
+  assert.throws(() => f.materialOf('steel', { E: 210, strainLimit: 0.003 }), /E is in MPa.*a metal's modulus in GPa/);
+  assert.throws(() => f.materialOf('pla', { E: 2.68, strainLimit: 0.0097 }), /a plastic's modulus in GPa/);
+  assert.equal(f.strainVerdict(NaN, 0.01).level, 'fail');
+  assert.equal(f.strainVerdict(Infinity, 0.01).level, 'fail');
+});
+
+test('the one margin rule reaches the curved cell; the checks of a given travel keep pass or fail at the limit', async () => {
+  const run = (lim) =>
+    f
+      .curvedCellModel({ length: 60, rise: 3, thickness: 0.84, width: 6 }, { ...petg, strainLimit: lim }, { steps: 10 })
+      .findings.find((x) => x.code === 'flexure.strain');
+  const e = run(0.4).values.strain;
+  assert.ok(e > 0, 'a strain to judge');
+  assert.deepEqual(
+    [2.5, 1.5, 0.9].map((k) => run(e * k).level),
+    ['pass', 'warn', 'fail'],
+  );
+  // a lattice pressed to two thirds of its limit: the check of a travel the design gives passes, as printable's does
+  const m = f.latticeBlockModel(block, petg),
+    at = m.travel(petg.strainLimit / 1.5),
+    lat = f.latticeFindings({ ...block, travel: at }, printer, petg, m).find((x) => x.code === 'lattice.strain');
+  assert.equal(lat.level, 'pass');
+});
