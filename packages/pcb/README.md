@@ -151,9 +151,11 @@ export function main(v) {
   `{ rect: { w, h, offset } }` is an oval (a rounded rectangle) round its hole, which can sit off-centre.
 - **Any board shape:** give `outline: [{ x, y }, ...]` in place of a centre and size. `shape.rounded(w, h, r)`,
   `shape.bevelled(w, h, b)`, `shape.circle(d)` and `shape.rect(w, h)` make common ones. The router keeps tracks
-  inside the outline, and a check finds any pad outside it. Every hole, on a board of any shape, is checked as a circle
-  against the edge: one that breaks through it fails, named, with how far it breaks out (`mounting hole 2 (3.4 mm)
-  breaks through the board's edge by 1.2 mm at (14.5, 0)`), so that the fab doesn't mill a notch where a screw goes.
+  inside the outline, and a check finds any pad outside it, by its whole copper: a rectangular pad by its corners, a
+  round one as a circle. Every hole, on a board of any shape, is checked against the edge by its whole shape (a round
+  hole as a circle, a slot as its two end circles and the band between them): one that breaks through it fails, named,
+  with how far it breaks out (`mounting hole 2 (3.4 mm) breaks through the board's edge by 1.2 mm at (14.5, 0)`, or
+  `J1.1's hole (a 1 × 4 mm slot) ...`), so that the fab doesn't mill a notch where a screw goes.
 - **Copper of any shape:** a pad `{ pin, smd: true, x, y, points: [[x, y], ...] }` (x, y: where tracks join it), such
   as a ring from `shape.ring(r0, r1)` (a rotary contact, a touch pad). The router sees it as strips that follow its shape.
 - **Nets:** each net's pins are joined by the shortest set of links between them, at `board.track` (or the net's own
