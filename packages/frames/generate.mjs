@@ -117,10 +117,11 @@ function footFix(kind, profile, given) {
  * [x, y, z] (a portal's y is the profile's width) and the cut lengths. Refused by name: an unknown kind or key, no size
  * or both, a size that leaves no room for the beams, a profile that is not square, a join the generators do not
  * arrange, a blind or end-tap join on a profile with no bore in its ends, a join's nut that slides in or that has no
- * printed fitting to hold, feet with a cube join, and a side with no bay.
+ * printed fitting to hold, feet with a cube join, braces on a bracket join not printed, and a side with no bay.
+ * Braces add a printed corner bracket beside the join at each corner of the sides named (braced counts those corners).
  * @param {string} kind box, portal, table, gantry or shelf (FRAME_KINDS)
  * @param {{ inside?: number[], outside?: number[], profile: string, join?: string | { kind: string, fitting?: string, screw?: string, nut?: string }, feet?: string | null, caps?: boolean | string, braces?: string[], panels?: { sheet: string, thickness: number, sides?: string[] }, shelves?: number, given?: object }} o
- * @returns {{ kind: string, profile: string, width: number, join: object, arrangement: 'face' | 'node', inside: number[], outside: number[], beams: object[], joins: object[], ends: object[], panels: object[], moving: object | null, lengths: { length: number, count: number, ids: string[] }[] }}
+ * @returns {{ kind: string, profile: string, width: number, join: object, arrangement: 'face' | 'node', inside: number[], outside: number[], beams: object[], joins: object[], braced: number, ends: object[], panels: object[], moving: object | null, lengths: { length: number, count: number, ids: string[] }[] }}
  */
 export function frameModel(kind, o = {}) {
   const spec = FRAME_KINDS[kind];
@@ -226,6 +227,12 @@ export function frameModel(kind, o = {}) {
   if (arrangement === 'node' && o.braces?.length)
     throw new Error(
       `${w}: braces put a printed corner bracket at each of a side's joins against a face, and a cube join's beams meet at nodes: brace a frame joined blind (or by another face join)`,
+    );
+  // a brace is a printed corner bracket beside each join of the side, where a bracket join's own bracket stands: a
+  // printed one takes the brace as its web, and a bought one (or one not chosen yet) would stand in the same place
+  if (o.braces?.length && join.kind === 'bracket' && join.fitting !== 'printed')
+    throw new Error(
+      `${w}: braces put a printed corner bracket beside each of a side's joins, and a bracket join's own bracket stands where it would: join with { kind: 'bracket', fitting: 'printed' }, whose brackets the braces draw with a web across the inside corner, or join blind and brace it, or leave braces out`,
     );
   if (o.feet != null && (typeof o.feet !== 'string' || (!FRAME_FEET[o.feet] && !o.feet.startsWith('fitting-'))))
     throw new Error(
@@ -384,7 +391,12 @@ export function frameModel(kind, o = {}) {
     throw new Error(
       `${w}: braces put a printed corner bracket at each of a side's joins, held by slot nuts that go in through the slot's opening (${THROUGH.join(', ')}), and the kit has none for ${o.profile}'s slot (${slotNames}): give a nut set of your own in given.sets, or leave braces out`,
     );
-  const joinOf = (braceSide) => (braceSide ? { kind: 'bracket', fitting: 'printed', nut: braceNut } : { ...join });
+  // a brace is added to the join asked for at each corner of a braced side, never in its place: the join stays (its
+  // screw, its drilling), and a printed corner bracket on slot nuts goes in beside it, so bracing a side only stiffens
+  // it (cad's frame model adds the two springs at that end). Where the join asked is a printed bracket already, the
+  // brace is its web: the bracket is drawn braced, about twice as stiff, as two brackets would stand in one place
+  let bracedAt = 0; // (the corners a brace stiffens)
+  const braceOf = () => ({ kind: 'bracket', fitting: 'printed', nut: braceNut });
   if (arrangement === 'face') {
     for (const b of beams.filter((x) => x.role !== 'upright'))
       for (const e of ['a', 'b']) {
@@ -418,15 +430,14 @@ export function frameModel(kind, o = {}) {
         // moving beam's path, where its end and end cap pass at either end of its travel
         const track = kind === 'gantry' && b.role === 'along' && Math.abs(E.at[2] - rings.at(-1)) < 1e-6;
         const plate =
-          !side && join.kind === 'gusset' && join.fitting === 'printed'
+          join.kind === 'gusset' && join.fitting === 'printed'
             ? { face: faceOf(post, out), ...(track ? { shape: 'L' } : {}) }
             : {};
-        joins.push({
-          ...joinOf(side),
-          a: `${b.id}.${e}${side ? '' : bore}`,
-          b: `${post.id}.${face}@${mm(along)}`,
-          ...plate,
-        });
+        const at = { a: `${b.id}.${e}`, b: `${post.id}.${face}@${mm(along)}` };
+        const webbed = side && join.kind === 'bracket' && join.fitting === 'printed';
+        joins.push({ ...join, ...at, a: at.a + bore, ...plate, ...(webbed ? { brace: true } : {}) });
+        if (side && !webbed) joins.push({ ...braceOf(), ...at });
+        if (side) bracedAt++;
       }
   } else {
     // ends grouped by the node they reach; one beam's end is the node's hub (the beam along x, else along y), every
@@ -445,12 +456,7 @@ export function frameModel(kind, o = {}) {
     for (const list of nodes.values()) {
       list.sort((u, v) => rank[u.b.role] - rank[v.b.role]);
       const [hub, ...rest] = list;
-      for (const x of rest) {
-        const side = sideOf(x.b)
-          .filter((s) => sideOf(hub.b).includes(s))
-          .find((s) => braced.has(s));
-        joins.push({ ...joinOf(side), a: `${x.b.id}.${x.e}`, b: `${hub.b.id}.${hub.e}` });
-      }
+      for (const x of rest) joins.push({ ...join, a: `${x.b.id}.${x.e}`, b: `${hub.b.id}.${hub.e}` }); // (braces are refused with cube corners)
     }
   }
 
@@ -569,6 +575,7 @@ export function frameModel(kind, o = {}) {
     ...(kind === 'shelf' ? { shelves, bay: r3(bay) } : {}),
     beams,
     joins,
+    braced: bracedAt,
     ends,
     panels,
     moving,

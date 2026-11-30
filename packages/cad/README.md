@@ -1207,7 +1207,9 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   beside its body (`cad plates`, `cad list`) and screwed in by hand. `"caps"`: the other open ends take printed end caps (`true`, the default), a bought end cap's
   set by name, or nothing (`false`, and `join.end` names them).
 - `"braces"`: the upright sides (`front`, `back`, `left`, `right`) whose corners are stiffened against racking: each
-  join in that side takes a printed corner bracket on drop-in nuts. `"panels"`: `{ "sheet", "thickness", "sides" }`,
+  corner of that side keeps the join asked for and gains a printed corner bracket beside it, on drop-in nuts, so
+  bracing a side only stiffens it (where the join is a printed bracket already, that bracket is drawn braced; a
+  bracket join that is bought, or not chosen yet, is refused with braces). `"panels"`: `{ "sheet", "thickness", "sides" }`,
   one sheet over each side named (every side with a bay by default), on drop-in nuts.
 - Refused by name, before anything is built: no size or both, a size that leaves no room for the beams, a profile
   that is not square, a join no generator arranges (mitre, splice, pivot, a printed node), a blind join on a profile

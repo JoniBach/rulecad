@@ -177,8 +177,13 @@ export function frameText(m) {
     `inside ${size(m.inside)} mm, outside ${size(m.outside)} mm${m.shelves ? `; ${m.shelves} shelves, each bay ${+m.bay.toFixed(2)} mm clear` : ''}${m.lift ? `; the bottom ring stands ${+m.lift.toFixed(2)} mm up the uprights, so its joins' holes clear the feet's tapped ends` : ''}`,
   ];
   for (const l of m.lengths) lines.push(`  ${l.count} x ${+l.length.toFixed(2)} mm: ${l.ids.join(', ')}`);
+  // (a brace is a printed bracket added beside the join asked for at each corner of a braced side, or, where the join is
+  // a printed bracket already, its web)
+  const braced = m.braced ?? 0,
+    webbed = m.join.kind === 'bracket' && m.join.fitting === 'printed',
+    asked = m.joins.length - (webbed ? 0 : braced);
   lines.push(
-    `${m.joins.length} joins (${[...new Set(m.joins.map((j) => j.kind))].join(', ')}); ${m.ends.length} end fittings${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}${m.panels.length ? `; ${m.panels.length} panels` : ''}${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
+    `${asked} joins (${m.join.kind})${braced ? (webbed ? `, ${braced} of them braced: their brackets drawn with a web across the inside corner` : `, ${braced} braced with printed brackets`) : ''}; ${m.ends.length} end fittings${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}${m.panels.length ? `; ${m.panels.length} panels` : ''}${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
   );
   return lines;
 }

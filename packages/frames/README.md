@@ -1379,9 +1379,15 @@ the slot, or a nut with no printed fitting is refused. A printed gusset's join n
 of the frame (`face`), so the plate never lands on the face where the corner's third beam butts. On a gantry's top
 side beams it also names `shape: 'L'`: the uprights run one width above those beams, room for a T's bar, but the
 inside round between that bar and the arm along the side beam would stand where the moving beam's end and end cap
-pass at either end of its travel. Braces put a printed
-corner bracket, on the same nuts, at each join of the sides named; a panel is one sheet over a side, from its lowest
-beam to its highest.
+pass at either end of its travel. Braces add a printed corner bracket, on the same nuts, beside each join of the
+sides named: the join asked for stays at every corner, with its screw and its drilling, and the bracket is a second
+join at the same corner (`frameModel(...).braced` counts the corners braced). cad holds that end by both springs side
+by side, so bracing a side only ever stiffens it: the default box (300 x 300 x 350 in 2020, blind, on levelling feet)
+racks 65 N/mm each way plain and 68 N/mm braced on all four sides, and its shopping list adds an M4 cap screw and a
+drop-in nut in each of a bracket's two legs to the 16 blind joins' screws. Where the join is a printed bracket
+already, the brace is its web: the side's brackets are drawn braced, about twice as stiff, rather than a second
+bracket in the same place; a bracket join that is bought, or not chosen yet, is refused with braces, as its own
+bracket stands where the brace's would. A panel is one sheet over a side, from its lowest beam to its highest.
 
 A printed foot (`foot`, `levelling`, `stacking`) is screwed into its upright's end bore: its end carries the `tap`
 the foot's own model asks for and the `screw` that holds it, for the assembly to tap and fasten. A join that drills
@@ -1406,7 +1412,7 @@ whose thread is no wider than the end bore it is cut in (M8 in MISUMI's 10.5 mm 
 blind join's head that does not go into the slot's cavity or under its lips (Bosch's 2020: an M6 button head 3.3 mm
 high under 3 mm lips), a printed fitting or braces on a slot the kit has no nut for that goes
 in through its opening (item's 3030), feet on a box, shelf or gantry with cube corners (no upright end reaches the
-floor), braces with cube corners, and a side with no bay.
+floor), braces with cube corners, braces on a bracket join that is not printed, and a side with no bay.
 
 Each refusal names what is left: the screws from M3 to M12 that would fit (as `join.screw`), and the other joins the
 generator takes for that profile, each one that checks clean: a screw or an end-tap join is named only where its

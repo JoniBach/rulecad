@@ -5027,7 +5027,7 @@ test('frame generators: a box asked for by its inside size has its butting beams
     undefined,
     'no fitting chosen, no nut',
   );
-  // braces: that side's joins carry a printed corner bracket; panels: one sheet over a side, on drop-in nuts
+  // braces: that side's corners gain a printed corner bracket beside their joins; panels: one sheet over a side, on drop-in nuts
   const bp = box({
     inside: [300, 300, 350],
     profile: '2020-misumi-hfs5',
