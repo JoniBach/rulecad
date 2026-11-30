@@ -79,6 +79,20 @@ const fetchText = async (url) => {
   return r.text();
 };
 
+// Whether file is in the folder dir, or a folder in it (by its name, and by where a link in the way leads)
+function inside(dir, file) {
+  const within = (d, f) => {
+    const rel = nodePath.relative(d, f);
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${nodePath.sep}`) && !nodePath.isAbsolute(rel);
+  };
+  if (!within(dir, file)) return false;
+  try {
+    return within(fs.realpathSync(dir), fs.realpathSync(file));
+  } catch {
+    return true; // (no such file yet: reading it finds nothing, and says so)
+  }
+}
+
 // Where a model's file comes from: { url, licence } (or { file } for a board read from a file), or null
 async function modelSource(path, got) {
   const kicad = path.match(/^\$\{(?:KICAD(\d+)_3DMODEL_DIR|KISYS3DMOD)\}\/(.+)$/);
@@ -90,10 +104,20 @@ async function modelSource(path, got) {
     };
   const own = path.match(/^\$\{KIPRJMOD\}\/(.+)$/);
   if (!own) return null;
-  if (!got.github) return got.dir ? { file: nodePath.resolve(got.dir, own[1]) } : null;
+  // A board's own models are in its folder: a path that climbs out of it (../, or one from the top of the disc) is
+  // refused, so a board from elsewhere can't have cad clone copy a file of this computer into the workspace. (From
+  // GitHub, the path may lead anywhere in the board's repository, which is fetched from GitHub, never from this disc.)
+  if (!got.github) {
+    if (!got.dir) return null;
+    const file = nodePath.resolve(got.dir, own[1]);
+    if (!inside(got.dir, file)) throw new Error(`its path leaves the board's folder, so cad clone doesn't follow it`);
+    return { file, dir: got.dir };
+  }
   // In the source's repository, next to its board; a path into a submodule goes on in the submodule's repository
   const { owner, repo, commit, file } = got.github,
     parts = nodePath.posix.normalize(nodePath.posix.join(nodePath.posix.dirname(file), own[1])).split('/');
+  if (parts[0] === '..' || parts[0] === '')
+    throw new Error(`its path leaves the board's repository, so cad clone doesn't follow it`);
   const api = (o, r, x) => getJSON(`https://api.github.com/repos/${o}/${r}/${x}`);
   const top = await api(owner, repo, `contents/${encodeURIComponent(parts[0])}?ref=${commit}`).catch(() => null);
   const licenceOf = async (o, r) => (await api(o, r, 'license').catch(() => null))?.license?.spdx_id;
@@ -129,10 +153,13 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           .pop()
           .replace(/\.(step|stp|wrl)$/i, ''),
         dir = src.kicad ? `kicad/${path.split('/').slice(-2, -1)[0]}` : 'source';
-      const read = (ext) =>
-        src.file
-          ? fs.promises.readFile(src.file.replace(/\.[^.]+$/, ext), 'utf8')
-          : fetchText(src.url.replace(/\.[^./]+$/, ext));
+      const read = async (ext) => {
+        if (!src.file) return fetchText(src.url.replace(/\.[^./]+$/, ext));
+        const f = src.file.replace(/\.[^.]+$/, ext);
+        // (and where a link in the board's folder leads: it must stay in the folder too)
+        if (!inside(src.dir, f)) throw new Error(`its path leaves the board's folder, so cad clone doesn't follow it`);
+        return fs.promises.readFile(f, 'utf8');
+      };
       if (src.licence || src.file) {
         // VRML where there is one (KiCad's library has both): a mesh
         const wrl = /\.wrl$/i.test(path) || src.kicad ? await read('.wrl').catch(() => null) : null;

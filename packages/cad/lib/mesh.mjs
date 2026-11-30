@@ -27,27 +27,51 @@ export function readMesh(file) {
   throw new Error(`${file}: an STL or 3MF, please (export STEP files from a CAD program as STL first)`);
 }
 
-export function readStl(buf) {
+// What cad reads from a file it did not make (an STL or 3MF from the internet): past these, the file is refused with
+// the limit named, rather than left to fill memory. Two million triangles is about 660 MB as cad holds them, and more
+// than a detailed print-ready model has; a 3MF that places its objects more than a hundred thousand times is made to
+// hurt, not to print; 512 MB is what its zip may unpack to.
+export const MESH_LIMITS = { triangles: 2_000_000, places: 100_000, unzipped: 512 * 1024 * 1024 };
+const grouped = (n) => n.toLocaleString('en-GB');
+const finite = (v) => v.length === 3 && v.every(Number.isFinite);
+
+// readStl(buf, { triangles }) -> triangles; refuses a corner that is not three numbers, and a file past the limit
+export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
   const n = buf.length >= 84 ? buf.readUInt32LE(80) : -1;
   if (n >= 0 && 84 + n * 50 === buf.length) {
     // binary
+    if (n > most) throw new Error(`the STL has ${grouped(n)} triangles, more than the ${grouped(most)} cad reads`);
     const tris = [];
     for (let i = 0; i < n; i++) {
       const o = 84 + i * 50 + 12,
         v = (k) => [buf.readFloatLE(o + k * 12), buf.readFloatLE(o + k * 12 + 4), buf.readFloatLE(o + k * 12 + 8)];
-      tris.push([v(0), v(1), v(2)]);
+      const t = [v(0), v(1), v(2)],
+        bad = t.findIndex((c) => !finite(c));
+      if (bad >= 0) throw new Error(`not an STL: corner ${bad + 1} of triangle ${i + 1} is not three numbers`);
+      tris.push(t);
     }
     return tris;
   }
-  const pts = [...buf.toString('utf8').matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)].map((m) => [+m[1], +m[2], +m[3]]);
+  const pts = [];
+  for (const m of buf.toString('utf8').matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
+    const p = [+m[1], +m[2], +m[3]];
+    if (!finite(p)) {
+      const k = pts.length;
+      throw new Error(
+        `not an STL: corner ${(k % 3) + 1} (triangle ${Math.floor(k / 3) + 1}) is "${m.slice(1).join(' ')}", not three numbers`,
+      );
+    }
+    if (pts.push(p) > most * 3) throw new Error(`the STL has more than the ${grouped(most)} triangles cad reads`);
+  }
   if (!pts.length || pts.length % 3) throw new Error('not an STL: no triangles found');
   const tris = [];
   for (let i = 0; i < pts.length; i += 3) tris.push([pts[i], pts[i + 1], pts[i + 2]]);
   return tris;
 }
 
-// A zip's files by name (stored or deflated), from its central directory
-export function unzip(buf) {
+// A zip's files by name (stored or deflated), from its central directory. What it unpacks, all entries together, may
+// come to `max` bytes (512 MB): a zip made to unpack far past its size is refused, not unpacked into memory.
+export function unzip(buf, { max = MESH_LIMITS.unzipped } = {}) {
   let e = buf.length - 22;
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) throw new Error('not a zip file');
@@ -59,7 +83,9 @@ export function unzip(buf) {
     count = Number(buf.readBigUInt64LE(z + 32));
     p = Number(buf.readBigUInt64LE(z + 48));
   }
-  const files = {};
+  const files = {},
+    tooBig = () => new Error(`the zip unpacks to more than ${max / (1024 * 1024)} MB, the most cad reads`);
+  let left = max;
   for (let i = 0; i < count; i++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('a damaged zip file');
     const method = buf.readUInt16LE(p + 10),
@@ -87,15 +113,29 @@ export function unzip(buf) {
     }
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + csize);
-    files[name] = method === 8 ? zlib.inflateRawSync(data) : method === 0 ? data : null;
+    let file = null;
+    if (method === 8)
+      try {
+        // (one byte more than is left, so that an entry that fills the rest exactly is told from one that runs over)
+        file = zlib.inflateRawSync(data, { maxOutputLength: left + 1 });
+      } catch (err) {
+        if (err.code === 'ERR_BUFFER_TOO_LARGE') throw tooBig();
+        throw err;
+      }
+    else if (method === 0) file = data;
+    if (file && (left -= file.length) < 0) throw tooBig();
+    files[name] = file;
     p += 46 + nameLen + extraLen + noteLen;
   }
   return files;
 }
 
-// A 3MF: every build item, with its transform, and the components it is made of (in this model file or another)
-export function read3mf(buf) {
-  const files = unzip(buf);
+// A 3MF: every build item, with its transform, and the components it is made of (in this model file or another).
+// limits: { triangles, places, max } (MESH_LIMITS): what it places is counted first, and a file past a limit is refused
+// before anything is placed, as is a corner that is not three numbers or a triangle naming a corner its object hasn't.
+export function read3mf(buf, limits = {}) {
+  const { triangles: most = MESH_LIMITS.triangles, places: follows = MESH_LIMITS.places } = limits;
+  const files = unzip(buf, limits);
   const models = Object.fromEntries(
     Object.entries(files)
       .filter(([n, d]) => d && /\.model$/i.test(n))
@@ -103,26 +143,45 @@ export function read3mf(buf) {
   );
   const root = Object.keys(models).find((n) => /^\/3D\/3dmodel\.model$/i.test(n)) || Object.keys(models)[0];
   if (!root) throw new Error('no 3D model in the 3MF');
-  const attr = (s, k) => {
-    const m = s.match(new RegExp(`(?:^|\\s)${k}="([^"]*)"`));
-    return m ? m[1] : undefined;
-  };
-  const objects = {}; // "<file>#<id>" -> { tris, components }
-  for (const [file, xml] of Object.entries(models)) {
-    for (const m of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
-      const id = attr(m[1], 'id'),
-        body = m[2];
-      const verts = [...body.matchAll(/<vertex\b([^>]*)\/>/g)].map((v) => ['x', 'y', 'z'].map((k) => +attr(v[1], k)));
-      const tris = [...body.matchAll(/<triangle\b([^>]*)\/>/g)].map((t) =>
-        ['v1', 'v2', 'v3'].map((k) => verts[+attr(t[1], k)]),
-      );
-      const components = [...body.matchAll(/<component\b([^>]*)\/>/g)].map((c) => ({
-        ref: `${attr(c[1], 'p:path') || file}#${attr(c[1], 'objectid')}`,
-        transform: attr(c[1], 'transform'),
-      }));
-      objects[`${file}#${id}`] = { tris, components };
+  const objects = readObjects3mf(models, most);
+  const items = [...models[root].matchAll(/<item\b([^>]*)\/>/g)].map((it) => ({
+    ref: `${attr3mf(it[1], 'p:path') || root}#${attr3mf(it[1], 'objectid')}`,
+    transform: attr3mf(it[1], 'transform'),
+  }));
+  const tops = items.length
+    ? items
+    : Object.keys(objects)
+        .filter((k) => k.startsWith(root))
+        .map((ref) => ({ ref }));
+  // How many triangles and placings each object brings, with all it holds (by depth, as placing stops at 16)
+  const memo = new Map();
+  const tally = (key, depth) => {
+    const o = objects[key];
+    if (!o || depth > 16) return [0, 0];
+    const k = `${key}@${depth}`;
+    if (!memo.has(k)) {
+      const sum = [o.tris.length, 1];
+      for (const c of o.components) {
+        const [t, n] = tally(c.ref, depth + 1);
+        sum[0] += t;
+        sum[1] += n;
+      }
+      memo.set(k, sum);
     }
+    return memo.get(k);
+  };
+  const total = [0, 0];
+  for (const it of tops) {
+    const [t, n] = tally(it.ref, 0);
+    total[0] += t;
+    total[1] += n;
   }
+  if (total[0] > most)
+    throw new Error(`the 3MF places ${grouped(total[0])} triangles, more than the ${grouped(most)} cad reads`);
+  if (total[1] > follows)
+    throw new Error(
+      `the 3MF places its objects ${grouped(total[1])} times, more than the ${grouped(follows)} cad follows`,
+    );
   const out = [];
   const place = (key, M, depth = 0) => {
     const o = objects[key];
@@ -130,16 +189,57 @@ export function read3mf(buf) {
     for (const t of o.tris) out.push(t.map((v) => apply3mf(M, v)));
     for (const c of o.components) place(c.ref, mul3mf(parse3mf(c.transform), M), depth + 1);
   };
-  const items = [...models[root].matchAll(/<item\b([^>]*)\/>/g)];
-  if (items.length)
-    for (const it of items)
-      place(`${attr(it[1], 'p:path') || root}#${attr(it[1], 'objectid')}`, parse3mf(attr(it[1], 'transform')));
-  else for (const k of Object.keys(objects)) if (k.startsWith(root)) place(k, parse3mf());
+  for (const it of tops) place(it.ref, parse3mf(it.transform));
   if (!out.length) throw new Error('the 3MF has no triangles');
   return out;
 }
+const attr3mf = (s, k) => {
+  const m = s.match(new RegExp(`(?:^|\\s)${k}="([^"]*)"`));
+  return m ? m[1] : undefined;
+};
+// Every object in a 3MF's model files: "<file>#<id>" -> { tris, components }, its corners checked as it is read
+function readObjects3mf(models, most) {
+  const objects = {};
+  let held = 0;
+  for (const [file, xml] of Object.entries(models)) {
+    for (const m of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
+      const id = attr3mf(m[1], 'id'),
+        body = m[2],
+        where = `object ${id} (${file.slice(1)})`;
+      const verts = [];
+      for (const v of body.matchAll(/<vertex\b([^>]*)\/>/g)) {
+        const p = ['x', 'y', 'z'].map((k) => Number(attr3mf(v[1], k) ?? NaN));
+        if (!finite(p)) throw new Error(`the 3MF's corner ${verts.length + 1} of ${where} is not three numbers`);
+        verts.push(p);
+      }
+      const tris = [];
+      for (const t of body.matchAll(/<triangle\b([^>]*)\/>/g)) {
+        const ids = ['v1', 'v2', 'v3'].map((k) => Number(attr3mf(t[1], k)));
+        const bad = ids.find((i) => !(Number.isInteger(i) && i >= 0 && i < verts.length));
+        if (bad !== undefined)
+          throw new Error(
+            `the 3MF's triangle ${tris.length + 1} of ${where} names corner ${Number.isFinite(bad) ? bad + 1 : 'none'}, and the object has ${verts.length}`,
+          );
+        tris.push(ids.map((i) => verts[i]));
+      }
+      if ((held += tris.length) > most)
+        throw new Error(`the 3MF holds more than the ${grouped(most)} triangles cad reads`);
+      const components = [...body.matchAll(/<component\b([^>]*)\/>/g)].map((c) => ({
+        ref: `${attr3mf(c[1], 'p:path') || file}#${attr3mf(c[1], 'objectid')}`,
+        transform: attr3mf(c[1], 'transform'),
+      }));
+      objects[`${file}#${id}`] = { tris, components };
+    }
+  }
+  return objects;
+}
 // 3MF transforms are 3 × 4, row vectors: p' = p · M (m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32)
-const parse3mf = (s) => (s ? s.trim().split(/\s+/).map(Number) : [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+const parse3mf = (s) => {
+  if (!s) return [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  const m = s.trim().split(/\s+/).map(Number);
+  if (m.length !== 12 || !m.every(Number.isFinite)) throw new Error(`the 3MF's transform "${s}" is not twelve numbers`);
+  return m;
+};
 const apply3mf = (m, [x, y, z]) => [
   x * m[0] + y * m[3] + z * m[6] + m[9],
   x * m[1] + y * m[4] + z * m[7] + m[10],
@@ -156,7 +256,12 @@ const mul3mf = (a, b) => {
 
 // ---- measuring ----
 
+// An empty mesh has no size and no volume: both refuse it, rather than give Infinity and NaN to the sums after them
+const someTriangles = (tris) => {
+  if (!tris?.length) throw new Error('no triangles: an empty mesh has no size or volume');
+};
 export function bounds(tris) {
+  someTriangles(tris);
   const min = [Infinity, Infinity, Infinity],
     max = [-Infinity, -Infinity, -Infinity];
   for (const t of tris)
@@ -167,8 +272,9 @@ export function bounds(tris) {
       }
   return { min, max, size: max.map((m, a) => m - min[a]) };
 }
-export const volume = (tris) =>
-  Math.abs(
+export function volume(tris) {
+  someTriangles(tris);
+  return Math.abs(
     tris.reduce(
       (s, [a, b, c]) =>
         s +
@@ -177,6 +283,7 @@ export const volume = (tris) =>
       0,
     ),
   );
+}
 
 // The cross-section at axis = v: segments in the plane's (across, up) coordinates
 export function section(tris, axis, v) {

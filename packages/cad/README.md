@@ -159,7 +159,8 @@ else the current folder:
 view the model in a browser, or download its STL or 3MF as soon as the link opens. The model travels in the link's
 fragment, which never reaches the web host, so the public page can open private designs. A link records exactly
 which version it holds (`keyboard/keycap@0.1.0`, or `+changes` if it isn't a release). The page is `@rulecad/viewer`: host your
-own copy anywhere and name it in `viewUrl`.
+own copy anywhere and name it in `viewUrl`. When a workspace names a page other than the kit's own, `cad link` says
+so in one line (on stderr), so that a workspace from elsewhere can't send your links to another site unseen.
 
 - **Circuit boards:** a board's link also carries its fab zip, the same one `cad export` writes (Gerbers, drill files,
   parts list, placement; plotted by KiCad where the board needs it). The page offers it as **Download for JLCPCB**. A
@@ -311,7 +312,9 @@ out. `--part cap` works on one part; `cad preview --explode` moves the parts apa
 To fit something someone else made (a maker's connector, a part from a model site), measure their model rather than
 guessing, then check your design against it.
 
-`cad measure <model.stl|model.3mf>` finds the stretches along the model's longest axis (or `--along y`) where its
+`cad measure <model.stl|model.3mf>` (and `cad match`) reads a model from anywhere as data, up to 2,000,000 triangles,
+a 3MF's zip up to 512 MB unpacked and its objects placed up to 100,000 times: a file past a limit, a corner that is not
+three numbers, or a 3MF triangle naming a corner its object hasn't got is refused, naming what is wrong. It finds the stretches along the model's longest axis (or `--along y`) where its
 cross-section stays the same, numbers the distinct sections (a section seen again gets the same letter), and describes
 each one: its extent and its height bands, the heights over which it has the same pieces across, split again at steps.
 It draws every distinct section in `.preview/measure/`. `--line 0.6,2.5` reports where a line along the axis is inside

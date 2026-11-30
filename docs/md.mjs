@@ -2,11 +2,21 @@
 // tables, block quotes, inline code, bold, italic and links. Enough for these READMEs, with no dependency.
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// A link may go to a web page (http, https), another page here (a relative path) or a heading (#): any other kind
+// (javascript:, data:, file:) is shown as its words with no link, as a README is read from people's pull requests
+const safeLink = (u) => {
+  const scheme = u.match(/^([a-z][a-z0-9+.-]*):/i);
+  return !scheme || /^https?$/i.test(scheme[1]);
+};
+
 export function inline(text, link = (u) => u) {
   const code = [];
   let s = esc(text).replace(/`([^`]+)`/g, (_, c) => `\u0000${code.push(c) - 1}\u0000`);
   s = s
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => `<a href="${link(u.replace(/&amp;/g, '&'))}">${t}</a>`)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => {
+      const url = u.replace(/&amp;/g, '&');
+      return safeLink(url) ? `<a href="${link(url).replace(/"/g, '&quot;')}">${t}</a>` : t;
+    })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[i]}</code>`);

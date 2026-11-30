@@ -7,6 +7,9 @@ const mm = 25.4;
 /** @typedef {{ name: string, points: number[][], closed: boolean }} Stroke one continuous pen-down line, in mm */
 
 // ---------- a small XML reader: elements and attributes, nothing else ----------
+// Groups may nest 256 deep: past that a file is made to hurt (the reading after it walks the tree, and 20,000 deep
+// would run out of stack), and no drawing program nests that far.
+const MAX_NESTING = 256;
 function parseXML(text) {
   const root = { name: '#root', attrs: {}, children: [] },
     stack = [root];
@@ -27,7 +30,11 @@ function parseXML(text) {
       while ((a = are.exec(m[3]))) attrs[a[1]] = a[2] ?? a[3];
       const el = { name: m[2], attrs, children: [] };
       stack[stack.length - 1].children.push(el);
-      if (!m[4]) stack.push(el);
+      if (!m[4] && stack.push(el) > MAX_NESTING + 1)
+        throw refuse(
+          'svg.input',
+          `svgToStrokes: this SVG nests its elements more than ${MAX_NESTING} deep (at <${m[2]}>), deeper than a drawing needs: it is refused`,
+        );
     }
   }
   return root;

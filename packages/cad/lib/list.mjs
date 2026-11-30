@@ -49,7 +49,7 @@ export function printedParts(s) {
     if (p.role !== 'part' && p.role != null) continue;
     // (a printed beam's part is drawn solid and printed with walls and infill: its fill is the share of plastic laid)
     const key = p.leaf ?? p.item,
-      mm3 = volume(p.triangles) * (p.fill ?? 1),
+      mm3 = p.triangles.length ? volume(p.triangles) * (p.fill ?? 1) : 0, // (a part drawn empty weighs nothing)
       o = by.get(key) ?? { id: key, object: p.object ?? null, volume: 0 };
     o.volume += mm3;
     by.set(key, o);
