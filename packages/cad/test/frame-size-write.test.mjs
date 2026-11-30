@@ -4,6 +4,10 @@
 // mm hex key could not reach a blind join's head in an OpenBeam's slot, whose floor slants down to a narrow groove.
 // Sizing now refuses a join whose key cannot reach its head, a written foot takes the new profile's screw and tap, and
 // --write checks the design it would write and writes nothing that fails.
+//
+// Section 4's box stands on its feet with all 5 kg on its top front beam, so a 20 N push at the top tips it forward
+// (frame.tip, issue #363): the guide fixes it to the bench, saying so in "frame": { "supports" }, and these tests follow
+// the guide, so that the guide, the tests and cad check agree (issue #609).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +20,8 @@ function frames() {
   const { ws, cad, done } = workspace(),
     file = (n) => path.join(ws, 'projects/frame/assemblies', `${n}.json`);
   cad('new', 'frame', '--title', 'A box frame');
-  // section 4's box (in the kit's own 2020, as the guide says to where section 3 is skipped), and its load
+  // section 4's box (in the kit's own 2020, as the guide says to where section 3 is skipped), its load, and its feet
+  // bolted to the bench as section 4 does, so that frame.tip does not judge it standing free
   const box = (n, profile) => {
     cad(
       'new',
@@ -46,7 +51,6 @@ function frames() {
       '--note',
       '5 kg on the middle of the top front beam',
     );
-    // and, as section 4 then says, fixed to the bench: standing free with 5 kg on x3 it fails frame.tip
     cad('set', `frame/${n}`, ...['z1', 'z2', 'z3', 'z4'].map((z) => `frame.supports["${z}.a"]=pinned`));
   };
   const read = (n) => fs.readFileSync(file(n), 'utf8');
@@ -79,6 +83,11 @@ test("frame sizing: the frames guide's section 6, run end to end, sizes the box,
     // the check passes, and its sag is the one sizing promised: x3's margin against its limit
     const f = cad.findings('check', 'frame/box', '--json');
     assert.deepEqual(fails(f), []);
+    // bolted down, as section 6's table says: frame.tip is not checked
+    assert.match(
+      f.find((x) => x.code === 'frame.tip')?.text ?? '',
+      /held where "frame": \{ "supports" \} says \(z1\.a, z2\.a, z3\.a and z4\.a\), both ways/,
+    );
     const d = f.find((x) => x.code === 'frame.deflection' && x.refs?.where === 'x3.top@50%'),
       x = r.groups.find((g) => g.beams.includes('x3'));
     assert.ok(d, 'frame.deflection gives the sag at the load');
