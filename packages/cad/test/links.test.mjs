@@ -164,15 +164,15 @@ test("a machine's link: the task, the step file, the wires and the build page tr
     );
     assert.match(cad('preview', 'home/arm').trim(), /arm\.png$/, 'a preview takes the wires too');
     const { check } = await import('@rulecad/model-link');
-    assert.equal(
+    assert.match(
       check({ q: 1, p: [], t: [], task: { tool: 1 } })[0].text,
-      'broken task',
-      'a link with bad task data is turned away',
+      /^broken task: task\.tool must be text/,
+      'a link with bad task data is turned away, naming the field',
     );
-    assert.equal(
+    assert.match(
       check({ q: 1, p: [], t: [], steps: { names: ['a'], spu: [1], start: [0], b: [[0, 1, 0, 'x']], drawn: [] } })[0]
         .text,
-      'broken step file',
+      /^broken step file: steps\.b\[0\]\[3\] must be a whole number/,
     );
   } finally {
     done();

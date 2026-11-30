@@ -118,8 +118,9 @@ test('check() gives the same refusals as findings', () => {
   assert.deepEqual(check({ ...base, rules: 'abc' }), [
     {
       level: 'fail',
-      text: 'broken rules card: each of its lines must be a name, a value and (if it has one) a unit',
+      text: 'broken rules card at rules: each of its lines must be a name, a value and (if it has one) a unit',
       code: 'link.data',
+      values: { path: 'rules' },
     },
   ]);
 });

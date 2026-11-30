@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same link with its title spelt title opens",
+  "finding": "cq-foundations-web-3",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "cap",
+  "must_not": ["link.refused"]
+}
