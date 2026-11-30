@@ -1,0 +1,8 @@
+{
+  "check": "lamina",
+  "about": "a catch's 0.6 mm hook lip rides over a bump on the frame and is bent past where it yields, though the physics moves the catch as a rigid piece",
+  "finding": "flexures-core-2",
+  "code": "lamina.body",
+  "level": "fail",
+  "text": "catch: going from"
+}

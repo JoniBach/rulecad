@@ -11,6 +11,8 @@
 //   states     nothing that isn't joined runs into anything in any state, or on the way between them
 //   holds      a latch holds: in a state, moving a flexure back towards rest runs its body into the catch
 //   energy     what each state stores, and the forces
+//   bodies     each body, though it moves as a rigid piece, under what pushes on it at the worst moment of each
+//              step: its peak strain against the limit, and how far it bends against its spring's travel
 // Flexures are drawn bent between states by their own shape: each point moves by the part of its joint's motion
 // that its distance along the flexure (from root to tip, inside the shape) gives it. Units: mm, N, degrees.
 // The plane's geometry and the print in 3D are plane.mjs; a flexure drawn bent and its finite-element peak are
@@ -65,6 +67,7 @@ import { shares, split, fromOutlines, smooth, fePeak } from './bent.mjs';
 import { flooded } from './flooded.mjs';
 import { bridgesStage, guidesStage, pinsStage } from './print3d.mjs';
 import { checksStage } from './checks.mjs';
+import { bodyStage } from './bodies.mjs';
 export { timer }; // (kept here too, for anything that took it from this module)
 const gens = { ...flexures, curve }; // every flexure's shape by its kind: core.mjs's, and the curve (curves.mjs)
 
@@ -112,12 +115,12 @@ const gens = { ...flexures, curve }; // every flexure's shape by its kind: core.
  * @param {{ from: string, disc: string, hold?: Record<string, number>, duration?: number, most?: number, least?: number, seat?: number[] }} [spec.fire] let go
  *   from a state and step through time, a hand keeping the joints in `hold` at those travels (a finger on the trigger):
  *   the bodies' speeds and the disc's exit speed and energy (J), against `most`
- * @param {{ slack?: number, steps?: number, cell?: number, friction?: number | { pass?: number, hold?: number }, step?: number, bite?: number, side?: number }} [spec.check]
+ * @param {{ slack?: number, steps?: number, cell?: number, friction?: number | { pass?: number, hold?: number }, step?: number, bite?: number, side?: number, body?: boolean }} [spec.check]
  *   how deep a touch may be (default a tenth of the gap); the fewest steps between states (8), and the most any body
  *   moves in one (`step`, a quarter of a mm); the grid flexures are bent on (a quarter of the thinnest); friction at
  *   contacts, the cautious way for each check: `pass` for what must move (0.5), `hold` for what must hold (0.1); `bite`:
  *   the least a catch's load must press it in, in degrees (5); `side`: the push across the plane (N, default the hand's
- *   pull 15° off the plane)
+ *   pull 15° off the plane); `body: false` leaves out the bodies' strength (lamina.body)
  * @returns {Promise<{ parts: Record<string, object>, findings: object[], energy: Record<string, number>, at: (state: string | object) => object,
  *   outlines: (state: string | object) => Record<string, number[][][]>, frames: object[], mechanism: object }>} (async: the plane's
  *   geometry is manifold-3d's WASM, loaded the first time)
@@ -1877,6 +1880,10 @@ export async function lamina(spec) {
     });
   }
   mark('across');
+  // ---- bodies: the physics moves each body as a rigid piece, so whether a catch's lip or a trigger bends or snaps
+  // under what pushes on it is a plate of its own, held where its flexures and pins meet it (bodies.mjs) ----
+  if (spec.check?.body !== false) await bodyStage({ f, parts, joints, pinsOf, sim, material, height, what });
+  mark('bodies');
   return {
     parts: { body: solid, ...(spec.loose || {}) },
     findings,

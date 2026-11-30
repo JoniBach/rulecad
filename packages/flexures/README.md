@@ -620,6 +620,7 @@ The findings, each pass or fail with its code:
 | `lamina.requires` | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end |
 | `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails, saying where the rest is as it leaves |
 | `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside) |
+| `lamina.body` | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel (below) |
 
 It returns the printed `parts` (`body`, the drawing extruded, after an optional `finish` for 3D work such as holes
 through it, and any `loose` parts), the `findings`, the `energy` in each state, and `frames` along the sequence with
@@ -700,6 +701,18 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   prints without support. The out-of-plane check counts a guided stretch as held both ways.
 - Every rigid part is checked for free ends: an arm narrower than `check.rigid` (3 mm) tied on at one end only bends
   under load, so it's a warning.
+- The physics moves each body as one rigid piece, so on its own it can't see a catch's hook lip, a trigger or a handle
+  bend or snap. Each body is therefore checked as an elastic plate as tall as the print (`lamina.body`), held where its
+  flexures meet it and round the pins it turns on, and loaded by what touches it (the physics' contact forces,
+  friction included) and by the hand where it takes it. In each step it is loaded at the moment the most pushes on it.
+  The finding gives the peak strain, where it is, and when and with what it was loaded: over the material's limit it
+  fails (it bends past where it yields, and can snap there). It also gives how far the body bends against how far the
+  spring that drives it moves then ('it bends 0.04 mm, 40% as much as the spring that drives it moves'): more than a
+  quarter of it, and more than 0.05 mm, warns, as the body is then a spring of its own. What its own flexures pull on
+  it with is taken where it is held, so the strain of the body right at a flexure's root is the flexure's check
+  (`lamina.peak`), not this one. A piece of a body that stands apart in the plane (a pin joined to it only by a strap
+  over it) is left out, with what pushes on it: the plate can't carry it. With the physics off (`physics: false`) each body says its strength isn't checked.
+  The plates are kept between builds by the bodies' outlines and what loads them. `check.body: false` turns it off.
 - `physics: { friction }` adds friction to every contact (Coulomb, μ, smoothed over a hundredth of a mm): each point
   touching a body at the start of a step is anchored there, and sliding from it costs μ times the push it touched with.
   A trigger then pulls against what its sear's face drags, and a catch holds on friction as well as its shape. The
