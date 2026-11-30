@@ -9,6 +9,7 @@
 //    the hole lands off by the offset: patchKicadPcb() moves each such pad to its hole
 //  - castellated pads (a half hole on the edge) marked as KiCad's castellated pads, which may cross the board's edge
 //  - a via laid twice at one place (a kept via and the track that names it) written once
+//  - text on a back layer mirrored (KiCad plots back text as written: unmirrored, it reads backwards from below)
 //  - the rules: kicadProject() writes the project file KiCad reads them from, with the board's own minimums (pcb_board's
 //    min_* values, which our checks use), and a custom rule file for exceptions the source has (pads by its edge)
 //  - kicadDrc(): KiCad's own design-rule check on all of that, when KiCad is installed
@@ -118,12 +119,55 @@ export function kicadNets(json) {
   return out;
 }
 
+// Where the S-expression opened at text[start] closes (strings in quotes skipped, as a text may hold a bracket)
+function closeOf(text, start) {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++;
+    } else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * Every text on a back layer (B.SilkS, B.Fab, ...) mirrored, as KiCad wants it: read from below, the right way round.
+ * A text already mirrored is left as it is. Without this, a back label the converter writes unmirrored plots reading
+ * backwards, and KiCad's check warns of "non-mirrored text on back layer".
+ * @param {string} text a .kicad_pcb @returns {string}
+ */
+export function mirrorBackText(text) {
+  const out = [];
+  let from = 0;
+  for (const m of text.matchAll(/\((?:gr_text|fp_text|property|gr_text_box|fp_text_box)\b/g)) {
+    const start = m.index,
+      end = start >= from ? closeOf(text, start) : -1;
+    if (end < 0) continue;
+    const item = text.slice(start, end + 1);
+    if (!/\(layer\s+"?B\.\w+"?[\s)]/.test(item) || /\(justify[^()]*\bmirror\b/.test(item)) continue;
+    let fixed;
+    const justify = item.match(/\(justify[^()]*\)/),
+      effects = item.indexOf('(effects');
+    if (justify) fixed = item.replace(justify[0], `${justify[0].slice(0, -1)} mirror)`);
+    else if (effects >= 0) {
+      const e = closeOf(item, effects);
+      fixed = `${item.slice(0, e)} (justify mirror)${item.slice(e)}`;
+    } else fixed = `${item.slice(0, -1)} (effects (justify mirror)))`;
+    out.push(text.slice(from, start), fixed);
+    from = end + 1;
+  }
+  return out.join('') + text.slice(from);
+}
+
 /**
  * The converter's .kicad_pcb made right for KiCad (see the top of this file): pads with an off-centre hole moved to
- * their hole, castellated pads marked, a via laid twice written once.
+ * their hole, castellated pads marked, a via laid twice written once, text on the back mirrored.
  * @param {string} text @param {object[]} json @returns {string}
  */
 export function patchKicadPcb(text, json) {
+  text = mirrorBackText(text);
   const r4 = (n) => Math.round(n * 1e4) / 1e4;
   // a pad with a drill offset: at its hole (the copper keeps its place: the offset is now from the hole to it)
   text = text.replace(
@@ -416,9 +460,23 @@ export function drillMismatches(json, pth, npth) {
 }
 
 /**
+ * Throws when KiCad's check found text on a back layer that isn't mirrored (KiCad counts it only a warning, but a
+ * back label plotted so reads backwards): patchKicadPcb mirrors them all, so one left is a fault to see, not to plot.
+ * @param {{ type: string, items?: { description?: string }[] }[]} warnings KiCad's design-rule check's warnings
+ */
+export function unmirroredBackText(warnings) {
+  const found = warnings.filter((x) => x.type === 'nonmirrored_text_on_back_layer');
+  if (found.length)
+    throw new Error(
+      `no fab files: ${found.length} texts on the back of the board aren't mirrored, so they would read backwards from below (first: ${found[0].items?.[0]?.description ?? found[0].description})`,
+    );
+}
+
+/**
  * The Gerber and drill files, plotted by KiCad from the very board its design-rule check has just passed, planes poured,
  * named as a fab expects: { 'name.GTL': text, ..., 'name-PTH.DRL': text, 'name-NPTH.DRL': text }. Throws if the check
- * finds an error (allow(finding): one that's accepted, the source's own) or the drill files aren't the design's holes;
+ * finds an error (allow(finding): one that's accepted, the source's own) or text on the back that isn't mirrored, or
+ * the drill files aren't the design's holes;
  * null when KiCad isn't installed.
  * @param {object[]} json @param {string} name @param {{ clearance?: number, track?: number, edgeExempt?: object[], allow?: (x: any) => boolean }} [o]
  */
@@ -430,6 +488,7 @@ export async function kicadFab(json, name, o = {}) {
       throw new Error(
         `no fab files: KiCad's design-rule check found ${errors.length} errors on the board it would plot (first: ${errors[0].description})`,
       );
+    unmirroredBackText(drc.warnings);
     const copper = json.find((e) => e.type === 'pcb_board')?.num_layers ?? 2,
       inner = Array.from({ length: copper - 2 }, (_, i) => `In${i + 1}.Cu`);
     const layers = [
