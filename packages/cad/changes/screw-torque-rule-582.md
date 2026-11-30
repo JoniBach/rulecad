@@ -13,7 +13,7 @@ bump: patch
   lips. `fasten.seat` says the half, and `cad order`, the build page and a frame's tightening by kind of join say "half
   what the seat takes". Where a washer would let the screw be tightened further, `fasten.seat` names the torque it
   would allow.
-- A `torque` given for a steel screw into a thread in plastic (a pilot, a tapped or a printed thread) was checked only
+- A `torque` given for a steel screw into a thread made in the part itself (a pilot, a tapped or a printed thread) was checked only
   against the pressure under the head, so on a joint with no load 0.5 N m on a washer into a PLA pilot, 69% of what
   the thread is estimated to strip at, passed. `fasten.torque` now holds its clamp against the thread: past half the
   stripping load it warns, past the whole of it it fails, naming the most to tighten to.

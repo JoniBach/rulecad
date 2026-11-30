@@ -6808,8 +6808,7 @@ slide-in nut or a head has no such way as its beam goes on, the build loads it a
 ... through its end b, before cap1 goes on`, or `Slide an M5x12 button screw into x3's back slot head first ...`),
 and where no step has one, it is refused with the slot and what is in the way.
 
-It ends with each kind of join's tightening: the twelve blind joins to 1.83 N m (half what the lips take), the four
-bracket joins to 0.34 N m (half what the PLA under each head takes).
+It ends with each kind of join's tightening: the twelve blind joins to 1.83 N m (half what the lips take).
 
 ### Two mistakes, caught
 
