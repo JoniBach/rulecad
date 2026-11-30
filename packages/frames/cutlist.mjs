@@ -1,13 +1,18 @@
 // The cut list: a frame's beams by profile and length, each kind of beam with its mark, and the bars to buy. Beams that
 // are the same (one profile, one material, one length and the same operations at the same places) share a mark, A, B,
-// C and on, and one cut-and-drill sheet. Each profile's beams are packed into the lengths it is sold in, with the saw's
-// kerf taken at every cut and a trim allowance off the first end of every bar: the bars to buy, the cut order on each,
-// and what is left of each, the offcut.
+// C and on, and one cut-and-drill sheet. Each profile's beams in each material are packed into the lengths it is sold in
+// (an aluminium and a steel tube of one section are two kinds of stock), with the saw's kerf taken at every cut but one
+// made at the bar's far mill end, and a trim allowance off the first end of every bar: the bars to buy, the cut order on
+// each, and what is left of each, the offcut. A printed beam (bought false) is printed, so it is listed apart and buys
+// no stock.
 //
-// The packing is first-fit decreasing, a simple rule that is not always the fewest bars: the longest beam first, each on
-// the first bar with room for it, else on a new bar. It is run with each sold length as the length of a new bar (and
-// once with the shortest that holds the beam), each bar then cut down to the shortest sold length that holds what is on
-// it, and the plan that buys the least metal kept (then the fewest bars). Units: mm, grams.
+// The packing starts with first-fit decreasing, a simple rule that is not always the fewest bars: the longest beam first,
+// each on the first bar with room for it, else on a new bar. It is run with each sold length as the length of a new bar
+// (and once with the shortest that holds the beam), each bar then cut down to the shortest sold length that holds what
+// is on it, and the plan that buys the least metal kept (then the fewest bars). A list of up to 20 pieces is then packed
+// exactly, by a search that starts from that plan and keeps a better one where there is one: the least metal, then the
+// fewest bars, of every way the pieces can go on bars (the search is capped, so a list that packs badly keeps the best
+// found). Units: mm, grams.
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const shown = (v) => {
@@ -28,7 +33,7 @@ export const CUT_DEFAULTS = {
   kerf: {
     value: 3,
     unit: 'mm',
-    rule: "The width of metal a cut takes, taken at every cut on a bar: a 250 mm carbide blade for aluminium and other non-ferrous metals (80 teeth, 30 mm bore) cuts 3.0 mm on a 2.2 mm plate. A mitre or chop saw for aluminium extrusion commonly takes a blade of this size; give your own saw's",
+    rule: "The width of metal a cut takes, taken at every cut on a bar but where a piece ends at the bar's far mill end (no cut is made there, and where less than a kerf is left after a piece the saw takes the rest): a 250 mm carbide blade for aluminium and other non-ferrous metals (80 teeth, 30 mm bore) cuts 3.0 mm on a 2.2 mm plate. A mitre or chop saw for aluminium extrusion commonly takes a blade of this size; give your own saw's",
     kind: 'default',
     source:
       'Popular Tools NF2503080 non-ferrous saw blade, 250 mm x 80T TCG, sold by Carbide Processors, https://carbideprocessors.com/non-ferrous-cutting-saw-blade-250mm-x-80t-tcg-popular-tools-nf2503080',
@@ -146,33 +151,98 @@ export function beamMarks(beams) {
     .map((g, i) => ({ mark: letters(i), beam: g.beam, items: g.items, count: g.items.length }));
 }
 
+// What a bar holds: its trim, its pieces and a kerf between each two. The cut after the last piece is made only where
+// bar is left after it, and takes no more than is left, so it is not counted here: a bar holds its pieces where this is
+// no more than its length.
+const usedBy = (pieces, kerf, trim) =>
+  pieces.length ? trim + pieces.reduce((t, p) => t + p.length + kerf, 0) - kerf : 0;
+
 // One plan: first-fit decreasing, new bars of open(piece) long, each then cut down to the shortest sold length that holds it
 function firstFit(pieces, sold, open, kerf, trim) {
   const bars = [];
   for (const p of pieces) {
-    const need = p.length + kerf;
-    let bar = bars.find((b) => b.free >= need - EPS);
+    let bar = bars.find((b) => b.used + kerf + p.length <= b.length + EPS);
     if (!bar) {
-      const L = open(p);
-      bar = { length: L, free: L - trim, cuts: [] };
+      bar = { length: open(p), used: trim - kerf, cuts: [] };
       bars.push(bar);
     }
     bar.cuts.push(p);
-    bar.free -= need;
+    bar.used += kerf + p.length;
   }
-  for (const b of bars) {
-    const used = b.length - b.free,
-      L = sold.find((s) => s >= used - EPS);
-    b.free += L - b.length;
-    b.length = L;
-  }
+  for (const b of bars) b.length = sold.find((s) => s >= b.used - EPS);
+  return bars;
+}
+
+// The most pieces of one list the exact packing takes, and the most steps it may search: above either, first-fit
+// decreasing's plan is kept (a search of 20 pieces ends in a few milliseconds, but a list that packs badly can take long)
+const EXACT_PIECES = 20,
+  EXACT_STEPS = 20000;
+
+// The fewest bars, exactly: every way of putting the pieces (longest first) on bars is tried, each bar then the shortest
+// sold length that holds it, cutting off a branch that cannot buy less metal (then fewer bars) than the best found. It
+// starts from the best plan first-fit decreasing found, so it is never worse. The plan, or null where none is better.
+function exactFit(pieces, sold, kerf, trim, from) {
+  const longest = sold.at(-1),
+    n = pieces.length,
+    costs = new Map(),
+    costOf = (used) => {
+      // the shortest sold length that holds it
+      if (!costs.has(used)) costs.set(used, shortest(used));
+      return costs.get(used);
+    },
+    shortest = (used) => sold.find((s) => s >= used - EPS),
+    left = pieces.map((_, i) => pieces.slice(i).reduce((t, p) => t + p.length, 0)); // (the length still to place)
+  let bestMetal = from.reduce((t, b) => t + b.length, 0),
+    bestCount = from.length,
+    best = null,
+    steps = 0;
+  const used = [],
+    on = []; // each bar's used length, and the bar each piece is on
+  const search = (i, metal, room) => {
+    if (++steps > EXACT_STEPS) return;
+    if (i === n) {
+      if (metal < bestMetal - EPS || (metal <= bestMetal + EPS && used.length < bestCount)) {
+        bestMetal = metal;
+        bestCount = used.length;
+        best = [...on];
+      }
+      return;
+    }
+    // at least: what is bought now, and whatever of the rest the room left on those bars cannot hold
+    const atLeast = metal + Math.max(0, left[i] - room);
+    if (atLeast > bestMetal + EPS || (atLeast > bestMetal - EPS && used.length >= bestCount)) return;
+    const p = pieces[i],
+      tried = new Set();
+    // (a piece as long as the one before goes on its bar or a later one: swapping the two is the same plan)
+    for (let b = i && p.length === pieces[i - 1].length ? on[i - 1] : 0; b < used.length; b++) {
+      const u = used[b] + kerf + p.length;
+      if (u > longest + EPS || tried.has(used[b])) continue; // (two bars holding the same length are the same choice)
+      tried.add(used[b]);
+      const was = used[b];
+      used[b] = u;
+      on[i] = b;
+      search(i + 1, metal - costOf(was) + costOf(u), room - (costOf(was) - was) + (costOf(u) - u));
+      used[b] = was;
+    }
+    used.push(trim + p.length);
+    on[i] = used.length - 1;
+    search(i + 1, metal + costOf(trim + p.length), room + costOf(trim + p.length) - trim - p.length);
+    used.pop();
+  };
+  search(0, 0, 0);
+  if (!best) return null;
+  const bars = [];
+  best.forEach((b, i) => (bars[b] ??= { cuts: [] }).cuts.push(pieces[i]));
+  for (const b of bars) b.length = costOf(usedBy(b.cuts, kerf, trim));
   return bars;
 }
 
 /**
- * Pieces packed into bars of the lengths sold, first-fit decreasing: every cut takes a kerf (the last one too, which
- * parts the piece from the offcut), and the first end of each bar is trimmed square. A piece longer than a bar can give
- * is left out, in unpacked.
+ * Pieces packed into bars of the lengths sold: the first end of each bar is trimmed square, and every cut takes a kerf,
+ * the last one too where bar is left after the piece (it parts the piece from the offcut; where less than a kerf is
+ * left, the saw takes it all). A list of up to 20 pieces is packed exactly, into bars that buy the least metal and then
+ * the fewest bars; a longer one first-fit decreasing, which is not always the fewest. A piece longer than a bar can
+ * give is left out, in unpacked.
  * @param {{ length: number }[]} pieces each with its length, and anything else to keep (its mark, its item)
  * @param {number[]} lengths the lengths sold, mm
  * @param {{ kerf?: number, trim?: number }} [o] mm (CUT_DEFAULTS' kerf and trim where left out)
@@ -192,19 +262,20 @@ export function packBars(pieces, lengths, o = {}) {
     longest = sold.at(-1),
     room = longest - trim;
   const sorted = [...pieces].sort((a, b) => b.length - a.length),
-    fits = sorted.filter((p) => p.length + kerf <= room + EPS),
-    unpacked = sorted.filter((p) => p.length + kerf > room + EPS);
+    fits = sorted.filter((p) => p.length <= room + EPS),
+    unpacked = sorted.filter((p) => p.length > room + EPS);
   let best = [];
   if (fits.length) {
     const opens = [
-      (p) => sold.find((s) => s - trim >= p.length + kerf - EPS),
-      ...sold.map((s) => (p) => (s - trim >= p.length + kerf - EPS ? s : longest)),
+      (p) => sold.find((s) => s - trim >= p.length - EPS),
+      ...sold.map((s) => (p) => (s - trim >= p.length - EPS ? s : longest)),
     ];
     const plans = opens.map((open) => firstFit(fits, sold, open, kerf, trim)),
       total = (bars) => bars.reduce((t, b) => t + b.length, 0);
     best = plans.reduce((a, b) =>
       total(b) < total(a) - EPS || (Math.abs(total(b) - total(a)) <= EPS && b.length < a.length) ? b : a,
     );
+    if (fits.length <= EXACT_PIECES) best = exactFit(fits, sold, kerf, trim, best) ?? best;
   }
   // each bar's cut order: the trim, then the longest first, as packed
   const bars = best
@@ -216,7 +287,7 @@ export function packBars(pieces, lengths, o = {}) {
         at += p.length + kerf;
         return c;
       });
-      return { length: b.length, cuts, offcut: +(b.length - at).toFixed(6) };
+      return { length: b.length, cuts, offcut: +Math.max(0, b.length - at).toFixed(6) };
     });
   const buy = sold
     .map((l) => ({ length: l, count: bars.filter((b) => b.length === l).length }))
@@ -247,22 +318,35 @@ function opWords(o) {
 }
 
 /**
- * A frame's cut list: each mark (beams that are the same) with its count, mass and operations, and for each profile the
- * bars to buy, the cut order on each and its offcut, with the checks frame.cut makes (a beam longer than any sold length,
- * lengths the cut tolerance cannot hold apart, beams that must match). Weighed by the maker's sheet where it gives a mass
- * per metre, else by the drawn section.
+ * A frame's cut list: each mark (beams that are the same) with its count, mass and operations, and for each profile in
+ * each material the bars to buy, the cut order on each and its offcut, with the checks frame.cut makes (a beam longer
+ * than any sold length, lengths the cut tolerance cannot hold apart, beams that must match). Weighed by the maker's sheet
+ * where it gives a mass per metre, else by the drawn section. A printed beam (bought false) is listed in printed, apart:
+ * it has no mark and buys no stock.
  * @param {object[]} beams beams' models (beamModel), or { id, beam } with an item's name
  * @param {{ kerf?: number, trim?: number, tolerance?: number, stock?: number }} [o] mm, a workshop's own; CUT_DEFAULTS' where left out
  *   (a tolerance given is taken before a profile's own cut_tolerance: the maker's figure is for its cut service)
- *   stock: each profile's { profile, supply ('sold', 'cut' by the maker, or 'assumed'), lengths, cuts (each length to cut and how
- *   many), bars, buy, unpacked, bought, offcut, kerf, trim, tolerance }
- * @returns {{ marks: object[], stock: object[], rules: object, totals: { beams: number, grams: number, bars: number, bought: number, offcut: number }, findings: object[] }}
+ *   stock: each profile's in each material { profile, material, label (the profile's name, with the material beside it
+ *   where the profile comes in more than one), supply ('sold', 'cut' by the maker, or 'assumed'), lengths, cuts (each
+ *   length to cut and how many), bars, buy, unpacked, bought, offcut, kerf, trim, tolerance }
+ *   printed: each printed beam's { item, profile, material, length }
+ * @returns {{ marks: object[], stock: object[], printed: object[], rules: object, totals: { beams: number, grams: number, bars: number, bought: number, offcut: number }, findings: object[] }}
  */
 export function cutList(beams, o = {}) {
   const what = 'cutList',
     rules = rulesOf(o, what),
-    marks = beamMarks(beamsOf(beams, what)),
+    all = beamsOf(beams, what),
+    marks = beamMarks(all.filter(({ beam }) => beam.bought !== false)),
     findings = [];
+  // a printed beam is printed, not cut from stock: listed apart, with no mark, no sheet and no bar bought for it
+  const printed = all
+    .filter(({ beam }) => beam.bought === false)
+    .map(({ id, beam: b }) => ({
+      item: id,
+      profile: b.profile.name,
+      material: b.material?.name ?? null,
+      length: b.length,
+    }));
   const kerf = rules.kerf.value,
     trim = rules.trim.value;
   const lines = marks.map(({ mark, beam: b, items, count }) => {
@@ -282,10 +366,15 @@ export function cutList(beams, o = {}) {
       beam: b,
     }; // (along the beam, from end a)
   });
-  const profiles = [...new Set(lines.map((l) => l.profile))],
+  // one kind of stock for each profile in each material: an aluminium and a steel tube of one section are bought apart,
+  // each named by its material beside its profile's name where the profile comes in more than one
+  const kinds = [...new Map(lines.map((l) => [JSON.stringify([l.profile, l.material]), l])).values()],
     stock = [];
-  for (const name of profiles) {
-    const ls = lines.filter((l) => l.profile === name),
+  for (const { profile: name, material } of kinds) {
+    const ls = lines.filter((l) => l.profile === name && l.material === material),
+      label = lines.some((l) => l.profile === name && l.material !== material)
+        ? `${name} (${material ?? 'material not given'})`
+        : name,
       p = ls[0].beam.profile,
       s = p.supply,
       tol = o.tolerance != null ? rules.tolerance.value : (s.cutTolerance ?? rules.tolerance.value); // (a workshop's own, given, before the maker's cut service)
@@ -302,17 +391,19 @@ export function cutList(beams, o = {}) {
         r = packBars(pieces, sold, { kerf, trim });
       entry = {
         profile: name,
+        material,
+        label,
         supply: s.lengths.length ? 'sold' : 'assumed',
         lengths: [...sold].sort((a, b) => a - b),
         tolerance: tol,
         ...r,
       };
-      const room = Math.max(...sold) - trim - kerf;
+      const room = Math.max(...sold) - trim;
       for (const u of r.unpacked)
         findings.push({
           level: 'fail',
           code: 'frame.cut',
-          text: `${u.item}: ${mm(u.length)} mm of ${name} is longer than any length it is ${s.lengths.length ? 'sold' : 'taken to come'} in (${entry.lengths.map(mm).join(', ')} mm): a bar gives ${mm(room)} mm after a ${mm(trim)} mm trim and a ${mm(kerf)} mm cut. Join two lengths along it, or buy it cut to length`,
+          text: `${u.item}: ${mm(u.length)} mm of ${label} is longer than any length it is ${s.lengths.length ? 'sold' : 'taken to come'} in (${entry.lengths.map(mm).join(', ')} mm): a bar gives ${mm(room)} mm after a ${mm(trim)} mm trim. Join two lengths along it, or buy it cut to length`,
           values: { length: u.length, room },
           refs: { item: u.item, mark: u.mark, profile: name, rule: s.lengths.length ? 'lengths' : 'stock' },
         });
@@ -327,6 +418,8 @@ export function cutList(beams, o = {}) {
         .map((l) => ({ length: l, count: bars.filter((b) => b.length === l).length }));
       entry = {
         profile: name,
+        material,
+        label,
         supply: 'cut',
         lengths: [],
         cutMin: s.cutMin,
@@ -344,7 +437,7 @@ export function cutList(beams, o = {}) {
         findings.push({
           level: 'fail',
           code: 'frame.cut',
-          text: `${u.item}: ${mm(u.length)} mm of ${name} is longer than the ${mm(s.cutMax)} mm the maker cuts it to: join two lengths along it`,
+          text: `${u.item}: ${mm(u.length)} mm of ${label} is longer than the ${mm(s.cutMax)} mm the maker cuts it to: join two lengths along it`,
           values: { length: u.length, cutMax: s.cutMax },
           refs: { item: u.item, mark: u.mark, profile: name, rule: 'cut_length_max' },
         });
@@ -364,7 +457,7 @@ export function cutList(beams, o = {}) {
         findings.push({
           level: 'warn',
           code: 'frame.cut',
-          text: `${name}: mark ${a.mark} (${a.items.join(', ')}) at ${mm(a.length)} mm and mark ${b.mark} (${b.items.join(', ')}) at ${mm(b.length)} mm differ by ${mm(gap)} mm, less than two cuts at ±${mm(tol)} mm can hold apart: make them one length if they should match, or cut them against one stop`,
+          text: `${label}: mark ${a.mark} (${a.items.join(', ')}) at ${mm(a.length)} mm and mark ${b.mark} (${b.items.join(', ')}) at ${mm(b.length)} mm differ by ${mm(gap)} mm, less than two cuts at ±${mm(tol)} mm can hold apart: make them one length if they should match, or cut them against one stop`,
           values: { a: a.length, b: b.length, gap, tolerance: tol },
           refs: { marks: [a.mark, b.mark], profile: name, rule: tolRule },
         });
@@ -386,7 +479,7 @@ export function cutList(beams, o = {}) {
     bought: stock.reduce((t, s) => t + s.bought, 0),
     offcut: +stock.reduce((t, s) => t + s.offcut, 0).toFixed(3),
   };
-  return { marks: lines, stock, rules, totals, findings };
+  return { marks: lines, stock, printed, rules, totals, findings };
 }
 
 /**
@@ -406,17 +499,18 @@ export function cutListText(c) {
       ].join('  '),
     );
   for (const s of c.stock) {
+    const name = s.label ?? s.profile;
     out.push(
-      `  ${s.profile}: ${s.cuts.length} length${s.cuts.length === 1 ? '' : 's'}, ${s.cuts.map((x) => `${x.count} × ${mm(x.length)}`).join(', ')} mm`,
+      `  ${name}: ${s.cuts.length} length${s.cuts.length === 1 ? '' : 's'}, ${s.cuts.map((x) => `${x.count} × ${mm(x.length)}`).join(', ')} mm`,
     );
     if (s.supply === 'cut') {
       out.push(
-        `  ${s.profile}: cut to length by the maker (${mm(s.cutMin ?? 0)} to ${mm(s.cutMax)} mm): ${s.buy.map((b) => `${b.count} × ${mm(b.length)} mm`).join(', ')}`,
+        `  ${name}: cut to length by the maker (${mm(s.cutMin ?? 0)} to ${mm(s.cutMax)} mm): ${s.buy.map((b) => `${b.count} × ${mm(b.length)} mm`).join(', ')}`,
       );
       continue;
     }
     out.push(
-      `  ${s.profile}: buy ${s.buy.map((b) => `${b.count} × ${mm(b.length)} mm`).join(', ')}${s.supply === 'assumed' ? ` (no sold length in its set: ${mm(s.lengths[0])} mm assumed)` : ''}; kerf ${mm(s.kerf)}, trim ${mm(s.trim)}; ${mm(s.offcut)} mm left over`,
+      `  ${name}: buy ${s.buy.map((b) => `${b.count} × ${mm(b.length)} mm`).join(', ')}${s.supply === 'assumed' ? ` (no sold length in its set: ${mm(s.lengths[0])} mm assumed)` : ''}; kerf ${mm(s.kerf)}, trim ${mm(s.trim)}; ${mm(s.offcut)} mm left over`,
     );
     s.bars.forEach((b, i) =>
       out.push(
@@ -424,5 +518,9 @@ export function cutListText(c) {
       ),
     );
   }
+  if (c.printed?.length)
+    out.push(
+      `  printed, not cut from stock: ${c.printed.map((x) => `${x.item} (${x.profile} x ${mm(x.length)} mm)`).join(', ')}`,
+    );
   return out;
 }

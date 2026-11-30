@@ -286,7 +286,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.deepEqual([...new Set(of16('frame.nut').map((x) => x.level))], ['pass']);
     assert.equal(of16('frame.square').length, 4);
     const cut = ok(ws, ['list', 'frame/box']);
-    assert.match(cut, /profile-2020-misumi-hfs5: buy 1 × 4000 mm; kerf 3, trim 10; 1234 mm left over/);
+    assert.match(cut, /profile-2020-misumi-hfs5: buy 3 × 1000 mm; kerf 3, trim 10; 216 mm left over/);
     assert.match(cut, /12 ×\s+M5x12 button[\s\S]*18 ×\s+slot-nut-6-misumi-m4-drop-in/);
     assert.match(cut, /Total: 124 g printed/);
     // the chapter's fasteners as cad list gives them: the 18 nuts are 16 for the brackets, holders and motor plate and 2 for the board plate
