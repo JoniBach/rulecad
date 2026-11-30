@@ -2,8 +2,10 @@
 // which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
 // own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
 // Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
-// import; before that it runs in a worker and sees only import, so a CommonJS file's require() passes it by (the
-// README's Sandbox table says what that leaves a design, which Node's permission model still holds).
+// import; before that it runs in a worker and sees only import, so a CommonJS file's require() passes it by. On every
+// Node a CommonJS file can still load Node's own modules past it through module.constructor._load: the hook shuts the
+// ordinary roads, not every one (the README's Sandbox table says what that leaves a design, which Node's permission
+// model holds).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
 import fs from 'node:fs';

@@ -4,10 +4,11 @@
 // a design to making shapes: the import hook (sandbox-hooks.mjs) lets it import only the packages in ALLOWED there and
 // files of its own project, and the runner takes away fetch and its kin and process's own ways to Node's modules.
 // What that leaves a design, Node version by Node version, is the table in the README's Sandbox paragraph (its rows
-// tried by test/sandbox-docs.test.mjs and sandbox.test.mjs): it can never write files or start programs; before
-// Node 25 the permission model doesn't cover the network, and a design can reach it (through its own standard
-// output's socket class, and before Node 22.15, where the hook runs in a worker that require() passes by, by Node's
-// own modules); from Node 25 the permission model shuts it. Before Node 25 cad says so once a run (networkWarning).
+// tried by test/sandbox-docs.test.mjs and sandbox.test.mjs): it can never write files or start programs; a CommonJS
+// file of its project can load Node's own modules past the hook (module.constructor._load, and before Node 22.15,
+// where the hook runs in a worker, plain require()) and read whatever readable() lists; before Node 25 the permission
+// model doesn't cover the network, and a design can reach it (through those modules, or its own standard output's
+// socket class); from Node 25 the permission model shuts it. Before Node 25 cad says so once a run (networkWarning).
 // So: run only designs you trust, as with any code.
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
 // "sandbox": false in cad.config.json (counted once the user has run cad trust there) or CAD_TRUST=1.

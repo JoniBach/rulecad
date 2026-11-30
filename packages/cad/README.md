@@ -401,15 +401,15 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   | writes or deletes files | never | never | never | Node's permission model (no `--allow-fs-write`) |
   | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
   | starts threads | yes, held as it is | never | never | the permission model (`--allow-worker` only where the hook needs one) |
-  | reads files | any in the folders it may read | only what it imports | only what it imports | the permission model: the workspace, the tool, the `node_modules` folders above them and the packages designs use |
-  | imports | the packages below and its project's files, and through `require()` in a `.cjs` file Node's own modules and any package it finds | the packages below and its project's files | the same | the import hook (in a worker before 22.15, where `require()` passes it by) |
-  | sends over the network | yes | yes | never | the permission model from Node 25 (no `--allow-net`); before it, only the ordinary roads are shut (`fetch` is gone, Node's modules refused) |
+  | reads files | any in the folders it may read | the same | the same | the permission model: the workspace, the tool, the `node_modules` folders above them and the packages designs use |
+  | imports | the packages below and its project's files, and Node's own modules from a `.cjs` file of its project (`require()` passes the hook by there) | the same (by `module.constructor._load`, which passes the hook by) | the same | the import hook, which shuts only the ordinary roads: what Node's modules can then do, the other rows' holds limit |
+  | sends over the network | yes | yes | never | the permission model from Node 25 (no `--allow-net`); before it, only the ordinary roads are shut (`fetch` is gone, the hook refuses `node:` imports) |
 
   The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
   `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> (the hook's own list,
-  `ALLOWED` in `lib/sandbox-hooks.mjs`), and no `node:` modules. `fetch` and its kin are gone, but before Node 25 a
-  design written to get round that can still reach the network (through the socket its own output is written to, say)
-  and send what it read: cad says so once a run, `designs can reach the network on Node 24: use Node 25 or above for
+  `ALLOWED` in `lib/sandbox-hooks.mjs`), and no `node:` modules by `import` or `require()`. `fetch` and its kin are
+  gone, but a design written to get round the hook can still load Node's own modules (the table's imports row), and
+  before Node 25 reach the network (through them, or the socket its own output is written to) and send what it read: cad says so once a run, `designs can reach the network on Node 24: use Node 25 or above for
   designs you did not write`. Run only designs you trust, as with any code; from Node 25, one you did not write
   can read what the table says, but can't write, start programs or send anything out. (`test/sandbox-docs.test.mjs`
   and `test/sandbox.test.mjs` try the writing, reading, importing, programs and network rows on the Node they run on;

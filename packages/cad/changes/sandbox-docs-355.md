@@ -15,7 +15,10 @@ bump: minor
 
 - The README's Sandbox paragraph is now a table of what a design can read, write, import, start and send on Node
   22.13 to 22.14 (where the import hook runs in a worker, so a CommonJS file's `require()` passes it by), Node 22.15
-  to 24, and from Node 25, and what holds each. Each row is tried on the Node the tests run on.
+  to 24, and from Node 25, and what holds each. Each row is tried on the Node the tests run on. It says plainly what
+  the old paragraph did not: on every Node, a CommonJS file in a design's project can load Node's own modules past
+  the import hook and read any file in the folders the sandbox may read (the workspace among them); only Node's
+  permission model stops it writing, starting programs and, from Node 25, sending.
 - The list of packages a design may import is the hook's own, `ALLOWED` in `lib/sandbox-hooks.mjs`, everywhere: the
   README, AGENTS.md (which had left out `@rulecad/frames`) and the sandbox's own list of what it may read follow it,
   and a test holds the documents to it.

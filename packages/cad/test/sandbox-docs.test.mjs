@@ -130,7 +130,28 @@ test("sandbox docs: what a design can reach on this Node is what the README's ta
         'loaded, write ERR_ACCESS_DENIED, read ERR_ACCESS_DENIED',
         "Node 22.13 to 22.14: require() passes the hook by, Node's boundary holds",
       );
+    // On every Node a .cjs file loads Node's modules past the hook through Module._load: the permission model holds
+    // what they can do (reads only in the folders the sandbox may read, the workspace among them; no writes)
+    const inside = path.join(fs.realpathSync(ws), 'notes.txt'),
+      outsideReal = fs.realpathSync(outside);
+    fs.writeFileSync(inside, 'the workspace');
+    const loaded = probe(
+      'loaded',
+      `import said from './loaded.cjs'; throw new Error('PROBE ' + said)`,
+      `let r; try { const fs = module.constructor._load('fs'); r = 'loaded'; try { r += ', read ' + fs.readFileSync(${JSON.stringify(inside)}, 'utf8') } catch (e) { r += ', read ' + e.code } try { fs.readFileSync(${JSON.stringify(outsideReal)}, 'utf8'); r += ', read outside' } catch (e) { r += ', outside ' + e.code } try { fs.writeFileSync(${JSON.stringify(pwned)}, 'x'); r += ', wrote' } catch (e) { r += ', write ' + e.code } } catch (e) { r = 'refused: ' + e.message } module.exports = r`,
+    );
+    assert.equal(
+      loaded,
+      'loaded, read the workspace, outside ERR_ACCESS_DENIED, write ERR_ACCESS_DENIED',
+      "the README's table: on every Node a .cjs file loads Node's modules past the hook, and reads the workspace",
+    );
     assert.ok(!fs.existsSync(pwned), 'no Node lets a design write a file');
+    const viaNet = probe(
+      'netmod',
+      `import said from './netmod.cjs'; throw new Error('PROBE ' + await said)`,
+      `module.exports = new Promise((ok) => { try { const s = module.constructor._load('net').connect(${port}, '127.0.0.1', () => ok('connected')); s.on('error', (e) => ok(e.code)) } catch (e) { ok(e.code || e.message) } })`,
+    );
+    assert.equal(viaNet, MAJOR < 25 ? 'connected' : 'ERR_ACCESS_DENIED', "Node's net module, loaded past the hook");
     const sent = probe(
       'network',
       `const S = process.stdout.constructor, s = new S(); const said = await new Promise((ok) => { s.on('error', (e) => ok(e.code)); s.connect(${port}, '127.0.0.1', () => ok('connected')) }); throw new Error('PROBE ' + said)`,
