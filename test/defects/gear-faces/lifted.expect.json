@@ -1,0 +1,9 @@
+{
+  "check": "gear-faces",
+  "about": "a 30-tooth wheel lifted 8 mm above an 18-tooth pinion with 6 mm faces: the centre distance is right but the teeth never meet (the check used to measure only across the axes and passed it)",
+  "finding": "journey-agent-1",
+  "code": "mesh.face",
+  "level": "fail",
+  "text": "faces overlap 0 of 6 mm",
+  "must_not": [{ "code": "mesh.face", "level": "pass" }]
+}
