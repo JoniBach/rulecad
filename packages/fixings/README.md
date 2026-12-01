@@ -515,7 +515,7 @@ rounded, so the face is narrower than the head. That face is the head's bearing 
 standard, in the thread's rule set: `head_face` (ISO 4762, the socket cap), `button_head_face` (ISO 7380-1) and
 `hex_head_face` (ISO 4017, product grade A). An M3 cap head bears on 5.07 mm, not its 5.5 mm; an M3 hexagon head on
 4.57 mm, not across its 5.5 mm flats, so its seat round a 3.5 mm hole is 6.78 mm², not 14.14, and 500 N is 73.7 MPa
-on it. Where a rule set gives no face (the inch sets do not yet), the head's outline is taken and a `seating.face`
+on it. Where a rule set gives no face (the inch sets and the PT screws' pan heads do not yet), the head's outline is taken and a `seating.face`
 warning names the missing figure. A countersunk head bears on its cone, and dw does not apply to it: its seat is the
 cone seen from above, as the finding says. A printed bolt's head bears on its whole face as drawn.
 

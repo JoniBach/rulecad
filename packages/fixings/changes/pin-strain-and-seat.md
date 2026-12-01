@@ -14,7 +14,7 @@ bump: minor
   rule set gives it (VDI 2230's ring), not over its whole outline or across its flats. An M3 hexagon head now bears on
   6.78 mm² round its 3.5 mm hole, where it was 14.14 mm², and an M3 cap head on 10.57 mm², where it was 14.14 mm², so
   the pressure under heads rises by about 30 to 110% and the most a seat takes falls to match. Where the rule set has
-  no face (the inch sets), the outline is kept and a `seating.face` warning names the missing figure. A countersunk
+  no face (the inch sets, and the pan heads of the PT screw sets), the outline is kept and a `seating.face` warning names the missing figure. A countersunk
   head stays on its cone, and the finding says dw does not apply to it; a printed bolt's head bears on its whole face
   as drawn.
 

@@ -637,7 +637,8 @@ export function seating(m, o = {}) {
         `${fx.set} gives no ${faceName}, the flat face under ${a(fx.thread)} ${form} head that bears on the part ` +
           `(its bearing diameter, dw, from the head's standard), so the load is spread across the head's ` +
           `${mm(across)} mm ${head.flats ? 'flats' : 'outline'}: that takes the seat as wider than it is, so the ` +
-          `pressure under it may be up to twice what is shown here. Add the ` +
+          `pressure under it may be half as much again as shown here, or twice it under a small hexagon head. ` +
+          `Add the ` +
           `standard's dw (at least) to the rule set as ${faceName}`,
         'seating.face',
         { values: { across }, refs: { missing: `${fx.set}.${faceName}` } },
