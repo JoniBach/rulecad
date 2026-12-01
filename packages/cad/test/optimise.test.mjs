@@ -17,7 +17,12 @@ test("an optimisation's densities are kept by everything that makes them: the pr
   // the call that hands the problem to the solver, with its settings, is in it too: a setting added there (tol, move) optimises again
   assert.match(code.cad, /optimise\(spec, \{ backend: threadsBackend/);
   assert.doesNotMatch(code.solver, /shapes from results/);
-  assert.equal(code.threads, fs.readFileSync(fileURLToPath(import.meta.resolve('@rulecad/fea/threads')), 'utf8'));
+  // (the code without its comment lines and blank lines: rewording a comment keeps the densities, cache-salts.test.mjs)
+  const { codeOnly } = await import('../lib/code-text.mjs');
+  assert.equal(
+    code.threads,
+    codeOnly(fs.readFileSync(fileURLToPath(import.meta.resolve('@rulecad/fea/threads')), 'utf8')),
+  );
   // a change to any one piece (cad's own holdEmpty among them, which the key once left out) moves the key, and so does
   // the problem; scripts/dimension-diff.mjs shares the densities between commits on this key alone
   for (const k of Object.keys(code))
@@ -1526,14 +1531,16 @@ test("a flat problem keeps clear of all of a swept part within the plate's thick
 test("cad's share of the densities key is pinned, so a change to holdEmpty or optimised() (a comment included) that would optimise every cached problem again is made on purpose", async () => {
   const crypto = await import('node:crypto');
   const { densityCode } = await import('../lib/optimise.mjs');
-  // densityCode().cad is the source text of holdEmpty and optimised(), comments and all; CI's dimension diff keeps
+  // densityCode().cad is the source text of holdEmpty and optimised() without their comment lines and blank lines
+  // (codeOnly, since #419: a comment-only line no longer moves it, a comment after code still does); CI's dimension diff keeps
   // densities by it too (.cache/dimension-diff/slow). A reworded comment inside optimised() once moved it and threw
   // every kept result away. When a change there is meant to optimise again, put the new digest here and say so in the
   // CHANGELOG; otherwise keep the change outside those two functions.
   // Line ends normalised: Windows checks the source out with \r\n, which the pin does not mean to catch. (Moved on
-  // purpose by the formatter's run of #466, which laid the two functions out afresh: cad's change note says so.)
+  // purpose by the formatter's run of #466, which laid the two functions out afresh, and by #419, which strips comment
+  // lines: cad's change notes say so.)
   assert.equal(
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
-    '8c8dafbfc25546b83b80dae12a3ba8f461926063de73893f061b033adaa48134',
+    'cd8dbf98433456b0eb21bac30a317ed88a3a6d9e8f062864358bf5fac91da258',
   );
 });

@@ -1,11 +1,11 @@
 // What the machine's own weight and its payload do to it: the force and tipping moment each joint's bearing or printed
 // location takes, how far the links bend, how fast the arm rings, and what acceleration the motors can give it. Masses come
 // from the parts as drawn (volume and density) and the bought parts' rules. Findings in the assembly's shape.
-import crypto from 'node:crypto';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
 import { host, cached } from './host.mjs';
+import { feKey } from './fe-key.mjs';
 import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
@@ -117,14 +117,18 @@ function bearingMargin(rows, loads) {
   return { P0, C0: first.C0, margin: first.C0 / P0, span };
 }
 
-// A printed location's weakest clip, from FE on the part as drawn: fixed at its foot, the load at its head
-function clipStress(tris, force, modulus, nu, cell) {
-  const key = crypto
-      .createHash('sha256')
-      .update(JSON.stringify(['surface', tris.length, tris[0], force, modulus, cell]))
-      .digest('hex')
-      .slice(0, 20),
-    file = paths.cache('clip', key);
+/**
+ * A printed location's weakest clip, from FE on the part as drawn: fixed at its foot, the load at its head. Kept in
+ * .cache under a hash of every triangle and the material (fe-key.mjs). Exported for its tests.
+ * @param {number[][][]} tris the clip's triangles, in mm
+ * @param {number[]} force the load at its head, N
+ * @param {number} modulus its material's stiffness, MPa
+ * @param {number} nu its material's Poisson's ratio
+ * @param {number} cell the FE cells' size, mm
+ * @returns {{ stress: number, deflection?: number, thin?: boolean }}
+ */
+export function clipStress(tris, force, modulus, nu, cell) {
+  const file = paths.cache('clip', feKey('clip', [tris, force, modulus, nu, cell]));
   if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
@@ -255,15 +259,21 @@ export function momentChecks(s, f, helpers, masses, payload) {
   return out;
 }
 
-// A link bent: held at its parent joint, the carried weight at its far end. δ from the FE, the tilt from a cantilever's
-// relation (1.5 δ / L), carried on to the tool. Kept in .cache, as this is the slow part.
-function linkFE(tris, O, far, force, E, nu, cell) {
-  const key = crypto
-      .createHash('sha256')
-      .update(JSON.stringify(['surface', tris.length, tris.slice(0, 4), O, far, force, E, cell]))
-      .digest('hex')
-      .slice(0, 20),
-    file = paths.cache('link', key);
+/**
+ * A link bent: held at its parent joint, the carried weight at its far end. δ from the FE, the tilt from a cantilever's
+ * relation (1.5 δ / L), carried on to the tool. Kept in .cache, as this is the slow part, under a hash of every
+ * triangle and the material (fe-key.mjs). Exported for its tests.
+ * @param {number[][][]} tris the link's triangles, in mm
+ * @param {number[]} O where it is held (its parent joint), mm
+ * @param {number[]} far where the load is put on it, mm
+ * @param {number[]} force the load, N
+ * @param {number} E its material's stiffness, MPa
+ * @param {number} nu its material's Poisson's ratio
+ * @param {number} cell the FE cells' size, mm
+ * @returns {{ deflection: number, stress?: number, cell: number, missing?: boolean }}
+ */
+export function linkFE(tris, O, far, force, E, nu, cell) {
+  const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell]));
   if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));

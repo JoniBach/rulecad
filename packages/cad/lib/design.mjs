@@ -254,11 +254,46 @@ const own = crypto
 // name, its inputs and the library's code, which anyone can work out, so a design that came with a cloned workspace
 // could otherwise hand back a false result under the key another design (the user's own) reads, and pass a mechanism
 // that would fail.
+// A stage's salt is everything a lamina's stages run besides their inputs: flexures' code and the code it calls
+// (@rulecad/fea, @rulecad/fixings and @rulecad/gears, and @rulecad/shapes, which fixings calls), each as flexures
+// finds it, and the versions of the geometry libraries it measures with (manifold-3d: every clash, offset and area;
+// @jscad/modeling: the shapes). A change to any of them works the stages out again.
+const nextTo = (name, dir) =>
+  path.dirname(createRequire(pathToFileURL(path.join(dir, 'package.json')).href).resolve(name));
+// (a package's version as installed where `dir` finds it, by its package.json, which manifold-3d does not export;
+// 'none' where it is not installed)
+function installedVersion(name, dir) {
+  for (const at of createRequire(pathToFileURL(path.join(dir, 'package.json')).href).resolve.paths(name) ?? []) {
+    const f = path.join(at, name, 'package.json');
+    if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')).version;
+  }
+  return 'none';
+}
+/**
+ * What a lamina's slow stages are worked out with, besides their own inputs: the code of flexures and of the packages
+ * it calls (fea, fixings, gears, and shapes through fixings), and the versions of manifold-3d and @jscad/modeling.
+ * @returns {{ sources: string[], versions: Record<string, string> }}
+ */
+export function stageInputs() {
+  const fixings = nextTo('@rulecad/fixings', flexuresDir);
+  return {
+    sources: [
+      flexuresDir,
+      feaDir,
+      fixings,
+      nextTo('@rulecad/gears', flexuresDir),
+      nextTo('@rulecad/shapes', fixings),
+    ].map(helperSources),
+    versions: Object.fromEntries(['manifold-3d', '@jscad/modeling'].map((n) => [n, installedVersion(n, flexuresDir)])),
+  };
+}
+/**
+ * The salt a lamina's stages are kept under (.cache/stages): a hash of stageInputs.
+ * @param {ReturnType<typeof stageInputs>} inputs @returns {string}
+ */
+export const stageSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
 const STAGES = paths.cache('stages'),
-  stageSalt = crypto
-    .createHash('sha256')
-    .update(helperSources(flexuresDir) + helperSources(feaDir))
-    .digest('hex');
+  stageSalt = stageSaltOf(stageInputs());
 // A workspace cloned from elsewhere may hold links of its own in .cache/: a cache file that is a link to a file outside
 // (the trust list, say) would have the tool write what a sandboxed design handed back through it, and a cache folder
 // that is a link would have cache files written, and pruned, somewhere else. So a cache file is written only when it

@@ -6,11 +6,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
 import { host, readJson, cached } from './host.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
+import { codeOnly } from './code-text.mjs';
 import { givenFor } from './frames.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { ops as booleans } from '@rulecad/shapes';
@@ -86,11 +89,24 @@ export const FITTING_KINDS = ['bracket', 'gusset', 'splice', ...Object.keys(MORE
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const strip = (e) => String(e?.message ?? e).replace(/^(bracketModel|plateModel|bracket|plate): /, '');
 
+// The code of @rulecad/fea that frames' fittings are worked out with, as frames finds it, without comments or blank
+// lines: frames keys its results by its own code and fea's exported functions (fittingCode), which it can read in a
+// browser; on disk they are kept by all of fea's code as well, the functions it does not export among them
+const feaCode = (() => {
+  const framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
+    entry = createRequire(pathToFileURL(path.join(framesDir, 'package.json')).href).resolve('@rulecad/fea');
+  return crypto
+    .createHash('sha256')
+    .update(codeOnly(fs.readFileSync(entry, 'utf8')))
+    .digest('hex');
+})();
+const fittingFile = (key) =>
+  paths.cache('fitting', `${crypto.createHash('sha256').update(`${feaCode}\n${key}`).digest('hex').slice(0, 24)}.json`);
 /** The finite elements' results kept on disk, as the motor mount's are: .cache/fitting/<hash>.json (CAD_NO_CACHE skips it). */
 export const fittingCache = {
   get(key) {
     if (process.env.CAD_NO_CACHE) return undefined;
-    const file = paths.cache('fitting', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.json`);
+    const file = fittingFile(key);
     try {
       return cached(file) ? JSON.parse(host.readText(file)) : undefined;
     } catch {
@@ -100,10 +116,7 @@ export const fittingCache = {
   set(key, v) {
     if (process.env.CAD_NO_CACHE) return;
     try {
-      host.writeText(
-        paths.cache('fitting', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.json`),
-        JSON.stringify(v),
-      );
+      host.writeText(fittingFile(key), JSON.stringify(v));
     } catch {
       // (a cache that cannot be written is solved again next time)
     }

@@ -52,7 +52,16 @@ export {
   CARRIER_DEFAULTS,
   NUT_KINDS,
 } from './slotnut.mjs';
-export { FITTINGS, FITTING_DEFAULTS, bracketModel, bracket, plateModel, plate, fittingFE } from './fitting.mjs';
+export {
+  FITTINGS,
+  FITTING_DEFAULTS,
+  bracketModel,
+  bracket,
+  plateModel,
+  plate,
+  fittingFE,
+  fittingCode,
+} from './fitting.mjs';
 export {
   SHEETS,
   PANEL_DEFAULTS,

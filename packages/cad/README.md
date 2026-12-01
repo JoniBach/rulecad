@@ -2026,7 +2026,8 @@ import) are part of what it is made from: a kept build lists them, and is used o
 edit to a shared helper rebuilds every design that imports it. (A package a design imports, such as
 `@jscad/modeling`, is not followed that way: it changes with an install, and the tool's own packages are in the key.)
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
-a folder of each design's own in `.cache/stages/`, keyed by their own inputs, so a build that changes only what comes after them (a strap, a check)
+a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
+`@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
 it made for the tool to write. `CAD_NO_CACHE=1` computes everything afresh (and keeps it).
 
