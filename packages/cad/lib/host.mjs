@@ -77,7 +77,7 @@ export const readOwnText = (f) => host.readText(guard(f));
  * Whether a cache file is there to be read: a file of the workspace's .cache/ only where it really is inside the
  * workspace. A cloned workspace may hold a .cache/ of its own, and a kept build or stage there that is a link to a file
  * elsewhere would be read as the tool's own and shown, or handed to a design: such a file is a miss, made afresh (and
- * not written through the link: design.mjs ownCacheFile).
+ * not written through the link: cache-file.mjs writeCacheFile).
  * @param {string} f
  */
 export function cached(f) {

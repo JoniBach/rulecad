@@ -10,7 +10,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
-import { host, readJson, cached } from './host.mjs';
+import { readJson } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { codeOnly } from './code-text.mjs';
@@ -106,20 +107,11 @@ const fittingFile = (key) =>
 export const fittingCache = {
   get(key) {
     if (process.env.CAD_NO_CACHE) return undefined;
-    const file = fittingFile(key);
-    try {
-      return cached(file) ? JSON.parse(host.readText(file)) : undefined;
-    } catch {
-      return undefined;
-    }
+    return readCacheJson(fittingFile(key));
   },
   set(key, v) {
     if (process.env.CAD_NO_CACHE) return;
-    try {
-      host.writeText(fittingFile(key), JSON.stringify(v));
-    } catch {
-      // (a cache that cannot be written is solved again next time)
-    }
+    writeCacheFile(fittingFile(key), JSON.stringify(v)); // (one that cannot be written is solved again next time)
   },
 };
 

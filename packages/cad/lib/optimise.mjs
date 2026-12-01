@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { host, readJson, cached } from './host.mjs';
+import { host, readJson } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, printerOf, noLinksOut } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { resolve, evaluate, fmt } from './rules.mjs';
@@ -739,21 +740,21 @@ export async function optimised(project, ref, { onStep, onRun, fresh = false } =
       fs.readFileSync(new URL(import.meta.url), 'utf8'),
     ]),
     file = paths.cache('optimise', `${hash}.json`);
-  if (!fresh && !process.env.CAD_NO_CACHE && host.exists(file))
-    return { ...JSON.parse(host.readText(file)), cached: true };
+  const shapeKept = !fresh && !process.env.CAD_NO_CACHE && readCacheJson(file); // (one cut short or spoiled: a miss)
+  if (shapeKept) return { ...shapeKept, cached: true };
   const spec = holdEmpty(discretise(r.problem)),
     densities = paths.cache('densities', `${densitiesKey(r.problem)}.json`);
   // A mark that this problem has been optimised before (by any solver), so a run can say whether it's the solver that changed
   const seen = paths.cache('densities', `${digest([VERSION, r.problem])}.seen`);
-  if (!fresh && !process.env.CAD_NO_CACHE && !host.exists(densities))
+  const densitiesKept = !fresh && !process.env.CAD_NO_CACHE ? readCacheJson(densities) : undefined;
+  if (!fresh && !process.env.CAD_NO_CACHE && !densitiesKept)
     onRun?.(host.exists(seen) ? 'the solver has changed since its last result' : 'no result yet');
   else if (fresh) onRun?.('asked to run afresh');
-  const o =
-    !fresh && !process.env.CAD_NO_CACHE && host.exists(densities)
-      ? (({ density, ...x }) => ({ ...x, density: Float64Array.from(density) }))(JSON.parse(host.readText(densities)))
-      : optimise(spec, { backend: threadsBackend, onStep: onStep && ((st) => onStep({ ...st, grid: spec.grid })) });
-  if (!host.exists(densities)) host.writeText(densities, JSON.stringify({ ...o, density: Array.from(o.density) }));
-  if (!host.exists(seen)) host.writeText(seen, '');
+  const o = densitiesKept
+    ? (({ density, ...x }) => ({ ...x, density: Float64Array.from(density) }))(densitiesKept)
+    : optimise(spec, { backend: threadsBackend, onStep: onStep && ((st) => onStep({ ...st, grid: spec.grid })) });
+  if (!host.exists(densities)) writeCacheFile(densities, JSON.stringify({ ...o, density: Array.from(o.density) }));
+  if (!host.exists(seen)) writeCacheFile(seen, '');
   // Regions as data: a part's triangles are named, not copied
   const named = (list) => list.map(({ triangles, ...x }) => x);
   const shape =
@@ -927,7 +928,7 @@ export async function optimised(project, ref, { onStep, onRun, fresh = false } =
     supports: named(r.problem.supports),
     loads: named(r.problem.loads),
   };
-  host.writeText(file, JSON.stringify(result));
+  writeCacheFile(file, JSON.stringify(result));
   return result;
 }
 
@@ -987,12 +988,13 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
         )
         .digest('hex')}.json`,
     );
-    if (!process.env.CAD_NO_CACHE && cached(file)) {
-      const { density, ...x } = JSON.parse(host.readText(file));
+    const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+    if (kept) {
+      const { density, ...x } = kept;
       return { ...x, density: Float64Array.from(density) };
     }
     const out = analyseSolid(triangles, r, h);
-    host.writeText(file, JSON.stringify({ ...out, density: Array.from(out.density) }));
+    writeCacheFile(file, JSON.stringify({ ...out, density: Array.from(out.density) }));
     return out;
   }
   // The grid covers the part and the problem's space

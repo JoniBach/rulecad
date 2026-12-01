@@ -6,10 +6,8 @@
 // tool comes from (its anchor's z points out along the screw): whatever stands on that line must go on after it.
 // Works on the assembly's top-level items; a component (an assembly used as an item) is one step.
 import crypto from 'node:crypto';
-import path from 'node:path';
-import fs from 'node:fs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
-import { host, cached } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths } from './workspace.mjs';
 import { motorScrews } from './motors.mjs';
 import jscad from '@jscad/modeling';
@@ -605,14 +603,10 @@ function orderFile(s) {
 export function orderOf(s) {
   if (s.orderSteps) return s.orderSteps;
   const file = orderFile(s);
-  if (!process.env.CAD_NO_CACHE && cached(file)) return (s.orderSteps = JSON.parse(host.readText(file)));
+  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  if (kept) return (s.orderSteps = kept);
   const r = assemblyOrder(s);
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    host.writeText(file, JSON.stringify(r));
-  } catch {
-    // (a cache that can't be written is only slower)
-  }
+  writeCacheFile(file, JSON.stringify(r)); // (one that can't be written is only slower)
   return (s.orderSteps = r);
 }
 

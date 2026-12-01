@@ -54,6 +54,7 @@ import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText, cached } from '../lib/host.mjs';
+import { writeCacheFile, readCacheJson } from '../lib/cache-file.mjs';
 import {
   optimised,
   ownResults,
@@ -646,10 +647,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   // The run, to watch again: kept by the densities' key when it was recorded here, else its end alone
   const done = `finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`,
     kept = paths.cache('runs', `${densitiesKey(p.problem)}.html`);
-  if (rec.steps()) {
-    fs.mkdirSync(path.dirname(kept), { recursive: true });
-    fs.writeFileSync(kept, rec.page(`cad optimise ${ref}`, done));
-  }
+  if (rec.steps()) writeCacheFile(kept, rec.page(`cad optimise ${ref}`, done));
   const run = paths.preview(project, `${name.replace(':', '-')}-run.html`),
     recorded = cached(kept);
   fs.mkdirSync(path.dirname(run), { recursive: true });
@@ -1253,7 +1251,7 @@ async function main() {
     // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
     // brought up to date; one edited here is kept, unless --force
     const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
-      last = fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : null;
+      last = cached(record) ? fs.readFileSync(record, 'utf8') : null; // (never read through a link out)
     const ourCopy =
       mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
     if (!ourCopy && !opt('force'))
@@ -1261,8 +1259,7 @@ async function main() {
         "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
       );
     fs.writeFileSync(to, ours);
-    fs.mkdirSync(path.dirname(record), { recursive: true });
-    fs.writeFileSync(record, ours);
+    writeCacheFile(record, ours);
     const claude = path.join(WS, 'CLAUDE.md');
     if (!fs.existsSync(claude)) fs.writeFileSync(claude, '@AGENTS.md\n');
     else if (!fs.readFileSync(claude, 'utf8').includes('@AGENTS.md')) fs.appendFileSync(claude, '\n@AGENTS.md\n');
@@ -2354,11 +2351,11 @@ async function shorten(l) {
   const token = l.view.split('#m=')[1],
     hash = (await import('node:crypto')).createHash('sha256').update(token).digest('hex').slice(0, 16);
   const file = paths.cache('links.json'),
-    cache = cached(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    kept = readCacheJson(file),
+    cache = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
   if (!cache[hash]) {
     cache[hash] = await (await target('shorten'))(token, { desc: `model: ${l.src}` });
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(cache, null, 2));
+    writeCacheFile(file, JSON.stringify(cache, null, 2));
   }
   const url = `${VIEW}#s=${cache[hash]}`;
   return { ...l, view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, short: true };
@@ -2391,11 +2388,11 @@ async function printLinks(l) {
   // keyboard is megabytes: in a terminal or an agent's context it's only noise)
   if (!l.short && !opt('long')) {
     const f = paths.cache('links', `${l.src.replace(/[^\w@.+-]+/g, '-')}.txt`);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`);
-    return console.log(
-      `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
-    );
+    // (where .cache/links can't be written, a link in a cloned workspace's .cache, the links are printed instead)
+    if (writeCacheFile(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`))
+      return console.log(
+        `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
+      );
   }
   console.log(`  view  ${l.view}`);
   console.log(`  stl   ${l.stl}`);

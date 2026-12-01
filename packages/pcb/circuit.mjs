@@ -2542,12 +2542,17 @@ async function routeCache(input) {
         return null;
       }
     },
+    // (written whole, to a new file beside it that is then renamed over it: a run stopped part way leaves no file cut
+    // short, and a file there that is a link, one a workspace cloned from someone else may carry in its .cache/routes,
+    // is replaced, never written through)
     write: (traces) => {
+      const temp = path.join(dir, `.${key}.${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
       try {
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(file, JSON.stringify(traces));
+        fs.writeFileSync(temp, JSON.stringify(traces), { flag: 'wx' });
+        fs.renameSync(temp, file);
       } catch {
-        // (a cache that can't be written is only slower)
+        fs.rmSync(temp, { force: true }); // (a cache that can't be written is only slower)
       }
     },
   };
