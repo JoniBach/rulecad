@@ -1,0 +1,6 @@
+{
+  "model": "slipClutchModel",
+  "params": { "radius": 15, "thickness": 1.2, "width": 6, "depth": 1, "angle": 55, "sweep": 50 },
+  "material": { "E": 2680, "strainLimit": 0.02, "name": "PLA" },
+  "options": { "torque": 30 }
+}

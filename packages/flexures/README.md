@@ -452,7 +452,9 @@ its weaker way's slip torque, under the twice `clutch.torque` asks.
   the other, so the model solves the lift with it on the arm's tip, each way, and reports two slip torques,
   `{ forward, back }`. Forward is the hub turned the way its arms run from root to tip (anticlockwise seen from
   above, or the ring clockwise round the hub); on the clutch above it slips at well under half the torque back that
-  it takes forward. Friction between printed plastics is 0.2 to 0.6, so `torque` (what it must carry) passes only at
+  it takes forward. On a steep flank or a long arm the push along the bore can hold the arms out faster than it
+  pushes them in: turned that way the clutch never slips, its torque that way is `Infinity`, and `clutch.lock` fails
+  (on the clutch above, flanks of 55° lock forward; arms of 50° in place of 75° slip again). Friction between printed plastics is 0.2 to 0.6, so `torque` (what it must carry) passes only at
   twice that under the smaller slip torque. A flank at or past atan(1 / μ) never slips, and is refused by name.
 
 | Formula | Where it is used | Source |

@@ -109,6 +109,33 @@ test("the README's clutch, in the kit's PLA, reports two slip torques and warns 
   assert.equal(by(c.findings, 'clutch.torque').level, 'warn');
 });
 
+test('a steep flank: back the lift is the least force that holds the arm in, forward the push along the bore holds the arm out and the clutch locks (clutch.lock)', () => {
+  // the beam solver, a little push along the bore with the tip held in: how fast the force that holds it in grows
+  // with the ring's push P each way (dR/dP), so the linear lift is R0 / (1 - dR/dP), and forward locks past 1
+  const steep = (angle) => f.slipClutchModel({ ...clutch, angle }, pla, { torque: 30 });
+  for (const angle of [55, 70]) {
+    const c = steep(angle),
+      w = (0.3 + Math.tan((angle * Math.PI) / 180)) / (1 - 0.3 * Math.tan((angle * Math.PI) / 180)),
+      r0 = c.stiffness * 1,
+      // back, the push helps the lift: positive and under the lift alone, near the linear figure
+      linear = r0 / (1 + w * 0.4255);
+    assert.ok(c.lift.back > 0 && c.lift.back < r0, `${angle}°: back ${c.lift.back} N, between 0 and ${r0}`);
+    within(c.lift.back, linear, 0.1, `${angle}°: back, near the linear lift`);
+    assert.equal(c.lift.forward, Infinity, `${angle}°: forward it locks`);
+    assert.equal(c.torque.forward, Infinity);
+    const lock = by(c.findings, 'clutch.lock');
+    assert.equal(lock.level, 'fail');
+    assert.match(lock.text, /turned forward it never slips/);
+    assert.equal(lock.values.way, 'forward');
+    assert.match(by(c.findings, 'clutch.torque').text, /it locks the other way/);
+    assert.equal(by(c.findings, 'clutch.solver'), undefined, `${angle}°: the solves settle`);
+  }
+  // at 45° forward is near the lock but slips, at a torque far over the back one
+  const near = steep(45);
+  assert.ok(near.torque.forward > 5 * near.torque.back && Number.isFinite(near.torque.forward));
+  assert.equal(by(near.findings, 'clutch.lock'), undefined);
+});
+
 test("a lattice cell with walls past a quarter of the slanted walls' length warns lattice.slender, in latticeCell and latticeFindings, pointing to latticeBlockModel", () => {
   const thick = { slant: 2, upright: 2, angle: 30, thickness: 1, depth: 5 },
     c = f.latticeCell(thick, pla),
