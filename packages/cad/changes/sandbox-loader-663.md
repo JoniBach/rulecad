@@ -17,6 +17,15 @@ bump: patch
     file of the design's project, or from code with no file (`eval`, `new Function`, a callback queued onto the
     loader), is refused whatever parent module it names; the tool's own packages still load what they need.
     `module.register` and `module.registerHooks` are taken away, so no import hook can be added past the sandbox's.
+  - Node's own modules that reach the network, other programs or workers (`net`, `http`, `https`, `http2`, `tls`,
+    `dns`, `dgram`, `tty`, `child_process`, `worker_threads`, `vm`, `inspector` and the rest outside a short list of
+    quiet ones such as `fs`, `path`, `url` and `crypto`) are now refused to every caller in the sandbox, the tool's own
+    code included, by the import hook and by the CommonJS loader: a design can take the CommonJS loader from an
+    allowed package's own CommonJS code, hand it to a package's function as a callback or compile code under a tool
+    file's name, and could then load any of them. What it can still load that way reads only what the permission model
+    lets the sandbox read. The hook and the loader's lock also no longer read with `String.prototype.startsWith` and
+    the like, which a design can change for everyone where the hook runs in its own thread (Node 22.15 on): changing
+    them let a design import `node:net` past the hook.
   - `process.loadEnvFile`, `process.execve`, `process.kill` and `process.openStdin` are taken away too.
   - The design's `process.stdout`, `process.stderr`, `process.stdin` and `console` are plain streams: before Node 25
     the real ones are sockets, whose class could connect anywhere. The runner reads its request and writes its reply

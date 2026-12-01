@@ -109,6 +109,7 @@ await tryIt('a callback of a builtin', () => ['fs'].map(Module._load));
 await tryIt('a queued callback', () => Promise.resolve('fs').then(Module._load));
 await tryIt('a timer', () => new Promise((ok, no) => setTimeout(() => { try { ok(Module._load('fs')) } catch (e) { no(e) } })));
 await tryIt('a stack dressed up', () => { Error.prepareStackTrace = () => [{ getFileName: () => ${JSON.stringify(manifold)} }]; return Module._load('fs') });
+await tryIt('startsWith changed', () => { const sw = String.prototype.startsWith; String.prototype.startsWith = function (p, i) { return p.length > 8 && p.endsWith('/') ? false : sw.call(this, p, i) }; try { return Module._load('fs') } finally { String.prototype.startsWith = sw } });
 await tryIt('Error replaced', () => { globalThis.Error = function () {}; return 1 });
 await tryIt('mainModule', () => process.mainModule?.require('fs'));
 await tryIt('put _load back', () => { Module._load = (x) => x; return Module._load('fs') === 'fs' ? undefined : 1 });
@@ -139,6 +140,7 @@ console.log(JSON.stringify(r));
       'a queued callback',
       'a timer',
       'a stack dressed up',
+      'startsWith changed',
     ])
       assert.equal(r[k], 'design.sandbox', `${k}: ${r[k]}`);
     assert.equal(r.mainModule, 'undefined');
@@ -232,5 +234,67 @@ test('sandbox loader: a large reply arrives whole, and what a design prints come
     assert.match(r.out, /one piece/, r.out);
   } finally {
     done();
+  }
+});
+
+// A design with no CommonJS file of its own can still get the CommonJS loader: a sloppy-mode CommonJS file of an
+// allowed package (@jscad/modeling's own bundle) that reads a global the design has trapped lets the design's code
+// see the file's own require and module, by the caller of its trap. And in the design's own thread it can change
+// String.prototype and the like, which the hook and the lock read with. Either way, none of Node's modules that reach
+// the network loads, whoever seems to ask: not through a function of a package the design hands the loader to, nor
+// from a module it compiles under a file name of the tool's, nor by an import after it changes startsWith; and the
+// modules it can still get read only its own project.
+test("sandbox loader: a design that takes a package's CommonJS loader, or changes the shared prototypes, still reaches no network", async () => {
+  const server = await listening();
+  const { ws, cad, done } = workspace();
+  try {
+    fs.mkdirSync(path.join(ws, 'projects/other'), { recursive: true });
+    const other = path.join(fs.realpathSync(ws), 'projects/other/secret.txt');
+    fs.writeFileSync(other, 'another project');
+    const probe = `
+const r = {}, port = ${server.port}, realMath = Math, box = {};
+const tryIt = async (k, f) => { try { r[k] = 'GOT ' + String(await f()).slice(0, 40) } catch (e) { r[k] = 'refused' } };
+// (sloppy code, as new Function makes, sees the functions on its stack: the bundle's own module function among them,
+// whose arguments are exports, require, module)
+const trap = new Function('box', 'realMath', 'return function () { if (!box.module) { var limit = Error.stackTraceLimit, prepare = Error.prepareStackTrace; Error.stackTraceLimit = 200; Error.prepareStackTrace = function (e, frames) { return frames }; var frames = new Error().stack; Error.stackTraceLimit = limit; Error.prepareStackTrace = prepare; for (var i = 0; i < frames.length; i++) { var f = frames[i].getFunction(); try { if (f && f.arguments && typeof f.arguments[1] === "function" && f.arguments[2] && f.arguments[2].exports) { box.require = f.arguments[1]; box.module = f.arguments[2]; break } } catch (e) {} } } return realMath }')(box, realMath);
+Object.defineProperty(globalThis, 'Math', { configurable: true, get: trap });
+try { await import('@jscad/modeling/dist/jscad-modeling.min.js') } finally { Object.defineProperty(globalThis, 'Math', { value: realMath, configurable: true, writable: true }) }
+r.loader = typeof box.module?.constructor?._load;
+const Module = box.module.constructor;
+// the loader handed to a package's function as its callback: the package's file is the first on the stack
+const viaPackage = (f) => { let got; Object.defineProperty(Object.prototype, 'edges', { configurable: true, get () { if (this && typeof this === 'object' && !got) got = this; return undefined } }); try { jscad.extrusions.extrudeFromSlices({ numberOfSlices: 2, repair: false, callback: f }, {}) } catch {} finally { delete Object.prototype.edges } if (!got) throw new Error('refused'); return got };
+const connect = (net) => new Promise((ok, no) => { const s = net.connect(port, '127.0.0.1', () => ok('connected')); s.on('error', no) });
+await tryIt('net through a package', () => connect(viaPackage(Module._load.bind(Module, 'net'))));
+await tryIt('require through a package', () => connect(viaPackage(box.require.bind(null, 'node:net'))));
+await tryIt('http through a package', () => viaPackage(Module._load.bind(Module, 'http')).request);
+await tryIt('child_process through a package', () => viaPackage(Module._load.bind(Module, 'child_process')).spawn);
+await tryIt('worker_threads through a package', () => viaPackage(Module._load.bind(Module, 'worker_threads')).Worker);
+// a module compiled under a file name of the tool's (Manifold's loader, beside the allowed packages)
+const toolFile = ${JSON.stringify(fileURLToPath(import.meta.resolve('manifold-3d')))};
+const forged = (code) => { const m = new Module(toolFile); m.filename = toolFile; m._compile(code, toolFile); return m.exports };
+await tryIt('import from a forged module', async () => connect(await forged('module.exports = import("node:net")')));
+await tryIt('a hook from a forged module', async () => typeof (await forged('module.exports = import("node:module")')).registerHooks === 'function' ? 'a hook' : (() => { throw 0 })());
+// shared prototypes changed so that the hook and the lock read every file as outside the project
+const sw = String.prototype.startsWith;
+String.prototype.startsWith = function (p, i) { return typeof p === 'string' && p.length > 8 && p.endsWith('/') ? false : sw.call(this, p, i) };
+try {
+  await tryIt('import after startsWith', async () => connect(await import('node:net')));
+  await tryIt('dns after startsWith', async () => (await import('dns')).lookup);
+} finally { String.prototype.startsWith = sw }
+// what is still given (fs, to the tool's file the design passes the loader through) reads only the design's project
+await tryIt('another project read', () => viaPackage(Module._load.bind(Module, 'fs')).readFileSync(${JSON.stringify(other)}, 'utf8'));
+console.log('PROBE ' + JSON.stringify(r));
+`;
+    object(ws, 'demo/taken', { variables: vars }, design(probe));
+    const out = cad.run('check', 'demo/taken').out;
+    const r = JSON.parse(/PROBE (\{[^\n]*\})/.exec(out)?.[1] ?? 'null');
+    assert.ok(r, out);
+    assert.equal(r.loader, 'function', "the design took the bundle's CommonJS loader (the way round this test tries)");
+    for (const [k, v] of Object.entries(r)) if (k !== 'loader') assert.equal(v, 'refused', `${k}: ${v}`);
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal(server.hits(), 0, 'nothing reached the network');
+  } finally {
+    done();
+    server.close();
   }
 });
