@@ -553,7 +553,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   (a stage that goes is worked out again next time). A design may run for an hour (3600 s) and its JavaScript may hold 4096 MB, its process 512 MB
   more in all (Node itself, typed arrays, WebAssembly memory, output not yet sent): past any limit its process is
   stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
-  ever or fills memory without end can't hang the command or take the machine down with it. What a design sends back
+  ever or fills memory without end can't hang the command or take the machine down with it. If the command
+  itself is stopped from outside (its terminal closed, its job cancelled), a small guard process it starts ends the
+  design's process with it, so no design is left running. What a design sends back
   is kept only up to its memory limit, and what it prints only its last megabyte, so it can't fill the tool's own
   process either. A slow design that needs more raises them in cad.config.json (`"designTimeout"` in seconds,
   `"designMemory"` in megabytes; above the defaults, once the workspace is trusted with `cad trust`) or with

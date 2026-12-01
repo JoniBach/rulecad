@@ -64,7 +64,8 @@ or say why it does not.
   in every module they ship.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
-  works there. `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
+  works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
+  `engines`). `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
   `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
