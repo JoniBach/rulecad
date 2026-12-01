@@ -8,10 +8,10 @@ import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
-import crypto from 'node:crypto';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { threadsBackend } from '@rulecad/fea/threads';
 import { host, cached } from './host.mjs';
+import { feKey } from './fe-key.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { isPlainName } from './names.mjs';
@@ -828,31 +828,10 @@ export function mountFE({
   nu,
   budget = 9000,
 }) {
-  const key = crypto
-      .createHash('sha256')
-      .update(
-        JSON.stringify([
-          4,
-          tris,
-          holes,
-          hole,
-          plate,
-          side,
-          held,
-          down,
-          weight,
-          centre,
-          torque,
-          tip,
-          ref,
-          E,
-          nu,
-          budget,
-        ]),
-      )
-      .digest('hex')
-      .slice(0, 24),
-    file = paths.cache('mount', `${key}.json`);
+  const file = paths.cache(
+    'mount',
+    `${feKey('mount', [tris, holes, hole, plate, side, held, down, weight, centre, torque, tip, ref, E, nu, budget])}.json`,
+  );
   if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
   const { lo, hi } = box3(tris.flat()),
     span = sub3(hi, lo);
