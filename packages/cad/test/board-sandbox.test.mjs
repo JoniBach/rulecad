@@ -490,7 +490,9 @@ test("a workspace's own @rulecad/pcb package.json does not widen what a board de
         JSON.stringify({ name: '@rulecad/pcb', version: '9.0.0', main: 'index.js', dependencies }),
       );
       w.board('b', steal);
-      const out = w.cad.refused(/design's sandbox was refused/, 'check', 'p/b');
+      // (the runner takes process.loadEnvFile away as well: sandbox-loader.test.mjs. Where it is still there, the
+      // permission model refuses the read)
+      const out = w.cad.refused(/design's sandbox was refused|process\.loadEnvFile is not a function/, 'check', 'p/b');
       assert.doesNotMatch(String(out), /hunter2/, JSON.stringify(dependencies));
     }
   } finally {

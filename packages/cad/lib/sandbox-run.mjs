@@ -15,28 +15,15 @@ import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
 import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { IMPORTED } from './sandbox-hooks.mjs';
+import { shutLoader, shutProcess, shutStreams, writeAll } from './sandbox-lock.mjs';
 
 for (const k of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'Request', 'Response']) delete globalThis[k];
 // and the ways round the import hook that process itself offers: Node's own modules by name, its internals, other
-// processes. (sandbox.mjs's header says what this does and doesn't promise.)
+// processes, files (sandbox-lock.mjs; sandbox.mjs's header says what this does and doesn't promise)
 const exit = process.exit.bind(process);
-for (const k of [
-  'getBuiltinModule',
-  'binding',
-  '_linkedBinding',
-  'dlopen',
-  'kill',
-  '_kill',
-  '_getActiveHandles',
-  '_getActiveRequests',
-  '_debugProcess',
-  '_startProfilerIdleNotifier',
-]) {
-  if (k in process) Object.defineProperty(process, k, { value: undefined, configurable: false, writable: false });
-}
-const chunks = [];
-for await (const c of process.stdin) chunks.push(c);
-const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(Buffer.concat(chunks).toString('utf8')),
+shutProcess();
+shutStreams(); // (the request is read, and the reply written, by file descriptor: sandbox-lock.mjs says why)
+const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(fs.readFileSync(0, 'utf8')),
   context = bound?.fixings;
 // A lamina's slow stages: read from the tool's cache (the workspace is readable), and what this run makes handed back
 // with the parts for the tool to write (this process can't), up to the cap the tool takes (kept.mjs: past it, a stage
@@ -96,11 +83,14 @@ const engineFor = () => ({
     return pcb.mount(thread, x, y, { sets: context?.sets, ...o });
   },
 });
-const stdout = process.stdout,
-  done = (o) => stdout.write(JSON.stringify(o), () => exit(0));
-// stdout carries the result, so what a design prints (console.log, to see a value) goes to stderr, which the tool passes on
-console.log = console.info = console.debug = (...a) => console.error(...a);
+// stdout carries the result, so what a design prints (console.log, to see a value) goes to stderr (shutStreams), which
+// the tool passes on
+const done = (o) => {
+  writeAll(1, JSON.stringify(o));
+  exit(0);
+};
 try {
+  shutLoader(process.env.CAD_SANDBOX_PROJECT); // (the CommonJS loader: no design reaches Node's own modules by it)
   const mod = await import(js);
   if (typeof mod.main !== 'function')
     throw Object.assign(new Error('the design has no exported main(v)'), { code: 'design.main' });

@@ -2,10 +2,11 @@
 // which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
 // own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
 // Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
-// import; before that it runs in a worker and sees only import, so a CommonJS file's require() passes it by. On every
-// Node a CommonJS file can still load Node's own modules past it through module.constructor._load: the hook shuts the
-// ordinary roads, not every one (the README's Sandbox table says what that leaves a design, which Node's permission
-// model holds).
+// import; before that it runs in a worker and sees only import. A CommonJS file has the CommonJS loader itself to hand
+// (module.constructor, require.cache), which can load Node's own modules past any hook: so no file of the project is
+// loaded as CommonJS (.cjs, or a .js file Node reads as CommonJS), on every Node. A design and its files are ES modules
+// (import and export), as the README says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
+// modules as well, before the design loads, for any other way to it (test/sandbox-loader.test.mjs tries them).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
 import fs from 'node:fs';
@@ -100,15 +101,30 @@ export async function resolve(spec, context, next) {
   return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
 /** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after
- * the design's main has run); any other module as Node loads it. */
+ * the design's main has run); any other module as Node loads it, but a file of the project that is CommonJS. */
 export function loadHook(url, context, next) {
   return url === IMPORTED
     ? { format: 'module', source: `export default ${JSON.stringify([...imported])};`, shortCircuit: true }
-    : next(url, context);
+    : notCommonJS(url, next(url, context));
 }
 /** The import hook's load, in a worker (older Node): as loadHook. */
 export async function load(url, context, next) {
-  return url === IMPORTED ? loadHook(url, context) : next(url, context);
+  return url === IMPORTED ? loadHook(url, context) : notCommonJS(url, await next(url, context));
+}
+// A file of the project that Node would run as CommonJS (format 'commonjs', or 'commonjs-typescript' for a .cts) is
+// refused before it runs: it would have module.constructor, the CommonJS loader, which hands out Node's own modules
+// whatever this hook says. (A package kept in the project's node_modules is the project's too, and held the same.)
+function notCommonJS(url, r) {
+  if (project && url.startsWith(project) && /^commonjs/.test(r?.format || '')) {
+    const file = fileURLToPath(url.replace(/[?#].*$/, ''));
+    throw Object.assign(
+      new Error(
+        `designs can't load ${file}: it is a CommonJS file (require and module.exports), and a design's files are ES modules (import and export). In the sandbox a CommonJS file could reach Node's own modules, so none is loaded. Write it with import and export (a .js file in a workspace whose package.json says "type": "module", or a .mjs file)`,
+      ),
+      { code: 'design.sandbox' },
+    );
+  }
+  return r;
 }
 // A file of the project the design reached by a relative path is noted (a package's copy kept in the project's
 // node_modules is not the design's own code: it changes with an install, as the tool's packages do)

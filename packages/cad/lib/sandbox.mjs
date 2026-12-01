@@ -1,14 +1,16 @@
 // Designs are code. A JSCAD design runs in a sandbox: another Node process with Node's permission model on, started
 // with no --allow-fs-write, --allow-child-process, --allow-addons, --allow-wasi or --allow-net, reads allowed only in
-// the folders readable() lists, and none of this process's environment (no tokens). On top of Node's boundary, to keep
+// the folders readable() lists (of the workspace, only the design's own project), and none of this process's environment (no tokens). On top of Node's boundary, to keep
 // a design to making shapes: the import hook (sandbox-hooks.mjs) lets it import only the packages in ALLOWED there and
-// files of its own project, and the runner takes away fetch and its kin and process's own ways to Node's modules.
-// What that leaves a design, Node version by Node version, is the table in the README's Sandbox paragraph (its rows
-// tried by test/sandbox-docs.test.mjs and sandbox.test.mjs): it can never write files or start programs; a CommonJS
-// file of its project can load Node's own modules past the hook (module.constructor._load, and before Node 22.15,
-// where the hook runs in a worker, plain require()) and read whatever readable() lists; before Node 25 the permission
-// model doesn't cover the network, and a design can reach it (through those modules, or its own standard output's
-// socket class); from Node 25 the permission model shuts it. Before Node 25 cad says so once a run (networkWarning).
+// files of its own project, and loads no CommonJS file of the project (which would have the CommonJS loader to hand);
+// the runner (sandbox-run.mjs, with sandbox-lock.mjs) takes away fetch and its kin and process's own ways to Node's
+// modules, shuts the CommonJS loader to Node's modules, and gives the design plain streams in place of the standard
+// streams' sockets. What that leaves a design, Node version by Node version, is the table in the README's Sandbox
+// paragraph (its rows tried by test/sandbox-docs.test.mjs, sandbox-loader.test.mjs and sandbox.test.mjs): it can never
+// write files or start programs, reads only what its imports name (its project's files, the allowed packages), and
+// reaches no socket by any way the tests know of. Before Node 25 that last rests on the runner alone, in the design's
+// own process, as the permission model doesn't cover the network: cad says so once a run (networkWarning). From Node
+// 25 the permission model shuts the network too.
 // So: run only designs you trust, as with any code.
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
 // "sandbox": false in cad.config.json (counted once the user has run cad trust there) or CAD_TRUST=1.
@@ -44,11 +46,12 @@ const inThread = typeof nodeModule.registerHooks === 'function'; // import hooks
 // (a workspace's "sandbox": false counts only once the user has trusted it: cad trust)
 export const sandboxed = () => !!flag && process.env.CAD_TRUST !== '1' && !(config.sandbox === false && trusted());
 
-// What the sandbox may read: the workspace, and the packages designs and the runner load (wherever npm put them), and
+// What the sandbox may read: of the workspace, what `own` names (the design's project, the workspace's package.json and
+// the design's own cache folders: runSandboxed), and the packages designs and the runner load (wherever npm put them), and
 // what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings). Node's permission
 // model follows a link inside these folders wherever it leads, so a link in the design's project or rules/ that leads
 // out of the workspace is refused before the sandbox starts (workspace.mjs noLinksOut, from design.mjs).
-function readable({ board = false, extra = [] } = {}) {
+function readable({ board = false, extra = [], own = [WS] } = {}) {
   const real = (p) => {
     try {
       return fs.realpathSync(p);
@@ -77,7 +80,7 @@ function readable({ board = false, extra = [] } = {}) {
     }
   };
   const dirs = [
-    WS,
+    ...own,
     TOOL,
     ...[...up(WS), ...up(TOOL)].filter((d) => fs.existsSync(d)),
     ...[
@@ -93,7 +96,7 @@ function readable({ board = false, extra = [] } = {}) {
     ...new Set(
       dirs
         .filter(Boolean)
-        .flatMap((d) => [d, real(d)])
+        .flatMap((d) => [d, real(d), path.join(real(path.dirname(d)) || path.dirname(d), path.basename(d))]) // (and by its folder's real path: a link spelled from there)
         .filter(Boolean),
     ),
   ];
@@ -350,13 +353,14 @@ export const canSandbox = () => !!flag;
 
 /**
  * What cad says before the first design it runs in the sandbox, where Node's permission model doesn't cover the
- * network (before Node 25: no --allow-net to withhold), or null where it does.
+ * network (before Node 25: no --allow-net to withhold) and only the runner's own locks keep a design off it
+ * (sandbox-lock.mjs), or null where Node's model does.
  * @param {string} [version] Node's version, as process.version gives it @returns {string | null}
  */
 export function networkWarning(version = process.version) {
   const major = Number(/^v?(\d+)/.exec(version)?.[1]);
   return major < 25
-    ? `designs can reach the network on Node ${major}: use Node 25 or above for designs you did not write`
+    ? `designs are kept off the network on Node ${major} by rulecad alone, not by Node itself: use Node 25 or above for designs you did not write`
     : null;
 }
 let warned = false; // (said once a run)
@@ -543,18 +547,25 @@ export function runSandboxed({
     const w = networkWarning();
     if (w) process.stderr.write(`Note: ${w}\n`);
   }
+  // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
+  const js = fs.realpathSync(d.js),
+    project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href;
+  // Of the workspace, the sandbox reads only the design's project, the package.json that says its files are ES
+  // modules, and the design's own folders of the caches: not the workspace's other projects
+  const own = [
+    path.dirname(path.dirname(js)),
+    path.join(WS, 'package.json'),
+    ...[stages?.dir, board?.routes?.dir].filter(Boolean).map((dir) => ownFolder(path.resolve(dir))),
+  ].filter(Boolean);
   const args = [
     flag,
     `--max-old-space-size=${limits.memory}`,
-    ...readable({ board: !!board, extra: [...more, ...routes] }).map((p) => `--allow-fs-read=${p}`),
+    ...readable({ board: !!board, extra: [...more, ...routes], own }).map((p) => `--allow-fs-read=${p}`),
     ...(inThread ? [] : ['--allow-worker']),
     '--import',
     pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href,
     path.join(here, 'sandbox-run.mjs'),
   ];
-  // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
-  const js = fs.realpathSync(d.js),
-    project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href;
   // The child gets none of this process's environment but what Node needs to start: tokens and keys stay out of it
   const env = Object.fromEntries(
     ['PATH', 'SystemRoot', 'windir', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'PHYS_DEBUG', 'LAMINA_TIMES']
