@@ -1,0 +1,10 @@
+{
+  "name": "coupons",
+  "description": "Test prints that settle the kit's figures on your printer and plastic: the fixings, holds and slot coupons. MEASURE.md says how to read each and the cad measured command that writes the figure back.",
+  "material": "PLA",
+  "objects": [
+    "fixings-coupon",
+    "holds-coupon",
+    "slot-coupon"
+  ]
+}

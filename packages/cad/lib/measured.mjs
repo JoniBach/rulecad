@@ -11,6 +11,10 @@
 // to its plastic's set (beam_modulus, beam_strength; _z standing up). The holds coupon's fits (a snap pin's socket, a
 // plain pin's press and slip, a magnet's press, glue and crush ribs, and the snap pins' barb as a record) need no --rule
 // either, and each is refused outside what a fit of its kind can be; its pull bolt writes the plastic's strength_z.
+// A rule measured on a coupon needs no assembly: written the same, its row goes in the workspace's own ledger, with
+// nothing said to have moved. The coupons come into a maker's workspace with cad coupons (packages/cad/templates/
+// coupons), and each source names the coupon's MEASURE.md there. exportMeasured gives what a workspace measured that
+// the kit lacks, as a diff of the kit's rule sets, to send upstream.
 import fs from 'node:fs';
 import path from 'node:path';
 import { setAt } from './jsonedit.mjs';
@@ -27,7 +31,53 @@ import { springFor } from './joins.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10),
   n = (x) => String(Number(Number(x).toFixed(4)));
-export const ledgerFile = (project) => path.join(paths.project(project), 'ledger.jsonl');
+/**
+ * The ledger a measurement is kept in: its project's, beside its assemblies, or with no project (a figure measured on
+ * a coupon and written back without an assembly) the workspace's own, ledger.jsonl beside cad.config.json.
+ * @param {string | null} project
+ */
+export const ledgerFile = (project) =>
+  project ? path.join(paths.project(project), 'ledger.jsonl') : path.join(WS, 'ledger.jsonl');
+// a project's folder, or with no project the workspace (whose printer is cad.config.json's, and which has no plastic)
+const projectDir = (project) => (project ? paths.project(project) : WS);
+
+// The coupons that settle a figure, each as a source names it: where it is in this workspace (the MEASURE.md of the
+// project that holds it: the project measured first, then the one cad coupons adds, then any other), so a rule set
+// names a file the maker has, never a path in the kit's repository. One that no project here holds is said by how to
+// get it: cad coupons for the three it adds, the kit's bench for the rig and the beam coupon (the beam coupon is in the
+// assembly measured, so only that project is looked in).
+const COUPON_AT = {
+  fixings: { said: 'the fixings coupon', object: 'fixings-coupon', from: 'cad coupons adds it to your workspace' },
+  holds: { said: 'the holds coupon', object: 'holds-coupon', from: 'cad coupons adds it to your workspace' },
+  slot: { said: 'the slot coupon', object: 'slot-coupon', from: 'cad coupons adds it to your workspace' },
+  rig: {
+    said: 'the joint rig',
+    object: 'joint-hanger',
+    from: "the kit's bench, examples/bench/projects/benchmarks/MEASURE.md in the rulecad repository",
+  },
+  beam: {
+    said: 'the beam coupon',
+    object: null,
+    from: "the kit's bench, examples/bench/projects/benchmarks/MEASURE.md in the rulecad repository",
+  },
+};
+function couponAt(which, project) {
+  const { said, object, from } = COUPON_AT[which];
+  let all = [];
+  try {
+    all = object ? fs.readdirSync(paths.projects).sort() : [];
+  } catch {
+    // (no projects folder: none holds it)
+  }
+  const at = [...new Set([project, ...(object ? ['coupons', ...all] : [])])].filter(Boolean).find((p) => {
+    const dir = path.join(paths.projects, p);
+    return (
+      fs.existsSync(path.join(dir, 'MEASURE.md')) &&
+      (!object || fs.existsSync(path.join(dir, 'objects', `${object}.json`)))
+    );
+  });
+  return `${said} (${at ? `projects/${at}/MEASURE.md` : from})`;
+}
 export const readLedger = (project) => {
   const f = ledgerFile(project);
   return fs.existsSync(f)
@@ -179,8 +229,8 @@ function ruleFile(name) {
 // The slot coupon (examples/bench/projects/benchmarks/MEASURE.md, rows 29 to 33): the two fits it measures, which a
 // printer's set may not hold yet, each with what it is and what the kit drew before (the printer's fit), so the ledger
 // shows predicted against measured; and a slot's own figures, measured by caliper on the person's beam
-const SLOT_COUPON = 'the slot coupon (examples/bench/projects/benchmarks/MEASURE.md)';
 function slotRule(project, set, key, data) {
+  const slotAt = couponAt('slot', project);
   if (set === printerOf(project) && ['slot_fit', 'printed_slot_fit'].includes(key)) {
     const fit = data.rules?.fit,
       was = typeof fit?.value === 'number' ? fit.value : null;
@@ -188,36 +238,35 @@ function slotRule(project, set, key, data) {
       unit: 'mm',
       predicted: was,
       was: `${set}.fit, ${fit?.kind ?? 'none'}`,
-      source: SLOT_COUPON,
+      source: slotAt,
       rule:
         key === 'slot_fit'
-          ? `Clearance each side between a printed part and a bought beam's slot it slides in (a tongue in the opening, a carrier in the cavity): the tightest on ${SLOT_COUPON} that slid the beam's length by hand without rattling. Printed carriers are drawn with it (@rulecad/frames carrierModel) before the general fit`
-          : `Clearance each side a slot printed in a part is opened by, so a bought slot nut slides in it: the tightest printed slot on ${SLOT_COUPON} a slide-in nut ran the length of by hand without catching. For printed beams and plates with slots`,
+          ? `Clearance each side between a printed part and a bought beam's slot it slides in (a tongue in the opening, a carrier in the cavity): the tightest on ${slotAt} that slid the beam's length by hand without rattling. Printed carriers are drawn with it (@rulecad/frames carrierModel) before the general fit`
+          : `Clearance each side a slot printed in a part is opened by, so a bought slot nut slides in it: the tightest printed slot on ${slotAt} a slide-in nut ran the length of by hand without catching. For printed beams and plates with slots`,
       kind: 'measured',
     };
   }
-  if (data.part === 'slot' && data.rules?.[key])
-    return { source: `calipers on your own beam (${SLOT_COUPON}, row 32)` };
+  if (data.part === 'slot' && data.rules?.[key]) return { source: `calipers on your own beam (${slotAt}, row 32)` };
   return null;
 }
 
 // The joint rig (examples/bench/projects/benchmarks/MEASURE.md, rows 34 to 37): a join's bending spring, written to the
 // joins set or a bought fitting's set, and a slot nut's hold along its slot, which no maker publishes, so a nut's set
 // has no rule for it until it is measured
-const RIG_SAID = 'the joint rig (examples/bench/projects/benchmarks/MEASURE.md)';
-function rigRule(set, key, data, frame = null) {
+function rigRule(project, set, key, data, frame = null) {
+  const rigAt = couponAt('rig', project);
   if (data.part === 'slot_nut' && key === 'hold_along')
     return {
       unit: 'N',
       predicted: null,
       was: 'no figure: no maker publishes it',
-      source: `${RIG_SAID}, a luggage scale`,
-      rule: `The pull along its slot at which this nut slips, its screw tightened as its maker says (or firmly by hand with a hex key where it says nothing): the reading on ${RIG_SAID}'s luggage scale as the nut moved`,
+      source: `${rigAt}, a luggage scale`,
+      rule: `The pull along its slot at which this nut slips, its screw tightened as its maker says (or firmly by hand with a hex key where it says nothing): the reading on ${rigAt}'s luggage scale as the nut moved`,
     };
   // what a spring measured on the rig is, in place of the estimate's sentence ("a working guess ... until the joint rig
   // measures it"); the drop it came from goes in its source
   // (or on a frame of the maker's own: the spring that gives the drop read in that frame's solve)
-  const RIG = frame ? `the frame ${frame}, a dial on a beam held out by the join` : RIG_SAID,
+  const RIG = frame ? `the frame ${frame}, a dial on a beam held out by the join` : rigAt,
     how = frame
       ? `measured on the frame ${frame}: a beam held out by the join, the drop of its end under a hung mass, and the spring that gives that drop in the frame's own solve`
       : `measured on ${RIG}: a beam held out by the join, the drop of its end under a hung mass less the beam's own bending (F L² / that)`;
@@ -250,20 +299,20 @@ function rigRule(set, key, data, frame = null) {
 // The beam coupon (examples/bench/projects/benchmarks/MEASURE.md, rows 38 and 39): the modulus a printed beam bends at
 // and the stress it breaks at, which no plastic's data sheet gives for a beam of walls and infill, so a plastic's set has
 // no rule for them until the coupon is measured
-const BEAM_COUPON = 'the beam coupon (examples/bench/projects/benchmarks/MEASURE.md)';
-function couponRule(set, key, data) {
+function couponRule(project, set, key, data) {
   const m = key.match(/^beam_(modulus|strength)(_z)?$/);
   if (!m || data.rules?.density == null) return null;
+  const beamAt = couponAt('beam', project);
   const how = m[2] ? 'printed standing up, bent across its layers' : 'printed lying down, its layers along it';
   return {
     unit: 'MPa',
-    source: BEAM_COUPON,
+    source: beamAt,
     predicted: data.rules?.[m[2] && data.rules[`${m[1]}_z`] ? `${m[1]}_z` : m[1]]?.value ?? null,
     was: `${set}.${m[1]}${m[2] && data.rules[`${m[1]}_z`] ? '_z' : ''}, the data sheet's`,
     measuredRule:
       m[1] === 'modulus'
-        ? `The modulus a printed beam of ${set.toUpperCase()} bends at, ${how}, with its section counted from its walls and infill (@rulecad/frames printedSection): the sag of ${BEAM_COUPON} under a hung mass, measured with a dial, and the solve's sag scaled to it. A printed beam takes it before the plastic's own modulus`
-        : `The stress a printed beam of ${set.toUpperCase()} breaks at in bending, ${how}, its section counted from its walls and infill: the mass ${BEAM_COUPON} broke at, as the stress the solve gives under it. A printed beam takes it before the plastic's own strength, and its creep limit follows it`,
+        ? `The modulus a printed beam of ${set.toUpperCase()} bends at, ${how}, with its section counted from its walls and infill (@rulecad/frames printedSection): the sag of ${beamAt} under a hung mass, measured with a dial, and the solve's sag scaled to it. A printed beam takes it before the plastic's own modulus`
+        : `The stress a printed beam of ${set.toUpperCase()} breaks at in bending, ${how}, its section counted from its walls and infill: the mass ${beamAt} broke at, as the stress the solve gives under it. A printed beam takes it before the plastic's own strength, and its creep limit follows it`,
   };
 }
 
@@ -271,16 +320,17 @@ function couponRule(set, key, data) {
 // (examples/bench/projects/benchmarks/MEASURE.md): what it is, its unit, and what the kit drew before it was measured,
 // so the ledger shows predicted against measured. A pilot or an insert hole is per thread, and may name a plastic
 // (x1c.pilot_m4, x1c.pilot_m4_petg); the rest are one per printer.
-const COUPON = 'the fixings coupon (examples/bench/projects/benchmarks/MEASURE.md)';
 function fixingsRule(project, set, key) {
   if (set !== printerName(project)) return null;
+  const fixAt = couponAt('fixings', project),
+    holdsAt = couponAt('holds', project);
   let fx;
   const f = () =>
     (fx ||= (() => {
-      const { context } = fixingsContext({ project, dir: paths.project(project) });
+      const { context } = fixingsContext({ project, dir: projectDir(project) });
       return { ...fixingsFor({ sets: context.sets, printer: context.printer }), material: context.material };
     })());
-  const plastic = (p) => (p ?? f().material ?? "the project's plastic").toUpperCase();
+  const plastic = (p) => (p ?? f().material)?.toUpperCase() ?? 'the plastic it was printed in';
   const hole = key.match(/^(pilot|insert)_(.+)$/);
   if (hole) {
     const bySet = new Map(threads().map((t) => [fixingsFor().fixingModel(t).set, t]));
@@ -298,9 +348,9 @@ function fixingsRule(project, set, key) {
       was: `${h.basis.rule}, ${h.basis.kind}`,
       rule:
         hole[1] === 'pilot'
-          ? `Hole to draw for ${/^(M|8|11|18)/.test(thread) ? 'an' : 'a'} ${thread} screw to form its own thread in ${plastic(own)}, standing upright: the one on ${COUPON} the screw went into straight and held in, turned by hand. Drawn as it is: no hole compensation`
-          : `Hole to draw for ${/^(M|8|11|18)/.test(thread) ? 'an' : 'a'} ${thread} heat-set insert in ${plastic(own)}: the one on ${COUPON} the insert went into straight and flush, and held when a screw was tightened in it. Drawn as it is: no hole compensation`,
-      source: COUPON,
+          ? `Hole to draw for ${/^(M|8|11|18)/.test(thread) ? 'an' : 'a'} ${thread} screw to form its own thread in ${plastic(own)}, standing upright: the one on ${fixAt} the screw went into straight and held in, turned by hand. Drawn as it is: no hole compensation`
+          : `Hole to draw for ${/^(M|8|11|18)/.test(thread) ? 'an' : 'a'} ${thread} heat-set insert in ${plastic(own)}: the one on ${fixAt} the insert went into straight and flush, and held when a screw was tightened in it. Drawn as it is: no hole compensation`,
+      source: fixAt,
     };
   }
   if (key === 'nut_fit')
@@ -308,8 +358,8 @@ function fixingsRule(project, set, key) {
       unit: 'mm',
       predicted: f().nutPocketModel('M3').clearance,
       was: 'snug, no clearance',
-      source: COUPON,
-      rule: `Clearance across the flats of a nut pocket let in from a face, on top of hole_comp: the tightest on ${COUPON} a hex nut dropped into by hand and did not turn in as its screw was tightened. A nut pocket's snug fit`,
+      source: fixAt,
+      rule: `Clearance across the flats of a nut pocket let in from a face, on top of hole_comp: the tightest on ${fixAt} a hex nut dropped into by hand and did not turn in as its screw was tightened. A nut pocket's snug fit`,
     };
   if (key === 'nut_slip') {
     const t = f().nutTrapModel('M3', { depth: 1 });
@@ -317,8 +367,8 @@ function fixingsRule(project, set, key) {
       unit: 'mm',
       predicted: t.clearance,
       was: t.rests.find((r) => /slip$/.test(r.name))?.name ?? 'slip',
-      source: COUPON,
-      rule: `Clearance across the flats of a nut slot a nut slides into from the side, on top of hole_comp: the tightest on ${COUPON} a hex nut slid into by hand, stayed in turned over, and did not turn as its screw was tightened. A nut slot's slip fit`,
+      source: fixAt,
+      rule: `Clearance across the flats of a nut slot a nut slides into from the side, on top of hole_comp: the tightest on ${fixAt} a hex nut slid into by hand, stayed in turned over, and did not turn as its screw was tightened. A nut slot's slip fit`,
     };
   }
   // The holds coupon's fits (rows 40 to 45): each the printer's rule a pin, a snap pin's socket or a magnet's pocket is
@@ -332,8 +382,8 @@ function fixingsRule(project, set, key) {
       unit: 'mm',
       predicted: r?.value ?? fit.kit,
       was: r ? `${r.name}, ${r.kind}` : fit.was,
-      source: HOLDS_COUPON,
-      measuredRule: fit.rule,
+      source: holdsAt,
+      measuredRule: fit.rule(holdsAt),
       check: (x) =>
         x < fit.range[0] || x > fit.range[1] || (fit.above && x === 0)
           ? `is ${fit.above ? 'above' : 'from'} ${fit.range[0]}${fit.above ? ' and up' : ''} to ${fit.range[1]} mm: ${fit.why}`
@@ -346,52 +396,57 @@ function fixingsRule(project, set, key) {
       unit: '°',
       predicted: t.overhang.drawn,
       was: 'flanks: printed, the default',
-      source: COUPON,
+      source: fixAt,
       allowed: [t.overhang.drawn, t.overhang.standard],
-      rule: `The down-facing flank of a printed thread standing upright, as an overhang from upright: ${t.overhang.drawn} is the form laid back to the printer's overhang (flanks: 'printed', the kit's default), ${t.overhang.standard} the standard's own form (flanks: 'standard'). The one on ${COUPON} that held, turned smoothly and printed clean. A record for choosing the default: designs still draw flanks: 'printed' unless they say otherwise`,
+      rule: `The down-facing flank of a printed thread standing upright, as an overhang from upright: ${t.overhang.drawn} is the form laid back to the printer's overhang (flanks: 'printed', the kit's default), ${t.overhang.standard} the standard's own form (flanks: 'standard'). The one on ${fixAt} that held, turned smoothly and printed clean. A record for choosing the default: designs still draw flanks: 'printed' unless they say otherwise`,
     };
   }
   return null;
 }
 // The holds coupon's fits: the rule each writes once measured, what bounds it, and the model that draws from it
-const HOLDS_COUPON = 'the holds coupon (examples/bench/projects/benchmarks/MEASURE.md)';
 const HOLDS = {
   snap_clearance: {
     range: [0, 0.5],
     above: true,
     model: (f) => f.pinModel('snap pin 4x6'),
     why: 'its gap is drawn with no hole compensation, so at 0 the printed socket comes out smaller than the peg and pinches it: a press, not a snap. Past half a millimetre a pin rocks; the coupon prints 0.1 to 0.3, and never a socket at 0',
-    rule: `Gap round a printed snap pin's peg in its socket, each side, as drawn (no hole compensation): the socket on ${HOLDS_COUPON} a snap pin clicked through by hand and then held without rocking`,
+    rule: (holdsAt) =>
+      `Gap round a printed snap pin's peg in its socket, each side, as drawn (no hole compensation): the socket on ${holdsAt} a snap pin clicked through by hand and then held without rocking`,
   },
   pin_press: {
     range: [0, 0.3],
     model: (f) => f.pinModel('dowel 3x12', { fit: 'press' }),
     why: 'how much smaller a hole is drawn than the pin it grips, past hole_comp, and more than 0.3 mm splits a printed boss; the coupon prints 0 to 0.1',
-    rule: `How much smaller across a printed hole is drawn than a plain pin pressed into it, past hole_comp: the hole on ${HOLDS_COUPON} a 3 mm dowel (or 1.75 mm filament) pressed into by hand or in a vice, stood straight, and could not be pulled out by hand`,
+    rule: (holdsAt) =>
+      `How much smaller across a printed hole is drawn than a plain pin pressed into it, past hole_comp: the hole on ${holdsAt} a 3 mm dowel (or 1.75 mm filament) pressed into by hand or in a vice, stood straight, and could not be pulled out by hand`,
   },
   pin_slip: {
     range: [0, 0.6],
     model: (f) => f.pinModel('dowel 3x12', { fit: 'slip' }),
     why: "how much larger a hole is drawn than the pin that turns in it, past hole_comp, and past 0.6 mm it is a loose hole. At 0 the hole is the pin and hole_comp, the pin's own size once printed: a close slip; the coupon prints 0.1 to 0.3, and 0 once it is centred on 0.1",
-    rule: `How much larger across a printed hole is drawn than a plain pin that turns in it, past hole_comp: the tightest hole on ${HOLDS_COUPON} a 3 mm dowel (or 1.75 mm filament) slid into by hand and turned freely in`,
+    rule: (holdsAt) =>
+      `How much larger across a printed hole is drawn than a plain pin that turns in it, past hole_comp: the tightest hole on ${holdsAt} a 3 mm dowel (or 1.75 mm filament) slid into by hand and turned freely in`,
   },
   magnet_press: {
     range: [0, 0.4],
     model: (f) => f.magnetSeatModel('disc magnet 8x3', { fit: 'press' }),
     why: 'how much smaller a pocket is drawn than the magnet it grips, past hole_comp, and more than 0.4 mm splits its wall; the coupon prints 0 to 0.2',
-    rule: `How much smaller across a printed pocket is drawn than a disc magnet pressed into it, past hole_comp: the pocket on ${HOLDS_COUPON} a 6x3 and an 8x3 magnet went into with a thumb or a vice, flush, without splitting the wall, and stayed in when the plate was turned over and tapped`,
+    rule: (holdsAt) =>
+      `How much smaller across a printed pocket is drawn than a disc magnet pressed into it, past hole_comp: the pocket on ${holdsAt} a 6x3 and an 8x3 magnet went into with a thumb or a vice, flush, without splitting the wall, and stayed in when the plate was turned over and tapped`,
   },
   magnet_glue: {
     range: [0, 0.6],
     model: (f) => f.magnetSeatModel('disc magnet 8x3', { fit: 'glue' }),
     why: "room for a film of glue across the pocket, past hole_comp, and past 0.6 mm the magnet sits off centre; the coupon's press row shows where a magnet drops in",
-    rule: `How much larger across a printed pocket is drawn than a magnet glued into it, past hole_comp: the least on ${HOLDS_COUPON} a magnet dropped into freely, which leaves room for glue`,
+    rule: (holdsAt) =>
+      `How much larger across a printed pocket is drawn than a magnet glued into it, past hole_comp: the least on ${holdsAt} a magnet dropped into freely, which leaves room for glue`,
   },
   magnet_crush: {
     range: [0, 0.6],
     model: (f) => f.magnetSeatModel('disc magnet 8x3', { fit: 'ribs' }),
     why: "how far inside the magnet the crush ribs' tips stand, past hole_comp, and past 0.6 mm a rib no longer crushes but splits. At 0 the ribs' tips stand at the magnet and hole_comp, a light crush once printed; the coupon prints 0.1 to 0.3, and 0 once it is centred on 0.1",
-    rule: `With crush ribs, how much smaller across the ribs' tips stand than the magnet, past hole_comp: the ribbed pocket on ${HOLDS_COUPON} an 8x3 magnet pressed into by hand, flush, and held when the plate was turned over and tapped`,
+    rule: (holdsAt) =>
+      `With crush ribs, how much smaller across the ribs' tips stand than the magnet, past hole_comp: the ribbed pocket on ${holdsAt} an 8x3 magnet pressed into by hand, flush, and held when the plate was turned over and tapped`,
   },
   snap_barb: {
     range: [0, 1],
@@ -400,24 +455,26 @@ const HOLDS = {
     was: 'barb 0.4, the default',
     model: () => ({ rests: [] }),
     why: "a snap pin's barb past its peg, and past a millimetre the halves cannot close enough to let it through; the coupon prints 0.3 to 0.5",
-    rule: `A snap pin's barb past its peg: the one on ${HOLDS_COUPON} that clicked through its socket by hand and held when pulled. A record for choosing the default: pins are still drawn with a 0.4 mm barb unless their name says barb N`,
+    rule: (holdsAt) =>
+      `A snap pin's barb past its peg: the one on ${holdsAt} that clicked through its socket by hand and held when pulled. A record for choosing the default: pins are still drawn with a 0.4 mm barb unless their name says barb N`,
   },
 };
 
 // The pull bolt on the holds coupon (row 46): an M8 printed bolt whose waist breaks across its layers, so it measures
 // how strongly a plastic holds across its layers, which PLA's data sheet does not give. It goes in the plastic's set
 // as strength_z, which a printed bolt standing on its head, and every part pulled across its layers, then reads
-function boltRule(set, key, data) {
+function boltRule(project, set, key, data) {
   if (key !== 'strength_z' || data.rules?.density == null || typeof data.rules?.strength?.value !== 'number')
     return null;
+  const holdsAt = couponAt('holds', project);
   const along = data.rules.strength.value,
     z = data.rules.strength_z;
   return {
     unit: 'MPa',
     predicted: z?.value ?? along,
     was: z ? `${set}.strength_z, ${z.kind}` : `${set}.strength, along the layers: no figure across them`,
-    source: `${HOLDS_COUPON}, the pull bolt broken on a luggage scale`,
-    measuredRule: `Tensile strength of ${set.toUpperCase()} across its printed layers: the pull bolt on ${HOLDS_COUPON}, printed standing, broken on a luggage scale at its 3.5 mm waist (the kilograms × 9.81 over 9.62 mm²). A printed bolt standing on its head, and any part pulled across its layers, takes it before the along-layer strength`,
+    source: `${holdsAt}, the pull bolt broken on a luggage scale`,
+    measuredRule: `Tensile strength of ${set.toUpperCase()} across its printed layers: the pull bolt on ${holdsAt}, printed standing, broken on a luggage scale at its 3.5 mm waist (the kilograms × 9.81 over 9.62 mm²). A printed bolt standing on its head, and any part pulled across its layers, takes it before the along-layer strength`,
     check: (x) =>
       !(x > 0) || x > along
         ? `is above 0 and no more than ${set}.strength, ${along} MPa: a print holds less across its layers than along them, so read the scale's peak again, and work it as kilograms × 9.81 over the waist's 9.62 mm²`
@@ -426,7 +483,7 @@ function boltRule(set, key, data) {
 }
 const printerName = (project) => {
   try {
-    return fixingsContext({ project, dir: paths.project(project) }).context.printer?.name ?? 'x1c';
+    return fixingsContext({ project, dir: projectDir(project) }).context.printer?.name ?? 'x1c';
   } catch {
     return 'x1c';
   }
@@ -455,27 +512,37 @@ function slipOf(value, prior, unit, kind) {
   return null;
 }
 
+// The assembly a measurement is for, from <project>/<assembly>; or with no ref, none: a coupon's figure, kept in the
+// workspace's ledger. `what` says what the assembly is for, where it is not there
+function assemblyOf(ref, what) {
+  if (ref == null) return { project: null, assembly: null, shown: 'ledger.jsonl', history: 'cad history' };
+  const [project, assembly] = String(ref).split('/');
+  if (!project || !assembly || !fs.existsSync(assemblyPath(ref)))
+    throw new CadError('measured.assembly', `no assembly "${ref}": give <project>/<assembly>, ${what}`);
+  return { project, assembly, shown: ref, history: `cad history ${ref}` };
+}
+
 /**
  * Write measurements back.
- * @param {string} ref project/assembly
+ * @param {string | null} ref project/assembly, the one whose predictions it moves and whose checks are run either
+ *   side; or null for a rule measured on a coupon with no assembly to run: written the same, kept in the workspace's
+ *   ledger, with nothing said to have moved
  * @param {Record<string, number>} values name → measured value
  * @param {{ unit?: string, source?: string, rule?: string, date?: string, force?: boolean }} [options] force: write
  *   a figure under half or over twice the one it replaces, or of the other sign, which is otherwise refused as a slip
  * @returns {Promise<{ entries: object[], moved: { from: string, to: string }[] }>}
  */
 export async function recordMeasured(ref, values, { unit, source, rule, date = today(), force = false } = {}) {
-  const [project, name] = String(ref).split('/');
-  if (!project || !name || !fs.existsSync(assemblyPath(ref)))
-    throw new CadError(
-      'measured.assembly',
-      `no assembly "${ref}": give <project>/<assembly>, the one whose predictions it moves`,
-    );
+  const { project, assembly: name } = assemblyOf(
+    ref,
+    'the one whose predictions it moves, or leave it out to write a rule measured on a coupon (cad measured x1c.pilot_m3=2.9)',
+  );
   if (!Object.keys(values).length)
     throw new CadError(
       'measured.usage',
-      'usage: cad measured <project>/<assembly> <name>=<value> … [--unit mm] [--source "how it was measured"]',
+      'usage: cad measured [<project>/<assembly>] <name>=<value> … [--unit mm] [--source "how it was measured"]',
     );
-  const before = await findingsOf(ref),
+  const before = ref == null ? [] : await findingsOf(ref),
     entries = [],
     predictions = predictionsOf(before);
   const writes = [],
@@ -487,9 +554,9 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     const old = data.rules?.[key],
       known =
         slotRule(project, set, key, data) ??
-        rigRule(set, key, data, frame) ??
-        couponRule(set, key, data) ??
-        boltRule(set, key, data) ??
+        rigRule(project, set, key, data, frame) ??
+        couponRule(project, set, key, data) ??
+        boltRule(project, set, key, data) ??
         fixingsRule(project, set, key) ??
         (old ? null : kitRule(set, key));
     if (known?.allowed && !known.allowed.includes(value))
@@ -502,7 +569,9 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     if (!old && !rule && !known)
       throw new CadError(
         'measured.rule',
-        `${set} has no rule "${key}" (and no check here predicts "${k}"): --rule "what it is" to add it (checks: ${[...new Set(predictions.map((x) => x.code))].join(', ') || 'none'})`,
+        ref == null
+          ? `${set} has no rule "${key}": --rule "what it is" to add it, or give the assembly first to measure one of its checks' predictions (cad measured <project>/<assembly> ${k}=${value})`
+          : `${set} has no rule "${key}" (and no check here predicts "${k}"): --rule "what it is" to add it (checks: ${[...new Set(predictions.map((x) => x.code))].join(', ') || 'none'})`,
       );
     const had = old ?? known,
       prior = typeof had?.value === 'number' ? had.value : (known?.predicted ?? null);
@@ -640,7 +709,8 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     fs.writeFileSync(file, w.text);
     if (w.copied) console.error(w.copied);
   }
-  const after = await findingsOf(ref),
+  // (with no assembly there are no checks to run again: nothing is said to have moved)
+  const after = ref == null ? [] : await findingsOf(ref),
     moved = movedBetween(before, after);
   fs.appendFileSync(
     insideWorkspace(ledgerFile(project)), // (never through a link: rules.mjs)
@@ -912,7 +982,7 @@ export async function assumptionsTable(ref) {
  * Take a row out of an assembly's ledger: a figure written by mistake. The rule it went into is in a file of its own
  * (rules/<set>.json), which this leaves as it is: what that file still holds for the name is returned, so the person
  * can set it back there.
- * @param {string} ref project/assembly
+ * @param {string | null} ref project/assembly, or null for a row written with no assembly (the workspace's ledger)
  * @param {string} date the row's date, YYYY-MM-DD, as cad history shows it
  * @param {string} which the row's name (x1c.fit, c1.drop), or its name and figure (x1c.fit=0.9) where the ledger holds
  *   that name more than once that day
@@ -920,13 +990,12 @@ export async function assumptionsTable(ref) {
  *   same: boolean, said: string } | null }}
  */
 export function strikeLedger(ref, date, which) {
-  const [project, assembly] = String(ref).split('/');
-  if (!project || !assembly || !fs.existsSync(assemblyPath(ref)))
-    throw new CadError('measured.assembly', `no assembly "${ref}": give <project>/<assembly>, the one the row is for`);
+  // (rows written with no assembly: the workspace's ledger, which cad history alone shows)
+  const { project, assembly, shown, history } = assemblyOf(ref, 'the one the row is for');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)))
     throw new CadError(
       'measured.usage',
-      `--strike takes the row's date, as cad history ${ref} shows it (2026-12-01), then its name (got "${date}")`,
+      `--strike takes the row's date, as ${history} shows it (2026-12-01), then its name (got "${date}")`,
     );
   const eq = String(which).indexOf('='),
     name = eq > 0 ? which.slice(0, eq) : String(which),
@@ -935,26 +1004,24 @@ export function strikeLedger(ref, date, which) {
     throw new CadError('measured.usage', `${which}: give the row's figure after the "=", as cad history shows it`);
   const rows = readLedger(project),
     hit = (e) =>
-      e.assembly === assembly &&
+      (e.assembly ?? null) === assembly &&
       e.date === date &&
       e.name === name &&
       (figure == null || Math.abs(e.measured - figure) < 1e-9);
   const struck = rows.filter(hit);
   if (!struck.length) {
-    const dates = rows.filter((e) => e.assembly === assembly && e.name === name).map((e) => e.date);
+    const dates = rows.filter((e) => (e.assembly ?? null) === assembly && e.name === name).map((e) => e.date);
     throw new CadError(
       'measured.strike',
-      `${ref}: no row for ${which} on ${date} in the ledger` +
-        (dates.length
-          ? ` (it has ${name} on ${[...new Set(dates)].join(', ')})`
-          : ` (cad history ${ref} lists its rows)`),
+      `${shown}: no row for ${which} on ${date} in the ledger` +
+        (dates.length ? ` (it has ${name} on ${[...new Set(dates)].join(', ')})` : ` (${history} lists its rows)`),
     );
   }
   // two measurements of one figure on one day: which is the slip is the person's to say
   if (figure == null && new Set(struck.map((e) => e.measured)).size > 1)
     throw new CadError(
       'measured.strike',
-      `${ref}: the ledger has ${name} ${struck.length} times on ${date} (${struck.map((e) => n(e.measured)).join(', ')}): name the one to strike with its figure, ${name}=${n(struck.at(-1).measured)}`,
+      `${shown}: the ledger has ${name} ${struck.length} times on ${date} (${struck.map((e) => n(e.measured)).join(', ')}): name the one to strike with its figure, ${name}=${n(struck.at(-1).measured)}`,
     );
   const kept = rows.filter((e) => !hit(e));
   fs.writeFileSync(
@@ -990,6 +1057,146 @@ export function strikeLedger(ref, date, which) {
   return { struck, lines: ledgerLines(struck), rule };
 }
 
+/**
+ * What this workspace measured that the kit does not hold yet, to send to the kit: each rule written as measured in a
+ * rule set of the workspace's (rules/<set>.json) whose figure the kit's own set lacks, or holds as anything but a
+ * measurement checked that day or since, as a change to the kit's file (a unified diff against
+ * packages/rules/<set>.json, its layout kept, the rest of the file as the kit has it). A set the kit has no file for
+ * (the joins set, a part of the maker's own) cannot be a change to one: its measured rules are listed apart, to send as
+ * they are.
+ * @returns {{ sets: { set: string, file: string, rules: { name: string, value: any, unit: string, checked: string |
+ *   null, source: string, kit: { value: any, kind: string | null } | null }[] }[], alone: { set: string, file: string,
+ *   rules: { name: string, value: any, unit: string, checked: string | null, source: string }[] }[], diff: string }}
+ */
+export function exportMeasured() {
+  const own = path.join(WS, 'rules'),
+    kitDir = RULE_DIRS.at(-1),
+    sets = [],
+    alone = [],
+    diffs = [];
+  let files = [];
+  try {
+    files =
+      own === kitDir
+        ? []
+        : fs
+            .readdirSync(own)
+            .filter((f) => f.endsWith('.json'))
+            .sort();
+  } catch {
+    // (no rules folder: nothing measured here)
+  }
+  for (const f of files) {
+    let data;
+    try {
+      data = JSON.parse(readOwnText(path.join(own, f)));
+    } catch {
+      continue; // (a set that does not read is cad rules check's to name)
+    }
+    const set = f.slice(0, -5),
+      kitFile = path.join(kitDir, f),
+      kitText = fs.existsSync(kitFile) ? fs.readFileSync(kitFile, 'utf8') : null,
+      kit = kitText ? (JSON.parse(kitText).rules ?? {}) : null;
+    const row = (key, r) => ({
+      name: `${set}.${key}`,
+      value: r.value,
+      unit: r.unit ?? '',
+      checked: r.checked ?? null,
+      source: r.source ?? '',
+    });
+    // a measured figure the kit has as well as this, or measured since, is the kit's already
+    const theirs = (key, r) =>
+      kit?.[key]?.kind === 'measured' &&
+      (JSON.stringify(kit[key]) === JSON.stringify(r) || String(kit[key].checked ?? '') >= String(r.checked ?? ''));
+    const mine = Object.entries(data.rules ?? {}).filter(([key, r]) => r?.kind === 'measured' && !theirs(key, r));
+    if (!mine.length) continue;
+    if (!kitText) {
+      alone.push({ set, file: `rules/${f}`, rules: mine.map(([key, r]) => row(key, r)) });
+      continue;
+    }
+    let text = kitText;
+    for (const [key, r] of mine) text = setAt(text, ['rules', key], r);
+    sets.push({
+      set,
+      file: `packages/rules/${f}`,
+      rules: mine.map(([key, r]) => ({
+        ...row(key, r),
+        kit: kit[key] ? { value: kit[key].value, kind: kit[key].kind ?? null } : null,
+      })),
+    });
+    diffs.push(unifiedDiff(`packages/rules/${f}`, kitText, text));
+  }
+  return { sets, alone, diff: diffs.join('') };
+}
+
+// The lines of two texts as a shortest list of steps, each [' ', line] kept, ['-', line] gone or ['+', line] new:
+// Myers' method, quick where two texts differ in a few places, as a rule set with a few figures changed does
+function editScript(a, b) {
+  const trace = [];
+  let v = new Map([[1, 0]]);
+  search: for (let d = 0; d <= a.length + b.length; d++) {
+    trace.push(v);
+    v = new Map(v);
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v.get(k - 1) < v.get(k + 1)) ? v.get(k + 1) : v.get(k - 1) + 1,
+        y = x - k;
+      while (x < a.length && y < b.length && a[x] === b[y]) (x++, y++);
+      v.set(k, x);
+      if (x >= a.length && y >= b.length) break search;
+    }
+  }
+  const steps = [];
+  let x = a.length,
+    y = b.length;
+  for (let d = trace.length - 1; d >= 0; d--) {
+    const t = trace[d],
+      k = x - y,
+      back = k === -d || (k !== d && t.get(k - 1) < t.get(k + 1)) ? k + 1 : k - 1,
+      px = t.get(back),
+      py = px - back;
+    for (; x > px && y > py; x--, y--) steps.push([' ', a[x - 1]]);
+    if (d > 0) steps.push(x === px ? ['+', b[py]] : ['-', a[px]]);
+    x = px;
+    y = py;
+  }
+  return steps.reverse();
+}
+
+// Two texts' difference as a unified diff of one file, three lines kept round each change (what git apply and patch read)
+function unifiedDiff(file, before, after) {
+  const lines = (t) => (t.endsWith('\n') ? t.slice(0, -1) : t).split('\n'),
+    steps = editScript(lines(before), lines(after)),
+    at = [], // each step's line in the old text and in the new, counted from 0
+    C = 3;
+  let i = 0,
+    j = 0;
+  for (const [op] of steps) {
+    at.push([i, j]);
+    if (op !== '+') i++;
+    if (op !== '-') j++;
+  }
+  const changed = steps.flatMap(([op], s) => (op === ' ' ? [] : [s]));
+  if (!changed.length) return '';
+  const hunks = [];
+  for (const s of changed) {
+    const last = hunks.at(-1);
+    if (last && s - last[1] <= 2 * C) last[1] = s;
+    else hunks.push([s, s]);
+  }
+  const out = [`--- a/${file}`, `+++ b/${file}`];
+  for (const [s, e] of hunks) {
+    const from = Math.max(0, s - C),
+      to = Math.min(steps.length - 1, e + C),
+      part = steps.slice(from, to + 1),
+      olds = part.filter(([op]) => op !== '+').length,
+      news = part.filter(([op]) => op !== '-').length;
+    const [oi, nj] = at[from];
+    out.push(`@@ -${olds ? oi + 1 : oi},${olds} +${news ? nj + 1 : nj},${news} @@`);
+    for (const [op, line] of part) out.push(`${op}${line}`);
+  }
+  return out.join('\n') + '\n';
+}
+
 // A table kept in a file, between two markers: the rest of the file stays as written
 export const MARK = ['<!-- cad measured: start -->', '<!-- cad measured: end -->'];
 export function writeTable(file, table) {
@@ -1008,7 +1215,7 @@ export function writeTable(file, table) {
 export const ledgerLines = (entries) =>
   entries.map(
     (e) =>
-      `${e.date}  ${e.assembly}  ${e.name}: measured ${n(e.measured)} ${e.unit || ''}`.trimEnd() +
+      `${e.date}  ${e.assembly ? `${e.assembly}  ` : ''}${e.name}: measured ${n(e.measured)} ${e.unit || ''}`.trimEnd() +
       (e.predicted != null
         ? `, predicted ${n(e.predicted)}${e.was ? ` (${e.was})` : ''}${e.ratio != null ? `, ratio ${n(e.ratio)}` : ''}`
         : '') +

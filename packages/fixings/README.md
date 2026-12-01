@@ -921,8 +921,9 @@ has this lid as its `slotted` variant, and `snap-pot-slotted-closed` puts it on.
 ## Measuring the printer's fits
 
 Every clearance a hole, a seat or a pocket is drawn with is a rule of the printer's, and most are estimates until two
-coupons measure them, printed together on one plate (`examples/bench/projects/benchmarks/MEASURE.md` says how to read
-each):
+coupons measure them, printed together on one plate. `npx cad coupons` adds both to your workspace, in
+`projects/coupons`, with a `MEASURE.md` that says how to read each (the kit's bench,
+`examples/bench/projects/benchmarks`, holds the same coupons):
 
 - the **fixings coupon** (`objects/fixings-coupon`, rows 22 to 28): pilots, insert holes, nut pockets and slots, a
   counterbore, and printed threads for bought bolts, writing `pilot_m3` and its kin, `insert_m3`, `nut_fit`,
@@ -933,7 +934,7 @@ each):
   reading of `thread_gap`), and a pull bolt whose waist breaks across its layers (the plastic's `strength_z`).
 
 Each feature on a coupon is drawn by this package from the printer's rules, at the kit's figure and a step either side,
-and labelled with its figure. Write the best one back with `cad measured benchmarks/fixings-test x1c.pin_press=0.1`: it
+and labelled with its figure. Write the best one back with `cad measured x1c.pin_press=0.1`: it
 goes into the workspace's copy of the printer's set, marked measured with the date, and every design drawn after it
 uses it. `cad measured` refuses a figure no fit of its kind can be (a press of 3 mm), naming what it accepts.
 

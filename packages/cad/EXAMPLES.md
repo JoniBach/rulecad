@@ -6511,11 +6511,11 @@ tighten to. The screws, the insert and the nuts are drawn faint in place.
 ### What is measured, and what waits on the bench
 
 The pilot is the X1C's own measured figure. The insert's hole, the nut's slot, the counterbore's room for a head and
-the strength figures under `fasten.load` are not, and their findings say so. Print 7 in
-`examples/bench/projects/benchmarks/MEASURE.md`, the fixings coupon, settles them: pilots at five sizes, insert holes,
-nut pockets and slots at three fits, a counterbore and printed threads. Its results go back with `cad measured
-benchmarks/fixings-test <rule>=<figure>`, and every design drawn from `v.fixings` follows them the next time it is
-built.
+the strength figures under `fasten.load` are not, and their findings say so. The fixings coupon settles them:
+pilots at five sizes, insert holes, nut pockets and slots at three fits, a counterbore and printed threads.
+`npx cad coupons` adds it to your workspace, in `projects/coupons` with its `MEASURE.md`; its results go back with
+`cad measured <rule>=<figure>` (`x1c.pilot_m4=3.3`), and every design drawn from `v.fixings` follows them the next
+time it is built.
 
 ## 16. A frame: beams, joins and an axis
 

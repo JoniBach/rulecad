@@ -47,7 +47,11 @@ variable says which rule it comes from. Follow these steps; they're what makes a
    other sign, or under half or over twice the old one (a tenth to ten times for an estimate; 0 passes for a figure a
    kit coupon measures), is refused as a likely slip: ask the person to measure again, and add `--force` only once
    they confirm it. `--strike <date> <name>` takes a mistaken row out of the ledger; set the rule file it names back
-   too.
+   too. The kit's coupons (test prints that settle the printer's holes, nuts, pins and slot fits) come into the
+   workspace with `npx cad coupons`, as `projects/coupons` with a MEASURE.md that says how to read each. A coupon's
+   figure needs no assembly: `npx cad measured x1c.pilot_m3=<value>`, and `npx cad history` lists those.
+   `npx cad measured --export` prints what was measured as a diff of the kit's rule sets: offer it to the person to
+   send to the kit, with the printer and plastic.
 2. Change, then check, preview and look, as for a new part. Change values with `npx cad set <project>/<object>
    name=value` and assemblies with `npx cad add fit|joint|item|beam|pose|fasten|join|guide|load …`, `npx cad set
    <project>/<assembly> x1.at=… joins.0.kind=…`, `npx cad move` and `npx cad remove`: they keep the file's layout and

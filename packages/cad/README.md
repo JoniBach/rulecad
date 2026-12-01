@@ -356,6 +356,23 @@ A row written by mistake comes out of the ledger with `--strike <date> <name>` (
 has that name twice that day). The ledger and the rule set are separate files, so it says what the rule set still
 holds: set that back yourself (`git checkout rules/x1c.json`, or `cad measured` with the right figure).
 
+**Coupons.** The kit's test prints come into your workspace with `cad coupons`: it adds `projects/coupons`, with the
+fixings coupon (pilots, insert holes, nut pockets and slots, printed threads), the holds coupon (snap pin sockets,
+pins pressed and slipping, magnet pockets) and the slot coupon (tongues, carriers and printed slots for aluminium
+beams), each with its figure beside every feature, and a `MEASURE.md` that says how to read each row and the command
+that writes it back. A workspace that has the project already keeps it as it is. A coupon's figure needs no assembly:
+`cad measured x1c.pilot_m3=2.9` writes it the same way, keeps its row in the workspace's own ledger, `ledger.jsonl`
+(`cad history` alone shows it, `--strike` takes a row out), and has no checks to run either side; give an assembly
+first to see what it moves there. The source written names the coupon's `MEASURE.md` in your workspace
+(`projects/coupons/MEASURE.md`).
+
+**Sending figures to the kit.** `cad measured --export` prints every figure measured in this workspace that the kit
+does not hold yet (or holds as anything but a measurement checked that day or since) as a unified diff of the kit's
+rule sets, `packages/rules/<set>.json`, the rest of each file as the kit has it: `npx cad measured --export >
+measured.diff`, then send it with the printer and plastic to the kit's issues, or apply it to a copy of the repository
+for a pull request. A set the kit has no file for (the joins set, a part of your own) is listed apart, on stderr, to
+send as it is. `--json` gives the same as data.
+
 `--table` lists what the assembly still assumes: every rule it reads that is an estimate, a community figure or a
 default, with its figure, the coupon in the kit that measures it (marked where this assembly is that coupon), and how
 to settle it; the figures a coupon in it measures that the rule set has no figure for yet; and each prediction its
@@ -366,6 +383,9 @@ npx cad measured home/lidded-box --table                 # what to measure
 npx cad measured home/lidded-box x1c.hole_comp=0.15 --source "fit bar, row 1"
 npx cad measured home/lidded-box x1c.fit=0.5 --force     # more than twice the 0.2 it replaces, and right
 npx cad measured home/lidded-box --strike 2026-12-01 x1c.fit
+npx cad coupons                                          # the coupons, in projects/coupons, with MEASURE.md
+npx cad measured x1c.pilot_m3=2.9                        # a coupon's figure, with no assembly
+npx cad measured --export > measured.diff                # what you measured, to send to the kit
 ```
 
 ## Parts
@@ -696,8 +716,8 @@ printed parts; `cad order` names each on its step. A fastener given as text (`"f
 written, unchecked. The fits these rest on (`x1c.pin_press`, `pin_slip`, `magnet_press`, `magnet_glue`,
 `magnet_crush`, and a plastic's `strength_z`) are estimates until the holds coupon measures them (`x1c.snap_clearance`
 is measured, on the launcher's fit test plate, and the coupon measures it again for your printer):
-`examples/bench/projects/benchmarks/MEASURE.md`, rows 40 to 47, and `cad measured benchmarks/fixings-test
-x1c.pin_press=<figure>`, which refuses a figure no fit of its kind can be.
+`cad coupons` adds it to your workspace with its `MEASURE.md` (rows 40 to 47), and `cad measured
+x1c.pin_press=<figure>` writes the result back, refusing a figure no fit of its kind can be.
 
 ### Joints and poses
 

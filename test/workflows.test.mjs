@@ -244,7 +244,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
   );
   assert.deepEqual(
     slow(files),
-    ['packages/cad/test/examples.test.mjs', 'packages/create-rulecad/test.mjs'],
+    ['packages/cad/test/coupons.test.mjs', 'packages/cad/test/examples.test.mjs', 'packages/create-rulecad/test.mjs'],
     'the files that hold tests marked SLOW',
   );
 });

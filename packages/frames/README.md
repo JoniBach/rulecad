@@ -1345,10 +1345,11 @@ refused, naming a smaller thread, an insert or a larger slot.
 ### Your own slot, measured
 
 Slots of the same name differ between makers by tenths of a millimetre, and an unbranded beam's figures are only
-`community` ones. The [slot coupon](https://github.com/JoniBach/rulecad/tree/main/examples/bench/projects/benchmarks) (`slot-coupon`,
-with its steps in that folder's `MEASURE.md`, rows 29 to 33) is one print of loose pieces for slot 6 and slot 8: five
-tongues and five carriers at 0.1 to 0.3 mm a side, and three short printed slots. Slide each into your own beam, measure
-the slot by caliper, and `cad measured` writes the results back: the fit to the printer's rule set as `slot_fit` (and
+`community` ones. The slot coupon (`slot-coupon`) is one print of loose pieces for slot 6 and slot 8: five tongues and
+five carriers at 0.1 to 0.3 mm a side, and three short printed slots. `npx cad coupons` adds it to your workspace, in
+`projects/coupons` with a `MEASURE.md` that gives its steps (rows 29 to 33). Slide each into your own beam, measure
+the slot by caliper, and `cad measured` writes the results back with no assembly (`cad measured x1c.slot_fit=0.15`,
+`cad measured slot-8.opening=8.1`): the fit to the printer's rule set as `slot_fit` (and
 `printed_slot_fit` for a slot printed in a part), the slot's figures to your workspace's copy of its set, each marked
 `measured`. A carrier is then drawn from them: hand the printer in (`{ printer: v.x1c }` in a design), and
 `carrierModel` takes its `slot_fit` before its `fit`; a design's `v.frames` reads the workspace's slot sets before the
