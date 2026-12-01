@@ -87,6 +87,49 @@ export const isAssembly = (ref) => {
   return isPlainName(project) && isPlainName(name) && host.exists(assemblyPath(`${project}/${name}`));
 }; // (a path or a name that climbs is not an assembly: locate() says what it is)
 
+/**
+ * The command line's --set on an assembly, { "hook.reach": "60" }, as the overrides buildAssembly takes,
+ * { hook: { reach: "60" } }: each name is an item of the assembly's own and one of that item's object's variables.
+ * Anything else is refused by name, never passed over: a component, a bought part, a beam or a motor takes no --set
+ * (set the object inside it with its own "set" in the assembly file). The values stay as typed: the build reads each by
+ * its variable's kind, and holds it to the variable's tweak range, as it does for an object's --set.
+ * @param {string} ref project/assembly @param {Record<string, string | undefined>} set @returns {Record<string, Record<string, string>>}
+ */
+export function assemblyOverrides(ref, set) {
+  const names = Object.keys(set);
+  if (!names.length) return {};
+  const [project] = ref.split('/'),
+    a = readJson(assemblyPath(ref)),
+    items = (a.items || []).filter((it) => it && typeof it.id === 'string'),
+    out = {};
+  for (const [k, v] of Object.entries(set)) {
+    const said = `--set ${k}${v === undefined ? '' : `=${v}`}`,
+      dot = k.indexOf('.');
+    if (dot < 0)
+      throw new Error(
+        `${said}: on an assembly, name an item's variable as <item>.<variable> (items: ${items.map((it) => it.id).join(', ') || 'none'})`,
+      );
+    if (v === undefined || v === '') throw new Error(`${said}: give the value after an =, as ${k}=…`);
+    const id = k.slice(0, dot),
+      name = k.slice(dot + 1),
+      it = items.find((x) => x.id === id);
+    if (!it)
+      throw new Error(`${said}: ${ref} has no item "${id}" (items: ${items.map((x) => x.id).join(', ') || 'none'})`);
+    if (!it.object)
+      throw new Error(
+        `${said}: item ${id} is ${it.assembly ? `the assembly ${it.assembly}` : 'not an object'}, and --set reaches an object item's own variables only: set it in ${ref}'s file, in the item's "set"`,
+      );
+    const objName = String(it.object).split(/[:@]/)[0],
+      vars = readObject(locateIn(project, objName, `${assemblyPath(ref)}, item ${id}'s "object"`)).variables || {};
+    if (!Object.hasOwn(vars, name))
+      throw new Error(
+        `${said}: item ${id} (${objName}) has no variable "${name}" (variables: ${Object.keys(vars).join(', ') || 'none'})`,
+      );
+    (out[id] ||= {})[name] = v;
+  }
+  return out;
+}
+
 export { satisfies }; // from @rulecad/versions
 
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }

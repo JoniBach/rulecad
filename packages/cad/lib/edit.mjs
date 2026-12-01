@@ -10,7 +10,7 @@ import { paths } from './workspace.mjs';
 import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
-import { resolve, evaluate, peekRuleSet } from './rules.mjs';
+import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed } from './fittings.mjs';
@@ -18,6 +18,19 @@ import { plasticNamed } from './fittings.mjs';
 // A value from the command line: a number if it is one, otherwise an expression (or a name) as text
 export const parseValue = (s) =>
   s === undefined ? undefined : /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(String(s).trim()) ? Number(s) : String(s);
+
+/**
+ * A value from the command line for a variable, read by the variable's kind: a text, anchor, layout or problem variable
+ * keeps the text as typed (a legend 007 stays 007, never the number 7); a choice takes the option named, a number only
+ * where that option is one (a turn of 90); any other variable, and a new one, is read as parseValue reads it.
+ * @param {object | undefined} d the variable as the object's .json holds it @param {string | undefined} s @returns {any}
+ */
+export function valueFor(d, s) {
+  if (s === undefined || !d || typeof d !== 'object' || !isName(d)) return parseValue(s);
+  const t = String(s),
+    named = Array.isArray(d.choice) ? d.choice.find((o) => String(o) === t) : undefined;
+  return named !== undefined ? named : t;
+}
 
 // The edited text, parsed and held to its schema: refused by name, nothing written
 function checked(file, text, kind) {

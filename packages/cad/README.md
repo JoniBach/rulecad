@@ -40,6 +40,7 @@ exports/ .preview/ .versions/ .cache/   generated (ignore them in git); .cache/b
 ```sh
 npx cad rules bathroom/soap-tray                 # every variable, its rule and source
 npx cad check bathroom/soap-tray --set width=60   # change variables that have a tweak range
+npx cad check bathroom/tray-on-shelf --set tray.width=60   # in an assembly: <item>.<variable>
 npx cad variants keyboard/keycap                 # named sets of inputs: keyboard/keycap:legend-f
 npx cad compare keyboard/keycap dsa legend-f     # two variants (or releases) side by side
 npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into layouts/
@@ -225,8 +226,12 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   also checks the version; `"macropad/pcb@0.2.0"` reads that release. `cad rules` shows each borrowed number with the
   object and version it came from; two objects can't read each other.
 - `show`: on the rules card `cad show` hands its target (six at most). `interface`: other parts depend on it (versioning will compare these).
-- `tweak: { min, max }`: may be changed with `--set`. Variables without one are fixed by their rule.
-- Inputs that hold names or text, not numbers (the design reads them; expressions can't), all settable with `--set`:
+- `tweak: { min, max }`: may be changed with `--set`. Variables without one are fixed by their rule. On an assembly,
+  `--set <item>.<variable>=<value>` builds that object item at the value (`cad check`, `preview`, `export`, `show`,
+  `link` and `cad list`); a name that is not one of the assembly's object items and that object's variables is
+  refused by name, never passed over.
+- Inputs that hold names or text, not numbers (the design reads them; expressions can't), all settable with `--set`
+  and `cad set`, which keep the text as typed (`legend=007` stays `007`, never the number 7):
   - `choice: ["dsa", "oem"]`: one of a list.
   - `"type": "text"` (with `max`, characters): free text, e.g. a keycap's `legend`.
   - `"type": "anchor"`: one of 9 places on a face, `tl tc tr / ml mc mr / bl bc br`, for placing a legend.
@@ -1456,6 +1461,13 @@ limit: it is a bay's to brace, not a beam's to thicken.
 ### Building it
 
 Once an assembly is checked, these say how to make it. They all read the assembly itself, so they can't disagree with it.
+
+- `cad list <project>/<assembly>`: what to buy (bought parts, fixings, wire, the cut list) and what to print, each
+  printed part's grams and an estimate of its minutes from its volume and the printer's `print_flow`: the printer the
+  project names (`project.json`'s `printer`, else `cad.config.json`'s), as `cad check` reads it. The total says whose
+  flow it used, and says so where it assumed one (a printer whose rule set gives no `print_flow`: 12 mm³/s) or the
+  material's density (a material with no rule set: PLA's 1.25 g/cm³). `--json` gives the same as `totals.printer`,
+  `totals.flow`, `flowAssumed` and `densityAssumed`.
 
 - `cad order <project>/<assembly>`: the order it goes together in, each step with the part and what fastens it. A `fasten` names its screws on the step where its parts are both there, with the key that turns them and how tight: its `torque`, or half what the seat under the head takes, held for a screw in a thread in plastic to half what the thread is estimated to strip at (`2. bracket goes on: bracket fastened to base (2 × M3x10 cap) with a 2.5 mm hex key, to 0.12 N m at most (half what the seat takes)`); `--json` gives each as `{ fit, fastener, count, key, tighten: { torque, given } }` (with `thread: true` where the thread sets the torque, `load: true` where the joint's load does), and the build page shows the same. What is not a screw (pins, a clip) is named on a fit that fastens: `"fastener": "push pin", "count": 2` puts it on the shopping list and the step. `--preview` writes a picture of each step to `.preview/`: what's there, and the new part held off along the way it goes on. The order is found by taking the assembly apart, so a part goes in after what it's fastened into, a bearing before its shaft, and a nut trapped by a wall before the neighbour that traps it. A part goes on along a straight line that clears everything already there; which line comes from the part as drawn.
 - `cad order` on a **frame** (an assembly with `joins`) gives its build from bars to a square frame, in numbered steps:

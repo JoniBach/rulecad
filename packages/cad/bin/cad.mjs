@@ -40,7 +40,15 @@ import { check } from '@rulecad/printcheck';
 import { preview } from '../lib/preview.mjs';
 import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
-import { isAssembly, buildAssembly, checkAssembly, shapes, sweep, wireTubesOf } from '../lib/assembly.mjs';
+import {
+  isAssembly,
+  buildAssembly,
+  assemblyOverrides,
+  checkAssembly,
+  shapes,
+  sweep,
+  wireTubesOf,
+} from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
@@ -61,6 +69,7 @@ import {
   addToAssembly,
   fastenFromFitsEdit,
   parseValue,
+  valueFor,
   parseSetting,
   newProject,
   setProject,
@@ -1601,10 +1610,16 @@ async function editVariables(ref) {
     throw new Error(
       `--${extra.rule ? 'rule' : 'label'} describes one variable: set ${pairs.map((p) => p.split('=')[0]).join(' and ')} one at a time`,
     );
+  // each value read by its variable's kind: text stays as typed (a legend 007), a number where the variable is one
+  const vars = readObject(locate(ref)).variables || {};
   const changes = Object.fromEntries(
     pairs.map((p) => {
-      const i = p.indexOf('=');
-      return [p.slice(0, i).trim(), { value: parseValue(p.slice(i + 1).trim()), ...extra }];
+      const i = p.indexOf('='),
+        name = p.slice(0, i).trim();
+      return [
+        name,
+        { value: valueFor(Object.hasOwn(vars, name) ? vars[name] : undefined, p.slice(i + 1).trim()), ...extra },
+      ];
     }),
   );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
@@ -2074,9 +2089,13 @@ async function board(cmd, d, b, { title, version, tag }) {
 // ---------- assemblies ----------
 async function assembly(cmd, ref) {
   const pose = typeof opt('pose') === 'string' ? opt('pose') : undefined;
-  const s = await buildAssembly(ref, [], {}, { pose, progress: showProgress }),
+  // --set item.variable=value: that item built at the value (an unknown item or variable is refused by name)
+  const set = sets(),
+    overrides = assemblyOverrides(ref, set),
+    setTag = suffix(set); // (in file names, as an object's)
+  const s = await buildAssembly(ref, [], overrides, { pose, progress: showProgress }),
     a = s.a,
-    title = `${a.title || s.name}${pose ? ` (${pose})` : ''}`;
+    title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
   const versions = [...new Map(s.objects.map((o) => [o.objName, `${o.objName} ${o.version}`])).values()].join(', ');
   const rules = (ns) => Object.fromEntries(Object.keys(loadRuleSet(ns).rules).map((k) => [k, s.num(`${ns}.${k}`)]));
   const printed = s.parts.filter((p) => p.role !== 'reference');
@@ -2135,7 +2154,7 @@ async function assembly(cmd, ref) {
     const check = !!opt('check'); // the check view: each motor's torque labelled at its joints, never on the rest view
     const out = paths.preview(
       s.project,
-      `${s.name}${pose ? `-${pose}` : ''}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`,
+      `${s.name}${pose ? `-${pose}` : ''}${setTag}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`,
     );
     let marks = null;
     if (check) {
@@ -2185,7 +2204,7 @@ async function assembly(cmd, ref) {
       throw new Error(
         `${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`,
       );
-    const out = paths.exports(s.project, `${s.name}.3mf`);
+    const out = paths.exports(s.project, `${s.name}${setTag}.3mf`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament
     const fil = filaments(s.project),
@@ -2232,7 +2251,7 @@ async function assembly(cmd, ref) {
   if (cmd === 'show') {
     // Each shape once, placed for every copy: nine keys cost one keycap in the mirror's link. Built with each object's
     // mirror settings (fewer segments), so the display gets a lighter mesh; checks and links use the real one
-    const m = await buildAssembly(ref, [], {}, { mirror: true, pose });
+    const m = await buildAssembly(ref, [], overrides, { mirror: true, pose });
     const placed = shapes(m.parts.filter((p) => p.role !== 'support' && p.mirror !== false));
     // The card: what the checks found, one short line each
     const items = checkAssembly(s)
@@ -3139,7 +3158,7 @@ async function frameCommand(ref) {
 async function listCommand(what, ref) {
   if (!isAssembly(ref))
     throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
-  const s = await buildAssembly(ref);
+  const s = await buildAssembly(ref, [], assemblyOverrides(ref, sets())); // (--set item.variable=value, as cad check)
   if (what === 'list') {
     const { shoppingList, listText } = await import('../lib/list.mjs'),
       l = shoppingList(s);
