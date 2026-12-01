@@ -8,5 +8,11 @@ export const check = ({ beams }) => {
     found = c.findings.filter((f) => f.level === 'fail');
   return found.length
     ? found
-    : [{ level: 'pass', code: 'frame.cut.packed', text: `packed into ${c.totals.bars} bars` }];
+    : [
+        {
+          level: 'pass',
+          code: 'frame.cut.packed',
+          text: `packed into ${c.totals.bars} bar${c.totals.bars === 1 ? '' : 's'}`,
+        },
+      ];
 };

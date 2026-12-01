@@ -595,14 +595,15 @@ its `cuts` in order, each cut's `at` measured from the bar's first end, and its 
 `offcut` in mm.
 
 The packing starts with **first-fit decreasing**, a simple rule that does not always find the fewest bars: the longest
-beam first, each onto the first bar with room for it, else onto a new bar. It runs once with each sold length as the
-new bar's length (and once with the shortest that holds the beam), then cuts each bar down to the shortest sold length
-that holds what is on it, and keeps the plan that buys the least metal, then the fewest bars. A list of up to 20 beams
-of one kind is then packed **exactly**: a search of every way the beams can go onto bars, starting from that plan and
-keeping a better one where there is one (twelve beams that first-fit decreasing puts on four 6 m bars go on three).
-The search stops after a set number of steps, so a list that packs badly keeps the best plan found by then; a longer
-list keeps first-fit decreasing's. `packBars(pieces, lengths, { kerf, trim })` is the packing alone. A box of twelve 2020 beams (four each of 300, 260 and 220 mm) buys
-one 4000 mm MISUMI bar with an 834 mm offcut: four 1000 mm bars are also 4000 mm of metal, so the one bar wins.
+beam first, each onto the first bar with room for it, else onto a new bar. It runs once with each sold length as the new
+bar's length (and once with the shortest that holds the beam), then cuts each bar down to the shortest sold length that
+holds what is on it, and keeps the plan that buys the least metal, then the fewest bars. A list of up to 20 beams of one
+kind is then packed **exactly**: a search of every way the beams can go onto bars, starting from that plan and keeping a
+better one where there is one (twelve beams that first-fit decreasing puts on four 6 m bars go on three). The search
+stops after a set number of steps, so a list that packs badly keeps the best plan found by then; a longer list keeps
+first-fit decreasing's. `packBars(pieces, lengths, { kerf, trim })` is the packing alone. A box of twelve 2020 beams
+(four each of 300, 260 and 220 mm) buys one 4000 mm MISUMI bar with an 834 mm offcut: four 1000 mm bars are also 4000 mm
+of metal, so the one bar wins.
 
 | Rule (`CUT_DEFAULTS`) | Value | Kind | Source |
 |---|---|---|---|

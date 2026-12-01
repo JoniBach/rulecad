@@ -113,3 +113,45 @@ test('the exact packing is never worse than first-fit decreasing and stays quick
   }
   assert.ok(Date.now() - t0 < 20000, `300 lists packed in ${Date.now() - t0} ms`);
 });
+
+test('the packing of a short list matches a search of every way the pieces can go on bars, with several sold lengths', () => {
+  // every partition of the pieces into bars, each bar the shortest sold length that holds it: the least metal, then the
+  // fewest bars. Equal pieces are seeded often, as the packing skips plans that only swap two of them.
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const kerf = 3,
+    trim = 10,
+    sets = [[6000], [1000, 4000], [500, 1000, 2000, 3000], [1500, 2500, 6000]];
+  for (let t = 0; t < 400; t++) {
+    const sold = sets[t % sets.length],
+      longest = Math.max(...sold),
+      n = 2 + Math.floor(rnd() * 6);
+    const pieces = Array.from({ length: n }, () => ({
+      length: Math.max(1, Math.round(rnd() * (rnd() < 0.3 ? longest - trim : longest / 3))),
+    }));
+    if (rnd() < 0.5) pieces[1].length = pieces[0].length;
+    const cost = (bar) => sold.find((s) => s >= trim + bar.reduce((a, p) => a + p.length + kerf, 0) - kerf - 1e-6);
+    let best = [Infinity, Infinity];
+    const fit = pieces.filter((p) => p.length <= longest - trim);
+    const all = (i, bars) => {
+      if (i === fit.length) {
+        const metal = bars.reduce((a, b) => a + cost(b), 0);
+        if (metal < best[0] || (metal === best[0] && bars.length < best[1])) best = [metal, bars.length];
+        return;
+      }
+      for (const b of bars) {
+        b.push(fit[i]);
+        if (cost(b) != null) all(i + 1, bars);
+        b.pop();
+      }
+      bars.push([fit[i]]);
+      all(i + 1, bars);
+      bars.pop();
+    };
+    all(0, []);
+    const r = packBars(pieces, sold, { kerf, trim }),
+      got = [r.bars.reduce((a, b) => a + b.length, 0), r.bars.length];
+    if (!fit.length) best = [0, 0];
+    assert.deepEqual(got, best, `${pieces.map((p) => p.length).join(', ')} into ${sold.join(', ')} mm`);
+  }
+});

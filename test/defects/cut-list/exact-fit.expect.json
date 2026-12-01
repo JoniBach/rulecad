@@ -4,6 +4,6 @@
   "finding": "frames-structure-13",
   "code": "frame.cut.packed",
   "level": "pass",
-  "text": "packed into 1 bars",
+  "text": "packed into 1 bar",
   "must_not": [{ "code": "frame.cut", "level": "fail" }]
 }
