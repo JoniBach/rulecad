@@ -132,43 +132,102 @@ test('writeCacheFile writes whole files in the workspace only, and readCacheJson
   }
 });
 
-// The guard. A file of lib/ or bin/ names a cache path with paths.cache(...) (or a function that returns one); it may
-// read it, but writes into .cache/ go through writeCacheFile, which checks for links and writes whole. So: host's
+// The guard. A file of lib/ or bin/ (and the folders in them) names a cache path with paths.cache(...), or a function
+// that returns one, or builds one from another (path.join(CACHE, ...), designFolder(STAGES, d), stageFile(dir, k)); it
+// may read it, but writes into .cache/ go through writeCacheFile, which checks for links and writes whole. So: host's
 // writeText is called only by lib/cache-file.mjs and by rules.mjs (which copies a rule set into rules/, not .cache/),
-// and no name bound to a cache path is handed to one of Node's writes.
+// and no name bound to a cache path, nor a path built from one, is handed to one of Node's writes.
+const WRITES =
+  /\b(?:writeFileSync|writeFile|appendFileSync|createWriteStream|renameSync|copyFileSync|cpSync|writeText|openSync)\(\s*(?:path\.(?:join|resolve)\(\s*)?(\w+)/g;
+// the end of the block a name bound at `at` is seen in (the file's end for one bound at the top level)
+function blockEnd(text, at) {
+  let end = at;
+  for (let depth = 0; end < text.length && depth >= 0; end++)
+    depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
+  return end;
+}
+/**
+ * The writes into .cache/ that bypass writeCacheFile in one source file's text.
+ * @param {string} text @returns {string[]} the names written, each as `name on line n`
+ */
+function cacheWritesIn(text) {
+  const BUILDS = (name) =>
+    new RegExp(`(?:path\\.(?:join|resolve)|designFolder|stageFile)\\(\\s*${name}\\b|^\\s*${name}\\s*(?:[,;)]|$)`);
+  const bound = new Map(); // name@at -> [name, at, end]
+  const bind = (name, at) => {
+    if (!bound.has(`${name}@${at}`)) bound.set(`${name}@${at}`, [name, at, blockEnd(text, at)]);
+  };
+  for (const m of text.matchAll(/\b(\w+)\s*=(?![=>])\s*(?:\([^)]*\)\s*=>\s*)?([^;\n]*)/g))
+    if (/\bpaths\.cache\(/.test(m[2])) bind(m[1], m.index);
+  for (const m of text.matchAll(/function\s+(\w+)\s*\([^)]*\)\s*\{[^}]*?return\s+paths\.cache\(/g)) bind(m[1], m.index);
+  // and every name bound, where one of these is seen, to a path built from it
+  for (let more = true; more;) {
+    more = false;
+    for (const [name, at, end] of [...bound.values()])
+      for (const m of text.slice(at, end).matchAll(/\b(\w+)\s*=(?![=>])\s*([^;\n]*)/g))
+        if (m[1] !== name && BUILDS(name).test(m[2]) && !bound.has(`${m[1]}@${at + m.index}`)) {
+          bind(m[1], at + m.index);
+          more = true;
+        }
+  }
+  const faults = [],
+    line = (i) => text.slice(0, i).split('\n').length;
+  for (const [name, at, end] of bound.values())
+    for (const m of text.slice(at, end).matchAll(WRITES))
+      if (m[1] === name) faults.push(`${name} on line ${line(at + m.index)}`);
+  for (const m of text.matchAll(/\b(?:writeFileSync|appendFileSync|writeText)\(\s*(?:path\.join\(\s*)?paths\.cache\(/g))
+    faults.push(`paths.cache(...) on line ${line(m.index)}`);
+  return [...new Set(faults)];
+}
+
 test("every write into .cache/ goes through lib/cache-file.mjs's writeCacheFile", () => {
   const cadDir = fileURLToPath(CAD);
   const files = ['lib', 'bin'].flatMap((d) =>
     fs
-      .readdirSync(path.join(cadDir, d))
+      .readdirSync(path.join(cadDir, d), { recursive: true })
       .filter((f) => f.endsWith('.mjs'))
-      .map((f) => `${d}/${f}`),
+      .map((f) => `${d}/${f.split(path.sep).join('/')}`),
   );
+  assert.ok(files.includes('lib/design.mjs') && files.includes('bin/cad.mjs'));
   const faults = [];
-  const WRITES =
-    /\b(?:writeFileSync|appendFileSync|createWriteStream|renameSync|copyFileSync|cpSync|writeText)\(\s*([\w.]+)/g;
   for (const f of files) {
     if (f === 'lib/cache-file.mjs' || f === 'lib/host.mjs') continue;
     const text = fs.readFileSync(path.join(cadDir, f), 'utf8');
     if (f !== 'lib/rules.mjs' && /\bhost\.writeText\(/.test(text)) faults.push(`${f} calls host.writeText`);
-    // each name bound to a cache path (`x = paths.cache(`, or a function that returns one), from there to the end of
-    // the block it is bound in: no write to it there
-    const bound = [
-      ...[...text.matchAll(/\b(\w+)\s*=\s*(?:\([^)]*\)\s*=>\s*)?paths\.cache\(/g)].map((m) => [m[1], m.index]),
-      ...[...text.matchAll(/function\s+(\w+)\s*\([^)]*\)\s*\{[^}]*?return\s+paths\.cache\(/g)].map((m) => [
-        m[1],
-        m.index,
-      ]),
-    ];
-    for (const [name, at] of bound) {
-      let end = at;
-      for (let depth = 0; end < text.length && depth >= 0; end++)
-        depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
-      for (const m of text.slice(at, end).matchAll(WRITES))
-        if (m[1] === name) faults.push(`${f} writes ${name} (a cache path) without writeCacheFile`);
-    }
-    for (const m of text.matchAll(/\b(?:writeFileSync|appendFileSync|writeText)\(\s*paths\.cache\(/g))
-      faults.push(`${f}: ${m[0]} without writeCacheFile`);
+    for (const w of cacheWritesIn(text)) faults.push(`${f} writes ${w} (a cache path) without writeCacheFile`);
   }
   assert.deepEqual(faults, []);
+});
+
+test('the guard sees a cache path however it is built', () => {
+  const caught = (src) => cacheWritesIn(src).length > 0;
+  // the build cache: a file joined onto a folder of .cache
+  assert.ok(
+    caught(
+      "const CACHE = paths.cache('builds');\nfunction f(key) {\n  const hit = path.join(CACHE, `${key}.json`);\n  fs.writeFileSync(hit, 'x');\n}\n",
+    ),
+  );
+  // a design's own folder, and a file in it
+  assert.ok(
+    caught(
+      "const STAGES = paths.cache('stages');\nfunction g(d, k) {\n  const dir = designFolder(STAGES, d);\n  const f = stageFile(dir, k);\n  fs.writeFileSync(f, 'x');\n}\n",
+    ),
+  );
+  assert.ok(
+    caught(
+      "function h() {\n  const file = paths.cache('links.json');\n  fs.writeFileSync(path.join(file), '{}');\n}\n",
+    ),
+  );
+  assert.ok(caught("fs.writeFileSync(paths.cache('overlaps.json'), '{}');\n"));
+  // a write elsewhere, and a read of a cache path, are not faults
+  assert.ok(
+    !caught(
+      "function a() {\n  const file = paths.cache('x.json');\n  fs.readFileSync(file);\n}\nfunction b(file) {\n  fs.writeFileSync(file, 'x');\n}\n",
+    ),
+  );
+  assert.ok(
+    !caught(
+      "const CACHE = paths.cache('builds');\nfunction f(key) {\n  const hit = path.join(CACHE, key);\n  writeCacheFile(hit, 'x');\n}\n",
+    ),
+  );
 });
