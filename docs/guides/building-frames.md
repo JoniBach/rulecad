@@ -128,11 +128,13 @@ npx cad new frame/box --assembly --title "Box frame" --frame box --inside 300,30
 npx cad add load frame/box --mass 5 --at x3.top@50% --note "5 kg on the middle of the top front beam"
 ```
 
-- `--inside` is the clear space it encloses, width, depth and height in mm (`--outside` is the space it must fit in).
+- `--inside` is the clear space it encloses, width, depth and height in mm. `--outside` is the space the whole frame
+  must fit in, its feet and end caps with it: the beams come out smaller by what those add. A size is numbers only.
 - `--profile` names a set in your `rules/` or the kit's (`2020-misumi-hfs5` is the kit's own 2020, if you skipped
   section 3).
-- `--join` is how its corners are held (section 5). `--feet levelling` puts printed levelling feet in the uprights'
-  ends.
+- `--join` is how its corners are held (section 5). A join the kit cannot build yet (a cube corner, or a bracket,
+  gusset, hidden or anchor join with no `--fitting`) is refused, naming what is missing; `--estimate` makes it all the
+  same, checked by estimates. `--feet levelling` puts printed levelling feet in the uprights' ends.
 - A load says what the frame carries, at an address on a beam: `x3.top@50%` is the middle of beam x3's top face.
 
 `cad new frame` writes `projects/frame/project.json` (its name, title and plastic, PLA unless `--material` says
@@ -183,10 +185,17 @@ inside 300 x 300 x 350 mm, outside 340 x 340 x 408.5 mm; the bottom ring stands 
   4 x 408.5 mm: z1, z2, z3, z4
   8 x 300 mm: x1, x2, y1, y2, x3, x4, y3, y4
 16 joins (blind); 8 end fittings (levelling-foot, end-cap)
+overall, its feet and end caps fitted: 344 x 344 x 452.1 mm, standing 41.6 mm below the beams on its feet
 ```
 
 The uprights are 350 + 2 × 20 + 18.5 = 408.5 mm: the inside height, a beam's width at the top and at the bottom, and
-the depth of the feet's tapped ends, which the bottom ring rises clear of. `--expand` writes the beams and joins into
+the depth of the feet's tapped ends, which the bottom ring rises clear of. `outside` is the beams' own box; the last
+line is the whole frame's. Each levelling foot reaches 41.6 mm below its upright with its pad screwed to the middle
+of its 10 mm range (5 mm more or less either way), and its 24 mm pad stands 2 mm past the beam each side; each end
+cap adds its 2 mm plate on top. So the frame needs a space 344 x 344 x 452.1 mm. To fit a space you have, ask for it
+by its outside: `--outside 340,340,408.5` makes a frame whose feet and caps fit in 340 x 340 x 408.5 mm, its beams
+336 x 336 x 364.9 mm round an inside of 296 x 296 x 306.4 mm. A frame on castors is asked for by its inside: the
+castor is bought, not drawn, so its height is not known to the kit. `--expand` writes the beams and joins into
 the assembly, to change from there with `cad set`, `cad move`, `cad add` and `cad remove`.
 
 Then check it:
@@ -231,11 +240,11 @@ shopping list and into the screw checks, and its stiffness into the frame's solu
 |---|---|---|
 | `blind` | A screw in a's tapped end, its head in b's slot, tightened through an access hole across b | A clean outside and a stiff corner, and you can tap and drill |
 | `end-tap` | A screw through a hole across b into a's tapped end | The simplest machined corner; its head shows on b's far face. A generated frame sets each ring's beams along one width above its beams across, so the two screws across an upright miss each other. Its screw passes a clearance hole drilled across b (ISO 273's medium series for the end thread), which comes out through the slot on both sides: where that hole is wider than the slot's opening it cuts the lips, a nut cannot grip there, and `beam.op` warns twice for each join. So the generators take end-tap only where the hole fits the opening: of the kit's profiles, MISUMI's 2020 (M5, 5.5 mm hole in a 6 mm opening) and OpenBuilds' 2020 (5.5 mm in 6.25 mm). They refuse it by name, giving both figures, in item's 2020 (5.5 mm in 5 mm), Bosch's 2020 (M6, 6.6 mm in 6 mm), item's 3030 (6.6 mm in 6.2 mm), MISUMI's and Bosch's 3030 and item's 4040 (M8, 9 mm in 8 mm), and MISUMI's and Bosch's 4040 (M12, 13.5 mm in 10 mm, where the thread itself is wider than the opening). No smaller thread cuts in those end bores. Use blind there, or a printed bracket or gusset, as the refusal says |
-| `bracket` | A corner bracket on slot nuts, printed (`"fitting": "printed"`) or bought (a set's name) | No machining, and a corner you can move along the slot |
-| `gusset` | A flat plate (L, T or cross) over the joint | Stiffening a bay against racking |
+| `bracket` | A corner bracket on slot nuts, printed (`"fitting": "printed"`) or bought (a set's name) | No machining, and a corner you can move along the slot. With no fitting the kit draws and buys no bracket: a generator refuses it unless `"estimate": true` |
+| `gusset` | A flat plate (L, T or cross) over the joint, printed or bought | Stiffening a bay against racking. A generator refuses one with no fitting, as a bracket |
 | `splice` | Two beams end to end, joined by a plate | A beam longer than you can buy or print |
-| `hidden`, `anchor` | A bought connector inside the slots, or in a milled pocket | A neat corner from a maker's system |
-| `cube` | A three-way corner node | Every beam the same length as the inside it bounds |
+| `hidden`, `anchor` | A bought connector inside the slots, or in a milled pocket (a set's name: `fitting-motedis-inner-20-b6`, `fitting-misumi-hmj5`) | A neat corner from a maker's system. A generator refuses one with no set unless `"estimate": true` |
+| `cube` | A three-way corner node | Every beam the same length as the inside it bounds. The node comes with a later release: a generator refuses it unless `"estimate": true`, which makes the frame and checks its corners by their estimate |
 | `mitre` | Two mitred ends | Looks; the weakest corner |
 | `pivot`, `printed` | A hinge; a printed node | Later releases draw these |
 
@@ -385,8 +394,14 @@ mark's sheet. It refuses a design whose check fails.
 - A spec sheet's section figures are taken as printed; the outline the kit draws is from the interface dimensions, so
   a section with webs or hollows the sheet does not dimension comes out different (a warning past 5%), and the checks
   use the sheet's figures. Only a measured outline (`cad measure`) is the true shape.
-- The kit draws a generated frame's corners for `blind`, `end-tap`, `bracket`, `gusset`, `hidden`, `anchor` and
-  `cube` joins; a mitred, spliced, pivoting or printed-node corner is drawn by hand (`cad frame --expand`).
+- The kit arranges a generated frame's corners for `blind`, `end-tap`, `bracket`, `gusset`, `hidden`, `anchor` and
+  `cube` joins, and builds them with a screw it draws (blind, end-tap) or with a fitting given (a printed bracket or
+  gusset, a bought one by its set); a cube's node, or a bracket, gusset, hidden or anchor join with no fitting, is
+  refused unless the join asks for an estimate (`--estimate`, `"estimate": true`). A join that holds by slots is
+  refused on a profile with none (a tube, a bar, an angle), and an inside too narrow for a blind or end-tap join's two
+  taps (37 mm in 2020) is refused naming the least, as is a blind join whose hex key cannot reach its head (OpenBeam's
+  1515, whose slot floor slants into the key's way). A mitred, spliced, pivoting or printed-node corner is drawn by
+  hand (`cad frame --expand`).
 
 ## Formulas
 

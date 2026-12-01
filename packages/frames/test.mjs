@@ -4881,8 +4881,9 @@ test('frame generators: a box asked for by its inside size has its butting beams
     assert.equal(lengths(out30)[b.id], b.role === 'upright' ? b.length : b.length - 2 * (30 - 20), b.id);
   // a profile whose end has several bores: the join screws into the threaded one in the middle (3030-misumi-hfs6's a.1)
   assert.equal(box({ inside: [300, 300, 350], profile: '3030-misumi-hfs6' }).joins[0].a, 'x1.a.1');
-  // a cube join: every beam butts into a corner node, so every one is as long as the inside it bounds
-  const nodes = box({ inside: [300, 300, 350], profile: '2020-misumi-hfs5', join: 'cube' });
+  // a cube join: every beam butts into a corner node, so every one is as long as the inside it bounds (the kit has no
+  // three-way corner yet, so it is asked for by its estimate)
+  const nodes = box({ inside: [300, 300, 350], profile: '2020-misumi-hfs5', join: { kind: 'cube', estimate: true } });
   assert.deepEqual(
     [nodes.arrangement, nodes.lengths.map((l) => [l.length, l.count]), nodes.ends.length],
     [
@@ -4953,16 +4954,19 @@ test('frame generators: a box asked for by its inside size has its butting beams
     box({ inside: [300, 300, 350], profile: '2020-misumi-hfs5', feet: 'fitting-motedis-foot-m6-d19' }).ends[0].tap,
     undefined,
   );
-  // the siblings: a portal [width, height]; a table, its legs the clear height plus the ring; a shelf's equal bays; a gantry's travel
+  // the siblings: a portal [width, height]; a table, its legs the clear height plus the ring; a shelf's equal bays; a gantry's travel.
+  // The portal's outside is the whole frame's: its legs' printed end caps, 2 mm at the foot and 2 mm at the top, come
+  // off the 400 mm height, so the legs are 396 mm and the inside 376 (#400)
   const pt = portal({ outside: [500, 400], profile: '2020-misumi-hfs5' });
   assert.deepEqual(
-    [pt.inside, pt.lengths.map((l) => [l.length, l.count])],
+    [pt.inside, pt.lengths.map((l) => [l.length, l.count]), pt.envelope.size],
     [
-      [460, 0, 380],
+      [460, 0, 376],
       [
         [460, 1],
-        [400, 2],
+        [396, 2],
       ],
+      [500, 20, 400],
     ],
   );
   assert.deepEqual(
@@ -5024,7 +5028,8 @@ test('frame generators: a box asked for by its inside size has its butting beams
     /the kit has no hammer slot nut for 2020-misumi-hfs5's slot \(slot-6-misumi\): drop-in has one/,
   );
   assert.equal(
-    box({ inside: [200, 200, 200], profile: '2020-misumi-hfs5', join: 'bracket' }).joins[0].nut,
+    box({ inside: [200, 200, 200], profile: '2020-misumi-hfs5', join: { kind: 'bracket', estimate: true } }).joins[0]
+      .nut,
     undefined,
     'no fitting chosen, no nut',
   );
@@ -5058,10 +5063,10 @@ test('frame generators: a box asked for by its inside size has its butting beams
   );
   no(
     { inside: [300, 300, 300], profile: 'tube-al-20x20x2' },
-    /a blind join screws into the bore in a beam's end, and tube-al-20x20x2 has none: join it with bracket or gusset/,
+    /a blind join is .*, and tube-al-20x20x2 has no slot in any face, so no join a generator arranges holds a frame of it/,
   );
   no(
-    { inside: [300, 300, 300], join: 'cube', feet: 'foot' },
+    { inside: [300, 300, 300], join: { kind: 'cube', estimate: true }, feet: 'foot' },
     /feet stand under an upright beam's end, and with a cube join every end of a box's goes into a corner node/,
   );
   no(
@@ -5086,7 +5091,7 @@ test('frame generators: a box asked for by its inside size has its butting beams
   );
   no(
     { inside: [300, 300, 300], join: { kind: 'bracket', brace: 2 } },
-    /join takes kind, fitting, screw and nut \(got "brace"\)/,
+    /join takes kind, fitting, screw, nut and estimate \(got "brace"\)/,
   );
 });
 
@@ -5199,7 +5204,10 @@ test("a generated frame's joins against its profile: a blind or end-tap screw th
     /a blind join's M12 screw \(4040-misumi-hfs8's end thread\) passes between the lips of the post's slot, and slot-10-misumi opens 10 mm, narrower than its 12 mm/,
   );
   // the way left is taken, as the refusals say
-  assert.equal(box({ ...ask, profile: '4040-misumi-hfs8', join: 'bracket' }).joins.length, 16);
+  assert.equal(
+    box({ ...ask, profile: '4040-misumi-hfs8', join: { kind: 'bracket', estimate: true } }).joins.length,
+    16,
+  );
   // a screw given in join.screw is cut in the end bore, so its thread must be wider than the bore: M8 (8 mm) in
   // MISUMI's 10.5 mm bore, and M4 in item's 2020 (bore 4.3), cut nothing. Refused before the build, naming the screws
   // that fit (item's 2020: M5, 5 mm, over 4.3 and within the 5 mm opening, its button head 2.75 high under 3 mm)
@@ -5213,7 +5221,7 @@ test("a generated frame's joins against its profile: a blind or end-tap screw th
   );
   assert.throws(
     () => box({ ...ask, profile: '2020-item-5', join: { kind: 'blind', screw: 'M4 button' } }),
-    /a blind join's M4 screw \(join\.screw\) is cut in 2020-item-5's end bore, and the bore is Ø4\.3 mm, as wide as its 4 mm thread, so no thread can be cut in it: give join\.screw M5 button, which fit, or join it with a bracket or gusset with no fitting/,
+    /a blind join's M4 screw \(join\.screw\) is cut in 2020-item-5's end bore, and the bore is Ø4\.3 mm, as wide as its 4 mm thread, so no thread can be cut in it: give join\.screw M5 button, which fit, or join it with \{ kind: 'bracket', estimate: true \} \(or a gusset\)/,
   );
   assert.equal(box({ ...ask, profile: '2020-item-5', join: { kind: 'blind', screw: 'M5 button' } }).joins.length, 16);
   // Bosch's 2020 takes M6 (bore 5.5): its button head is 3.3 mm high (ISO 7380), and its slot has 3 mm under the lips.

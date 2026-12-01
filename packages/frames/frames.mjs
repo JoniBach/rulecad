@@ -26,6 +26,7 @@
 // Units: mm, grams, degrees.
 export * from './profile.mjs';
 export { beamModel, beam, beamAnchor, printable, workOrder } from './beam.mjs';
+export { blindKeyBlocked } from './keyreach.mjs';
 export { OPS, OP_DEFAULTS } from './ops.mjs';
 export {
   JOINS,
@@ -33,6 +34,7 @@ export {
   JOIN_PLAY,
   JOIN_SCALE,
   JOIN_TAP,
+  joinTapDepth,
   JOIN_SET,
   joinRuleSet,
   joinStiffness,

@@ -1322,12 +1322,14 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   joint `gantry`, with the poses `gantry-front` and `gantry-back`) or `shelf` (a box with `"shelves"` rings between,
   default 1, spacing its height into equal clear bays). Beams across x are `x1`, `x2` .., along y `y1` .., by ring
   from the bottom. The frame's outside starts at the origin.
-- `"inside"` is the clear volume it encloses, `[width, depth, height]` in mm; `"outside"` is the volume it must fit
-  in. Give one. A portal takes `[width, height]`. A table's height is the clear height under its ring, a gantry's
+- `"inside"` is the clear volume it encloses, `[width, depth, height]` in mm; `"outside"` is the volume the whole
+  frame must fit in, its feet and end caps with it, so its beams come out smaller by what those add (refused on castor
+  plates, whose castor is not drawn). Give one, as numbers. A portal takes `[width, height]`. `cad frame` says the
+  whole frame's size, its feet and caps fitted, beside the beams'. A table's height is the clear height under its ring, a gantry's
   under its side beams.
 - `"profile"`: one square profile for every beam (2020, 3030, 4040 ..). A profile of two cells (2040) is refused:
   its beams would face differently by how they lie.
-- `"join"` sets the corners, as a kind or `{ "kind", "fitting", "screw", "nut" }`. With a join against a face (`blind`,
+- `"join"` sets the corners, as a kind or `{ "kind", "fitting", "screw", "nut", "estimate" }`. With a join against a face (`blind`,
   `end-tap`, `bracket`, `gusset`, `hidden`, `anchor`) the upright beams run through, top to bottom, and every other
   beam butts against their faces, so it is shorter than the outside span it closes by the profile's width at each
   end. With `cube` every beam butts into a corner node and is as long as the inside it bounds. A box round 300 x 300
@@ -1339,8 +1341,12 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   takes the first of `drop-in`, `roll-in`, `hammer` and `t-bolt` the kit has for the profile's slot (drop-in on
   MISUMI's 2020, roll-in on item's 4040); `"nut"` names one of them, and `slide-in` is refused. A printed gusset lies
   on the face of its upright that looks out of the frame (its join's `"face"`), so it never lands where the corner's
-  third beam butts. With no fitting named, each join warns `join.fitting` until one is chosen, as a hand-drawn join
-  does.
+  third beam butts. A join the kit cannot build is refused by name, saying what is missing: `cube` (its three-way
+  corner comes with a later release), and `bracket`, `gusset`, `hidden` or `anchor` with no fitting (a printed one,
+  or a bought set by name). `"estimate": true` (`cad new ... --estimate`) makes it all the same, each join warning
+  `join.fitting` that no fitting is drawn, as a hand-drawn join does. A join that holds by slots is refused on a
+  profile with none (a tube, a bar, an angle), and a blind or end-tap join on an inside too narrow for the taps at
+  both ends of its butting beams (37 mm in 2020).
 - A gantry's outside height is its inside plus three widths: the two rings and `g`, which lies on the top side beams
   between the uprights' tops, its top level with theirs.
 - `"feet"`: `foot`, `levelling` or `stacking` (printed), a bought foot's set by name, or a printed castor plate,

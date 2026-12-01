@@ -2355,6 +2355,7 @@ export function checkAssembly(s) {
       values: {
         inside: m.inside,
         outside: m.outside,
+        envelope: m.envelope?.size ?? null,
         lengths: m.lengths.map(({ length, count }) => ({ length, count })),
       },
       refs: { kind: m.kind, profile: m.profile, join: m.join.kind, arrangement: m.arrangement, by: m.by },

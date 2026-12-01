@@ -54,10 +54,10 @@ test("feet 'castor' alone, or without its holes or thread, is refused by name be
     () =>
       frameModel('box', {
         ...ask,
-        profile: 'tube-al-20x20x2',
-        join: 'bracket',
+        profile: '2020-printed',
+        join: { kind: 'bracket', estimate: true },
         feet: { kind: 'castor', holes: [100, 40], thread: 'M6' },
       }),
-    /feet: profile-tube-al-20x20x2 has no bore with a thread in its end/,
+    /feet: profile-2020-printed has no bore with a thread in its end/,
   );
 });

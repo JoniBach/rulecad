@@ -66,7 +66,10 @@ test("braces: on a printed bracket join, the brace is the bracket's web; a brack
     ['y1.a', 'y1.b', 'y3.a', 'y3.b'],
   );
   assert.ok(m.joins.every((j) => j.kind === 'bracket' && j.fitting === 'printed'));
-  for (const join of ['bracket', { kind: 'bracket', fitting: 'fitting-motedis-bracket' }])
+  for (const join of [
+    { kind: 'bracket', estimate: true },
+    { kind: 'bracket', fitting: 'fitting-motedis-bracket' },
+  ])
     assert.throws(
       () => frameModel('box', { ...pb, join, braces: ['left'] }),
       /braces put a printed corner bracket beside each of a side's joins, and a bracket join's own bracket stands where it would: join with \{ kind: 'bracket', fitting: 'printed' \}/,

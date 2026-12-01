@@ -115,7 +115,7 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad new <project>                 a project: its project.json [--title …] [--description …] [--material PLA] [--printer x1c]
   cad new <project>/<assembly> --assembly   an empty assembly that checks [--title …] (makes the project if needed); with
                                     --frame box|portal|table|gantry|shelf --inside 300,300,350 (or --outside) --profile <set>
-                                    [--join blind] [--fitting printed] [--feet levelling] [--caps false]: a generated frame
+                                    [--join blind] [--fitting printed] [--estimate] [--feet levelling] [--caps false]: a generated frame
   cad coupons                       the kit's test prints as projects/coupons: the fixings, holds and slot coupons, and
                                     MEASURE.md, which says how to read each and the cad measured command that writes it back
   cad import-kle <file> <project>/<name>   a keyboard layout from keyboard-layout-editor.com, into layouts/
@@ -398,6 +398,7 @@ const OPTIONS = [
   'inside',
   'outside',
   'join',
+  'estimate',
   'feet',
   'caps',
   'with-refs',
@@ -464,6 +465,7 @@ const FLAGS = [
   'expand',
   'size',
   'write',
+  'estimate',
 ];
 // The options whose value may be left out; a field=value after one is a field to set, not its value (cad new
 // frame/box --assembly title=Box)
@@ -1866,29 +1868,37 @@ async function newCommand(ref) {
     );
   let frame;
   // the frame's options go with --frame, and a join's fitting and screw with --join: none is dropped unsaid
-  const FRAME_OPTS = ['inside', 'outside', 'profile', 'join', 'fitting', 'screw', 'feet', 'caps'],
+  const FRAME_OPTS = ['inside', 'outside', 'profile', 'join', 'fitting', 'screw', 'estimate', 'feet', 'caps'],
     loose = FRAME_OPTS.filter((k) => opt(k) !== undefined);
   if (!opt('frame') && loose.length)
     throw new Error(
       `--${loose.join(', --')} ${loose.length === 1 ? 'is a frame option' : 'are frame options'}: give --frame box|portal|table|gantry|shelf with ${loose.length === 1 ? 'it' : 'them'}, or set the fields after with cad set ${ref} frame.<field>=…`,
     );
-  if (opt('frame') && !str('join') && (str('fitting') || str('screw')))
+  const how = ['fitting', 'screw', 'estimate'].filter((k) => opt(k) !== undefined);
+  if (opt('frame') && !str('join') && how.length)
     throw new Error(
-      `--${['fitting', 'screw'].filter((k) => str(k)).join(' and --')} ${str('fitting') && str('screw') ? 'say' : 'says'} how the join is made: give the join's kind with ${str('fitting') && str('screw') ? 'them' : 'it'}, as --join blind`,
+      `--${how.join(' and --')} ${how.length > 1 ? 'say' : 'says'} how the join is made: give the join's kind with ${how.length > 1 ? 'them' : 'it'}, as --join blind`,
     );
   if (opt('frame')) {
-    const nums = (k) =>
-      str(k)
-        ? str(k)
-            .split(',')
-            .map((x) => parseValue(x.trim()))
-        : undefined;
+    // a size is numbers in mm, one for each of the frame's sides, as 300,300,350
+    const nums = (k) => {
+      if (opt(k) === undefined) return undefined;
+      const v = str(k)
+        ?.split(',')
+        .map((x) => parseValue(x.trim()));
+      if (!v?.length || !v.every((x) => typeof x === 'number' && Number.isFinite(x)))
+        throw new Error(
+          `--${k} is numbers in mm, the frame's width, depth and height, as --${k} 300,300,350 (a portal's width and height, as 500,400) (got ${JSON.stringify(opt(k))})`,
+        );
+      return v;
+    };
     const join =
-      str('join') && (str('fitting') || str('screw'))
+      str('join') && how.length
         ? {
             kind: str('join'),
             ...(str('fitting') ? { fitting: str('fitting') } : {}),
             ...(str('screw') ? { screw: str('screw') } : {}),
+            ...(opt('estimate') ? { estimate: true } : {}),
           }
         : str('join');
     frame = Object.fromEntries(

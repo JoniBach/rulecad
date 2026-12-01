@@ -675,11 +675,12 @@ test("workspace edits: an edit that leaves another entry naming what is gone is 
       '--fitting',
       'printed',
     );
+    // (a bracket join with no fitting is built by its estimate only, and --estimate asks for that: #400)
     assert.deepEqual(
-      JSON.parse(cad('new', 'frm/f7', ...box, '--join', 'bracket', '--screw', 'M5', '--dry-run', '--json')).changes.at(
-        -1,
-      ).after.frame.join,
-      { kind: 'bracket', screw: 'M5' },
+      JSON.parse(
+        cad('new', 'frm/f7', ...box, '--join', 'bracket', '--screw', 'M5', '--estimate', '--dry-run', '--json'),
+      ).changes.at(-1).after.frame.join,
+      { kind: 'bracket', screw: 'M5', estimate: true },
     );
     cad.refused(
       /--inside is a frame option: give --frame box\|portal\|table\|gantry\|shelf with it/,
