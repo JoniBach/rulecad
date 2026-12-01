@@ -249,6 +249,9 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →
   as arrows), `anchor(face, size, at)` (where something goes on a face, by anchor), and `cut(a, b)` (a subtract that
   only touches a's faces near b; JSCAD's own splits every face along b's planes, which can leave slivers far away).
+  Its seats for bought parts, `shaftBore`, `bearingSeat`, `plainBearing` and `pulleyBore`, are reported by `cad check`
+  as `v.fixings`'s holes are (`seat.drawn`): what each was drawn to, the fit it rests on and that fit's kind (a press
+  fit on a shaft is an estimate until it is measured).
 - `v.flexures`: compliant mechanisms (`@rulecad/flexures`): `leaf`, `fixedGuided`, `parallelGuide`, `serpentine`,
   `notchHinge`, `bistable`, `livingHinge` as shapes, each with a `<name>Model(shape, { E })` giving its stiffness and the
   strain at a travel, and `printable(shape, printer, material, model)` for how it prints. Drawn flat: bending along y,
@@ -260,7 +263,9 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   print, and `engagement`, `seating` and `lengthFor` for first sums. Each reads the workspace's own thread set
   (`rules/m3.json`) before the kit's, the project's printer and (for what a thread is in) its material, so a design
   types no diameter and passes none. `cad check` lists what each call drew and the rule it rests on (`hole.drawn`,
-  `counterbore.drawn`, ...). A design may also import `@rulecad/fixings` itself: then it reads the kit's sets only.
+  `counterbore.drawn`, ...). In an object that is not printed (`"role": "reference"` or `"board"`: a bought circuit
+  board, drilled by its maker), a hole is drawn to its rule's figure as it stands, with no hole compensation. A design
+  may also import `@rulecad/fixings` itself: then it reads the kit's sets only.
 - `v.frames`: beams and profiles (`@rulecad/frames`): `profileModel` for a profile's figures, slots and faces
   (`v.frames.profileModel('2020-misumi-hfs5').slots['slot-6-misumi'].opening`, to draw a tab that drops into a slot),
   `slotModel`, `beamModel`, `beam` and `outline`. A profile measured into this workspace's `rules/` (`cad measure
@@ -283,8 +288,11 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   was read from (`projects/p/project.json: the "printer" field "../x" is not a plain name`): a workspace's own files
   cannot make the tool read or write anywhere but where it means to. In `"uses"`, another object is
   `<project>/<object>`, optionally with `:<variant>` and `@<version>`, never a path to a file.
-- Rules carry `kind`: spec (manufacturer), default (slicer), community (rule of thumb) or measured (your own test
-  print, which beats the rest), plus `source` and `checked`.
+- Rules carry `kind`: spec (manufacturer), default (slicer), community (rule of thumb), estimate (a reasoned guess
+  nobody has measured yet), derived (worked out from other figures, such as a board's size read from its design file)
+  or measured (your own test print, which beats the rest), plus `source` and `checked`. `cad check` warns
+  (`rules.estimate`) when an object or an assembly rests on an estimate: a rule it reads, or a seat drawn to an
+  estimated fit (a press-fit `shaftBore`), naming each one to measure.
 
 ## Versions
 

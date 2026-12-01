@@ -1,0 +1,19 @@
+{
+  "calls": [
+    {
+      "helper": "shaftBore",
+      "args": [
+        5,
+        {
+          "fit": "press",
+          "printer": {
+            "hole_comp": 0.1,
+            "fit": 0.2,
+            "press": 0.05,
+            "slip": 0.1
+          }
+        }
+      ]
+    }
+  ]
+}

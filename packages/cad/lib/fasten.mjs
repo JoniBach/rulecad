@@ -1483,8 +1483,9 @@ export function fastenOf(s, worlds, opts = {}) {
     const isBoard = (m) =>
       m.parts.some((p) => {
         const o = s.objects.find((q) => q.id === p.leaf);
-        return o?.built?.circuit || o?.bought?.part === 'board';
-      }); // (a circuit's holes, or a bought board's, are drilled, not printed)
+        return o?.built?.circuit || o?.bought?.part === 'board' || o?.role === 'reference';
+      }); // (a circuit's holes, a bought board's, or any reference's, are drilled, not printed: v.fixings draws a
+    // reference's holes with no hole compensation, lib/fixings.mjs)
 
     axes.forEach((ax, i) => {
       const sc = { index: i, name: ax.name, found: {}, hardware: [] },

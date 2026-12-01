@@ -481,9 +481,13 @@ export function main (v) {
 ```
 
 ```sh
-npx cad check home/flick
+npx cad check home/flick   # warns: the gap rests on x1c.print_gap, an estimate
 npx cad animate home/flick
 ```
+
+The check warns that the design rests on an estimate: `x1c.print_gap`, the gap that prints apart, is the printer's
+best guess until a test print measures it. A warning never fails the check; `cad measured` settles the figure once you
+have printed the part and measured it.
 
 `animate` writes the sequence as an animated SVG in `.preview/`, the leaf drawn bent, and a page that plays it with
 the force on each step. The launcher in `examples/bench/projects/launcher` is the same idea at full size: a flooded
@@ -4296,9 +4300,9 @@ The commands. The checks that print what they find are written with `--json` whe
 
 ```sh
 npx cad check arm/gripper
-npx cad check arm/ghorn
+npx cad check arm/ghorn   # warns: the horn's reach is an estimate
 npx cad check arm/zframe
-npx cad check arm/zcar
+npx cad check arm/zcar   # warns: it reads x1c.press, an estimate
 npx cad check arm/arm-upright --json
 npx cad check arm/gripper-check --json
 npx cad check arm/arm-z --json

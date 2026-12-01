@@ -26,6 +26,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
+import { estimatesFinding } from './estimates.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
@@ -2388,21 +2389,21 @@ export function checkAssembly(s) {
         refs: { items: refs.map((o) => o.id) },
       });
   }
-  // Rules that are only estimates, anywhere in the assembly or its components
-  const est = new Set();
-  for (const o of s.objects)
-    for (const e of o.built.entries) if (e.kind === 'estimate' && (e.used || !e.name.includes('.'))) est.add(e.name);
-  for (const n of s.seen) {
-    const [u, k] = n.split('.');
-    if (loadRuleSet(u).rules[k]?.kind === 'estimate') est.add(n);
-  }
-  if (est.size)
-    f(
-      'warn',
-      `uses estimates, not measurements: ${[...est].join(', ')}. Measure each and settle it with cad measured ${s.project}/${s.name} <name>=<value>`,
-      `Estimate: ${[...est].join(', ')}`,
-      { code: 'rules.estimate', refs: { rules: [...est] } },
-    );
+  // Rules that are only estimates, anywhere in the assembly or its components, and seats drawn to an estimated fit
+  // (said the same way by an object's own check: estimates.mjs estimatesFinding)
+  const est = estimatesFinding(
+    s.objects.map((o) => o.built),
+    {
+      ref: `${s.project}/${s.name}`,
+      seen: s.seen,
+      kindOf: (n) => {
+        const [u, k] = n.split('.');
+        return loadRuleSet(u).rules[k]?.kind;
+      },
+      assembly: true,
+    },
+  );
+  if (est) f(est.level, est.text, est.short, { code: est.code, refs: est.refs });
   saveOverlaps();
   return out;
 }

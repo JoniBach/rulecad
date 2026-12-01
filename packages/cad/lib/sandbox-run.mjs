@@ -11,6 +11,7 @@ import * as gears from '@rulecad/gears';
 import * as motors from '@rulecad/motors';
 import { designFrames } from './frames.mjs';
 import { designFixings } from './fixings.mjs';
+import { designShapes } from './designshapes.mjs';
 import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
 import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
@@ -96,11 +97,12 @@ try {
   if (typeof mod.main !== 'function')
     throw Object.assign(new Error('the design has no exported main(v)'), { code: 'design.main' });
   const ops = await shapes.ops(engine || 'jscad'),
-    df = designFixings({ ...(context || {}), ops }); // (v.fixings: bound to the project, as the build's own is)
+    df = designFixings({ ...(context || {}), ops }), // (v.fixings: bound to the project, as the build's own is)
+    ds = designShapes(shapes, { printer: context?.printer }); // (v.shapes: its seats said, as the build's own are)
   const { v, read } = watch(
     values,
     {
-      shapes,
+      shapes: ds.shapes,
       flexures,
       gears,
       motors,
@@ -119,6 +121,7 @@ try {
     imports,
     ...(mechanism ? { mechanism } : {}),
     ...(df.used() ? { fixings: df.found() } : {}),
+    ...(ds.used() ? { seats: ds.found() } : {}),
     ...(Object.keys(kept).length ? { stages: kept } : {}),
   };
   if (pcb) {

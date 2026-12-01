@@ -1,0 +1,8 @@
+{
+  "check": "seats",
+  "about": "a press-fit bore for a 5 mm shaft rests on SHAFT_FITS.press, an estimate nobody has pressed a shaft into, so the check warns of it",
+  "finding": "journey-agent-7",
+  "code": "rules.estimate",
+  "level": "warn",
+  "text": "shaftBore's SHAFT_FITS.press"
+}

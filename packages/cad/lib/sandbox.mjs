@@ -323,7 +323,7 @@ const point = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof
 const faceList = (x) => Array.isArray(x) && x.every((f) => Array.isArray(f) && f.every(point));
 const PART = { name: 'string', role: 'string', label: 'string', filament: 'string', mirror: 'boolean' },
   PART_FACES = ['solid', 'polygons', 'triangles'];
-const REPLY = ['parts', 'read', 'imports', 'mechanism', 'fixings', 'stages', 'board', 'mounted', 'routes'],
+const REPLY = ['parts', 'read', 'imports', 'mechanism', 'fixings', 'seats', 'stages', 'board', 'mounted', 'routes'],
   ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
 
@@ -389,6 +389,15 @@ export function checkReply(r, stagesMost = STAGES_MOST) {
   if (r.mechanism != null && !plain(r.mechanism)) return 'its mechanism is not an object';
   if (r.fixings != null && !(Array.isArray(r.fixings) && r.fixings.every(plain)))
     return 'its fixings are not a list of findings';
+  // (what v.shapes' seat helpers drew, lib/designshapes.mjs: never more than an info finding of its one code)
+  if (
+    r.seats != null &&
+    !(
+      Array.isArray(r.seats) &&
+      r.seats.every((x) => plain(x) && x.level === 'info' && x.code === 'seat.drawn' && typeof x.text === 'string')
+    )
+  )
+    return 'its seats are not a list of seat.drawn findings';
   if (r.stages != null) {
     if (!plain(r.stages)) return 'its stages are not an object';
     const bad = Object.entries(r.stages).find(([k, text]) => !STAGE_KEY.test(k) || typeof text !== 'string');
@@ -791,6 +800,7 @@ export function runSandboxed({
         imports: inProject(r.imports || [], project),
         mechanism: r.mechanism || null,
         fixings: r.fixings || null,
+        seats: r.seats || null,
         ...(board ? { board: r.board, mounted: r.mounted === true } : {}),
       });
     });
