@@ -4,6 +4,7 @@
 // stiffness, its strain at a travel and the travel a strain allows are solved, large deflections and all. Drawn in the
 // mechanism's own frame: the points are where they are (give the joint no `at` or `angle`).
 import jscad from '@jscad/modeling';
+import { union } from './booleans.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -154,7 +155,7 @@ export function curve(p) {
   const shapes = loops.map((points) =>
     jscad.extrusions.extrudeLinear({ height: p.width }, jscad.primitives.polygon({ points })),
   );
-  return shapes.length > 1 ? jscad.booleans.union(shapes) : shapes[0];
+  return shapes.length > 1 ? union(shapes) : shapes[0];
 }
 
 /**

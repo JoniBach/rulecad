@@ -6,11 +6,11 @@
 //
 // The modules that build on this one import it; it imports only core.mjs and beams.mjs, so there is no loop (#278).
 import jscad from '@jscad/modeling';
+import { union } from './booleans.mjs';
 import { beamProfile } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 
 const { circle, polygon } = jscad.primitives;
-const { union } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 

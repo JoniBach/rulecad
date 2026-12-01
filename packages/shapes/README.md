@@ -139,6 +139,9 @@ wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y
   gives 0.8 of the printer's bridge, for a margin).
 - An opening wider than the printer's `bridge` rises at 45° each side to a flat that wide.
 - Cutters start a little outside the face they enter by, so no faces lie on each other.
+- Every solid here is closed: each edge of each face has exactly one edge running back along it, so Manifold reads it
+  and slicers need not repair it. A cutter with steps (a countersink, a bearing's seat, an LM8UU's pocket) is one
+  outline, turned about its axis or with a teardrop section along it, not a union of overlapping pieces.
 
 ## Booleans: JSCAD or Manifold
 
@@ -158,3 +161,15 @@ mm: 0 where they touch or cross, `within` where nothing is nearer than that. cad
 JSCAD has no distance query, so `gap` on the JSCAD engine refuses by name.
 
 A shape Manifold can't read as a closed solid falls back to JSCAD for that operation (`stats.fallbacks` counts them).
+
+JSCAD's own booleans leave seams: where a face of one piece meets another part way along its edge (a T-junction),
+the solid looks whole, but that edge has nothing on its other side. Manifold refuses such a solid, printcheck can see
+holes or points in mid-air that are not there, and slicers repair it. `seal(solid)` joins them: corners within a
+hundred-thousandth of a mm become one (up to 30 times that, where it is needed), slivers thinner than that go, and a
+corner lying on another face's edge is put into that edge. A solid with no seams comes back as it was. Every solid
+this package draws is closed already; `seal` is for a design's own JSCAD unions and cuts.
+
+```js
+import { seal } from '@rulecad/shapes'
+const case_ = seal(jscad.booleans.subtract(body, holes)) // a closed solid, for Manifold or a slicer
+```

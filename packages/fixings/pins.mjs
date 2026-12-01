@@ -7,7 +7,7 @@
 // and snapPinModel draw and size a snap pin from plain figures, as @rulecad/flexures has drawn them since 0.5 (it
 // re-exports them from here). Units: mm, N, MPa, grams.
 import jscad from '@jscad/modeling';
-import { teardropHole } from '@rulecad/shapes';
+import { teardropHole, seal } from '@rulecad/shapes';
 import pinSet from '@rulecad/rules/pins.json' with { type: 'json' };
 import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, r3 } from './model.mjs';
 import { along, bore, lathe, LIGHT } from './draw.mjs';
@@ -38,7 +38,7 @@ const PINS = pinSet.rules;
  *   radius past the peg (default diameter / 2)
  * @param {{ union: Function, subtract: Function }} [ops] the booleans to build it with: a design's v.ops, so a design
  * on
- *   Manifold gets a pin Manifold reads as a closed solid (JSCAD's own leave seams it can't)
+ *   Manifold gets its pin cut by Manifold (JSCAD's own seams are joined, so either way it is a closed solid)
  * @returns {object} a JSCAD geom3 standing on its foot at z = 0
  */
 export function snapPin(
@@ -51,25 +51,27 @@ export function snapPin(
     seg = 48;
   const fall = back >= 90 ? 0 : lip / Math.tan((back * Math.PI) / 180),
     rise = (r + lip) / Math.tan((lead * Math.PI) / 180);
-  const foot = cylinder({ radius: r + flange, height: 2, center: [0, 0, 1], segments: seg }),
-    shaft = cylinder({ radius: r, height: L + fall + 0.01, center: [0, 0, 2 + (L + fall) / 2], segments: seg });
+  // the foot, the shaft, the barb's back and its lead to the tip, as one outline turned about the axis: one closed
+  // solid, with no seams between pieces (a square back, 90, is a flat step out to the lip)
   const z0 = 2 + L,
-    barbBack = jscad.primitives.cylinderElliptic({
-      height: Math.max(fall, 0.01),
-      startRadius: [r, r],
-      endRadius: [r + lip, r + lip],
-      center: [0, 0, z0 + Math.max(fall, 0.01) / 2],
-      segments: seg,
-    });
-  const barbTip = jscad.primitives.cylinderElliptic({
-    height: rise,
-    startRadius: [r + lip, r + lip],
-    endRadius: [0.01, 0.01],
-    center: [0, 0, z0 + fall + rise / 2],
-    segments: seg,
-  });
-  const split = block(0, 0, z0 + fall + rise - s / 2 + 1, [2 * (r + lip) + 2, gap, s + 2]);
-  return ops.subtract(ops.union(foot, shaft, barbBack, barbTip), split);
+    top = z0 + fall + rise,
+    peg = lathe(
+      [
+        [0, 0],
+        [r + flange, 0],
+        [r + flange, 2],
+        [r, 2],
+        [r, z0],
+        [r + lip, z0 + fall],
+        [0.01, top],
+        [0, top],
+      ],
+      seg,
+    );
+  const split = block(0, 0, top - s / 2 + 1, [2 * (r + lip) + 2, gap, s + 2]);
+  // (the split's seams, which JSCAD's subtract leaves open, joined: a closed solid whichever ops cut it)
+  const cut = ops.subtract(peg, split);
+  return jscad.geometries.geom3.isA(cut) ? seal(cut) : cut;
 }
 /**
  * The socket for a snap pin: a block with a hole the peg's diameter plus the clearance, through it, so the barb
@@ -81,9 +83,11 @@ export function snapPin(
  */
 export function snapSocket({ diameter: d, depth, clearance = printerOf('snapSocket').n('snap_clearance'), wall = 3 }) {
   const Ro = d / 2 + clearance + wall;
-  return subtract(
-    block(0, 0, depth / 2, [2 * Ro, 2 * Ro, depth]),
-    cylinder({ radius: d / 2 + clearance, height: depth + 2, center: [0, 0, depth / 2], segments: 48 }),
+  return seal(
+    subtract(
+      block(0, 0, depth / 2, [2 * Ro, 2 * Ro, depth]),
+      cylinder({ radius: d / 2 + clearance, height: depth + 2, center: [0, 0, depth / 2], segments: 48 }),
+    ),
   );
 }
 

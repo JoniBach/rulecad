@@ -17,6 +17,7 @@
 //
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
+import { union, subtract } from './booleans.mjs';
 import { pinModel, holeModel } from '@rulecad/fixings';
 import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
@@ -24,7 +25,6 @@ import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
 
 const { polygon, rectangle, circle, cylinder } = jscad.primitives;
-const { union, subtract } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, mirrorZ } = jscad.transforms;
