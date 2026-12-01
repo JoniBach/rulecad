@@ -834,8 +834,11 @@ export function main (v) {
     // before: 3 + x1c.hole_comp 0.1 - x1c.pin_press 0.05 = 3.05 mm
     assert.equal(hole(drawn()), 3.05);
     const own = (n) => path.join(ws, `rules/${n}.json`),
+      // written by this run: the copy's figure is no longer the kit's (the kit's x1c has snap_clearance measured already)
+      kitRule = (n, k) => JSON.parse(fs.readFileSync(new URL(`../rules/${n}.json`, CAD), 'utf8')).rules[k],
       written = (n, k) =>
-        fs.existsSync(own(n)) && JSON.parse(fs.readFileSync(own(n), 'utf8')).rules[k]?.kind === 'measured';
+        fs.existsSync(own(n)) &&
+        JSON.stringify(JSON.parse(fs.readFileSync(own(n), 'utf8')).rules[k]) !== JSON.stringify(kitRule(n, k));
     // refused by name, with what would be accepted, and nothing written: a diameter given for a clearance, and a strength
     // across the layers above PLA's 39 MPa along them
     cad.refused(
@@ -871,7 +874,7 @@ export function main (v) {
       'pla.strength_z=21.5',
     );
     // each against what the kit drew it from
-    assert.match(out, /x1c\.snap_clearance: measured 0\.15 mm, predicted 0\.2 \(estimate\), ratio 0\.75/);
+    assert.match(out, /x1c\.snap_clearance: measured 0\.15 mm, predicted 0\.05 \(measured\), ratio 3\n/);
     assert.match(out, /x1c\.pin_press: measured 0\.1 mm, predicted 0\.05 \(estimate\), ratio 2\n/);
     assert.match(out, /x1c\.pin_slip: measured 0\.25 mm, predicted 0\.2/);
     assert.match(out, /x1c\.magnet_press: measured 0\.05 mm, predicted 0\.1 \(estimate\)/);

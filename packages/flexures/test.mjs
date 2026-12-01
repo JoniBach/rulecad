@@ -519,9 +519,10 @@ test('a snap pin and its socket: a barbed, slotted peg modelled as two hooks; th
     !found.some((r) => r.level === 'fail') && !found.some((r) => r.code === 'print.overhang' && r.level !== 'pass'),
     JSON.stringify(found.filter((r) => r.level !== 'pass')),
   );
+  // the block: the 2 mm peg's radius, x1c.snap_clearance 0.05 (measured) and a 3 mm wall, 5.05 mm from the middle
   const hole = measureBoundingBox(socket);
   assert.ok(
-    Math.abs(hole[1][0] - 5.2) < 1e-6 && measureVolume(socket) < 10.4 * 10.4 * 6 - Math.PI * 2.2 * 2.2 * 6 + 1,
+    Math.abs(hole[1][0] - 5.05) < 1e-6 && measureVolume(socket) < 10.1 * 10.1 * 6 - Math.PI * 2.05 * 2.05 * 6 + 1,
     'a hole the peg plus clearance through a block',
   );
 });

@@ -949,7 +949,8 @@ const BASICS = [
  * figures with their kinds and sources. Handed plain numbers (a design's v.x1c), those, marked as given. A basic
  * clearance the printer lacks (hole_comp, fit, layer, line, chamfer, bridge, overhang, slip, press, thread_gap,
  * snap_clearance, pin_press, pin_slip, magnet_press, magnet_glue, magnet_crush, print_gap) is borrowed from the X1C and
- * cited as the X1C's; a measured figure (pilot_m3) is never borrowed, since it was measured on that machine.
+ * cited as the X1C's, with its kind, even where that is measured (snap_clearance); a figure that is only ever measured
+ * (pilot_m3) is never borrowed, since it was measured on that machine.
  * @param {string} what @param {object} [p] @returns {Printer}
  */
 export function printerOf(what, p) {

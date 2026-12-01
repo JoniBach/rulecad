@@ -444,9 +444,9 @@
       "rule": "The snap pins' diameter (objects/pin) that would hold a plate either side: the frame needn't have them"
     },
     "plate_hole": {
-      "value": "plate_pin + x1c.pin_gap * 2",
+      "value": "plate_pin + x1c.snap_clearance * 2",
       "unit": "mm",
-      "rule": "The holes for them through the frame's corners: the pin and the fit test's pin gap round it"
+      "rule": "The holes for them through the frame's corners: the pin and the printer's snap pin clearance round it (measured on the fit test plate)"
     },
     "plate_in": {
       "value": 7,

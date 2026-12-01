@@ -685,8 +685,9 @@ draws its hole or pocket from the printer's rules:
 
 `cad list` lists pins (printed, cut or bought) and magnets (bought) with their grams, and printed bolts among the
 printed parts; `cad order` names each on its step. A fastener given as text (`"fastener": "push pin"`) is listed as
-written, unchecked. The fits these rest on (`x1c.snap_clearance`, `pin_press`, `pin_slip`, `magnet_press`,
-`magnet_glue`, `magnet_crush`, and a plastic's `strength_z`) are estimates until the holds coupon measures them:
+written, unchecked. The fits these rest on (`x1c.pin_press`, `pin_slip`, `magnet_press`, `magnet_glue`,
+`magnet_crush`, and a plastic's `strength_z`) are estimates until the holds coupon measures them (`x1c.snap_clearance`
+is measured, on the launcher's fit test plate, and the coupon measures it again for your printer):
 `examples/bench/projects/benchmarks/MEASURE.md`, rows 40 to 47, and `cad measured benchmarks/fixings-test
 x1c.pin_press=<figure>`, which refuses a figure no fit of its kind can be.
 

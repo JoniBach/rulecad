@@ -87,8 +87,16 @@
       "unit": "mm",
       "rule": "Narrowest gap between parts printed in place, side by side, that still prints apart (a flexure and the frame round it, a shuttle in its slot): the gap each side, not the total",
       "kind": "estimate",
-      "source": "A reasoned guess for a 0.42 mm line; measure it with the fit test plate (examples/bench/projects/launcher/objects/fittest)",
+      "source": "A reasoned guess for a 0.42 mm line; measure it with the fit test plate's leaves (examples/bench/projects/launcher/objects/fittest)",
       "checked": "2026-11-01"
+    },
+    "slide_gap": {
+      "value": 0.4,
+      "unit": "mm",
+      "rule": "Gap each side between a part printed on its own and the printed channel it slides along freely, under its own weight when tilted (a disc in its barrel): not the same as print_gap, which is for parts printed in place, nor fit, which is a closer sliding fit",
+      "kind": "measured",
+      "source": "Fit test plate (examples/bench/projects/launcher/objects/fittest, PR #99): a disc and a sled coupon pushed through channels 0.2, 0.3 and 0.4 mm a side; 0.4 slid best (user, PLA, 2026-11-02). The widest tried, so a wider gap may slide better still. Moved into the kit from the bench example's copy on the day checked",
+      "checked": "2026-12-01"
     },
     "overhang": {
       "value": 45,
@@ -139,12 +147,12 @@
       "checked": "2026-11-15"
     },
     "snap_clearance": {
-      "value": 0.2,
+      "value": 0.05,
       "unit": "mm",
       "rule": "Gap round a printed snap pin's peg in its socket, each side, as drawn: the socket's hole is the peg's diameter plus twice this, with no hole compensation added. Tighter, and the split halves cannot close to let the barb through; looser, and the pin rocks",
-      "kind": "estimate",
-      "source": "The clearance @rulecad/flexures' snapSocket drew by default before snap pins moved to @rulecad/fixings, kept so no socket moves; the holds coupon's snap pin socket rows, S3 and S4, measure it (examples/bench/projects/benchmarks/MEASURE.md row 41)",
-      "checked": "2026-11-21"
+      "kind": "measured",
+      "source": "Fit test plate (examples/bench/projects/launcher/objects/fittest, PR #99): 4 mm snap pins pushed through holes lying on their side (teardrop tops), drawn 0.05, 0.1 and 0.2 mm a side; 0.05 held best (user, PLA, 2026-11-02). Until then 0.2, the clearance @rulecad/flexures' snapSocket drew by default. The holds coupon's snap pin socket rows, S3 and S4, measure it again for any printer and plastic (examples/bench/projects/benchmarks/MEASURE.md row 41). Moved into the kit from the bench example's copy on the day checked",
+      "checked": "2026-12-01"
     },
     "pin_press": {
       "value": 0.05,

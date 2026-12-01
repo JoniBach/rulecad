@@ -7,7 +7,9 @@ import { evaluate } from '@rulecad/variables';
 import { layout } from './sampler-layout.mjs';
 
 const here = new URL('./', import.meta.url), json = (f) => JSON.parse(fs.readFileSync(new URL(f, here), 'utf8'));
-const rules = JSON.parse(fs.readFileSync(new URL('../../rules/x1c.json', here), 'utf8')).rules;
+// the printer's rules as cad reads them: the workspace's own copy if it keeps one, else the kit's
+const own = new URL('../../rules/x1c.json', here);
+const rules = JSON.parse(fs.readFileSync(fs.existsSync(own) ? own : new URL(import.meta.resolve('@rulecad/rules/x1c.json')), 'utf8')).rules;
 const vars = json('objects/sampler.json').variables, values = {};
 const value = (k) => {
   if (k in values) return values[k];
