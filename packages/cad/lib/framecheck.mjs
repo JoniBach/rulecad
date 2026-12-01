@@ -28,6 +28,7 @@ import { axisOf, workingSpeed, trainFrom, atCurrent, mountTorque } from './motor
 import { joinStiffness, PANEL_DEFAULTS } from '@rulecad/frames';
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
 import { tipOf, tipCheck, tipsWay } from './frametip.mjs';
+import { baysOf as findBays } from './bays.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
@@ -185,81 +186,50 @@ const unitv = (v) => {
   return v.map((c) => c / l);
 };
 
-// The bays of a frame: four beams round a rectangle in one plane, two each way, each neighbouring pair joined to each
-// other or both joined to one beam at one place (the top of a corner-post box: its rails join the posts, not each
-// other). Each corner is the node nearest where two neighbouring beams' axes cross, on either of them or on the beam
-// both join (a join puts a station on the beam it lands on there).
+// The bays of a frame (lib/bays.mjs, the finder cad order and the build page share), each corner snapped to the node
+// nearest where its two beams' axes cross, on either of them or on the beam both join there (a join puts a station on
+// the beam it lands on there). A bay with a corner that has no node within a profile's width is left out.
 function baysOf(beams, joins, nodes, nodeAt) {
-  const direct = (p, q) => joins.some((x) => (x.A.id === p && x.B.id === q) || (x.A.id === q && x.B.id === p));
-  const reachOf = (id) => {
-    const m = beams.get(id).m.profile;
-    return Math.max(m.width, m.height);
-  };
-  // the beams p and q both join at one place: a's end on b's axis within a profile's width of the other's
-  const memo = new Map(),
-    via = (p, q) => {
-      const key = `${p}|${q}`;
-      if (!memo.has(key)) memo.set(key, through(p, q));
-      return memo.get(key);
-    };
-  const through = (p, q) => {
-    const out = new Set();
-    for (const x of joins)
-      for (const y of joins) {
-        if (x === y) continue;
-        const [xo, xr, xz] = x.A.id === p ? [p, x.B.id, x.zb] : x.B.id === p ? [p, x.A.id, x.za] : [];
-        const [yo, yr, yz] = y.A.id === q ? [q, y.B.id, y.zb] : y.B.id === q ? [q, y.A.id, y.za] : [];
-        if (xo && yo && xr === yr && xr !== p && xr !== q && Math.abs(xz - yz) <= reachOf(xr)) out.add(xr);
-      }
-    return [...out];
-  };
-  const linked = (p, q) => direct(p, q) || via(p, q).length > 0;
-  const ids = [...beams.keys()],
-    out = [],
-    seen = new Set();
-  const par = (p, q) => Math.abs(Math.abs(dot(p.u, q.u)) - 1) < 1e-3,
-    square = (p, q) => Math.abs(dot(p.u, q.u)) < 1e-3;
-  for (const a of ids)
-    for (const b of ids)
-      if (b !== a && linked(a, b))
-        for (const c of ids)
-          if (c !== a && c !== b && linked(b, c))
-            for (const d of ids) {
-              if ([a, b, c].includes(d) || !linked(c, d) || !linked(d, a)) continue;
-              const key = [a, b, c, d].sort().join(',');
-              if (seen.has(key)) continue;
-              const B = [a, b, c, d].map((id) => beams.get(id));
-              if (!(par(B[0], B[2]) && par(B[1], B[3]) && square(B[0], B[1]))) continue;
-              const n = unitv(cross(B[0].u, B[1].u));
-              if (B.some((q) => Math.abs(dot(sub(q.A, B[0].A), n)) > 1)) continue;
-              const reach = Math.max(...B.map((q) => Math.max(q.m.profile.width, q.m.profile.height)));
-              const corners = B.map((p, i) => {
-                const q = B[(i + 1) % 4],
-                  X = add(p.A, scale(p.u, dot(sub(q.A, p.A), p.u)));
-                let best = null,
-                  gap = Infinity;
-                for (const r of [p, q, ...via(p.id, q.id).map((id) => beams.get(id))])
-                  for (const z of r.stations) {
-                    const nm = nodeAt(r, z),
-                      g = Math.hypot(...sub(nodes[nm], X));
-                    if (g < gap) {
-                      gap = g;
-                      best = nm;
-                    }
-                  }
-                return gap <= reach ? best : null;
-              });
-              if (corners.some((x) => !x) || new Set(corners).size < 4) continue;
-              seen.add(key);
-              const P = corners.map((x) => nodes[x]);
-              out.push({
-                beams: [a, b, c, d],
-                n,
-                corners,
-                size: [Math.hypot(...sub(P[1], P[0])), Math.hypot(...sub(P[2], P[1]))],
-                name: [a, b, c, d].join('-'),
-              });
-            }
+  const lines = [...beams.values()].map((b) => ({
+    id: b.id,
+    A: b.A,
+    u: b.u,
+    L: b.L,
+    reach: Math.max(b.m.profile.width, b.m.profile.height),
+  }));
+  const out = [];
+  for (const bay of findBays(
+    lines,
+    joins.map((x) => ({ a: x.A.id, b: x.B.id, za: x.za, zb: x.zb })),
+  )) {
+    const B = bay.beams.map((id) => beams.get(id)),
+      reach = Math.max(...B.map((q) => Math.max(q.m.profile.width, q.m.profile.height)));
+    const corners = B.map((p, i) => {
+      const q = B[(i + 1) % 4],
+        X = bay.corners[i].at;
+      let best = null,
+        gap = Infinity;
+      for (const r of [p, q, ...bay.corners[i].through.map((id) => beams.get(id))])
+        for (const z of r.stations) {
+          const nm = nodeAt(r, z),
+            g = Math.hypot(...sub(nodes[nm], X));
+          if (g < gap) {
+            gap = g;
+            best = nm;
+          }
+        }
+      return gap <= reach ? best : null;
+    });
+    if (corners.some((x) => !x) || new Set(corners).size < 4) continue;
+    const P = corners.map((x) => nodes[x]);
+    out.push({
+      beams: bay.beams,
+      n: bay.n,
+      corners,
+      size: [Math.hypot(...sub(P[1], P[0])), Math.hypot(...sub(P[2], P[1]))],
+      name: bay.name,
+    });
+  }
   return out;
 }
 
@@ -1554,6 +1524,37 @@ export function frameChecks(s, f, helpers) {
       beam: g.beam.id,
     });
   }
+  // every beam's own sag, the worst along its length (each element's stations, not its nodes alone), held to its span
+  // over frame.sag (or the assembly's frame.limit, where given; never the task's accuracy, which is the tool's): a long rail that carries nothing but itself is held too. Each beam over its limit fails; where none
+  // is, the one nearest its limit is said as the pass
+  const spans = [];
+  for (const b of fm.beams.values()) {
+    const w = worst((r) => sagAlong(r, b, 0, b.L, down));
+    if (!w || !Number.isFinite(w.sag)) continue;
+    const own =
+        s.a.frame?.limit != null
+          ? { value: s.num(s.a.frame.limit), from: "the assembly's frame.limit" }
+          : {
+              value: b.L / FRAME_CHECK.sag.value,
+              from: `${b.id}'s span, ${n3(b.L, 1)} mm, over ${FRAME_CHECK.sag.value} (frame.sag)`,
+            },
+      kept = w.creep && w.creep.sag > w.sag ? w.creep.sag : w.sag;
+    spans.push({ b, w, own, ratio: kept / own.value });
+  }
+  const spanOver = spans.filter((x) => x.ratio > 1),
+    nearest = spans.reduce((p, q) => (!p || q.ratio > p.ratio ? q : p), null);
+  for (const { b, w, own } of spanOver.length ? spanOver : nearest ? [nearest] : [])
+    report(
+      spanOver.length
+        ? `${b.id} along its length, at its worst ${n3(w.z, 1)} mm from its end a,`
+        : `of the ${spans.length} beam${spans.length > 1 ? 's' : ''}, the nearest its limit is ${b.id}: along its length, at its worst ${n3(w.z, 1)} mm from its end a, it`,
+      `${b.id} along its length`,
+      b,
+      w,
+      own,
+      null,
+      add(b.A, scale(b.u, w.z)),
+    );
 
   // ---- frame.stress: the worst in each beam against its alloy; the moment at each join against its fitting ----
   const beamRows = [];
@@ -2414,13 +2415,22 @@ export function frameShape(s, helpers, o = {}) {
   if (!fm || fm.empty) return null;
   const solved = solveAll(fm);
   if (solved.error) return null;
-  const r = solved.results.reduce((p, q) => (q.spring.deflection.most > p.spring.deflection.most ? q : p)).spring,
-    most = r.deflection.most;
+  // the largest movement anywhere along a beam: each element's stations, where the middle of a long rail moves most,
+  // not its nodes alone (its ends and joins)
+  const mostOf = (res) =>
+    Math.max(
+      res.deflection.most,
+      ...res.elements.filter((e) => e.of != null).flatMap((e) => e.along.d.map((d) => Math.hypot(d[0], d[1], d[2]))),
+    );
+  const r = solved.results
+      .map((q) => ({ res: q.spring, most: mostOf(q.spring) }))
+      .reduce((p, q) => (q.most > p.most ? q : p)),
+    most = r.most;
   const pts = Object.values(fm.nodes),
     size = Math.max(...[0, 1, 2].map((c) => Math.max(...pts.map((p) => p[c])) - Math.min(...pts.map((p) => p[c]))));
   const k = o.scale ?? (most > 0 ? size / 20 / most : 1);
   const beams = [...fm.beams.values()].map((b) => {
-    const els = r.elements.filter((e) => e.of === b.id),
+    const els = r.res.elements.filter((e) => e.of === b.id),
       drawn = [],
       moved = [];
     for (const e of els) {

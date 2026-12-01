@@ -73,7 +73,7 @@ import { sizeChecks } from './framesize.mjs';
 import { frameHeatChecks } from './frameheat.mjs';
 import { expandPanels, panelBuilt, panelFindings, PANEL_CHECK } from './panels.mjs';
 import { expandServices, serviceFindings } from './services.mjs';
-import { expandGuides, guideBuilt, guideFindings } from './guides.mjs';
+import { expandGuides, guideBuilt, guideFindings, guideBudgetFindings } from './guides.mjs';
 import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
@@ -2363,6 +2363,8 @@ export function checkAssembly(s) {
   loadChecks(s, f, { placeItems, jointValues, mul });
   // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
   const solved = frameChecks(s, f, { placeItems, jointValues, mul });
+  // (each rail guide's error budget after the frame's checks: its beam's sag is the frame's own where it is solved)
+  guideBudgetFindings(s, f);
   joinDropChecks(s, f, solved);
   // (each printed foot judged at the load the frame's solve puts on it, #378)
   footFindings(s, f, solved);

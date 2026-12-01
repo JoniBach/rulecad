@@ -397,7 +397,7 @@ pose.
 
 | Finding | What it says |
 |---|---|
-| `frame.deflection` | The sag at named points and at every guide, against a limit from the task or a rule |
+| `frame.deflection` | The sag at named points and at every guide, against a limit from the task or a rule, and every beam's worst sag along its length against its span over 360 |
 | `frame.stress` | The worst bending stress in each beam and the moment at each join, against the material and the fitting |
 | `frame.buckling` | Each beam in compression against its buckling load |
 | `frame.frequency` | The lowest modes, against the frequencies the machine excites |
