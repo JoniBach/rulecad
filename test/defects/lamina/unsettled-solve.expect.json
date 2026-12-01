@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the beam solver doesn't settle at the steps of a leaf driven 11 mm in two iterations a step, and the strain pass rests on them",
+  "finding": "flexures-core-3",
+  "code": "lamina.solver",
+  "level": ["warn", "fail"]
+}

@@ -660,7 +660,8 @@ The findings, each pass or fail with its code:
 | `lamina.beams` | Each flexure's strain all the way through, bending as far as it bends |
 | `lamina.requires` | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end |
 | `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails, saying where the rest is as it leaves |
-| `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside) |
+| `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate |
+| `lamina.solver` | A step of the physics the beam solver didn't settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails |
 | `lamina.body` | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel (below) |
 
 It returns the printed `parts` (`body`, the drawing extruded, after an optional `finish` for 3D work such as holes
@@ -744,8 +745,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   on its sides with 45° flanks (`depth`, centred on the print's height) runs in a matching groove in the frame's wall.
   Both are drawn out from the same faces by the same amount at each height, so the gap stays the gap, and each flank
   prints without support. The out-of-plane check counts a guided stretch as held both ways.
-- Every rigid part is checked for free ends: an arm narrower than `check.rigid` (3 mm) tied on at one end only bends
-  under load, so it's a warning.
+- Every rigid part is checked for free ends (`lamina.rigid`): an arm narrower than `check.rigid` (3 mm) tied on at one
+  end only bends under load, so it's a warning. A thin piece counts as an arm if it is as big as a square `check.rigid`
+  across, or if it is slender: it reaches out of the thick of the part at least half of `check.rigid`, and more than
+  twice its width, which is its area over that reach (a hook lip 1 mm thick and 8 mm long, or 0.6 mm and 3 mm; a point
+  sharper than about 45°). A nib, short every way, a stout point (one of 60° reaches 1.5 times its width) and the
+  sliver rounding leaves at a square corner are not. Whether such a lip snaps under what pushes on it is
+  `lamina.body`'s.
 - The physics moves each body as one rigid piece, so on its own it can't see a catch's hook lip, a trigger or a handle
   bend or snap. Each body is therefore checked as an elastic plate as tall as the print (`lamina.body`), held where its
   flexures meet it and round the pins it turns on, and loaded by what touches it (the physics' contact forces,
@@ -761,6 +767,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   finer grid over a window round the member and the pushes near it, the body held where the window cuts it, and the
   larger reading counts. With the physics off (`physics: false`) each body says its strength isn't checked.
   The plates are kept between builds by the bodies' outlines and what loads them. `check.body: false` turns it off.
+- `physics: false` leaves the physics out, for speed: what it would say (the force curves, holds, the shot, the bodies'
+  strength, the frame under load, the room as the flexures really bend) is not checked. Of those, only the flexures'
+  room is looked at, bent as the kinematic model draws them (`lamina.room`, a warning at most). Check a design with the
+  physics on before printing it.
+- At each step the beam solver takes at most `physics.iterations` (80) Newton iterations. A step that doesn't settle in
+  them is taken again in 2, 4 and 8 smaller steps; one that still doesn't is kept as it was and warns (`lamina.solver`).
+  More `physics.steps` usually settles it.
 - `physics: { friction }` adds friction to every contact (Coulomb, μ, smoothed over a hundredth of a mm): each point
   touching a body at the start of a step is anchored there, and sliding from it costs μ times the push it touched with.
   A trigger then pulls against what its sear's face drags, and a catch holds on friction as well as its shape. The

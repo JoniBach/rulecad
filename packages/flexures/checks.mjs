@@ -27,6 +27,57 @@ const centroid = (a) => {
   return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
 };
 
+// The room check's measure: in each frame, what moves (a flexure, a body, a loose part) and runs into the frame deeper
+// than half the gap, a flexure where it grows from the frame aside; for each part, its worst frame ({ a: mm², fr, at })
+function roomHits({ parts, joints, gap, spec, frames, only = null }) {
+  const G = parts.ground.shape,
+    deep = gap / 2,
+    worst = {};
+  const own = Object.fromEntries(
+    Object.entries(parts)
+      .filter(([n, p]) => p.kind === 'flexure' && joints[n].from === 'ground')
+      .map(([n, p]) => [n, grow(intersect(p.shape, G), Math.max(gap * 2, 0.5))]),
+  ); // (where a flexure grows from the frame, and a little round it)
+  for (const fr of frames)
+    for (const [n, o] of Object.entries(fr.parts)) {
+      if (n === 'ground' || (!parts[n] && !spec.free?.[n]) || empty(o) || (only && !only(n))) continue;
+      let hit = intersect(o, G);
+      if (own[n]) hit = subtract(hit, own[n]);
+      if (empty(shrink(hit, deep))) continue;
+      const a = area(hit);
+      if (!worst[n] || a > worst[n].a) worst[n] = { a, fr, at: box(hit) };
+    }
+  return worst;
+}
+
+/**
+ * The room check with physics off: each flexure, bent as the kinematic model draws it (smeared from its root to its
+ * tip, the bodies where they're meant to be), against the frame in every planned frame. That bend is near a plain
+ * leaf's and far from a folded spring's, so what it finds is a warning, and a clear run says what it rests on. (The
+ * bodies against the frame are the sequence check's, physics or not.)
+ * @param {{ parts: Record<string, { kind: string, shape: number[][][] }>, joints: Record<string, { from: string }>, gap: number,
+ *   spec: object, frames: { from: string, to: string, t: number, parts: Record<string, number[][][]> }[],
+ *   what: (name: string) => string, f: Function }} o
+ */
+export function kinematicRoom({ parts, joints, gap, spec, frames, what, f }) {
+  if (empty(parts.ground.shape) || !Object.values(parts).some((p) => p.kind === 'flexure')) return;
+  const worst = roomHits({ parts, joints, gap, spec, frames, only: (n) => parts[n]?.kind === 'flexure' });
+  for (const [n, w] of Object.entries(worst))
+    f(
+      'warn',
+      `${what(n)} looks to run into the frame ${w.fr.from === w.fr.to ? `at ${w.fr.from}` : `going from ${w.fr.from} to ${w.fr.to}`}, ${w.a.toFixed(1)} mm² of it at worst, near (${((w.at.lo[0] + w.at.hi[0]) / 2).toFixed(1)}, ${((w.at.lo[1] + w.at.hi[1]) / 2).toFixed(1)}), bent as the kinematic model draws it, not as the physics bends it: give it room there, or check it with physics on`,
+      'lamina.room',
+      { part: n, from: w.fr.from, to: w.fr.to, t: w.fr.t, area: w.a, at: w.at, physics: false },
+    );
+  if (!Object.keys(worst).length)
+    f(
+      'info',
+      `without the physics, each flexure was checked against the frame bent as the kinematic model draws it (smeared from its root to its tip), and runs into nothing: a folded or curved spring bends otherwise, so check its room with physics on`,
+      'lamina.room',
+      { physics: false },
+    );
+}
+
 // The checks on the mechanism as it moved, for lamina.mjs: nothing that moves runs into the frame in any frame
 // (planned, or as the physics moved it), a loose part (a disc) is held across the plane where it lies, the frame
 // bent by the flexures' pull and what pushes on it, at the end of each step and of the shot and at their worst
@@ -56,23 +107,7 @@ export async function checksStage({
   what,
 }) {
   if (!empty(parts.ground.shape)) {
-    const G = parts.ground.shape,
-      deep = gap / 2,
-      worst = {};
-    const own = Object.fromEntries(
-      Object.entries(parts)
-        .filter(([n, p]) => p.kind === 'flexure' && joints[n].from === 'ground')
-        .map(([n, p]) => [n, grow(intersect(p.shape, G), Math.max(gap * 2, 0.5))]),
-    ); // (where a flexure grows from the frame, and a little round it)
-    for (const fr of [...planned, ...physical])
-      for (const [n, o] of Object.entries(fr.parts)) {
-        if (n === 'ground' || (!parts[n] && !spec.free?.[n]) || empty(o)) continue;
-        let hit = intersect(o, G);
-        if (own[n]) hit = subtract(hit, own[n]);
-        if (empty(shrink(hit, deep))) continue;
-        const a = area(hit);
-        if (!worst[n] || a > worst[n].a) worst[n] = { a, fr, at: box(hit) };
-      }
+    const worst = roomHits({ parts, joints, gap, spec, frames: [...planned, ...physical] });
     for (const [n, w] of Object.entries(worst))
       f(
         'fail',

@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same body with no lip has no free end: its square corners are not arms",
+  "code": "lamina.free",
+  "level": "pass",
+  "must_not": ["lamina.rigid"]
+}
