@@ -28,7 +28,7 @@ export const SLOW = {
 };
 
 // The note cad prints once a run where the network is open to designs (before Node 25), a line of its own on stderr
-const NETWORK_NOTE = /^Note: designs can reach the network on Node \d+: [^\n]*\n/gm;
+const NETWORK_NOTE = /^Note: designs are kept off the network on Node \d+ by rulecad alone[^\n]*\n/gm;
 
 /**
  * A run of the cad command in a folder, its exit status kept: the one way cad's tests start the command.

@@ -479,20 +479,22 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   |---|---|---|---|---|
   | writes or deletes files | never | never | never | Node's permission model (no `--allow-fs-write`) |
   | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
-  | starts threads | yes, held as it is | never | never | the permission model (`--allow-worker` only where the hook needs one) |
-  | reads files | any in the folders it may read | the same | the same | the permission model: the workspace, the tool, the `node_modules` folders above them and the packages designs use |
-  | imports | the packages below and its project's files, and Node's own modules from a `.cjs` file of its project (`require()` passes the hook by there) | the same (by `module.constructor._load`, which passes the hook by) | the same | the import hook, which shuts only the ordinary roads: what Node's modules can then do, the other rows' holds limit |
-  | sends over the network | yes | yes | never | the permission model from Node 25 (no `--allow-net`); before it, only the ordinary roads are shut (`fetch` is gone, the hook refuses `node:` imports) |
+  | starts threads | never | never | never | the permission model (`--allow-worker` only where the hook needs one), and the runner, which shuts Node's modules to the design |
+  | reads files | only its project's files and the packages below, by importing them | the same | the same | the import hook, and below it the permission model, which holds a design that finds a way round the hook (through an allowed package's own CommonJS code, say) to the same folders: of the workspace only the design's own project, its `package.json` and the design's own cache folders (never another project; and since the permission model follows a link wherever it leads, a link anywhere in the project, its `node_modules` too, that leads to another project or out of the workspace stops the design before it runs, and a cache folder that holds a link is not read), and the tool, the `node_modules` folders above them and the packages designs use |
+  | imports | the packages below and its project's files: never Node's own modules, and never a CommonJS file (`.cjs`, or `require` and `module.exports`) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
+  | sends over the network | no way the tests know of | the same | never | from Node 25 the permission model (no `--allow-net`); before it, rulecad's runner alone (`fetch` and its kin are gone, none of Node's modules that reach the network loads, whoever asks, and the design's standard streams are plain ones with no socket behind them) |
 
   The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
   `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> (the hook's own list,
-  `ALLOWED` in `lib/sandbox-hooks.mjs`), and no `node:` modules by `import` or `require()`. `fetch` and its kin are
-  gone, but a design written to get round the hook can still load Node's own modules (the table's imports row), and
-  before Node 25 reach the network (through them, or the socket its own output is written to) and send what it read: cad says so once a run, `designs can reach the network on Node 24: use Node 25 or above for
-  designs you did not write`. Run only designs you trust, as with any code; from Node 25, one you did not write
-  can read what the table says, but can't write, start programs or send anything out. (`test/sandbox-docs.test.mjs`
-  and `test/sandbox.test.mjs` try the writing, reading, importing, programs and network rows on the Node they run on;
-  the other rows rest on the Node flags they name.)
+  `ALLOWED` in `lib/sandbox-hooks.mjs`), and no `node:` modules by `import` or `require()`. A design and its project's
+  files are ES modules (`import` and `export`): a CommonJS file of the project is refused before it runs, with
+  `designs can't load …: it is a CommonJS file`, as one could reach Node's own modules past the hook. Before Node 25
+  what keeps a design off the network is rulecad's own runner, in the design's own process, not Node: cad says so once
+  a run, `designs are kept off the network on Node 24 by rulecad alone, not by Node itself: use Node 25 or above for
+  designs you did not write`. Run only designs you trust, as with any code; from Node 25 Node itself holds the
+  writing, programs and network rows. (`test/sandbox-docs.test.mjs`, `test/sandbox-loader.test.mjs` and
+  `test/sandbox.test.mjs` try the writing, reading, importing, programs and network rows, and the ways round them, on
+  the Node they run on; the other rows rest on the Node flags they name.)
   It reads by real paths: a `node_modules` link spelled through another link, as macOS spells its temporary folders
   through `/tmp` and `/var`, is refused by name (make the link with the real path). A link inside the workspace that
   leads out of it (a design's file, a folder of its project or a rule set in `rules/` that is a link to a file

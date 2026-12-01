@@ -2,10 +2,11 @@
 // which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
 // own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
 // Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
-// import; before that it runs in a worker and sees only import, so a CommonJS file's require() passes it by. On every
-// Node a CommonJS file can still load Node's own modules past it through module.constructor._load: the hook shuts the
-// ordinary roads, not every one (the README's Sandbox table says what that leaves a design, which Node's permission
-// model holds).
+// import; before that it runs in a worker and sees only import. A CommonJS file has the CommonJS loader itself to hand
+// (module.constructor, require.cache), which can load Node's own modules past any hook: so no file of the project is
+// loaded as CommonJS (.cjs, or a .js file Node reads as CommonJS), on every Node. A design and its files are ES modules
+// (import and export), as the README says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
+// modules as well, before the design loads, for any other way to it (test/sandbox-loader.test.mjs tries them).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
 import fs from 'node:fs';
@@ -16,6 +17,38 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // (Not @rulecad/pcb: a board design reaches the board engine as v.pcb, which the runner loads as the tool's own
 // module. The engine imports Node's modules, which a package a design may import may not, and the permission model
 // holds it to reads only.)
+/**
+ * The only modules of Node's own the sandbox loads, for the tool's code (a design gets none): what the tool's packages
+ * use as they run (Manifold's loader asks for fs, path and url; a board's engine for crypto) and others like them,
+ * none of which reaches the network, another program, a worker or another loader. Every other module of Node's (net,
+ * http, dns, tls, tty, child_process, worker_threads, vm, inspector and the rest) is refused to every caller, by this
+ * hook and by the runner's lock on the CommonJS loader (sandbox-lock.mjs): before Node 25 that is what keeps the
+ * network shut, whatever way round the rest a design finds.
+ */
+export const QUIET = new Set(
+  (
+    'assert assert/strict buffer console constants crypto events fs fs/promises os path path/posix path/win32 ' +
+    'perf_hooks process punycode querystring readline readline/promises stream stream/consumers stream/promises ' +
+    'stream/web string_decoder timers timers/promises url util util/types zlib'
+  ).split(' '),
+);
+// Where these hooks run in the design's own thread (module.registerHooks), the design can change String.prototype,
+// Set.prototype and the like for everyone: what decides which of Node's modules load, and whether code is the
+// design's, uses functions taken here, before any design runs, and lists of its own.
+const call = Reflect.apply,
+  startsWith = String.prototype.startsWith,
+  slice = String.prototype.slice,
+  has = Set.prototype.has,
+  QUIET_NOW = new Set(QUIET),
+  NODES = new Set(builtinModules);
+const bare = (spec) => (call(startsWith, spec, ['node:']) ? call(slice, spec, [5]) : spec);
+/** Whether spec names a module of Node's own (with or without "node:"). @param {string} spec */
+export const isNodes = (spec) =>
+  typeof spec === 'string' && (call(startsWith, spec, ['node:']) || call(has, NODES, [spec]));
+/** Whether spec names one of Node's own modules the sandbox loads for the tool (QUIET). @param {string} spec */
+export const quiet = (spec) => typeof spec === 'string' && call(has, QUIET_NOW, [bare(spec)]);
+const within = (url, folder) => typeof url === 'string' && !!folder && call(startsWith, url, [folder]);
+
 /** The packages a design may import, by name (a file inside one too): the hook's one list, as the documents give it. */
 export const ALLOWED = [
   '@jscad/modeling',
@@ -100,15 +133,30 @@ export async function resolve(spec, context, next) {
   return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
 /** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after
- * the design's main has run); any other module as Node loads it. */
+ * the design's main has run); any other module as Node loads it, but a file of the project that is CommonJS. */
 export function loadHook(url, context, next) {
   return url === IMPORTED
     ? { format: 'module', source: `export default ${JSON.stringify([...imported])};`, shortCircuit: true }
-    : next(url, context);
+    : notCommonJS(url, next(url, context));
 }
 /** The import hook's load, in a worker (older Node): as loadHook. */
 export async function load(url, context, next) {
-  return url === IMPORTED ? loadHook(url, context) : next(url, context);
+  return url === IMPORTED ? loadHook(url, context) : notCommonJS(url, await next(url, context));
+}
+// A file of the project that Node would run as CommonJS (format 'commonjs', or 'commonjs-typescript' for a .cts) is
+// refused before it runs: it would have module.constructor, the CommonJS loader, which hands out Node's own modules
+// whatever this hook says. (A package kept in the project's node_modules is the project's too, and held the same.)
+function notCommonJS(url, r) {
+  if (within(url, project) && typeof r?.format === 'string' && call(startsWith, r.format, ['commonjs'])) {
+    const file = fileURLToPath(url.replace(/[?#].*$/, ''));
+    throw Object.assign(
+      new Error(
+        `designs can't load ${file}: it is a CommonJS file (require and module.exports), and a design's files are ES modules (import and export). In the sandbox a CommonJS file could reach Node's own modules, so none is loaded. Write it with import and export (a .js file in a workspace whose package.json says "type": "module", or a .mjs file)`,
+      ),
+      { code: 'design.sandbox' },
+    );
+  }
+  return r;
 }
 // A file of the project the design reached by a relative path is noted (a package's copy kept in the project's
 // node_modules is not the design's own code: it changes with an install, as the tool's packages do)
@@ -167,12 +215,12 @@ const packageOf = (spec) => ALLOWED.find((a) => spec === a || spec.startsWith(`$
 // uses, or a copy in the project: not through a link out of the project to some other folder of the same name.
 const after = (spec, r) => {
   if (isRelative(spec)) {
-    if (!r.url.startsWith(project)) throw deny(spec, 'it is outside the project');
+    if (!within(r.url, project)) throw deny(spec, 'it is outside the project');
     return r;
   }
   const name = packageOf(spec),
     inside = homes[name];
-  if (!r.url.startsWith(project) && !(inside && r.url.startsWith(inside))) {
+  if (!within(r.url, project) && !within(r.url, inside)) {
     const to = r.url.startsWith('file:') ? fileURLToPath(r.url) : r.url;
     const own = inside ? ` (${fileURLToPath(inside)})` : '';
     throw deny(
@@ -198,11 +246,17 @@ const climbs = (spec, name) =>
       .some(odd));
 // Everything under the project is the design's code, a node_modules folder there included
 function check(spec, context) {
-  const fromDesign = project && context.parentURL?.startsWith(project);
+  const fromDesign = within(context.parentURL, project);
+  // (whoever imports it: code of the design's that has worked its way to the CommonJS loader can make a module that
+  // says it is a file of the tool's, sandbox-lock.mjs says how, so the tool's own code is held to the same list)
+  if (!fromDesign && isNodes(spec) && !quiet(spec) && bare(spec) !== 'module')
+    throw deny(
+      spec,
+      "in the sandbox none of Node's own modules that reach the network, other programs or workers is loaded",
+    );
   if (!fromDesign) packageCheck(spec, context);
   if (fromDesign) {
-    if (spec.startsWith('node:') || builtinModules.includes(spec))
-      throw deny(spec, 'a design only makes shapes (no files, network or programs)');
+    if (isNodes(spec)) throw deny(spec, 'a design only makes shapes (no files, network or programs)');
     if (!isRelative(spec)) {
       const name = packageOf(spec);
       if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);

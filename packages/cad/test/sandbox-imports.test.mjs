@@ -105,10 +105,11 @@ test('sandbox imports: an allowed package reached through a link that leads out 
       path.join(ws, 'projects/demo/node_modules/@jscad/modeling'),
       'junction',
     );
-    const said = cad.refused(/designs can't import/, 'check', 'demo/linked');
+    // (the link, to a folder of the workspace the design may not read, stops the design before it runs: #663; the
+    // import hook's own refusal, below, is the wall behind it)
+    const said = cad.refused(/is a link to .*which a design of this project may not read/, 'check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
-    assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
-    assert.match(said, /npm ls @jscad\/modeling/, 'the message says what to do');
+    assert.match(said, /projects[\\/]demo[\\/]node_modules[\\/]@jscad[\\/]modeling/, 'the message names the link');
   } finally {
     done();
   }
@@ -146,7 +147,7 @@ export async function main (v) {
 }
 `;
     object(ws, 'demo/tests', { variables: vars }, test);
-    // The same through require, from a CommonJS file of the project
+    // The same through require, from a CommonJS file of the project: no such file is loaded (sandbox-loader.test.mjs)
     fs.writeFileSync(
       path.join(ws, 'projects/demo/objects/load.cjs'),
       "require('@jscad/modeling/src/connectors/transform.test.js')\n",
@@ -157,20 +158,19 @@ export async function main (v) {
       { variables: vars },
       test.replace("await import('@jscad/modeling/src/connectors/transform.test.js')", "await import('./load.cjs')"),
     );
+    assert.match(cad.refused(/designs can't load/, 'check', 'demo/required'), /load\.cjs: it is a CommonJS file/);
     // (Node without module.registerHooks runs the hooks in a worker, which never sees a require() made inside a
-    // CommonJS file: there the run still fails, as this workspace has no ava, but not by the filter's own refusal)
-    for (const name of ['tests', 'required']) {
-      if (!inThread) {
-        assert.doesNotMatch(cad.refused(/ava/, 'check', `demo/${name}`), /GOT /);
-        continue;
-      }
-      const said = cad.refused(/designs can't import/, 'check', `demo/${name}`);
+    // CommonJS file of the package: there the run still fails, as this workspace has no ava, but not by the filter's
+    // own refusal)
+    if (!inThread) assert.doesNotMatch(cad.refused(/ava/, 'check', 'demo/tests'), /GOT /);
+    else {
+      const said = cad.refused(/designs can't import/, 'check', 'demo/tests');
       assert.match(
         said,
         /designs can't import "ava": .*transform\.test\.js would import it, and its package @jscad\/modeling doesn't depend on it/,
-        `${name}: ${said}`,
+        said,
       );
-      assert.doesNotMatch(said, /Cannot find module/, `${name}: refused before Node looked for it`);
+      assert.doesNotMatch(said, /Cannot find module/, 'refused before Node looked for it');
     }
     // Every allowed package still loads what it depends on (frames reaches @rulecad/fixings and @rulecad/rules, say)
     object(
