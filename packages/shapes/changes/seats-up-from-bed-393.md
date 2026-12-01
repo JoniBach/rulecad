@@ -12,7 +12,8 @@ bump: minor
 ### Added
 
 - `bearingSeat` and `lm8uuPocket` take `thickness` with `through: true`: the part's thickness along the seat, which the
-  relief or the rod's hole runs out of. Left out, it is the depth they ran to before.
+  relief or the rod's hole runs out of. Left out, it is the depth they ran to before, except for `bearingSeat`
+  going up from the bed (below).
 - `nutPocket` takes `bridge`: across a part, a hexagon's top flat longer than that rises at 45° from each end to a flat
   that wide. Left out, the pocket is drawn as before.
 

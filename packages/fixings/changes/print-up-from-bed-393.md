@@ -1,6 +1,6 @@
 ---
 title: holes, seats, nut pockets and nut slots print without supports
-bump: patch
+bump: minor
 ---
 ### Fixed
 
@@ -16,6 +16,12 @@ bump: patch
 - A nut slot from the side (`nutTrap`, `squareNutSlot`) had a roof exactly as wide as the printer bridges, with no
   margin. Its roof now rises to a flat 0.8 of the bridge wide. The share is `DEFAULTS.bridge_share`, an estimate until
   the fixings coupon measures it. The model has `flat`.
+
+### Added
+
+- `DEFAULTS.bridge_share`, the share of the printer's bridge a seat's flat roof is drawn to (0.8, an estimate).
+- `nutTrap` and `nutTrapModel` take `flat`: the widest flat the slot's roof is drawn to, in mm, up to the printer's
+  whole bridge, for a slot with no room for the higher roof (its finding then says little margin is left).
 
 For someone upgrading: printed shapes move, so a design's model, weight and release snapshot change. A hole going up
 from the bed with no `thickness` cuts a 45° point just past its depth: where the part is exactly that thick the point

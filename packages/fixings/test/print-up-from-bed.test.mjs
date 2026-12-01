@@ -90,8 +90,9 @@ test("a nut trap's roof is drawn to a share of the printer's bridge, and printch
     const what = `${M} nut trap from the side of a screw standing up`,
       cut = nutTrap(M, { axis: 'z', into: '+x', depth: 10, at: [-W / 2, 0, H / 2] }),
       part = subtract(block, cut, hole(M, { into: '-z', at: [-W / 2 + 10, 0, H], depth: H }));
-    assert.ok(cut.model.flat <= flat + 1e-9, `${what}: a flat of ${cut.model.flat} mm`);
+    // (the drawn roof first: what printcheck measures, then what the model says)
     assert.deepEqual(troubles(part), [], what);
     assert.ok(widest(part) <= flat + 0.05, `${what}: ${widest(part)} mm`);
+    assert.ok(cut.model.flat <= flat + 1e-9, `${what}: a flat of ${cut.model.flat} mm`);
   }
 });
