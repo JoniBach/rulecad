@@ -85,12 +85,12 @@ test("frame.deflection: a beam's own sag is its bending from where it is held, s
       stub.map((x) => x.text).join('\n'),
     );
     // and cad frame --size holds the stub to the same: no deeper profile anywhere to hold the stub still
-    const sized = JSON.parse(cad('frame', 'frame/stub', '--size', '--json'));
-    assert.ok(sized.sizing.ok);
+    const sized = cad.json('frame', 'frame/stub', '--size', '--json');
+    assert.equal(sized.ok, true, JSON.stringify(sized));
     assert.deepEqual(
-      sized.sizing.groups.map((g) => g.choice),
+      sized.groups.map((g) => g.choice),
       ['2020-misumi-hfs5', '2020-misumi-hfs5'],
-      JSON.stringify(sized.sizing.groups.map((g) => g.governs)),
+      JSON.stringify(sized.groups.map((g) => g.governs)),
     );
     // the same rail held at one end only, a cantilever: its tip's drop, w L⁴ / 8 E I, about 5.9 mm, against 4.17 mm
     write(ws, 'projects/frame/assemblies/arm.json', {
@@ -103,6 +103,24 @@ test("frame.deflection: a beam's own sag is its bending from where it is held, s
     assert.equal(arm.length, 1);
     assert.equal(arm[0].level, 'fail');
     assert.ok(arm[0].values.sag > 5.5 && arm[0].values.sag < 6.3, `${arm[0].values.sag} mm at the tip`);
+    // the arm with the stub hanging from its middle: the stub is carried by the arm, not holding it, so the arm keeps its
+    // tip's whole drop (measured from a line through the stub's place, it would read about 1.7 mm and pass)
+    write(ws, 'projects/frame/assemblies/armstub.json', {
+      title: 'An arm and a stub',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [1500, 0, 0] },
+        { id: 'z1', beam: { profile: '2020-misumi-hfs5' }, from: [750, 0, -10], to: [750, 0, -70] },
+      ],
+      joins: [{ kind: 'blind', a: 'z1.a', b: 'x1.bottom@750' }],
+      frame: { supports: { 'x1.a': 'fixed' } },
+    });
+    const armStub = cad
+      .findings('check', 'frame/armstub', '--json')
+      .filter((x) => x.code === 'frame.deflection' && x.refs.beam === 'x1');
+    assert.equal(armStub.length, 1, armStub.map((x) => x.text).join('\n'));
+    assert.equal(armStub[0].level, 'fail');
+    assert.ok(armStub[0].values.sag > 5.5 && armStub[0].values.sag < 6.5, `${armStub[0].values.sag} mm at the tip`);
   } finally {
     done();
   }

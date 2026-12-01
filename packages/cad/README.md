@@ -1089,8 +1089,9 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   Every beam is held to its own span over 360 too (or `frame.limit` where given; never the task's accuracy), by its
   worst sag anywhere along its length (each element's stations, not only its ends and joins), loaded or not: each beam
   over it fails, and where none is, the beam nearest its limit is said as the one pass. That sag is the beam's own
-  bending, measured from the line through where it is held (its supports and its joins), so a short beam hanging from
-  the middle of a long rail is not failed for the rail's sag; a beam held at one end only keeps its tip's whole drop. A 3 m rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1:
+  bending, measured from the line through where it is held (its supports, and its joins to beams that reach a support
+  without passing through it), so a short beam hanging from the middle of a long rail is not failed for the rail's
+  sag; a beam held at one end only keeps its tip's whole drop, whatever hangs from it. A 3 m rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1:
   5 w L⁴ / 384 E I), against 8.33 mm, and fails.
   A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
   the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each

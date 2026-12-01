@@ -1271,15 +1271,37 @@ function sagAlong(r, beam, from, to, down) {
 }
 
 /**
- * Where a beam of a frame is held: each support on it and each join's end on it (a's end, or where it lands on b), in mm
- * from its end a, least first. @param {object} fm frameModelOf's @param {object} beam one of fm.beams
+ * Where a beam of a frame is held: each support on it, and each join's end on it (a's end, or where it lands on b) whose
+ * other beam reaches a support without passing through this one, in mm from its end a, least first. A beam that only
+ * hangs from it (a stub on a cantilever arm) is carried, not holding: it does not count, so the arm keeps its tip's whole
+ * drop. @param {object} fm frameModelOf's @param {object} beam one of fm.beams
  * @returns {number[]}
  */
 export function heldAlong(fm, beam) {
-  const at = [
-    ...fm.supports.filter((x) => x.beam === beam).map((x) => x.z),
-    ...fm.joins.flatMap((x) => [...(x.A === beam ? [x.za] : []), ...(x.B === beam ? [x.zb] : [])]),
-  ];
+  const grounded = new Set(fm.supports.map((x) => x.beam).filter((b) => b !== beam)),
+    reaches = new Set(grounded),
+    todo = [...grounded];
+  while (todo.length) {
+    const b = todo.pop();
+    for (const x of fm.joins)
+      for (const [p, q] of [
+        [x.A, x.B],
+        [x.B, x.A],
+      ])
+        if (p === b && q !== beam && !reaches.has(q)) {
+          reaches.add(q);
+          todo.push(q);
+        }
+  }
+  const joined = (holding) =>
+    fm.joins.flatMap((x) => [
+      ...(x.A === beam && (!holding || reaches.has(x.B)) ? [x.za] : []),
+      ...(x.B === beam && (!holding || reaches.has(x.A)) ? [x.zb] : []),
+    ]);
+  const own = fm.supports.filter((x) => x.beam === beam).map((x) => x.z),
+    held = [...own, ...joined(true)],
+    // held through nothing that reaches a support (a part on its own): every join, as before
+    at = held.length ? held : joined(false);
   return [...new Set(at)].sort((p, q) => p - q);
 }
 

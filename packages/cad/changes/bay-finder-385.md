@@ -14,9 +14,9 @@ bump: patch
   itself was never held to its span: a 3 m rail of 2020 held at its ends sags about 9.96 mm, against 8.33 mm, with no
   finding. Every beam's worst sag along its length is now held to its span over 360 (or the
   assembly's `frame.limit`): each beam over it fails, and where none is, the beam nearest its limit is said as the one
-  pass. The sag is the beam's own bending, measured from the line through where it is held (its supports and joins),
-  so a short beam hanging from a long rail is not failed for the rail's sag; a beam held at one end keeps its tip's
-  whole drop. `cad frame --size` holds every beam to the same (with `@rulecad/fea`'s new `held`).
+  pass. The sag is the beam's own bending, measured from the line through where it is held (its supports, and its
+  joins to beams that reach a support without passing through it), so a short beam hanging from a long rail is not
+  failed for the rail's sag; a beam held at one end keeps its tip's whole drop, whatever hangs from it. `cad frame --size` holds every beam to the same (with `@rulecad/fea`'s new `held`).
 - The sag picture (`<assembly>.frame-sag.svg`, `cad beams`) read its 'at most' figure from the frame's nodes, the beams'
   ends and joins, so it said 0.039 mm for a frame whose rails sag 5 mm in their middles. It now reads every element's
   stations, the worst along any beam.
