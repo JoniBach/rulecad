@@ -42,6 +42,11 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 ## Changing a design
 1. `npx cad history <project>/<object>` first: read the print log. A failed print is the reason for most changes:
    fix the rule or variable it points at (a measured fit beats a community rule).
+   A figure the person measured goes back with `npx cad measured <project>/<assembly> <name>=<value>`: report what it
+   says moved. `--table` (`--json`) lists what is still unmeasured and the coupon that measures each. A figure of the
+   other sign, or under half or over twice the old one (a tenth to ten times for an estimate), is refused as a likely
+   slip: ask the person to measure again, and add `--force` only once they confirm it. `--strike <date> <name>` takes
+   a mistaken row out of the ledger; set the rule file it names back too.
 2. Change, then check, preview and look, as for a new part. Change values with `npx cad set <project>/<object>
    name=value` and assemblies with `npx cad add fit|joint|item|beam|pose|fasten|join|guide|load …`, `npx cad set
    <project>/<assembly> x1.at=… joins.0.kind=…`, `npx cad move` and `npx cad remove`: they keep the file's layout and

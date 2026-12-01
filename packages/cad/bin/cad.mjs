@@ -40,7 +40,7 @@ import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
 import { isAssembly, buildAssembly, checkAssembly, shapes, sweep, wireTubesOf } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
-import { errorData, near } from '../lib/errors.mjs';
+import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText, cached } from '../lib/host.mjs';
 import {
@@ -193,7 +193,12 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad measured <project>/<assembly> <name>=<value> …   a measurement, where the estimate was: a rule (x1c.press=0.08) or a
                                     check's prediction (task.accuracy=0.8): says what moved, and keeps a ledger of predicted
                                     against measured, shown by cad history [--unit mm] [--source "how"] [--rule "what it is"]
-                                    [--table: what the assembly still assumes, as Markdown; --out MEASURE.md: kept in that file]
+                                    [--force: a figure of the other sign, or under half or over twice the one it replaces (a tenth
+                                    to ten times, an estimate's), refused as a slip without it]
+                                    [--table: every estimate, community figure and default the assembly still rests on, the coupon
+                                    that measures each, and its predictions, as Markdown; --json: as data; --out MEASURE.md: kept there]
+                                    [--strike <date> <name>[=<figure>]: a row taken out of the ledger; the rule set it went into is
+                                    left as it is, and the command says what it still holds]
                                     The fixings coupon's rules need no --rule: x1c.pilot_m4, x1c.insert_m3 (and _petg for one
                                     plastic), x1c.nut_fit, x1c.nut_slip, x1c.thread_gap, x1c.thread_flank (45 or 60)
                                     The slot coupon's need no --rule: x1c.slot_fit, x1c.printed_slot_fit; a slot measured by
@@ -270,6 +275,7 @@ const COMMANDS = [
 ];
 const OPTIONS = [
   'table',
+  'strike',
   'calibrate',
   'check',
   'turns',
@@ -3205,8 +3211,10 @@ async function listCommand(what, ref) {
 }
 
 async function measuredCommand(ref) {
-  const { recordMeasured, assumptionsTable, writeTable, ledgerLines } = await import('../lib/measured.mjs');
+  const { recordMeasured, assumptions, assumptionsTable, writeTable, ledgerLines, strikeLedger } =
+    await import('../lib/measured.mjs');
   if (opt('table')) {
+    if (opt('json')) return console.log(JSON.stringify(await assumptions(ref), null, 2));
     const table = await assumptionsTable(ref);
     if (opt('out')) {
       writeTable(path.resolve(opt('out')), table);
@@ -3214,16 +3222,29 @@ async function measuredCommand(ref) {
     }
     return console.log(table);
   }
+  if (args.includes('--strike')) return strikeCommand(ref, strikeLedger);
   const values = Object.fromEntries(
     positional()
       .slice(2)
       .map((x) => {
         const i = x.indexOf('=');
         if (i < 1) throw new Error(`usage: cad measured <project>/<assembly> <name>=<value> … (got "${x}")`);
-        return [x.slice(0, i), Number(x.slice(i + 1))];
+        const v = x.slice(i + 1).trim();
+        // (Number('') is 0: an empty figure would be written as 0, the most trusted kind)
+        if (!v)
+          throw new CadError(
+            'measured.value',
+            `${x.slice(0, i)} has no figure after its "=": give the one measured (${x.slice(0, i)}=0.25)`,
+          );
+        return [x.slice(0, i), Number(v)];
       }),
   );
-  const r = await recordMeasured(ref, values, { unit: opt('unit'), source: opt('source'), rule: opt('rule') });
+  const r = await recordMeasured(ref, values, {
+    unit: opt('unit'),
+    source: opt('source'),
+    rule: opt('rule'),
+    force: !!opt('force'),
+  });
   if (opt('json')) return console.log(JSON.stringify({ entries: r.entries, moved: r.moved }, null, 2));
   for (const l of ledgerLines(r.entries)) say(l);
   for (const m of r.moved)
@@ -3233,6 +3254,25 @@ async function measuredCommand(ref) {
         : `  ${m.code}: ${m.text}`,
     );
   if (!r.moved.length) say('  nothing the checks say has moved');
+}
+
+// cad measured <project>/<assembly> --strike <date> <name>: a row taken out of the ledger (a slip written as measured).
+// The rule set it went into is a file of its own: the command says what it still holds, and leaves it as it is
+async function strikeCommand(ref, strikeLedger) {
+  const date = opt('strike'),
+    names = positional().slice(2);
+  if (names.length !== 1)
+    throw new CadError(
+      'measured.usage',
+      `usage: cad measured <project>/<assembly> --strike <date> <name>[=<figure>]: the date and the name of the row to take out, as cad history ${ref} shows them`,
+    );
+  const r = strikeLedger(ref, date, names[0]);
+  if (opt('json')) return console.log(JSON.stringify(r, null, 2));
+  say(
+    `struck ${r.struck.length === 1 ? 'a row' : `${r.struck.length} rows`} from projects/${ref.split('/')[0]}/ledger.jsonl:`,
+  );
+  for (const l of r.lines) say(`  ${l}`);
+  if (r.rule) say(r.rule.said);
 }
 
 async function ledger(project, name) {
