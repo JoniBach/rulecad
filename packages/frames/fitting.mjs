@@ -11,13 +11,14 @@
 // z = 0; it prints contact face up (its tongues on top). Units: mm, N, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, counterbore, fixingModel } from '@rulecad/fixings';
-import { grid as feGrid, analyse, surfaceStress } from '@rulecad/fea';
+import * as fea from '@rulecad/fea';
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import { profileModel } from './profile.mjs';
 import { nutFor, NUT_KINDS } from './slotnut.mjs';
 
+const { grid: feGrid, analyse, surfaceStress } = fea;
 const { polygon, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { subtract, union, intersect } = jscad.booleans;
@@ -390,7 +391,48 @@ function pieces(lo, hi, at, gap, least = 2) {
 }
 
 // ---------- finite elements on the part as drawn ----------
-const MEMO = new Map();
+// The results worked out in this session, by key: the last MEMO_LIMIT of them, the oldest let go first (a sized
+// fitting asks for a few thicknesses, an assembly a few fittings), so an editor left open does not grow it for ever.
+// cad keeps them on disk as well (its .cache/fitting), through o.cache.
+const MEMO_LIMIT = 64,
+  MEMO = new Map();
+function remember(key, out) {
+  MEMO.delete(key); // (set again, it is the newest)
+  MEMO.set(key, out);
+  if (MEMO.size > MEMO_LIMIT) MEMO.delete(MEMO.keys().next().value);
+}
+// Code as it runs: without its lines that are only a comment, and without blank lines, so that rewording a comment
+// keeps a key and a change to the code moves it. (A comment after code on the same line stays in.)
+function codeOnly(text) {
+  let inComment = false;
+  return String(text)
+    .split('\n')
+    .filter((line) => {
+      const t = line.trim();
+      // (a block comment's lines, kept only where code follows its end on the same line)
+      if (inComment || t.startsWith('/*')) {
+        const end = t.indexOf('*/', inComment ? 0 : 2);
+        inComment = end < 0;
+        return !inComment && t.slice(end + 2).trim() !== '';
+      }
+      return t !== '' && !t.startsWith('//');
+    })
+    .join('\n');
+}
+// A short hash of a text (cyrb53: two 32-bit FNV-like streams, 53 bits as hexadecimal): enough to tell versions of the
+// code apart, and it runs in a browser as well, where node's crypto is not to be had
+function hash53(text) {
+  let a = 0xdeadbeef,
+    b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
+}
 /**
  * A fitting bent by its load, by finite elements on cubes (@rulecad/fea): cells in the part where inside() holds at
  * their sample points, held where held() holds, the force shared over the nodes where loaded() holds. Read: the
@@ -411,6 +453,7 @@ export function fittingFE(o) {
     kept = o.cache?.get(key),
     hit = kept ?? MEMO.get(key);
   if (hit) {
+    remember(key, hit);
     if (o.cache && !kept) o.cache.set(key, hit);
     return hit;
   }
@@ -486,10 +529,32 @@ export function fittingFE(o) {
         stress = nodes[id];
       }
   const out = { deflection: r3(Math.abs(deflection)), stress: r3(stress), cell: r3(cell), across, cells: g.cells };
-  MEMO.set(key, out);
+  remember(key, out);
   o.cache?.set(key, out);
   return out;
 }
+
+/**
+ * The code a fitting's finite-element results are worked out by, as a short hash: fittingFE, the bracket and plate
+ * models that set their parts and loads, and every function @rulecad/fea exports, without comments or blank lines. The
+ * results are kept under it (bracketModel's and plateModel's keys start with it), so a change to any of that code
+ * works them out again, where a number written by hand had to be remembered. (fea's functions it does not export are
+ * read here only through the ones it does; cad adds fea's whole code to the keys of the results it keeps on disk.)
+ */
+export const fittingCode = hash53(
+  [
+    fittingFE,
+    inPoly,
+    bracketModel,
+    plateModel,
+    ...Object.entries(fea)
+      .filter(([, f]) => typeof f === 'function')
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([, f]) => f),
+  ]
+    .map((f) => codeOnly(f.toString()))
+    .join('\n'),
+);
 
 // Size a part's thickness from its load: from a start, thicker by the square root of the shortfall (stress goes with
 // the square of a bending member's thickness) until the margin is met, thinner while it is more than spread times it
@@ -714,7 +779,23 @@ export function bracketModel(profile, o = {}) {
     const loaded = ([x, y, z]) => Math.hypot(y - s, z - c) <= grip && x <= t + 1e-6;
     const near = ([x, y, z]) =>
       Math.hypot(x - s, z - c) <= grip + 1.5 * (t / 3) || Math.hypot(y - s, z - c) <= grip + 1.5 * (t / 3);
-    const key = JSON.stringify(['bracket', 3, section, G.pocket, w, c, r, grip, dB, dA, tw(sb), tw(sa), F, E, nu]);
+    const key = JSON.stringify([
+      'bracket',
+      fittingCode,
+      section,
+      G.pocket,
+      w,
+      c,
+      r,
+      grip,
+      dB,
+      dA,
+      tw(sb),
+      tw(sa),
+      F,
+      E,
+      nu,
+    ]);
     const fe = fittingFE({
       key,
       box: { lo: [-dA, -dB, 0], hi: [L, L, w] },
@@ -1195,7 +1276,7 @@ export function plateModel(profile, o = {}) {
     const near = ([x, y]) => screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) <= grip + t / 2);
     const xs = outline.map((q) => q[0]),
       ys = outline.map((q) => q[1]);
-    const key = JSON.stringify(['plate', 3, outline, screws, t, r, grip, F, E, nu]);
+    const key = JSON.stringify(['plate', fittingCode, outline, screws, t, r, grip, F, E, nu]);
     const fe = fittingFE({
       key,
       box: { lo: [Math.min(...xs), Math.min(...ys), 0], hi: [Math.max(...xs), Math.max(...ys), t] },

@@ -17,7 +17,12 @@ test("an optimisation's densities are kept by everything that makes them: the pr
   // the call that hands the problem to the solver, with its settings, is in it too: a setting added there (tol, move) optimises again
   assert.match(code.cad, /optimise\(spec, \{ backend: threadsBackend/);
   assert.doesNotMatch(code.solver, /shapes from results/);
-  assert.equal(code.threads, fs.readFileSync(fileURLToPath(import.meta.resolve('@rulecad/fea/threads')), 'utf8'));
+  // (the code without its comment lines and blank lines: rewording a comment keeps the densities, cache-salts.test.mjs)
+  const { codeOnly } = await import('../lib/code-text.mjs');
+  assert.equal(
+    code.threads,
+    codeOnly(fs.readFileSync(fileURLToPath(import.meta.resolve('@rulecad/fea/threads')), 'utf8')),
+  );
   // a change to any one piece (cad's own holdEmpty among them, which the key once left out) moves the key, and so does
   // the problem; scripts/dimension-diff.mjs shares the densities between commits on this key alone
   for (const k of Object.keys(code))

@@ -2482,100 +2482,6 @@ export function bounds(r) {
   return [...lo, ...hi];
 }
 
-// ---------- shapes from results ----------
-
-/**
- * Where a result has undercuts: empty cells (below iso) with a solid one between them and the tool's side, along the
- * line to it (or, with parting, to their half's side). What drawFilter prevents, measured on densities as made. From
- * several sides (from: ['+z', '-x']), the cells no side reaches; with tool (radius, cells), also the cells the tool's
- * end can't get to (a pocket narrower than it, an inside corner tighter); with draft (degrees, a mould's), the cells
- * a wall without that draft would leave behind. The same filters as the optimiser's, on the result made solid or empty.
- * @param {{ nx: number, ny: number, nz?: number }} size @param {ArrayLike<number>} density
- * @param {{ from: string | string[], parting?: number, iso?: number, tool?: number, draft?: number }} o
- * @returns {{ count: number, cells: number[] }} the hidden cells (indices)
- */
-export function undercuts({ nx, ny, nz = 1 }, density, { from, parting, iso = 0.5, tool, draft }) {
-  const size = { nx, ny, nz },
-    cast = parting != null || draft;
-  // (a plate cut through from +z or -z: every cell a column through it, nothing hidden, unless a tool's size is asked)
-  if (!cast && !tool && nz === 1 && [from].flat().some((s) => /^[+-]z$/.test(s))) return { count: 0, cells: [] };
-  const f = cast
-    ? processFilter(size, { cast: parting != null ? { draw: from, parting } : from, draft })
-    : processFilter(size, { mill: from, tool });
-  const solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)),
-    made = f.apply(solid, new Float64Array(solid.length));
-  const cells = [];
-  for (let e = 0; e < solid.length; e++) if (!solid[e] && made[e] >= 0.5) cells.push(e);
-  return { count: cells.length, cells };
-}
-
-/**
- * How grey a result is: the share of its design cells (free, inside the space) that are neither empty nor solid,
- * between a tenth and nine tenths. A clear design has a few per cent, on its edges; much more and the outline drawn
- * at half density is a guess at a part, not the part. A process or a tie that leaves no clear part (a 2D section
- * milled from its side: a grey column bends as stiffly as a solid one of its share's height) shows as grey.
- * @param {ArrayLike<number>} density @param {ArrayLike<number>} [passive] nonzero for cells that are not free
- * @returns {number} 0 to 1
- */
-export function grey(density, passive) {
-  let free = 0,
-    mid = 0;
-  for (let e = 0; e < density.length; e++)
-    if (!passive || !passive[e]) {
-      free++;
-      if (density[e] > 0.1 && density[e] < 0.9) mid++;
-    }
-  return free ? mid / free : 0;
-}
-
-/**
- * Enclosed voids: empty cells (below iso) that no path of empty cells, face to face, joins to the grid's edge. Powder
- * left in them can't be got out of a powder bed print, nor a core out of a casting. Each void's cells, its volume
- * (mm³, or mm² in 2D) and its centre (mm, from origin).
- * @param {{ nx: number, ny: number, nz?: number, h: number }} size @param {ArrayLike<number>} density
- * @param {{ iso?: number, origin?: number[] }} [o]
- * @returns {{ cells: number[], volume: number, at: number[] }[]}
- */
-export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}) {
-  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
-    dim = n.length,
-    cells = density.length,
-    stride = [1, nx, nx * ny];
-  const seen = new Uint8Array(cells),
-    coord = (e, a) => Math.floor(e / stride[a]) % n[a],
-    empty = (e) => density[e] < iso;
-  const flood = (seed) => {
-    const list = [seed];
-    seen[seed] = 1;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      for (let a = 0; a < dim; a++)
-        for (const s of [-1, 1]) {
-          const c = coord(e, a) + s;
-          if (c < 0 || c >= n[a]) continue;
-          const f = e + s * stride[a];
-          if (!seen[f] && empty(f)) {
-            seen[f] = 1;
-            list.push(f);
-          }
-        }
-    }
-    return list;
-  };
-  // Everything empty that reaches the edge first; what's left empty is enclosed
-  for (let e = 0; e < cells; e++)
-    if (!seen[e] && empty(e) && n.some((m, a) => coord(e, a) === 0 || coord(e, a) === m - 1)) flood(e);
-  const out = [],
-    o = origin || new Array(dim).fill(0);
-  for (let e = 0; e < cells; e++)
-    if (!seen[e] && empty(e)) {
-      const list = flood(e),
-        at = n.map((_, a) => o[a] + h * (list.reduce((s, c) => s + coord(c, a), 0) / list.length + 0.5));
-      out.push({ cells: list, volume: list.length * h ** dim, at });
-    }
-  return out;
-}
-
 /**
  * The virtual temperature (Liu, Li, Chen, Tong and Cheng 2015, "An identification method for enclosed voids
  * restriction in manufacturability design for additive manufacturing structures", Frontiers of Mechanical Engineering
@@ -2716,7 +2622,106 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
   };
 }
 
-// (Everything above decides the densities; everything below only draws them, so results can be kept by the code above)
+const fmt = (n) => String(Number(n.toFixed(2)));
+// To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
+const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
+  down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
+
+// ---------- shapes from results ----------
+// Everything above decides the densities; everything below only draws them. cad keeps an optimisation's densities by
+// the code above this line (its densityCode), so whatever the solver calls must stay above it.
+
+/**
+ * Where a result has undercuts: empty cells (below iso) with a solid one between them and the tool's side, along the
+ * line to it (or, with parting, to their half's side). What drawFilter prevents, measured on densities as made. From
+ * several sides (from: ['+z', '-x']), the cells no side reaches; with tool (radius, cells), also the cells the tool's
+ * end can't get to (a pocket narrower than it, an inside corner tighter); with draft (degrees, a mould's), the cells
+ * a wall without that draft would leave behind. The same filters as the optimiser's, on the result made solid or empty.
+ * @param {{ nx: number, ny: number, nz?: number }} size @param {ArrayLike<number>} density
+ * @param {{ from: string | string[], parting?: number, iso?: number, tool?: number, draft?: number }} o
+ * @returns {{ count: number, cells: number[] }} the hidden cells (indices)
+ */
+export function undercuts({ nx, ny, nz = 1 }, density, { from, parting, iso = 0.5, tool, draft }) {
+  const size = { nx, ny, nz },
+    cast = parting != null || draft;
+  // (a plate cut through from +z or -z: every cell a column through it, nothing hidden, unless a tool's size is asked)
+  if (!cast && !tool && nz === 1 && [from].flat().some((s) => /^[+-]z$/.test(s))) return { count: 0, cells: [] };
+  const f = cast
+    ? processFilter(size, { cast: parting != null ? { draw: from, parting } : from, draft })
+    : processFilter(size, { mill: from, tool });
+  const solid = Float64Array.from(density, (d) => (d >= iso ? 1 : 0)),
+    made = f.apply(solid, new Float64Array(solid.length));
+  const cells = [];
+  for (let e = 0; e < solid.length; e++) if (!solid[e] && made[e] >= 0.5) cells.push(e);
+  return { count: cells.length, cells };
+}
+
+/**
+ * How grey a result is: the share of its design cells (free, inside the space) that are neither empty nor solid,
+ * between a tenth and nine tenths. A clear design has a few per cent, on its edges; much more and the outline drawn
+ * at half density is a guess at a part, not the part. A process or a tie that leaves no clear part (a 2D section
+ * milled from its side: a grey column bends as stiffly as a solid one of its share's height) shows as grey.
+ * @param {ArrayLike<number>} density @param {ArrayLike<number>} [passive] nonzero for cells that are not free
+ * @returns {number} 0 to 1
+ */
+export function grey(density, passive) {
+  let free = 0,
+    mid = 0;
+  for (let e = 0; e < density.length; e++)
+    if (!passive || !passive[e]) {
+      free++;
+      if (density[e] > 0.1 && density[e] < 0.9) mid++;
+    }
+  return free ? mid / free : 0;
+}
+
+/**
+ * Enclosed voids: empty cells (below iso) that no path of empty cells, face to face, joins to the grid's edge. Powder
+ * left in them can't be got out of a powder bed print, nor a core out of a casting. Each void's cells, its volume
+ * (mm³, or mm² in 2D) and its centre (mm, from origin).
+ * @param {{ nx: number, ny: number, nz?: number, h: number }} size @param {ArrayLike<number>} density
+ * @param {{ iso?: number, origin?: number[] }} [o]
+ * @returns {{ cells: number[], volume: number, at: number[] }[]}
+ */
+export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}) {
+  const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
+    dim = n.length,
+    cells = density.length,
+    stride = [1, nx, nx * ny];
+  const seen = new Uint8Array(cells),
+    coord = (e, a) => Math.floor(e / stride[a]) % n[a],
+    empty = (e) => density[e] < iso;
+  const flood = (seed) => {
+    const list = [seed];
+    seen[seed] = 1;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      for (let a = 0; a < dim; a++)
+        for (const s of [-1, 1]) {
+          const c = coord(e, a) + s;
+          if (c < 0 || c >= n[a]) continue;
+          const f = e + s * stride[a];
+          if (!seen[f] && empty(f)) {
+            seen[f] = 1;
+            list.push(f);
+          }
+        }
+    }
+    return list;
+  };
+  // Everything empty that reaches the edge first; what's left empty is enclosed
+  for (let e = 0; e < cells; e++)
+    if (!seen[e] && empty(e) && n.some((m, a) => coord(e, a) === 0 || coord(e, a) === m - 1)) flood(e);
+  const out = [],
+    o = origin || new Array(dim).fill(0);
+  for (let e = 0; e < cells; e++)
+    if (!seen[e] && empty(e)) {
+      const list = flood(e),
+        at = n.map((_, a) => o[a] + h * (list.reduce((s, c) => s + coord(c, a), 0) / list.length + 0.5));
+      out.push({ cells: list, volume: list.length * h ** dim, at });
+    }
+  return out;
+}
 
 /**
  * The edges of a result at density 0.5 as closed loops in mm (marching squares on the densities averaged to the
@@ -3650,8 +3655,3 @@ export function reduce({ vertices, faces }, { tolerance, overhang, lo, hi }) {
   );
   return { vertices: out, faces: keep };
 }
-
-const fmt = (n) => String(Number(n.toFixed(2)));
-// To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
-const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
-  down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
