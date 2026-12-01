@@ -1050,9 +1050,9 @@ test('guides: an MGN7 rail on a 2020 with "nut": "printed" places a printed carr
         { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
-    // the strip is the printed part, 9.2 g; thirteen M2x8 cap screws, each into one of its thirteen M2 hex nuts (listed
+    // the strip is the printed part, 9.1 g; thirteen M2x8 cap screws, each into one of its thirteen M2 hex nuts (listed
     // once: by the fasten that placed them, not again as the carrier's own hardware)
-    assert.deepEqual(r.printed, [['g1-nuts', 9.2]]);
+    assert.deepEqual(r.printed, [['g1-nuts', 9.1]]);
     assert.deepEqual(r.fasteners, [
       [13, 'M2x8 cap'],
       [13, 'M2 hex nut'],

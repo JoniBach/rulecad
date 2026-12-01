@@ -232,7 +232,7 @@ test("3D: a problem whose space is another design's part, optimised, built as a 
     assert.match(verified, /post push: stiffness [+-][\d.]+% from 1.25 mm cells/);
     assert.match(
       verified,
-      /✓ post push: peak stress [\d.]+ MPa at \([\d., -]+\): [\d.]+× under pla's strength \(at least 2×\)/,
+      /✓ post push: peak stress [\d.]+ MPa at \([\d., -]+\): [\d.]+× under pla's strength across its layers \(at least 2×\)/,
     );
     assert.match(verified, /post is safety-critical and unverified/);
     const report = fs.readFileSync(path.join(ws, '.preview', 'post', 'post-report-post.md'), 'utf8');

@@ -369,10 +369,10 @@ The figures for that four-bar, and for one of each of the others, all in PLA, 6 
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.3 |
-| `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.8 |
-| `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.9 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.62% | 10.8 (strip and frame) |
+| `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
+| `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
+| `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.62% | 10.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
 they snap through at 1.6%, past what PLA keeps. They show how each part works; to print one that lasts, give it
@@ -426,9 +426,9 @@ c.torque;        // { forward: 133.6, back: 50.7 } N·mm: past these it slips, e
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.83 N takes it to its middle rest, 7.93 mm down, and 5.08 N to its last, 13.31 mm down; 0.55 N and 0.43 N bring it back; 1.84% on the way | 43.3 |
-| `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.276 N/mm (24EI / L³ without the rounds: 0.257); 5.39 mm and 0.93% at 1.5 N; ticks 1.78 mm apart; the needle drops 0.45 mm | 7.6 |
-| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 2.71 N turned forward and 1.03 N back, so it slips at 133.6 and 50.7 N·mm; 0.65%; 12 clicks a turn | 8.0 (hub and ring) |
+| `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.83 N takes it to its middle rest, 7.93 mm down, and 5.08 N to its last, 13.31 mm down; 0.55 N and 0.43 N bring it back; 1.84% on the way | 42.6 |
+| `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.276 N/mm (24EI / L³ without the rounds: 0.257); 5.39 mm and 0.93% at 1.5 N; ticks 1.78 mm apart; the needle drops 0.45 mm | 7.5 |
+| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 2.71 N turned forward and 1.03 N back, so it slips at 133.6 and 50.7 N·mm; 0.65%; 12 clicks a turn | 7.9 (hub and ring) |
 
 In the kit's PLA the tristable fails `flexure.strain` (1.84% against 0.97%), and the gauge and the clutch warn: they
 are within the limit, but under the twice it asks. The clutch warns on its torque too: 30 N·mm is 1.69 times under
@@ -484,9 +484,9 @@ g.hold;          // 76.6 N·mm carried with no backlash
 
 | Part | What the model says | Grams |
 |---|---|---|
-| `youngBistable`, spacing 46, arms 0.84 | 13.64 N·mm turns the coupler, 12° on; past 30.6° it turns on by itself and rests 60.7° round (the four-bar: 61.8°); 5.12 N·mm brings it back; 0.99% on the way, 0.5% held over (a margin of 0.98 on PLA's 0.97%) | 9.2 (mover 5.7, ground 3.5, pins) |
-| `tensuralBistable`, segments 18 at 7°, anchors 12 apart | 2.76 N switches it, 1.14 mm in; past 3.06 mm it snaps on and rests 5.67 mm along; 0.88 N brings it back; 33.6 N in each thin segment through the middle on a rigid slab, 22.1 N as drawn; 0.99% (a margin of 0.98 on PLA's 0.97%) | 21.9 |
-| `splitToothGear`, module 2, 24 teeth | each half 16.98 N/mm, pushed back 0.1 mm: 1.7 N on each flank, 0.33%; no backlash up to 76.6 N·mm; a half closes its slit at 5.11 N (1.01%); at the hold 0.67% (a margin of 1.45 on PLA's 0.97%) | 12.1 |
+| `youngBistable`, spacing 46, arms 0.84 | 13.64 N·mm turns the coupler, 12° on; past 30.6° it turns on by itself and rests 60.7° round (the four-bar: 61.8°); 5.12 N·mm brings it back; 0.99% on the way, 0.5% held over (a margin of 0.98 on PLA's 0.97%) | 9.1 (mover 5.6, ground 3.4, pins) |
+| `tensuralBistable`, segments 18 at 7°, anchors 12 apart | 2.76 N switches it, 1.14 mm in; past 3.06 mm it snaps on and rests 5.67 mm along; 0.88 N brings it back; 33.6 N in each thin segment through the middle on a rigid slab, 22.1 N as drawn; 0.99% (a margin of 0.98 on PLA's 0.97%) | 21.6 |
+| `splitToothGear`, module 2, 24 teeth | each half 16.98 N/mm, pushed back 0.1 mm: 1.7 N on each flank, 0.33%; no backlash up to 76.6 N·mm; a half closes its slit at 5.11 N (1.01%); at the hold 0.67% (a margin of 1.45 on PLA's 0.97%) | 11.9 |
 
 In the kit's PLA the two bistables are just over the limit and fail `flexure.strain`, and the gear warns.
 

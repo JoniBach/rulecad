@@ -1,7 +1,7 @@
 {
   "check": "fasten",
-  "about": "steel screws on an unloaded joint done up to 0.5 N m into a PLA pilot: the 833 N clamp is more than half the 1207 N the thread is estimated to strip at, so the torque must warn, naming the 0.36 N m to keep to",
+  "about": "steel screws on an unloaded joint done up to 0.5 N m into a PLA pilot: the 833 N clamp is more than half the 1083 N the thread is estimated to strip at, so the torque must warn, naming the 0.32 N m to keep to",
   "code": "fasten.torque",
   "level": "warn",
-  "text": "Tighten to 0.36 N m at most"
+  "text": "Tighten to 0.32 N m at most"
 }

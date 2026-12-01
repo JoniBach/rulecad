@@ -1,8 +1,8 @@
 {
   "check": "screwload",
-  "about": "an M3 screw in 6 mm of PLA tightened to 0.66 N m clamps with 1100 N of the 1114 N its thread strips at: the thread holds the preload and the pull barely once, not twice",
+  "about": "an M3 screw in 6 mm of PLA tightened to 0.59 N m clamps with 983 N of the 1000 N its thread strips at: the thread holds the preload and the pull barely once, not twice",
   "finding": "fixings-1",
   "code": "screwLoad.margin",
   "level": "warn",
-  "text": "1.01 times the preload and this pull together"
+  "text": "1.02 times the preload and this pull together"
 }
