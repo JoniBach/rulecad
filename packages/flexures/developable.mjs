@@ -10,7 +10,7 @@
 // spring EI / l at its web's middle. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
-import { livingHingeModel, materialOf } from './core.mjs';
+import { livingHingeModel, materialOf, printerOf } from './core.mjs';
 
 const { circle, polygon, rectangle } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -298,13 +298,9 @@ export function tubeFourBarFindings(p, printer, material, model, o = {}) {
   const k = layoutOf('tubeFourBarFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (!(printer && printer.line > 0 && printer.layer > 0))
-    refuse(
-      'developable.printer',
-      `tubeFourBarFindings: the printer needs its line width and layer height above 0 mm (got ${said(printer)})`,
-    );
+  const { wall } = printerOf('tubeFourBarFindings', printer, { code: 'developable.printer' });
   const lines = k.t / printer.line,
-    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+    least = wall / printer.line;
   if (lines < least - 0.05)
     f(
       'fail',
@@ -690,6 +686,7 @@ export function coneFourBar(p) {
  */
 export function coneFourBarFindings(p, printer, material, model, o = {}) {
   const k = coneLayout('coneFourBarFindings', p);
+  printerOf('coneFourBarFindings', printer, { code: 'developable.printer', also: ['overhang'] });
   if (material != null)
     materialOf('coneFourBarFindings', material, { optional: true, modulus: false, code: 'developable.material' });
   const out = tubeFourBarFindings({ ...p, radius: k.R1, turn: undefined }, printer).filter(

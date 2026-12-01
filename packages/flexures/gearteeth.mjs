@@ -14,7 +14,7 @@ import { subtract } from './booleans.mjs';
 import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad } from './pivots.mjs';
-import { materialOf, strainVerdict } from './core.mjs';
+import { materialOf, printerOf, strainVerdict } from './core.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -271,7 +271,7 @@ export function splitToothGearModel(p, m, o = {}) {
   );
   if (o.printer) {
     const line = o.printer.line,
-      least = (o.printer.wall_min ?? 2 * line) / line;
+      least = printerOf('splitToothGearModel', o.printer, { code: 'gear.printer', also: ['gap'] }).wall / line;
     f(
       halves.pitch / line >= least - 0.05 ? 'pass' : 'fail',
       `each half is ${n2(halves.pitch)} mm wide at the pitch circle, ${n2(halves.pitch / line)} lines of ${line} mm${halves.pitch / line >= least - 0.05 ? '' : `: under ${least} lines, too thin to print as a wall. A bigger module or a narrower slit`}`,

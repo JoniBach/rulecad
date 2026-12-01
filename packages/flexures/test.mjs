@@ -4577,10 +4577,13 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
     { pathToFileURL, fileURLToPath } = await import('node:url');
   const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = f.flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
-  // The table's row at r / w = 1 (k 0.04088, strain 0.2967 a radian), solved again on the same grid (25 cells across)
+  // The table's row at r / w = 1 (k 0.04088, strain 0.2991 a radian): its stiffness solved again on the same grid (25
+  // cells across); its strain is tabulated from a finer grid (40 cells across, test/printer-and-pinned-sums.test.mjs
+  // re-solves a row of it), which this coarser one reads a little under (0.2967)
   const fe = f.neckFE(1);
   near(fe.stiffness, 0.04088, 0.0002, 'the stiffness over E b w², as tabulated');
-  near(fe.strain, 0.2967, 0.003, 'the peak strain a radian, as tabulated');
+  near(fe.strain, 0.2967, 0.0005, 'the peak strain a radian on 25 cells');
+  assert.ok(fe.strain < 0.2991, 'under the converged figure tabulated');
   assert.ok(
     fe.strain > 1.2 * fe.flat,
     `the round side is the notch: ${fe.strain} against ${fe.flat} on the straight side`,
@@ -4588,12 +4591,12 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   // A neck 0.84 wide, r 0.84, 2 deep in PETG (E 1810): k = 1810 × 2 × 0.84² × 0.04088 = 3620 × 0.7056 × 0.04088 = 104.42
   // N·mm a radian. Paros and Weisbord's thin neck (a one-sided notch as a two-sided one of radius 2r):
   // 2 E b w^2.5 / (9π √(2r)) = 2 × 1810 × 2 × 0.646695 / (28.2743 × 1.296148) = 127.76, stiffer as it leaves out the roots.
-  // PETG's limit 34 / 1810 / 1.5 = 1.2523%, so the neck turns 0.012523 / 0.2967 = 0.042208 rad = 2.418°
+  // PETG's limit 34 / 1810 / 1.5 = 1.2523%, so the neck turns 0.012523 / 0.2991 = 0.041869 rad = 2.399°
   const n = f.neckHingeModel({ neck: 0.84, radius: 0.84, depth: 2 }, petg);
   near(n.stiffness, 104.42, 0.01, 'k by hand');
   near(n.thinNeck, 127.76, 0.01, 'the thin-neck formula by hand');
-  near(n.limit, 0.042208, 1e-5, 'the turn at the strain limit');
-  near(n.strain(0.01), 0.002967, 1e-9, 'strain a radian');
+  near(n.limit, 0.041869, 1e-5, 'the turn at the strain limit');
+  near(n.strain(0.01), 0.002991, 1e-9, 'strain a radian');
   // the thin-neck formula comes nearer as the round end grows: at r / w = 6, 2 / (9π √12) = 0.020418 against 0.01952
   const ratio = (rho) =>
     f.neckHingeModel({ neck: 1, radius: rho, depth: 1 }, { E: 1 }).stiffness /
@@ -4621,18 +4624,18 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   near(m.rest, 8.20351, 1e-4, 'α0');
   assert.equal(m.necks, 5 * 6 + 6 * 5);
   assert.equal(m.poisson, -1);
-  // Grima and Evans: E = 8K / (s² b (1 - sin 2α0)); sin 2α0 = 2 × 1.26 × 8.74 / 77.9752 = 0.282459, so
-  // 8 × 104.4186 / (77.9752 × 2 × 0.717541) = 835.349 / 111.900 = 7.4651 MPa: 242 times softer than PETG
+  // 7.4651 MPa: 242 times softer than PETG (Grima and Evans' modulus; test/printer-and-pinned-sums.test.mjs pins it,
+  // and the stiffness below, by a second method: the necks' energy against the strain, by finite differences)
   near(m.E, 7.4651, 1e-3, 'E by hand');
   // pulled by its sides: 60 necks' energy ½ K (2Δα)², width 6 s (cos α + sin α), so at rest 60 × 4K / (36 s² (cos α0 - sin α0)²)
   // = 25060.5 / (36 × (8.74 - 1.26)²) = 25060.5 / 2014.21 = 12.442 N/mm; a large sheet's E b rows / across is 14.93
   near(m.stiffness, 12.442, 1e-3, 'stiffness by hand');
   near(m.at(0.001).force / 0.001, m.stiffness, 1e-3, 'the force curve starts at it');
-  // the limit: each neck 2.418°, so the squares turn 1.2092° further, to α = 9.4127°: 6 s (cos α + sin α) - 60 =
-  // 6 × 8.830357 × 1.150083 - 60 = 0.934 mm, 1.56% of the sheet
-  const al = ((8.20351 + 2.418322 / 2) * Math.PI) / 180;
+  // the limit: each neck 2.399°, so the squares turn 1.1995° further, to α = 9.4030°: 6 s (cos α + sin α) - 60 =
+  // 6 × 8.830357 × 1.149941 - 60 = 0.926 mm, 1.54% of the sheet
+  const al = ((8.20351 + 2.398917 / 2) * Math.PI) / 180;
   near(m.limit.stretch, 6 * 8.830357 * (Math.cos(al) + Math.sin(al)) - 60, 1e-4, 'the stretch at the limit');
-  near(m.limit.stretch, 0.934, 1e-3, 'by hand');
+  near(m.limit.stretch, 0.926, 1e-3, 'by hand');
   near(m.at(m.limit.stretch).strain, petg.strainLimit, 1e-6, 'the necks reach the limit there');
   near(m.stretchFor(m.at(0.5).force), 0.5, 1e-6, 'stretchFor is the force curve read back');
   assert.throws(() => m.stretchFor(-1), /kirigami\.force/);

@@ -5,6 +5,7 @@
 // snap-throughs and all), from the best of a scatter of starting shapes.
 import { curvePath, curveSolver } from './curves.mjs';
 import { shapeOf } from './beams.mjs';
+import { materialOf } from './core.mjs';
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 
@@ -156,8 +157,77 @@ function crowding(path, at, gap) {
   return bad;
 }
 
+// A job's figures checked before any search, each refused by name with what it should be: a search handed a NaN or a
+// region upside down runs its thousands of evaluations to an answer that means nothing
+const refuseJob = (text) => {
+  throw Object.assign(new Error(`curve.job: shapeCurve: ${text}`), { code: 'curve.job' });
+};
+const said = (v) => JSON.stringify(v) ?? String(v),
+  num = (v) => typeof v === 'number' && Number.isFinite(v),
+  point = (v) => Array.isArray(v) && v.length === 2 && v.every(num),
+  pair = (v) => Array.isArray(v) && v.length === 2 && v.every(num) && v[0] > 0 && v[0] <= v[1];
+
+// where it is: its ends and the room it stays in, the gap clear of the room's edges
+function jobPlace(job) {
+  for (const k of ['root', 'tip']) if (!point(job[k])) refuseJob(`${k} is a point [x, y] in mm (got ${said(job[k])})`);
+  const { region: r } = job,
+    gap = job.gap ?? 0;
+  if (!num(gap) || gap < 0) refuseJob(`gap is 0 mm or more (got ${said(job.gap)})`);
+  if (!r || !point(r.lo) || !point(r.hi))
+    refuseJob(`region is the room it stays in, { lo: [x, y], hi: [x, y] } in mm (got ${said(r)})`);
+  if (!(r.hi[0] - r.lo[0] > 2 * gap && r.hi[1] - r.lo[1] > 2 * gap))
+    refuseJob(`region's hi is above its lo each way, with room for the gap of ${gap} mm either side (got ${said(r)})`);
+  if (job.guess != null && !(Array.isArray(job.guess) && job.guess.length > 0 && job.guess.every(point)))
+    refuseJob(`guess is the points between the ends, [[x, y], ...] in mm (got ${said(job.guess)})`);
+}
+
+// what it must do: its thickness, travel, energy and width, and the share of the limit it is shaped to
+function jobDuty(job) {
+  if (!pair(job.thickness))
+    refuseJob(`thickness is [least, most] in mm, both above 0 and the least first (got ${said(job.thickness)})`);
+  if (!num(job.travel) || job.travel === 0)
+    refuseJob(`travel is how far the tip moves, a number not 0 (got ${said(job.travel)})`);
+  if (!num(job.energy) || job.energy <= 0) refuseJob(`energy is what it stores, above 0 mJ (got ${said(job.energy)})`);
+  if (!(num(job.width) ? job.width > 0 : pair(job.width)))
+    refuseJob(`width is the print's height in mm, above 0, or a range [least, most] (got ${said(job.width)})`);
+  if (job.margin != null && !(num(job.margin) && job.margin > 0 && job.margin <= 1))
+    refuseJob(
+      `margin is the share of the strain limit it is shaped to, above 0 and at most 1 (got ${said(job.margin)})`,
+    );
+}
+
+// how it moves and how hard it is searched
+function jobWay(job) {
+  if (job.moves != null && !['x', 'y', 'turn'].includes(job.moves))
+    refuseJob(`moves is 'x', 'y' or 'turn' (got ${said(job.moves)})`);
+  if (job.moves === 'turn' && !point(job.about))
+    refuseJob(`a tip that turns needs about, the point [x, y] it turns about (got ${said(job.about)})`);
+  for (const k of ['start', 'end'])
+    if (job[k] != null && !num(job[k]) && !(Array.isArray(job[k]) && job[k].length === 2 && job[k].every(num)))
+      refuseJob(`${k} is an angle in degrees or a range [lo, hi] to choose in (got ${said(job[k])})`);
+  for (const [k, least] of [
+    ['controls', 1],
+    ['evaluations', 1],
+    ['starts', 0],
+    ['runs', 1],
+  ])
+    if (job[k] != null && !(Number.isInteger(job[k]) && job[k] >= least))
+      refuseJob(`${k} is a whole number, ${least} or more (got ${said(job[k])})`);
+}
+
+function jobOf(job) {
+  if (!job || typeof job !== 'object' || Array.isArray(job))
+    refuseJob(`a job is { root, tip, region, thickness, travel, energy, width, material } (got ${said(job)})`);
+  jobPlace(job);
+  jobDuty(job);
+  jobWay(job);
+  materialOf('shapeCurve', job.material, { code: 'curve.job' });
+}
+
 /**
- * Shape a curve flexure for a job.
+ * Shape a curve flexure for a job. A job with a figure missing or not a number, a region upside down, a thickness or
+ * width range the wrong way round, or a material without its modulus and strain limit is refused by name (code
+ * curve.job) before any search.
  * @param {{ root: number[], tip: number[], start?: number | number[], end?: number | number[], controls?: number,
  *   guess?: number[][], region: { lo: number[], hi: number[] }, thickness: number[], moves?: 'x' | 'y' | 'turn', about?: number[], travel: number,
  *   energy: number, width: number, material: { E: number, strainLimit: number }, mirror?: number, across?: 'free' | 'held',
@@ -177,6 +247,7 @@ function crowding(path, at, gap) {
  *   params: the curve's, ready for a lamina joint (kind 'curve'); force: [travel, force] along the way
  */
 export function shapeCurve(job) {
+  jobOf(job);
   const {
       root,
       tip,

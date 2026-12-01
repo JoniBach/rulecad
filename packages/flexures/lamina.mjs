@@ -165,6 +165,10 @@ export async function lamina(spec) {
   if (!(height > 0) || !(gap > 0) || !material?.E || !material?.strainLimit)
     throw new Error('a lamina needs height, gap and material ({ E, strainLimit })');
   flexures.materialOf('lamina', material); // a limit given as a percent, or a modulus in GPa, refused by name
+  // the printer's figures, numbers worked out: one still written as a rule ('line * 2') is refused by name
+  const wall = printer
+    ? flexures.printerOf('lamina', printer, { code: 'lamina.printer', also: ['fit', 'support_gap', 'bridge'] }).wall
+    : null;
   f(
     'info',
     `the strain limit (${+(material.strainLimit * 100).toFixed(2)}%${material.name ? ` for ${material.name}` : ''}) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print`,
@@ -978,10 +982,10 @@ export async function lamina(spec) {
         'lamina.strain',
         { joint: n, strain: e, limit },
       );
-      if (j.model.least != null && printer && j.model.least < (printer.wall_min ?? 2 * printer.line) - 1e-6)
+      if (j.model.least != null && wall != null && j.model.least < wall - 1e-6)
         f(
           'fail',
-          `${n}: tapered to ${j.model.least.toFixed(2)} mm, under the thinnest wall that prints (${printer.wall_min ?? 2 * printer.line} mm)`,
+          `${n}: tapered to ${j.model.least.toFixed(2)} mm, under the thinnest wall that prints (${wall} mm)`,
           'flexure.thin',
           { joint: n },
         );

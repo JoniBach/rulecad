@@ -19,7 +19,7 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { grid, analyse } from '@rulecad/fea';
-import { materialOf } from './core.mjs';
+import { materialOf, printerOf } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -37,19 +37,22 @@ const size = (what, p, k, text) => {
   return p[k];
 };
 
-// The one-sided neck, solved by the kit's plane-stress elements on a grid of w / 25 (neckFE at h = 0.04 for w = 1):
-// rho = r / w; k = the stiffness over E b w² (the turn read 1 w out beyond the round end, either side); e = the peak
-// strain per radian of turn, on the round side (cells cut by the round end take the share of them that is solid, so
-// the edge is not a staircase). Kind: derived (computed here 2026-11-25, scratch table in the step's report).
+// The one-sided neck, solved by the kit's plane-stress elements: rho = r / w; k = the stiffness over E b w² (the turn
+// read 1 w out beyond the round end, either side), on a grid of w / 25 (neckFE at h = 0.04 for w = 1), where it has
+// converged (within 1% of w / 40 on every row); e = the peak strain per radian of turn, on the round side (cells cut
+// by the round end take the share of them that is solid, so the edge is not a staircase), on a grid of w / 40 (neckFE
+// at h = 0.025), as it converges more slowly: at rho 1 it reads 0.2747, 0.2881, 0.2967 and 0.2991 on cells of 0.1,
+// 0.05, 0.04 and 0.025, so the w / 25 grid read it 1% to 2.6% low (unconservative). Kind: derived (stiffness computed
+// here 2026-11-25; strain 2026-12-01, issue #396).
 const NECK = [
-  [0.5, 0.04944, 0.4007],
-  [0.75, 0.04457, 0.3378],
-  [1, 0.04088, 0.2967],
-  [1.5, 0.03507, 0.2459],
-  [2, 0.03159, 0.211],
-  [3, 0.02666, 0.1744],
-  [4, 0.02347, 0.1531],
-  [6, 0.01952, 0.1256],
+  [0.5, 0.04944, 0.4112],
+  [0.75, 0.04457, 0.3448],
+  [1, 0.04088, 0.2991],
+  [1.5, 0.03507, 0.2493],
+  [2, 0.03159, 0.2143],
+  [3, 0.02666, 0.1767],
+  [4, 0.02347, 0.1542],
+  [6, 0.01952, 0.1258],
 ];
 const RHO = [NECK[0][0], NECK[NECK.length - 1][0]];
 // straight lines between the rows, in log rho and log value (both fall as a power of rho)
@@ -68,7 +71,8 @@ const lookup = (rho0, col) => {
  * One neck solved by plane-stress finite elements (@rulecad/fea), for a neck of width 1: the round end of radius rho
  * over a straight side, the squares either side 3 wide and the sheet 3 above the round end, the left side held and a
  * pure turning moment on the right. Its stiffness over E b w² and its peak strain per radian of turn (on the round
- * side, read out from the cell centres to the edge). This is how the table behind neckHingeModel was made (h 0.04).
+ * side, read out from the cell centres to the edge). This is how the table behind neckHingeModel was made: its
+ * stiffness at h 0.04, its strain at h 0.025, where the strain has converged.
  * @param {number} rho the round end's radius over the neck's width, 0.5 to 6
  * @param {number} [h] the grid's cell, as a share of the neck's width (default 0.04: 25 cells across the neck)
  * @returns {{ stiffness: number, strain: number, flat: number }} flat: the peak strain per radian on the straight side
@@ -123,8 +127,8 @@ export function neckFE(rho, h = 0.04) {
   };
   // The peak strain is read at the cells' centres (res.stress), half a cell inside the edge, and carried out to it by
   // out, (w / 2) / (w / 2 - h / 2), as bending's strain grows straight out from the middle of the neck. It keeps that
-  // reading rather than fea's surface stress (res.surface, which every strength check of the kit reads): on the 25
-  // cells across the neck it is made on, the centre reading carried out is within about 1% of the edge's, the round
+  // reading rather than fea's surface stress (res.surface, which every strength check of the kit reads): on the 40
+  // cells across the neck the strain column is made on, the centre reading carried out is near the edge's, the round
   // end's edge is stepped into cells, where a surface reading keeps rising as they shrink (fea's README), and the table
   // behind neckHingeModel was made from it.
   const turn = turnAt(r + 1) - turnAt(-r - 1),
@@ -367,13 +371,9 @@ export function kirigamiFindings(p, printer, material, model) {
   const { w, g, b } = sheetOf('kirigamiFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (!(printer && printer.line > 0 && printer.layer > 0))
-    refuse(
-      'kirigami.printer',
-      `kirigamiFindings: the printer needs its line width and layer height above 0 mm (got ${said(printer)})`,
-    );
+  const { wall } = printerOf('kirigamiFindings', printer, { code: 'kirigami.printer' });
   const lines = w / printer.line,
-    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+    least = wall / printer.line;
   if (lines < least - 0.05)
     f('fail', `necks ${w} mm wide are under ${least} lines of ${printer.line} mm: too thin to print`, 'kirigami.neck', {
       neck: w,

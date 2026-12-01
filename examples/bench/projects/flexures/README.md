@@ -110,7 +110,7 @@ about 30 N the walls buckle and the block gives way sharply; that is where its s
 `kirigami` (`npx cad export flexures/kirigami`) is a stretchable panel: 25 squares of 8 mm joined at necks two
 lines wide, cut by slots four lines wide with round ends, printed flat in PETG (40 x 40 x 2 mm, 2.75 g). Clamp two
 opposite sides and pull: predicted 22.3 N/mm at first, so 6 N (610 g) stretches it 0.26 mm, and its necks reach
-PETG's strain limit at 0.57 mm. Watch the other two sides: they should move apart as it is pulled (a Poisson's ratio
+PETG's strain limit at 0.56 mm. Watch the other two sides: they should move apart as it is pulled (a Poisson's ratio
 of -1), and every square should turn the opposite way to its neighbours.
 
 `tube` (`npx cad export flexures/tube`) is a developable mechanism: a PETG tube, 20 mm radius and 20 mm long, whose

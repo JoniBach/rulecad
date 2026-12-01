@@ -121,6 +121,49 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
 }
 
 /**
+ * Checks the printer a print check reads, once, for every check in the kit that judges a wall in printed lines: its
+ * line width and layer height are numbers above 0 mm, and its thinnest wall (wall_min) and any other figure the check
+ * reads are too, where given. A figure still written as a rule (the X1C's wall_min is 'line * 2' in its rule set) or
+ * left out is refused by name, so an unprintable wall is never passed as a warning on a sum that came out NaN: hand in
+ * the printer's values worked out (cad does this; outside cad, resolve the rule set first).
+ * @param {string} what the check's name, for the message
+ * @param {{ line: number, layer: number, wall_min?: number }} printer the printer's values, in mm
+ * @param {{ code?: string, also?: string[] }} [o] code: the refusal's code (default 'flexure.printer'); also: other
+ *   figures the check reads, each a number of 0 or more where given (gap in mm, say, or overhang in degrees)
+ * @returns {{ line: number, layer: number, wall: number }} line and layer as given; wall: the thinnest wall that
+ *   prints, mm (wall_min, or two lines where it is not given)
+ */
+export function printerOf(what, printer, { code = 'flexure.printer', also = [] } = {}) {
+  const refuse = (text) => Object.assign(new Error(`${code}: ${what}: ${text}`), { code });
+  if (!printer || typeof printer !== 'object' || Array.isArray(printer))
+    throw refuse(
+      `give the printer's values, { line: 0.42, layer: 0.2, wall_min: 0.84 } in mm (got ${JSON.stringify(printer) ?? String(printer)})`,
+    );
+  const number = (k, v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const hint =
+      typeof v === 'string'
+        ? ': resolve the rule set first, so each rule is its value worked out'
+        : v != null && typeof v === 'object'
+          ? ": hand in the rule's value, not the rule"
+          : '';
+    throw refuse(
+      `${k} is a number in ${k === 'overhang' ? 'degrees' : 'mm'} (got ${JSON.stringify(v) ?? String(v)})${hint}`,
+    );
+  };
+  for (const k of ['line', 'layer'])
+    if (!(number(k, printer[k]) > 0))
+      throw refuse(
+        `${k} is the printer's ${k === 'line' ? 'line width' : 'layer height'}, above 0 mm (got ${printer[k]})`,
+      );
+  if (printer.wall_min != null && !(number('wall_min', printer.wall_min) > 0))
+    throw refuse(`wall_min is the thinnest wall that prints, above 0 mm (got ${printer.wall_min})`);
+  for (const k of also)
+    if (printer[k] != null && !(number(k, printer[k]) >= 0)) throw refuse(`${k} is 0 or more (got ${printer[k]})`);
+  return { line: printer.line, layer: printer.layer, wall: printer.wall_min ?? 2 * printer.line };
+}
+
+/**
  * How a strain is judged against its limit, the same in every model: a pass with the strain at half the limit or less
  * (a margin of 2 or more: a print is often weaker than its data sheet, and a flexure bends many times), a warning from
  * there to the limit, and a fail over it. The margin is the limit over the strain.
@@ -2006,9 +2049,10 @@ export function printable({ thickness: t, width: w, travel, stop }, printer, mat
   if (material != null) materialOf('printable', material, { optional: true, modulus: false });
   const out = [],
     f = (level, text, code) => out.push({ level, text, code });
-  const lines = t / printer.line,
+  const { wall } = printerOf('printable', printer),
+    lines = t / printer.line,
     whole = Math.abs(lines - Math.round(lines)) < 0.05,
-    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+    least = wall / printer.line;
   if (lines < least - 0.05)
     f(
       'fail',
