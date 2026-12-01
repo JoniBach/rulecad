@@ -14,7 +14,8 @@ let seen = null;
 /**
  * What @rulecad/frames is handed from a workspace: its own rule sets by name, and the measured outlines beside them.
  * @param {string} dir the workspace's rules/ folder
- * @returns {{ sets: Record<string, object>, outlines: Record<string, object>, hash: string }}
+ * @returns {{ sets: Record<string, object>, outlines: Record<string, object>, hash: string, files: string[] }} files: the
+ *   paths of the files those sets and outlines were read from
  */
 export function framesContext(dir) {
   const out = path.join(dir, 'outlines');
@@ -34,7 +35,8 @@ export function framesContext(dir) {
   if (seen?.key === key) return seen.context;
   const sets = {},
     outlines = {},
-    text = [];
+    text = [],
+    from = [];
   for (const [d, into] of [
     [dir, sets],
     [out, outlines],
@@ -63,6 +65,7 @@ export function framesContext(dir) {
         ) {
           into[s.name ?? f.slice(0, -5)] = s;
           text.push(raw);
+          from.push(path.join(d, f));
         }
       } catch {
         // (a broken set is cad rules check's to name)
@@ -73,6 +76,7 @@ export function framesContext(dir) {
     sets,
     outlines,
     hash: crypto.createHash('sha256').update(text.join('\n')).digest('hex').slice(0, 24),
+    files: from, // (the files of those sets and outlines: a release records them, lib/versions.mjs)
   };
   seen = { key, context };
   return context;

@@ -19,6 +19,7 @@ import {
   pcbEngine,
   objectSets,
   boardChecks,
+  readTexts,
 } from '../lib/design.mjs';
 import {
   git,
@@ -30,6 +31,7 @@ import {
   snapshot,
   materialise,
   files,
+  readsLine,
   prints,
   printsFile,
   engineId,
@@ -2334,12 +2336,17 @@ const KINDS = ['patch', 'minor', 'major'];
 const today = () => new Date().toISOString().slice(0, 10);
 
 // Unreleased changes: compare with the last release. -> { last, kind, reasons } (kind null: nothing changed)
-// A design that reads other objects is resolved with their numbers (each side with the objects it named then).
-const snap = async (d) => snapshot(d, (await objectSets(d, readObject(d))).sets);
+// A design that reads other objects is resolved with their numbers (each side with the objects it named then: a
+// release with them as its tag holds them). And the files it read besides its own (`reads`, as the release recorded
+// them: its helpers, and the rule sets v.fixings and v.frames read) are compared file by file, the design now with
+// the same files as the release, so an edited helper or thread set counts as a change.
+const snap = async (d, reads) =>
+  snapshot(d, (await objectSets(d, readObject(d))).sets, reads ? readTexts(d, reads) : null);
 async function since(d) {
   const last = tags(d.project, d.name).at(-1);
   if (!last) return { last: null, kind: 'first', reasons: [] };
-  return { last, ...compare(await snap(materialise(d, last.version)), await snap(d)) };
+  const was = materialise(d, last.version);
+  return { last, ...compare(await snap(was, was.reads), await snap(d, was.reads)) };
 }
 
 // Only the design's own files (and its project's changelog and print log) may have uncommitted changes.
@@ -2533,7 +2540,7 @@ async function releaseObject(d, { batch = false } = {}) {
   for (const r of reasons) console.log(`  ${r.kind.padEnd(5)} ${r.text}`);
   if (opt('dry-run')) return;
   const allowed = [
-    ...files(d, object),
+    ...files(d, object, b),
     `projects/${d.project}/CHANGELOG.md`,
     path.relative(WS, printsFile(d)).split(path.sep).join('/'),
   ];
@@ -2544,11 +2551,13 @@ async function releaseObject(d, { batch = false } = {}) {
   const kept = keep([d.json, path.join(d.dir, 'CHANGELOG.md')]);
   fs.writeFileSync(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
+  // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
+  const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
   commitAndTag(
-    [...files(d, object), log].filter((f) => fs.existsSync(path.join(WS, f))),
+    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(WS, f))),
     `${tag}: ${message}`,
     tag,
-    `${kind}: ${message}${b.circuit ? `\n\nengine: ${engineId()}` : ''}`,
+    `${kind}: ${message}${notes.length ? `\n\n${notes.join('\n')}` : ''}`,
     kept,
   );
   console.log(`tagged ${tag}${opt('push') ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`);
@@ -2653,8 +2662,8 @@ async function releaseAll(project) {
     `projects/${project}/project.json`,
     `projects/${project}/CHANGELOG.md`,
     `projects/${project}/prints.jsonl`,
-    ...changed.flatMap((d) => files(d, readObject(d))),
   ]);
+  for (const d of changed) for (const f of files(d, readObject(d), await build(d))) allowed.add(f);
   if (!opt('dry-run')) releasable(); // (before any object is released)
   onlyChanged([...allowed]);
   for (const d of changed) await releaseObject(d, { batch: true });
@@ -3294,9 +3303,9 @@ async function history(ref) {
 
 async function diff(d, from, to) {
   if (!from) throw new Error('usage: cad diff <project>/<object> <from> [<to>]');
-  const a = await snap(materialise(d, from)),
-    b = await snap(to ? materialise(d, to) : d);
-  const r = compare(a, b);
+  const A = materialise(d, from),
+    B = to ? materialise(d, to) : d;
+  const r = compare(await snap(A, A.reads), await snap(B, B.reads || A.reads));
   console.log(`${d.project}/${d.name} ${from} → ${to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
   for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
 }

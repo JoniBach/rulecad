@@ -39,3 +39,18 @@ export function isObjectRefName(ref) {
   const m = typeof ref === 'string' && OBJECT_REF.exec(ref);
   return !!m && isPlainName(m[1]) && isPlainName(m[2]);
 }
+
+/**
+ * Whether `f` is a path to a file inside a workspace as the tool writes one down (a build's imports, a release's
+ * list of what it read): relative, with forward slashes, never climbing out (..), never absolute or with a drive
+ * letter, and never into a node_modules folder. Such lists can come from a workspace's own .cache/ or a release's tag,
+ * which a cloned workspace brings, so a path that is not like this is never read.
+ * @param {unknown} f
+ * @returns {boolean}
+ */
+export const isWorkspacePath = (f) =>
+  typeof f === 'string' &&
+  f !== '' &&
+  !f.startsWith('/') &&
+  !/^[a-zA-Z]:|\\/.test(f) &&
+  f.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && s.toLowerCase() !== 'node_modules');

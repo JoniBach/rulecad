@@ -39,9 +39,9 @@ import * as gears from '@rulecad/gears';
 import * as motors from '@rulecad/motors';
 import { designFrames, framesContext } from './frames.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
-import { engineId, packageVersion, materialise } from './versions.mjs';
+import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
-import { plainName, isObjectRefName } from './names.mjs';
+import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
 const require = createRequire(import.meta.url);
 const jscad = require('@jscad/modeling');
@@ -93,11 +93,12 @@ const building = new Set();
 export async function objectSets(d, object, { trusted = false } = {}) {
   const refs = (object.uses || []).filter(isObjectRef),
     sets = {},
-    extra = {};
+    extra = {},
+    files = []; // the files of the objects it reads as they are now (not a release of theirs): their own and what they read
   // Its rule sets (the entries without a slash) become paths, rules/<name>.json: plain names only, said with the file they're in
   for (const u of object.uses || [])
     if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
-  if (!refs.length) return { sets, extra };
+  if (!refs.length) return { sets, extra, files };
   const self = `${d.project}/${d.name}`;
   building.add(self);
   try {
@@ -113,9 +114,11 @@ export async function objectSets(d, object, { trusted = false } = {}) {
         throw new Error(
           `${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`,
         );
-      const base = locateIn(...ref.split('/')),
+      // (read by a release: as that release has it, from its tag, where it isn't pinned to a release of its own)
+      const base = d.tree && !exact ? inRelease(d, ...ref.split('/')) : locateIn(...ref.split('/')),
         b = await build(exact ? materialise(base, want) : base, {}, { trusted }),
         version = b.object.version;
+      if (!exact) files.push(...filesOf(base, b.object, b));
       if (want && !exact && !satisfies(version, want))
         throw new Error(
           `${self} uses ${ref} ${want}, but ${ref} is ${version}: change the range, or the design to suit ${version}`,
@@ -146,7 +149,7 @@ export async function objectSets(d, object, { trusted = false } = {}) {
   } finally {
     building.delete(self);
   }
-  return { sets, extra };
+  return { sets, extra, files: [...new Set(files)].sort() };
 }
 
 // The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
@@ -201,7 +204,8 @@ export function variantSet(d, object, set = {}) {
 }
 
 const CACHE = paths.cache('builds'),
-  CACHE_VERSION = 4; // (4: a kept build lists the files its design imported, and holds only while they read the same)
+  CACHE_VERSION = 5; // (4: a kept build lists the files its design imported, and holds only while they read the same;
+// 5: and says whether the design used v.frames, which a release records)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -282,13 +286,7 @@ function ownCacheFile(file, root = WS) {
 // as a file of the workspace (gone, outside it, in its node_modules, or reached through a link out of it): such a build
 // is never kept, nor a kept one used. (A kept build's list comes from .cache/, which a cloned workspace may bring: a
 // path that climbs out, or names a file elsewhere, is never read, whatever it hashed to.)
-const ownPath = (f) =>
-  typeof f === 'string' &&
-  f !== '' &&
-  !path.isAbsolute(f) &&
-  !path.posix.isAbsolute(f) &&
-  !/^[a-zA-Z]:|\\/.test(f) &&
-  f.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && s.toLowerCase() !== 'node_modules');
+const ownPath = (f) => isWorkspacePath(f) && !path.isAbsolute(f);
 function importHashes(files) {
   const out = {};
   for (const f of files) {
@@ -445,15 +443,21 @@ export const pcbEngine = () =>
     throw e;
   });
 
-// What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is one:
-// its threads and materials are used before the kit's), the project's printer as a rule set with its values worked
-// out, and the project's material. With a hash of all of it and of the kit's sets: a build that called v.fixings is
-// made from these too, so its cache holds only while they stand.
 let kitRules = null;
+/**
+ * What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is
+ * one: its threads and materials are used before the kit's), the project's printer as a rule set with its values
+ * worked out, and the project's material (a release's, as it was then). With a hash of all of it and of the kit's
+ * sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
+ * it read them from: a release records those of the workspace, so a changed thread set counts as a change.
+ * @param {{ project: string, dir: string, rulesDir?: string, tree?: string }} d the design (a release's, materialised)
+ * @returns {{ context: { sets: object, printer: object | null, material: string | null }, hash: string, files: string[] }}
+ */
 export function fixingsContext(d) {
   const dir = d.rulesDir || RULE_DIRS[0],
     sets = {},
-    text = [];
+    text = [],
+    files = [];
   for (const f of host
     .list(dir)
     .filter((x) => x.endsWith('.json'))
@@ -464,16 +468,19 @@ export function fixingsContext(d) {
       if (s && s.rules && typeof s.rules === 'object') {
         sets[s.name ?? f.slice(0, -5)] = s;
         text.push(raw);
+        files.push(path.join(dir, f));
       }
     } catch {
       // (a broken set is cad check's to name, where a design uses it)
     }
   }
-  const name = printerOf(d.project),
+  const projectDir = d.tree ? path.join(d.tree, 'projects', d.project) : d.dir; // (a release's: its project.json as it was)
+  const name = printerOf(d.project, projectDir),
     peek = (n) => {
       plainName(n, 'rule set name');
       const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
       if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`);
+      files.push(f);
       return readJson(f);
     };
   let printer = null;
@@ -492,7 +499,7 @@ export function fixingsContext(d) {
   }
   let material = null;
   try {
-    const f = path.join(d.dir, 'project.json');
+    const f = path.join(projectDir, 'project.json');
     if (host.exists(f))
       material =
         String(readJson(f).material || '')
@@ -519,6 +526,7 @@ export function fixingsContext(d) {
   const context = { sets, printer, material };
   return {
     context,
+    files: [...new Set(files)].sort(),
     hash: crypto
       .createHash('sha256')
       .update(JSON.stringify([text, printer, material, kitRules]))
@@ -707,12 +715,81 @@ export async function boardChecks(b, d) {
   return boardWork('checks', args, d, until);
 }
 
+// What a build read besides its own .js and .json, its "uses" rule sets and its layouts, as a release records it (lib/
+// versions.mjs): files, the workspace's files its design imported (lid.js's ./box.js); fixings and frames, whether it
+// called v.fixings or v.frames, which read the rule sets of rules/ (thread, material, profile sets, the printer's);
+// sets, those rule sets' files as they are now (the workspace's own only: the kit's come with the kit), and the
+// project's project.json where v.fixings drew (its material); also, the files
+// of the objects it reads through "uses", so that the release holds them as they were. Paths inside the workspace (or
+// the release), with forward slashes.
+// (a file's path inside the workspace, or inside the release a design was materialised from, else null: the kit's own)
+const inside = (d, f) => {
+  const r = path
+    .relative(d.tree || WS, f)
+    .split(path.sep)
+    .join('/');
+  return isWorkspacePath(r) ? r : null;
+};
+function readsOf(d, { imports, fixings, frames, also, framed, fixed }) {
+  const js = inside(d, d.js);
+  // (with the project's project.json where v.fixings drew: the material it drew for is the project's)
+  const pj = path.join(d.tree ? path.join(d.tree, 'projects', d.project) : d.dir, 'project.json');
+  const sets = [
+    ...(fixings ? fixed().files : []),
+    ...(fixings && host.exists(pj) ? [pj] : []),
+    ...(frames ? framed.files || [] : []),
+  ]
+    .map((f) => inside(d, f))
+    .filter(Boolean);
+  return {
+    files: imports.filter((f) => f !== js),
+    fixings,
+    frames,
+    sets: [...new Set(sets)].sort(),
+    also,
+  };
+}
+
+/**
+ * The text of each file a design read besides its own, as a release's record names them (lib/versions.mjs: the files
+ * its design imported, and, where it called v.fixings or v.frames, the rule sets those read and the project's material),
+ * read from the release's folder for a release, else from the workspace: compared file by file between a release and
+ * the design now, so an edited helper or thread set counts as a change. A file that isn't there is null.
+ * @param {{ project: string, dir: string, js: string, rulesDir?: string, tree?: string }} d the design, or a release (materialise's)
+ * @param {{ files: string[], fixings: boolean, frames: boolean }} reads a release's record
+ * @returns {Record<string, string | null>} by path inside the workspace
+ */
+export function readTexts(d, reads) {
+  const top = d.tree || WS,
+    out = {};
+  const text = (f) => {
+    try {
+      return readOwnText(path.join(top, ...f.split('/'))).replace(/\r\n/g, '\n'); // (a Windows checkout may write \r\n)
+    } catch {
+      return null;
+    }
+  };
+  for (const f of reads.files) out[f] = text(f);
+  const fx = reads.fixings ? fixingsContext(d) : null;
+  const sets = [...(fx ? fx.files : []), ...(reads.frames ? framesContext(d.rulesDir || RULE_DIRS[0]).files : [])]
+    .map((f) => inside(d, f))
+    .filter(Boolean);
+  for (const f of sets.sort()) out[f] = text(f);
+  if (fx) {
+    // (the project's material and printer, which v.fixings draws for: a project.json with another printer is a change)
+    out[`projects/${d.project}/project.json: material`] = fx.context.material;
+    out[`projects/${d.project}/project.json: printer`] = fx.context.printer?.name ?? null;
+  }
+  return out;
+}
+
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
 //   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
 //   parts: [{ name, role, label, geometry, polygons, triangles }]; polygons and triangles: every part together
 //   imports: the files of the workspace the design imported (its project's helpers), paths inside the workspace with
 //   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
+//   reads: what it read besides its own files, as a release records it (readsOf)
 export async function build(d, set = {}, { mirror = false, trusted = false } = {}) {
   const object = readObject(d);
   set = variantSet(d, object, set);
@@ -753,8 +830,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     JSON.stringify(refs.extra),
   ];
   const reads = { values, parts: object.parts, engine: object.engine, mirror: object.mirror };
-  // (v.frames reads the workspace's own profile sets: a build is made from them too, lib/frames.mjs)
-  const framed = framesContext(RULE_DIRS[0]);
+  // (v.frames reads the workspace's own profile sets, or a release's own: a build is made from them too, lib/frames.mjs)
+  const framed = framesContext(d.rulesDir || RULE_DIRS[0]);
   const key = crypto
     .createHash('sha256')
     .update(
@@ -815,6 +892,14 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       cached: true,
       hash: known(c.fixed, keptImports),
       imports: Object.keys(keptImports),
+      reads: readsOf(d, {
+        imports: Object.keys(keptImports),
+        fixings: !!c.fixed,
+        frames: !!c.frames,
+        also: refs.files,
+        framed,
+        fixed,
+      }),
       ...(c.fixings ? { fixings: c.fixings } : {}),
       ...(c.mechanism ? { mechanism: c.mechanism } : {}),
       ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}),
@@ -942,6 +1027,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
           ...(mechanism ? { mechanism } : {}),
           ...(fixings || mounted ? { fixed: fixed().hash } : {}),
           ...(fixings ? { fixings } : {}),
+          ...(read.has(':frames') ? { frames: true } : {}),
         }),
       );
     } catch {
@@ -958,6 +1044,14 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     triangles: parts.flatMap((p) => p.triangles),
     hash: known(fixings || mounted ? fixed().hash : null, importsNow || { [crypto.randomUUID()]: 'unread' }), // (one not read: known by no other build)
     imports: [...new Set(imported)].sort(),
+    reads: readsOf(d, {
+      imports: [...new Set(imported)].sort(),
+      fixings: !!(fixings || mounted),
+      frames: read.has(':frames'),
+      also: refs.files,
+      framed,
+      fixed,
+    }),
     ...(fixings ? { fixings } : {}),
     ...(board || {}),
     ...(mechanism ? { mechanism } : {}),

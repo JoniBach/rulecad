@@ -288,7 +288,25 @@ Every object has its own semver version, kept as a git tag (`keyboard/keycap@1.2
 - **major**: an earlier print may no longer fit. An `interface` variable changed or went away, including through a
   rule it's built from (a new `x1c.hole_comp` widens the slot, so the keycap's slot changes: major).
 - **minor**: something added that doesn't break fits: a new interface variable, a new tweakable option.
-- **patch**: everything else: other variables, the shape's code, rules that don't reach the interface.
+- **patch**: everything else: other variables, the shape's code, rules that don't reach the interface, and any other
+  file the design reads (below).
+
+A release records everything its design is built from, so that it can be rebuilt exactly and any later change to
+one of those files asks for a new release. Its commit holds, and its tag names:
+
+- the object's `.js` and `.json`, the rule sets in its `"uses"` and the layout files it can pick;
+- the files of its project that its code imports (the starter template's `lid.js` imports `./box.js`);
+- where it draws with `v.fixings` or `v.frames`, the workspace's own rule sets those read (thread, material and
+  profile sets, the printer's, and measured outlines in `rules/outlines/`), and the project's material and printer;
+- the files of the objects it reads through `"uses"` (each one's own files, and what it reads), unless it names a
+  release of theirs (`"home/box@1.0.0"`), which is rebuilt from its own tag.
+
+A release is rebuilt in `.versions/<project>/<object>@<version>/`, its files at the paths they have in the workspace,
+with the rule sets, imports and other objects of its tag, never today's. `cad status` and `cad diff` compare each of
+those files with the workspace's: a helper edited, a rule set measured again (`rules/m3.json`) or one added that its
+fixings now read is a change to the part (`rules/m3.json changed`, `now reads rules/m3.json`), and a changed object
+it reads counts through the numbers it takes from it. A release made before releases recorded this is rebuilt with
+the files its code imports by a path (`./box.js`), and its rule sets as its tag holds them.
 
 A lower `--bump` than the changes need is refused (`--force` overrides). Releases are logged in the project's
 `CHANGELOG.md`. A project release (`cad release keyboard`) records the version of each object, and its bump is the
