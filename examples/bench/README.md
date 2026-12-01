@@ -27,7 +27,7 @@ every specimen's volume to within 1% of that.
 
 E is for a shop with a router or a mill rather than a printer (it prints as well as the others). Its tool's radius
 is a third of the plate's thickness, the inside corner the Protolabs Network machining guide gives for a pocket that
-deep (`rules/mill-3axis.json`). Milling costs it 1.1% straight down against C (98.9 against 100 N/mm). `cad optimise
+deep (the kit's `mill-3axis` rule set). Milling costs it 1.1% straight down against C (98.9 against 100 N/mm). `cad optimise
 bench/lever:milled` says what is left for the tool: the design has no member narrower than a 4 mm end mill, and the
 bolt holes (16 cells on the 1 mm grid) are, so drill the holes.
 
@@ -85,7 +85,7 @@ A specimen's stiffness is the slope of load (N: kg × 9.81) against movement (mm
 `[load_kg, gauge_mm]`. Then:
 
 - **Your material:** from the plain bar's measured stiffness, your printed material's modulus is the data sheet's
-  times measured over predicted. Record it as `"kind": "measured"` in `rules/pla.json`, then run `cad check` again
+  times measured over predicted. Record it as `"kind": "measured"` in `rules/pla.json` (the copy of the kit's set a build makes), then run `cad check` again
   for new predictions.
 - **The tool:** with the modulus calibrated, compare measured and predicted for B to E. The gap shows how far the
   analysis can be trusted for printed parts.

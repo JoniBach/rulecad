@@ -192,7 +192,7 @@ When ordering, choose 4 layers and castellated holes. The BOM carries Sea-Picro'
 `thin-picro/macropad` is a 3 × 4 macropad for trying the module out, a through-hole build, in two variants, each with
 an assembly (`assemblies/macropad-front.json`, `macropad-rear.json`) showing it built. Both have twelve keys on a
 footprint that takes either a Cherry MX or a Kailh Choc v1 switch (soldered: `hybridSwitch` in @rulecad/pcb, Choc's
-holes from `rules/choc.json`), in a 4-row × 3-column matrix with a 1N4148 (DO-35, `rules/do35.json`) per key, lying in
+holes from the kit's `choc` rule set), in a 4-row × 3-column matrix with a 1N4148 (DO-35, the kit's `do35`) per key, lying in
 the gap beside its switch on the front, its cathode down. M2 holes sit where four keys meet, below rows 1 and 2. The
 module's pins come from `rules/thin_picro_pins.json`, read from the module's KiCad board by `scripts/module-pins.mjs`,
 so the macropads build without routing the module. Nothing on them is for JLCPCB to place: order bare boards and
@@ -227,5 +227,5 @@ npx cad export thin-picro/macropad:front
 
 Sea-Picro is under the [CERN Open Hardware Licence v2, Strongly Reciprocal](LICENSE), so this board is too.
 Share it, and anything you make from it, under the same licence, with its design files. That covers this folder,
-including `rules/sea_picro.json`. rulecad's own code is MIT, and its other rule sets (here `rules/jlcpcb.json`, a copy
-`cad` keeps) are CC0.
+including `rules/sea_picro.json`. rulecad's own code is MIT, and its other rule sets (here the kit's `jlcpcb`, which
+`cad` copies into `rules/` when a build uses it) are CC0.

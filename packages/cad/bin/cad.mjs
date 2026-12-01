@@ -71,7 +71,7 @@ import {
 import { setAt } from '../lib/jsonedit.mjs';
 import { threemf, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
-import { checkSets, drawSet, draftSet, draftPart, draftParts } from '../lib/sheet.mjs';
+import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet } from '../lib/sheet.mjs';
 import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW, viewNote } from '../lib/links.mjs';
 
 // What the print file asks of the AMS: which filament each kind of part prints in
@@ -110,7 +110,10 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad trust                         allow what this workspace's cad.config.json asks (no sandbox, its own targets)
   cad rules <project>/<object>      every variable: value, the rule behind it, its source
   cad rules check [set …]           rule sets held to what makes them traceable (exit 1 on a failure) [--json]; notes,
-                                    never failures: an alias in "interface", and what the kit's set has that your copy lacks
+                                    never failures: an alias in "interface", what the kit's set has that your copy lacks or
+                                    has newer, and a copy that is the kit's word for word
+  cad rules update <set>            your copy in rules/ brought up to the kit's: its newer figures and new rules, keeping
+                                    your measured figures, those you checked since, and rules of your own [--dry-run] [--json]
   cad rules draw <set>              a dimension drawing of what a set says a part mounts by, <set>.svg, to compare with its datasheet [--out file]
   cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and check (all kind estimate)
   cad rules draft profile|slot|slot_nut <name>   every field a beam's profile, a slot family or a slot nut has, to fill from its sheet
@@ -376,9 +379,10 @@ const OPTIONS = [
 // it passed over would let the command write
 const takesDryRun = (cmd) =>
   ['new', 'set', 'add', 'remove', 'move', 'release'].includes(cmd) ||
+  (cmd === 'rules' && positional()[1] === 'update') ||
   (cmd === 'frame' && (opt('expand') || (opt('size') && opt('write'))));
 const DRY_RUNS =
-  'the commands that take one are cad new, set, add, remove, move, release, frame --expand and frame --size --write';
+  'the commands that take one are cad new, set, add, remove, move, release, rules update, frame --expand and frame --size --write';
 // What a command takes, where that isn't <project>/<object>
 const USAGE = {
   add: 'fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]',
@@ -1022,6 +1026,69 @@ async function analyses(b, d, tag) {
   return all;
 }
 
+// cad rules update <set>: the workspace's copy of a kit set given the kit's newer figures and new rules (sheet.mjs
+// kitDifference says which are the kit's to take), keeping the measured, the newer and the copy's own, and saying each
+function updateRules(name) {
+  plainName(name, 'rule set name');
+  const u = updateSet(name),
+    rel = `rules/${name}.json`;
+  if (!u.copy) {
+    const text = `no ${rel} in this workspace: the first design to use ${name} copies in the kit's as it is then`;
+    return console.log(opt('json') ? JSON.stringify({ set: name, file: null, updated: false, text }, null, 2) : text);
+  }
+  const d = u.difference,
+    taken = d.changed.length + d.refreshed.length + d.added.length + u.fields.length > 0,
+    dry = !!opt('dry-run'),
+    said = (v) => (typeof v === 'number' || typeof v === 'string' ? String(v) : JSON.stringify(v)),
+    was = (k) => `${said(u.copy.rules[k]?.value)} here, ${said(u.kit.rules[k]?.value)} in the kit's`;
+  if (taken && !dry) {
+    insideWorkspace(u.file); // (never written through a link out of rules/)
+    fs.writeFileSync(u.file, JSON.stringify(u.set, null, 2) + '\n');
+  }
+  if (opt('json'))
+    return console.log(
+      JSON.stringify(
+        {
+          set: name,
+          file: rel,
+          updated: taken && !dry,
+          ...(dry ? { dryRun: true } : {}),
+          changed: d.changed.map((k) => ({ rule: k, from: u.copy.rules[k]?.value, to: u.kit.rules[k]?.value })),
+          added: d.added,
+          refreshed: d.refreshed,
+          fields: u.fields,
+          kept: { measured: d.measured, newer: d.newer, own: d.own },
+        },
+        null,
+        2,
+      ),
+    );
+  const lines = [
+    ...d.changed.map(
+      (k) =>
+        `  ${k}: ${said(u.copy.rules[k]?.value)} → ${said(u.kit.rules[k]?.value)} (the kit's, ${u.kit.rules[k].kind ?? 'no kind'}, checked ${u.kit.rules[k].checked})`,
+    ),
+    ...(d.added.length ? [`  added from the kit's: ${d.added.join(', ')}`] : []),
+    ...(d.refreshed.length
+      ? [
+          `  the same figure, with what the kit's adds or has newer (its source, words, date or range): ${d.refreshed.join(', ')}`,
+        ]
+      : []),
+    ...(u.fields.length ? [`  the set's own fields, as the kit's: ${u.fields.join(', ')}`] : []),
+    ...(d.measured.length ? [`  kept as measured: ${d.measured.map((k) => `${k} (${was(k)})`).join(', ')}`] : []),
+    ...(d.newer.length
+      ? [`  kept as yours, checked on or after the kit's date: ${d.newer.map((k) => `${k} (${was(k)})`).join(', ')}`]
+      : []),
+    ...(d.own.length ? [`  kept, the kit has none: ${d.own.join(', ')}`] : []),
+  ];
+  console.log(
+    taken
+      ? `${dry ? 'would update' : 'updated'} ${rel} from the kit's ${name}${dry ? ' (--dry-run: nothing written)' : ''}:`
+      : `${rel} is up to date with the kit's ${name}${lines.length ? ':' : ''}`,
+  );
+  for (const l of lines) console.log(l);
+}
+
 // cad rules check / draw / draft: rule sets themselves, not a design's use of them
 function ruleSheets(what, names) {
   if (what === 'check') {
@@ -1066,6 +1133,7 @@ function ruleSheets(what, names) {
     throw new Error(
       `usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>` : ''}`,
     );
+  if (what === 'update') return updateRules(name);
   if (what === 'draw') {
     const to = opt('out') || `${name}.svg`;
     fs.writeFileSync(to, drawSet(name));
@@ -1135,7 +1203,7 @@ async function main() {
     return edited(r, 'new', {}, `${r.dryRun ? 'would make' : 'made'} projects/${project}/objects/${name}.{js,json}`);
   }
 
-  if (cmd === 'rules' && ['check', 'draw', 'draft'].includes(ref)) return ruleSheets(ref, pos.slice(2));
+  if (cmd === 'rules' && ['check', 'draw', 'draft', 'update'].includes(ref)) return ruleSheets(ref, pos.slice(2));
 
   if (cmd === 'trust') {
     // this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)

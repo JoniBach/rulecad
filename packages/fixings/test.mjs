@@ -976,7 +976,7 @@ test("one place for each shape: a seat shapes has a helper for is shapes' helper
 test('seats: a nut pocket for M4 is what the lever bench draws by hand, and pockets, slots and closed pockets print for hex, square and lock nuts', () => {
   // examples/bench/projects/bench/objects/gauge-arm.json: nut4 = m4.nut_flats + x1c.hole_comp, nut4_h = m4.nut_height +
   // x1c.layer * 2, hole4 = m4.clearance + x1c.hole_comp
-  const m4 = json('../../examples/bench/rules/m4.json').rules,
+  const m4 = json('../rules/m4.json').rules,
     bx = json('../../examples/bench/rules/x1c.json').rules;
   const byHand = {
     flats: m4.nut_flats.value + bx.hole_comp.value,

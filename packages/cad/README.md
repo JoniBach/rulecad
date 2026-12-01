@@ -24,6 +24,7 @@ measured into rules, an optimised arm, a board, and a mechanism printed flat, ea
 ```
 rules/                     shared facts, one file per set: x1c.json (printer), mx.json (Cherry MX). A set from
                            @rulecad/rules is copied here the first time a design uses it: yours to keep and correct
+                           (cad rules update <set> takes the kit's later corrections; see The workspace)
 projects/<project>/
   project.json             name, title, description, default material, printer, objects, filaments (AMS slots)
                            (schemas/project.schema.json; written by cad new <project>, changed by cad set <project>)
@@ -152,6 +153,27 @@ else the current folder:
   `@jscad/modeling`. Circuit boards need `@rulecad/pcb` as well.
 - Previews need Chrome or Chromium: `$CAD_CHROME`, else the usual install paths.
 - Designs are code: run only designs you trust. Links and rule files are data and never run.
+
+### Your copies of the kit's rule sets
+
+The first time a design uses one of the kit's rule sets (`x1c`, `m3`, `pla`), cad copies it into `rules/` and from
+then on reads only that copy: the workspace keeps every figure its designs were built on, and your measurements are
+edits to your copy. A later version of the kit may correct a figure or add rules, and the copy keeps what it had until
+you take them. `cad rules check` says when:
+
+| Note | What it says | What to do |
+|---|---|---|
+| `rules.changed` | The kit has a different figure for a rule, checked after your copy's was, and your copy's is not `measured` | `cad rules update <set>` |
+| `rules.new` | The kit's set has rules your copy lacks | `cad rules update <set>`, or copy the ones you want by hand |
+| `rules.same` | Your copy is the kit's set word for word: nothing in it is yours | Keep it, or delete it: the next design to use the set copies in the kit's as it is then |
+
+`cad rules update <set>` brings `rules/<set>.json` up to the kit's and prints each change: a figure the kit checked
+after your copy's was (`13.8 → 14`), the kit's new rules, and the same figure with more said of it (its range, a newer
+source). It keeps every figure of kind `measured`, every figure you checked on or after the kit's date (your own
+word), and every rule the kit has none of. `--dry-run` prints what it would change and writes nothing; `--json` gives
+it as `{ changed: [{ rule, from, to }], added, refreshed, fields, kept: { measured, newer, own } }`. A figure that
+changes can move a printed size: check the designs that use the set afterwards. So that a correction of yours is never
+taken for an old figure, record it with `"kind": "measured"` (or today's date in `checked`).
 
 ## Links
 

@@ -44,10 +44,103 @@ function fileOf(name) {
   return file;
 }
 
+// A workspace's copy of a kit set beside the kit's own, rule by rule. cad copies a kit set into rules/ the first time
+// a design uses it and reads only the copy from then on, so a figure the kit corrects later would never reach it. A
+// rule of the copy is the kit's to replace when the copy's is not "measured" (a figure taken from the maker's own part
+// beats any published one) and was checked before the kit's was (a figure checked on the same day or later is the
+// maker's own word, kept). The same figure with only more said of it in the kit's (a range added, say) is the kit's to
+// take too. What the kit has and the copy lacks is new; what the copy has and the kit lacks is its own.
+const day = (r) => {
+  const d = String(r?.checked ?? '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * How a copy of a kit rule set stands against the kit's set.
+ * @param {{ rules?: Record<string, any> }} copy the workspace's copy
+ * @param {{ rules?: Record<string, any> }} kit the kit's set of the same name
+ * @returns {{ changed: string[], refreshed: string[], added: string[], measured: string[], newer: string[], own: string[] }}
+ *   changed: a figure the kit has newer than the copy's (the kit's to take); refreshed: the same figure, its words or
+ *   date newer in the kit, or more said of it there; added: the kit's rules the copy lacks; measured: the copy's
+ *   measured figures that differ from the kit's; newer: the copy's figures that differ from the kit's and were checked
+ *   on or after its date (or where neither says when); own: the copy's rules the kit has none of
+ */
+export function kitDifference(copy, kit) {
+  const mine = copy?.rules && typeof copy.rules === 'object' ? copy.rules : {},
+    theirs = kit?.rules && typeof kit.rules === 'object' ? kit.rules : {},
+    out = { changed: [], refreshed: [], added: [], measured: [], newer: [], own: [] };
+  for (const [k, r] of Object.entries(theirs)) {
+    if (!(k in mine)) {
+      out.added.push(k);
+      continue;
+    }
+    const c = mine[k];
+    if (same(c, r)) continue;
+    const differs = !same(c?.value, r?.value);
+    if (c?.kind === 'measured') {
+      if (differs) out.measured.push(k);
+    } else if (day(r) && day(c) < day(r)) out[differs ? 'changed' : 'refreshed'].push(k);
+    else if (differs) out.newer.push(k);
+    else if (c && typeof c === 'object' && Object.entries(c).every(([f, x]) => same(x, r?.[f]))) out.refreshed.push(k); // (the kit's adds to the same figure: its range, say)
+  }
+  for (const k of Object.keys(mine)) if (!(k in theirs)) out.own.push(k);
+  return out;
+}
+/**
+ * The copy brought up to date with the kit's set: every rule in the kit's order, the kit's where kitDifference says
+ * it is the kit's to take (changed, refreshed or added), the copy's otherwise, then the copy's own rules. The set's
+ * other fields are the kit's, with any the copy alone has kept, and its "interface" both together.
+ * @param {Record<string, any>} copy
+ * @param {Record<string, any>} kit
+ * @returns {{ set: Record<string, any>, difference: ReturnType<typeof kitDifference> }}
+ */
+export function updateFromKit(copy, kit) {
+  const difference = kitDifference(copy, kit),
+    take = new Set([...difference.changed, ...difference.refreshed, ...difference.added]),
+    rules = {};
+  for (const [k, r] of Object.entries(kit.rules || {})) rules[k] = take.has(k) ? r : copy.rules[k];
+  for (const k of difference.own) rules[k] = copy.rules[k];
+  const set = { ...copy, ...kit, rules };
+  if (copy.interface || kit.interface) set.interface = { ...copy.interface, ...kit.interface };
+  return { set, difference };
+}
+/**
+ * cad rules update's reading: the workspace's copy of a kit set and what bringing it up to date would make of it.
+ * Writes nothing. A name the kit has no set of is refused (that set is the workspace's alone); a workspace with no copy
+ * gets { file, copy: undefined }.
+ * @param {string} name a rule set's name, already held to plainName
+ * @returns {{ file: string, copy?: Record<string, any>, kit?: Record<string, any>, set?: Record<string, any>, difference?: ReturnType<typeof kitDifference>, fields?: string[] }}
+ *   fields: the set's own fields (its _doc, its interface) the update changes
+ */
+export function updateSet(name) {
+  const kitFile = path.join(RULE_DIRS.at(-1), `${name}.json`),
+    file = path.join(RULE_DIRS[0], `${name}.json`);
+  if (!fs.existsSync(kitFile))
+    throw new Error(
+      `the kit has no rule set "${name}", so there is nothing to update rules/${name}.json from: it is this workspace's own`,
+    );
+  if (RULE_DIRS.length < 2 || !fs.existsSync(file)) return { file };
+  const copy = readSet(file),
+    kit = readSet(kitFile);
+  if (!copy?.rules || typeof copy.rules !== 'object')
+    throw new Error(`rules/${name}.json has no "rules" to update: cad rules check ${name} says what is wrong with it`);
+  const { set, difference } = updateFromKit(copy, kit),
+    fields = [...new Set([...Object.keys(copy), ...Object.keys(set)])].filter(
+      (k) => k !== 'rules' && !same(copy[k], set[k]),
+    );
+  return { file, copy, kit, set, difference, fields };
+}
+
+// A figure as a note says it: a number or a word as it is, anything else as JSON
+const said = (v) => (typeof v === 'number' || typeof v === 'string' ? String(v) : JSON.stringify(v));
+const listed = (list) =>
+  list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more (--json lists them)` : list.join(', ');
+
 // What a check notes and never fails on. An alias: a name the vocabulary shares across parts (screw_clearance, which a
 // motor's mount reads) that a set gives to one of its own rules in "interface". A copy: a workspace's own copy of a
 // set the kit has (cad copies a set into rules/ the first time a design uses it), which is used as it is, even after
-// the kit's set gains figures: it is told which, so a design that wants one knows where it went.
+// the kit's set gains figures or corrects one: it is told which (rules.new, rules.changed), and cad rules update takes
+// them. A copy that is the kit's set word for word holds nothing of the workspace's own (rules.same).
 function notesOf(set, file) {
   const notes = [],
     kitDir = RULE_DIRS.at(-1),
@@ -69,12 +162,30 @@ function notesOf(set, file) {
     typeof set.rules === 'object'
   ) {
     const kit = readSet(kitFile),
-      added = Object.keys(kit.rules || {}).filter((k) => !(k in set.rules));
+      { added, changed } = kitDifference(set, kit);
+    if (same(set, kit))
+      notes.push({
+        level: 'info',
+        code: 'rules.same',
+        text: `rules/${name}.json is the kit's ${name} as it is: nothing in it is yours yet. Unless you mean to put your own figures in it, you can delete it: the next design to use ${name} copies in the kit's as it is then`,
+      });
+    if (changed.length) {
+      const one = changed[0],
+        c = set.rules[one],
+        k = kit.rules[one];
+      notes.push({
+        level: 'info',
+        code: 'rules.changed',
+        text: `the kit's ${name} has a newer figure than your copy for ${one} (${said(c?.value)} here, ${said(k?.value)} in the kit's, checked ${k.checked})${changed.length > 1 ? ` and for ${listed(changed.slice(1))}` : ''}: cad rules update ${name} takes the kit's newer figures and keeps your measured ones`,
+        values: { count: changed.length },
+        refs: { rules: changed },
+      });
+    }
     if (added.length)
       notes.push({
         level: 'info',
         code: 'rules.new',
-        text: `your copy is used as it is; the kit's ${name} now also has ${added.length > 8 ? `${added.slice(0, 8).join(', ')} and ${added.length - 8} more (--json lists them)` : added.join(', ')}: copy any you want into rules/${name}.json, or delete it to read the kit's own`,
+        text: `your copy is used as it is; the kit's ${name} now also has ${listed(added)}: copy any you want into rules/${name}.json, or cad rules update ${name} adds them all and keeps what is yours`,
         values: { count: added.length },
         refs: { rules: added },
       });
