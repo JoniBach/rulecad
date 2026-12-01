@@ -440,6 +440,63 @@ export function networkWarning(version = process.version) {
 }
 let warned = false; // (said once a run)
 
+// What a sandbox that stopped without a reply printed, in a few words: Node's own error line where it printed one (its
+// stack dump ends in a brace and Node's version), else its last three lines
+function lastWords(said) {
+  const lines = said.trim().split('\n');
+  return (
+    lines.find((l) => /^\s*(?:[A-Z]\w*)?Error\b.*:/.test(l))?.trim() ||
+    lines.slice(-3).join(' ') ||
+    'it printed nothing'
+  );
+}
+
+// The guard (sandbox-guard.mjs): one small process a command, started with the first design it runs sandboxed, that
+// ends every sandboxed process still running when this command ends, however it ends. The time and memory limits are
+// kept from here, so a command killed from outside (a closed terminal, a test or CI job stopped) would otherwise leave
+// a design that loops for ever running, on a processor core, until someone killed it by hand. It is told of each
+// process as it starts and ends, and holds the other end of a pipe from here: when the pipe closes, it ends them.
+// Neither it nor its pipe keeps this command running.
+let guard = null;
+function guardChild(pid) {
+  if (!guard) {
+    try {
+      guard = spawn(process.execPath, [fileURLToPath(new URL('./sandbox-guard.mjs', import.meta.url))], {
+        stdio: ['pipe', 'ignore', 'ignore'],
+        env: Object.fromEntries(
+          ['PATH', 'SystemRoot', 'windir'].filter((k) => process.env[k] != null).map((k) => [k, process.env[k]]),
+        ),
+        windowsHide: true,
+      });
+    } catch {
+      guard = null;
+      return () => {}; // (no guard: the run goes on as before, its limits kept from here)
+    }
+    const g = guard;
+    g.on('error', () => {
+      if (guard === g) guard = null; // (it couldn't start, or has gone: the next run starts another)
+    });
+    g.on('exit', () => {
+      if (guard === g) guard = null;
+    });
+    g.stdin.on('error', () => {
+      if (guard === g) guard = null;
+    });
+    g.unref();
+    g.stdin.unref?.();
+  }
+  const g = guard,
+    say = (line) => {
+      try {
+        if (!g.stdin.destroyed) g.stdin.write(`${line}\n`);
+      } catch {
+        // (the guard has gone: nothing to tell it)
+      }
+    };
+  say(`+${pid}`);
+  return () => say(`-${pid}`);
+}
+
 // How long a design may run and how much memory it may use, in the sandbox. A design with an endless loop would
 // otherwise hang every command that builds it, with no word said, and one that fills memory without end would grow
 // until the system stopped it, taking other work with it. Past either limit the design's process is stopped, and the
@@ -595,6 +652,7 @@ const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective
  * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
  * @param {{ routes?: { dir: string, shared?: string | null, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads this design's own folder, dir, then the route cache the tool's own process writes, shared; what it routes is handed back and put in dir only)
  * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
+ * @param {string | null} [request.runner] the script the sandbox runs in place of sandbox-run.mjs (tests: a runner that fails), a file the sandbox may read
  * @returns {Promise<{ parts: object[], read: Set<string>, imports: string[], mechanism: object | null, fixings: object[] | null, board?: { circuit: object[], matrix?: object, source?: object }, mounted?: boolean }>}
  *   imports: the files of its project the design imported, each by its path inside the project ('objects/box.js')
  */
@@ -608,6 +666,7 @@ export function runSandboxed({
   bound = {},
   board = null,
   read: more = [],
+  runner = null,
 }) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const routes = board?.routes?.shared ? [path.resolve(board.routes.shared)] : []; // (a route cache the user put outside the workspace, RULECAD_ROUTE_CACHE: read there, or every build routes again)
@@ -658,7 +717,7 @@ export function runSandboxed({
     ...(inThread ? [] : ['--allow-worker']),
     '--import',
     pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href,
-    path.join(here, 'sandbox-run.mjs'),
+    runner || path.join(here, 'sandbox-run.mjs'),
   ];
   // The child gets none of this process's environment but what Node needs to start: tokens and keys stay out of it
   const env = Object.fromEntries(
@@ -671,6 +730,7 @@ export function runSandboxed({
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...env, CAD_SANDBOX_PROJECT: project, NODE_NO_WARNINGS: '1' },
     }); // (its stderr is passed on: what the design prints, not Node's notes on its own flags)
+    const unguard = child.pid ? guardChild(child.pid) : () => {}; // (it ends when this command does)
     const MB = 1024 * 1024,
       memoryMessage = (what) =>
         `the design ${what}, so it was stopped: it may make shapes or lists without end. If it needs more, raise the limit: "designMemory" (megabytes) in cad.config.json, or CAD_DESIGN_MEMORY${heldBack(limits.held?.memory, 'MB')}`;
@@ -710,6 +770,7 @@ export function runSandboxed({
     const done = () => {
       clearTimeout(timer);
       unwatch();
+      unguard();
     };
     // Why the process was stopped from here, said as an error naming the design and the limit
     const stopped = (why) =>
@@ -736,7 +797,10 @@ export function runSandboxed({
       done();
       reject(e);
     });
-    child.on('close', () => {
+    // A process that ends before it has read its request (it couldn't start, or this Node can't run it) closes the
+    // pipe the request goes down, and the write fails: that is said, as any other end without a reply is, when it closes
+    child.stdin.on('error', () => {});
+    child.on('close', (status, signal) => {
       done();
       if (over) return reject(stopped(over));
       let r;
@@ -755,7 +819,9 @@ export function runSandboxed({
           );
         return reject(
           located(
-            new Error(`the design's sandbox stopped: ${said.trim().split('\n').slice(-3).join(' ') || 'no output'}`),
+            new Error(
+              `the design's sandbox stopped (${status != null ? `exit code ${status}` : `signal ${signal}`}) before it sent back the design's shapes: ${lastWords(said)}`,
+            ),
             d.js,
             'design.sandbox',
           ),
