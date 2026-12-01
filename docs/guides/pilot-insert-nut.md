@@ -65,10 +65,24 @@ is a shelf bracket that uses all three, with the check read out.
 
 ## Measure them on your printer
 
-A pilot that is right on one printer and plastic can split a part or strip on another. The fixings coupon,
-`examples/bench/projects/benchmarks/objects/fixings-coupon`, prints pilots at five sizes, insert holes and nut pockets
-and slots at three fits each. Print it, judge each row as `MEASURE.md` says, and write the result back with
-`cad measured benchmarks/fixings-test <rule>=<figure>`. Every design drawn with `v.fixings` then follows it.
+A pilot that is right on one printer and plastic can split a part or strip on another. The fixings coupon prints
+pilots at five sizes, insert holes and nut pockets and slots at three fits each, every one with its figure beside it.
+In your workspace:
+
+```sh
+npx cad coupons                          # adds projects/coupons: the coupons and MEASURE.md
+npx cad export coupons/fixings-coupon    # a 3MF to print
+npx cad measured x1c.pilot_m3=2.9        # the figure beside the best M3 pilot, written back
+npx cad measured --export                # what you measured, as a change to send to the kit
+```
+
+Print the coupon, judge each row as `projects/coupons/MEASURE.md` says, and write each result back with
+`npx cad measured <rule>=<figure>`: `x1c.pilot_m3`, `x1c.insert_m3`, `x1c.nut_fit` and the others its rows name. The
+figure goes into your workspace's copy of the printer's rules, marked as measured with the date, and every design
+drawn with `v.fixings` then follows it. To see what it changes in one of your designs, give that design's assembly
+first: `npx cad measured home/lidded-box x1c.pilot_m3=2.9`. `npx cad measured --export` prints your measured figures as
+a diff of the kit's rule sets: send it to the kit (an issue at https://github.com/JoniBach/rulecad/issues, with the
+printer and plastic) so that other makers start from your figures.
 
 ## Sources
 

@@ -1,0 +1,11 @@
+{
+  "title": "Slot coupon",
+  "kind": "fit",
+  "description": "The slot coupon on its own: write each result back with cad measured <rule>=<value> (MEASURE.md, rows 29 to 33), and cad history keeps it against what the kit drew before.",
+  "items": [
+    {
+      "id": "coupon",
+      "object": "slot-coupon"
+    }
+  ]
+}

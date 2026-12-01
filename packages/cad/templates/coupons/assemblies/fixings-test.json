@@ -1,0 +1,20 @@
+{
+  "title": "Fixings coupons",
+  "kind": "fit",
+  "description": "The fixings coupon and, behind it on the same plate, the holds coupon: write each result back with cad measured <rule>=<value> (MEASURE.md, rows 22 to 28 and 40 to 47), and cad history keeps it against what the kit drew before. Both fit the X1C's 256 mm bed together, about 195 by 194 mm: the holds coupon 195.3 by 76.8 mm, placed 117 mm behind the fixings coupon's front edge, and the fixings coupon 98.6 by 111.8 mm.",
+  "items": [
+    {
+      "id": "coupon",
+      "object": "fixings-coupon"
+    },
+    {
+      "id": "holds",
+      "object": "holds-coupon",
+      "at": [
+        0,
+        117,
+        0
+      ]
+    }
+  ]
+}

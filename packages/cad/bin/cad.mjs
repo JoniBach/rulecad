@@ -106,6 +106,8 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad new <project>/<assembly> --assembly   an empty assembly that checks [--title …] (makes the project if needed); with
                                     --frame box|portal|table|gantry|shelf --inside 300,300,350 (or --outside) --profile <set>
                                     [--join blind] [--fitting printed] [--feet levelling] [--caps false]: a generated frame
+  cad coupons                       the kit's test prints as projects/coupons: the fixings, holds and slot coupons, and
+                                    MEASURE.md, which says how to read each and the cad measured command that writes it back
   cad import-kle <file> <project>/<name>   a keyboard layout from keyboard-layout-editor.com, into layouts/
   cad clone <board.kicad_pcb | GitHub link> <name>   a published circuit board into rules/<name>.json, to redraw by rules [--source, --licence]
   cad agents                        AGENTS.md: how an AI agent should design in this workspace
@@ -170,7 +172,8 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad release <project>/<object> -m "what changed" [--bump major|minor|patch] [--dry-run] [--push]
       check it, compare with the last release, suggest the bump, then commit, tag and log it in CHANGELOG.md
   cad release <project> -m "…"      a project release: records the version of each object
-  cad history <project>[/<object>]  releases, with what changed and what was printed
+  cad history <project>[/<object>]  releases, with what changed and what was printed (cad history alone: the figures
+                                    written with no assembly)
   cad diff <project>/<object> <from> [<to>]   what changed between two releases (or a release and now)
   cad printed <project>/<object> --result ok|failed [--note "…"] [--material PETG] [--version 0.1.0]
   cad release <project> --all -m "…"   release every object that changed (each with this message), then the project
@@ -201,6 +204,11 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     that measures each, and its predictions, as Markdown; --json: as data; --out MEASURE.md: kept there]
                                     [--strike <date> <name>[=<figure>]: a row taken out of the ledger; the rule set it went into is
                                     left as it is, and the command says what it still holds]
+  cad measured <name>=<value> …     the same with no assembly: a rule measured on a coupon (x1c.pilot_m3=2.9), written to
+                                    your copy of its set and kept in the workspace's ledger, shown by cad history alone
+                                    (--strike <date> <name> takes a row out of it)
+  cad measured --export             every figure measured here that the kit lacks, as a diff of the kit's rule sets
+                                    (packages/rules/<set>.json), to send to the kit [--json]
                                     The fixings coupon's rules need no --rule: x1c.pilot_m4, x1c.insert_m3 (and _petg for one
                                     plastic), x1c.nut_fit, x1c.nut_slip, x1c.thread_gap, x1c.thread_flank (45 or 60)
                                     The slot coupon's need no --rule: x1c.slot_fit, x1c.printed_slot_fit; a slot measured by
@@ -235,6 +243,7 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
 // Every command and option there is: a misspelt one is refused by name, not passed over
 const COMMANDS = [
   'new',
+  'coupons',
   'remove',
   'move',
   'import-kle',
@@ -277,6 +286,7 @@ const COMMANDS = [
 ];
 const OPTIONS = [
   'table',
+  'export',
   'strike',
   'calibrate',
   'check',
@@ -414,6 +424,7 @@ const args = process.argv.slice(2);
 const FLAGS = [
   'with-refs',
   'table',
+  'export',
   'calibrate',
   'check',
   'preview',
@@ -1313,6 +1324,10 @@ async function main() {
       pictures: !opt('no-pictures'),
     });
   }
+  if (cmd === 'coupons') return couponsCommand();
+  // (cad measured with no assembly: --export, or a figure written as it is; cad history alone: those figures)
+  if (cmd === 'measured' && !ref) return measuredCommand(null);
+  if (cmd === 'history' && !ref) return history(null);
   if (!ref || (cmd === 'add' && !pos[2])) throw new Error(`usage: cad ${cmd} ${USAGE[cmd] || '<project>/<object>'}`);
   if (cmd === 'release')
     return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
@@ -3219,9 +3234,44 @@ async function listCommand(what, ref) {
   say(path.relative(WS, file));
 }
 
+// cad coupons: the kit's coupons as a project of this workspace's own, projects/coupons, with the MEASURE.md that says
+// how to read each and the cad measured command that writes it back. Copied, never linked: the maker prints and keeps
+// them as they are, and a workspace that has the project already keeps it (a newer kit's comes in under another name)
+function couponsCommand() {
+  const to = paths.project('coupons'),
+    from = path.join(TOOL, 'templates', 'coupons');
+  if (fs.existsSync(to))
+    throw new CadError(
+      'coupons.exists',
+      "projects/coupons is here already, and is kept as it is: to get the kit's newest, rename yours first (projects/coupons-old) and run cad coupons again",
+    );
+  fs.cpSync(from, to, { recursive: true });
+  say(
+    'made projects/coupons: the fixings, holds and slot coupons, and MEASURE.md, which says how to print and read each and the command that writes it back',
+  );
+  say('  npx cad export coupons/fixings-coupon (and holds-coupon, slot-coupon): each as a 3MF to print');
+  say('  npx cad measured x1c.pilot_m3=<figure>: a result written back, for every design here to follow');
+  say('  npx cad measured --export: what you measured, as a change to send to the kit');
+  const drawsFor = printerOf(null);
+  if (drawsFor !== 'x1c')
+    say(
+      `  note: the coupons are drawn from the X1C's rules (x1c), and this workspace prints on ${drawsFor}: their figures are the X1C's until they are drawn from yours`,
+    );
+}
+
+// cad measured [<project>/<assembly>] <name>=<value> …: with an assembly, its checks run either side and what moved is
+// said; without one (the first word a name=value, or no word at all for --export and --strike), a rule measured on a
+// coupon is written all the same, into the workspace's ledger
 async function measuredCommand(ref) {
-  const { recordMeasured, assumptions, assumptionsTable, writeTable, ledgerLines, strikeLedger } =
+  const { recordMeasured, assumptions, assumptionsTable, writeTable, ledgerLines, strikeLedger, exportMeasured } =
     await import('../lib/measured.mjs');
+  const onto = ref && ref.includes('/') ? ref : null;
+  if (opt('export')) return exportCommand(exportMeasured);
+  if (opt('table') && !onto)
+    throw new CadError(
+      'measured.usage',
+      'usage: cad measured <project>/<assembly> --table: the figures that assembly rests on (a table is of one assembly)',
+    );
   if (opt('table')) {
     if (opt('json')) return console.log(JSON.stringify(await assumptions(ref), null, 2));
     const table = await assumptionsTable(ref);
@@ -3231,13 +3281,16 @@ async function measuredCommand(ref) {
     }
     return console.log(table);
   }
-  if (args.includes('--strike')) return strikeCommand(ref, strikeLedger);
+  if (args.includes('--strike')) return strikeCommand(onto, strikeLedger);
   const values = Object.fromEntries(
     positional()
-      .slice(2)
+      .slice(onto ? 2 : 1)
       .map((x) => {
         const i = x.indexOf('=');
-        if (i < 1) throw new Error(`usage: cad measured <project>/<assembly> <name>=<value> … (got "${x}")`);
+        if (i < 1)
+          throw new Error(
+            `usage: cad measured [<project>/<assembly>] <name>=<value> … (got "${x}"): an assembly is <project>/<assembly>`,
+          );
         const v = x.slice(i + 1).trim();
         // (Number('') is 0: an empty figure would be written as 0, the most trusted kind)
         if (!v)
@@ -3248,7 +3301,7 @@ async function measuredCommand(ref) {
         return [x.slice(0, i), Number(v)];
       }),
   );
-  const r = await recordMeasured(ref, values, {
+  const r = await recordMeasured(onto, values, {
     unit: opt('unit'),
     source: opt('source'),
     rule: opt('rule'),
@@ -3262,23 +3315,48 @@ async function measuredCommand(ref) {
         ? `  ${m.figure}: ${Number(m.from.toFixed(4))} ${m.unit} to ${Number(m.to.toFixed(4))} ${m.unit}`
         : `  ${m.code}: ${m.text}`,
     );
-  if (!r.moved.length) say('  nothing the checks say has moved');
+  if (!onto)
+    say(
+      `  kept in ledger.jsonl (cad history shows it); give an assembly first to see what it moves there (cad measured <project>/<assembly> ${Object.keys(values)[0]}=…)`,
+    );
+  else if (!r.moved.length) say('  nothing the checks say has moved');
+}
+
+// cad measured --export: what this workspace measured that the kit lacks, as a diff of the kit's rule sets to send it
+function exportCommand(exportMeasured) {
+  const r = exportMeasured();
+  if (opt('json')) return console.log(JSON.stringify(r, null, 2));
+  if (!r.sets.length && !r.alone.length)
+    return say(
+      'nothing measured here that the kit lacks: cad measured writes a figure from a coupon (cad coupons adds them), and this lists it once it is',
+    );
+  if (r.diff) process.stdout.write(r.diff);
+  // (on stderr, so the diff alone goes to a file: cad measured --export > measured.diff)
+  for (const a of r.alone)
+    console.error(
+      `${a.file} is a set the kit has no file for; send its measured figures as they are: ${a.rules.map((x) => `${x.name} = ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`,
+    );
+  if (r.sets.length)
+    console.error(
+      `${r.sets.reduce((t, x) => t + x.rules.length, 0)} measured figure(s) the kit lacks, as a change to ${r.sets.map((x) => x.file).join(', ')}: send it to https://github.com/JoniBach/rulecad/issues with the printer and plastic you printed in`,
+    );
 }
 
 // cad measured <project>/<assembly> --strike <date> <name>: a row taken out of the ledger (a slip written as measured).
 // The rule set it went into is a file of its own: the command says what it still holds, and leaves it as it is
+// (with no assembly, a row written without one: the workspace's ledger)
 async function strikeCommand(ref, strikeLedger) {
   const date = opt('strike'),
-    names = positional().slice(2);
+    names = positional().slice(ref ? 2 : 1);
   if (names.length !== 1)
     throw new CadError(
       'measured.usage',
-      `usage: cad measured <project>/<assembly> --strike <date> <name>[=<figure>]: the date and the name of the row to take out, as cad history ${ref} shows them`,
+      `usage: cad measured [<project>/<assembly>] --strike <date> <name>[=<figure>]: the date and the name of the row to take out, as cad history${ref ? ` ${ref}` : ''} shows them`,
     );
   const r = strikeLedger(ref, date, names[0]);
   if (opt('json')) return console.log(JSON.stringify(r, null, 2));
   say(
-    `struck ${r.struck.length === 1 ? 'a row' : `${r.struck.length} rows`} from projects/${ref.split('/')[0]}/ledger.jsonl:`,
+    `struck ${r.struck.length === 1 ? 'a row' : `${r.struck.length} rows`} from ${ref ? `projects/${ref.split('/')[0]}/` : ''}ledger.jsonl:`,
   );
   for (const l of r.lines) say(`  ${l}`);
   if (r.rule) say(r.rule.said);
@@ -3286,11 +3364,23 @@ async function strikeCommand(ref, strikeLedger) {
 
 async function ledger(project, name) {
   const { readLedger, ledgerLines } = await import('../lib/measured.mjs');
-  const rows = readLedger(project).filter((e) => !name || e.assembly === name);
+  const rows = readLedger(project).filter((e) => !name || e.assembly === name); // (project null: the workspace's)
   return { rows, lines: ledgerLines(rows) };
 }
 
 async function history(ref) {
+  // cad history alone: the figures written with no assembly (cad measured x1c.pilot_m3=2.9), the workspace's ledger
+  if (!ref) {
+    const { rows, lines } = await ledger(null);
+    if (opt('json')) return console.log(JSON.stringify({ ledger: rows }, null, 2));
+    if (!lines.length)
+      return say(
+        "nothing measured here without an assembly yet (cad measured x1c.pilot_m3=<value>); cad history <project> shows a project's",
+      );
+    say('measured on coupons, predicted against measured:');
+    for (const l of lines) say(`  ${l}`);
+    return;
+  }
   const [project, name] = ref.split('/');
   if (name && isAssembly(ref)) {
     const { rows, lines } = await ledger(project, name);

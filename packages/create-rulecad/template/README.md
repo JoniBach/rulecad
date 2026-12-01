@@ -28,7 +28,9 @@ npx cad order home/lidded-box                   # how it goes together, with the
 - `projects/home/objects/soap-tray.json` holds the variables, `soap-tray.js` the shape ([JSCAD](https://openjscad.xyz)).
   Assemblies, in `projects/home/assemblies/`, place objects together and check how they fit and fasten.
 - `rules/` holds the facts designs use, such as your printer's (`x1c.json`, copied in on first use). Measure your own
-  printer and correct them: every design that uses them follows.
+  printer and correct them: every design that uses them follows. `npx cad coupons` adds the kit's test prints for
+  that, in `projects/coupons`, with a `MEASURE.md` that says how to read each; `npx cad measured x1c.pilot_m3=<figure>`
+  writes a result back, and `npx cad measured --export` gives what you measured as a change to send to the kit.
 - `cad.config.json` names the printer. For another printer, copy `rules/x1c.json` under a new name and change the
   values.
 - `AGENTS.md` tells an AI agent (Claude Code and others) how to design here: rules first, look at the preview,
