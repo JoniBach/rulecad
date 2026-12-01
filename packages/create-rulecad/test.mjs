@@ -226,19 +226,19 @@ test(
       // The elbow on a 17HS4401, the shoulder's motor, on 12 V at 0.5 A, by hand. What it must do (arm.elbow_torque): the
       // pen's 0.3 N of drag at 115 mm, 0.035 N m, the forearm's 0.0006 kg m2 at 500 mm/s2 over 115 mm (4.35 rad/s2),
       // 0.003 N m, and the band's 0.04 N m bias: 0.077, so 0.08 N m. What it gives: 0.4 N m holding (the 17HS4401's,
-      // community) / √2 = 0.2828 N m moving, flat to 60 × 12 / (2 × 0.0042 H × 1.5 A × 200) = 285.7 rpm on 12 V; at
-      // 300 rpm 0.2828 × 285.7 / 300 = 0.2694 N m, at 0.5 of its 1.5 A 0.0898 N m, through 38:1 at the gears' 47% forwards
-      // 0.0898 × 38 × 0.469 = 1.60 N m: 20 times the 0.08. (The NEMA 14 it replaces gave 1.419 N m on 24 V, 17.7 times.)
+      // community, MotionKing's figures) / √2 = 0.2828 N m moving, flat to 60 × 12 / (2 × 0.0028 H × 1.7 A × 200) =
+      // 378.2 rpm on 12 V, so still flat at 300 rpm; at 0.5 of its 1.7 A 0.0832 N m, through 38:1 at the gears' 47%
+      // forwards 0.0832 × 38 × 0.469 = 1.48 N m: 18.5 times the 0.08. (The NEMA 14 it replaces gave 1.419 N m on 24 V.)
       const elbow = r.findings.find((x) => x.code === 'motor.torque' && x.refs?.joint === 'elbow');
       assert.equal(elbow.level, 'pass', elbow.text);
       assert.equal(elbow.values.supply, 12);
-      const byHand = (0.4 / Math.SQRT2) * ((60 * 12) / (2 * 0.0042 * 1.5 * 200) / 300) * (0.5 / 1.5) * 38 * 0.469;
+      const byHand = (0.4 / Math.SQRT2) * (0.5 / 1.7) * 38 * 0.469;
       assert.ok(
         Math.abs(elbow.values.available - byHand) / byHand < 0.005,
         `${elbow.values.available} N m against ${byHand} by hand`,
       );
       assert.equal(elbow.values.needed, 0.08);
-      assert.ok(elbow.values.margin > 19.9 && elbow.values.margin < 20.2, String(elbow.values.margin));
+      assert.ok(elbow.values.margin > 18.3 && elbow.values.margin < 18.7, String(elbow.values.margin));
       assert.match(
         r.findings.find((x) => x.code === 'motor.model' && x.refs?.item === 'm2').text,
         /m2: nema17, 280 g/,

@@ -111,10 +111,10 @@ motor's limit is a `motor.speed` failure.
 |---|---|---|
 | Stepper, moving | T = T_hold / √2, flat to the corner speed, then T_hold / √2 × n_c / n | Both phases are on at holding, one vector's worth moving; two-part curve as in Geckodrive's *Step Motor Basics* |
 | Stepper's corner speed | n_c (rpm) = 60 V / (2 L I N), N the full steps per turn | The windings take L I / V to reach full current, and a step can't be shorter than the rise and fall |
-| 28BYJ-48 | The datasheet's pull-in torque, to the rate it starts at | [Datasheet](https://cdn.shopify.com/s/files/1/0015/7571/4865/files/datasheet_28BYJ-48.pdf) |
+| 28BYJ-48 | The datasheet's pull-in torque to 120 Hz, the rate it is measured at (1.76 rpm), then falling in a straight line to nothing at 600 Hz, the fastest it starts unloaded (8.8 rpm): the fall is an estimate | [Datasheet](https://cdn.shopify.com/s/files/1/0015/7571/4865/files/datasheet_28BYJ-48.pdf) |
 | DC gear motor | T = T_stall (1 − n / n_free) | The DC motor's straight torque-speed line |
 | Servo | Its stall torque, within its range | Datasheet; work it at under half |
-| Brushless | T = K_t I, K_t = 60 / (2π KV) | The motor constant in SI units: K_t = K_e |
+| Brushless | T = K_t (V − n / KV) / R, at most K_t I_rated, K_t = 60 / (2π KV): nothing at its no-load speed, KV V | The motor constant in SI units (K_t = K_e); the back voltage takes the volts the winding resistance R has left. Without R, a straight line from K_t I_rated to nothing at KV V, marked an estimate |
 | Through gears | T_out = T ratio η, n_out = n / ratio | |
 
 `curve(model, { ratio, efficiency, at: { speed, load } })` from `@rulecad/motors/diagram` draws the torque against speed, as an SVG, with a working point and its load marked.
@@ -126,10 +126,18 @@ in `how`, and the straight model is on the cautious side of most motors but not 
 
 A stepper's current is set on its driver, and the driver's heat and the supply's size follow from it. `driver(name)` reads a driver's rule set; `setting(d, current, { cooled, supply, microsteps })` gives the trimmer voltage and whatever is wrong with the choice; `powerBudget(parts, { voltage, current, margin })` adds up the machine against a supply.
 
+A current is the peak per coil or its RMS: give `{ peak: 1.2 }` or `{ rms: 0.85 }`. A bare number is the peak. Each
+driver's trimmer sets one of them (an A4988's and a DRV8825's the peak, a TMC2209's the RMS, the peak over √2), so
+`setting()` turns the current into the driver's own measure, reads its heat limits in that measure, and fails with
+`motor.driver` when the trimmer would need more than the driver's reference pin takes (`vref_max`) or a TMC2209 more
+than its 2.8 A peak. A stepper's rated current, per phase on its sheet, is best set as the peak.
+
 ```js
 import { driver, setting, powerBudget } from '@rulecad/motors'
 
-setting(driver('a4988'), 1.2).vref                 // 0.653 V, by the module's sense resistor: read yours
+setting(driver('a4988'), 1.2).vref                 // 0.653 V for 1.2 A peak, by the module's sense resistor: read yours
+setting(driver('tmc2209'), { peak: 1.2 }).vref     // 1.195 V: the same coil current, set as 0.85 A RMS
+setting(driver('tmc2209'), { rms: 2 }).findings    // fails: 2.82 V, past the 2.5 V its Vref pin takes
 powerBudget([{ name: 'shoulder', current: 1.5, resistance: 1.1 }], { voltage: 24, current: 5 })
 ```
 
@@ -138,6 +146,8 @@ powerBudget([{ name: 'shoulder', current: 1.5, resistance: 1.1 }], { voltage: 24
 | A4988 current limit | I = Vref / (8 Rs) | Pololu's A4988 carrier page |
 | DRV8825 current limit | I = 2 Vref | Pololu's DRV8825 carrier page |
 | TMC2209 current (Vref) | Irms = (325 mV / (Rs + 20 mΩ)) (1 / √2) (Vref / 2.5 V) | BigTreeTech and FYSETC module pages |
+| Peak and RMS | I_rms = I_peak / √2, the sine a microstepping driver makes | |
+| Most Vref | A4988 4 V, DRV8825 3.5 V, TMC2209 2.5 V | Allegro and TI datasheets, FYSETC's page |
 | A stepper's draw | P = 2 I² R / 0.85, both coils at the set current, through a chopper about 85% efficient | Copper loss; the efficiency is an estimate |
 
 A chopper draws power, not the phase current, so a motor set to 2 A takes much less than 2 A from a 24 V supply. Microsteps add resolution, not accuracy.

@@ -162,7 +162,7 @@ test('a task: reach and speed over a sheet, the error budget moved by a measurem
       f.some((x) => x.code === 'motor.driver' && x.level === 'warn' && /heat sink/.test(x.text)),
       'over the bare rating',
     );
-    assert.ok(f.some((x) => x.code === 'motor.driver' && /set the trimmer to 1 V for 2 A per coil/.test(x.text)));
+    assert.ok(f.some((x) => x.code === 'motor.driver' && /set the trimmer to 1 V for 2 A peak per coil/.test(x.text)));
     // A measurement moves the budget, and the ledger says so
     const m = cad('measured', 'home/arm', 'armrig.play=0.02', '--source', 'bench test 14');
     assert.match(m, /armrig\.play: measured 0\.02 °?, ?predicted 0\.05|armrig\.play: measured 0\.02/);

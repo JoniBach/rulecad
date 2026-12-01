@@ -291,14 +291,19 @@ export const mountTorque = (d) =>
   );
 
 // A motor's speed if the assembly doesn't say: its corner speed, its rated speed, or half its free speed (a stepper's
-// at its driver's supply, volts: the assembly's, else the package's default)
+// at its driver's supply, volts: the assembly's, else the package's default). A geared stepper works at the step rate
+// its pull-in torque is measured at, where that torque is its own (past it @rulecad/motors lets the torque fall)
 export function workingSpeed(model, spec, supply) {
   if (spec.speed != null) return spec.speed;
   const p = performance(model, { supply });
+  const tested = model.figures.pull_in_rate?.value,
+    starts = model.figures.step_rate?.value;
   return model.type === 'dc'
     ? p.limit / 2
     : model.figures.pull_in_torque
-      ? p.limit
+      ? tested && starts && tested < starts
+        ? (p.limit * tested) / starts
+        : p.limit
       : model.type === 'servo'
         ? p.limit
         : model.type === 'brushless'

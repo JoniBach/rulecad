@@ -18,6 +18,9 @@ export function powerChecks(s, f) {
     const m = d.model,
       refs = { item: d.id, ...(d.joint ? { joint: d.joint } : {}) };
     if (m.type === 'stepper') {
+      // A stepper sheet's rated current is per phase, what each coil carries with both on at a full step. It is taken
+      // as the peak a driver lets through each coil, as Pololu advises (the cautious reading: a microstepping sine at
+      // that peak never puts more through a coil than the sheet allows), and so is a drive's own "current"
       const rated = m.figures.rated_current?.value,
         current = d.spec.current ?? rated,
         R = m.figures.resistance?.value;
@@ -41,19 +44,23 @@ export function powerChecks(s, f) {
         continue;
       }
       const model = driverModel(o.bought.set, { variant: o.bought.variant ?? undefined }),
-        { vref, findings } = setting(model, current, {
-          cooled: !!d.spec.cooled,
-          supply: voltage,
-          microsteps: d.spec.microsteps,
-        });
+        { vref, findings, rms } = setting(
+          model,
+          { peak: current },
+          {
+            cooled: !!d.spec.cooled,
+            supply: voltage,
+            microsteps: d.spec.microsteps,
+          },
+        );
       for (const x of findings)
         f(x.level, `${d.id}: ${x.text}`, `${d.id}: driver`, { code: x.code, values: x.values, refs });
       if (!findings.some((x) => x.level === 'fail'))
         f(
           'pass',
-          `${d.id} on ${model.name}: set the trimmer to ${n3(vref, 3)} V for ${n3(current, 2)} A per coil (${model.formula}${model.uart ? `, or set it over UART` : ''}), ${model.sense} ohm sense resistors: read yours before trusting this`,
+          `${d.id} on ${model.name}: set the trimmer to ${n3(vref, 3)} V for ${n3(current, 2)} A peak per coil${model.measure === 'rms' ? ` (${n3(rms, 2)} A RMS)` : ''} (${model.formula}${model.uart ? `, or set it over UART` : ''}), ${model.sense} ohm sense resistors: read yours before trusting this`,
           null,
-          { code: 'motor.driver', refs, values: { vref, current, sense: model.sense } },
+          { code: 'motor.driver', refs, values: { vref, current, peak: current, rms, sense: model.sense } },
         );
     } else if (m.type === 'servo') {
       draws.push({ name: d.id, current: 0.7, voltage: m.figures.rated_voltage?.value ?? 5, duty: d.spec.duty ?? 0.2 });

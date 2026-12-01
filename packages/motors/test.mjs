@@ -303,8 +303,17 @@ test('performance: a stepper flat to its corner, then constant power; a DC motor
   const dc = motorModel('n20'),
     half = performance(dc, { speed: 155 });
   near(half.output.torque, 0.1667 / 2, 1e-4, 'half the free speed, half the stall torque');
-  const byj = performance(motorModel('28byj48'), { speed: 2 });
-  near(byj.output.torque, 0.0343, 1e-9, 'pull-in');
+  const byj = performance(motorModel('28byj48'), { speed: 1 });
+  near(byj.output.torque, 0.0343, 1e-9, 'pull-in, at 68 Hz: under the 120 Hz it is measured at');
+  // past 120 Hz it falls in a straight line to nothing at 600 Hz, where it only starts unloaded (issue #406)
+  near(performance(motorModel('28byj48'), { speed: (600 / 4096) * 60 }).output.torque, 0, 1e-9, 'at 600 Hz');
+  near(
+    performance(motorModel('28byj48'), { speed: (360 / 4096) * 60 }).output.torque,
+    0.0343 / 2,
+    1e-9,
+    'half way, 360 Hz',
+  );
+  assert.ok(performance(motorModel('28byj48'), { speed: 6 }).rests.includes('estimate'));
   near(byj.limit, (600 / 4096) * 60, 1e-9, 'its 4096 half steps a turn');
   assert.ok(byj.rests.includes('community'));
   assert.equal(motorModel('28byj48').stepAngle, 5.625 / 64);

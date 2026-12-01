@@ -16,6 +16,7 @@ import mg90s from '@rulecad/rules/mg90s.json' with { type: 'json' };
 import bldc2204 from '@rulecad/rules/bldc2204.json' with { type: 'json' };
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
+import vocabulary from '@rulecad/rules/vocabulary.json' with { type: 'json' };
 import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } from '@rulecad/fixings';
 import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 
@@ -90,6 +91,25 @@ function positive(what, k, v) {
   if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0 (got ${shown(v)})`);
   return v;
 }
+const shownValue = (v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : shown(v));
+// A changed figure, held to what its rule is: a number in a unit is a number above 0 (a length may be 0: a part that
+// is not there), a count with no unit is a whole number of 0 or more, and a word is one of the words the rule takes
+function figureFits(what, n, f) {
+  const v = f.value,
+    choice = vocabulary.fields[n]?.choice;
+  if (f.unit != null && f.unit !== '') {
+    const zero = f.unit === 'mm';
+    if (!(isNum(v) && (v > 0 || (zero && v === 0))))
+      throw new Error(`${what}: ${n} is a number ${zero ? '0 or above' : 'above 0'} ${f.unit} (got ${shownValue(v)})`);
+  } else if (f.unit === '') {
+    if (!(Number.isInteger(v) && v >= 0))
+      throw new Error(`${what}: ${n} is a whole number, 0 or more (got ${shownValue(v)})`);
+  } else if (typeof v !== 'string' || !v.trim()) throw new Error(`${what}: ${n} is a word (got ${shownValue(v)})`);
+  else if (choice && !choice.includes(v))
+    throw new Error(`${what}: ${n} is one of ${choice.join(', ')} (got ${shown(v)})`);
+  else if (/_(thread|screw)$/.test(n) && !threads().includes(v))
+    throw new Error(`${what}: ${n} is a thread, one of ${threads().join(', ')} (got ${shown(v)})`);
+}
 function isModel(what, m) {
   if (!m || m.kind !== 'motor') throw new Error(`${what}: give a motor's model (motorModel), not ${shown(m)}`);
   return m;
@@ -154,6 +174,7 @@ export function motorModel(which, change = {}) {
         ? { ...figures[n], ...c }
         : { ...figures[n], value: c, kind: 'given', source: 'given to motorModel' };
     if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
+    figureFits(`${what}: ${set.name}`, n, figures[n]);
   }
   // A gear motor with another gearbox: torque goes up with the ratio and speed down, unless you've given them too
   if (change.ratio != null && set.rules.ratio && set.rules.stall_torque) {
@@ -799,12 +820,19 @@ export function performance(m, p = {}) {
     f = (level, text, code) => out.push({ level, text, code });
   let torque, limit, how;
   if (m.type === 'stepper' && m.figures.pull_in_torque) {
-    // A geared stepper: its pull-in torque, up to the fastest it starts; figures are at its own output
+    // A geared stepper: its pull-in torque, measured at one step rate (pull_in_rate), then taken to fall in a straight
+    // line to nothing at the fastest it starts unloaded (step_rate); figures are at its own output
     const [T, rate, step, gear] = used(m, ['pull_in_torque', 'step_rate', 'step_angle', 'ratio'], rests);
-    const steps = (360 / step) * gear;
+    const steps = (360 / step) * gear,
+      tested = m.figures.pull_in_rate ? used(m, ['pull_in_rate'], rests)[0] : rate,
+      hz = (n / 60) * steps;
     limit = (rate / steps) * 60;
-    torque = T;
-    how = `pull-in torque, to its ${fig(limit, 2)} rpm`;
+    torque = hz <= tested ? T : T * Math.max(0, (rate - hz) / (rate - tested));
+    if (hz > tested) rests.add('estimate');
+    how =
+      tested < rate
+        ? `pull-in torque, as measured at ${fig(tested, 0)} Hz (${fig((tested / steps) * 60, 2)} rpm), then falling in a straight line to nothing at ${fig(rate, 0)} Hz (${fig(limit, 2)} rpm), an estimate`
+        : `pull-in torque, to its ${fig(limit, 2)} rpm`;
   } else if (m.type === 'stepper') {
     const [hold, L, I] = used(m, ['holding_torque', 'inductance', 'rated_current'], rests),
       [step] = used(m, ['step_angle'], rests),
@@ -829,11 +857,21 @@ export function performance(m, p = {}) {
     torque = stall; // deg per second to rpm
     how = `rated stall torque, within its ${range}° at up to ${fig(limit, 0)} rpm`;
   } else {
+    // A brushless motor: the back voltage rises with speed, so the current the supply can push through the winding,
+    // and the torque with it, falls in a straight line to nothing at its no-load speed, Kv V. Up to where that line
+    // meets the rated current, the rated current caps it
     const [kv, I, V] = used(m, ['kv', 'rated_current', 'rated_voltage'], rests);
     const kt = 60 / (2 * Math.PI * kv);
     limit = kv * V;
-    torque = n <= limit ? kt * I : 0;
-    how = `torque constant ${fig(kt, 4)} N m/A (60 / 2π Kv) at ${I} A`;
+    if (m.figures.resistance) {
+      const [R] = used(m, ['resistance'], rests);
+      torque = Math.max(0, Math.min(kt * I, (kt * (V - n / kv)) / R));
+      how = `torque constant ${fig(kt, 4)} N m/A (60 / 2π Kv) at up to ${I} A, the current falling with speed through its ${fig(R, 2)} ohm winding resistance: T = Kt (V − n / Kv) / R, to nothing at ${fig(limit, 0)} rpm`;
+    } else {
+      rests.add('estimate');
+      torque = Math.max(0, kt * I * (1 - n / limit));
+      how = `torque constant ${fig(kt, 4)} N m/A (60 / 2π Kv) at ${I} A standing, falling in a straight line to nothing at ${fig(limit, 0)} rpm: an estimate, as it has no winding resistance (give resistance to motorModel)`;
+    }
   }
   if (n > limit)
     f(
