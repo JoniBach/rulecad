@@ -1,0 +1,1 @@
+{ "motor": "nema17", "mount": { "plate": 6, "counterbore": true, "recess": 3, "pose": "outside" } }

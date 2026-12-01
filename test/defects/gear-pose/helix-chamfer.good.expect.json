@@ -1,0 +1,8 @@
+{
+  "check": "gear-pose",
+  "about": "the same gear on a printer that lays 45°: the teeth and the chamfer are both within it",
+  "code": "gear.helix",
+  "level": "pass",
+  "text": "prints with no supports",
+  "must_not": ["gear.helix"]
+}

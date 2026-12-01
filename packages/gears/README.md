@@ -64,7 +64,7 @@ What every gear takes:
 | `shift` | 0 | Profile shift, times the module: moves the teeth outwards, so a pinion of few teeth isn't undercut. |
 | `backlash` | 0.15 mm | Play between mating teeth; each gear is drawn with half of it off its teeth. |
 | `width` | (required for a solid) | Up z. A whole number of layers prints as drawn. |
-| `chamfer` | 0.3 mm, at most a quarter module | Round the bed face, so the first layer's squish doesn't widen the teeth there. `[bed, top]` for both faces. |
+| `chamfer` | 0.3 mm, at most a quarter module | Round the bed face, so the first layer's squish doesn't widen the teeth there. `[bed, top]` for both faces. On helical teeth the bed chamfer is drawn untwisted, so it leans 45°, as on a spur gear. |
 | `bore`, `flat` | none | A hole for a shaft, and the depth of a flat across it (a D shaft). |
 | `helix`, `hand`, `herringbone` | 0°, right, no | Helical teeth: the angle (up to 45°), which way they turn (`"right"` turns anticlockwise up z), and whether they turn back at the middle. Racks and rings take them too. `module` and `pressureAngle` stay the transverse ones, so the centre distance is a spur gear's. |
 
@@ -171,6 +171,19 @@ wheel for each turn of the worm), whether it **locks** (the lead angle under the
 the worm back; `worm.locks`) and how **efficient** it is. A single start of module 1 on a 10 mm worm: a 5.71° lead,
 it locks at μ 0.25, 27% efficient. Three starts on 8 mm: 20.6°, it doesn't.
 
+A worm prints **standing on its end**, its axis up, as `worm()` draws it. The rack's own flank leans 70° from upright,
+so where it faces down it would need supports. By default (`flanks: 'printed'`) that flank is laid back about its root
+to 45° (`overhang`, in degrees from upright), as `@rulecad/fixings` lays back a printed thread's: material only comes
+away, so the thread stays inside the rack's tooth and cannot foul its wheel, and its crest comes lower (0.59 of a
+module over the pitch line, from one). The flank that faces up keeps the rack's pressure angle and drives: turn a
+right-hand worm **clockwise, seen from its top end** (a left-hand one anticlockwise), and the wheel pushes the worm back
+toward the end that was on the bed, where its thrust bearing goes. Turned the other way it drives on the laid-back
+flank, which meets the wheel's teeth near their tips only: for light loads, such as letting a load down slowly.
+`wormMesh` says the contact ratio on the flank that drives (`worm.flanks`: about 1.4 for a single start of module 1
+on 30 teeth, 1.8 with the full flank; a warn under 1.2). `flanks: 'standard'` keeps the rack's flank on both sides,
+for a worm printed with supports or bought. `printable(wormModel(…), printer, length)` names the pose (`gear.pose`)
+and, where the flank facing down leans past the printer's overhang, warns with the angle and the area under it.
+
 A **bevel gear** carries a turn round a corner. `bevel({ module, teeth, mate, shaftAngle, width, bore })` draws a
 straight bevel by Tredgold's construction: the tooth drawn on the back cone as a spur gear of z / cos δ teeth, wrapped
 onto the back cone and seen from the apex onto the back end, every section nearer the apex that one scaled, so the
@@ -202,17 +215,24 @@ error; with the axes 0.2 mm apart, 0.30 mm (2 Δa tan α more). `cad check` meas
 
 ## How it prints
 
-`printable(model, printer, width)` reads the gear against the printer (`{ line, layer, nozzle, wall_min }`, as in
-`@rulecad/rules`) and returns findings, each `{ level, text, code, at }` with `at` on the first tooth:
+`printable(model, printer, width)` reads the gear against the printer (`{ line, layer, nozzle, wall_min, overhang }`,
+as in `@rulecad/rules`; `overhang`, 45° by default, is the steepest lean from upright it lays with no support) and
+returns findings, each `{ level, text, code, at }` with `at` on the first tooth:
 
 - `gear.module`: a module under twice the nozzle prints a tooth as a blob (module 0.8 at a 0.4 mm nozzle).
 - `gear.root`: a tooth narrower at its root than the thinnest wall.
 - `gear.tip`: tips narrower than a line print as one bead.
 - `gear.layers`: a width that isn't a whole number of layers.
-- `gear.helix`: helical teeth lean most at their tips; past 45° the flanks sag. `gear.thrust` says the push along the axis.
+- `gear.helix`: helical teeth lean most at their tips, and the bed chamfer, drawn untwisted, leans 45°: past the
+  printer's overhang either one sags, and the pass ("prints with no supports") is given only when both are within it.
+  `gear.thrust` says the push along the axis.
+- `gear.pose`, for a worm's model (its `width` is the worm's length): it prints standing on its end; a pass when the
+  thread's flank facing down is within the overhang, which way to turn it to drive on the full flank, else a warn
+  with the angle and the area that needs supports.
 
 Spur gears, racks and rings all print flat, with no supports: the teeth are in the layers, where the filament is
-strongest. Every tooth has a round at its root (the commonest place a tooth cracks) and at its tip.
+strongest. Helical and herringbone teeth up to the overhang print the same way, and a worm standing on its end with
+its laid-back flank. Every tooth has a round at its root (the commonest place a tooth cracks) and at its tip.
 
 The defaults, each with its rule, are in `DEFAULTS`. The backlash, the chamfer, the tip round and the smallest module
 are estimates until a printed sampler measures them.

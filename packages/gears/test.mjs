@@ -718,7 +718,8 @@ test("worms: the thread's axial section is the basic rack's tooth, one lead a tu
   const w = wormModel({ module: 1 });
   near(w.leadAngle, Math.atan(1 / 10) / (Math.PI / 180), 1e-9, 'lead angle: atan(lead / π d)');
   assert.equal(w.locks, true, 'a single start at μ 0.25 locks');
-  const s = worm({ module: 1, length: 12, chamfer: 0 });
+  // (the rack's own flanks: printed, the flank facing down is laid back and the crest comes lower, print-poses.test.mjs)
+  const s = worm({ module: 1, length: 12, chamfer: 0, flanks: 'standard' });
   assert.equal(closed(s), 0, 'closed');
   // along +x (angle 0), the radius up the axis: crests a pitch apart, at the tip radius, the space centres at the root
   const onAxis = jscad.geometries.geom3

@@ -1,0 +1,1 @@
+{ "gear": { "module": 1.5, "teeth": 20, "helix": 30 }, "printer": { "line": 0.42, "layer": 0.2, "overhang": 40 }, "width": 8 }

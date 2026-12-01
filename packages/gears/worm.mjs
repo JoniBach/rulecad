@@ -15,11 +15,65 @@ function size(what, k, v) {
   return v;
 }
 
+// The thread's axial section, one pitch of it: its height above the pitch cylinder at u along the axis (going up z),
+// sampled finely. Printed standing (flanks 'printed'), the flank that faces down is laid back about its root to the
+// overhang limit: each height is held to no more than the one below it plus tan(limit) of the step up, so the flank
+// rises outward at the limit at most. That only takes material away, so the thread stays inside the basic rack's
+// tooth and cannot run into its wheel's; the crest comes lower, and the flank facing up, the one that drives, keeps
+// the rack's pressure angle from the root to that crest.
+const SAMPLES = 360;
+function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
+  const p0 = Math.PI * m,
+    [loop] = rackProfile({ module: m, teeth: Math.max(2, starts * 2), pressureAngle, backlash, height: m }).loops;
+  const top = loop
+    .slice(2)
+    .reverse()
+    .filter(([x]) => x >= p0 && x <= 2 * p0); // one pitch of the top outline, along x
+  const rackAt = (x) => {
+    for (let i = 1; i < top.length; i++)
+      if (top[i][0] >= x) {
+        const [a, b] = [top[i - 1], top[i]];
+        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
+      }
+    return top.at(-1)[1];
+  };
+  const du = p0 / SAMPLES,
+    h = Array.from({ length: SAMPLES }, (_, i) => rackAt(p0 + i * du));
+  if (laid) {
+    // two passes round the pitch, so the first samples are held to the end of the last flank as well
+    const rise = Math.tan(limit * DEG) * du;
+    let below = h[0];
+    for (let k = 1; k < 2 * SAMPLES; k++) {
+      const i = k % SAMPLES;
+      below = h[i] = Math.min(h[i], below + rise);
+    }
+  }
+  // the steepest the flank facing down leans from upright, and the steps of it past the limit (heights a to b)
+  let lean = 0;
+  const steep = [];
+  for (let i = 0; i < SAMPLES; i++) {
+    const a = h[i],
+      b = h[(i + 1) % SAMPLES],
+      deg = Math.atan2(b - a, du) / DEG;
+    if (b > a) lean = Math.max(lean, deg);
+    if (deg > limit + 0.5) steep.push([a, b]);
+  }
+  const heightAt = (u) => {
+    const x = ((((u % p0) + p0) % p0) / p0) * SAMPLES,
+      i = Math.floor(x) % SAMPLES,
+      f = x - Math.floor(x);
+    return h[i] + (h[(i + 1) % SAMPLES] - h[i]) * f;
+  };
+  return { heightAt, crest: Math.max(...h), lean, steep };
+}
+
 /**
  * A worm's numbers. module: its axial module (the wheel's transverse module); starts: threads round it (1 to 4);
  * diameter: its pitch diameter (default 10 modules, a stout worm); friction: the coefficient between the flanks
- * (0.25 for printed PLA on PLA, an estimate) for whether it locks and how efficient it is.
- * @param {{ module: number, starts?: number, diameter?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', friction?: number }} p
+ * (0.25 for printed PLA on PLA, an estimate) for whether it locks and how efficient it is. flanks: 'printed' (the
+ * default) lays the flank that faces down, as it stands on the bed, back to overhang degrees from upright (default
+ * 45), so it prints with no supports; 'standard' keeps the rack's own flank, which leans about 70° and needs them.
+ * @param {{ module: number, starts?: number, diameter?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', friction?: number, flanks?: 'printed' | 'standard', overhang?: number }} p
  */
 export function wormModel(p) {
   const what = 'wormModel';
@@ -33,15 +87,33 @@ export function wormModel(p) {
     throw new Error(
       `${what}: a pitch diameter of ${d} mm leaves under two modules of core under the threads (at least ${fmt(6.5 * m)} mm)`,
     );
+  const flanks = p.flanks ?? 'printed';
+  if (!['printed', 'standard'].includes(flanks))
+    throw new Error(
+      `${what}: flanks is 'printed' (the flank facing down laid back, to print standing with no supports) or ` +
+        `'standard' (got ${JSON.stringify(p.flanks)})`,
+    );
+  const limit = p.overhang ?? 45;
+  if (!(isNum(limit) && limit >= 20 && limit <= 70))
+    throw new Error(
+      `${what}: overhang is the steepest a flank may lean from upright and still print, in degrees from 20 to 70 ` +
+        `(got ${JSON.stringify(p.overhang)})`,
+    );
   const mu = p.friction ?? 0.25,
     axialPitch = Math.PI * m,
     lead = starts * axialPitch;
   const gamma = Math.atan(lead / (Math.PI * d)),
     phi = Math.atan(mu),
-    alpha = (p.pressureAngle ?? 20) * DEG;
+    alpha = (p.pressureAngle ?? 20) * DEG,
+    backlash = p.backlash ?? 0.15;
   // efficiency driving from the worm, through the normal pressure angle: tan γ (cos αn − μ tan γ) / (cos αn tan γ + μ)
   const an = Math.atan(Math.tan(alpha) * Math.cos(gamma));
   const efficiency = (Math.tan(gamma) * (Math.cos(an) - mu * Math.tan(gamma))) / (Math.cos(an) * Math.tan(gamma) + mu);
+  const t = threadSection(m, starts, alpha / DEG, backlash, flanks === 'printed', limit);
+  // how the thread prints standing: the steepest the flank facing down leans, and the flank past the limit, seen from
+  // below, for each mm of length (each start winds once round a lead; the steps are a pitch of the section)
+  const r = d / 2,
+    sag = t.steep.reduce((s, [a, b]) => s + Math.PI * ((r + b) ** 2 - (r + a) ** 2), 0) / axialPitch;
   return {
     kind: 'worm',
     module: m,
@@ -53,18 +125,24 @@ export function wormModel(p) {
     lead,
     hand: p.hand ?? 'right',
     pressureAngle: alpha / DEG,
-    backlash: p.backlash ?? 0.15,
+    backlash,
     leadAngle: gamma / DEG,
     friction: mu,
     frictionAngle: phi / DEG,
     locks: gamma < phi,
     efficiency,
+    flanks,
+    overhang: limit,
+    print: { crest: t.crest, lean: t.lean, sag },
   };
 }
 
 /**
- * A worm: the thread along z, from z = 0 to its length, its axis on z.
- * @param {{ module: number, starts?: number, diameter?: number, length: number, bore?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left' }} p
+ * A worm: the thread along z, from z = 0 to its length, its axis on z, to print standing on its end. With flanks
+ * 'printed' (the default) the flank of the thread that faces down is laid back to the overhang (45°), and the flank
+ * that faces up drives: turn a right-hand worm clockwise, seen from its top end, a left-hand one anticlockwise, and the
+ * wheel pushes the worm back toward the end that was on the bed (printable() says so, as gear.pose).
+ * @param {{ module: number, starts?: number, diameter?: number, length: number, bore?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', flanks?: 'printed' | 'standard', overhang?: number }} p
  */
 export function worm(p) {
   const w = wormModel(p),
@@ -72,29 +150,7 @@ export function worm(p) {
     m = w.module,
     r = w.pitch / 2;
   // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
-  const teeth = Math.max(2, w.starts * 2);
-  const [loop] = rackProfile({
-    module: m,
-    teeth,
-    pressureAngle: w.pressureAngle,
-    backlash: w.backlash,
-    height: m,
-  }).loops;
-  const p0 = w.axialPitch,
-    top = loop
-      .slice(2)
-      .reverse()
-      .filter(([x]) => x >= p0 && x <= 2 * p0); // one pitch of the top outline, along x
-  const heightAt = (u) => {
-    // the rack's height above its pitch line at u along it (one pitch repeating)
-    const x = p0 + (((u % p0) + p0) % p0);
-    for (let i = 1; i < top.length; i++)
-      if (top[i][0] >= x) {
-        const [a, b] = [top[i - 1], top[i]];
-        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
-      }
-    return top.at(-1)[1];
-  };
+  const { heightAt } = threadSection(m, w.starts, w.pressureAngle, w.backlash, w.flanks === 'printed', w.overhang);
   // the section across the axis at z = 0: a point at angle θ is on the thread's axial section at u = −lead θ / 2π
   const sense = w.hand === 'left' ? -1 : 1,
     n = 90 * w.starts;
@@ -184,6 +240,26 @@ export function wormMesh(wormSpec, wheel) {
       `it doesn't lock: the lead angle (${fmt(w.leadAngle, 2)}°) is over the friction angle (${fmt(w.frictionAngle, 1)}°), so a load on the wheel can turn the worm back; ${fmt(w.efficiency * 100, 0)}% efficient driving`,
       'worm.locks',
       { locks: false },
+    );
+  // The contact ratio in the wheel's middle plane, where the worm's thread is a rack: from where the wheel's tips
+  // leave the line of action to where the thread's crest does, over the base pitch. Laid back for printing, the
+  // thread's crest is lower, so the flank that drives (the one that faced up) is shorter
+  const at = Math.acos(g.base / g.pitch),
+    toTip = Math.sqrt((g.tip / 2) ** 2 - (g.base / 2) ** 2) - (g.pitch / 2) * Math.sin(at),
+    ratioWith = (h) => (toTip + h / Math.sin(at)) / (Math.PI * w.module * Math.cos(at)),
+    full = ratioWith(w.module - (wheel.shift ?? 0) * w.module),
+    drawn = ratioWith(Math.min(w.print.crest, w.module) - (wheel.shift ?? 0) * w.module);
+  if (w.flanks === 'printed')
+    f(
+      drawn < 1.2 ? 'warn' : 'info',
+      `the thread's flank that faces down as it prints is laid back to ${fmt(w.overhang, 1)}°, so it drives on the flank that faced up: ` +
+        `a contact ratio of about ${fmt(drawn, 2)} that way (${fmt(full, 2)} with the rack's full flank); ` +
+        `driven the other way, the laid-back flank meets the wheel's teeth near their tips only, for light loads` +
+        (drawn < 1.2
+          ? `: under 1.2 a tooth can let go before the next takes up; flanks: 'standard' (printed with supports)`
+          : ''),
+      'worm.flanks',
+      { contact: +drawn.toFixed(3), full: +full.toFixed(3) },
     );
   if (w.leadAngle > 25)
     f(

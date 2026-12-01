@@ -1,0 +1,8 @@
+{
+  "check": "mount-pose",
+  "about": "the same mount printed outer face down: the recess and the pocket open upward and the counterbores end in 45° cones",
+  "code": "mount.printable",
+  "level": "pass",
+  "text": "nothing spans",
+  "must_not": ["mount.printable"]
+}
