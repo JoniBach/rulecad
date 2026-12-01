@@ -7,7 +7,7 @@ import { placeItems, jointValues } from '@rulecad/model-link';
 import { screwModel, pinModel, magnetModel } from '@rulecad/fixings';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { motorScrews } from './motors.mjs';
-import { paths } from './workspace.mjs';
+import { paths, printerOf } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import path from 'node:path';
 import { volume } from './mesh.mjs';
@@ -35,15 +35,25 @@ export function materialOf(project) {
   }
 }
 
+// How fast the project's printer lays plastic, for the minutes: its rule set's print_flow (mm³/s), the printer named by
+// project.json or cad.config.json (workspace.mjs printerOf), as cad check reads it. Where that rule set gives none (or
+// cannot be read), 12 mm³/s, a usual print flow, marked assumed so the list says so.
+export function flowOf(project) {
+  let printer = null;
+  try {
+    printer = printerOf(project);
+    const f = loadRuleSet(printer).rules.print_flow?.value;
+    if (typeof f === 'number' && f > 0) return { printer, flow: f };
+  } catch {
+    // (no printer named, or its rule set unreadable: the usual flow, said to be assumed)
+  }
+  return { printer, flow: 12, assumed: true };
+}
+
 // Every printed thing in the assembly, once for each copy: its volume, grams and minutes
 export function printedParts(s) {
   const mat = materialOf(s.project);
-  let flow = 12;
-  try {
-    flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {
-    // (no x1c rule set: 12 mm³/s, a usual print flow)
-  }
+  const { flow } = flowOf(s.project);
   const by = new Map();
   for (const p of s.parts) {
     if (p.role !== 'part' && p.role != null) continue;
@@ -72,12 +82,7 @@ function inPlaceRow(s, printed) {
     members = printed.filter((p) => ids.includes(p.id));
   if (members.length < 2) return printed;
   const mat = materialOf(s.project);
-  let flow = 12;
-  try {
-    flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {
-    // (no x1c rule set: 12 mm³/s, a usual print flow)
-  }
+  const { flow } = flowOf(s.project);
   const volume = members.reduce((t, p) => t + p.volume, 0),
     row = {
       id: members.map((p) => p.id).join(', '),
@@ -140,12 +145,8 @@ export function shoppingList(s) {
       if (!b.from.includes(h.from)) b.from.push(h.from);
       bolts.set(h.name, b);
     }
-  let flow = 12;
-  try {
-    flow = loadRuleSet('x1c').rules.print_flow?.value ?? flow;
-  } catch {
-    // (no x1c rule set: 12 mm³/s, a usual print flow)
-  }
+  const printer = flowOf(s.project),
+    { flow } = printer;
   for (const b of bolts.values()) {
     const mm3 = (b.grams / mat.density) * 1000;
     printed.push({
@@ -311,11 +312,18 @@ export function shoppingList(s) {
         0,
       ),
       material: mat.name,
-      ...(mat.assumed ? { densityAssumed: true } : {}),
+      ...(mat.assumed ? { densityAssumed: true, density: mat.density } : {}),
+      printer: printer.printer,
+      flow,
+      ...(printer.assumed ? { flowAssumed: true } : {}),
       ...(unknown.length ? { noMassFor: unknown } : {}),
     },
   };
 }
+
+/** Whose flow a list's minutes are from, and what was assumed (a printer without a print_flow, a material without a density). @param {object} t a list's totals @returns {string} */
+export const flowText = (t) =>
+  `${t.flowAssumed ? `the usual flow (${t.printer ? `${t.printer} gives no print_flow` : 'no printer named'}: ${t.flow} mm³/s assumed)` : `${t.printer ?? 'the printer'}'s flow, ${t.flow} mm³/s`}${t.densityAssumed ? `; no density known for ${t.material}: ${t.density} g/cm³ assumed for the grams` : ''}`;
 
 export function listText(ref, l) {
   const out = [`${ref}: what it takes to build`];
@@ -378,7 +386,7 @@ export function listText(ref, l) {
   }
   out.push(
     '',
-    `Total: ${l.totals.printedGrams} g printed, about ${l.totals.minutes} min of printing (an estimate from volume and the printer's flow), ${l.totals.fixingsGrams ? `${l.totals.fixingsGrams} g of fixings, ` : ''}${l.totals.machineGrams} g as a machine${l.totals.noMassFor ? ` (no mass given for ${l.totals.noMassFor.join(', ')})` : ''}`,
+    `Total: ${l.totals.printedGrams} g printed, about ${l.totals.minutes} min of printing (an estimate from volume and ${flowText(l.totals)}), ${l.totals.fixingsGrams ? `${l.totals.fixingsGrams} g of fixings, ` : ''}${l.totals.machineGrams} g as a machine${l.totals.noMassFor ? ` (no mass given for ${l.totals.noMassFor.join(', ')})` : ''}`,
   );
   if (l.cost) {
     const c = l.cost,

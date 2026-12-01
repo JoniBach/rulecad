@@ -12,7 +12,7 @@ import path from 'node:path';
 import { paths, WS } from './workspace.mjs';
 import { CadError } from './errors.mjs';
 import { buildAssembly } from './assembly.mjs';
-import { shoppingList } from './list.mjs';
+import { shoppingList, flowText } from './list.mjs';
 import { platesOf, checkPlate } from './plates.mjs';
 import { cutListOf, writeBeamSheets } from './beams.mjs';
 import { writeJigs } from './jigs.mjs';
@@ -404,7 +404,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
           '',
         );
       out.push(
-        `About ${mm(list.totals.printedGrams)} g of ${list.totals.material.toUpperCase()} and ${list.totals.minutes} min of printing (an estimate from each part's volume and the printer's flow).`,
+        `About ${mm(list.totals.printedGrams)} g of ${list.totals.material.toUpperCase()} and ${list.totals.minutes} min of printing (an estimate from each part's volume and ${flowText(list.totals)}).`,
         '',
       );
     }

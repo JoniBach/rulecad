@@ -40,7 +40,15 @@ import { check } from '@rulecad/printcheck';
 import { preview } from '../lib/preview.mjs';
 import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
-import { isAssembly, buildAssembly, checkAssembly, shapes, sweep, wireTubesOf } from '../lib/assembly.mjs';
+import {
+  isAssembly,
+  buildAssembly,
+  assemblyOverrides,
+  checkAssembly,
+  shapes,
+  sweep,
+  wireTubesOf,
+} from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
@@ -61,6 +69,7 @@ import {
   addToAssembly,
   fastenFromFitsEdit,
   parseValue,
+  valueFor,
   parseSetting,
   newProject,
   setProject,
@@ -227,6 +236,7 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
 
   <project>/<object>@<version>      any command but release works on a release: cad export keyboard/keycap@0.1.0
   --set name=value,name=value       change variables that have a tweak range (any command)
+  --set item.name=value             on an assembly: that item's variable (check, preview, export, show, link, list)
   --part <name>                     only that part (check, preview, export, link): e.g. --part cap
   --explode                         preview: parts moved apart, so each can be seen
   --trailer "Co-Authored-By: …"     added to release commits (for agents)
@@ -1318,6 +1328,11 @@ async function main() {
     return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
   if (cmd === 'variants') return variants(locate(ref));
   if (cmd === 'compare') return compareVariants(locate(ref), pos[2], pos[3]);
+  // These build an assembly as its file says: a --set would be passed over, so it is refused by name
+  if (opt('set') !== undefined && ['measured', 'frame', 'machine', 'plot', 'plates', 'order', 'kit'].includes(cmd))
+    throw new Error(
+      `cad ${cmd} builds ${ref} as its file says and takes no --set: try the value with cad check ${ref} --set <item>.<variable>=<value>, then write it into the file with cad set`,
+    );
   if (cmd === 'measured') return measuredCommand(ref);
   if (cmd === 'list' || cmd === 'wires' || cmd === 'beams') return listCommand(cmd, ref);
   if (cmd === 'frame') return frameCommand(ref);
@@ -1601,15 +1616,36 @@ async function editVariables(ref) {
     throw new Error(
       `--${extra.rule ? 'rule' : 'label'} describes one variable: set ${pairs.map((p) => p.split('=')[0]).join(' and ')} one at a time`,
     );
+  // each value read by its variable's kind: text stays as typed (a legend 007), a number where the variable is one
+  const vars = readObject(locate(ref)).variables || {};
   const changes = Object.fromEntries(
     pairs.map((p) => {
-      const i = p.indexOf('=');
-      return [p.slice(0, i).trim(), { value: parseValue(p.slice(i + 1).trim()), ...extra }];
+      const i = p.indexOf('='),
+        name = p.slice(0, i).trim();
+      return [
+        name,
+        { value: valueFor(Object.hasOwn(vars, name) ? vars[name] : undefined, p.slice(i + 1).trim()), ...extra },
+      ];
     }),
   );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
   if (opt('json')) return console.log(JSON.stringify(r));
   console.log(`${r.dryRun ? `dry run, nothing written: would set` : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`);
+}
+
+// cad add item --object tray --set legend=007: each value read by the object's variable's kind, as cad set reads it
+// (text stays as typed); an object that can't be read yet leaves the values as parseValue reads them
+function itemSet(ref) {
+  let vars = {};
+  try {
+    if (typeof opt('object') === 'string')
+      vars = readObject(locateIn(ref.split('/')[0], String(opt('object')).split(/[:@]/)[0])).variables || {};
+  } catch {
+    // (no such object: cad add names it when it checks the item)
+  }
+  return Object.fromEntries(
+    Object.entries(sets()).map(([k, v]) => [k, valueFor(Object.hasOwn(vars, k) ? vars[k] : undefined, v)]),
+  );
 }
 
 // cad add fit|joint|item|loop|pose|fasten|join <project>/<assembly> --key value …: add to an assembly, keeping its layout
@@ -1667,9 +1703,7 @@ async function editAssembly(what, ref) {
       ...text(['id', 'object', 'assembly', 'variant']),
       ...at(),
       ...(list('rotate') ? { rotate: list('rotate') } : {}),
-      ...(typeof opt('set') === 'string'
-        ? { set: Object.fromEntries(sets() && Object.entries(sets()).map(([k, v]) => [k, parseValue(v)])) }
-        : {}),
+      ...(typeof opt('set') === 'string' ? { set: itemSet(ref) } : {}),
     };
   else if (what === 'loop') entry = text(['a', 'b', 'label']);
   else if (what === 'fasten' && opt('from-fits')) {
@@ -2074,9 +2108,13 @@ async function board(cmd, d, b, { title, version, tag }) {
 // ---------- assemblies ----------
 async function assembly(cmd, ref) {
   const pose = typeof opt('pose') === 'string' ? opt('pose') : undefined;
-  const s = await buildAssembly(ref, [], {}, { pose, progress: showProgress }),
+  // --set item.variable=value: that item built at the value (an unknown item or variable is refused by name)
+  const set = sets(),
+    overrides = assemblyOverrides(ref, set),
+    setTag = suffix(set); // (in file names, as an object's)
+  const s = await buildAssembly(ref, [], overrides, { pose, progress: showProgress }),
     a = s.a,
-    title = `${a.title || s.name}${pose ? ` (${pose})` : ''}`;
+    title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
   const versions = [...new Map(s.objects.map((o) => [o.objName, `${o.objName} ${o.version}`])).values()].join(', ');
   const rules = (ns) => Object.fromEntries(Object.keys(loadRuleSet(ns).rules).map((k) => [k, s.num(`${ns}.${k}`)]));
   const printed = s.parts.filter((p) => p.role !== 'reference');
@@ -2110,7 +2148,7 @@ async function assembly(cmd, ref) {
     if (!s.gait) {
       // a motor turning what it drives: the gears cut across their shafts, the load's part turning with them
       const { driveSvg } = await import('../lib/drive.mjs'),
-        out = paths.preview(s.project, `${s.name}-drive.svg`);
+        out = paths.preview(s.project, `${s.name}${setTag}-drive.svg`);
       fs.mkdirSync(path.dirname(out), { recursive: true });
       fs.writeFileSync(out, driveSvg(s, { title, ...(opt('turns') ? { turns: Number(opt('turns')) } : {}) }));
       return console.log(out);
@@ -2120,8 +2158,8 @@ async function assembly(cmd, ref) {
       r = framesOf(s);
     if (!r.frames.length)
       throw new Error(`${ref}'s gait has nothing to play: ${r.findings.map((x) => x.text).join('; ')}`);
-    const svg = paths.preview(s.project, `${s.name}-gait.svg`),
-      json = paths.preview(s.project, `${s.name}-gait.json`);
+    const svg = paths.preview(s.project, `${s.name}${setTag}-gait.svg`),
+      json = paths.preview(s.project, `${s.name}${setTag}-gait.json`);
     fs.mkdirSync(path.dirname(svg), { recursive: true });
     fs.writeFileSync(
       svg,
@@ -2135,7 +2173,7 @@ async function assembly(cmd, ref) {
     const check = !!opt('check'); // the check view: each motor's torque labelled at its joints, never on the rest view
     const out = paths.preview(
       s.project,
-      `${s.name}${pose ? `-${pose}` : ''}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`,
+      `${s.name}${pose ? `-${pose}` : ''}${setTag}${opt('explode') ? '-exploded' : ''}${check ? '-check' : ''}.png`,
     );
     let marks = null;
     if (check) {
@@ -2185,7 +2223,7 @@ async function assembly(cmd, ref) {
       throw new Error(
         `${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`,
       );
-    const out = paths.exports(s.project, `${s.name}.3mf`);
+    const out = paths.exports(s.project, `${s.name}${setTag}.3mf`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament
     const fil = filaments(s.project),
@@ -2213,6 +2251,12 @@ async function assembly(cmd, ref) {
       noRules: !!opt('no-rules'),
       steps: opt('no-steps') ? false : opt('steps'),
     });
+    // built with --set: the link says so, as an object's does (a.width=80,b.depth=20), and its downloads are named with it
+    if (Object.keys(set).length)
+      model.set = Object.entries(set)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(',')
+        .replace(/[^\w.=+,-]/g, '_');
     if (model.steps)
       say(
         `carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`,
@@ -2232,7 +2276,7 @@ async function assembly(cmd, ref) {
   if (cmd === 'show') {
     // Each shape once, placed for every copy: nine keys cost one keycap in the mirror's link. Built with each object's
     // mirror settings (fewer segments), so the display gets a lighter mesh; checks and links use the real one
-    const m = await buildAssembly(ref, [], {}, { mirror: true, pose });
+    const m = await buildAssembly(ref, [], overrides, { mirror: true, pose });
     const placed = shapes(m.parts.filter((p) => p.role !== 'support' && p.mirror !== false));
     // The card: what the checks found, one short line each
     const items = checkAssembly(s)
@@ -3139,7 +3183,7 @@ async function frameCommand(ref) {
 async function listCommand(what, ref) {
   if (!isAssembly(ref))
     throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
-  const s = await buildAssembly(ref);
+  const s = await buildAssembly(ref, [], assemblyOverrides(ref, sets())); // (--set item.variable=value, as cad check)
   if (what === 'list') {
     const { shoppingList, listText } = await import('../lib/list.mjs'),
       l = shoppingList(s);
