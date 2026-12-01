@@ -139,6 +139,7 @@ test('cad measured on the joint rig: a drop moves its own findings, and no sibli
     const r = JSON.parse(cad('measured', 'benchmarks/joint-test', 'c1.drop=0.40', '--json'));
     // the drop itself, the join's spring now measured, and what the frame's solve gives on it: nothing else moved
     assert.deepEqual(r.moved.map((m) => m.code).sort(), [
+      'frame.deflection',
       'frame.frequency',
       'frame.stress',
       'join.drop',
