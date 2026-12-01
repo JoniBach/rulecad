@@ -13,6 +13,7 @@ import jscad from '@jscad/modeling';
 import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad } from './pivots.mjs';
+import { materialOf, strainVerdict } from './core.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
 const { subtract } = jscad.booleans;
@@ -154,9 +155,7 @@ function halfWidth(k, loop) {
 export function splitToothGearModel(p, m, o = {}) {
   const what = 'splitToothGearModel',
     k = splitLayout(p, what);
-  if (!(m && m.E > 0)) throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,
@@ -265,7 +264,7 @@ export function splitToothGearModel(p, m, o = {}) {
     { values: { force: Fstop / ca, strain: stopStrain, closed } },
   );
   f(
-    margin >= 2 ? 'pass' : margin >= 1 ? 'warn' : 'fail',
+    strainVerdict(driven, lim).level,
     `driving ${n2(T, 1)} N·mm${o.torque == null ? ' (the hold: give torque for yours)' : ''}, the driving half takes ${n2(Fn)} N on its flank${Ft > Fstop ? ', its slit closed' : ''}: ${n2(driven * 100, 2)}%, ${n2(margin)} times under the limit of ${n2(lim * 100, 1)}%${margin >= 2 ? '' : margin >= 1 ? ', under the twice it should have: a deeper slit, a wider face or a bigger module' : ': over it'}`,
     'flexure.strain',
     { values: { torque: T, force: Fn, strain: driven, limit: lim, margin } },

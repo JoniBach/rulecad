@@ -11,7 +11,7 @@
 //
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
-import { beamProfile, printable, need } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 
@@ -267,8 +267,7 @@ export function tiltedBistableModel(p, m, o = {}) {
   const what = 'tiltedBistableModel',
     k = tiltedLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
@@ -378,12 +377,10 @@ export function tiltedBistableModel(p, m, o = {}) {
     );
   }
   const most = sc.strain;
-  f(
-    most <= lim ? 'pass' : 'fail',
-    `on the way over the leaves see at most ${n2(most * 100, 2)}%, ${most <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%`,
-    'flexure.strain',
-    { values: { strain: most, limit: lim } },
-  );
+  const sv = strainVerdict(most, lim);
+  f(sv.level, `on the way over the leaves see at most ${n2(most * 100, 2)}%, ${sv.says}`, 'flexure.strain', {
+    values: { strain: most, limit: lim, margin: sv.margin },
+  });
   if (!sc.converged)
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'bistable.solver');
   if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
@@ -574,8 +571,7 @@ export function buckledSwitchModel(p, m, o = {}) {
   const what = 'buckledSwitchModel',
     k = switchLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
@@ -713,12 +709,10 @@ export function buckledSwitchModel(p, m, o = {}) {
       'switch.snap',
       { values: { snap: top, back: low } },
     );
-  f(
-    most <= lim ? 'pass' : 'fail',
-    `fitted and switched the strip sees at most ${n2(most * 100, 2)}%, ${most <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%`,
-    'flexure.strain',
-    { values: { strain: most, limit: lim } },
-  );
+  const sv = strainVerdict(most, lim);
+  f(sv.level, `fitted and switched the strip sees at most ${n2(most * 100, 2)}%, ${sv.says}`, 'flexure.strain', {
+    values: { strain: most, limit: lim, margin: sv.margin },
+  });
   if (give > 0.25 * k.sq)
     f(
       'warn',
@@ -1029,8 +1023,7 @@ const holdAt = (S, sq, push, start) => {
 const springCache = new Map();
 function cellSpring(p, m, what) {
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const key = JSON.stringify([p, m.E, m.strainLimit]);
   if (springCache.has(key)) return springCache.get(key);
   const k = cellLayout(p, what),
@@ -1190,9 +1183,10 @@ export function balancedStripModel(p, m, o = {}) {
       'cell.stable',
       { values: { stiffness } },
     );
+  const sv = strainVerdict(strain, m.strainLimit);
   f(
-    strain <= m.strainLimit ? 'pass' : 'fail',
-    `pushed ${n2(reach)} mm either way, the strip, stem and leaves see at most ${n2(strain * 100, 2)}%, ${strain <= m.strainLimit ? 'within' : 'over'} the limit of ${n2(m.strainLimit * 100, 2)}% (${n2(margin)} times)`,
+    sv.level,
+    `pushed ${n2(reach)} mm either way, the strip, stem and leaves see at most ${n2(strain * 100, 2)}%, ${sv.says}`,
     'flexure.strain',
     { values: { strain, limit: m.strainLimit, margin } },
   );
@@ -1372,8 +1366,7 @@ export function tiltedTristableModel(p, m, o = {}) {
   const what = 'tiltedTristableModel',
     k = tristableLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const steps = o.steps ?? 120;
   if (!(Number.isInteger(steps) && steps >= 20))
     throw new Error(`${what}: steps is a whole number, 20 or more (got ${JSON.stringify(o.steps)})`);
@@ -1477,12 +1470,10 @@ export function tiltedTristableModel(p, m, o = {}) {
       'tristable.order',
       { values: { snaps: rd.snaps } },
     );
-  f(
-    strain <= lim ? 'pass' : 'fail',
-    `on the way the leaves see at most ${n2(strain * 100, 2)}%, ${strain <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%`,
-    'flexure.strain',
-    { values: { strain, limit: lim } },
-  );
+  const sv = strainVerdict(strain, lim);
+  f(sv.level, `on the way the leaves see at most ${n2(strain * 100, 2)}%, ${sv.says}`, 'flexure.strain', {
+    values: { strain, limit: lim, margin: sv.margin },
+  });
   if (!sc.converged)
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'tristable.solver');
   if (o.printer)

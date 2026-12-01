@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "an x, y and turn stage in PLA moved 5 mm along x, past the 2.3 mm its limit allows: it once gave no strain verdict at all",
+  "finding": "gap-finish-unverified-units-11",
+  "code": "flexure.strain",
+  "level": "fail"
+}

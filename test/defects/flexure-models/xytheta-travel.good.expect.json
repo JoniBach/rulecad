@@ -1,0 +1,6 @@
+{
+  "check": "flexure-models",
+  "about": "the same stage moved 1 mm, 0.5 mm and 1°: under half its limit, a pass",
+  "code": "flexure.strain",
+  "level": "pass"
+}

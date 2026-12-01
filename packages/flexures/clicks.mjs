@@ -18,7 +18,7 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { pinModel, holeModel } from '@rulecad/fixings';
-import { beamProfile, printable, need } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
@@ -325,8 +325,7 @@ export function youngBistableModel(p, m, o = {}) {
   const what = 'youngBistableModel',
     k = youngLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const steps = o.steps ?? 80,
     to = o.to ?? 80;
   if (!(Number.isInteger(steps) && steps >= 10))
@@ -498,7 +497,7 @@ export function youngBistableModel(p, m, o = {}) {
       { values: { snap: sc.snap, back: sc.back } },
     );
   f(
-    margin >= 2 ? 'pass' : margin >= 1 ? 'warn' : 'fail',
+    strainVerdict(most, lim).level,
     `on the way over the arms see at most ${n2(most * 100, 2)}%${held != null ? ` and ${n2(held * 100, 2)}% held over` : ''}: ${n2(margin)} times under the limit of ${n2(lim * 100, 1)}%${margin >= 2 ? '' : margin >= 1 ? ', under the twice it should have: longer arms (a wider spacing) or thinner' : ': over it'}`,
     'flexure.strain',
     { values: { strain: most, held, limit: lim, margin } },
@@ -786,8 +785,7 @@ export function tensuralBistableModel(p, m, o = {}) {
   const what = 'tensuralBistableModel',
     k = tensuralLayout(p, what);
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
@@ -969,7 +967,7 @@ export function tensuralBistableModel(p, m, o = {}) {
       { values: { snap: rc.snap, back: rc.back } },
     );
   f(
-    margin >= 2 ? 'pass' : margin >= 1 ? 'warn' : 'fail',
+    strainVerdict(most, lim).level,
     `on the way over the thin segments see at most ${n2(most * 100, 2)}%: ${n2(margin)} times under the limit of ${n2(lim * 100, 1)}%${margin >= 2 ? '' : margin >= 1 ? ', under the twice it should have: longer thin segments or a smaller angle' : ': over it'}`,
     'flexure.strain',
     { values: { strain: most, limit: lim, margin } },

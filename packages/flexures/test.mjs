@@ -58,10 +58,18 @@ import { latticeCell, latticeBlock, latticeBlockModel, latticeFindings } from '@
 import { grid, analyse } from '@rulecad/fea';
 import jscad from '@jscad/modeling';
 import { shape as pieces, check as printCheck } from '@rulecad/printcheck';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const { measureVolume, measureBoundingBox } = jscad.measurements;
 const onePiece = (g) => pieces(jscad.geometries.geom3.toPolygons(g).map((p) => p.vertices)).pieces.length === 1;
 const pla = { E: 2680, nu: 0.36, strainLimit: 0.02, name: 'PLA' };
+// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.97%)
+const plaR = flexureMaterial({
+  modulus: plaRules.rules.modulus.value,
+  strength: plaRules.rules.strength.value,
+  density: plaRules.rules.density.value,
+  name: 'PLA',
+});
 
 // A leaf as a 2D plane-stress beam in @rulecad/fea: cells of h, its width as the thickness, fixed along x = 0, a load
 // at the tip (spread over the tip's nodes); with guided, the tip is held from turning (its x fixed) and the load is
@@ -1980,7 +1988,7 @@ test("a placed module takes its curve and its pin with it; the README's first nu
   const readme = (await import('node:fs')).readFileSync(new URL('./README.md', import.meta.url), 'utf8');
   const m = leafModel({ length: 40, thickness: 1.26, width: 8 }, { E: 2680, strainLimit: 0.02 });
   assert.ok(
-    readme.includes(`m.stiffness;        // ${m.stiffness.toFixed(2)} N/mm`),
+    readme.includes(`m.stiffness;              // ${m.stiffness.toFixed(2)} N/mm`),
     `the README's leaf stiffness should read ${m.stiffness.toFixed(2)}`,
   );
   const e = elastica({ length: 40, thickness: 0.84, width: 8 }, { E: 2680 }, { travel: 20 });
@@ -2836,7 +2844,7 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   const { foldSheet, foldSheetModel, foldCheck } = await import('@rulecad/flexures');
   const j = { width: 12, bar: 1, slot: 1, bridge: 1.5 },
     h = 1.2,
-    petg = { E: 1810, nu: 0.38 };
+    petg = { E: 1810, nu: 0.38, strainLimit: 0.4 }; // a limit no fold here reaches: the geometry alone is judged (foldCheck needs one)
   const rect = (x0, y0, x1, y1) => [
     [x0, y0],
     [x1, y0],
@@ -2871,7 +2879,10 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   c = await foldCheck(two(j), petg, { poses: { up: { fold: 156 } } });
   assert.ok(!c.ok);
   assert.deepEqual(
-    c.findings.map((f) => f.code).sort(),
+    c.findings
+      .filter((f) => f.level !== 'pass')
+      .map((f) => f.code)
+      .sort(),
     ['fold.clash', 'fold.pinch'],
     'past the pinch: the panels overlap',
   );
@@ -3063,7 +3074,7 @@ test('a Miura sheet folds rigidly: its facets keep their sides and angle at ever
 test('folding sheets and Miura sheets: bad input is refused by name, before any sums', async () => {
   const { letArray, letArrayModel, foldSheet, foldCheck, miura, miuraModel } = await import('@rulecad/flexures');
   const j = { width: 12, thickness: 1.2, bar: 1, slot: 1, bridge: 1.5 },
-    petg = { E: 1810, nu: 0.38 };
+    petg = { E: 1810, nu: 0.38, strainLimit: 0.4 }; // a limit no fold here reaches: the geometry alone is judged (foldCheck needs one)
   const code = async (fn, c) => {
     let e = null;
     try {
@@ -3523,9 +3534,10 @@ test('a tilted-leaf bistable: stiff as two fixed-guided leaves at rest, snapping
   near(m.middle, m.rise, 0.05, 'through 0 where the leaves line up');
   assert.ok(m.second > 1.2 * m.rise && m.second < 2 * m.rise, `rests again at ${m.second}`);
   assert.ok(m.strain < 0.02);
+  // within the 2% limit, but over half it (1.65%): the one margin rule (strainVerdict) warns (#394)
   assert.deepEqual(
-    m.findings.filter((f) => f.level !== 'pass').map((f) => f.code),
-    [],
+    m.findings.filter((f) => f.level !== 'pass').map((f) => `${f.level} ${f.code}`),
+    ['warn flexure.strain'],
   );
   // too steep to squeeze: refused by name; one piece as drawn
   assert.throws(() => tiltedBistable({ ...p, angle: 40 }), /angle is the leaves' tilt/);
@@ -3548,9 +3560,10 @@ test('a buckled-beam switch: squeezed into its frame it bows as the buckled stri
   assert.ok(m.bistable);
   near(m.second / (2 * m.rise), 1, 0.01, 'the mirror');
   near(-m.back.force / m.snap.force, 1, 0.05, 'the same either way');
+  // within the 2% limit, but over half it (1.62%): the one margin rule (strainVerdict) warns (#394)
   assert.deepEqual(
-    m.findings.filter((f) => f.level !== 'pass').map((f) => f.code),
-    [],
+    m.findings.filter((f) => f.level !== 'pass').map((f) => `${f.level} ${f.code}`),
+    ['warn flexure.strain'],
   );
   // two prints, each one piece; the frame's pockets hold the tabs squeeze nearer than the strip's
   const strip = buckledSwitch(p, { part: 'strip' }),
@@ -3608,21 +3621,21 @@ test("the README's linkages, amplifiers and bistables are the code's figures", a
   const flex = { length: 6, thickness: 0.84 },
     x1 = (v) => v.toFixed(1),
     x2 = (v) => v.toFixed(2);
-  const m = f.fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, plaG);
+  const m = f.fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, plaR);
   has(`m.swing;         // [${m.swing.map(x1).join(', ')}] degrees`);
   has(`m.torque(10);    // ${x1(m.torque(10))} N·mm at the crank, 10° on (the beam solver: ${x1(m.solve(10).torque)})`);
   has(
-    `each joint ${x1(m.K)} N·mm a radian; swung ±${x1(m.travel)}° (0.8 of the limit) the rocker turns ${x1(m.rocker(m.travel))}° | ${x1(m.grams)} |`,
+    `each joint ${x1(m.K)} N·mm a radian; swung ±${x1(m.travel)}° (to half the limit) the rocker turns ${x1(m.rocker(m.travel))}° | ${x1(m.grams)} |`,
   );
-  const b = f.bridgeAmplifierModel({ link: 20, angle: 10, width: 6, flex }, plaG, { input: 0.1 });
+  const b = f.bridgeAmplifierModel({ link: 20, angle: 10, width: 6, flex }, plaR, { input: 0.1 });
   has(
-    `cot 10° = ${x2(b.ratio)}; over 0.1 mm the rigid links give ${x2(b.output(0.1) / 0.1)} and the drawn flexures ${x2(b.solved)}; the links lie flat at ${b.limit.toFixed(3)} mm of input | ${x1(b.grams)} |`,
+    `cot 10° = ${x2(b.ratio)}; over 0.1 mm the rigid links give ${x2(b.output(0.1) / 0.1)} and the drawn flexures ${x2(b.solved)}; the strain limit stops the input at ${b.limit.toFixed(3)} mm (the links would lie flat at ${(40 * (1 - Math.cos(Math.PI / 18))).toFixed(3)}) | ${x1(b.grams)} |`,
   );
-  const t = f.tiltedBistableModel({ length: 30, angle: 8, thickness: 0.84, width: 6 }, plaG);
+  const t = f.tiltedBistableModel({ length: 30, angle: 8, thickness: 0.84, width: 6 }, plaR);
   has(
     `rises ${x2(t.rise)} mm; ${x2(t.snap.force)} N switches it, ${x2(t.snap.push)} mm in; it rests again ${x2(t.second)} mm down, and ${x2(-t.back.force)} N brings it back (${x2(-t.rigid.back.force)} N on a rigid frame); ${x2(t.strain * 100)}% on the way | ${x1(t.grams)} |`,
   );
-  const s = f.buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4, base: 12 }, plaG);
+  const s = f.buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4, base: 12 }, plaR);
   has(
     `the frame gives ${s.give.toFixed(3)} mm; the strip pushes its pockets with ${x1(s.load)} N and bows ${x2(s.rise)} mm; ${x2(s.snap.force)} N switches it either way; ${x2(s.strain * 100)}% | ${x1(s.grams)} (strip and frame) |`,
   );
@@ -4470,14 +4483,14 @@ test("the README's Young bistable, tensural bistable and split-tooth gear are th
   const { youngBistableModel, tensuralBistableModel, splitToothGearModel } = await import('@rulecad/flexures');
   const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
     n = (x, d = 2) => String(Number(Number(x).toFixed(d))),
-    mat = { ...pla, density: 1.24 };
+    mat = plaR;
   const y = youngBistableModel({ spacing: 46, thickness: 0.84, width: 6 }, mat);
   const t = tensuralBistableModel({ length: 18, spacing: 12, angle: 7, thickness: 0.84, width: 6 }, mat);
   const g = splitToothGearModel({ module: 2, teeth: 24, width: 6, bore: 5 }, mat);
   const rows = [
-    `| \`youngBistable\`, spacing 46, arms 0.84 | ${n(y.snap.torque)} N·mm turns the coupler, ${n(y.snap.turn, 1)}° on; past ${n(y.middle, 1)}° it turns on by itself and rests ${n(y.second, 1)}° round (the four-bar: ${n(y.prb.second.coupler, 1)}°); ${n(-y.back.torque)} N·mm brings it back; ${n(y.strain * 100)}% on the way, ${n(y.held * 100)}% held over (${n(y.margin)} times under 2%) | ${n(y.grams.total, 1)} (mover ${n(y.grams.mover, 1)}, ground ${n(y.grams.ground, 1)}, pins) |`,
-    `| \`tensuralBistable\`, segments 18 at 7°, anchors 12 apart | ${n(t.snap.force)} N switches it, ${n(t.snap.push)} mm in; past ${n(t.middle)} mm it snaps on and rests ${n(t.second)} mm along; ${n(-t.back.force)} N brings it back; ${n(t.tension, 1)} N in each thin segment through the middle on a rigid slab, ${n(t.solvedTension, 1)} N as drawn; ${n(t.strain * 100)}% (${n(t.margin)} times under 2%) | ${n(t.grams, 1)} |`,
-    `| \`splitToothGear\`, module 2, 24 teeth | each half ${n(g.stiffness)} N/mm, pushed back 0.1 mm: ${n(g.force)} N on each flank, ${n(g.strain * 100)}%; no backlash up to ${n(g.hold, 1)} N·mm; a half closes its slit at ${n(g.stop.force)} N (${n(g.stop.strain * 100)}%); at the hold ${n(g.driven.strain * 100)}% (${n(g.driven.margin)} times under 2%) | ${n(g.grams, 1)} |`,
+    `| \`youngBistable\`, spacing 46, arms 0.84 | ${n(y.snap.torque)} N·mm turns the coupler, ${n(y.snap.turn, 1)}° on; past ${n(y.middle, 1)}° it turns on by itself and rests ${n(y.second, 1)}° round (the four-bar: ${n(y.prb.second.coupler, 1)}°); ${n(-y.back.torque)} N·mm brings it back; ${n(y.strain * 100)}% on the way, ${n(y.held * 100)}% held over (a margin of ${n(y.margin)} on PLA's 0.97%) | ${n(y.grams.total, 1)} (mover ${n(y.grams.mover, 1)}, ground ${n(y.grams.ground, 1)}, pins) |`,
+    `| \`tensuralBistable\`, segments 18 at 7°, anchors 12 apart | ${n(t.snap.force)} N switches it, ${n(t.snap.push)} mm in; past ${n(t.middle)} mm it snaps on and rests ${n(t.second)} mm along; ${n(-t.back.force)} N brings it back; ${n(t.tension, 1)} N in each thin segment through the middle on a rigid slab, ${n(t.solvedTension, 1)} N as drawn; ${n(t.strain * 100)}% (a margin of ${n(t.margin)} on PLA's 0.97%) | ${n(t.grams, 1)} |`,
+    `| \`splitToothGear\`, module 2, 24 teeth | each half ${n(g.stiffness)} N/mm, pushed back 0.1 mm: ${n(g.force)} N on each flank, ${n(g.strain * 100)}%; no backlash up to ${n(g.hold, 1)} N·mm; a half closes its slit at ${n(g.stop.force)} N (${n(g.stop.strain * 100)}%); at the hold ${n(g.driven.strain * 100)}% (a margin of ${n(g.driven.margin)} on PLA's 0.97%) | ${n(g.grams, 1)} |`,
     `y.second;        // ${n(y.second, 1)} degrees`,
     `t.solvedTension; // ${n(t.solvedTension, 1)} N`,
     `g.hold;          // ${n(g.hold, 1)} N·mm`,
@@ -5522,18 +5535,18 @@ test("the README's tristable, force gauge and slip clutch are the code's figures
     x3 = (v) => v.toFixed(3);
   const t = f.tiltedTristableModel(
     { outer: { length: 45, angle: 7 }, inner: { length: 32, angle: 7 }, thickness: 0.84, width: 6 },
-    plaG,
+    plaR,
   );
   has(`t.places;        // [${t.places.map((x) => (x ? x2(x) : '0')).join(', ')}] mm down: where it rests`);
   has(
     `rises ${x2(t.rises.outer)} and ${x2(t.rises.inner)} mm; ${x2(t.snaps[0].force)} N takes it to its middle rest, ${x2(t.places[1])} mm down, and ${x2(t.snaps[1].force)} N to its last, ${x2(t.places[2])} mm down; ${x2(-t.backs[0].force)} N and ${x2(-t.backs[1].force)} N bring it back; ${x2(t.strain * 100)}% on the way | ${x1(t.grams)} |`,
   );
-  const g = f.forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, plaG);
+  const g = f.forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, plaR);
   has(`g.ticks;         // [{ force: -1.5, at: ${x2(g.ticks[0].at)}, long: false }, ...]`);
   has(
     `${x3(g.solvedStiffness)} N/mm (24EI / L³ without the rounds: ${x3(g.stiffness)}); ${x2(g.travel)} mm and ${x2(g.strain * 100)}% at 1.5 N; ticks ${x2(g.spacing)} mm apart; the needle drops ${x2(g.drop)} mm | ${x1(g.grams)} |`,
   );
-  const c = f.slipClutchModel({ radius: 15, thickness: 1.2, width: 6, depth: 1 }, plaG, { torque: 30 });
+  const c = f.slipClutchModel({ radius: 15, thickness: 1.2, width: 6, depth: 1 }, plaR, { torque: 30 });
   has(`c.torque;        // ${x1(c.torque)} N·mm: past this it slips`);
   has(
     `each arm ${x3(c.solvedArc)} N/mm (the curved cantilever: ${x2(c.arc)}); a 1 mm lift takes ${x2(c.lift)} N, so it slips at ${x1(c.torque)} N·mm; ${x2(c.strain * 100)}%; ${c.clicks} clicks a turn | ${x1(c.grams)} (hub and ring) |`,
@@ -5624,7 +5637,8 @@ test("a butterfly pivot: four blade pairs in series share the turn, a quarter ea
     'it prints flat without support',
   );
   assert.ok(m.grams > 15 && m.grams < 25 && m.findings.some((x) => x.code === 'pivot.mass'), `${m.grams} g`);
-  assert.equal(m.findings.find((x) => x.code === 'flexure.strain').level, 'pass', 'the drawn 20° is within 2%');
+  // the drawn 20° is within the 2% limit but over half it: the one margin rule warns (#394)
+  assert.equal(m.findings.find((x) => x.code === 'flexure.strain').level, 'warn', 'the drawn 20° is within 2%');
   assert.throws(
     () => butterflyPivot({ ...p, inner: 5, narrow: 35 }),
     /butterflyPivot: the narrow and wide blades are .* mm apart where they meet block 1/,

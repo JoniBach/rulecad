@@ -1,0 +1,6 @@
+{
+  "model": "curvedCellModel",
+  "params": { "length": 60, "rise": 3, "thickness": 0.84, "width": 6 },
+  "material": { "E": 1810, "strainLimit": 1.25, "name": "PETG" },
+  "options": { "steps": 10 }
+}

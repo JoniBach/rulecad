@@ -11,7 +11,7 @@
 // flexures for the ratio they give. Drawn flat; the plan in x and y, the print from z = 0 up. Units: mm, N, MPa,
 // degrees in parameters.
 import jscad from '@jscad/modeling';
-import { printable, need } from './core.mjs';
+import { printable, need, materialOf, strainVerdict } from './core.mjs';
 import { flexOf, pivotModel, draw, clearance, beamsOf, stepTo, size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 import { equilibrium } from './beams.mjs';
 
@@ -31,8 +31,7 @@ function common(p, what) {
 }
 function material(what, m) {
   need(what, {}, m);
-  if (!(m.strainLimit > 0))
-    throw new Error(`${what}: the material needs a strainLimit (flexureMaterial(rules) gives one)`);
+  materialOf(what, m);
 }
 function gramsOf(shape, m, f, what) {
   if (!(m.density > 0)) return null;
@@ -141,7 +140,7 @@ export function rhombusAmplifier(p) {
  * and the grams, as findings in the kit's one shape.
  * @param {Bridge} p @param {{ E: number, strainLimit: number, density?: number, name?: string }} m
  * @param {{ input?: number, rhombus?: boolean, printer?: { line: number, layer: number, wall_min?: number } }} [o]
- *   input: the actuator's stroke, pushing the input blocks apart (mm; default 0.8 of what the strain limit allows);
+ *   input: the actuator's stroke, pushing the input blocks apart (mm; default where the flexures see half the strain limit);
  *   rhombus: the diamond rather than the bridge
  * @returns {{ ratio: number, solved: number, output: (input: number) => number, stiffness: number, solvedStiffness: number,
  *   strain: (input: number) => number, limit: number, input: number, K: number, grams: number | null, findings: object[], rests: string[] }}
@@ -167,20 +166,23 @@ export function bridgeAmplifierModel(p, m, o = {}) {
     output = (u) => 2 * k.L * (sa - Math.sin(k.a + turn(u)));
   const strain = (u) => piv.strain(turn(u)),
     maxU = 2 * k.L * (1 - ca);
-  let lo = 0,
-    hi = maxU;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (strain(mid) <= m.strainLimit) lo = mid;
-    else hi = mid;
-  }
-  const limit = lo,
-    input = o.input ?? 0.8 * limit,
+  const inputAt = (e) => {
+    let lo = 0,
+      hi = maxU;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (strain(mid) <= e) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const limit = inputAt(m.strainLimit),
+    input = o.input ?? inputAt(m.strainLimit / 2),
     ratio = ca / sa,
     stiffness = (2 * piv.K) / (k.L * k.L * sa * sa);
   const rests = [];
   if (o.input == null)
-    rests.push(`input ${n2(input, 3)} mm: 0.8 of the stroke the strain limit allows, the travelStop default`);
+    rests.push(`input ${n2(input, 3)} mm: where the flexures see half the strain limit, a margin of 2`);
   rests.push("the ratio cot α is the rigid links' and an upper bound; the solver's is the drawn flexures'");
   // the beam solver: the left block held, the right one pushed along x by the input; the rest free
   const at = Object.fromEntries(
@@ -212,11 +214,12 @@ export function bridgeAmplifierModel(p, m, o = {}) {
     `${code}.stiffness`,
     { values: { stiffness, solvedStiffness } },
   );
+  const sv = strainVerdict(e, lim);
   f(
-    e <= lim ? 'pass' : 'fail',
-    `at ${n2(input, 3)} mm of input each flexure turns ${n2(Math.abs(turn(input)) / rad, 2)}° and sees ${n2(e * 100, 2)}%, ${e <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%: the input may go ${n2(limit, 3)} mm`,
+    sv.level,
+    `at ${n2(input, 3)} mm of input each flexure turns ${n2(Math.abs(turn(input)) / rad, 2)}° and sees ${n2(e * 100, 2)}%, ${sv.says}: the input may go ${n2(limit, 3)} mm`,
     'flexure.strain',
-    { values: { strain: e, limit: lim, input: limit } },
+    { values: { strain: e, limit: lim, margin: sv.margin, input: limit } },
   );
   if (input >= maxU)
     f(
@@ -337,7 +340,7 @@ export function leverAmplifier(p) {
  * and stretch), the input's stiffness K / a², the strain, the input stroke the limit allows, and the grams.
  * @param {Lever} p @param {{ E: number, strainLimit: number, density?: number, name?: string }} m
  * @param {{ input?: number, printer?: { line: number, layer: number, wall_min?: number } }} [o] input: the stroke
- *   at the input (mm; default 0.8 of the strain-limited)
+ *   at the input (mm; default where the pivot sees half the strain limit)
  * @returns {{ ratio: number, solved: number, stiffness: number, solvedStiffness: number, strain: (input: number) => number,
  *   limit: number, input: number, K: number, grams: number | null, findings: object[], rests: string[] }}
  */
@@ -352,13 +355,11 @@ export function leverAmplifierModel(p, m, o = {}) {
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });
   const strain = (u) => piv.strain(Math.asin(Math.min(1, u / k.a))),
     limit = k.a * Math.sin(Math.min(Math.PI / 2, piv.angle(m.strainLimit)));
-  const input = o.input ?? 0.8 * limit,
+  const input = o.input ?? k.a * Math.sin(Math.min(Math.PI / 2, piv.angle(m.strainLimit / 2))),
     ratio = k.b / k.a,
     stiffness = piv.K / (k.a * k.a);
   const rests =
-    o.input == null
-      ? [`input ${n2(input, 3)} mm: 0.8 of the stroke the strain limit allows, the travelStop default`]
-      : [];
+    o.input == null ? [`input ${n2(input, 3)} mm: where the pivot sees half the strain limit, a margin of 2`] : [];
   // the beam solver: the force that moves the input point its stroke by the pivots' sums, put on the lever there (a
   // force along y on the lever's reference point, the knuckle, and its moment about it); the input's and output's
   // moves read off the lever's place and turn
@@ -396,11 +397,12 @@ export function leverAmplifierModel(p, m, o = {}) {
     'lever.stiffness',
     { values: { stiffness, solvedStiffness } },
   );
+  const sv = strainVerdict(e, lim);
   f(
-    e <= lim ? 'pass' : 'fail',
-    `at ${n2(input, 3)} mm of input the pivot sees ${n2(e * 100, 2)}%, ${e <= lim ? 'within' : 'over'} the limit of ${n2(lim * 100, 1)}%: the input may go ${n2(limit, 3)} mm`,
+    sv.level,
+    `at ${n2(input, 3)} mm of input the pivot sees ${n2(e * 100, 2)}%, ${sv.says}: the input may go ${n2(limit, 3)} mm`,
     'flexure.strain',
-    { values: { strain: e, limit: lim, input: limit } },
+    { values: { strain: e, limit: lim, margin: sv.margin, input: limit } },
   );
   if (!r.converged) f('warn', `the beam solver did not settle: its ratio is a guide only`, 'lever.solver');
   if (o.printer) for (const x of printable({ thickness: k.fx.t, width: k.W }, o.printer, m)) out.push(x);

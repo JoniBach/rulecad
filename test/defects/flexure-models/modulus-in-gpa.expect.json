@@ -1,0 +1,9 @@
+{
+  "check": "flexure-models",
+  "about": "a slip clutch in PLA with its modulus in GPa (2.68 for 2680 MPa): it once gave a stiffness a thousand times low, and passed",
+  "finding": "flexures-catalogue-2",
+  "code": "flexure.material",
+  "level": "fail",
+  "text": "E is in MPa",
+  "must_not": ["flexure.strain"]
+}

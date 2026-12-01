@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same four-bar with PLA's limit as a fraction, 0.0097: swung to half its limit by default, it passes",
+  "code": "flexure.strain",
+  "level": "pass",
+  "must_not": ["flexure.material"]
+}

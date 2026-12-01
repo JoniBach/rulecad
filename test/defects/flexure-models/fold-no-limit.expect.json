@@ -1,0 +1,8 @@
+{
+  "check": "flexure-models",
+  "about": "two panels on a LET joint folded 90° in a material with no strain limit: 9.4% strain, and the fold check once dropped its strain finding and passed",
+  "finding": "gap-finish-unverified-units-3",
+  "code": "fold.material",
+  "level": "fail",
+  "must_not": ["fold.clearance"]
+}

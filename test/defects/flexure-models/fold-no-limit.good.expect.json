@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same hinge in PETG with its limit, 1.25%, folded 10°: its 1.04% is judged, and within the limit",
+  "code": "fold.strain",
+  "level": "pass",
+  "must_not": ["fold.material"]
+}

@@ -9,6 +9,7 @@
 // free. Units: mm, N, MPa.
 import { beamSystem, equilibrium } from './beams.mjs';
 import { snapCurve } from './bistables.mjs';
+import { materialOf, strainVerdict } from './core.mjs';
 
 /** @returns {never} */
 const refuse = (code, text) => {
@@ -62,6 +63,7 @@ export function curvedCellModel(p, m, o = {}) {
     { L, h, t, w, g, sw } = archOf(what, p);
   if (!(m && m.E > 0))
     refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  materialOf(what, m, { optional: true, code: 'cell.material' });
   const steps = o.steps ?? 60,
     to = o.to ?? 2.2 * h;
   if (!(Number.isInteger(steps) && steps >= 10))
@@ -129,13 +131,15 @@ export function curvedCellModel(p, m, o = {}) {
       'cell.negative',
       { stiffness, Q: h / t },
     );
-  if (m.strainLimit != null)
+  if (m.strainLimit != null) {
+    const sv = strainVerdict(sc.strain, m.strainLimit);
     f(
-      sc.strain <= m.strainLimit ? 'pass' : 'fail',
-      `pushed ${to.toFixed(2)} mm the beams see at most ${(sc.strain * 100).toFixed(2)}%, ${sc.strain <= m.strainLimit ? 'within' : 'over'} the limit of ${(m.strainLimit * 100).toFixed(2)}%`,
+      sv.level,
+      `pushed ${to.toFixed(2)} mm the beams see at most ${(sc.strain * 100).toFixed(2)}%, ${sv.says}`,
       'flexure.strain',
-      { strain: sc.strain, limit: m.strainLimit },
+      { strain: sc.strain, limit: m.strainLimit, margin: sv.margin },
     );
+  }
   if (!sc.converged)
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'cell.solver');
   return {
