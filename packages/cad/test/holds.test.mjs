@@ -55,7 +55,7 @@ export function main (v) {
       );
     const check = () => cad.findings('check', 'pins/lid', '--json');
     const pinsOf = (all) => all.filter((x) => x.code === 'fit.pin');
-    // Two snap pins 4x6 through 3 + 3 mm of plates, in sockets drawn 4 + 2 × x1c.snap_clearance 0.2 = 4.4 mm
+    // Two snap pins 4x6 through 3 + 3 mm of plates, in sockets drawn 4 + 2 × x1c.snap_clearance 0.05 = 4.1 mm
     write({ pin: 'snap pin 4x6', count: 2, load: 20 });
     let found = check(),
       p = pinsOf(found);
@@ -66,7 +66,7 @@ export function main (v) {
     );
     assert.match(
       p[0].text,
-      /The lid, pinned to the base: 2 × snap pin 4x6 in sockets drawn 4\.4 mm \(x1c\.snap_clearance\), each the right length for lid and base/,
+      /The lid, pinned to the base: 2 × snap pin 4x6 in sockets drawn 4\.1 mm \(x1c\.snap_clearance\), each the right length for lid and base/,
     );
     const load = found.find((x) => x.code === 'fit.pin.load');
     assert.ok(load && /carries .* N in shear/.test(load.text), JSON.stringify(load));
@@ -89,14 +89,14 @@ export function main (v) {
     );
     assert.equal(p[0].card, 'The lid, pinned to the base: pin too long');
     assert.deepEqual(p[0].values, { length: 8, room: 6 });
-    // a socket drawn by hand too small: 4.2 mm, where the pin wants 4.4
-    write({ pin: 'snap pin 4x6', count: 2 }, { bore: 4.2 });
+    // a socket drawn by hand too small: 4 mm, where the pin wants 4.1
+    write({ pin: 'snap pin 4x6', count: 2 }, { bore: 4 });
     p = pinsOf(check());
     assert.ok(
       p.some(
         (x) =>
           x.level === 'fail' &&
-          /lid's hole is drawn 4\.2 mm, and snap pin 4x6 wants 4\.4 mm \(x1c\.snap_clearance\): too small, it will not go in/.test(
+          /lid's hole is drawn 4 mm, and snap pin 4x6 wants 4\.1 mm \(x1c\.snap_clearance\): too small, it will not go in/.test(
             x.text,
           ),
       ),
@@ -106,7 +106,7 @@ export function main (v) {
     write({ pin: 'snap pin 4x6', count: 3 });
     assert.match(
       pinsOf(check())[0].text,
-      /3 × snap pin 4x6 wanted, and only 2 holes about its 4\.4 mm hole lead from lid into base/,
+      /3 × snap pin 4x6 wanted, and only 2 holes about its 4\.1 mm hole lead from lid into base/,
     );
     // a 3 mm dowel in press-fit holes drawn for it (3 + 0.1 - 0.05 = 3.05 mm), 6 mm long in 6 mm of plates
     const write3 = (fastener, lid = {}) =>
@@ -405,7 +405,7 @@ export function main (v) {
       /2 × dowel 3x12 in holes drawn to slip 3\.3 mm/,
     );
     assert.equal(said({ pin: 'dowel 3x12', count: 2, fit: 'press' }, {}, {}, 90)[0][0], 'pass');
-    // a snap pin's socket lying on its side, 4 + 2 × 0.2 (x1c.snap_clearance) = 4.4 mm, through both
+    // a snap pin's socket lying on its side, 4 + 2 × 0.05 (x1c.snap_clearance) = 4.1 mm, through both
     assert.deepEqual(
       said(
         { pin: 'snap pin 4x12', count: 2 },
@@ -415,7 +415,7 @@ export function main (v) {
       [
         [
           'pass',
-          'The right block, pinned to the left: 2 × snap pin 4x12 in sockets drawn 4.4 mm (x1c.snap_clearance), each the right length for right and left',
+          'The right block, pinned to the left: 2 × snap pin 4x12 in sockets drawn 4.1 mm (x1c.snap_clearance), each the right length for right and left',
         ],
       ],
     );

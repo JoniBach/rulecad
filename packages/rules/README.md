@@ -16,7 +16,7 @@ either end as `pla.strength.low` or `pla.strength.high`, so a part can be sized 
 | Set | What | Values |
 |---|---|---|
 | `wire` | Hook-up wire by gauge: current density, service loop | 4 |
-| `x1c` | Bambu Lab X1 Carbon: bed, line width, layer, overhang, bridges, fits, the gap parts printed in place need (and how far the first layer spreads), hole compensation, the gap a printed screw thread leaves its mate (`thread_gap`, an estimate), the fits of pins (`snap_clearance` round a snap pin's peg, `pin_press` and `pin_slip` for a plain pin, estimates until the fixings coupon measures them), the fits of magnets in their pockets (`magnet_press`, `magnet_glue`, and `magnet_crush` for crush ribs, estimates too), and the measured pilot for an M3 screw in PLA (`pilot_m3`) | 24 |
+| `x1c` | Bambu Lab X1 Carbon: bed, line width, layer, overhang, bridges, fits, the gap parts printed in place need (and how far the first layer spreads), hole compensation, the gap a printed screw thread leaves its mate (`thread_gap`, an estimate), the fits of pins (`snap_clearance` round a snap pin's peg, measured on the launcher's fit test plate; `pin_press` and `pin_slip` for a plain pin, estimates until the holds coupon measures them), the fits of magnets in their pockets (`magnet_press`, `magnet_glue`, and `magnet_crush` for crush ribs, estimates too), the measured gap a loose printed part slides along a printed channel in (`slide_gap`), and the measured pilot for an M3 screw in PLA (`pilot_m3`) | 25 |
 | `mx` | Cherry MX switches: plate cut-out, stem, housing, travel, key pitch | 29 |
 | `choc` | Kailh Choc v1 (PG1350) switches: the PCB footprint (pins, centre post, pegs), housing, height | 13 |
 | `oem` | OEM keycap profile: heights and top tilt per row (from KeyV2) | 12 |

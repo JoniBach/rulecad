@@ -74,7 +74,7 @@ export function snapPin(
  * clicks out on the far side.
  * @param {{ diameter: number, depth: number, clearance?: number, wall?: number }} p depth: the block's thickness along
  *   the pin (the shaft's length, so the barb clears); clearance: round the peg, each side (default the X1C's
- *   snap_clearance, 0.2); wall: round the hole (default 3)
+ *   snap_clearance, 0.05, measured); wall: round the hole (default 3)
  * @returns {object} a JSCAD geom3
  */
 export function snapSocket({ diameter: d, depth, clearance = printerOf('snapSocket').n('snap_clearance'), wall = 3 }) {

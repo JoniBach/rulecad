@@ -975,9 +975,9 @@ test("one place for each shape: a seat shapes has a helper for is shapes' helper
 
 test('seats: a nut pocket for M4 is what the lever bench draws by hand, and pockets, slots and closed pockets print for hex, square and lock nuts', () => {
   // examples/bench/projects/bench/objects/gauge-arm.json: nut4 = m4.nut_flats + x1c.hole_comp, nut4_h = m4.nut_height +
-  // x1c.layer * 2, hole4 = m4.clearance + x1c.hole_comp
+  // x1c.layer * 2, hole4 = m4.clearance + x1c.hole_comp (the kit's x1c: the bench keeps no copy of its own)
   const m4 = json('../rules/m4.json').rules,
-    bx = json('../../examples/bench/rules/x1c.json').rules;
+    bx = json('../rules/x1c.json').rules;
   const byHand = {
     flats: m4.nut_flats.value + bx.hole_comp.value,
     height: m4.nut_height.value + bx.layer.value * 2,
@@ -2767,10 +2767,11 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
     [m.type, m.name, m.diameter, m.length, m.made, m.fit],
     ['snap', 'snap pin 4x6', 4, 6, 'printed', 'snap'],
   );
-  // the socket: the 4 mm peg plus x1c.snap_clearance (0.2 mm) each side, as drawn: 4 + 2 × 0.2 = 4.4 mm
-  assert.equal(x1c.rules.snap_clearance.value, 0.2);
-  assert.equal(x1c.rules.snap_clearance.kind, 'estimate');
-  assert.deepEqual([m.hole.diameter, m.hole.comp, m.hole.rules], [4.4, 0, ['x1c.snap_clearance']]);
+  // the socket: the 4 mm peg plus x1c.snap_clearance (0.05 mm, measured on the launcher's fit test plate) each side,
+  // as drawn: 4 + 2 × 0.05 = 4.1 mm
+  assert.equal(x1c.rules.snap_clearance.value, 0.05);
+  assert.equal(x1c.rules.snap_clearance.kind, 'measured');
+  assert.deepEqual([m.hole.diameter, m.hole.comp, m.hole.rules], [4.1, 0, ['x1c.snap_clearance']]);
   const mine = fixingsFor({
     printer: {
       name: 'mine',
@@ -2778,9 +2779,19 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
     },
   }).pinModel('snap pin 4x6');
   assert.equal(mine.hole.diameter, 4.5, 'a measured clearance moves the socket');
+  const guess = fixingsFor({
+    printer: {
+      name: 'guess',
+      rules: { snap_clearance: { value: 0.2, unit: 'mm', kind: 'estimate', source: 'a guess' } },
+    },
+  }).pinModel('snap pin 4x6');
   // and the socket's finding says which: an estimate until the holds coupon measures it, then measured
   const socket = (x) => x.findings.find((f) => f.code === 'pin.hole').text;
-  assert.match(socket(m), /x1c\.snap_clearance 0\.2 mm each side \(an estimate until the holds coupon measures it\)/);
+  assert.match(socket(m), /x1c\.snap_clearance 0\.05 mm each side \(measured\), as drawn/);
+  assert.match(
+    socket(guess),
+    /guess\.snap_clearance 0\.2 mm each side \(an estimate until the holds coupon measures it\)/,
+  );
   assert.match(socket(mine), /mine\.snap_clearance 0\.25 mm each side \(measured\), as drawn/);
   assert.doesNotMatch(socket(mine), /estimate/);
   // Each half is a snap hook: L = slot = 3 × 4 = 12 mm, t = (4 - gap 1) / 2 = 1.5 mm, w = 0.8 × 4 = 3.2 mm, E =
@@ -2803,7 +2814,7 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
   near(m.grams, (vol(snapPin({ diameter: 4, length: 6 })) * 1.26) / 1000, 1e-3, 'weighed from its solid');
   assert.ok(m.findings.some((f) => f.code === 'pin.snap' && /6\.22 N to push in and 6\.22 N to pull out/.test(f.text)));
   assert.ok(
-    m.rests.some((r) => r.name === 'x1c.snap_clearance' && r.kind === 'estimate'),
+    m.rests.some((r) => r.name === 'x1c.snap_clearance' && r.kind === 'measured'),
     'it says what it rests on',
   );
   assert.deepEqual(parsePin('snap pin 2.5x4 barb 0.3'), {
@@ -2935,10 +2946,10 @@ test('pins are refused by name before any sums: what is no pin, a size not sold,
   assert.throws(() => pinModel('dowel 3x12', { material: 'cheese' }), /no material "cheese"/);
 });
 
-test("snapSocket draws the clearance the X1C's rule gives, the 0.2 mm it always drew", () => {
+test("snapSocket draws the clearance the X1C's rule gives: 0.05 mm, measured on the launcher's fit test plate", () => {
   near(
     vol(snapSocket({ diameter: 4, depth: 6 })),
-    vol(snapSocket({ diameter: 4, depth: 6, clearance: 0.2 })),
+    vol(snapSocket({ diameter: 4, depth: 6, clearance: 0.05 })),
     1e-9,
     'the default is the rule',
   );

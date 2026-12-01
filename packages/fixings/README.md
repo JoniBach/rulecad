@@ -523,8 +523,9 @@ what the printed hole takes in bearing, and for a snap pin the force to push it 
 hole to subtract (round standing up, a teardrop lying on its side) and `pin` the pin's own solid. A plain pin is
 pressed in (`fit: 'press'`, the default: it grips) or slides in (`fit: 'slip'`: it turns, a hinge pin). Each hole
 takes its size from the printer's rules: a snap pin's socket is the peg plus `snap_clearance` each side, as drawn; a
-plain pin's hole is the pin plus `hole_comp`, less `pin_press` or plus `pin_slip`. All three are estimates until the
-holds coupon measures them (see [Measuring the printer's fits](#measuring-the-printers-fits)). A snap pin's barb is
+plain pin's hole is the pin plus `hole_comp`, less `pin_press` or plus `pin_slip`. On the X1C, `snap_clearance` is
+0.05 mm, measured on the launcher's fit test plate; the other two are estimates until the holds coupon measures them
+(see [Measuring the printer's fits](#measuring-the-printers-fits)). A snap pin's barb is
 0.4 mm past its peg unless its name says another; the holds coupon prints three, and `x1c.snap_barb` records the one
 that won. Given the `thickness` it goes through, a pin that does not fit its part is refused by
 name: a plain pin longer than the parts stands proud, and a snap pin's shaft must be as long as the parts and at most
@@ -555,7 +556,7 @@ try { pinModel('dowel 3x20', { thickness: 12 }); } catch (e) { console.log(e.mes
 ```
 
 ```text
-4.4 6.22 6.22 0.191
+4.1 6.22 6.22 0.191
 press 3.05
 slip 3.3
 1122.5 702 23.4 bearing

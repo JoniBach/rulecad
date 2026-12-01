@@ -53,7 +53,7 @@ test("an object is known by what it is built from: its project, its workspace's 
     'a change in a project moves its objects, and only those',
   );
   assert.equal(
-    moved(edit('examples/bench/rules/x1c.json')).every((id) => id.startsWith('examples/bench/')),
+    moved(edit('examples/bench/rules/launcher.json')).every((id) => id.startsWith('examples/bench/')),
     true,
     "a workspace's rules move its own objects",
   );
