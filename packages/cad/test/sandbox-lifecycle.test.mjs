@@ -148,6 +148,6 @@ test('node version: below the floor in package.json, cad says so in one plain li
   assert.equal(r.stderr, `${nodeTooOld('22.12.0')}\n`);
   assert.equal(r.stderr.split('\n').length, 2, 'one line');
   // and the command checks first, before anything that needs a newer Node loads: the first import of its script
-  const command = fs.readFileSync(BIN, 'utf8');
+  const command = fs.readFileSync(BIN, 'utf8').replaceAll('\r\n', '\n'); // (a Windows checkout ends its lines in CR LF)
   assert.equal(/^import\s[^\n]*$/m.exec(command)?.[0], "import '../lib/node-version.mjs';");
 });
