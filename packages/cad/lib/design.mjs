@@ -22,6 +22,7 @@ import { host, readJson, cached } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
 import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
+import { ownCacheFile, writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { Worker } from 'node:worker_threads';
 export { polygons };
 import fs from 'node:fs';
@@ -295,27 +296,8 @@ export function stageInputs() {
 export const stageSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
 const STAGES = paths.cache('stages'),
   stageSalt = stageSaltOf(stageInputs());
-// A workspace cloned from elsewhere may hold links of its own in .cache/: a cache file that is a link to a file outside
-// (the trust list, say) would have the tool write what a sandboxed design handed back through it, and a cache folder
-// that is a link would have cache files written, and pruned, somewhere else. So a cache file is written only when it
-// and every folder between it and the workspace are a plain file and plain folders, or not there yet.
-function ownCacheFile(file, root = WS) {
-  if (host.name === 'memory') return true; // (held in memory: nothing on disk to follow)
-  const top = path.resolve(root);
-  let p = path.resolve(file);
-  if (!p.startsWith(top + path.sep)) return false;
-  for (let first = true; p !== top; p = path.dirname(p), first = false) {
-    let st;
-    try {
-      st = fs.lstatSync(p);
-    } catch (e) {
-      if (e.code === 'ENOENT') continue;
-      return false;
-    }
-    if (first ? !(st.isFile() && st.nlink === 1) : !st.isDirectory()) return false;
-  }
-  return true;
-}
+// (a cache file is written only where it and every folder between it and the workspace are a plain file and plain
+// folders, or not there yet, and whole: cache-file.mjs ownCacheFile and writeCacheFile)
 // The files of the workspace a design imported (its project's helpers: lid.js's ./box.js), as each reads now: { path in
 // the workspace, with forward slashes: its SHA-256 }. A kept build was made from them as much as from the design's own
 // text, so it holds only while each reads as it did when the build was made. Null when one of them can't be read
@@ -438,7 +420,7 @@ function stageStore(d) {
       try {
         clearOldStages();
         prune(dir, STAGES_KEEP);
-        if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) host.writeText(f, text);
+        if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) writeCacheFile(f, text);
       } catch {
         // (a cache that can't be written is only slower)
       }
@@ -465,7 +447,7 @@ const routeStore = (d) => {
       if (!f || !ownCacheFile(f)) return;
       try {
         prune(dir, ROUTES_KEEP);
-        if (makeRoom(paths.cache('routes'), dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) host.writeText(f, text);
+        if (makeRoom(paths.cache('routes'), dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) writeCacheFile(f, text);
       } catch {
         // (a cache that can't be written is only slower)
       }
@@ -913,7 +895,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
             .digest('hex')
         : key;
     };
-  const kept = !process.env.CAD_NO_CACHE && cached(hit) ? JSON.parse(host.readText(hit)) : null;
+  const kept = (!process.env.CAD_NO_CACHE && readCacheJson(hit)) || null; // (one cut short or spoiled: a miss, made again)
   const keptImports =
     kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
       ? importHashes(Object.keys(kept.imports))
@@ -1069,7 +1051,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   if (importsNow && ownCacheFile(hit))
     try {
       prune();
-      host.writeText(
+      writeCacheFile(
         hit,
         JSON.stringify({
           used: entries.filter((e) => e.used).map((e) => e.name),

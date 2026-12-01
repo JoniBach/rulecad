@@ -4,7 +4,7 @@
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
-import { host, cached } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
@@ -128,8 +128,9 @@ function bearingMargin(rows, loads) {
  * @returns {{ stress: number, deflection?: number, thin?: boolean }}
  */
 export function clipStress(tris, force, modulus, nu, cell) {
-  const file = paths.cache('clip', feKey('clip', [tris, force, modulus, nu, cell]));
-  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
+  const file = paths.cache('clip', feKey('clip', [tris, force, modulus, nu, cell])),
+    kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  if (kept) return kept;
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
   const gr = { nx: n[0], ny: n[1], nz: n[2], h: cell },
@@ -158,7 +159,7 @@ export function clipStress(tris, force, modulus, nu, cell) {
   let most = 0;
   for (let e = 0; e < density.length; e++) if (density[e] >= 0.5 && a.surface[0][e] > most) most = a.surface[0][e];
   const out = { stress: most, deflection: a.deflection[0].most };
-  host.writeText(file, JSON.stringify(out));
+  writeCacheFile(file, JSON.stringify(out));
   return out;
 }
 
@@ -273,8 +274,9 @@ export function momentChecks(s, f, helpers, masses, payload) {
  * @returns {{ deflection: number, stress?: number, cell: number, missing?: boolean }}
  */
 export function linkFE(tris, O, far, force, E, nu, cell) {
-  const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell]));
-  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
+  const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell])),
+    kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  if (kept) return kept;
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
   const gr = { nx: n[0], ny: n[1], nz: n[2], h: cell },
@@ -307,7 +309,7 @@ export function linkFE(tris, O, far, force, E, nu, cell) {
       stress: Array.from(a.surface[0]).reduce((m, x, e) => (density[e] >= 0.5 && x > m ? x : m), 0),
       cell,
     };
-  host.writeText(file, JSON.stringify(out));
+  writeCacheFile(file, JSON.stringify(out));
   return out;
 }
 

@@ -1538,9 +1538,10 @@ test("cad's share of the densities key is pinned, so a change to holdEmpty or op
   // CHANGELOG; otherwise keep the change outside those two functions.
   // Line ends normalised: Windows checks the source out with \r\n, which the pin does not mean to catch. (Moved on
   // purpose by the formatter's run of #466, which laid the two functions out afresh, and by #419, which strips comment
-  // lines: cad's change notes say so.)
+  // lines: cad's change notes say so; and by #633, which reads and writes the kept results through cache-file.mjs, so a
+  // file cut short is a miss and none is written through a link: its change note says so.)
   assert.equal(
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
-    'cd8dbf98433456b0eb21bac30a317ed88a3a6d9e8f062864358bf5fac91da258',
+    '0f2f2e320e365da541c7646b25778bf5e7d06c38a962e5e266bf653e513a1e3a',
   );
 });

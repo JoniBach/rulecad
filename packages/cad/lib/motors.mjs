@@ -10,7 +10,7 @@ import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { threadsBackend } from '@rulecad/fea/threads';
-import { host, cached } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
@@ -832,7 +832,8 @@ export function mountFE({
     'mount',
     `${feKey('mount', [tris, holes, hole, plate, side, held, down, weight, centre, torque, tip, ref, E, nu, budget])}.json`,
   );
-  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
+  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  if (kept) return kept;
   const { lo, hi } = box3(tris.flat()),
     span = sub3(hi, lo);
   let cell = Math.max(0.4, plate / 2);
@@ -967,7 +968,7 @@ export function mountFE({
       atHoles = holes.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) <= grip + cell);
     }
   const out = { deflection, relative: !!base, stress, atHoles, cell, across, held: heldBy, cells: g.cells };
-  host.writeText(file, JSON.stringify(out));
+  writeCacheFile(file, JSON.stringify(out));
   return out;
 }
 

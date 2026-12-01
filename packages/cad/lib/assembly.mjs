@@ -20,7 +20,8 @@
 // Its holes are read from the parts as drawn, its screws placed as reference parts, and it holds as a fit that fastens does.
 // Beams are held to each other by joins (lib/joins.mjs): { "kind": "blind", "a": "y1.a", "b": "x1.back@120" }. Each puts
 // its operations on both beams and its screws into fasten before anything is built, and is checked once it is.
-import { host, readJson, cached } from './host.mjs';
+import { host, readJson } from './host.mjs';
+import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -986,14 +987,11 @@ function measured(a, b, centre) {
       .update(JSON.stringify([gearsCode, a, b, +centre.toFixed(6)]))
       .digest('hex')}.json`,
   );
-  if (!process.env.CAD_NO_CACHE && cached(file)) return JSON.parse(host.readText(file));
+  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  if (kept) return kept;
   const r = contact(a, b, { centre, steps: 12 }),
     keep = { findings: r.findings, backlash: r.backlash, error: r.error };
-  try {
-    host.writeText(file, JSON.stringify(keep));
-  } catch {
-    // (a cache that can't be written is only slower)
-  }
+  writeCacheFile(file, JSON.stringify(keep)); // (one that can't be written is only slower)
   return keep;
 }
 
@@ -1768,11 +1766,8 @@ function pairOverlap(pa, pb) {
   const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
   if (!pa.hash || !pb.hash) return overlap(solidOf(pa), solidOf(pb));
   remembered ||= (() => {
-    try {
-      return cached(OVERLAPS) ? JSON.parse(host.readText(OVERLAPS)) : {};
-    } catch {
-      return {};
-    }
+    const kept = readCacheJson(OVERLAPS); // (one cut short or spoiled: nothing remembered)
+    return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
   })();
   const at = (p) =>
     `${p.hash}@${Array.from(p.m || [])
@@ -1793,12 +1788,7 @@ function pairOverlap(pa, pb) {
 }
 function saveOverlaps() {
   if (!fresh) return;
-  try {
-    host.writeText(OVERLAPS, JSON.stringify(remembered));
-    fresh = 0;
-  } catch {
-    // (a cache that can't be written is only slower)
-  }
+  if (writeCacheFile(OVERLAPS, JSON.stringify(remembered))) fresh = 0; // (one that can't be written is only slower)
 }
 
 // A screw and what it is threaded into (its part, its nut, its insert) share space by design: fasten's hardware says which
