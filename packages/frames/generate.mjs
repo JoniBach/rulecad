@@ -198,11 +198,32 @@ function feetOf(w, f) {
 export function frameModel(kind, o = {}) {
   // an outside is the whole frame's, its feet and end caps with its beams: made once to find what they add round the
   // beams, then again with the beams that much smaller
-  const m = generate(kind, o, [0, 0, 0]);
+  let m;
+  try {
+    m = generate(kind, o, [0, 0, 0]);
+  } catch (e) {
+    // an outside too small for the beams, or for the join's taps, is refused counting the feet and caps as well: what
+    // they add does not hang on the size, so it is read from the same frame made a metre larger each way
+    const roomy = Array.isArray(o.outside) && o.inside == null && o.outside.every((v) => typeof v === 'number');
+    let less = null;
+    try {
+      if (roomy) less = addedBy(kind, generate(kind, { ...o, outside: o.outside.map((v) => v + 1000) }, [0, 0, 0]));
+    } catch {
+      less = null; // (the larger frame is refused as well: the refusal at the size asked stands)
+    }
+    if (!less?.some((x) => Math.abs(x) > 1e-9)) throw e;
+    return generate(kind, o, less);
+  }
   if (m.by !== 'outside') return m;
-  const asked = kind === 'portal' ? [o.outside[0], m.width, o.outside[1]] : o.outside,
-    less = m.envelope.size.map((v, k) => (kind === 'portal' && k === 1 ? 0 : r3(v - asked[k])));
+  const less = addedBy(kind, m);
   return less.some((x) => Math.abs(x) > 1e-9) ? generate(kind, o, less) : m;
+}
+
+// What the feet and end caps of a frame made from an outside add round its beams, along each axis (a portal's depth
+// is the profile's own, so nothing there)
+function addedBy(kind, m) {
+  const asked = kind === 'portal' ? [m.outside[0], m.width, m.outside[2]] : m.outside;
+  return m.envelope.size.map((v, k) => (kind === 'portal' && k === 1 ? 0 : r3(v - asked[k])));
 }
 
 // A frame from a size, with an outside request less what the feet and end caps add along each axis (less)

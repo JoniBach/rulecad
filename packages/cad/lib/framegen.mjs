@@ -182,7 +182,7 @@ export function frameText(m) {
   const overall = !env
     ? "overall: not known, as a castor plate's castor is bought and not drawn: add its height from its maker's drawing"
     : env.size.some((v, k) => Math.abs(v - m.outside[k]) > 1e-6)
-      ? `overall, its feet and end caps fitted: ${size(env.size)} mm${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its feet` : ''}`
+      ? `overall, its feet and end caps fitted: ${size(env.size)} mm${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its ${m.ends.some((e) => e.role === 'foot') ? 'feet' : 'end caps'}` : ''}`
       : null;
   // (a brace is a printed bracket added beside the join asked for at each corner of a braced side, or, where the join is
   // a printed bracket already, its web)

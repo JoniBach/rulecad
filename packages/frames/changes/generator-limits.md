@@ -9,6 +9,8 @@ bump: minor
   end caps fitted: the beams come out smaller by what those add (a levelling foot reaches 41.6 mm below its upright in
   2020, its pad screwed to the middle of its range, and 2 mm past the beam each side; a printed end cap adds 2 mm).
   An outside on castor plates is refused: the castor is bought, not drawn, so its height is not known.
+  An outside too small for the beams or the join's taps is refused counting the feet and end caps too, with the
+  least outside that fits.
 - A bracket, gusset, hidden or anchor join with no fitting, and a cube join, made a frame cad could not build, with a
   warning at every join. Each is now refused by name, saying what is missing (the printed fitting or the bought sets
   that would do), unless the join asks for an estimate: `{ kind: 'cube', estimate: true }`.

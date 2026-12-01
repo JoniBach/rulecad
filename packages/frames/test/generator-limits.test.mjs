@@ -32,6 +32,21 @@ test('a box asked for by its outside fits it with its levelling feet and end cap
   assert.ok(m.outside[2] < asked[2] - 40, `the beams' outside is ${m.outside}`);
 });
 
+test('an outside too small is refused counting its feet and end caps', () => {
+  // made at the size asked the inside is 20 mm, too narrow for two taps; the feet's pads take 4 mm more, so the outside
+  // that fits is 2 x 18.5 + 40 + 4 = 81 mm, not 77
+  assert.throws(
+    () => box({ outside: [60, 60, 200], profile: H, feet: 'levelling' }),
+    /an inside width of 16 mm makes it shorter: give an inside of at least 37 mm across and along \(an outside width of 81 mm\)/,
+  );
+  assert.throws(
+    () => box({ outside: [40, 40, 200], profile: H, feet: 'levelling' }),
+    /an outside width of 40 mm leaves no room inside: its beams take 40 mm of it in 2020-misumi-hfs5, and its feet and end caps 4 mm/,
+  );
+  // the least outside that fits is made
+  assert.deepEqual(box({ outside: [81, 81, 200], profile: H, feet: 'levelling' }).inside.slice(0, 2), [37, 37]);
+});
+
 test('an inside request reports the overall envelope beside the beams outside', () => {
   const m = box({ inside: [300, 300, 350], profile: H, feet: 'levelling' });
   assert.deepEqual(m.outside, [340, 340, 408.5]);

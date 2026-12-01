@@ -66,6 +66,9 @@ test('cad frame gives the whole frame with its feet and end caps, and an outside
     );
     cad('new', 'f/out', ...box, '--outside', '340,340,408.5', '--feet', 'levelling');
     assert.match(cad('frame', 'f/out'), /overall, its feet and end caps fitted: 340 x 340 x 408\.5 mm/);
+    // on end caps alone, it stands on those
+    cad('new', 'f/caps', ...box, '--inside', '300,300,300');
+    assert.match(cad('frame', 'f/caps'), /340 x 340 x 344 mm, standing 2 mm below the beams on its end caps/);
   } finally {
     done();
   }
