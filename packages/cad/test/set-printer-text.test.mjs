@@ -144,3 +144,45 @@ test('cad set keeps text as typed for a text variable and a choice of strings, a
     done();
   }
 });
+
+test("--set on an assembly reaches the link, as an object's does", async () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, cad);
+    // the link says what was set, so its page and downloads are not taken for the file's own
+    const { decode } = await import('@rulecad/model-link'),
+      out = cad('link', 'home/pair', '--set', 'a.width=80,b.depth=20', '--long'),
+      m = await decode(out.match(/view\s+(\S+)/)[1].split('#m=')[1]);
+    assert.equal(m.set, 'a.width=80,b.depth=20');
+  } finally {
+    done();
+  }
+});
+
+test('the commands that build an assembly as its file says refuse --set by name', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, cad);
+    // cad kit, plates and order would pass a --set over
+    for (const cmd of ['kit', 'plates', 'order'])
+      cad.refused(/takes no --set/, cmd, 'home/pair', '--set', 'a.width=80');
+  } finally {
+    done();
+  }
+});
+
+test("cad add item --set keeps text as typed for the object's text variable", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, cad);
+    const file = path.join(ws, 'projects/home/objects/tray.json'),
+      o = JSON.parse(fs.readFileSync(file, 'utf8'));
+    o.variables.legend = { value: 'A', type: 'text', max: 3, rule: 'What the tray says' };
+    fs.writeFileSync(file, JSON.stringify(o, null, 2));
+    cad('add', 'item', 'home/pair', '--id', 'c', '--object', 'tray', '--at', '600,0,0', '--set', 'legend=007,width=50');
+    const items = JSON.parse(fs.readFileSync(path.join(ws, 'projects/home/assemblies/pair.json'), 'utf8')).items;
+    assert.deepEqual(items.find((it) => it.id === 'c').set, { legend: '007', width: 50 });
+  } finally {
+    done();
+  }
+});

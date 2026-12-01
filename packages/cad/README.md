@@ -228,8 +228,9 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
 - `show`: on the rules card `cad show` hands its target (six at most). `interface`: other parts depend on it (versioning will compare these).
 - `tweak: { min, max }`: may be changed with `--set`. Variables without one are fixed by their rule. On an assembly,
   `--set <item>.<variable>=<value>` builds that object item at the value (`cad check`, `preview`, `export`, `show`,
-  `link` and `cad list`); a name that is not one of the assembly's object items and that object's variables is
-  refused by name, never passed over.
+  `link`, `animate`, `cad list`, `wires` and `beams`); a name that is not one of the assembly's object items and that
+  object's variables is refused by name, never passed over. The commands that make a build from the file as written
+  (`kit`, `plates`, `order`, `frame`, `machine`, `plot`, `measured`) refuse `--set`: write the value with `cad set`.
 - Inputs that hold names or text, not numbers (the design reads them; expressions can't), all settable with `--set`
   and `cad set`, which keep the text as typed (`legend=007` stays `007`, never the number 7):
   - `choice: ["dsa", "oem"]`: one of a list.
