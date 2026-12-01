@@ -15,17 +15,17 @@ test('fasten: the same nut joint is tightened alike with no load and with a ligh
   const { cad, ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // By hand: an M3 cap head on PLA (39 MPa) over its 3.5 mm clearance hole bears on 14.2 mm², taking 553 N; a torque
-    // T clamps with T / (K d) = T / (0.2 × 3 mm), so the seat takes 0.33 N m, and half that, 276.6 N, is 0.16 N m
-    // rounded down. Into a steel nut nothing else holds it lower.
+    // By hand: an M3 cap head on PLA (39 MPa) bears on its 5.07 mm face (m3.head_face, ISO 4762's dw) round its 3.5 mm
+    // clearance hole, 10.57 mm², taking 412 N; a torque T clamps with T / (K d) = T / (0.2 × 3 mm), so the seat takes
+    // 0.247 N m, and half that, 206 N, is 0.12 N m rounded down. Into a steel nut nothing else holds it lower.
     write({ base: { end: 'trap' } });
     let r = check();
     assert.deepEqual(r.fails, []);
     const free = stepOf(cad).tighten;
-    assert.deepEqual(free, { torque: 0.16, given: false });
+    assert.deepEqual(free, { torque: 0.12, given: false });
     assert.match(
       r.of('fasten.seat')[0].text,
-      /takes 55\d N, a tightening of 0\.33 N m, so tighten to 0\.16 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/,
+      /takes 41\d N, a tightening of 0\.25 N m, so tighten to 0\.12 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/,
     );
     // 6 g hung on it (0.06 N): the torque cad order gives is within 5 per cent of the unloaded one
     write({ base: { end: 'trap' }, more: { gravity: [0, 0, 1], loads: [{ mass: 0.006, at: 'bracket.h2' }] } });

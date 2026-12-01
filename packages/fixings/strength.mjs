@@ -22,6 +22,7 @@ import {
   screwName,
   figure,
   cite,
+  HEAD_FACES,
   rest,
   finding,
   positive,
@@ -510,19 +511,24 @@ export function torqueFor(m, o = {}) {
 
 /**
  * The pressure under a screw's head against what it sits on, and the washer that would bring it within. The head
- * bears on the ring between its own diameter and the clearance hole as drawn; the limit is the material's strength.
+ * bears on the ring between the flat face under it and the clearance hole as drawn (VDI 2230's A_p): the face is its
+ * bearing diameter dw, at least, from the thread's rule set (m3.hex_head_face, ISO 4017), narrower than its outline
+ * since a hexagon head's corners are chamfered off underneath and a socket head's rim is rounded. Where the rule set
+ * gives no dw, the head's outline (its diameter, or across its flats) is taken, with a warning naming the figure. A
+ * countersunk head bears on its cone, seen from above (dw does not apply to it); a printed bolt's head on its whole
+ * face as drawn. The limit is the material's strength.
  * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number,
  * K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   head: cap, button, hex, countersunk or pan (default the model's, else cap); material: what the head sits on;
  *   force: the clamp force in N, or torque: the tightening torque in N·m (default a screw tightened fully, to three
  *   quarters of its proof load); hole: clearance (the default), close or loose
  * @returns {{ thread: string, head: string, material: string, force: number, area: number, pressure: number,
- * limit: number, within: boolean,
+ * limit: number, within: boolean, bearing: number,
  *   washer: { diameter: number, area: number, pressure: number, within: boolean } | null, most:
  *   { force: number, torque: number, washerForce: number | null, washerTorque: number | null }, rests: object[],
- *   findings: object[] }} area: the bearing ring under the head, mm²; pressure and limit in MPa; washer: the same under
- *   the thread's plain washer; most: the greatest clamp force the seat takes and the torque for it, bare and on the
- *   washer
+ *   findings: object[] }} area: the bearing ring under the head, mm²; bearing: the diameter its outside is taken
+ *   at, mm; pressure and limit in MPa; washer: the same under the thread's plain washer; most: the greatest clamp
+ *   force the seat takes and the torque for it, bare and on the washer
  */
 export function seating(m, o = {}) {
   const what = 'seating';
@@ -546,7 +552,10 @@ export function seating(m, o = {}) {
       : o.torque != null
         ? (positive(what, 'torque (in N·m)', o.torque) * 1000) / (K * fx.major)
         : DEFAULTS.preload_share.value * screw.load;
-  const across = head.flats ?? head.diameter,
+  // What the head bears on: its flat face (dw) where the rule set gives it; a countersunk head its cone, and a printed
+  // head its whole face, as drawn; else its outline, warned of
+  const onFace = form !== 'countersunk' && !fx.printed && head.face != null,
+    across = onFace ? head.face : (head.flats ?? head.diameter),
     ring = (D) => (Math.PI / 4) * (D * D - h.diameter ** 2),
     area = ring(across),
     { f } = weakest(mat),
@@ -574,7 +583,15 @@ export function seating(m, o = {}) {
     ? `${mm(n1(force))} N`
     : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
   const text =
-    `${a(fx.thread)} ${form} head, ${mm(across)} mm across${head.flats ? ' its flats' : ''} on a ` +
+    `${a(fx.thread)} ${form} head, ` +
+    (onFace
+      ? `its bearing face ${mm(across)} mm across (${cite(fx, head.faceFigure)}, dw),`
+      : form === 'countersunk'
+        ? `${mm(across)} mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply)`
+        : fx.printed
+          ? `${mm(across)} mm across${head.flats ? ' its flats' : ''} as printed`
+          : `${mm(across)} mm across${head.flats ? ' its flats' : ''}`) +
+    ` on a ` +
     `${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ${load}, ${mm(n1(pressure))} MPa on ` +
     `${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
   const out = [
@@ -612,12 +629,27 @@ export function seating(m, o = {}) {
             },
           ),
   ];
+  const faceName = HEAD_FACES[form];
+  if (!onFace && faceName && !fx.printed)
+    out.push(
+      finding(
+        'warn',
+        `${fx.set} gives no ${faceName}, the flat face under ${a(fx.thread)} ${form} head that bears on the part ` +
+          `(its bearing diameter, dw, from the head's standard), so the load is spread across the head's ` +
+          `${mm(across)} mm ${head.flats ? 'flats' : 'outline'}: that takes the seat as wider than it is, so the ` +
+          `pressure under it may be up to twice what is shown here. Add the ` +
+          `standard's dw (at least) to the rule set as ${faceName}`,
+        'seating.face',
+        { values: { across }, refs: { missing: `${fx.set}.${faceName}` } },
+      ),
+    );
   return {
     thread: fx.thread,
     head: form,
     material: mat.name,
     force: n1(force),
     area: n2(area),
+    bearing: r3(across),
     pressure: n1(pressure),
     limit,
     within,
@@ -625,6 +657,7 @@ export function seating(m, o = {}) {
     most,
     rests: [
       ...head.figures.map((k) => rest(cite(fx, k), fx.figures[k])),
+      ...(onFace ? [rest(cite(fx, head.faceFigure), fx.figures[head.faceFigure])] : []),
       ...h.rests,
       rest(f.name, f),
       ...(w ? [rest(cite(fx, 'washer_diameter'), fx.figures.washer_diameter)] : []),

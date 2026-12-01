@@ -2483,7 +2483,12 @@ export function fastenOf(s, worlds, opts = {}) {
                 values,
               );
             else {
-              const D2 = st.head === 'hex' ? head.across * Math.cos(Math.PI / 6) : head.across,
+              // (the head bears on the flat face under it, its bearing diameter dw, where its rule set gives it:
+              // seating says which it took)
+              const outline = st.head === 'hex' ? head.across * Math.cos(Math.PI / 6) : head.across,
+                D2 = st.bearing ?? outline,
+                faceSays =
+                  !washer && Math.abs(D2 - outline) > 0.01 ? `, out to the head's ${mm(r3(D2))} mm bearing face,` : '',
                 area = (d) => (Math.PI / 4) * (d * d - (2 * boreR) ** 2),
                 bare = area(D2),
                 onWasher = st.washer ? area(st.washer.diameter) : null,
@@ -2526,14 +2531,14 @@ export function fastenOf(s, worlds, opts = {}) {
                 say(
                   'fasten.seat',
                   'pass',
-                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm² takes ${mm(+takes.toFixed(0))} N. A printed bolt is done up by hand, with no torque to tighten to`,
+                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm²${faceSays} takes ${mm(+takes.toFixed(0))} N. A printed bolt is done up by hand, with no torque to tighten to`,
                   v2,
                 );
               else if (torque == null)
                 say(
                   'fasten.seat',
                   'pass',
-                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm² ${takesSays}${safeSays}${washerMost != null ? `; the ${fx.thread} washer would raise what it takes to ${mm(+(st.limit * onWasher).toFixed(0))} N, so it could be tightened to ${mm(washerMost)} N m` : ''}${threadSays(seatSafe)}`,
+                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm²${faceSays} ${takesSays}${safeSays}${washerMost != null ? `; the ${fx.thread} washer would raise what it takes to ${mm(+(st.limit * onWasher).toFixed(0))} N, so it could be tightened to ${mm(washerMost)} N m` : ''}${threadSays(seatSafe)}`,
                   v2,
                 );
               else {

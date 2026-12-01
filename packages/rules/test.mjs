@@ -423,6 +423,20 @@ test('every thread from M1.6 to M12 and 4-40 to 3/8-16 is a thread set with the 
   assert.equal(rulesOf('unc_1_4_20').major_diameter.value, 6.35);
   assert.equal(rulesOf('unc_1_4_20').pitch.value, 1.27);
   assert.equal(rulesOf('unc_6_32').countersunk_angle.value, 82);
+  // each head's bearing face (dw, at least), from its standard, where the head bears on the part
+  assert.equal(rulesOf('m3').hex_head_face.value, 4.57);
+  assert.match(rulesOf('m3').hex_head_face.source, /ISO 4017/);
+  assert.equal(rulesOf('m3').head_face.value, 5.07);
+  assert.match(rulesOf('m3').head_face.source, /ISO 4762/);
+  assert.equal(rulesOf('m3').button_head_face.value, 5);
+  assert.match(rulesOf('m3').button_head_face.source, /ISO 7380/);
+  for (const name of ['m1_6', 'm2', 'm2_5', 'm3', 'm4', 'm5', 'm6', 'm8', 'm10', 'm12'])
+    for (const [face, head] of [
+      ['head_face', 'head'],
+      ['button_head_face', 'button_head'],
+      ['hex_head_face', 'hex_head_flats'],
+    ])
+      if (rulesOf(name)[head]) assert.ok(rulesOf(name)[face]?.value < rulesOf(name)[head].value, `${name} ${face}`);
 });
 
 test('rules check holds a thread to sense: a head wider than its hole, a tap drill near the thread less its pitch, holes and lengths in order', () => {
@@ -430,7 +444,14 @@ test('rules check holds a thread to sense: a head wider than its hole, a tap dri
     found = (s) => checkRuleSet(s, vocabulary).map((x) => `${x.code} ${x.rule}`);
   let s = base();
   s.rules.head.value = 3.5;
-  assert.deepEqual(found(s), ['rules.order head']);
+  assert.deepEqual(
+    found(s),
+    ['rules.order head', 'rules.order head'],
+    'narrower than the loosest hole, and than the face under it',
+  );
+  s = base();
+  s.rules.hex_head_face.value = 5.6;
+  assert.deepEqual(found(s), ['rules.order hex_head_flats'], "a hexagon head's bearing face lies inside its flats");
   s = base();
   s.rules.tap_drill.value = 3.1;
   assert.deepEqual(found(s), ['rules.order major_diameter', 'rules.near tap_drill', 'rules.order pilot']);

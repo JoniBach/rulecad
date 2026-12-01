@@ -462,7 +462,7 @@ or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium o
 | `engagement(m, { depth, material })` | Threads engaged, against the rule for that class of material, and the depth that would do. `material` may be a class by name |
 | `stripping(m, { depth, material, hole, load })` | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `hole`, the hole the thread is in (below); with `load`, whether it is held twice over |
 | `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor |
-| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it within, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully |
+| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it within, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below) |
 | `lengthFor(stack, m, { into })` | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud |
 | `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` and `moment` are on the part they hold, `z` along the screws and positive pulling it off |
 | `screwLoad(m, { tension, shear, depth, material, hole, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
@@ -500,14 +500,24 @@ console.log(fit.name, '|', fit.findings[1].text);
 7.5
 1114.1 2917.9 0.38 15.7
 833.3 0.3
-58.9 39 28.9 0.331
+78.9 39 28.9 0.247
 M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5.7 mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead)
 ```
 
 So an M3 screw 6 mm into PLA strips its thread at about 1,114 N, 0.38 of the 2,918 N the screw itself holds, and
-15.7 mm of thread would match the screw. Tightened to 0.5 N·m it clamps with about 833 N, which is 58.9 MPa under a
+15.7 mm of thread would match the screw. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a
 bare cap head, past PLA's 39 MPa: an M3 washer brings it to 28.9 MPa. Through a 6 mm plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.
+
+**What a head bears on.** A head presses on the ring between the flat face under it and the hole, as VDI 2230 takes
+it, not on its whole outline: a hexagon head's corners are chamfered off underneath and a socket head's rim is
+rounded, so the face is narrower than the head. That face is the head's bearing diameter, dw, at least, from its
+standard, in the thread's rule set: `head_face` (ISO 4762, the socket cap), `button_head_face` (ISO 7380-1) and
+`hex_head_face` (ISO 4017, product grade A). An M3 cap head bears on 5.07 mm, not its 5.5 mm; an M3 hexagon head on
+4.57 mm, not across its 5.5 mm flats, so its seat round a 3.5 mm hole is 6.78 mm², not 14.14, and 500 N is 73.7 MPa
+on it. Where a rule set gives no face (the inch sets do not yet), the head's outline is taken and a `seating.face`
+warning names the missing figure. A countersunk head bears on its cone, and dw does not apply to it: its seat is the
+cone seen from above, as the finding says. A printed bolt's head bears on its whole face as drawn.
 
 **The hole the thread is in.** `stripping` takes the standard's full tooth unless told the hole, and says so. With
 `hole`, the shear area is scaled by the depth of tooth the hole leaves against the standard's (5/8 of the thread's
@@ -560,6 +570,14 @@ holds coupon measures them (see [Measuring the printer's fits](#measuring-the-pr
 that won. Given the `thickness` it goes through, a pin that does not fit its part is refused by
 name: a plain pin longer than the parts stands proud, and a snap pin's shaft must be as long as the parts and at most
 `snap_play` (0.5 mm) longer, or its barb never clicks out or rattles.
+
+A snap pin's two halves bend inward as its barb goes through, and bend most at their roots, where the slot ends: the
+strain there is 3 t y / 2L² (t each half's thickness, y the barb, L the slot). It is held to what the pin's plastic may
+take in one brief snap, the limit an annular snap is held to: `fixings.snap_brief`, 70% of its yield strain, the yield
+strain taken as strength over modulus (1.02% for PLA). Over it the pin breaks as it goes in, so `pin.strain` fails and
+names the longest barb that passes on that slot and the shortest slot that keeps the barb. The default pins pass
+easily (`snap pin 4x6`, 0.4 mm barb on a 12 mm slot, bends 0.63%); a short slot or a tall barb soon does not
+(`snap pin 4x6 barb 0.8` on a 3 mm slot bends 20%).
 
 A pin's name is read by this grammar:
 

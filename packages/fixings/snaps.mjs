@@ -28,6 +28,18 @@ const tan = (deg) => Math.tan((deg * Math.PI) / 180);
 export const SNAP_USES = ['often', 'once'];
 
 /**
+ * The strain a printed plastic may take as a snap closes and springs back: the guide's share of its yield strain
+ * (fixings.snap_brief), the yield strain taken as strength over modulus (a straight line to the strength, so below the
+ * real yield strain: on the safe side), and 60% of that (fixings.snap_often) if opened often. Shared by annular snaps
+ * and snap pins.
+ * @param {{ strength: { value: number }, modulus: { value: number } }} m a material, as materialOf reads it
+ * @param {'often' | 'once'} [uses] 'once' (the default) for a single brief snap, 'often' for one opened often
+ * @returns {number} the strain, a share (0.01 is 1%)
+ */
+export const permissibleStrain = (m, uses = 'once') =>
+  (DEFAULTS.snap_brief.value * (uses === 'often' ? DEFAULTS.snap_often.value : 1) * m.strength.value) / m.modulus.value;
+
+/**
  * The geometric factor of the Bayer guide's annular snap joint for the outer part, a tube (the hub, here the lid's
  * skirt) spread over a rigid shaft: X_N = 0.62 √((k − 1)/(k + 1)) / ((k² + 1)/(k² − 1) + ν), k = d0 / d.
  * @param {number} k the tube's outside diameter over its inside diameter at the joint @param {number} nu Poisson's
@@ -380,10 +392,7 @@ export function annularSnapModel(p, o = {}) {
   // The permissible hoop strain: the guide's share of the yield strain, the yield strain taken as strength over modulus
   // (a straight line to the strength, so below the real yield strain: on the safe side), and 60% of that if opened
   // often
-  const brief = DEFAULTS.snap_brief.value,
-    often = uses === 'often' ? DEFAULTS.snap_often.value : 1;
-  const limitOf = (m) => (brief * often * m.strength.value) / m.modulus.value,
-    permissible = Math.min(limitOf(box), limitOf(lidMat));
+  const permissible = Math.min(permissibleStrain(box, uses), permissibleStrain(lidMat, uses));
 
   // Each part as a spring on the diameter: P = y d Es X, stiffened where the joint lies away from its free end
   const di = d - 2 * t,
