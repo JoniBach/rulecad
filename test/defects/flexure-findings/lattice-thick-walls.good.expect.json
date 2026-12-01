@@ -1,0 +1,7 @@
+{
+  "check": "flexure-findings",
+  "about": "the same honeycomb with slanted walls four times its walls' thickness, within the thin-wall range",
+  "code": "lattice.slender",
+  "level": "pass",
+  "must_not": ["lattice.slender"]
+}

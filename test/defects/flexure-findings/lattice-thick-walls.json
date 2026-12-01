@@ -1,0 +1,5 @@
+{
+  "findings": "latticeFindings",
+  "params": { "slant": 2, "upright": 2, "angle": 30, "thickness": 1, "depth": 5 },
+  "printer": { "line": 0.5, "layer": 0.2 }
+}

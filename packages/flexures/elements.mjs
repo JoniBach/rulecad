@@ -552,17 +552,22 @@ export function slipClutch(p, { part = 'all' } = {}) {
  * (checked against the curved cantilever's 1 / k = r³ (φ/2 - sin 2φ / 4) / EI, from Castigliano with M = P r sin θ), the force P that lifts a bump its
  * depth, the push along the bore that rides a bump up its flank, P (μ + tan α) / (1 - μ tan α) (the snap-fit
  * guides' wedge), the torque that slips it (that times the arms and the radius), the arms' strain against half the
- * limit, the clicks a turn, and the grams.
+ * limit, the clicks a turn, and the grams. A curved arm is directional: the push along the bore bends it as well,
+ * helping the lift one way and fighting it the other, so the lift is solved with that push on the tip, each way, and
+ * the clutch slips at two torques. Forward is the hub turned the way its arms run from root to tip (anticlockwise
+ * seen from above, or the ring clockwise round the hub), back the other way; `clutch.torque` judges the smaller.
  * @param {SlipClutch} p
  * @param {{ E: number, strainLimit: number, friction?: number, density?: number, name?: string }} m friction: μ
  *   between bump and notch (default 0.3; printed plastics 0.2 to 0.6)
  * @param {{ torque?: number, printer?: { line: number, layer: number, wall_min?: number } }} [o] torque: the most it
  *   must carry without slipping (N·mm), checked against the slip torque
- * @returns {{ stiffness: number, solvedArc: number, arc: number, lift: number, push: number, torque: number, strain: number, margin: number,
+ * @returns {{ stiffness: number, solvedArc: number, arc: number, lift: { forward: number, back: number },
+ *   push: { forward: number, back: number }, torque: { forward: number, back: number }, strain: number, margin: number,
  *   clicks: number, grams: number | null, findings: object[], rests: string[] }}
- *   stiffness: the solver's over the whole lift, N/mm at a tip (lift / depth); solvedArc: the solver's at the start;
- *   arc: the curved cantilever's; lift: P at the depth (N); push: along the
- *   bore at a bump (N); torque: the slip torque (N·mm); strain: an arm's at the depth; margin: the limit over it
+ *   stiffness: the solver's over the whole lift pushed straight in, N/mm at a tip (that force / depth); solvedArc: the
+ *   solver's at the start; arc: the curved cantilever's; lift: P at the depth (N), with the flank's push along the
+ *   bore on the tip, each way; push: along the bore at a bump (N), each way; torque: the slip torque (N·mm), each way;
+ *   strain: an arm's most at the depth, either way; margin: the limit over it
  */
 export function slipClutchModel(p, m, o = {}) {
   const what = 'slipClutchModel',
@@ -602,33 +607,78 @@ export function slipClutchModel(p, m, o = {}) {
     r = equilibrium(sys, { held: new Map([[d, (-k.y * i) / 8]]), start: q, iterations: 80 });
     q = r.q;
   }
-  const lift = -r.reaction.get(d),
-    stiffness = lift / k.y,
-    strain = Math.max(...Object.values(r.strain)),
-    margin = lim / strain;
+  const radial = -r.reaction.get(d),
+    stiffness = radial / k.y;
   const EI = (m.E * k.W * k.t ** 3) / 12,
     arcK = EI / (k.rc ** 3 * (phi / 2 - Math.sin(2 * phi) / 4));
-  const push = (lift * (mu + tan)) / (1 - mu * tan),
-    rm = k.R + k.y / 2,
-    torque = k.n * rm * push;
+  const wedge = (mu + tan) / (1 - mu * tan),
+    rm = k.R + k.y / 2;
+  // Up a flank the ring pushes a bump in by the lift P and along the bore by the wedge's w P, against the turn. A
+  // curved arm bends under that push along the bore too: one way it helps the lift and the other it fights it, so the
+  // lift is solved with it, each way. P is the force that holds the tip in by the depth with w P along the bore on it,
+  // found by the secant method from the lift alone. Forward is the hub turned the way its arms run from root to tip
+  // (anticlockwise seen from above, or the ring clockwise round it): the ring holds each bump back toward its root,
+  // which is +x at the tip here
+  const along = sys.body.tip.dof,
+    settled = { all: r.converged };
+  const lifted = (sign) => {
+    let at = r.q,
+      last;
+    const miss = (P, steps = 1) => {
+      for (let i = 1; i <= steps; i++) {
+        last = equilibrium(sys, {
+          held: new Map([[d, -k.y]]),
+          loads: new Map([[along, (sign * wedge * P * i) / steps]]),
+          start: at,
+          iterations: 80,
+        });
+        at = last.q;
+        if (!last.converged) settled.all = false;
+      }
+      return -last.reaction.get(d) - P;
+    };
+    let P0 = radial,
+      g0 = miss(P0, 4),
+      P1 = P0 + g0,
+      g1 = miss(P1),
+      done = false;
+    for (let it = 0; it < 30 && !(done = Math.abs(g1) <= 1e-6 * Math.abs(P1)); it++) {
+      if (g1 === g0) break;
+      const P2 = P1 - (g1 * (P1 - P0)) / (g1 - g0);
+      [P0, g0] = [P1, g1];
+      P1 = P2;
+      g1 = miss(P1);
+    }
+    if (!done || !(P1 > 0)) settled.all = false;
+    return { lift: P1, strain: Math.max(...Object.values(last.strain)) };
+  };
+  const fw = lifted(1),
+    bk = lifted(-1);
+  const lift = { forward: fw.lift, back: bk.lift },
+    push = { forward: wedge * fw.lift, back: wedge * bk.lift },
+    torque = { forward: k.n * rm * push.forward, back: k.n * rm * push.back },
+    least = Math.min(torque.forward, torque.back),
+    weak = torque.back <= torque.forward ? 'back' : 'forward',
+    strain = Math.max(fw.strain, bk.strain, ...Object.values(r.strain)),
+    margin = lim / strain;
   f(
     'pass',
-    `each arm is ${n2(solvedArc, 3)} N/mm at its tip to start with (the beam solver on the drawn arc; a curved cantilever, EI / r³ (φ/2 - sin 2φ / 4), gives ${n2(arcK, 3)} N/mm) and ${n2(stiffness, 3)} N/mm over the whole lift`,
+    `each arm is ${n2(solvedArc, 3)} N/mm at its tip to start with (the beam solver on the drawn arc; a curved cantilever, EI / r³ (φ/2 - sin 2φ / 4), gives ${n2(arcK, 3)} N/mm) and ${n2(stiffness, 3)} N/mm over the whole lift, pushed straight in`,
     'clutch.stiffness',
     { values: { stiffness, solvedArc, arc: arcK } },
   );
   f(
     'pass',
-    `a bump lifts its arm ${k.y} mm with ${n2(lift, 2)} N; up a ${k.al}° flank at μ ${mu} that takes ${n2(push, 2)} N along the bore, so ${k.n} arms at ${n2(rm, 1)} mm slip at ${n2(torque, 1)} N·mm, ${k.m} clicks a turn`,
+    `a bump lifts its arm ${k.y} mm with ${n2(lift.forward, 2)} N turned forward and ${n2(lift.back, 2)} N back (${n2(radial, 2)} N pushed straight in: the flank's push along the bore bends the curved arm too); up a ${k.al}° flank at μ ${mu} that takes ${n2(push.forward, 2)} and ${n2(push.back, 2)} N along the bore, so ${k.n} arms at ${n2(rm, 1)} mm slip at ${n2(torque.forward, 1)} N·mm forward and ${n2(torque.back, 1)} N·mm back, ${k.m} clicks a turn`,
     'clutch.slip',
-    { values: { lift, push, torque, clicks: k.m } },
+    { values: { lift, push, torque, radial, clicks: k.m } },
   );
   if (o.torque !== undefined)
     f(
-      torque >= 2 * o.torque ? 'pass' : torque >= o.torque ? 'warn' : 'fail',
-      `it must carry ${o.torque} N·mm: it slips at ${n2(torque, 1)} N·mm, ${n2(torque / o.torque, 2)}x${torque >= 2 * o.torque ? '' : torque >= o.torque ? ', under twice: friction varies (0.2 to 0.6 printed), so it may slip early. Thicker arms, a deeper notch or a steeper flank' : ': it slips under the load. Thicker arms, a deeper notch or a steeper flank'}`,
+      least >= 2 * o.torque ? 'pass' : least >= o.torque ? 'warn' : 'fail',
+      `it must carry ${o.torque} N·mm: turned ${weak}, the weaker way, it slips at ${n2(least, 1)} N·mm, ${n2(least / o.torque, 2)}x (${n2(weak === 'back' ? torque.forward : torque.back, 1)} N·mm the other way)${least >= 2 * o.torque ? '' : least >= o.torque ? ', under twice: friction varies (0.2 to 0.6 printed), so it may slip early. Thicker arms, a deeper notch or a steeper flank' : ': it slips under the load. Thicker arms, a deeper notch or a steeper flank'}`,
       'clutch.torque',
-      { values: { need: o.torque, torque } },
+      { values: { need: o.torque, torque: least, forward: torque.forward, back: torque.back } },
     );
   f(
     strainVerdict(strain, lim).level,
@@ -636,7 +686,12 @@ export function slipClutchModel(p, m, o = {}) {
     'flexure.strain',
     { values: { strain, limit: lim, margin } },
   );
-  if (!r.converged) f('warn', "the beam solver did not settle: the arm's stiffness is a guide only", 'clutch.solver');
+  if (!settled.all)
+    f(
+      'warn',
+      "the beam solver did not settle on the arm's lift one way or both: the slip torques are a guide only",
+      'clutch.solver',
+    );
   if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
   let grams = null;
   if (m.density > 0) {
@@ -648,6 +703,7 @@ export function slipClutchModel(p, m, o = {}) {
   const rests = [
     `friction μ ${mu}: printed plastic on itself is 0.2 to 0.6, and the slip torque moves with it (an estimate; measure it on the print)`,
     "the push along the bore is the snap-fit guides' wedge at the flank's angle, with the arm's full lift: a bump's rounded top rides a little easier",
+    "the push on a bump taken at its arm's tip, in and along the bore: the bump stands out from the arm, so its push along the bore also turns the tip a little, which is left out (on the README's clutch, counting it would take the weaker way's slip torque about 8% lower)",
     "the ring taken as rigid (its wall several times an arm's thickness)",
   ];
   return {

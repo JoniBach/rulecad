@@ -1,0 +1,7 @@
+{
+  "check": "flexure-findings",
+  "about": "the same cone four-bar turned -3.7°, as the README turns it: its links stay well apart",
+  "code": "developable.gap",
+  "level": "pass",
+  "must_not": ["developable.gap", "developable.strain"]
+}

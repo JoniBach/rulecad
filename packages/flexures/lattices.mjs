@@ -35,6 +35,27 @@ const whole = (what, p, k, least) => {
     refuse('lattice.count', `${what}: ${k} is a whole number of cells, ${least} or more (got ${said(p[k])})`);
 };
 const DEG = Math.PI / 180;
+// Gibson and Ashby's sums hold for thin walls: past a wall's thickness over the slanted wall's length (t / l) of about
+// 0.25 they leave out too much (the walls' stretching and shear, and the stiff joints that shorten the bending length)
+const SLENDER = 0.25;
+// The cell's walls against that range, as a finding: a warn past it, pointing to the block's frame model
+function slenderOf(what, l, t) {
+  const ratio = t / l,
+    values = { ratio, most: SLENDER };
+  return ratio > SLENDER
+    ? {
+        level: 'warn',
+        text: `${what}: walls ${t} mm thick on slanted walls ${l} mm long are ${ratio.toFixed(2)} of their length, past the ${SLENDER} the cell's thin-wall sums (Gibson and Ashby) hold to: its moduli and density are rough. latticeBlockModel solves the block as a frame of beams, counting their stretching, a better guide; for walls this thick, test a printed block too`,
+        code: 'lattice.slender',
+        values,
+      }
+    : {
+        level: 'pass',
+        text: `walls ${ratio.toFixed(2)} of the slanted walls' length, within the ${SLENDER} the cell's thin-wall sums hold to`,
+        code: 'lattice.slender',
+        values,
+      };
+}
 
 /**
  * @typedef {object} LatticeCell a honeycomb's cell, drawn in the bed's plane
@@ -87,15 +108,18 @@ function cellOf(what, p) {
  * along x (1) and y (2), Poisson's ratios, the shear modulus, the density against solid, the most strain a wall sees
  * for a strain of the whole along each axis, and the stress at which the upright walls buckle under a squeeze along y.
  * A re-entrant cell (angle below 0) has negative Poisson's ratios. Good while the walls are thin (t / l under about
- * 0.25): the walls' stretching is left out.
+ * 0.25): the walls' stretching is left out. Past that its findings warn (lattice.slender), pointing to
+ * latticeBlockModel.
  * @param {LatticeCell} p
  * @param {LatticeMaterial} m
  * @returns {{ density: number, E1: number, E2: number, nu12: number, nu21: number, G12: number, wall1: number, wall2: number,
- *   buckle2: number, pitch: [number, number], gap: number, reentrant: boolean }}
+ *   buckle2: number, pitch: [number, number], gap: number, reentrant: boolean,
+ *   findings: { level: 'pass' | 'warn', text: string, code: string, values: object }[] }}
  *   density: the share of the cell that is wall; E1, E2, G12 in MPa; nu12: the strain along y over that along x when
  *   pulled along x; wall1, wall2: a wall's peak strain for a strain of 1 along x, along y; buckle2: the stress along y
  *   (MPa, over the block's whole face) at which the uprights buckle, with the end-fixity factor of a regular cell
- *   (0.686) as an estimate for others; pitch: one cell's size along x and y; gap: the narrowest opening in a cell, mm
+ *   (0.686) as an estimate for others; pitch: one cell's size along x and y; gap: the narrowest opening in a cell, mm;
+ *   findings: lattice.slender, the walls' t / l against the 0.25 the sums hold to (a warn past it)
  */
 export function latticeCell(p, m) {
   const { l, h, t, s, c, gap, reentrant } = cellOf('latticeCell', p);
@@ -121,6 +145,7 @@ export function latticeCell(p, m) {
     pitch: [2 * l * c, 2 * (h + l * s)],
     gap,
     reentrant,
+    findings: [slenderOf('latticeCell', l, t)],
   };
 }
 
@@ -469,7 +494,8 @@ export function latticeBlockModel(p, m) {
 /**
  * Whether a lattice block prints as drawn and lasts at its travel, as findings in the kit's one shape: walls in whole
  * printed lines (lattice.lines), openings wide enough to stay open (lattice.gap), the depth in whole layers
- * (lattice.layers), the cells in the bed's plane so the walls bend within their layers (lattice.direction), the
+ * (lattice.layers), the walls' thickness against the thin-wall range of the cell's sums, t / l up to 0.25
+ * (lattice.slender, a warn past it), the cells in the bed's plane so the walls bend within their layers (lattice.direction), the
  * walls' strain at the travel against the material's limit (lattice.strain) and the travel against the walls'
  * buckling (lattice.buckle).
  * @param {LatticeBlock & { travel?: number }} p travel: how far the block is pressed, mm
@@ -481,7 +507,7 @@ export function latticeBlockModel(p, m) {
 export function latticeFindings(p, printer, material, model) {
   if (material != null)
     materialOf('latticeFindings', material, { optional: true, modulus: false, code: 'lattice.material' });
-  const { t, b, gap } = cellOf('latticeFindings', p),
+  const { l, t, b, gap } = cellOf('latticeFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
   if (!(printer && printer.line > 0 && printer.layer > 0))
@@ -525,6 +551,7 @@ export function latticeFindings(p, printer, material, model) {
       'lattice.layers',
       { depth: b, layers },
     );
+  out.push(slenderOf('latticeFindings', l, t));
   f(
     'pass',
     "the cells lie in the bed's plane: every wall bends within its layers, and the block prints on its face with no overhangs",

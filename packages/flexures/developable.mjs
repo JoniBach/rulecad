@@ -472,16 +472,17 @@ const coneSign = (k) => {
 
 /**
  * A four-bar in a cone's wall (ConeFourBar), its model: at an input's turn, each joint's turn, each hinge's strain,
- * how far each moving link stands out of the cone and in; the input's torque from the hinges' energy; the turn each
- * way at the hinges' strain limit; and the grams. Each hinge is a web along a ruling, as long as the wall's slant
+ * how far each moving link stands out of the cone and in, and the least gap between links that are not joined; the
+ * input's torque from the hinges' energy; the turn each way at the hinges' strain limit; and the grams. Each hinge is a web along a ruling, as long as the wall's slant
  * (H / cos κ) and bending as the tube's do (EI / l over its drawn length).
  * @param {ConeFourBar} p
  * @param {{ E: number, strainLimit?: number, density?: number }} m
  * @returns {{ hinge: { stiffness: number, length: number, width: number }, links: { input: number, coupler: number, output: number, ground: number },
- *   at: (input: number) => null | { turns: number[], strain: number, torque: number, out: Record<string, number>, in: Record<string, number> },
+ *   at: (input: number) => null | { turns: number[], strain: number, torque: number, out: Record<string, number>, in: Record<string, number>, gap: number },
  *   travel?: [number, number], grams?: number, volume: number }}
- *   links: each one's angle between its joints' axes, degrees (the spherical four-bar's link lengths); the rest as the
- *   tube's (tubeFourBarModel)
+ *   links: each one's angle between its joints' axes, degrees (the spherical four-bar's link lengths); gap: the least
+ *   distance between the wall middles of links not joined (input and output, coupler and ground), less a wall, mm; the
+ *   rest as the tube's (tubeFourBarModel)
  */
 export function coneFourBarModel(p, m) {
   const what = 'coneFourBarModel',
@@ -509,6 +510,31 @@ export function coneFourBarModel(p, m) {
     input: ring(k.a[0], k.spans[0]),
     coupler: ring(k.a[1], k.spans[1]),
     output: ring(k.a[2], k.spans[2]),
+  };
+  // for the gap between links not joined, each link's wall middle more finely (48 steps round, five heights), less
+  // the sixth of its arc at each end that a hinge joins (as the tube's): every link turns about the apex, so its points
+  // stay on their spheres round it, and the least gap is the least distance between two links' points, less a wall
+  const strip = (from, span) => {
+    const pts = [];
+    for (let i = 8; i <= 40; i++)
+      for (let j = 0; j <= 4; j++) {
+        const q = from + (k.dir * span * i) / 48,
+          z = (k.H * j) / 4,
+          r = (k.apex - z) * Math.tan(k.kap);
+        pts.push([r * Math.cos(q), r * Math.sin(q), z - k.apex]);
+      }
+    return pts;
+  };
+  const near = {
+    input: strip(k.a[0], k.spans[0]),
+    coupler: strip(k.a[1], k.spans[1]),
+    output: strip(k.a[2], k.spans[2]),
+    ground: strip(k.a[3], k.ground),
+  };
+  const gapOf = (u, v) => {
+    let g = Infinity;
+    for (const a of u) for (const b of v) g = Math.min(g, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    return g - k.w;
   };
   const energy = (th) => {
     const s = conePose(k, th, sgn);
@@ -540,6 +566,14 @@ export function coneFourBarModel(p, m) {
       coupler: bodies.coupler.map(coupler),
       output: bodies.output.map((v) => turn3(v, k.u[3], s.output)),
     };
+    // links not joined: input and output, coupler and ground
+    const gap = Math.min(
+      gapOf(
+        near.input.map((v) => turn3(v, k.u[0], th)),
+        near.output.map((v) => turn3(v, k.u[3], s.output)),
+      ),
+      gapOf(near.coupler.map(coupler), near.ground),
+    );
     const out = {},
       inn = {};
     for (const [name, pts] of Object.entries(moved)) {
@@ -555,6 +589,7 @@ export function coneFourBarModel(p, m) {
       torque,
       out,
       in: inn,
+      gap,
     };
   };
   let travel;
@@ -562,9 +597,10 @@ export function coneFourBarModel(p, m) {
     const reach = (sg) => {
       let lo = 0,
         hi = 0.5;
+      // the strain alone, from the pose (at() would work out the gap too, each time)
       const bad = (x) => {
-        const r = at((sg * x) / DEG);
-        return !r || r.strain > m.strainLimit;
+        const r = conePose(k, sg * x, sgn);
+        return !r || Math.max(...r.turns.map((q) => hinge.strain(Math.abs(q)))) > m.strainLimit;
       };
       if (!bad(hi)) return hi / DEG;
       for (let i = 0; i < 50; i++) {
@@ -643,14 +679,16 @@ export function coneFourBar(p) {
  * Whether a cone four-bar prints as drawn and lasts at its turn, as findings in the kit's one shape: the webs in whole
  * lines (developable.web), the hinges' axes in the cone's wall so each bends within its layers (developable.direction),
  * the inside's lean against the printer's overhang (developable.overhang), the hinges' strain at the input's turn
- * (developable.strain), and how far the links stand out of the cone and in (developable.surface).
+ * (developable.strain), the links not joined kept apart (developable.gap), and how far the links stand out of the cone
+ * and in (developable.surface).
  * @param {ConeFourBar & { turn?: number }} p
  * @param {{ line: number, layer: number, wall_min?: number, overhang?: number }} printer overhang: the steepest from vertical it prints, degrees (default 45)
  * @param {{ strainLimit?: number, name?: string }} [material]
  * @param {ReturnType<typeof coneFourBarModel>} [model]
+ * @param {{ clearance?: number }} [o] the least gap between links (default 0.3)
  * @returns {{ level: 'pass' | 'warn' | 'fail' | 'info', text: string, code: string, values?: object }[]}
  */
-export function coneFourBarFindings(p, printer, material, model) {
+export function coneFourBarFindings(p, printer, material, model, o = {}) {
   const k = coneLayout('coneFourBarFindings', p);
   if (material != null)
     materialOf('coneFourBarFindings', material, { optional: true, modulus: false, code: 'developable.material' });
@@ -690,6 +728,13 @@ export function coneFourBarFindings(p, printer, material, model) {
         'developable.strain',
         { turn: p.turn, strain: r.strain, limit },
       );
+    const gap = o.clearance ?? 0.3;
+    f(
+      r.gap >= gap ? 'pass' : 'fail',
+      `links that are not joined stay ${r.gap.toFixed(2)} mm apart${r.gap >= gap ? '' : `, under ${gap} mm`}`,
+      'developable.gap',
+      { gap: r.gap, least: gap },
+    );
     const outs = Object.entries(r.out)
         .filter(([, v]) => v > 1e-6)
         .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm out`),
