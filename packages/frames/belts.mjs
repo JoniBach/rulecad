@@ -1247,7 +1247,7 @@ function layoutFindings(L, given) {
       : isNum(hi) && T > hi + 1e-9
         ? finding(
             'warn',
-            `${said}, past ${B.set}'s ${mm(hi)} N rated tension (it breaks at ${mm(B.breaking)} N): the belt wears and stretches fast, and the motor's and idler's bearings carry the more; less tension`,
+            `${said}, past ${B.set}'s ${mm(hi)} N rated tension${isNum(B.breaking) ? ` (it breaks at ${mm(B.breaking)} N)` : ''}: the belt wears and stretches fast, and the motor's and idler's bearings carry the more; less tension`,
             'belt.tension',
           )
         : finding(
