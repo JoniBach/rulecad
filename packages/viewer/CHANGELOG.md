@@ -2,6 +2,15 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.1: the cut list on a model page names each bar's material where a profile comes in more than one
+
+### Fixed
+
+- Where a frame has one profile in two materials, the cut list now has bars for each, and the page heads each with its
+  profile and material, so the two can be told apart.
+
+For someone upgrading: nothing to do. No printed size moves.
+
 ## 0.4.0: unused names removed and an ignored failure explained; the model page sets a content policy, and its fallback message is for any visitor; a link the page cannot show says why, instead of leaving an empty page; a link holding fields this page doesn't read opens, and says so; needs Node 22.13 or later, the version the kit is tested on; the build page says "half what the seat takes" for a seat's torque; a machine page's torque chip counts the weight of the parts, as the check does
 
 ### Changed

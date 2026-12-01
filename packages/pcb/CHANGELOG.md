@@ -3,6 +3,18 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.7.1: routes are kept whole, and never written through a link
+
+### Fixed
+
+- A route the autorouter found was written into the route cache (`RULECAD_ROUTE_CACHE`, a workspace's `.cache/routes`
+  when cad builds a trusted board) in place: a run stopped part way through left the file cut short, and a file there
+  that was a link to a file elsewhere, as a workspace cloned from someone else may carry, had that file overwritten. A
+  route is now written to a new file beside its place and then renamed over it: the file is whole or not there, and a
+  link in its place is replaced, never written through.
+
+For someone upgrading: nothing to do. No printed size moves.
+
 ## 0.7.0: unused names removed and ignored failures explained; a hole that breaks through a round or rounded board's edge fails; KiCad footprints with oval, slotted or turned pads import; back text mirrored; simple mistakes refused; needs Node 24 or later, as two of the libraries it draws with do; on a shaped board, rectangular pads and slotted holes are checked against the edge by their whole shape
 
 ### Changed

@@ -5,6 +5,326 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.10.0: a build follows the files its design imports; slow caches follow their code and libraries, not their comments; the cache is written whole, and only inside the workspace; cad coupons puts the kit's coupons in your workspace, cad measured takes a coupon's figure with no assembly, and --export sends what you measured to the kit; cut lists name each bar's material where a profile comes in more than one, and short ones may buy less; cad fasten's seat check reads the head's bearing face; clip and link stresses follow every edit; the README says snap_clearance is measured; cad measured lists what truly moved, refuses slips, strikes a ledger row, and tables every unsettled figure; releases work below the git root, recover from a failed commit, and keep cad set working; releases record and rebuild from everything a design reads; a corrected kit rule is offered to workspaces holding an older copy; the sandbox's documents say what a design can do on each Node, and cad warns where the network is open; a design can no longer reach Node's own modules through the CommonJS loader (security); object checks report every estimate, shaft seats included, and a reference's holes get no hole compensation; cad applies --set to assemblies, reads the project's printer for minutes, and keeps text as typed
+
+### Fixed
+
+- A design may import files of its own project (the starter template's `lid.js` imports `./box.js`), but the build
+  cache knew only the design's own file: after a helper was edited, `cad check`, `cad export` and every other command
+  used the part as it was before, from `.cache/builds/`, without a word, until that folder was deleted by hand. A kept
+  build now lists the files of the project its design imported (and the files those import), with a hash of each, and
+  is used only while each reads the same; an edit to any of them rebuilds the design. A design run in the tool's own
+  process (a trusted workspace) is loaded afresh when one of its helpers changes, where a program that keeps running
+  and builds again (one using the library, an editor's server say) used to keep the helper as it first read.
+  `build()` now returns `imports`: those files, as paths inside the workspace.
+- A trusted design that imports a file the tool cannot read as one of the workspace's (a file outside the workspace,
+  or one reached through a link that leads out of it) is built afresh each time rather than kept, so it is never
+  served stale.
+
+For someone upgrading: the first build of each design after the upgrade is made afresh (the cache's format moved on),
+and designs that share a helper rebuild after it is edited. No printed size moves, except where a part was stale.
+
+- A lamina's slow stages (its physics, the flood's probe, its frame's finite elements, kept in `.cache/stages`) were
+  kept by the code of `@rulecad/flexures` and `@rulecad/fea` only. An upgrade of manifold-3d or `@jscad/modeling`, or
+  a change to `@rulecad/fixings` or `@rulecad/gears`, which flexures calls, read results the old code had made. They
+  are now kept by those packages' code too (and `@rulecad/shapes`, which fixings calls), and by the installed versions
+  of manifold-3d and `@jscad/modeling`.
+- An optimisation's densities (`.cache/densities`) were kept by topopt's code down to its "shapes from results" line,
+  but the virtual temperature, which decides every result with `voids: 'prevented'`, was below that line, so a change
+  to it kept the old densities. It is now above the line (in `@rulecad/topopt`), and a test holds every function the
+  solver calls above it.
+- The same key was a hash of the code with its comments, so rewording a comment threw away minutes of solving. The
+  code is now hashed without its comment lines and blank lines (`lib/code-text.mjs`): a comment edit keeps the
+  densities, and any change to the code optimises again.
+- A printed fitting's finite-element results (`.cache/fitting`) are kept by all of `@rulecad/fea`'s code as well as
+  by `@rulecad/frames`' own key, which now carries a hash of its code in place of a number written by hand.
+
+For someone upgrading: the first build of a lamina, the first optimisation of each problem and the first check of
+each printed fitting work their results out again, once, so they are slower. No printed size moves.
+
+- Only the build, stage and route caches checked that a file of the workspace's `.cache/` folder really lay inside the
+  workspace before writing it. The rest (the remembered overlaps, the gears' contact, the finite elements' results for
+  fittings, clips, links and motor mounts, assembly orders, optimised shapes and their densities, recorded runs,
+  `links.json` and the links files, the record of `AGENTS.md`) were written through whatever was there: a workspace
+  cloned from someone else with `.cache/overlaps.json` as a link to a file elsewhere on your computer had that file
+  overwritten by the first `cad check` that found an overlap. Every cache file is now written only where it, and each
+  folder on its way down from the workspace, is a plain file and plain folders; where one is a link the result is
+  simply not kept (that work is done again next time). `cad link` prints the links where it can't keep them in
+  `.cache/links/`.
+- A cache file was written in place, so a run stopped part way through (Ctrl-C, a time limit, a full disc) left it cut
+  short, and every later build of that part failed with "Unexpected end of JSON input" until the file was found and
+  deleted by hand. Each is now written to a new file beside it and renamed over it, so it is there whole or not at
+  all; and a kept file that does not read as JSON is counted as not kept, removed, and made again.
+
+For someone upgrading: nothing to do. A workspace whose `.cache/` holds a file cut short by an earlier version mends
+itself on the next run. Each optimised problem (`cad optimise`) is worked out once again after the upgrade, as the code
+that reads and keeps its results is part of what its densities are kept by. No printed size moves.
+
+- Where a frame has one profile in two materials (an aluminium and a steel tube of one section), `@rulecad/frames` now
+  lists their bars apart. The buy list, the build page and the frame's build steps name each by its profile and
+  material, so the two lines can be told apart.
+
+- `cad check`'s `fasten.seat` pressure under a head takes the ring out to the head's bearing face (dw, from its
+  thread's rule set) that `@rulecad/fixings`' `seating` reads, not its outline or flats. A metric cap, button or hexagon
+  head's seat now takes 25 to 55% less, so the most it may be tightened to falls and some seats that passed warn.
+  The shelf in EXAMPLES.md's chapter on fixings now tightens its M3 cap screws to 0.12 N m, where it was 0.16.
+
+Upgrading: re-check designs whose screws sit on printed seats near their limit. No printed size moves.
+
+- `cad check` keeps the finite-element results for a joint's printed clips and for a bent link in `.cache`, as they
+  are slow to work out. They were kept under the part's number of triangles and its first one or four triangles, and
+  left out the material's Poisson's ratio, so a clip edited without changing those (a thinner neck, a taller tip) was
+  given the old clip's stress: a clip made four times thinner kept its pass, where worked out afresh it fails. Each
+  result is now kept under a hash of every triangle of the part, the material (stiffness and Poisson's ratio), the
+  loads, the cell size and a version, as a motor mount's already was; the three share one way of naming them
+  (`lib/fe-key.mjs`).
+
+For someone upgrading: the first `cad check` after the upgrade works out each clip, link and motor mount again, once,
+so it is slower. A clip or link that passed from a stale result may now fail or warn; that is its real margin. No
+printed size moves.
+
+- `cad measured` paired the findings before and after a measurement by their code and every one of their refs, and a
+  fasten's list of screws comes out in another order once its holes change size. On the starter template,
+  `cad measured home/lidded-box x1c.hole_comp=0.15` said "nothing the checks say has moved" while the lid's hole had
+  gone from 3.5 to 3.55 mm; and where several findings shared a code (a fasten's hole and its slot), one was compared
+  with another, so the joint rig's drop listed seven findings that had not moved. Findings are now paired by their code
+  and what they are about (the fasten, the fit's two parts, the join, the beam, one screw of several), in the order
+  the checks give them.
+- An empty figure (`x1c.fit=`) was written as 0 mm, measured. It is refused.
+
+- In a workspace in a folder below its git repository's root (as `examples/bench` is), every release command after
+  the first (`cad status`, `history`, `diff`, `link --md`, `release --dry-run`, `export <ref>@<version>`) failed with
+  git's "exists, but not" error, because a release's files were read from the repository's root. They are now read
+  from the workspace. The check that stops a release past uncommitted shared code (`lib/`, `bin/`) now works there
+  too: it never saw those files before.
+- A release whose commit or tag git refused (a pre-commit hook that fails, a tag that can't be signed) left the bumped
+  version and changelog entry behind, and running it again wrote the changelog entry twice. Now the version, the
+  changelog, what was staged and any commit already made are put back as they were, and the message says, in plain
+  words, that nothing was released and what git said. A changelog entry for the same name and version that was
+  never committed (left by such a release) is replaced, never repeated; a committed one (an object named as its
+  project, released at the same version as the project) is kept.
+- After `cad release <project>` (or `--all`), `cad set <project>` was refused for ever ("version: not allowed here"):
+  the release wrote `version` and `release` into `project.json`, which the project schema did not allow. The schema
+  now has both fields, and the release writes them into the file as it is laid out, changing nothing else. `cad set
+  <project>` leaves them to `cad release` and says so.
+- On Windows (where git writes files with Windows line endings), every design showed as "changed since" its last
+  release straight after it was released, and a project release refused to go ahead ("has changes since"): the
+  design's code was compared with the release's line by line, endings included. Line endings are no longer counted
+  as a change.
+
+- A release could not be rebuilt when its design imports a file of its project: after `cad release home/lid` in the
+  starter template, `cad check home/lid@0.1.0` (and export, diff and status) failed with "Cannot find module
+  .../box.js". A release's folder in `.versions/` now holds its files at the paths they have in the workspace, with the
+  files its code imports, so it builds as it did.
+- A release was rebuilt with today's rule sets: `loadRuleSet(name, dir)` read the workspace's copy whatever folder it
+  was given, so `cad values home/box@0.1.0` gave the wall from a line width measured since, and `cad diff` and
+  `cad status` never saw a rule change. A release now reads its own rule sets, as its tag holds them, for its "uses",
+  for `v.fixings` and for `v.frames`, and the project's material and printer as they were.
+- A changed helper, thread set or object read through "uses" left a released part "up to date". `cad status`,
+  `cad diff` and `cad release` now compare every file the release read besides the design's own: an edit to one is a
+  patch (`projects/home/objects/box.js changed`, `rules/m3.json changed`, `now reads rules/m3.json`), and an object
+  read through "uses" is rebuilt for the release as its tag holds it, so a box released wider since asks the lid for a
+  release. A design drawn with `v.fixings` reads every rule set in `rules/` (any of them may hold its threads or
+  material) and the project's material and printer, so an edit to any of those asks for its release too.
+
+- Security: a CommonJS file in a design's project (a `.cjs` file, or a `.js` file Node reads as CommonJS) could load
+  Node's own modules past the sandbox's import hook, through `module.constructor._load` or `require.cache`, on every
+  Node: it could read every file of the workspace and, before Node 25, send what it read over the network. A design
+  added to your workspace from elsewhere could have read your other designs and sent them away when you ran
+  `cad check`. Now:
+  - No CommonJS file of a design's project is loaded in the sandbox, on any Node. Such a design stops with `designs
+    can't load …: it is a CommonJS file (require and module.exports), and a design's files are ES modules (import and
+    export)`. A copy of an allowed package kept in the project's own `node_modules` is held the same way.
+  - The sandbox's runner shuts the CommonJS loader to Node's own modules before the design loads: a request from a
+    file of the design's project, or from code with no file (`eval`, `new Function`, a callback queued onto the
+    loader), is refused whatever parent module it names; the tool's own packages still load what they need.
+    `module.register` and `module.registerHooks` are taken away, so no import hook can be added past the sandbox's.
+  - Node's own modules that reach the network, other programs or workers (`net`, `http`, `https`, `http2`, `tls`,
+    `dns`, `dgram`, `tty`, `child_process`, `worker_threads`, `vm`, `inspector` and the rest outside a short list of
+    quiet ones such as `fs`, `path`, `url` and `crypto`) are now refused to every caller in the sandbox, the tool's own
+    code included, by the import hook and by the CommonJS loader: a design can take the CommonJS loader from an
+    allowed package's own CommonJS code, hand it to a package's function as a callback or compile code under a tool
+    file's name, and could then load any of them. What it can still load that way reads only what the permission model
+    lets the sandbox read. The hook and the loader's lock also no longer read with `String.prototype.startsWith` and
+    the like, which a design can change for everyone where the hook runs in its own thread (Node 22.15 on): changing
+    them let a design import `node:net` past the hook.
+  - `process.loadEnvFile`, `process.execve`, `process.kill` and `process.openStdin` are taken away too.
+  - The design's `process.stdout`, `process.stderr`, `process.stdin` and `console` are plain streams: before Node 25
+    the real ones are sockets, whose class could connect anywhere. The runner reads its request and writes its reply
+    by file descriptor. What a design prints still comes out as before.
+- The sandbox may now read, of the workspace, only the design's own project, the workspace's `package.json` and the
+  design's own cache folders: another project's files are out of its reach under Node's permission model too.
+- Before Node 25 a plain design, with no CommonJS anywhere, could reach the network through Node's own web client:
+  touching `Headers`, `FormData`, `WebSocket` and the like loads it, and it leaves an agent on `globalThis` that
+  connects anywhere. The runner now holds that agent's place before the design loads, with one that refuses, and
+  takes those classes away.
+- Node's permission model follows a link wherever it leads, so a link in a design's project could hand it a file of
+  another project or of yours elsewhere (one in the project's `node_modules` was not even looked at). Now a link
+  anywhere in the project that leads anywhere the sandbox does not read stops the design before it runs, with
+  `workspace.outside` and the link's name; a cache folder that holds a link is not read (each kept stage is made
+  afresh), and the workspace's `package.json` is not read where it is a link.
+- Before Node 25, cad's note once a run now reads `designs are kept off the network on Node 24 by rulecad alone, not
+  by Node itself: use Node 25 or above for designs you did not write`: no way round the tests know of reaches the
+  network, but Node's permission model covers it only from Node 25.
+- The README's Sandbox table says the new truth for each Node, and `test/sandbox-loader.test.mjs` tries each way
+  round on the Node it runs on.
+
+Upgrading: a design whose project holds a CommonJS helper file must rewrite it with `import` and `export` (a `.mjs`
+file, or a `.js` file in a workspace whose `package.json` says `"type": "module"`, as every workspace `npm create
+rulecad` makes does). Nothing else changes; no printed size moves.
+
+- `cad check` (and `preview`, `export`, `show`, `link`) on an assembly ignored `--set` without a word, even for names
+  that do not exist, so a size tried in an assembly seemed to pass when the check had used the old one. `--set
+  <item>.<variable>=<value>` now builds that object item at the value, held to the variable's tweak range as an
+  object's `--set` is, and the title says what was set. A name that is not an object item of the assembly, or not one
+  of that object's variables, is refused by name (`--set a.nonsense=1: item a (tray) has no variable "nonsense"`).
+  `cad list`, `wires`, `beams` and `animate` take `--set` the same way, and an assembly's link says what was set, as an
+  object's does (its downloads are named with it). `cad kit`, `plates`, `order`, `frame`, `machine`, `plot` and
+  `measured` build the assembly as its file says: they now refuse `--set` by name instead of passing it over.
+- `cad list` (and the kit's README, the plates' and the motors' grams and minutes) estimated print time from the X1C's
+  flow whatever printer the project names. It now reads the `print_flow` of the printer the project names
+  (`project.json`'s `printer`, else `cad.config.json`'s), as `cad check` does. The total says whose flow it used,
+  and says so when it assumed one (12 mm³/s, for a printer whose rule set gives none) or assumed the material's
+  density (PLA's 1.25 g/cm³). `--json` adds `totals.printer`, `totals.flow` and, where assumed, `flowAssumed` and
+  `totals.density`.
+- `cad set` turned a text variable's value into a number when it looked like one: a keycap legend `007` was saved as
+  `7`, and `1e3` was read as 1000. A text, anchor, layout or problem variable now keeps the text as typed; a choice
+  keeps the option named (text for a choice of strings, a number for a choice of numbers). `cad add item --object …
+  --set` reads the object's variables the same way.
+
+For someone upgrading: print-time minutes change for projects on a printer other than the X1C (and the kit's README
+with them); `--set` on an assembly now changes what is built, or is refused. No printed size moves.
+
+### Added
+
+- `cad coupons` adds `projects/coupons` to a workspace: the fixings coupon, the holds coupon and the slot coupon, two
+  assemblies that lay them out (`coupons/fixings-test`, `coupons/slot-test`), and a `MEASURE.md` that says how to
+  print and read each row and the command that writes the figure back. The coupons lived only in the repository's
+  bench example, so the guide's `cad measured benchmarks/fixings-test` failed in a workspace made by
+  `npm create rulecad`. A workspace that has `projects/coupons` already keeps it as it is.
+- `cad measured <name>=<value>` with no assembly (`cad measured x1c.pilot_m3=2.9`) writes a figure measured on a
+  coupon the same way as with one, into the workspace's copy of the rule set, marked measured with the date. Its row
+  goes in the workspace's own ledger, `ledger.jsonl`, with nothing said to have moved, since there are no checks to run
+  either side. `cad history` with no argument lists those rows, and `cad measured --strike <date> <name>` takes one out.
+- `cad measured --export` prints every figure measured in the workspace that the kit does not hold yet as a unified
+  diff of the kit's rule sets (`packages/rules/<set>.json`), to send to the kit or apply to a copy of the repository;
+  `--json` gives the same as data. A set the kit has no file for is listed apart.
+
+- A typed figure of the other sign from the one it replaces, or under half or over twice it (a tenth to ten times, for
+  an estimate), is refused as a likely slip of the pen before anything is written; `--force` writes it as it is. A fit
+  the coupon bounds by what a fit of its kind can be is held to that bound instead, as before, and a 0 for a figure a
+  coupon in the kit measures goes in as typed (the fixings coupon's nut slots start at 0).
+- `cad measured <project>/<assembly> --strike <date> <name>` (or `<name>=<figure>`) takes a row out of the ledger,
+  and says what the rule set it went into still holds, since that is a file of its own.
+- `--table` lists every rule the assembly reads that is an estimate, a community figure or a default (it listed
+  estimates only, so on the starter template it was empty), with the coupon in the kit that measures each, marked
+  where this assembly is that coupon, and the figures a coupon in the assembly measures that the rule set has no
+  figure for yet. It has a "Measured by" column, and `--json` gives its rows as data. `assumptions(ref)` in
+  `lib/measured.mjs` returns them.
+
+For someone upgrading: a figure far from the one it replaces now needs `--force`; the moved list and the table are
+longer. No printed size moves.
+
+- A release commits, and its tag names (a line `reads: {…}`), what its build read besides the design's own files: the
+  files its code imported, whether it drew with `v.fixings` or `v.frames` (then the workspace's own rule sets those
+  read, and the project's `project.json`, are committed with it), and the files of the objects it reads.
+- `build()` returns `reads`, that record; `readTexts(d, reads)` gives the text of each of those files; `inRelease()`
+  in `lib/versions.mjs` gives another object as a release has it. `framesContext()` and `fixingsContext()` also return
+  the files they read. The build cache's format moved on (a build says whether it used `v.frames`).
+
+For someone upgrading: `cad status` may report released parts as changed for the first time, where a helper, a rule
+set or an object they read changed since; release them, or put the file back. A release made before this is rebuilt
+with the files its code imports by a path and with its own rule sets, so an old release exports its own geometry,
+not today's: an exported size moves where a rule was measured again since. The first build of each design after the
+upgrade is made afresh. A release's folder in `.versions/` has a new layout: one written by an earlier version, or from a tag since made
+again, is made afresh.
+
+- `cad rules update <set>` brings a workspace's copy of a kit rule set (`rules/<set>.json`) up to the kit's: it takes
+  each figure the kit checked after the copy's was, the kit's new rules, and the same figure where the kit says more of
+  it (a range, a newer source), and keeps every `measured` figure, every figure checked on or after the kit's date and
+  every rule the kit has none of. It prints each change (`cutout: 13.8 → 14`) and what it kept; `--dry-run` writes
+  nothing, `--json` gives it as data.
+- `cad rules check` notes `rules.changed` where the kit has a different figure, checked after the copy's, for a rule
+  whose copy is not `measured` (before, a corrected kit figure never reached a workspace that had used the set, and the
+  check said nothing of it), and `rules.same` where a copy is the kit's set word for word. Notes never fail a set.
+
+- Before Node 25, cad says once a run, on stderr, as it runs the first design in the sandbox, that designs are kept
+  off the network on your Node by rulecad alone, not by Node itself, and to use Node 25 or above for designs you did
+  not write (its words are under Fixed above). Node's permission model covers the network only from Node 25. Nothing
+  is said from Node 25 on, nor for a trusted workspace, whose designs run in the tool's own process.
+
+- `cad check` now reports each seat a design draws with `v.shapes` for a bought part (`shaftBore`, `bearingSeat`,
+  `plainBearing`, `pulleyBore`) as it reports `v.fixings`'s holes: a `seat.drawn` finding saying what the seat was
+  drawn to, the fit it rests on and how far that fit is trusted (its kind). A press-fit bore for a 5 mm shaft, drawn
+  5.06 mm, rests on `SHAFT_FITS.press`, an estimate nobody has pressed a shaft into yet, and now says so. The findings
+  are kept with the build, so a check that reuses a kept build says them too. `@rulecad/shapes` is unchanged.
+- An object's own check now warns when it rests on estimates (`rules.estimate`), as an assembly's check always has:
+  the rule-set entries it reads that are estimates, and the seats drawn to an estimated fit. Before, only an assembly
+  that held the object said so, although `AGENTS.md` promises that the check flags an estimate. An assembly's warning
+  names those seats too: a seat drawn to an estimated printer rule (a bearing pocket on `x1c.press`) is named as that
+  rule, to settle with `cad measured`, and one drawn to `SHAFT_FITS.press` by giving the fit that works.
+
+### Changed
+
+- The source a coupon's figure is written with names the coupon's `MEASURE.md` in your workspace
+  (`the fixings coupon (projects/coupons/MEASURE.md)`), or says how to get it, never the repository's
+  `examples/bench/...` path. A pilot or insert hole measured with no project names "the plastic it was printed in"
+  where it said "THE PROJECT'S PLASTIC".
+
+For someone upgrading: nothing you have changes until you run `cad coupons` or measure with no assembly. No printed
+size moves.
+
+- The cut lists of short frames may buy fewer or shorter bars, as `@rulecad/frames` now packs a list of up to 20 beams
+  exactly: the worked example's box (EXAMPLES.md) now buys three 1000 mm bars, 3000 mm of metal, where it bought one
+  4000 mm bar.
+
+For someone upgrading: bars and their numbering in a cut list may change. No printed size moves.
+
+- The README's section on pins and magnets says that `x1c.snap_clearance` is now measured (on the launcher's fit test
+  plate) and the other fits remain estimates until the holds coupon measures them. No command changed.
+
+For someone upgrading: nothing to do. Snap pin sockets in your checks move with `@rulecad/rules` and
+`@rulecad/fixings`: see their notes.
+
+- A release outside a git repository, or where git has no name and email address to commit under, is refused before
+  anything is written, saying what to run (`git init`; `git config user.name` and `user.email`), instead of git's own
+  error after the version was bumped. `--dry-run` still works without a repository.
+- With `--push`, a push that fails now says the release was made and tagged here and how to push it later.
+- What changes when you upgrade: nothing to do. A project released with an earlier version can be changed with
+  `cad set` again. No printed size moves.
+
+- The `rules.new` note now points at `cad rules update` rather than at deleting the copy.
+
+For someone upgrading: `cad rules check` may show new notes in an older workspace. Run `cad rules update <set>` to take
+the kit's corrections, then check the designs that use the set: a figure the update changes can move a printed size.
+To keep a correction of your own, give it `"kind": "measured"` (or the date you checked it). The kit's own examples
+were brought up to date (their copies identical to the kit's deleted, the rest updated); no printed size in them moved,
+since no figure they share with the kit differed: the bench's printer now has its own `thread_gap`, so its fixings
+coupons no longer note that the X1C's was borrowed.
+
+- The README's Sandbox paragraph is now a table of what a design can read, write, import, start and send on Node
+  22.13 to 22.14 (where the import hook runs in a worker, so a CommonJS file's `require()` passes it by), Node 22.15
+  to 24, and from Node 25, and what holds each. Each row is tried on the Node the tests run on. It says plainly what
+  the old paragraph did not: on every Node, a CommonJS file in a design's project can load Node's own modules past
+  the import hook and read any file in the folders the sandbox may read (the workspace among them); only Node's
+  permission model stops it writing, starting programs and, from Node 25, sending.
+- The list of packages a design may import is the hook's own, `ALLOWED` in `lib/sandbox-hooks.mjs`, everywhere: the
+  README, AGENTS.md (which had left out `@rulecad/frames`) and the sandbox's own list of what it may read follow it,
+  and a test holds the documents to it.
+
+Upgrading: nothing to change. On Node before 25 you see the one-line note on commands that build a design; use Node
+25 or above to run designs you did not write. No printed size moves.
+
+- An object that is not printed (`"role": "reference"` or `"board"`: a bought circuit board, drilled by its maker) has
+  its `v.fixings` holes drawn to the rule's figure as it stands, with no printer hole compensation: a reference
+  board's M2.5 holes are now drawn 2.9 mm (`m2_5.clearance`), where they were 3.0 mm (with `x1c.hole_comp`). The
+  fasten check holds a reference's holes to the clearance figure as drilled, as it does a board's.
+- The cad README lists `estimate` and `derived` among the kinds a rule carries.
+
+For someone upgrading: object checks may now show a new warning, `uses estimates, not measurements`, and seat
+findings; neither fails a check. Each design is built afresh once after the upgrade (the build cache's format moved
+on). No printed part's size moves: only a reference's holes, which are never printed, are drawn smaller.
+
 ## 0.9.0: belt spans shared by their lengths; two joins at one end add their springs; generated frames on castors build, with the castors' bolts on the list; unused names and silent error handling tidied, with no change in behaviour; a design that runs for ever or fills memory is stopped, with design.time or design.memory; a fasten fails across air between its parts, warns on thin walls round its far hole, and holds a slot nut's whole length in its slot; feet are checked at the load the frame puts on them; a flat part's analysis reads box, polygon and part supports and loads as cad optimise does; the kit's code is laid out by a formatter, so cached builds are made again once; frame sizing solves each profile it tries on that profile's own join springs; frame.size says which members its stress limit could not check; cad frame --size --write checks the design it would write, and writes nothing that fails; frame.tip, a frame that would tip over; a gear mesh fails when the two gears' teeth sit at different heights along their axes; gear meshes in an assembly are judged where their axes are, with the room under their tips; meshes, zips and board models from elsewhere are limited, and malformed ones refused in plain words; join.drop predicts from the real frame, and skips beams held elsewhere; cad link refuses a model the page would turn away, using model-link's own checks; live views answer only to this computer's own names, and only their own page can stop a run; the motor checks count the weight of the parts a motor moves, and work for slides; needs Node 22.13 or later, the version the kit is tested on; cad check shows printcheck's overhang and hole findings; printed beams are checked for real buckling, sag after creep and softening; what a sandboxed design hands back for the caches is capped, and kept apart from other designs' results; a screw's tightening limit follows one rule with a load and without, a torque given is held against a plastic thread, and screws sharing a load are reckoned at the torque they are all tightened to; strength checks read the stress at a part's surface; links out of the workspace are refused, for designs, rule sets, project files and targets
 
 ### Fixed

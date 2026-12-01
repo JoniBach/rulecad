@@ -4,6 +4,102 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.3.0: the README sends you to cad coupons to measure the printer's fits; snap pin sockets take the X1C's measured clearance; holeModel and hole take printed: false, for a part that is not printed; snap pins are held to a strain limit and heads bear on their real ring; holes, seats, nut pockets and nut slots print without supports; printed threads are judged by the overlap and the hole actually drawn
+
+### Changed
+
+- "Measuring the printer's fits" says to add the coupons with `npx cad coupons` and write a result back with
+  `cad measured x1c.pin_press=0.1`, with no assembly; it named the repository's bench example and its assembly, which
+  a workspace made by `npm create rulecad` does not have. Nothing the package draws changes.
+
+- A snap pin's socket (`pinModel`, `pinHole` and `snapSocket` with no `clearance` given) is drawn with the X1C's
+  `snap_clearance` as `@rulecad/rules` now has it: 0.05 mm each side, measured on the launcher's fit test plate, where
+  it was 0.2 mm, an estimate. The socket's finding says "(measured)" where it said "an estimate until the holds coupon
+  measures it".
+
+For someone upgrading: a printed size moves. A 4 mm snap pin's socket is drawn 4.1 mm across, not 4.4 (a 3 mm pin's
+3.1, not 3.4), and `snapSocket`'s block is 0.3 mm smaller across outside too. Sockets drawn with `pinHole` or `snapSocket`
+move with the rule; a socket drawn by hand at the old 4.4 mm is now more than the pin asks for, and `cad check` fails
+it as too big, loose. To keep the old sockets, pass
+`clearance: 0.2` to `snapSocket`, or hand in a printer whose `snap_clearance` is 0.2.
+
+- `pinModel` holds a snap pin's halves to the strain their plastic may take in one brief snap, the limit an annular
+  snap is held to (`fixings.snap_brief`, 70% of the yield strain, taken as strength over modulus: 1.02% for PLA). A
+  new `pin.strain` finding passes or fails it, and on a fail names the longest barb that passes on that slot and the
+  shortest slot that keeps the barb. The strain was worked out and printed before, never judged, so a pin bent 20 to
+  40% passed. The default pins pass (`snap pin 4x6`, 0.63%).
+- `seating` spreads a head's load over the flat face under it, its bearing diameter dw from its standard, where the
+  rule set gives it (VDI 2230's ring), not over its whole outline or across its flats. An M3 hexagon head now bears on
+  6.78 mm² round its 3.5 mm hole, where it was 14.14 mm², and an M3 cap head on 10.57 mm², where it was 14.14 mm², so
+  the pressure under heads rises by about 30 to 110% and the most a seat takes falls to match. Where the rule set has
+  no face (the inch sets, and the pan heads of the PT screw sets), the outline is kept and a `seating.face` warning names the missing figure. A countersunk
+  head stays on its cone, and the finding says dw does not apply to it; a printed bolt's head bears on its whole face
+  as drawn.
+
+- `printedBoltModel` works out the load that shears a printed bolt's teeth from the teeth as drawn: the width each
+  tooth has where its mate's tips cut it, on that cylinder, for the depth the flanks really overlap. It used the
+  standard's full tooth (0.75 π D1 Le), while a printed pair overlaps only 15 to 45% of it, so the stripping load read
+  1.5 to 2.7 times too high. An M8 printed bolt in a printed PLA nut now breaks at about 1130 N, its teeth first,
+  where it said 1272.7 N, its root first; an M6 at about 494 N, where it said 681.8 N. The `bolt.strength` finding
+  states the area and how it was found, and `strip` gives `boltArea` and `teeth` (which teeth go first) as well.
+- `threadModel`'s `thread.overlap` finding warns when the flanks overlap less than half the standard's
+  (`DEFAULTS.thread_overlap`, an estimate), and fails when they overlap less than half the printer's `hole_comp` on
+  the radius, naming the cures (`flanks: 'standard'`, a smaller `gap`, a bought mate, a coarser thread). It was
+  always info. `printedBoltModel` now keeps it among its findings; it used to drop it.
+
+### Added
+
+- `holeModel` and `hole` take `printed: false` for a part that is not printed (a reference, such as a bought circuit
+  board drilled by its maker): the hole is drawn to its rule's figure as it stands, with no printer hole compensation,
+  and its finding says so. An M2.5 clearance hole is then 2.9 mm (`m2_5.clearance`) instead of 3.0 mm. Any other value
+  than true or false is refused.
+
+For someone upgrading: nothing changes unless you pass `printed: false`; no printed size moves.
+
+- `seating` gives `bearing`, the diameter it took the head's seat out to; a head model (`headOf`, a screw's `head`)
+  gives `face`, the bearing face, where its rule set has one.
+
+Upgrading: seats under hex, cap and button heads now take 30 to 110% more pressure, so some printed seats that passed
+now warn or fail, and the torque the seat allows falls (an M3 cap head on PLA: 0.247 N·m bare, was 0.331). Snap pins
+with short slots or tall barbs now fail `pin.strain`. No printed size moves.
+
+- `DEFAULTS.bridge_share`, the share of the printer's bridge a seat's flat roof is drawn to (0.8, an estimate).
+- `nutTrap` and `nutTrapModel` take `flat`: the widest flat the slot's roof is drawn to, in mm, up to the printer's
+  whole bridge, for a slot with no room for the higher roof (its finding then says little margin is left).
+
+For someone upgrading: printed shapes move, so a design's model, weight and release snapshot change. A hole going up
+from the bed with no `thickness` cuts a 45° point just past its depth: where the part is exactly that thick the point
+is in the air and the part is unchanged. Side nut pockets from M4 up (M4's top rises 0.05 mm) and every side nut slot
+from M3 up get a slightly higher, narrower roof; the nut's own room, across its flats and along the screw, does not
+change.
+
+- `stripping` and `screwLoad` take `hole`: the hole the thread is in, as a diameter, a pilot's or tap drill's
+  `holeModel`, or a threaded hole's or an internal thread's model (how far its drawn tips reach into the screw's
+  crests). The shear area is scaled by the depth of tooth the hole leaves against the standard's, and a hole that
+  leaves under half the standard's tooth warns (`stripping.hole`). With no hole the load is as before, and the finding says the hole was not given.
+- `threadModel` gives `shear`: the width each member's tooth has where the pair would shear, and on which cylinder.
+- `DEFAULTS.thread_overlap`: the share of the standard's overlap under which a thread pair is warned of (0.5).
+
+Upgrading: printed bolts' breaking loads and margins drop, by up to about half; check any printed bolt carrying a
+load. Most printed thread pairs with their flanks laid back (the default) now warn of their overlap, and a few very
+shallow ones fail. The strip load `stripping` and `screwLoad` give changes only once a `hole` is passed. No printed size
+moves.
+
+### Fixed
+
+- A hole (`hole`) or a counterbore's hole (`counterbore` with `length`) going up from the bed (`into: '+z'`) that stops
+  short of the `thickness` given now ends in a 45° point, as a blind one does. One given no thickness runs out of the
+  far face where the part is as thick as its depth, and past that ends in a point too. Before, either ended in a flat
+  roof as wide as the hole (9.1 mm at M8) while its finding said it printed. The finding (`hole.printable`,
+  `counterbore.printable`) now says how the hole ends, and the model has `point` and `beyond`.
+- A hexagon or lock nut pocket lying on its side (`nutPocket` into ±x or ±y) had a flat top longer than the printer
+  bridges from M6 up (5.4 to 7.2 mm on the X1C), with a warning. Its top flat now rises at 45° from each end to a flat
+  no wider than 0.8 of the printer's `bridge` (4 mm on the X1C), and the finding passes. The model has `rise` and
+  `flat`.
+- A nut slot from the side (`nutTrap`, `squareNutSlot`) had a roof exactly as wide as the printer bridges, with no
+  margin. Its roof now rises to a flat 0.8 of the bridge wide. The share is `DEFAULTS.bridge_share`, an estimate until
+  the fixings coupon measures it. The model has `flat`.
+
 ## 0.2.0: a boss diameter for threads formed in plastic; an unused figure removed; the long findings and comments are written in short lines; needs Node 22.13 or later, the version the kit is tested on
 
 ### Added

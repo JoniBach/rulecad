@@ -4,6 +4,92 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.7.0: the slip clutch reports a slip torque each way, thick-walled lattices warn, and cone four-bars check link clearance; the README says the holds coupon comes with cad coupons; a flexure's material is checked once, and every strain verdict follows one rule
+
+### Fixed
+
+- `slipClutchModel` reported one slip torque, from an arm pushed straight in. Up a flank the ring also pushes each
+  bump along the bore, and a curved arm bends under that push too: one way it fights the lift and the other it helps
+  it. The model now solves each arm's lift with that push on its tip, both ways, and reports `torque`, `lift` and
+  `push` as `{ forward, back }`. Forward is the hub turned the way its arms run from root to tip (anticlockwise seen
+  from above). `clutch.torque` judges the smaller torque, and `clutch.solver` warns when either solve does not
+  settle. The README's clutch slips at 133.6 N·mm forward and 50.7 N·mm back, where it said 73.5 both ways, so the
+  30 N·mm it must carry now warns (1.69 times, under the twice it asks) where it passed. `strain` is the more
+  strained way's (0.65%, was 0.55%); `stiffness` is still the arm pushed straight in.
+- On a steep flank or a long arm the push along the bore can hold a curved arm out faster than it pushes it in: that
+  way the clutch never slips. `slipClutchModel` now says so: that way's `torque`, `lift` and `push` are `Infinity`
+  and a new finding, `clutch.lock`, fails, asking for a shallower flank, a shorter sweep or a slipperier material.
+  The README's clutch with 55° flanks locks forward, where one torque of 209.5 N·mm both ways once passed it.
+- `coneFourBarModel(...).at(turn)` now gives `gap`, the least distance between links that are not joined, less a
+  wall, as the tube four-bar's does, and `coneFourBarFindings` checks it (`developable.gap`, at least
+  `clearance`, 0.3 mm by default, as a fifth argument `{ clearance }`). A cone design whose links run into each other
+  at its turn used to pass; it now fails.
+
+### Added
+
+- `latticeCell` returns `findings`, and `latticeFindings` gives a new one: `lattice.slender` warns when the walls are
+  thicker than a quarter of the slanted walls' length (t / l over 0.25), past which the cell's thin-wall figures
+  (Gibson and Ashby) are rough, and points to `latticeBlockModel`. It passes below.
+
+Upgrading: code that reads `slipClutchModel(...).torque`, `.lift` or `.push` as a number now gets
+`{ forward, back }`: take `Math.min(c.torque.forward, c.torque.back)` for the torque it holds both ways. Some clutch
+designs that passed `clutch.torque` now warn or fail, steep-flanked ones can fail `clutch.lock`, thick-walled
+lattices gain a warn, and some cone four-bars now fail `developable.gap`. No printed size moves.
+
+- `materialOf(what, material)` checks a flexure's material for every model that judges a strain. It refuses, by the
+  model's name and with what to do: a material with no `strainLimit`; a `strainLimit` of 0.5 or more ("strainLimit is
+  a fraction: 0.02 for 2%"); and a modulus `E` outside 1 to 300,000 MPa, or one that is a plastic's or a metal's
+  given in GPa: under 20 with a limit under 5%, or under 250 with a limit under 1% ("E is in MPa: 2680 for PLA, not
+  2.68"). A soft plastic in MPa, a polythene at 200 with a limit of a few percent, is taken. `flexureMaterial(rules)`
+  always makes a material it takes.
+- `strainVerdict(strain, limit)`: the one rule every generator now judges a strain by. It passes at a margin of 2 or
+  more (the strain at half the limit or less), warns from there to the limit, and fails over it. A strain the sums could not
+  work out (not a number) fails.
+- `xyThetaStageModel(p, material, { travel: [x, y, turn] })`: the travel the design asks (mm along x and y, degrees
+  about z) gives a `flexure.strain` verdict. With none, `flexure.strain` warns that the strain is not checked.
+- Every lamina result has an info finding, `lamina.limit`: the strain limit is for a part bent and held, with no
+  fatigue or creep modelled.
+
+### Changed
+
+- "Where snap pins live" says the holds coupon is added to your workspace with `npx cad coupons`; it named a path in
+  the repository's bench example, which a workspace made by `npm create rulecad` does not have. Nothing the package
+  draws changes.
+
+- Refused now, where they once passed every strain check: a strain limit given as a percent (2 for 2%) or a modulus
+  in GPa, in every model that judges a strain (the four-bar, slider-crank, bridge, rhombus and lever amplifiers, the
+  tilted, buckled, tristable, Young and tensural bistables, the balanced strip, the force gauge, the slip clutch, the
+  split-tooth gear, the gripper jaws, the Kresling tube, the butterfly pivot, the rolling joint, the xy-theta stage,
+  the waterbomb, the Miura and Kresling sheets, the curved and balanced cells, the neck hinge, the rotating squares,
+  the lattice block and cell, the tube and cone four-bars, `foldCheck`, `lamina`, `printable`, `kirigamiFindings`,
+  `latticeFindings`, `tubeFourBarFindings`, `coneFourBarFindings`, and every model that checks its material's modulus
+  through the kit's size check, the XY stage among them). The findings functions and `printable` read only the limit,
+  so a material given there without `E` is still taken. The refusal's code is `flexure.material`
+  (`fold.material` for `foldCheck`, `kresling.material` for the Kresling tube, and the sheet, cell, lattice and
+  developable models' own: `kirigami.material`, `cell.material`, `lattice.material`, `developable.material`).
+- `foldCheck` refuses a material with no `strainLimit`, as `fold.material`: it used to leave out `fold.strain`, so a
+  hinge folded to 9.4% passed. `xyThetaStageModel` needs one too.
+- The one margin rule moves levels. These used to pass anywhere within the limit and now warn when the strain is over
+  half the limit: the four-bar, the slider-crank, the bridge, rhombus and lever amplifiers, the tilted and buckled
+  bistables, the tristable, the balanced strip, the gripper jaws' `flexure.strain` (without a printer), the Kresling
+  tube (`flexure.strain` and `kresling.stretch`), the waterbomb, the butterfly pivot, the rolling joint and the
+  curved cell (and so the balanced cell). The
+  clicks, the force gauge, the slip clutch and the split-tooth gear already judged this way. `foldCheck`, `lamina`,
+  `printable` and the sheet, lattice and developable findings, which check a travel the design gives, still pass
+  anything within the limit.
+- The four-bar and the slider-crank swing by default to where the most strained flexure sees half the limit (it was
+  0.8 of the swing the limit allows), and the bridge, rhombus and lever amplifiers push by default to where their
+  flexures see half the limit (it was 0.8 of the limit's stroke), so a design left at its default passes.
+- `flexureMaterial` takes a rule set's `flex_strain` under 0.5 (it took up to 1), the same cap `materialOf` holds to.
+- The README's examples build PLA with `flexureMaterial` from the kit's rule set (a limit of 0.97%, not the 2% they
+  used), and their figures and verdicts are the code's: in that PLA the bistables and the tristable fail
+  `flexure.strain`, and the gauge, the clutch and the gear warn.
+
+Upgrading: build materials with `flexureMaterial(rules)`, or write the limit as a fraction and E in MPa. Give
+`foldCheck` and `xyThetaStageModel` a material with its `strainLimit`, and `xyThetaStageModel` the `travel` to check.
+A four-bar, slider-crank or amplifier left at its default travel now swings or pushes less, so the torque, force and
+travel figures it reports at that default move; give `travel` or `input` to keep yours. No printed size moves.
+
 ## 0.6.0: simulate's documentation lists only what it reads; the frame check of a flat flexure design also loads the frame during the shot, and leaves out springs on loose frame pieces; laminas check the strength of every rigid body under what pushes on it; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

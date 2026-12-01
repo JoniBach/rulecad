@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/cad",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "The cad command: JSCAD designs from traceable rules, checked for printing and fit, versioned by what fits, shared as links and exported as Bambu 3MF.",
   "type": "module",
   "bin": {
@@ -60,25 +60,25 @@
   "dependencies": {
     "@rulecad/variables": "^0.4.0",
     "@rulecad/keyboard-layout": "^0.2.0",
-    "@rulecad/printcheck": "^0.4.0",
+    "@rulecad/printcheck": "^0.4.1",
     "@rulecad/fit": "^0.5.0",
     "@rulecad/model-link": "^0.4.0",
-    "@rulecad/versions": "^0.2.0",
-    "@rulecad/shapes": "^0.5.0",
-    "@rulecad/rules": "^0.4.0",
+    "@rulecad/versions": "^0.3.0",
+    "@rulecad/shapes": "^0.6.0",
+    "@rulecad/rules": "^0.5.0",
     "@jscad/modeling": "^2.12.0",
     "three": "^0.186.1",
     "@rulecad/fea": "^0.4.0",
-    "@rulecad/topopt": "^0.4.0",
-    "@rulecad/flexures": "^0.6.0",
+    "@rulecad/topopt": "^0.4.1",
+    "@rulecad/flexures": "^0.7.0",
     "@rulecad/gears": "^0.4.0",
-    "@rulecad/motors": "^0.2.0",
-    "@rulecad/fixings": "^0.2.0",
+    "@rulecad/motors": "^0.2.1",
+    "@rulecad/fixings": "^0.3.0",
     "@rulecad/robots": "^0.2.0",
-    "@rulecad/frames": "^0.2.0"
+    "@rulecad/frames": "^0.3.0"
   },
   "peerDependencies": {
-    "@rulecad/pcb": "^0.7.0"
+    "@rulecad/pcb": "^0.7.1"
   },
   "peerDependenciesMeta": {
     "@rulecad/pcb": {

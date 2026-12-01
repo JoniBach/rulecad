@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.2.1: follows @rulecad/rules 0.5.0
+
+### Changed
+
+- Takes @rulecad/rules 0.5.0.
+
 ## 0.2.0: needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed
