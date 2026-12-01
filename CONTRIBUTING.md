@@ -14,9 +14,11 @@ your printer or your parts. If you measured something:
 - **Or a pull request**: change the value in `packages/rules/<set>.json`, set `"kind": "measured"`, and say how in
   `"rule"` and where in `"source"`. Set `"checked"` to the date.
 
-Kinds, from most to least trusted: `measured` (you checked it), `spec` (a datasheet or the manufacturer),
-`community` (a widely used figure, such as KiCad's library), `default` (a setting that works), `derived` (read off
-someone else's model: check it against the real thing), `estimate`. A test holds every published value to these.
+Kinds, from most to least trusted: `measured` (you checked it), `spec` (the maker's or a standard body's own document,
+named in the source), `community` (a widely used figure from anyone else: a shop's listing, a wiki, KiCad's library, a
+layout convention), `default` (a setting that works), `derived` (read off someone else's model: check it against the
+real thing), `estimate`. The rules README ("How far to trust a value") gives each in full, and a test holds every
+published value to these.
 
 ## Reporting a fault or a print
 

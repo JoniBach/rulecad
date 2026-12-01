@@ -16,7 +16,9 @@ bump: minor
   `pla.strength` (39 MPa) is now spec, with the sheet's address.
 - These rules were spec and are now community, as their sources are a shop's listing, a wiki, a convention or someone
   else's page: the 12 bought figures in `bldc2204`; `mx.pitch`, `cutout`, `plate`, `plate_to_pcb`, `travel` and
-  `height_pcb`; `choc.pitch`; `x1c.bed` and `x1c.nozzle`; and `tap_drill` in the eight inch threads (`unc_*`, `unf_10_32`).
+  `height_pcb`; `choc.pitch`; `x1c.bed` and `x1c.nozzle`; `tap_drill` in the eight inch threads (`unc_*`, `unf_10_32`);
+  and the figures read off a shop's page for OpenBuilds' wheel kit (`v-wheel-solid`'s bearings, thread and material,
+  `v-wheel-mini`'s material).
   Their values are unchanged. `cad measured` now lists them among the figures to measure.
 - Some sources say more plainly what they are (`nema14`'s product page, the ASM data sheets behind `al6061`, `al7075`,
   `ss304` and `ti64`); no value changed.

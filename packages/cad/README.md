@@ -288,9 +288,10 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   was read from (`projects/p/project.json: the "printer" field "../x" is not a plain name`): a workspace's own files
   cannot make the tool read or write anywhere but where it means to. In `"uses"`, another object is
   `<project>/<object>`, optionally with `:<variant>` and `@<version>`, never a path to a file.
-- Rules carry `kind`: spec (manufacturer), default (slicer), community (rule of thumb), estimate (a reasoned guess
-  nobody has measured yet), derived (worked out from other figures, such as a board's size read from its design file)
-  or measured (your own test print, which beats the rest), plus `source` and `checked`. `cad check` warns
+- Rules carry `kind`: spec (the maker's or a standard's own document), default (slicer), community (a widely used
+  figure from anyone else, such as a shop's listing or a wiki), estimate (a reasoned guess nobody has measured yet),
+  derived (worked out from other figures, such as a board's size read from its design file) or measured (your own test
+  print, which beats the rest), plus `source` and `checked`; the rules README says what each means. `cad check` warns
   (`rules.estimate`) when an object or an assembly rests on an estimate: a rule it reads, or a seat drawn to an
   estimated fit (a press-fit `shaftBore`), naming each one to measure.
 

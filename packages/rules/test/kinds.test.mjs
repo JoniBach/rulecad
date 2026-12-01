@@ -20,6 +20,7 @@ const THIRD_PARTY = [
   /(^|\.)amazon\.[a-z.]+$/,
   /(^|\.)aliexpress\.[a-z.]+$/,
   /(^|\.)ebay\.[a-z.]+$/,
+  /(^|\.)electrokit\.com$/,
   /(^|\.)wikipedia\.org$/,
   /(^|\.)wiki\.ai03\.com$/,
   /(^|\.)deskthority\.net$/,
@@ -55,6 +56,7 @@ test('the lint catches a listing, a wiki, a convention and a bare name, and pass
     'Cherry MX keyboard layout convention',
     'https://dyer.lafayette.edu/makerspace/bambu-lab-x1-carbon/',
     'https://deskthority.net/wiki/Cherry_MX',
+    'Electrokit, "Solid V Wheel Kit" (an OpenBuilds kit): "Material - Delrin (black)", https://www.electrokit.com/en/solid-v-wheel-kit',
     'ASM, Aluminum 6061-T6',
   ])
     assert.ok(specSourceFault(bad), `${bad} is not spec`);

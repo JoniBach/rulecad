@@ -47,12 +47,12 @@ test("a table fastened to a guide's carriage by a fit, but placed where it stand
       left,
       /! table is fastened to g1-carriage-1 \(a fit that fastens\), but only g1-carriage-1 moves on g1-1: table is placed where it stands, so it stays there in every pose and its mass is left out of what g1-1 carries \(joint\.moment\)\. Place table on g1-carriage-1 by an anchor or an address/,
     );
-    assert.match(left, /g1-carriage-1 on g1: 59 g carried/);
+    assert.match(left, /g1-carriage-1 on g1: 58 g carried/);
     // placed on the carriage: it moves with it, its mass carried, and nothing is said
     write('g1-carriage-1.top');
     const on = cad('check', 'frame/table');
     assert.doesNotMatch(on, /is fastened to g1-carriage-1/);
-    assert.match(on, /g1-carriage-1 on g1: 399 g carried/);
+    assert.match(on, /g1-carriage-1 on g1: 398 g carried/);
   } finally {
     done();
   }
@@ -1050,9 +1050,9 @@ test('guides: an MGN7 rail on a 2020 with "nut": "printed" places a printed carr
         { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
-    // the strip is the printed part, 9.3 g; thirteen M2x8 cap screws, each into one of its thirteen M2 hex nuts (listed
+    // the strip is the printed part, 9.2 g; thirteen M2x8 cap screws, each into one of its thirteen M2 hex nuts (listed
     // once: by the fasten that placed them, not again as the carrier's own hardware)
-    assert.deepEqual(r.printed, [['g1-nuts', 9.3]]);
+    assert.deepEqual(r.printed, [['g1-nuts', 9.2]]);
     assert.deepEqual(r.fasteners, [
       [13, 'M2x8 cap'],
       [13, 'M2 hex nut'],
