@@ -109,7 +109,7 @@ test('sandbox imports: an allowed package reached through a link that leads out 
     // import hook's own refusal, below, is the wall behind it)
     const said = cad.refused(/is a link to .*which a design of this project may not read/, 'check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
-    assert.match(said, /projects\/demo\/node_modules\/@jscad\/modeling/, 'the message names the link');
+    assert.match(said, /projects[\\/]demo[\\/]node_modules[\\/]@jscad[\\/]modeling/, 'the message names the link');
   } finally {
     done();
   }
