@@ -133,6 +133,15 @@ test('FRAME_JOINS marks the joins the kit cannot build yet, and those are refuse
   // estimate is a yes, and only on a join that needs it
   assert.throws(() => box({ ...ask, join: { kind: 'cube', estimate: 'yes' } }), /estimate is true/);
   assert.throws(() => box({ ...ask, join: { kind: 'blind', estimate: true } }), /blind join is built as it stands/);
+  // a join its screws hold has no fitting to choose: said so, not that its fitting is undefined
+  assert.throws(
+    () => box({ ...ask, join: { kind: 'blind', fitting: 'printed' } }),
+    /a blind join has no fitting to choose: its screws hold it\. Leave fitting out \(got "printed"\)/,
+  );
+  assert.throws(
+    () => box({ ...ask, join: { kind: 'end-tap', fitting: 'fitting-motedis-bracket-20-b6' } }),
+    /an end-tap join has no fitting to choose/,
+  );
 });
 
 test("a blind join whose hex key cannot reach its head is refused naming the profile (OpenBeam's slanted slot floor)", () => {

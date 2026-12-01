@@ -309,18 +309,19 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
       'a short list of numbers on one line, as people write them',
     );
     // cad set: a string standing for its kind takes a field of its own; a generated beam is named as that
-    const s = json('set', 'frame/box', 'frame.join.fitting=printed', 'frame.feet=foot');
+    // (a blind join has no fitting to choose, so the field is its screw: #400)
+    const s = json('set', 'frame/box', 'frame.join.screw=M5 button', 'frame.feet=foot');
     assert.deepEqual(
       s.changes.map((c) => [c.op, c.path, c.after]),
       [
-        ['set', 'frame.join.fitting', 'printed'],
+        ['set', 'frame.join.screw', 'M5 button'],
         ['set', 'frame.feet', 'foot'],
       ],
     );
-    assert.deepEqual(JSON.parse(read('frame/assemblies/box.json')).frame.join, { kind: 'blind', fitting: 'printed' });
+    assert.deepEqual(JSON.parse(read('frame/assemblies/box.json')).frame.join, { kind: 'blind', screw: 'M5 button' });
     assert.match(
-      cad('set', 'frame/box', 'frame.join=bracket', '--dry-run'),
-      /dry run, nothing written: projects\/frame\/assemblies\/box\.json\n {2}would be set frame\.join: \{"kind":"blind","fitting":"printed"\} → "bracket"/,
+      cad('set', 'frame/box', 'frame.join=end-tap', '--dry-run'),
+      /dry run, nothing written: projects\/frame\/assemblies\/box\.json\n {2}would be set frame\.join: \{"kind":"blind","screw":"M5 button"\} → "end-tap"/,
     );
     assert.equal(JSON.parse(read('frame/assemblies/box.json')).frame.join.kind, 'blind', 'the dry run wrote nothing');
     const kept = read('frame/assemblies/box.json');
@@ -332,6 +333,13 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
       'frame.profile=2020-bosch',
     ); // a frame the generator refuses
     assert.equal(read('frame/assemblies/box.json'), kept, 'and nothing written');
+    cad.refused(
+      /^not changed: frame: a box: a blind join has no fitting to choose/,
+      'set',
+      'frame/box',
+      'frame.join.fitting=printed',
+    );
+    assert.equal(read('frame/assemblies/box.json'), kept, 'nor here');
     cad.refused(
       /x1 is made by frame\/box's generated frame \(a box\), so it is not in the file to change: .*cad frame frame\/box --expand/,
       'set',

@@ -22,6 +22,8 @@ bump: minor
   1515 the slot's floor slants down into the key's way, and cad check failed a corner (`fasten.access`). The
   generators now refuse it by name, asking the question cad's frame sizing asks (`blindKeyBlocked`, moved here from
   cad), and name the joins left.
+- A blind or end-tap join given a fitting (its screws hold it, so it has none) was made with the fitting ignored. It
+  is now refused, saying the join has no fitting to choose.
 - A shelf with no clear bay was refused with "the height is above 0" first; it now gives the bay alone.
 
 ### Added
@@ -36,4 +38,4 @@ bump: minor
 For someone upgrading: frames asked for by `outside` come out smaller, by the height of their feet and caps (and by
 a foot's rim, 4 mm across, on levelling feet), so their printed lengths move; frames asked for by `inside` do not
 change. Code that read `FRAME_JOINS[kind]` as `'face'` or `'node'` reads `FRAME_JOINS[kind].corners`. A generated frame
-joined cube, or bracket, gusset, hidden or anchor with no fitting, needs `estimate: true` to be made as before.
+joined cube, or bracket, gusset, hidden or anchor with no fitting, needs `estimate: true` to be made as before, and a blind or end-tap join loses any `fitting` it was given.

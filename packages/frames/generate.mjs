@@ -809,6 +809,10 @@ function buildable(w, join, given) {
     throw new Error(
       `${w}: join.estimate is true, to make a frame whose join the kit cannot build yet and have cad check it by its estimate, or left out (got ${shown(join.estimate)})`,
     );
+  if (join.fitting != null && !spec.fitting)
+    throw new Error(
+      `${w}: ${/^[aeiou]/.test(join.kind) ? 'an' : 'a'} ${join.kind} join has no fitting to choose: its screws hold it. Leave fitting out (got ${shown(join.fitting)})`,
+    );
   if (join.fitting === 'printed' && !spec.printed)
     throw new Error(
       `${w}: a ${join.kind} join's fitting is ${spec.fitting}, which the kit does not print: give a bought one's set by name${setsOf(spec.bought, given).length ? ` (${setsOf(spec.bought, given).join(', ')})` : ''}`,
