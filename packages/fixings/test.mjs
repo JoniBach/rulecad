@@ -967,9 +967,9 @@ test("one place for each shape: a seat shapes has a helper for is shapes' helper
       depth: t.reach,
       at: [-8, 0, 4],
       into: '+x',
-      bridge: x1c.rules.bridge.value,
+      bridge: x1c.rules.bridge.value * DEFAULTS.bridge_share.value,
     }),
-    'a nut slot from the side',
+    "a nut slot from the side, its roof's flat a share of the printer's bridge",
   );
 });
 
@@ -988,15 +988,18 @@ test('seats: a nut pocket for M4 is what the lever bench draws by hand, and pock
   near(byHand.flats, p.flats, 1e-9, 'flats');
   near(byHand.height, p.depth, 1e-9, 'depth');
   near(byHand.hole, p.hole, 1e-9, 'hole');
+  // on its side, the hexagon's 4.1 mm top flat rises 0.05 mm at 45° each end to a flat a share of the printer's
+  // bridge wide (#393): the bench's own call, given that bridge
+  const flat = bx.bridge.value * DEFAULTS.bridge_share.value;
   near(
     vol(nutPocket('M4', { at: [5, 6, 7], into: '-y' })),
-    vol(shapesNutPocket({ ...byHand, at: [5, 6, 7], into: '-y' })),
+    vol(shapesNutPocket({ ...byHand, at: [5, 6, 7], into: '-y', bridge: flat })),
     1e-9,
     "the same solid as the bench's own call",
   );
   assert.deepEqual(
     bb(nutPocket('M4', { at: [5, 6, 7], into: '-y' })),
-    bb(shapesNutPocket({ ...byHand, at: [5, 6, 7], into: '-y' })),
+    bb(shapesNutPocket({ ...byHand, at: [5, 6, 7], into: '-y', bridge: flat })),
   );
   assert.equal(nutPocketModel('M4', { fit: 'slip' }).flats, 7.2);
   assert.equal(nutPocketModel('M4', { fit: 'press' }).flats, 7.05);
@@ -1053,7 +1056,8 @@ test("seats: a nut slot's roof bridges or rises, a square nut slot drops in from
   assert.equal(t.into, '+x');
   near(t.reach, 15 + 7.2 / (2 * Math.cos(Math.PI / 6)), 1e-3, "in past the axis by the nut's corner");
   assert.equal(t.span, 7.2);
-  assert.equal(t.rise, 1.1, 'wider than the 5 mm bridge: up at 45° to a 5 mm flat');
+  assert.equal(t.flat, 4, "0.8 of the printer's 5 mm bridge, for a margin");
+  assert.equal(t.rise, 1.6, 'wider than that: up at 45° to a 4 mm flat');
   assert.ok(
     t.findings.some((f) => f.code === 'nutTrap.side'),
     'and which side the screw comes from is said',
@@ -1192,8 +1196,10 @@ test('printable: a fixing is bought; a hole or a seat says how it prints', () =>
     }
   }
   assert.throws(() => printable(3), /printable: give a fixing's model, or a hole's, a seat's or a thread's/);
-  // a long hexagon's flat on top, past the printer's bridge, is a warning
-  assert.equal(printable(nutPocketModel('M12', { into: '+x' }))[0].level, 'warn');
+  // a long hexagon's flat on top rises at 45° to one the printer bridges (#393)
+  const m12 = nutPocketModel('M12', { into: '+x' });
+  assert.equal(printable(m12)[0].level, 'pass');
+  assert.ok(m12.rise > 0 && m12.flat === 4, `a ${m12.flat} mm flat, ${m12.rise} mm up`);
   assert.equal(printable(countersinkModel('M3', { into: '+z', printer: { overhang: 40 } }))[0].level, 'warn');
 });
 
@@ -2640,9 +2646,8 @@ test('printable: every drawn feature says how it prints, and what is bought says
     printable(screwModel('M3x12 cap'))[0].text,
     /or draw it with its thread to print it \(\{ display: 'thread' \}\)/,
   );
-  // a warning where the printer would struggle: a standard flank past its overhang, a bridge past its span
+  // a warning where the printer would struggle: a standard flank past its overhang
   assert.equal(printable(threadModel('M10', { length: 20, flanks: 'standard' }))[0].level, 'warn');
-  assert.equal(printable(nutPocketModel('M12', { into: '+x' }))[0].level, 'warn');
 });
 
 test('the rules this package adds say what they are and where they come from', () => {

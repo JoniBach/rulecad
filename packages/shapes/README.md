@@ -61,11 +61,15 @@ const window = gabled([-1, 1], [-1, 4], [10, 13]);                              
 
 The printed side of a bearing or a shaft. Each one prints without supports in the orientation it is drawn for, and takes
 its sizes from rules: the bearing's from its rule set, the fit from the printer's (`hole_comp`, `fit`, `press`, `slip`).
+Going up from the bed (`into: '+z'`), every bore ends in a 45° cone, never a flat roof: a blind seat's, a plain
+bearing's or a pulley's bore, and a linear bearing's rod hole. One that goes through (`through: true`) runs out of the
+far face, `thickness` from the face it starts at (`bearingSeat` and `lm8uuPocket`; a plain bore's `length` is its
+thickness), and past it still ends in a cone, so a part thicker than that there gets no roof to bridge.
 
 ```js
 import { bearingSeat, seatSize, shaftBore, plainBearing, pulleyBore, shaftShoulder, clipGroove } from '@rulecad/shapes'
 
-const seat = bearingSeat(v['608'], { fit: 'press', printer: v.x1c, at: [0, 0, 12], into: '-z', through: true, relief: 5 })
+const seat = bearingSeat(v['608'], { fit: 'press', printer: v.x1c, at: [0, 0, 12], into: '-z', through: true, thickness: 12 })
 seat.seat.pocket                                     // 22.05: the diameter as drawn; clearance -0.05 once printed
 plainBearing(8, { length: 10, printer: v.x1c, at: [0, 0, 10], into: '-z', through: true })    // a bore to subtract
 plainBearing(8, { length: 10, wall: 2, printer: v.x1c })                                      // a bush, standing up, to add
@@ -124,12 +128,15 @@ import { countersink, teardropHole, nutPocket, crushRibs, wallOpening } from '@r
 countersink({ hole: v.hole, head: v.head, length: 16, at: [x, y, 0], into: '+z' }) // flat head flush with the face
 teardropHole({ d: v.hole, length: 20, at: [-10, 0, 5], into: '+x' })              // across a part: a 45° pointed roof
 nutPocket({ flats: v.flats, height: v.height, hole: v.hole, at: [x, y, 0], into: '+z' })
+nutPocket({ flats: v.flats, height: v.height, hole: v.hole, at: [-10, 0, 5], into: '+x', bridge: 4 }) // on its side
 crushRibs({ at: [[-9.4, 5], [9.4, 5]], into: [[1, 0], [-1, 0]], z: [3, 5], radius: 0.84, protrude: 0.5 }) // to add
 wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y', bridge: v.x1c.bridge })
 ```
 
 - A countersink from the side (`into` ±x or ±y) is a teardrop: its round parts get a 45° ridge on top.
-- A nut pocket going up from the bed gets a 45° hexagonal roof to the hole; across a part, a flat top (a short bridge).
+- A nut pocket going up from the bed gets a 45° hexagonal roof to the hole; across a part, a flat top as long as the
+  hexagon's side, and given `bridge`, a longer one rises at 45° from each end to a flat that wide (`@rulecad/fixings`
+  gives 0.8 of the printer's bridge, for a margin).
 - An opening wider than the printer's `bridge` rises at 45° each side to a flat that wide.
 - Cutters start a little outside the face they enter by, so no faces lie on each other.
 

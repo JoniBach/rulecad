@@ -693,8 +693,10 @@ export function carrierModel(where, o = {}) {
     // from the side, its corners across the slot; or, where the carrier is too narrow for that and it is one carrier,
     // from its end, its flats across the slot. The lowest place for the nut, floor layers above the carrier's bottom,
     // where the carrier is wide enough round it
-    const place = (into) => {
-      const t = nutTrapModel(o.thread, { axis: 'z', into, depth: 20, ...fx }),
+    // (the slot's roof is drawn to fixings' flat, a share of the printer's bridge for a margin; where the carrier has no
+    // room for the higher roof that makes, to the printer's whole bridge, and its finding says the margin is gone)
+    const place = (into, flat) => {
+      const t = nutTrapModel(o.thread, { axis: 'z', into, depth: 20, ...fx, ...(flat ? { flat } : {}) }),
         corner = r3(t.width / COS30),
         acrossIt = into === '+y' ? corner : t.width;
       for (let vb = r3(bottom - floor); vb - t.gap - t.rise - roofMin >= top - 1e-9; vb = r3(vb - layer))
@@ -702,8 +704,15 @@ export function carrierModel(where, o = {}) {
           return { t, corner, vb, into, along: into === '+y' ? t.width : corner };
       return { t, corner, into };
     };
-    let pick = place('+y');
-    if (pick.vb == null && count === 1) pick = place('+x');
+    const tryAll = (flat) => {
+      const side = place('+y', flat);
+      return side.vb == null && count === 1 ? place('+x', flat) : side;
+    };
+    let pick = tryAll();
+    if (pick.vb == null) {
+      const whole = tryAll(pick.t.bridge);
+      if (whole.vb != null) pick = whole;
+    }
     const { t, corner, vb } = pick;
     if (vb == null) {
       const widest = Math.max(...[...Array(41)].map((_, i) => half(top + ((bottom - top) * i) / 40)));
@@ -890,8 +899,15 @@ function carrierSolid(m, fx) {
         mid = -(m.levels.nutBottom + m.levels.nutTop) / 2;
       cuts.push(
         m.nut.from === 'side'
-          ? nutTrap(m.thread, { axis: 'z', into: '+y', depth: half, at: [x, -half, mid], ...fx })
-          : nutTrap(m.thread, { axis: 'z', into: '+x', depth: x + 1, at: [-1, 0, mid], ...fx }),
+          ? nutTrap(m.thread, {
+              axis: 'z',
+              into: '+y',
+              depth: half,
+              at: [x, -half, mid],
+              ...fx,
+              flat: m.nut.model.flat,
+            })
+          : nutTrap(m.thread, { axis: 'z', into: '+x', depth: x + 1, at: [-1, 0, mid], ...fx, flat: m.nut.model.flat }),
       );
     } else cuts.push(hole(m.thread, { kind: 'insert', into: '+z', at: [x, 0, -m.levels.bottom], ...fx }));
   }

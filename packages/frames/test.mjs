@@ -5501,9 +5501,10 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   assert.equal(bracketModel('4040-bosch-l').thread, 'M8');
   // An MGN7's M2 screws on a 2020: no M2 slot nut is sold, so the rail asks for the printed carrier strip by name. A nut
   // a hole, 13 at its 15 mm pitch: 189 mm long. Each nut holds what the plastic over it takes in shear before it punches
-  // through: PLA's 39 MPa over √3 = 22.517 MPa, round the nut's 4 mm flats (perimeter 2√3 × 4 = 13.856 mm), 3 mm deep
-  // (roof 3.2 less the carrier's top 0.2): 22.517 × 13.856 × 3 = 936.0 N. An MGN7C pulled off at its whole 1240 N
-  // static rating hangs on the two screws under its 22.5 mm length (15 mm apart): 620 N each, 1.51 times under that
+  // through: PLA's 39 MPa over √3 = 22.517 MPa, round the nut's 4 mm flats (perimeter 2√3 × 4 = 13.856 mm), 2.9 mm deep
+  // (the slot's roof at 3.2, less its 0.1 mm rise to a 4 mm flat, #393, less the carrier's top 0.2): 22.517 × 13.856 ×
+  // 2.9 = 904.8 N. An MGN7C pulled off at its whole 1240 N static rating hangs on the two screws under its 22.5 mm
+  // length (15 mm apart): 620 N each, 1.46 times under that
   const m7 = railModel('rail-mgn7', { length: 200 }),
     g7 = guideFit(m7, '2020-misumi-hfs5', { from: 100, beam: 400, nut: 'printed' });
   assert.deepEqual(
@@ -5516,14 +5517,14 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   const hold = g7.findings[1].values.hold;
   within(
     hold,
-    (39 / Math.sqrt(3)) * 2 * Math.sqrt(3) * 4 * 3,
+    (39 / Math.sqrt(3)) * 2 * Math.sqrt(3) * 4 * 2.9,
     0.001,
-    'each nut punches through 3 mm of PLA round its flats',
+    'each nut punches through 2.9 mm of PLA round its flats',
   );
-  assert.ok(Math.abs(hold / (1240 / 2) - 1.51) < 0.01);
+  assert.ok(Math.abs(hold / (1240 / 2) - 1.46) < 0.01);
   assert.match(
     g7.findings[1].text,
-    /^its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi \(carrier-6-misumi-m2-nut-x13\), one at each hole 15 mm apart: 189 mm long, 9\.33 g, slid in from the beam's end; each nut holds about 936 N/,
+    /^its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi \(carrier-6-misumi-m2-nut-x13\), one at each hole 15 mm apart: 189 mm long, 9\.29 g, slid in from the beam's end; each nut holds about 905 N/,
   );
   within(g7.carrier.grams, (g7.carrier.volume * 1.26) / 1000, 0.001, "grams from its volume at PLA's 1.26 g/cm³");
   // an MGN15's M3 on MISUMI's 4040 the same way; and where no carrier fits the slot, it fails by name with why

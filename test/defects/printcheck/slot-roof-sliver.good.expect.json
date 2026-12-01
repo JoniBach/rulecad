@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a slot's roof whose strip of slope ends on a flat shelf is held on one side only: a ledge",
+  "finding": "gap-print-without-supports-claims-11",
+  "code": "print.ledge",
+  "level": "warn"
+}

@@ -1331,11 +1331,15 @@ Its model has `section` (in the slot's frame), `cavity`, `clearance`, `least` (i
 `carrier.printable`, `carrier.first-layer`, `carrier.hold`, `carrier.mass`, and the nut trap's `nutTrap.printable`.
 `carrier(m, { pose })` is its solid in the slot's frame, or laid on the bed with `pose: 'print'`.
 
+The nut's slot is `fixings`' `nutTrap`, whose roof rises at 45° to a flat 0.8 of the printer's bridge wide, for a
+margin. Where the carrier has no room for that higher roof (an M5 nut in an 8 mm slot), the roof is drawn to the
+printer's whole bridge, and its `nutTrap.printable` finding says so.
+
 | Carrier | Length | Clear of the slot | Holds (estimate) | Grams (PLA) |
 |---|---|---|---|---|
 | M5 nut in MISUMI's 8 mm slot (HFS6-3030) | 13 mm | 0.2 mm | 624 N (the 1 mm over the nut) | 0.94 |
-| M4 nut in Rexroth's 8 mm slot (30x30) | 12 mm | 0.2 mm | 1802 N | 1.05 |
-| M3 nut in MISUMI's 6 mm slot (HFS5-2020), from its end | 11 mm | 0.2 mm | 794 N | 0.39 |
+| M4 nut in Rexroth's 8 mm slot (30x30) | 12 mm | 0.2 mm | 1529 N | 1.02 |
+| M3 nut in MISUMI's 6 mm slot (HFS5-2020), from its end | 11 mm | 0.2 mm | 579 N | 0.37 |
 | M3 insert in MISUMI's 8 mm slot | 12 mm | 0.2 mm | 618 N | 1.51 |
 | Four M5 nuts at 20 mm in MISUMI's 8 mm slot | 73 mm | 0.2 mm | 624 N each | 6.63 |
 

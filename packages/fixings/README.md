@@ -250,7 +250,10 @@ printer lacks is the X1C's, and a finding says so.
 the part along `into`: `-z` down from a top face (the default), `+z` up from the bed, or `+x`, `-x`, `+y`, `-y`
 across the part. `axis: 'x'` says the same for a model with no place yet. Standing up, a hole is round. On its side it
 is a teardrop through shapes' `teardropHole`, with a 45° roof. A blind hole going down gets a lead-in chamfer at its
-mouth (the printer's `chamfer`), and one going up from the bed ends in a 45° point, so its end needs no bridge.
+mouth (the printer's `chamfer`), and one going up from the bed ends in a 45° point, so its end needs no bridge. So
+does a through hole going up from the bed that stops short of the `thickness` given; given no thickness, it runs out
+of the far face where the part is as thick as its depth, and past that it ends in a point too, so a part thicker
+there gets no flat roof over it. Its finding (`hole.printable`) says which.
 
 Depth: a clearance hole needs the thickness it passes through (`depth`, or `thickness`, the part's there). A pilot defaults to the thread's `pilot_depth`, or 2.5
 diameters where it has none; an insert hole to `insert_depth` (the insert and 1 mm), or `insert_length` when it goes
@@ -272,8 +275,14 @@ console.log(jscad.measurements.measureVolume(part) < 30 * 20 * 8); // true
 
 ## Seats
 
-Each seat prints without supports in the direction it is drawn for, says so in a finding (`counterbore.printable`
-and the like, which `printable(model)` returns), and is checked by `@rulecad/printcheck` in this package's tests.
+Each seat below prints without supports in the direction it is drawn for, says so in a finding
+(`counterbore.printable` and the like, which `printable(model)` returns), and is checked by `@rulecad/printcheck` in
+this package's tests. The one exception is a countersink going up from the bed whose hole stops inside the part: its
+hole ends in a flat roof, as wide as the hole. Cut that hole with `hole`, which ends it in a point.
+
+A flat roof a seat draws is no wider than 0.8 of the printer's `bridge` (`DEFAULTS.bridge_share`, an estimate until the
+fixings coupon measures it): where the seat is wider, its roof rises at 45° to a flat that wide, so a roof that sags a
+little, or a slicer that measures it a little wide, still prints. On the X1C, whose bridge is 5 mm, that flat is 4 mm.
 
 | Function | What it cuts | Sized from |
 |---|---|---|
@@ -289,7 +298,8 @@ Each has a twin with `Model` on its name (`counterboreModel`) that gives the num
 `thickness`, the part's thickness where the seat is cut, and is refused by name where it would be deeper than the part.
 
 - **Counterbore.** Going down from a top face it is a plain step. Going up from the bed, its seat ends in a 45° cone
-  from the bore to the hole, so nothing spans, and the head bears on the cone's rim. On its side, the seat and the
+  from the bore to the hole, so nothing spans, and the head bears on the cone's rim; with `length`, the screw's hole
+  ends in a 45° point as a hole does, where it stops short of `thickness` or no thickness is given. On its side, the seat and the
   hole are one teardrop cutter. A hexagon head's seat clears its corners and no more: give `diameter` for a socket.
 - **Countersink.** A 90° head goes through shapes' `countersink`. An inch screw's 82° cone is drawn here in the same
   form, since shapes' helper takes no angle. The seat is as wide as the head's theoretical sharp edge, so any head
@@ -297,10 +307,12 @@ Each has a twin with `Model` on its name (`counterboreModel`) that gives the num
 - **Nut pocket.** `fit` is `snug` by default (no clearance once printed, so the nut cannot turn), or `slip`, `press`,
   or a clearance in mm. Where the printer has a measured `nut_fit`, snug is that clearance; a slot's and a closed
   pocket's slip is the printer's `nut_slip` where it has one. A hexagon goes through shapes' `nutPocket`: open from above, with a 45° roof going up from
-  the bed, and with a flat on top across a part. A square pocket is drawn here, turned corner up across a part.
+  the bed, and with a flat on top across a part, whose sides are as long as the flat. Where that is longer than the
+  roof's flat may be (from M5 on the X1C), it rises at 45° from each end to one that wide. A square pocket is drawn
+  here, turned corner up across a part.
 - **Nut slot.** `depth` is from the face to the screw's axis, and `at` is the point on the face level with the nut's
   middle. From the side of a screw standing up (`axis: 'z'`), the slot goes through shapes' `wallOpening`: its roof
-  bridges, and where the nut is wider than the printer bridges it rises at 45° to a flat as wide as it can span. Then
+  bridges, and where the nut is wider than the roof's flat may be it rises at 45° to a flat that wide (4 mm on the X1C). Then
   the floor is flat and the roof is not, so bring the screw in through the floor. Dropped in from the top of a screw
   lying down (`axis: 'x'`, `into: '-z'`), the slot is open above and ends in the nut's own outline.
 - **A nut put in mid-print.** `captiveNutModel` reports `pause`, the height where the pocket's walls end, and `layer`,
@@ -1032,7 +1044,7 @@ with its `rule`, `kind` and `source`.
 | Nut pocket | flats = nut flats + hole_comp + fit; depth = nut height + 2 layers | The kit's lever bench (`examples/bench`) |
 | A hexagon's corners | across corners = flats / cos 30° | Geometry |
 | Nut slot | reach = depth + flats / (2 cos 30°) for a hexagon, depth + flats / 2 for a square | Geometry |
-| Roof too wide to bridge | rise = (span - bridge) / 2, at 45° | `@rulecad/shapes` `wallOpening` |
+| Roof too wide to bridge | rise = (span - flat) / 2, at 45°, where flat = 0.8 bridge | `@rulecad/shapes` `wallOpening` and `nutPocket`; the share is this package's margin (#393) |
 | Thread engaged | depth = engagement × major diameter: 1 in steel, 2 in aluminium, 2.5 in plastic | `engagement` in `@rulecad/rules` (Nord-Lock and Bossard for metal, Bambu Lab for plastic) |
 | Pitch diameter | d2 = d - 0.6495 P, for a 60° thread | ISO 68-1 basic profile |
 | A screw's mass | m = ρ (π/4 d2² L + head volume), with ρ = 7.85 g/cm³ for steel, 8.0 for stainless | EN 1991-1-1 table A.4; ASM, AISI 304 (in `@rulecad/rules`) |

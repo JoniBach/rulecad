@@ -310,14 +310,17 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
     return t >= -tol && t <= 1 + tol && Math.hypot(pt[0] - a[0] - t * dx, pt[1] - a[1] - t * dy) <= tol;
   };
   const along = (a, b, c, d) => {
-    // c–d lies on the line of a–b and overlaps it (an edge matched exactly, or by a part of it: a T-junction)
-    const dx = b[0] - a[0],
+    // c–d lies on the line of a–b and overlaps it (an edge matched exactly, or by a part of it: a T-junction). Within
+    // a hairline: a sliver face along an underside's edge is left out above, and the edge it leaves is bent off the
+    // wall's by up to that much (#393)
+    const tol = Math.max(eps, HAIRLINE),
+      dx = b[0] - a[0],
       dy = b[1] - a[1],
       l = Math.hypot(dx, dy);
     if (l < eps) return false;
     if (
-      Math.abs((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / l > eps ||
-      Math.abs((d[0] - a[0]) * dy - (d[1] - a[1]) * dx) / l > eps
+      Math.abs((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / l > tol ||
+      Math.abs((d[0] - a[0]) * dy - (d[1] - a[1]) * dx) / l > tol
     )
       return false;
     const t0 = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (l * l),
@@ -373,16 +376,29 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
     });
     return [...out.values()];
   };
-  // The top edges of walls that reach a level from below: an underside's edge lying along one is held up there
-  const wallsAt = (z, tol = eps) =>
-    polys
-      .filter((p) => Math.min(...p.map((v) => v[2])) < z - tol)
-      .flatMap((p) =>
-        p.flatMap((a, i) => {
-          const b = p[(i + 1) % p.length];
-          return Math.abs(a[2] - z) <= tol && Math.abs(b[2] - z) <= tol ? [[a, b]] : [];
-        }),
-      );
+  // The top edges of walls that reach a level from below: an underside's edge lying along one is held up there. A wall
+  // is a face that reaches down past the level's half layer, or a face sloped no flatter than the printer builds (the
+  // overhang limit) whose foot stands on one: a boolean cuts the top of a 45° roof beside a hole into slivers that dip
+  // less than half a layer, and the roof's edge along one is held all the same (a nut slot's roof, #393)
+  const steep = Math.cos(((90 - printer.overhang - 1) * Math.PI) / 180),
+    vkey = (v) => `${v[0]},${v[1]},${v[2]}`;
+  const wallsAt = (z, tol = eps) => {
+    const low = (p) => Math.min(...p.map((v) => v[2])),
+      reach = polys.filter((p) => low(p) < z - tol),
+      feet = new Set(reach.flatMap((p) => p.filter((v) => v[2] < z - eps).map(vkey)));
+    const slivers = polys.filter((p) => {
+      if (low(p) >= z - eps || low(p) < z - tol) return false;
+      const n = areaNormal(p),
+        l = Math.hypot(...n);
+      return l > 0 && Math.abs(n[2]) / l <= steep && p.some((v) => v[2] < z - eps && feet.has(vkey(v)));
+    });
+    return [...reach, ...slivers].flatMap((p) =>
+      p.flatMap((a, i) => {
+        const b = p[(i + 1) % p.length];
+        return Math.abs(a[2] - z) <= tol && Math.abs(b[2] - z) <= tol ? [[a, b]] : [];
+      }),
+    );
+  };
   // (a smoothed surface has many small undersides at a height: what starts in mid-air and what hangs as a ledge are
   // said once per height, with how many and the worst; each bridge on its own)
   for (const [z, level] of levels) {
@@ -1256,18 +1272,27 @@ export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
     };
   const near = at.map(() => new Set()),
     facing = at.map(() => 0);
+  // (a sliver thinner than a hairline, corners nearly in a line, faces nowhere: a boolean leaves them where a cone breaks
+  // out of a face, and a point at the end of one is no tip hanging down, #393. It still joins the pieces)
+  const sliver = polys.map((p) => {
+    const longest = Math.max(...p.map((v, i) => Math.hypot(...sub(p[(i + 1) % p.length], v))));
+    return Math.hypot(...areaNormal(p)) / (longest || 1) < HAIRLINE;
+  });
   faces.forEach((f, n) => {
+    if (sliver[n]) return;
     const z = areaNormal(polys[n])[2];
     for (const v of f) facing[v] += z;
   });
-  for (const f of faces)
+  faces.forEach((f, n) => {
     for (let i = 0; i < f.length; i++) {
       const a = f[i],
         b = f[(i + 1) % f.length];
       up[find(a)] = find(b);
+      if (sliver[n]) continue;
       near[a].add(b);
       near[b].add(a);
     }
+  });
   const by = new Map();
   for (const f of faces) {
     const r = find(f[0]),
