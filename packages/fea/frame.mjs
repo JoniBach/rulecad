@@ -1644,9 +1644,11 @@ export function subdivide(model, pieces = 4) {
  */
 /**
  * @typedef {object} SizingLimits What every design must meet; leave one out and it sets nothing
- * @property {({ node: string | number, limit: number, along?: Vec3 } | { member: string | number, limit: number, from?: number, to?: number, along?: Vec3 })[]} [deflection]
+ * @property {({ node: string | number, limit: number, along?: Vec3 } | { member: string | number, limit: number, from?: number, to?: number, along?: Vec3, held?: number[] })[]} [deflection]
  *   a node, or a member between two distances from its start (mm, its whole length if left out), moves no more than
- *   limit mm along `along` (gravity's direction, else the whole movement)
+ *   limit mm along `along` (gravity's direction, else the whole movement); with held (distances from the member's start
+ *   where it is held), a member's movement is measured from the line through its movement at the first and last of
+ *   them (at the one, where there is one): its own bending, not the movement of what carries it
  * @property {{ margin: number }} [stress] each member's peak stress times margin stays under its material's strength:
  *   every choice a group may take needs a strength and a section modulus, or sizing is refused
  * @property {{ factor: number, euler?: number }} [buckling] the whole frame's first buckling factor is at least
@@ -1672,7 +1674,7 @@ const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits'];
 // a choice's keys: the ones sizing reads, and two a caller may carry along for its own use (profileChoices gives both)
 const CHOICE_KEYS = ['name', 'section', 'material', 'mass', 'cost', 'roll', 'profile', 'title'];
 const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
-  DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases'];
+  DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases', 'held'];
 
 /**
  * The lightest section for each group of members that meets the limits: each group (members that must match, a pair
@@ -1870,7 +1872,20 @@ export function sizing(model, o = {}) {
     const start = nodePos(mine[0].a),
       end = nodePos(mine[mine.length - 1].b),
       len = Math.hypot(...end.map((v, k) => v - start[k]));
-    return { ...d, along, start, dir: end.map((v, k) => (v - start[k]) / len), from: d.from ?? 0, to: d.to ?? len };
+    if (d.held != null && !(Array.isArray(d.held) && d.held.length && d.held.every((z) => Number.isFinite(z))))
+      refuse(
+        'input',
+        `limits.deflection ${i + 1}'s held is a list of distances from the member's start where it is held, in mm (got ${said(d.held)})`,
+      );
+    return {
+      ...d,
+      along,
+      start,
+      dir: end.map((v, k) => (v - start[k]) / len),
+      from: d.from ?? 0,
+      to: d.to ?? len,
+      ...(d.held ? { held: [Math.min(...d.held), Math.max(...d.held)] } : {}),
+    };
   });
   for (const [k, known] of Object.entries(LIMIT_KEYS))
     if (L[k] != null) {
@@ -2050,19 +2065,39 @@ export function sizing(model, o = {}) {
         let v = 0;
         const along = (u) => Math.abs(d.along ? dot(u, d.along) : Math.hypot(...u));
         if (d.node != null) v = along(s.displacements[d.node].slice(0, 3));
-        else
+        else {
+          // each station along the member: where it is (mm from its start) and how it moves
+          const pts = [];
           s.elements.forEach((r, i) => {
             if (memberOf(m.elements[i], i) !== String(d.member)) return;
             const a = m.nodes[m.elements[i].a];
             r.along.x.forEach((x, k) => {
-              const p = a.map((c, j) => c + r.axes[0][j] * x),
-                z = dot(
+              const p = a.map((c, j) => c + r.axes[0][j] * x);
+              pts.push({
+                z: dot(
                   p.map((c, j) => c - d.start[j]),
                   d.dir,
-                );
-              if (z >= d.from - 1e-6 && z <= d.to + 1e-6) v = Math.max(v, along(r.along.d[k]));
+                ),
+                u: r.along.d[k].slice(0, 3),
+              });
             });
           });
+          // held: from the line through its movement where it is held first and last (or the one place)
+          const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
+          const h0 = d.held && pts.length ? near(d.held[0]) : null,
+            h1 = h0 ? near(d.held[1]) : null;
+          const chord = (z) =>
+            !h0
+              ? [0, 0, 0]
+              : Math.abs(h1.z - h0.z) < 1e-9
+                ? h0.u
+                : h0.u.map((c, j) => c + ((h1.u[j] - c) * (z - h0.z)) / (h1.z - h0.z));
+          for (const q of pts)
+            if (q.z >= d.from - 1e-6 && q.z <= d.to + 1e-6) {
+              const b = chord(q.z);
+              v = Math.max(v, along(q.u.map((c, j) => c - b[j])));
+            }
+        }
         worse({
           limit: 'deflection',
           where: d.node != null ? String(d.node) : String(d.member),

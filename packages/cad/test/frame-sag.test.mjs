@@ -30,7 +30,10 @@ test('frame.deflection: a 3 m rail of 2020 on its own weight alone fails its spa
     assert.equal(sag[0].refs.beam, 'x1');
     assert.equal(sag[0].values.limit, 8.333);
     assert.ok(sag[0].values.sag > 9.5 && sag[0].values.sag < 10.2, `${sag[0].values.sag} mm`);
-    assert.match(sag[0].text, /^x1 along its length, at its worst 1500 mm from its end a, sags [\d.]+ mm/);
+    assert.match(
+      sag[0].text,
+      /^x1 along its length \(its own bending, from where it is held\), at its worst 1500 mm from its end a, sags [\d.]+ mm/,
+    );
     // the picture's figure: the worst movement along the beam, from its elements' stations, not its two end nodes
     const shape = JSON.parse(
       execFileSync(
@@ -59,6 +62,52 @@ test('frame.deflection: a 3 m rail of 2020 on its own weight alone fails its spa
   }
 });
 
+test("frame.deflection: a beam's own sag is its bending from where it is held, so a short beam hanging from a rail is not failed for the rail's sag, and a cantilever is", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/frame/project.json', PROJECT);
+    // a 1500 mm rail held at its ends (its own sag about 0.66 mm, against 4.17 mm) and a 60 mm stub hanging from its
+    // middle: the stub moves down 0.66 mm with the rail, against its own 60 / 360 = 0.17 mm, and bends hardly at all
+    write(ws, 'projects/frame/assemblies/stub.json', {
+      title: 'A rail and a stub',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [1500, 0, 0] },
+        { id: 'z1', beam: { profile: '2020-misumi-hfs5' }, from: [750, 0, -10], to: [750, 0, -70] },
+      ],
+      joins: [{ kind: 'blind', a: 'z1.a', b: 'x1.bottom@750' }],
+      frame: { supports: { 'x1.a': 'pinned', 'x1.b': 'resting' } },
+    });
+    const stub = cad.findings('check', 'frame/stub', '--json').filter((x) => x.code === 'frame.deflection');
+    assert.deepEqual(
+      stub.map((x) => [x.level, x.refs.beam]),
+      [['pass', 'x1']],
+      stub.map((x) => x.text).join('\n'),
+    );
+    // and cad frame --size holds the stub to the same: no deeper profile anywhere to hold the stub still
+    const sized = JSON.parse(cad('frame', 'frame/stub', '--size', '--json'));
+    assert.ok(sized.sizing.ok);
+    assert.deepEqual(
+      sized.sizing.groups.map((g) => g.choice),
+      ['2020-misumi-hfs5', '2020-misumi-hfs5'],
+      JSON.stringify(sized.sizing.groups.map((g) => g.governs)),
+    );
+    // the same rail held at one end only, a cantilever: its tip's drop, w L⁴ / 8 E I, about 5.9 mm, against 4.17 mm
+    write(ws, 'projects/frame/assemblies/arm.json', {
+      title: 'An arm',
+      kind: 'fit',
+      items: [{ id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [1500, 0, 0] }],
+      frame: { supports: { 'x1.a': 'fixed' } },
+    });
+    const arm = cad.findings('check', 'frame/arm', '--json').filter((x) => x.code === 'frame.deflection');
+    assert.equal(arm.length, 1);
+    assert.equal(arm[0].level, 'fail');
+    assert.ok(arm[0].values.sag > 5.5 && arm[0].values.sag < 6.3, `${arm[0].values.sag} mm at the tip`);
+  } finally {
+    done();
+  }
+});
+
 test('frame.deflection: a short box says only the beam nearest its span limit, as a pass', () => {
   const { ws, cad, done } = workspace();
   try {
@@ -72,7 +121,7 @@ test('frame.deflection: a short box says only the beam nearest its span limit, a
     const sag = cad.findings('check', 'frame/box', '--json').filter((x) => x.code === 'frame.deflection');
     assert.equal(sag.length, 1);
     assert.equal(sag[0].level, 'pass');
-    assert.match(sag[0].text, /^of the 12 beams, the nearest its limit is [xy]\d: along its length/);
+    assert.match(sag[0].text, /^of the 12 beams, the nearest its limit is [xy]\d: along its length \(its own bending/);
   } finally {
     done();
   }

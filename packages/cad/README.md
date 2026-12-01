@@ -1086,9 +1086,11 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   `estimate` while any join's spring is one, even where the springs change no figure; `measured` when every join's
   is; `beams` with no joins); the rigid figure is the least the sag can be. The limit is a rail's own parallelism
   under a guide, else `"frame": { "limit": 0.2 }`, else the task's accuracy, else the beam's span over 360. Over it fails.
-  Every beam is held to its own span over 360 too (or `frame.limit` where given; never the task's accuracy), by its worst sag anywhere along its length (each element's stations,
-  not only its ends and joins), loaded or not: each beam over it fails, and where none is, the beam nearest its limit is
-  said as the one pass. A 3 m rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1:
+  Every beam is held to its own span over 360 too (or `frame.limit` where given; never the task's accuracy), by its
+  worst sag anywhere along its length (each element's stations, not only its ends and joins), loaded or not: each beam
+  over it fails, and where none is, the beam nearest its limit is said as the one pass. That sag is the beam's own
+  bending, measured from the line through where it is held (its supports and its joins), so a short beam hanging from
+  the middle of a long rail is not failed for the rail's sag; a beam held at one end only keeps its tip's whole drop. A 3 m rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1:
   5 w L⁴ / 384 E I), against 8.33 mm, and fails.
   A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
   the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each
@@ -1440,8 +1442,8 @@ joins' springs, the loads and mounted items):
   heavier profile's stiffer joins, nor refused a heavier profile on a lighter one's softer joins.
 - `"limits"`: in place of the checks' own. Left out, each is the check's: the sag at each load, named point and guide
   as `frame.deflection` holds it (a guide's rail parallelism, `frame.limit`, the task's accuracy, else the span over
-  360; a load that moves with a joint anywhere along its beam), and every beam's own sag along its length against its
-  span over 360, each beam's stress with the joins' springs and with
+  360; a load that moves with a joint anywhere along its beam), and every beam's own sag along its length (its bending, from where it is held) against
+  its span over 360, each beam's stress with the joins' springs and with
   them rigid against its alloy's strength `frame.margin` (2) times over, the frame's first buckling factor and each
   grouped beam's Euler load (K 1) the same, and the lowest mode at twice the task's moves where it has a task.
   `"deflection"` (mm, at every load, point and guide), `"stress"` and `"buckling"` (margins), `"frequency"` (Hz) and

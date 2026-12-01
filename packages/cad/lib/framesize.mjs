@@ -26,7 +26,16 @@ import {
   stackingFootModel,
 } from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
-import { frameModelOf, FRAME_CHECK, excitesOf, rackOf, sideways, freeSaid, endSprings } from './framecheck.mjs';
+import {
+  frameModelOf,
+  FRAME_CHECK,
+  excitesOf,
+  rackOf,
+  sideways,
+  freeSaid,
+  endSprings,
+  heldAlong,
+} from './framecheck.mjs';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
@@ -393,14 +402,21 @@ export function frameSizing(s, helpers, given) {
       from: lim.from,
     });
   }
-  // every beam's own sag along its length, held to its span over frame.sag (or frame.limit) as frame.deflection holds
-  // it, so cad check does not fail a sized design whose long rail sags past it, loaded or not; limits.deflection, where
-  // given, in its place as at the loads
+  // every beam's own sag along its length (its bending, from where it is held), held to its span over frame.sag (or
+  // frame.limit) as frame.deflection holds it, so cad check does not fail a sized design whose long rail sags past it,
+  // loaded or not; limits.deflection, where given, in its place as at the loads
   if (fm.beams.size) {
     const asked = opt.limits.deflection != null,
       frameLimit = asked ? opt.limits.deflection : s.a.frame?.limit != null ? s.num(s.a.frame.limit) : null;
-    for (const b of fm.beams.values())
-      deflection.push({ member: b.id, limit: frameLimit ?? b.L / FRAME_CHECK.sag.value, along: fm.down });
+    for (const b of fm.beams.values()) {
+      const held = heldAlong(fm, b);
+      deflection.push({
+        member: b.id,
+        limit: frameLimit ?? b.L / FRAME_CHECK.sag.value,
+        along: fm.down,
+        ...(held.length ? { held } : {}),
+      });
+    }
     const shortest = [...fm.beams.values()].reduce((p, q) => (q.L < p.L ? q : p));
     limitRows.push({
       limit: 'deflection',

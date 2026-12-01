@@ -1271,6 +1271,48 @@ function sagAlong(r, beam, from, to, down) {
 }
 
 /**
+ * Where a beam of a frame is held: each support on it and each join's end on it (a's end, or where it lands on b), in mm
+ * from its end a, least first. @param {object} fm frameModelOf's @param {object} beam one of fm.beams
+ * @returns {number[]}
+ */
+export function heldAlong(fm, beam) {
+  const at = [
+    ...fm.supports.filter((x) => x.beam === beam).map((x) => x.z),
+    ...fm.joins.flatMap((x) => [...(x.A === beam ? [x.za] : []), ...(x.B === beam ? [x.zb] : [])]),
+  ];
+  return [...new Set(at)].sort((p, q) => p - q);
+}
+
+// A beam's own sag along its length: its movement down, less the line through its movement where it is held first and
+// last (or, held at one place, less that place's movement), so that a short beam hanging from a long rail is not
+// failed for the rail's sag, and a cantilever is still held to its tip's drop. Held nowhere: its movement as it is.
+function ownSagAlong(r, beam, held, down) {
+  const pts = [];
+  for (const e of r.elements)
+    if (e.of === beam.id) e.along.x.forEach((x, i) => pts.push({ z: (e._from ?? 0) + x, d: e.along.d[i] }));
+  if (!pts.length) return { sag: -Infinity, z: 0 };
+  const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
+  const h0 = held.length ? near(held[0]) : null,
+    h1 = held.length > 1 ? near(held.at(-1)) : h0;
+  const base = (z) => {
+    if (!h0) return [0, 0, 0];
+    if (h1 === h0 || Math.abs(h1.z - h0.z) < 1e-9) return h0.d.slice(0, 3);
+    const t = (z - h0.z) / (h1.z - h0.z);
+    return [0, 1, 2].map((c) => h0.d[c] + (h1.d[c] - h0.d[c]) * t);
+  };
+  let most = -Infinity,
+    where = 0;
+  for (const p of pts) {
+    const v = dot(sub(p.d, base(p.z)), down);
+    if (v > most) {
+      most = v;
+      where = p.z;
+    }
+  }
+  return { sag: most, z: where };
+}
+
+/**
  * frame.deflection, frame.stress and frame.buckling on a built assembly, and frame.solve saying what the frame's model
  * holds and what it leaves out. @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
@@ -1525,11 +1567,14 @@ export function frameChecks(s, f, helpers) {
     });
   }
   // every beam's own sag, the worst along its length (each element's stations, not its nodes alone), held to its span
-  // over frame.sag (or the assembly's frame.limit, where given; never the task's accuracy, which is the tool's): a long rail that carries nothing but itself is held too. Each beam over its limit fails; where none
-  // is, the one nearest its limit is said as the pass
+  // over frame.sag (or the assembly's frame.limit, where given; never the task's accuracy, which is the tool's): a long
+  // rail that carries nothing but itself is held too. Its own sag is its bending, from the line through where it is held
+  // (ownSagAlong), not the movement of what carries it. Each beam over its limit fails; where none is, the one nearest
+  // its limit is said as the pass
   const spans = [];
   for (const b of fm.beams.values()) {
-    const w = worst((r) => sagAlong(r, b, 0, b.L, down));
+    const holds = heldAlong(fm, b),
+      w = worst((r) => ownSagAlong(r, b, holds, down));
     if (!w || !Number.isFinite(w.sag)) continue;
     const own =
         s.a.frame?.limit != null
@@ -1546,8 +1591,8 @@ export function frameChecks(s, f, helpers) {
   for (const { b, w, own } of spanOver.length ? spanOver : nearest ? [nearest] : [])
     report(
       spanOver.length
-        ? `${b.id} along its length, at its worst ${n3(w.z, 1)} mm from its end a,`
-        : `of the ${spans.length} beam${spans.length > 1 ? 's' : ''}, the nearest its limit is ${b.id}: along its length, at its worst ${n3(w.z, 1)} mm from its end a, it`,
+        ? `${b.id} along its length (its own bending, from where it is held), at its worst ${n3(w.z, 1)} mm from its end a,`
+        : `of the ${spans.length} beam${spans.length > 1 ? 's' : ''}, the nearest its limit is ${b.id}: along its length (its own bending, from where it is held), at its worst ${n3(w.z, 1)} mm from its end a, it`,
       `${b.id} along its length`,
       b,
       w,

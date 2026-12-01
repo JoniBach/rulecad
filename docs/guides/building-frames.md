@@ -273,7 +273,7 @@ mistake to fix). `--json` gives each as data with its code. For the box above:
 | `join.geometry`, `join.end` | Each beam's end meets its face square and flush; every end is joined or capped | 24 ends |
 | `fasten.*` | Each join's screw followed through the parts: its length chosen from what is sold, its thread engaged, its head's seat, its key's way in | 16 × M5x12 button, 10 mm into each tapped end |
 | `join.stiffness` | What each join's spring is taken to be, and that it is an estimate | 1.50 N·m/mrad bending, 0.30 twist |
-| `frame.deflection` | The sag at each load and named point, with the joins' springs and with them rigid, against a limit; and every beam's worst sag along its length against its span over 360, loaded or not (each beam over it fails; else the nearest is the one pass) | 0.047 mm (0.035 rigid) against 0.833 mm, the span over 360 |
+| `frame.deflection` | The sag at each load and named point, with the joins' springs and with them rigid, against a limit; and every beam's worst sag along its length (its own bending, from where it is held) against its span over 360, loaded or not (each beam over it fails; else the nearest is the one pass) | 0.047 mm (0.035 rigid) against 0.833 mm, the span over 360 |
 | `frame.stress`, `frame.buckling` | Each beam's worst stress and its buckling load, with twice the margin asked | 4.46 MPa against 205 MPa; 277.6 times from buckling |
 | `frame.rack` | How far a 20 N push at the top sways it each way, and what a gusset, a brace or a panel would do | 0.308 mm against 0.996 mm, its height over 400 |
 | `frame.tip` | Whether its own load, or the same push at the top, tips it over its feet; a frame bolted down is not checked | Bolted to the bench: not checked (standing free, about 8 N tips it forward) |
