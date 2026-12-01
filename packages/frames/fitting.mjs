@@ -535,15 +535,17 @@ export function fittingFE(o) {
 }
 
 /**
- * The code a fitting's finite-element results are worked out by, as a short hash: fittingFE, the bracket and plate
- * models that set their parts and loads, and every function @rulecad/fea exports, without comments or blank lines. The
- * results are kept under it (bracketModel's and plateModel's keys start with it), so a change to any of that code
- * works them out again, where a number written by hand had to be remembered. (fea's functions it does not export are
- * read here only through the ones it does; cad adds fea's whole code to the keys of the results it keeps on disk.)
+ * The code a fitting's finite-element results are worked out by, as a short hash: fittingFE and the rounding it
+ * reports with, the bracket and plate models that set their parts and loads, and every function @rulecad/fea exports,
+ * without comments or blank lines. The results are kept under it (bracketModel's and plateModel's keys start with it),
+ * so a change to any of that code works them out again, where a number written by hand had to be remembered. (fea's
+ * functions it does not export are read here only through the ones it does; cad adds fea's whole code to the keys of
+ * the results it keeps on disk.)
  */
 export const fittingCode = hash53(
   [
     fittingFE,
+    r3,
     inPoly,
     bracketModel,
     plateModel,
