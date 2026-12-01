@@ -544,7 +544,10 @@ test("bought fittings: the hinge set gives its screws, an anchor at each (b1, b2
     const c = cad('check', 'frame/hinge');
     assert.doesNotMatch(c, /^\s+✗ /m);
     assert.match(c, /h to x1\.top, 2 M4 button screws: M4x10 button chosen, the shortest sold that fits/);
-    assert.match(c, /h to x1\.top, 2 M4 button screws: h's hole measures 4\.5 mm, an M4 clearance hole as drawn/);
+    assert.match(
+      c,
+      /h to x1\.top, 2 M4 button screws: h's hole measures 4\.5 mm, an M4 clearance hole as drilled \(m4\.clearance 4\.5 mm\)/,
+    );
     const l = cad('list', 'frame/hinge');
     assert.match(l, /2 ×\s+M4x10 button/);
     assert.match(l, /2 ×\s+slot-nut-6-motedis-m4-hammer/);
