@@ -283,13 +283,21 @@ function dSection(d, flats, across) {
         const t = from + ((to - from) * i) / n;
         pts.push([r * Math.cos(t), r * Math.sin(t)]);
       }
-    return pts;
+    return distinctCorners(pts);
   }
   for (let i = 0; i <= n * 2; i++) {
     const t = Math.PI - a0 + ((Math.PI + 2 * a0) * i) / (n * 2);
     pts.push([r * Math.cos(t), r * Math.sin(t)]);
   } // round the far side, from one end of the flat to the other
-  return pts;
+  return distinctCorners(pts);
+}
+// A loop's corners with any that falls on the one before it taken out (a flat as wide as the shaft has no length, and
+// a corner given twice makes an edge that faces share wrongly)
+function distinctCorners(pts) {
+  return pts.filter((p, i) => {
+    const q = pts[(i + pts.length - 1) % pts.length];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9;
+  });
 }
 
 // A bore that is round from z0 to z1 and has the shaft's flats from z1 to z2, drawn as one closed solid face by face
@@ -303,13 +311,17 @@ function steppedBore(d, flats, across, z0, z1, z2) {
     round = [],
     lifts = [];
   const angle = ([x, y]) => Math.atan2(y, x);
+  // the angle each edge of the flatted section spans: the round's edges all span the same small step, a flat far more
+  const spans = flat.map((p, i) => (((angle(flat[(i + 1) % flat.length]) - angle(p)) % turn) + turn) % turn),
+    step = Math.min(...spans);
   for (let i = 0; i < flat.length; i++) {
     const p = flat[i],
       q = flat[(i + 1) % flat.length],
-      span = (((angle(q) - angle(p)) % turn) + turn) % turn;
+      span = spans[i];
     round.push(p);
-    // a flat: its chord from p to q, the circle past it put back, SEG corners to a whole turn
-    if (span > turn / SEG / 2 && Math.hypot(q[0] - p[0], q[1] - p[1]) > (span * r) / 2) {
+    // a flat: its chord from p to q, the circle past it put back, SEG corners to a whole turn (a flat narrower than half
+    // a SEG step is left as it is, a chord a hair inside the circle)
+    if (span > 1.5 * step && span > turn / SEG / 2) {
       const n = Math.max(2, Math.ceil(span / (turn / SEG))),
         cap = [p];
       for (let j = 1; j < n; j++) {

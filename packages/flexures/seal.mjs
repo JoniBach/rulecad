@@ -23,8 +23,8 @@ const { geom3, poly3 } = jscad.geometries;
  */
 export function seal(solid, { within = 1e-5 } = {}) {
   if (!geom3.isA(solid)) throw new Error('seal: give a JSCAD solid (a geom3)');
-  if (!(typeof within === 'number' && within > 0))
-    throw new Error(`seal: within is a distance above 0 mm (got ${within})`);
+  if (!(typeof within === 'number' && Number.isFinite(within) && within > 0))
+    throw new Error(`seal: within is a distance above 0 mm, a number (got ${within})`);
   // JSCAD's booleans leave corners that should be one up to a few hundred-thousandths of a mm apart: joined at
   // `within` first, then a little further each time while edges are still left unpaired, up to 30 times as far. What
   // one pass leaves (the triangles it cut a face into can line up with a seam it could not reach) a second may join
@@ -48,7 +48,7 @@ export function seal(solid, { within = 1e-5 } = {}) {
 // The faces with corners within `within` of each other made one and every T-junction's corner put into its edge:
 // { solid, same: nothing needed joining, faults: the edges still unpaired or doubled }
 function joined(polygons, within) {
-  const { points, id } = corners(within);
+  const { points, id, moved } = corners(within);
   // each face as its corners' numbers, a corner given twice in a row dropped; a face left with under 3, or thinner than
   // `within` (a sliver a boolean left, its corners in a line), has no area: its neighbours' edges are joined instead
   let faces = polygons
@@ -80,6 +80,7 @@ function joined(polygons, within) {
   const faults = unpaired(faces),
     same =
       !grown.size &&
+      !moved() &&
       faces.length === polygons.length &&
       faces.every((f, n) => f.length === polygons[n].vertices.length);
   if (same) return { same, faults };
@@ -111,10 +112,12 @@ function unpaired(faces) {
 }
 
 // Corners numbered, a corner within `within` of one already seen being that one (a grid of cells `within` wide, each
-// corner looked for in its own cell and the 26 round it)
+// corner looked for in its own cell and the 26 round it); moved(): whether any corner was taken for another not
+// exactly where it is (then the faces must be drawn again from the joined corners, even if nothing else changed)
 function corners(within) {
   const cells = new Map(),
     points = [];
+  let shifted = false;
   const id = (v) => {
     const g = [0, 1, 2].map((k) => Math.round(v[k] / within));
     for (let i = -1; i <= 1; i++)
@@ -122,8 +125,10 @@ function corners(within) {
         for (let k = -1; k <= 1; k++)
           for (const n of cells.get(`${g[0] + i},${g[1] + j},${g[2] + k}`) ?? []) {
             const p = points[n];
-            if (Math.abs(p[0] - v[0]) <= within && Math.abs(p[1] - v[1]) <= within && Math.abs(p[2] - v[2]) <= within)
+            if (Math.abs(p[0] - v[0]) <= within && Math.abs(p[1] - v[1]) <= within && Math.abs(p[2] - v[2]) <= within) {
+              if (p[0] !== v[0] || p[1] !== v[1] || p[2] !== v[2]) shifted = true;
               return n;
+            }
           }
     const n = points.push([v[0], v[1], v[2]]) - 1,
       key = g.join();
@@ -131,7 +136,7 @@ function corners(within) {
     cells.get(key).push(n);
     return n;
   };
-  return { points, id };
+  return { points, id, moved: () => shifted };
 }
 
 // A face no thicker than `within` across its longest edge: twice its area (the length of the sum of its corners'

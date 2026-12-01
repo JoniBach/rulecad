@@ -25,6 +25,19 @@ for (const name of motors()) {
   if (!['servo', 'brushless'].includes(m.type))
     for (const depth of [6, 15]) add(`bore ${name} ${depth} deep`, () => bore(m, { depth }));
 }
+// a motor of the user's own whose flat is as wide as the shaft (one corner given twice), and one whose flat is a hair
+// narrower (the round's steps across a wide arc are not flats to fill back in)
+for (const [name, change] of [
+  ['nema17', { shaft_flat_across: 5 }],
+  ['nema17', { shaft_flat_across: 5, shaft_flat_length: 8 }],
+  ['28byj48', { shaft_flat_across: 5, shaft_flat_length: 8 }],
+  ['nema17', { shaft_flat_across: 4.95, shaft_flat_length: 8 }],
+]) {
+  const m = motorModel(name, change),
+    tag = `${name} ${JSON.stringify(change)}`;
+  add(`motor ${tag}`, () => motor(m));
+  add(`bore ${tag}`, () => bore(m, { depth: 15 }));
+}
 
 test('every solid motors draws is closed: each edge has one edge running back along it', () => {
   const faults = [];
@@ -53,4 +66,23 @@ test('Manifold reads every one without falling back to JSCAD, and mount() throug
   for (const name of motors())
     assertClosed(mount(motorModel(name), { plate: 6, counterbore: true }, o), `${name} by Manifold`);
   assert.equal(o.stats.fallbacks, before);
+});
+
+test('a bore round below its flat fills the circle back in only past the flat, with no slivers along the round', () => {
+  // a flat a hair narrower than the shaft: the round's own steps are wide, but they are not flats
+  const g = bore(motorModel('nema17', { shaft_flat_across: 4.95, shaft_flat_length: 8 }), { depth: 15 });
+  const thin = jscad.geometries.geom3.toPolygons(g).filter(({ vertices: v }) => {
+    const n = [0, 0, 0];
+    let longest = 0;
+    v.forEach((a, i) => {
+      const b = v[(i + 1) % v.length];
+      n[0] += a[1] * b[2] - a[2] * b[1];
+      n[1] += a[2] * b[0] - a[0] * b[2];
+      n[2] += a[0] * b[1] - a[1] * b[0];
+      longest = Math.max(longest, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    });
+    return Math.hypot(...n) / longest < 0.01; // twice the area over the longest edge: the face's thickness
+  });
+  assert.equal(thin.length, 0, `${thin.length} faces thinner than a hundredth of a mm`);
+  assertClosed(g, 'the bore');
 });

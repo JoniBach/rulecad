@@ -169,8 +169,21 @@ test('seal: joins the seams a JSCAD union leaves, and moves nothing', () => {
   // a closed solid comes back as it was
   const box = cuboid({ size: [3, 4, 5] });
   assert.equal(S.seal(box), box);
+  // a solid whose only fault is a corner a hair (5 millionths of a mm) from where its neighbours have it: the corners
+  // joined, so it comes back closed, not as it was
+  const { geom3, poly3 } = jscad.geometries;
+  const nudged = geom3.create(
+    geom3
+      .toPolygons(box)
+      .map((p, n) => poly3.create(p.vertices.map((v, i) => (n === 0 && i === 0 ? [v[0] + 5e-6, v[1], v[2]] : [...v])))),
+  );
+  assert.ok(edgeCheck(nudged).open > 0, 'the nudged corner leaves edges open');
+  assertClosed(S.seal(nudged), 'the sealed, nudged box');
   assert.throws(() => S.seal(jscad.primitives.square({ size: 2 })), /JSCAD solid/);
   assert.throws(() => S.seal(box, { within: 0 }), /within is a distance above 0/);
+  // a distance with no end would join every corner into one
+  assert.throws(() => S.seal(box, { within: Infinity }), /within is a distance above 0/);
+  assert.throws(() => S.seal(box, { within: NaN }), /within is a distance above 0/);
 });
 
 test('the redrawn cutters keep their sizes', () => {
@@ -211,6 +224,24 @@ test('the redrawn cutters keep their sizes', () => {
       [7.525, 7.525, 0.1],
     ],
     'LM8UU pocket',
+  );
+  // a countersink shorter than its cone (1 mm, the cone 1.66 deep) keeps the whole cone, so the head still sits flush,
+  // going down and across alike
+  near(
+    S.countersink({ hole: 3.4, head: 6.72, length: 1 }),
+    [
+      [-3.36, -3.36, -1.66],
+      [3.36, 3.36, 0.1],
+    ],
+    'short countersink',
+  );
+  near(
+    S.countersink({ hole: 3.4, head: 6.72, length: 1, into: '+x' }),
+    [
+      [-0.1, -3.36, -3.36],
+      [1.66, 3.36, 3.36 * Math.SQRT2],
+    ],
+    'short countersink across',
   );
   // a belt clamp: the block 20 long and 10 across, 4 high, its teeth 0.75 more
   near(

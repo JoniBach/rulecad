@@ -77,13 +77,9 @@ export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', t
     rings = [
       [head / 2, OUT],
       [head / 2, 0],
-      // (a cutter shorter than its cone ends part way down the cone)
-      ...(length > cone
-        ? [
-            [hole / 2, -cone],
-            [hole / 2, -length],
-          ]
-        : [[head / 2 - length, -length]]),
+      [hole / 2, -cone],
+      // (a cutter shorter than its cone still has the whole cone, so the head sits flush, as it always has)
+      ...(length > cone ? [[hole / 2, -length]] : []),
     ];
   // One outline, the head, the cone and the hole, drawn as one closed solid: no seams between pieces for a boolean to
   // leave open. Across a part every section is a teardrop (36 corners round its 270° of circle: the corners of a
