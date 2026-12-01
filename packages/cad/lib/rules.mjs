@@ -24,7 +24,8 @@ export function loadRuleSet(name, dir) {
     host.writeText(own, readOwnText(file));
     console.error(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
   }
-  return readJson(own);
+  // (a release's own rules are read from its folder: the workspace's copy may have been measured again since)
+  return readJson(dir ? file : own);
 }
 /**
  * `file` (a rule set about to be written into the workspace's rules/) if no folder or file on its way down from the

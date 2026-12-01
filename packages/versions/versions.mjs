@@ -9,7 +9,7 @@ import { fmt } from '@rulecad/variables';
 import { project } from '@rulecad/keyboard-layout';
 
 // ---------- semver ----------
-/** @typedef {{ object: object, entries: { name: string, value: any }[], js: string, layouts?: Record<string, object>, engine?: string }} Snapshot a design: its .json, resolve()'s entries and its code */
+/** @typedef {{ object: object, entries: { name: string, value: any }[], js: string, layouts?: Record<string, object>, engine?: string, reads?: Record<string, string | null> }} Snapshot a design: its .json, resolve()'s entries and its code; reads: the text of each other file it read (a helper it imports, a rule set its fixings read), by path, null where the file isn't there */
 
 const KINDS = ['patch', 'minor', 'major'];
 /** A version's three numbers. @param {string} v '1.2.3' @returns {number[]} */
@@ -135,6 +135,20 @@ export function compare(before, after) {
   }
   for (const k of Object.keys(lay(after))) if (!lay(before)[k]) add('minor', `layout ${k} added`);
   if (before.js.trimEnd() !== after.js.trimEnd()) add('patch', 'shape code changed');
+  // The files it read besides its own, by their text: the helpers its code imports, the rule sets its fixings and
+  // frames read (null: not there). Compared only where both sides list them.
+  if (before.reads && after.reads) {
+    const was = before.reads,
+      now = after.reads;
+    for (const f of [...new Set([...Object.keys(was), ...Object.keys(now)])].sort()) {
+      const a = was[f],
+        b = now[f];
+      if (!(f in now)) add('patch', `no longer reads ${f}`);
+      else if (!(f in was) || (a == null && b != null)) add('patch', `now reads ${f}`);
+      else if (b == null && a != null) add('patch', `${f} is gone`);
+      else if (String(a ?? '').trimEnd() !== String(b ?? '').trimEnd()) add('patch', `${f} changed`);
+    }
+  }
   if (before.engine != null && after.engine != null && before.engine.trimEnd() !== after.engine.trimEnd())
     add('patch', 'board engine changed (footprints, routing)');
   for (const k of ['material', 'orientation', 'title'])

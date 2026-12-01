@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
 import { readJson, readOwnText } from './host.mjs';
-import { plainName, isPlainName } from './names.mjs';
+import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
 
@@ -59,15 +59,137 @@ const layoutNames = (d, object) =>
 // A file's path in git's terms: relative to the workspace, forward slashes on every system (git show tag:path needs them)
 const rel = (f) => path.relative(WS, f).split(path.sep).join('/');
 
-// The files a design depends on, relative to the workspace (its git repo): its .js and .json, the rule sets and the layouts it uses.
+// The files a design depends on, relative to the workspace (its git repo): its .js and .json, the rule sets and the
+// layouts it uses, and, given its build (b), everything else the build read (design.mjs readsOf): the files its design
+// imported, the rule sets v.fixings and v.frames read, and the files of the objects it reads through "uses". A release
+// commits them all, so its tag holds every file it was built from.
 // (A board's engine is the tool's code, not the workspace's: its release records engineId() instead.)
-export function files(d, object) {
-  return [
+export function files(d, object, b) {
+  const own = [
     rel(d.js),
     rel(d.json),
     ...(object.uses || []).filter((u) => !u.includes('/')).map((u) => `rules/${u}.json`),
     ...layoutNames(d, object).map((n) => `projects/${d.project}/layouts/${n}.json`),
   ];
+  const r = b?.reads;
+  if (!r) return own;
+  // (only the workspace's own files: never a release's copy in .versions/, nor the cache)
+  const more = [...r.files, ...r.sets, ...r.also].filter((f) => isWorkspacePath(f) && !f.startsWith('.'));
+  return [...new Set([...own, ...more])];
+}
+
+// What a release records of its build's reads, in its tag's message (a line "reads: {…}"): the files its design
+// imported, whether it called v.fixings and v.frames, and the files of the objects it reads. Its rule sets aren't
+// listed: a release is rebuilt with every rule set its tag holds.
+export const READS = 'reads: ';
+export const readsLine = (b) =>
+  b?.reads
+    ? `${READS}${JSON.stringify({
+        files: b.reads.files.filter((f) => !f.startsWith('.')),
+        fixings: b.reads.fixings,
+        frames: b.reads.frames,
+        also: b.reads.also.filter((f) => !f.startsWith('.')),
+      })}`
+    : '';
+// A tag's record of what its release read, or null for a release made before releases recorded it (or a line that is
+// not one the tool writes: a tag comes with a cloned workspace, so its paths are taken only where they are plain paths
+// inside the workspace)
+function recorded(tag) {
+  let text;
+  try {
+    text = git('tag', '-l', '--format=%(contents)', tag);
+  } catch {
+    return null;
+  }
+  const line = text.split('\n').findLast((l) => l.startsWith(READS)); // (the tool's line comes after the message)
+  if (!line) return null;
+  let r;
+  try {
+    r = JSON.parse(line.slice(READS.length));
+  } catch {
+    return null;
+  }
+  const list = (x) => (Array.isArray(x) ? x.filter((f) => isWorkspacePath(f) && !f.startsWith('.')) : []);
+  return r && typeof r === 'object'
+    ? { files: list(r.files), fixings: r.fixings === true, frames: r.frames === true, also: list(r.also) }
+    : null;
+}
+
+// The files a .js imports by a path ('./box.js', '../shared/x.mjs'), as written in it: a release made before releases
+// recorded what they read is rebuilt with these (and what they import in turn). Paths inside the workspace, from the
+// file's own (`from`, a path inside the workspace).
+const IMPORTED = /(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.\.?\/[^'"\n]+)\1/g;
+const importedBy = (from, text) =>
+  [...String(text).matchAll(IMPORTED)]
+    .map((m) => path.posix.join(path.posix.dirname(from), m[2]))
+    .filter((f) => isWorkspacePath(f) && /\.(m?js|json)$/.test(f));
+
+// A release's folder holds its files at the paths they have in the workspace (.versions/<project>/<object>@<version>/
+// projects/<project>/objects/<object>.js, …/rules/x1c.json), so that what the design imports by a path is found there
+// as it was, and what it imports from a package is found in the workspace's node_modules, above.
+// put: a file of the release written there from its tag (false when the tag has no such file)
+function treeOf(tag, base) {
+  const show = (f) => git('show', `${tag}:./${f}`); // (./: from the workspace, which may be below the repository's root)
+  const put = (f) => {
+    if (!isWorkspacePath(f)) return false;
+    const to = path.join(base, ...f.split('/'));
+    if (fs.existsSync(to)) return true;
+    let text;
+    try {
+      text = show(f);
+    } catch {
+      return false;
+    }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, text);
+    return true;
+  };
+  // A design's file, and those it imports by a path, in turn (as written: what it imports as it runs is in the record)
+  const withImports = (f) => {
+    const seen = new Set();
+    for (let todo = [f]; todo.length && seen.size < 1000;) {
+      const x = todo.pop();
+      if (seen.has(x) || !put(x)) continue;
+      seen.add(x);
+      if (/\.m?js$/.test(x)) todo.push(...importedBy(x, fs.readFileSync(path.join(base, ...x.split('/')), 'utf8')));
+    }
+    seen.delete(f);
+    return [...seen].sort();
+  };
+  return { show, put, withImports };
+}
+
+// An object's files from a release's tag, into the release's folder: its .js and what that imports, its .json and the
+// layouts it can pick. -> its .json, parsed, and the files its .js imports
+function objectFrom(t, project, name, where) {
+  const json = `projects/${project}/objects/${name}.json`,
+    js = `projects/${project}/objects/${name}.js`;
+  let object;
+  try {
+    object = JSON.parse(t.show(json));
+  } catch {
+    throw new Error(`${where} has no ${project}/${name} that can be read (${json})`);
+  }
+  t.put(json);
+  if (!t.put(js)) throw new Error(`${where} has no ${js}`);
+  const imports = t.withImports(js);
+  for (const v of Object.values(object.variables || {}))
+    if (v.type === 'layout')
+      for (const n of (v.choice || [v.value]).filter(isPlainName)) t.put(`projects/${project}/layouts/${n}.json`); // (another name is refused where the layout is read; a built-in (grid) has no file)
+  return { object, imports };
+}
+
+// The rule sets a release holds, all of them, into its folder: what its "uses" names, and what v.fixings and v.frames
+// read (thread, material, profile sets and the printer's, with rules/outlines/), as its tag has them
+function rulesFrom(tag, t) {
+  let names = [];
+  try {
+    // (--full-tree: below the repository's root, ls-tree would list only what is under the same folder of the tree)
+    names = git('ls-tree', '-r', '--name-only', '--full-tree', `${tag}:./rules`).split('\n');
+  } catch {
+    // (no rules/ in the release)
+  }
+  for (const n of names) if (/^(outlines\/)?[^/]+\.json$/.test(n)) t.put(`rules/${n}`);
 }
 
 // A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
@@ -85,33 +207,63 @@ export function materialise(d, version) {
     );
   }
   const base = paths.versions(d.project, `${d.name}@${version}`);
-  // (./: the path from the workspace, which may be a folder below the repository's root; tag:path alone is from the root)
-  const show = (rel) => git('show', `${tag}:./${rel}`);
-  const object = JSON.parse(show(rel(d.json)));
-  fs.mkdirSync(path.join(base, 'rules'), { recursive: true });
-  const js = path.join(base, `${d.name}.js`),
-    json = path.join(base, `${d.name}.json`);
-  fs.writeFileSync(js, show(rel(d.js)));
-  fs.writeFileSync(json, JSON.stringify(object, null, 2));
+  const t = treeOf(tag, base);
   // (names from the release's own file, each written as a file here: plain names only, never ../)
+  const object = JSON.parse(t.show(rel(d.json)));
   for (const u of (object.uses || []).filter((x) => !x.includes('/')))
-    fs.writeFileSync(
-      path.join(base, 'rules', `${plainName(u, 'rule set name', `${tag}'s ${d.name}.json, in its "uses"`)}.json`),
-      show(`rules/${u}.json`),
-    ); // objects it reads are released on their own
-  // The layouts it could pick, as they were then (only files that existed in that release)
-  fs.mkdirSync(path.join(base, 'layouts'), { recursive: true });
-  for (const v of Object.values(object.variables || {}))
-    if (v.type === 'layout')
-      for (const n of (v.choice || [v.value]).filter(isPlainName)) {
-        // (another name is refused where the layout is read)
-        try {
-          fs.writeFileSync(path.join(base, 'layouts', `${n}.json`), show(`projects/${d.project}/layouts/${n}.json`));
-        } catch {
-          // (a built-in layout (grid): nothing to write)
-        }
-      }
-  return { ...d, js, json, rulesDir: path.join(base, 'rules'), layoutsDir: path.join(base, 'layouts'), version, tag };
+    plainName(u, 'rule set name', `${tag}'s ${d.name}.json, in its "uses"`);
+  const { imports } = objectFrom(t, d.project, d.name, tag);
+  rulesFrom(tag, t);
+  t.put(`projects/${d.project}/project.json`); // (the material v.fixings draws for, as it was)
+  // What the release read, as its tag records it; for one made before tags recorded it, the files its .js imports by
+  // a path, and v.fixings and v.frames where its code names them
+  let reads = recorded(tag);
+  if (reads) for (const f of [...reads.files, ...reads.also]) t.put(f);
+  else {
+    const code = [rel(d.js), ...imports]
+      .map((f) => fs.readFileSync(path.join(base, ...f.split('/')), 'utf8'))
+      .join('\n');
+    reads = { files: imports, fixings: /\bfixings\b/.test(code), frames: /\bframes\b/.test(code), also: [] };
+  }
+  const at = (f) => path.join(base, ...rel(f).split('/'));
+  return {
+    ...d,
+    js: at(d.js),
+    json: at(d.json),
+    rulesDir: path.join(base, 'rules'),
+    layoutsDir: path.join(base, 'projects', d.project, 'layouts'),
+    version,
+    tag,
+    tree: base,
+    reads,
+  };
+}
+
+/**
+ * Another object as a release has it (its files at the release's tag), for a release that reads it through "uses"
+ * without naming a version: rebuilt from the same tag as the release, so with the numbers it had then.
+ * @param {{ tag: string, tree: string, rulesDir: string, project: string }} d the release (materialise's)
+ * @param {string} project @param {string} name the object, plain names (design.mjs objectSets has checked them)
+ */
+export function inRelease(d, project, name) {
+  const [plain, variant] = String(name).split(':');
+  plainName(project, 'project name');
+  plainName(plain, 'object name');
+  const t = treeOf(d.tag, d.tree);
+  objectFrom(t, project, plain, d.tag);
+  const at = (f) => path.join(d.tree, 'projects', project, f);
+  return {
+    project,
+    name: plain,
+    js: at(`objects/${plain}.js`),
+    json: at(`objects/${plain}.json`),
+    dir: paths.project(project),
+    rulesDir: d.rulesDir,
+    layoutsDir: at('layouts'),
+    tag: d.tag,
+    tree: d.tree,
+    ...(variant ? { variant } : {}),
+  };
 }
 
 // ---------- what changed: compare() is @rulecad/versions' (exported above) ----------
@@ -168,7 +320,8 @@ function taggedEngine(tag) {
 
 // Resolve a design as it is on disk, or as materialised from a release.
 // refs: the numbers of objects it reads (design.mjs objectSets), which a snapshot can't build itself.
-export function snapshot(d, refs = {}) {
+// reads: the text of each file it read besides its own (design.mjs readTexts), compared file by file by compare()
+export function snapshot(d, refs = {}, reads = null) {
   const object = readJson(d.json); // (the workspace's own files only where they really are inside it: host.mjs)
   const sets = {
     ...(d.rulesDir
@@ -187,6 +340,7 @@ export function snapshot(d, refs = {}) {
     js: readOwnText(d.js).replace(/\r\n/g, '\n'), // (git keeps \n; a Windows checkout may write \r\n)
     layouts,
     ...(engine != null ? { engine } : {}),
+    ...(reads ? { reads } : {}),
   };
 }
 

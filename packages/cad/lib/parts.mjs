@@ -29,6 +29,8 @@ export function unpack(made) {
 // (v.mx.housing_top) are noted in `read`, so estimates a design relies on get flagged. A name that isn't there is
 // refused: a misspelt v.widht would otherwise come through as undefined, and quietly draw another shape. `optional`
 // names may be absent: the display's own inputs, and what only some designs get (layouts, problems, the board engine).
+// A helper the design reached for is noted as `:<name>` (':frames'): no rule's name holds a colon. A release records
+// the rule sets v.frames reads only for a design that used it.
 export function watch(values, extras = {}, optional = []) {
   const read = new Set(),
     may = new Set([...optional, 'layouts', 'problems', 'pcb', 'then', 'toJSON']);
@@ -50,6 +52,7 @@ export function watch(values, extras = {}, optional = []) {
   };
   const v = new Proxy(given, {
     get: (t, r) => {
+      if (typeof r === 'string' && Object.hasOwn(extras, r)) read.add(`:${r}`);
       if (typeof r !== 'string' || r in t || may.has(r)) return t[r];
       const guess = near(r, Object.keys(t));
       throw new CadError(
