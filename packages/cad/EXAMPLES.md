@@ -6743,10 +6743,11 @@ npx cad beams frame/box --jigs
 `cad list` gives the cut list. The beams come in seven marks, beams cut and drilled alike sharing one: `A`, the four
 rails along x at 260 mm, each tapped M5 18.5 mm deep at both ends; `B`, the two bracket-held rails at 220 mm, cut
 square and nothing more; `C`, the two top rails along y, tapped; and `D` to `G`, the four posts at 200 mm, each tapped
-at its foot, with three access holes on the faces its rails meet. All twelve come out of one 4000 mm bar, with a
-3 mm kerf and 10 mm trimmed off its first end, leaving a 1234 mm offcut. Then the bought parts (the rods, bearings,
-coupler, screw, nut and motor), the fasteners by size with the packs to buy, and 124 g printed in 17 parts, about
-134 minutes of printing. The fasteners, as `cad list` gives them:
+at its foot, with three access holes on the faces its rails meet. All twelve come out of three 1000 mm bars, 3000 mm
+of metal where one 4000 mm bar would hold them too, with a 3 mm kerf and 10 mm trimmed off each bar's first end,
+leaving 216 mm of offcuts. The first bar is filled: three rails and a post take 999 mm of it, and the last cut takes
+the millimetre left. Then the bought parts (the rods, bearings, coupler, screw, nut and motor), the fasteners by size
+with the packs to buy, and 124 g printed in 17 parts, about 134 minutes of printing. The fasteners, as `cad list` gives them:
 
 - 12 × M5x12 button, for the blind joins.
 - 16 × M4x10 cap, with 16 of the 18 drop-in nuts, for the brackets, the rod holders and the motor plate.

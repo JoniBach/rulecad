@@ -1,0 +1,9 @@
+{
+  "check": "cut-list",
+  "about": "a 3990 mm beam fills a 4000 mm bar after the 10 mm trim, and no cut is made at the bar's far mill end, so it fits",
+  "finding": "frames-structure-13",
+  "code": "frame.cut.packed",
+  "level": "pass",
+  "text": "packed into 1 bar",
+  "must_not": [{ "code": "frame.cut", "level": "fail" }]
+}

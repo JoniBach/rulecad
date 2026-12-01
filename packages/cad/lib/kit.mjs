@@ -224,7 +224,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       rows.push([
         'bar',
         b.count,
-        `${st.profile} x ${mm(b.length)} mm`,
+        `${st.label ?? st.profile} x ${mm(b.length)} mm`,
         `${b.count} x ${mm(b.length)} mm`,
         `the cut list's marks ${[...new Set(st.bars.flatMap((x) => x.cuts.map((c) => c.mark)))].join(', ')}`,
       ]);
@@ -320,7 +320,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       ...table(
         ['Profile', 'Buy', 'Left over, mm'],
         list.cut.stock.map((st) => [
-          st.profile,
+          st.label ?? st.profile,
           st.buy.map((b) => `${b.count} x ${mm(b.length)} mm`).join(', '),
           mm(st.offcut ?? 0),
         ]),
@@ -448,7 +448,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       '',
     );
     for (const st of list.cut.stock) {
-      out.push(`${st.profile}, the cuts on each bar in order:`, '');
+      out.push(`${st.label ?? st.profile}, the cuts on each bar in order:`, '');
       st.bars.forEach((b, i) =>
         out.push(
           `${i + 1}. A ${mm(b.length)} mm bar: ${b.cuts.map((c) => `${c.mark} ${mm(c.length)} (${c.item})`).join(', ')}; ${mm(b.offcut)} mm left`,

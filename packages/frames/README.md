@@ -578,20 +578,32 @@ Beams that are the same (one profile, one material, one length, and the same ope
 `weighedBy` (`sheet` where the maker gives a mass per metre, else `section`: a light 40 mm section is heavy when
 weighed from its drawn outline), `ops` (each operation in a few words) and `beam` (the model).
 
-Each profile's beams are packed into the lengths it is sold in (`lengths` in its set). Every cut takes the saw's
-**kerf**, the last one on a bar too, as it parts the beam from the offcut. The first end of every bar is **trimmed**
-square before the first beam is measured. Where a set gives no lengths but a cut-to-length range, the maker cuts each
-beam and no bar is packed (`supply: 'cut'`). Where it gives neither, a 6 m bar is assumed (`supply: 'assumed'`, an
-estimate). Each entry in `c.stock` has `cuts` (each length and how many), `buy` (each bar length and how many),
-`bars` (each with its `cuts` in order, each cut's `at` measured from the bar's first end, and its `offcut`),
-`unpacked`, `bought` and `offcut` in mm.
+A **printed** beam (`beamModel(..., { printed: true })`, whose model has `bought: false`) is printed, not cut from
+stock: it has no mark and buys no bar. It is listed apart in `c.printed`, each with `item`, `profile`, `material` and
+`length`, and `cutListText` names it on a line of its own.
 
-The packing is **first-fit decreasing**, a simple rule that does not always find the fewest bars: the longest beam
-first, each onto the first bar with room for it, else onto a new bar. It runs once with each sold length as the new
-bar's length (and once with the shortest that holds the beam), then cuts each bar down to the shortest sold length
-that holds what is on it, and keeps the plan that buys the least metal, then the fewest bars. `packBars(pieces,
-lengths, { kerf, trim })` is the packing alone. A box of twelve 2020 beams (four each of 300, 260 and 220 mm) buys
-one 4000 mm MISUMI bar with an 834 mm offcut: four 1000 mm bars are also 4000 mm of metal, so the one bar wins.
+Each profile's beams are packed into the lengths it is sold in (`lengths` in its set), **one material at a time**: an
+aluminium and a steel tube of one section are two kinds of stock, each with bars of its own. Every cut takes the saw's
+**kerf**, the last one on a bar too where bar is left after the beam, as it parts the beam from the offcut; a beam that
+ends at the bar's far mill end needs no cut there, and where less than a kerf is left the saw takes it all. The first
+end of every bar is **trimmed** square before the first beam is measured, so a 6000 mm bar holds a 5990 mm beam. Where
+a set gives no lengths but a cut-to-length range, the maker cuts each beam and no bar is packed (`supply: 'cut'`).
+Where it gives neither, a 6 m bar is assumed (`supply: 'assumed'`, an estimate). Each entry in `c.stock` has
+`profile`, `material`, `label` (the profile's name, with its material beside it where the frame has the profile in
+more than one material), `cuts` (each length and how many), `buy` (each bar length and how many), `bars` (each with
+its `cuts` in order, each cut's `at` measured from the bar's first end, and its `offcut`), `unpacked`, `bought` and
+`offcut` in mm.
+
+The packing starts with **first-fit decreasing**, a simple rule that does not always find the fewest bars: the longest
+beam first, each onto the first bar with room for it, else onto a new bar. It runs once with each sold length as the new
+bar's length (and once with the shortest that holds the beam), then cuts each bar down to the shortest sold length that
+holds what is on it, and keeps the plan that buys the least metal, then the fewest bars. A list of up to 20 beams of one
+kind is then packed **exactly**: a search of every way the beams can go onto bars, starting from that plan and keeping a
+better one where there is one (twelve beams that first-fit decreasing puts on four 6 m bars go on three). The search
+stops after a set number of steps, so a list that packs badly keeps the best plan found by then; a longer list keeps
+first-fit decreasing's. `packBars(pieces, lengths, { kerf, trim })` is the packing alone. A box of twelve 2020 beams
+(four each of 300, 260 and 220 mm) buys one 4000 mm MISUMI bar with an 834 mm offcut: four 1000 mm bars are also 4000 mm
+of metal, so the one bar wins.
 
 | Rule (`CUT_DEFAULTS`) | Value | Kind | Source |
 |---|---|---|---|
@@ -607,7 +619,7 @@ The checks (`c.findings`, code `frame.cut`):
 
 | Level | When |
 |---|---|
-| fail | A beam longer than any length its profile is sold in, after the trim and one kerf, or than the maker cuts to |
+| fail | A beam longer than any length its profile is sold in, after the trim, or than the maker cuts to |
 | warn | Two marks of one profile whose lengths differ by less than two cuts' tolerance: they should match, or the saw cannot hold them apart |
 | info | Two or more beams of one mark: each is cut to the tolerance, so they can differ by twice it; cut them against one stop where they must match |
 

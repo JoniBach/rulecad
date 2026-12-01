@@ -1,0 +1,7 @@
+{
+  "check": "cut-list",
+  "about": "a 3991 mm beam is a millimetre longer than a 4000 mm bar gives after the 10 mm trim, so it still fails",
+  "code": "frame.cut",
+  "level": "fail",
+  "text": "a bar gives 3990 mm after a 10 mm trim"
+}

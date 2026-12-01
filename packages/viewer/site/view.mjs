@@ -1896,7 +1896,11 @@ function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
         ];
       for (const st of C.stock) {
         kids.push(
-          el('h3', null, `${st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mmf(x.length)} mm`).join(', ')}`),
+          el(
+            'h3',
+            null,
+            `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mmf(x.length)} mm`).join(', ')}`,
+          ),
         );
         kids.push(
           table(

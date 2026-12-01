@@ -1702,7 +1702,7 @@ test('the cut list: a box of twelve beams in three lengths, marked, weighed by t
   );
 });
 
-test('packing: first-fit decreasing never puts more on a bar than fits with its kerfs and trim, and picks the bars that buy the least', () => {
+test('packing: never puts more on a bar than fits with its kerfs and trim, and picks the bars that buy the least', () => {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let t = 0; t < 200; t++) {
@@ -1716,9 +1716,10 @@ test('packing: first-fit decreasing never puts more on a bar than fits with its 
     const r = frames.packBars(pieces, sold, { kerf, trim });
     for (const b of r.bars) {
       assert.ok(sold.includes(b.length), `a bar is a length sold (${b.length})`);
-      const used = trim + b.cuts.reduce((s, x) => s + x.length + kerf, 0);
+      // (no cut after the last piece where it ends at the bar's far mill end; where less than a kerf is left, none is)
+      const used = trim + b.cuts.reduce((s, x) => s + x.length + kerf, 0) - kerf;
       assert.ok(used <= b.length + 1e-6, `bar of ${b.length} holds ${used}`);
-      assert.ok(Math.abs(b.offcut - (b.length - used)) < 1e-6);
+      assert.ok(Math.abs(b.offcut - Math.max(0, b.length - used - kerf)) < 1e-6);
       assert.ok(
         b.cuts.every((x, i) => i === 0 || x.at >= b.cuts[i - 1].at + b.cuts[i - 1].length + kerf - 1e-6),
         'cuts in order with a kerf between',
@@ -1731,7 +1732,7 @@ test('packing: first-fit decreasing never puts more on a bar than fits with its 
       'every piece is on a bar or unpacked',
     );
     assert.ok(
-      r.unpacked.every((p) => p.length + kerf + trim > longest),
+      r.unpacked.every((p) => p.length + trim > longest),
       'only a piece no bar holds is unpacked',
     );
   }
@@ -1756,7 +1757,7 @@ test("frame.cut: a beam longer than any length sold, lengths the cut tolerance c
   const say = c.findings.map((f) => `${f.level} ${f.text}`);
   assert.ok(
     say.some((t) =>
-      /^fail long: 3995 mm of profile-2020-misumi-hfs5 is longer than any length it is sold in \(1000, 4000 mm\): a bar gives 3987 mm after a 10 mm trim and a 3 mm cut/.test(
+      /^fail long: 3995 mm of profile-2020-misumi-hfs5 is longer than any length it is sold in \(1000, 4000 mm\): a bar gives 3990 mm after a 10 mm trim/.test(
         t,
       ),
     ),
