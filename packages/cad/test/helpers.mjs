@@ -198,7 +198,9 @@ export function workspace(config) {
   if (config) fs.writeFileSync(path.join(ws, 'cad.config.json'), JSON.stringify(config));
   fs.symlinkSync(ROOT_MODULES, path.join(ws, 'node_modules'), 'junction');
   const cad = cadIn(ws, { env: { CAD_TRUSTED: path.join(ws, '.trusted.json') } }); // (the user's own trust list, kept out of their home)
-  return { ws, cad, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
+  // Windows refuses to remove a folder while a process that has just ended still holds a file in it (EPERM, seen on
+  // main after a sandboxed build): try again for a couple of seconds before giving up.
+  return { ws, cad, done: () => fs.rmSync(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) };
 }
 
 /** A bracket on a base, each drawn with v.fixings: the base's ends and the bracket's seats are choices, so one pair of objects tries every joint. */
