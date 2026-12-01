@@ -105,10 +105,11 @@ test('sandbox imports: an allowed package reached through a link that leads out 
       path.join(ws, 'projects/demo/node_modules/@jscad/modeling'),
       'junction',
     );
-    const said = cad.refused(/designs can't import/, 'check', 'demo/linked');
+    // (the link, to a folder of the workspace the design may not read, stops the design before it runs: #663; the
+    // import hook's own refusal, below, is the wall behind it)
+    const said = cad.refused(/is a link to .*which a design of this project may not read/, 'check', 'demo/linked');
     assert.doesNotMatch(said, /GOT /);
-    assert.match(said, /designs can't import "@jscad\/modeling\/evil\.mjs": it leads outside the package/);
-    assert.match(said, /npm ls @jscad\/modeling/, 'the message says what to do');
+    assert.match(said, /projects\/demo\/node_modules\/@jscad\/modeling/, 'the message names the link');
   } finally {
     done();
   }

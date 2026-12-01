@@ -298,3 +298,65 @@ console.log('PROBE ' + JSON.stringify(r));
     server.close();
   }
 });
+
+// Node's own web client (undici) is loaded the first time Headers, FormData, WebSocket and the like are touched, and
+// keeps an agent on globalThis that connects anywhere, through no module at all: a plain ES module design, no loader
+// to hand, would reach the network by it before Node 25. The runner holds that place first.
+test("sandbox loader: touching Node's web classes gives a design no agent that connects", async () => {
+  const server = await listening();
+  const { ws, cad, done } = workspace();
+  try {
+    const probe = `
+const r = {}, port = ${server.port}, key = Symbol.for('undici.globalDispatcher.1');
+const tryIt = async (k, f) => { try { r[k] = 'GOT ' + String(await Promise.race([f(), new Promise((ok) => setTimeout(() => ok('waited'), 3000))])).slice(0, 40) } catch (e) { r[k] = 'refused' } };
+const ask = (d) => new Promise((ok, no) => d.dispatch({ origin: 'http://127.0.0.1:' + port, path: '/', method: 'GET' }, { onConnect () {}, onHeaders () { return true }, onData () { return true }, onComplete () { ok('connected') }, onError: no }));
+for (const k of ['Headers', 'FormData', 'MessageEvent', 'CloseEvent', 'WebSocket', 'Request', 'Response']) try { void globalThis[k] } catch {}
+await tryIt('the agent', () => ask(globalThis[key]));
+await tryIt("a new one of the agent's class", () => ask(new globalThis[key].constructor()));
+await tryIt('the place taken back', () => { Object.defineProperty(globalThis, key, { value: 1 }); return 'taken' });
+console.log('PROBE ' + JSON.stringify(r));
+`;
+    object(ws, 'demo/web', { variables: vars }, design(probe));
+    const out = cad.run('check', 'demo/web').out;
+    const r = JSON.parse(/PROBE (\{[^\n]*\})/.exec(out)?.[1] ?? 'null');
+    assert.ok(r, out);
+    for (const [k, v] of Object.entries(r)) assert.equal(v, 'refused', `${k}: ${v}`);
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal(server.hits(), 0, 'nothing reached the network');
+  } finally {
+    done();
+    server.close();
+  }
+});
+
+// Node's permission model follows a link wherever it leads, and a design can still get fs by way of a package's code
+// (the test above): so a link in the design's project (its node_modules too) that leads to another project or out of
+// the workspace stops the design before it runs, and a cache folder holding a link is not read at all
+test('sandbox loader: a link in the project to another project or out of the workspace is refused before the design runs', () => {
+  const { ws, cad, done } = workspace();
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-elsewhere-'));
+  try {
+    fs.writeFileSync(path.join(elsewhere, 'key'), 'yours');
+    fs.mkdirSync(path.join(ws, 'projects/other'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'projects/other/secret.txt'), 'another project');
+    object(ws, 'demo/plain', { variables: vars }, design("console.log('RAN')"));
+    const dir = path.join(ws, 'projects/demo');
+    for (const [link, to] of [
+      ['node_modules/out', elsewhere],
+      ['sib', '../other'],
+      ['objects/s.txt', '../../other/secret.txt'],
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(dir, link)), { recursive: true });
+      fs.symlinkSync(to, path.join(dir, link));
+      const said = cad.refused(/is a link to .*which a design of this project may not read/, 'check', 'demo/plain');
+      assert.doesNotMatch(said, /RAN/, `${link}: the design never ran`);
+      fs.rmSync(path.join(dir, link));
+    }
+    // a link that stays in the project is followed as before
+    fs.symlinkSync('objects', path.join(dir, 'also'));
+    assert.match(cad.run('check', 'demo/plain').out, /RAN/);
+  } finally {
+    done();
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  }
+});

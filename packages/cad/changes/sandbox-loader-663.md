@@ -32,6 +32,15 @@ bump: patch
     by file descriptor. What a design prints still comes out as before.
 - The sandbox may now read, of the workspace, only the design's own project, the workspace's `package.json` and the
   design's own cache folders: another project's files are out of its reach under Node's permission model too.
+- Before Node 25 a plain design, with no CommonJS anywhere, could reach the network through Node's own web client:
+  touching `Headers`, `FormData`, `WebSocket` and the like loads it, and it leaves an agent on `globalThis` that
+  connects anywhere. The runner now holds that agent's place before the design loads, with one that refuses, and
+  takes those classes away.
+- Node's permission model follows a link wherever it leads, so a link in a design's project could hand it a file of
+  another project or of yours elsewhere (one in the project's `node_modules` was not even looked at). Now a link
+  anywhere in the project that leads anywhere the sandbox does not read stops the design before it runs, with
+  `workspace.outside` and the link's name; a cache folder that holds a link is not read (each kept stage is made
+  afresh), and the workspace's `package.json` is not read where it is a link.
 - Before Node 25, cad's note once a run now reads `designs are kept off the network on Node 24 by rulecad alone, not
   by Node itself: use Node 25 or above for designs you did not write`: no way round the tests know of reaches the
   network, but Node's permission model covers it only from Node 25.

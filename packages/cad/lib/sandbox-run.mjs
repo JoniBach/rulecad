@@ -15,8 +15,9 @@ import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
 import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { IMPORTED } from './sandbox-hooks.mjs';
-import { shutLoader, shutProcess, shutStreams, writeAll } from './sandbox-lock.mjs';
+import { shutLoader, shutProcess, shutStreams, shutWebClient, writeAll } from './sandbox-lock.mjs';
 
+shutWebClient(); // (first: touching Headers and the like makes an agent that connects anywhere: sandbox-lock.mjs)
 for (const k of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'Request', 'Response']) delete globalThis[k];
 // and the ways round the import hook that process itself offers: Node's own modules by name, its internals, other
 // processes, files (sandbox-lock.mjs; sandbox.mjs's header says what this does and doesn't promise)

@@ -206,6 +206,72 @@ const ownFolder = (dir) => {
   }
 };
 
+const isLink = (f) => {
+  try {
+    return fs.lstatSync(f).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+// Whether a folder, or one inside it, holds a link
+const holdsLink = (dir) => {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .some((e) => e.isSymbolicLink() || (e.isDirectory() && holdsLink(path.join(dir, e.name))));
+  } catch {
+    return false;
+  }
+};
+// The first link in a folder (its node_modules included) that leads anywhere but inside the folder itself or a folder
+// the sandbox reads anyway (reads): { link, to }, or null. Each folder is looked through once, by its real path.
+function linkOut(dir, reads) {
+  const inside = (f, d) => {
+    const rel = path.relative(d, f);
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  };
+  const top = fs.realpathSync(dir),
+    allowed = [top, ...reads.filter((r) => r !== dir)],
+    seen = new Set();
+  const look = (d) => {
+    let real;
+    try {
+      real = fs.realpathSync(d);
+    } catch {
+      return null;
+    }
+    if (seen.has(real)) return null;
+    seen.add(real);
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) {
+        let to;
+        try {
+          to = fs.realpathSync(p);
+        } catch {
+          continue; // (a link to nothing: reading it finds nothing)
+        }
+        if (!allowed.some((a) => inside(to, a))) return { link: p, to };
+        if (inside(to, top) && fs.statSync(p).isDirectory()) {
+          const found = look(p);
+          if (found) return found;
+        }
+      } else if (e.isDirectory()) {
+        const found = look(p);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return look(dir);
+}
+
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
 // slashes): only files of the project are kept (the reply is untrusted, and the tool reads and hashes what is listed)
 function inProject(urls, project) {
@@ -552,15 +618,34 @@ export function runSandboxed({
     project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href;
   // Of the workspace, the sandbox reads only the design's project, the package.json that says its files are ES
   // modules, and the design's own folders of the caches: not the workspace's other projects
+  // Node's permission model follows a link wherever it leads, and a design can get Node's fs by way of a package's
+  // code (sandbox-lock.mjs): so a cache folder holding a link is not read at all (every stage a miss), the workspace's
+  // package.json only where it is no link, and a link anywhere in the project (its node_modules too) must lead to a
+  // folder the sandbox reads anyway, never to another project or out of the workspace (linksIn)
+  const projectDir = path.dirname(path.dirname(js));
   const own = [
-    path.dirname(path.dirname(js)),
-    path.join(WS, 'package.json'),
-    ...[stages?.dir, board?.routes?.dir].filter(Boolean).map((dir) => ownFolder(path.resolve(dir))),
+    projectDir,
+    ...[path.join(WS, 'package.json')].filter((f) => !isLink(f)),
+    ...[stages?.dir, board?.routes?.dir]
+      .filter(Boolean)
+      .map((dir) => ownFolder(path.resolve(dir)))
+      .filter((dir) => dir && !holdsLink(dir)),
   ].filter(Boolean);
+  const reads = readable({ board: !!board, extra: [...more, ...routes], own });
+  const leads = linkOut(projectDir, reads);
+  if (leads)
+    return Promise.reject(
+      Object.assign(
+        new Error(
+          `${leads.link} is a link to ${leads.to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
+        ),
+        { code: 'workspace.outside', file: leads.link },
+      ),
+    );
   const args = [
     flag,
     `--max-old-space-size=${limits.memory}`,
-    ...readable({ board: !!board, extra: [...more, ...routes], own }).map((p) => `--allow-fs-read=${p}`),
+    ...reads.map((p) => `--allow-fs-read=${p}`),
     ...(inThread ? [] : ['--allow-worker']),
     '--import',
     pathToFileURL(path.join(here, 'sandbox-preload.mjs')).href,

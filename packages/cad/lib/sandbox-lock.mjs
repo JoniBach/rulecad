@@ -119,6 +119,34 @@ export function shutLoader(project) {
   Module.syncBuiltinESMExports();
 }
 
+/**
+ * Take the place of Node's own web client's connection keeper before anything can make one. Node's fetch is undici,
+ * which Node loads the first time Headers, FormData, Request, Response, WebSocket, MessageEvent or CloseEvent is
+ * touched: it then keeps an agent on globalThis, under this name, that connects anywhere, through no module a design
+ * asks for. So the name is held first, for good, by one that refuses: undici keeps one it finds there.
+ */
+export function shutWebClient() {
+  const refuse = () => {
+    throw deny('reach the network', 'a design only makes shapes');
+  };
+  const none = Object.freeze({
+    dispatch: refuse,
+    close: refuse,
+    destroy: refuse,
+    on: refuse,
+    once: refuse,
+    emit: refuse,
+    removeListener: refuse,
+  });
+  Object.defineProperty(globalThis, Symbol.for('undici.globalDispatcher.1'), {
+    value: none,
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
+  for (const k of ['FormData', 'Headers', 'MessageEvent', 'CloseEvent']) delete globalThis[k];
+}
+
 /** Take away what process itself offers past the import hook: Node's modules and internals, programs, files. */
 export function shutProcess() {
   for (const k of [
