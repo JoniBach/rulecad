@@ -1,5 +1,16 @@
 # Changelog: @rulecad/versions
 
+## 0.3.0: compare() counts the other files a design read
+
+### Added
+
+- A snapshot may carry `reads`, the text of each other file the design read (a helper its code imports, a rule set its
+  fixings read), by path, `null` where it isn't there. `compare()` counts each one changed, added, gone or no longer
+  read as a patch, said by its path (`rules/m3.json changed`, `now reads rules/m3.json`). Snapshots without `reads`
+  compare as before.
+
+For someone upgrading: nothing changes unless you pass `reads`.
+
 ## 0.2.0: an unused name removed; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

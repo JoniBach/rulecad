@@ -2,6 +2,17 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.4.1: the virtual temperature sits with the solver
+
+### Fixed
+
+- `virtualTemperature`, which `model()` calls for `voids: 'prevented'`, and the two small rounding helpers the
+  solver's refusals use, moved above the `// ---------- shapes from results ----------` line. Everything above that
+  line decides the densities, and `@rulecad/cad` keeps an optimisation's densities by that code, so a change to the
+  virtual temperature was not seen there and old densities were read.
+
+For someone upgrading: nothing to do; the code is the same, only where it sits in the file. Results do not move.
+
 ## 0.4.0: dead code removed and documentation put back on its functions; the method of moving asymptotes written afresh from Svanberg's papers, so all of topopt is MIT; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

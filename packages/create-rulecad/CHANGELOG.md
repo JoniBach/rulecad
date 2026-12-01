@@ -5,6 +5,30 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.5.0: a new workspace says how to get the kit's coupons and send measurements back; AGENTS.md says how to take the kit's corrected rules; the new workspace's AGENTS.md lists every package a design may import; new workspaces get cad 0.10
+
+### Added
+
+- The template's README and AGENTS.md say how to measure your printer: `npx cad coupons` adds the kit's coupons in
+  `projects/coupons` with their `MEASURE.md`, `npx cad measured x1c.pilot_m3=<figure>` writes a result back with no
+  assembly, and `npx cad measured --export` gives what was measured as a change to send to the kit. A new workspace
+  carries no coupons until that command is run; nothing it builds changes.
+
+### Changed
+
+- The template's AGENTS.md tells an agent to run `npx cad rules update <set>` when `cad rules check` notes
+  `rules.changed` or `rules.new`, and to say which figures moved. Nothing a new workspace builds changes.
+- A new workspace gets `@rulecad/cad` `^0.10.0`, this release's cad, with its security fix to the sandbox (it was
+  `^0.9.0`).
+
+### Fixed
+
+- The AGENTS.md a new workspace starts with left `@rulecad/frames` out of the packages a design may import; it now
+  lists the sandbox's own list, as cad's AGENTS.md does.
+
+Upgrading: workspaces made before keep the cad they have: to take up the new one, set `"@rulecad/cad": "^0.10.0"` in
+the workspace's package.json and run `npm install`. No printed size moves.
+
 ## 0.4.0: the template's notes for agents say frame sizing checks what it writes; --machine frame offers only boxes that stand; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

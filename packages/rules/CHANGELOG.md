@@ -3,6 +3,37 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.5.0: the fit test plate's measured fits are in the kit's x1c; each metric screw head's bearing face; the README says how a workspace takes the kit's corrections
+
+### Changed
+
+- `x1c.snap_clearance`, the gap each side round a printed snap pin's peg in its socket, is now 0.05 mm, measured on
+  the launcher's fit test plate (4 mm snap pins in holes drawn 0.05, 0.1 and 0.2 mm a side; 0.05 held best). It was
+  0.2 mm, an estimate. The bench example had this figure in its own copy of x1c, named `pin_gap`, and new workspaces
+  never got it.
+
+- The README says that `cad rules check` names a figure the kit has corrected since a workspace copied a set, and that
+  `cad rules update <set>` takes it while keeping the workspace's measured figures. No rule changed.
+
+### Added
+
+- `x1c.slide_gap`, 0.4 mm, measured on the same plate: the gap each side between a part printed on its own and the
+  printed channel it slides along freely (a disc in its barrel). It is not `print_gap`, the gap between parts printed
+  in place, nor `fit`, a closer sliding fit; neither of those changes.
+
+For someone upgrading: every snap pin socket drawn from the X1C's rules is 0.3 mm smaller across (a 4 mm pin's socket
+is drawn 4.1 mm, not 4.4; a 3 mm pin's 3.1 mm, not 3.4), and a socket's boss as much smaller outside. A workspace that
+already keeps a copy of x1c sees `rules.changed` for `snap_clearance` from `cad rules check`; `cad rules update x1c`
+takes the measured figure. If your own printer or plastic grips the pin too hard at 0.05, print the holds coupon
+(`npx cad coupons` adds it to your workspace, with its `MEASURE.md`) and write your figure with `cad measured`.
+
+- The metric thread sets (M1.6 to M12) give each head's bearing face, the diameter of the flat under it that bears on
+  the part (dw, at least): `head_face` from ISO 4762 (socket cap), `button_head_face` from ISO 7380-1 and
+  `hex_head_face` from ISO 4017 (product grade A). The vocabulary names them, with `pan_head_face`, and `cad rules
+  check` holds each between the loosest clearance hole and its head's outline. The inch sets have none yet.
+
+Upgrading: nothing to do; `@rulecad/fixings` reads these for the pressure under a head.
+
 ## 0.4.0: every metal and plastic set gives its expansion; ABS gives its softening point; needs Node 22.13 or later, the version the kit is tested on
 
 ### Added

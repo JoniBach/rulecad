@@ -2,6 +2,67 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.3.0: nut carriers' slots take fixings' roof with a margin; the README sends you to cad coupons to measure your own slot; the cut list buys bars by material, leaves printed beams out, fits a beam that fills a bar, and packs short lists into the fewest bars; fittings' results kept by their code, and a bounded memory; torques for screws into an end read the head's bearing face
+
+### Changed
+
+- A printed nut carrier's slot (`carrierModel`, `carrier`) is `@rulecad/fixings`' `nutTrap`, whose roof now rises at
+  45° to a flat 0.8 of the printer's bridge wide (4 mm on the X1C), where it rose to the whole bridge. Where the carrier
+  has no room for that higher roof (an M5 nut in an 8 mm slot), the roof is drawn to the whole bridge as before, and its
+  `nutTrap.printable` finding says little margin is left.
+
+For someone upgrading: a printed size moves. The plastic over a carrier's nut is thinner by the higher roof, so what it
+holds drops: an M3 nut in MISUMI's 6 mm slot about 579 N where it was 794 N (0.37 g where it was 0.39), an M4 in
+Rexroth's 8 mm slot 1529 N where it was 1802 N, an MGN7's M2 strip 905 N a nut where it was 936 N. Each is still well
+over twice the load the carrier is sized for; an M5 nut in an 8 mm slot is unchanged.
+
+- "Your own slot, measured" says to add the slot coupon with `npx cad coupons` and write its figures back with
+  `cad measured x1c.slot_fit=…`, with no assembly; it linked to the repository's bench example, which a workspace made
+  by `npm create rulecad` does not have. Nothing the package draws changes.
+
+- `packBars` packs a list of up to 20 pieces exactly, into the bars that buy the least metal and then the fewest bars,
+  starting from first-fit decreasing's plan; longer lists are packed by first-fit decreasing alone. About one random
+  list in 25 now buys a bar fewer.
+
+For someone upgrading: cut lists of frames that mix materials gain bars, printed beams no longer appear among the marks
+or the bars, some short lists buy one bar fewer, and bars and their numbering in printed cut lists may change. An
+offcut thinner than a kerf now reads 0. No printed size moves.
+
+### Fixed
+
+- `cutList` put beams of one profile in different materials on the same bars: an aluminium and a steel tube of one
+  section were cut from one bar. Each profile in each material is now stock of its own, with bars of its own; each
+  entry in `stock` has `material`, and `label`, the profile's name with the material beside it where the frame has the
+  profile in more than one material.
+- A printed beam (`bought: false`) had 6 m of extrusion bought for it. It now buys no stock and has no mark: it is
+  listed apart in the new `printed` (each with `item`, `profile`, `material` and `length`), and `cutListText` names it.
+- A kerf was taken after the last beam on a bar even where the beam ended at the bar's far mill end, so a beam that
+  filled a bar after the trim (5990 mm on a 6000 mm bar) failed `frame.cut`. The last cut is now taken only where bar is
+  left after the beam, and never more than is left. The `frame.cut` failure says what a bar gives after the trim alone.
+
+- `fittingFE` kept every result it worked out in a map that never emptied, so an editor left open grew it with each
+  fitting shown. It now keeps the last 64 and lets the oldest go.
+- A bracket's and a plate's results were kept under a version number written by hand, so a fix to the finite
+  elements, with the number left as it was, read the old stresses from a kept result (cad's `.cache/fitting`). They
+  are now kept under `fittingCode`, a hash of the code that works them out: fittingFE, the bracket and plate models,
+  and every function `@rulecad/fea` exports, without comments or blank lines.
+
+- The most torque a part screwed into a beam's end gives for its screw (`fitting.torque`, and a castor plate's
+  `fitting.seat`) falls by about a quarter, as `@rulecad/fixings`' `seating` now spreads the head's load over the flat
+  face under it (its bearing diameter, dw) rather than its whole outline: an M5 cap on a PLA foot, 0.5 N·m (was 0.62);
+  an M6 cap bare on a castor plate, 0.79 N·m (was 1.01). A castor plate's washered bolts are unchanged.
+- A corner bracket's `fitting.bearing`, the pressure under its screw heads, takes the same face (an M4 cap head bears
+  on 6.53 mm, not its 7 mm rim), so it reads about a quarter higher and its margin falls to match.
+
+Upgrading: tighten printed feet's and castor plates' screws to the new, lower figure; re-check brackets sized close to
+their load. No printed size moves.
+
+### Added
+
+- `fittingCode`, that hash, for a caller that keeps fitting results itself and wants them to follow the code.
+
+For someone upgrading: kept fitting results are worked out again once. No printed size moves.
+
 ## 0.2.0: a belt's spans under a push; braces add to a frame's joins; castor feet build, and their plates and bolts are checked and listed; unused names removed and ignored failures explained; a plate's screw holes are written with one depth; feet bear on the area that really bears, and can be judged at the frame's load; needs Node 22.13 or later, the version the kit is tested on; a fitting's stress is read at its surface
 
 ### Added
