@@ -137,8 +137,10 @@ test('writeCacheFile writes whole files in the workspace only, and readCacheJson
 // may read it, but writes into .cache/ go through writeCacheFile, which checks for links and writes whole. So: host's
 // writeText is called only by lib/cache-file.mjs and by rules.mjs (which copies a rule set into rules/, not .cache/),
 // and no name bound to a cache path, nor a path built from one, is handed to one of Node's writes.
+// Node's writes, and which of their arguments is the file written: the first, or the second for a copy, a move or a
+// link (where the first is the file it comes from)
 const WRITES =
-  /\b(?:writeFileSync|writeFile|appendFileSync|createWriteStream|renameSync|copyFileSync|cpSync|writeText|openSync)\(\s*(?:path\.(?:join|resolve)\(\s*)?(\w+)/g;
+  /\b(?:(writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream|writeText|openSync)|(renameSync|rename|copyFileSync|copyFile|cpSync|cp|linkSync|symlinkSync))\(/g;
 // the end of the block a name bound at `at` is seen in (the file's end for one bound at the top level)
 function blockEnd(text, at) {
   let end = at;
@@ -146,21 +148,45 @@ function blockEnd(text, at) {
     depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
   return end;
 }
+// the arguments of a call whose ( is just before `at`, split at their own commas
+function argsAt(text, at) {
+  const args = [];
+  let depth = 0,
+    from = at;
+  for (let i = at; i < text.length; i++) {
+    const c = text[i];
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) {
+      if (depth === 0) return [...args, text.slice(from, i)];
+      depth--;
+    } else if (c === ',' && depth === 0) {
+      args.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return [...args, text.slice(from)];
+}
 /**
  * The writes into .cache/ that bypass writeCacheFile in one source file's text.
  * @param {string} text @returns {string[]} the names written, each as `name on line n`
  */
 function cacheWritesIn(text) {
   const BUILDS = (name) =>
-    new RegExp(`(?:path\\.(?:join|resolve)|designFolder|stageFile)\\(\\s*${name}\\b|^\\s*${name}\\s*(?:[,;)]|$)`);
+    new RegExp(
+      `(?:path\\.(?:join|resolve)|designFolder|stageFile)\\(\\s*${name}\\b|\\b${name}\\s*\\(|\\$\\{\\s*${name}\\s*\\}|^\\s*${name}\\s*(?:[,;)]|$)`,
+    );
   const bound = new Map(); // name@at -> [name, at, end]
   const bind = (name, at) => {
     if (!bound.has(`${name}@${at}`)) bound.set(`${name}@${at}`, [name, at, blockEnd(text, at)]);
   };
   for (const m of text.matchAll(/\b(\w+)\s*=(?![=>])\s*(?:\([^)]*\)\s*=>\s*)?([^;\n]*)/g))
     if (/\bpaths\.cache\(/.test(m[2])) bind(m[1], m.index);
-  for (const m of text.matchAll(/function\s+(\w+)\s*\([^)]*\)\s*\{[^}]*?return\s+paths\.cache\(/g)) bind(m[1], m.index);
-  // and every name bound, where one of these is seen, to a path built from it
+  // a function that returns a cache path, whatever its body holds: known by its name in the whole file
+  for (const m of text.matchAll(/\bfunction\s+(\w+)\s*\([^)]*\)\s*\{/g)) {
+    const open = m.index + m[0].length;
+    if (/\breturn\s+paths\.cache\(/.test(text.slice(open, blockEnd(text, open)))) bind(m[1], 0);
+  }
+  // and every name bound, where one of these is seen, to a path built from it (or got by calling it)
   for (let more = true; more;) {
     more = false;
     for (const [name, at, end] of [...bound.values()])
@@ -172,11 +198,14 @@ function cacheWritesIn(text) {
   }
   const faults = [],
     line = (i) => text.slice(0, i).split('\n').length;
-  for (const [name, at, end] of bound.values())
-    for (const m of text.slice(at, end).matchAll(WRITES))
-      if (m[1] === name) faults.push(`${name} on line ${line(at + m.index)}`);
-  for (const m of text.matchAll(/\b(?:writeFileSync|appendFileSync|writeText)\(\s*(?:path\.join\(\s*)?paths\.cache\(/g))
-    faults.push(`paths.cache(...) on line ${line(m.index)}`);
+  for (const m of text.matchAll(WRITES)) {
+    const args = argsAt(text, m.index + m[0].length),
+      to = (m[1] ? args[0] : args[1]) ?? '';
+    if (/\bpaths\.cache\(/.test(to)) faults.push(`paths.cache(...) on line ${line(m.index)}`);
+    for (const [name, at, end] of bound.values())
+      if (m.index >= at && m.index < end && new RegExp(`\\b${name}\\b`).test(to))
+        faults.push(`${name} on line ${line(m.index)}`);
+  }
   return [...new Set(faults)];
 }
 
@@ -219,6 +248,18 @@ test('the guard sees a cache path however it is built', () => {
     ),
   );
   assert.ok(caught("fs.writeFileSync(paths.cache('overlaps.json'), '{}');\n"));
+  // a function that returns a cache path from a body with braces in it (order.mjs orderFile), its result written
+  // straight or through a name; a copy, a move or a link onto a cache path; a path written as a template
+  const orderFile =
+    "function orderFile(s) {\n  const key = h(s.fits.map(({ num, ...x }) => x));\n  return paths.cache('order', `${key}.json`);\n}\n";
+  assert.ok(
+    caught(`${orderFile}function orderOf(s) {\n  const file = orderFile(s);\n  fs.writeFileSync(file, 'x');\n}\n`),
+  );
+  assert.ok(caught(`function orderOf(s) {\n  fs.writeFileSync(orderFile(s), 'x');\n}\n${orderFile}`));
+  assert.ok(caught("const CACHE = paths.cache('builds');\nfs.copyFileSync(src, path.join(CACHE, 'a.json'));\n"));
+  assert.ok(caught("const file = paths.cache('a.json');\nfs.renameSync(temp, file);\n"));
+  assert.ok(caught("const dir = paths.cache('links');\nfs.writeFileSync(`${dir}/a.txt`, 'x');\n"));
+  assert.ok(caught("fs.createWriteStream(paths.cache('runs', 'a.html'));\n"));
   // a write elsewhere, and a read of a cache path, are not faults
   assert.ok(
     !caught(
@@ -230,4 +271,6 @@ test('the guard sees a cache path however it is built', () => {
       "const CACHE = paths.cache('builds');\nfunction f(key) {\n  const hit = path.join(CACHE, key);\n  writeCacheFile(hit, 'x');\n}\n",
     ),
   );
+  // nor a copy out of the cache, to a file elsewhere
+  assert.ok(!caught("const file = paths.cache('a.json');\nfs.copyFileSync(file, 'exports/a.json');\n"));
 });
