@@ -477,7 +477,7 @@ A frame can be asked for by what it is for:
 
 Generators for a box, a portal, a table, a gantry on a base and a shelf expand into beams and joins, as the
 planetary composer expands into gears, and the result stays editable. `"inside"` sizes the frame round a volume it
-must enclose and `"outside"` within one it must fit. A sizing step can then choose, beam by beam, the lightest
+must enclose and `"outside"` within one it must fit, its feet and end caps included. A sizing step can then choose, beam by beam, the lightest
 profile from a list that meets the deflection and frequency limits.
 
 A kit is everything a person needs to build it: `cad plates` lays out the printed fittings, `cad list` gives the

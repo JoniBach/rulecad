@@ -271,6 +271,18 @@ const classOf = (mat) => {
 };
 
 /**
+ * How deep a blind or end-tap join taps the end of a beam of this material for this thread (JOIN_TAP): the engagement
+ * the metal asks, the screw's tip room and JOIN_TAP's diameters more. A frame generator holds a butting beam to two of
+ * these, one from each end. Refused by @rulecad/fixings where it cannot read the thread.
+ * @param {string} thread as 'M5' @param {{ modulus?: number } | null} [material] the beam's (aluminium where not known)
+ * @returns {number} mm
+ */
+export function joinTapDepth(thread, material = null) {
+  const need = engagement(thread, { depth: 1, material: classOf(material) }).need;
+  return +(need + FIX.tip_room.value + JOIN_TAP.value * fixingModel(thread).major).toFixed(2);
+}
+
+/**
  * The rule set a workspace keeps its measured joins in, by name: "joins" (part "joins"). The kit holds no file of it:
  * its starting figures are JOIN_STIFFNESS's estimates, and cad measured writes a copy into the workspace the first time
  * the joint rig is measured, each figure the rig measured then marked measured with its date.
@@ -658,8 +670,7 @@ export function joinModel(kind, a, b, o = {}) {
   out.a.bores = [bore.name];
   let depth;
   try {
-    const need = engagement(thread, { depth: 1, material: classOf(A.material) }).need;
-    depth = +(need + FIX.tip_room.value + JOIN_TAP.value * fixingModel(thread).major).toFixed(2);
+    depth = joinTapDepth(thread, A.material);
   } catch (x) {
     throw new Error(`${w}: screw: ${String(x.message).replace(/^\w+: /, '')}`);
   }

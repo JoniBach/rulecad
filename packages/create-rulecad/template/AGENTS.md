@@ -174,8 +174,10 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   estimate).
 - **A frame for a size starts from a generator**: `"frame": { "kind": "box", "inside": [w, d, h], "profile",
   "join": "blind" }` (also portal, table, gantry, shelf) expands into beams, joins, feet and caps before anything is
-  checked. Ask by `inside` for what it must enclose, `outside` for what it must fit in; never work the lengths out by
-  hand. Make it with `npx cad new <project>/<assembly> --assembly --frame box --inside 300,300,350 --profile …
+  checked. Ask by `inside` for what it must enclose, `outside` for what it must fit in (its feet and end caps with
+  it); never work the lengths out by hand. A join the kit cannot build yet (cube; bracket, gusset, hidden or anchor
+  with no fitting) is refused unless it says `"estimate": true`. Make it with
+  `npx cad new <project>/<assembly> --assembly --frame box --inside 300,300,350 --profile …
   --join blind`, which says what it expands into before it writes. Read `frame.generated` for what it made, and
   `npx cad frame <project>/<assembly> --expand` to write it out when it needs changes a generator cannot make, then
   change the beams and joins with `cad set`, `cad move`, `cad add` and `cad remove` as a hand-drawn frame's.

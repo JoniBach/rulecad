@@ -177,13 +177,21 @@ export function frameText(m) {
     `inside ${size(m.inside)} mm, outside ${size(m.outside)} mm${m.shelves ? `; ${m.shelves} shelves, each bay ${+m.bay.toFixed(2)} mm clear` : ''}${m.lift ? `; the bottom ring stands ${+m.lift.toFixed(2)} mm up the uprights, so its joins' holes clear the feet's tapped ends` : ''}`,
   ];
   for (const l of m.lengths) lines.push(`  ${l.count} x ${+l.length.toFixed(2)} mm: ${l.ids.join(', ')}`);
+  // the whole frame with its feet and end caps (an outside asked for is this envelope's), where it is more than the beams
+  const env = m.envelope;
+  const overall = !env
+    ? "overall: not known, as a castor plate's castor is bought and not drawn: add its height from its maker's drawing"
+    : env.size.some((v, k) => Math.abs(v - m.outside[k]) > 1e-6)
+      ? `overall, its feet and end caps fitted: ${size(env.size)} mm${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its ${m.ends.some((e) => e.role === 'foot') ? 'feet' : 'end caps'}` : ''}`
+      : null;
   // (a brace is a printed bracket added beside the join asked for at each corner of a braced side, or, where the join is
   // a printed bracket already, its web)
   const braced = m.braced ?? 0,
     webbed = m.join.kind === 'bracket' && m.join.fitting === 'printed',
     asked = m.joins.length - (webbed ? 0 : braced);
   lines.push(
-    `${asked} joins (${m.join.kind})${braced ? (webbed ? `, ${braced} of them braced: their brackets drawn with a web across the inside corner` : `, ${braced} braced with printed brackets`) : ''}; ${m.ends.length} end fittings${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}${m.panels.length ? `; ${m.panels.length} panels` : ''}${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
+    `${asked} joins (${m.join.kind}${m.join.estimate ? ', taken by their estimate' : ''})${braced ? (webbed ? `, ${braced} of them braced: their brackets drawn with a web across the inside corner` : `, ${braced} braced with printed brackets`) : ''}; ${m.ends.length} end fittings${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}${m.panels.length ? `; ${m.panels.length} panels` : ''}${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
   );
+  if (overall) lines.push(overall);
   return lines;
 }

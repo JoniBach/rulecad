@@ -102,12 +102,13 @@ test('generated frames: a box asked for by its inside size expands into beams on
       r.bad.map((x) => x.replace(/:.*Its supports are guessed: nothing says where it is held.*$/, ': guessed')),
       ['frame.solve: guessed'],
     );
-    // asked by its outside, 340 x 340 x 390, the uprights are that height in either profile and each butting beam is
-    // 340 - 2 x 30 = 280 mm in 3030 where it was 300 in 2020
+    // asked by its outside, 340 x 340 x 390, the outside is the whole frame's: its uprights' printed end caps, 2 mm at
+    // each end, come off the height, so the uprights are 386 mm in either profile, and each butting beam is
+    // 340 - 2 x 30 = 280 mm in 3030 where it was 300 in 2020 (the caps lie within the beam's outline: #400)
     write('box', {
       frame: { ...ask, inside: undefined, outside: [340, 340, 390], profile: '3030-item-6', feet: undefined },
     });
-    assert.deepEqual(Object.values(probe('box').lengths), [390, 390, 390, 390, 280, 280, 280, 280, 280, 280, 280, 280]);
+    assert.deepEqual(Object.values(probe('box').lengths), [386, 386, 386, 386, 280, 280, 280, 280, 280, 280, 280, 280]);
     // 3. cad frame says what it expands into; --expand writes it into the assembly, which builds the same frame by hand
     write('box', { frame: { ...ask, limit: 2 } });
     assert.match(

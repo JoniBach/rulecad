@@ -561,6 +561,7 @@ function assemblyFindings(json, { ref, file, touched = [], before = '' }) {
       values: {
         inside: known.frame.inside,
         outside: known.frame.outside,
+        envelope: known.frame.envelope?.size ?? null,
         beams: known.frame.beams.length,
         joins: known.frame.joins.length,
       },

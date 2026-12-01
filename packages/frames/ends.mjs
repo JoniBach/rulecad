@@ -389,6 +389,7 @@ export function endCap(m, o = {}) {
 
 // ---------- feet ----------
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
+const PAD_FOOT = 4; // (a printed levelling foot's pad: the disc it stands on is this high, under its chamfer and stem)
 // What bears a foot's load: the smaller of its pad (or a bought stud's nut seat) and the beam's own section, which is
 // all of the beam's end that touches it (#378)
 function bearsOn(p, pad, nut = null) {
@@ -671,6 +672,9 @@ export function levellingFootModel(profile, o = {}) {
     floor,
     well,
     height: r3(floor + well + threadLen + (printed ? 0 : nutH)),
+    // fitted, how far it reaches below the beam's end: the body and the pad screwed to the middle of its range (a bought
+    // foot's own height is not known here, so null)
+    reach: printed ? r3(floor + well + threadLen + range / 2 + PAD_FOOT) : null,
     across,
     pad,
     bore: at,
@@ -775,18 +779,20 @@ export function levellingFoot(m, o = {}) {
       );
     return Object.assign(combine([outer], cuts, o.ops), { model: m });
   }
-  const foot = cylinder({ radius: m.pad / 2, height: 4, center: [0, 0, 2], segments: 48 }),
+  const foot = cylinder({ radius: m.pad / 2, height: PAD_FOOT, center: [0, 0, PAD_FOOT / 2], segments: 48 }),
     chamfer = hull(
-      translate([0, 0, 4], cylinder({ radius: m.pad / 2, height: 0.01, segments: 48 })),
+      translate([0, 0, PAD_FOOT], cylinder({ radius: m.pad / 2, height: 0.01, segments: 48 })),
       translate(
-        [0, 0, 4 + ((m.pad - st.major) / 2) * 0.5],
+        [0, 0, PAD_FOOT + ((m.pad - st.major) / 2) * 0.5],
         cylinder({ radius: st.major / 2, height: 0.01, segments: 48 }),
       ),
     );
-  const stem = translate([0, 0, 4], printedThread(m.stud, { length: m.engage + m.range, ...fx }));
+  const stem = translate([0, 0, PAD_FOOT], printedThread(m.stud, { length: m.engage + m.range, ...fx }));
   const g = union(foot, chamfer, stem);
   return Object.assign(
-    o.pose === 'fit' ? transform([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, cx, cy, body + m.range / 2 + 4, 1], g) : g,
+    o.pose === 'fit'
+      ? transform([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, cx, cy, body + m.range / 2 + PAD_FOOT, 1], g)
+      : g,
     { model: m },
   );
 }

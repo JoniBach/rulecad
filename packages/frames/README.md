@@ -1368,7 +1368,8 @@ the result can be built, checked, written out and edited by hand.
 ```js
 import { box } from '@rulecad/frames';
 const m = box({ inside: [300, 300, 350], profile: '2020-misumi-hfs5', join: 'blind', feet: 'levelling' });
-m.outside;  // [340, 340, 408.5]: the bottom ring raised 18.5 mm, clear of the feet's taps (below)
+m.outside;  // [340, 340, 408.5]: the beams' box, the bottom ring raised 18.5 mm, clear of the feet's taps (below)
+m.envelope; // { size: [344, 344, 452.1], from: [-2, -2, -41.6] }: the whole frame, its feet and end caps fitted
 m.lengths;  // [{ length: 408.5, count: 4, ids: ['z1', 'z2', 'z3', 'z4'] }, { length: 300, count: 8, ids: ['x1', ..] }]
 m.joins[0]; // { kind: 'blind', a: 'x1.a', b: 'z1.back@28.5' }
 m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'foot', tap: { op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }, screw: 'M5 cap' }
@@ -1383,13 +1384,35 @@ m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'fo
 | `shelf(o)` | A box with `shelves` rings between (default 1), spacing its height into equal clear bays | `[width, depth, height]` |
 
 `frameModel(kind, o)` is any of them by name. The options: `inside` or `outside` (one of them), `profile` (square:
-2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut }`), `feet` (`foot`, `levelling`, `stacking`,
+2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut, estimate }`), `feet` (`foot`, `levelling`, `stacking`,
 a bought set's name, or a castor plate as `{ kind: 'castor', holes: [x, y], thread: 'M6', top }`, its castor's hole
 spacing, bolts and top plate from its maker's drawing; `'castor'` alone is refused, naming holes and thread), `caps` (`true`, `false` or a bought set's name), `braces` and `panels.sides` (the upright
 sides `front`, `back`, `left`, `right`), `panels` (`{ sheet, thickness, sides }`), `shelves`, and `given` (other rule
 sets, as `profileModel` takes them).
 
-The corners follow the join (`FRAME_JOINS`):
+`inside` is the clear space the beams go round. `outside` is the space the whole frame must fit in, its feet and end
+caps with it (`envelope`): the frame is made once to find what those add round the beams, then again with the beams
+that much smaller. Asked for by `outside: [340, 340, 408.5]` on levelling feet, the beams' box (`outside` in the result)
+is 336 x 336 x 364.9 mm round an inside of 296 x 296 x 306.4: each levelling foot reaches 41.6 mm below its upright,
+its pad screwed to the middle of its range, and its 24 mm pad stands 2 mm past the beam each side, and each printed end
+cap adds its 2 mm plate (a gantry's moving beam's caps add to its width). `envelope` is `{ size, from }`, `from` its
+lowest corner (the beams' box starts at the origin, so the feet stand below it). On castors it is null, and an
+outside is refused: a castor is bought, not drawn, so how far it reaches below the plate is not known.
+
+Each join in `FRAME_JOINS` says how its corners are arranged (`corners`, below) and whether the kit can build it
+(`builds`): `'yes'` for `blind` and `end-tap`, whose screws it draws; `'with a fitting'` for `bracket` and `gusset`
+(`fitting: 'printed'`, or a bought set by name) and for `hidden` and `anchor` (a bought set:
+`fitting-motedis-inner-20-b6`, `fitting-misumi-hmj5`); `'no'` for `cube`, whose three-way corner comes with a later
+release. One that cannot be built as asked is refused by name, saying what is missing, unless the join asks for an
+estimate (`{ kind: 'cube', estimate: true }`): the frame is then made, and cad checks its corners by their estimate,
+warning at every join that no fitting is drawn. A box of each was built and checked (#400): blind, end-tap, a printed
+bracket and gusset, and a bought bracket, inner connector and anchor connector check with no warning about their
+joins' fittings. A join that holds by slots (all but end-tap and cube) is refused on a profile with no slot in any face
+(a tube, a round bar, an angle), naming it. A blind or end-tap join taps both ends of every beam that butts between
+two uprights as deep as its screw's engagement asks (`joinTapDepth`, 18.5 mm for M5 in aluminium), so an inside across
+or along shorter than two of those (37 mm in 2020) is refused, naming the join and the least.
+
+The corners follow the join (`FRAME_JOINS[kind].corners`):
 
 - A join against a face (blind, end-tap, bracket, gusset, hidden, anchor): the upright beams run the whole height and
   every other beam butts against their faces. The outside is the inside plus the profile's width `p` on each side,
@@ -1447,7 +1470,10 @@ on, so two nuts at one height in neighbouring slots of a beam stand apart, as th
 the whole block's, up to 12 % heavy.
 
 Refused by name: an unknown kind or option, no size or both, a size that leaves no room inside, a profile that is not
-square, a join no generator arranges, a blind or end-tap join on a profile with no bore in its ends, a blind or
+square, a join no generator arranges, a join the kit cannot build as asked with no `estimate`, a join that holds by
+slots on a profile with none, an inside too narrow for a blind or end-tap join's taps, an outside on castors, a blind
+join whose hex key cannot reach its head through the access hole (`blindKeyBlocked`: OpenBeam's slot floor slants
+into the key's way), a blind or end-tap join on a profile with no bore in its ends, a blind or
 end-tap screw wider than the slot's opening (M12 in the 10 mm slots of MISUMI's and Bosch's 4040), an end-tap
 screw whose clearance hole across the post (ISO 273's medium series) is wider than the slot's opening (see below), a
 `join.screw`
@@ -1462,8 +1488,8 @@ generator takes for that profile, each one that checks clean: a screw or an end-
 clearance hole across the post fits the slot's opening. Some profiles have none of those. In MISUMI's and Bosch's 4040 no thread both cuts in
 the end bore (10.5 and 10 mm) and passes the 10 mm opening, so they take no blind or end-tap join, and the kit has no
 slot nut for their 10 mm slots, so no printed fitting either. What is left there: a bracket or gusset with no fitting,
-taken and checked by its estimate (`join.fitting` warns that no fitting is drawn for it), or a slot nut set of your own
-in `given.sets` with a printed bracket or gusset.
+asked for by its estimate (`{ kind: 'bracket', estimate: true }`; `join.fitting` warns at every join that no fitting is
+drawn for it), or a slot nut set of your own in `given.sets` with a printed bracket or gusset.
 
 ### Profiles as choices for sizing
 
@@ -1689,7 +1715,7 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `BELT_DEFAULTS`, `beltLayout(profile, { face?, beam, rail, carriage, motor?, pulley?, idler?, belt?, tension?, across?, idlerAt?, cut?, height?, ... })`, `beltPlateModel(profile, { motor?, pulley?, across?, least?, lift?, tension?, ... })`, `beltPlate(m)`, `beltClampModel({ carriageHoles, carriageDepth?, thread, width, length, rise, tension?, ... })`, `beltClamp(m)`, `beltIdlerModel(profile, { idler?, rise, across?, stretch?, tension?, ... })`, `beltIdler(m)`, `beltPath(g)`, `beltRub(layout, { carried? })`, `beltSpans(layout, { force })` | A belt drive on a rail's carriage: the layout from the sets, a printed motor plate, a clamp for the belt's ends, the idler's block that is its tensioner, the belt's path and length, where its runs rub through the travel, and its two spans' tensions under a push at their worst through the travel |
 | `ROD_DEFAULTS`, `rodsLayout(profile, { face?, rod?, bearing?, spacing?, height?, screw?, nut?, support?, coupler?, motor? })`, `rodHolderModel(profile, { end?, spacing?, height?, screw?, leadNut?, support?, load?, ... })`, `rodHolder(m, { pose? })`, `motorPlateModel(profile, { motor, height?, coupler?, load?, ... })`, `motorPlate(m, { pose? })`, `rodCarriageModel(profile, { spacing?, height?, screw?, leadNut?, flag?, load?, ... })`, `rodCarriage(m, { pose? })`, `endstopMountModel(profile, { face, switch?, toward?, load?, ... })`, `endstopMount(m)`, `rodMargin(m, { force, moment })` | Rod guides and their drive: the layout from the sets, printed rod holders (with the screw's bearing), a motor plate for any catalogue motor, a carriage with its bearings, lead nut and endstop flag, an endstop's mount, and the bearings' loads against their rating |
 | `JIG_KINDS`, `JIG_DEFAULTS`, `drillGuideModel(beam, op, { from?, load? })`, `drillGuide(m, { pose?, mark? })`, `tapGuideModel(beam, op, { shank?, load? })`, `tapGuide(m, { pose?, mark? })`, `lengthStopModel(profile, length, { load? })`, `lengthStop(m, { part?, mark? })`, `squareCornerModel({ profile, face?, end?, length? }, { profile, face?, edge? }, { hand?, load? })`, `squareCorner(m, { pose?, mark? })` | Jigs for hand tools: a drill guide and a tap guide from a beam's operations, a cut-length stop with its gauge, and a squaring corner; each takes `printer` and `material` too |
-| `FRAME_KINDS`, `FRAME_JOINS`, `FRAME_FEET`, `FRAME_GEN`, `frameModel(kind, o)`, `box(o)`, `portal(o)`, `table(o)`, `gantry(o)`, `shelf(o)` | Frames from a size: the kinds, the joins and feet a generator takes, its working figures, and each generator's beams, joins and ends (Frames from a size) |
+| `FRAME_KINDS`, `FRAME_JOINS`, `FRAME_FEET`, `FRAME_GEN`, `frameModel(kind, o)`, `box(o)`, `portal(o)`, `table(o)`, `gantry(o)`, `shelf(o)` | Frames from a size: the kinds, the joins (with their corners and whether the kit builds them) and feet a generator takes, its working figures, and each generator's beams, joins, ends and whole envelope (Frames from a size) |
 | `squareness(width, height, { tolerance?, cuts?, plays? })` | A bay's two diagonals, inside corner to inside corner, and the difference between them to accept, stacked from its cuts and its joins' play, with the lean it stands for |
 | `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate`, `stackingFootModel`, `stackingFoot`, `footAt(m, load, { from })` | The printed parts for a beam's end, and a foot as drawn judged at another load |
 | `beamModel(profile, { length, ends?, ops?, material?, given?, cells?, printed? })` | A beam's model: mass, centre of mass, figures, places, anchors, operations; printed, a printed part |
@@ -1702,7 +1728,8 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `OPS`, `OP_DEFAULTS` | The operations and what each takes; the allowances they are checked and sized by |
 | `joinModel(kind, { beam, end }, { beam, address }, { screw?, fitting?, mitre?, given? })` | A join: the operations on each beam, its screws, its fitting (printed, or a bought set by name), its stiffness, what to know |
 | `BOUGHT_KINDS`, `boughtFittings(given?)`, `boughtFittingModel(set, { profile?, other?, join?, given? })`, `boughtFitting(m, { pose? })`, `boughtStiffness(kind, beam, m)`, `printedCost(grams, material)` | Bought fittings: the kinds and the join kinds that take each, the sets, one set's model (screws, holes, price, stiffness, fit), its reference solid, a join's stiffness with it, and a printed part's plastic beside its price |
-| `JOINS`, `JOIN_STIFFNESS`, `JOIN_PLAY`, `JOIN_SCALE`, `JOIN_TAP`, `joinStiffness(kind, beam, { fitting?, given? })` | The kinds; each kind's stiffness and its play once tightened (mm), all estimates; the scales and the tap depth; one join's stiffness as an end join, a workspace's measured figure first |
+| `blindKeyBlocked(B, place, slot, thread, screw, name, corners?)` | Whether a blind join's hex key, put in through the access hole across beam `B`, reaches its button head under `place`'s slot: null, or why not (a section in its way, a hole too narrow). The frame generators and cad's frame sizing ask it |
+| `JOINS`, `JOIN_STIFFNESS`, `JOIN_PLAY`, `JOIN_SCALE`, `JOIN_TAP`, `joinTapDepth(thread, material?)`, `joinStiffness(kind, beam, { fitting?, given? })` | The kinds; each kind's stiffness and its play once tightened (mm), all estimates; the scales and the tap depth (a blind or end-tap join's tap in a beam's end, mm); one join's stiffness as an end join, a workspace's measured figure first |
 | `JOIN_SET`, `joinRuleSet()` | The name of the rule set measured joins go in (`joins`), and that set as the kit starts it |
 | `beam(m, { display?, tracks?, ...beamModel's })` | A beam's solid, `link` or `preview`; a link with its V tracks cut (`tracks`) |
 | `beamAnchor(beam, address)` | An anchor by its address, with a distance along a face |
