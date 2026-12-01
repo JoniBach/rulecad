@@ -67,7 +67,7 @@ export const PRINTED_DEFAULTS = {
     '× strength',
     'A part pulled across its layers breaks at this share of its strength along them, where the material gives no strength across the layers of its own',
     'estimate',
-    "The kit's petg set (Bambu Lab PETG HF) gives 23 MPa across its layers and 34 along them, 0.68; Bambu Lab's PLA Basic sheet gives none, so a little under that",
+    "The kit's plastics all give their own, so this is for a plastic that does not: the petg set (Bambu Lab PETG HF) gives 23 MPa across its layers and 34 along them, 0.68, the lowest share among them (PLA Basic's sheet 35 and 39, 0.9), so a little under that",
   ),
   pull: rule(
     100,

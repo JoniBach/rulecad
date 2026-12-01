@@ -30,13 +30,14 @@ test('the recommended preload is at most the stripping load over fixings.load_ma
     }
 });
 
-test('M3 in PLA 6 mm deep with no pull, by hand: 1114.1 N to strip, so 557 N at most, 0.33 N·m (550 N) at K = 0.2', () => {
-  // the thread: 0.875 π 3 × 6 = 49.48 mm² at 39 / √3 = 22.52 MPa strips at 1114.1 N; over 2, 557.05 N;
-  // T = K d F = 0.2 × 0.003 × 557.05 = 0.334 N·m, rounded down to 0.33 N·m, which clamps with 0.33 / 0.0006 = 550 N
+test('M3 in PLA 6 mm deep with no pull, by hand: 999.9 N to strip, so 500 N at most, 0.29 N·m (483.3 N) at K = 0.2', () => {
+  // the thread: 0.875 π 3 × 6 = 49.48 mm² at 35 / √3 = 20.21 MPa (pla.strength_z, the weaker way of the print) strips
+  // at 999.9 N; over 2, 499.9 N; T = K d F = 0.2 × 0.003 × 499.9 = 0.29996 N·m, rounded down to 0.29 N·m, which clamps
+  // with 0.29 / 0.0006 = 483.3 N
   const r = screwLoad('M3', { tension: 0, shear: 30, depth: 6, material: 'pla' });
-  assert.equal(r.strip, 1114.1);
-  assert.deepEqual(r.preload, { force: 550, torque: 0.33, given: false });
-  assert.equal(r.margins.thread, 2.03); // 1114.1 / 550
+  assert.equal(r.strip, 999.9);
+  assert.deepEqual(r.preload, { force: 483.3, torque: 0.29, given: false });
+  assert.equal(r.margins.thread, 2.07); // 999.9 / 483.3
 });
 
 test('the seat under the head is held to fixings.load_margin as well', () => {
@@ -45,15 +46,15 @@ test('the seat under the head is held to fixings.load_margin as well', () => {
 });
 
 test('the thread margin counts the preload: a torque that clamps with nearly the stripping load is not a pass', () => {
-  // 0.66 N·m clamps with 1100 N, of the 1114.1 N the thread strips at: with 1 N of pull, 1114.1 / 1101 = 1.01 times
-  const r = screwLoad('M3', { tension: 1, shear: 30, depth: 6, material: 'pla', torque: 0.66 });
-  assert.equal(r.preload.force, 1100);
+  // 0.595 N·m clamps with 991.7 N, of the 999.9 N the thread strips at: with 1 N of pull, 999.9 / 992.7 = 1.01 times
+  const r = screwLoad('M3', { tension: 1, shear: 30, depth: 6, material: 'pla', torque: 0.595 });
+  assert.equal(r.preload.force, 991.7);
   assert.equal(r.margins.thread, 1.01);
   assert.equal(r.governs, 'thread');
   assert.equal(r.findings[0].level, 'warn');
   assert.match(r.findings[0].text, /1\.01 times the preload and this pull together/);
   // with no pull at all the thread still carries the preload
-  const still = screwLoad('M3', { tension: 0, depth: 6, material: 'pla', torque: 0.66 });
+  const still = screwLoad('M3', { tension: 0, depth: 6, material: 'pla', torque: 0.595 });
   assert.equal(still.margins.thread, 1.01);
   assert.equal(still.findings[0].level, 'warn');
 });

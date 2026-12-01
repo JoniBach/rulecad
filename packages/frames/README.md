@@ -498,13 +498,13 @@ counts the inside at the infill's share, on a raster of the outline. Its stiffne
 | `beam.end` | Each end's insert or captive nut, against the room round it |
 
 Standing, a beam bends across its layers: on the material's `strength_z`, or 0.6 of its strength where it gives none
-(PLA's sheet gives none; PETG's gives 0.68).
+(every kit plastic gives one: PETG's sheet 0.68 of its strength along the layers, PLA's 0.9).
 
 A slot's lips and side walls are each checked at the strength the way their bending stress runs. A plate bends with
 its stress running from its root out across it. Lying down, a top slot's lips lie flat in the layers, so they bend
 along them, and its side walls stand up through the layers, so their stress runs up them, across the layers. The
-walls govern the kit's printed slots: `profile-2020-printed` holds 427 N on MISUMI's M4 drop-in in PLA (23.4 MPa
-across the layers), 4.3 times a 100 N pull.
+walls govern the kit's printed slots: `profile-2020-printed` holds 639 N on MISUMI's M4 drop-in in PLA (35 MPa
+across the layers), 6.4 times a 100 N pull.
 
 ### Creep, and the beam coupon's figures
 
@@ -1162,7 +1162,7 @@ footModel('2020-misumi-hfs5').bearing                       // { on: 'section', 
 
 Each part screwed into the end gives the most torque to tighten its screw to (finding `fitting.torque`): half what
 the plastic under the head takes, by `seating` of @rulecad/fixings, as cad's fasten check gives it (an M5 cap on a PLA
-foot: 0.5 N·m, the head bearing on its 8.03 mm face).
+foot: 0.45 N·m, the head bearing on its 8.03 mm face).
 
 A part screwed into the end says the tap the end needs (`ops`: `{ op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }`,
 as a join's tap) and the screw sold that engages the aluminium and stops inside it. Where the end has several bores

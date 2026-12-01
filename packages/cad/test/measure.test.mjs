@@ -881,10 +881,7 @@ export function main (v) {
     assert.match(out, /x1c\.magnet_glue: measured 0\.15 mm, predicted 0\.1/);
     assert.match(out, /x1c\.magnet_crush: measured 0\.3 mm, predicted 0\.2/);
     assert.match(out, /x1c\.snap_barb: measured 0\.5 mm, predicted 0\.4 \(barb 0\.4, the default\)/);
-    assert.match(
-      out,
-      /pla\.strength_z: measured 21\.5 MPa, predicted 39 \(pla\.strength, along the layers: no figure across them\)/,
-    );
+    assert.match(out, /pla\.strength_z: measured 21\.5 MPa, predicted 35 \(spec\)/);
     // in the workspace's copies of the printer's and the plastic's sets, each measured, dated, from the coupon
     const x1c = JSON.parse(fs.readFileSync(own('x1c'), 'utf8')).rules,
       pla = JSON.parse(fs.readFileSync(own('pla'), 'utf8')).rules,
@@ -1173,7 +1170,8 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     // k1 printed lying down in PLA: E 2680 MPa (pla.modulus), I its printed section's (2805.31 mm⁴ from 3 walls and 40%
     // infill): 19.613 x 220³ / (48 x 2680 x 2805.31) = 0.5787 mm. It breaks where M = S Z: the stress a kilogram at the
     // middle causes is (9.80665 x 220 / 4) / Z = 539.4 / 364.3 = 1.48 MPa (Z = I / 7.7 mm to its furthest fibre); so at
-    // (39 - its own weight's 0.027) / 1.48 = 26.3 kg. k2 stands, so across its layers: E 2160, S 0.6 x 39 = 23.4 (an estimate).
+    // (39 - its own weight's 0.027) / 1.48 = 26.3 kg. k2 stands, so across its layers: E 2160, S 35 (pla.strength_z),
+    // (35 - 0.027) / 1.48 = 23.6 kg.
     const s1 = coupon(before, 'k1', 'sag'),
       b1 = coupon(before, 'k1', 'break'),
       s2 = coupon(before, 'k2', 'sag'),
@@ -1184,7 +1182,7 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     assert.ok(Math.abs(s1.predict.value - hand) < 0.002, `${s1.predict.value} against ${hand}`);
     assert.ok(Math.abs(s2.predict.value - (19.613 * 220 ** 3) / (48 * 2160 * I)) < 0.002);
     assert.ok(
-      Math.abs(b1.predict.value - 26.33) < 0.1 && Math.abs(b2.predict.value - (23.4 - 0.027) / 1.48) < 0.1,
+      Math.abs(b1.predict.value - 26.33) < 0.1 && Math.abs(b2.predict.value - (35 - 0.027) / 1.48) < 0.1,
       `${b1.predict.value} ${b2.predict.value}`,
     );
     assert.deepEqual(

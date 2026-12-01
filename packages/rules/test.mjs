@@ -345,6 +345,9 @@ test('every thread from M1.6 to M12 and 4-40 to 3/8-16 is a thread set with the 
       else if (!metric && /^(lock_nut_|lengths)/.test(k)) {
         assert.equal(x.kind, 'community', `${name}.${k} is from a distributor's list, and says so`);
         assert.match(x.source, /distributor/);
+      } else if (!metric && k === 'tap_drill') {
+        // no standard gives the inch tap drills: the chart they are read from is a widely used one, so community
+        assert.equal(x.kind, 'community', `${name}.${k} is from a tap drill chart, not a standard`);
       } else {
         assert.equal(x.kind, 'spec', `${name}.${k} is a spec`);
         assert.match(x.source, /\b(ISO|DIN|ASME|ASTM) ?[A-Z]?\d/, `${name}.${k} names its standard`);
@@ -1041,7 +1044,7 @@ test("the printed plastics: stiffness and strength each way, with the data sheet
     for (const k of ['modulus', 'modulus_z'])
       assert.ok(r[k] && r[k].low < r[k].value && r[k].high > r[k].value, `${name}.${k} has a range round its value`);
     assert.ok(
-      r.modulus_z.value < r.modulus.value && (!r.strength_z || r.strength_z.value < r.strength.value),
+      r.modulus_z.value < r.modulus.value && r.strength_z.value < r.strength.value,
       `${name} is weaker across its layers`,
     );
   }

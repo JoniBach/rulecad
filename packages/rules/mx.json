@@ -6,8 +6,8 @@
       "value": 19.05,
       "unit": "mm",
       "rule": "Key spacing, 1u = 0.75 in",
-      "kind": "spec",
-      "source": "Cherry MX keyboard layout convention",
+      "kind": "community",
+      "source": "Cherry MX keyboard layout convention: 0.75 in between key centres, as keyboards and keycap sets are made to it",
       "checked": "2026-10-11"
     },
     "slot": {
@@ -86,40 +86,40 @@
       "value": 4,
       "unit": "mm",
       "rule": "Total key travel",
-      "kind": "spec",
-      "source": "https://deskthority.net/wiki/Cherry_MX",
+      "kind": "community",
+      "source": "Deskthority wiki, Cherry MX (a community reference: Cherry's own data sheet is not cited), https://deskthority.net/wiki/Cherry_MX",
       "checked": "2026-10-11"
     },
     "height_pcb": {
       "value": 15.2,
       "unit": "mm",
       "rule": "Switch top (stem) is 15.2 mm above the PCB, with no keycap",
-      "kind": "spec",
-      "source": "https://deskthority.net/wiki/Cherry_MX",
+      "kind": "community",
+      "source": "Deskthority wiki, Cherry MX (a community reference: Cherry's own data sheet is not cited), https://deskthority.net/wiki/Cherry_MX",
       "checked": "2026-10-11"
     },
     "plate_to_pcb": {
       "value": 5,
       "unit": "mm",
       "rule": "Plate top to PCB top",
-      "kind": "spec",
-      "source": "https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
+      "kind": "community",
+      "source": "ai03's keyboard design wiki, switch dimensions (a community reference: Cherry's own drawing is not cited), https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
       "checked": "2026-10-11"
     },
     "cutout": {
       "value": 14,
       "unit": "mm",
       "rule": "Plate cutout, square",
-      "kind": "spec",
-      "source": "https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
+      "kind": "community",
+      "source": "ai03's keyboard design wiki, switch dimensions (a community reference: Cherry's own drawing is not cited), https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
       "checked": "2026-10-11"
     },
     "plate": {
       "value": 1.5,
       "unit": "mm",
       "rule": "Plate thickness",
-      "kind": "spec",
-      "source": "https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
+      "kind": "community",
+      "source": "ai03's keyboard design wiki, switch dimensions (a community reference: Cherry's own drawing is not cited), https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97",
       "checked": "2026-10-11"
     },
     "housing": {

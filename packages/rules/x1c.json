@@ -1,21 +1,21 @@
 {
-  "_doc": "Bambu Lab X1 Carbon with the stock 0.4 mm nozzle and Bambu Studio defaults. kind: spec (manufacturer), default (slicer setting), community (widely used rule of thumb), measured (your own test print; beats the rest), estimate (a reasoned guess: measure it).",
+  "_doc": "Bambu Lab X1 Carbon with the stock 0.4 mm nozzle and Bambu Studio defaults. kind: spec (Bambu Lab's own document, named), default (slicer setting), community (a widely used figure or rule of thumb from anyone else), measured (your own test print; beats the rest), estimate (a reasoned guess: measure it).",
   "name": "x1c",
   "rules": {
     "bed": {
       "value": 256,
       "unit": "mm",
       "rule": "Build volume is 256 \u00d7 256 \u00d7 256 mm",
-      "kind": "spec",
-      "source": "https://dyer.lafayette.edu/makerspace/bambu-lab-x1-carbon/",
+      "kind": "community",
+      "source": "A university makerspace's page on the X1 Carbon (Lafayette College), not Bambu Lab's own specification, https://dyer.lafayette.edu/makerspace/bambu-lab-x1-carbon/",
       "checked": "2026-10-11"
     },
     "nozzle": {
       "value": 0.4,
       "unit": "mm",
       "rule": "Stock hardened steel nozzle",
-      "kind": "spec",
-      "source": "https://dyer.lafayette.edu/makerspace/bambu-lab-x1-carbon/",
+      "kind": "community",
+      "source": "A university makerspace's page on the X1 Carbon (Lafayette College), not Bambu Lab's own specification, https://dyer.lafayette.edu/makerspace/bambu-lab-x1-carbon/",
       "checked": "2026-10-11"
     },
     "line": {

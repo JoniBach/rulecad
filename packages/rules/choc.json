@@ -6,7 +6,7 @@
       "value": 19.05,
       "unit": "mm",
       "rule": "Key spacing on a board that also takes MX switches (Choc's own is 18 x 17 mm)",
-      "kind": "spec",
+      "kind": "community",
       "source": "Cherry MX keyboard layout convention: a hybrid MX/Choc board keeps MX spacing",
       "checked": "2026-11-20"
     },

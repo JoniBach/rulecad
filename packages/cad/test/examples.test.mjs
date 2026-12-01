@@ -243,7 +243,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     );
     assert.match(
       ok(ws, ['list', 'fix/shelf']),
-      /2 ×\s+M3x16 countersunk[\s\S]*2 ×\s+M3 hex nut[\s\S]*1 ×\s+M3 insert[\s\S]*5\.9 g\s+about \d+ min\s+plate\s+11\.8 g\s+about \d+ min\s+bracket/,
+      /2 ×\s+M3x16 countersunk[\s\S]*2 ×\s+M3 hex nut[\s\S]*1 ×\s+M3 insert[\s\S]*5\.8 g\s+about \d+ min\s+plate\s+11\.6 g\s+about \d+ min\s+bracket/,
     );
     const short = run(ws, ['check', 'fix/short']);
     assert.equal(short.code, 1);
@@ -288,7 +288,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     const cut = ok(ws, ['list', 'frame/box']);
     assert.match(cut, /profile-2020-misumi-hfs5: buy 3 × 1000 mm; kerf 3, trim 10; 216 mm left over/);
     assert.match(cut, /12 ×\s+M5x12 button[\s\S]*18 ×\s+slot-nut-6-misumi-m4-drop-in/);
-    assert.match(cut, /Total: 124 g printed/);
+    assert.match(cut, /Total: 122 g printed/);
     // the chapter's fasteners as cad list gives them: the 18 nuts are 16 for the brackets, holders and motor plate and 2 for the board plate
     for (const [n, what] of [
       [4, 'M3x8 cap'],

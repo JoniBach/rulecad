@@ -48,7 +48,8 @@ test('a rectangular castor plate is checked on its long lever over its own secti
 
 test("a castor plate's four bolts are its hardware, with their nuts and washers, a seat finding and a torque", () => {
   const m = castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6' });
-  // M6 caps on PLA: the bare head's seat (its 9.38 mm bearing face, m6.head_face) takes 1320 N, short of a full tightening (8754 N), so a 12 mm washer goes
+  // M6 caps on PLA (35 MPa under a head, pla.strength_z): the bare head's seat (its 9.38 mm bearing face, m6.head_face)
+  // takes 1184.6 N, short of a full tightening (8754 N), so a 12 mm washer goes
   // under each; through 11 mm of plate, 1.6 mm of washer and a 3 mm top plate into a nut, M6x25 is the shortest sold
   assert.deepEqual(
     m.hardware.map((h) => [h.kind, h.name, h.count]),
@@ -63,12 +64,12 @@ test("a castor plate's four bolts are its hardware, with their nuts and washers,
   for (const b of bolts) assert.deepEqual([b.thread, b.length, b.washer], ['M6', 25, true]);
   const [seat] = m.findings.filter((x) => x.code === 'fitting.seat');
   assert.equal(seat.level, 'pass', seat.text);
-  // half what the washer's seat takes (3035.8 N, 3.64 N·m), as a torque's clamp scatters: 1.82 N·m
-  assert.equal(seat.values.torque, 1.82);
-  assert.equal(m.torque, 1.82);
+  // half what the washer's seat takes (2724.4 N, 3.27 N·m), as a torque's clamp scatters: 1.63 N·m
+  assert.equal(seat.values.torque, 1.63);
+  assert.equal(m.torque, 1.63);
   assert.equal(seat.values.washer, true);
   assert.match(seat.text, /four M6x25 cap bolts hold the castor/);
-  assert.match(seat.text, /tighten each to 1\.82 N·m at most/);
+  assert.match(seat.text, /tighten each to 1\.63 N·m at most/);
   assert.match(seat.text, /END_DEFAULTS\.top, an estimate/);
   // a thicker top plate, given, makes the bolts longer and drops the estimate
   const thick = castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6', top: 8 });
@@ -79,7 +80,7 @@ test("a castor plate's four bolts are its hardware, with their nuts and washers,
     /top is the castor's top plate's thickness/,
   );
   // a washer under each head needs room beside the beam: holes that leave a head room, and not its washer, keep the
-  // bare head, tightened to what its own seat takes (half of 1320 N, on its 9.38 mm bearing face: 0.79 N·m), and no
+  // bare head, tightened to what its own seat takes (half of 1184.6 N, on its 9.38 mm bearing face: 0.71 N·m), and no
   // washer is listed
   const cramped = castorPlateModel('2020-misumi-hfs5', { holes: [32, 32], thread: 'M6' }),
     cs = cramped.findings.find((x) => x.code === 'fitting.seat');
@@ -87,7 +88,7 @@ test("a castor plate's four bolts are its hardware, with their nuts and washers,
     cramped.hardware.map((h) => h.kind),
     ['screw', 'nut'],
   );
-  assert.deepEqual([cs.level, cs.values.washer, cs.values.torque, cramped.torque], ['pass', false, 0.79, 0.79]);
+  assert.deepEqual([cs.level, cs.values.washer, cs.values.torque, cramped.torque], ['pass', false, 0.71, 0.71]);
   assert.match(
     cs.text,
     /an M6 washer, 12 mm across, has no room beside the beam .* so each head bears on the plate bare/,
@@ -109,9 +110,9 @@ test("each end part's screw into the end has a torque line from the plastic unde
   ]) {
     const [t] = m.findings.filter((x) => x.code === 'fitting.torque');
     assert.ok(t, `${m.fitting} has a torque line`);
-    // an M5 cap on PLA: its seat, out to its 8.03 mm bearing face (m5.head_face), takes about 1014 N, a tightening of
-    // 1.01 N·m; half that, as cad's fasten.seat says
-    assert.equal(t.values.torque, 0.5, m.fitting);
-    assert.match(t.text, /^tighten the M5 cap into the end to 0\.5 N·m at most/, m.fitting);
+    // an M5 cap on PLA: its seat, out to its 8.03 mm bearing face (m5.head_face), takes about 910 N at 35 MPa, a
+    // tightening of 0.91 N·m; half that, as cad's fasten.seat says
+    assert.equal(t.values.torque, 0.45, m.fitting);
+    assert.match(t.text, /^tighten the M5 cap into the end to 0\.45 N·m at most/, m.fitting);
   }
 });

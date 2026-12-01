@@ -33,7 +33,7 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
     assert.deepEqual(seats.map((x) => x.refs.item).sort(), ['foot-z1', 'foot-z2', 'foot-z3', 'foot-z4']);
     for (const s of seats) {
       assert.equal(s.level, 'pass', s.text);
-      assert.deepEqual([s.values.count, s.values.length, s.values.washer, s.values.torque], [4, 25, true, 1.82]);
+      assert.deepEqual([s.values.count, s.values.length, s.values.washer, s.values.torque], [4, 25, true, 1.63]); // half the washer's seat at PLA's 35 MPa
       assert.match(s.text, /four M6x25 cap bolts hold the castor/);
     }
     // its plate's margin is the long lever's: 40 mm over its 54 mm depth, 11 mm thick (sized for 250 N: 4.59 MPa, 8.49

@@ -1,8 +1,8 @@
 {
   "check": "motor-loads",
-  "about": "a NEMA 17 turning a 605 g PLA arm with its centre 162 mm out and a 10 g payload: by hand 0.605 x 9.81 x 0.162 = 0.961 N m against the motor's 0.417, but the motor checks counted only the payload and passed it 14 times over",
+  "about": "a NEMA 17 turning a 595 g PLA arm with its centre 162 mm out and a 10 g payload: by hand 0.595 x 9.81 x 0.162 = 0.946 N m against the motor's 0.417, but the motor checks counted only the payload and passed it 14 times over",
   "finding": "cad-assembly-2",
   "code": "motor.torque",
   "level": "fail",
-  "text": "counted: the parts' own 605 g, 10 g of payload"
+  "text": "counted: the parts' own 595 g, 10 g of payload"
 }

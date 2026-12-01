@@ -108,9 +108,25 @@ either end as `pla.strength.low` or `pla.strength.high`, so a part can be sized 
 | `v-wheel-solid`, `v-wheel-mini` | OpenBuilds' Delrin V-wheels for V-Slot (part `wheel`), read off OpenBuilds' drawings: the rim's diameter, width and flat, its 90 degree V, its bearing seats and the bearings it runs on (`bearing-625`, `bearing-mr105`), the eccentric spacer made for it, the plain spacer under a fixed wheel, and where OpenBuilds' own plate puts the wheels across a 20 mm rail. The plastic's modulus and allowed contact pressure are Delrin 150's (`community`: the grade is not named), Poisson's ratio an `estimate` | 19 each |
 | `eccentric-6-openbuilds`, `eccentric-mini-6-openbuilds` | OpenBuilds' eccentric spacers (part `eccentric`) that set a wheel's preload: the bore's 0.79 mm offset, the cam height, the rim that turns in the plate's 7.2 mm hole and the spanner across the hex | 8 each |
 
-`kind` says how far to trust a value: **spec** (a datasheet or manufacturer), **community** (a widely used figure, such
-as KiCad's library or KeyV2), **default** (a setting that works), **derived** (read off someone else's model with `cad measure`: check it
-against the real thing, and see its `licence`), or **estimate** (nobody has published it: measure it and correct it). Use them with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any expression), or read
+**How far to trust a value.** `kind` says how far to trust a value. Every rule has one of six, and each is given by this rule:
+
+- **measured**: measured on the real part or a test print, saying how and when. It beats every other kind.
+- **spec**: the maker's own document, or a standard body's, and the source names it: a data sheet, catalogue, drawing,
+  manual or standard (ISO 262, ASME B18.3), with the page or table where it helps. A faithful copy of that document
+  is still spec if the source names the document it copies ("ISO 261, as tabulated at ...", "Bambu Lab ASA technical
+  data sheet V2.0, as hosted by a reseller").
+- **community**: a widely used figure from anyone else: a shop's listing, a wiki, a forum, KiCad's library, KeyV2, a
+  layout convention, someone's notes. A maker's figure passed on by a third party is community unless the maker's own
+  document is cited.
+- **default**: a setting that works, such as a slicer's.
+- **derived**: read off someone else's model with `cad measure`: check it against the real thing, and see its
+  `licence`.
+- **estimate**: nobody has published it: measure it and correct it.
+
+`test/kinds.test.mjs` holds every spec rule to this: its source must name a document, and a listing, a convention, or
+a page on a shop, wiki or forum that names no maker's or standard's document fails it.
+
+Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any expression), or read
 the JSON from anywhere.
 
 **Shared names.** A set that describes a part (`"part": "motor"`, or bearing, switch, encoder, driver, board, supply, leadscrew, nut, rod, linear_bearing, coupler, belt, pulley, idler, thread, profile, slot, slot_nut) uses the names in [`vocabulary.json`](vocabulary.json):

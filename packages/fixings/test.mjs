@@ -1907,35 +1907,36 @@ test('engagement: threads engaged against the rule for what they are in, with th
 });
 
 test('stripping: an M3 screw 6 mm into PLA strips at the hand-worked load, against its own proof load', () => {
-  // By hand, an M3 screw (d = 3 mm, P = 0.5 mm, class 8.8) 6 mm into PLA (tensile strength 39 MPa):
+  // By hand, an M3 screw (d = 3 mm, P = 0.5 mm, class 8.8) 6 mm into PLA (tensile strength 39 MPa along the layers, 35
+  // across them, pla.strength_z: the weaker is taken):
   //   shear area of the internal thread, at basic sizes: pi n Le d [1/(2n) + 0.57735 (d - d2)] with n = 1/P and d - d2
   //   = 0.6495 P
   //     = pi d Le (0.5 + 0.375) = 0.875 x pi x 3 x 6                       = 49.480 mm²
-  //   shear strength, an estimate: 39 / sqrt(3)                             = 22.517 MPa
-  //   load that strips the thread: 22.517 x 49.480                          = 1114.1 N
+  //   shear strength, an estimate: 35 / sqrt(3)                             = 20.207 MPa
+  //   load that strips the thread: 20.207 x 49.480                          = 999.9 N
   //   the screw's stress area: 0.7854 x (3 - 0.9382 x 0.5)² = 0.7854 x 2.5309² = 5.031 mm²
   //   its proof load: 5.031 x 580                                           = 2917.9 N
-  //   margin: 1114.1 / 2917.9 = 0.38, so the thread goes first; 6 / 0.3818 = 15.7 mm of thread would match the screw
+  //   margin: 999.9 / 2917.9 = 0.34, so the thread goes first; 6 / 0.3427 = 17.5 mm of thread would match the screw
   const pla = json('../rules/pla.json').rules,
     m3 = json('../rules/m3.json').rules,
     s = stripping('M3', { depth: 6, material: 'PLA' });
   const area = 0.875 * Math.PI * 3 * 6,
-    shear = pla.strength.value / Math.sqrt(3),
+    shear = pla.strength_z.value / Math.sqrt(3),
     strip = shear * area,
     At = (Math.PI / 4) * (3 - 0.9382 * 0.5) ** 2,
     proof = At * m3.proof_stress.value;
   near(area, 49.48, 0.001, "the hand's area");
-  near(shear, 22.517, 0.001, "the hand's shear strength");
-  near(strip, 1114.1, 0.05, "the hand's load");
+  near(shear, 20.207, 0.001, "the hand's shear strength");
+  near(strip, 999.9, 0.05, "the hand's load");
   near(At, 5.031, 0.001, "the hand's stress area");
   near(proof, 2917.9, 0.1, "the hand's proof load");
   assert.equal(s.area, 49.48);
-  assert.equal(s.shear, 22.52);
-  assert.equal(s.strip, 1114.1);
+  assert.equal(s.shear, 20.21);
+  assert.equal(s.strip, 999.9);
   assert.equal(s.stressArea, 5.03);
   assert.equal(s.proof, 2917.9);
-  assert.equal(s.margin, 0.38);
-  assert.equal(s.depthFor, 15.7);
+  assert.equal(s.margin, 0.34);
+  assert.equal(s.depthFor, 17.5);
   near(s.strip, strip, 0.05, 'against the sum');
   near(s.margin, strip / proof, 0.005, 'the margin');
   const [load, margin] = s.findings;
@@ -1945,23 +1946,31 @@ test('stripping: an M3 screw 6 mm into PLA strips at the hand-worked load, again
   assert.match(
     load.text,
     pattern(
-      /an M3 screw 6 mm into pla strips its thread at about 1114\.1 N: a shear area of 49\.48 mm² \(0\.875 π d /,
-      /Le\) at 22\.52 MPa, 39 MPa over √3.*The shear strength is an estimate from the tensile strength/,
+      /an M3 screw 6 mm into pla strips its thread at about 999\.9 N: a shear area of 49\.48 mm² \(0\.875 π d /,
+      /Le\) at 20\.21 MPa, 35 MPa over √3 \(pla\.strength_z, the weaker way of the print\)/,
+      /.*The shear strength is an estimate from the tensile strength/,
     ),
   );
-  assert.match(load.text, /pla has no strength across its layers, strength_z: the strength along them is used/);
+  assert.doesNotMatch(load.text, /has no strength across its layers/);
+  // a plastic of the user's own with no strength_z is read along its layers, and says so
+  const own = stripping('M3', {
+    depth: 6,
+    material: { name: 'myplastic', rules: { strength: { value: 39 }, modulus: { value: 2680 } } },
+  });
+  assert.equal(own.strip, 1114.1);
+  assert.match(own.findings[0].text, /myplastic has no strength across its layers, strength_z: the strength along/);
   assert.equal(load.refs.kind, 'estimate');
   assert.match(
     margin.text,
     pattern(
-      /the thread strips before the screw yields: 1114\.1 N is 0\.38 of the screw's proof load, 2917\.9 N \(class /,
-      /8\.8, 5\.03 mm² at 580 MPa\)\. 15\.7 mm of thread would match the screw/,
+      /the thread strips before the screw yields: 999\.9 N is 0\.34 of the screw's proof load, 2917\.9 N \(class /,
+      /8\.8, 5\.03 mm² at 580 MPa\)\. 17\.5 mm of thread would match the screw/,
     ),
   );
   const ratio = s.rests.find((r) => r.name === 'fixings.shear_ratio');
   assert.equal(ratio.kind, 'estimate');
   assert.match(ratio.source, /von Mises/);
-  assert.ok(s.rests.some((r) => r.name === 'pla.strength'));
+  assert.ok(s.rests.some((r) => r.name === 'pla.strength_z' && r.kind === 'spec'));
   assert.ok(s.rests.some((r) => r.name === 'm3.proof_stress' && r.kind === 'spec'));
   // PETG's set has a strength across the layers, and the weaker way is taken: 23 / sqrt(3) x 49.48 = 657.0 N
   const petg = stripping('M3', { depth: 6, material: 'petg', load: 300 });
@@ -2061,8 +2070,9 @@ test('seating: the pressure under a head against what it sits on, and the washer
   // as drawn on the X1C (3.4 + 0.1 = 3.5 mm):
   //   bearing ring: pi/4 x (5.07² - 3.5²) = 10.567 mm²;  under the M3 washer (7 mm): pi/4 x (49 - 12.25) =
   //   28.863 mm² tightened fully (2188.4 N): 2188.4 / 10.567 = 207.1 MPa, and 75.8 MPa on the washer: both past PLA's
-  //   39 MPa the most the seat takes: 39 x 10.567 = 412.1 N bare (0.2 x 3 x 412.1 / 1000 = 0.247 N·m), 39 x 28.863 =
-  //   1125.7 N on the washer (0.675 N·m) at 0.5 N·m (833.3 N): 78.9 MPa bare, too much; 28.9 MPa on the washer, within
+  //   35 MPa (pla.strength_z, the weaker way of the print) the most the seat takes: 35 x 10.567 = 369.9 N bare
+  //   (0.2 x 3 x 369.9 / 1000 = 0.222 N·m), 35 x 28.863 = 1010.2 N on the washer (0.606 N·m) at 0.5 N·m (833.3 N):
+  //   78.9 MPa bare, too much; 28.9 MPa on the washer, within
   const full = seating('M3x10 cap', { material: 'pla' });
   assert.deepEqual(
     {
@@ -2073,10 +2083,10 @@ test('seating: the pressure under a head against what it sits on, and the washer
       limit: full.limit,
       within: full.within,
     },
-    { head: 'cap', force: 2188.4, area: 10.57, pressure: 207.1, limit: 39, within: false },
+    { head: 'cap', force: 2188.4, area: 10.57, pressure: 207.1, limit: 35, within: false },
   );
   assert.deepEqual(full.washer, { diameter: 7, area: 28.86, pressure: 75.8, within: false });
-  assert.deepEqual(full.most, { force: 412.1, torque: 0.247, washerForce: 1125.7, washerTorque: 0.675 });
+  assert.deepEqual(full.most, { force: 369.9, torque: 0.222, washerForce: 1010.2, washerTorque: 0.606 });
   near(full.area, (Math.PI / 4) * (5.07 ** 2 - 3.5 ** 2), 0.005, 'the ring');
   assert.equal(full.findings[0].level, 'fail');
   assert.equal(full.findings[0].code, 'seating.pressure');
@@ -2085,9 +2095,9 @@ test('seating: the pressure under a head against what it sits on, and the washer
     pattern(
       /an M3 cap head, its bearing face 5\.07 mm across \(m3\.head_face, dw\), on a 3\.5 mm hole, /,
       /bears on 10\.57 mm²: at 2188\.4 N, a screw tightened fully \(75% of its proof load\), 207\.1 MPa on pla, /,
-      /whose strength is 39 MPa.*an estimate\): too much, and /,
-      /the M3 washer, 7 mm across, only brings it to 75\.8 MPa\. The seat takes 412\.1 N bare \(0\.247 N·m\) and /,
-      /1125\.7 N on the washer \(0\.675 N·m\)/,
+      /whose strength is 35 MPa \(pla\.strength_z.*an estimate\): too much, and /,
+      /the M3 washer, 7 mm across, only brings it to 75\.8 MPa\. The seat takes 369\.9 N bare \(0\.222 N·m\) and /,
+      /1010\.2 N on the washer \(0\.606 N·m\)/,
     ),
   );
   const half = seating('M3', { material: 'pla', torque: 0.5 });
@@ -2222,18 +2232,19 @@ test('screwGroup: a load shared between screws, across the joint by distance fro
   assert.throws(() => screwGroup([[0, 0]], { force: [1, 'a'] }), /force is \[x, y, z\] in numbers/);
 });
 
-test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63 times its preload and load, the thread first, as worked by hand', () => {
+test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.36 times its preload and load, the thread first, as worked by hand', () => {
   // By hand: W = 2 kg × 9.80665 = 19.613 N, all on one screw (screwGroup above).
-  // Thread: 0.875 π d Le = 0.875 π 3 × 5 = 41.233 mm², at 39 MPa (pla.strength) / √3 = 22.517 MPa: strips at 928.4 N.
+  // Thread: 0.875 π d Le = 0.875 π 3 × 5 = 41.233 mm², at 35 MPa (pla.strength_z, the weaker way of the print) / √3 =
+  // 20.207 MPa: strips at 833.2 N.
   // Preload at 0.2 N·m: F = T / (K d) = 0.2 / (0.2 × 0.003) = 333.3 N (fixings.nut_factor 0.2).
-  // Thread margin: the preload and the pull together, 928.4 / (333.3 + 19.613) = 2.63. Screw: proof load (π/4)(3 -
+  // Thread margin: the preload and the pull together, 833.2 / (333.3 + 19.613) = 2.36. Screw: proof load (π/4)(3 -
   // 0.9382 × 0.5)² × 580 = 2917.9 N, (2917.9 - 333.3) / 19.613 = 131.78.
   const W = 2 * 9.80665,
     l = screwLoad('M3', { tension: W, depth: 5, material: 'pla', torque: 0.2 });
-  assert.equal(l.strip, 928.4);
+  assert.equal(l.strip, 833.2);
   assert.equal(l.proof, 2917.9);
   assert.deepEqual(l.preload, { force: 333.3, torque: 0.2, given: true });
-  near(l.margins.thread, 928.4 / (333.3 + W), 0.01, 'the thread');
+  near(l.margins.thread, 833.2 / (333.3 + W), 0.01, 'the thread');
   near(l.margins.screw, (2917.9 - 333.3) / W, 0.01, 'the screw');
   assert.equal(l.margin, l.margins.thread);
   assert.equal(l.governs, 'thread');
@@ -2244,18 +2255,18 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
     pattern(
       /^an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = /,
       /0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at /,
-      /about 928\.4 N \(an estimate: 22\.52 MPa in shear, over the standard's full tooth as no hole was given\), /,
-      /2\.63 times the preload and this pull together; the /,
-      /screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.63 times the preload and the load, /,
+      /about 833\.2 N \(an estimate: 20\.21 MPa in shear, over the standard's full tooth as no hole was given\), /,
+      /2\.36 times the preload and this pull together; the /,
+      /screw yields at 131\.78 times it \(proof load 2917\.9 N\)\. It holds 2\.36 times the preload and the load, /,
       /the thread first$/,
     ),
   );
-  for (const k of ['pla.strength', 'fixings.shear_ratio', 'fixings.load_margin', 'm3.proof_stress'])
+  for (const k of ['pla.strength_z', 'fixings.shear_ratio', 'fixings.load_margin', 'm3.proof_stress'])
     assert.ok(
       l.rests.some((r) => r.name === k),
       k,
     );
-  // no torque given: the most that leaves the thread twice the preload and the pull (928.4 / 2 - 19.6 = 444.6 N),
+  // no torque given: the most that leaves the thread twice the preload and the pull (833.2 / 2 - 19.6 = 397.0 N),
   // within half the seat's 553 N (276.5 N): the seat's, 0.2 × 0.003 × 276.5 = 0.166, rounded down to 0.16 N·m, 266.7 N;
   // with 5 N of shear it slips 7.3 times short of it
   const free = screwLoad('M3', { tension: W, shear: 5, depth: 5, material: 'pla', most: 553 });
@@ -2263,9 +2274,9 @@ test('screwLoad: a bracket with 2 kg on two M3 screws into PLA pilots holds 2.63
   near(free.margins.slip, (0.3 * 266.7) / (5 + 0.3 * W), 0.01, 'μ F / (S + μ T)');
   assert.ok(free.rests.some((r) => r.name === 'fixings.clamp_friction' && r.kind === 'estimate'));
   assert.equal(free.findings[1].code, 'screwLoad.slip');
-  // a heavy pull: the preload is held down to leave the thread twice the two (928.4 / 2 - 400 = 64.2 N, 0.03 N·m), and
+  // a heavy pull: the preload is held down to leave the thread twice the two (833.2 / 2 - 350 = 66.6 N, 0.03 N·m), and
   // the torque said; past half the strip load it warns, past it fails
-  const heavy = screwLoad('M3', { tension: 400, depth: 5, material: 'pla' });
+  const heavy = screwLoad('M3', { tension: 350, depth: 5, material: 'pla' });
   assert.equal(heavy.preload.torque, 0.03);
   assert.ok(heavy.margin >= 2, heavy.margin);
   assert.equal(screwLoad('M3', { tension: 600, depth: 5, material: 'pla' }).findings[0].level, 'warn');
@@ -2450,7 +2461,7 @@ test('lengthFor: M3x10 for a 6 mm plate into a 5.7 mm insert, M3x12 would bottom
   assert.throws(() => lengthFor(6, 'M2.5', { into: 'nut', head: 'button' }), /M2\.5 is not made with a button head/);
   // bound to a workspace as the rest are
   assert.equal(fixingsFor().lengthFor(6, 'M3', { into: 'insert' }).name, 'M3x10 cap');
-  assert.equal(fixingsFor().stripping('M3', { depth: 6, material: 'pla' }).strip, 1114.1);
+  assert.equal(fixingsFor().stripping('M3', { depth: 6, material: 'pla' }).strip, 999.9);
 });
 
 // ---------- refusals and printability across the package (Fixings 1.9) ----------
@@ -2819,8 +2830,8 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
     snapPinModel({ diameter: 4, back: 90 }, { E: 2680 }).holds &&
       pinModel('snap pin 4x6', { back: 90 }).snap.removal === Infinity,
   );
-  // mass: the drawn pin's volume × pla.density 1.26 g/cm³
-  near(m.grams, (vol(snapPin({ diameter: 4, length: 6 })) * 1.26) / 1000, 1e-3, 'weighed from its solid');
+  // mass: the drawn pin's volume × pla.density 1.24 g/cm³
+  near(m.grams, (vol(snapPin({ diameter: 4, length: 6 })) * 1.24) / 1000, 1e-3, 'weighed from its solid');
   assert.ok(m.findings.some((f) => f.code === 'pin.snap' && /6\.22 N to push in and 6\.22 N to pull out/.test(f.text)));
   assert.ok(
     m.rests.some((r) => r.name === 'x1c.snap_clearance' && r.kind === 'measured'),
@@ -2880,17 +2891,18 @@ test("a 3 mm dowel: press and slip holes from the printer's rules, a teardrop on
   assert.ok(side[1][2] - 3.05 / 2 > 0.5, 'a teardrop stands taller than its circle');
   // Strength, at 30 N across the pin, in 12 mm of PLA parts (6 mm grip each side):
   //   shear: pins.dowel_shear 158.8 MPa × π 3² / 4 = 7.0686 mm² → 1122.5 N (one plane)
-  //   bearing: pla.strength 39 MPa × d 3 mm × grip 6 mm = 702 N; the margin is the less over the load: 702 / 30 = 23.4
+  //   bearing: pla.strength_z 35 MPa (the weaker way of the print) × d 3 mm × grip 6 mm = 630 N; the margin is the less
+  //   over the load: 630 / 30 = 21
   //   mass: 7.0686 mm² × 12 mm × 7.85 g/cm³ / 1000 = 0.666 g
   assert.equal(pins.rules.dowel_shear.value, 158.8);
   near(275 / Math.sqrt(3), 158.8, 0.05, 'S275 over √3');
   const m = pinModel('dowel 3x12', { load: 30, thickness: 12 });
-  assert.deepEqual([m.shear, m.bearing, m.margin, m.governs, m.grams], [1122.5, 702, 23.4, 'bearing', 0.666]);
+  assert.deepEqual([m.shear, m.bearing, m.margin, m.governs, m.grams], [1122.5, 630, 21, 'bearing', 0.666]);
   assert.equal(m.findings.find((f) => f.code === 'pin.strength').level, 'pass');
   assert.equal(
     pinModel('dowel 3x12', { load: 500, thickness: 12 }).findings.find((f) => f.code === 'pin.strength').level,
     'warn',
-    '702 / 500 = 1.4: under twice',
+    '630 / 500 = 1.26: under twice',
   );
   assert.equal(
     pinModel('dowel 3x12', { load: 800, thickness: 12 }).findings.find((f) => f.code === 'pin.strength').level,
@@ -3248,15 +3260,15 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
   assert.match(printable(fx)[0].text, /is printed with its thread/);
   // By hand, an M8 (1.25 mm pitch) in a printed nut. The basic root: 8 - 2 × (5/8)(√3/2)(1.25) = 6.6467 mm; drawn, less
   // its half of x1c.thread_gap (0.1 mm) each side: radius 3.3234 - 0.1 = 3.223 mm, 6.446 mm across.
-  //   Tension: (π/4) × 6.446² = 32.634 mm² × pla.strength 39 MPa (PLA has no strength_z: the strength along the layers
-  //   stands for it, and the finding says so) = 1272.7 N.
+  //   Tension: standing on its head it is pulled across its layers, so (π/4) × 6.446² = 32.634 mm² × pla.strength_z
+  //   35 MPa = 1142.2 N.
   //   Teeth in the nut, 6.8 mm deep (m8.nut_height), as drawn (issue #391): the flanks overlap 0.163 mm on the radius.
   //   The bolt's shear on the cylinder through the nut's tips, 7.438 - 2 × 0.163 = 7.112 mm across, where a tooth is
   //   its 0.156 mm crest and 0.163 × (tan 30° + tan 45°) wider, 0.413 mm: π × 7.112 × 6.8 × 0.413 / 1.25 = 50.19 mm²;
-  //   the nut's on the bolt's crests, 7.438 mm, 0.413 mm wide: 52.49 mm². At 39 / √3 = 22.517 MPa the lesser shears at
-  //   1130.1 N.
-  //   The head, 5.3 mm high (m8.hex_head_height): 22.517 × π × 8 × 5.3 = 2999.3 N.
-  //   So it breaks at 1130.1 N, its teeth sheared off in the nut: 5.65 times a 200 N pull.
+  //   the nut's on the bolt's crests, 7.438 mm, 0.413 mm wide: 52.49 mm². At 35 / √3 = 20.207 MPa the lesser shears at
+  //   1014.2 N.
+  //   The head, 5.3 mm high (m8.hex_head_height): 20.207 × π × 8 × 5.3 = 2691.7 N.
+  //   So it breaks at 1014.2 N, its teeth sheared off in the nut: 5.07 times a 200 N pull.
   const b = printedBoltModel('M8x20 hex printed', { load: 200 });
   assert.deepEqual(
     [
@@ -3272,13 +3284,14 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
       b.governs,
       b.margin,
     ],
-    [6.446, 32.63, 1272.7, 50.19, 52.49, 22.52, 1130.1, 2999.3, 1130.1, 'strip', 5.65],
+    [6.446, 32.63, 1142.2, 50.19, 52.49, 20.21, 1014.2, 2691.7, 1014.2, 'strip', 5.07],
   );
-  near(b.tension.load, (Math.PI / 4) * 6.446 ** 2 * 39, 0.05, 'the tension load worked by hand');
+  near(b.tension.load, (Math.PI / 4) * 6.446 ** 2 * 35, 0.05, 'the tension load worked by hand');
   assert.match(
     b.findings.find((f) => f.code === 'bolt.strength').text,
-    /pla has no strength across its layers, strength_z/,
+    /pulled across its layers \(it prints standing on its head\) \(pla\.strength_z, the weaker way of the print\)/,
   );
+  assert.equal(b.tension.rule, 'pla.strength_z');
   assert.equal(b.findings.find((f) => f.code === 'bolt.load').level, 'pass');
   assert.equal(
     printedBoltModel('M8x20 hex printed', { load: 1000 }).findings.find((f) => f.code === 'bolt.load').level,
@@ -3288,9 +3301,9 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
     printedBoltModel('M8x20 hex printed', { load: 1500 }).findings.find((f) => f.code === 'bolt.load').level,
     'fail',
   );
-  // in a steel nut it takes the whole 0.2 mm gap: radius 3.3234 - 0.2 = 3.123, 6.246 mm; (π/4) 6.246² × 39 = 1195.0 N
+  // in a steel nut it takes the whole 0.2 mm gap: radius 3.3234 - 0.2 = 3.123, 6.246 mm; (π/4) 6.246² × 35 = 1072.4 N
   const steel = printedBoltModel('M8x20 hex printed', { nut: 'steel' });
-  assert.deepEqual([steel.root, steel.breaking, steel.strip.nutArea], [6.246, 1195, null]);
+  assert.deepEqual([steel.root, steel.breaking, steel.strip.nutArea], [6.246, 1072.4, null]);
   // PETG standing pulls across its layers at petg.strength_z 23 MPa: 23 × 32.634 = 750.6 N, and its teeth shear at
   // 23 / √3 × 50.19 = 666.5 N, first; lying on a flat, along them
   const petg = printedBoltModel('M8x20 hex printed', { material: 'petg' });
@@ -3325,10 +3338,10 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
     'named as printed, not as a sold screw',
   );
   // screwModel on a printed name: the printed bolt's outline, named printed and weighed in its plastic. The steel M8x20
-  // hex weighs 12.46 g at 7.85 g/cm³, so its outline is 12.46 / 7.85 = 1.587 cm³: 1.587 × pla.density 1.26 = 2.0 g, ×
+  // hex weighs 12.46 g at 7.85 g/cm³, so its outline is 12.46 / 7.85 = 1.587 cm³: 1.587 × pla.density 1.24 = 1.968 g, ×
   // petg's 1.27 = 2.016 g
   const ps = screwModel('M8x20 hex printed');
-  assert.deepEqual([ps.name, ps.printed, ps.material, ps.mass], ['M8x20 hex printed', true, 'pla', 2]);
+  assert.deepEqual([ps.name, ps.printed, ps.material, ps.mass], ['M8x20 hex printed', true, 'pla', 1.968]);
   assert.equal(screwModel('M8x20 hex').mass, 12.46);
   assert.equal(screwModel('M8x20 hex printed', { material: 'petg' }).mass, 2.016);
   assert.equal(printedBoltModel('M8x20 hex printed').grams, ps.mass, 'the grams printedBoltModel gives');
@@ -3349,7 +3362,7 @@ test('a printed bolt: an M8 in PLA breaks at the load worked by hand, in a print
 test('a printed bolt has no proof load: screwLoad, preload, torqueFor, stripping and seating refuse it by name, pointing to printedBoltModel; a printed nut is let through', () => {
   const { screwLoad, preload, torqueFor, stripping, seating, printedBoltModel } = fixings;
   // Read as steel, an M8 printed bolt "held" 2000 N with margin 2.66 and was told to tighten to 25.47 N m (class 8.8
-  // proof: pi/4 (8 - 0.9382 x 1.25)² = 36.61 mm² at 580 MPa, 21233 N). In PLA it breaks at 1272.7 N (printedBoltModel),
+  // proof: pi/4 (8 - 0.9382 x 1.25)² = 36.61 mm² at 580 MPa, 21233 N). In PLA it breaks at 1014.2 N (printedBoltModel),
   // so each is refused
   const says = (fn) =>
     new RegExp(
@@ -3365,7 +3378,7 @@ test('a printed bolt has no proof load: screwLoad, preload, torqueFor, stripping
     () => seating('M8x20 hex printed', { material: 'pla' }),
     /seating: .*printed bolt.*seating with a force \(N\) given/,
   );
-  assert.equal(printedBoltModel('M8x20 hex printed').breaking, 1130.1, 'where its strength is read');
+  assert.equal(printedBoltModel('M8x20 hex printed').breaking, 1014.2, 'where its strength is read');
   // the pressure under a printed head at a force given needs no proof load: 500 N on the hex's ring
   assert.ok(seating('M8x20 hex printed', { material: 'pla', force: 500 }).pressure > 0);
   // a printed nut takes a bought screw, whose proof load stands: the steel screw is still read

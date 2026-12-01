@@ -6394,14 +6394,14 @@ Each relation is reckoned as if it held the bracket alone, so the two figures ar
 estimates (the plastic's strength in shear, the nut factor, the friction), and the finding names each one.
 
 `cad list` gives the screws by thread, length and head, with what they weigh and how they are bought, and the two
-prints: the plate 5.9 g and the bracket 11.8 g, 17.7 g and about 20 minutes of printing, and 5 g of fixings.
+prints: the plate 5.8 g and the bracket 11.6 g, 17.4 g and about 20 minutes of printing, and 5 g of fixings.
 `cad order` gives the steps: the plate first, then the bracket with its four screws, each with its key and torque, the
 insert and the nuts named with them.
 
 ### Strong enough, and small
 
 The design rule is the smallest part that carries its load about twice over. By hand, PLA at 39 MPa along the layers
-(`pla.strength`, a community figure), 2 kg is 19.6 N:
+(`pla.strength`, from its maker's data sheet), 2 kg is 19.6 N:
 
 | Part | Where it is worst | Load | Stress | Margin |
 |---|---|---|---|---|
@@ -6734,7 +6734,8 @@ The bracket is the part its load sizes: thinner, it would bend past its margin. 
 rather than what they carry: the carriage by its two bearings' pockets and the nut's bore, the holder by the 608
 bearing pressed into it, the plate by the motor's boss and its four screws, the foot by the counterbore its screw's
 head sinks into. Each is as small as those allow. The margins under 3.06 come from beam formulas or coarse finite
-elements on PLA's 39 MPa (`pla.strength`, a community figure), so each is an estimate, and the finding says so.
+elements on PLA's strength (`pla.strength`, 39 MPa along its layers, and `pla.strength_z`, 35 across them), so each is
+an estimate, and the finding says so.
 
 ### Cut, drilled and tapped
 
@@ -6751,7 +6752,7 @@ at its foot, with three access holes on the faces its rails meet. All twelve com
 of metal where one 4000 mm bar would hold them too, with a 3 mm kerf and 10 mm trimmed off each bar's first end,
 leaving 216 mm of offcuts. The first bar is filled: three rails and a post take 999 mm of it, and the last cut takes
 the millimetre left. Then the bought parts (the rods, bearings, coupler, screw, nut and motor), the fasteners by size
-with the packs to buy, and 124 g printed in 17 parts, about 134 minutes of printing. The fasteners, as `cad list` gives them:
+with the packs to buy, and 122 g printed in 17 parts, about 134 minutes of printing. The fasteners, as `cad list` gives them:
 
 - 12 × M5x12 button, for the blind joins.
 - 16 × M4x10 cap, with 16 of the 18 drop-in nuts, for the brackets, the rod holders and the motor plate.
@@ -6773,7 +6774,7 @@ npx cad plates frame/box
 ```
 
 Every printed part of the frame goes on one plate of the X1C's bed, laid as each prints: the four brackets, the four
-feet and caps, the two rod holders, the carriage, the motor plate and the board plate, 17 parts and 124 g, spaced by
+feet and caps, the two rod holders, the carriage, the motor plate and the board plate, 17 parts and 122 g, spaced by
 the first layer's rule (0.84 mm). The plate is written as an assembly, `box-base-1`, and checked as one print: no
 overhang past 45°, nothing in mid-air, nothing too near its neighbour on the first layer.
 

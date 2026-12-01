@@ -101,7 +101,7 @@ test("a motor turning a heavy arm counts the arm's own weight: motor.torque fail
       );
       // each says what it counted
       for (const x of [torque, accel, ...holds.filter((h) => h.values?.counted)]) {
-        assert.match(x.text, /counted: the parts' own 6\d\d g/, `${name}: ${x.text}`);
+        assert.match(x.text, new RegExp(`counted: the parts' own ${Math.round(kg * 1000)} g`), `${name}: ${x.text}`);
         near(x.values.counted.parts, kg, 0.01, `${name}: the parts' mass in ${x.code}`);
         assert.equal(x.values.counted.payload, payload);
       }

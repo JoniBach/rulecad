@@ -113,7 +113,9 @@ function classOf(what, material, sets) {
     );
   return materialOf(what, material, sets);
 }
-// The weaker of a printed material's two strengths, with what it says about itself
+// The weaker of a printed material's two strengths, with what it says about itself. Every kit plastic gives its
+// strength across the layers (strength_z; @rulecad/rules' printed-plastics test holds them to it): the note on the
+// strength along them is for a set of the user's own, or a workspace's copy of pla.json from before it had one
 export function weakest(mat) {
   const f = mat.across && mat.across.value < mat.strength.value ? mat.across : mat.strength;
   const note =

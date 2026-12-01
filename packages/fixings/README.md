@@ -514,15 +514,16 @@ console.log(fit.name, '|', fit.findings[1].text);
 
 ```text
 7.5
-1114.1 2917.9 0.38 15.7
+999.9 2917.9 0.34 17.5
 833.3 0.3
-78.9 39 28.9 0.247
+78.9 35 28.9 0.222
 M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5.7 mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead)
 ```
 
-So an M3 screw 6 mm into PLA strips its thread at about 1,114 N, 0.38 of the 2,918 N the screw itself holds, and
-15.7 mm of thread would match the screw. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a
-bare cap head, past PLA's 39 MPa: an M3 washer brings it to 28.9 MPa. Through a 6 mm plate into the 5.7 mm insert,
+So an M3 screw 6 mm into PLA strips its thread at about 1,000 N, 0.34 of the 2,918 N the screw itself holds, and
+17.5 mm of thread would match the screw: PLA is read at its strength across its layers, 35 MPa, the weaker way of the
+print. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past PLA's 35 MPa: an
+M3 washer brings it to 28.9 MPa. Through a 6 mm plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.
 
 **What a head bears on.** A head presses on the ring between the flat face under it and the hole, as VDI 2230 takes
@@ -549,12 +550,12 @@ for (const hole of [2.5, 2.9]) console.log(hole, stripping('M3', { depth: 6, mat
 ```
 
 ```text
-2.5 1027.8
-2.9 205.6
+2.5 922.4
+2.9 184.5
 ```
 
-A 2.5 mm hole leaves 0.25 mm of the M3's 0.271 mm tooth, so the thread strips at about 1,028 N; the X1C's measured
-2.9 mm pilot leaves 0.05 mm, 18%, and the sum gives 206 N with a warning. A screw forming its thread may push plastic into
+A 2.5 mm hole leaves 0.25 mm of the M3's 0.271 mm tooth, so the thread strips at about 922 N; the X1C's measured
+2.9 mm pilot leaves 0.05 mm, 18%, and the sum gives 185 N with a warning. A screw forming its thread may push plastic into
 its roots and hold more than that geometric share says: take the figure as the cautious end, and test a joint that
 matters.
 
@@ -621,10 +622,10 @@ try { pinModel('dowel 3x20', { thickness: 12 }); } catch (e) { console.log(e.mes
 ```
 
 ```text
-4.1 6.22 6.22 0.191
+4.1 6.22 6.22 0.188
 press 3.05
 slip 3.3
-1122.5 702 23.4 bearing
+1122.5 630 21 bearing
 true snap pin 4x6
 pinModel: dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: it is too long fo
 ```
@@ -646,7 +647,7 @@ and `printedBolt` its solid (the screw with its thread drawn, as `screw(m, { dis
 It breaks at the least of three loads:
 
 - **in tension across its root**, its root diameter as drawn, at the plastic's strength across its layers when it
-  stands on its head (`strength_z`; a plastic with none, as PLA's set, uses its strength along them and says so) or
+  stands on its head (`strength_z`; a plastic of your own with none uses its strength along them and says so) or
   along them when it lies on a flat (`axis: 'x'` or `'y'`, its section less the flat);
 - **its teeth sheared off in the nut**, over the teeth as drawn: the bolt's on the cylinder through the nut's tips,
   π D Le w / P with w the width a tooth has there, and, in a printed nut, the nut's own on the cylinder through the
@@ -674,26 +675,30 @@ try { printedBoltModel('M5x20 hex printed'); } catch (e) { console.log(e.message
 ```
 
 ```text
-6.446 32.63 1272.7 1130.1 1130.1 strip 5.65
-6.246 1195 29.67 pla.strength
-M10x30 hex printed 4.206
+6.446 32.63 1142.2 1014.2 1014.2 strip 5.07
+6.246 1072.4 29.67 pla.strength
+M10x30 hex printed 4.14
 The smallest metric thread that would print is M6 (1 mm pitch)
 ```
 
 The first line reads: an M8 printed bolt in PLA, in a printed nut, has a 6.446 mm root drawn (the basic 6.646 mm less
-its half of the 0.2 mm gap each side), 32.63 mm² of section, which would break at 39 MPa × 32.63 mm² = 1272.7 N; but
-its teeth shear first, at 1130.1 N: 5.65 times a 200 N pull. The printed pair's flanks overlap only 0.163 mm on the
+its half of the 0.2 mm gap each side), 32.63 mm² of section. Standing on its head it is pulled across its layers, so
+it would break at PLA's strength across them, 35 MPa × 32.63 mm² = 1142.2 N; but its teeth shear first, at 1014.2 N:
+5.07 times a 200 N pull. Lying on its flat it is pulled along its layers and reads `pla.strength`, 39 MPa. The printed pair's flanks overlap only 0.163 mm on the
 radius, 24% of the standard's 0.677 mm, so the bolt's teeth are cut where they are 0.413 mm wide, not the standard's
 0.94 mm, and its findings warn of the shallow overlap (`thread.overlap`). In a steel nut it takes the whole gap and
-overlaps more, so its teeth hold 1591 N and its smaller root, 1195 N, goes first. Do a printed bolt up by hand: its thread takes no wrench's torque.
+overlaps more, so its teeth hold 1427.8 N and its smaller root, 1072.4 N, goes first. Do a printed bolt up by hand: its
+thread takes no wrench's torque.
 In an assembly, a fasten's `screw` can name one (`"M8x20 hex printed"`): `cad check` holds it to its load with these
 sums, and `cad list` lists it as a printed part, not a bought screw. `screwLoad`, `preload`, `torqueFor`, `stripping` and
 `seating` with no force given refuse a printed bolt by name and point here: each reads a steel screw's proof load,
 which a printed bolt does not have. A printed nut is read by them as usual, since the screw in it is a bought one.
 
-PLA's rule set has no strength across its layers, so a PLA bolt standing on its head is taken at its strength along
-them, 39 MPa, which overstates it. The holds coupon's pull bolt measures it: written back with `cad measured`, it
-becomes the plastic's `strength_z`, and every printed bolt standing in that plastic is worked out from it.
+A bolt standing on its head is taken at the plastic's strength across its layers, `strength_z`: PLA's 35 MPa is its
+maker's data sheet figure, from test bars printed at 100% infill, so a real print may hold less. The holds coupon's
+pull bolt measures it on your printer: written back with `cad measured`, it becomes the plastic's `strength_z`, and
+every printed bolt standing in that plastic is worked out from it. A plastic of your own with no `strength_z` is taken
+at its strength along the layers, and the finding says so.
 
 ## Magnets
 
