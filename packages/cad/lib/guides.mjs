@@ -66,7 +66,6 @@ const { cylinder, cuboid, polygon } = jscad.primitives,
   { subtract, union } = jscad.booleans,
   { extrudeRotate } = jscad.extrusions;
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const up2 = (x, step) => Math.ceil(x / step - 1e-9) * step;
 const mm = (x) => String(+Number(x).toFixed(2)),
   r3 = (x) => +x.toFixed(3),
   n3 = (x, d = 2) => String(Number(Number(x).toFixed(d)));
@@ -1575,7 +1574,9 @@ function beltFindings(r, f) {
   );
   // (the belt carries the push and, off level, the weight's part along the travel: the two together at their worst.
   // The motor holds the pulley, so the spans share it by their lengths, the short one taking the most: beltSpans walks
-  // the travel for where the spans differ most, which is at one of its ends)
+  // the travel for where the spans differ most, which is at one of its ends. The layout's own belt.tension holds the
+  // tension with no push; this one, with the push on it, takes that case in and fails past the rated tension, so it
+  // stands in its place)
   const push = r.force ?? 0,
     W = r.weight ?? 0,
     F = push + W,
@@ -1635,24 +1636,16 @@ function beltFindings(r, f) {
         refs: { ...refs, ...(carried.length ? { carried } : {}) },
       },
     );
-  const lim = BELT_DEFAULTS.line.value,
-    square = L.line <= lim + 1e-9;
-  f(
-    square ? 'pass' : 'fail',
-    `${r.id}: the idler's top is ${mm(L.across)} mm off the pulley's line along the travel, ${n3(L.line, 3)}° off square, ${square ? 'within' : 'past'} the ${lim}° the belt is held to (BELT_DEFAULTS.line, an estimate)${square ? '' : ': move the idler back onto the line'}`,
-    square ? null : `${r.id}: belt off square`,
-    { code: 'belt.line', values: { angle: L.line, across: L.across, limit: lim }, refs },
-  );
-  const d = L.idler.offset,
-    room = d >= 0 ? L.idler.room.b : L.idler.room.a,
-    way = d >= 0 ? "toward the beam's end b" : 'toward the rail',
-    fits = Math.abs(d) <= room + 1e-9;
-  f(
-    fits ? 'pass' : 'fail',
-    `${r.id}: cut ${mm(L.cut)} mm, the belt sets its tension with the idler's block ${mm(Math.abs(d))} mm ${way} from where it is drawn, along the slot, which leaves it ${mm(room)} mm that way${fits ? `: ${mm(room - Math.abs(d))} mm of the tensioner's travel left` : `: the tensioner's travel is used up; cut the belt ${mm(up2(2 * (Math.abs(d) - room), B.pitch))} mm ${d >= 0 ? 'shorter' : 'longer'}, or move the block`}`,
-    fits ? null : `${r.id}: tensioner used up`,
-    { code: 'belt.tensioner', values: { offset: d, room: L.idler.room, left: r3(room - Math.abs(d)) }, refs },
-  );
+  // (the layout's own checks, as @rulecad/frames gives them: the working run's line and the tensioner's room)
+  for (const code of ['belt.line', 'belt.tensioner']) {
+    const x = L.findings.find((q) => q.code === code),
+      title = { 'belt.line': 'belt off square', 'belt.tensioner': 'tensioner used up' }[code];
+    f(x.level, `${r.id}: ${x.text}`, x.level === 'fail' ? `${r.id}: ${title}` : null, {
+      code,
+      values: x.values,
+      refs,
+    });
+  }
   f(
     'info',
     `${r.id}: the belt holds the carriage on two spans, the pulley's side a and the idler's side b; at its least stiff they act as ${mm(L.span)} mm of belt (a·b/(a+b), the most of it through the travel); at ${n3(B.k, 0)} N a unit of strain (${B.set}'s stiffness, ${B.kKind ?? 'its kind not given'}), ${n3(F, 2)} N${W ? ` (the push and the weight along the travel)` : ''} stretches it ${n3((F * L.span) / B.k, 4)} mm: the belt stretch term of the error budget where a task is given`,

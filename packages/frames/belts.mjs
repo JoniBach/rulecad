@@ -249,11 +249,19 @@ const keep = (m, k) => {
   Object.defineProperty(m, 'pr', { value: k.pr, enumerable: false });
   m.fit = k.fit;
 };
-function tensionOf(what, T) {
+// Each span's tension, refused before any part is sized when it is past the belt's breaking strength (a slip of units
+// would otherwise size a clamp of thousands of teeth). Past the rated tension it is drawn, and beltLayout warns.
+function tensionOf(what, T, belt) {
   if (T == null) return BELT_DEFAULTS.tension.value;
   if (!(isNum(T) && T > 0)) throw new Error(`${what}: tension is each span's tension, in N, above 0 (got ${shown(T)})`);
+  if (isNum(belt?.breaking) && T > belt.breaking + 1e-9)
+    throw new Error(
+      `${what}: tension ${mm(T)} N is past ${belt.set}'s ${mm(belt.breaking)} N breaking strength: give each span's tension in N${isNum(belt.least) && isNum(belt.rated) ? `, between its ${mm(belt.least)} N least static and ${mm(belt.rated)} N rated tension` : ''}`,
+    );
   return T;
 }
+// The most teeth a clamp's channel holds for each belt end: past it the tension is far past what a printed clamp takes
+const CLAMP_TEETH = 100;
 
 // ---------- the motor's plate ----------
 /**
@@ -301,7 +309,7 @@ export function beltPlateModel(profile, o = {}) {
   const face = o.face ?? 'top',
     sd = slotSide(what, p, face, o.thread, o.nut, k.fit, o.given ?? {}),
     sc = screwOf(what, sd.thread, o.head ?? 'cap', k.pr);
-  const T = tensionOf(what, o.tension),
+  const T = tensionOf(what, o.tension, S.belt),
     across = o.across ?? 0,
     least = o.least ?? 0,
     lift = o.lift ?? 0;
@@ -501,7 +509,7 @@ export function beltClampModel(o = {}) {
   const k = partSetup(what, o),
     S = setsOf(what, { belt: o.belt }),
     B = S.belt,
-    T = tensionOf(what, o.tension);
+    T = tensionOf(what, o.tension, B);
   if (
     !Array.isArray(o.carriageHoles) ||
     !o.carriageHoles.every((h) => Array.isArray(h) && h.length === 2 && h.every(isNum)) ||
@@ -524,6 +532,10 @@ export function beltClampModel(o = {}) {
   const tau = BELT_DEFAULTS.shear.value * k.S,
     perTooth = tau * (B.pitch / 2) * B.width,
     n = Math.max(BELT_DEFAULTS.mesh.value, Math.ceil((T * want()) / perTooth));
+  if (n > CLAMP_TEETH)
+    throw new Error(
+      `${what}: ${mm(T)} N on each belt end asks ${n} teeth of ${k.mat.name.toUpperCase()} in the clamp's channel, past the ${CLAMP_TEETH} a printed clamp is drawn with: less tension, or a stronger plastic`,
+    );
   const gapMid = BELT_DEFAULTS.clamp_gap.value,
     xsHoles = ch.holes.map((h) => Math.abs(h[0])),
     L = r3(Math.max(2 * n * B.pitch + gapMid, 2 * Math.max(...xsHoles) + ch.cb.diameter + 2 * wall)),
@@ -607,6 +619,16 @@ export function beltClampModel(o = {}) {
       { values: { mesh, channel: ch.y, grip } },
     ),
   );
+  // (a carriage's thread shallower than steel asks: the screws go only as deep as it is, and may strip)
+  if (into < least - 1e-9)
+    m.findings.push(
+      finding(
+        'warn',
+        `its ${o.thread}x${Ls} cap screws go only ${mm(into)} mm into the carriage's tapped holes, under the ${mm(least)} mm steel asks of an ${o.thread} thread (the holes are ${mm(depth)} mm deep): they may strip; a carriage with deeper threads, or the clamp held another way`,
+        'fitting.screw',
+        { values: { into, need: least, depth } },
+      ),
+    );
   m.findings.push(
     finding(
       margin >= want() - 1e-9 ? 'pass' : 'fail',
@@ -727,7 +749,7 @@ export function beltIdlerModel(profile, o = {}) {
     B = S.belt,
     wall = 2,
     gap = 1,
-    T = tensionOf(what, o.tension);
+    T = tensionOf(what, o.tension, S.belt);
   if (!(isNum(o.rise) && o.rise > 0))
     throw new Error(`${what}: rise is the belt's middle over the face, mm (got ${shown(o.rise)})`);
   const across = o.across ?? 0,
@@ -935,6 +957,48 @@ function faceFrame(what, p, face) {
 }
 const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
+// A layout's own figures, each refused by its name before anything is sized (as railModel refuses its own): the beam,
+// the rail's place and section, the carriage's figures, and the numbers that place the idler and the belt
+function layoutInputs(what, o) {
+  const num = (v, key, text, ok = () => true) => {
+    if (!(isNum(v) && ok(v))) throw new Error(`${what}: ${key} is ${text} (got ${shown(v)})`);
+  };
+  const pos = (x) => x > 0,
+    nonNeg = (x) => x >= 0;
+  num(o.beam, 'beam', "the beam's length, mm, above 0", pos);
+  const rail = o.rail,
+    c = o.carriage;
+  if (!rail || typeof rail !== 'object')
+    throw new Error(
+      `${what}: rail is { from, length, width, height }, the rail's place along the face and its section, mm (got ${shown(rail)})`,
+    );
+  num(rail.from, 'rail.from', 'where the rail starts along the beam, mm');
+  num(rail.length, 'rail.length', "the rail's length, mm, above 0", pos);
+  num(rail.width, 'rail.width', "the rail's width, mm, above 0", pos);
+  num(rail.height, 'rail.height', "the rail's height over the face, mm, above 0", pos);
+  if (!c || typeof c !== 'object')
+    throw new Error(
+      `${what}: carriage is { top, width, length, holes, thread, rest, travel }, the carriage's figures (got ${shown(c)})`,
+    );
+  num(c.top, 'carriage.top', "the carriage's top over the face, mm, above 0", pos);
+  num(c.width, 'carriage.width', "the carriage's width, mm, above 0", pos);
+  num(c.length, 'carriage.length', "the carriage's length, mm, above 0", pos);
+  if (!Array.isArray(c.holes) || !c.holes.every((h) => Array.isArray(h) && h.length === 2 && h.every(isNum)))
+    throw new Error(
+      `${what}: carriage.holes are the carriage's tapped holes, [[x, y], ...] mm from its top's middle (got ${shown(c.holes)})`,
+    );
+  if (typeof c.thread !== 'string')
+    throw new Error(`${what}: carriage.thread is its tapped holes' thread, as 'M3' (got ${shown(c.thread)})`);
+  num(c.rest, 'carriage.rest', "the carriage's middle along the rail at the start of its travel, mm");
+  num(c.travel, 'carriage.travel', 'how far the carriage travels along the rail, mm, 0 or more', nonNeg);
+  if (c.clearance != null)
+    num(c.clearance, 'carriage.clearance', "the carriage's underside over the face, mm, 0 or more", nonNeg);
+  if (c.depth != null) num(c.depth, 'carriage.depth', "its tapped holes' depth, mm, above 0", pos);
+  if (o.across != null) num(o.across, 'across', "the idler's axle off the belt's square line, mm");
+  if (o.idlerAt != null) num(o.idlerAt, 'idlerAt', "the idler block's end toward a, mm along the beam");
+  if (o.cut != null) num(o.cut, 'cut', "the belt's length as cut, mm, above 0", pos);
+}
+
 /**
  * A belt drive's layout along a beam's face, from the carriage it drives: the motor's plate at end a, the clamp on the
  * carriage, the idler's block past the rail's end, the belt's height and the lines of its runs, its length and the
@@ -954,7 +1018,8 @@ const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
  */
 export function beltLayout(profile, o = {}) {
   const what = 'beltLayout';
-  options(what, o ?? {}, [
+  o = o ?? {};
+  options(what, o, [
     'face',
     'beam',
     'rail',
@@ -974,22 +1039,17 @@ export function beltLayout(profile, o = {}) {
     'material',
     'given',
   ]);
+  layoutInputs(what, o);
   const p = profileOf(what, profile, o.given ?? {}),
     k = partSetup(what, o),
     S = setsOf(what, o),
     B = S.belt,
-    T = tensionOf(what, o.tension),
+    T = tensionOf(what, o.tension, B),
     gap = 1,
     face = o.face ?? 'top';
   const c = o.carriage,
-    rail = o.rail;
-  if (!c || !rail || !isNum(o.beam))
-    throw new Error(
-      `${what}: beam, rail and carriage are the beam's length, the rail's place and the carriage's figures`,
-    );
-  const across = o.across ?? 0;
-  if (!isNum(across))
-    throw new Error(`${what}: across is the idler's axle off the belt's square line, mm (got ${shown(o.across)})`);
+    rail = o.rail,
+    across = o.across ?? 0;
   const pass = { printer: o.printer, material: o.material },
     rp = S.pulley.pd / 2,
     ri = S.idler.pd / 2;
@@ -1079,8 +1139,6 @@ export function beltLayout(profile, o = {}) {
     given: o.given,
   });
   const blockAt = o.idlerAt ?? r3(o.beam - idler.length - idler.room);
-  if (!isNum(blockAt))
-    throw new Error(`${what}: idlerAt is the idler block's end toward a, mm along the beam (got ${shown(o.idlerAt)})`);
   if (blockAt < end + gap - 1e-9)
     throw new Error(
       `${what}: the idler's block starts ${mm(blockAt)} mm along the beam, and the rail ends at ${mm(end)} mm: put it at ${mm(end + gap)} mm or more${o.idlerAt == null ? ` (a beam ${mm(end + gap + idler.length + idler.room)} mm long, or a shorter rail)` : ''}`,
@@ -1094,7 +1152,6 @@ export function beltLayout(profile, o = {}) {
   // the length to cut: whole teeth, which at the tension stretches to the path with the block a little toward a
   const strain = T / B.k,
     cut = o.cut ?? r3(Math.floor(Lmid / (1 + strain) / B.pitch) * B.pitch);
-  if (!(isNum(cut) && cut > 0)) throw new Error(`${what}: cut is the belt's length as cut, mm (got ${shown(o.cut)})`);
   const offset = r3((cut * (1 + strain) - Lmid) / 2),
     buy = Math.ceil(cut / BELT_DEFAULTS.sold.value - 1e-9) * BELT_DEFAULTS.sold.value;
   // along the travel: each run's line, and the stretch's spans (the motor holds the pulley; the idler turns free)
@@ -1126,7 +1183,7 @@ export function beltLayout(profile, o = {}) {
     idler: { face, idler: S.idler.set, rise: zb, across: yi, stretch, ...common },
   };
   if (c.depth != null) specs.clamp.carriageDepth = c.depth;
-  return {
+  const L = {
     kind: 'belt-layout',
     profile: p.name,
     face,
@@ -1164,6 +1221,62 @@ export function beltLayout(profile, o = {}) {
     pathAt: (xc) => pathAt(xi0 + offset, xc),
     drawn: (xc) => pathAt(xi0, xc),
   };
+  L.findings = layoutFindings(L, o.tension != null);
+  return L;
+}
+
+/**
+ * A layout's own checks, with no push on the belt: each span's tension against the belt's least static and rated
+ * tension (refused past its breaking strength before this), the working run's line against BELT_DEFAULTS.line, and
+ * the cut length against the tensioner's room. cad's check reports belt.line and belt.tensioner as they are here, and
+ * holds the tension again with the push and the weight on it (beltSpans). @internal
+ */
+function layoutFindings(L, given) {
+  const B = L.sets.belt,
+    T = L.tension,
+    lo = B.least,
+    hi = B.rated,
+    said = `each span at ${mm(T)} N (${given ? 'given' : 'BELT_DEFAULTS.tension, an estimate'})`;
+  const tension =
+    isNum(lo) && T < lo - 1e-9
+      ? finding(
+          'fail',
+          `${said}, under ${B.set}'s ${mm(lo)} N least static tension: the belt can jump teeth on the pulley; more tension`,
+          'belt.tension',
+        )
+      : isNum(hi) && T > hi + 1e-9
+        ? finding(
+            'warn',
+            `${said}, past ${B.set}'s ${mm(hi)} N rated tension${isNum(B.breaking) ? ` (it breaks at ${mm(B.breaking)} N)` : ''}: the belt wears and stretches fast, and the motor's and idler's bearings carry the more; less tension`,
+            'belt.tension',
+          )
+        : finding(
+            'pass',
+            isNum(lo) || isNum(hi)
+              ? `${said}, within ${B.set}'s ${isNum(lo) ? `${mm(lo)} N least static` : ''}${isNum(lo) && isNum(hi) ? ' and ' : ''}${isNum(hi) ? `${mm(hi)} N rated` : ''} tension`
+              : `${said}: ${B.set} gives no least or rated tension to hold it to`,
+            'belt.tension',
+          );
+  tension.values = { tension: T, least: lo, rated: hi, breaking: B.breaking };
+  const lim = BELT_DEFAULTS.line.value,
+    square = L.line <= lim + 1e-9;
+  const line = finding(
+    square ? 'pass' : 'fail',
+    `the idler's top is ${mm(L.across)} mm off the pulley's line along the travel, ${String(+L.line.toFixed(3))}° off square, ${square ? 'within' : 'past'} the ${lim}° the belt is held to (BELT_DEFAULTS.line, an estimate)${square ? '' : ': move the idler back onto the line'}`,
+    'belt.line',
+    { values: { angle: L.line, across: L.across, limit: lim } },
+  );
+  const d = L.idler.offset,
+    room = d >= 0 ? L.idler.room.b : L.idler.room.a,
+    way = d >= 0 ? "toward the beam's end b" : 'toward the rail',
+    fits = Math.abs(d) <= room + 1e-9;
+  const tensioner = finding(
+    fits ? 'pass' : 'fail',
+    `cut ${mm(L.cut)} mm, the belt sets its tension with the idler's block ${mm(Math.abs(d))} mm ${way} from where it is drawn, along the slot, which leaves it ${mm(room)} mm that way${fits ? `: ${mm(room - Math.abs(d))} mm of the tensioner's travel left` : `: the tensioner's travel is used up; cut the belt ${mm(up(2 * (Math.abs(d) - room), B.pitch))} mm ${d >= 0 ? 'shorter' : 'longer'}, or move the block`}`,
+    'belt.tensioner',
+    { values: { offset: d, room: L.idler.room, left: r3(room - Math.abs(d)) } },
+  );
+  return [tension, line, tensioner];
 }
 
 /**

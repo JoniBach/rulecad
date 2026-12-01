@@ -889,7 +889,7 @@ The parts that carry a machine's services on its frame, drawn from the same rule
 | `spoolHolderModel(profile, { spool? })` | An arm out from a beam's side that a spool's bore hangs on, a lip at its tip, sized from the full spool's weight twice over | On its side |
 
 `runClips(length, { pitch })` places clips along a run of slot: one at each end and evenly between, no more than the
-pitch apart (100 mm by default).
+pitch apart (100 mm by default). A pitch under 1 mm, or a run of more than 1000 clips, is refused as a slip of units.
 
 ```js
 import { deviceMountModel } from '@rulecad/frames'
@@ -1110,7 +1110,7 @@ beltRub(L).rubs                       // [] : the runs clear the beam, the rail,
   pulley's and the idler's tops, half round each (exactly, by the outer tangent, where the two differ), the return run,
   and the ends inside the clamp. The belt is cut to whole teeth short enough that at its tension it stretches to the
   path with the block a little toward the rail, and bought by the metre (`BELT_DEFAULTS.sold`). A cut length given
-  (`cut`) says where the block must sit, which cad's `belt.tensioner` holds to the room either side.
+  (`cut`) says where the block must sit, which `belt.tensioner` holds to the room either side.
 - **Rubbing.** `beltRub` takes each run as a band (the belt's thickness across it, its width over the face) at 21
   places along the carriage's travel, against the beam, the rail, the carriage and the clamp, and against the boxes of
   whatever else the carriage carries (`carried`, x from the carriage's middle; cad passes every part on the carriage);
@@ -1125,9 +1125,22 @@ beltRub(L).rubs                       // [] : the runs clear the beam, the rail,
   static and `rated` tension and `ok`, both spans between them. On the bench's layout above span a is 60.05 mm and
   span b 701.15 mm at the travel's start, so span a takes 92% of a push.
 
-Refused by name: a smooth idler inside the belt smaller than its maker's least (Gates's 25.4 mm for a smooth idler
-on the teeth), a pulley whose bore is not the motor's shaft, a motor that is not square-bodied with four tapped
-holes, a rail that starts under the plate, and an idler block that meets the rail or runs past the beam's end.
+- **Its own checks.** `L.findings` holds the layout's checks with no push on the belt, each `{ level, text, code,
+  values }`: `belt.tension` fails a tension under the belt's least static tension (9.3 N for `gt2-belt-6`: the belt
+  can jump teeth) and warns past its rated tension (173 N: it wears and stretches fast); `belt.line` fails a working
+  run further off square than `BELT_DEFAULTS.line` (0.25°, an `across` of about 1.7 mm on the bench's layout);
+  `belt.tensioner` fails a cut length (`cut`) that sets the tension with the idler's block further along its slot
+  than the room left there, and says how much shorter or longer to cut it. cad's check reports `belt.line` and
+  `belt.tensioner` as they are here, and holds the tension again with the carriage's push and weight on it.
+- **The clamp's screws.** Where the carriage's tapped holes (`carriage.depth`) are shallower than steel asks of the
+  thread (3 mm for M3), the clamp's screws go only as deep as the holes, and its `fitting.screw` warns, naming both.
+
+Refused by name: a tension past the belt's breaking strength (556 N for `gt2-belt-6`), before any part is sized; a
+clamp that would need more than 100 teeth for each belt end; a beam, rail or carriage figure missing or out of range
+(`rail.length`, `carriage.travel` under 0, `carriage.holes` that are not `[x, y]` pairs, and so on), or no layout at
+all; a smooth idler inside the belt smaller than its maker's least (Gates's 25.4 mm for a smooth idler on the
+teeth), a pulley whose bore is not the motor's shaft, a motor that is not square-bodied with four tapped holes, a rail
+that starts under the plate, and an idler block that meets the rail or runs past the beam's end.
 
 ## Ends and feet
 

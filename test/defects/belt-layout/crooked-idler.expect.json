@@ -1,0 +1,9 @@
+{
+  "check": "belt-layout",
+  "about": "the idler 50 mm off the pulley's line, 7.4 degrees off square where the belt is held to 0.25: it walks onto a flange, and the layout passed it",
+  "finding": "frames-motion-2",
+  "code": "belt.line",
+  "level": "fail",
+  "text": "past the 0.25° the belt is held to",
+  "must_not": [{ "code": "belt.line", "level": "pass" }]
+}

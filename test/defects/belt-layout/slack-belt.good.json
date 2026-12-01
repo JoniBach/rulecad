@@ -1,0 +1,6 @@
+{
+  "profile": "2020-misumi-hfs5",
+  "beam": 400,
+  "rail": { "set": "rail-mgn12", "variant": "MGN12H", "from": 30, "length": 300 },
+  "tension": 25
+}

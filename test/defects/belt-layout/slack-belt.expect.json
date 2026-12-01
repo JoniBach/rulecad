@@ -1,0 +1,9 @@
+{
+  "check": "belt-layout",
+  "about": "a belt set to 5 N a span, under the 9.3 N least static tension Gates asks of the 6 mm GT2 belt: it can jump teeth, and the layout passed it",
+  "finding": "frames-motion-2",
+  "code": "belt.tension",
+  "level": "fail",
+  "text": "under gt2-belt-6's 9.3 N least static tension",
+  "must_not": [{ "code": "belt.tension", "level": "pass" }]
+}

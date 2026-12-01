@@ -1,0 +1,8 @@
+{
+  "check": "belt-layout",
+  "about": "the same layout at the kit's 25 N a span, within the belt's 9.3 N least static and 173 N rated tension",
+  "finding": "frames-motion-2",
+  "code": "belt.tension",
+  "level": "pass",
+  "text": "within gt2-belt-6's 9.3 N least static and 173 N rated tension"
+}

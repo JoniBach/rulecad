@@ -102,7 +102,7 @@
   },
   "packages/cad/lib/guides.mjs": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "no-shadow": {
       "count": 1
@@ -456,11 +456,6 @@
     }
   },
   "packages/frames/beam.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "packages/frames/belts.mjs": {
     "complexity": {
       "count": 1
     }
