@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // cad: make, check, preview, export and show rule-driven designs. Run `cad help`.
+// First of all: on a Node older than cad runs on, one plain line and exit 1 (lib/node-version.mjs), before the rest loads
+import '../lib/node-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

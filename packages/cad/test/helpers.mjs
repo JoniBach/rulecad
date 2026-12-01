@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 /** The URL of packages/cad/, the folder test.mjs stood in: `new URL('./lib/x.mjs', CAD)`, `new URL('../rules/m3.json', CAD)`. */
@@ -35,18 +35,19 @@ const NETWORK_NOTE = /^Note: designs are kept off the network on Node \d+ by rul
  * `{ status, signal, out, stdout, stderr, notes, json, code }`: out is stdout then stderr; notes is cad's network
  * note, taken out of stderr (a list: once a run before Node 25, else empty); json is stdout read as JSON
  * (undefined when it is not JSON); code is status under its older name. A run that outlasts `timeout` ms is stopped
- * and its status is null. `env` adds to (or, with a value of undefined, removes from) the environment; `node` is
- * flags for node itself, before the command (`['--import', hooks]`).
+ * and its status is null (by `killSignal`, SIGTERM unless said). `env` adds to (or, with a value of undefined, removes
+ * from) the environment; `node` is flags for node itself, before the command (`['--import', hooks]`).
  * @param {string} ws the folder to run in
  * @param {string[]} args the command's arguments
- * @param {{ env?: Record<string, string | undefined>, timeout?: number, input?: string, node?: string[] }} [options]
+ * @param {{ env?: Record<string, string | undefined>, timeout?: number, killSignal?: NodeJS.Signals, input?: string, node?: string[] }} [options]
  */
-export function runCad(ws, args, { env = {}, timeout, input, node = [] } = {}) {
+export function runCad(ws, args, { env = {}, timeout, killSignal, input, node = [] } = {}) {
   const r = spawnSync(process.execPath, [...node, BIN, ...args], {
     cwd: ws,
     encoding: 'utf8',
     env: { ...process.env, ...env },
     timeout,
+    ...(killSignal ? { killSignal } : {}),
     input,
     maxBuffer: 1 << 28,
   });
@@ -84,6 +85,21 @@ export function runCad(ws, args, { env = {}, timeout, input, node = [] } = {}) {
   });
   audit(result);
   return result;
+}
+
+/**
+ * The cad command started in a folder and left running, for a test that stops it from outside (a kill, as a closed
+ * terminal or a stopped CI job would): its ChildProcess, what it prints not kept. The test ends it.
+ * @param {string} ws the folder to run in
+ * @param {string[]} args the command's arguments
+ * @param {{ env?: Record<string, string | undefined>, node?: string[] }} [options]
+ */
+export function startCad(ws, args, { env = {}, node = [] } = {}) {
+  return spawn(process.execPath, [...node, BIN, ...args], {
+    cwd: ws,
+    env: { ...process.env, ...env },
+    stdio: 'ignore',
+  });
 }
 
 // CAD_TEST_AUDIT=<file>: every run that does not exit 0 is noted in the file (a line of JSON: the test line that
@@ -138,9 +154,11 @@ export function findingsOf(r) {
  * - `cad.json(...args)`: a run that must succeed, its stdout read as JSON;
  * - `cad.findings(...args)`: a `--json` check whose findings are read whether it passes or fails: it must print its
  *   findings, and exit 1 when one of them fails and 0 when none does; gives the findings;
- * - `cad.with(options)`: the same functions with runCad's options (`env`, `timeout`, `node`) added to these.
+ * - `cad.start(...args)`: the command started and left running, for a test that stops it from outside; gives its
+ *   ChildProcess (what it prints is not kept), as startCad does;
+ * - `cad.with(options)`: the same functions with runCad's options (`env`, `timeout`, `killSignal`, `node`) added to these.
  * @param {string} ws the folder to run in
- * @param {{ env?: Record<string, string | undefined>, timeout?: number, node?: string[] }} [options]
+ * @param {{ env?: Record<string, string | undefined>, timeout?: number, killSignal?: NodeJS.Signals, node?: string[] }} [options]
  */
 export function cadIn(ws, options = {}) {
   const go = (args) => runCad(ws, args, options);
@@ -167,6 +185,7 @@ export function cadIn(ws, options = {}) {
       return r.out;
     },
     findings: (...args) => findingsOf(go(args)),
+    start: (...args) => startCad(ws, args, options),
     with: (more) => cadIn(ws, { ...options, ...more, env: { ...options.env, ...more.env } }),
   });
   return cad;
