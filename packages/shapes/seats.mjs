@@ -3,7 +3,10 @@
 // fit from the printer's (hole_comp, fit, press, slip), and each cutter starts at a point on a face (at) and goes into
 // the material along a direction (into): '+x', '-x', '+y', '-y', '+z' (up from the bed) or '-z' (down from a top face).
 //   seatSize(bearing, { fit, lip, printer })        the numbers: the pocket as drawn, its depth, the relief, the fit
-//   bearingSeat(bearing, { fit, lip, relief, through, lead, printer, at, into })   a pocket to subtract, for the outer race
+//   bearingSeat(bearing, { fit, lip, relief, through, thickness, lead, printer, at, into })   a pocket to subtract, for
+//     the outer race
+// Going up from the bed (+z) every bore here ends in a 45° cone, never a flat roof; one that goes through runs out of
+// the far face (thickness) and past it still ends in a cone, so a thicker part than told gets no roof to bridge.
 //   shaftBore(shaft, { fit, across, printer })      the numbers: a bore for a bought shaft, at one of SHAFT_FITS, as drawn
 //   plainBearing(shaft, { fit, clearance, length, wall, through, printer, at, into })   a bore to subtract, or with wall a bush to add
 //   shaftShoulder(shaft, { shoulder, height, at })  a collar to add to a printed shaft, stood up: flat on top, 45° below
@@ -121,8 +124,10 @@ export function seatSize(bearing, { fit = 'press', lip, printer } = {}) {
  * a relief past it so the inner race runs free. Going down from a top face (-z) the ledge is flat; going up from the bed
  * (+z) it is a 45° cone that takes the race on its corner; across a part (±x, ±y) the pocket has a teardrop's 45° roof.
  * @param {{ bore: number, outer_diameter: number, width: number }} bearing
- * @param {{ fit?: 'press' | 'slip' | number, lip?: number, relief?: number, through?: boolean, lead?: number, printer: object, at?: number[], into?: string }} o
- *   relief: how far past the ledge (mm); through: run the relief out of the far face; lead: the lead-in chamfer at the mouth (none across a part, where its top half would overhang)
+ * @param {{ fit?: 'press' | 'slip' | number, lip?: number, relief?: number, through?: boolean, thickness?: number, lead?: number, printer: object, at?: number[], into?: string }} o
+ *   relief: how far past the ledge (mm); through: run the relief out of the far face; thickness: with through, the
+ *   part's thickness along the seat, from the face it opens on (default the seat's depth and the relief); going up from
+ *   the bed the relief ends in a 45° cone, past the far face when it goes through; lead: the lead-in chamfer at the mouth (none across a part, where its top half would overhang)
  * @returns {object} a JSCAD geom3 to subtract, with .seat holding seatSize's numbers
  */
 export function bearingSeat(
@@ -132,6 +137,7 @@ export function bearingSeat(
     lip,
     relief = 1,
     through = false,
+    thickness,
     into = '-z',
     lead = UP[into] ? 0 : 0.4,
     printer,
@@ -142,11 +148,19 @@ export function bearingSeat(
     s = seatSize(bearing, { fit, lip, printer });
   size(what, 'relief', relief);
   size(what, 'lead', lead, { zero: true });
+  // through: the relief runs out of the far face, the part's thickness from the face the seat opens on (default the
+  // seat and the relief, as before: D + relief)
+  if (thickness != null) {
+    if (!through) throw new Error(`${what}: thickness is for a seat that goes through ({ through: true })`);
+    size(what, 'thickness', thickness);
+    if (thickness <= s.depth)
+      throw new Error(`${what}: a part ${thickness} mm thick has no room past a seat ${s.depth} mm deep`);
+  }
   const R = s.pocket / 2,
     r = s.relief / 2,
     up = UP[into] ?? null,
     D = s.depth,
-    past = D + relief + (through ? OUT : 0);
+    past = (through ? (thickness ?? D + relief) : D + relief) + (through ? OUT : 0);
   if (up) {
     // across a part, a teardrop's roof on each step
     const cuts = [tear(R, R, lead ? 0 : OUT, -D, up), tear(r, r, -D + EDGE, -past, up)];
@@ -162,7 +176,9 @@ export function bearingSeat(
         ]
       : [[R, OUT]],
     z0 = -D,
-    floor = through ? Math.min(-past, -D - R) - OUT : -past;
+    // going up from the bed, through: the relief runs out of the far face (and on past its 45° step, where the part is
+    // thinner than the seat and the step), then ends in a 45° cone, so a part thicker than told gets no flat roof
+    floor = Math.min(-past, z0 - (R - r) - OUT);
   const inner =
     into === '+z'
       ? through
@@ -170,6 +186,7 @@ export function bearingSeat(
             [R, z0],
             [r, z0 - (R - r)],
             [r, floor],
+            [TINY, floor - (r - TINY)],
           ]
         : [
             [R, z0],
@@ -264,7 +281,8 @@ export function shaftBore(shaft, { fit = 'slide', across, printer, what = 'shaft
 /**
  * A plain bearing for a shaft, where a ball bearing is more than the load needs. Its bore is shaftBore's: the shaft plus
  * the fit each side, plus the printer's hole compensation. As a bore to subtract; given a wall, a bush standing up from
- * z = 0 to add (a tube lying down wouldn't print round).
+ * z = 0 to add (a tube lying down wouldn't print round). Going up from the bed (+z) the bore ends in a 45° cone, past
+ * its length when it goes through (length is then the part's thickness).
  * @param {number} shaft diameter
  * @param {{ fit?: 'run' | 'slide' | 'press' | number, clearance?: number, length: number, wall?: number, through?: boolean, printer: object, at?: number[], into?: string }} o
  *   fit: as shaftBore (default run, the printer's fit each side, as a bearing turns on its shaft); clearance: a gap each
@@ -284,11 +302,28 @@ export function plainBearing(
   const b = shaftBore(shaft, { fit: clearance ?? fit ?? 'run', printer, what }),
     bore = b.diameter,
     gap = b.each;
-  if (wall == null)
-    return Object.assign(
-      along(tear(bore / 2, bore / 2, OUT, -length - (through ? OUT : 0), UP[into] ?? null), into, at),
-      { bore, clearance: gap, fit: b.fit, kind: b.kind },
-    );
+  if (wall == null) {
+    const end = -length - (through ? OUT : 0),
+      r = bore / 2;
+    // going up from the bed the bore ends in a 45° cone, past the far face when it goes through, so it never ends in a
+    // flat roof as wide as the bore
+    const g =
+      into === '+z'
+        ? extrudeRotate(
+            { segments: SEGMENTS },
+            polygon({
+              points: [
+                [0, OUT],
+                [r, OUT],
+                [r, end],
+                [TINY, end - (r - TINY)],
+                [0, end - (r - TINY)],
+              ].reverse(),
+            }),
+          )
+        : tear(r, r, OUT, end, UP[into] ?? null);
+    return Object.assign(along(g, into, at), { bore, clearance: gap, fit: b.fit, kind: b.kind });
+  }
   size(what, 'wall', wall);
   if (UP[into])
     throw new Error(
@@ -385,12 +420,15 @@ export function clipGroove(shaft, { width, depth, at = [0, 0, 0] } = {}) {
  * A pocket for a linear bearing's outside (an LM8UU), to subtract: a straight press or slip for its whole length, and on
  * through for the rod. Stood up (±z) or across (±x, ±y), with a teardrop's roof when across.
  * @param {{ outer_diameter: number, length: number, bore: number }} bearing
- * @param {{ fit?: 'press' | 'slip' | number, clearance?: number, through?: boolean, printer: object, at?: number[], into?: string }} o clearance: round the rod, each side
+ * @param {{ fit?: 'press' | 'slip' | number, clearance?: number, through?: boolean, thickness?: number, printer: object, at?: number[], into?: string }} o clearance: round the rod, each side;
+ *   through: the rod's hole runs out of the far face; thickness: with through, the part's thickness along the pocket,
+ *   from the face it opens on (default the pocket and 2 mm, or going up from the bed the pocket and its 45° step in to
+ *   the rod); going up from the bed the rod's hole ends in a 45° cone, past the far face when it goes through
  * @returns {object} a JSCAD geom3 to subtract, with .pocket the diameter as drawn
  */
 export function lm8uuPocket(
   bearing,
-  { fit = 'press', clearance = 1, through = false, printer, at = [0, 0, 0], into = '-z' } = {},
+  { fit = 'press', clearance = 1, through = false, thickness, printer, at = [0, 0, 0], into = '-z' } = {},
 ) {
   const what = 'lm8uuPocket',
     p = printerOf(what, printer),
@@ -401,13 +439,41 @@ export function lm8uuPocket(
     ),
     up = UP[into] ?? null,
     R = s.pocket / 2,
-    rod = bearing.bore / 2 + clearance;
-  const cuts = [tear(R, R, OUT, -L, up)];
+    rod = bearing.bore / 2 + clearance,
+    // going up from the bed, the pocket steps in to the rod at 45°
+    rise = into === '+z' ? R - rod : 0;
+  if (thickness != null) {
+    if (!through) throw new Error(`${what}: thickness is for a pocket that goes through ({ through: true })`);
+    size(what, 'thickness', thickness);
+    if (thickness <= L + rise)
+      throw new Error(
+        `${what}: a part ${thickness} mm thick has no room past the bearing's ${+(L + rise).toFixed(3)} mm` +
+          (rise ? ' and the 45° step in to the rod' : ''),
+      );
+  }
+  // where the rod's hole ends: 2 mm past the pocket (and its step), or with through out of the far face (thickness,
+  // default as far as the pocket and its step)
+  const end = through ? (thickness ?? L + (rise || 2)) + OUT : L + rise + 2;
   if (into === '+z') {
-    const rise = R - rod;
-    cuts.push(tear(R, rod, -L, -L - rise));
-    cuts.push(tear(rod, rod, -L - rise / 2, -(L + rise + (through ? OUT : 2))));
-  } else cuts.push(tear(rod, rod, -L + EDGE, -(L + 2 + (through ? OUT : 0)), up));
+    // one profile turned about the axis: the pocket, the 45° step in to the rod, the rod's hole, and a 45° cone at its
+    // end (past the far face when it goes through), so nothing ends in a flat roof
+    const g = extrudeRotate(
+      { segments: SEGMENTS },
+      polygon({
+        points: [
+          [0, OUT],
+          [R, OUT],
+          [R, -L],
+          [rod, -L - rise],
+          [rod, -end],
+          [TINY, -end - (rod - TINY)],
+          [0, -end - (rod - TINY)],
+        ].reverse(),
+      }),
+    );
+    return Object.assign(along(g, into, at), { pocket: s.pocket, clearance: s.clearance });
+  }
+  const cuts = [tear(R, R, OUT, -L, up), tear(rod, rod, -L + EDGE, -end, up)];
   return Object.assign(along(union(cuts), into, at), { pocket: s.pocket, clearance: s.clearance });
 }
 

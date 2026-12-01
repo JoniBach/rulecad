@@ -902,11 +902,12 @@ test('a kit of fittings alone for a named profile (examples/bench fittings/kit-2
       r.findings.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.text),
       [],
     );
-    // a carrier for an M3 nut in MISUMI's 6 mm slot: 11 mm long, it holds about 794 N (the 1.85 mm over the nut shears
-    // first: @rulecad/frames' README table), over twice the 100 N it is sized for
+    // a carrier for an M3 nut in MISUMI's 6 mm slot: 11 mm long, it holds about 579 N (the 1.35 mm over the nut's
+    // slot, its roof risen to a 4 mm flat, shears first: @rulecad/frames' README table), over twice the 100 N it is
+    // sized for
     assert.match(
       r.findings.find((x) => x.code === 'carrier.hold' && /^carrier-1:/.test(x.text)).text,
-      /each nut holds about 794 N/,
+      /each nut holds about 579 N/,
     );
     assert.equal(r.findings.filter((x) => x.code === 'carrier.printable' && x.level === 'pass').length, 8);
     assert.match(

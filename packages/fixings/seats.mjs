@@ -78,6 +78,24 @@ const lengthOf = (what, o, least, why) => {
 };
 
 // ---------- counterbore ----------
+// Going up from the bed (cone: the seat ends in one), a counterbore's hole ends in a 45° point where it stops short of
+// the thickness given (short), or, given no thickness, past the far face its length names (beyond), so a part thicker
+// than that gets no flat roof over it
+function holeEnd(what, o, cone, length, hole) {
+  if (o.thickness != null) positive(what, 'thickness', o.thickness);
+  const short = !!cone && length != null && o.thickness != null && length < o.thickness - 1e-9,
+    beyond = !!cone && length != null && o.thickness == null;
+  return { short, beyond, point: short || beyond ? r3(hole / 2) : 0 };
+}
+const holeEndSaid = (short, beyond, length, thickness, point) =>
+  short
+    ? `; the hole stops ${mm(length)} mm into a part ${mm(thickness)} mm thick and ends in a 45° point ` +
+      `${mm(point)} mm high`
+    : beyond
+      ? `; the hole runs ${mm(length)} mm, out of the far face where the part is that thick, and past it ends in ` +
+        `a 45° point ${mm(point)} mm high, so where the part is thicker its end needs no bridge (give thickness ` +
+        `to have it run out of the far face and no further)`
+      : '';
 /**
  * A counterbore for a screw's head, as numbers: wide enough for the head with the printer's fit round it, and deep
  * enough to hide it.
@@ -86,12 +104,15 @@ const lengthOf = (what, o, least, why) => {
  * printer?: object, into?: string, axis?: string, sets?: object }} [o]
  *   head: cap, button, hex or pan (default the model's, else cap); depth: of the seat (default the head's height, up to
  *   a whole layer); diameter: of the seat, for a socket's room; length: the whole hole's, from the face, to cut the
- *   screw's hole as well; thickness: the part's there (a seat deeper than the part is refused); hole: clearance, close
- *   or loose
+ *   screw's hole as well; thickness: the part's there (a seat deeper than the part is refused; going up from the bed,
+ *   a hole whose length falls short of it ends in a 45° point); hole: clearance, close or loose
  * @returns {{ thread: string, head: string, diameter: number, depth: number, sunk: number, hole: number,
- * length: number | null, cone: number, into: string, teardrop: boolean, rests: object[], findings: object[] }}
+ * length: number | null, cone: number, point: number, beyond: boolean, into: string, teardrop: boolean,
+ * rests: object[], findings: object[] }}
  *   sunk: how far the head's top lies under the face (below 0: it stands proud); cone: the height of the 45° cone the
- *   seat ends in where it goes up from the bed
+ *   seat ends in where it goes up from the bed; point: the height of the 45° point the screw's hole ends in going up
+ *   from the bed, where it stops short of the thickness given or no thickness is given (beyond: past the far face its
+ *   length names)
  */
 export function counterboreModel(m, o = {}) {
   const what = 'counterbore';
@@ -115,6 +136,7 @@ export function counterboreModel(m, o = {}) {
     sunk = r3(depth - head.height);
   const cone = dir.into === '+z' ? r3((diameter - h.diameter) / 2) : 0,
     length = lengthOf(what, o, depth + cone, "the seat's depth");
+  const { short, beyond, point } = holeEnd(what, o, cone, length, h.diameter);
   inPart(
     what,
     o,
@@ -175,10 +197,11 @@ export function counterboreModel(m, o = {}) {
         ? `${said(dir.into)}, the seat and its hole are teardrops: 45° roofs, no support`
         : cone
           ? `${said(dir.into)}, the seat ends in a 45° cone ${mm(cone)} mm high from the bore to the hole: ` +
-            `nothing spans, and the head bears on the cone's rim`
+            `nothing spans, and the head bears on the cone's rim` +
+            holeEndSaid(short, beyond, length, o.thickness, point)
           : `${said(dir.into)}, a counterbore prints as drawn`,
       'counterbore.printable',
-      { values: { into: dir.into } },
+      { values: { into: dir.into, point } },
     ),
   );
   return {
@@ -190,6 +213,8 @@ export function counterboreModel(m, o = {}) {
     hole: h.diameter,
     length,
     cone,
+    point,
+    beyond,
     into: dir.into,
     teardrop: dir.across,
     rests: [...figures(fx, head.figures), pr.rest('fit'), pr.rest('hole_comp'), pr.rest('layer'), ...h.rests],
@@ -201,8 +226,9 @@ export function counterboreModel(m, o = {}) {
  * A counterbore for a screw's head, to subtract, with the screw's hole on through the part where length is given.
  * On its side, the seat and the hole are one teardrop cutter: a 45° roof over each.
  * @param {Fixing | string} m
- * @param {{ head?: string, depth?: number, diameter?: number, length?: number, hole?: string, printer?: object,
- * into?: string, axis?: string, sets?: object, at?: number[] }} [o] as counterboreModel; at: the point on the face
+ * @param {{ head?: string, depth?: number, diameter?: number, length?: number, thickness?: number, hole?: string,
+ * printer?: object, into?: string, axis?: string, sets?: object, at?: number[] }} [o] as counterboreModel; at: the
+ * point on the face
  * @returns {object} a JSCAD geom3 to subtract, with .model
  */
 export function counterbore(m, o = {}) {
@@ -210,17 +236,16 @@ export function counterbore(m, o = {}) {
     at = pointOf('counterbore', o.at),
     R = c.diameter / 2,
     r = c.hole / 2;
-  const steps = [
-    [R, c.depth],
-    ...(c.cone ? [[r, c.depth + c.cone]] : c.length ? [[r, c.depth]] : []),
-    ...(c.length ? [[r, c.length]] : []),
-  ];
+  const end = c.length + (c.beyond ? OUT : 0),
+    steps = [
+      [R, c.depth],
+      ...(c.cone ? [[r, c.depth + c.cone]] : c.length ? [[r, c.depth]] : []),
+      ...(c.length ? [[r, end]] : []),
+      ...(c.point ? [[0, end + c.point]] : []),
+    ],
+    out = !!c.length && !c.point;
   return Object.assign(
-    along(
-      c.teardrop ? teardrop(steps, UP[c.into], { through: !!c.length }) : bore(steps, { through: !!c.length }),
-      c.into,
-      at,
-    ),
+    along(c.teardrop ? teardrop(steps, UP[c.into], { through: out }) : bore(steps, { through: out }), c.into, at),
     { model: c },
   );
 }
@@ -360,9 +385,11 @@ function nutSeat(what, m, o, fit) {
   };
 }
 const nutName = (s) => `${a(s.fx.thread)} ${s.nut.kind === 'hex' ? '' : `${s.nut.kind} `}nut`;
-// A pocket for a nut along the screw's axis, drawn going down from z = 0: a hexagon through shapes, a square drawn here
-function pocket(s, flats, depth, hole, at, into) {
-  if (s.nut.kind !== 'square') return hexPocket({ flats, height: depth, hole, at, into });
+// A pocket for a nut along the screw's axis, drawn going down from z = 0: a hexagon through shapes, a square drawn
+// here. bridge: across a part, the widest flat a hexagon's top is drawn to (wider, it rises at 45° to one that wide)
+function pocket(s, flats, depth, hole, at, into, bridge) {
+  if (s.nut.kind !== 'square')
+    return hexPocket({ flats, height: depth, hole, at, into, ...(bridge != null && into in UP ? { bridge } : {}) });
   const box = translate([0, 0, -depth / 2], cuboid({ size: [flats, flats, depth] }));
   if (into === '+z') {
     // a 45° roof from the corners to the hole, as the hexagon's
@@ -395,9 +422,11 @@ function pocket(s, flats, depth, hole, at, into) {
  *   printer's measured nut_fit where it has one, else no clearance once printed, so the nut cannot turn), slip, press,
  *   or a clearance in mm
  * @returns {{ thread: string, kind: string, flats: number, nominal: number, corner: number, depth: number,
- * height: number, hole: number, clearance: number, roof: number, into: string, rests: object[], findings: object[] }}
+ * height: number, hole: number, clearance: number, roof: number, rise: number, flat: number, into: string,
+ * rests: object[], findings: object[] }}
  *   flats: across the flats, as drawn; nominal: the nut's; corner: across the pocket's corners; roof: the height of the
- *   45° roof, going up from the bed
+ *   45° roof, going up from the bed; rise: how far a hexagon's top rises at 45° on its side, where its flat is wider
+ *   than flat, the widest flat a roof is drawn to (DEFAULTS.bridge_share of the printer's bridge)
  */
 export function nutPocketModel(m, o = {}) {
   const what = 'nutPocket',
@@ -436,8 +465,12 @@ export function nutPocketModel(m, o = {}) {
         { values: { depth, height: nut.height } },
       ),
     );
+  // On its side a hexagon has a flat on top as long as its side: wider than a share of the printer's bridge, it rises
+  // at 45° from each end of it to a flat that wide, as a nut trap's roof does
   const side = r3(s.flats / Math.sqrt(3)),
-    bridge = pr.n('bridge');
+    bridge = pr.n('bridge'),
+    flat = r3(DEFAULTS.bridge_share.value * bridge),
+    rise = dir.across && nut.kind !== 'square' && side > flat + 1e-9 ? r3((side - flat) / 2) : 0;
   out.push(
     !dir.across
       ? finding(
@@ -457,12 +490,15 @@ export function nutPocketModel(m, o = {}) {
             { values: { into: dir.into } },
           )
         : finding(
-            side <= bridge + 1e-9 ? 'pass' : 'warn',
-            `${said(dir.into)}, the hexagon has a flat on top: a ${mm(side)} mm bridge, ` +
-              (side <= bridge + 1e-9 ? 'within' : 'past') +
-              ` the printer's ${mm(bridge)} mm`,
+            'pass',
+            rise
+              ? `${said(dir.into)}, the hexagon's ${mm(side)} mm top flat rises ${mm(rise)} mm at 45° from each ` +
+                  `end to a flat ${mm(flat)} mm wide, ${DEFAULTS.bridge_share.value} of the printer's ${mm(bridge)} ` +
+                  `mm bridge: nothing spans further`
+              : `${said(dir.into)}, the hexagon has a flat on top: a ${mm(side)} mm bridge, within ` +
+                  `${DEFAULTS.bridge_share.value} of the printer's ${mm(bridge)} mm`,
             'nutPocket.printable',
-            { values: { into: dir.into, bridge: side, limit: bridge } },
+            { values: { into: dir.into, bridge: rise ? flat : side, limit: bridge, rise } },
           ),
   );
   return {
@@ -476,8 +512,10 @@ export function nutPocketModel(m, o = {}) {
     hole: h.diameter,
     clearance: s.f.clearance,
     roof,
+    rise,
+    flat,
     into: dir.into,
-    rests: [...s.rests, pr.rest('layer')],
+    rests: [...s.rests, pr.rest('layer'), ...(dir.across ? [pr.rest('bridge')] : [])],
     findings: out,
   };
 }
@@ -493,23 +531,28 @@ export function nutPocketModel(m, o = {}) {
 export function nutPocket(m, o = {}) {
   const p = nutPocketModel(m, o),
     s = { nut: { kind: p.kind } };
-  return Object.assign(pocket(s, p.flats, p.depth, p.hole, pointOf('nutPocket', o.at), p.into), { model: p });
+  return Object.assign(pocket(s, p.flats, p.depth, p.hole, pointOf('nutPocket', o.at), p.into, p.flat), {
+    model: p,
+  });
 }
 
 /**
  * A slot a nut slides into from the side, across the screw's axis, as numbers.
  * @param {Fixing | string} m
  * @param {{ kind?: string, axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, hole?: string,
- * printer?: object, sets?: object }} o
+ * printer?: object, sets?: object, flat?: number }} o
  *   axis: the screw's (default z, standing up); into: the way the nut slides in, square to the axis (default +x for a
  *   screw standing up, -z, dropped in from the top, for one lying down); depth: from the face to the screw's axis;
  *   fit: slip (the default: the nut slides in by hand; the printer's measured nut_slip where it has one, else its
- *   slip), snug, press, or a clearance in mm
+ *   slip), snug, press, or a clearance in mm; flat: the widest flat its roof is drawn to, in mm, at most the printer's
+ *   bridge (default DEFAULTS.bridge_share of it: wider leaves no margin, for a slot with no room for a higher roof)
  * @returns {{ thread: string, kind: string, width: number, gap: number, depth: number, reach: number, hole: number,
- * clearance: number, axis: string, into: string, span: number, rise: number, rests: object[], findings: object[] }}
+ * clearance: number, axis: string, into: string, span: number, rise: number, flat: number, bridge: number,
+ * rests: object[], findings: object[] }}
  *   width: across the nut's flats, as drawn; clearance: the fit's, across the flats; gap: along the screw, for the
- *   nut's height; reach: how far the slot goes in from the face; span: what its roof bridges; rise: how far the roof
- *   rises at 45° where that is wider than the printer bridges
+ *   nut's height; reach: how far the slot goes in from the face; span: what its roof bridges; flat: the widest flat
+ *   its roof is drawn to (DEFAULTS.bridge_share of the printer's bridge); rise: how far the roof rises at 45° where
+ *   the span is wider than that
  */
 export function nutTrapModel(m, o = {}) {
   const what = o?.slot ?? 'nutTrap',
@@ -536,7 +579,15 @@ export function nutTrapModel(m, o = {}) {
     gap = axis === 'z' ? layers(raw, 2 * layer) : r3(raw);
   const reach = r3(depth + (nut.kind === 'square' ? s.flats / 2 : s.flats / (2 * COS30))),
     span = into === '-z' ? 0 : axis === 'z' ? s.flats : gap,
-    rise = span > bridge ? r3((span - bridge) / 2) : 0;
+    // (the roof's flat is drawn to a share of the printer's bridge, not the whole of it, for a margin)
+    flat = o.flat == null ? r3(DEFAULTS.bridge_share.value * bridge) : positive(what, 'flat', o.flat),
+    rise = span > flat + 1e-9 ? r3((span - flat) / 2) : 0,
+    spare = flat <= DEFAULTS.bridge_share.value * bridge + 1e-9;
+  if (flat > bridge + 1e-9)
+    throw new Error(
+      `${what}: a roof's flat of ${mm(flat)} mm is wider than the ${mm(bridge)} mm the printer bridges: ` +
+        `${mm(bridge)} mm at most`,
+    );
   out.push(
     finding(
       'info',
@@ -556,12 +607,17 @@ export function nutTrapModel(m, o = {}) {
       'pass',
       into === '-z'
         ? 'dropped in from the top, the slot is open above: nothing spans'
-        : rise
-          ? `from the side, the slot's roof spans ${mm(span)} mm, more than the printer's ${mm(bridge)} mm ` +
-            `bridge: it rises ${mm(rise)} mm at 45° to a flat ${mm(bridge)} mm wide`
-          : `from the side, the slot's roof is a ${mm(span)} mm bridge, within the printer's ${mm(bridge)} mm`,
+        : (rise
+            ? `from the side, the slot's roof spans ${mm(span)} mm, more than the ${mm(flat)} mm flat it may have: ` +
+              `it rises ${mm(rise)} mm at 45° to a flat ${mm(flat)} mm wide`
+            : `from the side, the slot's roof is a ${mm(span)} mm bridge, within the ${mm(flat)} mm flat it may ` +
+              `have`) +
+            (spare
+              ? ` (${DEFAULTS.bridge_share.value} of the printer's ${mm(bridge)} mm bridge, for a margin)`
+              : ` (given: more than ${DEFAULTS.bridge_share.value} of the printer's ${mm(bridge)} mm bridge, so ` +
+                `little margin is left)`),
       'nutTrap.printable',
-      { values: { into, span, limit: bridge, rise } },
+      { values: { into, span, limit: bridge, flat, rise } },
     ),
   );
   if (rise)
@@ -586,6 +642,8 @@ export function nutTrapModel(m, o = {}) {
     into,
     span,
     rise,
+    flat,
+    bridge,
     rests: [...s.rests, pr.rest('layer'), pr.rest('bridge')],
     findings: out,
   };
@@ -597,20 +655,19 @@ export function nutTrapModel(m, o = {}) {
  * dropped in from the top, the slot ends in the nut's own outline, so the nut sits on the screw's axis.
  * @param {Fixing | string} m
  * @param {{ kind?: string, axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, hole?: string,
- * printer?: object, sets?: object, at?: number[] }} o as nutTrapModel
+ * printer?: object, sets?: object, flat?: number, at?: number[] }} o as nutTrapModel
  * @returns {object} a JSCAD geom3 to subtract, with .model
  */
 export function nutTrap(m, o = {}) {
   const t = nutTrapModel(m, o),
     at = pointOf(o?.slot ?? 'nutTrap', o.at),
-    pr = printerOf('nutTrap', o.printer),
     w = t.width / 2;
   if (t.into !== '-z')
     return Object.assign(
       wallOpening(
         t.axis === 'z'
-          ? { width: t.width, height: t.gap, depth: t.reach, at, into: t.into, bridge: pr.n('bridge') }
-          : { width: t.gap, height: t.width, depth: t.reach, at, into: t.into, bridge: pr.n('bridge') },
+          ? { width: t.width, height: t.gap, depth: t.reach, at, into: t.into, bridge: t.flat }
+          : { width: t.gap, height: t.width, depth: t.reach, at, into: t.into, bridge: t.flat },
       ),
       { model: t },
     );

@@ -20,7 +20,7 @@ import {
   ENGAGEMENT,
   engagementOf,
 } from './model.mjs';
-import { along, bore, DIRECTIONS } from './draw.mjs';
+import { along, bore, OUT, DIRECTIONS } from './draw.mjs';
 import { threadedHoleModel, threadedHole } from './threads.mjs';
 
 /**
@@ -96,13 +96,15 @@ export const said = (into) => HOW[into];
 
 /**
  * @typedef {{ thread: string, kind: string, diameter: number, nominal: number, comp: number, depth: number | null,
- * through: boolean, into: string,
+ * through: boolean, into: string, beyond: boolean,
  *   axis: 'x' | 'y' | 'z', teardrop: boolean, lead: number, point: number, basis:
  *   { rule: string, kind: string, source: string }, rests: object[], findings: object[] }} Hole
  *   diameter: as drawn; nominal: the rule's figure; comp: the hole compensation added across it (0 where the figure is
  *   as drawn); depth: null for a clearance hole not told the thickness it passes; teardrop: it lies on its side and
- *   gets a 45° roof; lead: the lead-in chamfer at its mouth; point: the height of the 45° point a blind hole going up
- *   from the bed ends in; basis: the rule the diameter rests on, and how far to trust it; rests: every figure used
+ *   gets a 45° roof; lead: the lead-in chamfer at its mouth; point: the height of the 45° point a hole going up from
+ *   the bed ends in (a blind one, a through one that stops short of the thickness given, and one given no thickness);
+ *   beyond: the point lies past the far face the depth names (a through hole given no thickness); basis: the rule
+ *   the diameter rests on, and how far to trust it; rests: every figure used
  */
 
 /**
@@ -256,7 +258,14 @@ export function holeModel(m, o = {}) {
     );
   let lead = o.lead ?? (spec.blind && !dir.across ? pr.n('chamfer') : 0);
   if (lead && depth != null) lead = Math.min(lead, depth / 2);
-  const point = !through && dir.into === '+z' ? r3(diameter / 2) : 0;
+  // Going up from the bed, a hole that ends inside the part ends in a 45° point: a blind one, and a through one that
+  // stops short of the thickness given. A through one given no thickness runs out of the far face if the part is as
+  // thick as its depth; past it the cutter still ends in a point (beyond), so a thicker part gets no flat roof either
+  if (o.thickness != null) positive(what, 'thickness', o.thickness);
+  const up = dir.into === '+z' && depth != null,
+    short = through && up && o.thickness != null && depth < o.thickness - 1e-9,
+    beyond = through && up && o.thickness == null,
+    point = up && (!through || short || beyond) ? r3(diameter / 2) : 0;
   if (!through && depth != null)
     inPart(
       what,
@@ -269,11 +278,18 @@ export function holeModel(m, o = {}) {
       'pass',
       dir.across
         ? `${said(dir.into)}, the hole is a teardrop: a 45° roof, so it prints with no support`
-        : point
-          ? `${said(dir.into)}, the hole ends in a 45° point ${mm(point)} mm high, so its end needs no bridge`
-          : `${said(dir.into)}, a round hole prints as drawn`,
+        : short
+          ? `${said(dir.into)}, the hole stops ${mm(depth)} mm into a part ${mm(o.thickness)} mm thick, short of ` +
+            `its far face, so it ends in a 45° point ${mm(point)} mm high: its end needs no bridge`
+          : beyond
+            ? `${said(dir.into)}, the hole runs ${mm(depth)} mm, out of the far face where the part is that thick; ` +
+              `past it the hole ends in a 45° point ${mm(point)} mm high, so where the part is thicker its end ` +
+              `needs no bridge (give thickness to have it run out of the far face and no further)`
+            : point
+              ? `${said(dir.into)}, the hole ends in a 45° point ${mm(point)} mm high, so its end needs no bridge`
+              : `${said(dir.into)}, a round hole prints as drawn`,
       'hole.printable',
-      { values: { into: dir.into } },
+      { values: { into: dir.into, point } },
     ),
   );
   if (kind === 'pilot' && dir.across)
@@ -298,6 +314,7 @@ export function holeModel(m, o = {}) {
     teardrop: dir.across,
     lead: r3(lead),
     point,
+    beyond,
     basis: { rule: basis.name, kind: basis.kind, source: basis.source },
     rests,
     findings: out,
@@ -333,8 +350,9 @@ export function hole(m, o = {}) {
             [r, h.lead],
           ]
         : []),
-      [r, h.depth],
-      ...(h.point ? [[0, h.depth + h.point]] : []),
+      // (beyond: the point starts past the far face the depth names, as a through hole runs on past it)
+      [r, h.depth + (h.beyond ? OUT : 0)],
+      ...(h.point ? [[0, h.depth + (h.beyond ? OUT : 0) + h.point]] : []),
     ];
-  return Object.assign(along(bore(steps, { through: h.through }), h.into, at), { model: h });
+  return Object.assign(along(bore(steps, { through: h.through && !h.point }), h.into, at), { model: h });
 }

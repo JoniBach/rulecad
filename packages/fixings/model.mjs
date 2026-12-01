@@ -82,6 +82,18 @@ export const DEFAULTS = {
     source: 'A working margin of this package, to be measured on the fixings coupon',
     checked: '2026-11-15',
   },
+  bridge_share: {
+    value: 0.8,
+    unit: "× the printer's bridge",
+    rule:
+      "A seat's flat roof is drawn no wider than this share of the longest bridge the printer spans, rising at 45° " +
+      'to it where the seat is wider, so a roof that sags or a slicer that measures a little wide still prints',
+    kind: 'estimate',
+    source:
+      'A working margin of this package (#393): the X1C slices a roof drawn 5 mm wide as 4.56 to 4.76 mm, its whole ' +
+      'bridge; to be confirmed on the fixings coupon',
+    checked: '2026-12-01',
+  },
   pitch_diameter: {
     value: (3 * Math.sqrt(3)) / 8,
     unit: '× pitch',

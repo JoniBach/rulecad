@@ -8,8 +8,9 @@
 //     with the face at `at`
 //   teardropHole({ d, length, at, into, through })   a round hole across a part (into ±x or ±y) with a 45° pointed
 //     roof; through: it runs on out of the far face too (a hole exactly as long as the wall is thick)
-//   nutPocket({ flats, height, hole, at, into })   a hex pocket for a captive nut, open at the face: going up (+z) it
-//     gets a 45° hexagonal roof to the hole; across (±x, ±y) a flat top (a bridge across the flats)
+//   nutPocket({ flats, height, hole, at, into, bridge })   a hex pocket for a captive nut, open at the face: going up
+//     (+z) it gets a 45° hexagonal roof to the hole; across (±x, ±y) a flat top as long as a side, and given the
+//     printer's bridge, a longer one rises at 45° from each end to a flat that wide
 //   crushRibs({ at, into, z, radius, protrude })   half-round ribs standing protrude into a pocket from its wall, each at
 //     a point on the wall (at: [[x, y], …]) facing into the pocket (into: [[nx, ny], …], unit vectors), from z[0] to z[1]
 //   wallOpening({ width, height, depth, at, into })   a square-cornered opening through an upright wall (into ±x or ±y),
@@ -92,13 +93,24 @@ export function teardropHole({ d, length, at = [0, 0, 0], into = '+x', through =
   return along(tear(d / 2, d / 2, OUT, -length - (through ? OUT : 0), UP[into]), into, at);
 }
 
-/** A hex pocket for a captive nut, open at the face at `at`, with its roof drawn to print. */
-export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z' }) {
-  sizes('nutPocket', { flats, height, hole });
+/** A hex pocket for a captive nut, open at the face at `at`, with its roof drawn to print. Across a part, given the
+ * printer's bridge, a top flat wider than that rises at 45° from each end to a flat that wide. */
+export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z', bridge }) {
+  sizes('nutPocket', { flats, height, hole, ...(bridge != null ? { bridge } : {}) });
   const corner = flats / 2 / Math.cos(Math.PI / 6);
-  // Across, a flat on top (a short bridge); going up, a corner along x either way
+  // Across, a flat on top (a bridge as long as a side, which is the corner's radius); going up, a corner along x
   const hex = (g) => (across(into) && UP[into][0] !== 0 ? rotateZ(Math.PI / 6, g) : g);
   const pocket = translate([0, 0, -height / 2], cylinder({ radius: corner, height, segments: 6 }));
+  if (across(into) && bridge != null && corner > bridge) {
+    // the flat's ends rise at 45° to a slab `bridge` wide, (corner - bridge) / 2 above it, and the hull joins them
+    const [ux, uy] = UP[into],
+      lift = flats / 2 + (corner - bridge) / 2,
+      top = translate(
+        [ux * lift, uy * lift, -height / 2],
+        cuboid({ size: ux ? [TINY, bridge, height] : [bridge, TINY, height] }),
+      );
+    return along(hull(hex(pocket), top), into, at);
+  }
   if (into !== '+z') return along(hex(pocket), into, at);
   // Going up from the bed face: a 45° hexagonal roof from the corners to the hole, so nothing spans
   const rise = corner - hole / 2;

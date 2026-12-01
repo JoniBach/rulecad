@@ -1622,7 +1622,7 @@ slotted face, its holes read from its own rule set (@rulecad/frames' README, Ser
   printed carrier strip in the slot under the rail instead: a `nut-carrier` fitting item `<id>-nuts`, one hex nut
   under each hole, slid in from the beam's end. The rail's screws go into its nuts as a fasten, and `cad list` counts
   the strip with its grams and each nut once. An MGN7 cut to 200 mm on a 2020 takes a 189 mm strip of 9.3 g of PLA,
-  thirteen M2x8 cap screws and thirteen M2 hex nuts; each nut holds about 936 N straight out of the slot (an estimate
+  thirteen M2x8 cap screws and thirteen M2 hex nuts; each nut holds about 905 N straight out of the slot (an estimate
   until tested). Where no carrier fits the slot either, `guide.fit` fails and says why.
 - Each carriage (`"carriages"`, 1 by default) is a bought item `<id>-carriage-1`, ... on its own sliding joint
   `<id>-1`, ... along the beam, from 0 to its travel: its share of the rail less its length with its seals. The

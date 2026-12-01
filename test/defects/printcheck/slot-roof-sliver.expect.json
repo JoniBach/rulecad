@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a slot's roof held along both long sides is a bridge, though one side's slope starts in a strip 0.1 mm deep",
+  "finding": "gap-print-without-supports-claims-11",
+  "code": "print.bridge",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.mid-air"]
+}
