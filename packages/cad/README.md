@@ -327,6 +327,41 @@ npx cad history keyboard/keycap
 npx cad diff keyboard/keycap 1.0.0 1.1.0
 ```
 
+### Measurements: `cad measured`
+
+A figure measured on a test print goes back where the estimate was: `cad measured <project>/<assembly>
+x1c.hole_comp=0.15` writes it into the workspace's copy of the rule set as `measured`, with the date and `--source`,
+runs the assembly's checks before and after, and says what moved: each prediction with its figure before and after,
+and each other finding whose words changed (the lid's hole measures 3.5 mm, now 3.55 mm). A finding is paired with
+itself by its code and what it is about (the fasten, the fit's two parts, the join, the beam), so a fasten whose
+screws come out in another order is still matched. A check's prediction is measured the same way (`c1.drop=0.4`,
+`task.accuracy=0.8`). Each figure goes into the project's ledger, `projects/<project>/ledger.jsonl`, against what was
+predicted; `cad history <project>/<assembly>` shows it.
+
+A slip of the pen is refused before anything is written: an empty figure (`x1c.fit=`), a figure of the other sign
+from the one it replaces, and one under half or over twice it (a tenth to ten times, for an estimate, which is a
+guess the measurement is there to correct). A 0 goes in as typed for a figure a coupon in the kit measures, since
+the coupons step either side of the kit's figure and some start at 0 (the fixings coupon's nut slots). A figure that
+really is that far out goes in with `--force`. A figure
+the coupon bounds by what a fit of its kind can be is held to that instead, and a drop or a sag is checked as it is
+read.
+
+A row written by mistake comes out of the ledger with `--strike <date> <name>` (`<name>=<figure>` where the ledger
+has that name twice that day). The ledger and the rule set are separate files, so it says what the rule set still
+holds: set that back yourself (`git checkout rules/x1c.json`, or `cad measured` with the right figure).
+
+`--table` lists what the assembly still assumes: every rule it reads that is an estimate, a community figure or a
+default, with its figure, the coupon in the kit that measures it (marked where this assembly is that coupon), and how
+to settle it; the figures a coupon in it measures that the rule set has no figure for yet; and each prediction its
+checks make. `--json` gives the same rows as data, and `--out MEASURE.md` keeps the table in that file.
+
+```sh
+npx cad measured home/lidded-box --table                 # what to measure
+npx cad measured home/lidded-box x1c.hole_comp=0.15 --source "fit bar, row 1"
+npx cad measured home/lidded-box x1c.fit=0.5 --force     # more than twice the 0.2 it replaces, and right
+npx cad measured home/lidded-box --strike 2026-12-01 x1c.fit
+```
+
 ## Parts
 
 `main()` can return named parts instead of one shape, described in the .json:

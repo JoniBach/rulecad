@@ -16,7 +16,7 @@ import path from 'node:path';
 import { setAt } from './jsonedit.mjs';
 import { CadError } from './errors.mjs';
 import { paths, WS, RULE_DIRS, printerOf } from './workspace.mjs';
-import { loadRuleSet, peekRuleSet, insideWorkspace } from './rules.mjs';
+import { peekRuleSet, insideWorkspace } from './rules.mjs';
 import { readOwnText } from './host.mjs';
 import { buildAssembly, checkAssembly, assemblyPath } from './assembly.mjs';
 import { slotModel, JOIN_SET, joinRuleSet } from '@rulecad/frames';
@@ -39,7 +39,104 @@ export const readLedger = (project) => {
 };
 
 const findingsOf = async (ref) => checkAssembly(await buildAssembly(ref));
-const keyOf = (x) => `${x.code}|${JSON.stringify(x.refs ?? {})}`;
+
+// A finding's identity, to pair it with itself on the other side of a measurement: its code and the refs that name
+// what it is about (a fasten's index, a fit's a and b, a join, a beam, a part), never the refs that hold its results.
+// Those move with the measurement: a fasten's list of screws comes in another order once its holes change size, a
+// fit's outOfRange and a deflection's springs change with the figures. A finding about one screw of several names it.
+const NAMING = [
+  'fasten',
+  'fit',
+  'join',
+  'joint',
+  'item',
+  'items',
+  'beam',
+  'part',
+  'a',
+  'b',
+  'through',
+  'into',
+  'screw',
+  'where',
+  'pose',
+  'place',
+  'side',
+  'fitting',
+  'set',
+  'profile',
+  'rule',
+  'guide',
+  'motor',
+  'wire',
+  'panel',
+  'mount',
+  'object',
+  'nut',
+  'kind',
+  'name',
+];
+const naming = (v) =>
+  typeof v === 'string' ||
+  Number.isInteger(v) ||
+  (Array.isArray(v) && v.every((x) => typeof x === 'string' || Number.isInteger(x)));
+/**
+ * A finding's identity for matching before and after: its code and what it is about.
+ * @param {{ code?: string, refs?: Record<string, any> }} x a finding
+ * @returns {string}
+ */
+export function identityOf(x) {
+  const r = x.refs ?? {},
+    own = NAMING.filter((k) => naming(r[k])).map((k) => [k, r[k]]);
+  if (Array.isArray(r.screws) && r.screws.length === 1) own.push(['screws', r.screws]);
+  return `${x.code}|${JSON.stringify(own)}`;
+}
+/**
+ * The findings before and after a change, paired like with like: by identity, and where several share one (a fasten's
+ * two clearance findings, its hole's and its slot's), in the order the checks gave them, which is the same each run.
+ * @param {object[]} before
+ * @param {object[]} after
+ * @returns {[object, object][]} each finding after with its own before (findings on one side only are left out)
+ */
+export function pairFindings(before, after) {
+  const was = new Map();
+  for (const x of before) {
+    const k = identityOf(x);
+    was.set(k, [...(was.get(k) ?? []), x]);
+  }
+  const taken = new Map(),
+    pairs = [];
+  for (const x of after) {
+    const k = identityOf(x),
+      i = taken.get(k) ?? 0,
+      y = was.get(k)?.[i];
+    taken.set(k, i + 1);
+    if (y) pairs.push([y, x]);
+  }
+  return pairs;
+}
+/**
+ * What moved between two runs of an assembly's checks: each prediction whose figure changed, and each other finding
+ * whose words changed.
+ * @param {object[]} before
+ * @param {object[]} after
+ */
+export function movedBetween(before, after) {
+  const moved = [];
+  for (const [y, x] of pairFindings(before, after)) {
+    if (x.predict && y.predict) {
+      if (Math.abs(x.predict.value - y.predict.value) > 1e-9)
+        moved.push({
+          code: x.code,
+          figure: x.predict.figure,
+          unit: x.predict.unit,
+          from: y.predict.value,
+          to: x.predict.value,
+        });
+    } else if (y.text !== x.text) moved.push({ code: x.code, text: x.text, was: y.text });
+  }
+  return moved;
+}
 // A prediction's name, as cad measured takes it: the check's code, and the part or joint it's about if there are several
 export const predictionsOf = (findings) => findings.filter((x) => x.predict);
 
@@ -343,14 +440,30 @@ function kitRule(set, key) {
   }
 }
 
+// A typed figure that is most likely a slip: of the other sign from the one it replaces, or under half or over twice it.
+// An estimate is a guess the measurement is there to correct, so it may move further: a tenth to ten times, which
+// still catches a figure in the wrong unit or a diameter for a clearance. Nothing is said where there is no figure to
+// compare with (a new rule, a fit the kit drew at 0)
+const RATIO = { settled: [0.5, 2, 'half to twice it'], estimate: [0.1, 10, 'a tenth to ten times it, as an estimate'] };
+function slipOf(value, prior, unit, kind) {
+  if (typeof prior !== 'number' || !Number.isFinite(prior) || prior === 0) return null;
+  const was = `${n(prior)}${unit ? ` ${unit}` : ''}`;
+  if (value !== 0 && Math.sign(value) !== Math.sign(prior)) return `is of the other sign from the ${was} it replaces`;
+  const r = value / prior,
+    [least, most, said] = kind === 'estimate' ? RATIO.estimate : RATIO.settled;
+  if (r < least || r > most) return `is ${n(r)} times the ${was} it replaces, outside ${said}`;
+  return null;
+}
+
 /**
  * Write measurements back.
  * @param {string} ref project/assembly
  * @param {Record<string, number>} values name → measured value
- * @param {{ unit?: string, source?: string, rule?: string, date?: string }} [options]
+ * @param {{ unit?: string, source?: string, rule?: string, date?: string, force?: boolean }} [options] force: write
+ *   a figure under half or over twice the one it replaces, or of the other sign, which is otherwise refused as a slip
  * @returns {Promise<{ entries: object[], moved: { from: string, to: string }[] }>}
  */
-export async function recordMeasured(ref, values, { unit, source, rule, date = today() } = {}) {
+export async function recordMeasured(ref, values, { unit, source, rule, date = today(), force = false } = {}) {
   const [project, name] = String(ref).split('/');
   if (!project || !name || !fs.existsSync(assemblyPath(ref)))
     throw new CadError(
@@ -366,7 +479,8 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     entries = [],
     predictions = predictionsOf(before);
   const writes = [],
-    slots = new Map(); // (every value is checked before any is written, so a refusal leaves the rule sets as they were)
+    slots = new Map(), // (every value is checked before any is written, so a refusal leaves the rule sets as they were)
+    slips = [];
   // a rule's new value, checked before anything is written (a refusal leaves the rule sets as they were)
   const writeRule = (k, value, { from = null, unit: u = unit, frame = null } = {}) => {
     const { set, rule: key, data, file, text, copied } = ruleFile(k);
@@ -394,6 +508,22 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
       prior = typeof had?.value === 'number' ? had.value : (known?.predicted ?? null);
     if (u && had?.unit && u !== had.unit)
       throw new CadError('measured.unit', `${k} is in ${had.unit}, and this is in ${u}: give it in ${had.unit}`);
+    // a figure typed for a rule, held to the one it replaces (a figure worked out from a drop or a sag is not: the
+    // estimate it replaces may be far out, and the drop or sag is checked where it is read; nor is a fit the coupon
+    // bounds by what a fit of its kind can be, where 0 may be right). Said once every firmer check has had its say
+    if (!from && !force && !known?.check && !known?.allowed) {
+      // (a 0 where a coupon in the kit measures the figure is one it prints: it steps either side of the kit's figure,
+      // and the fixings coupon's nut slots start at 0. An empty figure, which reads as 0, is refused at the command line)
+      const kind = old?.kind ?? (/\bestimate\b/.test(known?.was ?? '') ? 'estimate' : null),
+        slip =
+          value === 0 && couponOf(set, key, data, printerName(project))
+            ? null
+            : slipOf(value, prior, had?.unit ?? u ?? '', kind);
+      if (slip)
+        slips.push(
+          `${k}=${value} ${slip} (${old ? old.kind : (known?.was ?? 'the kit')}). That is most often a slip of the pen: a diameter for a clearance, a point in the wrong place. Measure it again; if it is right, give --force to write it as it is`,
+        );
+    }
     // its sentence: what was measured, never the estimate's "until it is measured": the one given, else the rig's, else the rule's own
     const entry = {
       value,
@@ -500,6 +630,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
       throw new CadError('measured.value', `${set}: ${e.message.replace(/^slotModel: /, '')}`);
     }
   }
+  if (slips.length) throw new CadError('measured.value', slips.join('\n'));
   // every value checked: now each set is written, the workspace's copy made from where it started where there is none
   const texts = new Map();
   for (const w of writes)
@@ -510,20 +641,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     if (w.copied) console.error(w.copied);
   }
   const after = await findingsOf(ref),
-    was = new Map(before.map((x) => [keyOf(x), x])),
-    moved = [];
-  for (const x of after) {
-    const y = was.get(keyOf(x));
-    if (x.predict && y?.predict && Math.abs(x.predict.value - y.predict.value) > 1e-9)
-      moved.push({
-        code: x.code,
-        figure: x.predict.figure,
-        unit: x.predict.unit,
-        from: y.predict.value,
-        to: x.predict.value,
-      });
-    else if (y && y.text !== x.text && !x.predict) moved.push({ code: x.code, text: x.text, was: y.text });
-  }
+    moved = movedBetween(before, after);
   fs.appendFileSync(
     insideWorkspace(ledgerFile(project)), // (never through a link: rules.mjs)
     entries.map((e) => JSON.stringify({ ...e, moved: moved.filter((m) => m.figure) })).join('\n') + '\n',
@@ -531,32 +649,347 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   return { entries, moved, findings: after };
 }
 
-// What the kit assumes, as a Markdown table: each rule used that is only an estimate, what measures it, and what it feeds
-export async function assumptionsTable(ref) {
-  const findings = await findingsOf(ref),
-    estimates = findings.find((x) => x.code === 'rules.estimate')?.refs?.rules ?? [],
-    preds = predictionsOf(findings);
-  const rows = estimates.map((name) => {
-    let rule = '';
-    try {
-      const [u, k] = name.split('.');
-      rule = loadRuleSet(u).rules[k]?.rule ?? '';
-    } catch {
-      // (no such rule set or rule: the table leaves its rule blank)
-    }
-    return `| \`${name}\` | ${rule} | estimate | \`cad measured ${ref} ${name}=<value>\` |`;
-  });
-  const out = [
-    '| What the kit assumes | What it is | Trust | How to settle it |',
-    '|---|---|---|---|',
-    ...rows,
-    ...preds.map(
-      (x) =>
-        `| ${x.predict.figure} | ${n(x.predict.value)} ${x.predict.unit}, predicted by \`${x.code}\` | prediction | \`cad measured ${ref} ${x.predict.name ?? x.code}=<value>\` |`,
-    ),
-  ];
-  return out.join('\n');
+// The coupons that settle a printer's or a plastic's figures (examples/bench/projects/benchmarks/MEASURE.md): the
+// object printed, its rows there, and the rules it measures (a pattern for one per thread). `names` are the ones it
+// settles that a set may not hold yet, listed for an assembly the coupon is in until each is measured
+const COUPONS = [
+  { object: 'fit-bar', said: 'the fit bar', rows: '4', printer: ['hole_comp'] },
+  { object: 'seats-coupon', said: 'the seats coupon', rows: '21', printer: ['press', 'slip'] },
+  {
+    object: 'fixings-coupon',
+    said: 'the fixings coupon',
+    rows: '22 to 28',
+    printer: [
+      /^pilot_m[\d_]+(_[a-z][a-z0-9]*)?$/,
+      /^insert_m[\d_]+(_[a-z][a-z0-9]*)?$/,
+      'nut_fit',
+      'nut_slip',
+      'thread_gap',
+      'thread_flank',
+    ],
+    names: [
+      'pilot_m2',
+      'pilot_m2_5',
+      'pilot_m3',
+      'pilot_m4',
+      'pilot_m5',
+      'insert_m2',
+      'insert_m3',
+      'nut_fit',
+      'nut_slip',
+      'thread_gap',
+      'thread_flank',
+    ],
+    // (a thread set's pilot and insert hole are the starting figures the coupon's x1c.pilot_m3 and the like replace)
+    other: (set, key) => /^m\d[\d_]*$/.test(set) && ['pilot', 'insert_hole'].includes(key),
+  },
+  {
+    object: 'holds-coupon',
+    said: 'the holds coupon',
+    rows: '40 to 46',
+    printer: ['snap_barb', 'snap_clearance', 'pin_press', 'pin_slip', 'magnet_press', 'magnet_crush'],
+    plastic: ['strength_z'],
+    names: ['snap_barb', 'snap_clearance', 'pin_press', 'pin_slip', 'magnet_press', 'magnet_crush'],
+  },
+  {
+    object: 'slot-coupon',
+    said: 'the slot coupon',
+    rows: '29 to 33',
+    printer: ['slot_fit', 'printed_slot_fit'],
+    names: ['slot_fit', 'printed_slot_fit'],
+  },
+  // (these two are settled through the drops and sags their assemblies predict: cad measured <ref> c1.drop=<mm>)
+  {
+    object: 'joint-hanger',
+    said: 'the joint rig',
+    rows: '34 to 37',
+    other: (set, key, data) =>
+      set === JOIN_SET || (data?.part === 'fitting' && /_stiffness$/.test(key)) || key === 'hold_along',
+  },
+  {
+    said: 'the beam coupon',
+    rows: '38 and 39',
+    plastic: [/^beam_(modulus|strength)(_z)?$/],
+    here: (findings) => findings.some((x) => x.code === 'beam.coupon'),
+  },
+];
+const SETTLED = new Set(['measured', 'spec', 'derived']); // (a derived rule follows others, which are listed themselves)
+const UNSETTLED = ['estimate', 'community', 'default'];
+// the coupon that measures a rule, if one in the kit does
+function couponOf(set, key, data, printer) {
+  const is = (list) => (list ?? []).some((p) => (typeof p === 'string' ? p === key : p.test(key)));
+  return (
+    COUPONS.find(
+      (c) =>
+        (set === printer && is(c.printer)) ||
+        (data?.rules?.density != null && is(c.plastic)) ||
+        c.other?.(set, key, data),
+    ) ?? null
+  );
 }
+// whether an assembly is that coupon: it prints the coupon's object, or makes its predictions
+const isHere = (c, objects, findings) => (c.object ? objects.has(c.object) : !!c.here?.(findings));
+// every rule an assembly's build and checks read: its objects' own (estimates among their variables too), the rules
+// its positions and checks named, the holes v.fixings drew (and the hole compensation added to them), and what its
+// findings say they rest on
+function rulesUsed(s, findings, printer) {
+  const names = new Set();
+  for (const o of s.objects) {
+    for (const e of o.built?.entries ?? [])
+      if (e.used || (!e.name.includes('.') && e.kind === 'estimate')) names.add(e.name);
+    for (const h of o.built?.fixings ?? []) {
+      if (typeof h.refs?.rule === 'string') names.add(h.refs.rule);
+      if (h.values?.comp > 0) names.add(`${printer}.hole_comp`);
+    }
+  }
+  for (const x of s.seen ?? []) names.add(x);
+  for (const x of findings) {
+    const r = x.refs ?? {};
+    for (const v of [
+      r.rule,
+      ...(Array.isArray(r.rests) ? r.rests : []),
+      ...(x.code === 'rules.estimate' ? (r.rules ?? []) : []),
+    ])
+      if (typeof v === 'string') names.add(v);
+  }
+  return names;
+}
+// a rule set read and not written: the workspace's copy, else the kit's, else for the joins set @rulecad/frames' estimates
+const setOf = (name) => {
+  try {
+    return peekRuleSet(name);
+  } catch (e) {
+    if (name === JOIN_SET) return joinRuleSet();
+    throw e;
+  }
+};
+const ruleAt = (name) => {
+  const dot = name.indexOf('.');
+  if (dot < 1) return null;
+  try {
+    const set = setOf(name.slice(0, dot));
+    return {
+      set: name.slice(0, dot),
+      key: name.slice(dot + 1),
+      data: set,
+      rule: set.rules?.[name.slice(dot + 1)] ?? null,
+    };
+  } catch {
+    return null; // (an item's or another object's value, not a rule set's)
+  }
+};
+
+/**
+ * What an assembly still assumes: every rule it reads that is an estimate, a community figure or a default (its
+ * figure, what it is, the coupon in the kit that measures it, and whether this assembly is that coupon), each figure
+ * a coupon in it measures that its set does not hold yet, and each prediction its checks make.
+ * @param {string} ref project/assembly
+ * @returns {Promise<{ assembly: string, rows: { name: string, value: any, unit: string, rule: string, trust: string,
+ *   coupon: string | null, here: boolean, settle: string, was?: string, code?: string }[] }>} trust is the rule's kind
+ *   (estimate, community, default), "none yet" for a coupon's figure the set lacks, or "prediction" (code: the check's)
+ */
+export async function assumptions(ref) {
+  const [project] = String(ref).split('/');
+  if (!fs.existsSync(assemblyPath(ref)))
+    throw new CadError(
+      'measured.assembly',
+      `no assembly "${ref}": give <project>/<assembly>, the one whose figures it lists`,
+    );
+  const s = await buildAssembly(ref),
+    findings = checkAssembly(s),
+    printer = printerName(project),
+    objects = new Set(s.objects.map((o) => o.objName)),
+    settle = (name) => `cad measured ${ref} ${name}=<value>`,
+    rows = [],
+    listed = new Set();
+  const est = new Set(findings.find((x) => x.code === 'rules.estimate')?.refs?.rules ?? []);
+  const row = (name, { set, key, data, was, ...shown }) => {
+    const c = set ? couponOf(set, key, data, printer) : null;
+    listed.add(name);
+    rows.push({
+      name,
+      ...shown,
+      coupon: c ? `${c.said} (MEASURE.md ${c.rows.includes(' ') ? 'rows' : 'row'} ${c.rows})` : null,
+      here: !!c && isHere(c, objects, findings),
+      settle: settle(name),
+      ...(was ? { was } : {}),
+    });
+  };
+  for (const name of rulesUsed(s, findings, printer)) {
+    const r = unsettledRow(name, est);
+    if (r) row(name, r);
+  }
+  // what a coupon in this assembly measures that the printer's set does not hold as measured yet
+  for (const c of COUPONS.filter((x) => x.names && isHere(x, objects, findings)))
+    for (const key of c.names) {
+      const r = listed.has(`${printer}.${key}`) ? null : couponFigureRow(project, printer, key);
+      if (r) row(`${printer}.${key}`, r);
+    }
+  // the least settled first: what the set has no figure for, then estimates, community figures and defaults
+  const order = ['none yet', ...UNSETTLED];
+  rows.sort((a, b) => order.indexOf(a.trust) - order.indexOf(b.trust));
+  for (const x of predictionsOf(findings))
+    rows.push({
+      name: x.predict.name ?? x.code,
+      value: x.predict.value,
+      unit: x.predict.unit ?? '',
+      rule: x.predict.figure,
+      trust: 'prediction',
+      code: x.code,
+      coupon: null,
+      here: true,
+      settle: settle(x.predict.name ?? x.code),
+    });
+  return { assembly: ref, rows };
+}
+// a rule the assembly reads, as a row of the table if it is not settled (an estimate, a community figure, a default)
+function unsettledRow(name, est) {
+  const at = ruleAt(name);
+  // (an object's own estimate, or a rule that could not be read)
+  if (!at?.rule) return est.has(name) ? { value: null, unit: '', rule: '', trust: 'estimate' } : null;
+  const kind = at.rule.kind ?? (est.has(name) ? 'estimate' : null);
+  if (!UNSETTLED.includes(kind) && !est.has(name)) return null;
+  return {
+    value: at.rule.value,
+    unit: at.rule.unit ?? '',
+    rule: at.rule.rule ?? '',
+    trust: kind ?? 'estimate',
+    set: at.set,
+    key: at.key,
+    data: at.data,
+  };
+}
+// a figure a coupon measures, as a row of the table unless the printer's set holds it settled: what the set holds, else
+// what the kit draws in its place (the model's figure, or the kit's own set's where the workspace's copy is older)
+function couponFigureRow(project, printer, key) {
+  const name = `${printer}.${key}`,
+    at = ruleAt(name);
+  if (at?.rule) {
+    if (SETTLED.has(at.rule.kind)) return null;
+    const { value, unit = '', rule = '', kind } = at.rule;
+    return { value, unit, rule, trust: kind ?? 'estimate', set: printer, key, data: at.data };
+  }
+  let known = null;
+  try {
+    known = at ? (slotRule(project, printer, key, at.data) ?? fixingsRule(project, printer, key)) : null;
+  } catch {
+    // (a figure the fixings cannot work out here: listed without what it was drawn with)
+  }
+  const kit = known ? null : kitRule(printer, key); // (a set copied before the kit had the rule)
+  const from = known
+    ? { value: known.predicted, unit: known.unit, rule: known.rule ?? known.measuredRule, was: known.was }
+    : { value: kit?.value, unit: kit?.unit, rule: kit?.rule, was: kit ? `the kit's ${name}, ${kit.kind}` : undefined };
+  return {
+    value: from.value ?? null,
+    unit: from.unit ?? '',
+    rule: from.rule ?? '',
+    trust: 'none yet',
+    set: printer,
+    key,
+    data: at?.data,
+    was: from.was,
+  };
+}
+
+// What the kit assumes, as a Markdown table: each rule used that is not yet settled, its trust, what measures it (this
+// assembly, where it is that coupon), and each prediction to measure
+export async function assumptionsTable(ref) {
+  const { rows } = await assumptions(ref),
+    figure = (r) =>
+      r.value == null ? '' : `${typeof r.value === 'number' ? n(r.value) : r.value}${r.unit ? ` ${r.unit}` : ''}`;
+  const cell = (t) => String(t ?? '').replace(/\|/g, '\\|');
+  return [
+    '| What the kit assumes | What it is | Trust | Measured by | How to settle it |',
+    '|---|---|---|---|---|',
+    ...rows.map((r) =>
+      r.trust === 'prediction'
+        ? `| ${cell(r.rule)} | ${figure(r)}, predicted by \`${r.code}\` | prediction | this assembly | \`${r.settle}\` |`
+        : `| \`${r.name}\` | ${[figure(r), cell(r.rule)].filter(Boolean).join(': ')}${r.was ? ` (drawn with ${cell(r.was)})` : ''} | ${r.trust} | ${r.here ? `this assembly, ${r.coupon}` : (r.coupon ?? 'no coupon in the kit: a test print of your own')} | \`${r.settle}\` |`,
+    ),
+  ].join('\n');
+}
+/**
+ * Take a row out of an assembly's ledger: a figure written by mistake. The rule it went into is in a file of its own
+ * (rules/<set>.json), which this leaves as it is: what that file still holds for the name is returned, so the person
+ * can set it back there.
+ * @param {string} ref project/assembly
+ * @param {string} date the row's date, YYYY-MM-DD, as cad history shows it
+ * @param {string} which the row's name (x1c.fit, c1.drop), or its name and figure (x1c.fit=0.9) where the ledger holds
+ *   that name more than once that day
+ * @returns {{ struck: object[], lines: string[], rule: { file: string, name: string, value: any, kind: string | null,
+ *   same: boolean, said: string } | null }}
+ */
+export function strikeLedger(ref, date, which) {
+  const [project, assembly] = String(ref).split('/');
+  if (!project || !assembly || !fs.existsSync(assemblyPath(ref)))
+    throw new CadError('measured.assembly', `no assembly "${ref}": give <project>/<assembly>, the one the row is for`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)))
+    throw new CadError(
+      'measured.usage',
+      `--strike takes the row's date, as cad history ${ref} shows it (2026-12-01), then its name (got "${date}")`,
+    );
+  const eq = String(which).indexOf('='),
+    name = eq > 0 ? which.slice(0, eq) : String(which),
+    figure = eq > 0 ? Number(which.slice(eq + 1)) : null;
+  if (eq > 0 && (!which.slice(eq + 1).trim() || !Number.isFinite(figure)))
+    throw new CadError('measured.usage', `${which}: give the row's figure after the "=", as cad history shows it`);
+  const rows = readLedger(project),
+    hit = (e) =>
+      e.assembly === assembly &&
+      e.date === date &&
+      e.name === name &&
+      (figure == null || Math.abs(e.measured - figure) < 1e-9);
+  const struck = rows.filter(hit);
+  if (!struck.length) {
+    const dates = rows.filter((e) => e.assembly === assembly && e.name === name).map((e) => e.date);
+    throw new CadError(
+      'measured.strike',
+      `${ref}: no row for ${which} on ${date} in the ledger` +
+        (dates.length
+          ? ` (it has ${name} on ${[...new Set(dates)].join(', ')})`
+          : ` (cad history ${ref} lists its rows)`),
+    );
+  }
+  // two measurements of one figure on one day: which is the slip is the person's to say
+  if (figure == null && new Set(struck.map((e) => e.measured)).size > 1)
+    throw new CadError(
+      'measured.strike',
+      `${ref}: the ledger has ${name} ${struck.length} times on ${date} (${struck.map((e) => n(e.measured)).join(', ')}): name the one to strike with its figure, ${name}=${n(struck.at(-1).measured)}`,
+    );
+  const kept = rows.filter((e) => !hit(e));
+  fs.writeFileSync(
+    insideWorkspace(ledgerFile(project)), // (never through a link: rules.mjs)
+    kept.map((e) => JSON.stringify(e)).join('\n') + (kept.length ? '\n' : ''),
+  );
+  // the rule set the figure went into: the workspace's copy, if the name is a rule's
+  let rule = null;
+  const dot = name.indexOf('.'),
+    file = dot > 0 ? path.join(WS, 'rules', `${name.slice(0, dot)}.json`) : null;
+  if (file && fs.existsSync(file)) {
+    let held;
+    try {
+      held = JSON.parse(readOwnText(file)).rules?.[name.slice(dot + 1)];
+    } catch {
+      held = undefined; // (a set that does not read: nothing to say of it)
+    }
+    if (held) {
+      const rel = path.relative(WS, file).split(path.sep).join('/'),
+        same = struck.some((e) => e.measured === held.value);
+      rule = {
+        file: rel,
+        name,
+        value: held.value,
+        kind: held.kind ?? null,
+        same,
+        said: same
+          ? `${rel} still holds ${name} = ${held.value} (${held.kind ?? 'no kind'}): the ledger and the rule set are kept apart, so set it back there too (git checkout ${rel}, or cad measured with the right figure)`
+          : `${rel} holds ${name} = ${held.value} (${held.kind ?? 'no kind'}), not the struck figure: the rule set is as it was`,
+      };
+    }
+  }
+  return { struck, lines: ledgerLines(struck), rule };
+}
+
 // A table kept in a file, between two markers: the rest of the file stays as written
 export const MARK = ['<!-- cad measured: start -->', '<!-- cad measured: end -->'];
 export function writeTable(file, table) {
