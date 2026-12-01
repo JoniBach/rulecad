@@ -11,12 +11,13 @@ bump: minor
 - A release was rebuilt with today's rule sets: `loadRuleSet(name, dir)` read the workspace's copy whatever folder it
   was given, so `cad values home/box@0.1.0` gave the wall from a line width measured since, and `cad diff` and
   `cad status` never saw a rule change. A release now reads its own rule sets, as its tag holds them, for its "uses",
-  for `v.fixings` and for `v.frames`, and the project's material as it was.
+  for `v.fixings` and for `v.frames`, and the project's material and printer as they were.
 - A changed helper, thread set or object read through "uses" left a released part "up to date". `cad status`,
   `cad diff` and `cad release` now compare every file the release read besides the design's own: an edit to one is a
   patch (`projects/home/objects/box.js changed`, `rules/m3.json changed`, `now reads rules/m3.json`), and an object
   read through "uses" is rebuilt for the release as its tag holds it, so a box released wider since asks the lid for a
-  release.
+  release. A design drawn with `v.fixings` reads every rule set in `rules/` (any of them may hold its threads or
+  material) and the project's material and printer, so an edit to any of those asks for its release too.
 
 ### Added
 
@@ -31,4 +32,5 @@ For someone upgrading: `cad status` may report released parts as changed for the
 set or an object they read changed since; release them, or put the file back. A release made before this is rebuilt
 with the files its code imports by a path and with its own rule sets, so an old release exports its own geometry,
 not today's: an exported size moves where a rule was measured again since. The first build of each design after the
-upgrade is made afresh. A release's folder in `.versions/` has a new layout: an old one can be deleted.
+upgrade is made afresh. A release's folder in `.versions/` has a new layout: one written by an earlier version, or from a tag since made
+again, is made afresh.

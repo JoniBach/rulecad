@@ -275,7 +275,7 @@ one of those files asks for a new release. Its commit holds, and its tag names:
 - the object's `.js` and `.json`, the rule sets in its `"uses"` and the layout files it can pick;
 - the files of its project that its code imports (the starter template's `lid.js` imports `./box.js`);
 - where it draws with `v.fixings` or `v.frames`, the workspace's own rule sets those read (thread, material and
-  profile sets, the printer's, and measured outlines in `rules/outlines/`), and the project's material;
+  profile sets, the printer's, and measured outlines in `rules/outlines/`), and the project's material and printer;
 - the files of the objects it reads through `"uses"` (each one's own files, and what it reads), unless it names a
   release of theirs (`"home/box@1.0.0"`), which is rebuilt from its own tag.
 

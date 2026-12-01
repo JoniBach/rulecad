@@ -161,3 +161,52 @@ export function main (v) {
     done();
   }
 });
+
+test('a release draws its fixings for the printer its project named then, and a project.json naming another asks for a release', () => {
+  const { ws, cad, git, edit, done } = template();
+  try {
+    // A printer of the workspace's own, whose printed holes come out smaller than the X1C's
+    const x1c = JSON.parse(fs.readFileSync(new URL('../rules/x1c.json', CAD), 'utf8'));
+    write(ws, 'rules/mine.json', {
+      ...x1c,
+      name: 'mine',
+      rules: { ...x1c.rules, hole_comp: { ...x1c.rules.hole_comp, value: 0.6 } },
+    });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'My printer');
+    assert.match(cad('release', 'home/lid', '-m', 'First lid'), /tagged home\/lid@0\.1\.0/);
+    assert.match(cad('check', 'home/lid@0.1.0'), /M3 clearance hole drawn 3\.5 mm/);
+    lidIs(cad, 'up to date');
+    // The project now prints on it: the lid's holes are drawn wider, so the lid has changed, and its release is still
+    // drawn for the X1C, as released
+    edit('projects/home/project.json', '"material": "PLA",', '"material": "PLA",\n  "printer": "mine",');
+    assert.match(cad('check', 'home/lid'), /M3 clearance hole drawn 4 mm/);
+    lidIs(cad, 'changed since: needs a patch release');
+    assert.match(cad('diff', 'home/lid', '0.1.0'), /patch projects\/home\/project\.json: printer changed/);
+    assert.match(cad('check', 'home/lid@0.1.0'), /M3 clearance hole drawn 3\.5 mm/);
+  } finally {
+    done();
+  }
+});
+
+test('a release folder written from another tag of the same name is made afresh', () => {
+  const { ws, cad, git, edit, done } = template();
+  try {
+    cad('release', 'home/box', '-m', 'First box');
+    assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.68 mm/);
+    // The tag made again on a later commit (with x1c.line measured again): its folder in .versions/ was written from
+    // the first one, and is not used
+    const message = git('tag', '-l', '--format=%(contents)', 'home/box@0.1.0');
+    edit('rules/x1c.json', '"value": 0.42', '"value": 0.45');
+    git('commit', '-q', '-am', 'x1c.line measured again');
+    git('tag', '-f', '-a', 'home/box@0.1.0', '-m', message);
+    assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.8 mm/);
+    // An earlier version of the tool's folder (the design's files at its top): made afresh too
+    fs.rmSync(path.join(ws, '.versions'), { recursive: true, force: true });
+    write(ws, '.versions/home/box@0.1.0/box.json', { stale: true });
+    assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.8 mm/);
+    assert.ok(!fs.existsSync(path.join(ws, '.versions/home/box@0.1.0/box.json')), 'the old layout, gone');
+  } finally {
+    done();
+  }
+});

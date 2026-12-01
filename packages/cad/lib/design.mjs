@@ -474,7 +474,8 @@ export function fixingsContext(d) {
       // (a broken set is cad check's to name, where a design uses it)
     }
   }
-  const name = printerOf(d.project),
+  const projectDir = d.tree ? path.join(d.tree, 'projects', d.project) : d.dir; // (a release's: its project.json as it was)
+  const name = printerOf(d.project, projectDir),
     peek = (n) => {
       plainName(n, 'rule set name');
       const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
@@ -498,7 +499,7 @@ export function fixingsContext(d) {
   }
   let material = null;
   try {
-    const f = path.join(d.tree ? path.join(d.tree, 'projects', d.project) : d.dir, 'project.json');
+    const f = path.join(projectDir, 'project.json');
     if (host.exists(f))
       material =
         String(readJson(f).material || '')
@@ -774,7 +775,11 @@ export function readTexts(d, reads) {
     .map((f) => inside(d, f))
     .filter(Boolean);
   for (const f of sets.sort()) out[f] = text(f);
-  if (fx) out[`projects/${d.project}/project.json: material`] = fx.context.material;
+  if (fx) {
+    // (the project's material and printer, which v.fixings draws for: a project.json with another printer is a change)
+    out[`projects/${d.project}/project.json: material`] = fx.context.material;
+    out[`projects/${d.project}/project.json: printer`] = fx.context.printer?.name ?? null;
+  }
   return out;
 }
 

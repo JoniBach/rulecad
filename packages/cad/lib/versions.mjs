@@ -195,8 +195,9 @@ function rulesFrom(tag, t) {
 // A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
 export function materialise(d, version) {
   const tag = `${d.project}/${d.name}@${version}`;
+  let id;
   try {
-    git('rev-parse', '--verify', `refs/tags/${tag}`);
+    id = git('rev-parse', '--verify', `refs/tags/${tag}`);
   } catch {
     throw new Error(
       `no release ${tag} (releases: ${
@@ -207,6 +208,13 @@ export function materialise(d, version) {
     );
   }
   const base = paths.versions(d.project, `${d.name}@${version}`);
+  // A file already in the folder is used as it is (treeOf), so the folder is made afresh when it was written from
+  // another tag of the same name (one deleted and made again) or by an earlier version of the tool (another layout)
+  const stamp = path.join(base, '.tag');
+  if (fs.existsSync(base) && (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== id))
+    fs.rmSync(base, { recursive: true, force: true });
+  fs.mkdirSync(base, { recursive: true });
+  fs.writeFileSync(stamp, id);
   const t = treeOf(tag, base);
   // (names from the release's own file, each written as a file here: plain names only, never ../)
   const object = JSON.parse(t.show(rel(d.json)));

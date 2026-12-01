@@ -189,8 +189,9 @@ export const paths = {
 
 // The printer a project's prints are checked against: project.json's "printer", else cad.config.json's. Either is a
 // rule set's name, which becomes part of a path (rules/<printer>.json, and the kit's), so it must be a plain name.
-export const printerOf = (project) => {
-  const f = project && path.join(paths.project(project), 'project.json');
+// dir: the project's folder as a release has it (lib/versions.mjs materialise), so it draws for the printer it named then.
+export const printerOf = (project, dir = project && paths.project(project)) => {
+  const f = dir && path.join(dir, 'project.json');
   const own = f && host.exists(f) && readJson(f).printer;
   if (own) return plainName(own, '"printer" field', path.relative(WS, f));
   return plainName(config.printer, '"printer" field', 'cad.config.json');
