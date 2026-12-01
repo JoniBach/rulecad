@@ -238,7 +238,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       at('fasten.load')
         .filter((x) => x.values?.margin != null)
         .map((x) => Math.round(x.values.margin)),
-      [4, 33],
+      [6, 33],
       'the margins the chapter gives',
     );
     assert.match(

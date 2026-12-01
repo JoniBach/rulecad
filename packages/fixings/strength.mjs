@@ -22,6 +22,7 @@ import {
   screwName,
   figure,
   cite,
+  HEAD_FACES,
   rest,
   finding,
   positive,
@@ -32,7 +33,7 @@ import {
   r3,
   a,
 } from './model.mjs';
-import { holeModel } from './holes.mjs';
+import { holeModel, HOLE_KINDS } from './holes.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -221,21 +222,90 @@ export function engagement(m, o = {}) {
   };
 }
 
+// The hole a screw's thread is formed or cut in, as the depth of tooth it leaves against the standard's: a diameter
+// (the hole as it is in the part, as printed or drilled), a hole model (a pilot's or a tapped hole's nominal size, a
+// threaded hole's modelled thread) or a thread model of the internal thread. The standard's tooth stands from the
+// screw's major diameter d to the basic minor D1 = d - 1.0825 P; a wider hole leaves a shallower tooth. Null: no hole
+// given
+function holeOf(what, fx, hole) {
+  if (hole == null) return null;
+  const standard = (5 / 8) * (Math.sqrt(3) / 2) * fx.pitch,
+    d = fx.major;
+  const sized = (D, says) => {
+    if (D >= d - 1e-9)
+      throw new Error(
+        `${what}: ${says} is as wide as the ${fx.thread} screw (${mm(d)} mm) or wider: no thread forms in it.` +
+          ` Use the thread's pilot or tap drill (holeModel('${fx.thread}', { kind: 'pilot' }))`,
+      );
+    return { diameter: r3(D), engaged: r3((d - D) / 2), standard: r3(standard), says };
+  };
+  let h;
+  if (isNum(hole)) h = sized(positive(what, 'hole (its diameter, in mm)', hole), `the ${mm(hole)} mm hole`);
+  else if (hole && typeof hole === 'object' && (hole.kind === 'thread' || HOLE_KINDS.includes(hole.kind))) {
+    const t = hole.kind === 'thread' && hole.threaded ? hole.threaded : hole;
+    if (hole.thread != null && hole.thread !== fx.thread)
+      throw new Error(`${what}: the hole is for ${a(hole.thread)} thread, not ${a(fx.thread)}: give the screw's own`);
+    if (t.kind === 'thread' && isNum(t.drawn?.minor) && isNum(t.standardOverlap)) {
+      if (!t.internal)
+        throw new Error(`${what}: hole is the internal thread the screw goes in, not an external one (internal: true)`);
+      if (isNum(t.pitch) && Math.abs(t.pitch - fx.pitch) > 1e-9)
+        throw new Error(
+          `${what}: the hole's thread is ${mm(t.pitch)} mm in pitch, the ${fx.thread} screw's ${mm(fx.pitch)} mm: ` +
+            "give the screw's own",
+        );
+      // The screw here is a bought one at its basic size, its crests on its major diameter: the hole's teeth reach in
+      // from that to the hole's drawn tips, whatever mate the thread was drawn for (one drawn for a printed bolt
+      // overlaps that bolt by less than it does a steel screw)
+      const engaged = r3((fx.major - t.drawn.minor) / 2);
+      if (!(engaged > 0))
+        throw new Error(
+          `${what}: the ${t.thread} thread's tips, ${mm(t.drawn.minor)} mm across, do not reach the screw's crests ` +
+            `(${mm(fx.major)} mm): it holds nothing`,
+        );
+      h = {
+        diameter: null,
+        engaged,
+        standard: t.standardOverlap,
+        says: `the ${t.thread} thread as drawn`,
+      };
+    } else if (hole.kind === 'pilot' || hole.kind === 'tap')
+      h = sized(hole.nominal, `the ${mm(hole.nominal)} mm ${hole.kind === 'pilot' ? 'pilot' : 'hole to tap'}`);
+    else
+      throw new Error(
+        `${what}: a screw forms no thread in ${a(hole.kind)} hole: give the pilot, the hole to tap or the ` +
+          `threaded hole the screw goes in`,
+      );
+  } else
+    throw new Error(
+      `${what}: hole is the hole the thread is in: its diameter in mm (2.5), a pilot or tapped hole ` +
+        `(holeModel('${fx.thread}', { kind: 'pilot' })) or a threaded hole's thread (got ${shown(hole)})`,
+    );
+  return { ...h, share: Math.min(1, h.engaged / h.standard) };
+}
+
 /**
  * The load that strips an internal thread, from its shear area and the strength of what it is cut or formed in,
  * against the screw's own proof load. The shear area is the handbook's for a 60° thread at its basic sizes,
- * 0.875 π d Le; the shear strength is the material's strength over √3, an estimate.
- * @param {Fixing | string} m @param {{ depth: number, material: string | object, screw?: 'steel' | 'stainless',
- * proof?: number, load?: number, sets?: object }} o
- *   depth: the length of thread engaged; material: what the internal thread is in; screw: steel (its property class,
- *   the default) or stainless; proof: another screw's proof stress in MPa (830 for class 10.9); load: the load the
- *   joint carries along the screw, in N, to hold with twice the margin
+ * 0.875 π d Le, taken in the share of the standard's tooth depth the hole leaves (all of it when no hole is given, as
+ * the handbook does); the shear strength is the material's strength over √3, an estimate.
+ * @param {Fixing | string} m @param {{ depth: number, material: string | object, hole?: number | object,
+ * screw?: 'steel' | 'stainless', proof?: number, load?: number, sets?: object }} o
+ *   depth: the length of thread engaged; material: what the internal thread is in; hole: the hole the thread is in, its
+ *   diameter in mm as it is in the part, or a pilot's or tapped hole's model (holeModel; its nominal size is taken:
+ *   a printed pilot's figure is the size drawn, and it prints a little smaller, so this is on the safe side),
+ *   or a threaded hole's or an internal thread's model (how far its drawn tips reach into a bought screw's crests
+ *   is taken); a hole wider than the
+ *   basic minor diameter leaves a shallower tooth, and the area is scaled by the depth of tooth it leaves; screw: steel
+ *   (its property class, the default) or stainless; proof: another screw's proof stress in MPa (830 for class 10.9);
+ *   load: the load the joint carries along the screw, in N, to hold with twice the margin
  * @returns {{ thread: string, depth: number, material: string, area: number, shear: number, strip: number,
- * stressArea: number, proof: number, margin: number, depthFor: number, load: number | null, rests: object[], findings:
- * object[] }}
+ * stressArea: number, proof: number, margin: number, depthFor: number, load: number | null, hole: { diameter: number |
+ * null, engaged: number, standard: number, share: number } | null, rests: object[], findings: object[] }}
  *   area: the internal thread's shear area, mm²; shear: the shear strength taken, MPa; strip: the load that strips the
  *   thread, N; proof: the screw's proof load, N; margin: strip over proof (under 1: the thread goes first); depthFor:
- *   the depth at which the thread is as strong as the screw
+ *   the depth at which the thread is as strong as the screw; hole: the hole's diameter (null for a thread model), the
+ *   tooth depth it leaves and the standard's, on the radius, mm, and its share (at most 1), or null where no hole was
+ *   given
  */
 export function stripping(m, o = {}) {
   const what = 'stripping';
@@ -243,12 +313,14 @@ export function stripping(m, o = {}) {
   const fx = fixingOf(what, m, o),
     depth = positive(what, 'depth', o.depth),
     mat = materialOf(what, o.material, o.sets),
-    screw = proofOf(what, fx, o);
+    screw = proofOf(what, fx, o),
+    hole = holeOf(what, fx, o.hole);
   if (o.load != null) positive(what, 'load (in N)', o.load);
   const { f, note } = weakest(mat),
     ratio = DEFAULTS.shear_ratio,
+    line = DEFAULTS.thread_overlap,
     shear = ratio.value * f.value,
-    area = 0.875 * Math.PI * fx.major * depth,
+    area = 0.875 * Math.PI * fx.major * depth * (hole ? hole.share : 1),
     strip = shear * area,
     margin = strip / screw.load,
     depthFor = depth / margin;
@@ -256,16 +328,44 @@ export function stripping(m, o = {}) {
     finding(
       'info',
       `${a(fx.thread)} screw ${mm(depth)} mm into ${mat.name} strips its thread at about ${mm(n1(strip))} N: ` +
-        `a shear area of ${mm(n2(area))} mm² (0.875 π d Le) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over √3` +
-        `${note}. The shear strength is an estimate from the tensile strength, so halve it for a load that ` +
-        `matters, or test it`,
+        `a shear area of ${mm(n2(area))} mm² (0.875 π d Le` +
+        (hole
+          ? hole.share < 1
+            ? `, times ${mm(n2(hole.share))} for the tooth ${hole.says} leaves`
+            : `: ${hole.says} leaves the standard's full tooth`
+          : '') +
+        `) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over √3${note}. ` +
+        (hole
+          ? ''
+          : `No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which ` +
+            `strips sooner (give { hole }). `) +
+        `The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it`,
       'stripping.load',
       {
-        values: { strip: n1(strip), area: n2(area), shear: n2(shear) },
-        refs: { thread: fx.thread, material: mat.name, kind: 'estimate' },
+        values: { strip: n1(strip), area: n2(area), shear: n2(shear), share: hole ? n2(hole.share) : null },
+        refs: { thread: fx.thread, material: mat.name, kind: 'estimate', hole: hole ? 'given' : 'not given' },
       },
     ),
   ];
+  if (hole && hole.share < line.value - 1e-9)
+    out.push(
+      finding(
+        'warn',
+        `${hole.says} leaves teeth ${mm(hole.engaged)} mm deep on the radius, ${mm(n1(hole.share * 100))}% of ` +
+          `the standard's ${mm(hole.standard)} mm, under the ${mm(line.value * 100)}% fixings.thread_overlap asks ` +
+          `(an estimate): the thread strips at about ${mm(n1(strip))} N and may skip. ` +
+          (hole.diameter != null
+            ? `A smaller hole holds more, so long as the screw still goes in straight without splitting the part`
+            : `A thread drawn for a bought screw ({ mate: 'bought' }) or with the standard's flanks ` +
+              `({ flanks: 'standard' }) holds more`) +
+          `; test one that matters`,
+        'stripping.hole',
+        {
+          values: { diameter: hole.diameter, engaged: hole.engaged, standard: hole.standard, share: n2(hole.share) },
+          refs: { rule: 'fixings.thread_overlap', kind: line.kind },
+        },
+      ),
+    );
   out.push(
     finding(
       margin >= 1 ? 'pass' : 'info',
@@ -306,7 +406,15 @@ export function stripping(m, o = {}) {
     margin: n2(margin),
     depthFor: n1(depthFor),
     load: o.load ?? null,
-    rests: [rest(f.name, f), rest('fixings.shear_ratio', ratio), ...screw.rests],
+    hole: hole
+      ? { diameter: hole.diameter, engaged: hole.engaged, standard: hole.standard, share: n2(hole.share) }
+      : null,
+    rests: [
+      rest(f.name, f),
+      rest('fixings.shear_ratio', ratio),
+      ...(hole ? [rest('fixings.thread_overlap', line)] : []),
+      ...screw.rests,
+    ],
     findings: out,
   };
 }
@@ -403,19 +511,24 @@ export function torqueFor(m, o = {}) {
 
 /**
  * The pressure under a screw's head against what it sits on, and the washer that would bring it within. The head
- * bears on the ring between its own diameter and the clearance hole as drawn; the limit is the material's strength.
+ * bears on the ring between the flat face under it and the clearance hole as drawn (VDI 2230's A_p): the face is its
+ * bearing diameter dw, at least, from the thread's rule set (m3.hex_head_face, ISO 4017), narrower than its outline
+ * since a hexagon head's corners are chamfered off underneath and a socket head's rim is rounded. Where the rule set
+ * gives no dw, the head's outline (its diameter, or across its flats) is taken, with a warning naming the figure. A
+ * countersunk head bears on its cone, seen from above (dw does not apply to it); a printed bolt's head on its whole
+ * face as drawn. The limit is the material's strength.
  * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number,
  * K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   head: cap, button, hex, countersunk or pan (default the model's, else cap); material: what the head sits on;
  *   force: the clamp force in N, or torque: the tightening torque in N·m (default a screw tightened fully, to three
  *   quarters of its proof load); hole: clearance (the default), close or loose
  * @returns {{ thread: string, head: string, material: string, force: number, area: number, pressure: number,
- * limit: number, within: boolean,
+ * limit: number, within: boolean, bearing: number,
  *   washer: { diameter: number, area: number, pressure: number, within: boolean } | null, most:
  *   { force: number, torque: number, washerForce: number | null, washerTorque: number | null }, rests: object[],
- *   findings: object[] }} area: the bearing ring under the head, mm²; pressure and limit in MPa; washer: the same under
- *   the thread's plain washer; most: the greatest clamp force the seat takes and the torque for it, bare and on the
- *   washer
+ *   findings: object[] }} area: the bearing ring under the head, mm²; bearing: the diameter its outside is taken
+ *   at, mm; pressure and limit in MPa; washer: the same under the thread's plain washer; most: the greatest clamp
+ *   force the seat takes and the torque for it, bare and on the washer
  */
 export function seating(m, o = {}) {
   const what = 'seating';
@@ -439,7 +552,10 @@ export function seating(m, o = {}) {
       : o.torque != null
         ? (positive(what, 'torque (in N·m)', o.torque) * 1000) / (K * fx.major)
         : DEFAULTS.preload_share.value * screw.load;
-  const across = head.flats ?? head.diameter,
+  // What the head bears on: its flat face (dw) where the rule set gives it; a countersunk head its cone, and a printed
+  // head its whole face, as drawn; else its outline, warned of
+  const onFace = form !== 'countersunk' && !fx.printed && head.face != null,
+    across = onFace ? head.face : (head.flats ?? head.diameter),
     ring = (D) => (Math.PI / 4) * (D * D - h.diameter ** 2),
     area = ring(across),
     { f } = weakest(mat),
@@ -467,7 +583,15 @@ export function seating(m, o = {}) {
     ? `${mm(n1(force))} N`
     : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
   const text =
-    `${a(fx.thread)} ${form} head, ${mm(across)} mm across${head.flats ? ' its flats' : ''} on a ` +
+    `${a(fx.thread)} ${form} head, ` +
+    (onFace
+      ? `its bearing face ${mm(across)} mm across (${cite(fx, head.faceFigure)}, dw),`
+      : form === 'countersunk'
+        ? `${mm(across)} mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply)`
+        : fx.printed
+          ? `${mm(across)} mm across${head.flats ? ' its flats' : ''} as printed`
+          : `${mm(across)} mm across${head.flats ? ' its flats' : ''}`) +
+    ` on a ` +
     `${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ${load}, ${mm(n1(pressure))} MPa on ` +
     `${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
   const out = [
@@ -505,12 +629,28 @@ export function seating(m, o = {}) {
             },
           ),
   ];
+  const faceName = HEAD_FACES[form];
+  if (!onFace && faceName && !fx.printed)
+    out.push(
+      finding(
+        'warn',
+        `${fx.set} gives no ${faceName}, the flat face under ${a(fx.thread)} ${form} head that bears on the part ` +
+          `(its bearing diameter, dw, from the head's standard), so the load is spread across the head's ` +
+          `${mm(across)} mm ${head.flats ? 'flats' : 'outline'}: that takes the seat as wider than it is, so the ` +
+          `pressure under it may be half as much again as shown here, or twice it under a small hexagon head. ` +
+          `Add the ` +
+          `standard's dw (at least) to the rule set as ${faceName}`,
+        'seating.face',
+        { values: { across }, refs: { missing: `${fx.set}.${faceName}` } },
+      ),
+    );
   return {
     thread: fx.thread,
     head: form,
     material: mat.name,
     force: n1(force),
     area: n2(area),
+    bearing: r3(across),
     pressure: n1(pressure),
     limit,
     within,
@@ -518,6 +658,7 @@ export function seating(m, o = {}) {
     most,
     rests: [
       ...head.figures.map((k) => rest(cite(fx, k), fx.figures[k])),
+      ...(onFace ? [rest(cite(fx, head.faceFigure), fx.figures[head.faceFigure])] : []),
       ...h.rests,
       rest(f.name, f),
       ...(w ? [rest(cite(fx, 'washer_diameter'), fx.figures.washer_diameter)] : []),
@@ -888,10 +1029,11 @@ export function screwGroup(places, o = {}) {
  * quarters of the proof load, and the torque for it is said: a stripping load is an estimate, and the clamp a torque
  * gives scatters by a quarter to a third, so the preload is held to at most half the stripping load.
  * @param {Fixing | string} m @param {{ tension?: number, shear?: number, depth?: number, material?: string | object,
- * end?: string, torque?: number, most?: number, K?: number, friction?: number, screw?: 'steel' | 'stainless', proof?:
- * number, sets?: object }} o
+ * hole?: number | object, end?: string, torque?: number, most?: number, K?: number, friction?: number,
+ * screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   tension, shear: the screw's share, in N; depth and material: the thread engaged and what it is in (a pilot, tap or
- *   printed thread), or end: 'insert' or 'nut' where the thread is metal; torque: the tightening torque given, N·m;
+ *   printed thread), and hole: the hole it is in, as stripping takes it; or end: 'insert' or 'nut' where the thread is
+ *   metal; torque: the tightening torque given, N·m;
  *   most: the most clamp force the seat under the head takes, N; friction: between the clamped parts (default
  *   fixings.clamp_friction)
  * @returns {{ thread: string, tension: number, shear: number, preload: { force: number, torque: number,
@@ -916,8 +1058,17 @@ export function screwLoad(m, o = {}) {
   if (o.most != null) positive(what, 'most (the clamp force the seat takes, in N)', o.most);
   const threaded = o.material != null,
     st = threaded
-      ? stripping(fx, { depth: o.depth, material: o.material, sets: o.sets, screw: o.screw, proof: o.proof })
+      ? stripping(fx, {
+          depth: o.depth,
+          material: o.material,
+          hole: o.hole,
+          sets: o.sets,
+          screw: o.screw,
+          proof: o.proof,
+        })
       : null;
+  if (!threaded && o.hole != null)
+    throw new Error(`${what}: a hole is for a thread in a material: give the material too ({ material: 'pla' })`);
   if (!threaded && o.end != null) oneOf(what, 'end', o.end, ['insert', 'nut']);
   const pr0 = preload(fx, { force: 1, K: o.K, screw: o.screw, proof: o.proof, sets: o.sets }),
     P = pr0.proof,
@@ -965,7 +1116,9 @@ export function screwLoad(m, o = {}) {
       : ", so the preload is held to at most the thread's stripping load over fixings.load_margin") +
     `)`;
   const threadSays = st
-    ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear), ` +
+    ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear` +
+      (st.hole ? '' : ", over the standard's full tooth as no hole was given") +
+      `), ` +
       (Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times the preload and this pull together`)
     : o.end === 'insert'
       ? "its thread is in a brass insert, whose hold in the plastic is its maker's figure and not checked here"
@@ -999,6 +1152,8 @@ export function screwLoad(m, o = {}) {
       },
     ),
   ];
+  // (a hole that leaves shallow teeth, as stripping says)
+  if (st) out.push(...st.findings.filter((f) => f.code === 'stripping.hole'));
   if (slipK != null)
     out.push(
       finding(

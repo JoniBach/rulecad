@@ -48,7 +48,7 @@ test('a rectangular castor plate is checked on its long lever over its own secti
 
 test("a castor plate's four bolts are its hardware, with their nuts and washers, a seat finding and a torque", () => {
   const m = castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6' });
-  // M6 caps on PLA: the bare head's seat takes 1688 N, short of a full tightening (8754 N), so a 12 mm washer goes
+  // M6 caps on PLA: the bare head's seat (its 9.38 mm bearing face, m6.head_face) takes 1320 N, short of a full tightening (8754 N), so a 12 mm washer goes
   // under each; through 11 mm of plate, 1.6 mm of washer and a 3 mm top plate into a nut, M6x25 is the shortest sold
   assert.deepEqual(
     m.hardware.map((h) => [h.kind, h.name, h.count]),
@@ -79,14 +79,15 @@ test("a castor plate's four bolts are its hardware, with their nuts and washers,
     /top is the castor's top plate's thickness/,
   );
   // a washer under each head needs room beside the beam: holes that leave a head room, and not its washer, keep the
-  // bare head, tightened to what its own seat takes (half of 1688 N: 1.01 N·m), and no washer is listed
+  // bare head, tightened to what its own seat takes (half of 1320 N, on its 9.38 mm bearing face: 0.79 N·m), and no
+  // washer is listed
   const cramped = castorPlateModel('2020-misumi-hfs5', { holes: [32, 32], thread: 'M6' }),
     cs = cramped.findings.find((x) => x.code === 'fitting.seat');
   assert.deepEqual(
     cramped.hardware.map((h) => h.kind),
     ['screw', 'nut'],
   );
-  assert.deepEqual([cs.level, cs.values.washer, cs.values.torque, cramped.torque], ['pass', false, 1.01, 1.01]);
+  assert.deepEqual([cs.level, cs.values.washer, cs.values.torque, cramped.torque], ['pass', false, 0.79, 0.79]);
   assert.match(
     cs.text,
     /an M6 washer, 12 mm across, has no room beside the beam .* so each head bears on the plate bare/,
@@ -108,8 +109,9 @@ test("each end part's screw into the end has a torque line from the plastic unde
   ]) {
     const [t] = m.findings.filter((x) => x.code === 'fitting.torque');
     assert.ok(t, `${m.fitting} has a torque line`);
-    // an M5 cap on PLA: its seat takes about 1250 N, a tightening of 1.25 N·m; half that, as cad's fasten.seat says
-    assert.equal(t.values.torque, 0.62, m.fitting);
-    assert.match(t.text, /^tighten the M5 cap into the end to 0\.62 N·m at most/, m.fitting);
+    // an M5 cap on PLA: its seat, out to its 8.03 mm bearing face (m5.head_face), takes about 1014 N, a tightening of
+    // 1.01 N·m; half that, as cad's fasten.seat says
+    assert.equal(t.values.torque, 0.5, m.fitting);
+    assert.match(t.text, /^tighten the M5 cap into the end to 0\.5 N·m at most/, m.fitting);
   }
 });

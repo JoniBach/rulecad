@@ -1162,7 +1162,7 @@ footModel('2020-misumi-hfs5').bearing                       // { on: 'section', 
 
 Each part screwed into the end gives the most torque to tighten its screw to (finding `fitting.torque`): half what
 the plastic under the head takes, by `seating` of @rulecad/fixings, as cad's fasten check gives it (an M5 cap on a PLA
-foot: 0.62 N·m).
+foot: 0.5 N·m, the head bearing on its 8.03 mm face).
 
 A part screwed into the end says the tap the end needs (`ops`: `{ op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }`,
 as a join's tap) and the screw sold that engages the aluminium and stops inside it. Where the end has several bores

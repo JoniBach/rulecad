@@ -135,6 +135,20 @@ export const DEFAULTS = {
       'https://en.wikipedia.org/wiki/ISO_metric_screw_thread',
     checked: '2026-11-15',
   },
+  thread_overlap: {
+    value: 0.5,
+    unit: "× the standard's overlap",
+    rule:
+      "A thread pair whose flanks overlap by less than this share of the standard's overlap, on the radius, is " +
+      'warned of: its teeth are shallow, so they strip at a lower load and may skip under a load. A screw in a ' +
+      'hole too wide for its thread is held to the same share of the standard tooth',
+    kind: 'estimate',
+    source:
+      'A working line of this package (issue #391), half the standard tooth: a reasoned guess. To be checked on ' +
+      'the fixings coupon, which prints M6 to M12 threads at three clearances (docs/fixings-and-frames.md, ' +
+      'section 2.5)',
+    checked: '2026-11-30',
+  },
   shear_ratio: {
     value: 1 / Math.sqrt(3),
     unit: '× strength',
@@ -597,6 +611,11 @@ const HEAD_FIGURES = {
   set: { key: 'set_screw_key', point: 'set_screw_point' },
   pan: { diameter: 'pan_head', height: 'pan_head_height', drive: 'pan_head_drive' },
 };
+// The flat face under each head that bears on the part (its bearing diameter, dw, at least), where the rule set
+// gives it: narrower than the head's outline, as a hexagon head's corners are chamfered off underneath and a socket
+// head's rim is rounded. A countersunk head bears on its cone, so it has none; nor has a set screw.
+/** @type {Readonly<Record<string, string>>} the rule naming each head form's bearing face, where it has one */
+export const HEAD_FACES = { cap: 'head_face', button: 'button_head_face', hex: 'hex_head_face', pan: 'pan_head_face' };
 const NUT_FIGURES = {
   hex: { flats: 'nut_flats', height: 'nut_height' },
   square: { flats: 'square_nut_flats', height: 'square_nut_height' },
@@ -646,6 +665,11 @@ export function headOf(what, m, form) {
   for (const [k, n] of Object.entries(names))
     if (m.figures[n]) h[k] = k === 'drive' ? m.figures[n].value : figure(what, m, n);
   h.across = h.flats ? r3(h.flats / Math.cos(Math.PI / 6)) : h.diameter; // (a hexagon's corners)
+  const face = HEAD_FACES[form];
+  if (face && m.figures[face]) {
+    h.face = figure(what, m, face);
+    h.faceFigure = face;
+  }
   return h;
 }
 
@@ -722,9 +746,10 @@ export function lengthOf(what, m, length, allow = false) {
  *   one figure of a thread: its value, how far to trust it (kind: spec, measured, community, estimate, default, derived
  *   or given) and where it comes from
  * @typedef {{ form: string, diameter: number, height: number, across: number, key?: number, flats?: number,
- * angle?: number, point?: number, drive?: string, figures: string[] }} Head
+ * angle?: number, point?: number, drive?: string, face?: number, faceFigure?: string, figures: string[] }} Head
  *   a head: its diameter (0 for a hexagon head, which has flats, and for a set screw), its height (0 for a set screw),
- *   across: the widest it is; figures: the rules it was read from
+ *   across: the widest it is; face: the flat under it that bears on the part (its bearing diameter, dw, at least),
+ *   where its rule set gives it, and faceFigure the rule it was read from; figures: the rules it was read from
  * @typedef {{ kind: 'fixing', item: 'thread' | 'screw' | 'nut' | 'washer' | 'insert', name: string, said: string,
  * set: string, thread: string,
  *   form: 'metric' | 'unified' | 'plastic', major: number, pitch: number, length: number | null, sold: boolean | null,

@@ -163,6 +163,8 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
       [
         ['rules.order', 'lengths'],
         ['rules.order', 'head'],
+        // the 3.5 mm head is also narrower than its 5.07 mm bearing face
+        ['rules.order', 'head'],
       ],
     );
     assert.match(

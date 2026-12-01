@@ -1,0 +1,7 @@
+{
+  "check": "printed-bolt",
+  "about": "the same bolt under a 500 N pull holds it more than twice over",
+  "finding": "fixings-2",
+  "code": "bolt.load",
+  "level": "pass"
+}

@@ -6376,13 +6376,13 @@ What the check says, screw by screw:
   bottoming out), M3x8 cap for the insert, M3x16 countersunk for the nuts.
 - `fasten.engagement`: 6.6 mm of thread in PLA where `m3.pilot_depth` asks 5 mm; 4.6 mm in the insert, where
   `fixings.insert_engagement` asks a diameter or the whole insert; the nut's whole 2.4 mm.
-- `fasten.seat`: the cap heads sit flat, 3 mm down their counterbores, and PLA under them takes 553 N, a tightening
-  of 0.33 N m, so they are tightened to 0.16 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
+- `fasten.seat`: the cap heads sit flat, 3 mm down their counterbores, and PLA under them, out to the head's 5.07 mm
+  bearing face, takes 414 N, a tightening of 0.25 N m, so they are tightened to 0.12 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
 - `fasten.access`: a 2.5 mm hex key reaches each cap head along its axis, and a 2 mm key each countersunk head, with
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
-- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.16 N m, half what the seat under the head
-  takes, and the pilot's thread in PLA holds that preload and the pull 4.3 times over; the back screws hold 32.6 times
-  the load, the screw first (the nut's thread is steel and not checked). Each holds its shear by friction 4.6 and 3.6
+- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.12 N m, half what the seat under the head
+  takes, and the pilot's thread in PLA holds that preload and the pull 5.7 times over; the back screws hold 32.6 times
+  the load, the screw first (the nut's thread is steel and not checked). Each holds its shear by friction 3.5 and 3.6
   times over. The torque on the back screws is given (0.3 N m), because the check holds the
   pressure under a flat seat and not yet on a countersink's cone.
 

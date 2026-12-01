@@ -13,12 +13,14 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
+import { permissibleStrain } from './snaps.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
 const block = (x, y, z, size) => cuboid({ center: [x, y, z], size });
 const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2);
+  n2 = (x) => +x.toFixed(2),
+  n4 = (x) => +x.toFixed(4);
 const PINS = pinSet.rules;
 
 // ---------- a snap pin from plain figures (as @rulecad/flexures drew it) ----------
@@ -147,6 +149,42 @@ export function snapPinModel({ diameter: d, lip = 0.4, slot, gap = 1, lead = 45,
     insertion: 2 * half.insertion,
     removal: 2 * half.removal,
   };
+}
+
+// A snap pin's halves held to the strain its plastic may take in one brief snap, the limit an annular snap is held to
+// (permissibleStrain). The root strain 3 t y / 2L² is in proportion to the barb y and falls with the slot L squared,
+// so over the limit e the longest barb that passes is 2 L² e / 3t (rounded down to the hundredth) and the shortest
+// slot √(3 t y / 2e) (rounded up to the tenth). A barb no wider than the socket's clearance never catches, so where the
+// longest barb that passes is that small, only a longer slot (or a thicker pin, or a tougher plastic) will do.
+function snapStrain(n, sp, sm, strain, m, clearance) {
+  const e = permissibleStrain(m),
+    t = (sp.diameter - sp.gap) / 2,
+    ok = strain <= e * (1 + 1e-9),
+    barb = Math.floor(sm.undercut(e) * 100 + 1e-9) / 100,
+    slot = Math.ceil(Math.sqrt((3 * t * sp.lip) / (2 * e)) * 10 - 1e-9) / 10,
+    pc = (x) => `${mm(n2(x * 100))}%`;
+  const says =
+    `${pinName(n)}'s halves bend ${pc(strain)} at their roots as the ${mm(sp.lip)} mm barb closes them, on a ` +
+    `${mm(sp.slot)} mm slot, where ${m.name} may take ${pc(e)} (fixings.snap_brief, ` +
+    `${mm(DEFAULTS.snap_brief.value)} of its yield strain, ${m.strength.name} ${mm(m.strength.value)} MPa over ` +
+    `${m.modulus.name} ${mm(m.modulus.value)} MPa, as an annular snap is held to)`;
+  return finding(
+    ok ? 'pass' : 'fail',
+    ok
+      ? `${says}: within`
+      : `${says}: over it, so the pin breaks as it goes in. ` +
+          (barb > clearance
+            ? `A barb of ${mm(barb)} mm at most passes on this slot ('${pinName({ ...n, barb })}'). `
+            : `Only a barb of ${mm(barb)} mm passes on this slot, no wider than the socket's ${mm(clearance)} mm ` +
+              `clearance each side, so it would not catch. `) +
+          `A slot of ${mm(slot)} mm or longer (slot: ${mm(slot)}) keeps the ${mm(sp.lip)} mm barb, and a thicker ` +
+          `pin or a tougher plastic takes more`,
+    'pin.strain',
+    {
+      values: { strain: n4(strain), permissible: n4(e), barb, slot },
+      refs: { pin: pinName(n), material: m.name },
+    },
+  );
 }
 
 // ---------- pins by name ----------
@@ -450,6 +488,12 @@ export function pinModel(p, o = {}) {
         'pin.snap',
         { values: { insertion: snap.insertion, removal: snap.removal, strain: snap.strain } },
       ),
+    );
+    out.push(snapStrain(n, sp, sm, strain, pinMat, pr.n('snap_clearance')));
+    rests.push(
+      rest(pinMat.strength.name, pinMat.strength),
+      rest(pinMat.modulus.name, pinMat.modulus),
+      rest('fixings.snap_brief', DEFAULTS.snap_brief),
     );
     solid = snapPin(sp);
   }

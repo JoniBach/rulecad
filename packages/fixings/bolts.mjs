@@ -30,12 +30,14 @@ const segmentless = (r, f) =>
  * @typedef {{ kind: 'printed-bolt', name: string, thread: string, head: string, length: number,
  * nut: 'printed' | 'steel', axis: 'x' | 'y' | 'z', material: string,
  *   root: number, rootArea: number, engaged: number, tension: { strength: number, load: number, rule: string }, strip:
- *   { area: number, shear: number, load: number, nutArea: number | null }, headShear: number | null, breaking: number,
+ *   { area: number, shear: number, load: number, boltArea: number, nutArea: number | null, teeth: 'bolt' | 'nut' },
+ *   headShear: number | null, breaking: number,
  *   governs: 'tension' | 'strip' | 'head', load: number | null, margin: number | null, grams: number, threaded: object,
  *   rests: object[], findings: object[] }} PrintedBolt root: the bolt's root diameter as drawn, mm; rootArea: its
  *   section there (less its flat, lying), mm²; engaged: thread in the nut, mm; tension: the plastic's strength the root
  *   is pulled at (across its layers standing, along them lying) and the load it breaks at, N; strip: the shear area of
- *   the bolt's teeth in the nut (and of a printed nut's own), the shear strength and the load they shear at; headShear:
+ *   the weaker teeth (area: the bolt's, boltArea, or a printed nut's own, nutArea, each from the teeth as drawn and
+ *   how far they overlap; teeth: which), the shear strength and the load they shear at; headShear:
  *   the load that shears the head off the shank; breaking: the least of the three, N, governs: which
  */
 
@@ -92,7 +94,7 @@ export function printedBoltModel(m, o = {}) {
       flat: axis !== 'z' ? true : undefined,
     });
   rests.push(...t.rests);
-  out.push(...t.findings.filter((f) => f.code !== 'thread.overlap'));
+  out.push(...t.findings); // (its overlap with the nut too: a shallow overlap is warned of, and strips the teeth first)
   const depth =
     o.depth != null ? positive(what, 'depth (thread engaged in the nut)', o.depth) : nutOf(what, fx, 'hex').height;
   if (o.depth == null) rests.push(rest(cite(fx, 'nut_height'), fx.figures.nut_height));
@@ -103,18 +105,20 @@ export function printedBoltModel(m, o = {}) {
     sTension = axis === 'z' ? w.f : mat.strength,
     tensionLoad = sTension.value * rootArea;
   rests.push(rest(sTension.name, sTension));
-  // The teeth in the nut, on the basic profile: the bolt's at the nut's minor diameter D1 = d - 1.0825 P, a tooth 0.75
-  // P wide there (the nut's crest flat is P/4); a printed nut's own at the bolt's major d, 0.875 P wide (the bolt's
-  // crest is P/8)
+  // The teeth in the nut, as drawn: the bolt's shear along the cylinder through the nut's tips, the nut's along the
+  // one through the bolt's tips, each over the width a tooth has there (threadModel's shear). A printed pair overlaps
+  // well under the standard's full tooth, so this is far less than the handbook's 0.75 π D1 Le. With no overlap the
+  // teeth hold nothing (threadModel fails the pair)
   const P = fx.pitch,
     d = fx.major,
-    D1 = d - (5 / 8) * Math.sqrt(3) * P,
     ratio = DEFAULTS.shear_ratio.value,
-    tau = w.f.value * ratio;
-  const boltArea = 0.75 * Math.PI * D1 * depth,
-    nutArea = nut === 'printed' ? 0.875 * Math.PI * d * depth : null,
+    tau = w.f.value * ratio,
+    sh = t.shear ?? { plane: 0, width: 0, matePlane: 0, mateWidth: 0 };
+  const boltArea = (Math.PI * sh.plane * depth * sh.width) / P,
+    nutArea = nut === 'printed' ? (Math.PI * sh.matePlane * depth * sh.mateWidth) / P : null,
     stripArea = Math.min(boltArea, nutArea ?? Infinity),
-    stripLoad = tau * stripArea;
+    stripLoad = tau * stripArea,
+    teeth = nutArea != null && nutArea < boltArea ? 'nut' : 'bolt';
   rests.push(rest(w.f.name, w.f), rest('fixings.shear_ratio', DEFAULTS.shear_ratio));
   // The head off its shank: a cylinder the bolt's diameter, the head's height tall, across the layers
   const headShear = form === 'set' ? null : tau * Math.PI * d * Math.max(sc.headHeight, 1e-9);
@@ -138,9 +142,11 @@ export function printedBoltModel(m, o = {}) {
         `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears ` +
         `its ` +
         (nut === 'printed' ? 'weaker teeth' : 'teeth') +
-        ` over ${mm(n2(stripArea))} mm² (0.75 π D1 Le` +
-        (nut === 'printed' ? ", the nut's own 0.875 π d Le" : '') +
-        `) at ${mm(n2(tau))} MPa, ${mm(n1(stripLoad))} N` +
+        ` over ${mm(n2(stripArea))} mm² (π D Le w / P, the teeth as drawn: ` +
+        (teeth === 'bolt'
+          ? `the bolt's ${mm(sh.width)} mm wide on the ${mm(sh.plane)} mm cylinder through the nut's tips`
+          : `the nut's ${mm(sh.mateWidth)} mm wide on the ${mm(sh.matePlane)} mm cylinder through the bolt's tips`) +
+        `, where the flanks overlap ${mm(t.overlap)} mm) at ${mm(n2(tau))} MPa, ${mm(n1(stripLoad))} N` +
         (headShear != null ? `; its ${mm(sc.headHeight)} mm head shears off at ${mm(n1(headShear))} N` : '') +
         `. Every strength is an estimate: test one that matters`,
       'bolt.strength',
@@ -151,6 +157,13 @@ export function printedBoltModel(m, o = {}) {
           strip: n1(stripLoad),
           head: headShear != null ? n1(headShear) : null,
           governs,
+          stripArea: n2(stripArea),
+          boltArea: n2(boltArea),
+          nutArea: nutArea != null ? n2(nutArea) : null,
+          overlap: t.overlap,
+          width: sh.width,
+          plane: sh.plane,
+          area: 'π D Le w / P on the drawn teeth',
         },
         refs: { thread: fx.thread, material: mat.name, nut, axis, kind: 'estimate' },
       },
@@ -211,7 +224,14 @@ export function printedBoltModel(m, o = {}) {
     rootArea: n2(rootArea),
     engaged: depth,
     tension: { strength: sTension.value, load: n1(tensionLoad), rule: sTension.name },
-    strip: { area: n2(stripArea), shear: n2(tau), load: n1(stripLoad), nutArea: nutArea != null ? n2(nutArea) : null },
+    strip: {
+      area: n2(stripArea),
+      shear: n2(tau),
+      load: n1(stripLoad),
+      boltArea: n2(boltArea),
+      nutArea: nutArea != null ? n2(nutArea) : null,
+      teeth,
+    },
     headShear: headShear != null ? n1(headShear) : null,
     breaking: n1(breaking),
     governs,

@@ -116,10 +116,13 @@ export function main (v) {
     const ring = v.ops.subtract(translate([0, 0, (z1 + z2) / 2], cylinder({ radius: R + 2, height: z2 - z1, segments: seg })), keep)
     place('pull-bolt', v.ops.subtract(b, ring), b.screw.headDiameter + v.gap)
   }
-  // Snap pins standing on their feet, three barb depths for each socket row, the split ending a millimetre above the foot
+  // Snap pins standing on their feet, three barb depths for each socket row, the split ending a millimetre above the foot.
+  // They are drawn from their plain figures (snapPin, the same solid f.pin draws), not checked as a design's pins are:
+  // on a split this short most bend past the strain the kit holds a pin to (pin.strain), and finding which click and
+  // which break is what they are printed for
   for (const d of [v.small_pin, v.large_pin]) {
     around(v.barb, v.fits, v.barb_step).forEach((lip, i) => {
-      const r = d / 2, rise = r + lip, slot = v.shaft - 1 + lip + rise, p = f.pin(`snap pin ${d}x${v.shaft} barb ${lip}`, { slot }), foot = d * 2
+      const r = d / 2, rise = r + lip, slot = v.shaft - 1 + lip + rise, p = f.snapPin({ diameter: d, length: v.shaft, lip, slot, head: r }), foot = d * 2
       place(`snap-pin-${d}-${fig(lip)}`, v.ops.subtract(p, ...notches(i + 1, foot / 2, 2)), foot + 2)
     })
   }

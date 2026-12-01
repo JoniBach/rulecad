@@ -441,7 +441,15 @@ The smallest metric thread that would print is M6 (1 mm pitch)
 The first line reads: an M10 screw thread drawn 9.364 mm over its crests and 8.176 mm over its roots, with 0.2 mm
 between it and its mate, its down-facing flank at 45° where the standard's would overhang 60°, overlapping a printed
 nut's flanks by 0.246 mm on the radius. That overlap is what laying the flank back costs: the standard's form
-overlaps 0.812 mm before any gap. Where the joint carries load, compare `flanks: 'standard'` on a test print.
+overlaps 0.812 mm before any gap, so this pair has 30% of it. Under half the standard's overlap
+(`fixings.thread_overlap`, an estimate) the `thread.overlap` finding warns: shallow teeth strip at a lower load and
+may skip, as a printed lead-screw nut on the T8 screw would, overlapping 0.067 mm of 1 mm (6.7%). Under half the
+printer's `hole_comp` on the radius (0.05 mm on the X1C), the error a printed hole is drawn to make up, it fails: the
+pair may not engage at all. The finding names the cures: `flanks: 'standard'`, a smaller `gap`, a bought mate, or a
+coarser thread. A bought mate takes the whole gap but meets the standard's full tooth, so the T8 nut drawn for the
+bought screw above overlaps 41%, and an M10 thread for a bought nut 49%. Where the joint carries load, compare
+`flanks: 'standard'` on a test print. `shear` on the model gives the width each member's tooth has where the pair
+would shear, which is what `printedBoltModel` reads.
 
 ## Strength and length
 
@@ -452,12 +460,12 @@ or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium o
 | Function | Gives |
 |---|---|
 | `engagement(m, { depth, material })` | Threads engaged, against the rule for that class of material, and the depth that would do. `material` may be a class by name |
-| `stripping(m, { depth, material, load })` | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `load`, whether it is held twice over |
+| `stripping(m, { depth, material, hole, load })` | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `hole`, the hole the thread is in (below); with `load`, whether it is held twice over |
 | `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor |
-| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it within, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully |
+| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it within, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below) |
 | `lengthFor(stack, m, { into })` | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud |
 | `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` and `moment` are on the part they hold, `z` along the screws and positive pulling it off |
-| `screwLoad(m, { tension, shear, depth, material, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
+| `screwLoad(m, { tension, shear, depth, material, hole, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
 
 The screw is class 8.8 steel as its rule set gives it. `screw: 'stainless'` takes the A2-70 figure, and
 `proof: 830` any other class by its proof stress in MPa (830 is class 10.9). A fixing's name carries no property
@@ -492,14 +500,47 @@ console.log(fit.name, '|', fit.findings[1].text);
 7.5
 1114.1 2917.9 0.38 15.7
 833.3 0.3
-58.9 39 28.9 0.331
+78.9 39 28.9 0.247
 M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5.7 mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead)
 ```
 
 So an M3 screw 6 mm into PLA strips its thread at about 1,114 N, 0.38 of the 2,918 N the screw itself holds, and
-15.7 mm of thread would match the screw. Tightened to 0.5 N·m it clamps with about 833 N, which is 58.9 MPa under a
+15.7 mm of thread would match the screw. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a
 bare cap head, past PLA's 39 MPa: an M3 washer brings it to 28.9 MPa. Through a 6 mm plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.
+
+**What a head bears on.** A head presses on the ring between the flat face under it and the hole, as VDI 2230 takes
+it, not on its whole outline: a hexagon head's corners are chamfered off underneath and a socket head's rim is
+rounded, so the face is narrower than the head. That face is the head's bearing diameter, dw, at least, from its
+standard, in the thread's rule set: `head_face` (ISO 4762, the socket cap), `button_head_face` (ISO 7380-1) and
+`hex_head_face` (ISO 4017, product grade A). An M3 cap head bears on 5.07 mm, not its 5.5 mm; an M3 hexagon head on
+4.57 mm, not across its 5.5 mm flats, so its seat round a 3.5 mm hole is 6.78 mm², not 14.14, and 500 N is 73.7 MPa
+on it. Where a rule set gives no face (the inch sets and the PT screws' pan heads do not yet), the head's outline is taken and a `seating.face`
+warning names the missing figure. A countersunk head bears on its cone, and dw does not apply to it: its seat is the
+cone seen from above, as the finding says. A printed bolt's head bears on its whole face as drawn.
+
+**The hole the thread is in.** `stripping` takes the standard's full tooth unless told the hole, and says so. With
+`hole`, the shear area is scaled by the depth of tooth the hole leaves against the standard's (5/8 of the thread's
+triangle, 0.271 mm on the radius for M3): `hole` is a diameter as it is in the part, a pilot's or a tap drill's
+`holeModel` (its nominal size: a printed pilot's figure is the size drawn, and it prints a little smaller), or a
+threaded hole's model (how far its drawn tips reach into the screw's crests, whatever mate it was drawn for). Under
+half the standard's tooth it warns (`stripping.hole`). `screwLoad` passes it on.
+
+```js
+import { stripping } from '@rulecad/fixings';
+
+for (const hole of [2.5, 2.9]) console.log(hole, stripping('M3', { depth: 6, material: 'pla', hole }).strip);
+```
+
+```text
+2.5 1027.8
+2.9 205.6
+```
+
+A 2.5 mm hole leaves 0.25 mm of the M3's 0.271 mm tooth, so the thread strips at about 1,028 N; the X1C's measured
+2.9 mm pilot leaves 0.05 mm, 18%, and the sum gives 206 N with a warning. A screw forming its thread may push plastic into
+its roots and hold more than that geometric share says: take the figure as the cautious end, and test a joint that
+matters.
 
 **How far to trust these.** The stripping load is a geometric shear area times a shear strength taken as the
 material's tensile strength over √3. For a printed plastic that strength is an estimate: the bond between layers,
@@ -530,6 +571,14 @@ plain pin's hole is the pin plus `hole_comp`, less `pin_press` or plus `pin_slip
 that won. Given the `thickness` it goes through, a pin that does not fit its part is refused by
 name: a plain pin longer than the parts stands proud, and a snap pin's shaft must be as long as the parts and at most
 `snap_play` (0.5 mm) longer, or its barb never clicks out or rattles.
+
+A snap pin's two halves bend inward as its barb goes through, and bend most at their roots, where the slot ends: the
+strain there is 3 t y / 2L² (t each half's thickness, y the barb, L the slot). It is held to what the pin's plastic may
+take in one brief snap, the limit an annular snap is held to: `fixings.snap_brief`, 70% of its yield strain, the yield
+strain taken as strength over modulus (1.02% for PLA). Over it the pin breaks as it goes in, so `pin.strain` fails and
+names the longest barb that passes on that slot and the shortest slot that keeps the barb. The default pins pass
+easily (`snap pin 4x6`, 0.4 mm barb on a 12 mm slot, bends 0.63%); a short slot or a tall barb soon does not
+(`snap pin 4x6 barb 0.8` on a 3 mm slot bends 20%).
 
 A pin's name is read by this grammar:
 
@@ -583,8 +632,11 @@ It breaks at the least of three loads:
 - **in tension across its root**, its root diameter as drawn, at the plastic's strength across its layers when it
   stands on its head (`strength_z`; a plastic with none, as PLA's set, uses its strength along them and says so) or
   along them when it lies on a flat (`axis: 'x'` or `'y'`, its section less the flat);
-- **its teeth sheared off in the nut**, over 0.75 π D1 Le (the bolt's teeth at the nut's minor diameter) and, in a
-  printed nut, the nut's own 0.875 π d Le, whichever is less, at the plastic's shear strength (its strength over √3);
+- **its teeth sheared off in the nut**, over the teeth as drawn: the bolt's on the cylinder through the nut's tips,
+  π D Le w / P with w the width a tooth has there, and, in a printed nut, the nut's own on the cylinder through the
+  bolt's tips, whichever is less, at the plastic's shear strength (its strength over √3). A printed pair overlaps
+  well under the standard's full tooth (its flanks are laid back to print, and each takes half the gap), so this is
+  far less than the handbook's 0.75 π D1 Le: about a third of it for M6 and a half for M8;
 - **its head sheared off its shank**, over π d k, k the head's height.
 
 A printed bolt goes in a printed nut or a thread printed in the part (`nut: 'printed'`, the default), each taking half
@@ -606,15 +658,18 @@ try { printedBoltModel('M5x20 hex printed'); } catch (e) { console.log(e.message
 ```
 
 ```text
-6.446 32.63 1272.7 2397.9 1272.7 tension 6.36
+6.446 32.63 1272.7 1130.1 1130.1 strip 5.65
 6.246 1195 29.67 pla.strength
 M10x30 hex printed 4.206
 The smallest metric thread that would print is M6 (1 mm pitch)
 ```
 
 The first line reads: an M8 printed bolt in PLA, in a printed nut, has a 6.446 mm root drawn (the basic 6.646 mm less
-its half of the 0.2 mm gap each side), 32.63 mm² of section, which breaks at 39 MPa × 32.63 mm² = 1272.7 N before its
-teeth shear (2397.9 N): 6.36 times a 200 N pull. Do a printed bolt up by hand: its thread takes no wrench's torque.
+its half of the 0.2 mm gap each side), 32.63 mm² of section, which would break at 39 MPa × 32.63 mm² = 1272.7 N; but
+its teeth shear first, at 1130.1 N: 5.65 times a 200 N pull. The printed pair's flanks overlap only 0.163 mm on the
+radius, 24% of the standard's 0.677 mm, so the bolt's teeth are cut where they are 0.413 mm wide, not the standard's
+0.94 mm, and its findings warn of the shallow overlap (`thread.overlap`). In a steel nut it takes the whole gap and
+overlaps more, so its teeth hold 1591 N and its smaller root, 1195 N, goes first. Do a printed bolt up by hand: its thread takes no wrench's torque.
 In an assembly, a fasten's `screw` can name one (`"M8x20 hex printed"`): `cad check` holds it to its load with these
 sums, and `cad list` lists it as a printed part, not a bought screw. `screwLoad`, `preload`, `torqueFor`, `stripping` and
 `seating` with no force given refuse a printed bolt by name and point here: each reads a steel screw's proof load,
@@ -993,6 +1048,8 @@ with its `rule`, `kind` and `source`.
 | Shear area of an internal thread | A = π n Le Ds [1/(2n) + 0.57735 (Ds - En)], which at basic sizes (Ds = d, En = d2, n = 1/P) is 0.875 π d Le | Machinery's Handbook and FED-STD-H28/2B, as given at Engineers Edge (thread shear area) and Roymech (Thread calcs). Applied at basic sizes, with no tolerances |
 | Shear strength | τ = strength / √3 | The von Mises criterion (Wikipedia). An estimate for a printed plastic |
 | Load that strips the thread | F = τ A | The two rows above |
+| The tooth a hole leaves | A × min(1, e / (5H/8)), e = (d - D) / 2 for a hole D across, D a threaded hole's drawn minor diameter; 5H/8 = 0.5413 P, the standard's tooth | ISO 68-1 basic profile; scaling the area by the tooth's depth is an estimate of this package |
+| A printed pair's overlap | warns under `fixings.thread_overlap` (0.5) of the standard's (5H/8, or 0.5 P trapezoidal); fails under half the printer's `hole_comp` | Working lines of this package, estimates, to be checked on the fixings coupon |
 | A screw's stress area and proof load | At = (π/4) (d - 0.9382 P)², or (d - 0.9743 P)² for an inch thread; Fp = At × proof stress | ISO 898-1's stress area as Machinery's Handbook gives it (SolidWorks help, Tensile stress area of bolt); proof stress in the thread's rule set |
 | Clamp force from torque | T = K d F, with K = 0.2 | The short form of the torque relation, as at Wikipedia, Bolted joint. VDI 2230 splits K into thread friction, head friction and pitch: that fuller form is not applied here |
 | A screw tightened fully | F = 0.75 × proof load | Wikipedia, Bolted joint |
@@ -1007,7 +1064,7 @@ with its `rule`, `kind` and `source`.
 | The hole's bearing | F = strength × d × grip, the grip half the parts' thickness unless given | Projected area, as a screw's seat is taken; an estimate |
 | A pin's mass | m = ρ π d² / 4 L, a snap pin's from its drawn solid | Geometry, with the plastic's or steel's density |
 | A printed bolt in tension | F = strength × (π/4) dr², dr the root as drawn (the basic d - 1.0825 P less the bolt's share of thread_gap each side); strength across the layers standing (strength_z), along them lying; lying, the section less the segment past its flat | ISO 68-1 basic profile; the plastic's rule set. An estimate |
-| Its teeth sheared in the nut | the bolt's A = 0.75 π D1 Le, D1 = d - 1.0825 P (its tooth is 0.75 P wide where the nut's crest flat, P/4, ends); a printed nut's A = 0.875 π d Le; F = (strength / √3) × the lesser | The same derivation as the internal thread's shear area above, at basic sizes; an estimate |
+| Its teeth sheared in the nut | the bolt's A = π D Le w / P, D the cylinder through the nut's tips as drawn and w = c + e (tan α + tan β) the bolt's tooth there (c its crest flat, e the flanks' overlap on the radius, α and β its flanks' angles); a printed nut's the same on the cylinder through the bolt's tips; F = (strength / √3) × the lesser | The same derivation as the internal thread's shear area above, on the drawn teeth in place of the basic ones; an estimate |
 | Its head sheared off | F = (strength / √3) × π d k, k the head's height | Geometry; an estimate |
 | A magnet's pull at another grade | F = F_sold × (Br / Br_sold)², each Br the middle of its grade's range | The force on an iron face, F = B² A / 2μ0 (Wikipedia, Force between magnets), with B in proportion to Br; remanence from supermagnete's physical magnet data. An estimate |
 | A magnet's pull across a gap | F(z) = F(0) × (B(z) / B(0))²; a disc's B(z) = Br/2 [(D + z) / √(R² + (D + z)²) - z / √(R² + z²)], a block's Br/π [atan(LW / (2z √(4z² + L² + W²))) - atan(LW / (2(D + z) √(4(D + z)² + L² + W²)))] | supermagnete, How do you calculate the magnetic flux density? (the formulas); the square as above. An estimate |

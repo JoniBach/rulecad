@@ -588,8 +588,10 @@ export function screwOf(what, thread, head, pr) {
   const fig = head === 'cap' ? 'head' : `${head}_head`,
     dk = fx.figures[fig]?.value;
   if (!isNum(dk)) throw new Error(`${what}: head is cap or button (got ${shown(head)}): ${thread} has no ${fig}`);
-  const hd = holeModel(thread, { kind: 'clearance', printer: pr }).diameter;
-  return { thread: fx.thread, major: fx.major, head, dk, hd };
+  const hd = holeModel(thread, { kind: 'clearance', printer: pr }).diameter,
+    // the flat face under the head that bears on the part (its bearing diameter, dw), where the rule set gives it
+    face = fx.figures[head === 'cap' ? 'head_face' : `${head}_head_face`]?.value ?? dk;
+  return { thread: fx.thread, major: fx.major, head, dk, hd, face };
 }
 
 // ---------- a corner bracket ----------
@@ -910,7 +912,7 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
   for (const [k, sd] of Object.entries(m.fitting === 'bracket' ? sides : {})) {
     if (!sd) continue;
     const hold = sd.nut.hold?.value,
-      bearing = r3(each / ((Math.PI / 4) * (sc.dk ** 2 - sc.hd ** 2))),
+      bearing = r3(each / ((Math.PI / 4) * (sc.face ** 2 - sc.hd ** 2))),
       crush = r3(S / bearing);
     if (isNum(hold))
       out.push(
@@ -924,7 +926,7 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
     out.push(
       finding(
         crush >= want ? 'pass' : 'fail',
-        `a ${sc.thread} ${sc.head} head bears on the plastic at ${mm(bearing)} MPa under ${mm(each)} N, ${mm(crush)} times under its ${S} MPa`,
+        `a ${sc.thread} ${sc.head} head bears on the plastic${sc.face < sc.dk ? `, on the ring out to the ${mm(sc.face)} mm flat face under it (dw),` : ''} at ${mm(bearing)} MPa under ${mm(each)} N, ${mm(crush)} times under its ${S} MPa`,
         'fitting.bearing',
         { values: { bearing, margin: crush } },
       ),

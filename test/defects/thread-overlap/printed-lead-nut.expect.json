@@ -1,0 +1,8 @@
+{
+  "check": "thread-overlap",
+  "about": "a T8 lead-screw nut printed for a printed screw, both with their flanks laid back, overlaps the screw by 0.067 mm of the standard's 1 mm: its teeth skip",
+  "finding": "fixings-3",
+  "code": "thread.overlap",
+  "level": "warn",
+  "text": "6.7%"
+}
