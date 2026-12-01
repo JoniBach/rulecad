@@ -41,9 +41,9 @@ test('every measured rule in the kit says where it was measured and on what day'
   assert.ok(all.length >= 3, 'the kit holds the fit test plate and fit bar measurements');
   for (const [at, r] of all) {
     assert.ok(typeof r.source === 'string' && r.source.trim().length > 10, `${at}: says which test print measured it`);
-    assert.match(r.checked ?? '', /^\d{4}-\d{2}-\d{2}$/, `${at}: the day it was measured, as YYYY-MM-DD`);
+    assert.match(r.checked ?? '', /^\d{4}-\d{2}-\d{2}$/, `${at}: the day it was checked, as YYYY-MM-DD`);
     assert.ok(!Number.isNaN(Date.parse(r.checked)), `${at}: ${r.checked} is a real day`);
-    assert.ok(r.checked <= new Date().toISOString().slice(0, 10), `${at}: measured on a day that has come`);
+    assert.ok(r.checked <= new Date().toISOString().slice(0, 10), `${at}: checked on a day that has come`);
     assert.match(
       r.source,
       /\b20\d\d-\d\d-\d\d\b|MEASURE\.md row \d+/,
