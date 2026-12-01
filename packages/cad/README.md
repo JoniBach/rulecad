@@ -1086,6 +1086,13 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   `estimate` while any join's spring is one, even where the springs change no figure; `measured` when every join's
   is; `beams` with no joins); the rigid figure is the least the sag can be. The limit is a rail's own parallelism
   under a guide, else `"frame": { "limit": 0.2 }`, else the task's accuracy, else the beam's span over 360. Over it fails.
+  Every beam is held to its own span over 360 too (or `frame.limit` where given; never the task's accuracy), by its
+  worst sag anywhere along its length (each element's stations, not only its ends and joins), loaded or not: each beam
+  over it fails, and where none is, the beam nearest its limit is said as the one pass. That sag is the beam's own
+  bending, measured from the line through where it is held (its supports, and its joins to beams that reach a support
+  without passing through it), so a short beam hanging from the middle of a long rail is not failed for the rail's
+  sag; a beam held at one end only keeps its tip's whole drop, whatever hangs from it. A 3 m rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1:
+  5 w L⁴ / 384 E I), against 8.33 mm, and fails.
   A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
   the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each
   printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under every case but
@@ -1268,13 +1275,15 @@ a brace in both bays that way about 240 times ("frame checks: an open cube racks
   nuts and the join, and `cad order` and the build page list them as the step before the one that makes it
   (`5. Load 2 × slot-nut-6-misumi-m4-slide-in into y1's top slot through its end a, for plate2, before the blind join
   of y1.a to p1.top@170 closes it`).
-- `frame.square`: each bay of the frame (four beams joined in a rectangle in one plane), with its two diagonals,
+- `frame.square`: each bay of the frame (four beams round a rectangle in one plane, each neighbouring pair joined to each
+  other or both joined to one beam there, as the top and bottom rings of a corner-post box meet through its posts: one
+  finder, `lib/bays.mjs`, for this, the frame's solve, `frame.rack`, `cad order` and the build page), with its two diagonals,
   inside corner to inside corner, and the difference between them to accept, stacked from its parts as an arm's
   error budget stacks its joints (`squareness` in `@rulecad/frames`). Each beam of the bay whose end butts another
-  beam of the bay sets the opening along it by its cut length: cut t long or short, it moves one diagonal against the
+  beam of the bay, or the post its corner meets through, sets the opening along it by its cut length: cut t long or short, it moves one diagonal against the
   other by t × span / d (span the opening along that beam, d the diagonal). Each join of the bay's beams lets the end
   of `a` sit off by its play s along `b` (`JOIN_PLAY`, an estimate for every kind): s × span / d, span the opening
-  along `b`. The difference to accept is their sum, the worst case, with their root-sum-square beside it, and the
+  along `b` (a join to a post slips along the post, out of a ring's plane, so it adds nothing to the ring's). The difference to accept is their sum, the worst case, with their root-sum-square beside it, and the
   finding lists each term. The cut tolerance is the assembly's `"frame": { "cut": { "tolerance": 1 } }` where given
   (this workshop's saw, also taken by the cut list), else the profile's `cut_tolerance`, else 0.5 mm. A 260 × 200 mm
   opening of MISUMI 2020 (d = 328.02 mm) with its two rails butting the posts and four blind joins: 2 × 0.5 × 260 / d
@@ -1434,7 +1443,8 @@ joins' springs, the loads and mounted items):
   heavier profile's stiffer joins, nor refused a heavier profile on a lighter one's softer joins.
 - `"limits"`: in place of the checks' own. Left out, each is the check's: the sag at each load, named point and guide
   as `frame.deflection` holds it (a guide's rail parallelism, `frame.limit`, the task's accuracy, else the span over
-  360; a load that moves with a joint anywhere along its beam), each beam's stress with the joins' springs and with
+  360; a load that moves with a joint anywhere along its beam), and every beam's own sag along its length (its bending, from where it is held) against
+  its span over 360, each beam's stress with the joins' springs and with
   them rigid against its alloy's strength `frame.margin` (2) times over, the frame's first buckling factor and each
   grouped beam's Euler load (K 1) the same, and the lowest mode at twice the task's moves where it has a task.
   `"deflection"` (mm, at every load, point and guide), `"stress"` and `"buckling"` (margins), `"frequency"` (Hz) and
@@ -1513,7 +1523,9 @@ Once an assembly is checked, these say how to make it. They all read the assembl
   3. **Sides built flat**: each bay that shares no beam with a side already chosen is built on the bench, beam by beam,
      each beam's joins with their screws, key and torque, left snug (`Snug for now: tightened to its torque at step 8,
      once square`), then squared by its diagonals and its joins tightened. Of
-     two bays that share a post, the first found is a side and the other is squared once the frame is joined.
+     two bays that share a post, the first found is a side and the other is squared once the frame is joined. A bay
+     whose beams meet only through a post (the top and bottom rings of a corner-post box) is never a side, and is
+     squared with the rest once every join is made, so the box is square in plan as well as on its upright faces.
   4. **Nuts to load, heads slid in**: every blind join's head and every slot nut needs a way into its slot at the
      step that puts it there: an end of the slot that nothing has closed yet (a join on that end, or an item placed
      there) and nothing already in the slot between it and that end (a head, a nut). A beam going on slides along the
@@ -1645,7 +1657,9 @@ slotted face, its holes read from its own rule set (@rulecad/frames' README, Ser
   table fixed on it.
 - `cad check` says `guide.holes` (the holes, their pitch and the end distance; `guide.end` where an end is past half
   the pitch), `guide.travel`, `guide.fit` (the rail on the face, a slot nut for its screws, its ends on the beam and
-  clear of a beam joined across its face), `guide.budget` (what it adds to an error budget) and `guide.jig` (a
+  clear of a beam joined across its face), `guide.budget` (what it adds to an error budget: said after the frame is
+  solved, its beam sag the frame's own figure under the rail, the one `frame.deflection` gives, and the rail's estimate
+  only where the frame is not solved) and `guide.jig` (a
   printed jig that centres the rail while it is screwed down, as a `rail-jig` fitting item).
 - Each carriage's loads are held to its ratings at every pose (`joint.moment`): the weight of all it carries and the
   masses of `"loads"` hung on it, as a force and a moment about its middle on the rail's top, in its own frame.

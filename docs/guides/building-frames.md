@@ -273,12 +273,12 @@ mistake to fix). `--json` gives each as data with its code. For the box above:
 | `join.geometry`, `join.end` | Each beam's end meets its face square and flush; every end is joined or capped | 24 ends |
 | `fasten.*` | Each join's screw followed through the parts: its length chosen from what is sold, its thread engaged, its head's seat, its key's way in | 16 × M5x12 button, 10 mm into each tapped end |
 | `join.stiffness` | What each join's spring is taken to be, and that it is an estimate | 1.50 N·m/mrad bending, 0.30 twist |
-| `frame.deflection` | The sag at each load and named point, with the joins' springs and with them rigid, against a limit | 0.047 mm (0.035 rigid) against 0.833 mm, the span over 360 |
+| `frame.deflection` | The sag at each load and named point, with the joins' springs and with them rigid, against a limit; and every beam's worst sag along its length (its own bending, from where it is held) against its span over 360, loaded or not (each beam over it fails; else the nearest is the one pass) | 0.047 mm (0.035 rigid) against 0.833 mm, the span over 360 |
 | `frame.stress`, `frame.buckling` | Each beam's worst stress and its buckling load, with twice the margin asked | 4.46 MPa against 205 MPa; 277.6 times from buckling |
 | `frame.rack` | How far a 20 N push at the top sways it each way, and what a gusset, a brace or a panel would do | 0.308 mm against 0.996 mm, its height over 400 |
 | `frame.tip` | Whether its own load, or the same push at the top, tips it over its feet; a frame bolted down is not checked | Bolted to the bench: not checked (standing free, about 8 N tips it forward) |
 | `frame.frequency` | The lowest modes, against what the machine's moves and motors excite | 13.9 Hz; nothing here excites it |
-| `frame.square` | Each bay's two diagonals, and the difference to accept when building | 460.98 mm each, accept 0.95 mm |
+| `frame.square` | Each bay's two diagonals, and the difference to accept when building: the four upright sides, and the top and bottom rings, whose rails meet through the posts | 460.98 mm each, accept 0.95 mm; the rings 424.26 mm each, accept 1.41 mm |
 | `frame.cut` | Lengths against what is sold, the saw's kerf and the cut tolerance | 8 beams of 300 mm: cut them against one stop |
 | `frame.nut`, `frame.preload` | A slot nut that could never get into its slot, and nuts to load before a join closes the slot | None here |
 
@@ -354,7 +354,8 @@ MGN12H carriage travels 204.2 mm, and the sweep finds nothing in its way. It als
 rail's own parallelism, and with section 4's 5 kg still on the middle of x3 it fails there (`frame.deflection`): x3
 sags 0.0494 mm under the rail, against the 0.016 mm an MGN12 rail of 250 mm may be out. Take the load off x3
 (`cad remove frame/box loads.0`) and it checks clean; to carry it there, a deeper beam, a shorter span or stiffer joins
-would. Putting a whole machine on a frame (a task, its
+would. The rail's error budget (`guide.budget`) quotes the same 0.0494 mm as its beam sag: the frame's own figure,
+said once the frame is solved. Putting a whole machine on a frame (a task, its
 error budget and the frequencies its moves excite) is in [the machines guide](../machines/).
 
 ## 9. Building it square
@@ -373,7 +374,11 @@ corner. For a 300 by 350 mm opening each is √(300² + 350²) = 460.98 mm. Push
 until the two differ by no more than the check allows (0.95 mm here: each of the two cross beams' ±0.5 mm cuts gives
 0.5 × 300 / 460.98 = 0.33 mm, and each of the four joins' play of 0.1 mm, an estimate, 0.1 × 350 / 460.98 = 0.08 mm),
 then tighten each join to its torque (1.83 N m for these, half what the slot's lips take). The printed squaring corners hold a join at 90° while you
-do.
+do. Once every join is made, the build squares the bays no side did: the left and right sides, and the top and bottom
+rings. A ring's rails meet only through the posts, so it is never built flat, and squaring the upright sides alone
+leaves the box free to lean in plan. Each ring is 300 by 300 mm inside, so its diagonals are 424.26 mm, and each of
+its four rails' cuts gives 0.5 × 300 / 424.26 = 0.35 mm of the 1.41 mm to accept (a join's play runs along its post,
+out of the ring's plane).
 
 Once built, write what you measured back:
 

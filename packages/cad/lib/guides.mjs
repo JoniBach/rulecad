@@ -1256,9 +1256,55 @@ export function guideBuilt(it, id) {
 }
 
 /**
+ * What each rail guide adds to an error budget (guide.budget), said once the frame is solved (after frameChecks), so
+ * that the beam's sag under the guide is the frame's own figure, the one frame.deflection gives (s.frameGuideSag), and
+ * the rail's estimate only where the frame is not solved. @param {object} s a built assembly @param {Function} f the
+ * findings' sink
+ */
+export function guideBudgetFindings(s, f) {
+  for (const r of s.guides ?? []) {
+    if (['rods', 'belt', 'screw', 'wheels', 'slider'].includes(r.kind) || !r.terms?.length) continue;
+    const solved = s.frameGuideSag?.get(r.id),
+      t = r.terms.map((x) =>
+        x.term === 'beam sag' && solved
+          ? {
+              term: 'beam sag',
+              value: solved.sag,
+              kind: solved.restsOn === 'beams' ? 'derived' : solved.restsOn,
+              note: `${solved.beam} under ${r.id}, solved with the frame${solved.pose ? `, ${solved.pose}` : ''}: ${n3(solved.rigid, 3)} mm with its joins rigid`,
+            }
+          : x,
+      ),
+      sag = t.find((x) => x.term === 'beam sag');
+    const worst = t.reduce((a, x) => a + x.value, 0);
+    const said = !sag
+      ? ''
+      : solved
+        ? ` The beam's sag is the frame's own, as frame.deflection gives it, with the joins' springs (${solved.restsOn === 'estimate' ? 'their stiffness an estimate' : solved.restsOn === 'measured' ? 'their stiffness measured' : 'no joins'})`
+        : ` The beam's sag is an estimate (${GUIDE_DEFAULTS.sag.rule.split(':')[0].toLowerCase()}): the frame is not solved, so frame.deflection gives none`;
+    f(
+      'info',
+      `${r.id}: along its travel it adds ${t.map((x) => `${x.term} ${n3(x.value, 3)} mm (${x.kind})`).join(', ')} to the error budget: ${n3(worst, 3)} mm at worst.${said}`,
+      null,
+      {
+        code: 'guide.budget',
+        values: { terms: t, worst },
+        refs: {
+          guide: r.id,
+          beam: r.beam,
+          rail: r.model.set,
+          carriages: r.carriages,
+          ...(sag ? { sag: solved ? 'frame' : 'estimate' } : {}),
+        },
+      },
+    );
+  }
+}
+
+/**
  * A built assembly's guide findings: guide.holes, guide.end and guide.travel from the rail's model, guide.fit (on the
- * face, its nuts, its ends), guide.budget (what it adds to an error budget) and guide.jig (the printed jig that
- * centres it, and how to print one). @param {object} s a built assembly @param {Function} f the findings' sink
+ * face, its nuts, its ends) and guide.jig (the printed jig that centres it, and how to print one); guide.budget comes
+ * after the frame's solve (guideBudgetFindings). @param {object} s a built assembly @param {Function} f the findings' sink
  */
 export function guideFindings(s, f) {
   for (const r of s.guides ?? []) {
@@ -1354,17 +1400,6 @@ export function guideFindings(s, f) {
         values: x.values ?? {},
         refs: { ...refs, ...(x.refs ?? {}) },
       });
-    const t = r.terms ?? [];
-    if (t.length)
-      f(
-        'info',
-        `${r.id}: along its travel it adds ${t.map((x) => `${x.term} ${n3(x.value, 3)} mm (${x.kind})`).join(', ')} to the error budget: ${n3(
-          t.reduce((a, x) => a + x.value, 0),
-          3,
-        )} mm at worst. The beam's sag is an estimate (${GUIDE_DEFAULTS.sag.rule.split(':')[0].toLowerCase()})`,
-        null,
-        { code: 'guide.budget', values: { terms: t, worst: t.reduce((a, x) => a + x.value, 0) }, refs },
-      );
     if (r.jig?.error) f('info', `${r.id}: no printed jig: ${r.jig.error}`, null, { code: 'guide.jig', refs });
     else if (r.jig)
       f(

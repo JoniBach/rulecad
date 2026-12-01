@@ -3,10 +3,11 @@
 // that a join would shut in before that join is made, measure the diagonals of each bay once it is closed, then mount
 // everything else. Each join's screws carry their key and how tight (fasten: the seat under the head, the lips of a
 // slot under a blind join's head, or the torque given).
-//   Sides: a bay is four beams joined in a rectangle in one plane (two parallel beams joined to two others square to
-//   them). Bays that share no beam are built flat on the bench as sides, squared, and then joined to the rest (a beam
-//   is in one side at most, so of two bays that share a post the first found is the side, and the other is squared
-//   once the frame is joined). Beams that are in no side go on one at a time in the assembly's order, each joined to
+//   Sides: a bay is four beams round a rectangle in one plane (two parallel beams joined to two others square to them,
+//   or meeting them through a post, as the top and bottom rings of a corner-post box do: lib/bays.mjs, the finder cad
+//   check shares). Bays whose beams join each other and that share no beam are built flat on the bench as sides,
+//   squared, and then joined to the rest (a beam is in one side at most, so of two bays that share a post the first
+//   found is the side, and the other is squared once the frame is joined, as is every ring joined through posts). Beams that are in no side go on one at a time in the assembly's order, each joined to
 //   what is already there. A side goes on as one when a beam already there is joined to it, and only where the heads
 //   of its blind joins to the frame can slide in as it does: along slots that all run one way, each with a way in from
 //   the end that leads that no join already made closes. Where that fails, or a side built flat would stand a beam over
@@ -29,10 +30,10 @@ import { readOwnText } from './host.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
 import { orderOf, fastenerText } from './order.mjs';
 import { preloadOf, trappedOf, closuresOf, nutGroupsOf } from './slotnuts.mjs';
+import { baysOf as findBays, joinStations } from './bays.mjs';
 
 const mm = (x) => String(+Number(x).toFixed(2));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => {
   const l = Math.hypot(...a);
   return a.map((x) => x / l);
@@ -106,93 +107,72 @@ function linesOf(s) {
 const reach = (b, e) => (Math.abs(dot(b.X, e)) * b.w + Math.abs(dot(b.Y, e)) * b.h) / 2;
 
 /**
- * A frame's bays: four beams joined in a rectangle in one plane, each with its opening (inside face to inside face)
- * and its diagonals. @param {object} s a built assembly
- * @returns {{ beams: string[], name: string, width: number, height: number, square: object }[]}
+ * A frame's bays (lib/bays.mjs, the finder cad check's solve shares): four beams round a rectangle in one plane, each
+ * neighbouring pair joined to each other or both joined to one beam there (the posts of a corner-post box's top and
+ * bottom rings), each with its opening (inside face to inside face) and its diagonals. @param {object} s a built assembly
+ * @returns {{ beams: string[], name: string, width: number, height: number, square: object, joins: number[], tolFrom: string[], through: string[] }[]}
+ *   beams: the two parallel beams first, then the two square to them; through: the beams its corners are joined through
  */
 export function baysOf(s) {
-  const L = linesOf(s),
-    ids = [...L.keys()],
-    joined = new Set();
-  for (const j of s.joins ?? []) {
-    joined.add(`${j.items[0]}|${j.items[1]}`);
-    joined.add(`${j.items[1]}|${j.items[0]}`);
+  const L = linesOf(s);
+  const found = findBays(
+    [...L.values()].map((b) => ({ id: b.id, A: b.O, u: b.d, L: b.L, reach: Math.max(b.w, b.h) })),
+    joinStations(s.joins, (id) => L.get(id)?.L),
+  );
+  const par = (a, b) => Math.abs(Math.abs(dot(a.d, b.d)) - 1) < 1e-3;
+  const out = [];
+  for (const bay of found) {
+    // (round the bay: a and c parallel, b and d; said as a, c, b and d, the order this list has always given)
+    const [A, C, B, D] = bay.beams.map((id) => L.get(id));
+    const v = C.d,
+      u = A.d,
+      width = Math.abs(dot(A.O, v) - dot(B.O, v)) - reach(A, v) - reach(B, v),
+      height = Math.abs(dot(C.O, u) - dot(D.O, u)) - reach(C, u) - reach(D, u);
+    if (!(width > 0 && height > 0)) continue;
+    // what squares it: each beam whose end butts a beam of the bay, or the beam its corner is joined through (a post),
+    // sets the opening along it by its cut length; each join of the bay's beams to each other lets a's end sit off by its
+    // play along b (JOIN_PLAY), stacked worst case (a join to a post slips along the post, out of the bay's plane)
+    const bay4 = [A, B, C, D],
+      ids4 = bay4.map((x) => x.id),
+      along = (x) => (par(x, C) ? 'width' : 'height');
+    const inBay = (s.joins ?? []).filter(
+        (j) => ids4.includes(j.items[0]) && ids4.includes(j.items[1]) && j.items[0] !== j.items[1],
+      ),
+      toPosts = (s.joins ?? []).filter((j) => ids4.includes(j.items[0]) && bay.through.includes(j.items[1]));
+    const cuts = bay4
+      .filter((x) => [...inBay, ...toPosts].some((j) => j.items[0] === x.id))
+      .map((x) => ({
+        name: x.id,
+        along: along(x),
+        tolerance: x.tol,
+        kind: x.tolKind,
+        ...(x.printed ? { printed: true } : {}),
+      }));
+    const plays = inBay
+      .map((j) => {
+        const r = JOIN_PLAY[j.kind];
+        return r
+          ? {
+              name: `join ${j.index + 1} (${j.kind})`,
+              along: along(L.get(j.items[1])),
+              slip: r.value,
+              kind: r.kind,
+            }
+          : null;
+      })
+      .filter(Boolean);
+    const sq = squareness(width, height, { tolerance: Math.max(...bay4.map((x) => x.tol)), cuts, plays });
+    out.push({
+      beams: ids4,
+      name: `${A.id}, ${B.id}, ${C.id} and ${D.id}`,
+      width: +width.toFixed(2),
+      height: +height.toFixed(2),
+      square: sq,
+      joins: [...inBay, ...toPosts].map((j) => j.index),
+      tolFrom: [...new Set(bay4.map((x) => x.tolFrom))],
+      through: bay.through,
+    });
   }
-  const J = (a, b) => joined.has(`${a}|${b}`),
-    par = (a, b) => Math.abs(Math.abs(dot(a.d, b.d)) - 1) < 1e-6,
-    perp = (a, b) => Math.abs(dot(a.d, b.d)) < 1e-6;
-  const out = [],
-    seen = new Set();
-  for (let i = 0; i < ids.length; i++)
-    for (let k = i + 1; k < ids.length; k++) {
-      const A = L.get(ids[i]),
-        B = L.get(ids[k]);
-      if (!par(A, B)) continue;
-      const cross_ = ids.filter((id) => id !== A.id && id !== B.id && perp(L.get(id), A) && J(id, A.id) && J(id, B.id));
-      for (let m = 0; m < cross_.length; m++)
-        for (let q = m + 1; q < cross_.length; q++) {
-          const C = L.get(cross_[m]),
-            D = L.get(cross_[q]);
-          if (!par(C, D)) continue;
-          const n = norm(cross(A.d, C.d)),
-            on = (b) =>
-              Math.abs(
-                dot(
-                  b.O.map((x, t) => x - A.O[t]),
-                  n,
-                ),
-              ) < 1e-3;
-          if (![B, C, D].every(on)) continue;
-          const key = [A.id, B.id, C.id, D.id].sort().join('|');
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const v = C.d,
-            u = A.d,
-            width = Math.abs(dot(A.O, v) - dot(B.O, v)) - reach(A, v) - reach(B, v),
-            height = Math.abs(dot(C.O, u) - dot(D.O, u)) - reach(C, u) - reach(D, u);
-          if (!(width > 0 && height > 0)) continue;
-          // what squares it: each beam whose end butts a beam of the bay sets the opening along it by its cut length; each
-          // join of the bay's beams lets a's end sit off by its play along b (JOIN_PLAY), stacked worst case
-          const bay = [A, B, C, D],
-            ids4 = bay.map((x) => x.id),
-            along = (x) => (par(x, C) ? 'width' : 'height');
-          const inBay = (s.joins ?? []).filter(
-            (j) => ids4.includes(j.items[0]) && ids4.includes(j.items[1]) && j.items[0] !== j.items[1],
-          );
-          const cuts = bay
-            .filter((x) => inBay.some((j) => j.items[0] === x.id))
-            .map((x) => ({
-              name: x.id,
-              along: along(x),
-              tolerance: x.tol,
-              kind: x.tolKind,
-              ...(x.printed ? { printed: true } : {}),
-            }));
-          const plays = inBay
-            .map((j) => {
-              const r = JOIN_PLAY[j.kind];
-              return r
-                ? {
-                    name: `join ${j.index + 1} (${j.kind})`,
-                    along: along(L.get(j.items[1])),
-                    slip: r.value,
-                    kind: r.kind,
-                  }
-                : null;
-            })
-            .filter(Boolean);
-          const sq = squareness(width, height, { tolerance: Math.max(...bay.map((x) => x.tol)), cuts, plays });
-          out.push({
-            beams: ids4,
-            name: `${A.id}, ${B.id}, ${C.id} and ${D.id}`,
-            width: +width.toFixed(2),
-            height: +height.toFixed(2),
-            square: sq,
-            joins: inBay.map((j) => j.index),
-            tolFrom: [...new Set(bay.map((x) => x.tolFrom))],
-          });
-        }
-    }
   return out;
 }
 
@@ -313,11 +293,12 @@ function buildFrame(s) {
     key = (b) => b.beams.join('|');
   for (;;) {
     // sides: bays that share no beam with a side already chosen, in the order they are found; a bay that shares one is
-    // squared once the frame is joined
+    // squared once the frame is joined, and so is a bay whose beams meet only through others (a corner-post box's ring:
+    // its rails join the posts, so it can't be built flat)
     const sides = [],
       used = new Set();
     for (const bay of bays)
-      if (!barred.has(key(bay)) && !bay.beams.some((b) => used.has(b))) {
+      if (!bay.through.length && !barred.has(key(bay)) && !bay.beams.some((b) => used.has(b))) {
         sides.push(bay);
         for (const b of bay.beams) used.add(b);
       }
