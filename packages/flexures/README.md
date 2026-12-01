@@ -416,17 +416,18 @@ t.places;        // [0, 7.93, 13.31] mm down: where it rests
 const g = forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, pla);
 g.ticks;         // [{ force: -1.5, at: 5.39, long: false }, ...]: a tick for each step, mm along y
 const c = slipClutchModel({ radius: 15, thickness: 1.2, width: 6, depth: 1 }, pla, { torque: 30 });
-c.torque;        // 73.5 N·mm: past this it slips
+c.torque;        // { forward: 133.6, back: 50.7 } N·mm: past these it slips, each way
 ```
 
 | Part | What the model says | Grams |
 |---|---|---|
 | `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.83 N takes it to its middle rest, 7.93 mm down, and 5.08 N to its last, 13.31 mm down; 0.55 N and 0.43 N bring it back; 1.84% on the way | 43.3 |
 | `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.276 N/mm (24EI / L³ without the rounds: 0.257); 5.39 mm and 0.93% at 1.5 N; ticks 1.78 mm apart; the needle drops 0.45 mm | 7.6 |
-| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 1.49 N, so it slips at 73.5 N·mm; 0.55%; 12 clicks a turn | 8.0 (hub and ring) |
+| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.559 N/mm (the curved cantilever: 1.56); a 1 mm lift takes 2.71 N turned forward and 1.03 N back, so it slips at 133.6 and 50.7 N·mm; 0.65%; 12 clicks a turn | 8.0 (hub and ring) |
 
 In the kit's PLA the tristable fails `flexure.strain` (1.84% against 0.97%), and the gauge and the clutch warn: they
-are within the limit, but under the twice it asks.
+are within the limit, but under the twice it asks. The clutch warns on its torque too: 30 N·mm is 1.69 times under
+its weaker way's slip torque, under the twice `clutch.torque` asks.
 
 - **The tristable** is two tilted-leaf bistables in series. The outer pair carries a stage, a bar 16 mm deep that holds
   the inner pair's roots, and the inner pair carries the shuttle. Each pair snaps over on its own, so the shuttle rests
@@ -447,13 +448,19 @@ are within the limit, but under the twice it asks.
   rooted on a lug, with a V bump on its tip in a notch of the ring. Turned past the slip torque, the bumps ride up their
   notches' flanks, the arms bend in by the depth, and the ring clicks on to the next notch. The push along the bore to
   ride a bump up is the snap-fit guides' wedge, P (μ + tan α) / (1 - μ tan α), with P the arm's force at the full
-  lift; friction between printed plastics is 0.2 to 0.6, so `torque` (what it must carry) passes only at twice that
-  under the slip torque. A flank at or past atan(1 / μ) never slips, and is refused by name.
+  lift. A curved arm is directional: that push along the bore bends it too, fighting the lift one way and helping it
+  the other, so the model solves the lift with it on the arm's tip, each way, and reports two slip torques,
+  `{ forward, back }`. Forward is the hub turned the way its arms run from root to tip (anticlockwise seen from
+  above, or the ring clockwise round the hub); on the clutch above it slips at well under half the torque back that
+  it takes forward. On a steep flank or a long arm the push along the bore can hold the arms out faster than it
+  pushes them in: turned that way the clutch never slips, its torque that way is `Infinity`, and `clutch.lock` fails
+  (on the clutch above, flanks of 55° lock forward; arms of 50° in place of 75° slip again). Friction between printed plastics is 0.2 to 0.6, so `torque` (what it must carry) passes only at
+  twice that under the smaller slip torque. A flank at or past atan(1 / μ) never slips, and is refused by name.
 
 | Formula | Where it is used | Source |
 |---|---|---|
 | 1 / k = r³ (φ/2 - sin 2φ / 4) / EI | a slip clutch's arm, a radial load at its tip | Castigliano on a circular arc, M = P r sin θ |
-| T = n r P (μ + tan α) / (1 - μ tan α) | a slip clutch's slip torque | the BASF and Bayer snap-fit guides' wedge |
+| T = n r P (μ + tan α) / (1 - μ tan α) | a slip clutch's slip torque, each way, P solved with the push along the bore on the arm | the BASF and Bayer snap-fit guides' wedge |
 | k = 24EI / L³; drop 3δ² / 5L | a force gauge's guide | two fixed-guided beams (Howell 2001) |
 
 ### Two more bistables, and gear teeth with no play
@@ -942,7 +949,7 @@ m.buckling.force;         // 30.3 N: past it the walls buckle and the block soft
 m.poisson;                // -0.45: its sides draw in
 m.grams;                  // 3.72
 latticeBlock(block);      // the shape: 38.4 x 52.3 x 6 mm, every inside corner rounded
-latticeFindings({ ...block, travel: 0.98 }, { line: 0.42, layer: 0.2 }, petg, m); // lines, openings, layers, strain, buckling
+latticeFindings({ ...block, travel: 0.98 }, { line: 0.42, layer: 0.2 }, petg, m); // lines, openings, layers, wall thickness, strain, buckling
 ```
 
 The cell is drawn in the bed's plane: upright walls of length h along y, slanted walls of length l at an angle θ to
@@ -967,7 +974,9 @@ the cell rows from plate to plate; each plate cuts its row's uprights at their m
 
 A regular honeycomb (h = l, θ = 30°) has E1 = E2 = 2.31 E (t/l)³ and ν = 1; its buckling stress is 0.22 E (t/l)³.
 The formulas leave out the walls' stretching, so they hold while the walls are thin (t / l under about 0.25), and the
-end-fixity factor n = 0.686 is that of a regular cell, an estimate for others.
+end-fixity factor n = 0.686 is that of a regular cell, an estimate for others. Past a quarter, `latticeCell`'s
+`findings` and `latticeFindings` warn (`lattice.slender`): use `latticeBlockModel` below, which counts the walls'
+stretching, and test a printed block.
 
 `latticeBlockModel(block, material)` solves the whole block as a frame of beams in `@rulecad/fea`: each wall a beam
 on its centreline, joined rigidly where walls meet, the bottom plate held and the top plate pressed straight down. It
@@ -1185,7 +1194,10 @@ four-bar about the apex (Hyatt, Magleby and Howell): each link turns about the a
 between its two joints' axes. `coneFourBar(p)` draws it standing on its wide end, the wall leaning in by the cone's
 half-angle `angle`, each hinge a web down a ruling cut by pockets from both faces with round corners; the inside
 overhangs by that angle and nothing else does. `coneFourBarModel(p, material)` closes the loop on the sphere and gives
-what the tube's model gives; `coneFourBarFindings` adds `developable.overhang`.
+what the tube's model gives, the gap between links not joined among it (every link turns about the apex, so it is the
+least distance between their wall middles, less a wall); `coneFourBarFindings` checks that gap as the tube's do
+(`developable.gap`, at least `clearance`, 0.3 mm by default) and adds `developable.overhang`. Turned -135° (far past
+its hinges' limit), the cone below folds two links that are not joined into each other, and `developable.gap` fails.
 
 ```js
 import { coneFourBar, coneFourBarModel, coneFourBarFindings } from '@rulecad/flexures';

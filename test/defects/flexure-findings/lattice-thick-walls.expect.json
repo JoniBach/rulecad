@@ -1,0 +1,8 @@
+{
+  "check": "flexure-findings",
+  "about": "a honeycomb whose walls are half as thick as its slanted walls are long: the cell's thin-wall figures once came with no warning",
+  "finding": "flexures-catalogue-6",
+  "code": "lattice.slender",
+  "level": "warn",
+  "text": "latticeBlockModel"
+}

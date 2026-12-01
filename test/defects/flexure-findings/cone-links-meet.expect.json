@@ -1,0 +1,8 @@
+{
+  "check": "flexure-findings",
+  "about": "the README's cone four-bar turned -135°, where two links that are not joined run into each other: the cone checked no gap",
+  "finding": "flexures-catalogue-9",
+  "code": "developable.gap",
+  "level": "fail",
+  "text": "under 0.3 mm"
+}

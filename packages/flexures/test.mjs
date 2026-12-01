@@ -5223,6 +5223,7 @@ test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube
       ['pass', 'developable.direction'],
       ['pass', 'developable.overhang'],
       ['pass', 'developable.strain'],
+      ['pass', 'developable.gap'],
       ['info', 'developable.surface'],
     ].filter(([, c]) => found.some((x) => x.code === c)),
   );
@@ -5438,16 +5439,21 @@ test("a slip clutch: each arm is the curved cantilever EI / r³ (φ/2 - sin 2φ 
     `over the whole 1 mm lift a little softer (${c.stiffness})`,
   );
   // the slip: tan 30° = 0.57735, (0.3 + 0.57735) / (1 - 0.3 × 0.57735) = 1.06115 times the lift force, at the flanks'
-  // middle radius 15.5, two arms
-  near(c.push, c.lift * 1.06115, 1e-4, 'the wedge');
-  near(c.torque, 2 * 15.5 * c.push, 1e-9, 'two arms at 15.5 mm');
+  // middle radius 15.5, two arms; each way, the lift solved with that push along the bore on the tip (a curved arm
+  // is directional: test/catalogue-corrections.test.mjs holds the figures to the beam solver's)
+  for (const way of ['forward', 'back']) {
+    near(c.push[way], c.lift[way] * 1.06115, 1e-4, `the wedge, ${way}`);
+    near(c.torque[way], 2 * 15.5 * c.push[way], 1e-9, `two arms at 15.5 mm, ${way}`);
+  }
+  assert.ok(c.lift.forward > c.lift.back, 'the push along the bore fights the lift forward and helps it back');
   assert.equal(c.clicks, 8);
   assert.ok(c.margin >= 2, `the arms keep twice the margin (${c.margin})`);
-  // a torque it must carry: under half the slip passes, between warns, over fails
-  const need = (T) => slipClutchModel(p, plaG, { torque: T }).findings.find((x) => x.code === 'clutch.torque').level;
-  assert.equal(need(c.torque / 2.5), 'pass');
-  assert.equal(need(c.torque / 1.5), 'warn');
-  assert.equal(need(c.torque * 1.2), 'fail');
+  // a torque it must carry, against the smaller slip torque: under half passes, between warns, over fails
+  const least = Math.min(c.torque.forward, c.torque.back),
+    need = (T) => slipClutchModel(p, plaG, { torque: T }).findings.find((x) => x.code === 'clutch.torque').level;
+  assert.equal(need(least / 2.5), 'pass');
+  assert.equal(need(least / 1.5), 'warn');
+  assert.equal(need(least * 1.2), 'fail');
   // the shape: hub and ring two pieces printed together, apart (their volumes add up), each one piece
   const hub = slipClutch(p, { part: 'hub' }),
     ring = slipClutch(p, { part: 'ring' }),
@@ -5547,11 +5553,13 @@ test("the README's tristable, force gauge and slip clutch are the code's figures
     `${x3(g.solvedStiffness)} N/mm (24EI / L³ without the rounds: ${x3(g.stiffness)}); ${x2(g.travel)} mm and ${x2(g.strain * 100)}% at 1.5 N; ticks ${x2(g.spacing)} mm apart; the needle drops ${x2(g.drop)} mm | ${x1(g.grams)} |`,
   );
   const c = f.slipClutchModel({ radius: 15, thickness: 1.2, width: 6, depth: 1 }, plaR, { torque: 30 });
-  has(`c.torque;        // ${x1(c.torque)} N·mm: past this it slips`);
   has(
-    `each arm ${x3(c.solvedArc)} N/mm (the curved cantilever: ${x2(c.arc)}); a 1 mm lift takes ${x2(c.lift)} N, so it slips at ${x1(c.torque)} N·mm; ${x2(c.strain * 100)}%; ${c.clicks} clicks a turn | ${x1(c.grams)} (hub and ring) |`,
+    `c.torque;        // { forward: ${x1(c.torque.forward)}, back: ${x1(c.torque.back)} } N·mm: past these it slips, each way`,
   );
-  assert.equal(c.findings.find((x) => x.code === 'clutch.torque').level, 'pass');
+  has(
+    `each arm ${x3(c.solvedArc)} N/mm (the curved cantilever: ${x2(c.arc)}); a 1 mm lift takes ${x2(c.lift.forward)} N turned forward and ${x2(c.lift.back)} N back, so it slips at ${x1(c.torque.forward)} and ${x1(c.torque.back)} N·mm; ${x2(c.strain * 100)}%; ${c.clicks} clicks a turn | ${x1(c.grams)} (hub and ring) |`,
+  );
+  assert.equal(c.findings.find((x) => x.code === 'clutch.torque').level, 'warn');
 });
 
 test("a force gauge whose ticks are too close to cut fails gauge.ticks by name, even over 1 mm; the slip clutch's declared sweep default is the code's 225 / arms", async () => {

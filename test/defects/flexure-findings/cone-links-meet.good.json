@@ -1,0 +1,15 @@
+{
+  "findings": "coneFourBarFindings",
+  "model": "coneFourBarModel",
+  "params": {
+    "radius": 26,
+    "angle": 20,
+    "wall": 2.5,
+    "height": 20,
+    "joints": [200, 140, 60, -20],
+    "hinge": { "flex": 7, "thickness": 0.84 },
+    "turn": -3.7
+  },
+  "printer": { "line": 0.42, "layer": 0.2 },
+  "material": { "E": 1810, "strainLimit": 0.0125, "name": "PETG" }
+}

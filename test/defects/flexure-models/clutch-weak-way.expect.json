@@ -1,0 +1,8 @@
+{
+  "check": "flexure-models",
+  "about": "the README's slip clutch asked to carry 30 N·mm: it slips at 50.7 N·mm turned back, 1.69 times, but one torque of 73.5 for both ways once passed it",
+  "finding": "gap-finish-unverified-units-2",
+  "code": "clutch.torque",
+  "level": "warn",
+  "text": "turned back, the weaker way"
+}

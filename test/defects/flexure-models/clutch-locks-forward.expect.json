@@ -1,0 +1,8 @@
+{
+  "check": "flexure-models",
+  "about": "the README's slip clutch with 55° flanks: turned forward the flanks' push along the bore holds the arms out, so it never slips that way; the lift solve once landed on a force below nothing and called it a slip torque",
+  "finding": "gap-finish-unverified-units-2",
+  "code": "clutch.lock",
+  "level": "fail",
+  "text": "turned forward it never slips"
+}

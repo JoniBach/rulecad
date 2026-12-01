@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same flanks on arms of 50°: a shorter arm bends less under the push along the bore, so it slips both ways",
+  "code": "clutch.slip",
+  "level": "pass",
+  "must_not": ["clutch.lock", "clutch.solver"]
+}
