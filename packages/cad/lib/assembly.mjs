@@ -2347,7 +2347,7 @@ export function checkAssembly(s) {
       });
   }
   // Rules that are only estimates, anywhere in the assembly or its components, and seats drawn to an estimated fit
-  // (said the same way by an object's own check: rules.mjs estimatesFinding)
+  // (said the same way by an object's own check: estimates.mjs estimatesFinding)
   const est = estimatesFinding(
     s.objects.map((o) => o.built),
     {

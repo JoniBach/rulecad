@@ -25,11 +25,13 @@ export function estimatesFinding(builds, { ref, seen = [], kindOf = () => undefi
       if (s?.refs?.kind === 'estimate' && typeof s.refs.rule === 'string')
         seats.set(`${s.refs.helper} ${s.refs.rule}`, { helper: s.refs.helper, rule: s.refs.rule, fit: s.refs.fit });
   if (!est.size && !seats.size) return null; // (a seat drawn to an estimated fit always names that fit's rule)
-  // (a seat drawn to a rule-set entry, x1c.press, is named once, as that rule: cad measured settles it; one drawn to a
-  // fit of @rulecad/shapes' own, SHAFT_FITS.press, is settled by giving the fit that works)
+  // (a seat drawn to a rule-set entry, x1c.press, is named once, as that rule, even where the design passed the
+  // printer's figures as a copy and never read the rule itself: cad measured settles it; one drawn to a fit of
+  // @rulecad/shapes' own, SHAFT_FITS.press, is settled by giving the fit that works, in mm each side)
+  const seated = [...seats.values()],
+    own = seated.filter((s) => s.rule.startsWith('SHAFT_FITS.'));
+  for (const s of seated) if (!s.rule.startsWith('SHAFT_FITS.')) est.add(s.rule);
   const rules = [...est],
-    seated = [...seats.values()],
-    own = seated.filter((s) => !est.has(s.rule)),
     named = [...rules, ...own.map((s) => `${s.helper}'s ${s.rule}`)];
   const settle = assembly
     ? `cad measured ${ref} <name>=<value>`

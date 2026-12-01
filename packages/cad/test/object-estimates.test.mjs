@@ -184,3 +184,27 @@ test('a reference object, never printed, has its holes drawn without hole compen
     done();
   }
 });
+
+test('a seat finding says a press plainly, and the estimate warning gives each seat the way it is settled', async () => {
+  const shapes = await import('@rulecad/shapes'),
+    { designShapes } = await import('../lib/designshapes.mjs'),
+    { estimatesFinding } = await import('../lib/estimates.mjs');
+  const x1c = JSON.parse(fs.readFileSync(new URL('../../rules/x1c.json', import.meta.url), 'utf8')),
+    p = Object.fromEntries(Object.entries(x1c.rules).map(([k, r]) => [k, r.value])),
+    ds = designShapes(shapes, { printer: { name: 'x1c', rules: x1c.rules } });
+  ds.shapes.shaftBore(5, { fit: 'press', printer: p });
+  ds.shapes.shaftBore(5, { fit: 'press', printer: p });
+  ds.shapes.bearingSeat({ bore: 8, outer_diameter: 22, width: 7 }, { printer: p, fit: 0.1 });
+  ds.shapes.bearingSeat({ bore: 8, outer_diameter: 22, width: 7 }, { printer: p });
+  const [bore, given, pocket] = ds.found();
+  assert.match(bore.text, /0\.02 mm of press each side/);
+  assert.doesNotMatch(bore.text, /-0\.02/);
+  assert.match(bore.text, /\(2 drawn\)\. Press a shaft/, 'the count comes with what was drawn, before the advice');
+  assert.match(given.text, /rests on the fit the design gave/);
+  assert.equal(pocket.refs.rule, 'x1c.press');
+  // the printer's figures passed as a copy: x1c.press was never read as a rule, and is still named as one, to measure
+  const warn = estimatesFinding([{ entries: [], seats: ds.found() }], { ref: 'winder/plate' });
+  assert.deepEqual(warn.refs.rules, ['x1c.press']);
+  assert.match(warn.text, /x1c\.press, shaftBore's SHAFT_FITS\.press\. Measure each and settle it with cad measured/);
+  assert.doesNotMatch(warn.text, /bearingSeat's/);
+});

@@ -258,7 +258,8 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   (`rules/m3.json`) before the kit's, the project's printer and (for what a thread is in) its material, so a design
   types no diameter and passes none. `cad check` lists what each call drew and the rule it rests on (`hole.drawn`,
   `counterbore.drawn`, ...). In an object that is not printed (`"role": "reference"` or `"board"`: a bought circuit
-  board, drilled by its maker), a hole is drawn to its rule's figure as it stands, with no hole compensation. A design may also import `@rulecad/fixings` itself: then it reads the kit's sets only.
+  board, drilled by its maker), a hole is drawn to its rule's figure as it stands, with no hole compensation. A design
+  may also import `@rulecad/fixings` itself: then it reads the kit's sets only.
 - `v.frames`: beams and profiles (`@rulecad/frames`): `profileModel` for a profile's figures, slots and faces
   (`v.frames.profileModel('2020-misumi-hfs5').slots['slot-6-misumi'].opening`, to draw a tab that drops into a slot),
   `slotModel`, `beamModel`, `beam` and `outline`. A profile measured into this workspace's `rules/` (`cad measure

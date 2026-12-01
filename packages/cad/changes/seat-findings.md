@@ -12,7 +12,8 @@ bump: minor
 - An object's own check now warns when it rests on estimates (`rules.estimate`), as an assembly's check always has:
   the rule-set entries it reads that are estimates, and the seats drawn to an estimated fit. Before, only an assembly
   that held the object said so, although `AGENTS.md` promises that the check flags an estimate. An assembly's warning
-  names those seats too.
+  names those seats too: a seat drawn to an estimated printer rule (a bearing pocket on `x1c.press`) is named as that
+  rule, to settle with `cad measured`, and one drawn to `SHAFT_FITS.press` by giving the fit that works.
 
 ### Changed
 

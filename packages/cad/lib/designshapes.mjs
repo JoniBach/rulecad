@@ -47,15 +47,15 @@ function pocketFinding(args, r, printer, o) {
   const outer = args[0]?.outer_diameter ?? args[0]?.outer,
     on =
       typeof s.fit === 'number'
-        ? { rule: 'fit', kind: 'given', value: s.fit }
-        : printerFigure(o.printer, printer, s.fit),
+        ? { rule: 'fit', says: 'the fit the design gave', kind: 'given', value: s.fit }
+        : { ...printerFigure(o.printer, printer, s.fit), says: null },
     comp = printerFigure(o.printer, printer, 'hole_comp');
   return {
     level: 'info',
     code: 'seat.drawn',
     text:
       `a pocket for a bearing ${n(outer)} mm across drawn ${n(s.pocket)} mm (bearingSeat, ${fitSaid(s.fit)}): it ` +
-      `rests on ${on.rule} (${n(Math.abs(s.clearance))} mm ${s.clearance < 0 ? 'of press' : 'of slip'} across), ` +
+      `rests on ${on.says ?? on.rule} (${n(Math.abs(s.clearance))} mm ${s.clearance < 0 ? 'of press' : 'of slip'} across), ` +
       `${trust(on.kind)}, plus ${comp.rule} ${n(s.comp)} mm across, since a printed hole comes out small`,
     values: { diameter: s.pocket, outer, clearance: s.clearance, comp: s.comp },
     refs: { helper: 'bearingSeat', fit: s.fit, rule: on.rule, kind: on.kind },
@@ -88,8 +88,13 @@ function seatFinding(helper, args, r, printer) {
     code: 'seat.drawn',
     text:
       `${what} for a ${n(shaft)} mm shaft drawn ${n(diameter)} mm (${helper}, ${fitSaid(fit)}): it rests on ` +
-      `${on.says} (${n(each)} mm each side), ${trust(kind)}, plus ${hc.rule} ${n(comp)} mm across, since a printed ` +
-      `hole comes out small${kind === 'estimate' ? '. Press a shaft into a test print to settle it, and give the fit that works in mm each side (fit: <mm>)' : ''}`,
+      `${on.says} (${n(Math.abs(each))} mm ${each < 0 ? 'of press ' : ''}each side), ${trust(kind)}, plus ${hc.rule} ` +
+      `${n(comp)} mm across, since a printed hole comes out small`,
+    // (said after the count, where it came up again)
+    advice:
+      kind === 'estimate'
+        ? '. Press a shaft into a test print to settle it, and give the fit that works in mm each side (fit: <mm>)'
+        : '',
     values: { diameter, shaft, each, comp },
     refs: { helper, fit, rule: on.rule, kind },
   };
@@ -109,7 +114,7 @@ export function designShapes(shapes, { printer } = {}) {
   let calls = 0;
   const keep = (x) => {
     if (!x) return;
-    const k = `${x.code}|${x.text}`,
+    const k = `${x.code}|${x.text}${x.advice ?? ''}`,
       had = found.get(k);
     if (had) had.values = { ...had.values, count: (had.values.count ?? 1) + 1 };
     else found.set(k, x);
@@ -128,7 +133,10 @@ export function designShapes(shapes, { printer } = {}) {
   return {
     shapes: out,
     found: () =>
-      [...found.values()].map((x) => (x.values.count ? { ...x, text: `${x.text} (${x.values.count} drawn)` } : x)),
+      [...found.values()].map(({ advice = '', ...x }) => ({
+        ...x,
+        text: `${x.text}${x.values.count ? ` (${x.values.count} drawn)` : ''}${advice}`,
+      })),
     used: () => calls > 0,
   };
 }
