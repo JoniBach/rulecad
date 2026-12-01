@@ -461,7 +461,8 @@ const HOLDS = {
 };
 
 // The pull bolt on the holds coupon (row 46): an M8 printed bolt whose waist breaks across its layers, so it measures
-// how strongly a plastic holds across its layers, which PLA's data sheet does not give. It goes in the plastic's set
+// how strongly a plastic holds across its layers on the user's printer, where the data sheet's figure comes from test
+// bars printed at 100% infill (or a plastic of their own gives none). It goes in the plastic's set
 // as strength_z, which a printed bolt standing on its head, and every part pulled across its layers, then reads
 function boltRule(project, set, key, data) {
   if (key !== 'strength_z' || data.rules?.density == null || typeof data.rules?.strength?.value !== 'number')

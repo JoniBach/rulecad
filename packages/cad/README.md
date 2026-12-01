@@ -1964,7 +1964,7 @@ surface is also kept within the printer's overhang limit: faces smoothing tipped
 The surface is drawn with many small triangles, and `cad optimise` thins them by default: the surface stays within
 0.1 mm of where it was drawn (a quarter of an X1C's print line), closed, with no more overhang and no new tips, and
 `cad optimise` says how many triangles it had and has. On the bracket bench's printable result that takes 75,592
-triangles to 21,124 and 27.808 cm³ to 27.806 cm³ (35.04 g of PLA at 1.26 g/cm³ either way, 0.003 g apart), a quarter
+triangles to 21,124 and 27.808 cm³ to 27.806 cm³ (34.48 g of PLA at 1.24 g/cm³ either way, 0.003 g apart), a quarter
 of the size in a file or a link. `"outline": { "reduce": 0.05 }` keeps the surface closer (31,154 triangles on the
 bracket), and `"outline": { "reduce": false }` keeps every triangle it was drawn with.
 

@@ -7,7 +7,8 @@ import { workspace, object, write } from './helpers.mjs';
 
 // A PLA cantilever 100 × 10 × 4 mm (its depth 10 mm in the problem's plane), held at its root, 10 N across its tip.
 // Beam theory: M c / I = F L (h / 2) / (t h³ / 12) = 10 × 100 × 5 / 333.3 = 15.0 MPa at the root's surface, so against
-// PLA's 39 MPa its safety factor is 2.6, under the 3 asked.
+// PLA's 35 MPa across its layers (pla.strength_z, the weaker of its two) its safety factor is 2.33, under the 3 asked.
+// (Before PLA's set gave its strength across the layers it was read at 39 MPa, 2.6.)
 const L = 100,
   F = 10,
   BEAM = (F * L * 5) / ((4 * 10 ** 3) / 12);
@@ -42,7 +43,7 @@ function cantilever(ws, analysis) {
   write(ws, 'projects/opt/project.json', { name: 'opt', material: 'PLA', objects: ['bar'] });
 }
 
-test('a PLA cantilever beam theory puts at 2.6 times under its strength fails min_safety 3 on 2 mm cells, five through its depth', () => {
+test('a PLA cantilever beam theory puts at 2.33 times under its strength fails min_safety 3 on 2 mm cells, five through its depth', () => {
   const { ws, cad, done } = workspace();
   try {
     cantilever(ws, { problem: 'beam', cell: 2, min_safety: 3 });
@@ -55,6 +56,12 @@ test('a PLA cantilever beam theory puts at 2.6 times under its strength fails mi
       `the peak stress ${strength.values.stress} MPa is at least beam theory's ${BEAM} MPa, less 5%`,
     );
     assert.ok(strength.values.safety < 3, `safety ${strength.values.safety}`);
+    // read against PLA's strength across its layers, 35 MPa (issue #386), not the 39 along them
+    assert.ok(
+      Math.abs(strength.values.safety - 35 / strength.values.stress) < 0.01,
+      `safety ${strength.values.safety}`,
+    );
+    assert.match(strength.text, /under pla's strength across its layers/);
     // the check of the check: on cells a quarter bigger, the stiffness and the peak stress both settle
     const settled = found.find((x) => x.code === 'fea.settled');
     assert.equal(typeof settled.values.stress, 'number');

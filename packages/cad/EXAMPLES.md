@@ -6401,7 +6401,7 @@ insert and the nuts named with them.
 ### Strong enough, and small
 
 The design rule is the smallest part that carries its load about twice over. By hand, PLA at 39 MPa along the layers
-(`pla.strength`, a community figure), 2 kg is 19.6 N:
+(`pla.strength`, from its maker's data sheet), 2 kg is 19.6 N:
 
 | Part | Where it is worst | Load | Stress | Margin |
 |---|---|---|---|---|
@@ -6734,7 +6734,8 @@ The bracket is the part its load sizes: thinner, it would bend past its margin. 
 rather than what they carry: the carriage by its two bearings' pockets and the nut's bore, the holder by the 608
 bearing pressed into it, the plate by the motor's boss and its four screws, the foot by the counterbore its screw's
 head sinks into. Each is as small as those allow. The margins under 3.06 come from beam formulas or coarse finite
-elements on PLA's 39 MPa (`pla.strength`, a community figure), so each is an estimate, and the finding says so.
+elements on PLA's strength (`pla.strength`, 39 MPa along its layers, and `pla.strength_z`, 35 across them), so each is
+an estimate, and the finding says so.
 
 ### Cut, drilled and tapped
 

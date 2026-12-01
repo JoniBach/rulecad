@@ -15,17 +15,17 @@ test('fasten: the same nut joint is tightened alike with no load and with a ligh
   const { cad, ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // By hand: an M3 cap head on PLA (39 MPa) bears on its 5.07 mm face (m3.head_face, ISO 4762's dw) round its 3.5 mm
-    // clearance hole, 10.57 mm², taking 412 N; a torque T clamps with T / (K d) = T / (0.2 × 3 mm), so the seat takes
-    // 0.247 N m, and half that, 206 N, is 0.12 N m rounded down. Into a steel nut nothing else holds it lower.
+    // By hand: an M3 cap head on PLA (35 MPa, pla.strength_z, the weaker way of the print) bears on its 5.07 mm face
+    // (m3.head_face, ISO 4762's dw) round its 3.5 mm clearance hole, 10.57 mm², taking 370 N; a torque T clamps with
+    // T / (K d) = T / (0.2 × 3 mm), so the seat takes 0.222 N m, and half that, 185 N, is 0.11 N m rounded down. Into a steel nut nothing else holds it lower.
     write({ base: { end: 'trap' } });
     let r = check();
     assert.deepEqual(r.fails, []);
     const free = stepOf(cad).tighten;
-    assert.deepEqual(free, { torque: 0.12, given: false });
+    assert.deepEqual(free, { torque: 0.11, given: false });
     assert.match(
       r.of('fasten.seat')[0].text,
-      /takes 41\d N, a tightening of 0\.25 N m, so tighten to 0\.12 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/,
+      /takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/,
     );
     // 6 g hung on it (0.06 N): the torque cad order gives is within 5 per cent of the unloaded one
     write({ base: { end: 'trap' }, more: { gravity: [0, 0, 1], loads: [{ mass: 0.006, at: 'bracket.h2' }] } });
@@ -44,29 +44,30 @@ test('fasten.torque: a torque given for a steel screw into a printed thread is h
   const { ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // By hand: with its washer the M3x12 cap engages 6.5 mm of the PLA pilot, which strips at about 1207 N: half that
-    // is 603.5 N, 0.36 N m rounded down; the whole of it is 0.72 N m
+    // By hand: with its washer the M3x12 cap engages 6.5 mm of the PLA pilot, 0.875 π 3 × 6.5 = 53.603 mm² at
+    // 35 / √3 = 20.207 MPa (pla.strength_z), which strips at about 1083 N: half that is 541.6 N, 0.32 N m rounded down;
+    // the whole of it is 0.65 N m
     write({ fasten: { torque: 0.3, washer: true } });
     let r = check();
     let t = r.of('fasten.torque');
     assert.ok(t.length && t.every((x) => x.level === 'pass'), t.map((x) => x.text).join('\n'));
-    assert.match(t[0].text, /at 0\.3 N m the screw clamps with about 500 N .*2\.41 times under the 1207 N its thread/);
-    // 0.5 N m clamps with 833.3 N, 69% of the strip: it warns, naming the torque to keep to
+    assert.match(t[0].text, /at 0\.3 N m the screw clamps with about 500 N .*2\.17 times under the 1083 N its thread/);
+    // 0.5 N m clamps with 833.3 N, 77% of the strip: it warns, naming the torque to keep to
     write({ fasten: { torque: 0.5, washer: true } });
     r = check();
     t = r.of('fasten.torque');
     assert.equal(t[0].level, 'warn', t[0].text);
     assert.match(
       t[0].text,
-      /at 0\.5 N m the screw clamps with about 833\.3 N .*more than half the 1207 N its thread in pla is estimated to strip at.*Tighten to 0\.36 N m at most/,
+      /at 0\.5 N m the screw clamps with about 833\.3 N .*more than half the 1083 N its thread in pla is estimated to strip at.*Tighten to 0\.32 N m at most/,
     );
-    assert.equal(t[0].values.most, 0.36);
+    assert.equal(t[0].values.most, 0.32);
     // 0.8 N m clamps with 1333.3 N, past the strip: it fails
     write({ fasten: { torque: 0.8, washer: true } });
     r = check();
     t = r.of('fasten.torque');
     assert.equal(t[0].level, 'fail', t[0].text);
-    assert.match(t[0].text, /strips the thread\. Tighten to 0\.36 N m at most/);
+    assert.match(t[0].text, /strips the thread\. Tighten to 0\.32 N m at most/);
   } finally {
     done();
   }
@@ -76,20 +77,21 @@ test('fasten.load: two screws, one loaded, are reckoned at the torque both are t
   const { ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // An M3x10 with its washer engages 4.5 mm of PLA, stripping at about 836 N. On its own the unloaded screw 1 would
-    // be tightened to 0.25 N m (416.7 N, held to half the strip), the loaded screw 2 to 0.24 N m (400 N, half the strip
-    // less its 4.9 N of pull): both are tightened to 0.24 N m, so screw 2, pulled the harder, has the lower margin
+    // An M3x10 with its washer engages 4.5 mm of PLA, stripping at about 750 N (35 MPa across the layers). On its own
+    // the unloaded screw 1 would be tightened to 0.22 N m (366.7 N, held to half the strip, 375 N), the loaded screw 2
+    // to 0.21 N m (350 N, half the strip less its 9.8 N of pull): both are tightened to 0.21 N m, so screw 2, pulled
+    // the harder, has the lower margin
     write({
       fasten: { washer: true, length: 10 },
-      more: { gravity: [0, 0, 1], loads: [{ mass: 0.5, at: 'bracket.h2' }] },
+      more: { gravity: [0, 0, 1], loads: [{ mass: 1, at: 'bracket.h2' }] },
     });
     let r = check();
     let load = r.of('fasten.load').find((x) => x.values?.margin != null);
-    assert.match(load.text, /screw 2 \(bracket\.h2\) takes the most: an M3 screw with 4\.9 N of pull/);
+    assert.match(load.text, /screw 2 \(bracket\.h2\) takes the most: an M3 screw with 9\.8 N of pull/);
     assert.ok(!/screw 1 \(bracket\.h1\) takes the most/.test(load.text), load.text);
     const [one, two] = load.values.screws;
     assert.ok(two.margin < one.margin, `screw 1 ${one.margin}, screw 2 ${two.margin}`);
-    assert.equal(load.values.torque, 0.24);
+    assert.equal(load.values.torque, 0.21);
     // a load so light both screws hold the same margin to the hundredth: they share it, and neither is named alone
     write({ more: { gravity: [0, 0, 1], loads: [{ mass: 0.001, at: 'bracket.h2' }] } });
     r = check();

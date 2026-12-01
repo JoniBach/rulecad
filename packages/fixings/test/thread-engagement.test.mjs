@@ -8,8 +8,9 @@ import { printedBoltModel, threadModel, stripping, screwLoad, holeModel, DEFAULT
 
 const near = (got, want, share, label) =>
   assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);
-// PLA's strength (39 MPa, along its layers: it has no strength across them) over √3
-const tau = 39 / Math.sqrt(3);
+// PLA's strength across its layers (pla.strength_z, 35 MPa: a printed bolt stands on its head, so its teeth shear
+// across the layers, the weaker way of the print) over √3
+const tau = 35 / Math.sqrt(3);
 // tan 30° (the up-facing flank) and tan 45° (the down-facing flank, laid back to the X1C's 45° overhang)
 const slopes = Math.tan(Math.PI / 6) + Math.tan(Math.PI / 4);
 const overlapOf = (t) => t.findings.find((f) => f.code === 'thread.overlap');
@@ -19,15 +20,15 @@ test('a printed M6 bolt in a printed nut strips over the teeth as drawn, by a ha
   // the bolt's crests are 5.51 mm across, its crest flat 0.125 mm (P/8), and the flanks overlap 0.08 mm on the
   // radius. The nut's tips stand 0.08 mm in from the bolt's crests, on a cylinder 5.51 - 2 × 0.08 = 5.35 mm across;
   // the bolt's tooth there is 0.125 + 0.08 × (tan 30° + tan 45°) = 0.251 mm wide, so over 5.2 mm of nut (m6.nut_height)
-  // the teeth shear over π × 5.35 × 5.2 × 0.251 / 1 = 21.94 mm², at 22.52 MPa: 494 N. The standard's full tooth,
+  // the teeth shear over π × 5.35 × 5.2 × 0.251 / 1 = 21.94 mm², at 20.21 MPa: 443 N. The standard's full tooth,
   // 0.75 π D1 Le, was 60.25 mm², 2.7 times as much.
   const b = printedBoltModel('M6x20 hex printed'),
     width = 0.125 + 0.08 * slopes,
     area = (Math.PI * (5.51 - 2 * 0.08) * 5.2 * width) / 1;
   near(b.strip.area, area, 0.05, 'the M6 strip area');
   near(b.strip.load, tau * area, 0.05, 'the M6 strip load');
-  assert.equal(b.governs, 'strip', 'the teeth shear before the root parts (681.8 N)');
-  assert.ok(b.breaking < 681.8);
+  assert.equal(b.governs, 'strip', 'the teeth shear before the root parts (611.9 N)');
+  assert.ok(b.breaking < 611.9);
   const strength = b.findings.find((f) => f.code === 'bolt.strength');
   assert.equal(strength.values.stripArea, b.strip.area, 'the finding states the area');
   assert.match(strength.values.area, /drawn teeth/, 'and how it was found');
@@ -37,14 +38,14 @@ test('a printed M6 bolt in a printed nut strips over the teeth as drawn, by a ha
 test("a printed M8 bolt's teeth strip before its root parts, by a hand sum from its drawn teeth", () => {
   // The M8 (1.25 mm pitch) as drawn: crests 7.438 mm across, crest flat 0.156 mm, overlap 0.163 mm. The nut's tips are
   // on a cylinder 7.438 - 0.326 = 7.112 mm across, where the bolt's tooth is 0.156 + 0.163 × 1.577 = 0.413 mm wide;
-  // over 6.8 mm of nut (m8.nut_height): π × 7.112 × 6.8 × 0.413 / 1.25 = 50.2 mm², at 22.52 MPa, 1130 N. That is
-  // under the 1272.7 N the root parts at, so the teeth go first (the standard's tooth gave 2397.9 N, and tension).
+  // over 6.8 mm of nut (m8.nut_height): π × 7.112 × 6.8 × 0.413 / 1.25 = 50.2 mm², at 20.21 MPa, 1014 N. That is
+  // under the 1142.2 N the root parts at, so the teeth go first (the standard's tooth gave 2152 N, and tension).
   const b = printedBoltModel('M8x20 hex printed'),
     width = 0.15625 + 0.163 * slopes,
     area = (Math.PI * (7.438 - 2 * 0.163) * 6.8 * width) / 1.25;
   near(b.strip.area, area, 0.05, 'the M8 strip area');
   near(b.strip.load, tau * area, 0.05, 'the M8 strip load');
-  near(b.strip.load, 1130, 0.05, 'about 1130 N');
+  near(b.strip.load, 1014, 0.05, 'about 1014 N');
   assert.equal(b.governs, 'strip');
   assert.equal(b.breaking, b.strip.load);
   assert.ok(b.tension.load > b.strip.load);
@@ -98,16 +99,16 @@ test("a printed pair overlapping less than half the printer's hole_comp fails", 
 test('stripping: a looser pilot strips at a lower load, and no hole keeps the full tooth and says so', () => {
   // M3 (0.5 mm pitch): the standard's tooth stands (5/8)(√3/2)(0.5) = 0.2706 mm on the radius. A 2.5 mm hole leaves
   // (3 - 2.5) / 2 = 0.25 mm of it (92.4%), a 2.9 mm one 0.05 mm (18.5%), so the 49.48 mm² of 0.875 π d Le shrinks to
-  // match: 1114.1 N becomes about 1029 N and 206 N.
+  // match: 999.9 N (at pla.strength_z, 35 MPa) becomes about 924 N and 185 N.
   const full = stripping('M3', { depth: 6, material: 'pla' }),
     tight = stripping('M3', { depth: 6, material: 'pla', hole: 2.5 }),
     loose = stripping('M3', { depth: 6, material: 'pla', hole: 2.9 }),
     tooth = (5 / 8) * (Math.sqrt(3) / 2) * 0.5;
-  assert.equal(full.strip, 1114.1, 'no hole: the result is as it was');
+  assert.equal(full.strip, 999.9, 'no hole: the result is as it was');
   assert.equal(full.hole, null);
   assert.match(full.findings[0].text, /No hole was given, so the standard's full tooth is taken/);
-  near(tight.strip, 1114.1 * (0.25 / tooth), 0.002, 'a 2.5 mm hole');
-  near(loose.strip, 1114.1 * (0.05 / tooth), 0.002, 'a 2.9 mm hole');
+  near(tight.strip, 999.9 * (0.25 / tooth), 0.002, 'a 2.5 mm hole');
+  near(loose.strip, 999.9 * (0.05 / tooth), 0.002, 'a 2.9 mm hole');
   assert.ok(loose.strip < tight.strip && tight.strip < full.strip);
   assert.equal(tight.hole.diameter, 2.5);
   // a pilot large against the minor diameter warns
