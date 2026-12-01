@@ -17,7 +17,8 @@ bump: minor
 
 - A typed figure of the other sign from the one it replaces, or under half or over twice it (a tenth to ten times, for
   an estimate), is refused as a likely slip of the pen before anything is written; `--force` writes it as it is. A fit
-  the coupon bounds by what a fit of its kind can be is held to that bound instead, as before.
+  the coupon bounds by what a fit of its kind can be is held to that bound instead, as before, and a 0 for a figure a
+  coupon in the kit measures goes in as typed (the fixings coupon's nut slots start at 0).
 - `cad measured <project>/<assembly> --strike <date> <name>` (or `<name>=<figure>`) takes a row out of the ledger,
   and says what the rule set it went into still holds, since that is a file of its own.
 - `--table` lists every rule the assembly reads that is an estimate, a community figure or a default (it listed

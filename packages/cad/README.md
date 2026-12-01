@@ -322,7 +322,9 @@ predicted; `cad history <project>/<assembly>` shows it.
 
 A slip of the pen is refused before anything is written: an empty figure (`x1c.fit=`), a figure of the other sign
 from the one it replaces, and one under half or over twice it (a tenth to ten times, for an estimate, which is a
-guess the measurement is there to correct). A figure that really is that far out goes in with `--force`. A figure
+guess the measurement is there to correct). A 0 goes in as typed for a figure a coupon in the kit measures, since
+the coupons step either side of the kit's figure and some start at 0 (the fixings coupon's nut slots). A figure that
+really is that far out goes in with `--force`. A figure
 the coupon bounds by what a fit of its kind can be is held to that instead, and a drop or a sag is checked as it is
 read.
 

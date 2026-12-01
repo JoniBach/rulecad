@@ -123,6 +123,11 @@ test("cad measured on the template: the hole compensation moves the lid's fasten
     assert.match(struck, /rules\/x1c\.json still holds x1c\.fit = 0\.5 \(measured\)/);
     assert.doesNotMatch(cad('history', 'home/lidded-box'), /x1c\.fit/);
     assert.match(cad('history', 'home/lidded-box'), /x1c\.hole_comp: measured 0\.15/, 'the other row kept');
+
+    // a 0 a coupon in the kit prints (the fixings coupon's nut slots step 0, 0.1, 0.2) is taken as typed; a 0 for a
+    // figure no coupon prints is held to the one it replaces
+    cad.refused(/x1c\.print_gap=0 is 0 times the 0\.3 mm/, 'measured', 'home/lidded-box', 'x1c.print_gap=0');
+    assert.match(cad('measured', 'home/lidded-box', 'x1c.nut_slip=0'), /x1c\.nut_slip: measured 0 mm, predicted 0\.1/);
   } finally {
     done();
   }

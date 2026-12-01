@@ -512,8 +512,13 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     // estimate it replaces may be far out, and the drop or sag is checked where it is read; nor is a fit the coupon
     // bounds by what a fit of its kind can be, where 0 may be right). Said once every firmer check has had its say
     if (!from && !force && !known?.check && !known?.allowed) {
+      // (a 0 where a coupon in the kit measures the figure is one it prints: it steps either side of the kit's figure,
+      // and the fixings coupon's nut slots start at 0. An empty figure, which reads as 0, is refused at the command line)
       const kind = old?.kind ?? (/\bestimate\b/.test(known?.was ?? '') ? 'estimate' : null),
-        slip = slipOf(value, prior, had?.unit ?? u ?? '', kind);
+        slip =
+          value === 0 && couponOf(set, key, data, printerName(project))
+            ? null
+            : slipOf(value, prior, had?.unit ?? u ?? '', kind);
       if (slip)
         slips.push(
           `${k}=${value} ${slip} (${old ? old.kind : (known?.was ?? 'the kit')}). That is most often a slip of the pen: a diameter for a clearance, a point in the wrong place. Measure it again; if it is right, give --force to write it as it is`,
