@@ -31,7 +31,7 @@ const LEDGE_SLACK = (15 * Math.PI) / 180; // a point's supports all within a hal
  */
 /** @typedef {[number, number, number]} Point a corner in mm, Z up */
 /** @typedef {Point[]} Face a polygon: three or more corners, counter-clockwise seen from outside */
-/** @typedef {{ bed: number, overhang: number, layer?: number, support_gap?: number, bridge?: number, line?: number, print_gap?: number, foot?: number }} Printer mm and degrees; layer and line drive the sliced-layer island check; print_gap and foot (how far the first layer spreads each side) the first-layer check */
+/** @typedef {{ bed: number | [number, number, number], overhang: number, layer?: number, support_gap?: number, bridge?: number, line?: number, print_gap?: number, foot?: number }} Printer mm and degrees; bed: the build volume, one number for a cube or [x, y, z]; layer and line drive the sliced-layer island check; print_gap and foot (how far the first layer spreads each side) the first-layer check */
 /**
  * A finding: its level and words, and for programs a code (print.bridge, fit.gap, …), the numbers behind it, and where
  * it is when that's known: at, a point (the middle of it), and box, the box round the faces it's about, in mm.
@@ -72,7 +72,13 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
         ...(box && Number.isFinite(box.lo?.[0]) ? { at: box.lo.map((x, k) => (x + box.hi[k]) / 2), box } : {}),
       });
   // What can't be checked is said at the door, not found out deep inside
-  for (const k of ['bed', 'overhang'])
+  const bedOk = (b) =>
+    Number(b) > 0 || (Array.isArray(b) && b.length === 3 && b.every((x) => typeof x === 'number' && x > 0));
+  if (!bedOk(printer?.bed))
+    throw new Error(
+      `check(model, printer): the printer's "bed" is needed, a number above 0 or [x, y, z] in mm (got ${JSON.stringify(printer?.bed)}): { bed: 256, overhang: 45, layer: 0.2 }, or bed: [250, 210, 220]`,
+    );
+  for (const k of ['overhang'])
     if (!(Number(printer?.[k]) > 0))
       throw new Error(
         `check(model, printer): the printer's "${k}" is needed, a number above 0 (got ${JSON.stringify(printer?.[k])}): { bed: 256, overhang: 45, layer: 0.2 }`,
@@ -152,10 +158,12 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   const { lo, size } = bounds(polys);
   const mm = (n) => `${Number(n.toFixed(1))}`;
 
-  const over = size.filter((s) => s > printer.bed);
+  // (the build volume: one number for a cube, or [x, y, z] for a printer that is not one, a 250 × 210 × 220 mm say)
+  const bed = Array.isArray(printer.bed) ? printer.bed : [0, 1, 2].map(() => Number(printer.bed)),
+    over = size.filter((s, k) => s > bed[k]);
   f(
     over.length ? 'fail' : 'pass',
-    `${size.map(mm).join(' × ')} mm${over.length ? `: bigger than the ${printer.bed} mm bed` : ', fits the bed'}`,
+    `${size.map(mm).join(' × ')} mm${over.length ? `: bigger than the ${Array.isArray(printer.bed) ? `${bed.map(mm).join(' × ')} mm build volume` : `${printer.bed} mm bed`}` : ', fits the bed'}`,
     'print.bed',
     { size, bed: printer.bed },
   );
@@ -205,7 +213,11 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   // A face overhanging past the limit (measured from vertical) points down by more than its sine; half a degree to
   // spare, since booleans tip a 45° chamfer by hundredths of a degree. (Cosine was used before: the same at 45° only.)
   const limit = Math.sin(((printer.overhang + OVERHANG_SLACK) * Math.PI) / 180);
-  for (const p of polys) {
+  // (a face turned inside out points the wrong way: a top face turned reads as an underside, a ledge in the air.
+  // print.closed says so; here it is left out)
+  const turnedFaces = turnedIn(polys, parts, eps);
+  for (const [at, p] of polys.entries()) {
+    if (turnedFaces.has(at)) continue;
     const n = areaNormal(p),
       area = Math.hypot(...n) / 2,
       nz = n[2] / (2 * area || 1);
@@ -219,7 +231,7 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
       flatDown.push({ p, z: zmin, area }); // a flat underside above the bed
     else if (nz < -limit) {
       support += area;
-      zs.push(zmin);
+      zs.push(zmin, zmax);
       grow(overBox, p);
     }
     if (nz > 1 - eps) flatUp.push({ p, z: zmax });
@@ -251,36 +263,32 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
     );
 
   // Flat undersides: on a breakaway support, or bridged
-  const gap = printer.support_gap ?? 0.2,
-    inside = (pt, poly) => {
-      // point in the xy footprint of a convex face
-      let sign = 0;
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i],
-          b = poly[(i + 1) % poly.length],
-          c = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0]);
-        if (Math.abs(c) < 1e-9) continue;
-        if (sign && Math.sign(c) !== sign) return false;
-        sign = Math.sign(c);
-      }
-      return true;
-    };
-  const centroid = (p) => [0, 1].map((k) => p.reduce((s, v) => s + v[k], 0) / p.length);
+  const gap = printer.support_gap ?? 0.2;
   // (a breakaway gap, or two layers: a part printed in place rests on what is two layers under it as it does on the bed)
   const nearBed = Math.max(gap * 1.5, 2 * (printer.layer ?? 0.2));
-  const held = flatDown.filter((d) =>
-    flatUp.some((u) => d.z - u.z > eps && d.z - u.z <= nearBed + eps && inside(centroid(d.p), u.p)),
-  );
-  if (held.length)
-    f(
-      'pass',
-      `${mm(held.reduce((s, d) => s + d.area, 0))} mm² rests on a breakaway support (${mm(gap)} mm gap): snip it off after printing`,
-      'print.breakaway',
-      { area: held.reduce((s, d) => s + d.area, 0), gap },
-    );
+  // How much of each underside lies over a support's top, seen from above: the underside clipped to each top a gap
+  // below it (#407: its centre over one was taken for all of it, so a 40 mm slab on a 14 mm pad was all held). Held
+  // whole, it is the breakaway's; held in part, the rest goes on to the bridge, ledge and mid-air checks below, which
+  // measure it to the tops' edges as well as to the walls
+  for (const d of flatDown) {
+    d.covered = 0;
+    for (const u of flatUp) if (d.z - u.z > eps && d.z - u.z <= nearBed + eps) d.covered += overlap(d.p, u.p);
+    d.covered = Math.min(d.covered, d.area);
+  }
+  // (whole, but for a hairline round its edge: a support a boolean cut a hair smaller still holds all of it)
+  const wholly = (d) => d.covered > 0 && d.area - d.covered <= Math.max(1e-3, 1e-3 * d.area);
+  const held = flatDown.filter(wholly);
   // And the bed is a support too: an underside within a breakaway gap of it (a smoothed base's facets a hair up) is
   // squashed on to it with the first layer, not printed in the air
   const onBed = flatDown.filter((d) => !held.includes(d) && d.z - lo[2] <= nearBed + eps);
+  const heldArea = flatDown.reduce((s, d) => s + (onBed.includes(d) ? 0 : d.covered), 0);
+  if (heldArea > 0.5 || held.length)
+    f(
+      'pass',
+      `${mm(heldArea)} mm² rests on a breakaway support (${mm(gap)} mm gap): snip it off after printing`,
+      'print.breakaway',
+      { area: heldArea, gap },
+    );
   if (onBed.length)
     f(
       'pass',
@@ -505,6 +513,7 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
         line: printer.line ?? LINE,
         firstGap,
         flats: judged,
+        support_gap: gap,
       }),
       isl = sliced.islands;
     // A big part whose first layer is cut up (bars, spokes, a skeleton) has far more edge to lift than a plain footprint
@@ -571,25 +580,39 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
 
   // Closed: every edge is matched by an edge running the other way. An edge that meets the middle of a longer edge
   // (a T-junction, left by booleans) is still closed if the edges along the other side cover it exactly.
-  const { gaps, tjunctions, hairlines } =
-    parts && parts.length > 1
-      ? parts
-          .map((p) => seams(p.triangles, eps))
-          .reduce(
-            (s, x) => ({
-              gaps: s.gaps + x.gaps,
-              tjunctions: s.tjunctions + x.tjunctions,
-              hairlines: s.hairlines + x.hairlines,
-            }),
-            { gaps: 0, tjunctions: 0, hairlines: 0 },
-          )
-      : seams(polys, eps);
-  if (gaps)
+  // A face turned inside out is matched along its edges by edges running the same way, not the other: said as that,
+  // not as holes (#407)
+  const {
+    gaps,
+    tjunctions,
+    hairlines,
+    flipped: turned,
+  } = parts && parts.length > 1
+    ? parts
+        .map((p) => seams(p.triangles, eps))
+        .reduce(
+          (s, x) => ({
+            gaps: s.gaps + x.gaps,
+            tjunctions: s.tjunctions + x.tjunctions,
+            hairlines: s.hairlines + x.hairlines,
+            flipped: s.flipped + x.flipped,
+          }),
+          { gaps: 0, tjunctions: 0, hairlines: 0, flipped: 0 },
+        )
+    : seams(polys, eps);
+  if (gaps || turned)
     f(
       'warn',
-      `${gaps === 1 ? '1 edge' : `${gaps} edges`} with nothing on the other side: ${gaps === 1 ? 'a hole' : 'holes'} in the surface (slicers may repair ${gaps === 1 ? 'it' : 'them'})`,
+      [
+        turned &&
+          `${turned === 1 ? '1 face' : `${turned} faces`} turned inside out: ${turned === 1 ? 'its' : 'their'} corners run the wrong way round, so ${turned === 1 ? 'it points' : 'they point'} into the solid. Reverse ${turned === 1 ? 'its' : 'their'} corners, or export again`,
+        gaps &&
+          `${gaps === 1 ? '1 edge' : `${gaps} edges`} with nothing on the other side: ${gaps === 1 ? 'a hole' : 'holes'} in the surface (slicers may repair ${gaps === 1 ? 'it' : 'them'})`,
+      ]
+        .filter(Boolean)
+        .join('; '),
       'print.closed',
-      { gaps },
+      { gaps, flipped: turned },
     );
   else
     f(
@@ -612,6 +635,55 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
       }
   return out;
 }
+// The faces turned inside out, by their place in polys: part by part when parts print together (their shared faces
+// meet back to back, as no one solid's do)
+function turnedIn(polys, parts, eps) {
+  if (!(parts && parts.length > 1)) return flipped(polys, eps);
+  const key = (p) => p.map((v) => v.join(',')).join('|'),
+    bad = new Set();
+  for (const part of parts) for (const i of flipped(part.triangles, eps)) bad.add(key(part.triangles[i]));
+  const out = new Set();
+  if (bad.size) polys.forEach((p, i) => bad.has(key(p)) && out.add(i));
+  return out;
+}
+
+// The area two convex faces share, seen from above (z left out), in mm²: the first clipped to the second, edge by edge
+function overlap(p, q) {
+  for (let k = 0; k < 2; k++)
+    if (
+      Math.max(...p.map((v) => v[k])) <= Math.min(...q.map((v) => v[k])) ||
+      Math.max(...q.map((v) => v[k])) <= Math.min(...p.map((v) => v[k]))
+    )
+      return 0;
+  const side = Math.sign(areaNormal(q)[2]);
+  if (!side) return 0;
+  let poly = p.map((v) => [v[0], v[1]]);
+  for (let i = 0; i < q.length && poly.length; i++) {
+    const a = q[i],
+      b = q[(i + 1) % q.length],
+      at = (v) => side * ((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])),
+      next = [];
+    poly.forEach((v, k) => {
+      const w = poly[(k + 1) % poly.length],
+        sv = at(v),
+        sw = at(w);
+      if (sv >= 0) next.push(v);
+      if (sv >= 0 !== sw >= 0) {
+        const t = sv / (sv - sw);
+        next.push([v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1])]);
+      }
+    });
+    poly = next;
+  }
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const v = poly[i],
+      w = poly[(i + 1) % poly.length];
+    a += v[0] * w[1] - w[0] * v[1];
+  }
+  return Math.abs(a) / 2;
+}
+
 // The findings that say part of a print hangs on nothing: an overhang tick beside one of them is no tick
 const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 'print.islands', 'print.island']);
 
@@ -896,6 +968,8 @@ export function seams(polys, eps = 1e-3) {
     hairlines = 0;
   for (const [a, b] of segs) {
     if ((count.get(`${key(b)}|${key(a)}`) || 0) > 0) continue;
+    // matched, but by an edge running the same way: a face turned inside out beside it (counted by flipped, below)
+    if ((count.get(`${key(a)}|${key(b)}`) || 0) > 1) continue;
     // Reverse pieces on this edge, as stretches of it from b (0) to a (1): together they must cover all of it. They may
     // overlap (booleans can cut the faces on the other side in more than one way), so it's their union that counts.
     const len = d(a, b),
@@ -914,7 +988,64 @@ export function seams(polys, eps = 1e-3) {
     else if (hairline(a, b)) hairlines++;
     else gaps++;
   }
-  return { gaps, tjunctions, hairlines };
+  return { gaps, tjunctions, hairlines, flipped: flipped(polys, eps).size };
+}
+
+/**
+ * The faces turned inside out: those whose corners run the other way round from the faces about them. Faces that meet
+ * along an edge run along it in opposite directions when both point out; a face whose neighbours all run with it is
+ * the wrong way round. Across each set of faces joined edge to edge, the fewer that disagree with the rest are the ones
+ * turned (a solid turned wholly inside out is check()'s print.inside-out, not this).
+ * @param {Face[]} polys @param {number} [eps] corners closer than this are one
+ * @returns {Set<number>} the turned faces' places in polys
+ */
+export function flipped(polys, eps = 1e-3) {
+  const key = (v) => v.map((c) => Math.round(c / eps)).join(','),
+    edges = new Map();
+  // (a sliver thinner than a hairline, its corners nearly in a line, as a boolean leaves, points no way at all: it
+  // neither turns nor is turned)
+  const thin = (p) => {
+    const n = areaNormal(p),
+      longest = Math.max(...p.map((v, k) => Math.hypot(...sub(p[(k + 1) % p.length], v))));
+    return Math.hypot(...n) / (longest || 1) < HAIRLINE;
+  };
+  polys.forEach(
+    (p, i) =>
+      thin(p) ||
+      p.forEach((a, k) => {
+        const ka = key(a),
+          kb = key(p[(k + 1) % p.length]);
+        if (ka === kb) return;
+        const e = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        if (!edges.has(e)) edges.set(e, []);
+        edges.get(e).push([i, ka < kb ? 1 : -1]);
+      }),
+  );
+  // each face's neighbours across an edge only two faces share, and whether they agree (run it opposite ways)
+  const next = polys.map(() => []);
+  for (const faces of edges.values())
+    if (faces.length === 2) {
+      const [[i, di], [j, dj]] = faces,
+        agree = di !== dj;
+      next[i].push([j, agree]);
+      next[j].push([i, agree]);
+    }
+  const side = new Int8Array(polys.length).fill(-1),
+    out = new Set();
+  for (let s = 0; s < polys.length; s++) {
+    if (side[s] >= 0) continue;
+    const group = [s];
+    side[s] = 0;
+    for (let n = 0; n < group.length; n++)
+      for (const [j, agree] of next[group[n]])
+        if (side[j] < 0) {
+          side[j] = agree ? side[group[n]] : 1 - side[group[n]];
+          group.push(j);
+        }
+    const turned = group.filter((i) => side[i] === 1);
+    for (const i of turned.length * 2 <= group.length ? turned : group.filter((g) => side[g] === 0)) out.add(i);
+  }
+  return out;
 }
 
 /**
@@ -934,17 +1065,22 @@ export function seams(polys, eps = 1e-3) {
  * grid of a quarter of the print line and opened by half a line, so anything narrower than a line (which the slicer
  * never extrudes) is not a region, and the rest is compared by pixels.
  * @param {Face[]} polys the closed mesh
- * @param {{ layer?: number, overhang?: number, line?: number, firstGap?: number, flats?: Face[], onLayer?: (layer: number, layers: number) => void }} printer
+ * @param {{ layer?: number, overhang?: number, line?: number, firstGap?: number, flats?: Face[], support_gap?: number, onLayer?: (layer: number, layers: number) => void }} printer
  *   layer height, overhang limit (degrees from vertical), the line width; firstGap: how far apart two parts must stand
  *   on the first layer; flats: flat undersides judged on their own (bridges, ledges), whose first layer is left out of
- *   the overhang, just over each face and nowhere else; onLayer: called as each layer is cut (progress)
+ *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
+ *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
+ *   onLayer: called as each layer is cut (progress)
  * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, overhang: number }}
  *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
  *   many layers were cut; and overhang: the area (mm²) of layers lying further out than the one below can hold, but
  *   for what lies right over one of the flats
  */
-const SPANS = [5, 20]; // layers: the spans a lean is held over (see islands)
-export function islands(polys, { layer = 0.2, overhang = 45, line = LINE, firstGap = 0, flats = [], onLayer } = {}) {
+const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
+export function islands(
+  polys,
+  { layer = 0.2, overhang = 45, line = LINE, firstGap = 0, flats = [], support_gap = 0, onLayer } = {},
+) {
   if (!(layer > 0) || !(line > 0) || !(overhang > 0 && overhang < 90))
     throw new Error(
       `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
@@ -964,9 +1100,15 @@ export function islands(polys, { layer = 0.2, overhang = 45, line = LINE, firstG
   // That line's grace is for a ledge, once. A wall that leans on, layer after layer, would take it every layer (at
   // 0.2 mm layers and a 0.42 mm line, a 72° lean would pass), so each layer is also held against the ones SPANS
   // layers down, with the same single line's grace over the whole span: the longer a lean goes on, the nearer to the
-  // limit it is held.
+  // limit it is held. The shortest span is two layers, so even a lean over two layers takes the grace once: a collar
+  // leaning 75° over a millimetre, or a trapezoidal thread's flank, steps out half a line a layer and passed (#407).
   const reachOver = SPANS.map((n) => Math.ceil((n * step) / pitch) + 2 * r2),
     history = [];
+  // A breakaway support: an underside a support gap above a flat top (the gap, or two layers, as check() takes it)
+  // slices to a layer or two with nothing there. The layer over that gap is held by the layers within it below, so a
+  // part on a breakaway support is not also an island (#407). Without a support_gap, every layer is held by the one
+  // just below it only.
+  const gapLayers = support_gap > 0 ? Math.floor(Math.max(1.5 * support_gap, 2 * layer) / layer + 1e-6) : 0;
   const tris = [];
   for (const p of polys) for (let i = 1; i < p.length - 1; i++) tris.push([p[0], p[i], p[i + 1]]);
   const zmin = tris.map((t) => Math.min(t[0][2], t[1][2], t[2][2])),
@@ -1165,6 +1307,13 @@ export function islands(polys, { layer = 0.2, overhang = 45, line = LINE, firstG
     }
     if (below) {
       held = dilate(below, reach); // where this layer may lie: on the one below, or a step out from it
+      for (let k = 2; k <= gapLayers + 1 && L - k >= 0; k++) {
+        // (or across a breakaway support's gap, on what lies a gap below)
+        const far = history[L - k];
+        if (!far || far === below) continue;
+        const over = dilate(far, reach);
+        for (let n = 0; n < nx * ny; n++) if (over[n]) held[n] = 1;
+      }
       // What lies right over a flat underside judged on its own (a bridge, a ledge) is that finding's, not an overhang
       // here: each face drawn, and grown a pixel for the drawing's rounding
       let mask = null;
