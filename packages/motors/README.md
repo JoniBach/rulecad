@@ -69,7 +69,9 @@ package's `vocabulary.json`), handed in where the name goes.
 gives the same as numbers, with what's wrong (a plate too thin for its screws, a boss pocket as deep as the plate, a
 screw that does not hold in the motor's thread). Clearances come from the printer's rules (`fit`, `hole_comp`). The
 screws are `@rulecad/fixings` models (`fixingModel`), and their holes and counterbores are its `hole` (a clearance hole)
-and `counterbore`, so a printer of your own or a screw you've measured carries through.
+and `counterbore`, so a printer of your own or a screw you've measured carries through. The negative is a closed
+solid whichever `ops` joins its pieces (JSCAD's leave seams, which are joined), so the Manifold engine reads it without
+falling back to JSCAD; `motor` and `motorParts` are closed solids too.
 
 `screw` is a fixing's name: a thread (`'M3'`), whose length is worked out from the plate, or a whole screw
 (`'M3x8 cap'`), whose length is checked as it is. Where the motor's holes are tapped, the screw is on their thread
@@ -88,7 +90,8 @@ So an M3x6 through a 6 mm plate into a NEMA 17 fails (it ends at the motor's fac
 Where the part goes: on the shaft's side of the mounting face, z from 0 to `plate`, so the boss enters a pocket and the
 shaft passes through. A servo goes through the part instead: its body down a slot, its tabs on top, z from `-plate` to 0.
 
-`bore(model, { depth, fit?, printer? }, ops?)` is the hole a gear or hub takes, with the shaft's flat in it. The shaft
+`bore(model, { depth, fit?, printer? })` is the hole a gear or hub takes, with the shaft's flat in it, drawn as one
+closed solid (a design's `ops`, passed as a third argument, is not needed). The shaft
 goes in from z = 0 with its tip at `depth`: the flat is cut only where the flat is, so a bore deeper than the flat is
 round at its mouth and the shaft's round root can pass. `boreModel` warns of a bore that grips too little of the shaft
 or misses its flat. Its fit, `slide` (the default, measured on the fit bar) or `press`, is `@rulecad/shapes`'

@@ -9,10 +9,10 @@
 // ring. The links move as the rigid four-bar's (the pseudo-rigid-body model, Howell 2001), each hinge a torsion
 // spring EI / l at its web's middle. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
+import { subtract, union } from './booleans.mjs';
 import { livingHingeModel, materialOf } from './core.mjs';
 
 const { circle, polygon, rectangle } = jscad.primitives;
-const { subtract, union } = jscad.booleans;
 const { extrudeLinear } = jscad.extrusions;
 const { rotateZ, translate } = jscad.transforms;
 

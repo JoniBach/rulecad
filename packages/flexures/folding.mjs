@@ -9,11 +9,11 @@
 // off the bed (a valley fold seen from above). Angles in poses are in degrees, as a cad assembly's are; the models'
 // strain(θ) take radians, as the package's other hinges do. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
+import { union, subtract } from './booleans.mjs';
 import { letJointModel, need, materialOf } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 
 const { cuboid, cylinder, polygon } = jscad.primitives;
-const { union, subtract } = jscad.booleans;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, rotateZ, transform } = jscad.transforms;
 

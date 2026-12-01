@@ -11,9 +11,9 @@
 // import it, and flexures.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
 import jscad from '@jscad/modeling';
+import { union, subtract } from './booleans.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
-const { union, subtract } = jscad.booleans;
 const { translate } = jscad.transforms;
 
 /** @typedef {{ length: number, thickness: number, width: number }} Leaf a beam: along x, bending along y, width up z */
@@ -221,12 +221,12 @@ export function beamProfile({ length: L, thickness: t, taper = 0, fillet = 0, le
   return (s) => Math.max(core(s), r ? round(s, 0) : 0, r && (ends === 'guided' || tip) ? round(s, L) : 0);
 }
 function beam(p, ends) {
-  const { length: L, width } = p,
-    half = beamProfile(p, ends),
-    n = Math.max(60, Math.ceil(L / 0.25)),
-    r = p.fillet || 0,
-    into = p.into ?? 0;
-  const xs = [
+  return jscad.extrusions.extrudeLinear({ height: p.width }, beamOutline(p, ends));
+}
+// Where a shaped beam's outline has its corners along it: every quarter mm or closer, and closer still in its rounds
+function xsOf({ length: L, fillet: r = 0 }) {
+  const n = Math.max(60, Math.ceil(L / 0.25));
+  return [
     ...new Set([
       ...Array.from({ length: n + 1 }, (_, i) => (L * i) / n),
       ...Array.from({ length: 25 }, (_, i) => (r * i) / 24),
@@ -235,6 +235,13 @@ function beam(p, ends) {
   ]
     .filter((x) => x >= 0 && x <= L)
     .sort((a, b) => a - b);
+}
+// A shaped beam's outline in the plane (x along it, y across), as beam() extrudes it
+function beamOutline(p, ends) {
+  const { length: L } = p,
+    half = beamProfile(p, ends),
+    into = p.into ?? 0,
+    xs = xsOf(p);
   const tipHeld = ends === 'guided' || p.tip,
     core = p.thickness / 2; // the run-on into a block is the beam's own thickness, so where the beam is flush with the block's edge nothing pokes out
   const ends2 = [
@@ -254,7 +261,7 @@ function beam(p, ends) {
   ];
   const lower = ends2.map(([x, y]) => [x, -y]),
     upper = ends2.slice().reverse(); // anticlockwise: along the underside, back along the top
-  return jscad.extrusions.extrudeLinear({ height: width }, jscad.primitives.polygon({ points: [...lower, ...upper] }));
+  return jscad.primitives.polygon({ points: [...lower, ...upper] });
 }
 /**
  * A shaped beam's model, from its own profile: a leaf (a force at the tip) or a guided beam (the far end held from
@@ -351,11 +358,24 @@ export function parallelGuide(p) {
     s = shuttle ?? end,
     b = base ?? end,
     y = (gap + thickness) / 2;
+  const across = gap + 2 * thickness + 2 * (p.fillet || 0); // the blocks reach past the beams' rounds, so each round meets a face
+  const half = beamProfile(p, 'guided'),
+    A = across / 2;
+  if (shaped(p) && xsOf(p).every((x) => y - half(x) > 0)) {
+    // Shaped leaves: the outline of blocks and leaves together, drawn round in the plane (the window between the leaves
+    // a hole in it) and stood up, so the solid is one extrusion. A union of the solids loses slivers along a tapered
+    // leaf's faces, leaving holes, and JSCAD's union of outlines rounds corners off
+    const xs = xsOf(p),
+      edge = (sign, off) => xs.map((x) => [x, sign * (y + off * half(x))]);
+    const outer = [[-b, -A], ...edge(-1, 1), [length + s, -A], [length + s, A], ...edge(1, 1).reverse(), [-b, A]],
+      window = [...edge(1, -1), ...edge(-1, -1).reverse()]; // clockwise: a hole
+    const sides = [outer, window].flatMap((loop) => loop.map((q, i) => [q, loop[(i + 1) % loop.length]]));
+    return jscad.extrusions.extrudeLinear({ height: width }, jscad.geometries.geom2.create(sides));
+  }
   const one = (sign) =>
     shaped(p)
       ? translate([0, sign * y, 0], beam(p, 'guided'))
       : block(length / 2, sign * y, width / 2, [length, thickness, width]);
-  const across = gap + 2 * thickness + 2 * (p.fillet || 0); // the blocks reach past the beams' rounds, so each round meets a face
   return union(
     block(-b / 2, 0, width / 2, [b, across, width]),
     one(1),

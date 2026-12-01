@@ -17,6 +17,8 @@
 //     from the point at on its face (centred), depth into it. Its top is a bridge as wide as the opening: given the
 //     printer's bridge, a wider one rises at 45° each side to a flat that wide (height is the square part)
 import jscad from '@jscad/modeling';
+import { lathe, teardrop } from './profiles.mjs';
+import { seal } from './seal.mjs';
 
 const { cylinder, cylinderElliptic, cuboid } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
@@ -68,19 +70,21 @@ function sizes(what, o) {
 }
 
 /** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`. */
-export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop = across(into) }) {
+export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop: tear_ = across(into) }) {
   sizes('countersink', { hole, head, length });
-  const up = teardrop ? UP[into] : null,
-    cone = (head - hole) / 2;
-  return along(
-    union(
-      tear(head / 2, head / 2, OUT, 0, up),
-      tear(head / 2, hole / 2, 0, -cone, up),
-      tear(hole / 2, hole / 2, -cone / 2, -length, up),
-    ),
-    into,
-    at,
-  ); // overlapping, not touching: clean seams
+  const up = tear_ ? UP[into] : null,
+    cone = (head - hole) / 2,
+    rings = [
+      [head / 2, OUT],
+      [head / 2, 0],
+      [hole / 2, -cone],
+      // (a cutter shorter than its cone still has the whole cone, so the head sits flush, as it always has)
+      ...(length > cone ? [[hole / 2, -length]] : []),
+    ];
+  // One outline, the head, the cone and the hole, drawn as one closed solid: no seams between pieces for a boolean to
+  // leave open. Across a part every section is a teardrop (36 corners round its 270° of circle: the corners of a
+  // whole circle of 48); going up or down it is turned, 48 faces round
+  return along(up ? teardrop(rings, up, 36) : lathe(rings, 48), into, at);
 }
 
 /** A round hole across a part, with a 45° roof so it prints without support. */
@@ -124,15 +128,18 @@ export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z', br
 /** Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part. */
 export function crushRibs({ at, into, z, radius, protrude }) {
   sizes('crushRibs', { radius, protrude });
-  return union(
-    ...at.map(([x, y], i) => {
-      const [nx, ny] = into[i] || into[0],
-        back = radius - protrude;
-      return translate(
-        [x - nx * back, y - ny * back, (z[0] + z[1]) / 2],
-        cylinder({ radius, height: z[1] - z[0], segments: 24 }),
-      );
-    }),
+  // (ribs close enough to cross: their seams joined, so the ribs are one closed solid)
+  return seal(
+    union(
+      ...at.map(([x, y], i) => {
+        const [nx, ny] = into[i] || into[0],
+          back = radius - protrude;
+        return translate(
+          [x - nx * back, y - ny * back, (z[0] + z[1]) / 2],
+          cylinder({ radius, height: z[1] - z[0], segments: 24 }),
+        );
+      }),
+    ),
   );
 }
 

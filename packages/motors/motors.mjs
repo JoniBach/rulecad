@@ -17,7 +17,7 @@ import bldc2204 from '@rulecad/rules/bldc2204.json' with { type: 'json' };
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
 import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } from '@rulecad/fixings';
-import { shaftBore, SHAFT_FITS } from '@rulecad/shapes';
+import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 
 export { driver, setting, powerBudget, DRIVER_EFFICIENCY } from './drivers.mjs';
 
@@ -25,6 +25,9 @@ const { cuboid, cylinder, polygon } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
 const { translate } = jscad.transforms;
 const booleans = { union: jscad.booleans.union, subtract: jscad.booleans.subtract };
+// A solid with the seams JSCAD's booleans leave joined (shapes' seal), so Manifold and slicers read it as closed: a
+// design's own ops may be JSCAD's. Anything else a design's ops give back (Manifold's is closed already) passes as it is
+const closed = (g) => (jscad.geometries.geom3.isA(g) ? seal(g) : g);
 
 const CATALOGUE = Object.fromEntries([nema17, nema14, byj, n20, sg90, mg90s, bldc2204].map((s) => [s.name, s]));
 const key = (s) =>
@@ -280,13 +283,74 @@ function dSection(d, flats, across) {
         const t = from + ((to - from) * i) / n;
         pts.push([r * Math.cos(t), r * Math.sin(t)]);
       }
-    return pts;
+    return distinctCorners(pts);
   }
   for (let i = 0; i <= n * 2; i++) {
     const t = Math.PI - a0 + ((Math.PI + 2 * a0) * i) / (n * 2);
     pts.push([r * Math.cos(t), r * Math.sin(t)]);
   } // round the far side, from one end of the flat to the other
-  return pts;
+  return distinctCorners(pts);
+}
+// A loop's corners with any that falls on the one before it taken out (a flat as wide as the shaft has no length, and
+// a corner given twice makes an edge that faces share wrongly)
+function distinctCorners(pts) {
+  return pts.filter((p, i) => {
+    const q = pts[(i + pts.length - 1) % pts.length];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9;
+  });
+}
+
+// A bore that is round from z0 to z1 and has the shaft's flats from z1 to z2, drawn as one closed solid face by face
+// (a union of a round and a flatted prism leaves seams, and edges where four faces meet). The round section is the
+// flatted one with the circle filled back in past each flat, so the two share their corners on the round
+function steppedBore(d, flats, across, z0, z1, z2) {
+  const { geom3, poly3 } = jscad.geometries,
+    flat = dSection(d, flats, across),
+    r = d / 2,
+    turn = 2 * Math.PI,
+    round = [],
+    lifts = [];
+  const angle = ([x, y]) => Math.atan2(y, x);
+  // the angle each edge of the flatted section spans: the round's edges all span the same small step, a flat far more
+  const spans = flat.map((p, i) => (((angle(flat[(i + 1) % flat.length]) - angle(p)) % turn) + turn) % turn),
+    step = Math.min(...spans);
+  for (let i = 0; i < flat.length; i++) {
+    const p = flat[i],
+      q = flat[(i + 1) % flat.length],
+      span = spans[i];
+    round.push(p);
+    // a flat: its chord from p to q, the circle past it put back, SEG corners to a whole turn (a flat narrower than half
+    // a SEG step is left as it is, a chord a hair inside the circle)
+    if (span > 1.5 * step && span > turn / SEG / 2) {
+      const n = Math.max(2, Math.ceil(span / (turn / SEG))),
+        cap = [p];
+      for (let j = 1; j < n; j++) {
+        const t = angle(p) + (span * j) / n;
+        round.push([r * Math.cos(t), r * Math.sin(t)]);
+        cap.push(round.at(-1));
+      }
+      lifts.push([...cap, q]);
+    }
+  }
+  const at = (z) => (pts) => pts.map(([x, y]) => [x, y, z]);
+  const sides = (loop, lo, hi) =>
+    loop.map((p, i) => {
+      const q = loop[(i + 1) % loop.length];
+      return [
+        [...p, lo],
+        [...q, lo],
+        [...q, hi],
+        [...p, hi],
+      ];
+    });
+  const faces = [
+    at(z0)(round).reverse(),
+    ...sides(round, z0, z1),
+    ...lifts.map(at(z1)), // where the round stops and the flats start: the circle's segment past each flat, facing up
+    ...sides(flat, z1, z2),
+    at(z2)(flat),
+  ];
+  return geom3.create(faces.map((f) => poly3.create(f)));
 }
 
 /**
@@ -298,7 +362,7 @@ function dSection(d, flats, across) {
 export function motor(m, ops = booleans) {
   isModel('motor', m);
   const { body, shaft } = motorParts(m, ops);
-  return shaft ? ops.union(body, shaft) : body;
+  return shaft ? closed(ops.union(body, shaft)) : body;
 }
 
 /**
@@ -359,7 +423,7 @@ export function motorParts(m, ops = booleans) {
       solid,
       h.holes.map((p) => disc(h.diameter, -h.earThickness - 1, 1, p)),
     );
-  return { body: solid, shaft: rod };
+  return { body: closed(solid), shaft: rod && closed(rod) };
 }
 
 // The printer's clearances, from its rule set, with a design's own printer laid over them
@@ -562,7 +626,7 @@ export function mount(m, p, ops = booleans) {
       ),
     );
     for (const x of holes) cuts.push(disc(x.diameter, -plate - over, over, x.at));
-    return ops.union(cuts);
+    return closed(ops.union(cuts));
   }
   if (pocket && pocketDepth) cuts.push(disc(pocket, -over, pocketDepth));
   cuts.push(disc(shaftHole, -over, plate + over));
@@ -604,7 +668,7 @@ export function mount(m, p, ops = booleans) {
         ),
       );
   }
-  return ops.union(cuts);
+  return closed(ops.union(cuts));
 }
 
 /**
@@ -674,23 +738,19 @@ export function boreModel(m, p) {
 /**
  * The bore a gear or hub takes for the motor's shaft, to subtract: round where the round of the shaft passes, with
  * the flat where the flat is. The shaft goes in from z = 0, its tip going to z = depth.
+ * The bore is drawn as one closed solid, so it needs no booleans: a design's v.ops, which designs have passed as a
+ * third argument, is not needed (and does no harm).
  * @param {Motor} m @param {{ depth: number, tip?: number, fit?: 'slide' | 'press', printer?: object }} p as boreModel
- * @param {{ union: Function, subtract: Function }} [ops] @returns {object} a JSCAD solid to subtract
+ * @returns {object} a JSCAD solid to subtract
  */
-export function bore(m, p, ops = booleans) {
+export function bore(m, p) {
   const b = boreModel(m, p),
-    parts = [],
     over = 0.5;
-  if (b.flatFrom > 0) parts.push(disc(b.diameter, -over, b.flatFrom + 0.001));
-  if (b.flats)
-    parts.push(
-      translate(
-        [0, 0, b.flatFrom > 0 ? b.flatFrom : -over],
-        extrude(b.depth - (b.flatFrom > 0 ? b.flatFrom : -over) + over, dSection(b.diameter, b.flats, b.across)),
-      ),
-    );
-  else parts.push(disc(b.diameter, -over, b.depth + over));
-  return parts.length > 1 ? ops.union(parts) : parts[0];
+  if (!b.flats) return disc(b.diameter, -over, b.depth + over);
+  if (!(b.flatFrom > 0))
+    return translate([0, 0, -over], extrude(b.depth + 2 * over, dSection(b.diameter, b.flats, b.across)));
+  // round below the flat, flatted above it: one solid
+  return steppedBore(b.diameter, b.flats, b.across, -over, b.flatFrom, b.depth + over);
 }
 
 /** A motor is bought, so a part list can't print one. @param {Motor} m @returns {{ level: 'fail', text: string, code: string }[]} */

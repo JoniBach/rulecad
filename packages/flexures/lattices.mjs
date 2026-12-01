@@ -12,11 +12,11 @@
 // Drawn flat: the cells lie in the bed's plane, so every wall bends within its layers, and the block is printed on
 // its face. Units: mm, N, MPa, degrees for the cell's angle.
 import jscad from '@jscad/modeling';
+import { subtract, union } from './booleans.mjs';
 import { frame, subdivide } from '@rulecad/fea/frame';
 import { materialOf } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
-const { subtract, union } = jscad.booleans;
 const { translate } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 

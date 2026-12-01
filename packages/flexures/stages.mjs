@@ -5,6 +5,7 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa,
 // radians in the models (degrees where a parameter says so).
 import jscad from '@jscad/modeling';
+import { union, subtract } from './booleans.mjs';
 import {
   beamProfile,
   need,
@@ -19,7 +20,6 @@ import { beamSystem } from './beams.mjs';
 import { stepTo, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 
 const { polygon, circle } = jscad.primitives;
-const { union, subtract } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, rotateZ } = jscad.transforms;

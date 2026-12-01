@@ -53,7 +53,16 @@ copy(
 const browser = {
   robots: ['robots.mjs', 'kinematics.mjs', 'reach.mjs', 'svg.mjs', 'toolpath.mjs', 'gait.mjs'],
   variables: ['variables.mjs'],
-  shapes: ['shapes.mjs', 'enclosure.mjs', 'features.mjs', 'seats.mjs', 'ops.mjs', 'optimised.mjs'],
+  shapes: [
+    'shapes.mjs',
+    'enclosure.mjs',
+    'features.mjs',
+    'seats.mjs',
+    'profiles.mjs',
+    'seal.mjs',
+    'ops.mjs',
+    'optimised.mjs',
+  ],
   fit: ['fit.mjs'],
   printcheck: ['printcheck.mjs'],
   'keyboard-layout': ['keyboard-layout.mjs'],

@@ -17,11 +17,11 @@
 // turns twice as far as its squares. Drawn flat at rest (α0), the sheet in the bed's plane, so every neck bends
 // within its layers. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
+import { subtract, union } from './booleans.mjs';
 import { grid, analyse } from '@rulecad/fea';
 import { materialOf } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
-const { subtract, union } = jscad.booleans;
 const { translate } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 

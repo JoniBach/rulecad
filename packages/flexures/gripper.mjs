@@ -13,10 +13,10 @@
 // at +y and the lower one its mirror at -y, the print from z = 0 up to the width. The horn turns in the print's own
 // plane (a design cuts the room it sweeps from its ground, as the bench gripper does). Units: mm, N, MPa, degrees.
 import jscad from '@jscad/modeling';
+import { union, subtract } from './booleans.mjs';
 import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict } from './core.mjs';
 
 const { rectangle, roundedRectangle, circle, polygon } = jscad.primitives;
-const { union, subtract } = jscad.booleans;
 const { translate, mirrorY } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
@@ -26,11 +26,15 @@ const G = 9.80665,
   n2 = (x, d = 2) => String(Number(x.toFixed(d)));
 const rect = (x0, x1, y0, y1) => rectangle({ size: [x1 - x0, y1 - y0], center: [(x0 + x1) / 2, (y0 + y1) / 2] });
 // A round for an inside corner at (x, y): the r × r square in the empty quarter (sx, sy) less a circle, as one outline.
-// (Added to the parts, not grown and shrunk: JSCAD's 2D offsets leave outlines its booleans then lose)
+// (Added to the parts, not grown and shrunk: JSCAD's 2D offsets leave outlines its booleans then lose.) Its straight
+// sides run on a hundredth of a mm into the two parts it fills between, so the union overlaps them: laid edge to edge,
+// JSCAD's union can leave the corner pinched to a point, an edge four faces share once stood up
 function fillet(x, y, sx, sy, r) {
   if (!(r > 0)) return null;
-  const pts = [
-      [x, y],
+  const e = 0.01,
+    pts = [
+      [x - sx * e, y - sy * e],
+      [x + sx * r, y - sy * e],
       [x + sx * r, y],
     ],
     cx = x + sx * r,
@@ -39,7 +43,7 @@ function fillet(x, y, sx, sy, r) {
     const a = (Math.PI / 2) * (i / 16);
     pts.push([cx - sx * r * Math.sin(a), cy - sy * r * Math.cos(a)]);
   }
-  pts.push([x, y + sy * r]);
+  pts.push([x, y + sy * r], [x - sx * e, y + sy * r]);
   return polygon({ points: sx * sy > 0 ? pts : pts.reverse() });
 }
 

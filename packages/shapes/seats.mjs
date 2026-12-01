@@ -12,16 +12,19 @@
 //   shaftShoulder(shaft, { shoulder, height, at })  a collar to add to a printed shaft, stood up: flat on top, 45° below
 //   clipGroove(shaft, { width, depth, at })         a ring to subtract from a printed shaft, stood up: flat below, sloped above
 import jscad from '@jscad/modeling';
+import { lathe, teardrop } from './profiles.mjs';
+import { seal } from './seal.mjs';
 
 const { cylinder, cylinderElliptic, cuboid, polygon } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
 const { hull } = jscad.hulls,
   { union } = jscad.booleans,
-  { extrudeRotate } = jscad.extrusions;
+  { extrudeRotate, extrudeLinear } = jscad.extrusions;
 const OUT = 0.1,
   TINY = 1e-3,
   EDGE = 0.05,
-  SEGMENTS = 64;
+  SEGMENTS = 64,
+  ACROSS = 48; // a teardrop's corners round its 270° of circle: the corners of a whole circle of SEGMENTS
 const UP = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] };
 
 function along(g, into, at = [0, 0, 0]) {
@@ -162,10 +165,21 @@ export function bearingSeat(
     D = s.depth,
     past = (through ? (thickness ?? D + relief) : D + relief) + (through ? OUT : 0);
   if (up) {
-    // across a part, a teardrop's roof on each step
-    const cuts = [tear(R, R, lead ? 0 : OUT, -D, up), tear(r, r, -D + EDGE, -past, up)];
-    if (lead) cuts.push(tear(R + lead, R, 0, -lead, up), tear(R + lead, R + lead, OUT, 0, up));
-    return Object.assign(along(union(cuts), into, at), { seat: s });
+    // across a part, every section a teardrop with its 45° roof: one outline, the mouth, the pocket, the ledge and the
+    // relief, drawn as one closed solid (no seams between pieces for a boolean to leave open)
+    const rings = [
+      ...(lead
+        ? [
+            [R + lead, OUT],
+            [R + lead, 0],
+            [R, -lead],
+          ]
+        : [[R, OUT]]),
+      [R, -D],
+      [r, -D],
+      [r, -past],
+    ];
+    return Object.assign(along(teardrop(rings, up, ACROSS), into, at), { seat: s });
   }
   // Going up or down, one profile turned about the axis: no seams between the steps for a boolean to leak at
   const mouth = lead
@@ -473,8 +487,18 @@ export function lm8uuPocket(
     );
     return Object.assign(along(g, into, at), { pocket: s.pocket, clearance: s.clearance });
   }
-  const cuts = [tear(R, R, OUT, -L, up), tear(rod, rod, -L + EDGE, -end, up)];
-  return Object.assign(along(union(cuts), into, at), { pocket: s.pocket, clearance: s.clearance });
+  // otherwise one outline, the pocket, a flat step and the rod's way on, drawn as one closed solid (across a part
+  // every section a teardrop with its 45° roof)
+  const rings = [
+    [R, OUT],
+    [R, -L],
+    [rod, -L],
+    [rod, -end],
+  ];
+  return Object.assign(along(up ? teardrop(rings, up, ACROSS) : lathe(rings, SEGMENTS), into, at), {
+    pocket: s.pocket,
+    clearance: s.clearance,
+  });
 }
 
 // The screws' holes for a bought part held by screws, as drawn: given (from fixings, already compensated), or the part's
@@ -529,7 +553,9 @@ export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth 
         tear(hole / 2, hole / 2, 0, -D - OUT),
       );
     });
-  return Object.assign(translate(at, union(...cuts, ...holes)), { flange: 2 * R, body: 2 * r, hole });
+  // (the screws' holes cross the flange's floor and may graze the body: the seams the union leaves there are joined, so
+  // the trap is one closed solid)
+  return Object.assign(translate(at, seal(union(...cuts, ...holes))), { flange: 2 * R, body: 2 * r, hole });
 }
 
 /**
@@ -568,16 +594,24 @@ export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
   size(what, 'length', length);
   size(what, 'height', height);
   size(what, 'wall', wall);
+  // The comb's side view, the block and its teeth, as one outline pushed out across the belt: one closed solid, with
+  // no seams where a union of blocks would leave them
   const count = Math.floor(length / pitch),
-    base = translate([0, 0, height / 2], cuboid({ size: [length, width + 2 * wall, height] })),
-    teeth = [],
-    tooth = pitch * 0.45;
-  for (let i = 0; i < count; i++)
-    teeth.push(
-      translate(
-        [-length / 2 + pitch * (i + 0.5), 0, height + 0.375],
-        cuboid({ size: [tooth, width + 2 * wall, 0.75] }),
-      ),
+    tooth = pitch * 0.45,
+    across = width + 2 * wall,
+    top = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const x = -length / 2 + pitch * (i + 0.5);
+    top.push(
+      [x + tooth / 2, height],
+      [x + tooth / 2, height + 0.75],
+      [x - tooth / 2, height + 0.75],
+      [x - tooth / 2, height],
     );
-  return translate(at, union(base, ...teeth));
+  }
+  const side = polygon({
+    points: [[-length / 2, 0], [length / 2, 0], [length / 2, height], ...top, [-length / 2, height]],
+  });
+  // drawn in x and z, pushed out along y: turned a quarter about x, it runs from -across to 0 in y, so moved half back
+  return translate([at[0], at[1] + across / 2, at[2]], rotateX(Math.PI / 2, extrudeLinear({ height: across }, side)));
 }

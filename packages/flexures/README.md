@@ -89,6 +89,11 @@ Every flexure is drawn with its length along x, bending along y, and its width u
 within its layers, where the filament's own strength is. A flexure that bends across its layers pulls them apart,
 and that's the one that snaps.
 
+Every flexure is a closed solid: each edge of each face has exactly one edge running back along it, so a design on the
+Manifold engine reads it without falling back to JSCAD, and a slicer has nothing to repair. (The seams JSCAD's unions
+leave where one block meets another are joined, as `@rulecad/shapes`' `seal` joins them.) The one exception is
+`rollingJoint`'s fitted view (`part: 'all'`): four parts laid against each other to be seen, not printed as one.
+
 `printable(shape, printer, material, model)` says how it prints, as findings like `@rulecad/printcheck`'s: the
 thickness in whole extrusion lines (and at least two of them: `line` and `wall_min` from the printer's rules), the
 width in whole layers, and the strain at the travel against the material's `strainLimit`. Give it `stop: false` and it

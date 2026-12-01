@@ -12,10 +12,10 @@
 // rising from it with their sides sloped back at 45°. A crease that turns ψ bends its web to a strain t ψ / 2l, and
 // stops when the panels either side meet (its pinch). Units: mm, N, MPa; angles in degrees, as a pose's.
 import jscad from '@jscad/modeling';
+import { union } from './booleans.mjs';
 import { need, materialOf, strainVerdict } from './core.mjs';
 
 const { polygon, polyhedron } = jscad.primitives;
-const { union } = jscad.booleans;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
 

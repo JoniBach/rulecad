@@ -10,13 +10,13 @@
 //
 // Drawn flat: the gear in x and y, its first tooth on +x, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
+import { subtract } from './booleans.mjs';
 import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad } from './pivots.mjs';
 import { materialOf, strainVerdict } from './core.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
-const { subtract } = jscad.booleans;
 const { hull } = jscad.hulls;
 const { rotateZ } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;

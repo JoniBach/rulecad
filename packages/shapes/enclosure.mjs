@@ -13,6 +13,7 @@
 //   diamond(size, axis)   a square hole turned 45 degrees about axis ('x' | 'y'), for small holes in upright walls
 //   vents({ count, width, pitch, length, depth })   slots side by side along x, centred, each length long in z
 import jscad from '@jscad/modeling';
+import { seal } from './seal.mjs';
 
 const { polygon, roundedRectangle, rectangle, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -69,9 +70,12 @@ export function slab({ width, height, depth, round = 0, bevel = 0, bottom = 0, t
 /** A slab hollowed from floor up, open at the top; the walls wall thick. @returns {object} geom3 */
 export function shell({ wall, floor, ...o }) {
   const room = inset({ ...o, round: o.round || 0, bevel: o.bevel || 0 }, wall);
-  return subtract(
-    slab(o),
-    translate([0, 0, floor], extrudeLinear({ height: o.depth }, outline(room.width, room.height, room))),
+  // (the room's walls meet the slab's top face part way along its edges: those seams joined, a closed solid)
+  return seal(
+    subtract(
+      slab(o),
+      translate([0, 0, floor], extrudeLinear({ height: o.depth }, outline(room.width, room.height, room))),
+    ),
   );
 }
 
@@ -86,7 +90,8 @@ export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall
   const out = inset(o, wall + fit),
     hole = inset(o, wall + fit + ring);
   const band = subtract(outline(out.width, out.height, out), outline(hole.width, hole.height, hole));
-  return union(plate, translate([0, 0, thick], extrudeLinear({ height: lip }, band)));
+  // (the lip stands on the plate's back face: the seams round its foot joined, so plate and lip are one closed solid)
+  return seal(union(plate, translate([0, 0, thick], extrudeLinear({ height: lip }, band))));
 }
 
 /** A dovetail rail's profile (gap 0) or the slot that takes it (gap > 0), rising from y = 0, flanks at 45 degrees. */
@@ -128,9 +133,12 @@ export function diamond(size, axis = 'y', length = 10) {
 
 /** Vent slots side by side along x, centred on 0: count of them, width wide, pitch apart, length long in z, depth in y. */
 export function vents({ count, width, pitch, length, depth }) {
-  return union(
-    ...Array.from({ length: count }, (_, i) =>
-      translate([(i - (count - 1) / 2) * pitch, 0, 0], cuboid({ size: [width, depth, length] })),
+  // (slots closer than their width cross: their seams joined)
+  return seal(
+    union(
+      ...Array.from({ length: count }, (_, i) =>
+        translate([(i - (count - 1) / 2) * pitch, 0, 0], cuboid({ size: [width, depth, length] })),
+      ),
     ),
   );
 }

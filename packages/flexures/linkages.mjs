@@ -6,6 +6,7 @@
 // Drawn flat like every flexure here: the ground pivot of the crank at the origin, the plan in x and y, the print
 // from z = 0 up to the width. Units: mm, N, MPa, degrees in parameters, radians in sums.
 import jscad from '@jscad/modeling';
+import { union } from './booleans.mjs';
 import { printable, parallelGuideModel, beamProfile, need, materialOf, strainVerdict } from './core.mjs';
 import {
   KNUCKLE,
@@ -31,7 +32,6 @@ import {
 const { measureVolume } = jscad.measurements;
 const { rectangle, circle, polygon } = jscad.primitives;
 const { hull } = jscad.hulls;
-const { union } = jscad.booleans;
 
 const STEPS = 48; // poses a travel is swept in, for the clearances and the most strain
 
