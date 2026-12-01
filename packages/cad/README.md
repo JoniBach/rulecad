@@ -500,8 +500,11 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 - **fit** assemblies check how parts go together: no overlaps (unless a fit allows a press fit with a negative
   `min`), and the closest gap for each `fit` within its range. Supports are left out: they're snipped off first.
   Overlaps are measured by Manifold where it is installed and can read both parts; else by JSCAD, whose unions can
-  leave seams open (a face of no thickness across a bore). So an overlap JSCAD finds that encloses nothing (faces
-  along an open seam), or is under 0.5 mm³, is a warning that says how to measure it with Manifold, not a failure.
+  leave seams open (a flat face of no thickness across a bore). Such a face measures nothing, by itself or beside a
+  real overlap, which fails by its own volume. An overlap under 0.5 mm³ that only JSCAD measured is a warning that
+  says how to measure it with Manifold, not a failure, and `--sweep` through one warns that the parts "may hit".
+  Where JSCAD finds faces that close into no solid and are no flat film, the overlap still fails, its volume given as
+  "about", with the same advice.
   Objects with `"role": "reference"` (the MX switch) model things you don't print: drawn faint, never exported.
 - **Hosts:** the core (resolve, build, check) reads and writes through a host (`lib/host.mjs`): Node's file system
   for the CLI, or `memoryHost(files)`, a workspace in memory (reading the tool's own packages from disk), for tests

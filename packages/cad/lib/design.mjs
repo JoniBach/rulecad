@@ -573,7 +573,7 @@ export const booleans = (object) => {
   if (!toldNoManifold) {
     toldNoManifold = true;
     process.stderr.write(
-      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${WS})\n`,
+      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${WS}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json\n`,
     );
   }
   return 'jscad';

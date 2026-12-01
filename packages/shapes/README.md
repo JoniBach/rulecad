@@ -148,7 +148,9 @@ wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y
 `ops(engine)` gives `union`, `subtract` and `intersect` behind one interface. Designs get it as `v.ops`, so they say
 what they mean and the workspace picks the engine: JSCAD's own (the default, exactly as before) or
 [Manifold](https://github.com/elalish/manifold) (much faster, always watertight), with `"engine": "manifold"` in an
-object's JSON or `CAD_ENGINE=manifold` for every design. Manifold needs `npm install manifold-3d` in the workspace.
+object's JSON, the same in the workspace's cad.config.json for every design that names none (a new workspace has it),
+or `CAD_ENGINE=manifold` for one run. Manifold needs `npm install manifold-3d` in the workspace (a new workspace
+lists it).
 
 ```js
 export function main (v) {

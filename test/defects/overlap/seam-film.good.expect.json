@@ -1,0 +1,8 @@
+{
+  "check": "overlap",
+  "about": "the same wheel on a shaft 0.5 mm too wide for its bore overlaps it by the ring between them, 89.742 mm³, and the film in the bore neither hides that nor adds to it",
+  "finding": "journey-agent-4",
+  "code": "overlap.clash",
+  "level": "fail",
+  "text": "overlap by 89.742 mm³"
+}

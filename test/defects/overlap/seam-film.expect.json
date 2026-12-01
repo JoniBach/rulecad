@@ -1,0 +1,8 @@
+{
+  "check": "overlap",
+  "about": "a film of no thickness across a wheel's bore, where a JSCAD union left a seam open, is no overlap with the shaft in the bore",
+  "finding": "journey-agent-4",
+  "code": "overlap.none",
+  "level": "pass",
+  "must_not": ["overlap.clash"]
+}

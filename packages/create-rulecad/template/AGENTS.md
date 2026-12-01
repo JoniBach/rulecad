@@ -87,8 +87,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: they
   run in Manifold (faster, watertight) where the workspace has `manifold-3d` installed and `"engine": "manifold"` in
   cad.config.json, as a new workspace has, and in JSCAD otherwise, with no change to the design. JSCAD can leave seams
-  that read as overlaps: an overlap check warning that names Manifold is settled by installing it
-  (`npm install manifold-3d`), never by widening a bore or a gap.
+  that read as overlaps: an overlap finding that names Manifold (parts that "may overlap" or "may hit", or overlap by
+  "about" a figure) is settled by doing what it says (`npm install manifold-3d`, or building the part it names with
+  Manifold), never by widening a bore or a gap.
 - Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> and
   files in their project, and can't write files or start programs. To see a value while designing, `console.log` it: it comes

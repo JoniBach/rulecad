@@ -62,7 +62,7 @@ export const frameValues = (s, frame, jointValues) => {
 };
 export const framesOf = (s) => (s.gaitRun ??= gait(s.gait));
 
-export function gaitChecks(s, f, { jointValues, sweepOne }) {
+export function gaitChecks(s, f, { jointValues, sweepOne, seamAdvice }) {
   if (!s.gait) return;
   const r = framesOf(s);
   for (const x of r.findings)
@@ -111,24 +111,34 @@ export function gaitChecks(s, f, { jointValues, sweepOne }) {
   }
   // Leg against leg, leg against body: the cycle as a sweep
   const every = Math.max(1, Math.floor(r.frames.length / 12));
+  // (a clash whose fourth entry, its seam, is set is JSCAD's small measure, in doubt, as the overlap check's is of
+  // the same pair standing still: the first pose with a sure clash fails; with none, the first with a doubtful one warns)
   let clashes = null,
+    sure = false,
     first = null;
   for (const [k, frame] of r.frames.entries()) {
     if (k % every) continue;
-    const c = sweepOne(frameValues(s, frame, jointValues));
-    if (c.length && !clashes) {
+    const c = sweepOne(frameValues(s, frame, jointValues)),
+      real = c.filter((x) => !x[3]);
+    if (real.length && !sure) {
+      clashes = real;
+      sure = true;
+      first = frame.t;
+    } else if (c.length && !clashes) {
       clashes = c;
       first = frame.t;
     }
   }
   if (clashes)
     f(
-      'fail',
+      sure ? 'fail' : 'warn',
       `gait: at ${n3(first * 100, 0)}% of the cycle ${clashes
         .slice(0, 3)
-        .map(([a, b]) => `${a} hits ${b}`)
-        .join(', ')}`,
-      'gait: clash',
+        .map(([a, b]) => `${a} ${sure ? 'hits' : 'may hit'} ${b}`)
+        .join(
+          ', ',
+        )}${sure ? '' : `: a small amount, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`}`,
+      sure ? 'gait: clash' : 'gait: may clash',
       { code: 'gait.sweep', refs: { at: first } },
     );
   else
