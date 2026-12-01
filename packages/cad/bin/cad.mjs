@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
+import { estimatesFinding } from '../lib/estimates.mjs';
 import { WS, TOOL, paths, configError, printerOf, asks, trust } from '../lib/workspace.mjs';
 import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
@@ -1466,7 +1467,12 @@ async function main() {
           : await printChecks(b, d)),
         ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
         ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
+        ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
         ...(await analyses(b, d, tag)),
+        // what rests on estimates, as an assembly's check says it (an object's check is where one looks first)
+        ...[estimatesFinding([b], { ref: `${d.project}/${d.name}` })]
+          .filter(Boolean)
+          .map(({ short, ...x }) => ({ ...x, card: short })),
       ],
       {
         object: `${d.project}/${d.name}`,

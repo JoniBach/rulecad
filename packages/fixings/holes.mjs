@@ -109,7 +109,7 @@ export const said = (into) => HOW[into];
  * A hole for a fixing, as numbers, sized by what it is for.
  * @param {Fixing | string} m a fixing's model, or its name ('M3')
  * @param {{ kind?: string, depth?: number, through?: boolean, thickness?: number, printer?: object, material?: string,
- * axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object,
+ * axis?: 'x' | 'y' | 'z', into?: string, lead?: number, sets?: object, printed?: boolean,
  *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?:
  *   number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o] kind: clearance (the
  *   normal hole a screw passes through, the default), close, loose, pilot (the screw forms its own thread in the
@@ -120,7 +120,9 @@ export const said = (into) => HOW[into];
  *   thickness: the part's, along the hole: a hole through it is that deep, and a blind one deeper than it is refused;
  *   printer: the printer's rule set, or its values (default the kit's X1C); material: the plastic, for a pilot ('PLA',
  *   'PETG'), or what a tapped hole is in ('aluminium'); axis: z for a hole standing up, x or y for one on its side (or
- *   into, a direction: '+x', '-z'); lead: the lead-in chamfer; sets: the workspace's rule sets, where m is a name
+ *   into, a direction: '+x', '-z'); lead: the lead-in chamfer; sets: the workspace's rule sets, where m is a name;
+ *   printed: false for a part that is not printed (a reference, such as a bought circuit board): the hole is the rule's
+ *   figure as it stands, with no hole compensation
  * @returns {Hole}
  */
 export function holeModel(m, o = {}) {
@@ -165,8 +167,13 @@ export function holeModel(m, o = {}) {
   }
   if (!(isNum(basis.value) && basis.value > 0))
     throw new Error(`${what}: ${basis.name} is a diameter above 0 mm (got ${shown(basis.value)})`);
-  const nominal = basis.value,
-    comp = spec.printed ? pr.n('hole_comp') : 0,
+  // printed: false, a part that is not printed (a reference: a bought board, drilled by its maker): its holes are as
+  // the figure says, with nothing added for a printer
+  if (o.printed != null && typeof o.printed !== 'boolean')
+    throw new Error(`${what}: printed is true or false, whether the part is printed (got ${shown(o.printed)})`);
+  const notPrinted = o.printed === false,
+    nominal = basis.value,
+    comp = spec.printed && !notPrinted ? pr.n('hole_comp') : 0,
     diameter = r3(nominal + comp);
   rests.push(rest(basis.name, basis));
   if (comp) rests.push(pr.rest('hole_comp'));
@@ -183,9 +190,13 @@ export function holeModel(m, o = {}) {
   let text =
     `${a(fx.thread)} ${spec.says} drawn ${mm(diameter)} mm: it rests on ${basis.name} (${mm(nominal)} mm), ` +
     `${trust}`;
-  text += spec.printed
-    ? `, plus ${pr.cite('hole_comp')} ${mm(comp)} mm across, since a printed hole comes out small`
-    : ', as drawn (the figure is already sized for printing, so no hole compensation is added)';
+  text += notPrinted
+    ? spec.printed
+      ? ', as it stands: the part is not printed, so nothing is added for a printer'
+      : ', as drawn: the part is not printed'
+    : spec.printed
+      ? `, plus ${pr.cite('hole_comp')} ${mm(comp)} mm across, since a printed hole comes out small`
+      : ', as drawn (the figure is already sized for printing, so no hole compensation is added)';
   if ((kind === 'pilot' || kind === 'insert') && !own)
     text +=
       `. That is the thread's starting figure: ${pr.name} has no measured ${kind}_${fx.set}, so measure it on ` +

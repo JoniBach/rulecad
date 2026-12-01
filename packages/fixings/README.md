@@ -220,7 +220,7 @@ console.log(fixings.holeModel('M3', { kind: 'pilot' }).basis.rule); // m3.pilot:
 
 ## Holes by purpose
 
-`holeModel(fixing, { kind, depth, through, printer, material, axis, into, lead })` and `hole(…, { at })`. The first
+`holeModel(fixing, { kind, depth, through, printer, material, axis, into, lead, printed })` and `hole(…, { at })`. The first
 argument is a model or a name.
 
 | `kind` | What it is for | Drawn to | Compensation |
@@ -235,6 +235,10 @@ argument is a model or a name.
 **Compensation is applied once, and only where it belongs.** Printed holes come out small, so the printer's
 `hole_comp` is added across the diameter where the rule's figure is the size the hole must come out. A pilot and an
 insert hole are figures for the hole as drawn, already sized for printing, and their rules say so: nothing is added.
+
+**A part that is not printed** (a reference, such as a bought circuit board drilled by its maker) takes
+`printed: false`: its hole is the rule's figure as it stands, with no compensation (an M2.5 clearance hole 2.9 mm, not
+3.0). cad's `v.fixings` passes it for an object whose role is `reference` or `board`.
 
 **A pilot says what it rests on.** A pilot depends on the printer and the plastic as well as the screw. The printer's
 own measured rule comes first: `pilot_m3` on the X1C's rule set, or `pilot_m3_petg` for one plastic when you pass

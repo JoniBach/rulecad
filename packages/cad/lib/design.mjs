@@ -34,6 +34,7 @@ import { WS, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './work
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
+import { designShapes } from './designshapes.mjs';
 import * as flexures from '@rulecad/flexures';
 import * as gears from '@rulecad/gears';
 import * as motors from '@rulecad/motors';
@@ -204,8 +205,8 @@ export function variantSet(d, object, set = {}) {
 }
 
 const CACHE = paths.cache('builds'),
-  CACHE_VERSION = 5; // (4: a kept build lists the files its design imported, and holds only while they read the same;
-// 5: and says whether the design used v.frames, which a release records)
+  CACHE_VERSION = 6; // (4: a kept build lists the files its design imported, and holds only while they read the same;
+// 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -786,6 +787,7 @@ export function readTexts(d, reads) {
 // build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
 //   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
+//   seats: what v.shapes' seat helpers drew (shaftBore, bearingSeat, plainBearing, pulleyBore), as 'seat.drawn' findings
 //   parts: [{ name, role, label, geometry, polygons, triangles }]; polygons and triangles: every part together
 //   imports: the files of the workspace the design imported (its project's helpers), paths inside the workspace with
 //   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
@@ -829,7 +831,16 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     ...(object.uses || []).map((u) => JSON.stringify(sets[u] || loadRuleSet(u))),
     JSON.stringify(refs.extra),
   ];
-  const reads = { values, parts: object.parts, engine: object.engine, mirror: object.mirror };
+  // (and whether it is printed: a reference's holes, or a board's, made by its fab, are drawn with no hole
+  // compensation, lib/fixings.mjs)
+  const reference = ['reference', 'board'].includes(object.role),
+    reads = {
+      values,
+      parts: object.parts,
+      engine: object.engine,
+      mirror: object.mirror,
+      ...(reference ? { reference } : {}),
+    };
   // (v.frames reads the workspace's own profile sets, or a release's own: a build is made from them too, lib/frames.mjs)
   const framed = framesContext(d.rulesDir || RULE_DIRS[0]);
   const key = crypto
@@ -856,6 +867,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   // Likewise the files the design imported: a kept build holds while they read the same, and is known by them)
   let fx = null;
   const fixed = () => (fx ||= fixingsContext(d)),
+    // (v.fixings as this object has it: a reference is not printed)
+    bound = () => ({ ...fixed().context, ...(reference ? { printed: false } : {}) }),
     known = (f, imported) => {
       const more = (f || '') + (imported && Object.keys(imported).length ? JSON.stringify(imported) : '');
       return more
@@ -901,6 +914,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         fixed,
       }),
       ...(c.fixings ? { fixings: c.fixings } : {}),
+      ...(Array.isArray(c.seats) ? { seats: c.seats } : {}),
       ...(c.mechanism ? { mechanism: c.mechanism } : {}),
       ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}),
     };
@@ -915,6 +929,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     imported = [], // the files of the workspace the design imported (paths inside it, forward slashes)
     mechanism = null,
     fixings = null,
+    seats = null, // what v.shapes' seat helpers drew (lib/designshapes.mjs), as findings
     mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   const stages = stageStore(d);
@@ -936,13 +951,13 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         engine: booleans(object),
         optional,
         stages,
-        bound: { frames: framed, fixings: fixed().context },
+        bound: { frames: framed, fixings: bound() },
         board: pcb ? { routes: routeStore(d) } : null,
       })
       .catch((e) => {
         throw syntaxAt(e, d);
       });
-    ({ parts, read, mechanism, fixings } = r);
+    ({ parts, read, mechanism, fixings, seats } = r);
     const project = path.dirname(path.dirname(path.resolve(d.js)));
     imported = (r.imports || []).map((f) => inWorkspace(path.resolve(project, f)));
     if (pcb) {
@@ -964,7 +979,8 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     });
     if (typeof mod.main !== 'function') throw new Error(`${path.relative(WS, d.js)} has no exported main(v)`);
     const ops = await shapes.ops(booleans(object)),
-      df = (await import('./fixings.mjs')).designFixings({ ...fixed().context, ops }); // (loaded when a design is run here: the sandbox's runner has its own)
+      df = (await import('./fixings.mjs')).designFixings({ ...bound(), ops }), // (loaded when a design is run here: the sandbox's runner has its own)
+      ds = designShapes(shapes, { printer: fixed().context.printer });
     // v.pcb.mount('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them too
     const engine = pcb
       ? {
@@ -978,7 +994,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     const w = watch(
       values,
       {
-        shapes,
+        shapes: ds.shapes,
         flexures,
         gears,
         motors,
@@ -1008,6 +1024,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         throw located(e, d.js, 'design.run');
       }
     if (df.used()) fixings = df.found();
+    if (ds.used()) seats = ds.found();
     imported = ((await host.importsOf?.(d.js)) || []).map(inWorkspace); // (after main: it may import as it runs)
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
@@ -1025,8 +1042,9 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
           parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })),
           ...(board || {}),
           ...(mechanism ? { mechanism } : {}),
-          ...(fixings || mounted ? { fixed: fixed().hash } : {}),
+          ...(fixings || seats || mounted ? { fixed: fixed().hash } : {}),
           ...(fixings ? { fixings } : {}),
+          ...(seats ? { seats } : {}),
           ...(read.has(':frames') ? { frames: true } : {}),
         }),
       );
@@ -1042,17 +1060,18 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     parts,
     polygons: parts.flatMap((p) => p.polygons),
     triangles: parts.flatMap((p) => p.triangles),
-    hash: known(fixings || mounted ? fixed().hash : null, importsNow || { [crypto.randomUUID()]: 'unread' }), // (one not read: known by no other build)
+    hash: known(fixings || seats || mounted ? fixed().hash : null, importsNow || { [crypto.randomUUID()]: 'unread' }), // (one not read: known by no other build)
     imports: [...new Set(imported)].sort(),
     reads: readsOf(d, {
       imports: [...new Set(imported)].sort(),
-      fixings: !!(fixings || mounted),
+      fixings: !!(fixings || seats || mounted),
       frames: read.has(':frames'),
       also: refs.files,
       framed,
       fixed,
     }),
     ...(fixings ? { fixings } : {}),
+    ...(seats ? { seats } : {}),
     ...(board || {}),
     ...(mechanism ? { mechanism } : {}),
   };

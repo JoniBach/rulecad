@@ -1,0 +1,6 @@
+{
+  "check": "seats",
+  "about": "a slide-fit bore rests on SHAFT_FITS.slide, measured on the fit bar, so nothing rests on an estimate",
+  "code": "rules.estimate",
+  "level": "pass"
+}
