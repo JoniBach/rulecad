@@ -460,11 +460,6 @@
       "count": 1
     }
   },
-  "packages/frames/belts.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/frames/bought.mjs": {
     "complexity": {
       "count": 2

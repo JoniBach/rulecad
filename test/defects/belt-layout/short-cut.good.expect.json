@@ -1,0 +1,8 @@
+{
+  "check": "belt-layout",
+  "about": "the same layout with the belt cut 808 mm, the length the layout gives, which sets its tension with the block near where it is drawn",
+  "finding": "frames-motion-2",
+  "code": "belt.tensioner",
+  "level": "pass",
+  "text": "of the tensioner's travel left"
+}

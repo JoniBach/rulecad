@@ -1,0 +1,9 @@
+{
+  "check": "belt-layout",
+  "about": "a belt cut 100 mm long for an 810 mm path: the idler's block would have to sit 355 mm toward the rail, where its slot leaves 22 mm, and the layout passed it",
+  "finding": "frames-motion-2",
+  "code": "belt.tensioner",
+  "level": "fail",
+  "text": "the tensioner's travel is used up",
+  "must_not": [{ "code": "belt.tensioner", "level": "pass" }]
+}

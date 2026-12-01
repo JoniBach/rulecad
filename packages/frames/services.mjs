@@ -1120,6 +1120,9 @@ export function cableClip(m, o = {}) {
   return Object.assign(o.pose === 'fit' ? transform(sideToFit(m.width), g) : g, { model: m });
 }
 
+// the bounds of a run of cable clips: the least pitch, mm, and the most clips in one run
+const CLIP_PITCH_LEAST = 1,
+  CLIPS_MOST = 1000;
 /**
  * Where cable clips go along a run of slot: one at each end and as many between as keep them no further apart than the
  * pitch, evenly spaced. @param {number} length the run, mm @param {{ pitch?: number }} [o] @returns {{ count: number, pitch: number, at: number[] }}
@@ -1130,8 +1133,18 @@ export function runClips(length, o = {}) {
     throw new Error(`runClips: length is the run along the slot in mm, 0 or more (got ${shown(length)})`);
   if (!(isNum(pitch) && pitch > 0))
     throw new Error(`runClips: pitch is the most between clips in mm, above 0 (got ${shown(o.pitch)})`);
+  // (a clip is several mm long: a pitch under a millimetre, or a run of more clips than any frame holds, is a slip of
+  // units, refused before a list that size is made)
+  if (pitch < CLIP_PITCH_LEAST)
+    throw new Error(
+      `runClips: pitch is the most between clips in mm, ${CLIP_PITCH_LEAST} mm or more (got ${shown(o.pitch)}): is it in metres?`,
+    );
   const count = length < 1e-9 ? 1 : Math.max(2, Math.ceil(length / pitch - 1e-9) + 1),
     step = count > 1 ? length / (count - 1) : 0;
+  if (count > CLIPS_MOST)
+    throw new Error(
+      `runClips: a ${mm(length)} mm run at ${mm(pitch)} mm between clips takes ${count} clips, past the ${CLIPS_MOST} clips at most a run is given: is the length in mm, and the pitch?`,
+    );
   return { count, pitch: r3(step), at: Array.from({ length: count }, (_, i) => r3(i * step)) };
 }
 

@@ -1,0 +1,8 @@
+{
+  "check": "belt-layout",
+  "about": "the same layout with the idler on the pulley's line, square",
+  "finding": "frames-motion-2",
+  "code": "belt.line",
+  "level": "pass",
+  "text": "0° off square, within the 0.25°"
+}
