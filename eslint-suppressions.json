@@ -102,7 +102,7 @@
   },
   "packages/cad/lib/guides.mjs": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "no-shadow": {
       "count": 1
