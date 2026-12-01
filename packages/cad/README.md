@@ -135,11 +135,13 @@ The workspace is `$CAD_WORKSPACE`, else the nearest folder at or above the curre
 else the current folder:
 
 ```json
-{ "printer": "x1c", "viewUrl": "https://…/", "targets": { "show": "targets/show.mjs", "shorten": "gist" } }
+{ "printer": "x1c", "engine": "manifold", "viewUrl": "https://…/", "targets": { "show": "targets/show.mjs", "shorten": "gist" } }
 ```
 
 - `printer`: the rule set prints are checked against (bed, overhang, layer, bridge, support_gap); a project.json's
   `printer` wins. Either is a rule set's plain name (letters, digits, `-` and `_`; see Variables).
+- `engine`: optional. The boolean engine for every design's `v.ops` whose object names none: `"manifold"` (a new
+  workspace's, with `manifold-3d` installed beside the cad command) or `"jscad"` (the default). See Engines.
 - `designTimeout` and `designMemory`: optional. How long a design may run in the sandbox, in seconds (3600, an hour, if
   left out), and how much memory its JavaScript may hold, in megabytes (4096). A design past either is stopped with
   `design.time` or `design.memory` (see Sandbox). `CAD_DESIGN_TIMEOUT` and `CAD_DESIGN_MEMORY` set them for one run.
@@ -497,6 +499,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 
 - **fit** assemblies check how parts go together: no overlaps (unless a fit allows a press fit with a negative
   `min`), and the closest gap for each `fit` within its range. Supports are left out: they're snipped off first.
+  Overlaps are measured by Manifold where it is installed and can read both parts; else by JSCAD, whose unions can
+  leave seams open (a face of no thickness across a bore). So an overlap JSCAD finds that encloses nothing (faces
+  along an open seam), or is under 0.5 mm³, is a warning that says how to measure it with Manifold, not a failure.
   Objects with `"role": "reference"` (the MX switch) model things you don't print: drawn faint, never exported.
 - **Hosts:** the core (resolve, build, check) reads and writes through a host (`lib/host.mjs`): Node's file system
   for the CLI, or `memoryHost(files)`, a workspace in memory (reading the tool's own packages from disk), for tests
@@ -504,8 +509,12 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   page (`motionData`) are in the library too, so other programs make the same links without the CLI:
   `import { memoryHost, useHost } from '@rulecad/cad/host'`, and likewise `/design`, `/assembly`, `/links`, `/edit`,
   `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`.
-- **Engines:** designs get `v.ops` (union, subtract, intersect): JSCAD's booleans by default, Manifold's (faster,
-  watertight; `npm install manifold-3d`) with `"engine": "manifold"` in the object's JSON or `CAD_ENGINE=manifold`.
+- **Engines:** designs get `v.ops` (union, subtract, intersect): Manifold's (faster, watertight; `npm install
+  manifold-3d`) with `"engine": "manifold"` in the object's JSON, `CAD_ENGINE=manifold` for one run, or `"engine":
+  "manifold"` in cad.config.json for the workspace (a new workspace has it, and manifold-3d in its package.json);
+  JSCAD's otherwise. Where the workspace asks for Manifold and manifold-3d isn't installed, designs are built with
+  JSCAD and cad says so once; an object that asks for it by name is refused until it is installed. An object's
+  `"engine": "jscad"` keeps it on JSCAD in a Manifold workspace (`CAD_ENGINE` still sets every design for one run).
 - **Sandbox:** a design (a board design's too) runs in a separate Node process under Node's permission model, with
   none of your environment (no tokens), and an import hook on top to keep it to making shapes. What it can do there
   depends on the Node it runs on:
