@@ -1,0 +1,8 @@
+{
+  "check": "flexure-findings",
+  "about": "a honeycomb with walls 0.3 mm thick checked against the X1C's wall_min still written as its rule ('line * 2'): it once warned on 0.71 lines, where the walls are too thin to print",
+  "finding": "architecture-2",
+  "code": "lattice.printer",
+  "level": "fail",
+  "text": "resolve the rule set first"
+}

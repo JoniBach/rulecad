@@ -1,0 +1,7 @@
+{
+  "check": "flexure-findings",
+  "about": "the same honeycomb with walls two lines thick, checked against the X1C's wall_min worked out (0.84 mm)",
+  "code": "lattice.lines",
+  "level": "pass",
+  "must_not": ["lattice.printer", "lattice.lines"]
+}

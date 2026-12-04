@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same leaf with room to bend, physics off: its room is looked at and found clear",
+  "code": "lamina.room",
+  "level": "info",
+  "must_not": [{ "code": "lamina.room", "level": "warn" }, { "code": "lamina.room", "level": "fail" }]
+}

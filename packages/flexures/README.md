@@ -100,6 +100,12 @@ width in whole layers, and the strain at the travel against the material's `stra
 warns that nothing bounds the flexure's travel before the limit; give it the stop's travel and it checks that against
 the limit. `travelStop` draws the stop where the limit says.
 
+The printer is its values in mm, worked out: `{ line: 0.42, layer: 0.2, wall_min: 0.84 }`. A figure still written as a
+rule (the X1C's rule set says `wall_min` is `line * 2`), or missing, is refused by name (`flexure.printer`), as it is
+by every print check here (`kirigamiFindings`, `latticeFindings`, the four-bars' findings, `splitToothGearModel` and
+`lamina`, each with its own code): cad works the rules out before a design sees them; outside cad, resolve the rule set
+first. `printerOf(what, printer)` is that check, for a print check of your own.
+
 ## Bent for real: the elastica
 
 Beam theory holds while a leaf's travel is a few times its thickness. Past that the leaf curls, its tip comes nearer
@@ -654,7 +660,8 @@ The findings, each pass or fail with its code:
 | `lamina.beams` | Each flexure's strain all the way through, bending as far as it bends |
 | `lamina.requires` | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end |
 | `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails, saying where the rest is as it leaves |
-| `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside) |
+| `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate |
+| `lamina.solver` | A step of the physics the beam solver didn't settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails |
 | `lamina.body` | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel (below) |
 
 It returns the printed `parts` (`body`, the drawing extruded, after an optional `finish` for 3D work such as holes
@@ -738,8 +745,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   on its sides with 45° flanks (`depth`, centred on the print's height) runs in a matching groove in the frame's wall.
   Both are drawn out from the same faces by the same amount at each height, so the gap stays the gap, and each flank
   prints without support. The out-of-plane check counts a guided stretch as held both ways.
-- Every rigid part is checked for free ends: an arm narrower than `check.rigid` (3 mm) tied on at one end only bends
-  under load, so it's a warning.
+- Every rigid part is checked for free ends (`lamina.rigid`): an arm narrower than `check.rigid` (3 mm) tied on at one
+  end only bends under load, so it's a warning. A thin piece counts as an arm if it is as big as a square `check.rigid`
+  across, or if it is slender: it reaches out of the thick of the part at least half of `check.rigid`, and more than
+  twice its width, which is its area over that reach (a hook lip 1 mm thick and 8 mm long, or 0.6 mm and 3 mm; a point
+  sharper than about 45°). A nib, short every way, a stout point (one of 60° reaches 1.5 times its width) and the
+  sliver rounding leaves at a square corner are not. Whether such a lip snaps under what pushes on it is
+  `lamina.body`'s.
 - The physics moves each body as one rigid piece, so on its own it can't see a catch's hook lip, a trigger or a handle
   bend or snap. Each body is therefore checked as an elastic plate as tall as the print (`lamina.body`), held where its
   flexures meet it and round the pins it turns on, and loaded by what touches it (the physics' contact forces,
@@ -755,6 +767,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   finer grid over a window round the member and the pushes near it, the body held where the window cuts it, and the
   larger reading counts. With the physics off (`physics: false`) each body says its strength isn't checked.
   The plates are kept between builds by the bodies' outlines and what loads them. `check.body: false` turns it off.
+- `physics: false` leaves the physics out, for speed: what it would say (the force curves, holds, the shot, the bodies'
+  strength, the frame under load, the room as the flexures really bend) is not checked. Of those, only the flexures'
+  room is looked at, bent as the kinematic model draws them (`lamina.room`, a warning at most). Check a design with the
+  physics on before printing it.
+- At each step the beam solver takes at most `physics.iterations` (80) Newton iterations. A step that doesn't settle in
+  them is taken again in 2, 4 and 8 smaller steps; one that still doesn't is kept as it was and warns (`lamina.solver`).
+  More `physics.steps` usually settles it.
 - `physics: { friction }` adds friction to every contact (Coulomb, μ, smoothed over a hundredth of a mm): each point
   touching a body at the start of a step is anchored there, and sliding from it costs μ times the push it touched with.
   A trigger then pulls against what its sear's face drags, and a catch holds on friction as well as its shape. The
@@ -903,6 +922,10 @@ const r = shapeCurve({ ...job, material: petg });
 // r.params: the curve, ready for a lamina joint ({ kind: 'curve', params: r.params }); r.width, r.energy, r.strain
 ```
 
+A job it cannot search is refused before any search, by name (`curve.job`): an end that is not a point, a room whose
+top is below its bottom, a thickness or width range the wrong way round, a travel of 0, no energy, a margin over 1, or a
+material without its modulus and strain limit.
+
 ## Joints that aren't flexures
 
 `pinJoint` prints a pin, a ring with an arm and a cap as one piece, the ring a clearance from the pin and a support
@@ -1024,7 +1047,7 @@ const sheet = { pitch: 10, neck: 0.84, slot: 1.68, depth: 2, across: 6, rows: 6 
 const m = rotatingSquaresModel(sheet, petg);
 m.E;            // 7.47 MPa in its plane, 242 times softer than PETG
 m.stiffness;    // 12.44 N/mm pulled by its sides
-m.limit;        // { stretch: 0.93 mm, turn: 2.42° at each neck, force: 12.1 N, sheet: 1.56% }
+m.limit;        // { stretch: 0.93 mm, turn: 2.40° at each neck, force: 12.0 N, sheet: 1.54% }
 m.grams;        // 6.64
 rotatingSquares(sheet); // the shape: 60 x 60 x 2 mm, one piece
 kirigamiFindings({ ...sheet, stretch: 0.4 }, { line: 0.42, layer: 0.2 }, petg, m); // necks, slots, layers, strain
@@ -1036,20 +1059,22 @@ side and another slot's straight side on the other: a one-sided notch hinge, `ne
 `depth` (b) deep. Printed flat, every neck bends within its layers.
 
 `neckHingeModel` gives a neck's stiffness and its peak strain for a turn. Both come from the kit's own plane-stress
-finite elements (`@rulecad/fea`), tabulated for r / w from 0.5 to 6 (25 cells across the neck, the round end's cells
-taking the share of them that is solid). `neckFE(rho)` solves one neck and gives any row again.
+finite elements (`@rulecad/fea`), tabulated for r / w from 0.5 to 6, the round end's cells taking the share of them
+that is solid: the stiffness on 25 cells across the neck, where it has settled, and the peak strain on 40, as it
+settles more slowly (25 cells read it 1% to 2.6% low). `neckFE(rho, h)` solves one neck and gives any row again:
+`neckFE(rho)` for the stiffness, `neckFE(rho, 0.025)` for the strain.
 
 | r / w | Stiffness over E b w² | Peak strain per radian |
 |---|---|---|
-| 0.5 | 0.04944 | 0.401 |
-| 1 | 0.04088 | 0.297 |
-| 2 | 0.03159 | 0.211 |
-| 4 | 0.02347 | 0.153 |
+| 0.5 | 0.04944 | 0.411 |
+| 1 | 0.04088 | 0.299 |
+| 2 | 0.03159 | 0.214 |
+| 4 | 0.02347 | 0.154 |
 | 6 | 0.01952 | 0.126 |
 
 The thin-neck formula, 2 E b w^2.5 / (9π √(2r)) (Paros and Weisbord's, a one-sided notch taken as a two-sided one of
 twice the radius), gives the same trend but a stiffer neck: 1.22 times at r / w = 1, 1.05 times at 6. It leaves out
-the squares' give round the neck's roots. The peak strain is on the round side: 1.27 times the straight side's at
+the squares' give round the neck's roots. The peak strain is on the round side: 1.28 times the straight side's at
 r / w = 1.
 
 The sheet's model, for squares of pitch a:
@@ -1074,7 +1099,7 @@ too small for its slots and necks, a slot end outside the table, or fewer than t
 name (`kirigami.pitch`, `kirigami.radius`, `kirigami.count`).
 
 PETG's strain limit keeps the stretch small: a neck turns about 2.4° at r / w = 1, so the sheet above stretches
-1.6% before its necks reach the limit. A larger round end lets a neck turn further (5.7° at r / w = 6), at the cost
+1.5% before its necks reach the limit. A larger round end lets a neck turn further (5.7° at r / w = 6), at the cost
 of wide slots. Its use in PETG is a soft, auxetic panel; a stretch of tens of percent wants TPU.
 
 The bench has a 5 by 5 panel as `flexures/kirigami` (`npx cad check flexures/kirigami`).

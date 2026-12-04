@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a hook lip 1 mm thick and 8 mm long on a body is under 9 mm², but it is a slender arm tied on at one end",
+  "finding": "flexures-core-1",
+  "code": "lamina.rigid",
+  "level": "warn"
+}

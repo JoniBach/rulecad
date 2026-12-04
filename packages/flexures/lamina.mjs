@@ -45,6 +45,7 @@ import {
   shift,
   turn,
   ready,
+  empty,
   union,
   intersect,
   subtract,
@@ -66,10 +67,32 @@ import {
 import { shares, split, fromOutlines, smooth, fePeak } from './bent.mjs';
 import { flooded } from './flooded.mjs';
 import { bridgesStage, guidesStage, pinsStage } from './print3d.mjs';
-import { checksStage } from './checks.mjs';
+import { checksStage, kinematicRoom } from './checks.mjs';
 import { bodyStage } from './bodies.mjs';
 export { timer }; // (kept here too, for anything that took it from this module)
 const gens = { ...flexures, curve }; // every flexure's shape by its kind: core.mjs's, and the curve (curves.mjs)
+const SLENDER = 2; // a thin piece reaching out more than this many times its width is an arm (the rigid check)
+
+// How far a piece reaches out of a shape: the furthest of its corners from the shape's edges (mm)
+function reachOutOf(piece, shape) {
+  let most = 0;
+  for (const loop of piece)
+    for (const [x, y] of loop) {
+      let near = Infinity;
+      for (const edge of shape)
+        for (let i = 0; i < edge.length; i++) {
+          const [ax, ay] = edge[i],
+            [bx, by] = edge[(i + 1) % edge.length],
+            ex = bx - ax,
+            ey = by - ay,
+            l2 = ex * ex + ey * ey,
+            u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)) : 0;
+          near = Math.min(near, Math.hypot(x - ax - u * ex, y - ay - u * ey));
+        }
+      most = Math.max(most, near);
+    }
+  return most;
+}
 
 // ---------- the mechanism ----------
 // LAMINA_TIMES=1 prints each stage's time to stderr (where a long build's minutes go: timer, in cache.mjs)
@@ -102,8 +125,9 @@ const gens = { ...flexures, curve }; // every flexure's shape by its kind: core.
  *   rest must jam on the catch, or run into it
  * @param {Record<string, object>} [spec.loose] parts printed beside it, not joined (a disc), as 3D shapes
  * @param {(solid: object) => object} [spec.finish] 3D work on the printed solid (holes through it, chamfers)
- * @param {false | { steps?: number, force?: number, contact?: number }} [spec.physics] the mechanism solved as it would
- *   behave (physics.mjs): off with false
+ * @param {false | { steps?: number, force?: number, contact?: number, friction?: number, iterations?: number }} [spec.physics]
+ *   the mechanism solved as it would behave (physics.mjs): off with false (then only the flexures' room is looked at,
+ *   bent as the kinematic model draws them); `iterations`, the most the solver takes at a step (80)
  * @param {{ step: string, joint?: string, peak?: number[], click?: number, end?: number[] }[]} [spec.requires] what a
  *   driven step's force curve must do: its peak and end force (N), and the share it drops after its peak (a click)
  * @param {number} [spec.round] every inside corner of the ground and the bodies rounded to this radius
@@ -165,6 +189,10 @@ export async function lamina(spec) {
   if (!(height > 0) || !(gap > 0) || !material?.E || !material?.strainLimit)
     throw new Error('a lamina needs height, gap and material ({ E, strainLimit })');
   flexures.materialOf('lamina', material); // a limit given as a percent, or a modulus in GPa, refused by name
+  // the printer's figures, numbers worked out: one still written as a rule ('line * 2') is refused by name
+  const wall = printer
+    ? flexures.printerOf('lamina', printer, { code: 'lamina.printer', also: ['fit', 'support_gap', 'bridge'] }).wall
+    : null;
   f(
     'info',
     `the strain limit (${+(material.strainLimit * 100).toFixed(2)}%${material.name ? ` for ${material.name}` : ''}) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print`,
@@ -661,14 +689,24 @@ export async function lamina(spec) {
   mark('followers');
   // ---- rigid: no thin arm of the frame or a body tied on at one end only (it bends under load, and spoils what it
   // holds: a rail a stop hits, a hanger a hinge hangs from). Thinner than `check.rigid` (3 mm) and joined to the rest at
-  // one place, it's a free end ----
+  // one place, it's a free end. A thin piece is an arm by its size (as big as a square rigidW across) or by its shape:
+  // it reaches out from the thick of the part at least half of rigidW, and that reach is more than SLENDER times its
+  // width (its area over its reach), as a hook lip is. A nib, short every way, the sliver the rounding leaves at a
+  // square corner (it reaches out 0.6 mm and is as wide as long) and a stout point (60° reaches 1.5 times its width)
+  // are neither. The pieces are cut `cell` clear of the thick so that they come apart, and the reach is measured to the
+  // thick itself: so a small piece's width is taken with that strip at its root put back, or a point would read
+  // thinner than it is ----
   const rigidW = spec.check?.rigid ?? 3;
   for (const [n, p] of Object.entries(parts)) {
     if (p.kind === 'flexure') continue;
     const core = grow(shrink(p.shape, rigidW / 2, 'Round'), rigidW / 2),
       thin = subtract(p.shape, grow(core, cell));
     for (const piece of apart(thin)) {
-      if (area(piece) < rigidW * rigidW) continue; // a nib, not an arm
+      if (area(piece) < rigidW * rigidW) {
+        const out = empty(core) ? 0 : reachOutOf(piece, core);
+        if (out < rigidW / 2) continue; // a nib, not an arm
+        if ((out * out) / area(intersect(grow(piece, cell), p.shape)) <= SLENDER) continue; // short for its width
+      }
       if (pieces(intersect(grow(piece, cell * 2), core)) <= 1) {
         const b = box(piece);
         f(
@@ -978,10 +1016,10 @@ export async function lamina(spec) {
         'lamina.strain',
         { joint: n, strain: e, limit },
       );
-      if (j.model.least != null && printer && j.model.least < (printer.wall_min ?? 2 * printer.line) - 1e-6)
+      if (j.model.least != null && wall != null && j.model.least < wall - 1e-6)
         f(
           'fail',
-          `${n}: tapered to ${j.model.least.toFixed(2)} mm, under the thinnest wall that prints (${printer.wall_min ?? 2 * printer.line} mm)`,
+          `${n}: tapered to ${j.model.least.toFixed(2)} mm, under the thinnest wall that prints (${wall} mm)`,
           'flexure.thin',
           { joint: n },
         );
@@ -1583,6 +1621,41 @@ export async function lamina(spec) {
         'lamina.beams',
         { joint: jn, strain: e },
       );
+    // ---- solver: a step the beam solver didn't settle, even in smaller steps, is said; and where a hold, a strain or
+    // the shot rests on one, that finding can't be believed ----
+    const per = (typeof spec.physics === 'object' && spec.physics.steps) || 24;
+    for (const tr of sim.transitions) {
+      const left = tr.unsettled || [];
+      if (!left.length) continue;
+      f(
+        'warn',
+        `${tr.from} to ${tr.to}: the beam solver didn't settle at ${left.length} of the ${per + 1} steps (${left.map((t) => `${Math.round(t * 100)}%`).join(', ')} of the way), even in smaller steps: the force and the shapes there are its best try, not a balance. Take more steps (physics: { steps }), or ease what changes at once there`,
+        'lamina.solver',
+        { from: tr.from, to: tr.to, unsettled: left },
+      );
+      for (const [jn] of tr.settledEnd === false ? spec.holds?.[tr.to] || [] : [])
+        f(
+          'fail',
+          `${tr.to}: whether ${joints[jn].to} stays held rests on the last step into it, which the beam solver didn't settle: the hold isn't shown`,
+          'lamina.solver',
+          { state: tr.to, joint: jn, rests: 'lamina.held' },
+        );
+    }
+    for (const [jn, settled] of Object.entries(sim.strainSettled || {}))
+      if (settled === false)
+        f(
+          'fail',
+          `${jn}: its most strain (${(sim.strain[jn] * 100).toFixed(2)}%) is from a step the beam solver didn't settle: the strain check rests on it, and isn't shown`,
+          'lamina.solver',
+          { joint: jn, rests: 'lamina.beams' },
+        );
+    if (spec.fire && sim.fire && sim.fireSettled === false)
+      f(
+        'fail',
+        `fire: the shot starts from a step the beam solver didn't settle, so what it finds rests on a state that isn't a balance`,
+        'lamina.solver',
+        { rests: 'lamina.fire' },
+      );
   }
 
   mark('physics');
@@ -1885,6 +1958,11 @@ export async function lamina(spec) {
       spec,
       what,
     });
+  } else if (frames.length) {
+    // ---- room, with physics off (or nothing to solve as beams): each flexure as the kinematic model bends it, against
+    // the frame (what it finds is a warning: that bend is an estimate) ----
+    kinematicRoom({ parts, joints, gap, spec, frames, what, f });
+    mark('room');
   }
   mark('across');
   // ---- bodies: the physics moves each body as a rigid piece, so whether a catch's lip or a trigger bends or snaps

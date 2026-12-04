@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same leaf with the solver's usual iterations settles at every step",
+  "code": "lamina.beams",
+  "level": "pass",
+  "must_not": ["lamina.solver"]
+}

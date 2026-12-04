@@ -1,0 +1,8 @@
+{
+  "check": "lamina",
+  "about": "with the physics off, a block of the frame stands in the path of a bending leaf",
+  "finding": "flexures-core-5",
+  "code": "lamina.room",
+  "level": ["warn", "fail"],
+  "text": "the leaf flexure"
+}

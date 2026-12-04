@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a point of 30° on a body ends in a thin tip 4.3 mm long, over three times its width: a slender arm tied on at one end",
+  "finding": "flexures-core-1",
+  "code": "lamina.rigid",
+  "level": "warn"
+}

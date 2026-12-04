@@ -14,7 +14,7 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { frame, subdivide } from '@rulecad/fea/frame';
-import { materialOf } from './core.mjs';
+import { materialOf, printerOf } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -510,13 +510,9 @@ export function latticeFindings(p, printer, material, model) {
   const { l, t, b, gap } = cellOf('latticeFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (!(printer && printer.line > 0 && printer.layer > 0))
-    refuse(
-      'lattice.printer',
-      `latticeFindings: the printer needs its line width and layer height above 0 mm (got ${said(printer)})`,
-    );
+  const { wall } = printerOf('latticeFindings', printer, { code: 'lattice.printer' });
   const lines = t / printer.line,
-    least = (printer.wall_min ?? 2 * printer.line) / printer.line;
+    least = wall / printer.line;
   if (lines < least - 0.05)
     f(
       'fail',

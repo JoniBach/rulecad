@@ -252,11 +252,15 @@ export function systemOf(m) {
  * The mechanism, solved through its sequence.
  * @param {object} m lamina's own: { parts, joints, material, height, gap, states, sequence, holds, kinematic (values →
  *   each body's transform, as [a, b, c, d, e, f]) }
- * @param {{ steps?: number, contact?: number, friction?: number, system?: object }} [o] steps along each transition
- *   (default 24); contact stiffness (N/mm a point); friction between bodies that touch (default 0); the system from
- *   systemOf, if made already. (The most a hand pulls or pushes is read by lamina, from its spec, not here.)
+ * @param {{ steps?: number, contact?: number, friction?: number, system?: object, iterations?: number }} [o] steps
+ *   along each transition (default 24); contact stiffness (N/mm a point); friction between bodies that touch (default
+ *   0); the system from systemOf, if made already; the most Newton iterations the solver takes at a step (default 80).
+ *   A step that doesn't settle in them is tried again in 2, 4 and 8 smaller steps from the last; one that still doesn't
+ *   is kept as it was and listed in its transition's `unsettled` (the share of the way, t), and its frame has `settled:
+ *   false`. `strainSettled` says, for each flexure, whether the step its most strain came from settled. (The most a hand
+ *   pulls or pushes is read by lamina, from its spec, not here.)
  */
-export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) {
+export function simulate(m, { steps = 24, contact, friction = 0, system, iterations = 80 } = {}) {
   const { joints, material, height } = m,
     S = system ?? systemOf(m);
   if (S.skipped) return { skipped: S.skipped };
@@ -654,8 +658,15 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
   let q = equilibrium(sys, { extra, held: still }).q,
     hand = new Set();
   const stateOf = (s) => m.states[s] || {};
-  const mark = (sh) => {
-    for (const [b, s] of Object.entries(sh.strain)) out.strain[beamOf[b]] = Math.max(out.strain[beamOf[b]] || 0, s);
+  out.strainSettled = {};
+  const mark = (sh, settled) => {
+    for (const [b, s] of Object.entries(sh.strain)) {
+      const jn = beamOf[b];
+      if (!(jn in out.strain) || s > out.strain[jn]) {
+        out.strain[jn] = s;
+        out.strainSettled[jn] = settled;
+      }
+    }
   };
   for (let i = 0; i + 1 < seq.length; i++) {
     const A = stateOf(seq[i]),
@@ -708,17 +719,41 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
     const curve = grips.filter((gr) => gr.what === 'drive').map((gr) => ({ joint: gr.jn, points: [] })),
       events = [];
     let eve = null;
-    let last = q;
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps,
-        now = grips.map((gr) => ({
+    let last = q,
+      lastSettled = true;
+    const unsettled = [],
+      handsAt = (t) =>
+        grips.map((gr) => ({
           ...gr,
           target: gr.from + (gr.to - gr.from) * t,
           stiff: gr.what === 'let go' ? HAND * (1 - t) ** 3 : HAND,
         }));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps,
+        now = handsAt(t);
       anchor(last);
-      const t0 = Date.now(),
-        r = equilibrium(sys, { start: last, extra: both(extra, handTerm(now)), iterations: 80, held: still });
+      const t0 = Date.now();
+      let r = equilibrium(sys, { start: last, extra: both(extra, handTerm(now)), iterations, held: still });
+      // A step that doesn't settle: again from the last, the hand going there in smaller steps (as lamina's bentAt
+      // does). If none settles, the first try is kept, and the step is listed as unsettled
+      for (let parts = 2; !r.converged && parts <= 8; parts *= 2) {
+        const before = s ? (s - 1) / steps : 0;
+        let sub = null;
+        for (let at = 1; at <= parts; at++) {
+          anchor(sub ? sub.q : last);
+          sub = equilibrium(sys, {
+            start: sub ? sub.q : last,
+            extra: both(extra, handTerm(handsAt(before + ((t - before) * at) / parts))),
+            iterations,
+            held: still,
+          });
+        }
+        if (sub.converged) r = sub;
+      }
+      if (!r.converged) {
+        unsettled.push(t);
+        anchor(last); // (the friction's anchors as the kept try had them)
+      }
       if (DEBUG)
         console.error(
           'step',
@@ -758,19 +793,21 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
                 force: Math.max(...c.points.slice(0, -1).map(([, F]) => Math.abs(F)), 0),
               })),
             }); // (the hand's travel and most force before it let go)
-            eve ??= { q: Float64Array.from(last), grips: now.map((gr) => ({ ...gr })) };
+            eve ??= { q: Float64Array.from(last), grips: now.map((gr) => ({ ...gr })), settled: lastSettled };
           }
         }
-      mark(r);
+      mark(r, r.converged);
       out.frames.push({
         from: seq[i],
         to: seq[i + 1],
         t,
+        settled: r.converged,
         q: Array.from(r.q),
         shape: shapeOf(sys, r.q),
         ...measure(r.q, now),
       });
       last = r.q;
+      lastSettled = r.converged;
     }
     q = last;
     for (const gr of grips)
@@ -813,7 +850,9 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
       hand: [...hand],
       eve,
       holding,
-    }); // hand: what it holds at the end of the step
+      unsettled,
+      settledEnd: lastSettled,
+    }); // hand: what it holds at the end of the step; unsettled: where (t) a step didn't settle; settledEnd: the last did
   }
   out.sys = sys;
   out.centre = centre;
@@ -828,6 +867,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
     const tr = out.transitions.find((x) => x.to === m.fire.from),
       ev = tr.events[0];
     out.trip = { from: tr.from, to: tr.to, body: ev.body, hand: ev.hand };
+    out.fireSettled = tripped.settled; // (whether the step the shot starts from settled)
     out.fire = fire({
       sys,
       extra: both(extra, handTerm(tripped.grips)),
@@ -854,7 +894,8 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
     // First, still held where the state left it (each body the hand had, kept where it is), the finger pulls; then
     // the hand lets go and the finger stays
     const into = out.transitions.find((tr) => tr.to === m.fire.from);
-    let start = into?.end;
+    let start = into?.end,
+      settled = into?.settledEnd ?? true;
     if (start && grips.length) {
       const q0 = Float64Array.from(start),
         keep = into.hand
@@ -872,14 +913,17 @@ export function simulate(m, { steps = 24, contact, friction = 0, system } = {}) 
           const d = sys.body[g.body].dof;
           return { ...g, target: q0[d + (g.u[0] ? 0 : 1)] + (g.target - q0[d + (g.u[0] ? 0 : 1)]) * (k / 8) };
         });
-        start = equilibrium(sys, {
+        const r = equilibrium(sys, {
           start,
           extra: both(extra, handTerm([...keep, ...part])),
-          iterations: 80,
+          iterations,
           held: still,
-        }).q;
+        });
+        start = r.q;
+        if (k === 8) settled = r.converged;
       }
     }
+    out.fireSettled = settled;
     out.fire = fire({
       sys,
       extra: grips.length ? both(extra, handTerm(grips)) : extra,
