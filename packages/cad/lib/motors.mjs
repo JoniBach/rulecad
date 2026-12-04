@@ -172,7 +172,12 @@ function slideDrive(spec, what, j, num) {
 export const shaftFits = (drives, joints, ids) =>
   drives
     .filter((d) => d.joint && d.model.shaft.length)
-    .map((d) => ({ a: `${d.id}.shaft`, b: ids[joints.find((j) => j.id === d.joint).child], min: -1000, silent: true }));
+    .map((d) => ({
+      a: `${d.id}.shaft`,
+      b: ids[joints.find((j) => j.id === d.joint).child],
+      overlap: 'allowed',
+      silent: true,
+    }));
 
 // "loads": [{ "joint": "elbow", "torque": 0.5 }, { "joint": "slide", "force": 12 }, { "mass": 0.2, "at": "forearm.tip" }]
 export function loadsOf(a, anchor, num, joints) {

@@ -166,8 +166,9 @@ export function addToAssembly(ref, what, entry, { dryRun = false } = {}) {
 
 /**
  * Put a fasten in place of each holes fit and the fit that fastens the same two items (as lib/fasten.mjs's fastenFromFits
- * finds them): the holes fit goes, the fit that fastens goes too, or keeps its gap range (min, max) with "fastens",
- * "fastener" and "count" taken off, and the fasten is added. A screw given replaces the one found.
+ * finds them): the holes fit goes, the fit that fastens goes too, or keeps its gap range (min, max) and its leave to
+ * overlap ("overlap": "allowed") with "fastens", "fastener" and "count" taken off, and the fasten is added. A screw
+ * given replaces the one found.
  * dryRun checks it all and writes nothing.
  * @param {string} ref project/assembly @param {{ fasten: object, holes: number, fastens: number }[]} found @param {{ screw?: string, dryRun?: boolean }} [options]
  * @returns {{ file: string, added: object[], written: boolean, dryRun?: true }}
@@ -186,7 +187,8 @@ export function fastenFromFitsEdit(ref, found, { screw, dryRun = false } = {}) {
     trim = new Set();
   for (const g of found) {
     drop.add(g.holes);
-    (fits[g.fastens].min != null || fits[g.fastens].max != null ? trim : drop).add(g.fastens);
+    const fit = fits[g.fastens];
+    (fit.min != null || fit.max != null || fit.overlap != null ? trim : drop).add(g.fastens);
   }
   // last first, so the places of the others hold
   for (const i of [...new Set([...drop, ...trim])].sort((a, b) => b - a)) {

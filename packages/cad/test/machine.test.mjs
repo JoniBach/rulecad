@@ -40,7 +40,7 @@ test('wires: longest through the poses, a gauge against what it carries, the she
         { id: 'stepper', motor: { model: 'nema17' }, at: [0, 60, 40] },
       ],
       joints: [{ id: 'j', type: 'revolute', parent: 'base.tip', child: 'arm.base', min: -90, max: 90 }],
-      fits: [{ a: 'arm', b: 'base', min: -1000, silent: true }],
+      fits: [{ a: 'arm', b: 'base', overlap: 'allowed', silent: true }],
       wires: [
         { id: 'm1', from: 'stepper.connector', to: 'arm.tip', gauge: 'awg22' },
         { id: 'thin', from: 'stepper.connector', to: 'arm.tip', gauge: 'awg28' },
@@ -139,7 +139,7 @@ test('a task: reach and speed over a sheet, the error budget moved by a measurem
           errors: { play: 'armrig.play' },
         },
       ],
-      fits: [{ a: 'upper', b: 'fore', min: -1000, silent: true }],
+      fits: [{ a: 'upper', b: 'fore', overlap: 'allowed', silent: true }],
       task,
     });
     const write = (a) => fs.writeFileSync(path.join(ws, 'projects/home/assemblies/arm.json'), JSON.stringify(a));
@@ -186,7 +186,10 @@ test('a task: reach and speed over a sheet, the error budget moved by a measurem
       motor: { model: 'nema17', drives: 'shoulder', speed: 300, microsteps: 16 },
       at: [0, 0, 0],
     });
-    two.fits.push({ a: 'm0', b: 'upper', min: -1000, silent: true }, { a: 'm1', b: 'fore', min: -1000, silent: true });
+    two.fits.push(
+      { a: 'm0', b: 'upper', overlap: 'allowed', silent: true },
+      { a: 'm1', b: 'fore', overlap: 'allowed', silent: true },
+    );
     two.items[3].motor.driver = undefined;
     write(two);
     const machine = JSON.parse(cad('machine', 'home/arm', '--json'));
@@ -300,11 +303,11 @@ test('loads on an upright arm: a tipping moment on its bearing, or printed clips
         { id: 'elbow', type: 'revolute', parent: 'upper.tip', child: 'fore.base', min: -150, max: 150 },
       ],
       fits: [
-        { a: 'upper', b: 'fore', min: -1000, silent: true },
-        { a: 'm0', b: 'upper', min: -1000, silent: true },
-        { a: 'm1', b: 'fore', min: -1000, silent: true },
-        { a: 'b1', b: 'upper', min: -1000, silent: true },
-        { a: 'm0', b: 'b1', min: -1000, silent: true },
+        { a: 'upper', b: 'fore', overlap: 'allowed', silent: true },
+        { a: 'm0', b: 'upper', overlap: 'allowed', silent: true },
+        { a: 'm1', b: 'fore', overlap: 'allowed', silent: true },
+        { a: 'b1', b: 'upper', overlap: 'allowed', silent: true },
+        { a: 'm0', b: 'b1', overlap: 'allowed', silent: true },
       ],
       task: { tool: 'fore.tip', sheet: { size: [60, 60], at: [200, 0, 80], normal: [0, 1, 0] }, speed: 20, payload },
     });
@@ -439,7 +442,10 @@ test('a gait in an assembly: a crawl checked through its cycle, motors against i
         },
         { id: `${n}k`, type: 'revolute', parent: `${n}u.tip`, child: `${n}.base`, min: -150, max: 0, value: -30 },
       );
-      fits.push({ a: `${n}u`, b: n, min: -1000, silent: true }, { a: `${n}m`, b: `${n}u`, min: -1000, silent: true });
+      fits.push(
+        { a: `${n}u`, b: n, overlap: 'allowed', silent: true },
+        { a: `${n}m`, b: `${n}u`, overlap: 'allowed', silent: true },
+      );
     }
     const a = {
       title: 'Quad',
@@ -549,8 +555,8 @@ test("a gait of one leg: its foot out of the hip anchor's plane, a joint behind 
       { id: 'k', type: 'revolute', parent: 'thigh.tip', child: 'shin.base', min: -150, max: 0, value: -30 },
     ],
     fits: [
-      { a: 'thigh', b: 'shin', min: -1000 },
-      { a: 'shaft', b: 'thigh', min: -1000 },
+      { a: 'thigh', b: 'shin', overlap: 'allowed' },
+      { a: 'shaft', b: 'thigh', overlap: 'allowed' },
     ],
     gait: {
       legs: ['shin.tip'],

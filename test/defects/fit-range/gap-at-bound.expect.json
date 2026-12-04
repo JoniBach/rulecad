@@ -1,0 +1,8 @@
+{
+  "check": "fit-range",
+  "about": "a knob 3 mm above a block fails a fit of 0 to 0.1 mm",
+  "finding": "cad-assembly-10",
+  "code": "fit",
+  "level": "fail",
+  "text": "gap 3 mm"
+}

@@ -1,0 +1,8 @@
+{
+  "check": "fit-range",
+  "about": "a gap 0.5 µm short of its fit's min passes within the 1 µm a bound is held to",
+  "finding": "journey-agent-10",
+  "code": "fit",
+  "level": "pass",
+  "must_not": [{ "code": "fit", "level": "fail" }]
+}

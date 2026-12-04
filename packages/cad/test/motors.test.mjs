@@ -417,7 +417,7 @@ test('a motor driving a slide: through a lead screw that holds, or a belt that d
           max: 50,
         },
       ],
-      fits: [{ a: 'm', b: 'carriage', min: -1000, silent: true }],
+      fits: [{ a: 'm', b: 'carriage', overlap: 'allowed', silent: true }],
       loads: [{ joint: 'z', force: 10 }],
       task: { tool: 'carriage.tip', volume: { x: [20, 20], y: [0, 0], z: [0, 40] }, speed: 20 },
     });

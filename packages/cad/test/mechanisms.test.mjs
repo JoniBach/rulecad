@@ -161,7 +161,7 @@ test("a folding sheet in an assembly: the bench tray checked flat and folded, a 
         .sort(),
       [
         ['flat', 'pass'],
-        ['folded', 'warn'],
+        ['folded', 'fail'], // (out of its range, a fit fails: Hardening 2.26, #383)
       ],
     );
     assert.equal(

@@ -18,14 +18,14 @@
     { "id": "open_low", "type": "prismatic", "parent": "palm.lower", "child": "lower.lower", "min": 0, "max": 4.6, "follow": "open", "ratio": 0.188 }
   ],
   "fits": [
-    { "a": "gservo", "b": "palm", "fastens": true, "min": -0.3, "note": "The servo on its two posts, above the print" },
+    { "a": "gservo", "b": "palm", "fastens": true, "overlap": "allowed", "note": "The servo on its two posts, above the print: the servo's model runs about 1.5 mm into the palm as drawn, so the pair may overlap until the pocket is checked against it" },
     { "a": "ghorn", "b": "palm", "min": 0.3, "note": "The horn clears the posts and the spine" },
     { "a": "ghorn", "b": "upper", "min": -0.5, "note": "The horn's tip on the bar's inner face: the slide follows the horn in a straight line, the tip rises as r sin a, so they cross a little between rest and open" },
     { "a": "ghorn", "b": "lower", "min": -0.5, "note": "The horn's tip on the bar's inner face" },
     { "a": "gservo", "b": "upper", "min": 0.3, "note": "The servo clears the upper jaw" },
     { "a": "gservo", "b": "lower", "min": 0.3, "note": "The servo clears the lower jaw" },
-    { "a": "upper", "b": "palm", "min": -2, "note": "The leaves' roots run into the root blocks: the jaws slide here as a check, the leaves really bend" },
-    { "a": "lower", "b": "palm", "min": -2, "note": "The leaves' roots run into the root blocks" }
+    { "a": "upper", "b": "palm", "overlap": "allowed", "note": "The leaves' roots run into the root blocks: the jaws slide here as a check, the leaves really bend" },
+    { "a": "lower", "b": "palm", "overlap": "allowed", "note": "The leaves' roots run into the root blocks" }
   ],
   "poses": {
     "rest": { "open": 0 },

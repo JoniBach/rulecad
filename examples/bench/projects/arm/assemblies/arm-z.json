@@ -122,71 +122,71 @@
     {
       "a": "zm",
       "b": "screw",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Coupled, drawn as one line"
     },
     {
       "a": "rod1",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "rod2",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "lm1",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "lm2",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "rod1",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod2",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod1",
       "b": "lm1",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     },
     {
       "a": "rod2",
       "b": "lm2",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     },
     {
       "a": "screw",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The screw through the nut"
     },
     {
       "a": "screw",
       "b": "frame",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The screw's end, loose in the bottom bar"
     }
   ],

@@ -1452,6 +1452,11 @@ export function main (v) {
       ['M2x6 cap'],
     );
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).fits, []);
+    // one that lets the two overlap keeps that leave, as it keeps a range (Hardening 2.26, #383: a large negative min
+    // was that leave before, and was kept as a range)
+    write([holes, { a: 'blk', b: 'pcb', fastens: true, overlap: 'allowed' }]);
+    cad('add', 'fasten', 'demo/stack', '--from-fits');
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).fits, [{ a: 'blk', b: 'pcb', overlap: 'allowed' }]);
     cad.refused(
       /no holes fit with a fit that fastens the same two items/,
       'add',

@@ -102,9 +102,9 @@ test("a machine's link: the task, the step file, the wires and the build page tr
         },
       ],
       fits: [
-        { a: 'upper', b: 'fore', min: -1000, silent: true },
-        { a: 'm0', b: 'upper', min: -1000, silent: true },
-        { a: 'm1', b: 'fore', min: -1000, silent: true },
+        { a: 'upper', b: 'fore', overlap: 'allowed', silent: true },
+        { a: 'm0', b: 'upper', overlap: 'allowed', silent: true },
+        { a: 'm1', b: 'fore', overlap: 'allowed', silent: true },
       ],
       loads: [{ joint: 'elbow', torque: 0.05 }],
       wires: [{ id: 'elbow-motor', from: 'upper.connector', to: 'fore.connector', gauge: 'awg22' }],

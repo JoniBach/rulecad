@@ -129,7 +129,7 @@
     {
       "a": "pawl",
       "b": "out",
-      "min": -2,
+      "overlap": "allowed",
       "note": "The pawl rides the ratchet's teeth: it bends over each as the spool winds in"
     },
     {

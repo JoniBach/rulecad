@@ -131,8 +131,7 @@ const allowedPair = (s, a, b) =>
   together(s, a, b) ||
   s.fits.some(
     (x) =>
-      x.min != null &&
-      x.num(x.min) < 0 &&
+      (x.overlap === 'allowed' || (x.min != null && x.num(x.min) < 0)) &&
       ((names(x.a).includes(a.id) && names(x.b).includes(b.id)) ||
         (names(x.a).includes(b.id) && names(x.b).includes(a.id))),
   );

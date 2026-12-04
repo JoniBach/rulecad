@@ -207,10 +207,11 @@ test('joints: a lid on a hinge, checked in each pose, swept for collisions, with
     assert.match(cad('check', 'demo/box', '--pose', 'open'), /Box \(open\)/);
     // A fit near an anchor (only the faces within 3 mm of base@hinge), and findings that say which anchor they're near
     box({}, [{ a: 'base@hinge', b: 'lid', within: 3, min: 5, note: 'Lid clear of the hinge' }]);
-    const nearOut = cad('check', 'demo/box', '--pose', 'closed', '--json'),
-      near = JSON.parse(nearOut).findings?.find((x) => x.text.startsWith('Lid clear of the hinge'));
-    assert.ok(near, nearOut);
-    assert.equal(near.level, 'warn');
+    // (out of its range, it fails: Hardening 2.26, #383)
+    const nearOut = cad.findings('check', 'demo/box', '--pose', 'closed', '--json'),
+      near = nearOut.find((x) => x.text.startsWith('Lid clear of the hinge'));
+    assert.ok(near, JSON.stringify(nearOut));
+    assert.equal(near.level, 'fail');
     assert.equal(near.refs.near.endsWith('@hinge'), true);
     assert.ok(near.at);
     box();
@@ -410,7 +411,7 @@ test('a rod and a linear bushing are bought items, cut to the length set on the 
           { id: 'rod', bought: 'rod-8', set: { length: 123 } },
           { id: 'bush', bought: 'lm8uu', at: [0, 0, 10] },
         ],
-        fits: [{ a: 'rod', b: 'bush', fastens: true, min: -1000 }],
+        fits: [{ a: 'rod', b: 'bush', fastens: true, overlap: 'allowed' }],
       }),
     );
     const out = cad('list', 'home/rod');
