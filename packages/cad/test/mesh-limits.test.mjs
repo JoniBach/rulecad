@@ -10,7 +10,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { zip } from '@rulecad/model-link';
 import * as m from '../lib/mesh.mjs';
-import { workspace } from './helpers.mjs';
+import { remove, workspace } from './helpers.mjs';
 
 const MB = 1024 * 1024;
 const corners = '<vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/>';
@@ -231,7 +231,7 @@ test('a zip whose offsets or sizes point past its end is refused as a damaged zi
     fs.writeFileSync(path.join(dir, 'part.3mf'), broken(cd + 42, good.length + 100));
     assert.throws(() => m.readMesh(path.join(dir, 'part.3mf')), /^Error: part\.3mf: a damaged zip file: entry 1/);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    remove(dir);
   }
 });
 

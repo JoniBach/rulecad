@@ -13,6 +13,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { remove } from './helpers.mjs';
 
 const SECRET = 'a part nobody else should read';
 
@@ -194,7 +195,7 @@ function standingIn() {
   return standIn;
 }
 after(() => {
-  if (standIn) fs.rmSync(standIn.dir, { recursive: true, force: true });
+  if (standIn) remove(standIn.dir);
 });
 
 // The smallest part there is: one triangle
