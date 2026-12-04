@@ -106,8 +106,8 @@ set by hand. Switches are the way to home here: the DRV8825's current limit is s
 potentiometer on the board can be used to set the current limit", Pololu's DRV8825 carrier page, product 2133), so the
 streamer cannot turn the current down to home against a stop, and the driver cannot tell a stall (homing without
 switches, as Klipper does it, needs "a stallGuard capable TMC stepper driver", Klipper's TMC drivers page). Against a
-stop at the stand's 0.5 A, a 17HS4401 holds about 0.4 x 0.5 / 1.5 = 0.13 N m, through the 38:1 gearbox at 47%
-2.4 N m on the printed joint at every homing, five times the 0.48 N m the trot asks of a hip. The streamer and the
+stop at the stand's 0.5 A, a 17HS4401 holds about 0.4 x 0.5 / 1.7 = 0.12 N m, through the 38:1 gearbox at 47%
+2.1 N m on the printed joint at every homing, four times the 0.48 N m the trot asks of a hip. The streamer and the
 sender already home any axis with a switch (`home` on its joint, as the arm's), on the Mega's A8 to A15 as on the
 shield's limit pins; the leg's printed parts do not yet carry a switch's post and a flag to press it.
 

@@ -494,32 +494,33 @@ test("a stepper on a supply: its torque at speed follows the supply's volts, not
       loads: [{ joint: 'j', torque: 0.02 }],
     });
     const psu = { id: 'psu', bought: 'supply-12v', set: { output_current: 1.5 }, at: [400, 400, 0] };
-    // The 17HS4401 (nema17's variant): 0.4 N m holding, 4.2 mH, 1.5 A, 200 full steps a turn. Moving, 0.4 / √2 = 0.2828 N m,
-    // flat to the corner speed 60 V / (2 L I 200): at 24 V 60 × 24 / (2 × 0.0042 × 1.5 × 200) = 571.4 rpm, at 12 V 285.7 rpm.
-    // At 300 rpm on 24 V it is still flat: 0.2828 × 0.5 / 1.5 = 0.0943 N m at 0.5 A. On 12 V it is past the corner:
-    // 0.2828 × 285.7 / 300 = 0.2694 N m, × 0.5 / 1.5 = 0.0898 N m
-    write('projects/home/assemblies/no-supply.json', arm({ speed: 300 }));
-    write('projects/home/assemblies/on-12v.json', arm({ speed: 300 }, [psu]));
+    // The 17HS4401 (nema17's variant, MotionKing's figures): 0.4 N m holding, 2.8 mH, 1.7 A, 200 full steps a turn.
+    // Moving, 0.4 / √2 = 0.2828 N m, flat to the corner speed 60 V / (2 L I 200): at 24 V 60 × 24 / (2 × 0.0028 × 1.7 ×
+    // 200) = 756.3 rpm, at 12 V 378.2 rpm. At 400 rpm on 24 V it is still flat: 0.2828 × 0.5 / 1.7 = 0.0832 N m at
+    // 0.5 A. On 12 V it is past the corner: 0.2828 × 378.2 / 400 = 0.2674 N m, × 0.5 / 1.7 = 0.0786 N m
+    write('projects/home/assemblies/no-supply.json', arm({ speed: 400 }));
+    write('projects/home/assemblies/on-12v.json', arm({ speed: 400 }, [psu]));
     const at24 = torque('no-supply'),
-      at12 = torque('on-12v');
+      at12 = torque('on-12v'),
+      corner12 = (60 * 12) / (2 * 0.0028 * 1.7 * 200);
     assert.ok(
-      Math.abs(at24.values.available - 0.4 / Math.SQRT2 / 3) < 1e-6,
-      `${at24.values.available}: the default 24 V, flat at 300 rpm`,
+      Math.abs(at24.values.available - (0.4 / Math.SQRT2) * (0.5 / 1.7)) < 1e-6,
+      `${at24.values.available}: the default 24 V, flat at 400 rpm`,
     );
     assert.equal(at24.values.supply, undefined);
     assert.doesNotMatch(at24.text, /supply's/);
     assert.ok(
-      Math.abs(at12.values.available - ((0.4 / Math.SQRT2) * (285.714 / 300)) / 3) < 1e-5,
+      Math.abs(at12.values.available - (0.4 / Math.SQRT2) * (corner12 / 400) * (0.5 / 1.7)) < 1e-6,
       `${at12.values.available}: past the 12 V corner`,
     );
     assert.equal(at12.values.supply, 12);
-    assert.match(at12.text, /at 300 rpm on its supply's 12 V/);
-    // with no speed given, a stepper works at its corner speed, which is the supply's: 285.7 rpm on 12 V, not 571.4
+    assert.match(at12.text, /at 400 rpm on its supply's 12 V/);
+    // with no speed given, a stepper works at its corner speed, which is the supply's: 378.2 rpm on 12 V, not 756.3
     write('projects/home/assemblies/corner.json', arm({}, [psu]));
     const corner = torque('corner');
-    assert.ok(Math.abs(corner.values.rpm - (60 * 12) / (2 * 0.0042 * 1.5 * 200)) < 0.01, String(corner.values.rpm));
+    assert.ok(Math.abs(corner.values.rpm - corner12) < 0.01, String(corner.values.rpm));
     assert.ok(
-      Math.abs(corner.values.available - 0.4 / Math.SQRT2 / 3) < 1e-6,
+      Math.abs(corner.values.available - (0.4 / Math.SQRT2) * (0.5 / 1.7)) < 1e-6,
       'flat to the corner, so the whole running torque there',
     );
   } finally {

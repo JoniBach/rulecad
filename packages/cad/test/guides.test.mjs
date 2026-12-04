@@ -808,8 +808,9 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
       by(ch, 'motor.holds').map((x) => x.level),
     );
     assert.equal(by(z, 'motor.axis')[0].level, 'pass');
-    assert.match(by(z, 'motor.speed')[0].text, /moves at 1\.17 mm\/s/);
-    assert.match(by(ch, 'motor.speed')[0].text, /moves at 1\.17 mm\/s/);
+    // the 28BYJ-48 at the 120 Hz its pull-in torque is measured at, 1.76 rpm, on the 8 mm lead (issue #406)
+    assert.match(by(z, 'motor.speed')[0].text, /moves at 0\.23 mm\/s/);
+    assert.match(by(ch, 'motor.speed')[0].text, /moves at 0\.23 mm\/s/);
     // all placed by addresses: the holders, the motor plate and the endstop's mount at the beam's; the rods, bearings, motor,
     // coupler, screw, nut and switch at the anchors of the parts they sit in
     const at = Object.fromEntries(z.items);

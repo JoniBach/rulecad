@@ -14,7 +14,9 @@ export const DRIVER_EFFICIENCY = 0.85;
  * A driver module from its rule set.
  * @param {string} name a4988, drv8825 or tmc2209
  * @param {{ variant?: string }} [o] a board's variant (an older sense resistor, say)
- * @returns {{ name: string, voltage: number[], logic: number[], bare: number, cooled: number, sense: number, gain: number, formula: string, maxMicrosteps: number, figures: object }}
+ * @returns {{ name: string, voltage: number[], logic: number[], bare: number, cooled: number, peak: number, measure: 'peak' | 'rms', sense: number, gain: number, vrefMax: number, formula: string, maxMicrosteps: number, figures: object }}
+ *   measure: whether the trimmer, bare and cooled are the peak current per coil or its RMS; peak: the most peak current
+ *   per coil; vrefMax: the most voltage the reference pin takes
  */
 export function driver(name, { variant } = {}) {
   const set = SETS[String(name).toLowerCase()];
@@ -24,7 +26,8 @@ export function driver(name, { variant } = {}) {
       `driver: ${set.name} has no variant "${variant}" (${Object.keys(set.variants || {}).join(', ') || 'none'})`,
     );
   const over = variant ? set.variants[variant].values : {},
-    v = (k) => over[k] ?? set.rules[k]?.value;
+    v = (k) => over[k] ?? set.rules[k]?.value,
+    measure = v('current_measure') ?? 'peak';
   return {
     name: set.name,
     variant: variant ?? null,
@@ -32,8 +35,12 @@ export function driver(name, { variant } = {}) {
     logic: [v('logic_voltage_min'), v('logic_voltage_max')],
     bare: v('current_bare'),
     cooled: v('current_cooled'),
+    // the most peak current: its own figure where it has one, else the cooled limit as a peak
+    peak: v('current_peak') ?? (measure === 'rms' ? v('current_cooled') * Math.SQRT2 : v('current_cooled')),
+    measure,
     sense: v('sense_resistor'),
     gain: v('vref_gain'),
+    vrefMax: v('vref_max'),
     formula: v('vref_formula'),
     maxMicrosteps: v('max_microsteps'),
     figures: set.rules,
@@ -42,29 +49,55 @@ export function driver(name, { variant } = {}) {
 }
 
 /**
- * The trimmer voltage for a coil current, and whether the module is fit for it.
- * @param {ReturnType<typeof driver>} d @param {number} current A per coil @param {{ cooled?: boolean, supply?: number, microsteps?: number }} [o]
- * @returns {{ vref: number, findings: object[] }}
+ * The trimmer voltage for a coil current, and whether the module is fit for it. A current is the peak per coil or its
+ * RMS, and each driver is set in its own measure: an A4988's and a DRV8825's trimmer set the peak, a TMC2209's the RMS
+ * (the peak over √2, for the sine a microstepping driver makes). The heat limits are read in the driver's measure too.
+ * @param {ReturnType<typeof driver>} d
+ * @param {number | { peak: number } | { rms: number }} current A per coil: { peak } or { rms }; a bare number is the
+ *   peak, as an A4988's current limit is (on a TMC2209 that is 1/√2 of the RMS a bare number meant before)
+ * @param {{ cooled?: boolean, supply?: number, microsteps?: number }} [o]
+ * @returns {{ vref: number, peak: number, rms: number, current: number, findings: object[] }} current: in the driver's
+ *   own measure, what its trimmer is set for
  */
 export function setting(d, current, { cooled = false, supply, microsteps } = {}) {
-  if (!(current > 0)) throw new Error(`setting: current is above 0 A (got ${current})`);
+  const { peak, rms } = currentOf(current),
+    own = d.measure === 'rms' ? rms : peak,
+    said = d.measure === 'rms' ? 'RMS' : 'peak',
+    asked = `${n3(own, 2)} A ${said}${d.measure === 'rms' ? ` (${n3(peak, 2)} A peak)` : ''}`;
   const out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) }),
     limit = cooled ? d.cooled : d.bare,
-    vref = current / d.gain;
-  if (current > d.cooled)
+    vref = own / d.gain;
+  if (own > d.cooled)
     f(
       'fail',
-      `${d.name} carries ${d.cooled} A per coil at most, with cooling, and this asks ${n3(current, 2)} A`,
+      `${d.name} carries ${d.cooled} A ${said} per coil at most, with cooling, and this asks ${asked}`,
       'motor.driver',
-      { current, limit: d.cooled },
+      { current: own, limit: d.cooled },
     );
-  else if (current > limit)
+  else if (own > limit)
     f(
       'warn',
-      `${d.name} carries about ${d.bare} A with no heat sink, and this asks ${n3(current, 2)} A: fit a heat sink and moving air (up to ${d.cooled} A)`,
+      `${d.name} carries about ${d.bare} A ${said} with no heat sink, and this asks ${asked}: fit a heat sink and moving air (up to ${d.cooled} A)`,
       'motor.driver',
-      { current, limit },
+      { current: own, limit },
+    );
+  if (d.measure === 'rms' && peak > d.peak)
+    f(
+      'fail',
+      `${d.name} carries ${d.peak} A peak per coil at most, and this asks ${n3(peak, 2)} A peak`,
+      'motor.driver',
+      {
+        peak,
+        limit: d.peak,
+      },
+    );
+  if (d.vrefMax != null && vref > d.vrefMax)
+    f(
+      'fail',
+      `${d.name}'s trimmer would need ${n3(vref, 2)} V for ${asked}, and its reference pin takes ${d.vrefMax} V at most: ask for less current, or use a driver with smaller sense resistors`,
+      'motor.driver',
+      { vref, limit: d.vrefMax },
     );
   if (supply != null && (supply < d.voltage[0] || supply > d.voltage[1]))
     f('fail', `${d.name} takes ${d.voltage[0]} to ${d.voltage[1]} V, and the supply is ${supply} V`, 'motor.driver', {
@@ -75,7 +108,24 @@ export function setting(d, current, { cooled = false, supply, microsteps } = {})
     f('fail', `${d.name} goes down to 1/${d.maxMicrosteps} of a step, and this asks 1/${microsteps}`, 'motor.driver', {
       microsteps,
     });
-  return { vref, findings: out };
+  return { vref, peak, rms, current: own, findings: out };
+}
+
+// A current as its peak and its RMS, the figure given kept as it was: a bare number is the peak; { peak } or { rms }
+function currentOf(c) {
+  const above = (x, how) => {
+    if (!(typeof x === 'number' && Number.isFinite(x) && x > 0))
+      throw new Error(`setting: the current is above 0 A${how} (got ${JSON.stringify(x) ?? String(x)})`);
+    return x;
+  };
+  if (c && typeof c === 'object') {
+    if (c.peak != null && c.rms != null)
+      throw new Error('setting: give the current as peak or rms, not both ({ peak: 1.2 } or { rms: 0.85 })');
+    if (c.peak != null) return { peak: above(c.peak, ' peak'), rms: c.peak * Math.SQRT1_2 };
+    if (c.rms != null) return { peak: above(c.rms, ' RMS') * Math.SQRT2, rms: c.rms };
+    throw new Error('setting: give the current as a number (the peak), or as { peak } or { rms }');
+  }
+  return { peak: above(c, ''), rms: c * Math.SQRT1_2 };
 }
 
 /**

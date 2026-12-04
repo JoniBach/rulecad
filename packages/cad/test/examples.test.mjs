@@ -172,19 +172,19 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       JSON.stringify(of('motor.torque')),
     );
     // On the builder's parts, a 17HS4401 at each joint at 0.5 A on 12 V, by hand: 0.4 N m holding, moving 0.4 / √2 =
-    // 0.2828 N m, flat to the 12 V corner 60 × 12 / (2 × 0.0042 H × 1.5 A × 200) = 285.7 rpm, so at 200 rpm the whole of
-    // it; at 0.5 of 1.5 A, 0.0943 N m; through the compound planetary's 38:1 (4 × 57 / (63 / 57 × 57 − 57) = 4 × 57 / 6)
-    // at its efficiency 0.95 / (1 + 0.0975 × ρ / (ρ − 1)), ρ = 54 × 21 / (18 × 57) = 1.1053, so 0.4694: 0.0943 × 38 ×
-    // 0.4694 = 1.682 N m at the hip and at the knee alike. The load is what rides the rods, leg.riding 1.01 kg, over the
+    // 0.2828 N m, flat to the 12 V corner 60 × 12 / (2 × 0.0028 H × 1.7 A × 200) = 378 rpm, so at 200 rpm the whole of
+    // it; at 0.5 of 1.7 A, 0.0832 N m; through the compound planetary's 38:1 (4 × 57 / (63 / 57 × 57 − 57) = 4 × 57 / 6)
+    // at its efficiency 0.95 / (1 + 0.0975 × ρ / (ρ − 1)), ρ = 54 × 21 / (18 × 57) = 1.1053, so 0.4694: 0.0832 × 38 ×
+    // 0.4694 = 1.484 N m at the hip and at the knee alike. The load is what rides the rods, leg.riding 1.01 kg, over the
     // robot's 0.75 kg share; the statics are linear in it, so the knee's 0.451 N m at 0.75 kg (before, on a NEMA 14)
-    // becomes 0.451 × 1.01 / 0.75 = 0.607 N m: 1.682 / 0.607 = 2.8 times. The hip's 0.147 becomes 0.198, 8.5 times
+    // becomes 0.451 × 1.01 / 0.75 = 0.607 N m: 1.484 / 0.607 = 2.44 times. The hip's 0.147 becomes 0.198, 7.5 times
     // (the gait's finding: the leg's own motor.torque, which now counts the parts' weight hanging from each joint, is
     // the leg in the air; the gait's is the leg carrying the robot)
     const legTorque = (j) => of('motor.torque').find((x) => x.refs?.joint === j && /^gait: /.test(x.text)).values;
     assert.ok(
       Math.abs(
         legTorque('knee').available -
-          ((0.4 / Math.SQRT2) * (0.5 / 1.5) * 38 * 0.95) / (1 + (0.0975 * (1134 / 1026)) / (1134 / 1026 - 1)),
+          ((0.4 / Math.SQRT2) * (0.5 / 1.7) * 38 * 0.95) / (1 + (0.0975 * (1134 / 1026)) / (1134 / 1026 - 1)),
       ) < 1e-3,
       JSON.stringify(legTorque('knee')),
     );
@@ -194,7 +194,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     );
     assert.ok(Math.abs(legTorque('knee').needed - (0.451 * 1.01) / 0.75) < 0.002, String(legTorque('knee').needed));
     assert.ok(
-      Math.abs(legTorque('knee').margin - 2.77) < 0.02 && Math.abs(legTorque('hip').margin - 8.5) < 0.05,
+      Math.abs(legTorque('knee').margin - 2.44) < 0.02 && Math.abs(legTorque('hip').margin - 7.5) < 0.05,
       `${legTorque('knee').margin}, ${legTorque('hip').margin}`,
     );
     assert.equal(of('power.supply')[0].level, 'pass');
