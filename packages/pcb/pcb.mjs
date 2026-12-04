@@ -951,23 +951,53 @@ export function fromKicad(text) {
     throw new Error('fromKicad: not a KiCad footprint (a .kicad_mod starts with "(footprint")');
   const pads = [],
     holes = [];
-  for (const m of text.matchAll(/\(pad\s+"([^"]*)"\s+(smd|thru_hole|np_thru_hole)\s+(\w+)([\s\S]*?)\(layers/g)) {
-    const p = kicadPad(m[1], m[2], m[3], m[4], holes);
+  // Each pad's start, then all up to the "(layers" that follows it. (As one pattern, every pad with no "(layers" after
+  // it read on to the text's end: text of the most that is read, made of such pads, took a day.)
+  const start = /\(pad\s+"([^"]*)"\s+(smd|thru_hole|np_thru_hole)\s+(\w+)/g;
+  for (let m; (m = start.exec(text));) {
+    const end = text.indexOf('(layers', start.lastIndex);
+    if (end === -1) break;
+    const p = kicadPad(m[1], m[2], m[3], text.slice(start.lastIndex, end), holes);
     if (p) pads.push(p);
+    start.lastIndex = end + '(layers'.length;
   }
   if (!pads.length && !holes.length) throw new Error('fromKicad: the footprint has no pads');
-  const pts = text
-    .split(/\n\s*(?=\(fp_|\(pad|\(model|\(zone)/)
-    .filter((el) => /^\(fp_(?:line|rect|poly)/.test(el) && /\(layer\s+"F\.CrtYd"\)/.test(el)) // the courtyard's corners
-    .flatMap((el) =>
-      [...el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]),
-    );
-  const span = (k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k]));
+  // The courtyard's corners, measured as they are read. (Kept as a list and spread as arguments to find the largest,
+  // a courtyard of a hundred thousand corners overflowed the stack.)
+  const min = [Infinity, Infinity],
+    max = [-Infinity, -Infinity];
+  let corners = 0;
+  for (const el of kicadElements(text))
+    if (/^\(fp_(?:line|rect|poly)/.test(el) && /\(layer\s+"F\.CrtYd"\)/.test(el))
+      for (const m of el.matchAll(/\((?:start|end|xy)\s+([-\d.]+)\s+([-\d.]+)\)/g)) {
+        corners++;
+        for (const k of [0, 1]) {
+          min[k] = Math.min(min[k], Number(m[k + 1]));
+          max[k] = Math.max(max[k], Number(m[k + 1]));
+        }
+      }
   return {
     pads,
     ...(holes.length ? { holes } : {}),
-    courtyard: pts.length ? { w: +span(0).toFixed(3), h: +span(1).toFixed(3) } : null,
+    courtyard: corners ? { w: +(max[0] - min[0]).toFixed(3), h: +(max[1] - min[1]).toFixed(3) } : null,
   };
+}
+
+// A footprint's text cut into its elements: at each line's end that only blank space parts from the "(fp_", "(pad",
+// "(model" or "(zone" that starts the next (the line's end and the blank space left out). Each element's start is
+// found, and the blank space before it walked back over once. (As one pattern, split at "a line's end, blank space,
+// then an element", every line's end in a run of blank lines read the whole run again: 128 KB of them took a minute.)
+function* kicadElements(text) {
+  const start = /\((?:fp_|pad|model|zone)/g;
+  let from = 0;
+  for (let m; (m = start.exec(text));) {
+    let cut = -1;
+    for (let i = m.index - 1; i >= from && /\s/.test(text[i]); i--) if (text[i] === '\n') cut = i;
+    if (cut === -1) continue;
+    yield text.slice(from, cut);
+    from = m.index;
+  }
+  yield text.slice(from);
 }
 
 /**
@@ -1010,19 +1040,70 @@ function notTooLong(text, what) {
     throw new Error(`${what} is more than ${KICAD_TEXT_MB} MB of text, the most @rulecad/pcb reads`);
 }
 
+// Text within that size can still be made to unfold: every bracketed list takes 60 bytes or more once read, however
+// short it is in the text ("(a)" is three characters), and took some 200 as lists were first read here, so that 20 MB
+// of them filled the memory. A large board has a few hundred thousand lists, and 64 MB of a filled zone's corners as
+// KiCad writes them some three million: past four million the file is refused, the limit said.
+const KICAD_LISTS = 4_000_000;
+const counted = (n) => n.toLocaleString('en-GB'); // 4,000,000
+
+// Where the quoted string that starts at text[at] stops: at its closing quote or, if it has none, where it can't go on
+// (the text's end, or a backslash with no character on its line to take with it)
+function quoteEnd(text, at) {
+  let i = at + 1;
+  for (; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34) break; // "
+    if (c === 92) {
+      const next = text.charCodeAt(i + 1); // (NaN at the text's end)
+      if (!(next >= 0) || next === 10 || next === 13 || next === 0x2028 || next === 0x2029) break;
+      i++;
+    }
+  }
+  return i;
+}
+
+// A KiCad file's words, one at a time: "(", ")", a quoted string (its quotes kept) or a run of other characters. A
+// quote that is never closed is passed over, as it always was, and so is every quote up to where reading it stopped:
+// none of those can close either. (As one pattern for all four, each such quote read on to that place again: a board
+// of 256 KB of them took a minute, and one of the most that is read weeks.)
+function* kicadWords(text) {
+  const word = /"|\(|\)|[^\s()"]+/g;
+  let unclosed = 0; // quotes before here don't close
+  for (let m; (m = word.exec(text));) {
+    if (m[0] !== '"') yield m[0];
+    else if (m.index >= unclosed) {
+      const end = quoteEnd(text, m.index);
+      if (text[end] === '"') {
+        yield text.slice(m.index, end + 1);
+        word.lastIndex = end + 1;
+      } else unclosed = end;
+    }
+  }
+}
+
 // KiCad's files are S-expressions: (name value (child ...) ...) as nested arrays, strings unquoted
 function sexpr(text) {
-  const stack = [[]];
-  for (const t of text.match(/"(?:[^"\\]|\\.)*"|\(|\)|[^\s()"]+/g) || []) {
-    if (t === '(') stack.push([]);
-    else if (t === ')') {
-      const l = stack.pop();
-      if (!stack.length) throw new Error('not a KiCad file: a ")" closes nothing');
-      stack.at(-1).push(l);
-    } else stack.at(-1).push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
+  // What is read and not yet in a closed list, and where in it each list still open starts. A list is cut out of it
+  // when it closes, at exactly its size: an array added to an item at a time keeps room for many more than it holds.
+  const read = [],
+    open = [];
+  let lists = 0;
+  // (word by word, not all the words at once: those are an array several times the text's size)
+  for (const t of kicadWords(text)) {
+    if (t === '(') {
+      if (++lists > KICAD_LISTS)
+        throw new Error(
+          `the KiCad file has more than ${counted(KICAD_LISTS)} bracketed lists, the most @rulecad/pcb reads`,
+        );
+      open.push(read.length);
+    } else if (t === ')') {
+      if (!open.length) throw new Error('not a KiCad file: a ")" closes nothing');
+      read.push(read.splice(open.pop()));
+    } else read.push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
   }
-  if (stack.length !== 1) throw new Error('not a KiCad file: a "(" is never closed');
-  return stack[0][0];
+  if (open.length) throw new Error('not a KiCad file: a "(" is never closed');
+  return read[0];
 }
 const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
 const kidOf = (l, name) => kidsOf(l, name)[0];
@@ -1120,7 +1201,8 @@ function commonest(root) {
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
  * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
- * Text of more than 64 MB is refused, with that limit said: a large board is a few MB.
+ * Text of more than 64 MB is refused, with that limit said: a large board is a few MB. So is text that holds more than
+ * 4 million bracketed lists (a large board has a few hundred thousand).
  * @param {string} text @returns {object}
  */
 export function fromKicadPcb(text) {
@@ -2149,31 +2231,71 @@ export function sameCircuit(json, circuit, o = {}, added = []) {
 }
 
 // ---------- 3D models of parts ----------
+// A model within the text limit can still be made to unfold: a face of many corners is fanned into a triangle for
+// every two characters of its list, each some hundred bytes once read, so a model of 12 MB filled the memory. Two
+// million triangles (the most cad reads of any mesh; a part's model has thousands) and three points for each are the
+// most that is read: past that the model is refused, the limit said.
+const WRL_TRIANGLES = 2_000_000;
+// What a list in a model's text holds between its commas, one at a time (never all of them at once as an array)
+function* listed(list) {
+  for (let at = 0; at <= list.length;) {
+    const comma = list.indexOf(',', at),
+      end = comma === -1 ? list.length : comma;
+    yield list.slice(at, end);
+    at = end + 1;
+  }
+}
+
 /**
  * A VRML model (KiCad's .wrl) as triangles, in mm: [[x, y, z] x3, ...]. KiCad's models are in tenths of an inch, z up
  * out of the board, x and y as the footprint's (y towards its top). Faces with more than three corners are fanned.
- * Text of more than 64 MB is refused, with that limit said.
- * @param {string} text @param {number} [unit] mm per model unit (KiCad's: 2.54) @returns {number[][][]}
+ * Text of more than 64 MB is refused, with that limit said, and so is a model of more than 2 million triangles, or
+ * of three times as many points in one shape (a part's model has thousands).
+ * @param {string} text @param {number} [unit] mm per model unit (KiCad's: 2.54)
+ * @param {{ triangles?: number }} [limits] the most triangles to read, if not 2 million
+ * @returns {number[][][]}
  */
-export function wrlMesh(text, unit = 2.54) {
+export function wrlMesh(text, unit = 2.54, { triangles: most = WRL_TRIANGLES } = {}) {
   notTooLong(text, 'the VRML model');
-  const out = [];
-  for (const m of text.matchAll(/coordIndex\s*\[([^\]]*)\][\s\S]*?point\s*\[([^\]]*)\]/g)) {
-    const pts = m[2]
-      .split(',')
-      .map((p) =>
-        p
-          .trim()
-          .split(/\s+/)
-          .map((n) => Number(n) * unit),
-      )
-      .filter((p) => p.length === 3 && p.every(Number.isFinite));
+  const out = [],
+    tooMany = (n, what) => new Error(`the VRML model has more than ${counted(n)} ${what}, the most @rulecad/pcb reads`);
+  // Each "coordIndex [ ... ]" with the "point [ ... ]" that follows it, found by walking the text once. (As one pattern
+  // for the pair, every "coordIndex [" with no "]" or no points after it read on to the text's end: a model of 256 KB
+  // of them took ten seconds, and one of the most that is read a week.)
+  const index = /coordIndex\s*\[/g,
+    points = /point\s*\[/g;
+  for (let at = 0; ;) {
+    index.lastIndex = at;
+    if (!index.exec(text)) break;
+    const corners = index.lastIndex,
+      cornersEnd = text.indexOf(']', corners);
+    if (cornersEnd === -1) break;
+    points.lastIndex = cornersEnd + 1;
+    if (!points.exec(text)) break;
+    const places = points.lastIndex,
+      placesEnd = text.indexOf(']', places);
+    if (placesEnd === -1) break;
+    at = placesEnd + 1;
+    const pts = [];
+    for (const p of listed(text.slice(places, placesEnd))) {
+      // (a point is three numbers: what is too short to hold three is none, and no more than a fourth piece is cut,
+      // which is enough to know that there are not three)
+      if (p.length < 5) continue;
+      const xyz = p
+        .trim()
+        .split(/\s+/, 4)
+        .map((n) => Number(n) * unit);
+      if (xyz.length === 3 && xyz.every(Number.isFinite) && pts.push(xyz) > 3 * most)
+        throw tooMany(3 * most, 'points in one shape');
+    }
     let face = [];
-    for (const n of m[1].split(',').map((x) => Number(x.trim()))) {
+    for (const x of listed(text.slice(corners, cornersEnd))) {
+      const n = Number(x.trim());
       if (n === -1) {
+        if (out.length + face.length - 2 > most) throw tooMany(most, 'triangles');
         for (let i = 1; i + 1 < face.length; i++) out.push([pts[face[0]], pts[face[i]], pts[face[i + 1]]]);
         face = [];
-      } else if (Number.isInteger(n) && pts[n]) face.push(n);
+      } else if (Number.isInteger(n) && pts[n] && face.push(n) - 2 > most) throw tooMany(most, 'triangles in one face');
     }
   }
   return out;

@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { constants as bufferLimits } from 'node:buffer';
 
 export const AXES = ['x', 'y', 'z'];
 export const axisOf = (a) => {
@@ -22,7 +23,20 @@ export const planeAxes = (axis) => (axis === 2 ? [0, 1] : axis === 1 ? [0, 2] : 
 // ---- reading ----
 
 export function readMesh(file) {
-  const buf = fs.readFileSync(file);
+  let buf;
+  try {
+    buf = fs.readFileSync(file);
+  } catch (e) {
+    // (what Node can't read at once is said as what it is: its own words name neither the file nor a way on)
+    const why =
+      e.code === 'ERR_FS_FILE_TOO_LARGE'
+        ? 'more than 2 GB, the most cad reads of a file'
+        : e.code === 'EISDIR'
+          ? 'a folder, not an STL or 3MF file'
+          : null;
+    if (!why) throw e;
+    throw new Error(`${path.basename(file)}: ${why}`, { cause: e });
+  }
   // (what is wrong with the file is said with its name, as `cad measure a.3mf b.stl` reads two)
   const named = (read) => {
     try {
@@ -41,14 +55,23 @@ export function readMesh(file) {
 // than a detailed print-ready model has; a 3MF that places its objects more than a hundred thousand times is made to
 // hurt, not to print; 512 MB is what its zip may unpack to; 16 is how deep a 3MF's objects may sit inside each other
 // (a deeper one, or one that holds itself, is refused rather than read with its deeper parts left out); 64 MB is the
-// most `cad clone` downloads or reads for a board or one of its parts' models (KiCad's largest are a few MB).
+// most `cad clone` downloads or reads for a board or one of its parts' models (KiCad's largest are a few MB); text is
+// the longest text Node holds (a little under 512 MB of characters): a 3MF's model file or a text STL past it is
+// refused in cad's words, since Node's own ("Cannot create a string longer than 0x1fffffe8 characters") name nothing.
 export const MESH_LIMITS = {
   triangles: 2_000_000,
   places: 100_000,
   unzipped: 512 * 1024 * 1024,
   depth: 16,
   download: 64 * 1024 * 1024,
+  text: bufferLimits.MAX_STRING_LENGTH,
 };
+// A file's bytes as text, refused if they are more than Node holds as one text (what: the file, for the message)
+function asText(buf, what, longest = MESH_LIMITS.text) {
+  if (buf.length > longest)
+    throw new Error(`${what} is more than ${Math.floor(longest / (1024 * 1024))} MB of text, the most cad reads`);
+  return buf.toString('utf8');
+}
 const grouped = (n) => n.toLocaleString('en-GB');
 // A name out of a file from elsewhere, fit to say in a message: a damaged or hostile file can hold anything there, so
 // a character that is not print (one that could move a terminal's cursor, say) is shown as "?", and a long name is cut.
@@ -58,8 +81,8 @@ const sayable = (name) => {
 };
 const finite = (v) => v.length === 3 && v.every(Number.isFinite);
 
-// readStl(buf, { triangles }) -> triangles; refuses a corner that is not three numbers, and a file past the limit
-export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
+// readStl(buf, { triangles, text }) -> triangles; refuses a corner that is not three numbers, and a file past a limit
+export function readStl(buf, { triangles: most = MESH_LIMITS.triangles, text: longest = MESH_LIMITS.text } = {}) {
   const n = buf.length >= 84 ? buf.readUInt32LE(80) : -1;
   if (n >= 0 && 84 + n * 50 === buf.length) {
     // binary
@@ -76,7 +99,7 @@ export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
     return tris;
   }
   const pts = [];
-  for (const m of buf.toString('utf8').matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
+  for (const m of asText(buf, 'the STL', longest).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
     const p = [+m[1], +m[2], +m[3]];
     if (!finite(p)) {
       const k = pts.length;
@@ -200,12 +223,13 @@ export function read3mf(buf, limits = {}) {
     triangles: most = MESH_LIMITS.triangles,
     places: follows = MESH_LIMITS.places,
     depth: deepest = MESH_LIMITS.depth,
+    text: longest = MESH_LIMITS.text,
   } = limits;
   const files = unzip(buf, limits);
   const models = Object.fromEntries(
     Object.entries(files)
       .filter(([n, d]) => d && /\.model$/i.test(n))
-      .map(([n, d]) => ['/' + n.replace(/^\//, ''), d.toString('utf8')]),
+      .map(([n, d]) => ['/' + n.replace(/^\//, ''), asText(d, `the 3MF's model file ${sayable(n)}`, longest)]),
   );
   const root = Object.keys(models).find((n) => /^\/3D\/3dmodel\.model$/i.test(n)) || Object.keys(models)[0];
   if (!root) throw new Error('no 3D model in the 3MF');

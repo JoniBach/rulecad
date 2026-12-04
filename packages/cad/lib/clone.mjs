@@ -28,9 +28,12 @@ async function getJSON(url) {
 }
 
 // What cad clone downloads or reads from a board's folder is at most MESH_LIMITS.download (64 MB) a file: a bigger one,
-// from a repository nobody here checked, is refused with the limit named rather than read into memory whole.
-const tooLarge = (what, max) =>
-  Object.assign(new Error(`${what} is more than the ${max / (1024 * 1024)} MB cad clone reads`), { tooLarge: true });
+// from a repository nobody here checked, is refused with the limit named rather than read into memory whole. (said: a
+// refusal that is told as it is, not passed over for another way to the same model.)
+const said = (message) => Object.assign(new Error(message), { said: true });
+const tooLarge = (what, max) => said(`${what} is more than the ${max / (1024 * 1024)} MB cad clone reads`);
+const notFile = (what) =>
+  said(`${what} is not a file (it is a folder, a device or a pipe), so cad clone doesn't read it`);
 
 /**
  * A downloaded file's text, stopped at max bytes: refused at once if the server says it is bigger, else as soon as more
@@ -55,12 +58,27 @@ export async function textOf(r, what, max = MESH_LIMITS.download) {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-// A file of this computer's, read the same way: refused by its size before it is read
+// A file of this computer's, read the same way: refused by its size before it is read, and counted as it is read.
+// Only a plain file is read: a link to a device says it has no size and never ends (so it was read until the memory
+// was full), and a pipe nobody writes to held cad clone for ever (so the file is opened without waiting for one).
 async function readCapped(file, what, max = MESH_LIMITS.download) {
-  const fh = await fs.promises.open(file, 'r');
+  const fh = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0)).catch((e) => {
+    // (where a folder can't be opened at all)
+    throw e.code === 'EISDIR' ? notFile(what) : e;
+  });
   try {
-    if ((await fh.stat()).size > max) throw tooLarge(what, max);
-    return await fh.readFile('utf8');
+    const is = await fh.stat();
+    if (!is.isFile()) throw notFile(what);
+    if (is.size > max) throw tooLarge(what, max);
+    const chunks = [];
+    for (let n = 0; ;) {
+      const { bytesRead, buffer } = await fh.read(Buffer.allocUnsafe(1024 * 1024), 0, 1024 * 1024, null);
+      if (!bytesRead) break;
+      // (a file that grew since its size was asked)
+      if ((n += bytesRead) > max) throw tooLarge(what, max);
+      chunks.push(buffer.subarray(0, bytesRead));
+    }
+    return Buffer.concat(chunks).toString('utf8');
   } finally {
     await fh.close();
   }
@@ -120,12 +138,20 @@ const fetchText = async (url, what) => {
 };
 // A model as notes name it: one of the board's own by its path in the board's folder (a board read from a file) or in
 // its repository (a board from GitHub), any other (one of KiCad's library, a path cad clone can't follow) as the board
-// gives it. Never by its last part alone: two refused files of one name then read the same.
+// gives it. Never by its last part alone: two refused files of one name then read the same. The name is the board's
+// text, so a character in it that would ring, move the cursor or hide what is written (a control character, a line or
+// direction mark) is shown as its code, "\u{1b}": a board's model path could wipe its own note off the screen, and
+// two names that differ only in such a character read the same. (A "\u{" written out in a name has its backslash
+// shown as a code too, so no two names are shown alike.)
+const shown = (name) =>
+  name
+    .replace(/\\(?=u\{)/g, '\\u{5c}')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
 function modelName(model, got) {
   const own = model.match(/^\$\{KIPRJMOD\}\/(.+)$/);
-  if (!own) return model;
+  if (!own) return shown(model);
   const posix = nodePath.posix;
-  return got.github ? posix.normalize(posix.join(posix.dirname(got.github.file), own[1])) : own[1];
+  return shown(got.github ? posix.normalize(posix.join(posix.dirname(got.github.file), own[1])) : own[1]);
 }
 
 // Whether file is in the folder dir, or a folder in it (by its name, and by where a link in the way leads)
@@ -223,7 +249,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
     try {
       const src = await modelSource(path, got);
       if (!src) {
-        notes.push(`no 3D model for ${path}: its path isn't one cad clone can follow`);
+        notes.push(`no 3D model for ${shown(path)}: its path isn't one cad clone can follow`);
         continue;
       }
       const name = path
@@ -238,13 +264,13 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         if (!inside(src.dir, f)) throw new Error(`its path leaves the board's folder, so cad clone doesn't follow it`);
         return readCapped(f, `its ${ext} file`);
       };
-      // (a file too big to read is said, not passed over for the next way to the model)
-      const unlessTooLarge = (e) => {
-        if (e.tooLarge) throw e;
+      // (a file too big to read, or one that is no file, is said, not passed over for the next way to the model)
+      const unlessSaid = (e) => {
+        if (e.said) throw e;
       };
       if (src.licence || src.file) {
         // VRML where there is one (KiCad's library has both): a mesh
-        const wrl = /\.wrl$/i.test(path) || src.kicad ? ((await read('.wrl').catch(unlessTooLarge)) ?? null) : null;
+        const wrl = /\.wrl$/i.test(path) || src.kicad ? ((await read('.wrl').catch(unlessSaid)) ?? null) : null;
         if (wrl) {
           const triangles = wrlMesh(wrl).map((t) => t.map((v) => v.map((n) => Math.round(n * 1e3) / 1e3)));
           const file = `models/${dir}/${name}.json`;
@@ -258,7 +284,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         }
       }
       const step = await read(nodePath.extname(path) || '.step').catch((e) => {
-        unlessTooLarge(e);
+        unlessSaid(e);
         return read('.step');
       });
       const box = stepBounds(step);

@@ -3,6 +3,7 @@
 // words, before it can fill memory or turn into sizes that are not numbers. (The hostile files are built here.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { constants as bufferLimits } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -437,6 +438,50 @@ test('cad measure says which file is damaged or too deep, in one plain line', as
     );
     for (const out of [damaged, deep]) {
       assert.doesNotMatch(out, /RangeError|out of range|\n\s+at /, "none of Node's own words, and no stack");
+      assert.equal(out.trim().split('\n').length, 1, out);
+    }
+  } finally {
+    done();
+  }
+});
+
+// A 3MF's model file may unpack to 512 MB and an STL may be any size, but Node holds no text longer than a little under
+// 512 MB of characters: past it, it said "Cannot create a string longer than 0x1fffffe8 characters", which names
+// neither the file nor a limit. (The limit is passed in small here: the real one takes half a gigabyte to reach.)
+test('a 3MF model file or a text STL past the longest text Node holds is refused, the limit said', async () => {
+  assert.equal(m.MESH_LIMITS.text, bufferLimits.MAX_STRING_LENGTH, "the limit is Node's own");
+  const long = await threemf(model(mesh(1), 1) + ' '.repeat(MB));
+  assert.equal(m.read3mf(long).length, 1, 'within the limit it reads');
+  assert.throws(
+    () => m.read3mf(long, { text: MB }),
+    /^Error: the 3MF's model file 3D\/3dmodel\.model is more than 1 MB of text, the most cad reads$/,
+  );
+  const stl = Buffer.from(`solid x\nfacet\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendfacet\n${' '.repeat(MB)}`);
+  assert.equal(m.readStl(stl).length, 1);
+  assert.throws(() => m.readStl(stl, { text: MB }), /^Error: the STL is more than 1 MB of text, the most cad reads$/);
+  // at the real limit, refused by its size before any of it is made into text (a file of nothing, one byte past it)
+  const t0 = Date.now();
+  assert.throws(
+    () => m.readStl(Buffer.alloc(m.MESH_LIMITS.text + 1)),
+    /^Error: the STL is more than \d+ MB of text, the most cad reads$/,
+  );
+  assert.ok(Date.now() - t0 < 5000, `refused at once (${Date.now() - t0} ms)`);
+});
+
+test('cad measure says a folder, or a file past the 2 GB Node reads at once, is not read, in one plain line', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    fs.mkdirSync(path.join(ws, 'dir.3mf'));
+    const said = [cad.refused('dir.3mf: a folder, not an STL or 3MF file', 'measure', 'dir.3mf')];
+    assert.throws(() => m.readMesh(path.join(ws, 'dir.3mf')), /^Error: dir\.3mf: a folder, not an STL or 3MF file$/);
+    // (a file of 2 GB and a byte that takes no room on the disc; on Windows it would take the room)
+    if (process.platform !== 'win32') {
+      fs.closeSync(fs.openSync(path.join(ws, 'huge.stl'), 'w'));
+      fs.truncateSync(path.join(ws, 'huge.stl'), 2 ** 31 + 1);
+      said.push(cad.refused('huge.stl: more than 2 GB, the most cad reads of a file', 'measure', 'huge.stl'));
+    }
+    for (const out of said) {
+      assert.doesNotMatch(out, /EISDIR|illegal operation|File size|RangeError|\n\s+at /, "none of Node's own words");
       assert.equal(out.trim().split('\n').length, 1, out);
     }
   } finally {

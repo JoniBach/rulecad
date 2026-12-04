@@ -23,10 +23,26 @@ bump: patch
 - `cad clone`'s notes named a model that was left out by the last part of its path, so two of one name in different
   folders read the same. A board's own model is now named by its path in the board's folder (a board read from a file)
   or in its repository (a board from GitHub), and any other by the whole path the board gives (`note: no 3D model for
-  hw/lib/usb.wrl: its .wrl file is more than the 64 MB cad clone reads`).
+  hw/lib/usb.wrl: its .wrl file is more than the 64 MB cad clone reads`). A character in that name that doesn't print
+  (a bell, an escape code, a mark that turns the writing round) is written as its code, `\u{7}`: two names that
+  differed only in one read the same, and one could wipe its own note off the screen.
+- `cad clone` held its 64 MB limit only for a plain file. A board or a model that was a link to a device was read
+  until the memory was full, one that was a pipe held `cad clone` for ever, and a folder gave Node's `EISDIR: illegal
+  operation on a directory`. Only a file is read now: such a board is refused (`the board b.kicad_pcb is not a file
+  (it is a folder, a device or a pipe), so cad clone doesn't read it`) and such a model is left out with a note.
+- A part's model of a few MB can be written to unfold into millions of triangles and fill the memory. `cad clone`
+  leaves out a model of more than 2 million triangles with a note that says so (the limit is `@rulecad/pcb`'s, as is
+  one of 4 million bracketed lists for a board).
+- `cad measure` and `cad match` gave Node's own words for three files too big or of the wrong kind: a text STL, or a
+  3MF's model file, of more text than Node holds (`Cannot create a string longer than 0x1fffffe8 characters`), a file
+  of more than 2 GB (`File size (3221225472) is greater than 2 GiB`) and a folder (`EISDIR`). Each is now one plain
+  line that names the file: `part.3mf: the 3MF's model file 3D/3dmodel.model is more than 511 MB of text, the most cad
+  reads`, `big.stl: more than 2 GB, the most cad reads of a file`, `parts: a folder, not an STL or 3MF file`.
 
 For someone upgrading: a 3MF that nests its objects more than 16 deep, holds an object inside itself, or has a zip
 entry cut short used to be read (with parts missing) and is now refused: open it in a slicer and export it again. A
 script that reads `cad measure`'s refusals finds the file's name in front of them, and one that reads `cad clone`'s
-notes finds a longer name for the model. The limits are in `MESH_LIMITS` (`depth: 16`, `download: 64 MB`) beside the
-others. No printed size moves.
+notes finds a longer name for the model. `cad clone` no longer reads a board from a pipe (`<(...)` in a shell):
+write it to a file first. The limits are in `MESH_LIMITS` (`depth: 16`, `download: 64 MB`, `text`: the longest text
+Node holds) beside the others, and `readStl` and `read3mf` take `text` with their other limits. No printed size
+moves.

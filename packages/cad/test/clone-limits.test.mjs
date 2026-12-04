@@ -1,8 +1,12 @@
 // cad clone on boards and models too big to read: a model file over 64 MB, in the board's folder or downloaded from
 // its repository or KiCad's library, is noted by its path and skipped, and a board that big is refused, each with the
-// limit named, rather than read into memory whole. (Hardening 10.23.) The shared helpers are in ./helpers.mjs.
+// limit named, rather than read into memory whole. So is what is no file at all (a folder, a link to a device, a pipe),
+// and a model within 64 MB that unfolds into millions of triangles; and a model's name is printed with its control
+// characters as codes, so that no two refused models read the same. (Hardening 10.23.) The shared helpers are in
+// ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +21,9 @@ const pad = (n, x) => `(pad "${n}" smd rect (at ${x} 0) (size 0.6 0.5) (layers "
 const part = (ref, x, model) =>
   `(footprint "R" (layer "F.Cu") (at ${x} 5) (property "Reference" "${ref}") ${pad(1, -0.5)} ${pad(2, 0.5)} ` +
   `(model "${model}" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))`;
+const boardOf = (...parts) =>
+  `(kicad_pcb (version 20211014) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))\n${parts.join('\n')}\n` +
+  `(gr_rect (start 0 0) (end 12 10) (layer "Edge.Cuts")))`;
 // a file of `size` bytes that takes no room on the disc
 const sparse = (file, size) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -186,6 +193,126 @@ globalThis.fetch = async (url) => {
       'MIT',
     );
     assert.ok(!fs.existsSync(path.join(ws, 'rules/h.json')), 'and nothing is written for it');
+  } finally {
+    done();
+  }
+});
+
+// What a board's folder holds under a board's or a model's name need not be a file. A link to a device has no size to
+// ask and no end (it was read until the memory was full), a pipe nobody writes to never opens (cad clone waited for
+// ever), and a folder gave Node's own "EISDIR: illegal operation on a directory". Each is said as what it is.
+test('cad clone reads only plain files: a folder, a device or a pipe as the board or a model is said, not read', () => {
+  const { ws, cad, done } = workspace();
+  const posix = process.platform !== 'win32'; // (Windows has no devices or pipes to make in a folder)
+  try {
+    fs.mkdirSync(path.join(ws, 'boards/lib/dir.wrl'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'boards/dir.kicad_pcb'));
+    fs.writeFileSync(path.join(ws, 'boards/lib/r.wrl'), WRL);
+    if (posix) {
+      fs.symlinkSync('/dev/zero', path.join(ws, 'boards/zero.kicad_pcb'));
+      for (const f of ['boards/pipe.kicad_pcb', 'boards/lib/pipe.wrl']) execFileSync('mkfifo', [path.join(ws, f)]);
+    }
+    fs.writeFileSync(
+      path.join(ws, 'boards/b.kicad_pcb'),
+      boardOf(
+        part('R1', 2, '${KIPRJMOD}/lib/r.wrl'),
+        part('R2', 4, '${KIPRJMOD}/lib/dir.wrl'),
+        posix ? part('R3', 6, '${KIPRJMOD}/lib/pipe.wrl') : '',
+      ),
+    );
+    // (a run that waits on a pipe, or reads a device to its end, is stopped at the minute and so fails here)
+    const soon = cad.with({ timeout: 60_000 });
+    const out = soon('clone', 'boards/b.kicad_pcb', 'b', '--licence', 'MIT');
+    assert.match(out, /3D models: 1 as meshes/, out);
+    const why = "is not a file (it is a folder, a device or a pipe), so cad clone doesn't read it";
+    for (const p of posix ? ['lib/dir.wrl', 'lib/pipe.wrl'] : ['lib/dir.wrl'])
+      assert.ok(
+        out.includes(`note: no 3D model for ${p}: its .wrl file ${why}`),
+        `${p} is said as what it is:\n${out}`,
+      );
+    for (const b of posix ? ['dir', 'zero', 'pipe'] : ['dir']) {
+      const said = soon.refused(`the board ${b}.kicad_pcb ${why}`, 'clone', `boards/${b}.kicad_pcb`, b);
+      assert.doesNotMatch(said, /EISDIR|Invalid string length|\n\s+at /, "none of Node's own words, and no stack");
+      assert.ok(!fs.existsSync(path.join(ws, `rules/${b}.json`)), 'and nothing is written for it');
+    }
+  } finally {
+    done();
+  }
+});
+
+// A model's name in a note is the board's own text. Two refused models whose names differ only in a character that
+// doesn't print (a bell, a backspace) read the same, and an escape code in a name could wipe the note off the screen.
+test("cad clone's notes show a model name's control characters as codes, so no two refused models read the same", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const BS = String.fromCharCode(92), // a backslash, written twice in a KiCad file to mean one
+      [BEL, BACK, ESC, RLO] = [7, 8, 0x1b, 0x202e].map((c) => String.fromCharCode(c));
+    fs.mkdirSync(path.join(ws, 'boards/lib'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'boards/lib/r.wrl'), WRL);
+    fs.writeFileSync(
+      path.join(ws, 'boards/b.kicad_pcb'),
+      boardOf(
+        part('R1', 1, '${KIPRJMOD}/lib/r.wrl'),
+        part('R2', 3, `\${KIPRJMOD}/../x${BEL}.wrl`),
+        part('R3', 5, `\${KIPRJMOD}/../x${BACK}.wrl`),
+        part('R4', 7, `\${KIPRJMOD}/../x${BS}${BS}u{7}.wrl`), // (a name that spells a code out is not taken for one)
+        part('R5', 9, `\${OTHER}/a${ESC}[2K${RLO}b.wrl`),
+        part('R6', 11, '${KIPRJMOD}/a\nb.wrl'),
+      ),
+    );
+    const out = cad('clone', 'boards/b.kicad_pcb', 'b', '--licence', 'MIT');
+    assert.match(out, /3D models: 1 as meshes/, out);
+    const leaves = "its path leaves the board's folder, so cad clone doesn't follow it",
+      unknown = "its path isn't one cad clone can follow";
+    for (const note of [
+      `../x${BS}u{7}.wrl: ${leaves}`,
+      `../x${BS}u{8}.wrl: ${leaves}`,
+      `../x${BS}u{5c}u{7}.wrl: ${leaves}`,
+      `\${OTHER}/a${BS}u{1b}[2K${BS}u{202e}b.wrl: ${unknown}`,
+      `\${KIPRJMOD}/a${BS}u{a}b.wrl: ${unknown}`,
+    ])
+      assert.equal(
+        out.split('\n').filter((l) => l.includes(`note: no 3D model for ${note}`)).length,
+        1,
+        `${note}\n${out}`,
+      );
+    // (nothing of the names is printed as it came: no control character but the ends of the lines)
+    assert.doesNotMatch(out, /[\p{Cf}\p{Zl}\p{Zp}]|(?![\n\r])\p{Cc}/u);
+  } finally {
+    done();
+  }
+});
+
+// A model within the 64 MB that is read can still be made to unfold: one face of n corners is n - 2 triangles, at two
+// characters of text and over a hundred bytes of memory each. 12 MB of it filled the memory ("JavaScript heap out of
+// memory", a crash with nothing said of the model); now a model past 2 million triangles is left out, the limit said.
+test('cad clone leaves out a model that unfolds into millions of triangles, with a note that says the limit', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    fs.mkdirSync(path.join(ws, 'boards/lib'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'boards/lib/r.wrl'), WRL);
+    // 4 MB: one face of 2,000,004 corners
+    fs.writeFileSync(path.join(ws, 'boards/lib/fan.wrl'), WRL.replace('0,1,2,-1', `${'0,1,'.repeat(1_000_002)}-1`));
+    fs.writeFileSync(
+      path.join(ws, 'boards/b.kicad_pcb'),
+      boardOf(part('R1', 2, '${KIPRJMOD}/lib/r.wrl'), part('R2', 4, '${KIPRJMOD}/lib/fan.wrl')),
+    );
+    // (in a quarter of the memory Node takes by default, so that a reader that unfolds it all fails here)
+    const out = cad.with({ node: ['--max-old-space-size=512'], timeout: 120_000 })(
+      'clone',
+      'boards/b.kicad_pcb',
+      'b',
+      '--licence',
+      'MIT',
+    );
+    assert.match(out, /3D models: 1 as meshes/, out);
+    assert.ok(
+      out.includes(
+        'note: no 3D model for lib/fan.wrl: the VRML model has more than 2,000,000 triangles in one face, the most @rulecad/pcb reads',
+      ),
+      out,
+    );
+    assert.deepEqual(fs.readdirSync(path.join(ws, 'models/source')), ['r.json'], 'only the small model was kept');
   } finally {
     done();
   }
