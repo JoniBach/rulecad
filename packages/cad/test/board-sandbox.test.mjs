@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, CAD } from './helpers.mjs';
+import { workspace, CAD, remove } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 const EXAMPLE = fileURLToPath(new URL('../../../examples/thin-picro/', import.meta.url));
@@ -47,7 +47,7 @@ function boardWorkspace() {
     );
     fs.writeFileSync(path.join(ws, `projects/p/objects/${name}.js`), js);
   };
-  return { ws, cad, board, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
+  return { ws, cad, board, done: () => remove(ws) };
 }
 
 test('a board design that imports node:fs is refused by the sandbox, as a JSCAD design is, and writes nothing', () => {
@@ -156,7 +156,7 @@ test(
       assert.ok(Array.isArray(traces) && traces.length, 'as the router handed it back');
       const old = new Date(Date.now() - 3600e3);
       for (const f of kept) fs.utimesSync(path.join(dir, f), old, old);
-      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
+      remove(path.join(w.ws, '.cache/builds'));
       cad('check', 'p/r'); // (built again, its route read from the cache in the sandbox)
       assert.deepEqual(fs.readdirSync(dir).sort(), kept.sort(), 'no new route');
       for (const f of kept)
@@ -170,7 +170,7 @@ test(
       try {
         const own = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: away } });
         for (const f of kept) fs.renameSync(path.join(dir, f), path.join(away, f));
-        fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true, force: true });
+        remove(path.join(w.ws, '.cache/builds'));
         own('check', 'p/r');
         assert.deepEqual(fs.readdirSync(dir), [], "read from the user's folder in the sandbox, not routed again");
         assert.deepEqual(fs.readdirSync(away).sort(), kept.sort(), "and nothing new written in the user's folder");
@@ -180,7 +180,7 @@ test(
             "the user's route as it was",
           );
       } finally {
-        fs.rmSync(away, { recursive: true, force: true });
+        remove(away);
       }
     } finally {
       w.done();
@@ -317,7 +317,7 @@ test("a workspace in memory runs its designs in the sandbox through the host's r
     assert.equal(ran.code, null, ran.message);
     assert.ok(fs.existsSync(mark), "trusted: true runs it in the tool's own process");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    remove(dir);
   }
 });
 
@@ -461,7 +461,7 @@ test('a forged board reply: routes named to climb out of the cache are refused, 
         assert.equal(build().triangles, real.triangles, `${f}: not read`);
       }
     } finally {
-      fs.rmSync(outside, { recursive: true, force: true });
+      remove(outside);
     }
   } finally {
     w.done();
@@ -497,7 +497,7 @@ test("a workspace's own @rulecad/pcb package.json does not widen what a board de
     }
   } finally {
     w.done();
-    fs.rmSync(away, { recursive: true, force: true });
+    remove(away);
   }
 });
 
@@ -570,6 +570,6 @@ test("a part's model that is a link in the workspace to a file elsewhere is not 
     assert.equal(run().triangles, real.triangles, 'the linked model was not read');
   } finally {
     w.done();
-    fs.rmSync(away, { recursive: true, force: true });
+    remove(away);
   }
 });

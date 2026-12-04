@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, write as put, CAD } from './helpers.mjs';
+import { workspace, write as put, CAD, remove } from './helpers.mjs';
 
 // A block, and an assembly of two of them run 5 mm into each other: its check finds an overlap and keeps it
 function blocks(ws) {
@@ -61,7 +61,7 @@ test('a cache file that is a link to a file outside the workspace is never writt
     assert.ok(fs.existsSync(path.join(ws, 'AGENTS.md')), 'AGENTS.md itself is written');
   } finally {
     done();
-    fs.rmSync(elsewhere, { recursive: true, force: true });
+    remove(elsewhere);
   }
 });
 
@@ -127,8 +127,8 @@ test('writeCacheFile writes whole files in the workspace only, and readCacheJson
     assert.ok(fs.lstatSync(cache('a', 'link.json')).isSymbolicLink());
   } finally {
     process.chdir(was);
-    fs.rmSync(ws, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
+    remove(ws);
+    remove(outside);
   }
 });
 

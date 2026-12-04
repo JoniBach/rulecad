@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, runCad, BOX } from './helpers.mjs';
+import { workspace, object, runCad, BOX, remove } from './helpers.mjs';
 import { canSandbox, designLimits, DESIGN_TIMEOUT, DESIGN_MEMORY } from '../lib/sandbox.mjs';
 
 const skip = canSandbox() ? false : "this Node has no permission model, so designs don't run sandboxed";
@@ -71,7 +71,7 @@ test('sandbox limits: a design inside both limits builds as before', { skip }, (
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /fits the bed/);
     // a limit longer than a timer can hold (a month here) is still a long limit, not one that stops the design at once
-    fs.rmSync(path.join(ws, '.cache'), { recursive: true, force: true }); // (built again, not read from the cache)
+    remove(path.join(ws, '.cache')); // (built again, not read from the cache)
     const m = runCad(ws, ['check', 'p/box'], { env: { CAD_DESIGN_TIMEOUT: '2592000', CAD_DESIGN_MEMORY: undefined } });
     assert.equal(m.status, 0, m.out);
   } finally {

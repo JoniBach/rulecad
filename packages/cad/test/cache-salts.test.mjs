@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { remove } from './helpers.mjs';
 
 const MARK = '// ---------- shapes from results ----------';
 let ws, optimise, design, topoptText, require;
@@ -25,7 +26,7 @@ before(async () => {
   topoptText = fs.readFileSync(new URL(import.meta.resolve('@rulecad/topopt')), 'utf8');
   require = createRequire(import.meta.url);
 });
-after(() => fs.rmSync(ws, { recursive: true, force: true }));
+after(() => remove(ws));
 
 // topopt's top-level functions, each with its text (down to the next top-level declaration or comment)
 function topLevel(text) {

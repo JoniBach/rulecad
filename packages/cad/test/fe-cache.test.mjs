@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import jscad from '@jscad/modeling';
+import { remove } from './helpers.mjs';
 
 const { cuboid } = jscad.primitives,
   { union } = jscad.booleans,
@@ -64,7 +65,7 @@ before(async () => {
   cacheFiles = (kind) =>
     fs.existsSync(path.join(ws, '.cache', kind)) ? fs.readdirSync(path.join(ws, '.cache', kind)) : [];
 });
-after(() => fs.rmSync(ws, { recursive: true, force: true }));
+after(() => remove(ws));
 
 test('two clips alike in their count and first triangle are kept apart and given their own stresses', () => {
   const low = clip(6),

@@ -568,7 +568,10 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   stopped and the build fails with `design.time` or `design.memory`, naming the design, so a design that loops for
   ever or fills memory without end can't hang the command or take the machine down with it. If the command
   itself is stopped from outside (its terminal closed, its job cancelled), a small guard process it starts ends the
-  design's process with it, so no design is left running. What a design sends back
+  design's process with it, so no design is left running. A command that comes to its own end, pass or fail, first
+  waits until the design's process and the guard have gone: nothing of it is left in the workspace's folder, which a
+  script can move or remove the moment the command returns (Windows refuses while a process still sits in a folder).
+  What a design sends back
   is kept only up to its memory limit, and what it prints only its last megabyte, so it can't fill the tool's own
   process either. A slow design that needs more raises them in cad.config.json (`"designTimeout"` in seconds,
   `"designMemory"` in megabytes; above the defaults, once the workspace is trusted with `cad trust`) or with

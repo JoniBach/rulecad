@@ -10,7 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, runCad } from './helpers.mjs';
+import { workspace, object, runCad, remove } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -254,6 +254,6 @@ test('a stages folder the workspace holds as a link to a folder outside gets no 
     assert.equal(fs.readFileSync(w.trustFile, 'utf8'), w.before, 'the trust list is as it was');
   } finally {
     w.done();
-    fs.rmSync(outside, { recursive: true, force: true });
+    remove(outside);
   }
 });

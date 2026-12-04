@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { workspace, object, run, ok, BIN, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, object, run, ok, BIN, ROOT_MODULES, CAD, remove } from './helpers.mjs';
 
 test('sandbox: a design can make shapes, but not read or write files, reach the network or start programs', () => {
   const { ws, cad, done } = workspace();
@@ -211,7 +211,7 @@ test(
     } finally {
       done();
       fs.rmSync(alias, { force: true });
-      fs.rmSync(real, { recursive: true, force: true });
+      remove(real);
     }
   },
 );
@@ -236,6 +236,6 @@ test("a helper package's dot-files are not its sources: a scratch module another
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /loaded/);
   } finally {
-    fs.rmSync(probe, { recursive: true, force: true });
+    remove(probe);
   }
 });

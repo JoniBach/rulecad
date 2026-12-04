@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace } from './helpers.mjs';
+import { workspace, remove } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -52,7 +52,7 @@ function boardWorkspace(config = {}) {
     fs.writeFileSync(path.join(ws, `projects/p/objects/${name}.json`), JSON.stringify({ ...BOARD_JSON, name }));
     fs.writeFileSync(path.join(ws, `projects/p/objects/${name}.js`), BOARD(mark));
   };
-  return { ws, env, cad, board, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
+  return { ws, env, cad, board, done: () => remove(ws) };
 }
 
 test('a workspace asks nothing for its board designs: they run in the sandbox', () => {
@@ -116,7 +116,7 @@ test('a design in a workspace held in memory runs in the sandbox unless the call
     assert.equal(ran.parts, 1);
     assert.ok(fs.existsSync(mark), "with trusted: true it runs, in the tool's process");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    remove(dir);
   }
 });
 
@@ -158,7 +158,7 @@ test('a workspace in memory runs designs only for trusted: true itself, not a va
       assert.ok(!fs.existsSync(mark), `${JSON.stringify(trusted)}: the design did not run in the tool's process`);
     }
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    remove(dir);
   }
 });
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, CAD } from './helpers.mjs';
+import { workspace, object, CAD, remove } from './helpers.mjs';
 
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
 const design = (body) =>
@@ -154,7 +154,7 @@ console.log(JSON.stringify(r));
       "Manifold's loader, a file of the tool, still has fs",
     );
   } finally {
-    fs.rmSync(project, { recursive: true, force: true });
+    remove(project);
   }
 });
 
@@ -357,6 +357,6 @@ test('sandbox loader: a link in the project to another project or out of the wor
     assert.match(cad.run('check', 'demo/plain').out, /RAN/);
   } finally {
     done();
-    fs.rmSync(elsewhere, { recursive: true, force: true });
+    remove(elsewhere);
   }
 });

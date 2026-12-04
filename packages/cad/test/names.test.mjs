@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCad, ROOT_MODULES, object } from './helpers.mjs';
+import { runCad, ROOT_MODULES, object, remove } from './helpers.mjs';
 
 // The kit's rule sets, where the tool finds them (the folder of @rulecad/rules, as lib/workspace.mjs resolves it)
 const KIT = path.dirname(fs.realpathSync(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json'))));
@@ -29,7 +29,7 @@ function scratchWorkspace(depth = 0) {
     const r = runCad(ws, a, { env });
     return { status: r.status, said: `${r.stdout}${r.stderr}` };
   };
-  return { scratch, ws, cad, done: () => fs.rmSync(scratch, { recursive: true, force: true }) };
+  return { scratch, ws, cad, done: () => remove(scratch) };
 }
 const project = (ws, json) => {
   object(ws, 'p/block', { variables: SIZE }, CUBE);

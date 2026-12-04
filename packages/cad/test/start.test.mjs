@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { workspace, object, run } from './helpers.mjs';
+import { workspace, object, run, remove } from './helpers.mjs';
 
 test('the quick start: new, check, tweak, export, link, with the printer rules copied in', () => {
   const { ws, cad, done } = workspace();
@@ -166,7 +166,7 @@ test('"display" settings and parts are read as the on-screen copy ("mirror", the
     assert.equal(o.parts.legend.mirror, false);
     assert.equal(o.parts.cap.mirror, undefined);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    remove(dir);
   }
 });
 

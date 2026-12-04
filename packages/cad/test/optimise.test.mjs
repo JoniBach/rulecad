@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { workspace, BIN, CAD } from './helpers.mjs';
+import { workspace, BIN, CAD, remove } from './helpers.mjs';
 
 test("an optimisation's densities are kept by everything that makes them: the problem, topopt's solver, the FE's code and its threads backend, and cad's own code that readies the problem, so a change in any is never read as the old result", async () => {
   const { densitiesKey, densityCode } = await import('../lib/optimise.mjs');
@@ -644,7 +644,7 @@ test('cad preview of a problem file: its run kept step by step as a page to watc
     assert.match(cad('preview', 'projects/beam/problems/arm.json'), /\(cached\)[^]*the run, step by step/);
     assert.equal(runOf().frames.length, steps);
     // made without its steps recorded (a design's build, or before runs were kept): its end, and how to record it
-    fs.rmSync(path.join(ws, '.cache', 'runs'), { recursive: true });
+    remove(path.join(ws, '.cache', 'runs'));
     assert.match(
       cad('preview', 'beam/problems/arm'),
       /the run's end only: its steps weren't recorded \(cad preview --fresh runs it again and records them\)/,

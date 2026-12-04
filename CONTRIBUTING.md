@@ -88,8 +88,11 @@ or say why it does not.
   a check whose findings are read pass or fail is `cad.findings('check', ..., '--json')`, which fails the test when the
   exit status disagrees with them; a test that reads the status itself takes `cad.run(...)`
   (`{ status, out, stdout, stderr, json }`), and
-  `cad.with({ timeout })` stops a run that would hang. Never give a test file a `workspace()` of its own, nor start
-  `bin/cad.mjs` itself: `split.test.mjs` and `runner.test.mjs` in `packages/cad/test/` fail if one does. To find every
+  `cad.with({ timeout })` stops a run that would hang. `done()`, from `workspace()`, removes the workspace when the
+  test is over, and `remove(dir)` removes any other folder a test made: Windows refuses to remove a folder while
+  anything still has it open, so both try again for a moment before they fail the test. Never give a test file a
+  `workspace()` of its own, nor start `bin/cad.mjs` itself, nor remove a folder with an `fs.rmSync` of its own:
+  `split.test.mjs` and `runner.test.mjs` in `packages/cad/test/` fail if one does. To find every
   run that fails at once, run the tests with `CAD_TEST_AUDIT=<file>`: each is listed in the file, with its test's line.
 - Run one file's tests alone: `node --test packages/cad/test/fasten.test.mjs`; one test in it:
   `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.

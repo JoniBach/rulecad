@@ -88,6 +88,7 @@ import { threemf, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
 import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet } from '../lib/sheet.mjs';
 import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW, viewNote } from '../lib/links.mjs';
+import { endSandbox } from '../lib/sandbox.mjs';
 
 // What the print file asks of the AMS: which filament each kind of part prints in
 function filamentNotes(parts, fil) {
@@ -3523,7 +3524,7 @@ function printed(d) {
   console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   if (opt('json'))
     console.log(
       JSON.stringify(
@@ -3536,5 +3537,9 @@ main().catch((e) => {
     console.error(
       `${e.message}${e.file ? ` (${path.relative(WS, e.file)}${e.line ? `:${e.line}` : ''}${e.path ? `: ${e.path}` : ''})` : ''}`,
     );
+  // Nothing of this command is left running in the workspace once it returns (a script may move or remove the folder
+  // straight after, which Windows refuses while a process sits in it): a command that ends by itself waits in
+  // sandbox.mjs; this one exits here, so it waits here
+  await endSandbox();
   process.exit(1);
 });
