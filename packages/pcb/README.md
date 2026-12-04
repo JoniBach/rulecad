@@ -144,6 +144,9 @@ export function main(v) {
   whose shape can't be shared (no licence), or comes only as STEP, as a box its size (`stepBounds`). The board's
   build then has a `components` part beside `board`, each model where its part is (`partModels`), so fit checks
   see the real parts. `--no-models` skips them.
+- **Files too large to read:** the four readers of KiCad's files (`fromKicad`, `fromKicadPcb`, `wrlMesh`,
+  `stepBounds`) take text of up to 64 MB. More is refused, with what it is and the limit said ("the KiCad board is more
+  than 64 MB of text, the most @rulecad/pcb reads"): a large board is a few MB, and so are KiCad's largest models.
 - **Pad shapes:** round SMD pads stay round, and rounded pads keep their corner radius, so clearances are measured to
   the real copper.
 - **Castellated and oval pads:** a pad `{ castellated: true }` is a half hole on the board's edge (tracks join it on

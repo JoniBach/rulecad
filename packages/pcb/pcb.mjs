@@ -938,10 +938,11 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
  * Unplated holes in holes: [{ x, y, d }].
  * Pads named alike (several GND pads) keep their name; unnamed plated pads (mechanical) are left out. Text that isn't
  * a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, and a through-hole pad that isn't round turned
- * by other than a quarter turn are refused.
+ * by other than a quarter turn are refused; so is text of more than 64 MB, the most that is read.
  * @param {string} text @returns {{ pads: object[], holes?: object[], courtyard: { w: number, h: number } | null }}
  */
 export function fromKicad(text) {
+  notTooLong(text, 'fromKicad: the KiCad footprint');
   if (typeof text === 'string' && /^\s*\(module\s/.test(text))
     throw new Error(
       'fromKicad: this is a KiCad 5 footprint (it starts with "(module"): open it in KiCad 6 or later, save it, and import the saved file',
@@ -999,6 +1000,15 @@ export function footprint(name, data, x, y, o = {}) {
 // its outline. Keep the result in a rule set's "circuit" (cad clone writes it, with the source and its licence), and
 // build boards from it with clone(): the circuit stays the source's, and the layout is redrawn by rules. sameCircuit()
 // checks that a board still joins exactly the pins the source joins.
+
+// KiCad's files from elsewhere (a board cad clone downloads, its parts' models) are read whole, so each reader stops
+// at a size first: past 64 MB of text (a large board is a few MB, KiCad's largest models about as much), the file is
+// refused, named, before it is parsed into many times its size.
+const KICAD_TEXT_MB = 64;
+function notTooLong(text, what) {
+  if (typeof text === 'string' && text.length > KICAD_TEXT_MB * 1024 * 1024)
+    throw new Error(`${what} is more than ${KICAD_TEXT_MB} MB of text, the most @rulecad/pcb reads`);
+}
 
 // KiCad's files are S-expressions: (name value (child ...) ...) as nested arrays, strings unquoted
 function sexpr(text) {
@@ -1110,9 +1120,11 @@ function commonest(root) {
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
  * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
+ * Text of more than 64 MB is refused, with that limit said: a large board is a few MB.
  * @param {string} text @returns {object}
  */
 export function fromKicadPcb(text) {
+  notTooLong(text, 'the KiCad board');
   const root = sexpr(text);
   if (root?.[0] !== 'kicad_pcb') throw new Error('not a KiCad board: a .kicad_pcb starts with (kicad_pcb');
   if (!kidOf(root, 'footprint'))
@@ -2140,9 +2152,11 @@ export function sameCircuit(json, circuit, o = {}, added = []) {
 /**
  * A VRML model (KiCad's .wrl) as triangles, in mm: [[x, y, z] x3, ...]. KiCad's models are in tenths of an inch, z up
  * out of the board, x and y as the footprint's (y towards its top). Faces with more than three corners are fanned.
+ * Text of more than 64 MB is refused, with that limit said.
  * @param {string} text @param {number} [unit] mm per model unit (KiCad's: 2.54) @returns {number[][][]}
  */
 export function wrlMesh(text, unit = 2.54) {
+  notTooLong(text, 'the VRML model');
   const out = [];
   for (const m of text.matchAll(/coordIndex\s*\[([^\]]*)\][\s\S]*?point\s*\[([^\]]*)\]/g)) {
     const pts = m[2]
@@ -2167,10 +2181,12 @@ export function wrlMesh(text, unit = 2.54) {
 
 /**
  * A STEP model's size: the box round every point it lists ({ min: [x, y, z], max }, mm), with no geometry kernel. For a
- * model whose shape can't be shared (no licence) only its size is used, which is a fact about the part.
+ * model whose shape can't be shared (no licence) only its size is used, which is a fact about the part. Text of more
+ * than 64 MB is refused, with that limit said.
  * @param {string} text @returns {{ min: number[], max: number[] } | null}
  */
 export function stepBounds(text) {
+  notTooLong(text, 'the STEP model');
   const k = /SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/i.test(text)
     ? 1
     : /INCH/i.test(text)
