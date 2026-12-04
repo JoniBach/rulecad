@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, CAD } from './helpers.mjs';
+import { workspace, object, CAD, remove } from './helpers.mjs';
 
 const lib = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`./lib/${f}`, CAD))).href);
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
@@ -206,7 +206,7 @@ test('cache imports: a file from outside the workspace is never followed, so its
       false,
     ]);
   } finally {
-    fs.rmSync(outside, { recursive: true, force: true });
+    remove(outside);
     done();
   }
 });

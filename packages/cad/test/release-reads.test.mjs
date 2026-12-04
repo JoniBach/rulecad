@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { workspace, object, write, CAD } from './helpers.mjs';
+import { workspace, object, write, CAD, remove } from './helpers.mjs';
 
 // A fresh workspace from the starter template, in a git repository with everything committed
 function template() {
@@ -116,7 +116,7 @@ test('a release made before releases recorded what they read still rebuilds: the
     // The tag as an earlier version of the tool wrote it: no line saying what the release read
     git('tag', '-d', 'home/lid@0.1.0');
     git('tag', '-a', 'home/lid@0.1.0', '-m', 'first: First lid');
-    fs.rmSync(path.join(ws, '.versions'), { recursive: true, force: true });
+    remove(path.join(ws, '.versions'));
     assert.match(cad('check', 'home/lid@0.1.0'), /M3 clearance hole drawn 3\.5 mm/);
     lidIs(cad, 'up to date');
     fs.appendFileSync(path.join(ws, 'projects/home/objects/box.js'), '// the corner posts\n');
@@ -202,7 +202,7 @@ test('a release folder written from another tag of the same name is made afresh'
     git('tag', '-f', '-a', 'home/box@0.1.0', '-m', message);
     assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.8 mm/);
     // An earlier version of the tool's folder (the design's files at its top): made afresh too
-    fs.rmSync(path.join(ws, '.versions'), { recursive: true, force: true });
+    remove(path.join(ws, '.versions'));
     write(ws, '.versions/home/box@0.1.0/box.json', { stale: true });
     assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.8 mm/);
     assert.ok(!fs.existsSync(path.join(ws, '.versions/home/box@0.1.0/box.json')), 'the old layout, gone');

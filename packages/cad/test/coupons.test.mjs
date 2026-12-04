@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { workspace, CAD, SLOW } from './helpers.mjs';
+import { workspace, CAD, SLOW, remove } from './helpers.mjs';
 
 const TEMPLATE = fileURLToPath(new URL('../create-rulecad/template/', CAD)),
   COUPONS = fileURLToPath(new URL('./templates/coupons/', CAD)),
@@ -137,7 +137,7 @@ test('a fresh workspace adds the coupons, writes a figure back with no assembly,
       delete sent.rules.nut_fit;
       assert.deepEqual(sent, kit);
     } finally {
-      fs.rmSync(repo, { recursive: true, force: true });
+      remove(repo);
     }
 
     // the slot coupon checks clean here, with none of the bench's own rule sets

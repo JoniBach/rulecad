@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { run, ok, replay, CAD, SLOW } from './helpers.mjs';
+import { run, ok, replay, CAD, SLOW, remove } from './helpers.mjs';
 
 test('the tutorial: every file and command in TUTORIAL.md works as written, in a workspace npm create rulecad makes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tutorial-')),
@@ -29,7 +29,7 @@ test('the tutorial: every file and command in TUTORIAL.md works as written, in a
       assert.ok(text.includes(said), `the tutorial's table says: ${said}`);
     }
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    remove(root);
   }
 });
 
@@ -451,7 +451,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
   } finally {
     if (trustedBefore === undefined) delete process.env.CAD_TRUSTED;
     else process.env.CAD_TRUSTED = trustedBefore;
-    fs.rmSync(root, { recursive: true, force: true });
+    remove(root);
   }
 });
 

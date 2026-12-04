@@ -1,10 +1,13 @@
 // The one runner cad's tests start the command through (./helpers.mjs): a run that should succeed fails its test on any
 // other exit, and a run that should fail fails its test when it succeeds, so no test passes on a status it never read.
+// And the one way they remove a workspace or scratch folder (helpers' remove): Windows refuses a removal now and then,
+// so no test file has a removal of its own that fails a test which passed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, runCad, findingsOf, object, BOX } from './helpers.mjs';
+import { workspace, runCad, findingsOf, object, remove, BOX } from './helpers.mjs';
 
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 
@@ -146,4 +149,80 @@ test('no cad test starts the command itself: every run goes through the runner i
     [],
     'these test files start the cad command with a spawnSync or execFileSync of their own, so a wrong exit status can pass: use cad(), cad.refused() or cad.run() from workspace() instead',
   );
+});
+
+// A folder removed with all in it, as a test file would write it: fs.rmSync or fs.rm with `recursive`, or fs.rmdirSync
+// or fs.rmdir. (A single file removed, with no `recursive`, is a step of a test and stays as it is.)
+const REMOVES = /\brm(?:Sync)?\s*\([^;]*?\brecursive\b|\brmdir(?:Sync)?\s*\(/;
+
+test('no cad test removes a folder itself: a workspace or scratch folder goes through remove() in ./helpers.mjs', () => {
+  // (this file is left out: it holds the examples below)
+  const files = fs.readdirSync(HERE).filter((f) => f.endsWith('.test.mjs') && f !== 'runner.test.mjs');
+  const own = files.filter((f) => REMOVES.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8')));
+  assert.deepEqual(
+    own,
+    [],
+    'these test files remove a folder with an fs.rmSync of their own, which Windows refuses now and then while something still has the folder open: use done() from workspace(), or remove() from ./helpers.mjs',
+  );
+  // the rule reads these as a folder removed, however the call is laid out
+  for (const text of [
+    'fs.rmSync(ws, { recursive: true, force: true })',
+    'done: () => fs.rmSync(\n    ws,\n    { force: true, recursive: true, maxRetries: 10 },\n  )',
+    "await fs.promises.rm(path.join(ws, '.cache'), { recursive: true })",
+    'rmSync(dir, { recursive: true })',
+    'fs.rmdirSync(dir)',
+  ])
+    assert.match(text, REMOVES);
+  // and not these: one file removed, the helper itself, the command's own `remove`
+  for (const text of [
+    "fs.rmSync(path.join(ws, 'rules/m3.json'));\nfs.mkdirSync(dir, { recursive: true });",
+    'fs.rmSync(alias, { force: true });',
+    'remove(ws);',
+    "cad('remove', 'p/box');",
+    'const arm = (v) => v;',
+  ])
+    assert.doesNotMatch(text, REMOVES);
+});
+
+test('remove() removes a folder with all in it, tries again for as long as asked when refused, and a folder that is not there is no error', () => {
+  const { ws, done } = workspace();
+  try {
+    const dir = path.join(ws, 'scratch');
+    fs.mkdirSync(path.join(dir, 'deep/er'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'deep/er/file.txt'), 'x');
+    remove(dir);
+    assert.ok(!fs.existsSync(dir));
+    remove(dir); // (gone already)
+    remove(path.join(ws, 'never-made'), { wait: 0 });
+    // an error of another kind (here a path Node will not take) is not tried again: it fails the test at once, as itself
+    const t0 = Date.now();
+    assert.throws(
+      () => remove(`${ws}\0`),
+      (e) => e.code !== 'EPERM',
+    );
+    assert.ok(Date.now() - t0 < 1000, 'it did not wait');
+    // a folder that can't be removed yet is tried again for as long as asked, then fails the test as itself. Here it
+    // is one whose parent may not be written to, which no wait will change (not on Windows, where a folder's mode
+    // doesn't keep what is in it; nor as root, who may write anywhere)
+    if (process.platform !== 'win32' && process.getuid() !== 0) {
+      const held = path.join(ws, 'held'),
+        refusal = (e) => ['EACCES', 'EPERM'].includes(e.code);
+      fs.mkdirSync(path.join(held, 'in'), { recursive: true });
+      fs.chmodSync(held, 0o555);
+      try {
+        const t1 = Date.now();
+        assert.throws(() => remove(path.join(held, 'in'), { wait: 300 }), refusal);
+        const waited = Date.now() - t1;
+        assert.ok(waited >= 300 && waited < 5000, `it kept trying for 300 ms (${waited} ms)`);
+        const t2 = Date.now();
+        assert.throws(() => remove(path.join(held, 'in'), { wait: 0 }), refusal);
+        assert.ok(Date.now() - t2 < 1000, 'and with no wait it tries once');
+      } finally {
+        fs.chmodSync(held, 0o755);
+      }
+    }
+  } finally {
+    done();
+  }
+  assert.ok(!fs.existsSync(ws), 'done() removes the workspace through it');
 });

@@ -451,17 +451,94 @@ function lastWords(said) {
   );
 }
 
+// Every process started from here that this command has not yet seen end: a design's sandboxed process, the guard
+// (below), a look at the design's memory (processMemory, watchMemory). A command that returned while one of them was
+// still running left it behind for a moment in the folder the command ran in, the workspace, and Windows will not move
+// or remove a folder a live process sits in: a script that ran `cad check` and removed the folder straight after was
+// refused now and then (EPERM, issue #687). The design's own process was always waited for (runSandboxed settles when
+// it has closed); the guard and a look in flight were not. So before this command returns it ends each one and waits
+// until it has gone (endSandbox): when Node has nothing left to do ('beforeExit', in whatever script uses this
+// library), and from the command itself before it exits on an error (bin/cad.mjs), which 'beforeExit' never sees.
+// A command killed from outside can do none of this: there the guard ends the design's process, as before.
+const ours = new Map(); // (each with how it is asked to end: 'kill', or 'close' for one that ends when its input closes)
+function ourOwn(child, how = 'kill') {
+  if (child.pid == null) return child; // (it never started, as its 'error' says: nothing to wait for)
+  ours.set(child, how);
+  child.once('exit', () => ours.delete(child));
+  return child;
+}
+// How long a process that ends when its input closes has to go before it is stopped outright, and how long one stopped
+// outright is waited for before the command returns without it (rather than never return), in milliseconds
+const END_GRACE = 2000,
+  END_WAIT = 5000;
+// The helpers started from here (the guard, the looks at memory) sit in a folder outside any workspace, never the one
+// the command runs in: Node's own, which is there for as long as this command runs and which a running Node holds in
+// place anyway. So even where the guard outlives the command (one killed from outside), it holds nothing of the
+// workspace. And a program named without its folder (ps, tasklist) is looked for, on Windows, in the working folder it
+// is given before the PATH: Node's own, then, not a workspace's, where a file of that name could be waiting.
+const AWAY = path.dirname(process.execPath);
+
+/**
+ * End every process the sandbox has started that is still running, and wait until each has gone: a design still
+ * running and a look at its memory are stopped outright; the guard is ended by closing its input, and stopped outright
+ * if it has not gone within two seconds. A command calls this before it returns, so that nothing of it is left in the
+ * workspace's folder, which can then be moved or removed at once (Windows refuses while a process sits in it). Node
+ * calls it by itself when a script that used the sandbox has nothing left to do; a command that exits by
+ * process.exit() awaits it first. It never rejects, and gives up on a process that will not end after five seconds
+ * more.
+ * @returns {Promise<void>}
+ */
+export function endSandbox() {
+  const gone = [...ours].map(
+    ([child, how]) =>
+      new Promise((resolve) => {
+        if (child.exitCode != null || child.signalCode != null) return resolve();
+        let timer = null;
+        const ended = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const stop = () => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // (it has gone already)
+          }
+          timer = setTimeout(() => {
+            ours.delete(child); // (it will not end: left, rather than have the command never return)
+            child.removeListener('exit', ended);
+            child.unref();
+            resolve();
+          }, END_WAIT);
+        };
+        child.once('exit', ended);
+        child.ref(); // (the guard doesn't keep the command running: the command waits for it now all the same)
+        if (how === 'close' && child.stdin?.writable) {
+          if (guard === child) guard = null; // (a design run after this starts a guard of its own)
+          child.stdin.end();
+          timer = setTimeout(stop, END_GRACE);
+        } else stop();
+      }),
+  );
+  return Promise.all(gone).then(() => {});
+}
+process.on('beforeExit', () => {
+  if (ours.size) endSandbox(); // (Node goes on until each has gone, then comes back here with nothing left)
+});
+
 // The guard (sandbox-guard.mjs): one small process a command, started with the first design it runs sandboxed, that
 // ends every sandboxed process still running when this command ends, however it ends. The time and memory limits are
 // kept from here, so a command killed from outside (a closed terminal, a test or CI job stopped) would otherwise leave
 // a design that loops for ever running, on a processor core, until someone killed it by hand. It is told of each
 // process as it starts and ends, and holds the other end of a pipe from here: when the pipe closes, it ends them.
-// Neither it nor its pipe keeps this command running.
+// Neither it nor its pipe keeps this command running; a command that comes to its own end closes the pipe and waits
+// for the guard to go before it returns (endSandbox).
 let guard = null;
 function guardChild(pid) {
   if (!guard) {
     try {
       guard = spawn(process.execPath, [fileURLToPath(new URL('./sandbox-guard.mjs', import.meta.url))], {
+        cwd: AWAY,
         stdio: ['pipe', 'ignore', 'ignore'],
         env: Object.fromEntries(
           ['PATH', 'SystemRoot', 'windir'].filter((k) => process.env[k] != null).map((k) => [k, process.env[k]]),
@@ -472,7 +549,7 @@ function guardChild(pid) {
       guard = null;
       return () => {}; // (no guard: the run goes on as before, its limits kept from here)
     }
-    const g = guard;
+    const g = ourOwn(guard, 'close');
     g.on('error', () => {
       if (guard === g) guard = null; // (it couldn't start, or has gone: the next run starts another)
     });
@@ -488,7 +565,7 @@ function guardChild(pid) {
   const g = guard,
     say = (line) => {
       try {
-        if (!g.stdin.destroyed) g.stdin.write(`${line}\n`);
+        if (g.stdin.writable) g.stdin.write(`${line}\n`);
       } catch {
         // (the guard has gone: nothing to tell it)
       }
@@ -556,9 +633,12 @@ const heldBack = (n, unit) =>
 /**
  * The memory a process holds, in bytes (its resident set: what it has in the machine's memory), or null where that
  * can't be told. Read from /proc on Linux, from ps on other Unix systems and from tasklist on Windows.
- * @param {number} pid @returns {Promise<number | null>}
+ * @param {number} pid
+ * @param {(look: import('node:child_process').ChildProcess) => void} [started] given the process that looks, where
+ *   one is started (ps, tasklist), for a caller that may want to end it before it answers
+ * @returns {Promise<number | null>}
  */
-export function processMemory(pid) {
+export function processMemory(pid, started) {
   return new Promise((resolve) => {
     if (process.platform === 'linux') {
       try {
@@ -576,10 +656,11 @@ export function processMemory(pid) {
             (t) => /"([\d.,\s\u00a0]+)\s*K"\s*$/m.exec(t)?.[1],
           ]
         : ['ps', ['-o', 'rss=', '-p', String(pid)], (t) => /^\s*(\d+)\s*$/.exec(t)?.[1]];
-    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (e, text) => {
+    const look = execFile(cmd, args, { cwd: AWAY, windowsHide: true, timeout: 5000 }, (e, text) => {
       const kb = e ? null : read(String(text));
       resolve(kb ? Number(kb.replace(/\D/g, '')) * 1024 : null);
     });
+    started?.(ourOwn(look));
   });
 }
 // How often the design's process's memory is looked at, in milliseconds
@@ -594,7 +675,8 @@ const FOOTPRINT = '/usr/bin/footprint';
  */
 function watchMemory(pid, most, over) {
   let looking = false,
-    ended = false;
+    ended = false,
+    look = null; // (the look in flight, where it is a process)
   const past = (held) => {
     if (!ended && held != null && held > most) {
       ended = true;
@@ -604,8 +686,11 @@ function watchMemory(pid, most, over) {
   const every = setInterval(() => {
     if (looking || ended) return;
     looking = true;
-    processMemory(pid).then((held) => {
+    processMemory(pid, (p) => {
+      look = p;
+    }).then((held) => {
       looking = false;
+      look = null;
       past(held);
     });
   }, WATCH_EVERY);
@@ -613,9 +698,11 @@ function watchMemory(pid, most, over) {
   let deep = null;
   if (process.platform === 'darwin' && fs.existsSync(FOOTPRINT)) {
     deep = spawn(FOOTPRINT, ['--sample', '1', '--noCategories', '-f', 'bytes', '-p', String(pid)], {
+      cwd: AWAY,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     deep.on('error', () => {}); // (without it, ps alone)
+    ourOwn(deep);
     let text = '';
     deep.stdout.on('data', (b) => {
       text += b;
@@ -629,6 +716,7 @@ function watchMemory(pid, most, over) {
   return () => {
     ended = true;
     clearInterval(every);
+    look?.kill(); // (its answer is no longer wanted, and the command waits for every process it started: endSandbox)
     if (deep && deep.exitCode == null) deep.kill();
   };
 }
@@ -726,10 +814,12 @@ export function runSandboxed({
       .map((k) => [k, process.env[k]]),
   );
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...env, CAD_SANDBOX_PROJECT: project, NODE_NO_WARNINGS: '1' },
-    }); // (its stderr is passed on: what the design prints, not Node's notes on its own flags)
+    const child = ourOwn(
+      spawn(process.execPath, args, {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...env, CAD_SANDBOX_PROJECT: project, NODE_NO_WARNINGS: '1' },
+      }),
+    ); // (its stderr is passed on: what the design prints, not Node's notes on its own flags)
     const unguard = child.pid ? guardChild(child.pid) : () => {}; // (it ends when this command does)
     const MB = 1024 * 1024,
       memoryMessage = (what) =>

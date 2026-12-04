@@ -191,16 +191,44 @@ export function cadIn(ws, options = {}) {
   return cad;
 }
 
-/** A fresh workspace, as the README's quick start makes one: `{ ws, cad, done }`, cad as cadIn gives it. */
+/**
+ * A fresh workspace, as the README's quick start makes one: `{ ws, cad, done }`, cad as cadIn gives it; done() removes
+ * it (remove, below).
+ */
 export function workspace(config) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-'));
   fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
   if (config) fs.writeFileSync(path.join(ws, 'cad.config.json'), JSON.stringify(config));
   fs.symlinkSync(ROOT_MODULES, path.join(ws, 'node_modules'), 'junction');
   const cad = cadIn(ws, { env: { CAD_TRUSTED: path.join(ws, '.trusted.json') } }); // (the user's own trust list, kept out of their home)
-  // Windows refuses to remove a folder while a process that has just ended still holds a file in it (EPERM, seen on
-  // main after a sandboxed build): try again for a couple of seconds before giving up.
-  return { ws, cad, done: () => fs.rmSync(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) };
+  return { ws, cad, done: () => remove(ws) };
+}
+
+// What Windows answers when a folder can't be removed yet because something still has it, or a file in it, open
+const HELD = ['EPERM', 'EBUSY', 'ENOTEMPTY', 'EACCES'];
+
+/**
+ * Remove a folder a test made, with all in it: the one way cad's tests remove a workspace or any other scratch folder
+ * (test/runner.test.mjs fails a test file that removes one itself). A folder that is not there is no error. Windows
+ * refuses to remove a folder while any process has it, or a file in it, open: a virus scanner or the search index
+ * looking at a file just written, or a process that has not quite ended. So a refusal of that kind is tried again,
+ * every tenth of a second for up to `wait` milliseconds, before it fails the test. The wait is kept here rather than
+ * left to fs.rmSync's own `maxRetries`, which before Node 24.21 does not try again after that refusal on Windows and
+ * waits a thousandth of what it is asked. The cad command leaves no process of its own behind
+ * (test/sandbox-ended.test.mjs holds that, with `wait: 0`), so the wait is for what is not cad's.
+ * @param {string} dir the folder
+ * @param {{ wait?: number }} [options] `wait`: how long to keep trying, in milliseconds (2000 unless said; 0 tries once)
+ */
+export function remove(dir, { wait = 2000 } = {}) {
+  const until = Date.now() + wait;
+  for (;;) {
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      if (!HELD.includes(e.code) || Date.now() >= until) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); // (a pause of 100 ms)
+    }
+  }
 }
 
 /** A bracket on a base, each drawn with v.fixings: the base's ends and the bracket's seats are choices, so one pair of objects tries every joint. */

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace } from './helpers.mjs';
+import { workspace, remove } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -40,7 +40,7 @@ function targetWorkspace(targets) {
       ),
     );
   const cad = inWs.with({ env: { CAD_WORKSPACE: ws, CAD_TRUST: '' } });
-  return { ws, probe, cad, done: () => fs.rmSync(ws, { recursive: true, force: true }) };
+  return { ws, probe, cad, done: () => remove(ws) };
 }
 
 test("a target named without a slash or an extension is the workspace's code, asked about once", () => {
@@ -111,7 +111,7 @@ test('a target outside the workspace is asked about, and refused even once trust
       }
     }
   } finally {
-    fs.rmSync(elsewhere, { recursive: true, force: true });
+    remove(elsewhere);
   }
 });
 

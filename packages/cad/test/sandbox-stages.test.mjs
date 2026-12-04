@@ -14,7 +14,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, remove } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -91,7 +91,7 @@ test("a design that hands back a stage under another design's key doesn't change
     // and its next check, built afresh but for its stages, reads its own and says what it said
     const old = new Date(Date.now() - 3600e3);
     for (const f of Object.keys(kept)) fs.utimesSync(path.join(stagesDir, f), old, old);
-    fs.rmSync(path.join(w.ws, '.cache', 'builds'), { recursive: true, force: true });
+    remove(path.join(w.ws, '.cache', 'builds'));
     const second = w.cad.run('check', 'p/flick');
     assert.equal(verdict(second.out), verdict(first.out), second.out);
     assert.equal(second.status, first.status, second.out);
@@ -161,7 +161,7 @@ test("a sandboxed board's route is never written to the route cache other worksp
       w.done();
     }
   }
-  fs.rmSync(away, { recursive: true, force: true });
+  remove(away);
 });
 
 test('every stage the flexures library keeps has a name the sandbox takes back', async () => {

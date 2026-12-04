@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, CAD } from './helpers.mjs';
+import { workspace, object, CAD, remove } from './helpers.mjs';
 
 test("cad rules check, draw and draft: a set held to its rules, drawn from them, and a datasheet's figures offered, never trusted", () => {
   const { ws, cad, done } = workspace();
@@ -286,7 +286,7 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     assert.match(cad('rules', 'check', 'profile-hat'), /^1 of 1 rule sets pass\n$/);
     cad('rules', 'draw', 'profile-hat');
     assert.match(fs.readFileSync(path.join(ws, 'profile-hat.svg'), 'utf8'), />152</, "the hat's area from its outline");
-    fs.rmSync(path.join(ws, 'rules/outlines'), { recursive: true });
+    remove(path.join(ws, 'rules/outlines'));
     fs.rmSync(path.join(ws, 'rules/profile-hat.json'));
     // a draft: every field of the vocabulary, each an estimate, and it checks and draws as it stands
     assert.match(

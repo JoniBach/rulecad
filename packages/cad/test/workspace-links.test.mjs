@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, BOX } from './helpers.mjs';
+import { workspace, object, BOX, remove } from './helpers.mjs';
 
 const LINKS = { skip: process.platform === 'win32' && 'links need extra rights on Windows' };
 const VARS = {
@@ -39,7 +39,7 @@ function linked(config) {
     },
     done: () => {
       w.done();
-      fs.rmSync(away, { recursive: true, force: true });
+      remove(away);
     },
   };
 }
@@ -332,14 +332,14 @@ export function main (v) {
         stages = path.join(w.ws, '.cache/stages', own),
         old = new Date(Date.now() - 3600e3);
       for (const f of fs.readdirSync(stages)) fs.utimesSync(path.join(stages, f), old, old);
-      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
+      remove(path.join(w.ws, '.cache/builds'));
       assert.match(cad.run('check', 'p/flick').out, /rest to bent: clear all the way/);
       for (const f of fs.readdirSync(stages))
         assert.ok(
           Math.abs(fs.statSync(path.join(stages, f)).mtimeMs - old.getTime()) < 1000,
           `${f} read, not made again`,
         );
-      fs.rmSync(path.join(w.ws, '.cache/builds'), { recursive: true });
+      remove(path.join(w.ws, '.cache/builds'));
       const outside = linkCache(w, stages, 'PRIVATE-STAGE not JSON');
       const r = cad.run('check', 'p/flick');
       assert.doesNotMatch(r.out, /PRIVATE-STAGE/);
