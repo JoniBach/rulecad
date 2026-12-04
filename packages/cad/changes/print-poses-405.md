@@ -14,3 +14,8 @@ For someone upgrading: `cad check` on an assembly with a worm gains the `worm.fl
 assembly of the pose a motor's mount prints in (`mount.printable` in `@rulecad/motors`): that is about the solid
 `v.motors.mount` cuts, and the part's own shape is what the print checks read. No printed size moves through `cad`
 itself; the worm, helical gear and motor mount shapes move with `@rulecad/gears` and `@rulecad/motors`.
+
+The worked examples' shoulder (EXAMPLES.md, chapter 11) has stouter posts: each is 2 mm longer outward than it's wide
+(`post_back` in `joint-housing`), over the foot it stands on, 1 g more. With the mount's cone open through its 5 mm
+plate, the round posts left `cad check home/shoulder` reading the motor on its housing 1.9 times inside the fit, under
+the 2 it asks; it reads 2.7 now. If you built that housing from the chapter, take its new listing with the new mount.

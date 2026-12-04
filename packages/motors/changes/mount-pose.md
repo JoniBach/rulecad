@@ -24,4 +24,7 @@ bump: minor
 For someone upgrading: printed shapes move for every motor with a boss (NEMA 17, NEMA 14, 28BYJ-48, N20), so a
 design's model, weight and release snapshot change. In a 6 mm plate a NEMA 17's pocket cone opens out of the far face
 15.3 mm across around the shaft: if the part is printed outer face down, give `pose: 'outside'` and the pocket is cut
-as before (and counterbores get their cone instead). Servos and the brushless motor do not change.
+as before (and counterbores get their cone instead). Servos and the brushless motor do not change. Where the cone
+opens out of the plate, `cad check`'s line for how far the shaft moves against its seat can read a tenth worse (the
+worked examples' shoulder went from 2.1 times inside its fit to 1.9, under the 2 asked): stiffen what holds the part,
+as that chapter's housing now does at its posts, and keep the cone.
