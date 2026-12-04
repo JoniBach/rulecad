@@ -102,7 +102,11 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
       });
     });
   } finally {
+    // The picture is made, or Chrome has failed: nobody has anything left to ask, so every connection goes with the
+    // server. close() alone waits for each one still open, and nothing ever ends one that has asked nothing or
+    // stopped half-way through asking: a web page's early connection to the port kept the cad command from ending
     server.close();
+    server.closeAllConnections();
     // Chrome's helpers can still be writing to its profile as it exits (macOS: "Directory not empty"): try a few
     // times, and leave it in the temporary folder rather than fail a picture that was made
     try {

@@ -2,10 +2,12 @@
 // and any page, such as a drawing or a report) answer only to this computer's own names and addresses, as the live
 // views do (lib/live-guard.mjs). Without that, a web page open in the browser could read a part from one while its
 // picture is taken, by a name of its own pointed at 127.0.0.1 (DNS rebinding). The first two tests start each server
-// on a free port and send it requests as a browser would, with the Host and Origin a page would send; the last runs
-// preview() and picture() whole, with a stand-in for Chrome that asks for the page by both names.
-import { test } from 'node:test';
+// on a free port and send it requests as a browser would, with the Host and Origin a page would send; the last two run
+// preview() and picture() whole, with a stand-in for Chrome: one asks for the page by both names, the other leaves
+// connections open on the server and finds them closed once the picture is made (left open, they kept cad running).
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -139,11 +141,18 @@ test("the server any page's picture is taken from (a drawing, a report) refuses 
 
 // What stands in for Chrome below: a script that is started as Chrome is (the page's address last, --screenshot=<file>
 // among the options), asks for the page by the address it was given and by another site's name, and leaves what it was
-// answered where the screenshot would go
+// answered where the screenshot would go. For the test that leaves connections open, the picture has to last until
+// they are made: given a folder in CAD_TEST_HOLD, the stand-in first says there which port the page is on (a file
+// named port) and waits for the test's word (a file named held), 20 seconds at most
 const STAND_IN = `import fs from 'node:fs';
 import http from 'node:http';
 const url = new URL(process.argv.at(-1));
 const out = process.argv.find((a) => a.startsWith('--screenshot=')).slice('--screenshot='.length);
+const hold = process.env.CAD_TEST_HOLD;
+if (hold) {
+  fs.writeFileSync(hold + '/port', url.port);
+  for (let i = 0; i < 400 && !fs.existsSync(hold + '/held'); i++) await new Promise((r) => setTimeout(r, 50));
+}
 const ask = (path, host) =>
   new Promise((resolve, reject) => {
     const req = http.request({ host: url.hostname, port: url.port, path, agent: false, headers: { host } }, (res) => {
@@ -161,60 +170,131 @@ for (const path of ['/', '/data.json'])
 fs.writeFileSync(out, JSON.stringify(answers));
 `;
 
+// preview.mjs starts Chrome as a program, without a shell, and on Windows a script cannot stand in for chrome.exe;
+// the two tests above hold the same servers on every system
+const NEEDS_STAND_IN = {
+  skip: process.platform === 'win32' ? 'a script cannot stand in for chrome.exe on Windows' : false,
+};
+
+// preview.mjs reads CAD_CHROME once, when it is first loaded, so the tests below share one stand-in: the first of them
+// to run makes it and loads preview.mjs, and it is cleared away after the last. { dir, lib }: the folder the stand-in
+// and the tests' pictures are in, and preview.mjs's exports (a promise)
+let standIn;
+function standingIn() {
+  if (!standIn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-picture-guard-'));
+    const script = path.join(dir, 'chrome.mjs'),
+      chrome = path.join(dir, 'chrome'),
+      quoted = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+    fs.writeFileSync(script, STAND_IN);
+    fs.writeFileSync(chrome, `#!/bin/sh\nexec ${quoted(process.execPath)} ${quoted(script)} "$@"\n`, { mode: 0o755 });
+    process.env.CAD_CHROME = chrome;
+    standIn = { dir, lib: import('../lib/preview.mjs') };
+  }
+  return standIn;
+}
+after(() => {
+  if (standIn) fs.rmSync(standIn.dir, { recursive: true, force: true });
+});
+
+// The smallest part there is: one triangle
+const PART = [
+  {
+    name: 'body',
+    triangles: [
+      [
+        [0, 0, 0],
+        [10, 0, 0],
+        [0, 10, 0],
+      ],
+    ],
+  },
+];
+
 test(
   'preview() and picture() serve their page to the Chrome they start and to no page by another name, while the picture is taken',
-  {
-    // preview.mjs starts Chrome as a program, without a shell, and on Windows a script cannot stand in for chrome.exe;
-    // the two tests above hold the same servers on every system
-    skip: process.platform === 'win32' ? 'a script cannot stand in for chrome.exe on Windows' : false,
-  },
+  NEEDS_STAND_IN,
   async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-picture-guard-'));
-    try {
-      const script = path.join(dir, 'chrome.mjs'),
-        chrome = path.join(dir, 'chrome'),
-        quoted = (s) => `'${s.replaceAll("'", "'\\''")}'`;
-      fs.writeFileSync(script, STAND_IN);
-      fs.writeFileSync(chrome, `#!/bin/sh\nexec ${quoted(process.execPath)} ${quoted(script)} "$@"\n`, { mode: 0o755 });
-      process.env.CAD_CHROME = chrome; // read once, when preview.mjs is first loaded: this file's process loads it here
-      const { preview, picture } = await import('../lib/preview.mjs');
-      const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { dir, lib } = standingIn();
+    const { preview, picture } = await lib;
+    const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-      const part = read(
-        await preview(
-          [
-            {
-              name: 'body',
-              triangles: [
-                [
-                  [0, 0, 0],
-                  [10, 0, 0],
-                  [0, 10, 0],
-                ],
-              ],
-            },
-          ],
-          { title: SECRET, out: path.join(dir, 'part.png') },
-        ),
-      );
-      assert.equal(part['/'].own.status, 200);
-      assert.match(part['/'].own.body, /<script type="importmap">/);
-      assert.equal(part['/data.json'].own.status, 200);
-      assert.equal(JSON.parse(part['/data.json'].own.body).title, SECRET, 'Chrome is given the part');
-      for (const at of ['/', '/data.json']) {
-        assert.equal(part[at].other.status, 421, `${at} by another name`);
-        assert.ok(!part[at].other.body.includes(SECRET), `${at} by another name gives nothing away`);
-      }
+    const part = read(await preview(PART, { title: SECRET, out: path.join(dir, 'part.png') }));
+    assert.equal(part['/'].own.status, 200);
+    assert.match(part['/'].own.body, /<script type="importmap">/);
+    assert.equal(part['/data.json'].own.status, 200);
+    assert.equal(JSON.parse(part['/data.json'].own.body).title, SECRET, 'Chrome is given the part');
+    for (const at of ['/', '/data.json']) {
+      assert.equal(part[at].other.status, 421, `${at} by another name`);
+      assert.ok(!part[at].other.body.includes(SECRET), `${at} by another name gives nothing away`);
+    }
 
-      const page = read(await picture(`<!doctype html><p>${SECRET}</p>`, path.join(dir, 'page.png')));
-      assert.equal(page['/'].own.status, 200);
-      assert.ok(page['/'].own.body.includes(SECRET), 'Chrome is given the page');
-      for (const at of ['/', '/data.json']) {
-        assert.equal(page[at].other.status, 421, `${at} by another name`);
-        assert.ok(!page[at].other.body.includes(SECRET), `${at} by another name gives nothing away`);
+    const page = read(await picture(`<!doctype html><p>${SECRET}</p>`, path.join(dir, 'page.png')));
+    assert.equal(page['/'].own.status, 200);
+    assert.ok(page['/'].own.body.includes(SECRET), 'Chrome is given the page');
+    for (const at of ['/', '/data.json']) {
+      assert.equal(page[at].other.status, 421, `${at} by another name`);
+      assert.ok(!page[at].other.body.includes(SECRET), `${at} by another name gives nothing away`);
+    }
+  },
+);
+
+// A connection that is open when the picture is made, and has asked nothing or only half a question, was never closed
+// by the server: Node ends such a connection only while the server is open. The cad command then printed its picture
+// and did not end, for as long as whoever made the connection kept it. A web page can make one without asking for
+// anything, under any name (a hint to "connect early" sends no Host for the server to refuse), and so can any program
+// on this computer. Both servers are closed by the same lines of preview.mjs, so each is tried
+test(
+  'once the picture is made no connection to its server is left open: one that asked nothing, or stopped half-way through asking, does not keep the cad command from ending',
+  NEEDS_STAND_IN,
+  async () => {
+    const { dir, lib } = standingIn();
+    const { preview, picture } = await lib;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const pictures = {
+      "a part's six views": (out) => preview(PART, { title: SECRET, out }),
+      'a page': (out) => picture(`<!doctype html><p>${SECRET}</p>`, out),
+    };
+    for (const [which, make] of Object.entries(pictures)) {
+      const hold = fs.mkdtempSync(path.join(dir, 'hold-'));
+      const sockets = [];
+      process.env.CAD_TEST_HOLD = hold; // the stand-in is started with this process's environment
+      try {
+        const making = make(path.join(hold, 'picture.png'));
+        making.catch(() => {}); // (awaited below: until then a failure is not one nobody handles)
+        // The port, once the stand-in is running; it then keeps the picture waiting
+        let port = 0;
+        for (let i = 0; i < 600 && !port; i++) {
+          await pause(50);
+          if (fs.existsSync(path.join(hold, 'port'))) port = Number(fs.readFileSync(path.join(hold, 'port'), 'utf8'));
+        }
+        assert.ok(port, `${which}: the stand-in for Chrome said which port the page is on`);
+        const left = {
+          'a connection that asked nothing': '',
+          'a request stopped half-way': 'GET / HTTP/1.1\r\nHost: evil.exa',
+        };
+        const closed = [];
+        for (const sent of Object.values(left)) {
+          const socket = net.connect(port, '127.0.0.1');
+          sockets.push(socket);
+          socket.on('error', () => {}); // (cut off or ended: closed either way)
+          socket.resume();
+          closed.push(new Promise((resolve) => socket.on('close', () => resolve(true))));
+          await once(socket, 'connect');
+          if (sent) socket.write(sent);
+        }
+        await pause(200); // the server has taken both in, and read the half request, before the picture is made
+        fs.writeFileSync(path.join(hold, 'held'), '');
+        await making;
+        for (const [i, what] of Object.keys(left).entries())
+          assert.ok(
+            await Promise.race([closed[i], pause(5000).then(() => false)]),
+            `${which}: ${what} was still open 5 seconds after the picture was made, so the cad command would not have ended`,
+          );
+      } finally {
+        delete process.env.CAD_TEST_HOLD;
+        for (const socket of sockets) socket.destroy();
       }
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
     }
   },
 );
