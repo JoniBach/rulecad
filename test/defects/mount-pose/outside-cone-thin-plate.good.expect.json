@@ -1,0 +1,8 @@
+{
+  "check": "mount-pose",
+  "about": "the same mount in a 5 mm plate: each counterbore and its cone fit in it, and nothing spans",
+  "code": "mount.printable",
+  "level": "pass",
+  "text": "counterbores end in 45° cones",
+  "must_not": ["mount.printable"]
+}

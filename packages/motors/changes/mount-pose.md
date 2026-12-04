@@ -16,7 +16,10 @@ bump: minor
   from the bed, ending in a 45° cone, and the pocket keeps its flat end (a floor that way up).
 - `mountModel` says the pose it is drawn for, `mount.printable`, and warns where the options leave a span: motor face
   down with a `recess`, whose roof is as wide as the body. The model has `pose` and `roof` (the pocket's cone: `rise`,
-  `top`, `through`).
+  `top`, `through`; none where the plate is no thicker than the pocket is deep, which is cut as it was).
+- Outer face down, a counterbore goes as deep as its head is high and its 45° cone besides (4.25 mm for an M3 cap
+  head). In a thinner plate `mount.printable` fails and `mount` refuses, saying what to do: a thicker plate, no
+  counterbores, or the other pose.
 
 For someone upgrading: printed shapes move for every motor with a boss (NEMA 17, NEMA 14, 28BYJ-48, N20), so a
 design's model, weight and release snapshot change. In a 6 mm plate a NEMA 17's pocket cone opens out of the far face

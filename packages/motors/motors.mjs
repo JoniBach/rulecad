@@ -496,8 +496,10 @@ const LEAST = engagementSet.rules.steel;
 // face starts where the motor's own cutters always have
 const LIP = 0.1;
 
-// How the mount prints (mount.printable): the pose it is drawn for, and whether anything in it needs supports there
-function printPose(f, m, { pose, roof, recess, sunk, pocket }) {
+// How the mount prints (mount.printable): the pose it is drawn for, and whether anything in it needs supports there.
+// sunk: the screw heads are counterbored; pocket: the boss's pocket, where the motor has a boss; seat: outer face
+// down, how deep a counterbore goes with its 45° cone, and the plate it has to fit in
+function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
   const { body } = m;
   if (m.mount.side === -1) {
     f(
@@ -509,14 +511,26 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket }) {
     return;
   }
   if (pose === 'outside') {
+    const drawn = `drawn to print with its outer face on the bed and the motor's face up (pose: 'outside')`;
+    if (seat && seat.deep > plate + 1e-9) {
+      // fixings' counterbore going up from the bed ends in a cone: with the head's height it has to fit in the plate
+      f(
+        'fail',
+        `${drawn}, each counterbore ends in a 45° cone, so that nothing spans: the head's ${seat.head} mm and the ` +
+          `cone's ${seat.cone} mm go ${seat.deep} mm into a plate ${plate} mm thick, which is more than there is. ` +
+          `Make the plate at least ${seat.deep} mm thick at the screws, leave the counterbores out, or print it ` +
+          `with the motor's face on the bed (pose: 'motor'), where the counterbores open upward`,
+        'mount.printable',
+        { values: { pose, plate, seat: seat.deep } },
+      );
+      return;
+    }
     f(
       'pass',
-      `drawn to print with its outer face on the bed and the motor's face up (pose: 'outside'): ` +
+      `${drawn}: ` +
         (pocket ? "the boss's pocket opens upward" : 'the shaft hole goes straight through') +
         (recess ? ', as does the recess for the body' : '') +
-        (counterbore
-          ? ", and the screw heads' counterbores end in 45° cones, the heads bearing on the cones' rims"
-          : '') +
+        (sunk ? ", and the screw heads' counterbores end in 45° cones, the heads bearing on the cones' rims" : '') +
         ': nothing spans',
       'mount.printable',
       { values: { pose } },
@@ -528,7 +542,9 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket }) {
     (roof
       ? `the boss's pocket ends in a 45° cone ${roof.rise} mm high, ` +
         (roof.through ? `running out of the far face ${roof.top} mm across` : 'closing on the shaft hole')
-      : 'there is no boss pocket to roof') +
+      : pocket
+        ? "the boss's pocket goes right through the plate, so nothing is over it"
+        : 'there is no boss pocket to roof') +
     (sunk ? ", and the screw heads' counterbores open upward" : '');
   if (recess) {
     const span = r3(Math.min(body.width, body.depth || body.width));
@@ -555,11 +571,13 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket }) {
  *   recess: let the body into the part this far as well; pose: the face the part prints on, so that nothing in the
  *   mount needs supports (mount.printable): 'motor' (the default) the face the motor bolts to, on the bed, the boss's
  *   pocket ending in a 45° cone; 'outside' the face the screw heads are on, the counterbores ending in 45° cones
+ *   (where a head's height and its cone are more than the plate, mount.printable fails and mount() refuses)
  * @returns {{ plate: number, side: 1 | -1, pose: 'motor' | 'outside', pocket: number, pocketDepth: number, roof: { rise: number, top: number, through: boolean } | null, shaftHole: number, holes: { at: number[], diameter: number }[], screw: { thread: string, name: string, clearance: number, head: number, headHeight: number, model: object }, screwLength: number, head: number | null, recess: number, engaged: number | null, printer: object, findings: object[] }}
  *   side: which side of the mounting face the plate is on, +1 above it (a motor's face against the part), -1 below it
  *   (a servo through it); roof: printed motor face down, the 45° cone over the boss's pocket: how high it rises over
  *   the pocket, and how wide it is where it stops: the shaft hole, or the plate's far face where it runs out of it
- *   (through);
+ *   (through); null where there is none to draw (no boss, the other pose, or a plate no thicker than the pocket is
+ *   deep, which the pocket goes right through);
  *   screw.model: the fixing (fixingModel); engaged: the thread engaged in the motor (mm), where its holes are tapped
  */
 export function mountModel(m, p) {
@@ -598,16 +616,29 @@ export function mountModel(m, p) {
         `(the face the screw heads are on) (got ${shown(p.pose)})`,
     );
   // Printed motor face down, the boss's pocket opens onto the bed: its roof is a 45° cone in to the shaft hole, or
-  // out of the far face where the plate is thinner than that, never a flat ring with nothing under it
+  // out of the far face where the plate is thinner than that, never a flat ring with nothing under it. A plate no
+  // thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails)
   const roof =
-    pocket && pocketDepth && pose === 'motor' && h.side === 1
+    pocket && pocketDepth && pose === 'motor' && h.side === 1 && plate > pocketDepth + 1e-9
       ? {
           rise: r3(Math.min((pocket - shaftHole) / 2, plate - pocketDepth)),
           top: r3(Math.max(shaftHole, pocket - 2 * (plate - pocketDepth))),
           through: (pocket - shaftHole) / 2 > plate - pocketDepth + 1e-9,
         }
       : null;
-  printPose(f, m, { pose, roof, recess: p.recess ?? 0, sunk: !!seat, pocket: pocketDepth ? pocket : 0 });
+  // Printed outer face down, a counterbore goes up from the bed and ends in a 45° cone (fixings' counterbore into
+  // +z): the head's height and the cone together are how deep it goes into the plate
+  const cone =
+    seat && pose === 'outside' && h.side === 1 ? counterboreModel(fx, { printer: values, into: '+z' }).cone : 0;
+  printPose(f, m, {
+    pose,
+    roof,
+    recess: p.recess ?? 0,
+    sunk: !!seat,
+    pocket: pocketDepth ? pocket : 0,
+    plate,
+    seat: cone ? { head: screw.headHeight, cone: r3(cone), deep: r3(screw.headHeight + cone) } : null,
+  });
   if (pocketDepth >= plate && m.mount.side === 1)
     f(
       'fail',
@@ -697,7 +728,8 @@ export function mountModel(m, p) {
  * part goes where the motor's mounting face is. The screws' holes and their counterbores are @rulecad/fixings' hole
  * and counterbore; a servo's pilots are sized from its tabs' own holes. It is drawn to print in its pose (mountModel's
  * pose, said as mount.printable) with no supports: motor face down, the boss's pocket ends in a 45° cone; outer face
- * down, each counterbore ends in one.
+ * down, each counterbore ends in one, and a plate too thin to hold a head's height and its cone is refused, with what
+ * to do about it.
  * @param {Motor} m @param {{ plate: number, printer?: object, screw?: string, counterbore?: boolean, recess?: number, pose?: 'motor' | 'outside' }} p as mountModel
  * @param {{ union: Function, subtract: Function }} [ops] the design's v.ops
  * @returns {object} a JSCAD solid to subtract
@@ -724,6 +756,9 @@ export function mount(m, p, ops = booleans) {
     for (const x of holes) cuts.push(disc(x.diameter, -plate - over, over, x.at));
     return closed(ops.union(cuts));
   }
+  // outer face down, counterbores that with their cones are deeper than the plate cannot be cut: said as mountModel says it
+  const stops = g.findings.find((x) => x.code === 'mount.printable' && x.level === 'fail');
+  if (stops) throw new Error(`mount: ${stops.text}`);
   if (pocket && pocketDepth) cuts.push(disc(pocket, -over, pocketDepth));
   if (g.roof) {
     // the pocket's 45° roof, a cone in from its rim: to the shaft hole, or out past the far face where the plate is thinner

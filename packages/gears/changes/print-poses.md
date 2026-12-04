@@ -19,10 +19,12 @@ bump: minor
   `overhang` degrees (45 by default), so the worm prints standing with no supports; `'standard'` keeps the rack's
   flank. Laid back, the thread only loses material (its crest comes down from a module to 0.59 of one over the pitch
   line), and the flank facing up, the one that drives, keeps its pressure angle. The model has `flanks`, `overhang`
-  and `print` (`crest`, `lean`, and `sag`, the area of flank past the limit for each mm of length).
+  and `print` (`crest`, `lean`, `sag`, the area of flank past the worm's own overhang for each mm of length, and
+  `flank`, the whole flank facing down by how far it leans, from which a printer with another limit is judged).
 - `printable()` takes a worm's model (its width is the worm's length) and says the pose it prints in, `gear.pose`:
   standing on its end, which way to turn it to drive on the full flank, or a warn with the angle and the area that
-  needs supports. The printer may give `overhang`.
+  needs supports on that printer (a worm laid back to 45° on a printer that lays 40° is counted too). The printer may
+  give `overhang`.
 - `wormMesh` says the contact ratio on the flank that drives, `worm.flanks` (about 1.4 for a single start of module
   1 on 30 teeth; a warn under 1.2).
 

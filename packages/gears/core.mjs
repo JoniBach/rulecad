@@ -1198,7 +1198,10 @@ function wormPrintable(w, printer, length, limit) {
       `module ${w.module}: ${fmt(w.axialPitch / 2 / printer.line, 1)} lines across the thread at its pitch line`,
       'gear.module',
     );
-  const { lean, crest, sag } = w.print,
+  // the flank facing down that leans past this printer's limit, seen from below, for each mm of length: the worm may
+  // have been laid back for a printer that lays more
+  const { lean, crest } = w.print,
+    sag = w.print.flank.reduce((s, [deg, area]) => (deg > limit + 0.5 ? s + area : s), 0),
     turn = w.hand === 'left' ? 'anticlockwise' : 'clockwise',
     values = { pose: 'standing', flanks: w.flanks, lean: +lean.toFixed(2), crest: +crest.toFixed(3), limit };
   if (lean <= limit + 0.5) {

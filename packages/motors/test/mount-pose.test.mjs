@@ -82,6 +82,11 @@ test('mountModel names the pose it is drawn to print in (mount.printable), and w
   assert.equal(outside.level, 'pass', outside.text);
   assert.match(outside.text, /outer face on the bed/);
   assert.match(outside.text, /45° cones/);
+  // with no counterbores asked for, it speaks of none
+  const plain = said('nema17', { pose: 'outside' });
+  assert.equal(plain.level, 'pass', plain.text);
+  assert.doesNotMatch(plain.text, /counterbore/);
+  assert.match(plain.text, /the boss's pocket opens upward: nothing spans/);
   // motor face down, a recess for the body opens onto the bed with a roof as wide as the body
   const recessed = said('nema17', { recess: 3 });
   assert.equal(recessed.level, 'warn', recessed.text);
@@ -93,4 +98,53 @@ test('mountModel names the pose it is drawn to print in (mount.printable), and w
     () => mountModel(motorModel('nema17'), { plate: 6, pose: 'up' }),
     /pose is the face the part prints on/,
   );
+});
+
+test("a plate no thicker than the boss's pocket is deep has no roof to cone: mount() still cuts it, and mountModel says it is a hole", () => {
+  // a NEMA 17's pocket is 2.4 mm deep (the boss and two layers): through a thinner plate it is a hole, with nothing over it
+  const m = motorModel('nema17');
+  for (const plate of [1, 1.5, 2.4]) {
+    const g = mountModel(m, { plate });
+    assert.equal(g.roof, null, `plate ${plate}`);
+    assert.equal(g.findings.find((f) => f.code === 'mount.plate').level, 'fail');
+    const said = g.findings.find((f) => f.code === 'mount.printable');
+    assert.equal(said.level, 'pass', said.text);
+    assert.match(said.text, /goes right through the plate/);
+    assert.doesNotMatch(said.text, /cone/);
+    // (the cone was once drawn with a height of nothing or less, which the modeller refuses)
+    const cut = subtract(cuboid({ size: [60, 60, plate], center: [0, 0, plate / 2] }), mount(m, { plate }));
+    assert.deepEqual(overhangs(cut), [], `plate ${plate}: facets leaning past 45° at these heights`);
+  }
+  // a hair thicker, and the cone is there, running out of the far face
+  const roofed = mountModel(m, { plate: 2.6 }).roof;
+  assert.equal(roofed.through, true);
+  assert.ok(roofed.rise > 0 && roofed.rise < 0.3, `a cone ${roofed.rise} mm high`);
+  assert.deepEqual(overhangs(part('nema17', {})), []);
+});
+
+test('outer face down, a counterbore whose cone will not fit in the plate is refused in plain words, by mountModel and by mount()', () => {
+  // an M3 cap head is 3 mm high and its seat's cone 1.25 mm: 4.25 mm into the plate
+  const m = motorModel('nema17'),
+    thin = { plate: 4, counterbore: true, pose: 'outside' },
+    said = mountModel(m, thin).findings.find((f) => f.code === 'mount.printable');
+  assert.equal(said.level, 'fail', said.text);
+  assert.equal(said.values.seat, 4.25);
+  assert.match(said.text, /head's 3 mm and the cone's 1\.25 mm go 4\.25 mm into a plate 4 mm thick/);
+  assert.match(said.text, /at least 4\.25 mm thick at the screws, leave the counterbores out, or .*pose: 'motor'/);
+  assert.throws(
+    () => mount(m, thin),
+    (e) => e.message === `mount: ${said.text}` && !/length is the whole hole's/.test(e.message),
+  );
+  // the same plate prints motor face down, its counterbores opening upward, and a plate that holds the cone is cut
+  assert.equal(
+    mountModel(m, { ...thin, pose: 'motor' }).findings.find((f) => f.code === 'mount.printable').level,
+    'pass',
+  );
+  assert.ok(mount(m, { ...thin, pose: 'motor' }));
+  for (const plate of [4.25, 5]) {
+    const o = { plate, counterbore: true, pose: 'outside' };
+    assert.equal(mountModel(m, o).findings.find((f) => f.code === 'mount.printable').level, 'pass', `plate ${plate}`);
+    const cut = subtract(cuboid({ size: [60, 60, plate], center: [0, 0, plate / 2] }), mount(m, o));
+    assert.deepEqual(overhangs(translate([0, 0, plate], mirrorZ(cut))), [], `plate ${plate}`);
+  }
 });

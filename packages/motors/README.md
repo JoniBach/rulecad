@@ -98,7 +98,15 @@ The mount is drawn to print with no supports in its `pose`, which `mountModel` n
 | `'outside'` | the face the screw heads are on | the pocket opens upward; each counterbore ends in a 45° cone, `@rulecad/fixings`' counterbore going up from the bed, the head bearing on the cone's rim |
 
 Motor face down, a `recess` for the body opens onto the bed with a roof as wide as the body: `mount.printable` warns,
-and says to print the part outer face down. A servo's mount goes straight through, and prints either way up.
+and says to print the part outer face down. Outer face down, a counterbore goes as deep as its head is high and its
+cone besides (4.25 mm for an M3 cap head): in a thinner plate `mount.printable` fails and `mount` refuses, saying
+what to do (a thicker plate, no counterbores, or the other pose). A plate no thicker than the boss's pocket is deep
+has no roof to cone: the pocket is a hole through it, as `mount.plate` says. A servo's mount goes straight through,
+and prints either way up.
+
+`mount.printable` is about the solid `mount` cuts, in the pose it is told. `cad check` does not pass it on for a motor
+in an assembly, where the part may be drawn for the other pose or by hand: how that part prints is read from its own
+shape, by the print checks.
 
 `bore(model, { depth, fit?, printer? })` is the hole a gear or hub takes, with the shaft's flat in it, drawn as one
 closed solid (a design's `ops`, passed as a third argument, is not needed). The shaft

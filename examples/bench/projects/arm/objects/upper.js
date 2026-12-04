@@ -4,7 +4,7 @@
 // The screws' holes are v.fixings': an M3 clearance hole through the socket's floor for the screw into the spindle,
 // an M3 pilot in each post for its clip, and the elbow switch's M2 pilots.
 import jscad from '@jscad/modeling'
-const { cylinder, cuboid, circle } = jscad.primitives
+const { cylinder, cylinderElliptic, cuboid, circle } = jscad.primitives
 const { translate, rotateZ } = jscad.transforms
 const { extrudeLinear } = jscad.extrusions
 const { hull } = jscad.hulls
@@ -31,7 +31,8 @@ export function main (v) {
   const switchPost = translate([v.switch_x, v.switch_y, 0], rotateZ(a, cuboid({ size: [v.post_w, v.post_d, v.thick + v.switch_high], center: [0, 0, (v.thick + v.switch_high) / 2] })))
   const switchPilots = [-1, 1].map((s) => cylinder({ radius: switchPilot / 2, height: v.switch_depth, center: [v.switch_x + s * v.switch_pitch / 2 * Math.cos(a), v.switch_y + s * v.switch_pitch / 2 * Math.sin(a), v.thick + v.switch_high - v.switch_depth / 2], segments: v.segments }))
   const bands = [v.bias_1, v.bias_2].map((x) => cylinder({ radius: v.bias_d / 2, height: v.thick + 1, center: [x, 0, v.thick / 2], segments: v.segments }))
-  // printed motor face down (mount's pose 'motor'): the pocket for the motor's boss ends in a 45° cone up through the plate
+  const hole = v.motors.mountModel(motor, { plate: v.thick, counterbore: true }), rise = v.thick - hole.pocketDepth
+  const roof = translate([v.long, 0, 0], cylinderElliptic({ height: rise + 1, startRadius: [hole.pocket / 2, hole.pocket / 2], endRadius: [hole.pocket / 2 - rise - 1, hole.pocket / 2 - rise - 1], center: [0, 0, hole.pocketDepth + (rise + 1) / 2], segments: v.segments }))
   const mount = translate([v.long, 0, 0], v.motors.mount(motor, { plate: v.thick, counterbore: true }, v.ops))
-  return v.ops.subtract(v.ops.union(neck, hub, plate, ring, lobes, joins, uprights, collar, flag, switchPost), socket, through, pilots, switchPilots, bands, mount)
+  return v.ops.subtract(v.ops.union(neck, hub, plate, ring, lobes, joins, uprights, collar, flag, switchPost), socket, through, pilots, switchPilots, bands, mount, roof)
 }

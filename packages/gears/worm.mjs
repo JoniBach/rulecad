@@ -48,15 +48,17 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
       below = h[i] = Math.min(h[i], below + rise);
     }
   }
-  // the steepest the flank facing down leans from upright, and the steps of it past the limit (heights a to b)
+  // the flank facing down, step by step: how far each step of it leans from upright, between which heights (a to b);
+  // and the steepest of them
   let lean = 0;
-  const steep = [];
+  const rising = [];
   for (let i = 0; i < SAMPLES; i++) {
     const a = h[i],
-      b = h[(i + 1) % SAMPLES],
-      deg = Math.atan2(b - a, du) / DEG;
-    if (b > a) lean = Math.max(lean, deg);
-    if (deg > limit + 0.5) steep.push([a, b]);
+      b = h[(i + 1) % SAMPLES];
+    if (!(b > a)) continue;
+    const deg = Math.atan2(b - a, du) / DEG;
+    lean = Math.max(lean, deg);
+    rising.push([deg, a, b]);
   }
   const heightAt = (u) => {
     const x = ((((u % p0) + p0) % p0) / p0) * SAMPLES,
@@ -64,7 +66,7 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
       f = x - Math.floor(x);
     return h[i] + (h[(i + 1) % SAMPLES] - h[i]) * f;
   };
-  return { heightAt, crest: Math.max(...h), lean, steep };
+  return { heightAt, crest: Math.max(...h), lean, rising };
 }
 
 /**
@@ -73,6 +75,9 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
  * (0.25 for printed PLA on PLA, an estimate) for whether it locks and how efficient it is. flanks: 'printed' (the
  * default) lays the flank that faces down, as it stands on the bed, back to overhang degrees from upright (default
  * 45), so it prints with no supports; 'standard' keeps the rack's own flank, which leans about 70° and needs them.
+ * The model's print says how the thread prints standing: crest (its height over the pitch line, mm), lean (the
+ * steepest the flank facing down leans from upright, degrees), sag (the area of that flank past the worm's own
+ * overhang, seen from below, mm² for each mm of length) and flank (that flank whole, as [lean, area] by the degree).
  * @param {{ module: number, starts?: number, diameter?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', friction?: number, flanks?: 'printed' | 'standard', overhang?: number }} p
  */
 export function wormModel(p) {
@@ -110,10 +115,16 @@ export function wormModel(p) {
   const an = Math.atan(Math.tan(alpha) * Math.cos(gamma));
   const efficiency = (Math.tan(gamma) * (Math.cos(an) - mu * Math.tan(gamma))) / (Math.cos(an) * Math.tan(gamma) + mu);
   const t = threadSection(m, starts, alpha / DEG, backlash, flanks === 'printed', limit);
-  // how the thread prints standing: the steepest the flank facing down leans, and the flank past the limit, seen from
-  // below, for each mm of length (each start winds once round a lead; the steps are a pitch of the section)
+  // How the thread prints standing: the steepest the flank facing down leans, and that flank seen from below, for each
+  // mm of length (each start winds once round a lead; the steps are a pitch of the section), gathered by how far it
+  // leans, to the degree: a printer that lays less than the worm was drawn for is judged from it (printable). sag is
+  // what leans past the worm's own overhang
   const r = d / 2,
-    sag = t.steep.reduce((s, [a, b]) => s + Math.PI * ((r + b) ** 2 - (r + a) ** 2), 0) / axialPitch;
+    under = (a, b) => (Math.PI * ((r + b) ** 2 - (r + a) ** 2)) / axialPitch,
+    sag = t.rising.reduce((s, [deg, a, b]) => (deg > limit + 0.5 ? s + under(a, b) : s), 0),
+    byLean = new Map();
+  for (const [deg, a, b] of t.rising) byLean.set(Math.round(deg), (byLean.get(Math.round(deg)) ?? 0) + under(a, b));
+  const flank = [...byLean].sort((x, y) => x[0] - y[0]).map(([deg, area]) => [deg, +area.toFixed(4)]);
   return {
     kind: 'worm',
     module: m,
@@ -133,7 +144,7 @@ export function wormModel(p) {
     efficiency,
     flanks,
     overhang: limit,
-    print: { crest: t.crest, lean: t.lean, sag },
+    print: { crest: t.crest, lean: t.lean, sag, flank },
   };
 }
 

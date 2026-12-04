@@ -96,11 +96,18 @@ test('printable() takes a worm and names the pose it prints in (gear.pose)', () 
   assert.equal(bad.level, 'warn');
   assert.match(bad.text, /leans 70° from upright/);
   assert.ok(bad.values.area > 300 && bad.values.area < 500, `about ${bad.values.area} mm² under the flank`);
-  // a printer that lays less than the worm was laid back to
-  assert.equal(
-    printable(wormModel({ module: 1 }), { ...PR, overhang: 40 }, 20).find((f) => f.code === 'gear.pose').level,
-    'warn',
-  );
+  // a printer that lays less than the worm was laid back to: the whole laid-back flank is past its limit, and the
+  // warn counts it (it once said "about 0 mm²", counting only what leans past the worm's own 45°)
+  const tight = printable(wormModel({ module: 1 }), { ...PR, overhang: 40 }, 20).find((f) => f.code === 'gear.pose');
+  assert.equal(tight.level, 'warn');
+  assert.match(tight.text, /leans 45° from upright, past the 40° the printer lays/);
+  assert.ok(tight.values.area > 280 && tight.values.area < 380, `about ${tight.values.area} mm² under the flank`);
+  assert.match(tight.text, /overhang: 40/);
+  // the model's flank, by the degree, holds what sag is counted from
+  const std = wormModel({ module: 1, flanks: 'standard' }),
+    past = std.print.flank.reduce((sum, [deg, area]) => (deg > 45.5 ? sum + area : sum), 0);
+  assert.ok(Math.abs(past - std.print.sag) < 1e-3, `${past} mm² a mm past 45°, sag ${std.print.sag}`);
+  assert.equal(wormModel({ module: 1 }).print.sag, 0);
 });
 
 test('a worm laid back for printing still meshes: the flank that drives gives a contact ratio over 1.2', () => {

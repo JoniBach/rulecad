@@ -2,7 +2,7 @@
 // The screws' holes are v.fixings': an M3 pilot in each post for the bridge, and an M3 clearance hole with its cap
 // head's counterbore in each foot, sunk a layer, for the screw down into the base's column.
 import jscad from '@jscad/modeling'
-const { cylinder } = jscad.primitives
+const { cylinder, cylinderElliptic } = jscad.primitives
 const { translate } = jscad.transforms
 
 export function main (v) {
@@ -18,6 +18,8 @@ export function main (v) {
   const pilots = posts.map((a) => cylinder({ radius: pilot / 2, height: v.pilot_depth, center: [...at(v.post_r, a), v.plate + v.post_high - v.pilot_depth / 2], segments: v.segments }))
   const screws = feet.map((a) => cylinder({ radius: screw / 2, height: v.plate + 1, center: [...at(v.column_r, a), v.plate / 2], segments: v.segments }))
   const heads = feet.map((a) => cylinder({ radius: head / 2, height: headDepth, center: [...at(v.column_r, a), v.plate - headDepth / 2], segments: v.segments }))
-  // printed motor face down (mount's pose 'motor'): the pocket for the motor's boss ends in a 45° cone up through the plate, no bridge
-  return v.ops.subtract(v.ops.union(plate, ring, lobes, joins, uprights), v.motors.mount(motor, { plate: v.plate, counterbore: true }, v.ops), pilots, screws, heads)
+  // the pocket for the motor's boss would be bridged across: a 45° cone from its roof up through the plate needs no bridge
+  const hole = v.motors.mountModel(motor, { plate: v.plate, counterbore: true }), rise = v.plate - hole.pocketDepth
+  const roof = cylinderElliptic({ height: rise + 1, startRadius: [hole.pocket / 2, hole.pocket / 2], endRadius: [hole.pocket / 2 - rise - 1, hole.pocket / 2 - rise - 1], center: [0, 0, hole.pocketDepth + (rise + 1) / 2], segments: v.segments })
+  return v.ops.subtract(v.ops.union(plate, ring, lobes, joins, uprights), v.motors.mount(motor, { plate: v.plate, counterbore: true }, v.ops), pilots, screws, heads, roof)
 }
