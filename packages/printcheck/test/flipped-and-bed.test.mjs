@@ -50,3 +50,25 @@ test('the bed as [x, y, z]: a 240 x 215 part does not fit a 250 x 210 x 220 prin
   assert.equal(one(check(part, printer, { slice: false }), 'print.bed').level, 'pass'); // one number is a cube, as before
   assert.throws(() => check(part, { ...printer, bed: [250, 210] }), /\[x, y, z\]/);
 });
+
+test('a bed given as a list is three sizes: one, two or four are refused, not read as a number', () => {
+  const part = box([0, 0, 0], [240, 215, 10]);
+  // ([250] read as the number 250 passed the door, and then only the width was held against it)
+  for (const bed of [[250], [250, 210], [250, 210, 220, 5], [250, '210', 220], [250, 0, 220]])
+    assert.throws(() => check(part, { ...printer, bed }, { slice: false }), /\[x, y, z\]/, JSON.stringify(bed));
+});
+
+test('a part too long for the bed as it lies, that fits turned a quarter turn, is told so', () => {
+  const bed = [250, 210, 220];
+  const lying = one(check(box([0, 0, 0], [200, 240, 10]), { ...printer, bed }, { slice: false }), 'print.bed');
+  assert.equal(lying.level, 'fail');
+  assert.match(lying.text, /turned a quarter turn on the bed, it fits/);
+  assert.equal(lying.values.turned, true);
+  // too long either way: nothing to turn
+  const long = one(check(box([0, 0, 0], [260, 215, 10]), { ...printer, bed }, { slice: false }), 'print.bed');
+  assert.equal(long.level, 'fail');
+  assert.doesNotMatch(long.text, /turn/);
+  // too tall: turning on the bed does not help
+  const tall = one(check(box([0, 0, 0], [100, 100, 230]), { ...printer, bed }, { slice: false }), 'print.bed');
+  assert.doesNotMatch(tall.text, /turn/);
+});

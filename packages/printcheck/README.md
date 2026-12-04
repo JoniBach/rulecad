@@ -20,7 +20,9 @@ What it checks:
 
 - **Fits the bed** (`bed`, mm) and **sits on it**: lowest point at z = 0, with faces flat on the bed. `bed` is one
   number for a printer whose build volume is a cube (`256`), or three, width, depth and height, for one that is not
-  (`[250, 210, 220]`).
+  (`[250, 210, 220]`; a list of any other length is refused). The part is held against it as it lies, x against the
+  width and y against the depth; where it is too big that way and would fit turned a quarter turn on the bed, the
+  finding says so.
 - **Overhangs** steeper than `overhang` degrees from vertical (with half a degree to spare: a boolean tips a 45°
   chamfer by hundredths of a degree). This measures the sloped faces; flat undersides are left to the checks below,
   and the tick says so ("no sloped overhangs past 45°; flat undersides are checked on their own"). When the part is
@@ -33,8 +35,10 @@ What it checks:
 - **Flat undersides above the bed**: each must start on something. Either it rests on a built-in **breakaway support**
   (one `support_gap` below a surface), or it **bridges** no wider than `bridge` mm. Only the part of an underside that
   lies over the support's top, seen from above, rests on it: a 40 mm slab on a 14 mm pad has 13 mm hanging free on
-  each side, and that is judged as a ledge or a bridge like any other underside. The breakaway tick gives the area
-  covered. The bridge is the widest circle that
+  each side, and that is judged as a ledge or a bridge like any other underside, wherever on the underside it lies (a
+  gap between two supports as much as a rim round one). The breakaway tick gives the area covered; supports that lie
+  over each other (two solids not joined into one) hold their footprint once. A rim left bare all round that is
+  nowhere half a print line from the support is not spoken of. The bridge is the widest circle that
   fits in the underside, measured to the edges held up by material below. An underside held by nothing starts in
   mid-air. One held on one side only (its supports all within a half turn of it, and a little), further out than a
   print line, is a **ledge**: nothing bridges it, each line is laid past the last in the air, and it droops (slant its
@@ -56,15 +60,20 @@ What it checks:
 - **Islands, as the slicer sees them**: the mesh cut at every layer (`layer`), each layer's regions against the one
   below within the overhang reach; a region with nothing under it is an island the printer would lay on air. Drawn
   on a grid of the print line (`line`), so slivers narrower than a line don't count. The layer just over a breakaway
-  support's gap is held by what lies the gap below it, so a part on a support is not also called an island. Also
-  exported as `islands()`, with each island's pixels for whatever fixes it.
+  support's gap is held by what lies the gap below it, so a part on a support is not also called an island; that
+  holds for a support given as a part of its own too (`role: 'support'`, below), though each part is sliced alone.
+  Also exported as `islands()`, with each island's pixels for whatever fixes it; it takes the gap as `support_gap`,
+  and with none holds each layer by the one below it only.
 - **Overhang, as the slicer sees it**: the area of each layer lying out past what the layer below holds (at
   `overhang` degrees and a line), and past what the layers 2, 5 and 20 below allow, so a long lean is held near the
-  limit. The line's grace is taken once over two layers, not every layer, so a short steep lean (a collar leaning 75°
-  over a millimetre, a trapezoidal thread's flank) warns too. The layer just over a flat underside that the checks
-  above judge (a bridge, a ledge, a breakaway support) is left out of it there, and only there: bridges in one place
-  hide nothing anywhere else. A step of a slope narrower than a line is not left out: the slope is this check's to
-  judge.
+  limit. The line's grace is taken once over two layers, not every layer, so a short steep lean warns too: the flanks
+  of a trapezoidal thread drawn to the standard (Tr8x2: 75° over 1.25 mm), a collar leaning 75° over 1.15 mm. It is
+  measured on the layers as they are cut, on a grid a quarter of a line wide, and under 2 mm² of it is let pass: a
+  lean only just past what a line and two layers allow (75° over less than a millimetre, 60° over less than two, a
+  metric thread's flank) still passes, and so can a short one round a small feature. The layer just over a flat
+  underside that the checks above judge (a bridge, a ledge, a breakaway support) is left out of it there, and only
+  there: bridges in one place hide nothing anywhere else. A step of a slope narrower than a line is not left out: the
+  slope is this check's to judge.
 - **Closed solid**: every edge is matched by a face on the other side. T-junctions count as closed, and so do hairline
   seams narrower than `HAIRLINE` (0.01 mm), which booleans leave and no printer can resolve. Wider gaps are holes. A
   face whose corners run the wrong way round, matched along its edges by edges running the same way, is said as a face

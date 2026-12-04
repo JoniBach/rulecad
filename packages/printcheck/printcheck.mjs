@@ -72,8 +72,9 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
         ...(box && Number.isFinite(box.lo?.[0]) ? { at: box.lo.map((x, k) => (x + box.hi[k]) / 2), box } : {}),
       });
   // What can't be checked is said at the door, not found out deep inside
+  // (a list is three sizes, never one or two: [250] read as the number 250 would be held against the width alone)
   const bedOk = (b) =>
-    Number(b) > 0 || (Array.isArray(b) && b.length === 3 && b.every((x) => typeof x === 'number' && x > 0));
+    Array.isArray(b) ? b.length === 3 && b.every((x) => typeof x === 'number' && x > 0) : Number(b) > 0;
   if (!bedOk(printer?.bed))
     throw new Error(
       `check(model, printer): the printer's "bed" is needed, a number above 0 or [x, y, z] in mm (got ${JSON.stringify(printer?.bed)}): { bed: 256, overhang: 45, layer: 0.2 }, or bed: [250, 210, 220]`,
@@ -160,12 +161,15 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
 
   // (the build volume: one number for a cube, or [x, y, z] for a printer that is not one, a 250 × 210 × 220 mm say)
   const bed = Array.isArray(printer.bed) ? printer.bed : [0, 1, 2].map(() => Number(printer.bed)),
-    over = size.filter((s, k) => s > bed[k]);
+    over = size.filter((s, k) => s > bed[k]),
+    // (a part is checked as it lies, but a quarter turn on the bed changes nothing about how it prints: when that is
+    // all it needs to fit, say so)
+    fitsTurned = over.length > 0 && size[0] <= bed[1] && size[1] <= bed[0] && size[2] <= bed[2];
   f(
     over.length ? 'fail' : 'pass',
-    `${size.map(mm).join(' × ')} mm${over.length ? `: bigger than the ${Array.isArray(printer.bed) ? `${bed.map(mm).join(' × ')} mm build volume` : `${printer.bed} mm bed`}` : ', fits the bed'}`,
+    `${size.map(mm).join(' × ')} mm${over.length ? `: bigger than the ${Array.isArray(printer.bed) ? `${bed.map(mm).join(' × ')} mm build volume` : `${printer.bed} mm bed`}${fitsTurned ? ' as it lies; turned a quarter turn on the bed, it fits' : ''}` : ', fits the bed'}`,
     'print.bed',
-    { size, bed: printer.bed },
+    { size, bed: printer.bed, ...(fitsTurned && { turned: true }) },
   );
 
   // Faces the wrong way round: a closed solid's faces all point out, so the volume they enclose (signed, by the way
@@ -266,22 +270,21 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   const gap = printer.support_gap ?? 0.2;
   // (a breakaway gap, or two layers: a part printed in place rests on what is two layers under it as it does on the bed)
   const nearBed = Math.max(gap * 1.5, 2 * (printer.layer ?? 0.2));
-  // How much of each underside lies over a support's top, seen from above: the underside clipped to each top a gap
+  // How much of each underside lies over a support's top, seen from above: the underside clipped to the tops a gap
   // below it (#407: its centre over one was taken for all of it, so a 40 mm slab on a 14 mm pad was all held). Held
-  // whole, it is the breakaway's; held in part, the rest goes on to the bridge, ledge and mid-air checks below, which
-  // measure it to the tops' edges as well as to the walls
-  for (const d of flatDown) {
-    d.covered = 0;
-    for (const u of flatUp) if (d.z - u.z > eps && d.z - u.z <= nearBed + eps) d.covered += overlap(d.p, u.p);
-    d.covered = Math.min(d.covered, d.area);
-  }
+  // whole, it is the breakaway's; held in part, it goes on to the bridge, ledge and mid-air checks below, which
+  // measure it to the tops' edges as well as to the walls, across what is left of it outside the tops (d.rest)
+  rested(flatDown, flatUp, nearBed, eps);
   // (whole, but for a hairline round its edge: a support a boolean cut a hair smaller still holds all of it)
-  const wholly = (d) => d.covered > 0 && d.area - d.covered <= Math.max(1e-3, 1e-3 * d.area);
-  const held = flatDown.filter(wholly);
+  const held = flatDown.filter((d) => d.whole);
   // And the bed is a support too: an underside within a breakaway gap of it (a smoothed base's facets a hair up) is
   // squashed on to it with the first layer, not printed in the air
-  const onBed = flatDown.filter((d) => !held.includes(d) && d.z - lo[2] <= nearBed + eps);
-  const heldArea = flatDown.reduce((s, d) => s + (onBed.includes(d) ? 0 : d.covered), 0);
+  const onBed = flatDown.filter((d) => !d.whole && d.z - lo[2] <= nearBed + eps);
+  // (held in part: the part over the tops is the breakaway's, as a face held whole is)
+  const byBed = new Set(onBed),
+    partly = flatDown.filter((d) => d.covered > 0 && !d.whole && !byBed.has(d));
+  const resting = [...held, ...partly],
+    heldArea = resting.reduce((s, d) => s + d.covered, 0);
   if (heldArea > 0.5 || held.length)
     f(
       'pass',
@@ -300,14 +303,30 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
   // The flat undersides some finding here judges (on a breakaway support, near the bed, or a bridge, ledge or mid-air
   // start): the sliced overhang below leaves the layer just over each of them to that finding. A step of a slope
   // narrower than a line is not among them: the slope it is part of is the sliced overhang's to judge.
-  const judged = [...held, ...onBed].map((d) => d.p);
+  // (a face held in part is judged whole: the part over the tops by the breakaway finding, the rest below)
+  const judged = [...resting, ...onBed].map((d) => d.p);
   // (undersides within a layer of each other are one height: a smoothed surface's facets sit a hair apart)
   const layerH = printer.layer ?? 0.2;
+  // (what is left of a face held in part, outside the tops under it: measured point by point with the face, so that
+  // a gap between two supports is found wherever on the face it lies)
+  const restOf = new Map(partly.filter((d) => d.rest).map((d) => [d.p, d.rest]));
   for (const d of flatDown)
-    if (!held.includes(d) && !onBed.includes(d)) {
+    if (!d.whole && !byBed.has(d)) {
       const k = (Math.round(d.z / layerH) * layerH).toFixed(2);
-      levels.set(k, [...(levels.get(k) || []), d.p]);
+      if (!levels.has(k)) levels.set(k, []);
+      levels.get(k).push(d.p);
     }
+  // Parts printed together are sliced one by one below, so a support that is a part of its own (or another part
+  // under this one) is not among a part's layers to hold it up. A region the slices call an island is none when it
+  // starts on an underside the breakaway finding counts as resting on a top, over that top: the same report must not
+  // pass a support and warn of an island on it (#407)
+  const restsOnTop = (isl) =>
+    resting.some(
+      (d) =>
+        isl.z - d.z > -eps &&
+        isl.z - d.z <= layerH + eps &&
+        isl.cells.some((c) => isOver(c, d.p) && d.tops.some((u) => isOver(c, u))),
+    );
   // A point on a segment (in the plane), within eps; and a segment lying along another, overlapping it
   const onSeg = (pt, a, b, tol = eps) => {
     const dx = b[0] - a[0],
@@ -420,11 +439,14 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
       judged.push(...group);
       const held = (a, b) => walls.some(([c, d]) => along(a, b, c, d));
       const under = flatUp.filter((u) => Number(z) - u.z > eps && Number(z) - u.z <= nearBed + eps).map((u) => u.p); // breakaway supports' tops, and what a part printed in place rests on
-      const measured = spans(group, held, under, bridgeMax),
+      const bare = group.flatMap((p) => restOf.get(p) || []);
+      const measured = spans(group, held, under, bridgeMax, bare, line),
         span = measured?.span ?? null,
         groupArea = group.reduce((s, p) => s + Math.hypot(...areaNormal(p)) / 2, 0);
       if (span == null) midAir.push({ at, area: groupArea });
       else if (measured.reach > line + eps) ledges.push({ at, reach: measured.reach, where: measured.where });
+      else if (span < line - eps)
+        continue; // on supports all but a rim under half a line wide: the breakaway finding has said so
       else if (span > bridgeMax + eps)
         f(
           'warn',
@@ -515,7 +537,7 @@ export function check(polys, printer, { eps = 1e-3, parts = null, slice = true }
         flats: judged,
         support_gap: gap,
       }),
-      isl = sliced.islands;
+      isl = sliced.islands.filter((x) => !restsOnTop(x));
     // A big part whose first layer is cut up (bars, spokes, a skeleton) has far more edge to lift than a plain footprint
     // of the same area. A small part (a gear) is allowed its small shapes.
     const { lo: lo0, hi: hi0 } = bounds(tris),
@@ -647,34 +669,24 @@ function turnedIn(polys, parts, eps) {
   return out;
 }
 
-// The area two convex faces share, seen from above (z left out), in mm²: the first clipped to the second, edge by edge
-function overlap(p, q) {
-  for (let k = 0; k < 2; k++)
-    if (
-      Math.max(...p.map((v) => v[k])) <= Math.min(...q.map((v) => v[k])) ||
-      Math.max(...q.map((v) => v[k])) <= Math.min(...p.map((v) => v[k]))
-    )
-      return 0;
-  const side = Math.sign(areaNormal(q)[2]);
-  if (!side) return 0;
-  let poly = p.map((v) => [v[0], v[1]]);
-  for (let i = 0; i < q.length && poly.length; i++) {
-    const a = q[i],
-      b = q[(i + 1) % q.length],
-      at = (v) => side * ((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])),
-      next = [];
-    poly.forEach((v, k) => {
-      const w = poly[(k + 1) % poly.length],
-        sv = at(v),
-        sw = at(w);
-      if (sv >= 0) next.push(v);
-      if (sv >= 0 !== sw >= 0) {
-        const t = sv / (sv - sw);
-        next.push([v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1])]);
-      }
-    });
-    poly = next;
+// A face's box seen from above: [x0, y0, x1, y1]
+function xyBox(p) {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const v of p) {
+    if (v[0] < x0) x0 = v[0];
+    if (v[0] > x1) x1 = v[0];
+    if (v[1] < y0) y0 = v[1];
+    if (v[1] > y1) y1 = v[1];
   }
+  return [x0, y0, x1, y1];
+}
+const apart = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]; // two such boxes share no area
+
+// The area of an outline seen from above (z left out), in mm²
+function flatArea(poly) {
   let a = 0;
   for (let i = 0; i < poly.length; i++) {
     const v = poly[i],
@@ -682,6 +694,132 @@ function overlap(p, q) {
     a += v[0] * w[1] - w[0] * v[1];
   }
   return Math.abs(a) / 2;
+}
+
+// Whether a point lies over a convex face, seen from above (on its edge counts)
+function isOver(pt, p) {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i],
+      b = p[(i + 1) % p.length],
+      c = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0]);
+    if (Math.abs(c) < 1e-9) continue;
+    if (sign && Math.sign(c) !== sign) return false;
+    sign = Math.sign(c);
+  }
+  return true;
+}
+
+// A convex outline cut along the line through a and b, seen from above: [the part to the line's left (to its right
+// when side is -1), the part on the other side], each with its corners in the outline's own order, at their heights
+function cutBy(poly, a, b, side) {
+  const at = (v) => side * ((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])),
+    inner = [],
+    outer = [];
+  poly.forEach((v, k) => {
+    const w = poly[(k + 1) % poly.length],
+      sv = at(v),
+      sw = at(w);
+    (sv >= 0 ? inner : outer).push(v);
+    if (sv >= 0 !== sw >= 0) {
+      const t = sv / (sv - sw),
+        x = [v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1]), v[2]];
+      inner.push(x);
+      outer.push(x);
+    }
+  });
+  return [inner, outer];
+}
+
+// The area two convex faces share, seen from above, in mm²: the first clipped to the second, edge by edge
+function overlap(p, q) {
+  const side = Math.sign(areaNormal(q)[2]);
+  let rest = side ? p : [];
+  for (let i = 0; i < q.length && rest.length; i++) rest = cutBy(rest, q[i], q[(i + 1) % q.length], side)[0];
+  return flatArea(rest);
+}
+
+const SPECK = 1e-6, // mm²: less of a face than this is none of it
+  CUTS = 2e6; // how many times a check may hold a piece of an underside against a top: past it, undersides stay whole
+// What is left of a convex face outside every one of some convex tops, seen from above: convex pieces, at the face's
+// own height. Each top in turn cuts every piece it lies over: what is outside the top's first edge is one piece, what
+// is inside that and outside its second another, and so on round; what is inside them all is over the top, and
+// dropped. null when the work left (budget.left, counted down a piece against a top at a time) runs out: a roof on
+// a thousand posts is in thousands of pieces, and a part of many such faces would take minutes; the caller then takes
+// the face whole.
+function outside(p, tops, budget) {
+  let pieces = [p];
+  for (const q of tops) {
+    const side = Math.sign(areaNormal(q)[2]),
+      box = xyBox(q),
+      next = [];
+    if (!side) continue;
+    budget.left -= pieces.length;
+    if (budget.left < 0) return null;
+    for (const piece of pieces) {
+      let rest = apart(xyBox(piece), box) ? [] : piece;
+      const cut = [];
+      for (let i = 0; i < q.length && rest.length; i++) {
+        const [inner, outer] = cutBy(rest, q[i], q[(i + 1) % q.length], side);
+        if (flatArea(outer) > SPECK) cut.push(outer);
+        rest = inner;
+      }
+      // (a top that misses the piece, or only touches it, leaves it whole)
+      if (flatArea(rest) > SPECK) next.push(...cut);
+      else next.push(piece);
+    }
+    pieces = next;
+  }
+  return pieces;
+}
+
+// (whole, but for a hairline: a thousandth of the face, or of a square millimetre)
+const hairOf = (area) => Math.max(1e-3, 1e-3 * area);
+
+// Each flat underside against the flat tops a support gap below it (no more than `near` mm), seen from above. Sets on
+// each: covered, the area of it that lies over a top (mm²); tops, those tops' faces; whole, whether all of it does
+// (but for a hairline); and, where it is held in part, rest: what is left of it outside every top, as convex pieces,
+// for the bridge and ledge checks to measure. The tops' shares of it are summed first, which is right while they lie
+// side by side, as one solid's faces do. Where the sum leaves some of it bare, or comes to more than all of it (tops
+// lying over each other, as two solids not joined into one have, would be counted twice over), the underside is cut by
+// each top in turn instead, and what is left is measured. That work is counted, the cutting and then the measuring of
+// each piece to every top at its height, and past CUTS an underside is left uncut: its covered area is then the sum,
+// no more than all of it, and it is never taken for held whole on a sum that came to more.
+function rested(downs, ups, near, eps) {
+  if (!downs.length) return;
+  const budget = { left: CUTS };
+  for (const u of ups) u.box = xyBox(u.p);
+  for (const d of downs) {
+    const box = xyBox(d.p),
+      hair = hairOf(d.area),
+      tops = [];
+    let sum = 0,
+      level = 0; // the tops at its height, over it or not
+    for (const u of ups) {
+      const dz = d.z - u.z;
+      if (dz <= eps || dz > near + eps) continue;
+      level++;
+      if (apart(box, u.box)) continue;
+      const a = overlap(d.p, u.p);
+      if (a > SPECK) {
+        sum += a;
+        tops.push(u.p);
+      }
+    }
+    d.tops = tops;
+    d.covered = Math.min(sum, d.area);
+    d.whole = tops.length > 0 && Math.abs(d.area - sum) <= hair;
+    if (!tops.length || d.whole) continue;
+    // (too much to follow: the face goes on whole, measured to the tops as it is. Each top over it leaves a few
+    // pieces, so what the measuring will come to is known, near enough, before any cutting is done)
+    if (3 * tops.length * level > budget.left) continue;
+    const rest = outside(d.p, tops, budget);
+    if (rest) budget.left -= rest.length * level;
+    if (!rest || budget.left < 0) continue;
+    d.rest = rest;
+    d.covered = Math.max(0, d.area - rest.reduce((s, x) => s + flatArea(x), 0));
+    d.whole = d.area - d.covered <= hair;
+  }
 }
 
 // The findings that say part of a print hangs on nothing: an overhang tick beside one of them is no tick
@@ -714,7 +852,11 @@ export function ledges(polys, held = () => true, under = [], bridge = 5) {
   return spans(polys, held, under, bridge)?.reach ?? null;
 }
 
-function spans(polys, held, under, bridge = 5) {
+// bare (check()'s own): for the faces among polys that lie in part over the tops, what is left of them outside the
+// tops, as convex pieces. Each is measured at points of its own as well, spaced to its size, since the six steps
+// across a big face can straddle a gap between two supports and never land in it. least: a ledge reaching no further
+// than this is of no interest to the caller (check() reports one past a print line), so it is not looked for.
+function spans(polys, held, under, bridge = 5, bare = [], least = 0) {
   const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`,
     count = new Map(),
     edges = [];
@@ -731,19 +873,15 @@ function spans(polys, held, under, bridge = 5) {
     .filter(([a, b]) => held(a, b));
   const tops = under.flatMap((p) => p.map((a, i) => [a, p[(i + 1) % p.length]]));
   if (!outline.length && !tops.length) return null;
-  const onTop = (pt) =>
-    under.some((p) => {
-      let sign = 0;
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i],
-          b = p[(i + 1) % p.length],
-          c = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0]);
-        if (Math.abs(c) < 1e-9) continue;
-        if (sign && Math.sign(c) !== sign) return false;
-        sign = Math.sign(c);
-      }
-      return true;
-    });
+  // (each top's box first: an underside held in part is measured at many points, each asked of every top)
+  const boxes = under.map(xyBox),
+    onTop = (pt) =>
+      under.some((p, k) => {
+        const b = boxes[k];
+        return pt[0] >= b[0] - 1e-6 && pt[0] <= b[2] + 1e-6 && pt[1] >= b[1] - 1e-6 && pt[1] <= b[3] + 1e-6
+          ? isOver(pt, p)
+          : false;
+      });
   const nearest = (pt, [a, b]) => {
     // the segment's closest point to pt, and how far
     const dx = b[0] - a[0],
@@ -754,41 +892,67 @@ function spans(polys, held, under, bridge = 5) {
     return { c, d: Math.hypot(pt[0] - c[0], pt[1] - c[1]) };
   };
   const supports = [...outline, ...tops];
+  // (how far only, the same sum as nearest's: every point is measured to every support, so nothing is made for it)
+  const farFrom = (pt) => {
+    let closest = Infinity;
+    for (const [a, b] of supports) {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        l = dx * dx + dy * dy,
+        t = l ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l)) : 0,
+        d = Math.hypot(pt[0] - (a[0] + t * dx), pt[1] - (a[1] + t * dy));
+      if (d < closest) closest = d;
+    }
+    return closest;
+  };
   let best = 0,
     reach = 0,
     where = null;
-  const N = 6;
-  for (const p of polys)
+  const measure = (pt) => {
+    if (onTop(pt)) return; // right over a support
+    const first = farFrom(pt);
+    best = Math.max(best, first);
+    // Held round it, or on one side only? The directions to its supports: all within one half-plane (a gap of more
+    // than a half turn between them) and it hangs out past the last of them, a ledge reaching first; supports
+    // on opposing sides, and a line between two of them crosses it: a bridge. (Only a point further out than the
+    // longest ledge so far can be the next longest: the directions are worked out for those alone)
+    if (first > 1e-9 && first > reach && first > least) {
+      const angles = supports
+        .map((s) => nearest(pt, s))
+        .filter((x) => x.d > 1e-9)
+        .map((x) => Math.atan2(x.c[1] - pt[1], x.c[0] - pt[0]))
+        .sort((a, b) => a - b);
+      let gap = angles.length ? angles[0] + 2 * Math.PI - angles.at(-1) : 2 * Math.PI;
+      for (let k = 1; k < angles.length; k++) gap = Math.max(gap, angles[k] - angles[k - 1]);
+      // (a bridge between two supports nearly opposite each other, a strap from a wall to a post, leaves a gap a few
+      // degrees over a half turn where the post's nearest point is off its line: some slack, LEDGE_SLACK, before it
+      // counts as a ledge)
+      if (gap > Math.PI + LEDGE_SLACK) {
+        reach = first;
+        where = pt;
+      }
+    }
+  };
+  // Points spread over a face, n steps along each side of each of its triangles
+  const across = (p, steps) => {
     for (let i = 1; i < p.length - 1; i++) {
-      const [a, b, c] = [p[0], p[i], p[i + 1]];
-      for (let u = 0; u <= N; u++)
-        for (let v = 0; u + v <= N; v++) {
-          const w = N - u - v,
-            pt = [0, 1].map((k) => (a[k] * u + b[k] * v + c[k] * w) / N);
-          if (onTop(pt)) continue; // right over a support
-          const near = supports.map((s) => nearest(pt, s)),
-            first = near.reduce((m, x) => (x.d < m.d ? x : m));
-          best = Math.max(best, first.d);
-          // Held round it, or on one side only? The directions to its supports: all within one half-plane (a gap of more
-          // than a half turn between them) and it hangs out past the last of them, a ledge reaching first.d; supports
-          // on opposing sides, and a line between two of them crosses it: a bridge
-          if (first.d > 1e-9) {
-            const angles = near
-              .filter((x) => x.d > 1e-9)
-              .map((x) => Math.atan2(x.c[1] - pt[1], x.c[0] - pt[0]))
-              .sort((a, b) => a - b);
-            let gap = angles.length ? angles[0] + 2 * Math.PI - angles.at(-1) : 2 * Math.PI;
-            for (let k = 1; k < angles.length; k++) gap = Math.max(gap, angles[k] - angles[k - 1]);
-            // (a bridge between two supports nearly opposite each other, a strap from a wall to a post, leaves a gap a few
-            // degrees over a half turn where the post's nearest point is off its line: some slack, LEDGE_SLACK, before it
-            // counts as a ledge)
-            if (gap > Math.PI + LEDGE_SLACK && first.d > reach) {
-              reach = first.d;
-              where = pt;
-            }
-          }
+      const [a, b, c] = [p[0], p[i], p[i + 1]],
+        n = steps(a, b, c);
+      for (let u = 0; u <= n; u++)
+        for (let v = 0; u + v <= n; v++) {
+          const w = n - u - v;
+          measure([0, 1].map((k) => (a[k] * u + b[k] * v + c[k] * w) / n));
         }
     }
+  };
+  const N = 6;
+  for (const p of polys) across(p, () => N);
+  // (a bare piece: a step a millimetre or so, no more than a face's six; and its middle, which a small piece's corners miss)
+  const side = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  for (const p of bare) {
+    across(p, (a, b, c) => Math.min(N, Math.max(1, Math.ceil(Math.max(side(a, b), side(b, c), side(c, a))))));
+    measure([0, 1].map((k) => p.reduce((sum, v) => sum + v[k], 0) / p.length));
+  }
   // A hole in the underside whose edge nothing holds (a counterbore opening on the bed: the ring round the screw's hole
   // is held at its outside only). From a point on that edge the held edges lie all round, so it passes the test above
   // as a bridge, measured across the hole; but no line is laid across a hole. Taken whole, hole and all, the seat is
@@ -891,9 +1055,9 @@ function freeHoles(polys, edges, count, held) {
   return free;
 }
 
-// seams(polys) -> { gaps, tjunctions, hairlines }: edges not matched by a reverse edge, split into T-junctions (covered
-// all along by reverse edges on the same line, or lying along a longer reverse edge), hairlines (within HAIRLINE of
-// another face) and real gaps.
+// seams(polys) -> { gaps, tjunctions, hairlines, flipped }: edges not matched by a reverse edge, split into T-junctions
+// (covered all along by reverse edges on the same line, or lying along a longer reverse edge), hairlines (within
+// HAIRLINE of another face) and real gaps; and how many faces are turned inside out.
 const FIRST_LARGE = 80,
   FIRST_SPRAWL = 8; // mm, and times a circle's outline: a part over 80 mm across whose first layer has eight times the edge a plain shape would
 export const HAIRLINE = 0.01; // mm: a fortieth of a print line
@@ -936,9 +1100,10 @@ function pointToTriangle(p, a, b, c) {
   return at(mix(1 - vb * den - vc * den, vb * den, vc * den));
 }
 /**
- * Open edges, sorted: real gaps, T-junctions (closed) and hairline seams (closed).
+ * Open edges, sorted: real gaps, T-junctions (closed) and hairline seams (closed); and flipped, how many faces are
+ * turned inside out (their edges are matched, by edges running the same way, so they are not gaps: see flipped()).
  * @param {Face[]} polys @param {number} [eps]
- * @returns {{ gaps: number, tjunctions: number, hairlines: number }}
+ * @returns {{ gaps: number, tjunctions: number, hairlines: number, flipped: number }}
  */
 export function seams(polys, eps = 1e-3) {
   const key = (v) => v.map((c) => Math.round(c / eps)).join(','),

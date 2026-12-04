@@ -200,6 +200,22 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     );
     await new Promise((r) => setTimeout(r, 500));
     await shot('viewer-slice.png');
+    // A slab one layer over a block, a breakaway support: the gap slices to an empty layer, and the slab is on the
+    // block all the same, as the print check has it (#407)
+    const pad = tri(translate([0, 0, 5], cuboid({ size: [20, 20, 10] }))),
+      slab = tri(translate([0, 0, 11.1], cuboid({ size: [20, 20, 1.8] })));
+    const propped = await encode({ title: 'propped', ...fromTriangles([...pad, ...slab]) });
+    await run(`location.hash = '#m=${propped}'; location.reload(); true`).catch(() => {});
+    assert.ok(await until(`document.getElementById('title')?.textContent === 'propped'`), 'the propped link opens');
+    assert.ok(
+      await until(`/^(No islands in|An island)/.test(document.getElementById('islands').textContent)`),
+      'the propped slab is sliced',
+    );
+    assert.match(
+      await run(`document.getElementById('islands').textContent`),
+      /^No islands in 60 layers/,
+      'a slab one layer over its breakaway support is no island',
+    );
     // A board link carrying only "both sides": the page makes front and back from its layer marks
     const board =
       '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" data-pcb-layer="global"/><path d="M0 0L80 60" stroke="red" data-pcb-layer="top"/><path d="M80 0L0 60" stroke="blue" data-pcb-layer="bottom"/></svg>';

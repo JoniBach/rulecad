@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a slab on two breakaway pads 5.5 mm apart bridges the gap between them, wider than the printer's 5 mm",
+  "finding": "foundations-3",
+  "code": "print.bridge",
+  "level": "warn"
+}
