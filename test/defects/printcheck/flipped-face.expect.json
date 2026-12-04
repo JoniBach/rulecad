@@ -5,6 +5,5 @@
   "code": ["print.closed", "print.inside-out", "print.flipped"],
   "level": ["warn", "fail"],
   "text": "inside out",
-  "must_not": [{ "code": "print.closed", "text": "holes" }],
-  "todo": "#407 Hardening 2.50: printcheck judges supports by the area they cover and catches short steep overhangs"
+  "must_not": [{ "code": "print.closed", "text": "holes" }]
 }

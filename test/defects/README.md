@@ -85,7 +85,8 @@ import { box, printer } from './_mesh.mjs';
 export default { triangles: [...box([-20, -20, 10], [20, 20, 12]), ...box([-7, -7, 0], [7, 7, 9.8])], printer };
 ```
 
-`printcheck/breakaway-centroid.expect.json` says that 13 mm of slab hanging free on each side is a ledge:
+`printcheck/breakaway-centroid.expect.json` says that 13 mm of slab hanging free on each side is a ledge (shown as
+it was while the fault was open: the pull request that fixed it took the `todo` line out):
 
 ```json
 {

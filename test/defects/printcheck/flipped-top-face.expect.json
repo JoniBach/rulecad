@@ -1,0 +1,9 @@
+{
+  "check": "printcheck",
+  "about": "a triangle of a cube's top turned the wrong way round is a face inside out, not a ledge at the top",
+  "finding": "foundations-15",
+  "code": "print.closed",
+  "level": "warn",
+  "text": "inside out",
+  "must_not": ["print.ledge", "print.mid-air", "print.bridge"]
+}

@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "two breakaway pads lying over each other hold their footprint once: the 10 mm of slab past them is a ledge",
+  "finding": "foundations-3",
+  "code": "print.ledge",
+  "level": "warn"
+}

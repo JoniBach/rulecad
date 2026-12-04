@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a cube with every face the right way round is a closed solid with nothing hanging",
+  "finding": "foundations-15",
+  "code": "print.closed",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.mid-air", "print.bridge", "print.closed"]
+}

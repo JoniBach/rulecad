@@ -686,14 +686,21 @@ function show(model) {
 // the layer's outline is drawn in white. A worker cuts every layer (slice.mjs, with printcheck's islands) and the
 // islands it finds, a layer's region with nothing under it that the printer would lay on air, are drawn in red: all of
 // them while the whole part shows, those at or under the cut while slicing, the cut layer's own brightest. A button
-// for each jumps to its layer. The printer's layer, overhang and line come from the link's rules when it has them.
+// for each jumps to its layer. The printer's layer, overhang, line and support gap come from the link's rules when it
+// has them. (The support gap: a part resting on a breakaway support, a gap above it, is on it and no island, as the
+// print check has it.)
 const RED = 0xe8806a;
 function slicing(model, parts, turn, mid, renderer, flatten) {
   const rule = (name, fallback) => {
     const r = (model.sheet || []).find((x) => x[1] === name && Number.isFinite(Number(x[2])));
     return r ? Number(r[2]) : fallback;
   };
-  const printer = { layer: rule('layer', 0.2), overhang: rule('overhang', 45), line: rule('line', 0.42) };
+  const printer = {
+    layer: rule('layer', 0.2),
+    overhang: rule('overhang', 45),
+    line: rule('line', 0.42),
+    support_gap: rule('support_gap', 0.2),
+  };
   // JSCAD's Z up, centred, as the page draws it: (x, y, z) -> (x, z - mid.y, -y - mid.z) with x less mid.x
   const toView = (x, y, z) => [x - mid.x, z - mid.y, -y - mid.z];
   const printed = parts.filter((p) => p.role !== 'reference'),

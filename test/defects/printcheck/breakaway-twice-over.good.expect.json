@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "two breakaway pads lying over each other that cover the slab between them hold all of it",
+  "finding": "foundations-3",
+  "code": "print.breakaway",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.mid-air", "print.bridge"]
+}

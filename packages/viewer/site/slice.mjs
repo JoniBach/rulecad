@@ -1,6 +1,6 @@
 // The slicer's view, off the page's thread: the model's triangles cut at every layer, each layer checked against the
 // one below (islands, in printcheck.mjs). Posts { progress } as it goes, then { islands, layers, overhang, lo, layer }.
-// In: { tris: Float32Array (x, y, z of each corner, JSCAD's Z up), printer: { layer, overhang, line } }.
+// In: { tris: Float32Array (x, y, z of each corner, JSCAD's Z up), printer: { layer, overhang, line, support_gap } }.
 import { islands, bounds } from './printcheck.mjs';
 
 onmessage = ({ data: { tris, printer } }) => {

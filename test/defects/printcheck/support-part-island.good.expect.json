@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a boss three layers above its support is past the support gap: it is an island, and is told so",
+  "finding": "foundations-7",
+  "code": "print.islands",
+  "level": "warn",
+  "must_not": [{ "code": "print.breakaway", "level": "pass" }]
+}

@@ -652,7 +652,7 @@
       "count": 2
     },
     "no-shadow": {
-      "count": 7
+      "count": 6
     }
   },
   "packages/printcheck/test.mjs": {
