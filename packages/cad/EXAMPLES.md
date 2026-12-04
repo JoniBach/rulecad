@@ -1395,7 +1395,8 @@ the load can't turn it backwards: the joint holds with the power off.
     "module": { "value": 1, "unit": "mm", "rule": "The gears'" },
     "teeth": { "value": 54, "rule": "The held ring" },
     "post_r": { "value": 37, "unit": "mm", "rule": "Three posts outside the output ring's 33 mm" },
-    "post": { "value": 7, "unit": "mm", "rule": "Each post's diameter" },
+    "post": { "value": 7, "unit": "mm", "rule": "Each post's width" },
+    "post_back": { "value": 2, "unit": "mm", "rule": "Each post is this much longer than wide, outward: stiff under the motor's weight and torque" },
     "post_height": { "value": 19.7, "unit": "mm", "rule": "From the plate to under the clips, just over the output ring" },
     "pilot_depth": { "value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for its clip's screw" }
   }
@@ -1404,7 +1405,8 @@ the load can't turn it backwards: the joint holds with the power off.
 
 ```js projects/home/objects/joint-housing.js
 // A motor plate with the fixed ring standing on it. The motor bolts underneath, its shaft up through the middle.
-// Each post has an M3 pilot from v.fixings: its clip's screw cuts its own thread in it.
+// Each post has an M3 pilot from v.fixings: its clip's screw cuts its own thread in it. The posts are longer than
+// they're wide, outward over their own feet: held by a post, the housing carries the motor's weight and torque there.
 import jscad from '@jscad/modeling'
 const { cylinder } = jscad.primitives
 const { translate } = jscad.transforms
@@ -1413,10 +1415,11 @@ export function main (v) {
   const motor = v.motors.motorModel('nema17'), pilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter
   const plate = cylinder({ radius: v.rim / 2, height: v.plate, center: [0, 0, v.plate / 2], segments: 96 })
   const ring = translate([0, 0, v.plate], v.gears.internal({ module: v.module, teeth: v.teeth, width: v.width, rim: v.rim }))
-  const at = (a) => [v.post_r * Math.cos(a), v.post_r * Math.sin(a)]
+  const at = (a, r = v.post_r) => [r * Math.cos(a), r * Math.sin(a)]
   const angles = [Math.PI / 6, (5 * Math.PI) / 6, (3 * Math.PI) / 2]
   const lobes = angles.map((a) => cylinder({ radius: v.post, height: v.plate, center: [...at(a), v.plate / 2], segments: 32 }))
-  const posts = angles.map((a) => cylinder({ radius: v.post / 2, height: v.post_height + v.plate, center: [...at(a), (v.post_height + v.plate) / 2], segments: 32 }))
+  const round = (c) => cylinder({ radius: v.post / 2, height: v.post_height + v.plate, center: [...c, (v.post_height + v.plate) / 2], segments: 32 })
+  const posts = angles.map((a) => jscad.hulls.hull(round(at(a)), round(at(a, v.post_r + v.post_back))))
   const arms = angles.map((a) => jscad.transforms.rotateZ(a, jscad.primitives.cuboid({ size: [v.post_r - v.rim / 2 + 2, v.post, v.plate], center: [(v.post_r + v.rim / 2 - 2) / 2, 0, v.plate / 2] })))
   const pilots = angles.map((a) => cylinder({ radius: pilot / 2, height: v.pilot_depth, center: [...at(a), v.plate + v.post_height - v.pilot_depth / 2], segments: 24 }))
   return v.ops.subtract(v.ops.union(plate, ring, lobes, posts, arms), v.motors.mount(motor, { plate: v.plate, counterbore: true }, v.ops), pilots)
@@ -1641,6 +1644,11 @@ against the 0.735 N m it needs at its worst, ten times over; that it turns a ful
 that the gears, under 50% efficient, hold it with the power off. `npx cad check home/shoulder --sweep --steps 24` turns the
 motor all the way round and finds no teeth touching, and neither do the output ring's steps. Each clip's `fasten`
 chooses an M3x8 cap, 5 mm into its post's pilot.
+
+The check also holds the housing where a clip is screwed on below it, hangs the motor's weight and torque on its four
+screws, and asks that the shaft's tip stay within half the 0.2 mm fit of its seat. Nearly all of that movement is the
+one post bending and twisting, so each post is 2 mm longer outward than it's wide (`post_back`). It stands on a foot
+twice its width, so the first layer is no bigger for it.
 
 Ten times over is more margin than the job needs, but the gearbox is the size it is for what the motor could do to it, not
 the arm: stalled against a stop, the 7.44 N m at the output puts 33 MPa on the planets' top teeth (`strength`, the Lewis
@@ -1872,8 +1880,9 @@ export function main (v) {
 }
 ```
 
-The housing is chapter 11's with its posts longer, and with the bridge in place of the clips. Above each motor's boss is a
-45° cone up through the plate: a pocket there would have to be bridged.
+The housing is chapter 11's with taller, round posts (three feet screw it down, so no post has to carry the motor), and
+with the bridge in place of the clips. Above each motor's boss is a 45° cone up through the plate: a pocket there would
+have to be bridged.
 
 ```json projects/arm/objects/housing.json
 {

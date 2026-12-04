@@ -1,0 +1,9 @@
+{
+  "check": "gear-pose",
+  "about": "a 30° helical gear on a printer that lays 40° at most: its teeth lean 32° but its 45° bed chamfer is past the limit, and gear.helix passed it on the teeth alone",
+  "finding": "gap-print-without-supports-claims-9",
+  "code": "gear.helix",
+  "level": "warn",
+  "text": "bed chamfer leans 45°",
+  "must_not": [{ "code": "gear.helix", "level": "pass" }]
+}

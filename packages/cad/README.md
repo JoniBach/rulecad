@@ -801,9 +801,12 @@ then y, then z, as `rotate` does.
   wrong height or on the wrong step of a compound gear would. This overlap rule covers spur, internal and rack meshes;
   worms and bevels are placed by their own checks. Both gears' axes sit on
   one part, or on parts held still; planets on a carrier are a `planetary`.
-- **Worms and bevels:** `"worm": true` (or `{ "diameter", "hand" }`) in a mesh makes the driving joint a worm and
-  this one its wheel, `teeth` [starts, the wheel's], the axes crossed at right angles; the check says the ratio,
-  whether it locks, and the centre distance. `"bevel": true` makes the two bevel gears, their axes meeting at the
+- **Worms and bevels:** `"worm": true` (or `{ "diameter", "hand", "flanks", "overhang" }`) in a mesh makes the
+  driving joint a worm and this one its wheel, `teeth` [starts, the wheel's], the axes crossed at right angles; the
+  check says the ratio, whether it locks, and the centre distance. A worm is drawn to print standing, the flank of its
+  thread that faces down laid back, so the check also says which flank drives and its contact ratio (`worm.flanks`):
+  give the mesh the `"flanks"` (`"standard"` for the full thread) and `"overhang"` the object gives `v.gears.worm`,
+  where it gives any. `"bevel": true` makes the two bevel gears, their axes meeting at the
   shaft angle; the cones must share their apex (`mesh.bevel`). Both follow in phase, so `--sweep` turns them clean.
 - **Planetary gearboxes:** `"planetary": [{ "sun": "sun", "carrier": "carrier", "ring": "ring", "planets": ["p0", "p1",
   "p2"], "drive": "carrier", "module": 1, "teeth": ["sun.teeth", "p0.teeth", "ring.teeth"] }]` names the items. One of

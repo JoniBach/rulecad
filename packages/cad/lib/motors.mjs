@@ -756,7 +756,10 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
     each = Math.max(...screwGroup(m.mount.holes, { moment: [0, 0, avail] }).screws.map((x) => x.shear)),
     bearing = each / (hd * t),
     margin = mat.strength / bearing;
-  for (const x of here.findings)
+  // mount.printable is left out: it is about the solid mount() cuts for a pose, and neither is known here (the part
+  // may be drawn for the other pose, or by hand), so it would say what is not true of this part. How the part prints
+  // is read from its own mesh, by the print checks
+  for (const x of here.findings.filter((y) => y.code !== 'mount.printable'))
     f(x.level, `${d.id} on ${other}: ${x.text}`, x.level === 'pass' ? null : `${d.id}: ${x.code.split('.')[1]}`, {
       code: 'motor.mount',
       ...(x.values ? { values: x.values } : {}),

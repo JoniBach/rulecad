@@ -1,0 +1,9 @@
+{
+  "check": "mount-pose",
+  "about": "a NEMA 17 mount printed outer face down with counterbores in a 4 mm plate: an M3 cap head's 3 mm and its seat's 1.25 mm cone go deeper than the plate, so it cannot be cut, yet it was said to print with nothing spanning",
+  "finding": "gap-print-without-supports-claims-4",
+  "code": "mount.printable",
+  "level": "fail",
+  "text": "go 4.25 mm into a plate 4 mm thick",
+  "must_not": [{ "code": "mount.printable", "level": "pass" }]
+}

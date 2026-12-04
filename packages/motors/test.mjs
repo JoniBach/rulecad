@@ -138,36 +138,39 @@ test('a servo goes through a slot, its tabs on the plate; a recess takes the bod
 
 test('the mount cuts through @rulecad/fixings the solid it always cut: volume and bounds for every motor in the catalogue', () => {
   // Recorded from mount() before its holes and counterbores came from @rulecad/fixings (fixings-3 at 3aff0d8, rules 0.3.13):
-  // [motor and case, volume mm³, bounds' low corner, high corner]
+  // [motor and case, volume mm³, bounds' low corner, high corner]. Drawn to print motor face down (the default pose),
+  // a boss's pocket has ended in a 45° cone since #405: the cases without counterbores are cut for the other pose,
+  // outer face down, where the pocket keeps its flat end, the solid it always cut; the counterbored ones' volumes
+  // where the motor has a boss were recorded again then, the cone taken out of the plate (their bounds did not move)
   const cases = {
-    'plate 5': { plate: 5 },
+    'plate 5': { plate: 5, pose: 'outside' },
     'plate 6 counterbore': { plate: 6, counterbore: true },
-    'plate 4 recess 10': { plate: 4, recess: 10 },
+    'plate 4 recess 10': { plate: 4, recess: 10, pose: 'outside' },
     'plate 8 counterbore, printer': {
       plate: 8,
       counterbore: true,
       printer: { fit: 0.15, hole_comp: 0.2, layer: 0.28 },
     },
-    'plate 3 M2': { plate: 3, screw: 'M2' },
+    'plate 3 M2': { plate: 3, screw: 'M2', pose: 'outside' },
   };
   const before = [
     ['nema17 plate 5', 1464.5321, [-17.25, -17.25, -0.5], [17.25, 17.25, 5.5]],
-    ['nema17 plate 6 counterbore', 1790.5682, [-18.5, -18.5, -0.5], [18.5, 18.5, 6.5]],
+    ['nema17 plate 6 counterbore', 2783.8846, [-18.5, -18.5, -0.5], [18.5, 18.5, 6.5]],
     ['nema17 plate 4 recess 10', 21669.1767, [-21.35, -29.15, -10.5], [21.35, 21.35, 4.5]],
-    ['nema17 plate 8 counterbore, printer', 1993.1478, [-18.5, -18.5, -0.5], [18.5, 18.5, 8.5]],
+    ['nema17 plate 8 counterbore, printer', 3161.6478, [-18.5, -18.5, -0.5], [18.5, 18.5, 8.5]],
     ['nema14 plate 5', 1464.5321, [-14.75, -14.75, -0.5], [14.75, 14.75, 5.5]],
-    ['nema14 plate 6 counterbore', 1790.5682, [-16, -16, -0.5], [16, 16, 6.5]],
+    ['nema14 plate 6 counterbore', 2783.8846, [-16, -16, -0.5], [16, 16, 6.5]],
     ['nema14 plate 4 recess 10', 15831.9117, [-17.8, -25.6, -10.5], [17.8, 17.8, 4.5]],
-    ['nema14 plate 8 counterbore, printer', 1993.1478, [-16, -16, -0.5], [16, 16, 8.5]],
+    ['nema14 plate 8 counterbore, printer', 3161.6478, [-16, -16, -0.5], [16, 16, 8.5]],
     ['28byj48 plate 5', 466.6332, [-19.8, -10.3, -0.5], [19.8, 4.75, 5.5]],
-    ['28byj48 plate 6 counterbore', 774.367, [-21.25, -11.75, -0.5], [21.25, 4.75, 6.5]],
+    ['28byj48 plate 6 counterbore', 810.3985, [-21.25, -11.75, -0.5], [21.25, 4.75, 6.5]],
     ['28byj48 plate 4 recess 10', 7594.9847, [-19.8, -25, -10.5], [19.8, 6.25, 4.5]],
-    ['28byj48 plate 8 counterbore, printer', 908.6788, [-21.25, -11.75, -0.5], [21.25, 4.75, 8.5]],
+    ['28byj48 plate 8 counterbore, printer', 944.7103, [-21.25, -11.75, -0.5], [21.25, 4.75, 8.5]],
     ['28byj48 plate 3 M2', 252.4084, [-18.75, -9.25, -0.5], [18.75, 4.75, 3.5]],
     ['n20 plate 5', 111.7127, [-5.45, -2.25, -0.5], [5.45, 2.25, 5.5]],
-    ['n20 plate 6 counterbore', 157.6981, [-6.25, -2.25, -0.5], [6.25, 2.25, 6.5]],
+    ['n20 plate 6 counterbore', 158.2761, [-6.25, -2.25, -0.5], [6.25, 2.25, 6.5]],
     ['n20 plate 4 recess 10', 2289.2298, [-6.2, -13, -10.5], [6.2, 5.2, 4.5]],
-    ['n20 plate 8 counterbore, printer', 197.677, [-6.25, -2.25, -0.5], [6.25, 2.25, 8.5]],
+    ['n20 plate 8 counterbore, printer', 198.255, [-6.25, -2.25, -0.5], [6.25, 2.25, 8.5]],
     ['sg90 plate 5', 1773.5199, [-19.95, -6.3, -5.5], [9.25, 6.3, 0.5]],
     ['sg90 plate 6 counterbore', 2069.1065, [-19.95, -6.3, -6.5], [9.25, 6.3, 0.5]],
     ['sg90 plate 4 recess 10', 1477.9332, [-19.95, -6.3, -4.5], [9.25, 6.3, 0.5]],

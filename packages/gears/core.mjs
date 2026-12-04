@@ -625,12 +625,16 @@ function loft(profile, width, { chamfer, twist, slide, scale }) {
   const heights = [...new Set(zs.map((z) => +z.toFixed(9)))].sort((x, y) => x - y);
   const slices = heights.map((z) => {
     const grow = z < bottom ? -(bottom - z) : z > width - top ? -(z - (width - top)) : 0;
+    // Through the bed chamfer the teeth do not turn (or slide): turned, one flank would lean out by the chamfer and
+    // the helix at once (atan(1 + tan β), 58° at a 30° helix) and sag; held, the chamfer leans 45° on every flank, as
+    // a spur gear's does. Above it the teeth are where they always were, so the mesh is unchanged.
+    const zt = Math.max(z, bottom);
     const loops = profile(grow, z),
-      turn = twist ? twist(z) : 0,
+      turn = twist ? twist(zt) : 0,
       k = scale ? scale(z) : 1,
       c = Math.cos(turn) * k,
       s = Math.sin(turn) * k,
-      dx = slide ? slide(z) : 0;
+      dx = slide ? slide(zt) : 0;
     const at = (p) => [p[0] * c - p[1] * s + dx, p[0] * s + p[1] * c];
     const sides = loops.flatMap((pts) => pts.map((p, i) => [at(p), at(pts[(i + 1) % pts.length])]));
     return slice.transform(mat4.fromTranslation(mat4.create(), [0, 0, z]), slice.fromSides(sides));
@@ -1059,15 +1063,28 @@ export function rackPhase(pinion, at = 0) {
 // ---------- printing ----------
 
 /**
- * How a gear prints on a printer ({ line, layer, nozzle?, wall_min? }): the module against the nozzle, lines across a
- * tooth at its root and its tip, and the width in layers. Findings in the kit's shape, each placed on the first tooth.
- * @param {GearModel} g @param {{ line: number, layer: number, nozzle?: number, wall_min?: number }} printer @param {number} [width]
+ * How a gear prints on a printer ({ line, layer, nozzle?, wall_min?, overhang? }): the module against the nozzle,
+ * lines across a tooth at its root and its tip, the width in layers, and for helical teeth how far they lean
+ * (gear.helix). Given a worm's model (wormModel), the pose it prints in and whether its thread needs supports
+ * there (gear.pose). overhang: the steepest lean from upright the printer lays with no support (default 45°).
+ * Findings in the kit's shape, each placed on the first tooth.
+ * @param {GearModel | ReturnType<typeof import('./worm.mjs').wormModel>} g
+ * @param {{ line: number, layer: number, nozzle?: number, wall_min?: number, overhang?: number }} printer
+ * @param {number} [width] the gear's width; a worm's length
  */
 export function printable(g, printer, width) {
-  if (!g || !['external', 'internal', 'rack'].includes(g.kind))
-    throw new Error(`printable: give a gear's model (gearModel, internalModel or rackModel), not ${shown(g)}`);
+  if (!g || !['external', 'internal', 'rack', 'worm'].includes(g.kind))
+    throw new Error(
+      `printable: give a gear's model (gearModel, internalModel, rackModel or wormModel), not ${shown(g)}`,
+    );
   if (!printer || !(printer.line > 0) || !(printer.layer > 0))
     throw new Error(`printable: the printer needs a line and a layer above 0 mm (got ${shown(printer)})`);
+  const limit = printer.overhang ?? 45;
+  if (!(isNum(limit) && limit > 0 && limit < 90))
+    throw new Error(
+      `printable: the printer's overhang is degrees from upright, between 0 and 90 (got ${shown(limit)})`,
+    );
+  if (g.kind === 'worm') return wormPrintable(g, printer, width, limit);
   const out = [],
     f = (level, text, code, at) => out.push({ level, text, code, ...(at ? { at } : {}) });
   const { line, layer } = printer,
@@ -1116,16 +1133,31 @@ export function printable(g, printer, width) {
     );
   if (g.helix > 0) {
     // the flank leans most at the tip: tan β_a = tan β × r_a / r
+    // The bed chamfer is drawn untwisted (loft), so it leans 45° on every flank, as a spur gear's does: both must be
+    // within the printer's overhang for the teeth to print with no supports
     const ra = g.kind === 'rack' ? 1 : g.tip / (g.kind === 'internal' ? g.root : g.pitch),
-      lean = Math.atan(Math.tan(g.helix * DEG) * Math.max(1, ra)) / DEG;
-    if (lean > 45)
+      lean = Math.atan(Math.tan(g.helix * DEG) * Math.max(1, ra)) / DEG,
+      chamfer = 45;
+    if (lean > limit)
       f(
         'warn',
-        `the teeth lean ${fmt(lean, 1)}° from upright at their tips: past 45° the flanks sag as they print; a smaller helix angle`,
+        `the teeth lean ${fmt(lean, 1)}° from upright at their tips: past ${fmt(limit, 1)}° the flanks sag as they print; a smaller helix angle`,
         'gear.helix',
         tipAt,
       );
-    else f('pass', `the teeth lean ${fmt(lean, 1)}° from upright at their tips: prints with no supports`, 'gear.helix');
+    else if (chamfer > limit + 1e-9)
+      f(
+        'warn',
+        `the teeth lean ${fmt(lean, 1)}° from upright at their tips, but the bed chamfer leans ${chamfer}°, past the printer's ${fmt(limit, 1)}°: it sags, unless the gear is drawn with chamfer: 0`,
+        'gear.helix',
+        tipAt,
+      );
+    else
+      f(
+        'pass',
+        `the teeth lean ${fmt(lean, 1)}° from upright at their tips, and the bed chamfer ${chamfer}°, untwisted: prints with no supports`,
+        'gear.helix',
+      );
     if (!g.herringbone)
       f(
         'info',
@@ -1139,6 +1171,72 @@ export function printable(g, printer, width) {
       f(
         'warn',
         `${width} mm wide is ${fmt(layers)} layers of ${layer} mm: a whole number prints as drawn`,
+        'gear.layers',
+      );
+  }
+  return out;
+}
+
+// A worm prints standing on its end, its axis up, as worm() draws it: the thread's flank that faces down is what may
+// need supports. wormModel works out how far it leans as drawn (laid back to its overhang, or the rack's own flank)
+function wormPrintable(w, printer, length, limit) {
+  const out = [],
+    f = (level, text, code, values, at) =>
+      out.push({ level, text, code, ...(values ? { values } : {}), ...(at ? { at } : {}) });
+  const nozzle = printer.nozzle ?? printer.line / 1.05,
+    floor = 2 * nozzle,
+    tipAt = [w.pitch / 2 + w.print.crest, 0, 0];
+  if (w.module < floor - 1e-9)
+    f(
+      'fail',
+      `module ${w.module} on a ${fmt(nozzle)} mm nozzle: under ${fmt(floor)} (twice the nozzle) the thread is under three lines across and prints as a blob; module ${fmt(floor)} or more`,
+      'gear.module',
+    );
+  else
+    f(
+      'pass',
+      `module ${w.module}: ${fmt(w.axialPitch / 2 / printer.line, 1)} lines across the thread at its pitch line`,
+      'gear.module',
+    );
+  // the flank facing down that leans past this printer's limit, seen from below, for each mm of length: the worm may
+  // have been laid back for a printer that lays more
+  const { lean, crest } = w.print,
+    sag = w.print.flank.reduce((s, [deg, area]) => (deg > limit + 0.5 ? s + area : s), 0),
+    turn = w.hand === 'left' ? 'anticlockwise' : 'clockwise',
+    values = { pose: 'standing', flanks: w.flanks, lean: +lean.toFixed(2), crest: +crest.toFixed(3), limit };
+  if (lean <= limit + 0.5) {
+    const laid =
+      w.flanks === 'printed'
+        ? `, laid back from the rack's ${fmt(90 - w.pressureAngle, 1)}° (its crest ${fmt(crest)} mm over the pitch line rather than ${fmt(w.module)})`
+        : '';
+    f(
+      'pass',
+      `prints standing on its end, its axis up: the flank of the thread that faces down leans ${fmt(lean, 1)}° from upright${laid}, so it needs no supports. ` +
+        `The flank that faces up drives: turn the worm ${turn}, seen from its top end, and the wheel pushes it back toward the end that was on the bed; ` +
+        (w.flanks === 'printed'
+          ? 'turned the other way it drives on the laid-back flank, for light loads only'
+          : 'either way drives on a full flank'),
+      'gear.pose',
+      values,
+    );
+  } else {
+    const area = length > 0 ? sag * length : null;
+    f(
+      'warn',
+      `printed standing on its end, the flank of the thread that faces down leans ${fmt(lean, 1)}° from upright, past the ${fmt(limit, 1)}° the printer lays with no support: ` +
+        `${area === null ? `about ${fmt(sag, 1)} mm² of it for each mm of length` : `about ${fmt(area, 0)} mm² of it`}, seen from below, needs supports. ` +
+        `Draw it with flanks: 'printed' (and overhang: ${fmt(limit, 1)}) to lay that flank back`,
+      'gear.pose',
+      { ...values, area: area === null ? null : +area.toFixed(1), perMm: +sag.toFixed(2) },
+      tipAt,
+    );
+  }
+  if (length !== undefined) {
+    const layers = length / printer.layer;
+    if (Math.abs(layers - Math.round(layers)) > 0.05)
+      f(
+        'warn',
+        `${length} mm long is ${fmt(layers)} layers of ${printer.layer} mm: a whole number prints as drawn`,
         'gear.layers',
       );
   }

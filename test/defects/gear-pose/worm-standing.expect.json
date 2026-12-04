@@ -1,0 +1,9 @@
+{
+  "check": "gear-pose",
+  "about": "a worm with the rack's own flanks, stood on its end: the flank facing down leans 70° from upright and needs supports, which once went unsaid (printable() refused a worm)",
+  "finding": "gap-print-without-supports-claims-3",
+  "code": "gear.pose",
+  "level": "warn",
+  "text": "leans 70° from upright",
+  "must_not": [{ "code": "gear.pose", "level": "pass" }]
+}

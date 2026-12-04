@@ -221,7 +221,7 @@
             "backlash": { "$ref": "#/$defs/expr" },
             "ring": { "type": "boolean" },
             "bevel": { "type": "boolean" },
-            "worm": { "anyOf": [{ "type": "boolean" }, { "type": "object", "additionalProperties": false, "properties": { "diameter": { "$ref": "#/$defs/expr" }, "hand": { "enum": ["right", "left"] } } }] }
+            "worm": { "anyOf": [{ "type": "boolean" }, { "type": "object", "additionalProperties": false, "properties": { "diameter": { "$ref": "#/$defs/expr" }, "hand": { "enum": ["right", "left"] }, "flanks": { "enum": ["printed", "standard"] }, "overhang": { "$ref": "#/$defs/expr" } } }] }
           }
         }
       }

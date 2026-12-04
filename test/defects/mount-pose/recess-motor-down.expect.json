@@ -1,0 +1,9 @@
+{
+  "check": "mount-pose",
+  "about": "a NEMA 17 mount with a recess for the body, printed motor face down: the recess's roof spans the body with nothing under it, which once went unsaid",
+  "finding": "gap-print-without-supports-claims-4",
+  "code": "mount.printable",
+  "level": "warn",
+  "text": "needs supports",
+  "must_not": [{ "code": "mount.printable", "level": "pass" }]
+}

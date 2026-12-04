@@ -1,0 +1,8 @@
+{
+  "check": "gear-pose",
+  "about": "the same worm with its flank facing down laid back to 45°: it prints standing with no supports",
+  "code": "gear.pose",
+  "level": "pass",
+  "text": "standing on its end",
+  "must_not": ["gear.pose"]
+}

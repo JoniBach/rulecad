@@ -1364,9 +1364,11 @@ function bevelDrive(j, lead, spec, teeth, common, joints, items) {
 }
 
 // A worm and its wheel: "mesh": { "with": <the worm's joint>, "module", "teeth": [starts, wheel's teeth], "worm": {
-// "diameter"?, "hand"? } } on the wheel's revolute, the axes crossed. In the wheel's middle plane the worm's thread is a
-// rack along the worm's axis, moving a lead a turn: the wheel follows it as a pinion does a rack, its helix's turn at
-// that plane taken into account. The worm is drawn as @rulecad/gears draws it (axis up its z, from z = 0).
+// "diameter"?, "hand"?, "flanks"?, "overhang"? } } on the wheel's revolute, the axes crossed. In the wheel's middle
+// plane the worm's thread is a rack along the worm's axis, moving a lead a turn: the wheel follows it as a pinion does
+// a rack, its helix's turn at that plane taken into account. The worm is drawn as @rulecad/gears draws it (axis up its
+// z, from z = 0); "flanks" and "overhang" are its thread's as the object draws it (worm()'s own, 'printed' and 45°
+// unless said), so that what is said of the flank that drives (worm.flanks) is said of the worm as drawn.
 function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
   const what = `joint ${j.id}: mesh`,
     DEG = Math.PI / 180;
@@ -1377,15 +1379,18 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
   const crossP = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
     len = (v) => Math.hypot(...v);
   const ang = (v, x0, z) => Math.atan2(dot(crossP(x0, v), z), dot(x0, v));
-  const ws = spec.worm === true ? {} : spec.worm;
-  let w, wheel;
-  try {
-    w = wormModel({
+  const ws = spec.worm === true ? {} : spec.worm,
+    wormSpec = {
       ...common,
       starts: teeth[0],
       ...(ws.diameter != null ? { diameter: num(ws.diameter) } : {}),
       ...(ws.hand ? { hand: ws.hand } : {}),
-    });
+      ...(ws.flanks ? { flanks: ws.flanks } : {}),
+      ...(ws.overhang != null ? { overhang: num(ws.overhang) } : {}),
+    };
+  let w, wheel;
+  try {
+    w = wormModel(wormSpec);
     wheel = gearModel({ ...common, teeth: teeth[1], helix: w.leadAngle, hand: w.hand });
   } catch (e) {
     throw new Error(`${what}: ${e.message}`);
@@ -1437,15 +1442,7 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
   const a0 = theta(0),
     a1 = theta(1);
   j.follow = [lead.id, (a1 - a0) / DEG, a0 / DEG];
-  const m = wormMesh(
-    {
-      ...common,
-      starts: teeth[0],
-      ...(ws.diameter != null ? { diameter: num(ws.diameter) } : {}),
-      ...(ws.hand ? { hand: ws.hand } : {}),
-    },
-    { teeth: teeth[1] },
-  );
+  const m = wormMesh(wormSpec, { teeth: teeth[1] });
   const c = meshOf(wheel, rackModel({ ...common, teeth: 4 }), { centre: dist - w.pitch / 2 });
   const findings = [
     ...m.findings,

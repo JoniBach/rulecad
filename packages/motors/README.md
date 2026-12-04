@@ -65,7 +65,7 @@ package's `vocabulary.json`), handed in where the name goes.
 
 ## Holding a motor
 
-`mount(model, { plate, printer?, screw?, counterbore?, recess? }, ops?)` is the negative a part subtracts; `mountModel`
+`mount(model, { plate, printer?, screw?, counterbore?, recess?, pose? }, ops?)` is the negative a part subtracts; `mountModel`
 gives the same as numbers, with what's wrong (a plate too thin for its screws, a boss pocket as deep as the plate, a
 screw that does not hold in the motor's thread). Clearances come from the printer's rules (`fit`, `hole_comp`). The
 screws are `@rulecad/fixings` models (`fixingModel`), and their holes and counterbores are its `hole` (a clearance hole)
@@ -89,6 +89,24 @@ So an M3x6 through a 6 mm plate into a NEMA 17 fails (it ends at the motor's fac
 
 Where the part goes: on the shaft's side of the mounting face, z from 0 to `plate`, so the boss enters a pocket and the
 shaft passes through. A servo goes through the part instead: its body down a slot, its tabs on top, z from `-plate` to 0.
+
+The mount is drawn to print with no supports in its `pose`, which `mountModel` names as `mount.printable`:
+
+| `pose` | On the bed | What is drawn so that nothing spans |
+|---|---|---|
+| `'motor'` (the default) | the face the motor bolts to | the boss's pocket ends in a 45° cone, in to the shaft hole, or out of the far face where the plate is thinner than that (a NEMA 17's in a 6 mm plate: 15.3 mm across there); counterbores open upward |
+| `'outside'` | the face the screw heads are on | the pocket opens upward; each counterbore ends in a 45° cone, `@rulecad/fixings`' counterbore going up from the bed, the head bearing on the cone's rim |
+
+Motor face down, a `recess` for the body opens onto the bed with a roof as wide as the body: `mount.printable` warns,
+and says to print the part outer face down. Outer face down, a counterbore goes as deep as its head is high and its
+cone besides (4.25 mm for an M3 cap head): in a thinner plate `mount.printable` fails and `mount` refuses, saying
+what to do (a thicker plate, no counterbores, or the other pose). A plate no thicker than the boss's pocket is deep
+has no roof to cone: the pocket is a hole through it, as `mount.plate` says. A servo's mount goes straight through,
+and prints either way up.
+
+`mount.printable` is about the solid `mount` cuts, in the pose it is told. `cad check` does not pass it on for a motor
+in an assembly, where the part may be drawn for the other pose or by hand: how that part prints is read from its own
+shape, by the print checks.
 
 `bore(model, { depth, fit?, printer? })` is the hole a gear or hub takes, with the shaft's flat in it, drawn as one
 closed solid (a design's `ops`, passed as a third argument, is not needed). The shaft
