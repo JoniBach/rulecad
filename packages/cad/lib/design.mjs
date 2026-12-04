@@ -31,7 +31,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './workspace.mjs';
+import { WS, config, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
@@ -555,9 +555,45 @@ export function fixingsContext(d) {
 
 // An object's on-screen settings are "display" ({ "smooth": 24 }), and a part left off screen is "display": false.
 // Their first name, "mirror", still works: read here, the rest of the tool sees it as mirror either way.
-// Which engine a design's v.ops booleans use: the object's "engine": "manifold", or CAD_ENGINE=manifold for every design
-export const booleans = (object) =>
-  object.engine === 'manifold' ? 'manifold' : object.engine === 'pcb' ? 'jscad' : process.env.CAD_ENGINE || 'jscad';
+// Which engine a design's v.ops booleans use: the object's "engine": "manifold"; else CAD_ENGINE=manifold (or jscad)
+// for every design; else the object's "engine": "jscad"; else the workspace's, "engine" in cad.config.json (a new
+// workspace's is "manifold"); else JSCAD's. A workspace that asks for Manifold where manifold-3d isn't installed gets
+// JSCAD's, and is told once how to install it (an object that asks for it by name is refused, as before: shapes.ops).
+export const booleans = (object) => {
+  // (a misspelt workspace engine is refused whichever design reads it, so it isn't found only by the first that names none)
+  if (config.engine != null && config.engine !== 'jscad' && config.engine !== 'manifold')
+    throw Object.assign(
+      new Error(
+        `"engine" in cad.config.json is ${JSON.stringify(config.engine)}: it should be "manifold" (with manifold-3d installed) or "jscad", or left out for JSCAD`,
+      ),
+      { code: 'engine.unknown', file: 'cad.config.json', path: 'engine' },
+    );
+  if (object.engine === 'manifold') return 'manifold';
+  if (object.engine === 'pcb') return 'jscad';
+  if (process.env.CAD_ENGINE) return process.env.CAD_ENGINE;
+  if (object.engine === 'jscad' || config.engine !== 'manifold') return 'jscad';
+  if (manifoldInstalled()) return 'manifold';
+  if (!toldNoManifold) {
+    toldNoManifold = true;
+    process.stderr.write(
+      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${WS}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json\n`,
+    );
+  }
+  return 'jscad';
+};
+let toldNoManifold = false,
+  manifoldThere = null;
+// (found where the boolean engine looks for it, without loading it: a workspace's packages sit side by side)
+function manifoldInstalled() {
+  if (manifoldThere == null)
+    try {
+      import.meta.resolve('manifold-3d');
+      manifoldThere = true;
+    } catch {
+      manifoldThere = false;
+    }
+  return manifoldThere;
+}
 
 export const readObject = (d) => {
   const o = readJson(d.json);

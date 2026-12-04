@@ -93,7 +93,8 @@ fs.writeFileSync(
       private: true,
       type: 'module',
       scripts: { check: 'cad check home/soap-tray' },
-      dependencies: { '@rulecad/cad': from('cad'), '@jscad/modeling': '^2.12.0' },
+      // (manifold-3d: the boolean engine cad.config.json's "engine" asks for, watertight where JSCAD's leaves seams)
+      dependencies: { '@rulecad/cad': from('cad'), '@jscad/modeling': '^2.12.0', 'manifold-3d': '^3.5.4' },
     },
     null,
     2,

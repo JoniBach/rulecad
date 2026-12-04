@@ -2,8 +2,10 @@
 // and what's generated) are separate folders.
 //   The workspace is $CAD_WORKSPACE, else the nearest folder at or above the current one with a cad.config.json, else
 //   the current folder.
-//   cad.config.json: { "printer": "x1c", "viewUrl": "https://…/", "targets": { "show": "targets/show.mjs", "shorten": "gist" } }
+//   cad.config.json: { "printer": "x1c", "engine": "manifold", "viewUrl": "https://…/", "targets": { "show": "targets/show.mjs", "shorten": "gist" } }
 //     printer   the rule set a print is checked against (bed, overhang, bridges); a project.json's "printer" wins
+//     engine    the boolean engine of designs whose object names none: "manifold" (with manifold-3d installed; a new
+//               workspace's) or "jscad", the default (design.mjs booleans)
 //     viewUrl   the model page that links open (the public one by default: it reads links as data, nothing is uploaded)
 //     targets   optional extras: show (put a model on display: a module of your own) and shorten (short links: "gist")
 //     designTimeout, designMemory   how long a design may run in the sandbox (seconds) and the memory it may hold

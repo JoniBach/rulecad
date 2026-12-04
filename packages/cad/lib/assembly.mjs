@@ -1727,19 +1727,111 @@ export { wiresFor, wireTubesOf, wireRoutesOf } from './wires.mjs'; // (there, so
 // ---------- checks ----------
 export { closest };
 
-// How much two parts overlap (mm³), from JSCAD's intersection.
+// How much two parts overlap (mm³): Manifold's intersection where it's installed and can read both, else JSCAD's.
 export function overlap(ga, gb) {
+  return measureOverlap(ga, gb).volume;
+}
+// A JSCAD-only overlap smaller than this (mm³) is a warning, not a failure: JSCAD can misread seams by about as much,
+// and Manifold, which doesn't, settles it
+const SEAM_SMALL = 0.5;
+// What to do about an overlap JSCAD measured and can't be sure of (checkAssembly, sweep, gaitChecks): measure it with
+// Manifold, which reads closed solids exactly
+const seamAdvice = () =>
+  solid
+    ? 'Manifold couldn\'t read one part of each such pair as a closed solid (JSCAD\'s unions and cuts leave seams): "engine": "manifold" in that part\'s .json, or in cad.config.json, builds it with Manifold'
+    : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
+// measureOverlap(ga, gb) -> { volume, seam, rough? }. Where JSCAD measured it (no Manifold, or a shape Manifold
+// couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else
+// false; rough is set where what JSCAD found doesn't close into a solid, so its volume is about right at best.
+function measureOverlap(ga, gb) {
   const fell = solid?.stats.fallbacks ?? 0;
-  const v = Math.abs(jscad.measurements.measureVolume((solid ? solid.intersect : jscad.booleans.intersect)(ga, gb)));
-  if (v < 1e-6) return 0;
-  // JSCAD's answer (no Manifold, or a shape Manifold couldn't read): only if fit says they really run into each other
-  // (their surfaces cross, one is inside the other, or they share volume beside a face plane they share: slower, so
-  // only here)
-  if (!solid || solid.stats.fallbacks > fell) {
-    const faces = (g) => jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
-    if (!overlapAt(faces(ga), faces(gb))) return 0;
+  const common = (solid ? solid.intersect : jscad.booleans.intersect)(ga, gb);
+  if (solid && solid.stats.fallbacks === fell) {
+    const v = Math.abs(jscad.measurements.measureVolume(common)); // (Manifold's: a closed solid)
+    return { volume: v < 1e-6 ? 0 : v, seam: false };
   }
-  return v;
+  // JSCAD's answer. A union in JSCAD can leave a seam open: a face of no thickness across a bore where two solids met
+  // (a gear's top and the drum on it). Its intersection with a shaft in the bore is that face clipped to the shaft, and
+  // JSCAD measures a volume to the world's origin, which a flat face has as surely as a solid does (39 mm³ for a 5 mm
+  // shaft's disc 6 mm up). So the volume here is what the faces found enclose, flat strays left out (enclosed): a film
+  // by itself is nothing, and a film across a shaft too wide for its bore is that overlap, to the same figure as
+  // without the film.
+  const { volume, rough } = enclosed(common);
+  if (volume < 1e-6) return { volume: 0, seam: false };
+  // only if fit says they really run into each other (their surfaces cross, one is inside the other, or they share
+  // volume beside a face plane they share: slower, so only here)
+  const faces = (g) => jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
+  if (!overlapAt(faces(ga), faces(gb))) return { volume: 0, seam: false };
+  return { volume, seam: volume < SEAM_SMALL ? 'small' : false, ...(rough ? { rough } : {}) };
+}
+// The volume a mesh encloses (mm³), with flat faces of no thickness that lie in it left out: { volume, rough }.
+// Each face counts by where it is and the way it looks. Summed over a closed solid, (where a face is) × (its area,
+// along the way it looks) comes to the solid's volume along each axis and to nothing across them (the divergence
+// theorem), wherever "where" is measured from. A flat stray face (the film a union left across a bore, by itself or
+// in a real overlap), or a flat face gone missing, adds one term of its own to that sum, and whatever the term, it
+// moves the greatest and the least of the sum's three principal values and never the middle one. So the middle one is
+// the volume of what is closed: nothing for a film alone, however far from the origin it lies, and the overlap for a
+// film across a shaft too wide for its bore. Flat strays that look the same way, or straight back, add up to one
+// such term (the films two unions leave across one bore do). Strays that look different ways leave a second term
+// (rough): the middle value is then right only to within about that term's size, which is added twice over, so that
+// faces which can't be measured are never read as nothing.
+function enclosed(g) {
+  const polys = jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
+  const n = polys.reduce((t, p) => t + p.length, 0);
+  if (!n) return { volume: 0, rough: false };
+  // (from the middle of its corners: the sums stay small, so nothing is lost to rounding far from the origin)
+  const c = [0, 1, 2].map((k) => polys.reduce((t, p) => t + p.reduce((u, v) => u + v[k], 0), 0) / n);
+  const sum = [0, 1, 2].map(() => [0, 0, 0]);
+  for (const p of polys) {
+    const a = p[0].map((x, k) => x - c[k]);
+    for (let i = 1; i + 1 < p.length; i++) {
+      const b = p[i].map((x, k) => x - c[k]),
+        d = p[i + 1].map((x, k) => x - c[k]);
+      const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        h = [d[0] - a[0], d[1] - a[1], d[2] - a[2]],
+        m = [e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]]; // twice the triangle, facing out
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) sum[r][k] += ((a[r] + b[r] + d[r]) / 3) * (m[k] / 2);
+    }
+  }
+  const mid = principal(sum.map((row, r) => row.map((x, k) => (x + sum[k][r]) / 2)))[1];
+  // What is left once the solid is taken out: one stray term alone has no second stretch (each of its 2 × 2 corners
+  // comes to nothing), and the size of the second is how far the middle value can be out
+  const left = sum.map((row, r) => row.map((x, k) => x - (r === k ? mid : 0))),
+    corner = (r, k) =>
+      left[(r + 1) % 3][(k + 1) % 3] * left[(r + 2) % 3][(k + 2) % 3] -
+      left[(r + 1) % 3][(k + 2) % 3] * left[(r + 2) % 3][(k + 1) % 3],
+    size = Math.hypot(...left.flat()),
+    second = size ? Math.hypot(...[0, 1, 2].flatMap((r) => [0, 1, 2].map((k) => corner(r, k)))) / size : 0,
+    rough = second > Math.max(0.01, 0.01 * Math.abs(mid));
+  return { volume: Math.abs(mid) + (rough ? 2 * second : 0), rough };
+}
+// The three principal values of a symmetric 3 × 3, least first (Jacobi's turns, each of which clears one pair of
+// off-diagonal entries: exact to rounding, also where two of the values are the same, as a closed solid's all are)
+function principal(sym) {
+  const a = sym.map((row) => [...row]);
+  for (let round = 0; round < 50; round++) {
+    const off = Math.abs(a[0][1]) + Math.abs(a[0][2]) + Math.abs(a[1][2]);
+    if (off <= 1e-15 * (Math.abs(a[0][0]) + Math.abs(a[1][1]) + Math.abs(a[2][2]))) break;
+    for (const [p, q, r] of [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 2, 0],
+    ]) {
+      if (!a[p][q]) continue;
+      const lean = (a[q][q] - a[p][p]) / (2 * a[p][q]),
+        t = (lean < 0 ? -1 : 1) / (Math.abs(lean) + Math.hypot(lean, 1)),
+        cos = 1 / Math.hypot(t, 1),
+        sin = t * cos,
+        pr = a[p][r],
+        qr = a[q][r];
+      a[p][p] -= t * a[p][q];
+      a[q][q] += t * a[p][q];
+      a[p][q] = a[q][p] = 0;
+      a[p][r] = a[r][p] = cos * pr - sin * qr;
+      a[q][r] = a[r][q] = sin * pr + cos * qr;
+    }
+  }
+  return [a[0][0], a[1][1], a[2][2]].sort((x, y) => x - y);
 }
 // How overlaps are measured: whether the surfaces cross, exactly (fit), and then how much, with Manifold where it's
 // installed. JSCAD's intersection misreads faces that come near without touching: two gears 0.07 mm apart (their
@@ -1762,9 +1854,10 @@ async function measurer() {
 const OVERLAPS = paths.cache('overlaps.json');
 let remembered = null,
   fresh = 0;
+// pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
 function pairOverlap(pa, pb) {
   const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
-  if (!pa.hash || !pb.hash) return overlap(solidOf(pa), solidOf(pb));
+  if (!pa.hash || !pb.hash) return measureOverlap(solidOf(pa), solidOf(pb));
   remembered ||= (() => {
     const kept = readCacheJson(OVERLAPS); // (one cut short or spoiled: nothing remembered)
     return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
@@ -1774,17 +1867,20 @@ function pairOverlap(pa, pb) {
       .map((x) => Math.round(x * 1e6) / 1e6)
       .join(',')}`;
   // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
-  // overlaps, which fit once read as touching and were remembered as 0, came with #371)
+  // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
+  // rough, and its volume as what the faces found enclose, films left out, with #411)
   const [x, y] = [at(pa), at(pb)].sort(),
     k = crypto
       .createHash('sha1')
-      .update(`flush+crossing+tracks+${solid ? 'manifold' : 'jscad'}|${x}|${y}`)
+      .update(`flush+crossing+tracks+films+${solid ? 'manifold' : 'jscad'}|${x}|${y}`)
       .digest('hex');
-  if (!(k in remembered)) {
-    remembered[k] = overlap(solidOf(pa), solidOf(pb));
+  const kept = remembered[k];
+  if (typeof kept?.volume !== 'number') {
+    remembered[k] = measureOverlap(solidOf(pa), solidOf(pb));
     fresh++;
   }
-  return remembered[k];
+  const { volume, seam, rough } = remembered[k];
+  return { volume, seam: seam || false, ...(rough ? { rough: true } : {}) };
 }
 function saveOverlaps() {
   if (!fresh) return;
@@ -1863,35 +1959,71 @@ export function checkAssembly(s) {
     bx = (p) => box.get(p) || (box.set(p, bounds(p.triangles)), box.get(p));
   const touch = (a, b) =>
     [0, 1, 2].every((k) => bx(a).lo[k] <= bx(b).hi[k] + 1e-6 && bx(b).lo[k] <= bx(a).hi[k] + 1e-6);
-  const clashes = [];
+  const clashes = [],
+    doubts = []; // (JSCAD's measure, in doubt: measureOverlap)
   for (let i = 0; i < s.parts.length; i++)
     for (let j = i + 1; j < s.parts.length; j++) {
       const pa = s.parts[i],
         pb = s.parts[j];
       if (pa.leaf === pb.leaf || !touch(pa, pb) || allowed(pa, pb)) continue;
-      const v = pairOverlap(pa, pb);
-      if (v > 0.01)
-        clashes.push({ text: `${pa.name} and ${pb.name} overlap by ${mm(v)} mm³`, a: pa.name, b: pb.name, volume: v });
+      const { volume: v, seam, rough } = pairOverlap(pa, pb);
+      if (!(v > 0.01)) continue;
+      if (seam)
+        doubts.push({
+          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³`,
+          a: pa.name,
+          b: pb.name,
+          volume: v,
+          seam,
+        });
+      else
+        clashes.push({
+          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³`,
+          a: pa.name,
+          b: pb.name,
+          volume: v,
+          ...(rough ? { rough } : {}),
+        });
     }
+  const listed = (xs) =>
+    xs
+      .slice(0, 5)
+      .map((c) => c.text)
+      .join('; ') + (xs.length > 5 ? `; and ${xs.length - 5} more` : '');
   if (clashes.length)
     f(
       'fail',
-      clashes
-        .slice(0, 5)
-        .map((c) => c.text)
-        .join('; ') + (clashes.length > 5 ? `; and ${clashes.length - 5} more` : ''),
+      // (a rough one still fails: faces that don't close may hide a real overlap as easily as stand for none)
+      `${listed(clashes)}${
+        clashes.some((c) => c.rough)
+          ? `. "About": JSCAD measured faces there that don't close into a solid, so the figure is rough. ${seamAdvice()}`
+          : ''
+      }`,
       `${clashes.length} overlaps`,
       {
         code: 'overlap',
         values: { count: clashes.length },
-        refs: { overlaps: clashes.map(({ a, b, volume }) => ({ a, b, volume })) },
+        refs: { overlaps: clashes.map(({ a, b, volume, rough }) => ({ a, b, volume, ...(rough ? { rough } : {}) })) },
       },
     );
-  else
+  else if (!doubts.length)
     f('pass', `no parts overlap (${new Set(s.parts.map((p) => p.leaf)).size} object instances)`, 'No parts overlap', {
       code: 'overlap',
       values: { count: 0 },
     });
+  // JSCAD measured these, each under SEAM_SMALL, and JSCAD can read the seams its booleans leave as about that much:
+  // Manifold, which reads them exactly, settles it. Not a failure on JSCAD's word alone, nor passed over
+  if (doubts.length)
+    f(
+      'warn',
+      `${listed(doubts)}: under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`,
+      `${doubts.length} possible overlaps`,
+      {
+        code: 'overlap',
+        values: { count: doubts.length },
+        refs: { overlaps: doubts.map(({ a, b, volume, seam }) => ({ a, b, volume, seam })) },
+      },
+    );
   // Fits: the closest gap between two named things, against a range. Copies of one fit are reported together, worst first.
   // A fit names parts (keyboard, key-0-0.cap), or the faces of an item near one of its anchors (keyboard@pivot, within
   // "within" mm, 10 by default): the pocket round a pivot, not the whole case
@@ -1963,7 +2095,10 @@ export function checkAssembly(s) {
       });
       continue;
     }
-    const vol = A.reduce((t, pa) => t + B.reduce((u, pb) => u + (touch(pa, pb) ? pairOverlap(pa, pb) : 0), 0), 0);
+    const vol = A.reduce(
+      (t, pa) => t + B.reduce((u, pb) => u + (touch(pa, pb) ? pairOverlap(pa, pb).volume : 0), 0),
+      0,
+    );
     const near =
       !B.length || vol > 0.01
         ? null
@@ -2370,7 +2505,7 @@ export function checkAssembly(s) {
   footFindings(s, f, solved);
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f);
-  gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named) });
+  gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named), seamAdvice });
   taskChecks(s, f);
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references
@@ -2415,7 +2550,8 @@ export function loopGaps(s) {
   });
 }
 
-// Pairs of parts that overlap, as checkAssembly finds them (fits with a negative min allowed): [[a, b, mm³]]
+// Pairs of parts that overlap, as checkAssembly finds them (fits with a negative min allowed): [[a, b, mm³, seam]],
+// seam as measureOverlap's (false, or 'small': JSCAD's measure, in doubt)
 function clashesOf(s, named) {
   const allowed = (a, b) =>
     threaded(a, b) ||
@@ -2437,8 +2573,8 @@ function clashesOf(s, named) {
         allowed(pa, pb)
       )
         continue;
-      const v = pairOverlap(pa, pb);
-      if (v > 0.01) out.push([pa.name, pb.name, v]);
+      const { volume: v, seam } = pairOverlap(pa, pb);
+      if (v > 0.01) out.push([pa.name, pb.name, v, seam]);
     }
   return out;
 }
@@ -2465,7 +2601,7 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
     j.dofs.forEach(([lo, hi], d) => {
       const unit = DOFS[j.type][d] === 'angle' ? '°' : ' mm',
         name = `${j.id}${j.dofs.length > 1 ? ` ${'xyz'[d] && j.type === 'ball' ? 'xyz'[d] : DOFS[j.type][d]}` : ''}`;
-      const bad = []; // [value, what]
+      const bad = []; // [value, what, sure]
       // a door with its latch shut: also tried just off shut, finer than a step, so a hit within the first degree is seen
       const held = (s.panels ?? []).find((p) => p.latch && p.joint === j.id && DOFS[j.type][d] === 'angle'),
         probe = held ? Math.min(PANEL_CHECK.latch_probe.value, (hi - lo) / steps) : 0;
@@ -2476,23 +2612,30 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
         const t = s.at(
           Object.fromEntries(Object.entries(set).filter(([id]) => !s.motion.joints.find((x) => x.id === id).follow)),
         );
+        const clashes = clashesOf(t, isNamed),
+          gaps = loopGaps(t).filter((l) => !l.ok);
         const what = [
-          ...clashesOf(t, isNamed).map(([a, b]) => `${a} hits ${b}`),
-          ...loopGaps(t)
-            .filter((l) => !l.ok)
-            .map((l) => `${l.label} apart by ${mm(l.gap)} mm`),
+          ...clashes.map(([a, b, , seam]) => `${a} ${seam ? 'may hit' : 'hits'} ${b}`),
+          ...gaps.map((l) => `${l.label} apart by ${mm(l.gap)} mm`),
         ];
-        if (what.length) bad.push([v, what]);
+        // (sure: more than JSCAD's small measures, which are in doubt: a sweep with only those warns, as the overlap
+        // check does of the same pair standing still)
+        if (what.length) bad.push([v, what, gaps.length > 0 || clashes.some((c) => !c[3])]);
         progress?.({ stage: 'sweep', joint: j.id, step: Math.min(i, steps), steps });
       }
       const ranges = []; // runs of steps in a row that collide
-      for (const [v, what] of bad) {
+      for (const [v, what, sure] of bad) {
         const r = ranges[ranges.length - 1];
         if (r && Math.abs(v - r.to - (hi - lo) / steps) < 1e-9) {
           r.to = v;
           r.what = [...new Set([...r.what, ...what])];
-        } else ranges.push({ from: v, to: v, what });
+          r.sure ||= sure;
+        } else ranges.push({ from: v, to: v, what, sure });
       }
+      const sure = ranges.some((r) => r.sure),
+        doubt = bad.some(([, what]) => what.some((w) => w.includes(' may hit ')))
+          ? `. "May hit": under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`
+          : '';
       const span = `${mm(lo)} to ${mm(hi)}${unit}`,
         note = held ? ` (${held.latch} shut over ${held.id}: also tried ${mm(probe)}${unit} off shut)` : '';
       if (!ranges.length)
@@ -2503,9 +2646,9 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
         });
       else
         f(
-          'fail',
-          `sweep ${name}, ${span} in ${steps} steps${note}: ${ranges.map((r) => `${r.from === r.to ? `at ${mm(r.from)}` : `${mm(r.from)} to ${mm(r.to)}`}${unit.trim()}: ${r.what.slice(0, 3).join('; ')}${r.what.length > 3 ? `; and ${r.what.length - 3} more` : ''}`).join(' | ')}`,
-          `${name}: collides ${ranges.map((r) => (r.from === r.to ? mm(r.from) : `${mm(r.from)}-${mm(r.to)}`)).join(', ')}${unit.trim()}`,
+          sure ? 'fail' : 'warn',
+          `sweep ${name}, ${span} in ${steps} steps${note}: ${ranges.map((r) => `${r.from === r.to ? `at ${mm(r.from)}` : `${mm(r.from)} to ${mm(r.to)}`}${unit.trim()}: ${r.what.slice(0, 3).join('; ')}${r.what.length > 3 ? `; and ${r.what.length - 3} more` : ''}`).join(' | ')}${doubt}`,
+          `${name}: ${sure ? 'collides' : 'may collide'} ${ranges.map((r) => (r.from === r.to ? mm(r.from) : `${mm(r.from)}-${mm(r.to)}`)).join(', ')}${unit.trim()}`,
           {
             code: 'sweep',
             values: { from: lo, to: hi, steps, ...(held ? { probe } : {}) },

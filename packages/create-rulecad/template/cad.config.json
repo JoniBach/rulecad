@@ -1,4 +1,5 @@
 {
   "printer": "x1c",
+  "engine": "manifold",
   "targets": {}
 }

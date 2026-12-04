@@ -84,8 +84,12 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   bends within its layers; give its thickness in whole lines (`x1c.line`), and check its strain at the travel against
   the material's limit with `v.flexures.printable`. PLA creeps held bent and fatigues; PETG or nylon for springs.
 - Use the print-aware features in `v.shapes` before drawing your own: `teardropHole`, `crushRibs`, `wallOpening`
-  print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: the
-  workspace can switch them to Manifold (faster, watertight) without touching the design.
+  print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: they
+  run in Manifold (faster, watertight) where the workspace has `manifold-3d` installed and `"engine": "manifold"` in
+  cad.config.json, as a new workspace has, and in JSCAD otherwise, with no change to the design. JSCAD can leave seams
+  that read as overlaps: an overlap finding that names Manifold (parts that "may overlap" or "may hit", or overlap by
+  "about" a figure) is settled by doing what it says (`npm install manifold-3d`, or building the part it names with
+  Manifold), never by widening a bore or a gap.
 - Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> and
   files in their project, and can't write files or start programs. To see a value while designing, `console.log` it: it comes
