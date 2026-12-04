@@ -26,6 +26,11 @@ test('a figure that is a word takes only a word it knows', () => {
   );
   assert.throws(() => motorModel('nema17', { mount_pattern: 3 }), /mount_pattern .*got 3/);
   assert.throws(() => motorModel('nema17', { mount_hole_thread: 'M3.5' }), /mount_hole_thread .*got "M3\.5"/);
+  // a motor's type is named from the motor types alone, not the bearing types the vocabulary shares the word with
+  assert.throws(
+    () => motorModel('nema17', { type: 'linear' }),
+    /type is stepper, dc, servo or brushless \(got "linear"\)/,
+  );
 });
 
 test('good changes still go through', () => {

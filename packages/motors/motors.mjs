@@ -96,7 +96,8 @@ const shownValue = (v) => (typeof v === 'number' && !Number.isFinite(v) ? String
 // is not there), a count with no unit is a whole number of 0 or more, and a word is one of the words the rule takes
 function figureFits(what, n, f) {
   const v = f.value,
-    choice = vocabulary.fields[n]?.choice;
+    // (type's words are checked once the model is built: the vocabulary's list holds bearings' types too)
+    choice = n === 'type' ? null : vocabulary.fields[n]?.choice;
   if (f.unit != null && f.unit !== '') {
     const zero = f.unit === 'mm';
     if (!(isNum(v) && (v > 0 || (zero && v === 0))))
@@ -133,7 +134,9 @@ export const motors = () => Object.keys(CATALOGUE);
  * @param {string | { name?: string, rules: object }} which 'nema17', '28BYJ-48', a maker's part number listed as a
  *   variant ('17HS4401'), or your own rule set in the same names
  * @param {Record<string, number | string | Figure>} [change] a different or measured figure, by its rule's name:
- *   { body_length: 40 } or { holding_torque: { value: 0.38, kind: 'measured', source: 'hung a weight on an arm' } }
+ *   { body_length: 40 } or { holding_torque: { value: 0.38, kind: 'measured', source: 'hung a weight on an arm' } }.
+ *   A figure with a unit must be a number above 0 (a length in mm may be 0), a count a whole number, and a word one the
+ *   rule takes: anything else throws, naming the figure and the value
  * @returns {Motor}
  */
 export function motorModel(which, change = {}) {
