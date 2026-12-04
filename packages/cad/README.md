@@ -155,6 +155,9 @@ else the current folder:
 - Designs are ES modules that import JSCAD themselves, so the workspace needs `"type": "module"` and
   `@jscad/modeling`. Circuit boards need `@rulecad/pcb` as well.
 - Previews need Chrome or Chromium: `$CAD_CHROME`, else the usual install paths.
+  cad shows that Chrome the page from a small server on this computer for the few seconds a picture takes. The
+  server answers only to this computer's own names and addresses, so a web page open in your browser can't read the
+  part from it.
 - Designs are code: run only designs you trust. Links and rule files are data and never run.
 
 ### Your copies of the kit's rule sets

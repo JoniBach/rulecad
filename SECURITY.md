@@ -33,8 +33,9 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 - **Model links and the viewer page:** a model link, or a file dropped on the model page
   ([`@rulecad/viewer`](packages/viewer), and [the hosted page](https://jonibach.github.io/rulecad/)), that runs code
   in the page, reads or sends anything it should not, or makes the page show something other than the model.
-- **Live view servers:** the pages `cad` serves while it works (such as `cad optimise --watch`), if they can be reached
-  from another machine, or used by another web site to read files or run commands.
+- **Live view servers:** the pages `cad` serves while it works (such as `cad optimise --watch`, and the page it
+  serves for a few seconds to take a picture, as `cad preview` does), if they can be reached from another machine, or
+  used by another web site to read files or run commands.
 - **Files cad reads:** a rule file, layout, model link, mesh or other file read as data that makes `cad` or a package
   run code, write outside where it should, or read files it was not asked to. rulecad never runs code from a link, a
   rule file or a layout.

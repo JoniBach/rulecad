@@ -3,14 +3,13 @@
 // solid with built (an assembly with show: built); explode drops
 // supports below and, in an assembly, lifts each kind of object above the one before (plate, switches, keycaps); a part
 // with `lift` (a screw, a nut: lib/fasten.mjs) goes with the part it sits in (`with`) and then out along its own axis.
-// rendered by headless Chrome from lib/preview/page.html, served on this Mac only for the few seconds it takes.
+// rendered by headless Chrome from lib/preview/page.html, served on this computer only for the few seconds it takes,
+// by a server that answers only to this computer's own names (picture-servers.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { TOOL } from './workspace.mjs';
+import { pageServer, partsServer } from './picture-servers.mjs';
 
 // Any Chrome or Chromium: $CAD_CHROME, else the usual places on macOS, Linux and Windows
 const CHROME =
@@ -25,7 +24,6 @@ const CHROME =
     '/opt/pw-browsers/chromium',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   ].find((f) => fs.existsSync(f));
-const THREE = path.dirname(createRequire(import.meta.url).resolve('three')); // wherever npm put it
 
 export async function preview(parts, { title = '', meta = '', out, explode = false, marks = null, built = false }) {
   const flat = (tris) => {
@@ -47,31 +45,16 @@ export async function preview(parts, { title = '', meta = '', out, explode = fal
       positions: flat(p.triangles),
     })),
   });
-  const server = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x').pathname;
-    const send = (type, body) => {
-      res.writeHead(200, { 'Content-Type': type });
-      res.end(body);
-    };
-    if (u === '/') return send('text/html', fs.readFileSync(path.join(TOOL, 'lib/preview/page.html')));
-    if (u === '/data.json') return send('application/json', data);
-    const f = path.join(THREE, path.basename(u)); // only three's build files
-    if (u.startsWith('/three/') && fs.existsSync(f)) return send('text/javascript', fs.readFileSync(f));
-    res.writeHead(404);
-    res.end();
-  });
-  return shoot(server, out);
+  return shoot(partsServer(data), out);
 }
 
-// Any page as an image: html served on this Mac for the few seconds Chrome takes (an SVG drawing, a report)
+// Any page as an image: html served on this computer for the few seconds Chrome takes (an SVG drawing, a report)
 export async function picture(html, out, { width = 1800, height = 1200 } = {}) {
-  const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end(html);
-  });
-  return shoot(server, out, { width, height });
+  return shoot(pageServer(html), out, { width, height });
 }
 
+// Chrome is sent to the server by this computer's address, the one name the server is sure to answer to
+// (picture-servers.mjs refuses a request that names any other computer)
 async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-preview-'));
