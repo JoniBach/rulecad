@@ -560,14 +560,17 @@ export function fixingsContext(d) {
 // workspace's is "manifold"); else JSCAD's. A workspace that asks for Manifold where manifold-3d isn't installed gets
 // JSCAD's, and is told once how to install it (an object that asks for it by name is refused, as before: shapes.ops).
 export const booleans = (object) => {
+  // (a misspelt workspace engine is refused whichever design reads it, so it isn't found only by the first that names none)
+  if (config.engine != null && config.engine !== 'jscad' && config.engine !== 'manifold')
+    throw Object.assign(
+      new Error(
+        `"engine" in cad.config.json is ${JSON.stringify(config.engine)}: it should be "manifold" (with manifold-3d installed) or "jscad", or left out for JSCAD`,
+      ),
+      { code: 'engine.unknown', file: 'cad.config.json', path: 'engine' },
+    );
   if (object.engine === 'manifold') return 'manifold';
   if (object.engine === 'pcb') return 'jscad';
   if (process.env.CAD_ENGINE) return process.env.CAD_ENGINE;
-  if (config.engine != null && config.engine !== 'jscad' && config.engine !== 'manifold')
-    throw Object.assign(
-      new Error(`"engine" in cad.config.json is "manifold" or "jscad" (got ${JSON.stringify(config.engine)})`),
-      { code: 'engine.unknown' },
-    );
   if (object.engine === 'jscad' || config.engine !== 'manifold') return 'jscad';
   if (manifoldInstalled()) return 'manifold';
   if (!toldNoManifold) {

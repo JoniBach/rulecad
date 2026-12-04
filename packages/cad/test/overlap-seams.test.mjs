@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, object, write as put, findingsOf } from './helpers.mjs';
+import { workspace, object, write as put, findingsOf, runCad } from './helpers.mjs';
 
 // The wheel: a 36-tooth spur gear with a 5.5 mm bore, a drum and a flared flange unioned on, the bore cut through,
 // all in JSCAD; then what the union left at its seams: a film across the bore (a flat 32-sided face at the gear's
@@ -209,6 +209,28 @@ test('a sweep through a small overlap only JSCAD measured warns that the parts m
     assert.equal(both.level, 'fail', both.text);
     assert.match(both.text, /-3 to -1\.5 ?mm: c\.body hits d\.body; c\.body may hit d\.body\. "May hit"/);
     assert.match(both.card, /collides/);
+  } finally {
+    done();
+  }
+});
+
+test('the workspace\'s "engine" in cad.config.json: an object\'s own engine wins, and a misspelt one is refused, also for an object that names its own', () => {
+  const ENGINE =
+    "import jscad from '@jscad/modeling'\nexport function main (v) { console.log(`booleans by ${v.ops.engine}`); return v.ops.union(jscad.primitives.cuboid({ size: [4, 4, 4] })) }\n";
+  const { ws, done } = workspace({ engine: 'manifold' });
+  try {
+    object(ws, 'p/plain', { variables: {} }, ENGINE);
+    object(ws, 'p/own', { engine: 'jscad', variables: {} }, ENGINE);
+    object(ws, 'p/named', { engine: 'manifold', variables: {} }, ENGINE);
+    const env = { CAD_ENGINE: '', CAD_NO_CACHE: '1' };
+    assert.match(runCad(ws, ['check', 'p/plain'], { env }).out, /booleans by manifold/);
+    assert.match(runCad(ws, ['check', 'p/own'], { env }).out, /booleans by jscad/);
+    put(ws, 'cad.config.json', { engine: 'Manifold' });
+    for (const ref of ['p/plain', 'p/named']) {
+      const r = runCad(ws, ['check', ref, '--json'], { env });
+      assert.equal(r.json?.error?.code, 'engine.unknown', r.out);
+      assert.match(r.json.error.message, /"engine" in cad\.config\.json is "Manifold": it should be "manifold"/);
+    }
   } finally {
     done();
   }
