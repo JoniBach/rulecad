@@ -389,7 +389,8 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
   for (let left = names; left.length;) {
     workers++;
     const restart = await new Promise((resolve) => {
-      const home = path.join(dir, ws),
+      // (resolve, not join: a workspace on another drive, as a temporary folder is on Windows, is an absolute path)
+      const home = path.resolve(dir, ws),
         env = {
           ...process.env,
           DIMENSION_DIFF_LIMIT_MB: String(limit),
