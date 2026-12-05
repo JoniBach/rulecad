@@ -589,13 +589,20 @@ that won. Given the `thickness` it goes through, a pin that does not fit its par
 name: a plain pin longer than the parts stands proud, and a snap pin's shaft must be as long as the parts and at most
 `snap_play` (0.5 mm) longer, or its barb never clicks out or rattles.
 
-A snap pin's two halves bend inward as its barb goes through, and bend most at their roots, where the slot ends: the
-strain there is 3 t y / 2L² (t each half's thickness, y the barb, L the slot). It is held to what the pin's plastic may
-take in one brief snap, the limit an annular snap is held to: `fixings.snap_brief`, 70% of its yield strain, the yield
-strain taken as strength over modulus (1.02% for PLA). Over it the pin breaks as it goes in, so `pin.strain` fails and
-names the longest barb that passes on that slot and the shortest slot that keeps the barb. The default pins pass
-easily (`snap pin 4x6`, 0.4 mm barb on a 12 mm slot, bends 0.63%); a short slot or a tall barb soon does not
-(`snap pin 4x6 barb 0.8` on a 3 mm slot bends 20%).
+A snap pin stands on a 2 mm foot, and its slot runs down from the tip to 1 mm above the foot, so solid plastic across
+the shaft there, its root, joins the two halves (a `slot` that would run into the foot, and leave the halves joined
+only by the foot's rim, is refused). The halves bend inward as the barb goes through, each a springy arm from the
+root to the barb's widest point, where the hole's edge pushes it in: the arm is the slot less the barb's lead (for
+`snap pin 4x6`, from 3 mm up to 8.4 mm, 5.4 mm), and `pin.snap` and `pin.strain` say how long it is. The strain at
+the root is 3 t y / 2L² (t each half's thickness, y the barb, L the arm). It is held to the strain the kit's printed
+pins have taken: `fixings.snap_pin_brief`, 2.2 times the plastic's yield strain taken as strength over modulus (3.2%
+for PLA). That is past the 70% an annular snap is held to (`fixings.snap_brief`), because the launcher's fit test pins,
+4 mm across with 0.4 and 0.6 mm barbs, bent 1.95% and 3.10% by this sum and clicked through their sockets whole; it
+stays an estimate until the holds coupon's six loose snap pins (row 40) show which barbs break. Over it the pin breaks
+as it goes in, so `pin.strain` fails and names the longest barb that passes on that slot and the shortest slot that
+keeps the barb, or says that no slot on that shaft does. The default `snap pin 4x6` bends 3.09% and passes; a short
+pin with the default barb does not (`snap pin 3x4` bends 5.19%, and passes with `barb 0.22`), nor does a tall barb
+(`snap pin 4x6 barb 0.8` bends 5.35%).
 
 A pin's name is read by this grammar:
 
@@ -622,7 +629,7 @@ try { pinModel('dowel 3x20', { thickness: 12 }); } catch (e) { console.log(e.mes
 ```
 
 ```text
-4.1 6.22 6.22 0.188
+4.1 68.27 68.27 0.21
 press 3.05
 slip 3.3
 1122.5 630 21 bearing
@@ -632,7 +639,8 @@ pinModel: dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: i
 
 `snapPin`, `snapSocket` and `snapPinModel` draw and size a snap pin from plain figures (diameter, shaft length, barb,
 slot, gap, lead and back angles, head), as `@rulecad/flexures` drew them before they moved here. Flexures re-exports
-them unchanged, so `v.flexures.snapPin` draws the same pin it always has. `parsePin` reads a name and `isPinName`
+them unchanged, so `v.flexures.snapPin` draws the same pin `pin` does. `snapPinModel` takes the shaft's `length` or the
+`slot`, since the halves bend from where the slot ends. `parsePin` reads a name and `isPinName`
 says whether a text is one. In an assembly, a fit's `fastener` can name pins (`{ "pin": "snap pin 4x6", "count": 2 }`):
 `cad check` finds their holes, checks them against these figures and the pins' length against the parts, and `cad
 list` and `cad order` name them.
@@ -1036,6 +1044,8 @@ hole: depth is a number above 0, in mm (got -2)
   or of crush ribs on a magnet, the three layers under a magnet's pocket, and every strength of a printed bolt; the layers and line a printed thread needs; the layer left over a nut put in mid-print;
   an annular snap's friction (`snap_friction`, 0.5), least undercut (`snap_least`) and slot width (`snap_slot`, 1 mm), a slotted skirt's fingers clamped at their roots with radial sides, its stiffness between a free end
   and a remote joint, a closed end taken as fully closed, the skirt's full thickness at its groove, and its plastic's yield strain (strength over modulus) and modulus in place of the guide's secant modulus;
+  the strain a snap pin's halves may take (`snap_pin_brief`, 2.2 times the yield strain, from the launcher's fit
+  test pins until the holds coupon measures it);
   a material's shear strength (its tensile strength over √3) and what it bears under a head (its strength); the nut
   factor K (0.2); the diameter of thread asked in an insert; the millimetre kept at a screw's tip; and every mass.
   A mass comes from the part's outline, with no socket and no knurls, and an insert's alloy is assumed.
@@ -1080,7 +1090,7 @@ with its `rule`, `kind` and `source`.
 | Pull on each screw of a group | P = Fz / n + b x + c y, with Σ P y = Mx and Σ P x = -My about the centroid; screws in a line tip about the clamped face's edge, P = M / (n × pivot) | An estimate of this package: the plane through the centroid holds while the parts stay pressed together. No source was read for it |
 | A screw under its load | the screw: (Fp + k P)² + 3 (k S)² = proof load²; the thread: Fp + k P = strip load; the clamp: μ (Fp - k P) = k S; the margin is the least k of the first two | Von Mises on the stress area; the screw takes the whole pull and the clamp loses the whole pull, each the safe side for a part far softer than the screw. μ is `fixings.clamp_friction`, an estimate |
 | A screw's length | grip = stack + washer - sunk; engaged = length - grip; fits where need ≤ engaged ≤ room | Geometry, with the rules for need and room in the table under `lengthFor` |
-| A snap pin's half | k = E w t³ / 4L³, with L the slot, t = (d - gap) / 2, w = 0.8 d; strain at the root 3 t y / 2 L² for the barb y | The cantilever snap-fit (BASF and Bayer snap-fit design guides), as `@rulecad/flexures` models a snap hook |
+| A snap pin's half | k = E w t³ / 4L³, with L the arm from the slot's end to the barb's widest point (the slot less the barb's lead), t = (d - gap) / 2, w = 0.8 d; strain at the root 3 t y / 2 L² for the barb y | The cantilever snap-fit (BASF and Bayer snap-fit design guides), as `@rulecad/flexures` models a snap hook |
 | Push in and pull out | W = 2 k y (μ + tan α) / (1 - μ tan α), α the lead or back angle; holds where α is 90° or μ tan α ≥ 1 | The same guides |
 | A pin's shear | F = τ π d² / 4 × planes, a snap pin's area less its slot (gap × d); τ = strength / √3, or `pins.dowel_shear` for steel | Von Mises; the dowel's figure is an estimate that understates a hardened pin |
 | The hole's bearing | F = strength × d × grip, the grip half the parts' thickness unless given | Projected area, as a screw's seat is taken; an estimate |

@@ -1,6 +1,6 @@
 {
   "check": "snap-pin",
-  "about": "the same pin and barb on a 14 mm slot bends 0.92%, within what PLA may take",
+  "about": "the same pin and barb on a 10.4 mm slot, 7.6 mm arms, bends 3.12%, within what a split pin in PLA may take",
   "finding": "fixings-4",
   "code": "pin.strain",
   "level": "pass"

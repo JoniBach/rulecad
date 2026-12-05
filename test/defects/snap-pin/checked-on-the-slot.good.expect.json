@@ -1,0 +1,6 @@
+{
+  "check": "snap-pin",
+  "about": "the default snap pin 4x6, its 0.4 mm barb bending its 5.4 mm halves 3.09%, within the 3.2% a split pin in PLA may take",
+  "code": "pin.strain",
+  "level": "pass"
+}

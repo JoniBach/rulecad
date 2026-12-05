@@ -183,7 +183,7 @@
     "lip_b": {
       "value": 0.6,
       "unit": "mm",
-      "rule": "Pin B's barb: half as much again (1.6% strain in the split halves)"
+      "rule": "Pin B's barb: half as much again (3.1% strain at the split halves' roots, each an arm from the slot's end to the barb)"
     },
     "back_b": {
       "value": 45,
