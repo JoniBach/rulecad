@@ -125,8 +125,10 @@ const isKit = (f) =>
 // How a worker is told an assembly from an object: assembly:project/assembly
 const ASSEMBLY = 'assembly:';
 // What decides a measure's shape: a cached measure is kept under its key with this, so a measure added here is
-// measured afresh, not compared with a cached one that lacks it (2: corners, centres, spreads, holes' ways, assemblies)
-const MEASURES = 2;
+// measured afresh, not compared with a cached one that lacks it (2: corners, centres, spreads, holes' ways, assemblies;
+// 3: each commit built with its own lock's dependencies, where before 3 a commit compared with one whose lock differed
+// was built with the other's, and kept so)
+const MEASURES = 3;
 
 /**
  * Every example object and assembly in a tree, each with the key of everything it is built from. An assembly's id is
