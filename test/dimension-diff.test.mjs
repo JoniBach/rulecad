@@ -11,6 +11,9 @@ import {
   objectsOf,
   compare,
   materialise,
+  keepShared,
+  keepTimesSoFar,
+  readTimes,
   run,
   measuresAt,
   memoryLimit,
@@ -108,38 +111,42 @@ test('a comparison names each hole, volume, size and v.fixings figure that moved
   assert.equal(r.unchanged, 1);
 });
 
-test("the slow results (an optimisation's densities, a lamina's stages) are one folder for every workspace and commit, kept with the measures", () => {
+test("the slow results are plain folders inside each workspace's copy (cad follows no link out), seeded from the shared folder and copied back", () => {
   const tree = treeOf('HEAD'),
     slow = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-slow-'));
+  let bench, template;
   try {
-    const dir = materialise('HEAD', tree, slow),
-      wss = ['examples/bench', 'packages/create-rulecad/template', 'packages/create-rulecad/machines/arm'];
+    fs.mkdirSync(path.join(slow, 'densities'), { recursive: true });
+    fs.writeFileSync(path.join(slow, 'densities', 'kept.json'), '{"kept":1}');
+    const dir = materialise('HEAD', tree, slow);
+    bench = path.join(dir, 'examples/bench/.cache');
+    template = path.join(dir, 'packages/create-rulecad/template/.cache');
     assert.deepEqual(SHARED, ['densities', 'stages']);
-    for (const ws of wss)
-      for (const kind of SHARED)
-        assert.equal(
-          fs.realpathSync(path.join(dir, ws, '.cache', kind)),
-          fs.realpathSync(path.join(slow, kind)),
-          `${ws}'s ${kind}`,
-        );
-    fs.writeFileSync(path.join(dir, wss[0], '.cache/densities/x.json'), '{}');
-    assert.ok(
-      fs.existsSync(path.join(dir, wss[1], '.cache/densities/x.json')),
-      'what one workspace keeps, another reads',
-    );
-    // the same commit's copy again, with another folder (a later run's), follows it
-    const later = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-slow-'));
-    try {
-      materialise('HEAD', tree, later);
-      assert.equal(
-        fs.realpathSync(path.join(dir, wss[0], '.cache/stages')),
-        fs.realpathSync(path.join(later, 'stages')),
-      );
-    } finally {
-      fs.rmSync(later, { recursive: true, force: true });
+    for (const kind of ['densities', 'stages']) {
+      const st = fs.lstatSync(path.join(bench, kind));
+      assert.ok(st.isDirectory() && !st.isSymbolicLink(), `${kind} is a plain folder`);
     }
+    assert.equal(fs.readFileSync(path.join(bench, 'densities/kept.json'), 'utf8'), '{"kept":1}', 'seeded');
+    // a build in one workspace keeps a stage; copied back, and the next copy of any workspace has it
+    fs.mkdirSync(path.join(bench, 'stages/flat'), { recursive: true });
+    fs.writeFileSync(path.join(bench, 'stages/flat/k.json'), '{}');
+    fs.writeFileSync(path.join(template, 'densities/kept.json'), '{"changed":1}');
+    keepShared(dir, tree, slow);
+    assert.ok(fs.existsSync(path.join(slow, 'stages/flat/k.json')), 'copied back');
+    assert.equal(
+      fs.readFileSync(path.join(slow, 'densities/kept.json'), 'utf8'),
+      '{"kept":1}',
+      'a file the shared folder has already is left as it is',
+    );
+    materialise('HEAD', tree, slow);
+    assert.ok(fs.existsSync(path.join(template, 'stages/flat/k.json')), "another workspace's copy reads it");
   } finally {
     fs.rmSync(slow, { recursive: true, force: true });
+    // (the copy is kept between runs: what this test put in it goes)
+    for (const c of [bench, template].filter(Boolean)) {
+      fs.rmSync(path.join(c, 'stages/flat'), { recursive: true, force: true });
+      fs.rmSync(path.join(c, 'densities/kept.json'), { force: true });
+    }
   }
 });
 
@@ -191,6 +198,10 @@ test('a build past the memory limit is stopped mid-build, reported not measured,
       first = await measuresAt('HEAD', { only, jobs: 1, cache });
     assert.equal(first.built, 1);
     assert.equal([...first.measures.values()][0].memory, 1);
+    assert.ok(
+      Number.isFinite(readTimes(cache)[only.replace('create-rulecad', 'packages/create-rulecad')]),
+      'its time is kept',
+    );
     assert.equal(
       (await measuresAt('HEAD', { only, jobs: 1, cache })).built,
       0,
@@ -205,6 +216,32 @@ test('a build past the memory limit is stopped mid-build, reported not measured,
     if (was == null) delete process.env.DIMENSION_DIFF_LIMIT_MB;
     else process.env.DIMENSION_DIFF_LIMIT_MB = was;
     fs.rmSync(slow, { recursive: true, force: true });
+    fs.rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test('a run stopped while an object builds keeps how long it had taken, so the next run does not count it quick', async () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-dd-')),
+    id = 'packages/create-rulecad/template/home/box';
+  try {
+    let during;
+    const got = await measuresAt('HEAD', {
+      only: id,
+      jobs: 1,
+      cache,
+      began: (o) => {
+        // (as the CLI does when it is stopped: SIGTERM while this build is under way)
+        keepTimesSoFar();
+        during = { id: o.id, times: readTimes(cache) };
+      },
+    });
+    assert.equal(during.id, id, 'told as its build began');
+    assert.ok(Number.isFinite(during.times[id]), 'its time so far is kept while it builds');
+    assert.ok(Number.isFinite(readTimes(cache)[id]), 'and its whole time once built');
+    keepTimesSoFar();
+    assert.deepEqual(Object.keys(readTimes(cache)), [id], 'nothing is building once the run is done');
+    assert.equal(got.built, 1);
+  } finally {
     fs.rmSync(cache, { recursive: true, force: true });
   }
 });

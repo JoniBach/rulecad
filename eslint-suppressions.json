@@ -745,11 +745,6 @@
       "count": 11
     }
   },
-  "scripts/dimension-diff.mjs": {
-    "no-shadow": {
-      "count": 2
-    }
-  },
   "scripts/fixings-inventory.mjs": {
     "complexity": {
       "count": 1

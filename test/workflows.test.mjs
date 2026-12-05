@@ -264,3 +264,21 @@ test('the test runner reads --shard i/n, --quick and --slow, and passes the rest
   assert.throws(() => options(['--quick', '--slow']), /give one of them/);
   assert.throws(() => shard(['a'], 4, 3), /--shard is a part and how many parts, as 2\/3 \(got 4\/3\)/);
 });
+
+test('the dimension table: its own tests run by name, a run that does not finish warns, and every object is built nightly', () => {
+  const t = read('test.yml');
+  const guards = block(t, 'dimension-guards', 2);
+  const ROOT = path.join(DIR, '..', '..');
+  for (const f of fs.readdirSync(path.join(ROOT, 'test')).filter((x) => /^dimension-diff.*\.test\.mjs$/.test(x)))
+    assert.ok(guards.includes(`test/${f}`), `the dimension-guards job runs test/${f}`);
+  const job = block(t, 'dimensions', 2);
+  assert.match(job, /id: diff/);
+  assert.match(job, /--out "\$RUNNER_TEMP\/dimensions\.md" --status "\$RUNNER_TEMP\/dimensions\.json"/);
+  assert.match(job, /if: \$\{\{ !cancelled\(\) && steps\.diff\.outcome != 'success' \}\}/, 'a step reads the outcome');
+  assert.match(job, /::warning title=Dimension diff not finished::/);
+  assert.match(job, /--skip examples\/bench\/launcher\/ --skip examples\/bench\/showcase\//);
+  const nightly = read('dimensions.yml');
+  assert.match(nightly, /schedule:/);
+  assert.doesNotMatch(nightly, /--skip/, 'the nightly run leaves nothing out');
+  assert.match(nightly, /::warning title=Dimension diff not finished::/);
+});
