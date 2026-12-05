@@ -13,7 +13,6 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
-import { permissibleStrain } from './snaps.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
@@ -24,18 +23,56 @@ const n1 = (x) => +x.toFixed(1),
 const PINS = pinSet.rules;
 
 // ---------- a snap pin from plain figures (as @rulecad/flexures drew it) ----------
+// A snap pin stands on a foot FOOT mm thick. Its slot ends ROOT mm above the foot unless given, as the holds coupon's
+// pins have it (the launcher's printed pins 0.8 mm): solid plastic across the shaft there joins the two halves, and
+// each bends as a springy arm from there to the barb's widest point, where the hole's edge pushes it in. A slot that
+// ran into the foot would leave the halves joined only by the foot's rim either side of the cut.
+const FOOT = 2,
+  ROOT = 1;
+// A snap pin's heights from its figures: the barb's back (fall) and lead (rise); where the barb starts (z0, the top of
+// the shaft) and the tip (top), given the shaft's length; the slot (its default given the length); and the arm each
+// half bends over, from the slot's end to the barb's widest point (slot less the lead's rise, whatever the length).
+// A slot into the foot, or one that stops inside the barb, is refused by name.
+function snapShape(what, { diameter: d, length: L, lip, slot, lead, back }) {
+  const r = d / 2,
+    fall = back >= 90 ? 0 : lip / Math.tan((back * Math.PI) / 180),
+    rise = (r + lip) / Math.tan((lead * Math.PI) / 180);
+  const z0 = L == null ? null : FOOT + L,
+    top = z0 == null ? null : z0 + fall + rise;
+  if (slot == null && top == null)
+    throw new Error(
+      `${what}: give the shaft's length (length) or the slot's (slot): the slot ends ${mm(ROOT)} mm above the foot ` +
+        'unless it is given, and the halves bend from where it ends',
+    );
+  const s = slot ?? top - FOOT - ROOT;
+  if (top != null && top - s < FOOT - 1e-9)
+    throw new Error(
+      `${what}: the slot is ${mm(n2(s))} mm long, and the pin is ${mm(n2(top))} mm tall with a ${mm(FOOT)} mm foot: ` +
+        `it runs into the foot, and the halves would be joined only by the foot's rim either side of the cut. ` +
+        `Give a slot of at most ${mm(n2(top - FOOT))} mm (it then ends at the foot's top), or leave it out for one ` +
+        `that ends ${mm(ROOT)} mm above the foot`,
+    );
+  if (s <= rise + 1e-9)
+    throw new Error(
+      `${what}: the slot is ${mm(n2(s))} mm long, and the barb's lead is ${mm(n2(rise))} mm from the tip: it stops ` +
+        `inside the barb, so the halves cannot close. Give a slot longer than ${mm(n2(rise))} mm`,
+    );
+  return { fall, rise, z0, top, slot: s, arm: s - rise, root: top == null ? null : top - s - FOOT };
+}
+
 /**
  * A snap pin: a peg with a barbed, slotted head that pushes into a hole and clicks behind it, its two halves bending
  * inward as cantilevers on the way through. Printed standing up: the barb's lead is a cone and its back a 45°
  * chamfer by default, so nothing overhangs past the printer's limit; a square back (back 90) holds for good but
- * overhangs by the lip. The halves are modelled as snap hooks of the slot's length, the peg's half-thickness and
- * four fifths of its diameter wide (a half-round's worth), with the lip as the undercut.
+ * overhangs by the lip. The slot stops above the foot, so a solid root joins the halves. The halves are modelled as
+ * snap hooks from that root to the barb's widest point, the peg's half-thickness and four fifths of its diameter
+ * wide (a half-round's worth), with the lip as the undercut.
  * @param {{ diameter: number, length: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number,
  * head?: number }} p
  *   diameter: the peg's; length: the shaft below the barb; lip: the barb's overhang (default 0.4); slot: the split's
- *   length down from the tip (default 3 × diameter); gap: the split's width (default 1); lead: the tip cone's angle
- *   from the axis, degrees (default 45); back: the barb's back angle (default 45); head: a flange at the foot, its
- *   radius past the peg (default diameter / 2)
+ *   length down from the tip (default: to 1 mm above the 2 mm foot; one that runs into the foot is refused); gap:
+ *   the split's width (default 1); lead: the tip cone's angle from the axis, degrees (default 45); back: the barb's
+ *   back angle (default 45); head: a flange at the foot, its radius past the peg (default diameter / 2)
  * @param {{ union: Function, subtract: Function }} [ops] the booleans to build it with: a design's v.ops, so a design
  * on
  *   Manifold gets its pin cut by Manifold (JSCAD's own seams are joined, so either way it is a closed solid)
@@ -46,28 +83,25 @@ export function snapPin(
   ops = { union, subtract },
 ) {
   const r = d / 2,
-    s = slot ?? 3 * d,
     flange = head ?? r,
     seg = 48;
-  const fall = back >= 90 ? 0 : lip / Math.tan((back * Math.PI) / 180),
-    rise = (r + lip) / Math.tan((lead * Math.PI) / 180);
+  const { fall, z0, top, slot: s } = snapShape('snapPin', { diameter: d, length: L, lip, slot, lead, back });
   // the foot, the shaft, the barb's back and its lead to the tip, as one outline turned about the axis: one closed
   // solid, with no seams between pieces (a square back, 90, is a flat step out to the lip)
-  const z0 = 2 + L,
-    top = z0 + fall + rise,
-    peg = lathe(
-      [
-        [0, 0],
-        [r + flange, 0],
-        [r + flange, 2],
-        [r, 2],
-        [r, z0],
-        [r + lip, z0 + fall],
-        [0.01, top],
-        [0, top],
-      ],
-      seg,
-    );
+  const peg = lathe(
+    [
+      [0, 0],
+      [r + flange, 0],
+      [r + flange, FOOT],
+      [r, FOOT],
+      [r, z0],
+      [r + lip, z0 + fall],
+      [0.01, top],
+      [0, top],
+    ],
+    seg,
+  );
+  // the split, from the root up through the tip (and past it, so the cut is clean)
   const split = block(0, 0, top - s / 2 + 1, [2 * (r + lip) + 2, gap, s + 2]);
   // (the split's seams, which JSCAD's subtract leaves open, joined: a closed solid whichever ops cut it)
   const cut = ops.subtract(peg, split);
@@ -122,32 +156,40 @@ const above = (what, k, v, unit = 'mm') => {
   return v;
 };
 /**
- * A snap pin's forces: its two halves as snap hooks (snapHalf), together.
- * @param {{ diameter: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number }} p
+ * A snap pin's forces: its two halves as snap hooks (snapHalf), together, each an arm from the slot's end (its root)
+ * to the barb's widest point.
+ * @param {{ diameter: number, length?: number, lip?: number, slot?: number, gap?: number, lead?: number,
+ * back?: number }} p
+ *   length: the shaft's, as snapPin takes it, which places the default slot (1 mm above the foot) and refuses a slot
+ *   into the foot; give it or the slot
  * @param {{ E: number, friction?: number }} m E: the plastic's modulus, MPa; friction: μ between barb and hole (default
  * 0.3)
  * @returns {{ stiffness: number, strain: (travel: number) => number, travel: (strain: number) => number,
  * stress: (travel: number) => number,
- *   force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number }}
+ *   force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number,
+ *   slot: number, arm: number }}
  *   force: to close the halves by the lip, N; insertion and removal: along the pin, N (removal Infinity where the
- *   barb's back is square: it holds); undercut: the most the halves may close at a strain
+ *   barb's back is square: it holds); undercut: the most the halves may close at a strain; slot: the slot's length,
+ *   as given or by default; arm: each half's, from the slot's end to the barb's widest point (the slot less the
+ *   barb's lead)
  */
-export function snapPinModel({ diameter: d, lip = 0.4, slot, gap = 1, lead = 45, back = 45 }, m) {
+export function snapPinModel({ diameter: d, length, lip = 0.4, slot, gap = 1, lead = 45, back = 45 }, m) {
   const what = 'snapPinModel';
   if (!(m && m.E > 0)) throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
   above(what, 'diameter', d);
   above(what, 'lip', lip);
+  if (length !== undefined) above(what, 'length', length);
   if (slot !== undefined) above(what, 'slot', slot);
   if (!(isNum(gap) && gap >= 0 && gap < d))
     throw new Error(
       `${what}: gap is the split's width, 0 mm or more and narrower than the ${mm(d)} mm peg (got ${shown(gap)})`,
     );
-  const half = snapHalf(
-    { length: slot ?? 3 * d, thickness: (d - gap) / 2, width: 0.8 * d, undercut: lip, lead, back },
-    m,
-  );
+  const shape = snapShape(what, { diameter: d, length, lip, slot, lead, back });
+  const half = snapHalf({ length: shape.arm, thickness: (d - gap) / 2, width: 0.8 * d, undercut: lip, lead, back }, m);
   return {
     ...half,
+    slot: shape.slot,
+    arm: shape.arm,
     stiffness: 2 * half.stiffness,
     force: 2 * half.force,
     insertion: 2 * half.insertion,
@@ -155,37 +197,67 @@ export function snapPinModel({ diameter: d, lip = 0.4, slot, gap = 1, lead = 45,
   };
 }
 
-// A snap pin's halves held to the strain its plastic may take in one brief snap, the limit an annular snap is held to
-// (permissibleStrain). The root strain 3 t y / 2L² is in proportion to the barb y and falls with the slot L squared,
-// so over the limit e the longest barb that passes is 2 L² e / 3t (rounded down to the hundredth) and the shortest
-// slot √(3 t y / 2e) (rounded up to the tenth). A barb no wider than the socket's clearance never catches, so where the
-// longest barb that passes is that small, only a longer slot (or a thicker pin, or a tougher plastic) will do.
-function snapStrain(n, sp, sm, strain, m, clearance) {
-  const e = permissibleStrain(m),
+// A snap pin's halves held to the strain the kit's printed pins have taken (fixings.snap_pin_brief, a share of the
+// pin's plastic's yield strain; the 70% an annular snap is held to is under what printed pins have been seen to
+// take). Each half is an arm from the slot's end to the barb's widest point, and its root strain 3 t y / 2L² is near
+// enough in proportion to the barb y and falls with the arm L squared. Over the limit e, the longest barb that passes
+// (a smaller barb also shortens the arm a little, so it is found by halving, rounded down to the hundredth) and the
+// shortest slot that keeps the barb (the arm √(3 t y / 2e) plus the barb's lead, rounded up to the tenth) are named,
+// where that slot still ends above the foot. A barb no wider than the socket's clearance never catches, so where the
+// longest barb that passes is that small, only a longer slot (or a tougher plastic) will do.
+function snapStrain(n, sp, sm, strain, m, clearance, given) {
+  const e = (DEFAULTS.snap_pin_brief.value * m.strength.value) / m.modulus.value,
     t = (sp.diameter - sp.gap) / 2,
     ok = strain <= e * (1 + 1e-9),
-    barb = Math.floor(sm.undercut(e) * 100 + 1e-9) / 100,
-    slot = Math.ceil(Math.sqrt((3 * t * sp.lip) / (2 * e)) * 10 - 1e-9) / 10,
-    pc = (x) => `${mm(n2(x * 100))}%`;
+    pc = (x) => `${mm(n2(x * 100))}%`,
+    shape = (lip) => snapShape('pinModel', { ...sp, lip, slot: undefined }),
+    // the arm a smaller barb would leave: on the default slot, or on the slot given, which a smaller barb (so a
+    // shorter pin) would bring nearer the foot, taken at most to the foot's top so that the search never stops on it
+    bends = (lip) => {
+      const s = shape(lip),
+        arm = (given ? Math.min(sp.slot, s.top - FOOT) : s.slot) - s.rise;
+      return arm > 0 ? (3 * t * lip) / (2 * arm ** 2) : Infinity;
+    };
+  let lo = 0,
+    hi = sp.lip;
+  for (let i = 0; i < (ok ? 0 : 40); i++) {
+    const mid = (lo + hi) / 2;
+    if (bends(mid) <= e) lo = mid;
+    else hi = mid;
+  }
+  const barb = Math.floor((ok ? sm.undercut(e) : lo) * 100 + 1e-9) / 100,
+    here = snapShape('pinModel', sp),
+    slot = Math.ceil((Math.sqrt((3 * t * sp.lip) / (2 * e)) + here.rise) * 10 - 1e-9) / 10,
+    longest = here.top - FOOT,
+    fits = slot <= longest + 1e-9,
+    root = here.root < 1e-9 ? "at the foot's top" : `${mm(n2(here.root))} mm above the foot`;
   const says =
-    `${pinName(n)}'s halves bend ${pc(strain)} at their roots as the ${mm(sp.lip)} mm barb closes them, on a ` +
-    `${mm(sp.slot)} mm slot, where ${m.name} may take ${pc(e)} (fixings.snap_brief, ` +
-    `${mm(DEFAULTS.snap_brief.value)} of its yield strain, ${m.strength.name} ${mm(m.strength.value)} MPa over ` +
-    `${m.modulus.name} ${mm(m.modulus.value)} MPa, as an annular snap is held to)`;
+    `${pinName(n)}'s halves bend ${pc(strain)} at their roots as the ${mm(sp.lip)} mm barb closes them, each half ` +
+    `an arm ${mm(n2(sm.arm))} mm from where the halves are joined, ${root}, to the barb's widest point, where ` +
+    `${m.name} may take ${pc(e)} (fixings.snap_pin_brief, ${mm(DEFAULTS.snap_pin_brief.value)} times its yield ` +
+    `strain, ${m.strength.name} ${mm(m.strength.value)} MPa over ${m.modulus.name} ${mm(m.modulus.value)} MPa, ` +
+    `as the kit's printed pins have taken)`;
   return finding(
     ok ? 'pass' : 'fail',
     ok
       ? `${says}: within`
       : `${says}: over it, so the pin breaks as it goes in. ` +
           (barb > clearance
-            ? `A barb of ${mm(barb)} mm at most passes on this slot ('${pinName({ ...n, barb })}'). `
+            ? `A barb of ${mm(barb)} mm at most passes on this slot ('${pinName({ ...n, barb })}'` +
+              (given && sp.slot > shape(barb).top - FOOT + 1e-9
+                ? `, with the slot down to the foot's top, slot: ${mm(n2(shape(barb).top - FOOT))}`
+                : '') +
+              '). '
             : `Only a barb of ${mm(barb)} mm passes on this slot, no wider than the socket's ${mm(clearance)} mm ` +
               `clearance each side, so it would not catch. `) +
-          `A slot of ${mm(slot)} mm or longer (slot: ${mm(slot)}) keeps the ${mm(sp.lip)} mm barb, and a thicker ` +
-          `pin or a tougher plastic takes more`,
+          (fits
+            ? `A slot of ${mm(slot)} mm or longer (slot: ${mm(slot)}) keeps the ${mm(sp.lip)} mm barb, and a ` +
+              `tougher plastic takes more`
+            : `No slot keeps the ${mm(sp.lip)} mm barb on this shaft: one down to the foot's top ` +
+              `(slot: ${mm(n2(longest))}) is still too short. A tougher plastic takes more`),
     'pin.strain',
     {
-      values: { strain: n4(strain), permissible: n4(e), barb, slot },
+      values: { strain: n4(strain), permissible: n4(e), arm: n2(sm.arm), barb, slot: fits ? slot : null },
       refs: { pin: pinName(n), material: m.name },
     },
   );
@@ -291,17 +363,19 @@ const nearest = (list, x) => {
  *   made: 'bought' | 'cut' | 'printed', standard: string | null, fit: 'snap' | 'press' | 'slip', material: string,
  *   pinMaterial: string, hole:
  *   { diameter: number, nominal: number, comp: number, clearance: number, into: string, axis: 'x' | 'y' | 'z',
- *   teardrop: boolean, rules: string[] }, snap: { lip: number, slot: number, gap: number, lead: number, back: number,
- *   head: number, insertion: number, removal: number, force: number, strain: number, holds: boolean } | null, grams:
- *   number, shear: number, bearing: number, pull: number | null, load: number | null, margin: number | null, governs:
- *   string | null, thickness: number | null, rests: object[], findings: object[] }} Pin diameter, length: the pin's (a
- *   snap pin's length is its shaft, foot to barb); made: bought (a dowel), cut (filament) or printed; fit: how it sits
- *   in its hole; material: the part's plastic, which the pin bears on; pinMaterial: the pin's own; hole: what to draw
- *   for it (diameter as drawn; nominal: the pin's; comp: hole compensation added; clearance: added across past that,
- *   less than 0 for a press); snap: a snap pin's figures and forces (insertion and removal along the pin, N; force: to
- *   close the halves; strain: at the halves' roots, closed by the barb); shear: what the pin carries across its shear
- *   planes, N; bearing: what the printed hole takes before it crushes, N; pull: what a snap pin holds along its axis,
- *   N; load and margin: the load given (across the pin, N) and the least of shear, bearing and pull over it
+ *   teardrop: boolean, rules: string[] }, snap: { lip: number, slot: number, arm: number, gap: number, lead: number,
+ *   back: number, head: number, insertion: number, removal: number, force: number, strain: number, holds: boolean } |
+ *   null, grams: number, shear: number, bearing: number, pull: number | null, load: number | null, margin: number |
+ *   null, governs: string | null, thickness: number | null, rests: object[], findings: object[] }} Pin
+ *   diameter, length: the pin's (a snap pin's length is its shaft, foot to barb); made: bought (a dowel), cut
+ *   (filament) or printed; fit: how it sits in its hole; material: the part's plastic, which the pin bears on;
+ *   pinMaterial: the pin's own; hole: what to draw for it (diameter as drawn; nominal: the pin's; comp: hole
+ *   compensation added; clearance: added across past that, less than 0 for a press); snap: a snap pin's figures and
+ *   forces (insertion and removal along the pin, N; force: to close the halves; strain: at the halves' roots, closed
+ *   by the barb; slot: from the tip, by default to 1 mm above the foot; arm: each half's, from the slot's end to the
+ *   barb's widest point, what the strain is worked out on); shear: what the pin carries across its shear planes, N;
+ *   bearing: what the printed hole takes before it crushes, N; pull: what a snap pin holds along its axis, N; load
+ *   and margin: the load given (across the pin, N) and the least of shear, bearing and pull over it
  */
 
 /**
@@ -464,16 +538,20 @@ export function pinModel(p, o = {}) {
         diameter: d,
         length: L,
         lip,
-        slot: o.slot ?? 3 * d,
+        slot: o.slot,
         gap: o.gap ?? 1,
         lead: o.lead ?? 45,
         back: o.back ?? 45,
         head: o.head ?? d / 2,
       };
+    snapShape(what, sp); // refuses a slot into the foot or inside the barb, by pinModel's name
     const sm = snapPinModel(sp, { E: mat.modulus.value, ...(o.friction != null ? { friction: o.friction } : {}) }),
       strain = sm.strain(lip);
+    sp.slot = sm.slot;
     snap = {
       ...sp,
+      slot: n4(sm.slot),
+      arm: n4(sm.arm),
       insertion: n2(sm.insertion),
       removal: Number.isFinite(sm.removal) ? n2(sm.removal) : Infinity,
       force: n2(sm.force),
@@ -487,17 +565,18 @@ export function pinModel(p, o = {}) {
         `${pinName(n)}: ${mm(snap.insertion)} N to push in and ` +
           (sm.holds ? 'it holds for good (a square back)' : `${mm(snap.removal)} N to pull out`) +
           `, its halves bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them ` +
-          `(two snap hooks, 3ty / 2L², on ${mat.modulus.name} ${mm(mat.modulus.value)} MPa, μ ` +
+          `(two snap hooks, 3ty / 2L², each an arm L of ${mm(n2(sm.arm))} mm from the slot's end to the barb, on ` +
+          `${mat.modulus.name} ${mm(mat.modulus.value)} MPa, μ ` +
           `${mm(o.friction ?? 0.3)})`,
         'pin.snap',
         { values: { insertion: snap.insertion, removal: snap.removal, strain: snap.strain } },
       ),
     );
-    out.push(snapStrain(n, sp, sm, strain, pinMat, pr.n('snap_clearance')));
+    out.push(snapStrain(n, sp, sm, strain, pinMat, pr.n('snap_clearance'), o.slot != null));
     rests.push(
       rest(pinMat.strength.name, pinMat.strength),
       rest(pinMat.modulus.name, pinMat.modulus),
-      rest('fixings.snap_brief', DEFAULTS.snap_brief),
+      rest('fixings.snap_pin_brief', DEFAULTS.snap_pin_brief),
     );
     solid = snapPin(sp);
   }

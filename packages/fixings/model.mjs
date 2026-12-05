@@ -330,6 +330,26 @@ export const DEFAULTS = {
       'Permissible undercut',
     checked: '2026-11-23',
   },
+  snap_pin_brief: {
+    value: 2.2,
+    unit: '× yield strain',
+    rule:
+      "A snap pin's two halves may strain the plastic to this many times its yield strain at their roots as the " +
+      'barb closes them, in one brief snap: each half reckoned as a springy arm from the end of its slot to the ' +
+      "barb's widest point, bent by the whole barb (3 t y / 2L²), the yield strain taken as strength over modulus. " +
+      "Past the 70% an annular snap may take (fixings.snap_brief), because the kit's printed pins have taken it: " +
+      "by this sum the fit test's pins A, B and C bent 1.95%, 3.10% and 3.10% in PLA, up to 2.13 times its 1.46%, " +
+      'and clicked through their sockets whole. It is applied to other plastics unchecked',
+    kind: 'estimate',
+    source:
+      "The launcher's fit test plate (examples/bench/projects/launcher/objects/fittest, PR #99): 4 mm pins, shaft " +
+      '7.2 mm, the slot 9.2 mm down from the tip (ending 0.8 to 1.2 mm above the foot), barbs 0.4 and 0.6 mm, ' +
+      'pushed through their sockets by hand (user, PLA, 2026-11-02, the source of x1c.snap_clearance). The ' +
+      "highest, 2.13 times, is taken to the next tenth. An estimate until the holds coupon's six loose snap pins " +
+      '(examples/bench/projects/benchmarks/MEASURE.md row 40) show which barbs click through without breaking: ' +
+      'its 4 mm pins, the default snap pin 4x6 with barbs 0.3, 0.4 and 0.5 mm, bend 2.4%, 3.1% and 3.7%',
+    checked: '2026-12-05',
+  },
   snap_often: {
     value: 0.6,
     unit: '× brief strain',

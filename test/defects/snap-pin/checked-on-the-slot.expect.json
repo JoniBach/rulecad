@@ -1,0 +1,7 @@
+{
+  "check": "snap-pin",
+  "about": "snap pin 4x6 with a 0.5 mm barb bends its halves 3.72% on the 5.5 mm they really have, from the slot's end 1 mm above the foot to the barb; checked on an arm as long as a 12 mm slot it read 0.78% and passed (issue #709)",
+  "code": "pin.strain",
+  "level": "fail",
+  "text": "an arm 5.5 mm from where the halves are joined"
+}

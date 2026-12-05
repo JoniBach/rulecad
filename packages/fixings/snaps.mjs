@@ -30,8 +30,8 @@ export const SNAP_USES = ['often', 'once'];
 /**
  * The strain a printed plastic may take as a snap closes and springs back: the guide's share of its yield strain
  * (fixings.snap_brief), the yield strain taken as strength over modulus (a straight line to the strength, so below the
- * real yield strain: on the safe side), and 60% of that (fixings.snap_often) if opened often. Shared by annular snaps
- * and snap pins.
+ * real yield strain: on the safe side), and 60% of that (fixings.snap_often) if opened often. For annular snaps; a snap
+ * pin's halves are held to fixings.snap_pin_brief, the strain the kit's printed pins have taken.
  * @param {{ strength: { value: number }, modulus: { value: number } }} m a material, as materialOf reads it
  * @param {'often' | 'once'} [uses] 'once' (the default) for a single brief snap, 'often' for one opened often
  * @returns {number} the strain, a share (0.01 is 1%)

@@ -71,9 +71,9 @@
       "rule": "The barb past the peg"
     },
     "slot": {
-      "value": "peg * 3",
+      "value": "depth + 2",
       "unit": "mm",
-      "rule": "The split down the peg from its tip: each half a cantilever this long"
+      "rule": "The split down the peg from its tip, through the barb and most of the shaft, as the launcher's printed pins: it ends 0.8 mm above the foot, so solid plastic joins the halves there, and each half bends as a cantilever from there to the barb"
     },
     "slot_gap": {
       "value": 1,

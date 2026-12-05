@@ -513,8 +513,10 @@ test('a snap pin and its socket: a barbed, slotted peg modelled as two hooks; th
     Math.abs(box[1][0] - 4) < 1e-6 && box[1][2] > 8 + 0.4,
     'a flange the diameter again, the barb above the shaft',
   );
+  // each half bends from the slot's end, 1 mm above the foot, to the barb's widest point: 5.4 mm, 3.09% under the
+  // 0.4 mm barb, within the 3.2% the kit's printed pins have taken (fixings.snap_pin_brief), about 68 N to push in
   assert.ok(
-    m.strain(0.4) < 0.01 && m.insertion > m.force && m.insertion < 15 && !m.holds,
+    m.arm === m.slot - 2.4 && m.strain(0.4) < 0.032 && m.insertion > m.force && m.insertion < 80 && !m.holds,
     `${m.insertion} N to push in, strain ${m.strain(0.4)}`,
   );
   assert.ok(snapPinModel({ ...p, back: 90 }, pla).holds);

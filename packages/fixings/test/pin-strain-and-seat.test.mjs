@@ -1,6 +1,6 @@
 // Snap pins are held to a strain limit and heads bear on their real ring (issue #392, review findings fixings-4 and
-// fixings-5). A snap pin's halves bend as its barb closes them: past the strain a plastic may take in one brief snap,
-// the same limit an annular snap is held to, the pin breaks as it goes in. And a screw's head bears on the flat face
+// fixings-5). A snap pin's halves bend as its barb closes them: past the strain the kit's printed pins have taken
+// (fixings.snap_pin_brief, issue #709), the pin breaks as it goes in. And a screw's head bears on the flat face
 // under it (its bearing diameter, dw), not on its whole outline: a hexagon head's corners and a cap head's rim are
 // chamfered or rounded off underneath.
 import { test } from 'node:test';
@@ -10,49 +10,66 @@ import { pinModel, seating } from '../fixings.mjs';
 const near = (got, want, share, label) =>
   assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);
 const ring = (D, d) => (Math.PI / 4) * (D * D - d * d);
-// PLA may strain 0.7 of its yield strain in one brief snap, the yield strain taken as strength over modulus
-const PLA = (0.7 * 39) / 2680;
+// A split pin in PLA may strain 2.2 times its yield strain in one brief snap, the yield strain taken as strength over
+// modulus (fixings.snap_pin_brief, set from the launcher's fit test pins)
+const PLA = (2.2 * 39) / 2680;
 const strainOf = (p) => p.findings.find((f) => f.code === 'pin.strain');
 
 test('a snap pin bent past what PLA may take fails, naming the longest barb and the shortest slot that pass', () => {
-  // By hand: each half is a cantilever 3 mm long (the slot) and (4 - 1) / 2 = 1.5 mm thick; the 0.8 mm barb bends its
-  // root 3 × 1.5 × 0.8 / (2 × 3²) = 20%. PLA may take 0.7 × 39 / 2680 = 1.02%. The longest barb that passes on a 3 mm
-  // slot is 2 × 3² × 0.0102 / (3 × 1.5) = 0.04 mm; the shortest slot for a 0.8 mm barb, √(3 × 1.5 × 0.8 / (2 ×
-  // 0.0102)) = 13.3 mm.
-  const p = pinModel('snap pin 4x6 barb 0.8', { slot: 3 }),
+  // By hand: 'snap pin 4x10 barb 0.8' on a 5.8 mm slot. The barb's lead rises 2 + 0.8 = 2.8 mm (45°), so each half is
+  // an arm 5.8 - 2.8 = 3 mm long from the slot's end to the barb's widest point, and (4 - 1) / 2 = 1.5 mm thick; the
+  // 0.8 mm barb bends its root 3 × 1.5 × 0.8 / (2 × 3²) = 20%. PLA may take 2.2 × 39 / 2680 = 3.2%. The shortest slot
+  // for a 0.8 mm barb: an arm of √(3 × 1.5 × 0.8 / (2 × 0.032)) = 7.5 mm, plus the 2.8 mm lead, 10.3 mm. A smaller
+  // barb shortens the arm too (the slot is given, so its end rises with the tip): y on an arm of 3.8 - y passes up to
+  // 0.18 mm, 3 × 1.5 × 0.18 / (2 × 3.62²) = 3.09%.
+  const p = pinModel('snap pin 4x10 barb 0.8', { slot: 5.8 }),
     f = strainOf(p);
   assert.ok(f, 'a pin.strain finding');
   assert.equal(f.level, 'fail');
+  near(f.values.arm, 3, 1e-6, 'the arm');
   near(f.values.strain, 0.2, 0.001, 'the strain');
-  near(f.values.permissible, PLA, 0.01, 'the permissible strain');
-  const barb = (2 * 9 * PLA) / (3 * 1.5),
-    slot = Math.sqrt((3 * 1.5 * 0.8) / (2 * PLA));
-  assert.ok(f.values.barb <= barb + 1e-9 && f.values.barb > barb - 0.011, `the longest barb: ${f.values.barb}`);
+  near(f.values.permissible, PLA, 0.005, 'the permissible strain');
+  const slot = Math.sqrt((3 * 1.5 * 0.8) / (2 * PLA)) + 2.8;
+  assert.equal(f.values.barb, 0.18, 'the longest barb');
+  assert.ok((3 * 1.5 * 0.18) / (2 * 3.62 ** 2) <= PLA && (3 * 1.5 * 0.19) / (2 * 3.61 ** 2) > PLA, 'by hand');
   assert.ok(f.values.slot >= slot - 1e-9 && f.values.slot < slot + 0.11, `the shortest slot: ${f.values.slot}`);
-  assert.match(f.text, /0\.04 mm/, 'names the longest barb');
-  assert.match(f.text, /13\.3 mm/, 'names the shortest slot');
-  // the second pin the review found: 3x4 barb 1 on a 2 mm slot, 37.5%, failed too, whatever its load passes on
-  const q = pinModel('snap pin 3x4 barb 1', { slot: 2, load: 5, pull: 2 });
+  assert.match(f.text, /'snap pin 4x10 barb 0\.18'/, 'names the longest barb');
+  assert.match(f.text, /slot: 10\.3\b/, 'names the shortest slot');
+  // where no slot is long enough on the shaft, it says so: 'snap pin 4x6 barb 0.8' bends 5.35% even on its longest
+  // arm, down to the foot's top
+  const short = strainOf(pinModel('snap pin 4x6 barb 0.8'));
+  assert.equal(short.level, 'fail');
+  assert.equal(short.values.slot, null);
+  assert.match(short.text, /No slot keeps the 0\.8 mm barb on this shaft: one down to the foot's top \(slot: 9\.6\)/);
+  // the second pin the review found: 3x4 barb 1, on a slot whose halves are 1 mm long, fails too, whatever its load
+  // passes on
+  const q = pinModel('snap pin 3x4 barb 1', { slot: 3.5, load: 5, pull: 2 });
   assert.equal(strainOf(q).level, 'fail');
-  near(strainOf(q).values.strain, 0.375, 0.001, 'the 3x4 strain');
+  near(strainOf(q).values.strain, 1.5, 0.001, 'the 3x4 strain');
 });
 
-test("the kit's default snap pins pass their strain", () => {
-  for (const name of ['snap pin 4x6', 'snap pin 3x4', 'snap pin 2.5x4']) {
+test("the kit's snap pins pass their strain, and the short pins with the default barb do not", () => {
+  for (const name of ['snap pin 4x6', 'snap pin 4x12', 'snap pin 3x6', 'snap pin 2.5x4 barb 0.3']) {
     const f = strainOf(pinModel(name));
     assert.ok(f, `${name}: a pin.strain finding`);
     assert.equal(f.level, 'pass', `${name}: ${f.text}`);
     assert.ok(f.values.strain < f.values.permissible);
   }
-  // 'snap pin 4x6': 3 × 1.5 × 0.4 / (2 × 12²) = 0.63%
-  near(strainOf(pinModel('snap pin 4x6')).values.strain, 0.00625, 0.01, 'the default strain');
+  // 'snap pin 4x6': each half from 1 mm above the 2 mm foot to the barb's widest point, 2 + 6 + 0.4 = 8.4 mm, is
+  // 5.4 mm: 3 × 1.5 × 0.4 / (2 × 5.4²) = 3.09%
+  near(strainOf(pinModel('snap pin 4x6')).values.strain, 0.0309, 0.01, 'the default strain');
+  // 'snap pin 3x4': an arm of 4 + 0.4 - 1 = 3.4 mm, 3 × 1 × 0.4 / (2 × 3.4²) = 5.19%: a 0.22 mm barb passes
+  const f = strainOf(pinModel('snap pin 3x4'));
+  assert.equal(f.level, 'fail');
+  near(f.values.strain, 0.0519, 0.01, 'the 3x4 strain');
+  assert.match(f.text, /'snap pin 3x4 barb 0\.22'/);
 });
 
 test("a snap pin's strain is held to the pin's own plastic", () => {
-  // PETG may strain 0.7 × 34 / 1810 = 1.31%: a 4x6 pin with a 0.4 mm barb on a 9 mm slot bends 3 × 1.5 × 0.4 / (2 ×
-  // 81) = 1.11%, over PLA's 1.02% and within PETG's
-  assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 9 })).level, 'fail');
-  assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 9, pinMaterial: 'petg' })).level, 'pass');
+  // PETG may strain 2.2 × 34 / 1810 = 4.13%: a 4x6 pin with a 0.4 mm barb on a 7.4 mm slot, an arm of 7.4 - 2.4 =
+  // 5 mm, bends 3 × 1.5 × 0.4 / (2 × 5²) = 3.6%, over PLA's 3.2% and within PETG's
+  assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 7.4 })).level, 'fail');
+  assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 7.4, pinMaterial: 'petg' })).level, 'pass');
 });
 
 test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by a hand sum', () => {

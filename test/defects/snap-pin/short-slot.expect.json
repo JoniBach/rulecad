@@ -1,8 +1,8 @@
 {
   "check": "snap-pin",
-  "about": "a 4 mm snap pin with a 0.8 mm barb on a 3 mm slot bends its halves 20%, where PLA may take 1.02%: it breaks as it goes in",
+  "about": "a 4 mm snap pin with a 0.8 mm barb on a 5.8 mm slot bends its halves, 3 mm arms from the slot's end to the barb, 20%, where a split pin in PLA may take 3.2%: it breaks as it goes in",
   "finding": "fixings-4",
   "code": "pin.strain",
   "level": "fail",
-  "text": "13.3 mm or longer"
+  "text": "10.3 mm or longer"
 }

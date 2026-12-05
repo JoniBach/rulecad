@@ -2814,25 +2814,33 @@ test("a snap pin by name: its socket from the printer's snap_clearance, its forc
   );
   assert.match(socket(mine), /mine\.snap_clearance 0\.25 mm each side \(measured\), as drawn/);
   assert.doesNotMatch(socket(mine), /estimate/);
-  // Each half is a snap hook: L = slot = 3 × 4 = 12 mm, t = (4 - gap 1) / 2 = 1.5 mm, w = 0.8 × 4 = 3.2 mm, E =
-  // pla.modulus 2680 MPa.
-  //   k = E w t³ / 4L³ = 2680 × 3.2 × 3.375 / (4 × 1728) = 4.1875 N/mm; P = k × barb 0.4 = 1.675 N per half
-  //   insertion at a 45° lead, μ 0.3: W = P (μ + tan 45) / (1 - μ tan 45) = 1.675 × 1.3 / 0.7 = 3.1107 N per half, 6.22
-  //   N for both strain at the root: 3 t y / 2 L² = 3 × 1.5 × 0.4 / (2 × 144) = 0.00625
+  // Each half is a snap hook from the slot's end, 1 mm above the 2 mm foot, to the barb's widest point, 2 + 6 + 0.4 =
+  // 8.4 mm: L = 5.4 mm, t = (4 - gap 1) / 2 = 1.5 mm, w = 0.8 × 4 = 3.2 mm, E = pla.modulus 2680 MPa.
+  //   k = E w t³ / 4L³ = 2680 × 3.2 × 3.375 / (4 × 157.464) = 45.953 N/mm; P = k × barb 0.4 = 18.381 N per half
+  //   insertion at a 45° lead, μ 0.3: W = P (μ + tan 45) / (1 - μ tan 45) = 18.381 × 1.3 / 0.7 = 34.137 N per half,
+  //   68.27 N for both; strain at the root: 3 t y / 2 L² = 3 × 1.5 × 0.4 / (2 × 29.16) = 0.03086
   assert.equal(pla.rules.modulus.value, 2680);
-  near(m.snap.force, 3.35, 0.005, 'both halves closed by the barb');
-  near(m.snap.insertion, 6.22, 0.005, 'pushed in');
-  near(m.snap.removal, 6.22, 0.005, 'a 45° back lets go as it went in');
-  near(m.snap.strain, 0.00625, 1e-4, 'strain at the root');
-  const plain = snapPinModel({ diameter: 4 }, { E: 2680 });
-  near(plain.insertion, (2 * (1.675 * 1.3)) / 0.7, 1e-9, 'snapPinModel: the same sum');
+  near(m.snap.arm, 5.4, 1e-9, 'the arm');
+  near(m.snap.force, 36.76, 0.005, 'both halves closed by the barb');
+  near(m.snap.insertion, 68.27, 0.005, 'pushed in');
+  near(m.snap.removal, 68.27, 0.005, 'a 45° back lets go as it went in');
+  near(m.snap.strain, 0.0309, 1e-3, 'strain at the root');
+  const plain = snapPinModel({ diameter: 4, length: 6 }, { E: 2680 });
+  near(
+    plain.insertion,
+    2 * ((((2680 * 3.2 * 1.5 ** 3) / (4 * 5.4 ** 3)) * 0.4 * 1.3) / 0.7),
+    1e-9,
+    'snapPinModel: the same sum',
+  );
   assert.ok(
-    snapPinModel({ diameter: 4, back: 90 }, { E: 2680 }).holds &&
+    snapPinModel({ diameter: 4, length: 6, back: 90 }, { E: 2680 }).holds &&
       pinModel('snap pin 4x6', { back: 90 }).snap.removal === Infinity,
   );
   // mass: the drawn pin's volume × pla.density 1.24 g/cm³
   near(m.grams, (vol(snapPin({ diameter: 4, length: 6 })) * 1.24) / 1000, 1e-3, 'weighed from its solid');
-  assert.ok(m.findings.some((f) => f.code === 'pin.snap' && /6\.22 N to push in and 6\.22 N to pull out/.test(f.text)));
+  assert.ok(
+    m.findings.some((f) => f.code === 'pin.snap' && /68\.27 N to push in and 68\.27 N to pull out/.test(f.text)),
+  );
   assert.ok(
     m.rests.some((r) => r.name === 'x1c.snap_clearance' && r.kind === 'measured'),
     'it says what it rests on',
