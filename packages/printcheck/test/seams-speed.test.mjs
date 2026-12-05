@@ -101,6 +101,20 @@ const nudge = (tris, k, by = 0.004) =>
   tris.map((t, i) => (i % k ? t : [[t[0][0] + by, t[0][1] - by / 2, t[0][2] + by / 3], t[1], t[2]]));
 // Every k-th triangle left out: real gaps
 const holes = (tris, k, from = 0) => tris.filter((_, i) => (i + from) % k);
+// A flat triangle with one long side, n mm, and n triangles 1 mm wide along it on the other side, the one at missing
+// left out: T-junctions along the long side, and gaps
+const longEdge = (n, missing) => [
+  [
+    [0, 0, 0],
+    [n, 0, 0],
+    [n / 2, 1, 0],
+  ],
+  ...Array.from({ length: n }, (_, k) => [
+    [k + 1, 0, 0],
+    [k, 0, 0],
+    [k + 0.5, -1, 0],
+  ]).filter((_, k) => k !== missing),
+];
 
 test('seams() gives the counts of the old every-edge-against-every-edge test', () => {
   const meshes = {
@@ -111,6 +125,20 @@ test('seams() gives the counts of the old every-edge-against-every-edge test', (
     'all three at once': holes(nudge(split(block(12), 4), 11), 13, 3),
     'T-junctions split twice': split(split(block(6), 3), 4),
     'a coarse block with hairlines and holes, short steps': holes(nudge(block(4, { size: 2 }), 5, 0.003), 9),
+    // (edges and faces far longer than the rest are kept apart from the grid and measured every time)
+    'a long edge on many short ones, flat, one short one missing': longEdge(200, 120),
+    'a short open edge along a long one': [
+      [
+        [0, 0, 0],
+        [200, 0, 0],
+        [100, 1, 0],
+      ],
+      [
+        [120, 0, 0],
+        [80, 0, 0],
+        [100, -1, 0],
+      ],
+    ],
   };
   for (const [name, tris] of Object.entries(meshes)) assert.deepEqual(seams(tris), reference(tris), name);
   // (and each kind is really there: the comparison means something)
