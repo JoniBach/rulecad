@@ -39,6 +39,10 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 - **Files cad reads:** a rule file, layout, model link, mesh or other file read as data that makes `cad` or a package
   run code, write outside where it should, or read files it was not asked to. rulecad never runs code from a link, a
   rule file or a layout.
+- **Files cad writes:** a `cad` command that writes, replaces or removes anything outside the workspace through a link
+  in it. What cad makes and keeps goes only inside the workspace: `exports/` and `.preview/` (prints, kits, sheets,
+  pictures, reports), `.cache/` and `.versions/`; a link in any of them is refused, or for `.cache/` passed over, and
+  nothing is written or removed through it.
 - **Programs cad starts:** a `cad` command that starts a program lying in the workspace, by its name (git, `gh`, the
   file browser) or through the git settings and hooks in the workspace's `.git` folder (see Programs cad starts in the
   cad README). The one exception is below.

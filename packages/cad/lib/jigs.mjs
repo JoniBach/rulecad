@@ -6,8 +6,6 @@
 // Each jig is marked with what it is for (mark and the sheet's operation number: A3; a length stop: A 260), cut into
 // a face that faces up as it prints, and laid out on the printer's bed as a plate: exports/<project>/<assembly>.jigs.3mf
 // (.jigs-2.3mf and on where one bed is not enough). cad beams <project>/<assembly> --jigs writes them.
-import fs from 'node:fs';
-import path from 'node:path';
 import jscad from '@jscad/modeling';
 import {
   JOINS,
@@ -31,6 +29,7 @@ import { peekRuleSet } from './rules.mjs';
 import { threemf } from './threemf.mjs';
 import { cutListOf } from './beams.mjs';
 import { plasticOf } from './fittings.mjs';
+import { writeOutput, removeOutputsNamed } from './own-files.mjs';
 
 const { measureBoundingBox } = jscad.measurements,
   { geom3 } = jscad.geometries;
@@ -414,8 +413,7 @@ export async function writeJigs(s, { write = true } = {}) {
     { check } = printerFor(s.project),
     dir = paths.exports(s.project),
     base = `${s.name}.jigs`;
-  if (write && fs.existsSync(dir))
-    for (const f of fs.readdirSync(dir)) if (f.startsWith(base) && f.endsWith('.3mf')) fs.rmSync(path.join(dir, f));
+  if (write) removeOutputsNamed(dir, base, '.3mf'); // (never through a link: own-files.mjs)
   const parts = [],
     rows = [],
     material = () => {
@@ -480,10 +478,7 @@ export async function writeJigs(s, { write = true } = {}) {
         },
       ],
     }));
-    if (write) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, await threemf(objects, { title: `${s.a.title || s.name}: jigs` }));
-    }
+    if (write) writeOutput(file, await threemf(objects, { title: `${s.a.title || s.name}: jigs` }));
     plates.push({ file, material: material(), parts: b.parts.map((p) => p.name), objects });
   }
   return {

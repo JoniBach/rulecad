@@ -18,8 +18,6 @@
 // Every figure is worked out twice: with the joins' springs, and with the joins rigid. The springs are the honest
 // estimate; rigid joins bound it from the stiff side. Each finding gives both and says which joins it rests on.
 // Units: mm, N, N·mm, MPa, kg.
-import fs from 'node:fs';
-import path from 'node:path';
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
@@ -29,6 +27,7 @@ import { joinStiffness, PANEL_DEFAULTS } from '@rulecad/frames';
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
 import { tipOf, tipCheck, tipsWay } from './frametip.mjs';
 import { baysOf as findBays } from './bays.mjs';
+import { writeOutput, removeOutput } from './own-files.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
@@ -2337,7 +2336,7 @@ ${o.title ? `<text x="${pad}" y="${H - 40}" font-size="13" font-weight="600">${e
 export function writeFrameMode(s) {
   const md = frameMode(s, { placeItems, jointValues, mul }),
     file = paths.exports(s.project, `${s.name}.frame-mode.svg`);
-  if (fs.existsSync(file)) fs.rmSync(file);
+  removeOutput(file); // (never through a link: own-files.mjs)
   if (!md) return null;
   // the two views that hold the mode's largest movement, the one across the frame's larger extent first
   const move = [0, 1, 2].map((k) => md.lines.reduce((t, l) => t + Math.abs(l.da[k]) + Math.abs(l.db[k]), 0)),
@@ -2355,8 +2354,7 @@ export function writeFrameMode(s) {
     side = frameModeSvg(md, { view: v2, title: names[v2] });
   const h = (t) => Number(/height="(\d+)"/.exec(t)[1]),
     inner = (t) => t.replace(/^<svg[^>]*>\n?/, '').replace(/<\/svg>\s*$/, '');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(
+  writeOutput(
     file,
     `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
   );
@@ -2556,14 +2554,13 @@ ${o.title ? `<text x="${pad}" y="${H - 40}" font-size="13" font-weight="600">${e
 export function writeFrameShape(s) {
   const sh = frameShape(s, { placeItems, jointValues, mul }),
     file = paths.exports(s.project, `${s.name}.frame-sag.svg`);
-  if (fs.existsSync(file)) fs.rmSync(file);
+  removeOutput(file); // (never through a link: own-files.mjs)
   if (!sh) return null;
   const front = frameShapeSvg(sh, { view: 'front', title: `${s.a.title || s.name}, from the front` }),
     side = frameShapeSvg(sh, { view: 'side', title: 'from the side' });
   const h = (t) => Number(/height="(\d+)"/.exec(t)[1]),
     inner = (t) => t.replace(/^<svg[^>]*>\n?/, '').replace(/<\/svg>\s*$/, '');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(
+  writeOutput(
     file,
     `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
   );

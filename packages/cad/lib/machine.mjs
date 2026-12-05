@@ -1,7 +1,5 @@
 // One description of a machine, read from its assembly: the axes with the steps they take, where each comes from, and
 // the task. cad plot plans a drawing on it, checks it against the task, and shows the result before anything moves.
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   svgToStrokes,
   orderStrokes,
@@ -16,6 +14,7 @@ import { gaitSequence } from './gait.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { chainOf, accuracyOf, sample, jacobianError } from './task.mjs';
 import { paths } from './workspace.mjs';
+import { writeOutput } from './own-files.mjs';
 
 const num = Number.isFinite,
   r6 = (x) => +Number(x).toFixed(6),
@@ -320,13 +319,10 @@ export function gaitPicture(result) {
 }
 
 export function writeGait(s, result) {
-  const dir = paths.exports(s.project);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${s.name}-gait.steps.json`);
-  fs.writeFileSync(file, JSON.stringify(result.steps));
+  const file = paths.exports(s.project, `${s.name}-gait.steps.json`);
+  writeOutput(file, JSON.stringify(result.steps));
   const prev = paths.preview(s.project, `${s.name}-gait.svg`);
-  fs.mkdirSync(path.dirname(prev), { recursive: true });
-  fs.writeFileSync(prev, gaitPicture(result));
+  writeOutput(prev, gaitPicture(result));
   return { file, preview: prev };
 }
 
@@ -483,19 +479,14 @@ const armPoints = (c, q) => {
 };
 
 export function writePlot(s, result, base) {
-  const dir = paths.exports(s.project);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${base}.steps.json`);
-  fs.writeFileSync(file, JSON.stringify(result.steps));
+  const file = paths.exports(s.project, `${base}.steps.json`);
+  writeOutput(file, JSON.stringify(result.steps));
   const prev = paths.preview(s.project, `${base}-plot.svg`);
-  fs.mkdirSync(path.dirname(prev), { recursive: true });
-  fs.writeFileSync(prev, animation(s, result));
+  writeOutput(prev, animation(s, result));
   return { file, preview: prev };
 }
 export function writeMachine(s, m) {
-  const dir = paths.exports(s.project);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${s.name}.machine.json`);
-  fs.writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
+  const file = paths.exports(s.project, `${s.name}.machine.json`);
+  writeOutput(file, `${JSON.stringify(m, null, 2)}\n`);
   return file;
 }

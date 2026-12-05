@@ -21,6 +21,7 @@ import { platesOf } from './plates.mjs';
 import { wiringSheet } from './wires.mjs';
 import { readLedger } from './measured.mjs';
 import { fmt } from './rules.mjs';
+import { writeOutput } from './own-files.mjs';
 
 const guard = async (fn) => {
   try {
@@ -231,9 +232,7 @@ export function ledgerRows(s, findings) {
 /** The wiring sheet in the exports: <assembly>.wiring.md. @returns {string|null} the file */
 export function writeWiring(s) {
   if (!s.wires?.length) return null;
-  const dir = paths.exports(s.project),
-    file = path.join(dir, `${s.name}.wiring.md`);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, `# ${s.project}/${s.name}: wiring\n\n${wiringSheet(wiresFor(s))}\n`);
+  const file = paths.exports(s.project, `${s.name}.wiring.md`);
+  writeOutput(file, `# ${s.project}/${s.name}: wiring\n\n${wiringSheet(wiresFor(s))}\n`);
   return file;
 }

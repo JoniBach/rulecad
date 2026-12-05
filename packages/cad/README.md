@@ -571,7 +571,12 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   rulecad reads one of the workspace's own files, with `workspace.outside` and the link's name, so no file of yours
   elsewhere is read into a build or a model link; a kept result in `.cache/` that is such a link is not read but made
   afresh, and a link anywhere in `.versions/` (where a released version is unpacked to build it) stops the command,
-  named, with nothing written or removed through it. To share a file between workspaces, copy it into each, or put it in a package and install that (the
+  named, with nothing written or removed through it. What cad makes for you (the prints, kits, sheets and step files
+  in `exports/`, the pictures, drawings and reports in `.preview/`) is written, replaced and removed only inside the
+  workspace, the same way: a link on the way (either folder, a project's folder in one, a kit's folder, one of the
+  files) stops the command with `output.link`, naming it, with nothing written or removed through it (remove the link,
+  and cad makes a folder of the workspace's own in its place); a picture that Chrome or the board engine draws is made
+  in a temporary folder outside the workspace and only then put in place. To share a file between workspaces, copy it into each, or put it in a package and install that (the
   workspace's own `node_modules` is the packages', and may link anywhere). A target named in cad.config.json is held
   to the same, by its real path. An import of a package must lead inside that package: a file of it is named by its
   path there (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or

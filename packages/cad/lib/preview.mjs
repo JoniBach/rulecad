@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pageServer, partsServer } from './picture-servers.mjs';
+import { madeElsewhere, removeOutput } from './own-files.mjs';
 
 // Any Chrome or Chromium: $CAD_CHROME, else the usual places on macOS, Linux and Windows
 const CHROME =
@@ -54,12 +55,27 @@ export async function picture(html, out, { width = 1800, height = 1200 } = {}) {
 }
 
 // Chrome is sent to the server by this computer's address, the one name the server is sure to answer to
-// (picture-servers.mjs refuses a request that names any other computer)
-async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
+// (picture-servers.mjs refuses a request that names any other computer). Chrome writes the picture itself, so it is
+// made in a temporary folder outside the workspace and only then put in place, never through a link in .preview/ or
+// exports/ (own-files.mjs madeElsewhere, issue #706); where `out` can't be written that is said before Chrome starts.
+async function shoot(server, out, options) {
+  try {
+    removeOutput(out); // an earlier picture mustn't pass for this one if Chrome fails
+    await madeElsewhere(out, (shot) => chrome(server, shot, options));
+  } finally {
+    // The picture is made, or Chrome has failed: nobody has anything left to ask, so every connection goes with the
+    // server. close() alone waits for each one still open, and nothing ever ends one that has asked nothing or
+    // stopped half-way through asking: a web page's early connection to the port kept the cad command from ending
+    if (server.listening) server.close();
+    server.closeAllConnections();
+  }
+  return out;
+}
+
+// Chrome, started on the page `server` serves, writing its screenshot to `shot` (in a temporary folder of cad's own)
+async function chrome(server, shot, { width = 1800, height = 1200 } = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-preview-'));
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.rmSync(out, { force: true }); // an earlier picture mustn't pass for this one if Chrome fails
   try {
     await new Promise((resolve, reject) => {
       if (!CHROME) return reject(new Error('no Chrome or Chromium found for previews: set CAD_CHROME to one'));
@@ -73,7 +89,7 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
           '--force-device-scale-factor=1',
           `--window-size=${width},${height}`,
           '--virtual-time-budget=8000',
-          `--screenshot=${out}`,
+          `--screenshot=${shot}`,
           `http://127.0.0.1:${server.address().port}/`,
         ],
         { stdio: 'ignore' },
@@ -92,7 +108,7 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
       });
       p.on('exit', () => {
         clearTimeout(t);
-        fs.existsSync(out)
+        fs.existsSync(shot)
           ? resolve()
           : reject(
               new Error(
@@ -102,11 +118,6 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
       });
     });
   } finally {
-    // The picture is made, or Chrome has failed: nobody has anything left to ask, so every connection goes with the
-    // server. close() alone waits for each one still open, and nothing ever ends one that has asked nothing or
-    // stopped half-way through asking: a web page's early connection to the port kept the cad command from ending
-    server.close();
-    server.closeAllConnections();
     // Chrome's helpers can still be writing to its profile as it exits (macOS: "Directory not empty"): try a few
     // times, and leave it in the temporary folder rather than fail a picture that was made
     try {
@@ -115,5 +126,4 @@ async function shoot(server, out, { width = 1800, height = 1200 } = {}) {
       /* the OS clears it */
     }
   }
-  return out;
 }

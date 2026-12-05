@@ -59,6 +59,7 @@ import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText, cached } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson } from '../lib/cache-file.mjs';
+import { writeOutput, madeElsewhere } from '../lib/own-files.mjs';
 import {
   optimised,
   ownResults,
@@ -656,8 +657,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     await preview([{ name: 'body', label: r.title, triangles }], { title: r.title, meta: lines.join(' · '), out });
   } else {
     out = paths.preview(project, `${name.replace(':', '-')}-optimised.svg`);
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, picture(r, { title: r.title, lines }));
+    writeOutput(out, picture(r, { title: r.title, lines }));
   }
   // The run, to watch again: kept by the densities' key when it was recorded here, else its end alone
   const done = `finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`,
@@ -665,8 +665,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   if (rec.steps()) writeCacheFile(kept, rec.page(`cad optimise ${ref}`, done));
   const run = paths.preview(project, `${name.replace(':', '-')}-run.html`),
     recorded = cached(kept);
-  fs.mkdirSync(path.dirname(run), { recursive: true });
-  fs.writeFileSync(
+  writeOutput(
     run,
     recorded
       ? fs.readFileSync(kept, 'utf8')
@@ -904,8 +903,7 @@ async function analyses(b, d, tag) {
         if (r.dim !== 3) {
           // a flat part's picture: its cells as analysed, with the supports and loads
           out = paths.preview(d.project, `${d.name}${tag}-analysis-${a.problem.replace(':', '-')}.svg`);
-          fs.mkdirSync(path.dirname(out), { recursive: true });
-          fs.writeFileSync(
+          writeOutput(
             out,
             picture(
               { ...r, ...(await readProblem(d.project, a.problem)).problem },
@@ -1012,8 +1010,7 @@ async function analyses(b, d, tag) {
           );
         // The report: everything above, with where, written next to the previews
         const report = paths.preview(d.project, `${d.name}${tag}-report-${a.problem.replace(':', '-')}.md`);
-        fs.mkdirSync(path.dirname(report), { recursive: true });
-        fs.writeFileSync(
+        writeOutput(
           report,
           reportText({
             turn,
@@ -1032,7 +1029,7 @@ async function analyses(b, d, tag) {
             found,
           }),
         );
-        fs.writeFileSync(
+        writeOutput(
           report.replace(/\.md$/, '.json'),
           JSON.stringify(
             {
@@ -1544,8 +1541,7 @@ async function main() {
         `${d.project}/${d.name} isn't a lamina mechanism: cad animate plays the sequence of one made with flexures.lamina()`,
       );
     const out = paths.preview(d.project, `${d.name}${tag}-sequence.svg`);
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(
+    writeOutput(
       out,
       (await import('../lib/animate.mjs')).sequenceSvg(b.mechanism, {
         title: `${title} ${version}: ${(b.mechanism.sequence || []).join(', ')}`,
@@ -1556,8 +1552,8 @@ async function main() {
       data = playerData(b.mechanism, { title, version, object: `${d.project}/${d.name}` });
     const json = paths.preview(d.project, `${d.name}${tag}-sequence.json`),
       html = paths.preview(d.project, `${d.name}${tag}-player.html`);
-    fs.writeFileSync(json, JSON.stringify(data));
-    fs.writeFileSync(html, playerHtml(data));
+    writeOutput(json, JSON.stringify(data));
+    writeOutput(html, playerHtml(data));
     console.log(out);
     console.log(json);
     return console.log(html);
@@ -1584,9 +1580,8 @@ async function main() {
 
   if (cmd === 'export') {
     const out = paths.exports(d.project, `${d.name}@${version}${tag}.3mf`);
-    fs.mkdirSync(path.dirname(out), { recursive: true });
     const fil = filaments(d.project); // one object, a part per part, each in its filament
-    fs.writeFileSync(
+    writeOutput(
       out,
       await threemf(
         [
@@ -2106,8 +2101,11 @@ async function board(cmd, d, b, { title, version, tag }) {
     return;
   }
   if (cmd === 'preview') {
-    const top = await pcb.png(b.circuit, paths.preview(d.project, `${d.name}${tag}-pcb.png`));
-    const sch = await pcb.schematicPng(b.circuit, paths.preview(d.project, `${d.name}${tag}-schematic.png`));
+    // (@rulecad/pcb writes each picture itself: made outside the workspace, then put in place, never through a link)
+    const top = await madeElsewhere(paths.preview(d.project, `${d.name}${tag}-pcb.png`), (f) => pcb.png(b.circuit, f));
+    const sch = await madeElsewhere(paths.preview(d.project, `${d.name}${tag}-schematic.png`), (f) =>
+      pcb.schematicPng(b.circuit, f),
+    );
     const size = (await import('@rulecad/printcheck'))
       .bounds(b.triangles)
       .size.map((n) => fmt(n))
@@ -2120,18 +2118,17 @@ async function board(cmd, d, b, { title, version, tag }) {
   // board and schematic beside it, and the matrix for firmware
   const dir = paths.exports(d.project),
     { zip: zipOf } = await import('@rulecad/model-link');
-  fs.mkdirSync(dir, { recursive: true });
   const fab = await pcb.fabFiles(b.circuit, d.name, { source: b.source }),
     zip = path.join(dir, `${name}-fab.zip`);
-  fs.writeFileSync(zip, await zipOf(Object.entries(fab)));
+  writeOutput(zip, await zipOf(Object.entries(fab)));
   const written = [zip];
   for (const [f, t] of Object.entries(await pcb.kicadFiles(b.circuit, name, { source: b.source }))) {
-    fs.writeFileSync(path.join(dir, f), t);
+    writeOutput(path.join(dir, f), t);
     written.push(path.join(dir, f));
   }
   if (b.matrix) {
     const f = path.join(dir, `${name}-matrix.json`);
-    fs.writeFileSync(f, JSON.stringify(b.matrix, null, 2) + '\n');
+    writeOutput(f, JSON.stringify(b.matrix, null, 2) + '\n');
     written.push(f);
   }
   const done = [
@@ -2196,8 +2193,7 @@ async function assembly(cmd, ref) {
       // a motor turning what it drives: the gears cut across their shafts, the load's part turning with them
       const { driveSvg } = await import('../lib/drive.mjs'),
         out = paths.preview(s.project, `${s.name}${setTag}-drive.svg`);
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, driveSvg(s, { title, ...(opt('turns') ? { turns: Number(opt('turns')) } : {}) }));
+      writeOutput(out, driveSvg(s, { title, ...(opt('turns') ? { turns: Number(opt('turns')) } : {}) }));
       return console.log(out);
     }
     const { gaitSvg, gaitData } = await import('../lib/animate.mjs'),
@@ -2207,12 +2203,11 @@ async function assembly(cmd, ref) {
       throw new Error(`${ref}'s gait has nothing to play: ${r.findings.map((x) => x.text).join('; ')}`);
     const svg = paths.preview(s.project, `${s.name}${setTag}-gait.svg`),
       json = paths.preview(s.project, `${s.name}${setTag}-gait.json`);
-    fs.mkdirSync(path.dirname(svg), { recursive: true });
-    fs.writeFileSync(
+    writeOutput(
       svg,
       gaitSvg(s, r, { title: `${title}: ${typeof a.gait.pattern === 'string' ? a.gait.pattern : 'a gait'}` }),
     );
-    fs.writeFileSync(json, JSON.stringify(gaitData(s, r)));
+    writeOutput(json, JSON.stringify(gaitData(s, r)));
     console.log(svg);
     return console.log(json);
   }
@@ -2258,7 +2253,7 @@ async function assembly(cmd, ref) {
           ['train', trainSvg(w)],
         ]) {
           const file = paths.preview(s.project, `${s.name}-${w.id}-${kind}.svg`);
-          fs.writeFileSync(file, svg);
+          writeOutput(file, svg);
           console.log(file);
         }
       }
@@ -2271,7 +2266,6 @@ async function assembly(cmd, ref) {
         `${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`,
       );
     const out = paths.exports(s.project, `${s.name}${setTag}.3mf`);
-    fs.mkdirSync(path.dirname(out), { recursive: true });
     // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament
     const fil = filaments(s.project),
       things = new Map();
@@ -2279,7 +2273,7 @@ async function assembly(cmd, ref) {
       if (!things.has(p.leaf)) things.set(p.leaf, []);
       things.get(p.leaf).push({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) });
     }
-    fs.writeFileSync(
+    writeOutput(
       out,
       await threemf(
         [...things].map(([name, parts]) => ({ name, parts })),
@@ -3313,7 +3307,7 @@ async function listCommand(what, ref) {
     );
   if (!rows.length) return console.log(`${ref} has no "wires"`);
   if (opt('out')) {
-    fs.writeFileSync(path.resolve(opt('out')), wiringSheet(rows) + '\n');
+    writeOutput(path.resolve(opt('out')), wiringSheet(rows) + '\n'); // (inside the workspace, never through a link)
     return console.log(`wrote ${opt('out')}`);
   }
   const { writeWiring } = await import('../lib/buildpage.mjs'),

@@ -12,6 +12,7 @@ import { WS, paths, RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { picture } from './preview.mjs';
 import { AXES, axisOf, readMesh, bounds, section, profiles, loops as chain, limitingLicence } from './mesh.mjs';
+import { writeOutput } from './own-files.mjs';
 
 const f2 = (n) => fmt(Math.round(n * 100) / 100),
   r2 = (n) => Math.round(n * 100) / 100,
@@ -703,8 +704,7 @@ export async function measureProfile(file, o = {}) {
   for (const [f] of written.slice(0, -1)) console.log(`  draft slot:    ${rel(f)}`);
   const svg = drawingSvg({ name, file, loops, feat, groups, bores: feat.bores, source, licence: o.licence }),
     svgTo = paths.preview('measure', `${name}-profile.svg`);
-  fs.mkdirSync(path.dirname(svgTo), { recursive: true });
-  fs.writeFileSync(svgTo, svg);
+  writeOutput(svgTo, svg);
   console.log(`  drawing:       ${rel(svgTo)}`);
   if (o.pictures !== false) {
     const png = paths.preview('measure', `${name}-profile.png`);
