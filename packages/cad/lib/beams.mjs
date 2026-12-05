@@ -14,9 +14,7 @@
 // Its operations ("ops": cut, mitre, tap, access, drill, counterbore, pocket, notch, deburr) are @rulecad/frames': each
 // is cut into its preview, a mitre into its envelope too, and their findings (beam.op) are the beam's.
 import * as frames from '@rulecad/frames';
-import fs from 'node:fs';
 import crypto from 'node:crypto';
-import path from 'node:path';
 import {
   beamModel,
   beam,
@@ -32,6 +30,7 @@ import { RULE_DIRS, paths } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { framesContext as contextIn, givenFor } from './frames.mjs';
+import { writeOutput, removeOutputsNamed } from './own-files.mjs';
 
 const KEYS = ['profile', 'length', 'printed', 'material', 'ops', 'laid'];
 const OP_NUMBERS = ['angle', 'depth', 'diameter', 'length', 'radius'];
@@ -350,14 +349,12 @@ export function writeBeamSheets(s) {
   const c = cutListOf(s),
     dir = paths.exports(s.project),
     base = `${s.name}.beam-`;
-  if (fs.existsSync(dir))
-    for (const f of fs.readdirSync(dir)) if (f.startsWith(base) && f.endsWith('.svg')) fs.rmSync(path.join(dir, f));
+  removeOutputsNamed(dir, base, '.svg'); // (never through a link: own-files.mjs)
   if (!c) return [];
-  fs.mkdirSync(dir, { recursive: true });
   return c.marks.map((m) => {
     const sh = beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }),
       file = sheetFile(s, m.mark);
-    fs.writeFileSync(file, sh.svg);
+    writeOutput(file, sh.svg);
     return { mark: m.mark, file, items: m.items, scale: sh.scale };
   });
 }

@@ -2,12 +2,12 @@
 // to the tool become a chain (@rulecad/robots); the sheet is sampled against the chain; the joints' speeds and their
 // errors are carried to the tool through the Jacobian. The picture and the figures come from the same samples.
 //   "task": { "tool": "pen.tip", "sheet": { "size": "a5", "at": [60, -74, 0] }, "speed": 50, "accuracy": 0.3 }
-import fs from 'node:fs';
 import { chainFromMotion, reach, sheetFrame, sheetPoint, jacobian, fk } from '@rulecad/robots';
 import { peekRuleSet } from './rules.mjs';
 import { paths } from './workspace.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';
+import { writeOutput } from './own-files.mjs';
 
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -489,11 +489,9 @@ function pictures(s, errors) {
         return `<rect x="${px - step / 2}" y="${py - step / 2}" width="${step}" height="${step}" fill="${v == null ? '#f8c0c0' : colour(v)}"/>`;
       })
       .join('');
-  const dir = paths.preview(s.project, '');
-  fs.mkdirSync(dir, { recursive: true });
   const write = (name, body, title) => {
     const file = paths.preview(s.project, `${s.name}-${name}.svg`);
-    fs.writeFileSync(file, `${head}<text x="${lo[0] - m + 2}" y="${lo[1] - m + 7}">${title}</text>${body}</svg>\n`);
+    writeOutput(file, `${head}<text x="${lo[0] - m + 2}" y="${lo[1] - m + 7}">${title}</text>${body}</svg>\n`);
     return file;
   };
   const top = Math.max(...r.samples.map((x) => x.manipulability), 1e-9);

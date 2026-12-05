@@ -7,7 +7,6 @@
 //   sheets/beam-<m>.svg  each mark of beam's cut-and-drill sheet, to scale (print at 100%)
 //   pictures/            with --pictures: the whole, and each step of the build that shows something
 // Written only for an assembly that cad check passes with nothing failing: a kit of a failing design is refused by name.
-import fs from 'node:fs';
 import path from 'node:path';
 import { paths, WS } from './workspace.mjs';
 import { CadError } from './errors.mjs';
@@ -21,6 +20,7 @@ import { orderOf, isBuilt } from './order.mjs';
 import { withPreload } from './slotnuts.mjs';
 import { threemf, slotOf } from './threemf.mjs';
 import { companions } from './fittings.mjs';
+import { writeOutput, copyOutput, removeOutputFolder } from './own-files.mjs';
 
 const mm = (x) => String(+Number(x).toFixed(2));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -93,7 +93,7 @@ async function plate3mf(ref, file) {
     if (!things.has(p.leaf)) things.set(p.leaf, []);
     things.get(p.leaf).push({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) });
   }
-  fs.writeFileSync(
+  writeOutput(
     file,
     await threemf(
       [...things].map(([name, parts]) => ({ name, parts })),
@@ -126,12 +126,11 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     files = [],
     rel = (f) => path.relative(dir, f).split(path.sep).join('/'),
     put = (f, text) => {
-      fs.mkdirSync(path.dirname(f), { recursive: true });
-      fs.writeFileSync(f, text);
+      writeOutput(f, text);
       files.push(rel(f));
     };
-  fs.rmSync(dir, { recursive: true, force: true }); // (the kit is written whole each time: nothing stale is left in it)
-  fs.mkdirSync(dir, { recursive: true });
+  // (the kit is written whole each time: nothing stale is left in it. Never through a link: own-files.mjs)
+  removeOutputFolder(dir);
 
   // What to print: the plates (cad plates' own, each written as its 3MF) and the beams' jigs
   let pl = null;
@@ -143,7 +142,6 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   const plates = [];
   for (const p of pl?.plates ?? []) {
     const file = path.join(dir, 'print', `${p.name}.3mf`);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
     await plate3mf(`${s.project}/${p.name}`, file);
     files.push(rel(file));
     const bad = (await checkPlate(`${s.project}/${p.name}`)).filter(
@@ -156,7 +154,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   if (jigs)
     for (const p of jigs.plates) {
       const file = path.join(dir, 'print', path.basename(p.file));
-      fs.copyFileSync(p.file, file);
+      copyOutput(p.file, file);
       files.push(rel(file));
       p.kit = rel(file);
     }
@@ -164,8 +162,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   const sheets = cut
     ? writeBeamSheets(s).map((x) => {
         const file = path.join(dir, 'sheets', `beam-${x.mark}.svg`);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.copyFileSync(x.file, file);
+        copyOutput(x.file, file);
         files.push(rel(file));
         return { ...x, kit: rel(file), was: x.file };
       })
