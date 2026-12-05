@@ -57,7 +57,13 @@ export function printFindings(b, printer, { slicer = check } = {}) {
         )
       : null;
   const kept = file && !process.env.CAD_NO_CACHE ? readCacheJson(file) : undefined;
-  if (kept && Array.isArray(kept.findings)) return { findings: kept.findings, cached: true };
+  // (a kept file whose findings are not findings, each with its level and its words, is a miss: checked again)
+  if (
+    kept &&
+    Array.isArray(kept.findings) &&
+    kept.findings.every((f) => f && typeof f === 'object' && typeof f.level === 'string' && typeof f.text === 'string')
+  )
+    return { findings: kept.findings, cached: true };
   const findings = slicer(b.triangles, printer, { parts: b.parts });
   // (kept only where it reads back the same: a figure JSON cannot hold, such as an infinity, is checked again next time)
   if (file) {

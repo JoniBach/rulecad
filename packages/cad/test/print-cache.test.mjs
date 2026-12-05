@@ -32,10 +32,55 @@ test('a second check of an unchanged part reads its print findings back; a chang
     const third = JSON.parse(cad('check', 'demo/block', '--json'));
     assert.equal(printOf(third), 'print checks: sliced', 'a changed printer value runs the slicer');
     assert.equal(printOf(JSON.parse(cad('check', 'demo/block', '--json'))), 'print checks: cached');
+  } finally {
+    done();
+  }
+});
 
-    // a check of one part (--part) is kept apart from the whole part's
-    const parted = JSON.parse(cad('check', 'demo/block', '--part', first.parts[0].name, '--json'));
-    assert.ok(['print checks: sliced', 'print checks: cached'].includes(printOf(parted)));
+test('a check of one part (--part) is kept apart from the whole object', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    cad('new', 'demo/pair');
+    // two parts side by side: the object's check slices both, a check of one part slices that one alone
+    const js = path.join(ws, 'projects/demo/objects/pair.js');
+    fs.writeFileSync(
+      js,
+      fs
+        .readFileSync(js, 'utf8')
+        .replace(
+          /return translate\(([^\n]*)\)\)\s*$/m,
+          (m, inner) =>
+            `return { left: translate(${inner})), right: translate([v.width * 2, 0, v.height / 2], cuboid({ size: [v.width, v.depth, v.height] })) }`,
+        ),
+    );
+    const whole = JSON.parse(cad('check', 'demo/pair', '--json'));
+    assert.deepEqual(
+      whole.parts.map((p) => p.name),
+      ['left', 'right'],
+    );
+    assert.equal(printOf(whole), 'print checks: sliced');
+    assert.equal(printOf(JSON.parse(cad('check', 'demo/pair', '--json'))), 'print checks: cached');
+    const right = JSON.parse(cad('check', 'demo/pair', '--part', 'right', '--json'));
+    assert.equal(printOf(right), 'print checks: sliced', "one part's check is not read from the whole object's");
+    assert.equal(printOf(JSON.parse(cad('check', 'demo/pair', '--part', 'right', '--json'))), 'print checks: cached');
+  } finally {
+    done();
+  }
+});
+
+test('a kept file whose findings are spoiled is checked again, not trusted', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    cad('new', 'demo/block');
+    const first = JSON.parse(cad('check', 'demo/block', '--json'));
+    const dir = path.join(ws, '.cache/print'),
+      kept = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+    assert.equal(kept.length, 1);
+    fs.writeFileSync(path.join(dir, kept[0]), JSON.stringify({ findings: [null, { level: 'pass' }] }));
+    const again = JSON.parse(cad('check', 'demo/block', '--json'));
+    assert.equal(printOf(again), 'print checks: sliced');
+    assert.equal(same(again), same(first));
+    assert.equal(printOf(JSON.parse(cad('check', 'demo/block', '--json'))), 'print checks: cached');
   } finally {
     done();
   }
