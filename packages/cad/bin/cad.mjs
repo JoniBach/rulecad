@@ -41,6 +41,7 @@ import {
   engineId,
 } from '../lib/versions.mjs';
 import { check } from '@rulecad/printcheck';
+import { printFindings } from '../lib/print-cache.mjs';
 import { preview } from '../lib/preview.mjs';
 import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
@@ -1457,7 +1458,8 @@ async function main() {
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
     const raw = lint(readOwnText(d.js)),
-      file = path.relative(WS, d.js);
+      file = path.relative(WS, d.js),
+      printHow = {}; // (whether printcheck's findings were kept from an earlier check: said in --json's refs)
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
     const own = (f) => path.relative(WS, f),
       ruleFiles = (b.object.uses || [])
@@ -1507,7 +1509,7 @@ async function main() {
                 code: 'print.reference',
               },
             ]
-          : await printChecks(b, d)),
+          : await printChecks(b, d, printHow)),
         ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
         ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
         ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
@@ -1524,6 +1526,9 @@ async function main() {
         ...(Object.keys(set).length ? { set } : {}),
         orientation: b.object.orientation,
         parts: b.parts.map((p) => ({ name: p.name, role: p.role || 'part' })),
+        ...(printHow.cached != null
+          ? { refs: { print: printHow.cached ? 'print checks: cached' : 'print checks: sliced' } }
+          : {}),
       },
     );
     if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
@@ -2596,10 +2601,12 @@ function changelog(dir, heading, message, reasons) {
   return logFile; // (git's terms: forward slashes)
 }
 
-// An object's print checks: printcheck's, and for parts printed in place, theirs (lib/inplace.mjs)
-async function printChecks(b, d) {
+// An object's print checks: printcheck's (kept by the build and the printer, lib/print-cache.mjs: `how.cached` says
+// whether they were), and for parts printed in place, theirs (lib/inplace.mjs, run every time)
+async function printChecks(b, d, how = {}) {
   const pr = printer(b, d),
-    printed = check(b.triangles, pr, { parts: b.parts });
+    { findings: printed, cached: kept } = printFindings(b, pr);
+  how.cached = kept;
   return b.object.printInPlace
     ? [...printed, ...(await (await import('../lib/inplace.mjs')).inPlaceChecks(b, pr, printed))]
     : printed;
