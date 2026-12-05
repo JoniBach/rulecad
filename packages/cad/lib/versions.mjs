@@ -31,6 +31,16 @@ const runGit = (args) =>
 // cat-file and var start none of them; they are closed all the same.) What a release commits, tags and pushes runs as
 // those commands would by hand: gitAsByHand.
 let closing = null;
+// A list of git's settings (git config --list -z, as bytes) cut into its entries
+function split(list) {
+  const out = [];
+  for (let at = 0; at < list.length;) {
+    const end = list.indexOf(0, at);
+    out.push(list.subarray(at, end < 0 ? list.length : end));
+    at = end < 0 ? list.length : end + 1;
+  }
+  return out;
+}
 function closed() {
   if (closing) return closing;
   const args = [
@@ -41,18 +51,33 @@ function closed() {
     '-c',
     `core.hooksPath=${process.execPath}`,
   ];
-  let list = '';
+  // (as bytes, not text: a name in the settings that is not UTF-8 could not be given back to git as written; and with
+  // room for a long list: cut short, it would leave the programs named past the cut running)
+  let list;
   try {
-    list = runGit(['--no-pager', 'config', '--list', '-z']);
+    list = runProgram(
+      'git',
+      ['--no-pager', 'config', '--list', '-z'],
+      {
+        cwd: WS,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 64 * 1024 * 1024,
+      },
+      GIT,
+    );
   } catch (e) {
     if (e.code === 'ENOENT') throw e; // (git missing: said in plain words)
-    // (settings git can't read: the command itself is refused by git, and says why)
+    // (settings git can't read, or too many to read: git is not run on them, as cad could not tell what they start)
+    throw new Error(
+      `git could not list its settings for this workspace, so cad does not run git here (they may name programs for git to start). ${String(e.stderr || e.message).trim()} Look at the settings (git config --list --show-origin) and put right what is wrong`,
+    );
   }
-  for (const entry of list.split('\0')) {
-    const key = entry.split('\n')[0],
+  for (const bytes of split(list)) {
+    const raw = bytes.subarray(0, bytes.indexOf(10) < 0 ? bytes.length : bytes.indexOf(10)),
+      key = raw.toString('utf8'),
       m = /^filter\.(.*)\.(?:clean|smudge|process)$/s.exec(key) || /^diff\.(.*)\.(?:textconv|command)$/s.exec(key);
     if (!m && key !== 'diff.external') continue;
-    if (key.includes('=') || /[\r\n]/.test(key))
+    if (key.includes('=') || /[\r\n]/.test(key) || !Buffer.from(key, 'utf8').equals(raw))
       throw new Error(
         `git's settings for this workspace name a program under a name cad cannot switch off (${JSON.stringify(key)}), so git is not run. Look at the settings (git config --list --show-origin) and remove that one`,
       );

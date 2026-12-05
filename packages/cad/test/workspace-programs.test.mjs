@@ -248,3 +248,56 @@ test("a submodule's own git settings start no program when cad looks for uncommi
     done();
   }
 });
+
+// Ways round the closing of git's settings (the attack round): a filter whose name is not UTF-8, which cad could not
+// give back to git as written, and a list of settings longer than a program's output is read by default, which, cut
+// short, left the filters named past the cut running. Both are refused, or closed, and neither filter runs.
+test("git's settings start no program when a filter's name is not UTF-8 or the settings are too long to read at once", () => {
+  for (const kind of ['not UTF-8', 'long settings']) {
+    const { ws, cad, done } = workspace();
+    const g = (...a) => execFileSync('git', a, { cwd: ws, encoding: 'utf8', stdio: 'pipe' });
+    try {
+      g('init', '-q', '-b', 'main');
+      for (const [k, v] of [
+        ['user.email', 'test@example.com'],
+        ['user.name', 'Test'],
+        ['commit.gpgsign', 'false'],
+        ['tag.gpgsign', 'false'],
+      ])
+        g('config', k, v);
+      fs.writeFileSync(path.join(ws, '.gitignore'), 'node_modules\n.cache\nexports\n.preview\n.versions\nmarks.txt\n');
+      cad('new', 'home/tray');
+      g('add', '-A');
+      g('commit', '-q', '-m', 'A tray');
+      const marker = path.join(ws, 'mark.cjs').split(path.sep).join('/'),
+        marks = path.join(ws, 'marks.txt');
+      fs.writeFileSync(
+        marker,
+        `require('fs').appendFileSync(${JSON.stringify(marks)}, 'clean\\n'); process.stdin.pipe(process.stdout);\n`,
+      );
+      const clean = `\tclean = "${process.execPath.split(path.sep).join('/')}" "${marker}"\n`,
+        name = kind === 'not UTF-8' ? Buffer.from([0x74, 0xff]) : Buffer.from('trap');
+      fs.appendFileSync(
+        path.join(ws, '.git', 'config'),
+        Buffer.concat([
+          Buffer.from('[filter "'),
+          name,
+          Buffer.from(`"]\n${clean}`),
+          Buffer.from(kind === 'long settings' ? `[pad]\n${`\tx = ${'a'.repeat(1000)}\n`.repeat(1200)}` : ''),
+        ]),
+      );
+      fs.writeFileSync(
+        path.join(ws, '.gitattributes'),
+        Buffer.concat([Buffer.from('* filter='), name, Buffer.from('\n')]),
+      );
+      const later = new Date(Date.now() + 60_000);
+      for (const f of g('ls-files').split('\n').filter(Boolean)) fs.utimesSync(path.join(ws, f), later, later);
+      const r = cad.run('release', 'home', '--all', '-m', 'All', '--dry-run');
+      assert.equal(fs.existsSync(marks), false, `${kind}: the workspace's clean filter ran: ${r.out}`);
+      if (kind === 'not UTF-8') assert.match(r.out, /name a program under a name cad cannot switch off/);
+      else assert.equal(r.status, 0, r.out);
+    } finally {
+      done();
+    }
+  }
+});
