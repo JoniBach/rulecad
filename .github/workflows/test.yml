@@ -113,7 +113,8 @@ jobs:
           node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
     # The fixings migration's guards: screw sizes typed by hand held to the recorded count, and the dimension table's own
-    # tests (what it measures, what it reports as moved, and the order and summary of a run that stops part-way). These
+    # tests (what it measures, what it reports as moved, the order and summary of a run that stops part-way, what it
+    # lists as not compared and the dependencies it builds with, and the command run on a real two-commit diff). These
     # fail the run when they fail.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -125,7 +126,7 @@ jobs:
       - run: npm ci
       - run: >-
           node --test test/fixings-inventory.test.mjs test/dimension-diff.test.mjs test/dimension-diff-moves.test.mjs
-          test/dimension-diff-order.test.mjs
+          test/dimension-diff-order.test.mjs test/dimension-diff-skips.test.mjs test/dimension-diff-cli.test.mjs
   firmware:
     # The Arduino sketches (every folder with a .ino of its own name) compiled for an Uno, and the streamer for a Mega 2560
     # too: a compile error fails the run. Then the streamer runs on a simulated Uno (avr8js, installed for this job only), homed and fed the worked arm's
@@ -188,8 +189,10 @@ jobs:
     # and place (its corner, its centre and how its volume spreads about it, so a part or a hole that moves is a row),
     # each hole and seat v.fixings drew, and where each part of an assembly sits and which way it faces. It is for
     # reading, not a gate: this job does not fail the run (but see "no size change" below).
-    # The summary's first line says how many of how many objects were compared. An object not measured is listed with
-    # why, and the table says nothing about it: an empty table means "nothing compared differs", not "nothing differs".
+    # The summary's first line says how many of how many objects were compared. An object not compared (not measured, or
+    # its build failing the same way at both commits) is listed with why, and the table says nothing about it: an empty
+    # table means "nothing compared differs", not "nothing differs". When package-lock.json differs, each commit is
+    # built with its own lock's dependencies (npm ci, about 20 s more), or the summary says it was not.
     # The commit under test is built first, and the quick objects of both commits before the slow ones (by the times
     # kept from earlier runs); the summary is written afresh as each object is compared. So a run that runs out of time
     # still shows what it compared, its first line says it did not finish, and a warning is left on the run.
