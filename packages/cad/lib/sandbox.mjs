@@ -30,6 +30,7 @@ import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { ALLOWED } from './sandbox-hooks.mjs';
+import { whereIs } from './programs.mjs';
 
 const flag = (() => {
   const f = process.allowedNodeEnvironmentFlags;
@@ -475,7 +476,8 @@ const END_GRACE = 2000,
 // the command runs in: Node's own, which is there for as long as this command runs and which a running Node holds in
 // place anyway. So even where the guard outlives the command (one killed from outside), it holds nothing of the
 // workspace. And a program named without its folder (ps, tasklist) is looked for, on Windows, in the working folder it
-// is given before the PATH: Node's own, then, not a workspace's, where a file of that name could be waiting.
+// is given before the PATH: Node's own, then, not a workspace's, where a file of that name could be waiting. (They are
+// started by the full path programs.mjs finds on PATH all the same, which passes over PATH's folders in the workspace.)
 const AWAY = path.dirname(process.execPath);
 
 /**
@@ -656,7 +658,9 @@ export function processMemory(pid, started) {
             (t) => /"([\d.,\s\u00a0]+)\s*K"\s*$/m.exec(t)?.[1],
           ]
         : ['ps', ['-o', 'rss=', '-p', String(pid)], (t) => /^\s*(\d+)\s*$/.exec(t)?.[1]];
-    const look = execFile(cmd, args, { cwd: AWAY, windowsHide: true, timeout: 5000 }, (e, text) => {
+    const exe = whereIs(cmd); // (by its full path on PATH, never one in the workspace: programs.mjs)
+    if (!exe) return resolve(null);
+    const look = execFile(exe, args, { cwd: AWAY, windowsHide: true, timeout: 5000 }, (e, text) => {
       const kb = e ? null : read(String(text));
       resolve(kb ? Number(kb.replace(/\D/g, '')) * 1024 : null);
     });

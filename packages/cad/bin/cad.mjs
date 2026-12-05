@@ -4,7 +4,7 @@
 import '../lib/node-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { runProgram } from '../lib/programs.mjs';
 import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
 import { estimatesFinding } from '../lib/estimates.mjs';
 import { WS, TOOL, paths, configError, printerOf, asks, trust } from '../lib/workspace.mjs';
@@ -26,6 +26,7 @@ import {
 } from '../lib/design.mjs';
 import {
   git,
+  gitAsByHand,
   tags,
   bump,
   bigger,
@@ -107,11 +108,19 @@ function filamentNotes(parts, fil) {
   ];
 }
 
-// --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files
+// --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
+// lib/programs.mjs)
 const openInSlicer = (f) =>
   process.platform === 'darwin'
-    ? execFileSync('open', ['-a', 'Bambu Studio', f])
-    : execFileSync(process.platform === 'win32' ? 'explorer' : 'xdg-open', [f]);
+    ? runProgram('open', ['-a', 'Bambu Studio', f], {}, 'open, which opens the file in Bambu Studio,')
+    : runProgram(
+        process.platform === 'win32' ? 'explorer' : 'xdg-open',
+        [f],
+        {},
+        process.platform === 'win32'
+          ? "explorer, Windows' file browser,"
+          : 'xdg-open, which opens a file in its program,',
+      );
 
 const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
 
@@ -1249,10 +1258,12 @@ async function main() {
   }
 
   if (cmd === 'agents') {
-    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it)
-    const to = path.join(WS, 'AGENTS.md'),
+    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written through
+    // a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
+    const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
       ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
       record = paths.cache('agents.md');
+    insideWorkspace(path.join(WS, 'CLAUDE.md'));
     // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
     // brought up to date; one edited here is kept, unless --force
     const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
@@ -2439,7 +2450,9 @@ async function since(d) {
 function onlyChanged(allowed) {
   let porcelain, prefix;
   try {
-    porcelain = git('status', '--porcelain', '--untracked-files=all', '--', '.');
+    // (--ignore-submodules=dirty: a submodule's own git, with its own settings, is not asked what changed in it; a
+    // submodule moved to another commit still counts)
+    porcelain = git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty', '--', '.');
     prefix = git('rev-parse', '--show-prefix');
   } catch (e) {
     if (/not a git repository/.test(e.stderr || e.message)) return; // (a dry run outside git: a release is refused first)
@@ -2510,10 +2523,18 @@ function commitAndTag(paths, subject, tag, message, kept) {
   }
   let step = 'commit';
   try {
-    git('add', '--', ...paths);
-    git('commit', '-q', '-m', subject, ...(opt('trailer') ? ['--trailer', opt('trailer')] : []), '--', ...paths); // only these, whatever else is staged
+    gitAsByHand('add', '--', ...paths);
+    gitAsByHand(
+      'commit',
+      '-q',
+      '-m',
+      subject,
+      ...(opt('trailer') ? ['--trailer', opt('trailer')] : []),
+      '--',
+      ...paths,
+    ); // only these, whatever else is staged
     step = 'tag';
-    git('tag', '-a', tag, '-m', message);
+    gitAsByHand('tag', '-a', tag, '-m', message);
   } catch (e) {
     let undone = true;
     try {
@@ -2535,8 +2556,8 @@ function commitAndTag(paths, subject, tag, message, kept) {
   }
   if (opt('push'))
     try {
-      git('push', '-q', 'origin', 'HEAD');
-      git('push', '-q', 'origin', tag);
+      gitAsByHand('push', '-q', 'origin', 'HEAD');
+      gitAsByHand('push', '-q', 'origin', tag);
     } catch (e) {
       throw new Error(
         `released and tagged ${tag} here, but not pushed: git said ${gitSaid(e)}. Push it when you can: git push --follow-tags`,

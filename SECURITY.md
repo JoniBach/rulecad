@@ -39,6 +39,9 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 - **Files cad reads:** a rule file, layout, model link, mesh or other file read as data that makes `cad` or a package
   run code, write outside where it should, or read files it was not asked to. rulecad never runs code from a link, a
   rule file or a layout.
+- **Programs cad starts:** a `cad` command that starts a program lying in the workspace, by its name (git, `gh`, the
+  file browser) or through the git settings and hooks in the workspace's `.git` folder (see Programs cad starts in the
+  cad README). The one exception is below.
 - **Publishing:** anything that would let someone publish a package under rulecad's name, or change one, without the
   maintainers.
 
@@ -49,6 +52,10 @@ Fixes go into the newest version of each package on npm. Older versions are not 
   yourself, or called `build` with `{ trusted: true }`, its designs run with your rights. That they can then do
   anything you can is not a fault: run only designs you trust. A workspace that gets any of this without `cad trust`
   having been run in it is a fault: please report it.
+- **`cad release` runs git as you would.** A release commits, tags and pushes as `git commit`, `git tag` and `git push`
+  do by hand, so the repository's own hooks, filters, signing and push settings run. In a workspace that came from
+  someone else with its `.git` folder, look at its `.git/config` and `.git/hooks` first, or start its git afresh (move
+  `.git` aside, then `git init`). Every other git command `cad` runs starts none of them.
 - What the cad README already says the sandbox does not shut, such as the network before Node 25, unless you find a
   way through that it does not describe.
 - Faults in Node, JSCAD, a browser or another project rulecad uses: please report those to that project (tell us too

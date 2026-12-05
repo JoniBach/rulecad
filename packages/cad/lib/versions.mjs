@@ -5,7 +5,6 @@
 // A project release (keyboard@1.0.0) records which version of each object it contains.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -15,9 +14,87 @@ import { readJson, readOwnText } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
+import { runProgram } from './programs.mjs';
+import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 
-export const git = (...args) =>
-  execFileSync('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
+// git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
+const GIT = 'git, which keeps releases,';
+const runGit = (args) =>
+  runProgram('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
+
+// git's own settings can name programs for it to run, and a workspace that comes with its .git folder (an archive, a
+// copy) brings its .git/config and .git/hooks with it. Of the commands cad runs to read a workspace's releases and
+// changes, git status (and write-tree) start such programs: the file system monitor (core.fsmonitor), a filter driver
+// that cleans each file it compares (filter.<name>.clean, .process, chosen by the workspace's .gitattributes) and the
+// post-index-change hook. So every git command cad runs to read has them closed on its command line: the monitor
+// off, hooks looked for in a file (so none is found), no index written back (--no-optional-locks), no pager, and every
+// filter and diff program git's settings name blanked. (for-each-ref, tag -l, show <tag>:<file>, ls-tree, rev-parse,
+// cat-file and var start none of them; they are closed all the same.) What a release commits, tags and pushes runs as
+// those commands would by hand: gitAsByHand.
+let closing = null;
+// A list of git's settings (git config --list -z, as bytes) cut into its entries
+function split(list) {
+  const out = [];
+  for (let at = 0; at < list.length;) {
+    const end = list.indexOf(0, at);
+    out.push(list.subarray(at, end < 0 ? list.length : end));
+    at = end < 0 ? list.length : end + 1;
+  }
+  return out;
+}
+function closed() {
+  if (closing) return closing;
+  const args = [
+    '--no-pager',
+    '--no-optional-locks',
+    '-c',
+    'core.fsmonitor=', // (empty, not false: git before 2.36 would run a program named "false" as the monitor)
+    '-c',
+    `core.hooksPath=${process.execPath}`,
+  ];
+  // (as bytes, not text: a name in the settings that is not UTF-8 could not be given back to git as written; and with
+  // room for a long list: cut short, it would leave the programs named past the cut running)
+  let list;
+  try {
+    list = runProgram(
+      'git',
+      ['--no-pager', 'config', '--list', '-z'],
+      {
+        cwd: WS,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 64 * 1024 * 1024,
+      },
+      GIT,
+    );
+  } catch (e) {
+    if (e.code === 'ENOENT') throw e; // (git missing: said in plain words)
+    // (settings git can't read, or too many to read: git is not run on them, as cad could not tell what they start)
+    throw new Error(
+      `git could not list its settings for this workspace, so cad does not run git here (they may name programs for git to start). ${String(e.stderr || e.message).trim()} Look at the settings (git config --list --show-origin) and put right what is wrong`,
+    );
+  }
+  for (const bytes of split(list)) {
+    const raw = bytes.subarray(0, bytes.indexOf(10) < 0 ? bytes.length : bytes.indexOf(10)),
+      key = raw.toString('utf8'),
+      m = /^filter\.(.*)\.(?:clean|smudge|process)$/s.exec(key) || /^diff\.(.*)\.(?:textconv|command)$/s.exec(key);
+    if (!m && key !== 'diff.external') continue;
+    if (key.includes('=') || /[\r\n]/.test(key) || !Buffer.from(key, 'utf8').equals(raw))
+      throw new Error(
+        `git's settings for this workspace name a program under a name cad cannot switch off (${JSON.stringify(key)}), so git is not run. Look at the settings (git config --list --show-origin) and remove that one`,
+      );
+    args.push('-c', `${key}=`);
+    if (key.startsWith('filter.')) args.push('-c', `filter.${m[1]}.required=false`);
+  }
+  return (closing = args);
+}
+
+/** A git command, run in the workspace with every program git's settings name closed (above). */
+export const git = (...args) => runGit([...closed(), ...args]);
+/**
+ * A git command run as it would be by hand, the repository's hooks and settings in force: only for what a release
+ * commits, tags and pushes (the cad README, "Programs cad starts"), where the user's own hooks and signing are wanted.
+ */
+export const gitAsByHand = (...args) => runGit(args);
 
 // ---------- semver: @rulecad/versions ----------
 export { parse, bump, newer, bigger, compare } from '@rulecad/versions';
@@ -128,11 +205,31 @@ const importedBy = (from, text) =>
 // projects/<project>/objects/<object>.js, …/rules/x1c.json), so that what the design imports by a path is found there
 // as it was, and what it imports from a package is found in the workspace's node_modules, above.
 // put: a file of the release written there from its tag (false when the tag has no such file)
+// A workspace cloned from someone else may bring a .versions/ of its own, and a link there (.versions itself, a
+// version's folder, a folder in its tree, one of its files) would have the tool write a file of the stranger's choosing
+// outside the workspace, remove a folder there, or read a file from elsewhere as the release's design (and send it out
+// in a model link). So nothing under .versions/ is written, read or removed through a link (cache-file.mjs notOwn,
+// the guard .cache/ has too): one found is refused, named, and nothing is written or removed (issue #696).
+function linkRefused(bad) {
+  const name = path.relative(WS, bad) || bad;
+  throw Object.assign(
+    new Error(
+      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${WS}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
+    ),
+    { code: 'versions.link', file: bad },
+  );
+}
+// A path under .versions/ that may be read or written: it, and every folder on its way, plain or not there yet
+const ownVersionPath = (p, folder = false) => {
+  const bad = notOwn(p, WS, { folder });
+  if (bad) linkRefused(bad);
+  return p;
+};
 function treeOf(tag, base) {
   const show = (f) => git('show', `${tag}:./${f}`); // (./: from the workspace, which may be below the repository's root)
   const put = (f) => {
     if (!isWorkspacePath(f)) return false;
-    const to = path.join(base, ...f.split('/'));
+    const to = ownVersionPath(path.join(base, ...f.split('/'))); // (a file there already is read: not through a link)
     if (fs.existsSync(to)) return true;
     let text;
     try {
@@ -140,8 +237,7 @@ function treeOf(tag, base) {
     } catch {
       return false;
     }
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, text);
+    writeOwnFile(to, text, linkRefused);
     return true;
   };
   // A design's file, and those it imports by a path, in turn (as written: what it imports as it runs is in the record)
@@ -210,11 +306,11 @@ export function materialise(d, version) {
   const base = paths.versions(d.project, `${d.name}@${version}`);
   // A file already in the folder is used as it is (treeOf), so the folder is made afresh when it was written from
   // another tag of the same name (one deleted and made again) or by an earlier version of the tool (another layout)
-  const stamp = path.join(base, '.tag');
+  // (.versions, the project's folder there and the version's: plain folders, or not there yet; the same for its stamp)
+  const stamp = ownVersionPath(path.join(ownVersionPath(base, true), '.tag'));
   if (fs.existsSync(base) && (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== id))
-    fs.rmSync(base, { recursive: true, force: true });
-  fs.mkdirSync(base, { recursive: true });
-  fs.writeFileSync(stamp, id);
+    removeOwnFolder(base, linkRefused);
+  writeOwnFile(stamp, id, linkRefused);
   const t = treeOf(tag, base);
   // (names from the release's own file, each written as a file here: plain names only, never ../)
   const object = JSON.parse(t.show(rel(d.json)));
