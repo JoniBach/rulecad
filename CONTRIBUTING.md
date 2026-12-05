@@ -124,6 +124,16 @@ or say why it does not.
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
+- **The dimension diff.** Every pull request's checks include a table of what the change moves in the kit's own
+  designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does). Run it yourself with
+  `node scripts/dimension-diff.mjs main .` (your working tree against `main`; `--only <text>` for some objects, `--md`
+  for the table). Its first lines say how many of how many objects were compared and how the rest divide: made from
+  the same files at both, built again alike, differing, or not compared; each one not compared is listed with why
+  (left out, stopped for its memory, or its build fails the same way at both commits). When `package-lock.json`
+  differs, each commit is built with the dependencies its own lock names (installed once with `npm ci` into the
+  temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy of each commit it builds in
+  the system's temporary folder: copies unused for a day go at its next run, and `--clean` removes them all. A
+  pull request labelled "no size change" fails when the table has a row. Its tests are `test/dimension-diff*.test.mjs`.
 - Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
 - Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
 - **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.

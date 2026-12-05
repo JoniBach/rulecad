@@ -95,7 +95,7 @@ test('a run stopped part-way still writes the rows it compared and the N of M li
       'Dimension diff, base to head: 3 of 4 objects compared (the run was stopped before it finished).',
     );
     assert.match(md, /\| w\/p\/b \| part body volume \(mm³\) \| 20 \| 25 \|/, 'the row compared before the stop');
-    assert.match(md, /Not measured \(1\)/);
+    assert.match(md, /Not compared \(1\)/);
     assert.match(md, /- w\/p\/d: the run was stopped first/);
     const s = JSON.parse(fs.readFileSync(status, 'utf8'));
     assert.deepEqual(
