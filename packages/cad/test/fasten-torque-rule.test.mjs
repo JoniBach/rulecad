@@ -45,29 +45,33 @@ test('fasten.torque: a torque given for a steel screw into a printed thread is h
   try {
     const { write, check } = fastened(ws);
     // By hand: with its washer the M3x12 cap engages 6.5 mm of the PLA pilot, 0.875 π 3 × 6.5 = 53.603 mm² at
-    // 35 / √3 = 20.207 MPa (pla.strength_z), which strips at about 1083 N: half that is 541.6 N, 0.32 N m rounded down;
-    // the whole of it is 0.65 N m
-    write({ fasten: { torque: 0.3, washer: true } });
+    // 35 / √3 = 20.207 MPa (pla.strength_z), over the share of the standard's tooth the pilot leaves (issue #710): drawn
+    // 2.9 mm, it prints 2.8 mm (less x1c.hole_comp 0.1 mm), a tooth 0.1 mm deep of the standard's 0.271 mm. It strips at
+    // about 399.7 N: half that is 199.9 N, 0.11 N m rounded down; the whole of it is 0.23 N m
+    write({ fasten: { torque: 0.1, washer: true } });
     let r = check();
     let t = r.of('fasten.torque');
     assert.ok(t.length && t.every((x) => x.level === 'pass'), t.map((x) => x.text).join('\n'));
-    assert.match(t[0].text, /at 0\.3 N m the screw clamps with about 500 N .*2\.17 times under the 1083 N its thread/);
-    // 0.5 N m clamps with 833.3 N, 77% of the strip: it warns, naming the torque to keep to
-    write({ fasten: { torque: 0.5, washer: true } });
+    assert.match(
+      t[0].text,
+      /at 0\.1 N m the screw clamps with about 166\.7 N .*2\.4 times under the 400 N its thread in pla, in its 2\.8 mm pilot as printed, is/,
+    );
+    // 0.2 N m clamps with 333.3 N, 83% of the strip: it warns, naming the torque to keep to
+    write({ fasten: { torque: 0.2, washer: true } });
     r = check();
     t = r.of('fasten.torque');
     assert.equal(t[0].level, 'warn', t[0].text);
     assert.match(
       t[0].text,
-      /at 0\.5 N m the screw clamps with about 833\.3 N .*more than half the 1083 N its thread in pla is estimated to strip at.*Tighten to 0\.32 N m at most/,
+      /at 0\.2 N m the screw clamps with about 333\.3 N .*more than half the 400 N its thread in pla, in its 2\.8 mm pilot as printed, is estimated to strip at.*Tighten to 0\.11 N m at most/,
     );
-    assert.equal(t[0].values.most, 0.32);
-    // 0.8 N m clamps with 1333.3 N, past the strip: it fails
-    write({ fasten: { torque: 0.8, washer: true } });
+    assert.equal(t[0].values.most, 0.11);
+    // 0.3 N m clamps with 500 N, past the strip: it fails
+    write({ fasten: { torque: 0.3, washer: true } });
     r = check();
     t = r.of('fasten.torque');
     assert.equal(t[0].level, 'fail', t[0].text);
-    assert.match(t[0].text, /strips the thread\. Tighten to 0\.32 N m at most/);
+    assert.match(t[0].text, /strips the thread\. Tighten to 0\.11 N m at most/);
   } finally {
     done();
   }
@@ -77,10 +81,11 @@ test('fasten.load: two screws, one loaded, are reckoned at the torque both are t
   const { ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // An M3x10 with its washer engages 4.5 mm of PLA, stripping at about 750 N (35 MPa across the layers). On its own
-    // the unloaded screw 1 would be tightened to 0.22 N m (366.7 N, held to half the strip, 375 N), the loaded screw 2
-    // to 0.21 N m (350 N, half the strip less its 9.8 N of pull): both are tightened to 0.21 N m, so screw 2, pulled
-    // the harder, has the lower margin
+    // An M3x10 with its washer engages 4.5 mm of PLA, stripping at about 276.7 N (35 MPa across the layers, over the
+    // 0.369 of the standard's tooth its pilot leaves as printed, issue #710). On its own the unloaded screw 1 would be
+    // tightened to 0.08 N m (133.3 N, held to half the strip, 138.4 N), the loaded screw 2 to 0.07 N m (116.7 N, half
+    // the strip less its 9.8 N of pull): both are tightened to 0.07 N m, so screw 2, pulled the harder, has the lower
+    // margin
     write({
       fasten: { washer: true, length: 10 },
       more: { gravity: [0, 0, 1], loads: [{ mass: 1, at: 'bracket.h2' }] },
@@ -91,7 +96,7 @@ test('fasten.load: two screws, one loaded, are reckoned at the torque both are t
     assert.ok(!/screw 1 \(bracket\.h1\) takes the most/.test(load.text), load.text);
     const [one, two] = load.values.screws;
     assert.ok(two.margin < one.margin, `screw 1 ${one.margin}, screw 2 ${two.margin}`);
-    assert.equal(load.values.torque, 0.21);
+    assert.equal(load.values.torque, 0.07);
     // a load so light both screws hold the same margin to the hundredth: they share it, and neither is named alone
     write({ more: { gravity: [0, 0, 1], loads: [{ mass: 0.001, at: 'bracket.h2' }] } });
     r = check();

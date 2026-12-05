@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same screws done up to 0.1 N m into pilots drawn 2.9 mm, 2.8 mm as printed: the 167 N clamp is under half the 390 N the thread strips at",
+  "code": "fasten.torque",
+  "level": "pass",
+  "must_not": ["fasten.torque"]
+}

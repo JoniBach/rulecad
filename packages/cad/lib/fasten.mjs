@@ -856,6 +856,66 @@ function seatMost(fx, force, full = Infinity) {
     Math.min((DEFAULTS.nut_factor.value * fx.major * force) / DEFAULTS.load_margin.value / 1000, full),
   );
 }
+// The hole a bought screw forms or meets its thread in, as @rulecad/fixings' stripping and screwLoad take it (their
+// `hole`), so the thread's strength is worked on the tooth that hole leaves and not on the standard's full tooth
+// (issue #710). A wider hole leaves a shallower tooth, which strips sooner.
+// - A pilot or a hole to tap, in a printed part: the hole as printed, which is the size drawn less the printer's
+//   hole_comp (a printed hole comes out that much small), never less than the thread's basic minor diameter (where the
+//   standard's tooth already stands whole). hole_comp is an estimate on the X1C ("common FDM practice"), so the size
+//   it gives is one too: the finding says so. A printer whose hole_comp is 0 prints a hole as drawn.
+// - The same in a part that is not printed (a reference, a circuit board, a bought plate): as drawn, being drilled.
+// - A thread drawn to print: its model, as fixings draws it for this printer, whose drawn tips fixings reads as they
+//   stand; the model whose tips are those measured (drawn for a printed bolt, or for a bought screw), else the tips as
+//   measured. Null for any other end (a nut, an insert, a motor's or a beam's own thread: a cut thread, whole)
+// comp: the printer's hole_comp, as a rest ({ name, value, kind }), or null; tol: FASTEN.size, mm
+function threadHole(F, fx, { kind, d, free, drilled, comp, tol }) {
+  const D1 = r3(fx.major - 1.0825 * fx.pitch),
+    trust = (k) => (k === 'measured' ? 'measured' : k === 'spec' ? "a standard's figure" : `${an(k)} ${k} figure`);
+  if (kind === 'pilot' || kind === 'tap') {
+    const what = kind === 'pilot' ? 'pilot' : 'hole to tap',
+      take = !drilled && comp && comp.value > 0 ? comp.value : 0,
+      held = d - take < D1,
+      printed = r3(held ? D1 : d - take);
+    const short = `its ${mm(printed)} mm ${what} as ${drilled ? 'drilled' : 'printed'}`,
+      says = drilled
+        ? `${short} (the part is not printed: drilled as drawn)`
+        : take
+          ? `${short} (${mm(r3(d))} mm drawn less ${comp.name} ${mm(take)} mm${held ? `, held at the thread's basic minor diameter, ${mm(D1)} mm` : ''}; ${comp.name} is ${trust(comp.kind)}, so the size printed is an estimate)`
+          : `${short} (the size drawn: the printer's hole_comp is 0, so the size printed is an estimate)`;
+    return { hole: printed, diameter: printed, drawn: r3(d), comp: take, short, says };
+  }
+  if (kind === 'thread') {
+    const models = [{}, { mate: 'bought' }].flatMap((o) => {
+      try {
+        return [F.threadModel(fx, { internal: true, length: fx.pitch * 4, ...o })];
+      } catch {
+        return []; // (no thread the fixings draw for it this way)
+      }
+    });
+    const t = models
+      .filter((m) => Math.abs(m.drawn.minor - free) <= tol)
+      .sort((p, q) => Math.abs(p.drawn.minor - free) - Math.abs(q.drawn.minor - free))[0];
+    if (t)
+      return {
+        hole: t,
+        diameter: t.drawn.minor,
+        drawn: t.drawn.minor,
+        comp: 0,
+        short: `a printed thread whose tips are ${mm(t.drawn.minor)} mm across as drawn`,
+        says: `its thread's tips, ${mm(t.drawn.minor)} mm across as drawn for ${t.mate === 'bought' ? 'a bought screw' : 'a printed bolt'} (threadModel)`,
+      };
+    if (free < fx.major)
+      return {
+        hole: r3(free),
+        diameter: r3(free),
+        drawn: r3(free),
+        comp: 0,
+        short: `a printed thread whose tips are ${mm(r3(free))} mm across as drawn`,
+        says: `its thread's tips, ${mm(r3(free))} mm across as drawn`,
+      };
+  }
+  return null;
+}
 // "into" as a slot on a beam (x1.top, x1.top.2, x1.top@120): the beam, the face's slots the screws may go in, the distance
 // where one is given; null where into is not a beam's face (a part, or a beam's end: a tap there is read from its ops)
 function slotInto(s, n, what) {
@@ -1470,6 +1530,8 @@ export function fastenOf(s, worlds, opts = {}) {
     const clr = { close: drawn('close'), normal: drawn('clearance'), loose: drawn('loose') },
       clrOf = clr,
       sizeTol = FASTEN.size.value;
+    // the printer's hole_comp, as a printed clearance hole rests on it (null where the printer's is 0)
+    const compRest = (clr.normal ?? drawn('tap'))?.rests.find((q) => /hole_comp$/.test(q.name)) ?? null;
     // A circuit board's holes are drilled by its fab, not printed: held to the thread's clearance holes as they stand
     const drilled = (n) =>
       typeof fx.figures[n]?.value === 'number'
@@ -2003,11 +2065,20 @@ export function fastenOf(s, worlds, opts = {}) {
                 : basis.kind === 'spec'
                   ? "a standard's figure"
                   : `${/^[aeiou]/.test(basis.kind) ? 'an' : 'a'} ${basis.kind} figure`;
+          // (a bought screw's thread in the hole: a printed bolt's strength is its own, printedBoltModel's)
+          if (hit.kind !== 'insert' && !fx.printed)
+            end.hole = threadHole(F, fx, {
+              kind: hit.kind,
+              d: end.d,
+              drilled: isBoard(B),
+              comp: compRest,
+              tol: sizeTol,
+            });
           say(
             'fasten.end',
             'pass',
-            `ends in ${x.into}, in ${hit.says}: ${mm(end.d)} mm as drawn (${basis.rule}, ${trust}), ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}`,
-            endValues,
+            `ends in ${x.into}, in ${hit.says}: ${mm(end.d)} mm as drawn (${basis.rule}, ${trust}), ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
+            end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
           );
           if (hit.kind === 'insert') {
             try {
@@ -2018,11 +2089,12 @@ export function fastenOf(s, worlds, opts = {}) {
           }
         } else if (threaded) {
           end.kind = 'thread';
+          end.hole = fx.printed ? null : threadHole(F, fx, { kind: 'thread', free: end.free, tol: sizeTol });
           say(
             'fasten.end',
             'pass',
-            `ends in ${x.into}, in a thread drawn to print, ${mm(end.free)} mm across its crests, ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}`,
-            endValues,
+            `ends in ${x.into}, in a thread drawn to print, ${mm(end.free)} mm across its crests, ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
+            end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
           );
         } else if (isClearance)
           say(
@@ -2164,6 +2236,7 @@ export function fastenOf(s, worlds, opts = {}) {
       sc.engaged = end.kind ? r3(Math.max(0, Math.min(inThread, avail))) : 0;
       sc.endKind = end.kind ?? null;
       sc.intoMaterial = intoMat.known ? intoMat.name : null;
+      sc.hole = end.hole ?? null; // (the hole the thread is in, as fixings' stripping takes it: threadHole)
       sc.bear = (washer ? washer.diameter : (head?.across ?? fx.major * 2)) / 2;
       sc.length = L;
       sc.model = model;
@@ -2173,9 +2246,15 @@ export function fastenOf(s, worlds, opts = {}) {
       // preload to the thread's stripping load over fixings.load_margin, as screwLoad does. A stripping load is an estimate
       // and a torque's clamp scatters by a quarter to a third, so the seat alone may ask more than the thread takes
       let threadMost = null; // { torque, strip }: rounded down to the hundredth, as screwLoad's
+      // (what the thread is in, said with the hole that sets the depth of its tooth: issue #710)
+      const threadIn = `${sc.intoMaterial}${sc.hole ? `, in ${sc.hole.short},` : ''}`;
       if (!fx.printed && ['pilot', 'tap', 'thread'].includes(sc.endKind) && sc.intoMaterial && sc.engaged > 0) {
         try {
-          const strip = F.stripping(fx, { depth: sc.engaged, material: sc.intoMaterial }).strip;
+          const strip = F.stripping(fx, {
+            depth: sc.engaged,
+            material: sc.intoMaterial,
+            ...(sc.hole ? { hole: sc.hole.hole } : {}),
+          }).strip;
           threadMost = {
             strip,
             torque:
@@ -2189,7 +2268,7 @@ export function fastenOf(s, worlds, opts = {}) {
       }
       const threadSays = (t) =>
         threadMost && threadMost.torque < t
-          ? `; its thread in ${sc.intoMaterial} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten to ${mm(threadMost.torque)} N m at most, half that`
+          ? `; its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten to ${mm(threadMost.torque)} N m at most, half that`
           : ''; // (where the thread holds a screw to less than the seat)
       const lenValues = { length: L, grip: r3(grip), into: r3(inEnd) },
         under = `${mm2(grip)} mm under its head${washer ? ' (its washer with it)' : ''}`;
@@ -2580,7 +2659,7 @@ export function fastenOf(s, worlds, opts = {}) {
                   say(
                     'fasten.seat',
                     'fail',
-                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, within: give "washer": true` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${sc.intoMaterial} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
+                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, within: give "washer": true` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
                     { ...v2, pressure: +p.toFixed(1), ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
                   );
               }
@@ -2601,7 +2680,7 @@ export function fastenOf(s, worlds, opts = {}) {
           force = (torque * 1000) / (K * fx.major),
           strip = threadMost.strip,
           level = force * want <= strip + 1e-9 ? 'pass' : force <= strip + 1e-9 ? 'warn' : 'fail',
-          of = `the ${mm(+strip.toFixed(0))} N its thread in ${sc.intoMaterial} is estimated to strip at`;
+          of = `the ${mm(+strip.toFixed(0))} N its thread in ${threadIn} is estimated to strip at`;
         say(
           'fasten.torque',
           level,
@@ -2890,7 +2969,7 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
           tension: Math.max(0, pick.tension),
           shear: pick.shear,
           ...(threaded
-            ? { depth: sc.engaged, material: sc.intoMaterial }
+            ? { depth: sc.engaged, material: sc.intoMaterial, ...(sc.hole ? { hole: sc.hole.hole } : {}) }
             : ['insert', 'nut'].includes(sc.endKind)
               ? { end: sc.endKind }
               : {}),
@@ -3162,7 +3241,12 @@ function loadSays(s, f, rel, lead) {
     .join(' and ');
   const carries = `${L.beyond.join(', ')}, ${mm(+L.kg.toFixed(3))} kg${L.hung ? ` with the load${L.hung > 1 ? 's' : ''} hung on ${L.beyond.length > 1 ? 'them' : 'it'}` : ''}${motor ? `, and ${motor}` : ''}`;
   const x0 = w.r.findings[0],
-    rests = L.rests.length ? ` It rests on estimates: ${L.rests.join(', ')}` : '';
+    rests = L.rests.length ? ` It rests on estimates: ${L.rests.join(', ')}` : '',
+    // (the hole its thread is in, whose size sets the depth of the tooth: issue #710)
+    holeSays =
+      w.sc.hole && w.r.proof != null && w.r.strip != null
+        ? `. Its thread's strength is worked on ${w.sc.hole.short}`
+        : '';
   // the screw that takes the most, or, where several hold the same margin to the hundredth, all of them alike: the one
   // whose figures follow is the one pulled harder
   const tied = L.alike.length > 1 ? L.alike : null,
@@ -3180,6 +3264,7 @@ function loadSays(s, f, rel, lead) {
     shear: r1(w.shear),
     preload: w.r.preload.force,
     torque: w.r.preload.torque,
+    ...(w.sc.hole && w.r.proof != null && w.r.strip != null ? { strip: w.r.strip, hole: w.sc.hole.diameter } : {}),
     kg: +L.kg.toFixed(4),
     ...(L.share != null ? { share: L.share } : {}),
     screws: L.screws.map((x) => ({
@@ -3191,7 +3276,7 @@ function loadSays(s, f, rel, lead) {
   };
   f(
     x0.level,
-    `${lead} carry ${carries}: ${most}: ${x0.text}${L.tighten != null && rel.torque == null ? `. Tighten to ${mm(L.tighten)} N m` : ''}.${rests}`,
+    `${lead} carry ${carries}: ${most}: ${x0.text}${holeSays}${L.tighten != null && rel.torque == null ? `. Tighten to ${mm(L.tighten)} N m` : ''}.${rests}`,
     x0.level === 'pass' ? null : `${rel.label}: load`,
     {
       code: 'fasten.load',
@@ -3207,7 +3292,8 @@ function loadSays(s, f, rel, lead) {
     },
   );
   if (L.slip) {
-    const y = L.slip.r.findings[1];
+    // (by its code: a hole that leaves shallow teeth comes before it, issue #710)
+    const y = L.slip.r.findings.find((q) => q.code === 'screwLoad.slip');
     f(y.level, `${lead}: ${who(L.slip)}: ${y.text}`, y.level === 'pass' ? null : `${rel.label}: slips`, {
       code: 'fasten.load',
       at: L.slip.sc.at.map(r3),

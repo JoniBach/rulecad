@@ -6392,13 +6392,15 @@ What the check says, screw by screw:
 - `fasten.engagement`: 6.6 mm of thread in PLA where `m3.pilot_depth` asks 5 mm; 4.6 mm in the insert, where
   `fixings.insert_engagement` asks a diameter or the whole insert; the nut's whole 2.4 mm.
 - `fasten.seat`: the cap heads sit flat, 3 mm down their counterbores, and PLA under them, out to the head's 5.07 mm
-  bearing face, takes 414 N, a tightening of 0.25 N m, so they are tightened to 0.12 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
+  bearing face, takes 371 N, a tightening of 0.22 N m, so they are tightened to 0.11 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
 - `fasten.access`: a 2.5 mm hex key reaches each cap head along its axis, and a 2 mm key each countersunk head, with
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
-- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.12 N m, half what the seat under the head
-  takes, and the pilot's thread in PLA holds that preload and the pull 5.7 times over; the back screws hold 32.6 times
-  the load, the screw first (the nut's thread is steel and not checked). Each holds its shear by friction 3.5 and 3.6
-  times over. The torque on the back screws is given (0.3 N m), because the check holds the
+- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.11 N m, half what the seat under the head
+  takes, and the pilot's thread in PLA holds that preload and the pull 2 times over, just the kit's margin. The thread
+  is worked on the pilot as it prints, 2.8 mm (2.9 mm drawn less `x1c.hole_comp`): it leaves the screw a tooth about a
+  third as deep as the standard's, so it strips at about 406 N, an estimate until the pilot's strip torque is
+  measured. The back screws hold 32.6 times the load, the screw first (the nut's thread is steel and not checked).
+  Each holds its shear by friction 3.2 and 3.6 times over. The torque on the back screws is given (0.3 N m), because the check holds the
   pressure under a flat seat and not yet on a countersink's cone.
 
 Each relation is reckoned as if it held the bracket alone, so the two figures are each the worst case. They rest on

@@ -182,8 +182,9 @@ test('fasten: a bracket screwed to a base passes; moved 1 mm, a 3 mm hole, a sho
     );
     assert.match(
       r.of('fasten.seat')[0].text,
-      /a flat seat on bracket, whole out to the head's 5\.5 mm; on pla \(35 MPa\) its 10\.6 mm², out to the head's 5\.07 mm bearing face, takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\); the M3 washer would raise what it takes to 1012 N, so it could be tightened to 0\.24 N m$/,
-    ); // (on its washer the seat takes 0.3 N m at most, more than the 0.24 half what the pilot strips at: the thread's)
+      /a flat seat on bracket, whole out to the head's 5\.5 mm; on pla \(35 MPa\) its 10\.6 mm², out to the head's 5\.07 mm bearing face, takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\); its thread in pla, in its 2\.8 mm pilot as printed, strips at about 30[78] N, an estimate, so tighten to 0\.09 N m at most, half that$/,
+    ); // (the pilot, 2.8 mm as printed, leaves 0.37 of the standard's tooth (issue #710): 5 mm of it strips at 307.5 N, so
+    // half that is 0.09 N m, under the seat's 0.11; a washer, which lets the seat take more, would not let it go further)
     // every finding points at the screw: under its head, and from there to its tip
     for (const x of r.findings.filter((y) => y.code.startsWith('fasten.'))) {
       assert.deepEqual(x.at, [-12, 0, 17]);
@@ -526,19 +527,20 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
       'each nut lies in its slot, flats to the walls',
     );
     // a tightening torque is held against what the head sits on, and the washer that brings it within is named; with it, it passes.
-    // Past half what the thread strips at (0.24 N m for 5 mm of PLA pilot) the washer is not named: the torque is
-    write({ fasten: { torque: 0.2 } });
-    r = check(); // (0.2 N m clamps with 333.3 N: 31.5 MPa under the head, on its 5.07 mm bearing face, within PLA's 35)
+    // Past half what the thread strips at (0.09 N m for 5 mm of PLA pilot, 2.8 mm as printed) the washer is not named:
+    // the torque is
+    write({ fasten: { torque: 0.09 } });
+    r = check(); // (0.09 N m clamps with 150 N: 14.2 MPa under the head, on its 5.07 mm bearing face, within PLA's 35)
     assert.deepEqual(r.fails, []);
     write({ fasten: { torque: 0.45 } });
     r = check();
-    assert.deepEqual(r.fails, ['fasten.seat']);
+    assert.deepEqual(r.fails, ['fasten.seat', 'fasten.torque']);
     assert.match(
       r.of('fasten.seat')[0].text,
-      /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength is 35 MPa\. The seat takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\), or spread the load wider$/,
+      /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength is 35 MPa\. The seat takes 3[67]\d N \(0\.22 N m\), and its thread in pla, in its 2\.8 mm pilot as printed, strips at about 30[78] N, an estimate: tighten to 0\.09 N m at most, half that$/,
     );
-    // and 750 N is past half what the pilot strips at (833 N): fasten.torque warns
-    assert.equal(r.of('fasten.torque')[0].level, 'warn', r.of('fasten.torque')[0].text);
+    // and 750 N is past what the pilot strips at (307.5 N, issue #710): fasten.torque fails
+    assert.equal(r.of('fasten.torque')[0].level, 'fail', r.of('fasten.torque')[0].text);
     write({ base: { end: 'trap' }, fasten: { torque: 0.45 } });
     r = check(); // (into a steel nut: the seat alone, and the washer brings it within)
     assert.match(
@@ -546,8 +548,8 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
       /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength is 35 MPa\. The M3 washer, 7 mm across, brings it to 2\d(\.\d)? MPa, within: give "washer": true/,
     );
     write({ fasten: { torque: 0.45, washer: true } });
-    r = check();
-    assert.deepEqual(r.fails, []);
+    r = check(); // (the washer brings the seat within; the pilot's thread still strips at that torque)
+    assert.deepEqual(r.fails, ['fasten.torque']);
     assert.match(
       r.of('fasten.seat')[0].text,
       /whole out to the washer's 7 mm; at 0\.45 N m the screw clamps with 750 N, 2\d(\.\d)? MPa under the washer on pla/,
@@ -740,8 +742,8 @@ test('fasten: access and order: the key reaches each head, a part over a screw g
     assert.deepEqual(r.of('fasten.access')[0].values, { key: 2.5, radius: 1.375, reach: 58.5 });
     // each step names its screws, their key and how tight, where no torque is given: half what the seat under the head
     // takes (370 N on its 5.07 mm bearing face at PLA's 35 MPa, so 185 N: 0.2 × 3 × 185 / 1000 = 0.111 N m, rounded down
-    // to 0.11), held to half what the thread strips at (5 mm of PLA pilot strips at 833.2 N, half is 416.6 N, 0.24 N m):
-    // the seat's
+    // to 0.11), held to half what the thread strips at (5 mm of PLA pilot, 2.8 mm as printed, strips at 307.5 N, half is
+    // 153.7 N, 0.09 N m): the thread's
     const order = JSON.parse(cad('order', 'demo/joint', '--json'));
     assert.deepEqual(order.steps[1].fasteners, [
       {
@@ -749,12 +751,12 @@ test('fasten: access and order: the key reaches each head, a part over a screw g
         fastener: 'M3x10 cap',
         count: 2,
         key: '2.5 mm hex key',
-        tighten: { torque: 0.11, given: false },
+        tighten: { torque: 0.09, given: false, thread: true },
       },
     ]);
     assert.match(
       cad('order', 'demo/joint'),
-      /2\. bracket goes on: bracket fastened to base \(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.11 N m at most \(half what the seat takes\)/,
+      /2\. bracket goes on: bracket fastened to base \(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.09 N m at most \(half what the thread strips at\)/,
     );
     write({ fasten: { torque: 0.24 } });
     assert.match(cad('order', 'demo/joint'), /\(2 × M3x10 cap\) with a 2\.5 mm hex key, to 0\.24 N m$/m);
@@ -819,20 +821,22 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
   const near = (x, y, tol, what) => assert.ok(Math.abs(x - y) <= tol, `${what}: ${x} against ${y} (±${tol})`);
   try {
     const { write, check } = fastened(ws);
-    // The bracket hangs under the base (gravity up the screws), 2 kg at the h2 anchor, right over screw 2, tightened to 0.2 N m.
+    // The bracket hangs under the base (gravity up the screws), 2 kg at the h2 anchor, right over screw 2, tightened to 0.08 N m.
     // By hand, each figure's source:
     //   W = 2 kg × 9.80665 m/s² = 19.613 N (standard gravity). The bracket's own 40 × 20 × 5 mm less two 3.5 mm holes is
     //   3903.8 mm³, × 1.24 g/cm³ (pla.density) = 4.84 g, 0.047 N at its middle: 0.024 N on each screw. Held up: 2.0048 kg.
     //   Shared (screwGroup, the elastic method): screws at x = ±12 mm, the load at x = +12 mm: P = W/2 + W × 12 × 12 / (2 × 12²) = W
     //   on screw 2 and 0 on screw 1; with the bracket, 19.637 N and 0.024 N.
-    //   Thread (stripping): 0.875 π d Le = 0.875 × π × 3 × 5 mm = 41.233 mm² (Le: the 5 mm the M3x10 engages, fasten.length);
+    //   Thread (stripping): 0.875 π d Le = 0.875 × π × 3 × 5 mm = 41.233 mm² (Le: the 5 mm the M3x10 engages, fasten.length),
+    //   times the share of the standard's tooth the pilot leaves (issue #710): drawn 2.9 mm, 2.8 mm as printed (less
+    //   x1c.hole_comp 0.1 mm), a tooth (3 - 2.8) / 2 = 0.1 mm deep of the standard's 0.271 mm, 0.369: 15.215 mm²;
     //   shear strength 35 MPa (pla.strength_z, spec: the weaker way of the print) / √3 (fixings.shear_ratio, estimate) =
-    //   20.207 MPa; strips at 833.2 N.
-    //   Preload: F = T / (K d) = 0.2 N m / (0.2 × 3 mm) = 333.3 N (fixings.nut_factor 0.2, estimate).
-    //   Thread margin: its stripping load over the preload and the pull together, 833.2 / (333.3 + 19.637) = 2.36 times. Screw: proof load (π/4)(3 - 0.9382 × 0.5)² mm² × 580 MPa
-    //   (m3.proof_stress, class 8.8) = 2917.9 N; (2917.9 - 333.3) / 19.637 = 131.6 times. The joint's margin: 2.36, the thread first.
+    //   20.207 MPa; strips at 307.5 N.
+    //   Preload: F = T / (K d) = 0.08 N m / (0.2 × 3 mm) = 133.3 N (fixings.nut_factor 0.2, estimate).
+    //   Thread margin: its stripping load over the preload and the pull together, 307.5 / (133.3 + 19.637) = 2.01 times. Screw: proof load (π/4)(3 - 0.9382 × 0.5)² mm² × 580 MPa
+    //   (m3.proof_stress, class 8.8) = 2917.9 N; (2917.9 - 133.3) / 19.637 = 141.8 times. The joint's margin: 2.01, the thread first.
     write({
-      fasten: { torque: 0.2 },
+      fasten: { torque: 0.08 },
       more: { gravity: [0, 0, 1], loads: [{ mass: 2, at: 'bracket.h2', note: '2 kg hung over screw 2' }] },
     });
     let r = check(),
@@ -845,13 +849,13 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
     near(main.values.kg, held, 0.0005, 'held up: 2 kg and the bracket');
     near(main.values.tension, T2, 0.05, 'screw 2 takes the 2 kg');
     near(main.values.screws[0].tension, 0, 0.05, 'screw 1 next to nothing');
-    assert.equal(main.values.preload, 333.3);
-    assert.equal(main.values.torque, 0.2);
-    near(main.values.margin, 833.2 / (333.3 + T2), 0.01, 'the margin worked by hand');
-    near(main.values.margin, 2.36, 0.01, 'as written in the comment');
+    assert.equal(main.values.preload, 133.3);
+    assert.equal(main.values.torque, 0.08);
+    near(main.values.margin, 307.5 / (133.3 + T2), 0.01, 'the margin worked by hand');
+    near(main.values.margin, 2.01, 0.01, 'as written in the comment');
     assert.match(
       main.text,
-      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 333\.3 N \(0\.2 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 833\.2 N \(an estimate: 20\.21 MPa in shear, over the standard's full tooth as no hole was given\), 2\.36 times the preload and this pull together; the screw yields at 131\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.36 times the preload and the load, the thread first\. It rests on estimates: /,
+      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 133\.3 N \(0\.08 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 307\.5 N \(an estimate: 20\.21 MPa in shear\), 2\.01 times the preload and this pull together; the screw yields at 141\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.01 times the preload and the load, the thread first\. Its thread's strength is worked on its 2\.8 mm pilot as printed\. It rests on estimates: /,
     );
     for (const k of ['fixings.shear_ratio', 'fixings.nut_factor'])
       assert.ok(main.refs.rests.includes(k), `rests on ${k}`);
@@ -859,20 +863,20 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
     assert.ok(!main.refs.rests.includes('pla.strength_z'), main.refs.rests.join(', '));
     assert.deepEqual(main.at, [12, 0, 17]);
     assert.equal(r.findings.filter((x) => x.code === 'motor.loads').length, 0, 'the loads are checked, by the fasten');
-    // 25 kg: no torque given, the step tightens to what the load leaves the thread, twice the preload and the pull together
-    // (833.2 / 2 - 245.3 = 171.3 N, 0.1 N m rounded down, 166.7 N), or to half what the seat takes where that is less:
-    // here it is not (0.11 N m), so the thread holds 833.2 / (166.7 + 245.3) = 2.02 times; tightened past it, the thread
+    // 8 kg: no torque given, the step tightens to what the load leaves the thread, twice the preload and the pull together
+    // (307.5 / 2 - 78.5 = 75.2 N, 0.04 N m rounded down, 66.7 N), or to half what the seat takes where that is less:
+    // here it is not (0.11 N m), so the thread holds 307.5 / (66.7 + 78.5) = 2.12 times; tightened past it, the thread
     // holds under twice them, a warning naming the kit's margin
-    write({ more: { gravity: [0, 0, 1], loads: [{ mass: 25, at: 'bracket.h2' }] } });
+    write({ more: { gravity: [0, 0, 1], loads: [{ mass: 8, at: 'bracket.h2' }] } });
     r = check();
     load = r.of('fasten.load');
     const heavy = load.find((x) => x.values?.margin != null);
     assert.equal(heavy.level, 'pass', heavy.text);
     near(
       heavy.values.margin,
-      2.02,
+      2.12,
       0.02,
-      'tightened to 0.1 N m, which leaves the thread twice the preload and the load',
+      'tightened to 0.04 N m, which leaves the thread twice the preload and the load',
     );
     assert.match(heavy.text, /Tighten to 0\.\d+ N m/);
     const step = JSON.parse(cad('order', 'demo/joint', '--json'))
@@ -880,15 +884,15 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
       .find((x) => x.fastener === 'M3x10 cap');
     assert.deepEqual(step.tighten, { torque: heavy.values.torque, given: false, load: true });
     assert.match(cad('order', 'demo/joint'), /to 0\.\d+ N m \(what the joint's load leaves the thread\)/);
-    write({ fasten: { torque: 0.35 }, more: { gravity: [0, 0, 1], loads: [{ mass: 25, at: 'bracket.h2' }] } });
-    r = check(); // 833.2 / (583.3 + 245.2): 1.01 times
+    write({ fasten: { torque: 0.1 }, more: { gravity: [0, 0, 1], loads: [{ mass: 8, at: 'bracket.h2' }] } });
+    r = check(); // 307.5 / (166.7 + 78.5): 1.25 times
     const tight = r.of('fasten.load').find((x) => x.values?.margin != null);
     assert.equal(tight.level, 'warn', 'tightened past it, the thread holds under twice the load');
     assert.match(
       tight.text,
-      /It holds 1\.0\d times the preload and the load, the thread first, where the kit asks 2 times/,
+      /It holds 1\.2\d times the preload and the load, the thread first, where the kit asks 2 times/,
     );
-    write({ fasten: { torque: 0.5 }, more: { gravity: [0, 0, 1], loads: [{ mass: 25, at: 'bracket.h2' }] } });
+    write({ fasten: { torque: 0.2 }, more: { gravity: [0, 0, 1], loads: [{ mass: 8, at: 'bracket.h2' }] } });
     r = check();
     assert.equal(
       r.of('fasten.load').find((x) => x.values?.margin != null).level,
