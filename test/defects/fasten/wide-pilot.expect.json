@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "M3 screws done up to 0.1 N m into pilots drawn 2.95 mm, 2.85 mm as printed: the thread is worked on that hole's shallower tooth, about 290 N to strip, so the 167 N clamp is past half of it and the torque must warn, naming the 0.08 N m to keep to (before, the thread was worked on the standard's full tooth whatever the pilot's size, and it passed)",
+  "code": "fasten.torque",
+  "level": "warn",
+  "text": "in its 2.85"
+}

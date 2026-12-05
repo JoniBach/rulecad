@@ -19,8 +19,21 @@ export function main (v) {
   return v.ops.subtract(plate, ...[-1, 1].map((s) => v.fixings.hole('M3', { depth: v.thick, at: [s * v.pitch / 2, 0, v.thick] })))
 }
 `;
-/** The workspace: the bracket `air` mm over the base, the base `depth` mm deep across its screws */
-export const bracketOnBase = ({ air = 0, depth = 20 } = {}) => ({
+// The base with its two holes drawn by hand, `bore` mm across as drawn (a polygon of `sides`, sized so the hole
+// measures its own size), not from v.fixings: a hole a little off the thread's figure, still taken for a pilot
+const boredBase = `import jscad from '@jscad/modeling'
+const { cuboid, cylinder } = jscad.primitives
+export function main (v) {
+  const block = cuboid({ size: [v.width, v.depth, v.tall], center: [0, 0, v.tall / 2] })
+  const r = v.bore / 2 / Math.cos(Math.PI / v.sides)
+  return v.ops.subtract(block, ...[-1, 1].map((s) => cylinder({ radius: r, height: v.hole_depth, segments: v.sides, center: [s * v.pitch / 2, 0, v.tall - v.hole_depth / 2] })))
+}
+`;
+/**
+ * The workspace: the bracket `air` mm over the base, the base `depth` mm deep across its screws; with `bore`, the
+ * base's two holes drawn by hand that many mm across
+ */
+export const bracketOnBase = ({ air = 0, depth = 20, bore = null } = {}) => ({
   ref: 'demo/joint',
   files: {
     'projects/demo/project.json': { name: 'demo', material: 'PLA', objects: ['base', 'bracket'] },
@@ -33,9 +46,15 @@ export const bracketOnBase = ({ air = 0, depth = 20 } = {}) => ({
         ...size,
         tall: { value: 'x1c.layer * 60', unit: 'mm', rule: 'Whole layers' },
         hole_depth: { value: 9, unit: 'mm', rule: 'The thread engaged and room at the tip' },
+        ...(bore == null
+          ? {}
+          : {
+              bore: { value: bore, unit: 'mm', rule: 'The hole as drawn' },
+              sides: { value: 64, unit: 'sides', rule: 'Enough that the hole measures its own size' },
+            }),
       },
     },
-    'projects/demo/objects/base.js': base,
+    'projects/demo/objects/base.js': bore == null ? base : boredBase,
     'projects/demo/objects/bracket.json': {
       name: 'bracket',
       title: 'bracket',
