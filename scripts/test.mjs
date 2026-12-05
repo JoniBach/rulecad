@@ -16,6 +16,7 @@
 // The slowest tests themselves are marked in their files with an option named SLOW, which skips them unless
 // RULECAD_SLOW_TESTS is set (packages/cad/test/helpers.mjs); --slow finds the files that use it.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -145,7 +146,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log('no test files in this part');
     process.exit(0);
   }
-  const env = o.slow ? { ...process.env, RULECAD_SLOW_TESTS: '1' } : process.env;
+  // (cad's cache key, packages/cad/lib/cache-file.mjs: the tests' own, in the system's temporary folder, never the
+  // user's in ~/.config/rulecad)
+  const env = {
+    ...process.env,
+    CAD_CACHE_KEY: process.env.CAD_CACHE_KEY || path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key'),
+    ...(o.slow ? { RULECAD_SLOW_TESTS: '1' } : {}),
+  };
   console.log(
     `${files.length} of ${all.length} test files${o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`,
   );

@@ -43,6 +43,12 @@ Fixes go into the newest version of each package on npm. Older versions are not 
   in it. What cad makes and keeps goes only inside the workspace: `exports/` and `.preview/` (prints, kits, sheets,
   pictures, reports), `.cache/` and `.versions/`; a link in any of them is refused, or for `.cache/` passed over, and
   nothing is written or removed through it.
+- **Kept results:** a workspace whose `.cache/` folder came with it (an archive, a copy, a shared folder, a repository
+  with `.cache/` committed) that changes what `cad check`, `build`, `export` or `release` report or write. `cad` reads
+  back only what it kept itself, for you, on your machine: each kept file is vouched for with a key of your own kept
+  outside every workspace (`~/.config/rulecad/cache-key`, or the file `CAD_CACHE_KEY` names), and one from anywhere else
+  is ignored and worked out again (see Speed in the cad README). Someone who has your key file can vouch for files as
+  you: keep it as you keep your trust list.
 - **Programs cad starts:** a `cad` command that starts a program lying in the workspace, by its name (git, `gh`, the
   file browser) or through the git settings and hooks in the workspace's `.git` folder (see Programs cad starts in the
   cad README). The one exception is below.

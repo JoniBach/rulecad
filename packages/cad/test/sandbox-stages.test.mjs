@@ -250,7 +250,7 @@ test(
       // anything written now)
       const stagesDir = path.join(w.ws, '.cache', 'stages'),
         hex = (i) => i.toString(16).padStart(64, '0'),
-        folderOf = (rel) => crypto.createHash('sha256').update(rel).digest('hex').slice(0, 16),
+        folderOf = (rel) => crypto.createHash('sha256').update(`kept 1\n${rel}`).digest('hex').slice(0, 16), // (design.mjs designFolder)
         own = path.join(stagesDir, folderOf('projects/p/objects/filler.js')),
         sparse = (dir, i, bytes, age) => {
           fs.mkdirSync(dir, { recursive: true });

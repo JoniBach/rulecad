@@ -130,13 +130,21 @@ test("the slow results are plain folders inside each workspace's copy (cad follo
     // a build in one workspace keeps a stage; copied back, and the next copy of any workspace has it
     fs.mkdirSync(path.join(bench, 'stages/flat'), { recursive: true });
     fs.writeFileSync(path.join(bench, 'stages/flat/k.json'), '{}');
-    fs.writeFileSync(path.join(template, 'densities/kept.json'), '{"changed":1}');
+    fs.writeFileSync(path.join(template, 'densities/kept.json'), '{"keep":1}');
     keepShared(dir, tree, slow);
     assert.ok(fs.existsSync(path.join(slow, 'stages/flat/k.json')), 'copied back');
     assert.equal(
       fs.readFileSync(path.join(slow, 'densities/kept.json'), 'utf8'),
       '{"kept":1}',
       'a file the shared folder has already is left as it is',
+    );
+    // one made again in its place, at another size (the shared one was not taken: an older cad's, or another key's)
+    fs.writeFileSync(path.join(template, 'densities/kept.json'), 'rulecad-kept 1 x y\n{"kept":1}');
+    keepShared(dir, tree, slow);
+    assert.equal(
+      fs.readFileSync(path.join(slow, 'densities/kept.json'), 'utf8'),
+      'rulecad-kept 1 x y\n{"kept":1}',
+      'copied over it',
     );
     materialise('HEAD', tree, slow);
     assert.ok(fs.existsSync(path.join(template, 'stages/flat/k.json')), "another workspace's copy reads it");

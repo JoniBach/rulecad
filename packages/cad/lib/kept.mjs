@@ -5,6 +5,35 @@
 // How many and how much: the kit's largest launcher makes a handful of stages, its physics about 5 MB and its flood's
 // probe about 9 (November 2026); a lamina makes at most four (kinematics, physics, frame, flood probe). Below the 60
 // each design's folder of the cache keeps (design.mjs STAGES_KEEP), so one reply never pushes all the design's own out.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+/**
+ * The text of the kept file `<k>.json` directly in the cache folder `dir`, as the sandbox's runner reads a stage or a
+ * route: only a key the tool vouched for (`heads`, from cache-file.mjs keptHeads: the hash of each file's text, as this
+ * user's own), only while the file holds that text still, and only a plain file of the folder (a link there, one a
+ * cloned workspace's .cache may carry, could lead to a file of the user's elsewhere). Else undefined: the stage is
+ * worked out afresh. The runner has no key of its own: it compares hashes, so it can tell its folder's files from
+ * any other only by what the tool told it.
+ * @param {string | null | undefined} dir @param {string} k @param {Record<string, string> | undefined} heads
+ * @returns {string | undefined}
+ */
+export function keptText(dir, k, heads) {
+  if (!dir || !heads || !Object.hasOwn(heads, k)) return undefined;
+  const f = path.join(dir, `${k}.json`);
+  if (path.dirname(f) !== path.resolve(dir)) return undefined;
+  try {
+    if (!fs.lstatSync(f).isFile()) return undefined;
+    const text = fs.readFileSync(f, 'utf8'),
+      i = text.indexOf('\n'),
+      body = text.slice(i + 1);
+    if (i < 0 || !text.slice(0, i).includes(` ${heads[k]} `)) return undefined;
+    return crypto.createHash('sha256').update(body, 'utf8').digest('hex') === heads[k] ? body : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The most stages one sandboxed reply may hand back: their number and their text in all, in bytes. */
 export const STAGES_MOST = { count: 40, bytes: 256 * 1024 * 1024 };

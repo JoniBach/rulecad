@@ -4,7 +4,6 @@
 // the reply carries that circuit (and the matrix, and a cloned board's source) in place of parts, and the tool makes
 // the board's solid from it. Routes the autorouter found are read from the tool's route cache and handed back.
 import fs from 'node:fs';
-import path from 'node:path';
 import * as shapes from '@rulecad/shapes';
 import * as flexures from '@rulecad/flexures';
 import * as gears from '@rulecad/gears';
@@ -14,7 +13,7 @@ import { designFixings } from './fixings.mjs';
 import { designShapes } from './designshapes.mjs';
 import { named, faces, unpack, watch } from './parts.mjs';
 import { lineOf } from './errors.mjs';
-import { keeper, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { keeper, keptText, STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { IMPORTED } from './sandbox-hooks.mjs';
 import { shutLoader, shutProcess, shutStreams, shutWebClient, writeAll } from './sandbox-lock.mjs';
 
@@ -32,27 +31,23 @@ const { js, values, meta, engine, optional, stages, bound, board } = JSON.parse(
 // is used but not kept)
 const stageKeeper = keeper(STAGES_MOST),
   kept = stageKeeper.kept; // (what this run made of them)
-// A file of a cache folder, read only where it really is in that folder: a cloned workspace may hold its own .cache/,
-// and a stage's file there that is a link to a file elsewhere (a key in the user's home folder) would be read, under
-// the permission model, which follows links, and handed to the design. Such a file is a miss: the stage is made afresh.
-// The folder itself the tool hands over only where its real path is inside the workspace (sandbox.mjs ownFolder), so
-// here a key must name a file directly in it (no folder in the key) that is not itself a link. (Not by real path: the
-// native one spells a Windows folder by its long name where the permission model was given its short one, and refuses
-// the read; Node's own is refused the lstat of /var on macOS.)
-const fromFolder = (dir) => (k) => {
-  if (!dir) return undefined;
-  const f = path.join(dir, `${k}.json`);
-  if (path.dirname(f) !== path.resolve(dir)) return undefined;
-  try {
-    return fs.lstatSync(f).isFile() ? fs.readFileSync(f, 'utf8') : undefined;
-  } catch {
-    return undefined;
-  }
-};
+// A file of a cache folder, read only where it really is in that folder, and only one the tool vouched for as the user's
+// own (kept.mjs keptText, by the hash of its text: the tool checked each file's keyed line before it started this
+// process, which never sees the key). A cloned workspace may hold its own .cache/: a file there made elsewhere would
+// pass a mechanism that fails, and one that is a link to a file elsewhere (a key in the user's home folder) would be
+// read, under the permission model, which follows links, and handed to the design. Either is a miss: the stage is made
+// afresh. The folder itself the tool hands over only where its real path is inside the workspace (sandbox.mjs
+// ownFolder), so here a key must name a file directly in it (no folder in the key) that is not itself a link. (Not by
+// real path: the native one spells a Windows folder by its long name where the permission model was given its short
+// one, and refuses the read; Node's own is refused the lstat of /var on macOS.)
+const fromFolder =
+  ({ dir, heads } = {}) =>
+  (k) =>
+    keptText(dir, k, heads);
 if (stages)
   flexures.laminaCache({
     salt: stages.salt,
-    get: fromFolder(stages.dir),
+    get: fromFolder(stages),
     put: stageKeeper.put,
   });
 // A board's engine: @rulecad/pcb, loaded only for a board design, its mount bound to the workspace's thread sets (as

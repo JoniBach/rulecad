@@ -2175,6 +2175,20 @@ too. Set the size in megabytes with `"cacheSize"` in cad.config.json (`"cacheSiz
 `CAD_CACHE_SIZE` for one run; anything removed is only made again when it is next needed. Deleting `.cache/` by hand
 is always safe.
 
+What is kept is read back only where cad kept it itself, for you, on this computer. A kept file is named by what it
+was made from, which anyone with the same version of cad can work out, so a workspace that arrives with a `.cache/` of
+its own (an archive, a copy, a shared folder, a repository with `.cache/` committed) could otherwise carry findings that
+pass a part that fails, or a built shape that is not what its design draws. So each file cad keeps starts with a line
+that vouches for it, made with a key of your own: made once, at random, the first time cad keeps anything, and kept in
+`~/.config/rulecad/cache-key` beside your trust list (or in the file `CAD_CACHE_KEY` names), never in a workspace,
+nor anywhere a design may read. A kept file made with another key, changed since, moved to another name, or kept by a
+cad from before this check, is ignored, removed and worked out again: the first run after upgrading is as slow as a
+first build. A key that cannot be made, or that `CAD_CACHE_KEY` puts inside the workspace, is said once, and that run
+keeps its results for itself alone. The stages and routes a sandboxed design reads are checked by the tool before the
+design starts, and the design is handed only a hash of each one's text to compare, never the key. A route cache you
+share between your workspaces (`RULECAD_ROUTE_CACHE`) is vouched for the same way, so it serves all of yours. Keep
+`.cache/` out of your repositories (the starter's `.gitignore` does): it is no use to anyone else.
+
 ### Assemblies: values from other parts
 (An object can also read another object directly, outside any assembly: see "Other objects' numbers" under Variables.
 That suits a case built around one board; `from` suits values that only mean something where items meet.)
