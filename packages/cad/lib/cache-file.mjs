@@ -136,7 +136,8 @@ export function dropCacheFile(file) {
 /**
  * A kept JSON file of the cache, or undefined when there is none to read: not there, a link out of the workspace
  * (host.mjs cached), or a file that does not read as JSON (cut short by a run that was stopped while writing it under an
- * older version of the tool, or spoiled since), which is removed so that it is made again.
+ * older version of the tool, or spoiled since), which is removed so that it is made again. A file read is marked as just
+ * used, so that pruneCache keeps it before the files no run has read lately.
  * @param {string} file @returns {any}
  */
 export function readCacheJson(file) {
@@ -147,12 +148,19 @@ export function readCacheJson(file) {
   } catch {
     return undefined;
   }
+  let kept;
   try {
-    return JSON.parse(text);
+    kept = JSON.parse(text);
   } catch {
     dropCacheFile(file);
     return undefined;
   }
+  try {
+    host.touch(file); // (marked as used, so the cache's pruning takes the files least lately used, not least lately made)
+  } catch {
+    // (a file that can't be marked may be pruned sooner: only slower)
+  }
+  return kept;
 }
 
 /**

@@ -249,3 +249,36 @@ test("the cache's size is read in megabytes, and a value that is no size gives t
   assert.equal(cacheBudget({ CAD_CACHE_SIZE: '64' }, { cacheSize: 500 }), 64 * MB);
   for (const bad of ['lots', 0, -5, true]) assert.equal(cacheBudget({}, { cacheSize: bad }), CACHE_SIZE * MB);
 });
+
+test('a cache file read lately is kept before one written later but not read since', () => {
+  const { ws, done } = workspace();
+  try {
+    const put = (f, age) => {
+      const p = path.join(ws, '.cache', f);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, JSON.stringify({ pad: 'x'.repeat(1000) }));
+      const t = new Date(Date.now() - age * 60_000);
+      fs.utimesSync(p, t, t);
+      return p;
+    };
+    // an FE result made two hours ago and read now, and an order made an hour ago and not read since
+    const read = put('fitting/a.json', 120),
+      unread = put('order/b.json', 60);
+    const r = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { readCacheJson, pruneCache } = await import(${lib('cache-file.mjs')});
+        if (!readCacheJson(${JSON.stringify(read)})) throw new Error('not read');
+        pruneCache(${JSON.stringify(path.join(ws, '.cache'))}, 1500);`,
+      ],
+      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: ws } },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(read), 'the file read lately is kept');
+    assert.ok(!fs.existsSync(unread), 'the file not read since goes');
+  } finally {
+    done();
+  }
+});
