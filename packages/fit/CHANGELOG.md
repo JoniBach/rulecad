@@ -1,5 +1,11 @@
 # Changelog: @rulecad/fit
 
+## 0.5.1: follows @rulecad/printcheck 0.5.0
+
+### Changed
+
+- Takes @rulecad/printcheck 0.5.0.
+
 ## 0.5.0: needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

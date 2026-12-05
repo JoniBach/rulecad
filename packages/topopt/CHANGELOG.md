@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.4.2: follows @rulecad/fea 0.5.0
+
+### Changed
+
+- Takes @rulecad/fea 0.5.0.
+
 ## 0.4.1: the virtual temperature sits with the solver
 
 ### Fixed

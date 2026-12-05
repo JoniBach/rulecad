@@ -2,6 +2,25 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.2: a dropped STL is checked beside the page, so the page keeps answering; the slice panel no longer shows an island over a breakaway support
+
+### Fixed
+
+- Dropping an STL ran the quick print checks on the page itself before the model was shown, so a large or open mesh
+  (a downloaded file with holes) froze the tab for seconds, or minutes. All the checks now run beside the page: the
+  model opens and turns at once, the list says "checking…" until the quick checks come, then "slicing it" until the
+  whole check is in. Build the site with the `@rulecad/printcheck` release whose open-edge test is fast.
+
+For someone upgrading: nothing to do. No printed size moves.
+
+- A part resting on a built-in breakaway support, one support gap above it, was drawn in red as an island when sliced:
+  the gap is an empty layer, so nothing was seen under the part. The slice panel now takes the printer's `support_gap`
+  (from the link's rules, 0.2 mm when it has none) and holds that layer by what lies the gap below, as the print check
+  does. The fix is in the copy of `@rulecad/printcheck` the site is built with: build it with the release that gives
+  `islands()` its `support_gap`.
+
+For someone upgrading: nothing to do. No printed size moves.
+
 ## 0.4.1: the cut list on a model page names each bar's material where a profile comes in more than one
 
 ### Fixed

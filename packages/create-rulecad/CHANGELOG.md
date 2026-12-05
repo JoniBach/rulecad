@@ -5,7 +5,69 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
-## 0.5.0: a new workspace says how to get the kit's coupons and send measurements back; AGENTS.md says how to take the kit's corrected rules; the new workspace's AGENTS.md lists every package a design may import; new workspaces get cad 0.10
+## 0.6.0: The arm and leg machines say "overlap": "allowed" where their parts may overlap; New workspaces build with Manifold; npm create rulecad reads every option as given, refuses what it can't use, and leaves no half-made folder; the streamer notes give the 17HS4401's homing torque from its maker's current
+
+### Changed
+
+- The `--machine arm` and `--machine leg` workspaces' assemblies give `"overlap": "allowed"` in place of a large
+  negative `min` (-1, -2, -20, -30, -1000) on the fits whose parts may overlap by any amount (rods through their
+  bushings and ties, switch flags on their levers, drivers plugged in), as `@rulecad/cad` now asks.
+
+For someone upgrading: nothing to do in a new workspace; in one made before, `cad check` names each fit to change.
+No printed size moves.
+
+- A new workspace lists `manifold-3d` in its package.json and sets `"engine": "manifold"` in its cad.config.json, so
+  its designs' booleans run in Manifold (faster, and watertight where JSCAD's unions can leave seams that read as
+  overlaps). The first `npm install` is larger. Where `manifold-3d` is missing, cad builds with JSCAD and says how to
+  install it.
+- So a workspace made with `--machine arm` or `--machine leg`, most of whose objects ask for Manifold by name, has
+  the engine they need: before, its first `npx cad check` stopped with "the manifold engine needs manifold-3d".
+- AGENTS.md says how the engine is chosen, and that an overlap finding naming Manifold is settled by doing what it
+  says (installing it, or building the part with it), not by widening a bore.
+
+For someone upgrading: an existing workspace is unchanged; to use Manifold there, `npm install manifold-3d` and add
+`"engine": "manifold"` to cad.config.json. A design built in Manifold can differ a little from its JSCAD mesh (fewer
+seams); no printed size moves.
+
+- An option npm kept for itself (one given before `--`, so npm 7 and later never pass it on) now stops with one line
+  saying to put `--` before the options, as `npm create rulecad my-arm -- --machine arm`. Before, such a command made
+  the plain soap-tray workspace with no warning.
+- A misspelt option (`--machien`) or a second folder name is refused by name; `--machine=arm` is read as
+  `--machine arm`.
+- `--accuracy` must be a finite number above 0 (`Infinity` was taken and wrote an arm the checks could not read).
+- `--robot` takes at most 4.2 kg, the quadruped the leg's stand is checked for; a heavier robot is refused.
+- Every value is checked, and every question asked, before anything is written: a refused `--sheet`, `--accuracy`,
+  `--robot` or `--share` leaves no folder behind, so the corrected command runs again in the same folder.
+- A folder holding only `.git`, `.DS_Store`, `Thumbs.db` or `.gitkeep` (a cloned empty repository) is taken as empty;
+  a path to a file is refused as a file, not with an error trace.
+- A machine workspace's `npm run check` checks the machine (`arm/arm`, `leg/stand`, `frame/box`), not the soap tray.
+- The folder's name replaces `NAME` only in the README's heading; made in the current folder, the next steps print no
+  empty `cd` line.
+
+For someone upgrading: an existing workspace is unchanged. A script that ran `npm create rulecad` with its options
+before `--` now stops instead of making the soap tray: put `--` before the options. No printed size moves.
+
+### Fixed
+
+- The arm and leg machines' STREAMER.md work a 17HS4401's push against a homing stop from its maker's 1.7 A (MotionKing's
+  catalogue), where they used a seller's 1.5 A: about 0.12 N m at the stand's 0.5 A and 2.1 N m on the printed joint,
+  four times what the trot asks of a hip. Nothing else in a new workspace changes.
+
+For someone upgrading: a note in the copied workspace's documents changes. No printed size moves.
+
+- A new workspace gets `@rulecad/cad` `^0.11.0`, this release's cad, with its two security fixes (cad never runs a
+  program found in the workspace when it starts git, and never follows a link under `.versions`); it was `^0.10.0`.
+
+Upgrading: workspaces made before keep the cad they have: to take up the new one, set `"@rulecad/cad": "^0.11.0"` in
+the workspace's package.json and run `npm install`. No printed size moves.
+
+### Already published
+
+- The new workspace's AGENTS.md text on a generated frame's outside and the joins that need an estimate (Hardening
+  2.43) went out in 0.5.0, but its note was filed late, after that release was made, so it is listed under 0.5.0 below.
+  Workspaces made with 0.5.0 have it; nothing changes in this release.
+
+## 0.5.0: a new workspace says how to get the kit's coupons and send measurements back; AGENTS.md says how to take the kit's corrected rules; the new workspace's AGENTS.md lists every package a design may import; new workspaces get cad 0.10; AGENTS.md says a generated frame's outside counts its feet and end caps, and which joins need an estimate
 
 ### Added
 
@@ -20,6 +82,12 @@ screw by thread and head, the parts it passes through and the part it ends in.
   `rules.changed` or `rules.new`, and to say which figures moved. Nothing a new workspace builds changes.
 - A new workspace gets `@rulecad/cad` `^0.10.0`, this release's cad, with its security fix to the sandbox (it was
   `^0.9.0`).
+
+- The workspace's AGENTS.md says that a generated frame asked for by `outside` fits that space with its feet and end
+  caps, and that a cube join, or a bracket, gusset, hidden or anchor join with no fitting, is refused unless it says
+  `"estimate": true` (as `@rulecad/frames` now does).
+
+For someone upgrading: only new workspaces get the new text. No printed size moves.
 
 ### Fixed
 

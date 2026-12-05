@@ -5,7 +5,274 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
-## 0.10.0: a build follows the files its design imports; slow caches follow their code and libraries, not their comments; the cache is written whole, and only inside the workspace; cad coupons puts the kit's coupons in your workspace, cad measured takes a coupon's figure with no assembly, and --export sends what you measured to the kit; cut lists name each bar's material where a profile comes in more than one, and short ones may buy less; cad fasten's seat check reads the head's bearing face; clip and link stresses follow every edit; the README says snap_clearance is measured; cad measured lists what truly moved, refuses slips, strikes a ledger row, and tables every unsettled figure; releases work below the git root, recover from a failed commit, and keep cad set working; releases record and rebuild from everything a design reads; a corrected kit rule is offered to workspaces holding an older copy; the sandbox's documents say what a design can do on each Node, and cad warns where the network is open; a design can no longer reach Node's own modules through the CommonJS loader (security); object checks report every estimate, shaft seats included, and a reference's holes get no hole compensation; cad applies --set to assemblies, reads the project's printer for minutes, and keeps text as typed
+## 0.11.0: One bay finder squares a corner-post box's rings; every beam's own sag is checked; the guide budget quotes the solved sag; a belt guide's line and tensioner checks come from @rulecad/frames; AGENTS.md and EXAMPLES give npm create rulecad's options after --; A damaged zip, a 3MF nested too deep and a board or part model over 64 MB are refused in plain words, naming the file and the limit; a stepper's current is set on its driver as the peak per coil; A fit is held to its range by depth, and fails outside it; The overlap check no longer reads a JSCAD seam as an overlap, and a workspace can set its boolean engine; PLA's analysis and fastenings use its strength across its layers; The pages cad serves to take a picture answer only to this computer, as the live views do; a worm's mesh takes the flanks its object draws, and cad check says which flank drives; A design's sandbox stops when cad does; a sandbox or Node too old to run it is said in one sentence; cad never writes, reads or removes a released version through a link in the workspace's .versions folder (security); nothing of a cad command is left running in the workspace once it returns; cad never runs a program found in the workspace when it starts git, gh or the file browser (security)
+
+### Fixed
+
+- `cad order`, the build page, `cad kit` and `frame.square` found a bay only where its four beams joined each other, so
+  on a corner-post box (the generated `box`, whose rails meet the posts, never each other) they squared the four
+  upright sides and never the top and bottom rings: a box built to the page could lean in plan. One finder
+  (`lib/bays.mjs`) now serves `cad check`'s solve, `frame.rack`, `frame.square`, `cad order` and the build page, and it
+  follows joins through a post. A ring is never a side built flat (its rails do not meet); it is squared with the rest
+  once every join is made, its diagonals set by its four rails' cuts.
+- `frame.deflection` held a beam's sag only at a load, a named point or a guide, so a long rail carrying nothing but
+  itself was never held to its span: a 3 m rail of 2020 held at its ends sags about 9.96 mm, against 8.33 mm, with no
+  finding. Every beam's worst sag along its length is now held to its span over 360 (or the
+  assembly's `frame.limit`): each beam over it fails, and where none is, the beam nearest its limit is said as the one
+  pass. The sag is the beam's own bending, measured from the line through where it is held (its supports, and its
+  joins to beams that reach a support without passing through it), so a short beam hanging from a long rail is not
+  failed for the rail's sag; a beam held at one end keeps its tip's whole drop, whatever hangs from it. `cad frame --size` holds every beam to the same (with `@rulecad/fea`'s new `held`).
+- The sag picture (`<assembly>.frame-sag.svg`, `cad beams`) read its 'at most' figure from the frame's nodes, the beams'
+  ends and joins, so it said 0.039 mm for a frame whose rails sag 5 mm in their middles. It now reads every element's
+  stations, the worst along any beam.
+- `guide.budget` gave the beam's sag under a rail as the rail's own estimate (0.003 mm on the frames guide's box) while
+  `frame.deflection` in the same report gave 0.0494 mm. It is now said after the frame is solved and quotes the
+  frame's own figure; the estimate only where the frame is not solved.
+
+For someone upgrading: `cad order` on a corner-post box lists two more bays to square in its last squaring step (the
+count of steps does not change); `cad check` gives a `frame.deflection` line for every frame, and fails a long rail
+that sags past its span over 360 on its own weight; `frame.square` gives two more bays, with their own
+`cad measured ... frame.square.<beams>` names; the sag picture's figure grows. No printed size moves.
+
+- A belt guide with a tension past the belt's breaking strength (556 N for `gt2-belt-6`) is now refused by name, where
+  `cad check` used to run until it ran out of memory.
+
+For someone upgrading: nothing changes for a belt guide within the belt's range. No printed size moves.
+
+- The `npm create rulecad` commands in AGENTS.md and EXAMPLES.md put `--` before their options (as
+  `npm create rulecad my-arm -- --machine arm`); copied as written before, npm kept the options for itself and the
+  command made the plain soap-tray workspace.
+
+For someone upgrading: nothing to do. No printed size moves.
+
+- `cad measure` and `cad match` on a 3MF whose zip is damaged (a size or place in it that points past the file's end)
+  gave Node's own `RangeError ... out of range`. Every place and size the zip gives is now held against the file's
+  length before it is read, and a wrong one is refused as `part.3mf: a damaged zip file: entry 2 (3D/3dmodel.model)
+  runs past the end of the file`: the file, the entry and what is wrong with it. So is an entry that is not where the
+  zip's list of files says, a list of files that is not one, and packed data that does not unpack. An entry whose
+  packed size ran past the end used to be read with what there was; it is refused too.
+- A 3MF with objects held more than 16 levels deep inside each other was read with the deeper ones silently left out,
+  so the model measured smaller than it is. It is now refused, naming the object and the limit (`the 3MF holds object
+  1 (3D/3dmodel.model) more than 16 levels deep inside others, the most cad follows`). A 3MF object that holds itself
+  was read as 16 copies of what it holds; it is refused as one that has no end.
+- What `cad measure` and `cad match` say of a file they refuse now starts with the file's name, since both take more
+  than one file.
+- `cad clone` read a board and each of its parts' 3D models (VRML, STEP) whole, whatever their size, from the board's
+  folder or downloaded from its repository or KiCad's library. It now reads up to 64 MB of each: a download is stopped
+  there (at once, when the server says its size), a larger board is refused (`the board hw/big.kicad_pcb is more than
+  the 64 MB cad clone reads`), and a larger model is left out with a note.
+- `cad clone`'s notes named a model that was left out by the last part of its path, so two of one name in different
+  folders read the same. A board's own model is now named by its path in the board's folder (a board read from a file)
+  or in its repository (a board from GitHub), and any other by the whole path the board gives (`note: no 3D model for
+  hw/lib/usb.wrl: its .wrl file is more than the 64 MB cad clone reads`). A character in that name that doesn't print
+  (a bell, an escape code, a mark that turns the writing round) is written as its code, `\u{7}`: two names that
+  differed only in one read the same, and one could wipe its own note off the screen.
+- `cad clone` held its 64 MB limit only for a plain file. A board or a model that was a link to a device was read
+  until the memory was full, one that was a pipe held `cad clone` for ever, and a folder gave Node's `EISDIR: illegal
+  operation on a directory`. Only a file is read now: such a board is refused (`the board b.kicad_pcb is not a file
+  (it is a folder, a device or a pipe), so cad clone doesn't read it`) and such a model is left out with a note.
+- A part's model of a few MB can be written to unfold into millions of triangles and fill the memory. `cad clone`
+  leaves out a model of more than 2 million triangles with a note that says so (the limit is `@rulecad/pcb`'s, as is
+  one of 4 million bracketed lists for a board).
+- `cad measure` and `cad match` gave Node's own words for three files too big or of the wrong kind: a text STL, or a
+  3MF's model file, of more text than Node holds (`Cannot create a string longer than 0x1fffffe8 characters`), a file
+  of more than 2 GB (`File size (3221225472) is greater than 2 GiB`) and a folder (`EISDIR`). Each is now one plain
+  line that names the file: `part.3mf: the 3MF's model file 3D/3dmodel.model is more than 511 MB of text, the most cad
+  reads`, `big.stl: more than 2 GB, the most cad reads of a file`, `parts: a folder, not an STL or 3MF file`.
+
+For someone upgrading: a 3MF that nests its objects more than 16 deep, holds an object inside itself, or has a zip
+entry cut short used to be read (with parts missing) and is now refused: open it in a slicer and export it again. A
+script that reads `cad measure`'s refusals finds the file's name in front of them, and one that reads `cad clone`'s
+notes finds a longer name for the model. `cad clone` no longer reads a board from a pipe (`<(...)` in a shell):
+write it to a file first. The limits are in `MESH_LIMITS` (`depth: 16`, `download: 64 MB`, `text`: the longest text
+Node holds) beside the others, and `readStl` and `read3mf` take `text` with their other limits. No printed size
+moves.
+
+- The driver check passes a stepper's current (its own `current`, else the motor's rated current per phase) to
+  `@rulecad/motors` as the peak per coil, as Pololu advises. A TMC2209's trimmer used to be set for that figure as
+  RMS, 41% more coil current than an A4988 or a DRV8825 given the same motor; its trimmer voltage now falls by a
+  factor of about 1.41, and the check says the RMS beside the peak. A setting past the 2.5 V a TMC2209's trimmer pin
+  takes now fails.
+- A geared stepper given no speed (the 28BYJ-48) works at the 120 steps a second its pull-in torque is measured at,
+  1.76 rpm, where it used to work at the 600 a second it only starts at unloaded; `@rulecad/motors` now lets its torque
+  fall past the measured rate, so the torque margins stay as they were and the speeds and times it reports are a fifth
+  of what they were (EXAMPLES.md's wrist Z: 0.23 mm/s, where it said 1.17).
+- EXAMPLES.md's leg (chapter 14) gives the 17HS4401's torque from its maker's 1.7 A: 1.484 N m through 38:1 at 0.5 A,
+  2.4 times at the knee and 7.5 at the hip (it said 1.682 N m, 2.8 and 8.5).
+
+For someone upgrading: the trimmer voltage `cad check` gives for a TMC2209 changes; a brushless motor's margins fall at
+speed (from `@rulecad/motors`). No printed size moves.
+
+- A fit with a negative `min` let two parts overlap by any amount: a 10 mm cube pressed 8 mm into a block passed a
+  fit of `min: -0.05`, and the overlap check let it through as well. An overlap is now measured as a depth in mm (the
+  volume the two share over the area where they meet) and held to `min`: a press fit may go no deeper than `-min`,
+  and the overlap check fails the pair beyond that depth. A negative `max` holds it to at least that depth. A fit's message says "press fit, 0.04 mm deep" only within
+  that depth, and "overlap 1 mm deep" beyond it; the finding's `values` keep `overlap` (mm³) with `depth` (mm) beside
+  it.
+- A fit whose gap is outside its range now fails (`cad check` exits 1); it was only a warning.
+  One put out of range only by an overlap under 0.5 mm³ that JSCAD measured (where Manifold is not installed) stays a
+  warning, "may overlap", as the overlap check has it: JSCAD can read the seams its unions and cuts leave as that much.
+- A fit with no `min` lets its two parts touch but not overlap, in the fit's own finding as in the overlap check.
+- A fit whose `min` is above its `max` is refused by name (`fit.range`), and a gap within 1 µm of a bound passes, so a
+  gap a design sets exactly is not lost to rounding.
+
+- Without Manifold, `cad check` measured an overlap with JSCAD, which counts a volume from the world's origin even for
+  faces that enclose nothing. A JSCAD union can leave a flat face of no thickness across a bore where two of its
+  solids meet (a gear's top and the drum unioned on), so a gear on the shaft in its bore failed with "overlap by
+  39.018 mm³", more the higher it sat, though no material was in the bore. JSCAD's answer is now measured as what its
+  faces enclose, with such flat faces left out: one by itself measures nothing, and one beside a real overlap changes
+  nothing, so the same gear on a shaft too wide for its bore fails by the true volume.
+- An overlap under 0.5 mm³ that only JSCAD measured is a warning that the parts "may overlap", saying how to measure it
+  with Manifold, not a failure. `cad check --sweep` and a gait's sweep say such parts "may hit", and warn where
+  nothing else collides. Where JSCAD finds faces that close into no solid and are no flat film, the overlap still
+  fails, its volume given as "about", with the same advice. Measured by Manifold, every overlap fails as before.
+
+- To make a picture (`cad preview`, and the drawings `cad measure`, `cad match` and others make as PNG), cad serves a
+  page from a small web server on this computer for the few seconds Chrome takes to open it. That server answered
+  whatever name a request gave it, so a web page open in your browser could in principle have read the part while its
+  picture was taken, by pointing a name of its own at this computer (the same fault the live views had). Both picture
+  servers now answer only to this computer's own names and addresses (`127.0.0.1`, `localhost`), refuse another site's
+  page that posts to them, and may not be shown in another page's frame. A request by any other name is told so
+  (status 421) and gets none of the part.
+- A request to the part's picture server for an address that cannot be read (`//`) ended the command with Node's own
+  `TypeError: Invalid URL`, so a page that reached the server could stop a picture being made. It is answered "not
+  found" now.
+- Once a picture was made, the command waited for every connection still open on that server, and one that had asked
+  nothing (a web page can open one without asking for anything, under any name) or had stopped half-way through
+  asking was never closed. The command could print its picture and then not end, for as long as the other side kept
+  the connection. Every connection is now closed when the picture is made, as the live views do when they stop.
+
+For someone upgrading: nothing to change. Pictures come out as before, and no printed size moves.
+
+- A cad command killed from outside (a closed terminal, a stopped test or CI job) no longer leaves the design it was
+  running going on in its sandbox: a small guard process, started with the first sandboxed design of a command, ends
+  every sandboxed process still running once the command has gone, however it went. Before, a design that looped for
+  ever kept a processor core busy, and held its memory, until someone stopped it by hand.
+- A sandbox that ends before it has read its work (as it does on Node 22.0 to 22.12) is the `design.sandbox` refusal,
+  with its exit code and what it printed, where cad used to stop with Node's own `EPIPE` stack trace. Every refusal of a
+  sandbox that stopped without a reply now gives its exit code too.
+- On a Node older than 22.13, cad prints one line, `cad needs Node 22.13 or later; this is Node <version>`, with what
+  to do, and exits 1, before anything else loads. Before, only npm's warning on install said so.
+
+Upgrading: nothing to change. A command now starts one more small Node process (the guard) when it first runs a design
+sandboxed; it ends with the command. No printed size moves.
+
+- cad unpacks a released version of a design (`home/tray@1.2.3`) into the workspace's `.versions` folder to build it,
+  on `cad status`, `link`, `show`, `history` and `diff` of a released design, and on `check`, `build`, `values` or
+  `export` of a named version. A workspace that came from someone else may hold a `.versions` folder of its own, and a
+  link in it (`.versions` itself, a version's folder, a folder in it or one of its files) had cad write files of that
+  person's choosing outside the workspace, remove a folder outside named like `tray@1.2.3`, or read a file from
+  elsewhere as the release's design. cad now uses nothing under `.versions` that is a link, or a file with a second
+  name elsewhere: it stops, names the link, and writes and removes nothing. It is the same guard the `.cache` folder
+  has. To go on, look at where the link leads, then remove the `.versions` folder: cad makes it again as it needs it.
+- Each file of a released version is now written whole or not at all, so a run stopped part way through no longer
+  leaves a file cut short there that later runs would use as it was.
+- `cad agents` no longer writes `AGENTS.md`, or adds its line to `CLAUDE.md`, when either is a link: it stops and names
+  the link.
+
+Upgrading: nothing to do. A workspace whose `.versions` holds a link now stops with a message naming it. No printed
+size moves.
+
+- On Windows, a workspace's folder can be moved or removed as soon as a cad command returns. A command that built a
+  design in the sandbox now waits, before it returns, until the design's process and the small guard process started
+  with it have gone, whether it passes, fails or stops on a refusal; and the guard, and each look at a design's
+  memory, no longer sit in the workspace's folder at all. Before, the guard ended a moment after its command, and
+  Windows refuses to move or remove a folder while a process sits in it: a script that ran `cad check` and removed the
+  folder straight after was refused now and then (`EPERM`). A script of your own that builds a design through the
+  library waits the same way when it comes to its end.
+
+Upgrading: nothing to change. A command that ran a design in the sandbox returns about 7 ms later (measured on a Mac):
+the time its guard takes to go. A command killed from outside is as it was: its guard ends the design's process. No
+printed size moves.
+
+- cad started git, `gh` and the file browser (`open`, `explorer`, `xdg-open`) by their names alone, with the workspace
+  as their folder. On Windows a program named that way is looked for in that folder before PATH, and on every system a
+  PATH with `.` or an empty entry in it looks there too, so a `git.exe` (or `git`) in a workspace that came from someone
+  else ran with your full rights, outside the design sandbox, on `cad status`, `link`, `show`, `history`, `diff`,
+  `compare`, `release`, or `check` and `build` of a release (`home/tray@1.2.3`). cad now finds each program itself in
+  PATH's folders, passing over entries that are not full paths and any folder inside the workspace (npm puts the
+  workspace's `node_modules/.bin` on PATH), and starts it by the full path found, never through a shell. When git is
+  not found, cad says so in plain words, rather than `spawnSync git ENOENT`.
+- A workspace that comes with its `.git` folder brings git's settings and hooks with it. The `git status` and
+  `git write-tree` cad runs before a release (`cad release <project> --all --dry-run` too) started the file system
+  monitor, the clean filter and the post-index-change hook that the workspace's `.git/config` and `.git/hooks` named.
+  Every git command cad runs to read a workspace now has those switched off (the monitor, hooks, the pager, and each
+  filter and diff program git's settings name), and git no longer looks inside a submodule, whose own settings are
+  not switched off: edits not committed inside a submodule no longer stop a release, one moved to another commit still
+  does. cad refuses to run git, saying why, when it cannot read git's settings in full, or when a filter or diff
+  program is named under a name that is not plain UTF-8 text (it could not switch that one off). A release's own commit, tag and push still run as they do by hand,
+  with the repository's hooks, filters and signing: the cad README (Programs cad starts) and SECURITY.md say so, and
+  what to look at before releasing in a workspace that came from someone else.
+
+For someone upgrading: nothing to change, unless git, `gh` or your file browser is only in a folder inside your
+workspace or reached by a relative PATH entry: put it in a folder on PATH outside the workspace. A repository's own
+filters no longer run when cad looks for uncommitted shared code before a release. No printed size moves.
+
+### Changed
+
+- `belt.line` and `belt.tensioner` are now the checks `@rulecad/frames`'s `beltLayout` makes itself, reported as
+  they were, with the same words and verdicts; `belt.tension` stays cad's own, with the carriage's push and weight on
+  the belt.
+
+- A fit's `min` below -1 mm is refused (`fit.range`), saying to write `"overlap": "allowed"` in its place: a large
+  negative `min` was the old way to let two parts overlap. This holds on a fit of any kind (one that measures a gap,
+  an `engage`, a `seat` or a `shaft`), since on each a `min` says how deep the two may overlap.
+
+For someone upgrading: a fit that only warned now fails `cad check`; replace a `min` below -1 (-2, -30, -100, -1000)
+with `"overlap": "allowed"`; a press fit deeper than its `min` now fails. Fit messages change wording. No printed size
+moves. Round a pin pressed into its hole, the depth reads a little more than the interference (0.33 mm for 0.3 mm round
+a 3 mm pin): a fit drawn exactly at its bound there may need its `min` a little lower. The kit's examples moved with it:
+the arm's servo fits allow its overlap (its model runs about 1.5 mm into the gripper's palm, to be checked), the
+gripper check's horn tips allow theirs and are held to touch, and the launcher's barrel pins are held to their lip.
+
+- With the kit's `pla` set now giving its strength across the layers (35 MPa, @rulecad/rules), `cad analyse` and a
+  design's analysis read a PLA part against it, the weaker of its two strengths: a safety factor that read 2.6 now reads
+  2.33. `fasten` checks and `cad order` torques for screws in PLA fall by about 10% (an M3 cap on a PLA seat: 0.11 N m,
+  was 0.12), and a printed M8 bolt in a printed PLA thread breaks at 1014 N, was 1130 N. `cad measured`'s pull bolt
+  is predicted at 35 MPa. Printed PLA parts weigh about 1.6% less.
+
+Upgrading: a workspace keeps its own copy of `pla.json` until `cad rules update pla` takes the kit's; a PLA part near
+its margin may now warn. No printed size moves.
+
+### Added
+
+- `"overlap": "allowed"` on a fit: the two parts may overlap by any amount (a rod through a part, an end cap's pegs in
+  a beam, a reference part drawn into another). The kit's own generators (guides, motor shafts, seats) use it.
+  `cad add fasten --from-fits` keeps it on the fit that fastens, as it keeps a range.
+
+- `"engine"` in cad.config.json: `"manifold"` builds every design whose object names no engine with Manifold
+  (`"jscad"`, the default, with JSCAD). Without `manifold-3d` installed, designs are built with JSCAD and cad says once
+  how to install it. An object's `"engine": "jscad"` keeps it on JSCAD; `CAD_ENGINE` still sets every design for one run.
+  Any other value is refused (`engine.unknown`). AGENTS.md says so, in place of "the workspace can switch them to
+  Manifold without touching the design".
+
+For someone upgrading: in a workspace without Manifold, an overlap under 0.5 mm³ is now a warning in place of a
+failure (in the check and in a sweep), and an overlap measured through a part with a seam face in it reports its true
+volume; the overlap cache is measured again once. Nothing changes where Manifold measures. No printed size moves.
+
+- A mesh's `"worm"` takes `"flanks"` (`"printed"` or `"standard"`) and `"overhang"` beside `"diameter"` and `"hand"`:
+  the thread as the worm's object gives it to `v.gears.worm`. `@rulecad/gears` now draws a worm to print standing,
+  the flank of its thread that faces down laid back to 45°, and `cad check` says which flank then drives and its
+  contact ratio (`worm.flanks`, a note; a warning under 1.2). A worm drawn with `flanks: 'standard'` or its own
+  `overhang` needs the same in its mesh, or the check speaks of the default thread.
+
+For someone upgrading: `cad check` on an assembly with a worm gains the `worm.flanks` line. Nothing is said in an
+assembly of the pose a motor's mount prints in (`mount.printable` in `@rulecad/motors`): that is about the solid
+`v.motors.mount` cuts, and the part's own shape is what the print checks read. No printed size moves through `cad`
+itself; the worm, helical gear and motor mount shapes move with `@rulecad/gears` and `@rulecad/motors`.
+
+The worked examples' shoulder (EXAMPLES.md, chapter 11) has stouter posts: each is 2 mm longer outward than it's wide
+(`post_back` in `joint-housing`), over the foot it stands on, 1 g more. With the mount's cone open through its 5 mm
+plate, the round posts left `cad check home/shoulder` reading the motor on its housing 1.9 times inside the fit, under
+the 2 it asks; it reads 2.7 now. If you built that housing from the chapter, take its new listing with the new mount.
+
+### Already published
+
+- `cad new --frame` refusing frames the kit cannot build, `--estimate`, and `cad frame`'s line with the whole
+  frame's size (Hardening 2.43) went out in 0.10.0, but their note was filed late, after that release was made, so
+  they are listed under 0.10.0 below. A workspace already on 0.10.0 has them; nothing changes in this release.
+
+## 0.10.0: a build follows the files its design imports; slow caches follow their code and libraries, not their comments; the cache is written whole, and only inside the workspace; cad coupons puts the kit's coupons in your workspace, cad measured takes a coupon's figure with no assembly, and --export sends what you measured to the kit; cut lists name each bar's material where a profile comes in more than one, and short ones may buy less; cad fasten's seat check reads the head's bearing face; clip and link stresses follow every edit; the README says snap_clearance is measured; cad measured lists what truly moved, refuses slips, strikes a ledger row, and tables every unsettled figure; releases work below the git root, recover from a failed commit, and keep cad set working; releases record and rebuild from everything a design reads; a corrected kit rule is offered to workspaces holding an older copy; the sandbox's documents say what a design can do on each Node, and cad warns where the network is open; a design can no longer reach Node's own modules through the CommonJS loader (security); object checks report every estimate, shaft seats included, and a reference's holes get no hole compensation; cad applies --set to assemblies, reads the project's printer for minutes, and keeps text as typed; cad new --frame refuses frames the kit cannot build, takes --estimate, and cad frame says the whole frame's size
 
 ### Fixed
 
@@ -195,6 +462,15 @@ rulecad` makes does). Nothing else changes; no printed size moves.
 For someone upgrading: print-time minutes change for projects on a printer other than the X1C (and the kit's README
 with them); `--set` on an assembly now changes what is built, or is refused. No printed size moves.
 
+- `cad new --frame ... --inside abc` was refused as "needs at least 2 entries"; a size that is not numbers is now
+  refused saying it is numbers in mm, as 300,300,350.
+- A generated frame (`"frame": { "kind": ... }`) follows `@rulecad/frames`' generators: an `outside` is the whole
+  frame's, its feet and end caps with it, so the beams come out smaller; a cube join, or a bracket, gusset, hidden or
+  anchor join with no fitting, a slot join on a profile with no slot, and an inside too narrow for a blind or end-tap
+  join's taps are refused by name before anything is written, as is a blind join whose hex key cannot reach its head
+  (OpenBeam's 1515, which cad check failed at a corner). Frame sizing asks that last question through
+  `@rulecad/frames`' `blindKeyBlocked`, the same as before.
+
 ### Added
 
 - `cad coupons` adds `projects/coupons` to a workspace: the fixings coupon, the holds coupon and the slot coupon, two
@@ -263,6 +539,14 @@ again, is made afresh.
   that held the object said so, although `AGENTS.md` promises that the check flags an estimate. An assembly's warning
   names those seats too: a seat drawn to an estimated printer rule (a bearing pocket on `x1c.press`) is named as that
   rule, to settle with `cad measured`, and one drawn to `SHAFT_FITS.press` by giving the fit that works.
+
+- `cad new --frame ... --join cube --estimate` (and `"join": { "kind": "cube", "estimate": true }` in an assembly):
+  a frame whose join the kit cannot build yet, made all the same and checked by its estimate.
+- `cad frame` adds a line with the whole frame's size, its feet and end caps fitted, where it is more than the beams'.
+
+For someone upgrading: a generated frame asked for by `outside` has shorter uprights (by its feet's and caps' height)
+and, on levelling feet, beams 4 mm shorter across; an assembly whose frame joins cube, or bracket, gusset, hidden or
+anchor with no fitting, is refused until its join says `"estimate": true`. Frames asked for by `inside` keep every size.
 
 ### Changed
 

@@ -4,6 +4,78 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.3.0: a motor's mount, bore and body are closed solids; driver current as peak or RMS, brushless torque at speed, checked motor figures; motor mounts print without supports in their pose, and say which pose
+
+### Fixed
+
+- `mount()` for the NEMA 17, NEMA 14, 28BYJ-48 and N20 (and with a counterbore the 2204 brushless) was not a closed
+  solid when its pieces were joined by JSCAD, the default: Manifold refused it as "Not manifold", so a design on the
+  manifold engine fell back to JSCAD for it, and printcheck could see holes that were not there. The seams JSCAD's
+  union leaves are now joined (`@rulecad/shapes`' `seal`), whichever `ops` joins the pieces; `motor()` and
+  `motorParts()` the same. `bore()` with a flat that starts part way up is drawn as one solid, round below and flatted
+  above, where a union of the two left edges four faces shared.
+- A motor of your own whose shaft's flat is given as wide as the shaft (`shaft_flat_across` equal to its diameter)
+  drew a shaft and a bore with one corner twice, an edge three faces shared; that corner is now drawn once.
+
+- `motorModel(name, change)` refuses a changed figure that is not a number above 0 where the rule has a unit (a length
+  may be 0: a part that is not there), not a whole number where it is a count, or not a word the rule takes (a body
+  shape, a mount pattern, a thread), naming the figure and the value. Negative, NaN and text figures used to go
+  through to `performance()` and come out as nonsense torques.
+
+For someone upgrading: brushless motor margins fall at speed and some may now fail; a 28BYJ-48 run above about 1.8 rpm
+is credited with less torque; TMC2209 Vref values for the same call change; a bad changed figure now throws. No printed
+size moves.
+
+- A NEMA 17 or NEMA 14 mount printed with the motor's face on the bed had a flat roof over the boss's pocket, a ring
+  8 mm wide with nothing under it (the 28BYJ-48's 1.6 mm); turned over with the screw heads counterbored, each
+  counterbore ended in a 1 mm flat ledge round the screw's hole. Neither was said. Motor face down, the pocket now ends
+  in a 45° cone, in to the shaft hole or out of the far face where the plate is thinner than that.
+
+### Changed
+
+- `bore(model, p)` no longer takes the design's `ops` as a third argument: it is one solid and needs none. A design
+  that still passes `v.ops` works as before.
+
+For someone upgrading: the meshes change (cached builds and dimension diffs move); no printed size moves.
+
+- A bare number to `setting()` is the peak current per coil on every driver, as it always was on an A4988 and a
+  DRV8825. On a TMC2209 it used to be read as RMS, so the same call drove 41% more coil current there: for the same
+  number a TMC2209's trimmer voltage now falls by a factor of about 1.41 (2 A gave 2.817 V, and now gives 1.992 V).
+  To keep an RMS figure, pass `{ rms: 2 }`.
+- The heat limits (`current_bare`, `current_cooled`) are read in each driver's own measure: RMS on a TMC2209, peak on
+  the others.
+- `setting()` fails with `motor.driver` when the trimmer voltage would pass what the driver's reference pin takes
+  (4 V on an A4988, 3.5 V on a DRV8825, 2.5 V on a TMC2209), and when a TMC2209's peak passes its 2.8 A.
+- `performance()` of a brushless motor follows T = Kt (V − n / Kv) / R, capped at Kt times its rated current, so the
+  torque falls to nothing at its no-load speed where it used to stay flat right up to it. A motor with no winding
+  resistance falls in a straight line to nothing at Kv times V, and `how` and `rests` say it is an estimate.
+- `performance()` of the 28BYJ-48 holds its pull-in torque to the 120 Hz it is measured at, then lets it fall in a
+  straight line to nothing at 600 Hz, the fastest it starts unloaded; past 120 Hz `rests` includes `estimate`.
+
+### Added
+
+- `setting(driver, current)` takes the current as `{ peak }` or `{ rms }`, and returns `peak`, `rms` and `current` (in
+  the driver's own measure) beside `vref`. `driver()` returns `measure` (`peak` or `rms`), `peak` (the most peak current
+  per coil) and `vrefMax` (the most the reference pin takes).
+
+- `mount` and `mountModel` take `pose`: `'motor'` (the default: the face the motor bolts to on the bed) or `'outside'`
+  (the face the screw heads are on, on the bed), where each counterbore is `@rulecad/fixings`' counterbore going up
+  from the bed, ending in a 45° cone, and the pocket keeps its flat end (a floor that way up).
+- `mountModel` says the pose it is drawn for, `mount.printable`, and warns where the options leave a span: motor face
+  down with a `recess`, whose roof is as wide as the body. The model has `pose` and `roof` (the pocket's cone: `rise`,
+  `top`, `through`; none where the plate is no thicker than the pocket is deep, which is cut as it was).
+- Outer face down, a counterbore goes as deep as its head is high and its 45° cone besides (4.25 mm for an M3 cap
+  head). In a thinner plate `mount.printable` fails and `mount` refuses, saying what to do: a thicker plate, no
+  counterbores, or the other pose.
+
+For someone upgrading: printed shapes move for every motor with a boss (NEMA 17, NEMA 14, 28BYJ-48, N20), so a
+design's model, weight and release snapshot change. In a 6 mm plate a NEMA 17's pocket cone opens out of the far face
+15.3 mm across around the shaft: if the part is printed outer face down, give `pose: 'outside'` and the pocket is cut
+as before (and counterbores get their cone instead). Servos and the brushless motor do not change. Where the cone
+opens out of the plate, `cad check`'s line for how far the shaft moves against its seat can read a tenth worse (the
+worked examples' shoulder went from 2.1 times inside its fit to 1.9, under the 2 asked): stiffen what holds the part,
+as that chapter's housing now does at its posts, and keep the cone.
+
 ## 0.2.1: follows @rulecad/rules 0.5.0
 
 ### Changed

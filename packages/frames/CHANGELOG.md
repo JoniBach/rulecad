@@ -2,7 +2,59 @@
 
 What changed in each release, for someone upgrading a workspace.
 
-## 0.3.0: nut carriers' slots take fixings' roof with a margin; the README sends you to cad coupons to measure your own slot; the cut list buys bars by material, leaves printed beams out, fits a beam that fills a bar, and packs short lists into the fewest bars; fittings' results kept by their code, and a bounded memory; torques for screws into an end read the head's bearing face
+## 0.4.0: beltLayout refuses impossible tensions and checks its own tension, line and cut; PLA across its layers is read from its data sheet
+
+### Fixed
+
+- A belt tension far past what the belt takes (1,000,000 N, a slip of units) sized a clamp of thousands of teeth and
+  ran the program out of memory. `beltLayout`, `beltPlateModel`, `beltClampModel` and `beltIdlerModel` now refuse a
+  tension past the belt's breaking strength (556 N for `gt2-belt-6`) at once, and a clamp that would need more than
+  100 teeth for each belt end.
+- `runClips` made a list of ten million clips for a run of 1e9 mm, and ran out of memory with a pitch of a millionth
+  of a millimetre. It now refuses a pitch under 1 mm and a run of more than 1000 clips, asking whether the figures are
+  in millimetres.
+- `beltLayout` checked a rail or carriage only when something deep inside failed, with a message naming options the
+  caller never gave (`beltIdlerModel: across and stretch are mm`), or not at all (`carriage.travel` of -5 was taken,
+  `rail.length` NaN gave a layout with nulls in it, no layout at all a TypeError). Each figure of `rail` (`from`,
+  `length`, `width`, `height`) and `carriage` (`top`, `width`, `length`, `holes`, `thread`, `rest`, `travel`, and
+  `clearance` and `depth` where given), and `idlerAt` and `cut`, is now refused by its name before anything is sized.
+- `beltClampModel` shortened its screws to a shallow carriage thread without a word: with `carriageDepth` 1 its two
+  M3 screws went 1 mm in, where steel asks 3 mm. It now warns `fitting.screw`, naming both depths.
+
+### Added
+
+- `beltLayout(...).findings`: the layout's own checks with no push on the belt, which only cad's check made before.
+  `belt.tension` fails a tension under the belt's least static tension (9.3 N) and warns past its rated tension
+  (173 N); `belt.line` fails a working run further off square than `BELT_DEFAULTS.line`; `belt.tensioner` fails a cut
+  length the idler's slot cannot take up.
+
+For someone upgrading: a layout whose tension is past the belt's breaking strength, or whose rail or carriage is
+missing a figure, is now refused; one whose tension is under the least or past the rated tension, whose idler is off
+square or whose cut cannot be taken up now carries a warn or a fail in `findings` where it used to pass. No printed
+size moves.
+
+### Changed
+
+- A printed PLA beam standing up, the side walls of a printed slot, a splice's screws and the seats under heads are
+  now worked out at PLA's strength across its layers from the kit's `pla` set, 35 MPa (Bambu Lab's data sheet), as
+  PETG's and the other plastics' already were. Before, PLA's set gave none, so standing parts took
+  `PRINTED_DEFAULTS.across`, 0.6 of 39 = 23.4 MPa, and seats took 39 MPa. A plastic with no `strength_z` still takes 0.6
+  of its strength along the layers.
+
+Upgrading: PLA parts that bend across their layers now pass with a larger margin (a 2020 printed slot holds 639 N where
+it held 427 N), while seats and torques under heads fall by about 10% (a castor plate's M6 bolts on washers: 1.63
+N·m, was 1.82).
+Measure your own with the beam coupon if the margin matters. Printed PLA parts weigh about 1.6% less (1.24 g/cm³). No
+printed size moves.
+
+### Already published
+
+- The frame generators fitting the `outside` asked for, and refusing frames the kit cannot build (Hardening 2.43),
+  went out in 0.3.0, but their note was filed late, after that release was made, so they are listed under 0.3.0 below.
+  Printed lengths moved then for frames asked for by `outside`. A workspace already on 0.3.0 has them; nothing changes
+  in this release.
+
+## 0.3.0: nut carriers' slots take fixings' roof with a margin; the README sends you to cad coupons to measure your own slot; the cut list buys bars by material, leaves printed beams out, fits a beam that fills a bar, and packs short lists into the fewest bars; fittings' results kept by their code, and a bounded memory; torques for screws into an end read the head's bearing face; frame generators fit the outside asked for and refuse frames the kit cannot build
 
 ### Changed
 
@@ -57,11 +109,45 @@ offcut thinner than a kerf now reads 0. No printed size moves.
 Upgrading: tighten printed feet's and castor plates' screws to the new, lower figure; re-check brackets sized close to
 their load. No printed size moves.
 
+- A frame asked for by its `outside` did not fit in it: its feet and end caps were left out. On levelling feet a box
+  asked for at 340 x 340 x 408.5 mm needed 344 x 344 x 452.1 mm. `outside` now means the whole frame, its feet and
+  end caps fitted: the beams come out smaller by what those add (a levelling foot reaches 41.6 mm below its upright in
+  2020, its pad screwed to the middle of its range, and 2 mm past the beam each side; a printed end cap adds 2 mm).
+  An outside on castor plates is refused: the castor is bought, not drawn, so its height is not known.
+  An outside too small for the beams or the join's taps is refused counting the feet and end caps too, with the
+  least outside that fits.
+- A bracket, gusset, hidden or anchor join with no fitting, and a cube join, made a frame cad could not build, with a
+  warning at every join. Each is now refused by name, saying what is missing (the printed fitting or the bought sets
+  that would do), unless the join asks for an estimate: `{ kind: 'cube', estimate: true }`.
+- A join that holds by slots on a profile with none (a round tube, a round bar, an angle, a square tube) is refused,
+  naming the profile, where cad check used to fail every join. A blind join on a tube now gives this refusal.
+- An inside too narrow for a blind or end-tap join's taps (two of them in every beam between two uprights, 37 mm in
+  2020) is refused, naming the join and the least inside, where cad check used to fail every join.
+- A blind join whose hex key cannot reach its head through the access hole across the post was made: in OpenBeam's
+  1515 the slot's floor slants down into the key's way, and cad check failed a corner (`fasten.access`). The
+  generators now refuse it by name, asking the question cad's frame sizing asks (`blindKeyBlocked`, moved here from
+  cad), and name the joins left.
+- A blind or end-tap join given a fitting (its screws hold it, so it has none) was made with the fitting ignored. It
+  is now refused, saying the join has no fitting to choose.
+- A shelf with no clear bay was refused with "the height is above 0" first; it now gives the bay alone.
+
 ### Added
 
 - `fittingCode`, that hash, for a caller that keeps fitting results itself and wants them to follow the code.
 
 For someone upgrading: kept fitting results are worked out again once. No printed size moves.
+
+- `envelope` in every generator's result: `{ size, from }`, the box round the beams and their feet and end caps
+  (null on castors). `outside` stays the beams' own box.
+- `FRAME_JOINS[kind]` is `{ corners, builds }`: `corners` is the arrangement it used to be (`face` or `node`),
+  `builds` is `'yes'`, `'with a fitting'` or `'no'`. `join.estimate`. `joinTapDepth(thread, material)`, the depth a
+  blind or end-tap join taps a beam's end. A levelling foot's model gains `reach`, how far it stands below the end. `blindKeyBlocked(B, place, slot, thread,
+  screw, name, corners)`: whether a blind join's hex key reaches its head (cad's frame sizing asks it too).
+
+For someone upgrading: frames asked for by `outside` come out smaller, by the height of their feet and caps (and by
+a foot's rim, 4 mm across, on levelling feet), so their printed lengths move; frames asked for by `inside` do not
+change. Code that read `FRAME_JOINS[kind]` as `'face'` or `'node'` reads `FRAME_JOINS[kind].corners`. A generated frame
+joined cube, or bracket, gusset, hidden or anchor with no fitting, needs `estimate: true` to be made as before, and a blind or end-tap join loses any `fitting` it was given.
 
 ## 0.2.0: a belt's spans under a push; braces add to a frame's joins; castor feet build, and their plates and bolts are checked and listed; unused names removed and ignored failures explained; a plate's screw holes are written with one depth; feet bear on the area that really bears, and can be judged at the frame's load; needs Node 22.13 or later, the version the kit is tested on; a fitting's stress is read at its surface
 

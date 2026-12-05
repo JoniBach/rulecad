@@ -4,6 +4,81 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.8.0: every flexure is drawn as a closed solid; laminas flag slender lips, check spring room without physics, and warn on unsettled solves; The README's worked weights follow PLA's corrected density; print checks refuse printer values that are not numbers, the kirigami neck's strain is the converged mesh's, and shapeCurve refuses a bad job
+
+### Fixed
+
+- Most flexures were not closed solids: JSCAD's unions of the blocks and leaves they are made of left seams where one
+  piece met another part way along an edge. Manifold refused them as "Not manifold" (a design on the manifold engine
+  fell back to JSCAD), and slicers had to repair them. Every solid the package draws with JSCAD's booleans now has its
+  seams joined (a copy of `@rulecad/shapes`' `seal`), so each is closed: checked edge by edge at the sizes the
+  package's own tests draw them, and read by Manifold without a fallback.
+- A parallel guide with shaped leaves (`taper` or `fillet`) had real holes: the union lost slivers along the tapered
+  faces, about 1.2 mm³ in the README's guide. Its blocks and leaves are now drawn as one outline, the window between the
+  leaves a hole in it, and stood up together; its volume is now the leaves' profile exactly.
+- The gripper's rounds overlap the parts they join by a hundredth of a millimetre, where laid edge to edge the union
+  could pinch a corner to a line four faces shared.
+- `snapPin` and `snapSocket` (from `@rulecad/fixings`) are closed solids too.
+
+For someone upgrading: the meshes change (cached builds and dimension diffs move). The shaped parallel guide gains the
+slivers it had lost, a few hundredths of a millimetre along its leaves; no other printed size moves.
+
+- The free-end check (`lamina.rigid`) skipped any thin piece of a body or the frame smaller than 9 mm², so a hook
+  lip 1 mm thick and 8 mm long, or 0.6 mm and 3 mm, passed, though such lips snapped in test prints. A thin piece now
+  also counts as an arm when it is slender: it reaches out of the thick of the part at least half of `check.rigid`
+  (1.5 mm), and more than twice its width (its area over that reach). A point sharper than about 45° is slender by
+  that measure too. Nibs, short every way, stout points and the slivers rounding leaves at square corners are still
+  left alone.
+- With the physics off (`physics: false`), nothing checked a flexure against the frame it bends past, so frame in a
+  spring's way passed. `lamina.room` now checks each flexure in the planned frames, bent as the kinematic model draws
+  it: what it runs into warns (that bend is an estimate, near a plain leaf's and far from a folded spring's), and a
+  clear run says what it rests on (information). The same happens when the physics has nothing to solve as beams.
+- The physics never looked at whether the beam solver settled at each step, so a force curve, a strain pass, a hold or
+  a shot could rest on an unsettled step with no word of it. A step that doesn't settle is now taken again in 2, 4 and
+  8 smaller steps; one that still doesn't warns (`lamina.solver`), and where a hold (`lamina.held`), a flexure's most
+  strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on one, `lamina.solver` fails.
+
+- The README's tables give each worked example's weight at PLA's data-sheet density, 1.24 g/cm³ (the kit's `pla` set
+  gave 1.26): most read about 0.1 to 0.7 g lighter. The code is unchanged; a part's grams follow the material you pass.
+
+Upgrading: nothing to do. No printed size moves.
+
+- Every print check in flexures (`printable`, `kirigamiFindings`, `latticeFindings`, `tubeFourBarFindings`,
+  `coneFourBarFindings`, `splitToothGearModel`'s printer and `lamina`'s) worked out the thinnest wall from the printer
+  without checking it was a number. Handed the X1C's rule as written (`wall_min: 'line * 2'`), a flexure 0.3 mm thick
+  came out as a warning on 0.71 lines, where it is too thin to print; handed an empty printer, it said "NaN lines".
+  Each now refuses a printer whose `line`, `layer` or `wall_min` (and the gear's `gap`, the cone's `overhang`, the
+  lamina's `fit`, `support_gap` and `bridge`) is not a number, by name and with what to do: resolve the rule set first.
+  The refusal codes are `flexure.printer`, `kirigami.printer`, `lattice.printer`, `developable.printer`,
+  `gear.printer` and `lamina.printer`. cad works the rules out before a design sees them, so designs checked with cad
+  are not affected.
+- The kirigami neck's peak strain was tabulated on a mesh too coarse for it (25 cells across the neck), which read it
+  1% to 2.6% low. The strain column is now from 40 cells, where it has settled: at r / w = 1 it is 0.2991 a radian,
+  was 0.2967. So `neckHingeModel` and `rotatingSquaresModel` give a little more strain for a turn and a little less
+  stretch at the limit (the README's sheet: 0.93 mm still, 2.40° at each neck, was 2.42°), and a design at the edge
+  of the limit can tip from pass to warn, or warn to fail. The stiffness is unchanged.
+- `shapeCurve` searched whatever it was given. It now refuses a job it cannot search, by name (`curve.job`), before
+  any search: an end that is not a point, a room upside down, a thickness or width range the wrong way round, a travel
+  of 0, no energy, a margin over 1, a material without its modulus and strain limit.
+
+### Added
+
+- `physics.iterations`: the most Newton iterations the solver takes at a step (default 80, as before).
+
+Upgrading: a body or frame with a slender lip or a sharp point gains a `lamina.rigid` warning; a design with
+`physics: false` gains a `lamina.room` finding (information, or a warning where a flexure looks to run into the
+frame); a lamina whose solve didn't settle somewhere gains a `lamina.solver` warning, or a failure where a hold, a
+strain or a shot rests on that step. A run where a step didn't settle at first is slower, as it is tried again. A step
+that settled at first is as before; one that settles in smaller steps takes that balance (its force and strain can
+move a little: the review's 30 mm leaf gave the same 0.70 N and 1.48%); one that never settles keeps its first try.
+No printed size moves.
+
+- `printerOf(what, printer)`, the printer check every print check here uses, for a print check of your own: it
+  gives `{ line, layer, wall }`, wall being `wall_min` or two lines.
+
+Upgrading: hand the print checks the printer's values worked out (numbers in mm), not its rule set's text. A
+JavaScript caller passing unresolved rule text now gets a refusal instead of a warning. No printed size moves.
+
 ## 0.7.0: the slip clutch reports a slip torque each way, thick-walled lattices warn, and cone four-bars check link clearance; the README says the holds coupon comes with cad coupons; a flexure's material is checked once, and every strain verdict follows one rule
 
 ### Fixed
