@@ -135,7 +135,7 @@ test('made in the current folder: no empty cd line, and the README names it only
     assert.doesNotMatch(r.stdout, /cd\s*\n/, r.stdout);
     assert.match(r.stdout, /npx cad check home\/soap-tray/);
     const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
-    assert.match(readme, /^# NAME-tray\n/);
+    assert.match(readme, /^# NAME-tray\r?\n/);
     const template = fs.readFileSync(fileURLToPath(new URL('../template/README.md', import.meta.url)), 'utf8');
     assert.equal(
       readme.slice(readme.indexOf('\n')),
