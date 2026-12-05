@@ -2144,8 +2144,8 @@ npx cad export keyboard/macropad-pcb    # <name>-fab.zip for JLCPCB, KiCad files
 ### Speed
 Fit checks find closest gaps through a grid of triangles (nearest cubes first), and remember overlap volumes between
 placed parts in `.cache/overlaps.json`, keyed by each part's build and placement: the staggered keyboards' checks take
-about 10 s, and a re-check after an edit measures only what the edit moved. The build cache keeps its 800 most
-recently used builds, keyed by what a build is made from: the design's code, its values resolved, its parts' names
+about 10 s, and a re-check after an edit measures only what the edit moved. The build cache keeps builds keyed by
+what a build is made from: the design's code, its values resolved, its parts' names
 and roles, the rule sets and the tool's own code; a rule's words, a label or the version change nothing it builds,
 so they don't start one. The files of its project a design imports (the starter lid's `./box.js`, and whatever those
 import) are part of what it is made from: a kept build lists them, and is used only while each reads as it did, so an
@@ -2156,6 +2156,15 @@ a folder of each design's own in `.cache/stages/`, keyed by their own inputs and
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
 it made for the tool to write. `CAD_NO_CACHE=1` computes everything afresh (and keeps it).
+
+A kept build holds each part's corners once, as the exact numbers the build made, and its faces as lists of those
+corners, so a check on a kept build reads the very numbers a fresh build gives; a large part takes about a fifth of
+the room it did. The whole of `.cache/` is held to 4 GB: before a run writes to it, the files least lately used go
+until it fits, and the optimised layouts and their densities (`.cache/optimise`, `.cache/densities`), which take
+minutes to make again, go only once nothing else is left. A design's own folder of stages or routes left empty goes
+too. Set the size in megabytes with `"cacheSize"` in cad.config.json (`"cacheSize": 1024` for 1 GB), or
+`CAD_CACHE_SIZE` for one run; anything removed is only made again when it is next needed. Deleting `.cache/` by hand
+is always safe.
 
 ### Assemblies: values from other parts
 (An object can also read another object directly, outside any assembly: see "Other objects' numbers" under Variables.

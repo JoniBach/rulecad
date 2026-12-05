@@ -12,11 +12,18 @@
 // file or the new one, never part of one; and a kept file that does not read as JSON is a miss, removed and made again.
 // The same guard (notOwn, writeOwnFile, removeOwnFolder) keeps the released versions lib/versions.mjs unpacks into the
 // workspace's .versions/ folder (issue #696), where a link is refused aloud rather than passed over.
+//
+// And the whole of .cache/ is held to a size (issue #513): 4 GB unless cad.config.json's "cacheSize" (megabytes, or
+// $CAD_CACHE_SIZE) says otherwise. Before a run writes its first cache file, and again each time it has written a tenth
+// of that since, the files least lately used go until what is left and the new file come to nine tenths of it; so the
+// run's writes in between keep it under the whole. What takes minutes to make again goes last: an optimised layout and
+// its densities (.cache/optimise, .cache/densities). A file a run is still writing, a file directly in .cache/ (the
+// overlaps, the links, the record of AGENTS.md: small, and some are records), and anything through a link is left.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { host, nodeHost, cached } from './host.mjs';
-import { WS } from './workspace.mjs';
+import { WS, config } from './workspace.mjs';
 
 /**
  * The first thing on the way from the workspace (root) down to `file` that the tool must not write, read or remove
@@ -104,6 +111,7 @@ export function writeCacheFile(file, text) {
       host.writeText(file, text); // (a host of another kind, a workspace in memory: what it writes is its own business)
       return true;
     }
+    if (!roomInCache(Buffer.byteLength(text))) return false;
     writeOwnFile(file, text, () => {
       throw new Error('not kept');
     });
@@ -128,7 +136,8 @@ export function dropCacheFile(file) {
 /**
  * A kept JSON file of the cache, or undefined when there is none to read: not there, a link out of the workspace
  * (host.mjs cached), or a file that does not read as JSON (cut short by a run that was stopped while writing it under an
- * older version of the tool, or spoiled since), which is removed so that it is made again.
+ * older version of the tool, or spoiled since), which is removed so that it is made again. A file read is marked as just
+ * used, so that pruneCache keeps it before the files no run has read lately.
  * @param {string} file @returns {any}
  */
 export function readCacheJson(file) {
@@ -139,10 +148,140 @@ export function readCacheJson(file) {
   } catch {
     return undefined;
   }
+  let kept;
   try {
-    return JSON.parse(text);
+    kept = JSON.parse(text);
   } catch {
     dropCacheFile(file);
     return undefined;
   }
+  try {
+    host.touch(file); // (marked as used, so the cache's pruning takes the files least lately used, not least lately made)
+  } catch {
+    // (a file that can't be marked may be pruned sooner: only slower)
+  }
+  return kept;
+}
+
+/**
+ * The size .cache/ is held to unless the workspace says otherwise, in megabytes: room for the stages and the routes at
+ * the most each may hold (kept.mjs: 2 GB and 512 MB) and the builds beside them.
+ */
+export const CACHE_SIZE = 4096;
+let sizeNoted = false;
+/**
+ * The size, in bytes, .cache/ is held to: $CAD_CACHE_SIZE, else "cacheSize" in cad.config.json, in megabytes; else
+ * CACHE_SIZE. A value that is not a number of megabytes (at least 1) is said once on stderr, and the default used: a
+ * cache too big or too small is only slower or fuller, never wrong.
+ * @param {Record<string, string | undefined>} [env] @param {Record<string, any>} [cfg] @returns {number}
+ */
+export function cacheBudget(env = process.env, cfg = config) {
+  const fromEnv = env.CAD_CACHE_SIZE != null && env.CAD_CACHE_SIZE !== '';
+  const raw = fromEnv ? env.CAD_CACHE_SIZE : cfg.cacheSize;
+  if (raw == null) return CACHE_SIZE * 1024 * 1024;
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+  if (Number.isFinite(n) && n >= 1) return n * 1024 * 1024;
+  if (!sizeNoted) {
+    sizeNoted = true;
+    const where = fromEnv ? 'CAD_CACHE_SIZE' : '"cacheSize" in cad.config.json';
+    process.stderr.write(
+      `Note: ${where} is ${JSON.stringify(raw)}: it should be a number of megabytes (at least 1). The cache is held to ${CACHE_SIZE}, the default.\n`,
+    );
+  }
+  return CACHE_SIZE * 1024 * 1024;
+}
+
+// What this run has written to the cache since it last held it to its size (Infinity: not held yet this run)
+let written = Infinity;
+// Whether a file of n bytes may be written, the cache held to its size first when it is due
+function roomInCache(n) {
+  let most;
+  try {
+    most = cacheBudget();
+  } catch {
+    return true;
+  }
+  const room = Math.floor(most * 0.9);
+  if (n > room) return false; // (a file larger than the cache may hold is not kept)
+  if (written + n <= most - room) {
+    written += n;
+    return true;
+  }
+  try {
+    pruneCache(path.join(WS, '.cache'), room - n);
+  } catch {
+    // (a cache that can't be pruned now is pruned by a later run)
+  }
+  written = n;
+  return true;
+}
+
+// The folders whose files take minutes to make again: gone only once every other file has
+const SLOW = new Set(['optimise', 'densities']);
+const STILL_WRITING = 60 * 60 * 1000; // (a .tmp file younger than an hour may be a run's own, still being written)
+
+/**
+ * Hold the cache folder `top` to `most` bytes: the files least lately used (by when each was last written or marked as
+ * used) go first, those of .cache/optimise and .cache/densities last, until what is left is at most `most`. Only plain
+ * files in its folders are counted and removed: never a file directly in `top`, nor one a run is still writing, nor
+ * anything through a link. A design's own folder (.cache/stages/<design>/) left empty goes too.
+ * @param {string} top the cache folder (.cache) @param {number} most bytes @returns {{ bytes: number, removed: number }}
+ *   what it holds after, and how many files went
+ */
+export function pruneCache(top, most) {
+  try {
+    if (!fs.lstatSync(top).isDirectory()) return { bytes: 0, removed: 0 };
+  } catch {
+    return { bytes: 0, removed: 0 };
+  }
+  const files = [],
+    now = Date.now();
+  let bytes = 0;
+  const walk = (dir, depth, slow) => {
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const p = path.join(dir, name);
+      let st;
+      try {
+        st = fs.lstatSync(p);
+      } catch {
+        continue; // (gone meanwhile)
+      }
+      if (st.isDirectory()) walk(p, depth + 1, slow || (depth === 0 && SLOW.has(name)));
+      else if (st.isFile()) {
+        bytes += st.size;
+        const writing = name.endsWith('.tmp') && now - st.mtimeMs < STILL_WRITING;
+        if (depth > 0 && st.nlink === 1 && !writing)
+          files.push({ p, depth, t: st.mtimeMs, size: st.size, slow: !!slow });
+      }
+    }
+  };
+  walk(top, 0, false);
+  if (bytes <= most) return { bytes, removed: 0 };
+  files.sort((a, b) => a.slow - b.slow || a.t - b.t);
+  let removed = 0;
+  const emptied = new Set();
+  for (const f of files) {
+    if (bytes <= most) break;
+    try {
+      fs.rmSync(f.p, { force: true });
+      bytes -= f.size;
+      removed++;
+      if (f.depth >= 2) emptied.add(path.dirname(f.p));
+    } catch {
+      // (left for another run)
+    }
+  }
+  for (const dir of emptied)
+    try {
+      if (!fs.readdirSync(dir).length) fs.rmdirSync(dir);
+    } catch {
+      // (written to again meanwhile, or held: left)
+    }
+  return { bytes, removed };
 }
