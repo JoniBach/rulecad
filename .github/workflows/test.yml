@@ -113,7 +113,8 @@ jobs:
           node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
     # The fixings migration's guards: screw sizes typed by hand held to the recorded count, and the dimension table's own
-    # test. These fail the run when they fail.
+    # tests (what it measures, what it reports as moved, and the order and summary of a run that stops part-way). These
+    # fail the run when they fail.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -122,7 +123,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: node --test test/fixings-inventory.test.mjs test/dimension-diff.test.mjs
+      - run: >-
+          node --test test/fixings-inventory.test.mjs test/dimension-diff.test.mjs test/dimension-diff-moves.test.mjs
+          test/dimension-diff-order.test.mjs
   firmware:
     # The Arduino sketches (every folder with a .ino of its own name) compiled for an Uno, and the streamer for a Mega 2560
     # too: a compile error fails the run. Then the streamer runs on a simulated Uno (avr8js, installed for this job only), homed and fed the worked arm's
@@ -180,16 +183,25 @@ jobs:
         env:
           AVR8JS: .cache/avr8js/node_modules/avr8js
   dimensions:
-    # Every example object and assembly compared with the commit this one follows (a pull request: its base), the table
-    # in the run's summary: each variable, each part's volume, size, place (its corner, its centre and how its volume
-    # spreads about it, so a part or a hole that moves is a row), each hole and seat v.fixings drew, and where each part
-    # of an assembly sits and which way it faces. Measures are kept between runs by what each object is built from, so
-    # only what a change touches is built. The table is for reading: this job never fails the run, even when its runner
-    # is lost (a change to the kit itself rebuilds every example cold, the showcase's optimisations and an autorouted
-    # board among them).
+    # What a change moves in the kit's own designs: every example object and assembly compared with the commit this one
+    # follows (a pull request: its base). The table, in the run's summary, lists each variable, each part's volume, size
+    # and place (its corner, its centre and how its volume spreads about it, so a part or a hole that moves is a row),
+    # each hole and seat v.fixings drew, and where each part of an assembly sits and which way it faces. It is for
+    # reading, not a gate: this job does not fail the run (but see "no size change" below).
+    # The summary's first line says how many of how many objects were compared. An object not measured is listed with
+    # why, and the table says nothing about it: an empty table means "nothing compared differs", not "nothing differs".
+    # The commit under test is built first, and the quick objects of both commits before the slow ones (by the times
+    # kept from earlier runs); the summary is written afresh as each object is compared. So a run that runs out of time
+    # still shows what it compared, its first line says it did not finish, and a warning is left on the run.
+    # On pull requests the launcher's and the showcase's objects (staged physics and optimisations: minutes each when
+    # the kit's code changes) are left out and listed as not measured; the nightly dimensions workflow (dimensions.yml)
+    # builds every object. Measures are kept between runs by what each object is built from, so only what a change
+    # touches is built, and a main run's commit is the next pull request's base, already built.
+    # A pull request labelled "no size change" (a refactor that must move nothing) fails this job, and the run, when the
+    # table has a row. Adding the label starts no run: push again, or rerun the workflow.
     runs-on: ubuntu-latest
     timeout-minutes: 55
-    continue-on-error: true
+    continue-on-error: ${{ !contains(github.event.pull_request.labels.*.name, 'no size change') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -201,7 +213,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/dimension-diff
-          key: dimension-diff-${{ github.sha }}
+          key: dimension-diff-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dimension-diff-
       # One build at a time, each Node process's heap held to 6 GB of the runner's 16: with two at once the runner was
       # lost three times on 2026-11-17 (a shutdown signal about 13 minutes in), most likely out of memory. The heap cap
@@ -209,14 +221,41 @@ jobs:
       # results are shared by both commits and kept in the cache above (.cache/dimension-diff/slow/), and a worker past
       # DIMENSION_DIFF_RSS_MB after a build hands the rest of its list to a fresh one. A build past the cap stops with a
       # heap error that the table shows against its objects. One build that grows past DIMENSION_DIFF_LIMIT_MB (all its
-      # memory, WASM included, read every 0.2 s while it runs) is stopped there and shown as not measured, so the runner
-      # keeps its memory and the cache its results; a run that outlasts its time is green, and saves what it built.
-      - run: node scripts/dimension-diff.mjs ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }} HEAD --md --jobs 1 >> "$GITHUB_STEP_SUMMARY"
+      # memory, WASM included, read every 0.2 s while it runs) is stopped there and listed as not measured. The script
+      # exits 2 when an object it was meant to compare was not (out of time or memory), which the warning below reads; a
+      # run that outlasts its 25 minutes is stopped (exec: the script itself gets the signal, and writes its summary once
+      # more), and the cache keeps what it built.
+      - id: diff
+        run: >-
+          exec node scripts/dimension-diff.mjs ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }} HEAD
+          --jobs 1 --out "$RUNNER_TEMP/dimensions.md" --status "$RUNNER_TEMP/dimensions.json"
+          ${{ github.event_name == 'pull_request' && '--skip examples/bench/launcher/ --skip examples/bench/showcase/' || '' }}
+          ${{ contains(github.event.pull_request.labels.*.name, 'no size change') && '--fail' || '' }}
         timeout-minutes: 25
         continue-on-error: true
         env:
           NODE_OPTIONS: --max-old-space-size=6144
           DIMENSION_DIFF_LIMIT_MB: 8192
+      - name: the table, in the run's summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s "$RUNNER_TEMP/dimensions.md" ]; then cat "$RUNNER_TEMP/dimensions.md" >> "$GITHUB_STEP_SUMMARY"
+          else echo "The dimension diff wrote no summary: it stopped before it began. Its step's log says why." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: a warning when not every object was compared
+        if: ${{ !cancelled() && steps.diff.outcome != 'success' }}
+        run: |
+          f="$RUNNER_TEMP/dimensions.json"
+          if [ ! -s "$f" ]; then echo "::warning title=Dimension diff did not run::it wrote nothing; its step's log says why"; exit 0; fi
+          if jq -e '.state == "finished" and .unfinished == 0' "$f" > /dev/null; then exit 0; fi # (--fail's rows: the next step)
+          echo "::warning title=Dimension diff not finished::$(jq -r '"\(.compared) of \(.total) objects compared; \(.unfinished) not measured for want of time or memory. The table covers only the objects compared: the summary lists the rest."' "$f")"
+      - name: no size change
+        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'no size change') }}
+        run: |
+          rows=$(jq -r '.rows' "$RUNNER_TEMP/dimensions.json" 2>/dev/null || echo unknown)
+          if [ "$rows" != 0 ]; then
+            echo "::error title=Sizes moved::this pull request is labelled 'no size change', and the dimension table has $rows rows (the run's summary lists them)"
+            exit 1
+          fi
   browser:
     # The model page in headless Chrome: drop an STL, check it's drawn, checked and linked. Screenshots are kept.
     # Then the documentation site: every library page runs without a script error and its demonstration draws.

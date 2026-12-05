@@ -11,12 +11,25 @@
 //     corner, its centre and its spread as placed, so a part slid or turned in the assembly is a row.
 //
 //   node scripts/dimension-diff.mjs [from] [to]   from: a commit (HEAD by default); to: a commit, or . for the working
-//                                                  tree (the default). Prints the table; exit 0 either way
-//     --md            the table as Markdown, for a pull request
-//     --json          every difference as JSON
-//     --only <text>   only objects whose name (workspace/project/object) holds the text
-//     --jobs <n>      builds at once (4)
-//     --fail          exit 1 when anything differs (a step that must move nothing)
+//                                                  tree (the default). Prints the table at the end
+//     --md              the table as Markdown, for a pull request
+//     --json            every difference as JSON
+//     --only <text>     only objects whose name (workspace/project/object) holds the text
+//     --skip <text>     objects whose name holds the text are not built, and are listed as not measured (given more
+//                       than once, each); one made from the same files at both commits is still known to be the same
+//     --jobs <n>        builds at once (4)
+//     --out <file>      the Markdown summary, written afresh each time an object is compared, and when the run is
+//                       stopped (SIGTERM, SIGINT): a run that does not finish still leaves the rows it compared
+//     --status <file>   the same as JSON: { state, compared, total, differ, notMeasured, ... }
+//     --fail            exit 1 when anything differs (a step that must move nothing)
+//   Exit 2 when an object that was meant to be compared was not (stopped for its memory, or the run stopped before it
+//   got there); objects left out with --skip don't count. Exit 1 with --fail when anything differs; else 0.
+//
+// What is built first: the commit under test (to), then the one it is compared with (from), so the next run, whose
+// base this commit is, finds it kept already. And cheapest first, by how long each object took when it was last built
+// (kept in .cache/dimension-diff/times.json by name): the quick objects of both commits, then the slow ones of both,
+// so a run stopped part-way has compared every quick object. The summary's first line says how many of how many were
+// compared, and lists the objects that were not.
 //
 // Fast when nothing changed: an object (or an assembly) is known by everything it is built from (the kit's code and
 // rules, its workspace's rules and its own project's files, by git's hashes), and its measures are kept in
@@ -27,7 +40,8 @@
 // Memory: a cold build of the showcase's optimisations and the launcher's staged physics is the slow and large part
 // (one optimisation held 3.5 GB within four minutes on a laptop, most of it outside the V8 heap, so a heap cap does not
 // bound it). So those results, which cad keys by the code and the inputs that decide them, are shared by both commits
-// and kept between runs (.cache/dimension-diff/slow/); and a worker whose memory has passed DIMENSION_DIFF_RSS_MB
+// and kept between runs (.cache/dimension-diff/slow/: copied into each workspace's own .cache before its builds and
+// back after, as cad reads and writes them only in a plain folder inside the workspace); and a worker whose memory has passed DIMENSION_DIFF_RSS_MB
 // (2048 by default) after a build hands the rest of its list to a fresh one, so no build carries an earlier one's.
 // One build can still outgrow the machine on its own: a thread in each worker reads the process's memory every 0.2 s
 // (it runs while the build holds the main thread) and stops the worker past DIMENSION_DIFF_LIMIT_MB (by default half
@@ -277,6 +291,7 @@ async function worker(dir, names) {
   console.log = console.error; // (a design's own logging stays off the results)
   for (const n of names) {
     let r;
+    const t = performance.now();
     try {
       r = await measureNamed(n, { build, locate, assembly });
     } catch (e) {
@@ -286,7 +301,7 @@ async function worker(dir, names) {
           .slice(0, 200),
       };
     }
-    log(JSON.stringify({ n, r }));
+    log(JSON.stringify({ n, r, ms: Math.round(performance.now() - t) }));
     if (process.memoryUsage().rss > rssBudget() * 1048576) {
       log(JSON.stringify({ restart: true }));
       process.exit(0);
@@ -299,15 +314,19 @@ const TMP = path.join(os.tmpdir(), 'rulecad-dimension-diff');
 // The slow results cad keeps by what decides them (an optimisation's densities: the problem, topopt's solver, the FE's
 // code with its threads backend and cad's own code that readies the problem, cad's densitiesKey; a lamina's stages:
 // every module of flexures and of the FE and the stage's inputs), so the same in any commit
-// that has the same of each: shared by every commit's copy, and kept between runs
+// that has the same of each: shared by every commit's copy, and kept between runs. cad reads and writes them only in a
+// plain folder inside the workspace (a link out of it is refused: a cloned workspace's .cache/ must not reach elsewhere),
+// so they are copied in before a workspace's builds (seedShared) and what the builds added is copied back (keepShared).
 export const SHARED = ['densities', 'stages'];
-const linkShared = (dir, tree, slow) => {
-  for (const ws of new Set([...tree.keys()].map(workspaceOf).filter(Boolean)))
+const workspacesOf = (tree) => new Set([...tree.keys()].map(workspaceOf).filter(Boolean));
+// (cp with force off: a file already there is left as it is, so a copy only ever adds what the other side lacks)
+const addFiles = (from, to) => fs.cpSync(from, to, { recursive: true, force: false, errorOnExist: false });
+const seedShared = (dir, tree, slow) => {
+  for (const ws of workspacesOf(tree))
     for (const kind of SHARED) {
       const at = path.join(dir, ws, '.cache', kind),
         to = path.join(slow, kind);
       fs.mkdirSync(to, { recursive: true });
-      fs.mkdirSync(path.dirname(at), { recursive: true });
       let was = null;
       try {
         was = fs.lstatSync(at);
@@ -315,25 +334,44 @@ const linkShared = (dir, tree, slow) => {
         // (nothing there yet)
       }
       if (was?.isSymbolicLink()) {
+        // (a copy made before the folders were copied, when they were links, which cad no longer follows)
         try {
           fs.unlinkSync(at);
         } catch {
           fs.rmdirSync(at);
         }
-      } else if (was) fs.rmSync(at, { recursive: true, force: true }); // (a copy made with another shared folder, or none)
-      fs.symlinkSync(to, at, 'junction');
+      }
+      fs.mkdirSync(at, { recursive: true });
+      addFiles(to, at);
     }
 };
 /**
+ * What the builds in a commit's copy added to each workspace's slow results (SHARED), copied to the shared folder.
+ * @param {string} dir the copy (materialise) @param {Map<string, string>} tree @param {string} slow the shared folder
+ */
+export function keepShared(dir, tree, slow) {
+  for (const ws of workspacesOf(tree))
+    for (const kind of SHARED) {
+      const at = path.join(dir, ws, '.cache', kind);
+      let st = null;
+      try {
+        st = fs.lstatSync(at);
+      } catch {
+        // (nothing built there)
+      }
+      if (st?.isDirectory()) addFiles(at, path.join(slow, kind));
+    }
+}
+/**
  * A copy of a tree's files, with this checkout's dependencies linked in, the tree's own packages as @rulecad/*, and
- * each workspace's slow results (SHARED) linked to one folder.
+ * each workspace's slow results (SHARED) copied in from one folder.
  * @param {string} rev @param {Map<string, string>} tree @param {string} slow the shared folder @returns {string} the copy
  */
 export function materialise(rev, tree, slow) {
   const dir = path.join(TMP, sha([...tree].sort()).slice(0, 16)),
     done = path.join(dir, '.complete');
   if (fs.existsSync(done)) {
-    linkShared(dir, tree, slow);
+    seedShared(dir, tree, slow);
     return dir;
   }
   fs.mkdirSync(dir, { recursive: true });
@@ -372,15 +410,22 @@ export function materialise(rev, tree, slow) {
     const own = path.join(ROOT, 'packages', p, 'node_modules'); // (a package's own copy of a dependency, as npm placed it)
     if (fs.existsSync(own)) link(own, path.join(dir, 'packages', p, 'node_modules'));
   }
-  linkShared(dir, tree, slow);
+  seedShared(dir, tree, slow);
   fs.writeFileSync(done, rev);
   return dir;
 }
 
+// The workers running now, so a run that is stopped stops them too
+const live = new Set();
+/** Stops every worker running now (a run that is itself being stopped). */
+export const stopWorkers = () => {
+  for (const p of live) p.kill('SIGKILL');
+};
 /**
  * Builds a workspace's objects in workers: one, and a fresh one for the rest whenever a worker stops for its memory.
  * @param {string} dir a commit's copy @param {string} ws @param {string[]} names project/object
- * @param {(n: string, r: object) => void} [each] @param {number} [limit] MB past which a worker is stopped mid-build
+ * @param {(n: string, r: object, ms?: number) => void} [each] each result as it comes, with how long its build took
+ * @param {number} [limit] MB past which a worker is stopped mid-build
  * @returns {Promise<Map<string, object> & { workers: number }>}
  */
 export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()) {
@@ -403,6 +448,7 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
         env,
         stdio: ['ignore', 'pipe', 'ignore'],
       });
+      live.add(p);
       let buf = '',
         again = false;
       // a worker stopped for its memory: the object it was building (the first of its list not yet measured) is not
@@ -431,7 +477,7 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
             else if (m.stopped) stopped(m);
             else {
               out.set(m.n, m.r);
-              each(m.n, m.r);
+              each(m.n, m.r, m.ms);
             }
           } catch {
             // (a line that isn't a message (something else the run printed): skipped)
@@ -439,6 +485,7 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
         }
       });
       p.on('close', (code) => {
+        live.delete(p);
         if (!again) for (const n of left) if (!out.has(n)) out.set(n, { error: `the build stopped (exit ${code})` });
         resolve(again);
       });
@@ -448,70 +495,138 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
   return Object.assign(out, { workers });
 }
 
+// Where the measures are kept between runs
+export const CACHE = path.join(ROOT, '.cache', 'dimension-diff');
+// How long each object took when it was last built, in ms, by its name (not its key: a change to the kit gives every
+// object a new key, and it still takes about as long), so the cheap ones are built first
+const TIMES = 'times.json';
 /**
- * Each object's measures at a commit: from the cache by its key, else built.
- * @param {string} rev @param {{ only?: string, jobs?: number, cache?: string, say?: (s: string) => void, skip?: Set<string> }} [o]
- *   skip: keys not to build (made from the same files on the other side: the same by construction)
+ * How long each object took when it was last built (ms, by name), as kept in the cache folder; {} for none.
+ * @param {string} [cache] @returns {Record<string, number>}
+ */
+export function readTimes(cache = CACHE) {
+  try {
+    const t = JSON.parse(fs.readFileSync(path.join(cache, TIMES), 'utf8'));
+    return t && typeof t === 'object' && !Array.isArray(t) ? t : {};
+  } catch {
+    return {};
+  }
+}
+// A file written whole: to a new file beside it, then renamed over it, so a reader (or a run stopped mid-write) never
+// finds part of one
+const writeWhole = (file, text) => {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+};
+// How costly an object is to build, coarsely (unknown counts as quick), so that the order keeps a workspace's objects
+// together within each band, rather than switching workspace (and so starting a fresh worker) at every step
+const band = (ms) => (!(ms >= 10000) ? 0 : ms < 60000 ? 1 : ms < 300000 ? 2 : 3);
+/**
+ * Objects in the order to build them: cheapest band first (by the times kept), then by workspace, then quickest first.
+ * @template {{ id: string, ws: string }} T @param {T[]} list @param {Record<string, number>} times @returns {T[]}
+ */
+export function cheapestFirst(list, times) {
+  const t = (o) => (Number.isFinite(times[o.id]) ? times[o.id] : 0);
+  return [...list].sort((x, y) => band(t(x)) - band(t(y)) || (x.ws < y.ws ? -1 : x.ws > y.ws ? 1 : 0) || t(x) - t(y));
+}
+// The list cut into runs of one workspace each (the workspace is where cad looks for rules), at most `most` objects
+// long, in order: what one worker builds
+const runsOf = (list, most) => {
+  const out = [];
+  for (const o of list) {
+    const last = out.at(-1);
+    if (last && last.ws === o.ws && last.list.length < most) last.list.push(o);
+    else out.push({ ws: o.ws, list: [o] });
+  }
+  return out;
+};
+
+/**
+ * Each object's measures at a commit: from the cache by its key, else built, cheapest first.
+ * @param {string} rev
+ * @param {{ only?: string, jobs?: number, cache?: string, say?: (s: string) => void, skip?: Set<string>,
+ *   ids?: Set<string>, each?: (o: ReturnType<typeof objectsOf>[number], r: object) => void }} [o]
+ *   skip: keys not to build (made from the same files on the other side: the same by construction); ids: only these
+ *   objects (by name), when given; each: told every measure as it is known (read back or built)
  * @returns {Promise<{ objects: ReturnType<typeof objectsOf>, measures: Map<string, object>, built: number }>}
  */
 export async function measuresAt(
   rev,
-  { only, jobs = 4, cache = path.join(ROOT, '.cache', 'dimension-diff'), say = () => {}, skip = new Set() } = {},
+  { only, jobs = 4, cache = CACHE, say = () => {}, skip = new Set(), ids, each = () => {} } = {},
 ) {
   const tree = treeOf(rev),
-    objects = objectsOf(tree).filter((o) => !only || o.id.includes(only)),
+    objects = objectsOf(tree).filter((o) => (!only || o.id.includes(only)) && (!ids || ids.has(o.id))),
     measures = new Map();
   fs.mkdirSync(cache, { recursive: true });
   const kept = (o) => path.join(cache, `${o.key}.${MEASURES}.json`),
     limit = memoryLimit(jobs);
   // (an object stopped for its memory is kept too: built again only with more memory than it was stopped at)
-  for (const o of objects)
-    if (fs.existsSync(kept(o))) {
-      const r = JSON.parse(fs.readFileSync(kept(o), 'utf8'));
-      if (!(r.memory < limit)) measures.set(o.id, r);
+  // (a kept file that does not read, as a run stopped mid-write could once leave, is built again)
+  const readKept = (o) => {
+    try {
+      return JSON.parse(fs.readFileSync(kept(o), 'utf8'));
+    } catch {
+      return null;
     }
-  const due = objects.filter((o) => !measures.has(o.id) && !skip.has(o.key));
+  };
+  for (const o of objects) {
+    const r = fs.existsSync(kept(o)) ? readKept(o) : null;
+    if (r && typeof r === 'object') {
+      if (!(r.memory < limit)) {
+        measures.set(o.id, r);
+        each(o, r);
+      }
+    }
+  }
+  const times = readTimes(cache),
+    due = cheapestFirst(
+      objects.filter((o) => !measures.has(o.id) && !skip.has(o.key)),
+      times,
+    );
   if (due.length) {
     say(`building ${due.length} of ${objects.length} objects at ${rev}`);
-    const dir = materialise(rev, tree, path.join(cache, 'slow')),
-      queue = [];
-    // a few workers, each in one workspace (the workspace is where cad looks for rules), each given a share of it
-    const byWs = Map.groupBy
-      ? Map.groupBy(due, (o) => o.ws)
-      : due.reduce((m, o) => m.set(o.ws, [...(m.get(o.ws) || []), o]), new Map());
-    for (const [ws, list] of byWs) {
-      const n = Math.max(1, Math.min(jobs, Math.ceil(list.length / 8)));
-      for (let i = 0; i < n; i++) queue.push({ ws, list: list.filter((_, k) => k % n === i) });
-    }
+    const slow = path.join(cache, 'slow'),
+      dir = materialise(rev, tree, slow),
+      // a few workers, each building a run of one workspace's objects; the runs in order, cheapest first
+      queue = runsOf(due, jobs > 1 ? 8 : 32);
     // (each kept as it comes, so a run that is stopped keeps what it built)
-    let n = 0,
+    let count = 0,
       t = Date.now();
-    const keep = (o, r) => {
+    const keep = (o, r, ms) => {
       measures.set(o.id, r);
-      if (!r.error || r.memory) fs.writeFileSync(kept(o), JSON.stringify(r));
-      n++;
-      if (Date.now() - t > 30000 || n === due.length) {
+      if (!r.error || r.memory) writeWhole(kept(o), JSON.stringify(r));
+      if (Number.isFinite(ms)) {
+        times[o.id] = ms;
+        writeWhole(path.join(cache, TIMES), JSON.stringify(times));
+      }
+      each(o, r);
+      count++;
+      if (Date.now() - t > 30000 || count === due.length) {
         t = Date.now();
-        say(`  ${n} of ${due.length} built at ${rev}`);
+        say(`  ${count} of ${due.length} built at ${rev}`);
       }
     };
     const go = async () => {
       for (let q; (q = queue.shift());) {
         const at = new Map(q.list.map((o) => [workerName(o), o]));
-        const got = await run(dir, q.ws, [...at.keys()], (n, r) => keep(at.get(n), r), limit);
-        for (const [n, o] of at) if (!measures.has(o.id)) keep(o, got.get(n));
+        const got = await run(dir, q.ws, [...at.keys()], (k, r, ms) => keep(at.get(k), r, ms), limit);
+        for (const [k, o] of at) if (!measures.has(o.id)) keep(o, got.get(k));
+        keepShared(dir, tree, slow);
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, jobs) }, go));
     // a failure is built again once, alone in its workspace: workers sharing a workspace can meet as cad copies a kit
     // rule set into its rules/ (one reads the file while the other writes it); a real failure fails again
     // (one stopped for its memory would only be stopped again)
-    const again = due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory),
-      byWs2 = again.reduce((m, o) => m.set(o.ws, [...(m.get(o.ws) || []), o]), new Map());
-    for (const [ws, list] of byWs2) {
+    const again = due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory);
+    for (const { ws, list } of runsOf(
+      [...again].sort((x, y) => (x.ws < y.ws ? -1 : x.ws > y.ws ? 1 : 0)),
+      Infinity,
+    )) {
       const at = new Map(list.map((o) => [workerName(o), o]));
-      n -= list.length;
-      const got = await run(dir, ws, [...at.keys()], (k, r) => keep(at.get(k), r));
+      count -= list.length;
+      const got = await run(dir, ws, [...at.keys()], (k, r, ms) => keep(at.get(k), r, ms));
       for (const [k, o] of at) if (got.get(k)?.error) keep(o, got.get(k));
     }
   }
@@ -599,16 +714,230 @@ export function compare(a, b) {
   return { rows, same: alike, unchanged };
 }
 
+// ---------- a run: the commit under test first, cheapest first, each object compared as soon as both sides are known ----------
+// How long an object may have taken when it was last built (ms) and still be in the first round
+const QUICK = 60000;
+// Why an object left out with --skip is not measured
+const SKIPPED = 'left out of this run (--skip)';
+const keysOf = (list) => new Map(list.map((o) => [o.id, o.key]));
+// Why an object is not compared yet, or null when it is (made from the same files at both, or measured at each commit
+// that has it, neither stopped for its memory)
+function whyNot(id, { keyA, keyB, measured, skipped, state }) {
+  const ka = keyA.get(id),
+    kb = keyB.get(id);
+  if (ka && ka === kb) return null;
+  if (skipped.has(id)) return SKIPPED;
+  const x = measured.from.get(id),
+    y = measured.to.get(id),
+    stopped = [x, y].find((r) => r?.memory);
+  if (stopped) return stopped.error;
+  if ((ka && !x) || (kb && !y))
+    return state === 'running'
+      ? 'not measured yet'
+      : state === 'stopped'
+        ? 'the run was stopped first'
+        : 'not measured';
+  return null;
+}
+/**
+ * Where a run stands: how many of how many objects are compared, the rows that differ among those, and each object not
+ * measured with why. An object is compared when it is made from the same files at both commits, or measured at each.
+ * @param {{ from: string, to: string, objects: { from: { id: string, key: string }[], to: { id: string, key: string }[] },
+ *   measured: { from: Map<string, object>, to: Map<string, object> }, skipped?: Set<string>,
+ *   state?: 'running' | 'finished' | 'stopped', built?: number, seconds?: number }} s
+ */
+export function tally({
+  from,
+  to,
+  objects,
+  measured,
+  skipped = new Set(),
+  state = 'finished',
+  built = 0,
+  seconds = 0,
+}) {
+  const keyA = keysOf(objects.from),
+    keyB = keysOf(objects.to),
+    ids = [...new Set([...keyA.keys(), ...keyB.keys()])].sort(),
+    done = new Set(),
+    notMeasured = [];
+  for (const id of ids) {
+    const why = whyNot(id, { keyA, keyB, measured, skipped, state });
+    if (why) notMeasured.push({ id, why });
+    else done.add(id);
+  }
+  const pick = (list) => list.filter((o) => done.has(o.id)),
+    {
+      rows,
+      same: alike,
+      unchanged,
+    } = compare(
+      { objects: pick(objects.from), measures: measured.from },
+      { objects: pick(objects.to), measures: measured.to },
+    );
+  return {
+    from,
+    to,
+    state,
+    total: ids.length,
+    compared: done.size,
+    unchanged,
+    same: alike,
+    differ: new Set(rows.map((r) => r.object)).size,
+    rows,
+    notMeasured,
+    // (not measured for want of time or memory: what makes a run unfinished; those left out with --skip are not)
+    unfinished: notMeasured.filter((x) => x.why !== SKIPPED).length,
+    built,
+    seconds,
+  };
+}
+const STATE = {
+  running: ' so far (the run had not finished when this was written)',
+  stopped: ' (the run was stopped before it finished)',
+  finished: '',
+};
+/**
+ * A run's summary as Markdown: first how many of how many objects were compared, then the rows that differ, then the
+ * objects not measured, each with why (a row missing for one of those says nothing about it).
+ * @param {ReturnType<typeof tally>} t @returns {string}
+ */
+export function markdown(t) {
+  return [
+    `Dimension diff, ${t.from} to ${t.to}: ${t.compared} of ${t.total} objects compared${STATE[t.state]}.`,
+    '',
+    `${t.unchanged} made from the same files at both, ${t.same} built again alike, ${t.differ} differ (${t.state === 'finished' ? `${t.built} built, ` : ''}${t.seconds.toFixed(1)} s).`,
+    '',
+    ...(t.rows.length
+      ? [
+          '| Object | What | From | To |',
+          '|---|---|---|---|',
+          ...t.rows.map((r) => `| ${r.object} | ${r.what} | ${r.from} | ${r.to} |`),
+        ]
+      : [t.compared ? 'Nothing compared differs.' : 'Nothing compared.']),
+    ...(t.notMeasured.length
+      ? [
+          '',
+          `Not measured (${t.notMeasured.length}): the table says nothing of these.`,
+          '',
+          ...t.notMeasured.map((x) => `- ${x.id}: ${x.why}`),
+        ]
+      : []),
+  ].join('\n');
+}
+// A run's summary as the --status file holds it: the counts, without the rows
+const statusOf = (t) => ({
+  from: t.from,
+  to: t.to,
+  state: t.state,
+  compared: t.compared,
+  total: t.total,
+  differ: t.differ,
+  rows: t.rows.length,
+  notMeasured: t.notMeasured.length,
+  unfinished: t.unfinished,
+});
+
+/**
+ * Starts a run: the commit under test (to) measured first, then the one it is compared with (from), the quick objects
+ * of both (by the times kept) before the slow ones of both. The summary (out, Markdown; status, JSON) is written
+ * afresh each time an object is measured, so a run stopped at any point leaves what it compared; stop() marks it
+ * stopped and writes it once more.
+ * @param {string} from @param {string} to
+ * @param {{ only?: string, skip?: string[], jobs?: number, cache?: string, say?: (s: string) => void, out?: string,
+ *   status?: string, objectsAt?: (rev: string) => { id: string, key: string, ws: string }[],
+ *   measureAt?: typeof measuresAt, quick?: number }} [o]
+ *   objectsAt and measureAt: how a commit's objects are listed and measured (a test gives its own)
+ * @returns {{ finished: Promise<ReturnType<typeof tally>>, stop: () => ReturnType<typeof tally> }}
+ */
+export function startDiff(
+  from,
+  to,
+  {
+    only,
+    skip = [],
+    jobs = 4,
+    cache = CACHE,
+    say = () => {},
+    out,
+    status,
+    objectsAt = (rev) => objectsOf(treeOf(rev)),
+    measureAt = measuresAt,
+    quick = QUICK,
+  } = {},
+) {
+  const t0 = Date.now(),
+    pick = (list) => list.filter((o) => !only || o.id.includes(only)),
+    objects = { from: pick(objectsAt(from)), to: pick(objectsAt(to)) },
+    keyA = keysOf(objects.from),
+    keyB = keysOf(objects.to),
+    unchanged = (id) => keyA.get(id) && keyA.get(id) === keyB.get(id),
+    ids = [...new Set([...keyA.keys(), ...keyB.keys()])].filter((id) => !unchanged(id)),
+    skipped = new Set(ids.filter((id) => skip.some((x) => x && id.includes(x)))),
+    measured = { from: new Map(), to: new Map() };
+  // the same files at both: the same by construction, never built (by key: what is built from them)
+  const keysThere = new Set(keyB.values()),
+    both = new Set(objects.from.map((o) => o.key).filter((k) => keysThere.has(k)));
+  let state = 'running',
+    built = 0;
+  const now = () => tally({ from, to, objects, measured, skipped, state, built, seconds: (Date.now() - t0) / 1000 });
+  const write = () => {
+    const t = now();
+    if (out) writeWhole(out, markdown(t) + '\n');
+    if (status) writeWhole(status, JSON.stringify(statusOf(t)) + '\n');
+    return t;
+  };
+  const times = readTimes(cache),
+    due = ids.filter((id) => !skipped.has(id)),
+    rounds = [
+      new Set(due.filter((id) => !(times[id] >= quick))),
+      new Set(due.filter((id) => times[id] >= quick)),
+    ].filter((r) => r.size);
+  const finished = (async () => {
+    write();
+    for (const round of rounds)
+      for (const [side, rev] of [
+        ['to', to],
+        ['from', from],
+      ]) {
+        if (state !== 'running') return now();
+        const got = await measureAt(rev, {
+          only,
+          jobs,
+          cache,
+          say,
+          skip: both,
+          ids: round,
+          each: (o, r) => {
+            if (state !== 'running') return;
+            measured[side].set(o.id, r);
+            write();
+          },
+        });
+        built += got?.built || 0;
+      }
+    if (state === 'running') state = 'finished';
+    return write();
+  })();
+  return {
+    finished,
+    stop: () => {
+      if (state === 'running') state = 'stopped';
+      return write();
+    },
+  };
+}
+
 const flag = (f) => process.argv.includes(f),
   opt = (f) => {
     const i = process.argv.indexOf(f);
     return i > 0 ? process.argv[i + 1] : undefined;
-  };
+  },
+  every = (f) => process.argv.filter((_, i, all) => all[i - 1] === f),
+  VALUED = ['--only', '--jobs', '--skip', '--out', '--status'];
 if (process.argv[2] === '--worker') await worker(process.argv[3], process.argv.slice(4));
 else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const pos = process.argv
-    .slice(2)
-    .filter((a, i, all) => !a.startsWith('--') && !['--only', '--jobs'].includes(all[i - 1]));
+  const pos = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !VALUED.includes(all[i - 1]));
   const [from = 'HEAD', to = '.'] = pos,
     known = (r) =>
       r === '.' ||
@@ -623,39 +952,45 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(proce
         })());
   for (const r of [from, to])
     if (!known(r)) {
-      console.log(`No commit ${r} to compare with: nothing to diff.`);
+      const said = `No commit ${r} to compare with: nothing to diff.`;
+      console.log(said);
+      if (opt('--out')) writeWhole(opt('--out'), said + '\n');
+      if (opt('--status'))
+        writeWhole(
+          opt('--status'),
+          JSON.stringify({ from, to, state: 'finished', compared: 0, total: 0, differ: 0, rows: 0, unfinished: 0 }) +
+            '\n',
+        );
       process.exit(0);
     }
-  const o = { only: opt('--only'), jobs: Number(opt('--jobs') || 4), say: (s) => console.error(s) };
-  const t0 = Date.now(),
-    there = new Set(objectsOf(treeOf(to)).map((x) => x.key)),
-    both = new Set(
-      objectsOf(treeOf(from))
-        .map((x) => x.key)
-        .filter((k) => there.has(k)),
-    );
-  const a = await measuresAt(from, { ...o, skip: both }),
-    b = await measuresAt(to, { ...o, skip: both }),
-    { rows, same: alike, unchanged } = compare(a, b);
-  const head = `${a.objects.length} objects at ${from}, ${b.objects.length} at ${to}: ${unchanged} built from the same files, ${alike} rebuilt alike, ${new Set(rows.map((r) => r.object)).size} differ (${a.built + b.built} built, ${((Date.now() - t0) / 1000).toFixed(1)} s)`;
-  if (flag('--json')) console.log(JSON.stringify({ from, to, unchanged, same: alike, rows }, null, 2));
-  else if (flag('--md'))
-    console.log(
-      [
-        `Dimension diff, ${from} to ${to}: ${head}.`,
-        '',
-        ...(rows.length
-          ? [
-              '| Object | What | From | To |',
-              '|---|---|---|---|',
-              ...rows.map((r) => `| ${r.object} | ${r.what} | ${r.from} | ${r.to} |`),
-            ]
-          : ['Nothing drawn differs.']),
-      ].join('\n'),
-    );
+  const job = startDiff(from, to, {
+    only: opt('--only'),
+    skip: every('--skip'),
+    jobs: Number(opt('--jobs') || 4),
+    say: (s) => console.error(s),
+    out: opt('--out'),
+    status: opt('--status'),
+  });
+  // a run stopped from outside (a CI step past its time: SIGINT, then SIGTERM) says so in its summary, with what it
+  // compared, stops its workers and exits 2
+  const stop = (signal) => {
+    const t = job.stop();
+    stopWorkers();
+    console.error(`stopped (${signal}): ${t.compared} of ${t.total} objects compared`);
+    process.exit(2);
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  const t = await job.finished;
+  if (flag('--json')) console.log(JSON.stringify(t, null, 2));
+  else if (flag('--md')) console.log(markdown(t));
   else {
-    for (const r of rows) console.log(`${r.object}  ${r.what}: ${r.from} -> ${r.to}`);
-    console.log(head);
+    for (const r of t.rows) console.log(`${r.object}  ${r.what}: ${r.from} -> ${r.to}`);
+    for (const x of t.notMeasured) console.log(`${x.id}  not measured: ${x.why}`);
+    console.log(
+      `${t.compared} of ${t.total} objects compared, ${from} to ${to}: ${t.unchanged} made from the same files, ${t.same} built again alike, ${t.differ} differ (${t.built} built, ${t.seconds.toFixed(1)} s)`,
+    );
   }
-  if (flag('--fail') && rows.length) process.exitCode = 1;
+  if (flag('--fail') && t.rows.length) process.exitCode = 1;
+  else if (t.unfinished) process.exitCode = 2;
 }

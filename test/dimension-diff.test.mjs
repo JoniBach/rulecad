@@ -11,6 +11,7 @@ import {
   objectsOf,
   compare,
   materialise,
+  keepShared,
   run,
   measuresAt,
   memoryLimit,
@@ -108,38 +109,42 @@ test('a comparison names each hole, volume, size and v.fixings figure that moved
   assert.equal(r.unchanged, 1);
 });
 
-test("the slow results (an optimisation's densities, a lamina's stages) are one folder for every workspace and commit, kept with the measures", () => {
+test("the slow results are plain folders inside each workspace's copy (cad follows no link out), seeded from the shared folder and copied back", () => {
   const tree = treeOf('HEAD'),
     slow = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-slow-'));
+  let bench, template;
   try {
-    const dir = materialise('HEAD', tree, slow),
-      wss = ['examples/bench', 'packages/create-rulecad/template', 'packages/create-rulecad/machines/arm'];
+    fs.mkdirSync(path.join(slow, 'densities'), { recursive: true });
+    fs.writeFileSync(path.join(slow, 'densities', 'kept.json'), '{"kept":1}');
+    const dir = materialise('HEAD', tree, slow);
+    bench = path.join(dir, 'examples/bench/.cache');
+    template = path.join(dir, 'packages/create-rulecad/template/.cache');
     assert.deepEqual(SHARED, ['densities', 'stages']);
-    for (const ws of wss)
-      for (const kind of SHARED)
-        assert.equal(
-          fs.realpathSync(path.join(dir, ws, '.cache', kind)),
-          fs.realpathSync(path.join(slow, kind)),
-          `${ws}'s ${kind}`,
-        );
-    fs.writeFileSync(path.join(dir, wss[0], '.cache/densities/x.json'), '{}');
-    assert.ok(
-      fs.existsSync(path.join(dir, wss[1], '.cache/densities/x.json')),
-      'what one workspace keeps, another reads',
-    );
-    // the same commit's copy again, with another folder (a later run's), follows it
-    const later = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-slow-'));
-    try {
-      materialise('HEAD', tree, later);
-      assert.equal(
-        fs.realpathSync(path.join(dir, wss[0], '.cache/stages')),
-        fs.realpathSync(path.join(later, 'stages')),
-      );
-    } finally {
-      fs.rmSync(later, { recursive: true, force: true });
+    for (const kind of ['densities', 'stages']) {
+      const st = fs.lstatSync(path.join(bench, kind));
+      assert.ok(st.isDirectory() && !st.isSymbolicLink(), `${kind} is a plain folder`);
     }
+    assert.equal(fs.readFileSync(path.join(bench, 'densities/kept.json'), 'utf8'), '{"kept":1}', 'seeded');
+    // a build in one workspace keeps a stage; copied back, and the next copy of any workspace has it
+    fs.mkdirSync(path.join(bench, 'stages/flat'), { recursive: true });
+    fs.writeFileSync(path.join(bench, 'stages/flat/k.json'), '{}');
+    fs.writeFileSync(path.join(template, 'densities/kept.json'), '{"changed":1}');
+    keepShared(dir, tree, slow);
+    assert.ok(fs.existsSync(path.join(slow, 'stages/flat/k.json')), 'copied back');
+    assert.equal(
+      fs.readFileSync(path.join(slow, 'densities/kept.json'), 'utf8'),
+      '{"kept":1}',
+      'a file the shared folder has already is left as it is',
+    );
+    materialise('HEAD', tree, slow);
+    assert.ok(fs.existsSync(path.join(template, 'stages/flat/k.json')), "another workspace's copy reads it");
   } finally {
     fs.rmSync(slow, { recursive: true, force: true });
+    // (the copy is kept between runs: what this test put in it goes)
+    for (const c of [bench, template].filter(Boolean)) {
+      fs.rmSync(path.join(c, 'stages/flat'), { recursive: true, force: true });
+      fs.rmSync(path.join(c, 'densities/kept.json'), { force: true });
+    }
   }
 });
 

@@ -215,8 +215,14 @@ Three guards make this safe:
 
 - **An inventory test.** A script counts every screw dimension typed by hand across packages, examples, templates
   and docs. The count is recorded, each migration step lowers it, and a test fails if it rises.
-- **A dimension diff.** Before and after each step, every example object is built and its hole diameters, pocket
-  sizes and volume are compared. The pull request carries the table. An empty table is the normal case.
+- **A dimension diff.** Each pull request's example objects are built at its base and at its own commit, and what
+  differs is listed in the run's summary: each variable, each part's volume, size and place, each hole and seat
+  `v.fixings` drew, and where each part of an assembly sits. The table is advisory: it fails nothing, unless the pull
+  request carries the label `no size change`. Its first line says how many of how many objects were compared, and the
+  objects it did not measure are listed under it; the table says nothing about those. A run that runs out of time
+  says so in that line and leaves a warning on the run. Pull requests leave out the launcher's and the showcase's
+  objects, which take minutes each to build; a nightly run (`dimensions.yml`) builds every object. So an empty table
+  means nothing that was compared differs: read the first line before reading it as "no size moved".
 - **One measured change, on purpose.** Where a typed `2.9` becomes the measured pilot rule, the size stays 2.9 mm
   on the X1C because that is what was measured. A workspace with another printer gets its own figure, which is the
   point of the change.
@@ -632,7 +638,7 @@ What depends on what:
 - **Slots differ.** Two makers' slots of the same name differ by tenths of a millimetre. One set per maker and a
   printed slot coupon are the answer, and a fitting drawn against a `community` slot says that it is.
 - **Migration churn.** A hundred and eighty typed sizes change form. The inventory test and the dimension diff are
-  what keep that from changing any print.
+  what show a change to a print: the diff for the objects it compared, which its first line counts.
 - **Section figures.** A sheet's second moments and the kit's computed ones will differ where the outline is
   drawn from interface values alone. The check reports the difference, and the solver uses the sheet's.
 - **Makers' models.** Their licences vary. Measuring one into rules in a private workspace is safe; the kit's own

@@ -1,0 +1,62 @@
+# Every night: every example object and assembly compared with main as it was a day before, the launcher's and the
+# showcase's objects included. Pull requests leave those out of their dimension tables (test.yml, the dimensions job:
+# their staged physics and optimisations take minutes each when the kit's code changes), so this is where a change to
+# them shows. The table is in the run's summary, its first line saying how many of how many objects were compared;
+# a run that does not compare every object it was meant to leaves a warning on the run. Like the pull requests' table
+# it is for reading: it fails nothing. What it builds is kept for later runs, the pull requests' among them.
+# Started by hand: gh workflow run dimensions.yml.
+name: dimensions
+on:
+  schedule:
+    - cron: '43 3 * * *' # every night at 03:43 UTC
+  workflow_dispatch:
+concurrency:
+  group: dimensions-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  dimensions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/dimension-diff
+          key: dimension-diff-nightly-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dimension-diff-
+      # The commit main was at a day ago (the last one merged before then), or the one before this when there is none
+      - id: base
+        run: |
+          base=$(git rev-list -1 --first-parent --before='24 hours ago' HEAD)
+          echo "sha=${base:-HEAD~1}" >> "$GITHUB_OUTPUT"
+      # As in test.yml's dimensions job: one build at a time, the heap held to 6 GB, a build past 8 GB stopped and listed
+      # as not measured; with no objects left out and more time
+      - id: diff
+        run: >-
+          exec node scripts/dimension-diff.mjs ${{ steps.base.outputs.sha }} HEAD
+          --jobs 1 --out "$RUNNER_TEMP/dimensions.md" --status "$RUNNER_TEMP/dimensions.json"
+        timeout-minutes: 150
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          DIMENSION_DIFF_LIMIT_MB: 8192
+      - name: the table, in the run's summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s "$RUNNER_TEMP/dimensions.md" ]; then cat "$RUNNER_TEMP/dimensions.md" >> "$GITHUB_STEP_SUMMARY"
+          else echo "The dimension diff wrote no summary: it stopped before it began. Its step's log says why." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: a warning when not every object was compared
+        if: ${{ !cancelled() && steps.diff.outcome != 'success' }}
+        run: |
+          f="$RUNNER_TEMP/dimensions.json"
+          if [ ! -s "$f" ]; then echo "::warning title=Dimension diff did not run::it wrote nothing; its step's log says why"; exit 0; fi
+          if jq -e '.state == "finished" and .unfinished == 0' "$f" > /dev/null; then exit 0; fi
+          echo "::warning title=Dimension diff not finished::$(jq -r '"\(.compared) of \(.total) objects compared; \(.unfinished) not measured for want of time or memory. The table covers only the objects compared: the summary lists the rest."' "$f")"
