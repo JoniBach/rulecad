@@ -10,6 +10,10 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// cad's cache key (packages/cad/lib/cache-file.mjs) for every cad this starts: the tests' own, in the system's temporary
+// folder, never the user's in ~/.config/rulecad (as scripts/test.mjs and packages/cad/test/helpers.mjs set it)
+process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
+
 const CREATE = fileURLToPath(new URL('../index.mjs', import.meta.url));
 const CAD = fileURLToPath(new URL('../../cad/bin/cad.mjs', import.meta.url));
 const MODULES = fileURLToPath(new URL('../../../node_modules', import.meta.url));

@@ -18,12 +18,12 @@
 // stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
 import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
-import { host, readJson, cached } from './host.mjs';
+import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
 import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
 import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
-import { ownCacheFile, writeCacheFile, readCacheJson } from './cache-file.mjs';
+import { ownCacheFile, writeCacheFile, readCacheJson, readCacheText } from './cache-file.mjs';
 import { Worker } from 'node:worker_threads';
 export { polygons };
 import fs from 'node:fs';
@@ -342,13 +342,15 @@ function inWorkspace(f) {
 }
 
 // A design's own folder of a cache: named by a hash of its file's path in the workspace, so it stays the same when the
-// workspace moves, and one design's results are never read by another
+// workspace moves, and one design's results are never read by another. (Since each kept file began with the line that
+// vouches for it, cache-file.mjs sealKept, the hash has a mark of that too, "kept 1": a cad from before, which would
+// read that line as part of a stage's JSON and fail the build, never finds those files, nor this one the older ones.)
 const designFolder = (dir, d) =>
   path.join(
     dir,
     crypto
       .createHash('sha256')
-      .update(path.relative(WS, path.resolve(d.js)).split(path.sep).join('/'))
+      .update(`kept 1\n${path.relative(WS, path.resolve(d.js)).split(path.sep).join('/')}`)
       .digest('hex')
       .slice(0, 16),
   );
@@ -406,15 +408,12 @@ function stageStore(d) {
     salt: stageSalt,
     // (stageFile: a key that would put its file anywhere but directly in the design's folder has none, a second guard
     // after the sandbox's own check of the keys a design hands back)
+    // (only a file this user's cad made, as it made it: cache-file.mjs readCacheText; the sandbox's runner is handed the
+    // same check, sandbox.mjs)
     get: (k) => {
       const f = stageFile(dir, k);
-      if (!f || process.env.CAD_NO_CACHE || !cached(f)) return undefined;
-      try {
-        host.touch(f);
-      } catch {
-        // (a cache file that can't be marked as used may be pruned sooner: only slower)
-      }
-      return host.readText(f);
+      if (!f || process.env.CAD_NO_CACHE) return undefined;
+      return readCacheText(f);
     }, // (CAD_NO_CACHE: computed afresh, and kept)
     put: (k, text) => {
       const f = stageFile(dir, k);
@@ -444,6 +443,7 @@ const routeStore = (d) => {
   return {
     dir,
     shared,
+    nameOf: (f) => routeName(path.basename(f, '.json')),
     put: (k, text) => {
       const f = ROUTE_KEY.test(k) && stageFile(dir, k);
       if (!f || !ownCacheFile(f)) return;
@@ -456,12 +456,36 @@ const routeStore = (d) => {
     },
   };
 };
+// The route cache the tool's own process reads and writes (RULECAD_ROUTE_CACHE: .cache/routes, or a folder the user
+// shares between workspaces), for a board built here: a file of it is read only where this user's cad made it, as it
+// made it (cache-file.mjs), never through a link, and written with the line that vouches for it. A route's name is the
+// same wherever the folder is (routeName), so a folder shared between workspaces serves them all. Set on the board
+// engine in place of its own reading of the folder (@rulecad/pcb routeStore), which takes any file there.
+const routeName = (k) => `.cache/routes/${k}.json`;
+const sharedRoutes = (dir) => {
+  const inWs = path.resolve(dir) === path.resolve(paths.cache('routes')),
+    at = (k) => (ROUTE_KEY.test(k) ? path.join(dir, `${k}.json`) : null),
+    where = (k) => ({ name: routeName(k), ...(inWs ? {} : { root: path.resolve(dir) }) });
+  return {
+    get: (k) => (at(k) ? readCacheText(at(k), where(k)) : undefined),
+    put: (k, text) => {
+      if (at(k)) writeCacheFile(at(k), text, where(k));
+    },
+  };
+};
 export const pcbEngine = () =>
-  import('@rulecad/pcb').catch((e) => {
-    if (e.code === 'ERR_MODULE_NOT_FOUND' && /@rulecad\/pcb/.test(e.message))
-      throw new Error('boards need the board engine: npm install @rulecad/pcb');
-    throw e;
-  });
+  import('@rulecad/pcb').then(
+    (pcb) => {
+      const shared = process.env.RULECAD_ROUTE_CACHE;
+      pcb.routeStore?.(shared ? sharedRoutes(shared) : null);
+      return pcb;
+    },
+    (e) => {
+      if (e.code === 'ERR_MODULE_NOT_FOUND' && /@rulecad\/pcb/.test(e.message))
+        throw new Error('boards need the board engine: npm install @rulecad/pcb');
+      throw e;
+    },
+  );
 
 let kitRules = null;
 /**

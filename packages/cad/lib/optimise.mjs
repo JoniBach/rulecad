@@ -719,11 +719,14 @@ export const densityCode = (read = source) => ({
  * The key an optimisation's densities are kept by (.cache/densities/<key>.json): the problem and every piece of
  * densityCode (cad's own share is holdEmpty and optimised, which readies the problem and calls the solver with its
  * settings), so a change to any of them optimises again, in this checkout or in another commit's copy that shares
- * the folder (scripts/dimension-diff.mjs).
+ * the folder (scripts/dimension-diff.mjs). With a mark, "kept 1", since each kept file began with the line that vouches
+ * for it (cache-file.mjs sealKept): an older cad, which would take that file for spoiled and write its own over it, keeps
+ * its densities under another name, so the two never undo each other's in a folder they share (the dimension diff's
+ * base commit and the one under test).
  * @param {object} problem readProblem's problem @param {ReturnType<typeof densityCode>} [code] @returns {string}
  */
 export const densitiesKey = (problem, code = densityCode()) =>
-  digest([code.version, problem, code.solver, code.fea, code.threads, code.cad]);
+  digest(['kept 1', code.version, problem, code.solver, code.fea, code.threads, code.cad]);
 export async function optimised(project, ref, { onStep, onRun, fresh = false } = {}) {
   const r = await readProblem(project, ref),
     topopt = source('@rulecad/topopt');

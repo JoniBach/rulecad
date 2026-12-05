@@ -7,6 +7,9 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { workspace, BIN, CAD, remove } from './helpers.mjs';
 
+// What a kept file of .cache/ holds past the line that vouches for it as the user's own (lib/cache-file.mjs)
+const keptBody = (f) => fs.readFileSync(f, 'utf8').replace(/^rulecad-kept [^\n]*\n/, '');
+
 test("an optimisation's densities are kept by everything that makes them: the problem, topopt's solver, the FE's code and its threads backend, and cad's own code that readies the problem, so a change in any is never read as the old result", async () => {
   const { densitiesKey, densityCode } = await import('../lib/optimise.mjs');
   const code = densityCode(),
@@ -635,7 +638,7 @@ test('cad preview of a problem file: its run kept step by step as a page to watc
     const last = run.frames.at(-1),
       image = Buffer.from(last.views[0].image, 'base64');
     assert.deepEqual([last.views[0].w, last.views[0].h, image.length], [r.grid.nx, r.grid.ny, r.grid.nx * r.grid.ny]);
-    const kept = JSON.parse(fs.readFileSync(path.join(ws, '.cache', 'optimise', `${r.hash}.json`), 'utf8')).density;
+    const kept = JSON.parse(keptBody(path.join(ws, '.cache', 'optimise', `${r.hash}.json`))).density;
     assert.ok(
       kept.every((d, e) => Math.abs(image[e] - d * 255) <= 1),
       'the last step is the result',
@@ -691,7 +694,7 @@ test('a solid result with fewer triangles by default: outline.reduce keeps the s
     const full = JSON.parse(cad('optimise', 'post/full', '--json')),
       out = cad('optimise', 'post/post'),
       lean = JSON.parse(cad('optimise', 'post/post', '--json'));
-    const mesh = (r) => JSON.parse(fs.readFileSync(path.join(ws, '.cache', 'optimise', `${r.hash}.json`), 'utf8')).mesh;
+    const mesh = (r) => JSON.parse(keptBody(path.join(ws, '.cache', 'optimise', `${r.hash}.json`))).mesh;
     const a = mesh(full),
       b = mesh(lean);
     // the same densities (the outline only draws them), drawn with under half the triangles

@@ -29,6 +29,7 @@ import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } fro
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { keptHeads, cacheKeyFile, isWithin } from './cache-file.mjs';
 import { ALLOWED } from './sandbox-hooks.mjs';
 import { whereIs } from './programs.mjs';
 
@@ -792,6 +793,18 @@ export function runSandboxed({
       .filter((dir) => dir && !holdsLink(dir)),
   ].filter(Boolean);
   const reads = readable({ board: !!board, extra: [...more, ...routes], own });
+  // (the key that vouches for the caches as the user's own must never be where a design may read it: cache-file.mjs)
+  const keyFile = cacheKeyFile(),
+    seen = reads.find((r) => isWithin(keyFile, r));
+  if (seen)
+    return Promise.reject(
+      Object.assign(
+        new Error(
+          `cad's cache key, ${keyFile}, is inside ${seen}, which a design may read, so the design isn't run: a design that read it could pass off results of its own as cad's. Keep the key outside the workspace and the packages (CAD_CACHE_KEY names its file)`,
+        ),
+        { code: 'workspace.outside', file: keyFile },
+      ),
+    );
   const leads = linkOut(projectDir, reads);
   if (leads)
     return Promise.reject(
@@ -971,17 +984,34 @@ export function runSandboxed({
         meta,
         engine,
         optional,
-        ...(stages ? { stages: { dir: ownFolder(path.resolve(stages.dir)), salt: stages.salt } } : {}),
+        // (each folder with the files in it the tool vouches for as the user's own, by their text's hash: keptHeads)
+        ...(stages
+          ? {
+              stages: {
+                dir: ownFolder(path.resolve(stages.dir)),
+                salt: stages.salt,
+                heads: keptHeads(path.resolve(stages.dir)),
+              },
+            }
+          : {}),
         bound,
         ...(board
           ? {
               board: {
                 ...(board.routes
                   ? {
-                      routes: [board.routes.dir, board.routes.shared]
-                        .filter(Boolean)
-                        .map((dir) => ownFolder(path.resolve(dir)))
-                        .filter(Boolean),
+                      routes: [
+                        { dir: board.routes.dir },
+                        // (the route cache the tool's own process writes: each file vouched for under the one name a
+                        // route has wherever that cache is, design.mjs routeName)
+                        { dir: board.routes.shared, nameOf: board.routes.nameOf },
+                      ]
+                        .filter((r) => r.dir)
+                        .map((r) => ({
+                          dir: ownFolder(path.resolve(r.dir)),
+                          heads: keptHeads(path.resolve(r.dir), r.nameOf),
+                        }))
+                        .filter((r) => r.dir),
                     }
                   : {}),
               },

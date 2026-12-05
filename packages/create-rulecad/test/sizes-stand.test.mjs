@@ -9,6 +9,10 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FRAME_PROFILES, corners, refusal, tallest } from '../frame-sizes.mjs';
 
+// cad's cache key (packages/cad/lib/cache-file.mjs) for every cad this starts: the tests' own, in the system's temporary
+// folder, never the user's in ~/.config/rulecad (as scripts/test.mjs and packages/cad/test/helpers.mjs set it)
+process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
+
 const MACHINE = fileURLToPath(new URL('../machines/frame/', import.meta.url)),
   MODULES = fileURLToPath(new URL('../../../node_modules', import.meta.url)),
   LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../../cad/lib/${f}`, import.meta.url))).href,

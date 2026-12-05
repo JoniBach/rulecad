@@ -74,18 +74,25 @@ test('a cache file cut short by a run that was stopped is made again by the next
       kept = fs.readdirSync(builds).filter((f) => f.endsWith('.json'));
     assert.equal(kept.length, 1, `one build kept: ${kept}`);
     const file = path.join(builds, kept[0]);
-    // as a run stopped mid-write left it: nothing, and then half of it
-    for (const cut of ['', fs.readFileSync(file, 'utf8').slice(0, 40)]) {
+    // (what a kept file holds past the line that vouches for it, cache-file.mjs sealKept; throws for one without)
+    const body = (f) => {
+      const text = fs.readFileSync(f, 'utf8');
+      assert.match(text, /^rulecad-kept 1 /);
+      return text.slice(text.indexOf('\n') + 1);
+    };
+    // as a run stopped mid-write left it: nothing, then the start of it, then all but its end
+    const whole = fs.readFileSync(file, 'utf8');
+    for (const cut of ['', whole.slice(0, 40), whole.slice(0, -40)]) {
       fs.writeFileSync(file, cut);
       cad('check', 'home/block');
-      assert.doesNotThrow(() => JSON.parse(fs.readFileSync(file, 'utf8')), 'the build is kept again, whole');
+      assert.doesNotThrow(() => JSON.parse(body(file)), 'the build is kept again, whole');
     }
     // the same for overlaps.json
     cad.refused('"overlap"', 'check', 'home/into', '--json');
     const overlaps = path.join(ws, '.cache', 'overlaps.json');
     fs.writeFileSync(overlaps, '{"ab');
     cad.refused('"overlap"', 'check', 'home/into', '--json');
-    assert.ok(Object.keys(JSON.parse(fs.readFileSync(overlaps, 'utf8'))).length >= 1, 'the overlaps are kept again');
+    assert.ok(Object.keys(JSON.parse(body(overlaps))).length >= 1, 'the overlaps are kept again');
     // and no half-written file is left beside them
     assert.deepEqual(
       fs.readdirSync(builds).filter((f) => f.endsWith('.tmp')),

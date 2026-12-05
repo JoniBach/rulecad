@@ -183,16 +183,19 @@ test('cache imports: a file from outside the workspace is never followed, so its
       return JSON.parse(r.stdout.trim().split('\n').pop());
     };
     // a kept build whose list a cloned .cache has added a file outside the workspace to (with that file's true hash):
-    // the file is not read, and the build is made afresh
+    // the file is not read, and the build is made afresh. (Vouched for with the user's own key, as if whoever planted
+    // it had the key, cache-file.mjs: so it is the list that is refused, not the file as a whole.)
     const kept = path.join(ws, '.cache/builds');
     assert.deepEqual(
       run(`
+        const { sealKept, openKept } = await import(${lib('cache-file.mjs')});
         out.push(!!(await build(locate('demo/held'))).cached);
         for (const f of fs.readdirSync(${JSON.stringify(kept)})) {
-          const p = path.join(${JSON.stringify(kept)}, f), j = JSON.parse(fs.readFileSync(p, 'utf8'));
+          const p = path.join(${JSON.stringify(kept)}, f), name = '.cache/builds/' + f;
+          const j = JSON.parse(openKept(name, fs.readFileSync(p, 'utf8')));
           j.imports[path.relative(${JSON.stringify(ws)}, ${JSON.stringify(far)}).split(path.sep).join('/')] =
             (await import('node:crypto')).createHash('sha256').update(fs.readFileSync(${JSON.stringify(far)})).digest('hex');
-          fs.writeFileSync(p, JSON.stringify(j));
+          fs.writeFileSync(p, sealKept(name, JSON.stringify(j)));
         }
         out.push(!!(await build(locate('demo/held'))).cached);
       `),

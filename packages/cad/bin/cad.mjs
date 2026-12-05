@@ -57,8 +57,8 @@ import {
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
-import { readJson, readOwnText, cached } from '../lib/host.mjs';
-import { writeCacheFile, readCacheJson } from '../lib/cache-file.mjs';
+import { readJson, readOwnText } from '../lib/host.mjs';
+import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
 import { writeOutput, madeElsewhere } from '../lib/own-files.mjs';
 import {
   optimised,
@@ -664,11 +664,11 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     kept = paths.cache('runs', `${densitiesKey(p.problem)}.html`);
   if (rec.steps()) writeCacheFile(kept, rec.page(`cad optimise ${ref}`, done));
   const run = paths.preview(project, `${name.replace(':', '-')}-run.html`),
-    recorded = cached(kept);
+    recorded = readCacheText(kept); // (only a page this user's cad recorded: one that came with the workspace is not shown)
   writeOutput(
     run,
-    recorded
-      ? fs.readFileSync(kept, 'utf8')
+    recorded !== undefined
+      ? recorded
       : endOnly(
           `cad optimise ${ref}`,
           r,
@@ -1265,7 +1265,7 @@ async function main() {
     // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
     // brought up to date; one edited here is kept, unless --force
     const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
-      last = cached(record) ? fs.readFileSync(record, 'utf8') : null; // (never read through a link out)
+      last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
     const ourCopy =
       mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
     if (!ourCopy && !opt('force'))
@@ -2412,7 +2412,8 @@ async function printLinks(l) {
   if (!l.short && !opt('long')) {
     const f = paths.cache('links', `${l.src.replace(/[^\w@.+-]+/g, '-')}.txt`);
     // (where .cache/links can't be written, a link in a cloned workspace's .cache, the links are printed instead)
-    if (writeCacheFile(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`))
+    // (for the user to open: written as it is, never read back by cad)
+    if (writeCacheFile(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`, { signed: false }))
       return console.log(
         `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
       );

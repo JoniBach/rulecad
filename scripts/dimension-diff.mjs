@@ -346,6 +346,12 @@ export const tmpFolder = () => process.env.DIMENSION_DIFF_TMP || path.join(os.tm
 // plain folder inside the workspace (a link out of it is refused: a cloned workspace's .cache/ must not reach elsewhere),
 // so they are copied in before a workspace's builds (seedShared) and what the builds added is copied back (keepShared).
 export const SHARED = ['densities', 'stages'];
+// cad reads a kept result only where a key of the user's own vouches for it (packages/cad/lib/cache-file.mjs), so the
+// shared results are vouched for by a key kept with them: <cache>/cache-key, beside slow/, which the workflows' cache
+// keeps between runs with them (CAD_CACHE_KEY, when it is set, in its place). A run with no key yet makes one, and works
+// out what it then finds in slow/ again, once.
+let cacheKeyFile = null;
+const workerKey = () => process.env.CAD_CACHE_KEY || cacheKeyFile || path.join(CACHE, 'cache-key');
 const workspacesOf = (tree) => new Set([...tree.keys()].map(workspaceOf).filter(Boolean));
 // (cp with force off: a file already there is left as it is, so a copy only ever adds what the other side lacks)
 const addFiles = (from, to) => fs.cpSync(from, to, { recursive: true, force: false, errorOnExist: false });
@@ -383,8 +389,26 @@ export function keepShared(dir, tree, slow) {
       } catch {
         // (nothing built there)
       }
-      if (st?.isDirectory()) addFiles(at, path.join(slow, kind));
+      if (st?.isDirectory()) {
+        addFiles(at, path.join(slow, kind));
+        replaceChanged(at, path.join(slow, kind));
+      }
     }
+}
+// Each file of `from` that `to` holds at another size copied over it: a result made again in its place, because the one
+// in `to` was not taken (made by an older cad, or under another key)
+function replaceChanged(from, to) {
+  for (const f of fs.readdirSync(from, { recursive: true }).map(String)) {
+    const a = path.join(from, f),
+      b = path.join(to, f);
+    try {
+      const sa = fs.lstatSync(a),
+        sb = fs.lstatSync(b);
+      if (sa.isFile() && sb.isFile() && sa.size !== sb.size) fs.copyFileSync(a, b);
+    } catch {
+      // (not in both: addFiles copied it, or it is gone)
+    }
+  }
 }
 
 // The entries of a folder, as paths ([] for none)
@@ -620,6 +644,7 @@ function spawnWorker(dir, ws, names, limit) {
     CAD_WORKSPACE: home,
     CAD_TRUST: '1',
     CAD_TRUSTED: path.join(dir, '.trusted.json'),
+    CAD_CACHE_KEY: workerKey(),
   };
   const p = spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', dir, ...names], {
     cwd: home,
@@ -872,6 +897,7 @@ export async function measuresAt(
   usedDeps(deps);
   if (!deps.own) say(`  with this checkout's dependencies, not ${rev}'s own: ${deps.why}`);
   const slow = path.join(cache, 'slow');
+  cacheKeyFile = path.join(cache, 'cache-key');
   const dir = materialise(rev, tree, slow, deps);
   // (each kept as it comes, so a run that is stopped keeps what it built)
   let count = 0;

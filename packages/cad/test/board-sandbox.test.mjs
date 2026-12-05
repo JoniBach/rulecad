@@ -122,7 +122,7 @@ test('an untrusted board workspace builds its board in the sandbox, and cad trus
 test(
   "a route the autorouter finds in the sandbox is kept by the tool, in the design's own folder of the route cache, and the user's own is read",
   { skip: !node22 && 'the autorouter needs Node 22' },
-  () => {
+  async () => {
     const w = boardWorkspace();
     try {
       w.board(
@@ -152,7 +152,11 @@ test(
         kept.length >= 1 && kept.every((f) => /^[0-9a-f]{64}\.json$/.test(f)),
         `the route was written by the tool: ${kept}`,
       );
-      const traces = JSON.parse(fs.readFileSync(path.join(dir, kept[0]), 'utf8'));
+      // (what each holds past the line that vouches for it as the user's own, under its path in the workspace:
+      // lib/cache-file.mjs)
+      const { openKept, sealKept } = await import(LIB('cache-file.mjs'));
+      const own = (f) => openKept(`.cache/routes/${folders[0]}/${f}`, fs.readFileSync(path.join(dir, f), 'utf8'));
+      const traces = JSON.parse(own(kept[0]));
       assert.ok(Array.isArray(traces) && traces.length, 'as the router handed it back');
       const old = new Date(Date.now() - 3600e3);
       for (const f of kept) fs.utimesSync(path.join(dir, f), old, old);
@@ -168,10 +172,15 @@ test(
       // read by the sandbox there too, and never written from it
       const away = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-routes-'));
       try {
-        const own = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: away } });
-        for (const f of kept) fs.renameSync(path.join(dir, f), path.join(away, f));
+        const mine = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: away } });
+        // (as the tool's own process keeps a route there: under the route's own name, wherever the folder is)
+        for (const f of kept) {
+          fs.writeFileSync(path.join(away, f), sealKept(`.cache/routes/${f}`, own(f)));
+          fs.utimesSync(path.join(away, f), old, old);
+          fs.rmSync(path.join(dir, f));
+        }
         remove(path.join(w.ws, '.cache/builds'));
-        own('check', 'p/r');
+        mine('check', 'p/r');
         assert.deepEqual(fs.readdirSync(dir), [], "read from the user's folder in the sandbox, not routed again");
         assert.deepEqual(fs.readdirSync(away).sort(), kept.sort(), "and nothing new written in the user's folder");
         for (const f of kept)

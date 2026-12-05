@@ -54,13 +54,16 @@ export function main (v) {
     assert.ok(
       kept.some((f) => f.startsWith('physics-')) &&
         JSON.parse(
-          fs.readFileSync(
-            path.join(
-              stages,
-              kept.find((f) => f.startsWith('physics-')),
-            ),
-            'utf8',
-          ),
+          // (past the line that vouches for it as the user's own: lib/cache-file.mjs)
+          fs
+            .readFileSync(
+              path.join(
+                stages,
+                kept.find((f) => f.startsWith('physics-')),
+              ),
+              'utf8',
+            )
+            .replace(/^rulecad-kept [^\n]*\n/, ''),
         ).transitions,
       `the physics kept as JSON: ${kept.join(', ')}`,
     );

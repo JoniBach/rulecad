@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { workspace, object, CAD, remove } from './helpers.mjs';
 import { packMeshes, unpackMeshes } from '../lib/packed.mjs';
-import { pruneCache, cacheBudget, CACHE_SIZE } from '../lib/cache-file.mjs';
+import { pruneCache, cacheBudget, CACHE_SIZE, openKept, sealKept } from '../lib/cache-file.mjs';
 
 const lib = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`./lib/${f}`, CAD))).href);
 const MB = 1024 * 1024;
@@ -112,9 +112,11 @@ test('a kept build that does not unpack is a miss, made again; an older version 
     design(ws);
     builds(ws, 1);
     const [file] = kept(ws);
-    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // (vouched for as the user's own again, cache-file.mjs: so it is the unpacking that fails, not the check of whose)
+    const name = `.cache/builds/${path.basename(file)}`;
+    const j = JSON.parse(openKept(name, fs.readFileSync(file, 'utf8')));
     j.parts[0].mesh.faces.triangles.at = j.parts[0].mesh.faces.triangles.at.slice(0, 8); // (cut short, still JSON)
-    fs.writeFileSync(file, JSON.stringify(j));
+    fs.writeFileSync(file, sealKept(name, JSON.stringify(j)));
     // as the tool before this kept its builds: <key>.json, the faces three times over
     const old = path.join(ws, '.cache', 'builds', `${'a'.repeat(64)}.json`);
     fs.writeFileSync(old, JSON.stringify({ used: [], imports: {}, parts: [] }));
@@ -253,23 +255,22 @@ test("the cache's size is read in megabytes, and a value that is no size gives t
 test('a cache file read lately is kept before one written later but not read since', () => {
   const { ws, done } = workspace();
   try {
-    const put = (f, age) => {
-      const p = path.join(ws, '.cache', f);
-      fs.mkdirSync(path.dirname(p), { recursive: true });
-      fs.writeFileSync(p, JSON.stringify({ pad: 'x'.repeat(1000) }));
-      const t = new Date(Date.now() - age * 60_000);
-      fs.utimesSync(p, t, t);
-      return p;
-    };
-    // an FE result made two hours ago and read now, and an order made an hour ago and not read since
-    const read = put('fitting/a.json', 120),
-      unread = put('order/b.json', 60);
+    // an FE result made two hours ago and read now, and an order made an hour ago and not read since (each kept as cad
+    // keeps them, with the line that vouches for it: cache-file.mjs)
+    const read = path.join(ws, '.cache', 'fitting/a.json'),
+      unread = path.join(ws, '.cache', 'order/b.json');
     const r = spawnSync(
       process.execPath,
       [
         '--input-type=module',
         '-e',
-        `const { readCacheJson, pruneCache } = await import(${lib('cache-file.mjs')});
+        `import fs from 'node:fs';
+        const { readCacheJson, writeCacheFile, pruneCache } = await import(${lib('cache-file.mjs')});
+        for (const [p, age] of [[${JSON.stringify(read)}, 120], [${JSON.stringify(unread)}, 60]]) {
+          if (!writeCacheFile(p, JSON.stringify({ pad: 'x'.repeat(1000) }))) throw new Error('not kept');
+          const t = new Date(Date.now() - age * 60_000);
+          fs.utimesSync(p, t, t);
+        }
         if (!readCacheJson(${JSON.stringify(read)})) throw new Error('not read');
         pruneCache(${JSON.stringify(path.join(ws, '.cache'))}, 1500);`,
       ],
