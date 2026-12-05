@@ -114,3 +114,20 @@ test('a slot that runs into the foot is refused by name: the halves would be joi
   // snapPinModel needs the shaft's length to place the default slot
   assert.throws(() => snapPinModel({ diameter: 4 }, { E: 2680 }), /snapPinModel: give the shaft's length/);
 });
+
+test("a pin whose given slot ends at the foot's top is checked, not refused, whether it passes or fails", () => {
+  // 'snap pin 4x6 barb 0.6' is 11.2 mm tall: a 9.2 mm slot ends at the foot's top, and the halves bend over 6.6 mm,
+  // 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%, within PLA's 3.2%
+  const flush = pinModel('snap pin 4x6 barb 0.6', { slot: 9.2 });
+  assert.equal(strainOf(flush).level, 'pass', strainOf(flush).text);
+  assert.match(strainOf(flush).text, /at the foot's top/);
+  // 'snap pin 4x6 barb 0.8' on a 9.6 mm slot, also down to the foot's top: 6.8 mm arms bend 3.89% and fail. A smaller
+  // barb makes a shorter pin, which the same slot would run into the foot of, so the barb it names comes with the slot
+  // that then reaches the foot's top: barb 0.62 on 9.24 mm, 3 × 1.5 × 0.62 / (2 × 6.62²) = 3.18%
+  const over = strainOf(pinModel('snap pin 4x6 barb 0.8', { slot: 9.6 }));
+  assert.equal(over.level, 'fail', over.text);
+  assert.equal(over.values.barb, 0.62);
+  assert.match(over.text, /'snap pin 4x6 barb 0\.62', with the slot down to the foot's top, slot: 9\.24/);
+  const named = strainOf(pinModel('snap pin 4x6 barb 0.62', { slot: 9.24 }));
+  assert.equal(named.level, 'pass', named.text);
+});

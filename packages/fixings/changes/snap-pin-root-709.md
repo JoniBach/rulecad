@@ -10,7 +10,8 @@ bump: patch
   either side of the cut, and the strain check took each half as a 12 mm arm when it bends over about 5 mm. Now the
   slot ends 1 mm above the foot unless `slot` is given, as the kit's printed pins have it, and each half is reckoned
   as an arm from the slot's end to the barb's widest point (the slot less the barb's lead). `pin.snap` and
-  `pin.strain` say how long the arm is, and `pinModel(...).snap.arm` gives it.
+  `pin.strain` say how long the arm is, and `pinModel(...).snap.arm` gives it. `pin.strain`'s values gain `arm`,
+  and its `slot` is null where no slot on that shaft keeps the barb.
 - A `slot` that would run into the foot, or stop inside the barb's lead, is refused by name, with the longest slot
   that ends at the foot's top.
 - A snap pin's halves are held to a new rule, `fixings.snap_pin_brief`: 2.2 times the plastic's yield strain (3.2%

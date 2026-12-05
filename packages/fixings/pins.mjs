@@ -210,17 +210,23 @@ function snapStrain(n, sp, sm, strain, m, clearance, given) {
     t = (sp.diameter - sp.gap) / 2,
     ok = strain <= e * (1 + 1e-9),
     pc = (x) => `${mm(n2(x * 100))}%`,
-    shape = (lip) => snapShape('pinModel', { ...sp, lip, slot: given ? sp.slot : undefined, length: sp.length }),
-    bends = (lip) => (3 * t * lip) / (2 * shape(lip).arm ** 2);
+    shape = (lip) => snapShape('pinModel', { ...sp, lip, slot: undefined }),
+    // the arm a smaller barb would leave: on the default slot, or on the slot given, which a smaller barb (so a
+    // shorter pin) would bring nearer the foot, taken at most to the foot's top so that the search never stops on it
+    bends = (lip) => {
+      const s = shape(lip),
+        arm = (given ? Math.min(sp.slot, s.top - FOOT) : s.slot) - s.rise;
+      return arm > 0 ? (3 * t * lip) / (2 * arm ** 2) : Infinity;
+    };
   let lo = 0,
     hi = sp.lip;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < (ok ? 0 : 40); i++) {
     const mid = (lo + hi) / 2;
     if (bends(mid) <= e) lo = mid;
     else hi = mid;
   }
   const barb = Math.floor((ok ? sm.undercut(e) : lo) * 100 + 1e-9) / 100,
-    here = shape(sp.lip),
+    here = snapShape('pinModel', sp),
     slot = Math.ceil((Math.sqrt((3 * t * sp.lip) / (2 * e)) + here.rise) * 10 - 1e-9) / 10,
     longest = here.top - FOOT,
     fits = slot <= longest + 1e-9,
@@ -237,7 +243,11 @@ function snapStrain(n, sp, sm, strain, m, clearance, given) {
       ? `${says}: within`
       : `${says}: over it, so the pin breaks as it goes in. ` +
           (barb > clearance
-            ? `A barb of ${mm(barb)} mm at most passes on this slot ('${pinName({ ...n, barb })}'). `
+            ? `A barb of ${mm(barb)} mm at most passes on this slot ('${pinName({ ...n, barb })}'` +
+              (given && sp.slot > shape(barb).top - FOOT + 1e-9
+                ? `, with the slot down to the foot's top, slot: ${mm(n2(shape(barb).top - FOOT))}`
+                : '') +
+              '). '
             : `Only a barb of ${mm(barb)} mm passes on this slot, no wider than the socket's ${mm(clearance)} mm ` +
               `clearance each side, so it would not catch. `) +
           (fits
