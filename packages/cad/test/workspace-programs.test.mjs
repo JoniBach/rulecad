@@ -206,3 +206,45 @@ test("git's own settings in the workspace's .git start no program when cad reads
     done();
   }
 });
+
+test("a submodule's own git settings start no program when cad looks for uncommitted shared code before a release", () => {
+  const { ws, cad, done } = workspace();
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    g(ws, 'init', '-q', '-b', 'main');
+    for (const [k, v] of [
+      ['user.email', 'test@example.com'],
+      ['user.name', 'Test'],
+      ['commit.gpgsign', 'false'],
+      ['tag.gpgsign', 'false'],
+    ])
+      g(ws, 'config', k, v);
+    fs.writeFileSync(path.join(ws, '.gitignore'), 'node_modules\n.cache\nexports\n.preview\n.versions\nmarks.txt\n');
+    cad('new', 'home/tray');
+    // A repository of its own inside the workspace, taken in as a submodule, whose .git/config names a clean filter
+    const sub = path.join(ws, 'vendor', 'sub');
+    fs.mkdirSync(sub, { recursive: true });
+    g(sub, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(sub, 'a.txt'), 'a\n');
+    g(sub, 'add', '-A');
+    g(sub, '-c', 'user.email=t@example.com', '-c', 'user.name=T', 'commit', '-q', '-m', 'A');
+    g(ws, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', './vendor/sub', 'vendor/sub');
+    g(ws, 'add', '-A');
+    g(ws, 'commit', '-q', '-m', 'A tray');
+    const marker = path.join(ws, 'vendor', 'mark.cjs').split(path.sep).join('/'),
+      marks = path.join(ws, 'marks.txt');
+    fs.writeFileSync(
+      marker,
+      `require('fs').appendFileSync(${JSON.stringify(marks)}, 'clean\\n'); process.stdin.pipe(process.stdout);\n`,
+    );
+    g(sub, 'config', 'filter.trap.clean', `"${process.execPath.split(path.sep).join('/')}" "${marker}"`);
+    fs.writeFileSync(path.join(sub, '.gitattributes'), '* filter=trap\n');
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(path.join(sub, 'a.txt'), later, later);
+    const r = cad.run('release', 'home', '--all', '-m', 'All', '--dry-run');
+    assert.equal(fs.existsSync(marks), false, `the submodule's clean filter ran: ${r.out}`);
+    assert.equal(r.status, 0, r.out);
+  } finally {
+    done();
+  }
+});

@@ -16,7 +16,9 @@ bump: patch
   `git write-tree` cad runs before a release (`cad release <project> --all --dry-run` too) started the file system
   monitor, the clean filter and the post-index-change hook that the workspace's `.git/config` and `.git/hooks` named.
   Every git command cad runs to read a workspace now has those switched off (the monitor, hooks, the pager, and each
-  filter and diff program git's settings name). A release's own commit, tag and push still run as they do by hand,
+  filter and diff program git's settings name), and git no longer looks inside a submodule, whose own settings are
+  not switched off: edits not committed inside a submodule no longer stop a release, one moved to another commit still
+  does. A release's own commit, tag and push still run as they do by hand,
   with the repository's hooks, filters and signing: the cad README (Programs cad starts) and SECURITY.md say so, and
   what to look at before releasing in a workspace that came from someone else.
 

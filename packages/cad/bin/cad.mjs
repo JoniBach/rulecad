@@ -2448,7 +2448,9 @@ async function since(d) {
 function onlyChanged(allowed) {
   let porcelain, prefix;
   try {
-    porcelain = git('status', '--porcelain', '--untracked-files=all', '--', '.');
+    // (--ignore-submodules=dirty: a submodule's own git, with its own settings, is not asked what changed in it; a
+    // submodule moved to another commit still counts)
+    porcelain = git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty', '--', '.');
     prefix = git('rev-parse', '--show-prefix');
   } catch (e) {
     if (/not a git repository/.test(e.stderr || e.message)) return; // (a dry run outside git: a release is refused first)

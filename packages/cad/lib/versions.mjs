@@ -37,7 +37,7 @@ function closed() {
     '--no-pager',
     '--no-optional-locks',
     '-c',
-    'core.fsmonitor=false',
+    'core.fsmonitor=', // (empty, not false: git before 2.36 would run a program named "false" as the monitor)
     '-c',
     `core.hooksPath=${process.execPath}`,
   ];
