@@ -36,8 +36,35 @@ export function outputRefused(bad) {
   );
 }
 
-// Whether `file` lies inside the workspace (where it is written only through plain folders)
-const inside = (file) => path.resolve(file).startsWith(path.resolve(WS) + path.sep);
+// A folder's real path (every link on its way followed, its letters as the disc has them), or null where it is not there
+const real = (dir) => {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * `file` as a path under the workspace as cad names it (WS), when it lies inside the workspace, else null. A path the
+ * user gave (cad wires --out) can name the workspace another way than WS does: through a link above it (/var and
+ * /private/var on macOS, $CAD_WORKSPACE set through one), or in other letters on a disc that does not tell them apart.
+ * Such a path is still inside, and is written only through plain folders: so where it does not start with WS, the
+ * folders above it are looked at for the one that really is the workspace, and the rest of the path is put under WS.
+ * (A link below that folder, exports/ say, is followed by no one here: notOwn finds it under WS and refuses it.)
+ * @param {string} file @returns {string | null}
+ */
+function inside(file) {
+  const abs = path.resolve(file),
+    top = path.resolve(WS);
+  if (abs.startsWith(top + path.sep)) return abs;
+  const ws = real(top);
+  if (ws == null) return null;
+  for (let p = path.dirname(abs); ; p = path.dirname(p)) {
+    if (real(p) === ws) return path.join(top, path.relative(p, abs));
+    if (p === path.dirname(p)) return null;
+  }
+}
 
 /**
  * Write a file cad makes for the user (a 3MF, a sheet, a picture, a report): whole, never through a link, inside the
@@ -46,12 +73,13 @@ const inside = (file) => path.resolve(file).startsWith(path.resolve(WS) + path.s
  * @param {string} file @param {string | Uint8Array} data
  */
 export function writeOutput(file, data) {
-  if (!inside(file)) {
+  const own = inside(file);
+  if (!own) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, data);
     return;
   }
-  writeOwnFile(file, /** @type {any} */ (data), outputRefused); // (writeOwnFile writes text or bytes alike)
+  writeOwnFile(own, /** @type {any} */ (data), outputRefused); // (writeOwnFile writes text or bytes alike)
 }
 
 /**
@@ -69,11 +97,12 @@ export function copyOutput(from, to) {
  * @param {string} file
  */
 export function removeOutput(file) {
-  if (inside(file)) {
-    const bad = notOwn(file, WS);
+  const own = inside(file);
+  if (own) {
+    const bad = notOwn(own, WS);
     if (bad) outputRefused(bad);
   }
-  fs.rmSync(file, { force: true });
+  fs.rmSync(own || file, { force: true });
 }
 
 /**
@@ -104,8 +133,9 @@ export function removeOutputsNamed(dir, start, end) {
  * @param {string} to @param {(file: string) => Promise<unknown> | unknown} make @returns {Promise<string>} `to`
  */
 export async function madeElsewhere(to, make) {
-  if (inside(to)) {
-    const bad = notOwn(to, WS);
+  const own = inside(to);
+  if (own) {
+    const bad = notOwn(own, WS);
     if (bad) outputRefused(bad);
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-made-'));

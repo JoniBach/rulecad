@@ -19,5 +19,6 @@ bump: patch
 For someone upgrading: nothing changes in a workspace whose `exports/` and `.preview/` are folders of its own. Where
 one of them, or something in one, is a link, the command now stops and names it: remove the link (cad makes what goes
 there again whenever it is asked) and run the command again. `cad wires --out` refuses a file inside the workspace
-that is a link the same way. A file in `exports/` with a second name elsewhere (a hard link) is refused as well,
+that is a link the same way, also when the workspace is named another way than the path given (through a link above
+it, or in other letters). A file in `exports/` with a second name elsewhere (a hard link) is refused as well,
 rather than replaced through both names. No printed size moves.

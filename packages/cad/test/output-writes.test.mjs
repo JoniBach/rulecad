@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { workspace, object, cadIn, remove, CAD } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -262,6 +263,58 @@ test('own-files.mjs: a file outside the workspace is the one place written as na
     assert.equal(fs.readFileSync(at('p', 'pcb.png'), 'utf8'), 'png');
   } finally {
     process.chdir(was);
+    remove(ws);
+    remove(outside);
+  }
+});
+
+test('own-files.mjs: a path the user gives that names the workspace another way (through a link above it) is still held to the guard', () => {
+  // The workspace named as $CAD_WORKSPACE through a link above it (as /var is /private/var on macOS), and a path the
+  // user gives (cad wires --out exports/...) read from the folder cad runs in, which the system names by its real path.
+  // The two spellings differ, and the path was taken for one outside the workspace and written as named, straight
+  // through a linked exports/ (an attack on the fix for issue #706). It is the workspace all the same: refused.
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-ownfiles-')));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-outside-')));
+  const aliases = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-alias-')));
+  try {
+    const alias = path.join(aliases, 'ws');
+    folderLink(ws, alias);
+    const run = (code) =>
+      execFileSync(process.execPath, ['--input-type=module', '-e', code], {
+        cwd: ws,
+        env: { ...process.env, CAD_WORKSPACE: alias },
+        encoding: 'utf8',
+      }).trim();
+    const own = JSON.stringify(new URL('./lib/own-files.mjs', CAD).href);
+    const tryEach = `import path from 'node:path';
+      const own = await import(${own});
+      const said = [];
+      const go = async (f) => { try { await f(); said.push('written'); } catch (e) { said.push(e.code); } };
+      await go(() => own.writeOutput(path.resolve('exports', 'home', 'wiring.md'), 'wires'));
+      await go(() => own.copyOutput(path.resolve('package.json'), path.resolve('exports', 'home', 'copy.json')));
+      await go(() => own.removeOutput(path.resolve('exports', 'home', 'keep.txt')));
+      await go(() => own.madeElsewhere(path.resolve('exports', 'home', 'pcb.png'), () => { throw new Error('started'); }));
+      console.log(said.join(' '));`;
+    fs.writeFileSync(path.join(ws, 'package.json'), '{}');
+    // a plain exports/: written in the workspace, as named
+    fs.mkdirSync(path.join(ws, 'exports'));
+    assert.equal(run(tryEach.replace(/await go\(\(\) => own\.(remove|made)[^\n]*\n/g, '')), 'written written');
+    assert.equal(fs.readFileSync(path.join(ws, 'exports', 'home', 'wiring.md'), 'utf8'), 'wires');
+    // exports/ a link to a folder outside: each refused, nothing written, removed or made there
+    remove(path.join(ws, 'exports'));
+    fs.writeFileSync(path.join(outside, 'keep.txt'), 'KEEP');
+    folderLink(outside, path.join(ws, 'exports'));
+    assert.equal(run(tryEach), 'output.link output.link output.link output.link');
+    assert.deepEqual(fs.readdirSync(outside), ['keep.txt'], 'nothing written or removed outside the workspace');
+    // a path really outside the workspace is still written as named
+    const elsewhere = path.join(outside, 'mine.md');
+    assert.equal(
+      run(`const own = await import(${own}); own.writeOutput(${JSON.stringify(elsewhere)}, 'x'); console.log('ok');`),
+      'ok',
+    );
+    assert.equal(fs.readFileSync(elsewhere, 'utf8'), 'x');
+  } finally {
+    remove(aliases);
     remove(ws);
     remove(outside);
   }
