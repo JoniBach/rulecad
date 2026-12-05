@@ -22,7 +22,7 @@ cd my-frame
 ```
 
 That makes a workspace with the kit installed: `rules/` for your own rule sets (made the first time you write one),
-`projects/` for designs. `npm create rulecad my-frame --machine frame --size 300x300x350 --profile 2020-misumi-hfs5`
+`projects/` for designs. `npm create rulecad my-frame -- --machine frame --size 300x300x350 --profile 2020-misumi-hfs5`
 makes the same box this guide builds, in a profile the kit already has, if you would rather start from a working one.
 
 ## 2. Choosing a profile
@@ -211,7 +211,7 @@ and the floor never holds it down, so `cad check` takes moments about the feet's
 that would. There are two ways to put it right:
 
 - Carry the load over the middle: half of it on the back beam too (`npx cad set frame/box loads.0.mass=2.5`, then
-  `npx cad add load frame/box --mass 2.5 --at x4.top@50%`). That is what `npm create rulecad --machine frame` does.
+  `npx cad add load frame/box --mass 2.5 --at x4.top@50%`). That is what `npm create rulecad -- --machine frame` does.
 - Or fix the box to the bench and say so. A frame held where `"frame": { "supports" }` says is taken as bolted down,
   both ways, and is not checked for tipping. The feet are pinned either way, so every other figure stays as it was:
 

@@ -11,70 +11,159 @@
 //   --share gist   short model links: each model you share is stored in a secret GitHub Gist (needs gh, signed in)
 //   --share long   links that carry the whole model (nothing is uploaded; too long for chat on bigger models)
 // Without --share it asks, in a terminal; elsewhere it keeps links long, since nothing is uploaded without a choice.
+// Through npm the options go after --, as `npm create rulecad my-arm -- --machine arm`: npm 7 and later keep an option
+// given before -- for themselves, so it is refused here with that fix. Every value is checked, and every question
+// asked, before anything is written, so a refusal leaves no folder behind.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, execFileSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { FRAME_PROFILES, refusal } from './frame-sizes.mjs';
 
-const args = process.argv.slice(2),
-  install = !args.includes('--no-install');
-const VALUED = new Set(['--share', '--machine', '--sheet', '--accuracy', '--robot', '--size', '--profile']);
-const optionValue = (name) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? '') : null);
-// The folder is the argument that isn't an option, or an option's value
-const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !VALUED.has(args[i - 1])) || 'my-designs'),
-  name = path.basename(dir);
-const machine = optionValue('--machine'),
-  MACHINES = ['arm', 'leg', 'frame'];
-if (machine !== null && !MACHINES.includes(machine)) {
-  console.error(`--machine is ${MACHINES.slice(0, -1).join(', ')} or ${MACHINES.at(-1)} (got "${machine}")`);
+const stop = (message) => {
+  console.error(message);
   process.exit(1);
+};
+const MACHINES = ['arm', 'leg', 'frame'];
+const SHEETS = { a6: [148, 105], a5: [210, 148], a4: [297, 210] };
+// The options, each with what it takes (said when it is refused); --no-install is install: false
+const OPTIONS = {
+  machine: { type: 'string', takes: 'arm, leg or frame' },
+  sheet: { type: 'string', takes: `${Object.keys(SHEETS).join(', ')} (for --machine arm)` },
+  accuracy: { type: 'string', takes: 'above 0 mm, as 0.3 (for --machine arm)' },
+  robot: { type: 'string', takes: "the robot's weight in kg, as 1.5 (for --machine leg)" },
+  size: { type: 'string', takes: 'the inside width x depth x height in mm, as 300x300x350 (for --machine frame)' },
+  profile: { type: 'string', takes: `${Object.keys(FRAME_PROFILES).join(', ')} (for --machine frame)` },
+  share: { type: 'string', takes: 'gist or long' },
+  install: { type: 'boolean', default: true },
+};
+const NAMES = Object.keys(OPTIONS).map((o) => (o === 'install' ? '--no-install' : `--${o}`));
+
+// npm 7 and later keep an option given before -- as a setting of their own (npm_config_machine, say) and pass on only
+// the bare words: `npm create rulecad my-arm --machine arm` would reach here as [my-arm, arm] and make a soap tray
+const kept = Object.keys(OPTIONS).filter((o) => process.env[`npm_config_${o}`] !== undefined);
+if (kept.length)
+  stop(
+    `npm kept ${kept.map((o) => (o === 'install' ? '--no-install' : `--${o}`)).join(' and ')} for itself, so ${kept.length > 1 ? 'they' : 'it'} never reached rulecad: put -- before the options, as npm create rulecad my-arm -- --machine arm`,
+  );
+
+// Each option as given (--machine arm or --machine=arm); anything else is refused by name rather than ignored
+let values, positionals;
+try {
+  ({ values, positionals } = parseArgs({
+    options: Object.fromEntries(Object.entries(OPTIONS).map(([o, { type, default: d }]) => [o, { type, default: d }])),
+    allowPositionals: true,
+    allowNegative: true,
+    strict: true,
+  }));
+} catch (e) {
+  const given = e.message.match(/'(-[^' ]*)/)?.[1] ?? '';
+  const o = OPTIONS[given.replace(/^--(no-)?/, '')];
+  if (e.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || !o)
+    stop(`${given || 'that'} isn't an option of npm create rulecad: the options are ${NAMES.join(', ')}`);
+  if (o.type === 'boolean') stop('--no-install takes no value');
+  // no value after it, or one that starts with a dash (taken only in the = form, so that an option isn't read as one)
+  const next = process.argv[process.argv.indexOf(given) + 1] ?? '';
+  stop(
+    `${given} is ${o.takes} (${/ambiguous/.test(e.message) && !next.startsWith('--') ? `a value that starts with a dash goes after =, as ${given}=${next}` : 'got nothing'})`,
+  );
 }
+if (positionals.length > 1)
+  stop(
+    `one folder at most, then the options: "${positionals[1]}" is neither (got ${positionals.map((p) => `"${p}"`).join(' ')})`,
+  );
+const dir = path.resolve(positionals[0] || 'my-designs'),
+  name = path.basename(dir),
+  install = values.install;
+const machine = values.machine ?? null;
+if (machine !== null && !MACHINES.includes(machine))
+  stop(`--machine is ${MACHINES.slice(0, -1).join(', ')} or ${MACHINES.at(-1)} (got "${machine}")`);
 for (const [flag, only] of [
-  ['--size', 'frame'],
-  ['--profile', 'frame'],
-  ['--sheet', 'arm'],
-  ['--accuracy', 'arm'],
-  ['--robot', 'leg'],
+  ['size', 'frame'],
+  ['profile', 'frame'],
+  ['sheet', 'arm'],
+  ['accuracy', 'arm'],
+  ['robot', 'leg'],
 ])
-  if (optionValue(flag) !== null && machine !== only) {
-    console.error(`${flag} is for --machine ${only}`);
-    process.exit(1);
-  }
+  if (values[flag] !== undefined && machine !== only) stop(`--${flag} is for --machine ${only}`);
+let share = values.share ?? null;
+if (share !== null && !['gist', 'long'].includes(share)) stop(`--share is gist or long (got "${share}")`);
 // The profiles a generated box is made in, the sizes each takes and why others are refused: frame-sizes.mjs
 // --machine frame's size and profile, refused by name before anything is written
 const frameAsk =
   machine === 'frame'
     ? (() => {
-        const size = optionValue('--size') ?? '300x300x350',
-          profile = optionValue('--profile') ?? '2020-misumi-hfs5',
+        const size = values.size ?? '300x300x350',
+          profile = values.profile ?? '2020-misumi-hfs5',
           p = FRAME_PROFILES[profile];
         const inside = /^\d+(\.\d+)?x\d+(\.\d+)?x\d+(\.\d+)?$/i.test(size)
           ? size.toLowerCase().split('x').map(Number)
           : null;
-        if (!inside) {
-          console.error(`--size is the inside width x depth x height in mm, as 300x300x350 (got "${size}")`);
-          process.exit(1);
-        }
+        if (!inside) stop(`--size is the inside width x depth x height in mm, as 300x300x350 (got "${size}")`);
         const why = refusal(inside, profile, size);
-        if (why) {
-          console.error(why);
-          process.exit(1);
-        }
+        if (why) stop(why);
         return { inside, profile, ...p };
       })()
     : null;
-if (fs.existsSync(dir) && fs.readdirSync(dir).length) {
-  console.error(`${dir} isn't empty: name a new folder (npm create rulecad my-designs)`);
-  process.exit(1);
+
+// The folder: new, or empty but for what a cloned repository or the computer leaves in it
+const IGNORED = new Set(['.git', '.DS_Store', 'Thumbs.db', '.gitkeep']);
+if (fs.existsSync(dir)) {
+  if (!fs.statSync(dir).isDirectory()) stop(`${dir} is a file: name a new folder (npm create rulecad my-designs)`);
+  if (fs.readdirSync(dir).some((f) => !IGNORED.has(f)))
+    stop(`${dir} isn't empty: name a new folder (npm create rulecad my-designs)`);
 }
+
+// The questions a terminal is asked, all before anything is written: the machine's sizes, then how links are shared
+const terminal = process.stdin.isTTY && process.stdout.isTTY;
+const ask = { sheet: values.sheet ?? null, accuracy: values.accuracy ?? null, robot: values.robot ?? null };
+if (terminal && (machine === 'arm' || machine === 'leg') && Object.values(ask).every((v) => v === null)) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  if (machine === 'arm') {
+    ask.sheet = (await rl.question('Sheet to draw on (a6, a5, a4) [a5]: ')).trim() || null;
+    ask.accuracy = (await rl.question('Accuracy at the pen, in mm [0.3]: ')).trim() || null;
+  } else ask.robot = (await rl.question('Robot this leg is for, in kg [1.5]: ')).trim() || null;
+  rl.close();
+}
+const sheet = (ask.sheet || 'a5').toLowerCase(),
+  accuracy = ask.accuracy == null ? 0.3 : Number(ask.accuracy),
+  robot = ask.robot == null ? 1.5 : Number(ask.robot);
+if (machine === 'arm') {
+  if (!SHEETS[sheet])
+    stop(
+      `--sheet is ${Object.keys(SHEETS).join(', ')} (got "${ask.sheet}"; a larger sheet's links wouldn't fit a 256 mm bed)`,
+    );
+  if (!(accuracy > 0)) stop(`--accuracy is above 0 mm (got "${ask.accuracy}")`);
+}
+// The heaviest robot the leg's stand is checked for: the quadruped as drawn (leg.robot_mass), whose share the knee's
+// motor carries with a little torque to spare (cad check leg/stand at 4.2 kg passes, its knee warned at 1.2 times)
+const LEG_RULES = fileURLToPath(new URL('./machines/leg/rules/leg.json', import.meta.url)),
+  heaviest = machine === 'leg' ? JSON.parse(fs.readFileSync(LEG_RULES, 'utf8')).rules.robot_mass.value : null;
+if (machine === 'leg' && !(robot > 0 && robot <= heaviest))
+  stop(
+    `--robot is the robot's weight in kg, above 0 and at most ${heaviest}, the quadruped the stand is checked for (got "${ask.robot}")`,
+  );
+if (!share && terminal) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const a = await rl.question(
+    '\nModel links: short ones are easy to paste into chat, but each model you share is stored in a secret\nGitHub Gist (needs the gh command, signed in). Long ones carry the model and upload nothing. Short links? [y/N] ',
+  );
+  rl.close();
+  share = /^y/i.test(a.trim()) ? 'gist' : 'long';
+}
+const start = { arm: 'arm/arm', leg: 'leg/stand', frame: 'frame/box' }[machine] ?? 'home/soap-tray';
 
 const TEMPLATE = fileURLToPath(new URL('./template/', import.meta.url));
 fs.cpSync(TEMPLATE, dir, { recursive: true });
 fs.renameSync(path.join(dir, 'gitignore'), path.join(dir, '.gitignore')); // npm drops files named .gitignore from packages
 const readme = path.join(dir, 'README.md');
-fs.writeFileSync(readme, fs.readFileSync(readme, 'utf8').replaceAll('NAME', name));
+// The folder's name in the README's heading only (# NAME), so a NAME elsewhere in it stays as written
+fs.writeFileSync(
+  readme,
+  fs.readFileSync(readme, 'utf8').replace(/^# NAME$/m, () => `# ${name}`),
+);
 // The cad command a new workspace gets. Before 1.0 a caret covers one minor version only, so this follows
 // @rulecad/cad's minor (test/create-rulecad-cad.test.mjs fails when it falls behind, and a new workspace would get an old cad).
 const CAD = '^0.10.0';
@@ -92,7 +181,7 @@ fs.writeFileSync(
           .replace(/^[._-]+|-+$/g, '') || 'my-designs', // a name npm takes, whatever the folder is called
       private: true,
       type: 'module',
-      scripts: { check: 'cad check home/soap-tray' },
+      scripts: { check: `cad check ${start}` },
       // (manifold-3d: the boolean engine cad.config.json's "engine" asks for, watertight where JSCAD's leaves seams)
       dependencies: { '@rulecad/cad': from('cad'), '@jscad/modeling': '^2.12.0', 'manifold-3d': '^3.5.4' },
     },
@@ -105,8 +194,7 @@ console.log(
   `made ${path.relative(process.cwd(), dir) || '.'}: a soap tray and a box with a screwed lid to start from, in projects/home`,
 );
 
-// A machine: copy it in, and size it to what was asked
-const SHEETS = { a6: [148, 105], a5: [210, 148], a4: [297, 210] };
+// A machine: copy it in, and size it to what was asked (each size checked above, before anything was written)
 function frameSized() {
   const { inside, profile, join, feet, why } = frameAsk;
   fs.cpSync(fileURLToPath(new URL('./machines/frame/', import.meta.url)), dir, { recursive: true });
@@ -119,29 +207,10 @@ function frameSized() {
     `  a box frame round ${inside.join(' x ')} mm inside, in ${profile}: ${why}: projects/frame/assemblies/box.json`,
   );
 }
-async function sized() {
+function sized() {
   if (machine === 'frame') return frameSized();
-  const arm = machine === 'arm',
-    o = { sheet: optionValue('--sheet'), accuracy: optionValue('--accuracy'), robot: optionValue('--robot') };
-  const asking =
-    process.stdin.isTTY && process.stdout.isTTY && o.sheet === null && o.accuracy === null && o.robot === null;
-  if (asking) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    if (arm) {
-      o.sheet = (await rl.question('Sheet to draw on (a6, a5, a4) [a5]: ')).trim() || null;
-      o.accuracy = (await rl.question('Accuracy at the pen, in mm [0.3]: ')).trim() || null;
-    } else o.robot = (await rl.question('Robot this leg is for, in kg [1.5]: ')).trim() || null;
-    rl.close();
-  }
-  const sheet = (o.sheet || 'a5').toLowerCase(),
-    accuracy = o.accuracy == null ? 0.3 : Number(o.accuracy),
-    robot = o.robot == null ? 1.5 : Number(o.robot);
   fs.cpSync(fileURLToPath(new URL(`./machines/${machine}/`, import.meta.url)), dir, { recursive: true });
   if (machine === 'leg') {
-    if (!(robot > 0)) {
-      console.error(`--robot is a mass in kg (got "${o.robot}")`);
-      process.exit(1);
-    }
     const file = path.join(dir, 'rules/leg.json'),
       rules = JSON.parse(fs.readFileSync(file, 'utf8'));
     rules.rules.robot = { ...rules.rules.robot, value: robot };
@@ -152,16 +221,6 @@ async function sized() {
     return console.log(
       `  a leg on its stand, for a ${robot} kg robot; its share of the weight is ${robot / 2} kg, and the stand steps under ${load} kg${load > robot / 2 ? ', what the leg and its carriage weigh' : ''}: rules/leg.json`,
     );
-  }
-  if (!SHEETS[sheet]) {
-    console.error(
-      `--sheet is ${Object.keys(SHEETS).join(', ')} (got "${o.sheet}"; a larger sheet's links wouldn't fit a 256 mm bed)`,
-    );
-    process.exit(1);
-  }
-  if (!(accuracy > 0)) {
-    console.error(`--accuracy is above 0 mm (got "${o.accuracy}")`);
-    process.exit(1);
   }
   const [w, h] = SHEETS[sheet],
     near = 70;
@@ -202,7 +261,7 @@ async function sized() {
   );
 }
 if (machine) {
-  await sized();
+  sized();
   fs.appendFileSync(
     readme,
     machine === 'frame'
@@ -211,20 +270,7 @@ if (machine) {
   );
 }
 
-// How models are shared: short links need somewhere to keep the model (a secret Gist); long links carry it
-let share = args.includes('--share') ? args[args.indexOf('--share') + 1] || '' : null;
-if (share !== null && !['gist', 'long'].includes(share)) {
-  console.error(`--share is gist or long (got "${share}")`);
-  process.exit(1);
-}
-if (!share && process.stdin.isTTY && process.stdout.isTTY) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const a = await rl.question(
-    '\nModel links: short ones are easy to paste into chat, but each model you share is stored in a secret\nGitHub Gist (needs the gh command, signed in). Long ones carry the model and upload nothing. Short links? [y/N] ',
-  );
-  rl.close();
-  share = /^y/i.test(a.trim()) ? 'gist' : 'long';
-}
+// How models are shared (asked above): short links need somewhere to keep the model (a secret Gist); long links carry it
 if (share === 'gist') {
   const cfg = path.join(dir, 'cad.config.json'),
     c = JSON.parse(fs.readFileSync(cfg, 'utf8'));
@@ -246,14 +292,8 @@ if (share === 'gist') {
     `model links carry the whole model${share ? '' : ' (no --share given)'}; for short ones later, add "shorten": "gist" to "targets" in cad.config.json`,
   );
 if (install) execSync('npm install', { cwd: dir, stdio: 'inherit' });
-const start =
-  machine === 'arm'
-    ? 'arm/arm'
-    : machine === 'leg'
-      ? 'leg/stand'
-      : machine === 'frame'
-        ? 'frame/box'
-        : 'home/soap-tray';
+// No cd when it was made in the folder you are in
+const where = path.relative(process.cwd(), dir);
 console.log(
-  `\n  cd ${path.relative(process.cwd(), dir)}\n  npx cad check ${start}\n  npx cad preview ${start}${machine === 'arm' ? '\n  npx cad plot arm/arm projects/arm/drawings/test.svg' : machine === 'frame' ? '\n  npx cad kit frame/box' : ''}\n\nREADME.md says what's where.`,
+  `\n${where ? `  cd ${where}\n` : ''}  npx cad check ${start}\n  npx cad preview ${start}${machine === 'arm' ? '\n  npx cad plot arm/arm projects/arm/drawings/test.svg' : machine === 'frame' ? '\n  npx cad kit frame/box' : ''}\n\nREADME.md says what's where.`,
 );

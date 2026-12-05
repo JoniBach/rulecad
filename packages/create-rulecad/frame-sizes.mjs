@@ -1,4 +1,4 @@
-// The sizes `npm create rulecad --machine frame` makes a box in: each profile with the join and feet its box checks
+// The sizes `npm create rulecad -- --machine frame` makes a box in: each profile with the join and feet its box checks
 // clean with on a fresh install, the inside sizes it checks clean in, and what refuses a size outside them. index.mjs
 // reads it, and test/sizes-stand.test.mjs checks every corner of the sizes offered against frame.tip.
 //

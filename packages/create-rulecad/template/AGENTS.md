@@ -244,7 +244,7 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   `exports/<project>/<assembly>-kit/` (the build page as README.md, buy.csv, each plate's 3MF and the jigs', each
   mark's sheet; `--pictures` adds the steps' pictures). It refuses a design whose check fails: fix the failures, never
   hand on a kit of one. `npx cad plates` lays out every printed part by material, with a frame's jigs beside them.
-  A new frame project can start from `npm create rulecad my-frame --machine frame --size 300x300x350 --profile
+  A new frame project can start from `npm create rulecad my-frame -- --machine frame --size 300x300x350 --profile
   2020-misumi-hfs5`.
 - What holds parts with no steel screw is named in the fit's `fastener`, never typed in a note:
   `{ "pin": "snap pin 4x6", "count": 2 }`, `{ "pin": "dowel 3x12", "fit": "press" }`, or
@@ -320,7 +320,7 @@ EXAMPLES chapter 12 builds one from start to finish.
 - Before moving anything: `cad plot` the drawing and watch the preview. It refuses a stroke that leaves the sheet.
 - **A gait is the same idea for a body.** Give an assembly a `gait` (`legs`, `pattern`, `stride`, `lift`, `period`, `height`, `mass`): the body at the world origin, the hips at z = 0, the feet as anchors. One leg on a stand is a gait of one leg (`"pattern": { "duty": 0.6, "phase": [0] }`). Anchor a round foot at its centre, so the contact rolls with the shin and the height stays true. Report a gait's numbers as they are: quasi-static, the torque from the weight alone, no dynamics.
 - **Say what the machine weighs.** A robot built from these parts is heavier than the first sizing said it was: list `cad list`'s grams and set the gait's `mass` to that, and report the torque margin at the real mass.
-- Start a machine from a template rather than from an empty assembly: `npm create rulecad my-arm --machine arm --sheet a5 --accuracy 0.3`, or `--machine leg`.
+- Start a machine from a template rather than from an empty assembly: `npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3`, or `--machine leg`.
 
 ## Talking to the person
 - Give links as one labelled line (`npx cad link <project>/<object> --md`), never a raw URL. If it says

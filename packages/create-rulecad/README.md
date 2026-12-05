@@ -17,8 +17,13 @@ answers in advance (without either, and with no one to ask, links stay long).
 
 ## A machine to start from
 
+The options go after `--`: npm keeps an option given before it for itself, so a command with its options before `--`
+stops and says to put `--` in. A misspelt option, a stray word or a value it can't make is refused before anything is
+written, so the same command, put right, runs again in the same folder. A folder holding only `.git` (a cloned empty
+repository) is taken as empty.
+
 ```sh
-npm create rulecad my-arm --machine arm --sheet a5 --accuracy 0.3
+npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3
 cd my-arm
 npx cad check arm/arm
 npx cad plot arm/arm projects/arm/drawings/test.svg
@@ -26,7 +31,7 @@ npx cad plot arm/arm projects/arm/drawings/test.svg
 
 `--machine arm` also makes a two-link arm that draws: sized for a landscape A6, A5 or A4 sheet (`--sheet`, default A5) and an
 accuracy at the pen (`--accuracy` in mm, default 0.3), with its task, bought items, wires, plates, a test drawing fitted to the
-sheet, and the streamer for an Uno. `--machine leg` makes a leg on a test stand, for a robot of `--robot` kg (default 1.5), with the same streamer and sender. In a
+sheet, and the streamer for an Uno. `--machine leg` makes a leg on a test stand, for a robot of `--robot` kg (default 1.5; at most 4.2, the quadruped its stand is checked for), with the same streamer and sender. In a
 terminal with neither given it asks; given a flag, or with no terminal, it uses the defaults without asking. The arm and the leg
 are explained part by part in EXAMPLES chapters 12 and 14, and [the machines guide](https://jonibach.github.io/rulecad/docs/machines/)
 walks the arm from task to drawing.
@@ -34,7 +39,7 @@ walks the arm from task to drawing.
 ## A frame to start from
 
 ```sh
-npm create rulecad my-frame --machine frame --size 300x300x350 --profile 2020-misumi-hfs5
+npm create rulecad my-frame -- --machine frame --size 300x300x350 --profile 2020-misumi-hfs5
 cd my-frame
 npx cad check frame/box
 npx cad kit frame/box
