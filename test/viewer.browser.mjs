@@ -18,6 +18,10 @@ import { tri } from './jscad.mjs';
 import { block as grid } from './block.mjs';
 import { CHROME, startChrome, devtools } from './chrome.mjs';
 
+// cad's cache key (packages/cad/lib/cache-file.mjs) for every cad this starts: the tests' own, in the system's temporary
+// folder, never the user's in ~/.config/rulecad (as scripts/test.mjs and packages/cad/test/helpers.mjs set it)
+process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
+
 const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url));
 // The model page draws with the GPU where there is one (four times quicker than software GL on a desktop); on Linux,
 // as on CI, there's none, so it's asked for software GL rather than left to Chrome's deprecated fallback

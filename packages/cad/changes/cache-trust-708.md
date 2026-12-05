@@ -22,5 +22,6 @@ bump: patch
 For someone upgrading: every kept result misses once after the upgrade, so the first run of each command is as slow as
 a first build (a launcher's physics, an optimisation's densities: minutes). No finding changes and no printed size
 moves. The links files in `.cache/links/` are written as before. A lamina's stages and a sandboxed board's routes are
-now kept in new folders of `.cache/stages/` and `.cache/routes/`; the old ones go as the cache is held to its size, or
-delete `.cache/` by hand.
+now kept in new folders of `.cache/stages/` and `.cache/routes/`, and an optimisation's densities under new names in
+`.cache/densities/`, so an older cad sharing the folder never takes them for spoiled files; the old ones go as the
+cache is held to its size, or delete `.cache/` by hand.
