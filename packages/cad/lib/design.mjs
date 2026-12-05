@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { located, lineOf } from './errors.mjs';
 import { host, readJson, cached } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
+import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
 import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
 import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
 import { ownCacheFile, writeCacheFile, readCacheJson } from './cache-file.mjs';
@@ -206,8 +207,9 @@ export function variantSet(d, object, set = {}) {
 }
 
 const CACHE = paths.cache('builds'),
-  CACHE_VERSION = 6; // (4: a kept build lists the files its design imported, and holds only while they read the same;
-// 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to)
+  CACHE_VERSION = 7; // (4: a kept build lists the files its design imported, and holds only while they read the same;
+// 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to;
+// 7: each part's meshes packed, packed.mjs, in a file named with the version: an older version's files are removed)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -914,7 +916,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       ]),
     )
     .digest('hex');
-  const hit = path.join(CACHE, `${key}.json`);
+  const hit = path.join(CACHE, `${key}.v${CACHE_VERSION}.json`);
   // (a build that called v.fixings is also made from the workspace's thread sets, its printer and material: it holds
   // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot.
   // Likewise the files the design imported: a kept build holds while they read the same, and is known by them)
@@ -936,7 +938,11 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
       ? importHashes(Object.keys(kept.imports))
       : null;
-  if (kept && sameHashes(keptImports, kept.imports) && (!kept.fixed || kept.fixed === fixed().hash)) {
+  const keptParts =
+    kept && sameHashes(keptImports, kept.imports) && (!kept.fixed || kept.fixed === fixed().hash)
+      ? unpackParts(kept.parts)
+      : null; // (parts that don't unpack: a miss, made again)
+  if (keptParts) {
     const c = kept;
     try {
       host.touch(hit);
@@ -944,7 +950,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       // (marked as recently used, so kept when the cache is pruned: only slower if it can't be)
     }
     for (const e of entries) if (c.used.includes(e.name)) e.used = true;
-    const parts = c.parts.map(({ solid: f, ...p }) => ({ ...p, geometry: fromFaces(f) }));
+    const parts = keptParts;
     if (c.circuit) Object.assign(values, (await pcbEngine()).outputs(c.circuit, c.matrix));
     return {
       object,
@@ -1084,15 +1090,18 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   // (read after the run: a helper saved while the design ran is then read as it is now, and the build kept under it,
   // until the next edit; a window of the run's length, against a cache that otherwise never sees the helper at all)
   const importsNow = importHashes([...new Set(imported)].sort());
-  if (importsNow && ownCacheFile(hit))
+  if (importsNow && littleEndian && ownCacheFile(hit))
     try {
-      prune();
+      clearOldBuilds();
       writeCacheFile(
         hit,
         JSON.stringify({
           used: entries.filter((e) => e.used).map((e) => e.name),
           imports: importsNow,
-          parts: parts.map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })),
+          parts: parts.map(({ geometry, polygons: pp, triangles, ...p }) => ({
+            ...p,
+            mesh: packMeshes({ polygons: pp, triangles, solid: faces(geometry) }),
+          })),
           ...(board || {}),
           ...(mechanism ? { mechanism } : {}),
           ...(fixings || seats || mounted ? { fixed: fixed().hash } : {}),
@@ -1130,9 +1139,39 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   };
 }
 
-// A cache keeps its most recently used files, about `keep` of them (an old version's builds go first)
-const CACHE_KEEP = 800;
-function prune(dir = CACHE, keep = CACHE_KEEP) {
+// A kept build's parts as the build has them: each part's meshes unpacked (packed.mjs), its solid made from its faces
+// again. Null where they don't hold together (a file spoiled, or not of this form), which is a miss.
+function unpackParts(list) {
+  if (!littleEndian || !Array.isArray(list)) return null;
+  try {
+    return list.map(({ mesh, ...p }) => {
+      const m = unpackMeshes(mesh);
+      if (!m.polygons || !m.triangles || !m.solid) throw new Error('a part without its meshes');
+      return { ...p, polygons: m.polygons, triangles: m.triangles, geometry: fromFaces(m.solid) };
+    });
+  } catch {
+    return null;
+  }
+}
+// The builds an older version of the tool kept (named otherwise: <key>.json, or another version's <key>.v<n>.json) are
+// read by no one now: removed once a run, before the first build is kept (only plain files of the workspace's own
+// folder, never through a link). The whole cache is held to its size as each file is written (cache-file.mjs).
+let oldBuildsCleared = false;
+function clearOldBuilds() {
+  if (oldBuildsCleared) return;
+  oldBuildsCleared = true;
+  const mine = `.v${CACHE_VERSION}.json`;
+  for (const f of host.list(CACHE))
+    if (f.endsWith('.json') && !f.endsWith(mine) && ownCacheFile(path.join(CACHE, f)))
+      try {
+        host.remove(path.join(CACHE, f));
+      } catch {
+        // (left for another run)
+      }
+}
+
+// A design's own folder of stages or routes keeps its most recently used files, about `keep` of them
+function prune(dir, keep) {
   if (Math.random() > 0.05) return; // now and then is enough
   const files = host
     .list(dir)
