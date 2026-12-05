@@ -20,7 +20,7 @@ top of an assembly with `task.reach`, `task.speed` and an error budget `task.acc
 for the Uno; drivers, wires and a wiring sheet; `cad list`, `cad plates`, assembly order; bought parts as rule sets (bearings,
 endstops, an encoder, drivers, supplies, belts, rods, linear bushings, lead screws); joint moments, inertia and the grip; a `gait`
 at the top of an assembly, checked for stability, clearance, torque and collisions through its cycle, animated by `cad animate` and
-played in the model page's Motion panel. The viewer draws with the arm. `npm create rulecad --machine arm|leg` makes either
+played in the model page's Motion panel. The viewer draws with the arm. `npm create rulecad -- --machine arm|leg` makes either
 machine from a sheet and an accuracy or a robot's mass. Worked examples: the drawing arm (Examples chapter 12), the upright arm
 (chapter 13) and a leg on a test stand with a quadruped as a design exercise (chapter 14). The docs site has the machines guide.
 
@@ -381,7 +381,7 @@ joints, task and motors in place.
 
 - EXAMPLES chapters 12 to 14: the arm (task, reach, budget, build), the plotter (CoreXY belts, GRBL), and the printer's
   motion system (an extruder through the gears package, a frame, a Klipper configuration).
-- **Machine templates**: `npm create rulecad my-arm --machine scara`, sized from a sheet and a reach; the plotter from
+- **Machine templates**: `npm create rulecad my-arm -- --machine scara`, sized from a sheet and a reach; the plotter from
   a sheet; the printer from a bed. Each a checked assembly with a task, its coupons, its plates and its firmware
   target, ready to print.
 - AGENTS.md gains a "machines" section: task first, reach before shape, bench before trusting a budget, never set a

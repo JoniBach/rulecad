@@ -9,7 +9,7 @@ worked example it follows, with every design choice explained, is [Examples chap
 ## 1. Make the arm, sized from what it is for
 
 ```sh
-npm create rulecad my-arm --machine arm --sheet a5 --accuracy 0.3
+npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3
 cd my-arm
 ```
 
