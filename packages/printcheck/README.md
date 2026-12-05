@@ -78,7 +78,9 @@ What it checks:
   seams narrower than `HAIRLINE` (0.01 mm), which booleans leave and no printer can resolve. Wider gaps are holes. A
   face whose corners run the wrong way round, matched along its edges by edges running the same way, is said as a face
   turned inside out, with how many, not as holes; it is left out of the overhang and underside checks, where a top
-  face turned would read as an underside in the air.
+  face turned would read as an underside in the air. Each open edge is measured only against the edges and faces
+  near it, so a mesh with many holes or T-junctions (as booleans leave on a large part) is checked in about a second
+  for 40,000 triangles, not minutes.
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
   isn't a piece.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print

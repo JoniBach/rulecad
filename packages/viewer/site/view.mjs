@@ -24,7 +24,6 @@ import {
   DOFS,
   compactSteps,
 } from './model-link.mjs';
-import { check } from './printcheck.mjs';
 import {
   WebGLRenderer,
   Scene,
@@ -2597,26 +2596,31 @@ function welcome() {
       }
       document.body.replaceChildren(...page.cloneNode(true).childNodes);
       if (noLink) $('copy').hidden = true;
-      // The quick checks at once (no slicing), the page up and turning; then the whole check, sliced, off the page's
-      // thread, its findings in place of these when it's done
+      // The page up and turning at once; the checks off the page's thread (on a large or open mesh even the quick ones
+      // take seconds, #512): the quick checks (no slicing) in place of 'checking…' when they come, then the whole
+      // check, sliced, in place of those
       const said = {
-        level: 'pass',
-        text: `checked for a ${PRINTER.bed} mm bed, ${PRINTER.overhang}° overhangs, ${PRINTER.bridge} mm bridges, Z up`,
-      };
-      open(model, hash, [
-        ...check(tris, PRINTER, { slice: false }).filter((f) => f.code !== 'print.unsliced'),
-        { level: 'info', text: 'slicing it, layer by layer…' },
-        said,
-        ...(noLink ? [noLink] : []),
-      ]);
+          level: 'pass',
+          text: `checked for a ${PRINTER.bed} mm bed, ${PRINTER.overhang}° overhangs, ${PRINTER.bridge} mm bridges, Z up`,
+        },
+        tail = [said, ...(noLink ? [noLink] : [])];
+      open(model, hash, [{ level: 'info', text: 'checking…' }, ...tail]);
       const worker = new Worker(new URL('./check.mjs', import.meta.url), { type: 'module' }),
         flat = Float32Array.from(tris.flat(2));
       worker.onmessage = ({ data }) => {
+        if (data.quick) {
+          showFindings([
+            ...data.quick.filter((f) => f.code !== 'print.unsliced'),
+            { level: 'info', text: 'slicing it, layer by layer…' },
+            ...tail,
+          ]);
+          return;
+        }
         worker.terminate();
         showFindings(
           data.findings
-            ? [...data.findings, said, ...(noLink ? [noLink] : [])]
-            : [{ level: 'warn', text: `the sliced check stopped: ${data.error}` }, said, ...(noLink ? [noLink] : [])],
+            ? [...data.findings, ...tail]
+            : [{ level: 'warn', text: `the check stopped: ${data.error}` }, ...tail],
         );
       };
       worker.postMessage({ tris: flat, printer: PRINTER }, [flat.buffer]);

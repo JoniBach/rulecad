@@ -1106,54 +1106,196 @@ function pointToTriangle(p, a, b, c) {
  * @returns {{ gaps: number, tjunctions: number, hairlines: number, flipped: number }}
  */
 export function seams(polys, eps = 1e-3) {
-  const key = (v) => v.map((c) => Math.round(c / eps)).join(','),
+  const key = (v) => `${Math.round(v[0] / eps)},${Math.round(v[1] / eps)},${Math.round(v[2] / eps)}`,
     segs = [],
+    keys = [],
     count = new Map();
   for (const p of polys)
     p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length];
-      if (key(a) !== key(b)) {
+      const b = p[(i + 1) % p.length],
+        ka = key(a),
+        kb = key(b);
+      if (ka !== kb) {
         segs.push([a, b]);
-        const k = `${key(a)}|${key(b)}`;
-        count.set(k, (count.get(k) || 0) + 1);
+        keys.push([ka, kb]);
+        count.set(`${ka}|${kb}`, (count.get(`${ka}|${kb}`) || 0) + 1);
       }
     });
-  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const on = (p, a, b) => Math.abs(d(a, p) + d(p, b) - d(a, b)) < eps;
-  // A seam whose middle lies within HAIRLINE of another face (not one of its own) is a hairline left by booleans, far
-  // narrower than anything the printer can make: closed, for printing
-  const tris = polys.flatMap((t) => t.slice(1, -1).map((_, i) => [t[0], t[i + 1], t[i + 2]]));
-  const hairline = (a, b) => {
-    const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2),
-      own = (t) => t.some((v) => key(v) === key(a)) && t.some((v) => key(v) === key(b));
-    return tris.some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
-  };
+  // The open edges: not matched by a reverse edge, nor by an edge running the same way (a face turned inside out beside
+  // it, counted by flipped, below)
+  const open = keys.flatMap(([ka, kb], n) =>
+    (count.get(`${kb}|${ka}`) || 0) > 0 || (count.get(`${ka}|${kb}`) || 0) > 1 ? [] : [n],
+  );
   let gaps = 0,
     tjunctions = 0,
     hairlines = 0;
-  for (const [a, b] of segs) {
-    if ((count.get(`${key(b)}|${key(a)}`) || 0) > 0) continue;
-    // matched, but by an edge running the same way: a face turned inside out beside it (counted by flipped, below)
-    if ((count.get(`${key(a)}|${key(b)}`) || 0) > 1) continue;
-    // Reverse pieces on this edge, as stretches of it from b (0) to a (1): together they must cover all of it. They may
-    // overlap (booleans can cut the faces on the other side in more than one way), so it's their union that counts.
-    const len = d(a, b),
-      along = segs
-        .filter(([x, y]) => on(x, b, a) && on(y, b, a) && d(b, x) < d(b, y))
-        .map(([x, y]) => [d(b, x) / len, d(b, y) / len])
-        .sort((p, q) => p[0] - q[0]);
-    let reach = 0;
-    for (const [from, to] of along) {
-      if (from > reach + (eps / len) * 10) break;
-      reach = Math.max(reach, to);
+  if (open.length) {
+    // Each open edge is measured against its neighbours only, found in a grid of cubes, not against every edge and
+    // every face: on a mesh with holes or many T-junctions that took minutes (#512)
+    const near = segmentGrid(segs, eps);
+    let faces; // made the first time an edge is neither covered nor within a longer one
+    for (const n of open) {
+      const [a, b] = segs[n],
+        [ka, kb] = keys[n];
+      if (tjunction(a, b, near, eps)) tjunctions++;
+      else if (hairline(a, b, ka, kb, (faces ||= faceGrid(polys)), key)) hairlines++;
+      else gaps++;
     }
-    const covered = along.length > 0 && reach >= 1 - (eps / len) * 10;
-    const within = segs.some(([x, y]) => on(a, y, x) && on(b, y, x) && d(y, a) < d(y, b) && d(x, y) > d(a, b) + eps); // part of a longer reverse edge
-    if (covered || within) tjunctions++;
-    else if (hairline(a, b)) hairlines++;
-    else gaps++;
   }
   return { gaps, tjunctions, hairlines, flipped: flipped(polys, eps).size };
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+// An open edge a-b is a T-junction when reverse edges on its line cover all of it, or it lies along a longer reverse
+// edge: closed, for printing. (A point p is on a-b when going a, p, b is less than eps longer than a, b.)
+function tjunction(a, b, near, eps) {
+  const on = (p, u, v) => Math.abs(dist(u, p) + dist(p, v) - dist(u, v)) < eps,
+    len = dist(a, b);
+  // Reverse pieces on this edge, as stretches of it from b (0) to a (1): together they must cover all of it. They may
+  // overlap (booleans can cut the faces on the other side in more than one way), so it's their union that counts.
+  const along = near
+    .along(a, b)
+    .filter(([x, y]) => on(x, b, a) && on(y, b, a) && dist(b, x) < dist(b, y))
+    .map(([x, y]) => [dist(b, x) / len, dist(b, y) / len])
+    .sort((p, q) => p[0] - q[0]);
+  let reach = 0;
+  for (const [from, to] of along) {
+    if (from > reach + (eps / len) * 10) break;
+    reach = Math.max(reach, to);
+  }
+  if (along.length > 0 && reach >= 1 - (eps / len) * 10) return true;
+  // part of a longer reverse edge
+  return near.at(a).some(([x, y]) => on(a, y, x) && on(b, y, x) && dist(y, a) < dist(y, b) && dist(x, y) > len + eps);
+}
+
+// A seam whose middle lies within HAIRLINE of another face (not one of its own) is a hairline left by booleans, far
+// narrower than anything the printer can make: closed, for printing
+function hairline(a, b, ka, kb, faces, key) {
+  const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2),
+    own = (t) => t.some((v) => key(v) === ka) && t.some((v) => key(v) === kb);
+  return faces.at(mid).some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
+}
+
+// A grid of cubes (side cell, counted from lo) holding items by number: file(n, l, h) files item n in every cube the
+// box l-h touches, or, when that is more than WIDE cubes, in a list of wide items; take(l, h) gives each item filed in
+// a cube the box touches, and every wide item, once (to add to an earlier take's out, fresh false). Boxes are given
+// as their two corners' coordinates, six numbers, as this runs for every edge of a mesh.
+const WIDE = 64;
+function cubes(items, cell, lo, hi) {
+  const at = (v, k) => Math.floor((v - lo[k]) / cell),
+    ny = at(hi[1], 1) + 3,
+    nz = at(hi[2], 2) + 3,
+    // a cube's number from its three places, shifted so the cubes just outside lo-hi count too (any further out may
+    // share a number with another: that only brings an item more to measure)
+    cube = (i, j, k) => ((i + 1) * ny + (j + 1)) * nz + (k + 1),
+    filed = new Map(),
+    wide = [],
+    seen = new Uint32Array(items.length);
+  let stamp = 0;
+  const each = (lx, ly, lz, hx, hy, hz, fn) => {
+    const i1 = at(hx, 0),
+      j1 = at(hy, 1),
+      k1 = at(hz, 2);
+    for (let i = at(lx, 0); i <= i1; i++)
+      for (let j = at(ly, 1); j <= j1; j++) for (let k = at(lz, 2); k <= k1; k++) fn(cube(i, j, k));
+  };
+  const put = (n) => (c) => {
+    const list = filed.get(c);
+    if (!list) filed.set(c, [n]);
+    else if (list[list.length - 1] !== n) list.push(n); // (filed once, as a segment's points often share a cube)
+  };
+  const file = (n, lx, ly, lz, hx, hy, hz) => {
+    if ((at(hx, 0) - at(lx, 0) + 1) * (at(hy, 1) - at(ly, 1) + 1) * (at(hz, 2) - at(lz, 2) + 1) > WIDE) wide.push(n);
+    else each(lx, ly, lz, hx, hy, hz, put(n));
+  };
+  const take = (lx, ly, lz, hx, hy, hz, out = [], fresh = true) => {
+    if (fresh) {
+      stamp++;
+      for (const n of wide) {
+        seen[n] = stamp;
+        out.push(items[n]);
+      }
+    }
+    each(lx, ly, lz, hx, hy, hz, (c) => {
+      const list = filed.get(c);
+      if (list)
+        for (const n of list)
+          if (seen[n] !== stamp) {
+            seen[n] = stamp;
+            out.push(items[n]);
+          }
+    });
+    return out;
+  };
+  return { file, take, wide };
+}
+function bounds3(points) {
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of points)
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k], p[k]);
+      hi[k] = Math.max(hi[k], p[k]);
+    }
+  return { lo, hi };
+}
+// A cube about the size of the median of the given lengths, never so small the box lo-hi holds more than a few million
+const cubeSide = (lengths, lo, hi, least) => {
+  const sorted = Float64Array.from(lengths).sort(),
+    volume = Math.max(1e-9, (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]));
+  return Math.max(sorted[sorted.length >> 1] || 1, Math.cbrt(volume / 4e6), least);
+};
+
+// The edges filed by points along each, half a cube apart, so that along(a, b) finds every edge with both ends on a-b
+// and at(p) every edge p lies on. An edge's points are on it within reach (going a, p, b less than eps longer than a,
+// b puts p at most sqrt(len·eps/2 + eps²/4) off the line: the half-width of that ellipsoid), and within half a step,
+// a quarter of a cube, of a filed point: so boxes reach + cell/4 about the filed points find them.
+function segmentGrid(segs, eps) {
+  const lengths = segs.map(([a, b]) => dist(a, b)),
+    { lo, hi } = bounds3(segs.flat()),
+    cell = cubeSide(lengths, lo, hi, 4 * eps),
+    reach = Math.sqrt((lengths.reduce((m, l) => Math.max(m, l), 0) * eps) / 2 + (eps * eps) / 4) * 1.01 + eps,
+    pad = reach + cell / 4,
+    grid = cubes(segs, cell, lo, hi);
+  // fn(x, y, z, s) at each point s along a-b, from a, half a cube apart
+  const walk = (a, b, len, fn) => {
+    const steps = Math.ceil(len / (cell / 2));
+    for (let s = 0; s <= steps; s++)
+      fn(a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps, a[2] + ((b[2] - a[2]) * s) / steps, s);
+  };
+  segs.forEach(([a, b], n) => {
+    if (Math.ceil(lengths[n] / (cell / 2)) >= WIDE) grid.wide.push(n);
+    else walk(a, b, lengths[n], (x, y, z) => grid.file(n, x, y, z, x, y, z));
+  });
+  const around = (x, y, z, out, fresh) => grid.take(x - pad, y - pad, z - pad, x + pad, y + pad, z + pad, out, fresh);
+  return {
+    along: (a, b) => {
+      const out = [];
+      walk(a, b, dist(a, b), (x, y, z, s) => around(x, y, z, out, s === 0));
+      return out;
+    },
+    at: (p) => around(p[0], p[1], p[2], [], true),
+  };
+}
+
+// The triangles of the faces, each filed in the cubes its box, grown by HAIRLINE, touches: at(p) finds every triangle
+// within HAIRLINE of p
+function faceGrid(polys) {
+  const tris = polys.flatMap((t) => t.slice(1, -1).map((_, i) => [t[0], t[i + 1], t[i + 2]])),
+    { lo, hi } = bounds3(tris.flat()),
+    cell = cubeSide(
+      tris.map((t) => Math.max(dist(t[0], t[1]), dist(t[1], t[2]), dist(t[2], t[0]))),
+      lo,
+      hi,
+      2 * HAIRLINE,
+    ),
+    grid = cubes(tris, cell, lo, hi);
+  tris.forEach((t, n) => {
+    const { lo: l, hi: h } = bounds3(t);
+    grid.file(n, l[0] - HAIRLINE, l[1] - HAIRLINE, l[2] - HAIRLINE, h[0] + HAIRLINE, h[1] + HAIRLINE, h[2] + HAIRLINE);
+  });
+  return { at: (p) => grid.take(p[0], p[1], p[2], p[0], p[1], p[2]) };
 }
 
 /**
@@ -1165,7 +1307,7 @@ export function seams(polys, eps = 1e-3) {
  * @returns {Set<number>} the turned faces' places in polys
  */
 export function flipped(polys, eps = 1e-3) {
-  const key = (v) => v.map((c) => Math.round(c / eps)).join(','),
+  const key = (v) => `${Math.round(v[0] / eps)},${Math.round(v[1] / eps)},${Math.round(v[2] / eps)}`,
     edges = new Map();
   // (a sliver thinner than a hairline, its corners nearly in a line, as a boolean leaves, points no way at all: it
   // neither turns nor is turned)
