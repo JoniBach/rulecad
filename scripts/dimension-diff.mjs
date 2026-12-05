@@ -1,6 +1,14 @@
-// What a change moves in the things the kit's examples draw: every example object (each workspace's projects, in
-// examples/ and the create-rulecad template and machines) built at two commits, and each variable's value, each part's
-// volume and size, and each hole and seat v.fixings drew that differs, listed as a table for the pull request.
+// What a change moves in the things the kit's examples draw: every example object and assembly (each workspace's
+// projects, in examples/ and the create-rulecad template and machines) built at two commits, and what differs, listed
+// as a table for the pull request:
+//   - each variable's value;
+//   - each part's volume, its size, where its box's lowest corner is ("moved"), its centre (the centre of its volume)
+//     and its spread (how its volume lies about that centre: the second moments over the volume, in mm²), so a part
+//     slid or turned is a row, and so is a hole drawn somewhere else in it, which moves the part's centre or spread;
+//   - each hole and seat v.fixings drew: its figures and the way it goes in (into: '-z'). v.fixings keeps no hole's
+//     position, so a moved hole shows as its part's centre or spread;
+//   - in an assembly (in its default pose), where each part it places sits and which way it faces: its box's lowest
+//     corner, its centre and its spread as placed, so a part slid or turned in the assembly is a row.
 //
 //   node scripts/dimension-diff.mjs [from] [to]   from: a commit (HEAD by default); to: a commit, or . for the working
 //                                                  tree (the default). Prints the table; exit 0 either way
@@ -10,11 +18,11 @@
 //     --jobs <n>      builds at once (4)
 //     --fail          exit 1 when anything differs (a step that must move nothing)
 //
-// Fast when nothing changed: an object is known by everything it is built from (the kit's code and rules, its
-// workspace's rules and its own project's files, by git's hashes), and its measures are kept in .cache/dimension-diff/
-// by that. An object made from the same files at both commits is the same by construction and isn't built at all;
-// one built before is read back. Only what changed is built: from a copy of that commit's files under the system's
-// temporary folder (git archive, never a worktree), using this checkout's installed dependencies.
+// Fast when nothing changed: an object (or an assembly) is known by everything it is built from (the kit's code and
+// rules, its workspace's rules and its own project's files, by git's hashes), and its measures are kept in
+// .cache/dimension-diff/ by that (and by MEASURES, which changes when what is measured does). An object made from the
+// same files at both commits is the same by construction and isn't built at all; one built before is read back. Only
+// what changed is built: from a copy of that commit's files under the system's temporary folder (git archive, never a worktree), using this checkout's installed dependencies.
 //
 // Memory: a cold build of the showcase's optimisations and the launcher's staged physics is the slow and large part
 // (one optimisation held 3.5 GB within four minutes on a laptop, most of it outside the V8 heap, so a heap cap does not
@@ -80,43 +88,87 @@ const isKit = (f) =>
     )) ||
   f === 'package-lock.json';
 
+// How a worker is told an assembly from an object: assembly:project/assembly
+const ASSEMBLY = 'assembly:';
+// What decides a measure's shape: a cached measure is kept under its key with this, so a measure added here is
+// measured afresh, not compared with a cached one that lacks it (2: corners, centres, spreads, holes' ways, assemblies)
+const MEASURES = 2;
+
 /**
- * Every example object in a tree, each with the key of everything it is built from.
- * @param {Map<string, string>} tree @returns {{ id: string, ws: string, project: string, name: string, key: string }[]}
+ * Every example object and assembly in a tree, each with the key of everything it is built from. An assembly's id is
+ * workspace/project/assemblies/name, and its kind 'assembly'.
+ * @param {Map<string, string>} tree
+ * @returns {{ id: string, ws: string, project: string, name: string, key: string, kind: 'object' | 'assembly' }[]}
  */
 export function objectsOf(tree) {
-  const files = [...tree.keys()].sort(),
-    kit = sha(files.filter(isKit).map((f) => `${f} ${tree.get(f)}`));
+  const files = [...tree.keys()].sort();
   const part = (pick) => sha(files.filter(pick).map((f) => `${f} ${tree.get(f)}`));
+  const kit = part(isKit);
   const out = [];
   for (const f of files) {
-    const m = f.match(/^(.+)\/projects\/([^/]+)\/objects\/([^/]+)\.json$/);
-    if (!m || workspaceOf(f) !== m[1] || !tree.has(f.replace(/\.json$/, '.js'))) continue;
-    const [, ws, project, name] = m,
-      home = `${ws}/`,
+    const m = f.match(/^(.+)\/projects\/([^/]+)\/(objects|assemblies)\/([^/]+)\.json$/);
+    if (!m || workspaceOf(f) !== m[1]) continue;
+    const [, ws, project, folder, name] = m,
+      kind = folder === 'assemblies' ? 'assembly' : 'object';
+    if (kind === 'object' && !tree.has(f.replace(/\.json$/, '.js'))) continue;
+    const home = `${ws}/`,
       own = `${ws}/projects/${project}/`;
     const key = sha([
       kit,
       part((x) => x.startsWith(home) && !x.startsWith(`${home}projects/`)),
       part((x) => x.startsWith(own)),
       name,
+      ...(kind === 'assembly' ? [kind] : []),
     ]);
-    out.push({ id: `${ws}/${project}/${name}`, ws, project, name, key });
+    const id = kind === 'assembly' ? `${ws}/${project}/assemblies/${name}` : `${ws}/${project}/${name}`;
+    out.push({ id, ws, project, name, key, kind });
   }
   return out;
 }
+// The name a worker builds an object or an assembly by
+const workerName = (o) => `${o.kind === 'assembly' ? ASSEMBLY : ''}${o.project}/${o.name}`;
 
 // ---------- measuring a build (in a worker, one workspace at a time) ----------
-const r4 = (x) => Math.round(x * 1e4) / 1e4;
-function volumeOf(tris) {
+const r4 = (x) => Math.round(x * 1e4) / 1e4 + 0; // (+ 0: no -0)
+const r2 = (x) => Math.round(x * 100) / 100;
+// The volume of a closed mesh and its first and second moments, summed over the signed tetrahedra each triangle makes
+// with the origin (a mesh wound inwards gives each its sign flipped, which the ratios below take out)
+function momentsOf(tris) {
   let V = 0;
-  for (const [a, b, c] of tris)
-    V +=
+  const first = [0, 0, 0],
+    second = [0, 0, 0, 0, 0, 0]; // xx, yy, zz, xy, xz, yz
+  const pairs = [
+    [0, 0],
+    [1, 1],
+    [2, 2],
+    [0, 1],
+    [0, 2],
+    [1, 2],
+  ];
+  for (const [a, b, c] of tris) {
+    const v =
       (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) /
       6;
-  return Math.abs(V);
+    V += v;
+    const sum = [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]];
+    for (let k = 0; k < 3; k++) first[k] += (v * sum[k]) / 4;
+    // (over a tetrahedron with a corner at the origin: v/20 × (each corner's products summed, plus the sums' product))
+    pairs.forEach(([i, j], k) => {
+      second[k] += (v / 20) * (a[i] * a[j] + b[i] * b[j] + c[i] * c[j] + sum[i] * sum[j]);
+    });
+  }
+  return { V, first, second, pairs };
 }
-function boxOf(tris) {
+// Where the volume lies: its centre (the centroid), and how it spreads about it (the second moments about the centre
+// over the volume, mm²: xx, yy, zz, xy, xz, yz), so a part moved, or turned about its centre, measures differently
+function centreOf({ V, first, second, pairs }) {
+  if (!(Math.abs(V) > 1e-12)) return null;
+  const centre = first.map((f) => f / V);
+  const spread = pairs.map(([i, j], k) => r4(second[k] / V - centre[i] * centre[j]));
+  return { centre: centre.map(r4), spread };
+}
+// The box round a mesh: its lowest corner and its size, or null for none
+function boundsOf(tris) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
   for (const t of tris)
@@ -125,35 +177,78 @@ function boxOf(tris) {
         lo[k] = Math.min(lo[k], p[k]);
         hi[k] = Math.max(hi[k], p[k]);
       }
-  return lo[0] === Infinity ? null : hi.map((h, k) => r4(h - lo[k]));
+  if (lo[0] === Infinity) return null;
+  return { at: lo.map(r4), size: hi.map((h, k) => r4(h - lo[k])) };
 }
-/** What a build is measured by: its own variables' values, each part's volume and size, and each hole and seat v.fixings drew. */
-export function measure(b) {
+/**
+ * One part's measures: its volume, its box's size and lowest corner (at), its centre and how its volume spreads
+ * about it.
+ * @param {number[][][]} tris
+ */
+export function partMeasure(tris) {
+  const box = boundsOf(tris),
+    moments = momentsOf(tris),
+    mass = centreOf(moments);
+  return {
+    volume: r2(Math.abs(moments.V)),
+    size: box?.size ?? null,
+    ...(box ? { at: box.at } : {}),
+    ...(mass || {}),
+  };
+}
+// Where a part placed in an assembly sits and which way it faces: its box's lowest corner, its centre and its spread,
+// as placed (a part turned about its centre keeps its centre, and often its box, but not its spread)
+function placedMeasure(tris) {
+  const box = boundsOf(tris),
+    mass = centreOf(momentsOf(tris));
+  return { ...(box ? { at: box.at } : {}), ...(mass || {}) };
+}
+// A build's own variables, as numbers
+function valuesOf(b) {
   const values = {};
   for (const e of b.entries || []) {
     const v = b.values[e.name];
     if (typeof v === 'number' && Number.isFinite(v)) values[e.name] = r4(v);
   }
-  const parts = Object.fromEntries(
-    (b.parts || []).map((p) => [
-      p.name,
-      { volume: Math.round(volumeOf(p.triangles) * 100) / 100, size: boxOf(p.triangles) },
-    ]),
-  );
-  const fixings = (b.fixings || [])
-    .filter((x) => x.values && typeof x.values === 'object')
-    .map(
-      (x) =>
-        `${x.code}: ${JSON.stringify(
-          Object.fromEntries(
-            Object.entries(x.values)
-              .filter(([, v]) => typeof v === 'number')
-              .map(([k, v]) => [k, r4(v)]),
-          ),
-        )}`,
-    )
-    .sort();
+  return values;
+}
+// A v.fixings record's values as compared: numbers rounded, words (into: '-z') and true or false kept as they are
+function fixingValues(values) {
+  const kept = Object.entries(values)
+    .filter(([, v]) => ['number', 'string', 'boolean'].includes(typeof v))
+    .map(([k, v]) => [k, typeof v === 'number' ? r4(v) : v]);
+  return Object.fromEntries(kept);
+}
+// Each record v.fixings drew, as one line
+function fixingsOf(b) {
+  const records = (b.fixings || []).filter((x) => x.values && typeof x.values === 'object');
+  return records.map((x) => `${x.code}: ${JSON.stringify(fixingValues(x.values))}`).sort();
+}
+/**
+ * What a build is measured by: its own variables' values, each part's volume, size, corner, centre and spread, and
+ * each hole and seat v.fixings drew (its figures and the way it goes in).
+ * @param {{ entries?: { name: string }[], values?: object, parts?: { name: string, triangles: number[][][] }[],
+ *   fixings?: object[] }} b
+ */
+export function measure(b) {
+  const values = valuesOf(b);
+  const parts = Object.fromEntries((b.parts || []).map((p) => [p.name, partMeasure(p.triangles)]));
+  const fixings = fixingsOf(b);
   return { values, parts, ...(fixings.length ? { fixings } : {}) };
+}
+/**
+ * What an assembly is measured by: where each part it places sits and which way it faces (its box's lowest corner,
+ * its centre and its spread), by the part's name in the assembly (lid.body, fasten-1-screw-2.body). What each object is like is its own row.
+ * @param {{ parts?: { name: string, triangles: number[][][] }[] }} s a built assembly
+ */
+export function measureAssembly(s) {
+  const parts = {};
+  for (const p of s.parts || []) {
+    let name = p.name;
+    for (let k = 2; Object.hasOwn(parts, name); k++) name = `${p.name} (${k})`; // (a name placed twice: each copy measured)
+    parts[name] = placedMeasure(p.triangles);
+  }
+  return { values: {}, parts };
 }
 
 // The memory, in MB, past which a worker stops after its build and a fresh one takes the rest of its list
@@ -166,17 +261,24 @@ export const memoryLimit = (jobs = 1) =>
 const WATCH = `const { workerData: { limit, out }, parentPort } = require('node:worker_threads'), fs = require('node:fs');
 const look = () => { const rss = process.memoryUsage.rss(); if (rss > limit * 1048576) { fs.writeSync(out, JSON.stringify({ stopped: Math.round(rss / 1048576), limit }) + '\\n'); process.kill(process.pid, 'SIGKILL'); } };
 look(); parentPort.postMessage('watching'); setInterval(look, 200);`;
+// An object (project/object), or an assembly (assembly:project/assembly) in its default pose, built and measured
+async function measureNamed(n, { build, locate, assembly }) {
+  if (!n.startsWith(ASSEMBLY)) return measure(await build(locate(n)));
+  const { buildAssembly } = await assembly();
+  return measureAssembly(await buildAssembly(n.slice(ASSEMBLY.length), [], {}, { onePose: true }));
+}
 async function worker(dir, names) {
   const watch = new Worker(WATCH, { eval: true, workerData: { limit: memoryLimit(), out: 1 } });
   await new Promise((ok) => watch.once('message', ok));
   watch.unref();
   const { build, locate } = await import(pathToFileURL(path.join(dir, 'packages/cad/lib/design.mjs')).href);
+  const assembly = () => import(pathToFileURL(path.join(dir, 'packages/cad/lib/assembly.mjs')).href);
   const log = console.log;
   console.log = console.error; // (a design's own logging stays off the results)
   for (const n of names) {
     let r;
     try {
-      r = measure(await build(locate(n)));
+      r = await measureNamed(n, { build, locate, assembly });
     } catch (e) {
       r = {
         error: String(e?.message || e)
@@ -287,7 +389,8 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
   for (let left = names; left.length;) {
     workers++;
     const restart = await new Promise((resolve) => {
-      const home = path.join(dir, ws),
+      // (resolve, not join: a workspace on another drive, as a temporary folder is on Windows, is an absolute path)
+      const home = path.resolve(dir, ws),
         env = {
           ...process.env,
           DIMENSION_DIFF_LIMIT_MB: String(limit),
@@ -359,7 +462,7 @@ export async function measuresAt(
     objects = objectsOf(tree).filter((o) => !only || o.id.includes(only)),
     measures = new Map();
   fs.mkdirSync(cache, { recursive: true });
-  const kept = (o) => path.join(cache, `${o.key}.json`),
+  const kept = (o) => path.join(cache, `${o.key}.${MEASURES}.json`),
     limit = memoryLimit(jobs);
   // (an object stopped for its memory is kept too: built again only with more memory than it was stopped at)
   for (const o of objects)
@@ -394,7 +497,7 @@ export async function measuresAt(
     };
     const go = async () => {
       for (let q; (q = queue.shift());) {
-        const at = new Map(q.list.map((o) => [`${o.project}/${o.name}`, o]));
+        const at = new Map(q.list.map((o) => [workerName(o), o]));
         const got = await run(dir, q.ws, [...at.keys()], (n, r) => keep(at.get(n), r), limit);
         for (const [n, o] of at) if (!measures.has(o.id)) keep(o, got.get(n));
       }
@@ -406,7 +509,7 @@ export async function measuresAt(
     const again = due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory),
       byWs2 = again.reduce((m, o) => m.set(o.ws, [...(m.get(o.ws) || []), o]), new Map());
     for (const [ws, list] of byWs2) {
-      const at = new Map(list.map((o) => [`${o.project}/${o.name}`, o]));
+      const at = new Map(list.map((o) => [workerName(o), o]));
       n -= list.length;
       const got = await run(dir, ws, [...at.keys()], (k, r) => keep(at.get(k), r));
       for (const [k, o] of at) if (got.get(k)?.error) keep(o, got.get(k));
@@ -420,6 +523,57 @@ const same = (a, b) =>
   (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)));
 const shown = (x) =>
   x == null ? '(none)' : Array.isArray(x) ? x.join(' × ') : typeof x === 'object' ? JSON.stringify(x) : String(x);
+// Two lists of figures alike, each within `floor` (a hundredth of a mm³ for a volume, a thousandth of a mm for a
+// place: what rounding the same solid built twice can leave), or within same()
+const alikeWithin = (floor) => (a, b) => {
+  if (a == null || b == null) return a == null && b == null;
+  const xs = [a].flat(),
+    ys = [b].flat();
+  return xs.length === ys.length && xs.every((x, k) => same(x, ys[k]) || Math.abs(x - ys[k]) <= floor);
+};
+// A part's measures, each with its row's label and how close is the same; a measure neither side has is no row
+const PART_MEASURES = [
+  ['volume', 'volume (mm³)', alikeWithin(0.01)],
+  ['size', 'size (mm)', (a, b) => !(a || []).some((s, k) => !same(s, b?.[k]))],
+  ['at', 'moved (mm)', alikeWithin(1e-3)],
+  ['centre', 'centre (mm)', alikeWithin(1e-3)],
+  ['spread', 'spread (mm²)', alikeWithin(1e-2)],
+];
+// The rows for one part: drawn on one side only, or each measure that differs
+function partRows(name, px, py, add) {
+  if (!px || !py) {
+    add(`part ${name}`, px ? 'drawn' : '(none)', py ? 'drawn' : '(none)');
+    return;
+  }
+  for (const [k, label, alike] of PART_MEASURES) {
+    if (px[k] === undefined && py[k] === undefined) continue;
+    if (!alike(px[k], py[k])) add(`part ${name} ${label}`, px[k], py[k]);
+  }
+}
+// Every name in either of two records, in order
+const namesOf = (x, y) => [...new Set([...Object.keys(x || {}), ...Object.keys(y || {})])].sort();
+// The rows for one object built on both sides: each variable, each part and each v.fixings line that differs
+function measureRows(x, y, add) {
+  for (const n of namesOf(x.values, y.values)) if (!same(x.values[n], y.values[n])) add(n, x.values[n], y.values[n]);
+  for (const p of namesOf(x.parts, y.parts)) partRows(p, x.parts[p], y.parts[p], add);
+  const fx = x.fixings || [],
+    fy = y.fixings || [];
+  for (const f of fx.filter((l) => !fy.includes(l))) add('v.fixings drew', f, '(no longer)');
+  for (const f of fy.filter((l) => !fx.includes(l))) add('v.fixings drew', '(none)', f);
+}
+// The rows for one object: missing on a side, a build that fails, or its measures
+function objectRows(x, y, add) {
+  if (!x || !y) {
+    add('the object', x ? 'built' : '(none)', y ? 'built' : '(none)');
+    return;
+  }
+  if (x.error || y.error) {
+    if (x.error !== y.error)
+      add('the build', x.error ? `fails: ${x.error}` : 'builds', y.error ? `fails: ${y.error}` : 'builds');
+    return;
+  }
+  measureRows(x, y, add);
+}
 /**
  * Every measure that differs between two sets of measures, object by object.
  * @param {{ objects: { id: string, key: string }[], measures: Map<string, object> }} a @param {typeof a} b
@@ -427,9 +581,9 @@ const shown = (x) =>
  *   unchanged: objects built from the same files at both (not compared, the same by construction)
  */
 export function compare(a, b) {
-  const rows = [],
-    keyA = new Map(a.objects.map((o) => [o.id, o.key])),
-    keyB = new Map(b.objects.map((o) => [o.id, o.key]));
+  const rows = [];
+  const keyA = new Map(a.objects.map((o) => [o.id, o.key]));
+  const keyB = new Map(b.objects.map((o) => [o.id, o.key]));
   let unchanged = 0,
     alike = 0;
   for (const id of [...new Set([...keyA.keys(), ...keyB.keys()])].sort()) {
@@ -437,35 +591,9 @@ export function compare(a, b) {
       unchanged++;
       continue;
     }
-    const x = a.measures.get(id),
-      y = b.measures.get(id),
-      add = (what, from, to) => rows.push({ object: id, what, from: shown(from), to: shown(to) }),
-      before = rows.length;
-    if (!x || !y) {
-      add('the object', x ? 'built' : '(none)', y ? 'built' : '(none)');
-      continue;
-    }
-    if (x.error || y.error) {
-      if (x.error !== y.error)
-        add('the build', x.error ? `fails: ${x.error}` : 'builds', y.error ? `fails: ${y.error}` : 'builds');
-      continue;
-    }
-    for (const n of [...new Set([...Object.keys(x.values), ...Object.keys(y.values)])].sort())
-      if (!same(x.values[n], y.values[n])) add(n, x.values[n], y.values[n]);
-    for (const p of [...new Set([...Object.keys(x.parts), ...Object.keys(y.parts)])].sort()) {
-      const [px, py] = [x.parts[p], y.parts[p]];
-      if (!px || !py) {
-        add(`part ${p}`, px ? 'drawn' : '(none)', py ? 'drawn' : '(none)');
-        continue;
-      }
-      if (!same(px.volume, py.volume) && Math.abs(px.volume - py.volume) > 0.01)
-        add(`part ${p} volume (mm³)`, px.volume, py.volume);
-      if ((px.size || []).some((s, k) => !same(s, py.size?.[k]))) add(`part ${p} size (mm)`, px.size, py.size);
-    }
-    const fx = x.fixings || [],
-      fy = y.fixings || [];
-    for (const f of fx.filter((s) => !fy.includes(s))) add('v.fixings drew', f, '(no longer)');
-    for (const f of fy.filter((s) => !fx.includes(s))) add('v.fixings drew', '(none)', f);
+    const before = rows.length;
+    const add = (what, from, to) => rows.push({ object: id, what, from: shown(from), to: shown(to) });
+    objectRows(a.measures.get(id), b.measures.get(id), add);
     if (rows.length === before) alike++;
   }
   return { rows, same: alike, unchanged };

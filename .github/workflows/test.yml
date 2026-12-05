@@ -180,10 +180,13 @@ jobs:
         env:
           AVR8JS: .cache/avr8js/node_modules/avr8js
   dimensions:
-    # Every example object's drawn sizes compared with the commit this one follows (a pull request: its base), the table
-    # in the run's summary. Measures are kept between runs by what each object is built from, so only what a change
-    # touches is built. The table is for reading: this job never fails the run, even when its runner is lost (a change
-    # to the kit itself rebuilds every example cold, the showcase's optimisations and an autorouted board among them).
+    # Every example object and assembly compared with the commit this one follows (a pull request: its base), the table
+    # in the run's summary: each variable, each part's volume, size, place (its corner, its centre and how its volume
+    # spreads about it, so a part or a hole that moves is a row), each hole and seat v.fixings drew, and where each part
+    # of an assembly sits and which way it faces. Measures are kept between runs by what each object is built from, so
+    # only what a change touches is built. The table is for reading: this job never fails the run, even when its runner
+    # is lost (a change to the kit itself rebuilds every example cold, the showcase's optimisations and an autorouted
+    # board among them).
     runs-on: ubuntu-latest
     timeout-minutes: 55
     continue-on-error: true
