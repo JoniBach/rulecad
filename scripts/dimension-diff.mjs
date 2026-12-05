@@ -22,8 +22,16 @@
 //                       stopped (SIGTERM, SIGINT): a run that does not finish still leaves the rows it compared
 //     --status <file>   the same as JSON: { state, compared, total, differ, notMeasured, ... }
 //     --fail            exit 1 when anything differs (a step that must move nothing)
+//     --clean           remove every copy of a commit and every set of dependencies this script keeps in the system's
+//                       temporary folder, and stop (copies untouched for a day are removed at every run's start)
 //   Exit 2 when an object that was meant to be compared was not (stopped for its memory, or the run stopped before it
-//   got there); objects left out with --skip don't count. Exit 1 with --fail when anything differs; else 0.
+//   got there); objects left out with --skip, and objects whose build fails the same way at both commits, don't count.
+//   Exit 1 with --fail when anything differs; else 0. A commit that is not there (a first push) exits 0, and says so.
+//
+// The summary's counts add up: every object is made from the same files at both commits, built again alike, differs,
+// or is not compared; each one not compared is listed with why (left out with --skip, not measured at a commit, stopped
+// for its memory, or its build fails the same way at both commits, with the message). An object whose build fails at
+// one commit only, or fails differently, is a row: it differs.
 //
 // What is built first: the commit under test (to), then the one it is compared with (from), so the next run, whose
 // base this commit is, finds it kept already. And cheapest first, by how long each object took when it was last built
@@ -35,7 +43,18 @@
 // rules, its workspace's rules and its own project's files, by git's hashes), and its measures are kept in
 // .cache/dimension-diff/ by that (and by MEASURES, which changes when what is measured does). An object made from the
 // same files at both commits is the same by construction and isn't built at all; one built before is read back. Only
-// what changed is built: from a copy of that commit's files under the system's temporary folder (git archive, never a worktree), using this checkout's installed dependencies.
+// what changed is built: from a copy of that commit's files under the system's temporary folder (git archive, never a
+// worktree; DIMENSION_DIFF_TMP names another folder).
+//
+// Dependencies: each commit is built with the dependencies its own package-lock.json names, so a new JSCAD or manifold
+// shows as a difference. A commit whose lock is the one this checkout installed uses this checkout's node_modules; for
+// any other lock, `npm ci` installs it once into the temporary folder (only what the packages need to run, no install
+// scripts; about 20 s and 900 MB), kept by the lock's hash and used by every copy with that lock. When that install
+// fails, or DIMENSION_DIFF_SAME_DEPS=1 asks for it to be skipped, the commit is built with this checkout's dependencies
+// instead, its measures are not kept, and the summary says so: a change in a dependency then does not show.
+// A copy is known by its files and the dependencies it links to, so two checkouts never share one (a copy made by a
+// checkout since removed would link to nothing, and every build in it would fail); a copy whose links no longer lead
+// anywhere is made again.
 //
 // Memory: a cold build of the showcase's optimisations and the launcher's staged physics is the slow and large part
 // (one optimisation held 3.5 GB within four minutes on a laptop, most of it outside the V8 heap, so a heap cap does not
@@ -57,7 +76,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
-const SCOPE = ['packages', 'examples', 'package.json', 'package-lock.json'];
+const LOCK = 'package-lock.json';
+const SCOPE = ['packages', 'examples', 'package.json', LOCK];
 const git = (args, input) =>
   execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, ...(input != null ? { input } : {}) });
 const sha = (x) =>
@@ -105,8 +125,10 @@ const isKit = (f) =>
 // How a worker is told an assembly from an object: assembly:project/assembly
 const ASSEMBLY = 'assembly:';
 // What decides a measure's shape: a cached measure is kept under its key with this, so a measure added here is
-// measured afresh, not compared with a cached one that lacks it (2: corners, centres, spreads, holes' ways, assemblies)
-const MEASURES = 2;
+// measured afresh, not compared with a cached one that lacks it (2: corners, centres, spreads, holes' ways, assemblies;
+// 3: each commit built with its own lock's dependencies, where before 3 a commit compared with one whose lock differed
+// was built with the other's, and kept so)
+const MEASURES = 3;
 
 /**
  * Every example object and assembly in a tree, each with the key of everything it is built from. An assembly's id is
@@ -311,7 +333,12 @@ async function worker(dir, names) {
 }
 
 // ---------- a commit's files, built ----------
-const TMP = path.join(os.tmpdir(), 'rulecad-dimension-diff');
+/**
+ * The folder the copies of commits and the installed dependencies are kept in: DIMENSION_DIFF_TMP, or
+ * rulecad-dimension-diff in the system's temporary folder.
+ * @returns {string}
+ */
+export const tmpFolder = () => process.env.DIMENSION_DIFF_TMP || path.join(os.tmpdir(), 'rulecad-dimension-diff');
 // The slow results cad keeps by what decides them (an optimisation's densities: the problem, topopt's solver, the FE's
 // code with its threads backend and cad's own code that readies the problem, cad's densitiesKey; a lamina's stages:
 // every module of flexures and of the FE and the stage's inputs), so the same in any commit
@@ -322,26 +349,22 @@ export const SHARED = ['densities', 'stages'];
 const workspacesOf = (tree) => new Set([...tree.keys()].map(workspaceOf).filter(Boolean));
 // (cp with force off: a file already there is left as it is, so a copy only ever adds what the other side lacks)
 const addFiles = (from, to) => fs.cpSync(from, to, { recursive: true, force: false, errorOnExist: false });
+// A link taken off (a junction on Windows is a folder to unlinkSync, which rmdirSync takes)
+const unlink = (at) => {
+  try {
+    fs.unlinkSync(at);
+  } catch {
+    fs.rmdirSync(at);
+  }
+};
 const seedShared = (dir, tree, slow) => {
   for (const ws of workspacesOf(tree))
     for (const kind of SHARED) {
-      const at = path.join(dir, ws, '.cache', kind),
-        to = path.join(slow, kind);
+      const at = path.join(dir, ws, '.cache', kind);
+      const to = path.join(slow, kind);
       fs.mkdirSync(to, { recursive: true });
-      let was = null;
-      try {
-        was = fs.lstatSync(at);
-      } catch {
-        // (nothing there yet)
-      }
-      if (was?.isSymbolicLink()) {
-        // (a copy made before the folders were copied, when they were links, which cad no longer follows)
-        try {
-          fs.unlinkSync(at);
-        } catch {
-          fs.rmdirSync(at);
-        }
-      }
+      // (a copy made before the folders were copied, when they were links, which cad no longer follows)
+      if (isLink(at)) unlink(at);
       fs.mkdirSync(at, { recursive: true });
       addFiles(to, at);
     }
@@ -363,65 +386,306 @@ export function keepShared(dir, tree, slow) {
       if (st?.isDirectory()) addFiles(at, path.join(slow, kind));
     }
 }
+
+// The entries of a folder, as paths ([] for none)
+const entriesOf = (dir) => {
+  try {
+    return fs.readdirSync(dir).map((e) => path.join(dir, e));
+  } catch {
+    return [];
+  }
+};
+const isLink = (at) => {
+  try {
+    return fs.lstatSync(at).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+// The links a copy holds (or an install of a lock: its own packages, as npm links them): node_modules/*,
+// node_modules/@rulecad/* and packages/*/node_modules
+// (never looking through a link: a folder that is itself a link is the one link, and what it leads to is not read)
+function linksIn(dir) {
+  const inside = (at) => (isLink(at) ? [] : entriesOf(at));
+  const nm = path.join(dir, 'node_modules');
+  if (isLink(nm)) return [nm];
+  const places = [
+    ...inside(nm),
+    ...inside(path.join(nm, '@rulecad')),
+    ...inside(path.join(dir, 'packages'))
+      .filter((p) => !isLink(p))
+      .map((p) => path.join(p, 'node_modules')),
+  ];
+  return places.filter(isLink);
+}
+// Whether every link in a copy still leads somewhere (the checkout or the install it links to can have been removed)
+const linksHold = (dir) => linksIn(dir).every((at) => fs.existsSync(at));
 /**
- * A copy of a tree's files, with this checkout's dependencies linked in, the tree's own packages as @rulecad/*, and
- * each workspace's slow results (SHARED) copied in from one folder.
- * @param {string} rev @param {Map<string, string>} tree @param {string} slow the shared folder @returns {string} the copy
+ * Removes a copy of a commit, or an install of a lock, without following its links: each is taken off first, so what
+ * it leads to (a checkout's node_modules) is left as it is.
+ * @param {string} dir
  */
-export function materialise(rev, tree, slow) {
-  const dir = path.join(TMP, sha([...tree].sort()).slice(0, 16)),
-    done = path.join(dir, '.complete');
-  if (fs.existsSync(done)) {
-    seedShared(dir, tree, slow);
+export function removeCopy(dir) {
+  for (const at of linksIn(dir)) unlink(at);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+// Marks a copy or an install as used now, so the clean-up at a run's start (cleanCopies) leaves it
+const touch = (file) => {
+  const now = new Date();
+  fs.utimesSync(file, now, now);
+};
+const DAY = 24 * 3600 * 1000;
+// What this script keeps in its temporary folder: copies (16 hex digits), installs (deps-, and one being made)
+const OURS = /^([0-9a-f]{16}|deps-[0-9a-f]{16}(\.\d+)?)$/;
+const mtimeOf = (at) => {
+  try {
+    return fs.statSync(at).mtimeMs;
+  } catch {
+    return null;
+  }
+};
+/**
+ * Removes the copies of commits and the installs of locks in the temporary folder (tmpFolder) not made or used for a
+ * while: a day by default, every one with olderThan 0. Nothing else in the folder is touched.
+ * @param {{ olderThan?: number, now?: number }} [o] olderThan: in ms
+ * @returns {string[]} the folders removed
+ */
+export function cleanCopies({ olderThan = DAY, now = Date.now() } = {}) {
+  const removed = [];
+  for (const dir of entriesOf(tmpFolder())) {
+    if (!OURS.test(path.basename(dir))) continue;
+    const when = mtimeOf(path.join(dir, '.complete')) ?? mtimeOf(dir);
+    if (when == null || now - when < olderThan) continue;
+    removeCopy(dir);
+    removed.push(dir);
+  }
+  return removed;
+}
+
+// ---------- the dependencies a commit is built with ----------
+// The hash git gives this checkout's own package-lock.json: the lock its node_modules were installed from (null: none)
+const installedLock = () => (fs.existsSync(path.join(ROOT, LOCK)) ? git(['hash-object', '--', LOCK]).trim() : null);
+// A commit's file, as text: from the working tree for ".", else from git by its hash
+const fileOf = (rev, tree, f) =>
+  rev === '.' ? fs.readFileSync(path.join(ROOT, f), 'utf8') : git(['cat-file', 'blob', tree.get(f)]);
+// What npm ci reads: the root's package.json and lock, and each package's package.json (the workspaces)
+const manifestsOf = (tree) =>
+  [...tree.keys()].filter((f) => f === 'package.json' || f === LOCK || /^packages\/[^/]+\/package\.json$/.test(f));
+// A failure's message in one line: npm's own error line when it gave one
+const firstLine = (e) => {
+  const lines = String(e?.stderr || e?.message || e)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (lines.find((l) => /error/i.test(l)) ?? lines[0] ?? 'no message').slice(0, 200);
+};
+/**
+ * A commit's package-lock.json installed by npm ci, once, into a folder of its own in the temporary folder (tmpFolder),
+ * kept by the lock's hash: only what the packages need to run (no development tools), and no install scripts. Made
+ * in a folder of its own first and then renamed, so two runs that install the same lock at once never meet.
+ * @param {string} rev @param {Map<string, string>} tree @returns {string} the folder, holding node_modules
+ */
+export function installLock(rev, tree) {
+  const dir = path.join(tmpFolder(), `deps-${tree.get(LOCK).slice(0, 16)}`);
+  const done = path.join(dir, '.complete');
+  if (fs.existsSync(done) && linksHold(dir)) {
+    touch(done);
     return dir;
   }
+  removeCopy(dir);
+  const making = `${dir}.${process.pid}`;
+  removeCopy(making);
+  for (const f of manifestsOf(tree)) {
+    fs.mkdirSync(path.dirname(path.join(making, f)), { recursive: true });
+    fs.writeFileSync(path.join(making, f), fileOf(rev, tree, f));
+  }
+  try {
+    execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
+      cwd: making,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+      shell: process.platform === 'win32', // (npm is npm.cmd there, which only a shell starts)
+    });
+    fs.writeFileSync(path.join(making, '.complete'), rev);
+    fs.renameSync(making, dir);
+  } catch (e) {
+    removeCopy(making);
+    if (fs.existsSync(done)) return dir; // (another run installed it meanwhile)
+    throw e;
+  }
+  return dir;
+}
+/**
+ * The dependencies a commit's copy is built with: this checkout's when the commit's package-lock.json is the one
+ * installed here (or it has none), else its own lock installed by npm ci (installLock). When that install fails, or
+ * DIMENSION_DIFF_SAME_DEPS=1 asks for it to be skipped, this checkout's, with why.
+ * @param {string} rev @param {Map<string, string>} tree
+ * @param {{ install?: (rev: string, tree: Map<string, string>) => string, installed?: string | null }} [o]
+ *   install: how a lock is installed, and installed: the lock this checkout has (a test gives its own)
+ * @returns {{ root: string, own: boolean, why?: string }} root: the folder whose node_modules the copy links to; own:
+ *   whether they are the ones the commit's lock names
+ */
+export function dependenciesFor(rev, tree, { install = installLock, installed = installedLock() } = {}) {
+  const lock = tree.get(LOCK);
+  if (!lock || lock === installed) return { root: ROOT, own: true };
+  if (process.env.DIMENSION_DIFF_SAME_DEPS === '1')
+    return { root: ROOT, own: false, why: 'DIMENSION_DIFF_SAME_DEPS=1 asked for this checkout’s' };
+  try {
+    return { root: install(rev, tree), own: true };
+  } catch (e) {
+    return { root: ROOT, own: false, why: `installing its own with npm ci failed: ${firstLine(e)}` };
+  }
+}
+
+// A commit's files copied into a folder: from the working tree for ".", else from git (git archive, never a worktree)
+function copyFiles(rev, tree, dir) {
   fs.mkdirSync(dir, { recursive: true });
-  if (rev === '.')
+  if (rev === '.') {
     for (const f of tree.keys()) {
       fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
     }
-  else
-    execFileSync('tar', ['-x', '-f', '-', '-C', dir], {
-      input: execFileSync(
-        'git',
-        [
-          'archive',
-          '--format=tar',
-          rev,
-          '--',
-          ...SCOPE.filter((s) => [...tree.keys()].some((f) => f === s || f.startsWith(`${s}/`))),
-        ],
-        { cwd: ROOT, maxBuffer: 1 << 30 },
-      ),
-      maxBuffer: 1 << 30,
-    });
-  const link = (to, at) => {
-    if (!fs.existsSync(at)) fs.symlinkSync(to, at, 'junction');
-  };
+    return;
+  }
+  const scope = SCOPE.filter((s) => [...tree.keys()].some((f) => f === s || f.startsWith(`${s}/`)));
+  const archive = execFileSync('git', ['archive', '--format=tar', rev, '--', ...scope], {
+    cwd: ROOT,
+    maxBuffer: 1 << 30,
+  });
+  execFileSync('tar', ['-x', '-f', '-', '-C', dir], { input: archive, maxBuffer: 1 << 30 });
+}
+// A link made, unless something is there already
+const link = (to, at) => {
+  if (!fs.existsSync(at)) fs.symlinkSync(to, at, 'junction');
+};
+// A copy's node_modules: each dependency installed in `root` linked in (npm's own files and the @rulecad packages
+// left out), the copy's own packages as @rulecad/*, and each package's own copy of a dependency, as npm placed it
+function linkDependencies(dir, root) {
   const nm = path.join(dir, 'node_modules');
   fs.mkdirSync(path.join(nm, '@rulecad'), { recursive: true });
-  for (const e of fs.readdirSync(path.join(ROOT, 'node_modules')))
+  for (const e of fs.readdirSync(path.join(root, 'node_modules')))
     if (!['@rulecad', '.bin', '.package-lock.json'].includes(e))
-      link(path.join(ROOT, 'node_modules', e), path.join(nm, e));
+      link(path.join(root, 'node_modules', e), path.join(nm, e));
   for (const p of fs.readdirSync(path.join(dir, 'packages'))) {
     const pj = path.join(dir, 'packages', p, 'package.json');
-    if (fs.existsSync(pj))
-      link(path.join(dir, 'packages', p), path.join(nm, JSON.parse(fs.readFileSync(pj, 'utf8')).name));
-    const own = path.join(ROOT, 'packages', p, 'node_modules'); // (a package's own copy of a dependency, as npm placed it)
+    if (fs.existsSync(pj)) {
+      const name = JSON.parse(fs.readFileSync(pj, 'utf8')).name;
+      link(path.join(dir, 'packages', p), path.join(nm, name));
+    }
+    const own = path.join(root, 'packages', p, 'node_modules');
     if (fs.existsSync(own)) link(own, path.join(dir, 'packages', p, 'node_modules'));
   }
+}
+/**
+ * A copy of a tree's files, linked to a set of dependencies (dependenciesFor; this checkout's by default), the tree's
+ * own packages as @rulecad/*, and each workspace's slow results (SHARED) copied in from one folder. A copy is known by
+ * the tree and the dependencies' folder, so two checkouts never share one; a copy whose links lead nowhere (the
+ * checkout or the install it linked to has gone) is made again.
+ * @param {string} rev @param {Map<string, string>} tree @param {string} slow the shared folder
+ * @param {{ root: string }} [deps] @returns {string} the copy
+ */
+export function materialise(rev, tree, slow, deps = { root: ROOT }) {
+  const dir = path.join(tmpFolder(), sha([[...tree].sort(), deps.root]).slice(0, 16));
+  const done = path.join(dir, '.complete');
+  if (fs.existsSync(done)) {
+    if (linksHold(dir)) {
+      touch(done);
+      seedShared(dir, tree, slow);
+      return dir;
+    }
+    removeCopy(dir);
+  }
+  copyFiles(rev, tree, dir);
+  linkDependencies(dir, deps.root);
   seedShared(dir, tree, slow);
   fs.writeFileSync(done, rev);
   return dir;
 }
 
+// ---------- the workers ----------
 // The workers running now, so a run that is stopped stops them too
 const live = new Set();
 /** Stops every worker running now (a run that is itself being stopped). */
 export const stopWorkers = () => {
   for (const p of live) p.kill('SIGKILL');
 };
+// A worker started on a commit's copy, in a workspace, to build `names` in turn (its results on stdout, a line each)
+function spawnWorker(dir, ws, names, limit) {
+  // (resolve, not join: a workspace on another drive, as a temporary folder is on Windows, is an absolute path)
+  const home = path.resolve(dir, ws);
+  const env = {
+    ...process.env,
+    DIMENSION_DIFF_LIMIT_MB: String(limit),
+    CAD_WORKSPACE: home,
+    CAD_TRUST: '1',
+    CAD_TRUSTED: path.join(dir, '.trusted.json'),
+  };
+  const p = spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', dir, ...names], {
+    cwd: home,
+    env,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  live.add(p);
+  return p;
+}
+// Each message a worker sends, one JSON line each, told to `on` as it comes (a line that isn't one, something else the
+// run printed, is skipped)
+function onMessages(stream, on) {
+  let buf = '';
+  stream.on('data', (d) => {
+    buf += d;
+    for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      try {
+        on(JSON.parse(line));
+      } catch {
+        // (not a message: skipped)
+      }
+    }
+  });
+}
+// One worker building its list in turn: each result put in `out` and told to `each`. Resolves true when it stopped
+// for its memory (after a build: { restart }; or mid-build, by its watchdog: { stopped }), so a fresh worker takes the
+// rest of the list; else false, and any object it never reached is not measured
+function oneWorker({ dir, ws, left, out, each, limit, began }) {
+  return new Promise((resolve) => {
+    const p = spawnWorker(dir, ws, left, limit);
+    let again = false;
+    let since = Date.now(); // (when the build under way began, or the worker if none has said yet)
+    // a worker stopped for its memory: the object it was building (the first of its list not yet measured) is not
+    // measured, and a fresh worker takes the rest
+    const stopped = (m) => {
+      const n = left.find((x) => !out.has(x));
+      if (n) {
+        const r = {
+          error: `not measured: its build passed ${m.limit} MB (it held ${m.stopped} MB when stopped; DIMENSION_DIFF_LIMIT_MB)`,
+          memory: m.limit,
+        };
+        out.set(n, r);
+        each(n, r, Date.now() - since);
+      }
+      again = true;
+    };
+    onMessages(p.stdout, (m) => {
+      if (m.restart) again = true;
+      else if (m.stopped) stopped(m);
+      else if (m.begin) {
+        since = Date.now();
+        began(m.begin);
+      } else {
+        out.set(m.n, m.r);
+        each(m.n, m.r, m.ms);
+      }
+    });
+    p.on('close', (code) => {
+      live.delete(p);
+      if (!again) for (const n of left) if (!out.has(n)) out.set(n, { error: `the build stopped (exit ${code})` });
+      resolve(again);
+    });
+  });
+}
 /**
  * Builds a workspace's objects in workers: one, and a fresh one for the rest whenever a worker stops for its memory.
  * @param {string} dir a commit's copy @param {string} ws @param {string[]} names project/object
@@ -435,67 +699,7 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
   let workers = 0;
   for (let left = names; left.length;) {
     workers++;
-    const restart = await new Promise((resolve) => {
-      // (resolve, not join: a workspace on another drive, as a temporary folder is on Windows, is an absolute path)
-      const home = path.resolve(dir, ws),
-        env = {
-          ...process.env,
-          DIMENSION_DIFF_LIMIT_MB: String(limit),
-          CAD_WORKSPACE: home,
-          CAD_TRUST: '1',
-          CAD_TRUSTED: path.join(dir, '.trusted.json'),
-        };
-      const p = spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', dir, ...left], {
-        cwd: home,
-        env,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      live.add(p);
-      let buf = '',
-        again = false,
-        since = Date.now(); // (when the build under way began, or the worker if none has said yet)
-      // a worker stopped for its memory: the object it was building (the first of its list not yet measured) is not
-      // measured, and a fresh worker takes the rest
-      const stopped = (m) => {
-        const n = left.find((x) => !out.has(x));
-        if (n) {
-          const r = {
-            error: `not measured: its build passed ${m.limit} MB (it held ${m.stopped} MB when stopped; DIMENSION_DIFF_LIMIT_MB)`,
-            memory: m.limit,
-          };
-          out.set(n, r);
-          each(n, r, Date.now() - since);
-        }
-        again = true;
-      };
-      p.stdout.on('data', (d) => {
-        buf += d;
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, i);
-          buf = buf.slice(i + 1);
-          try {
-            const m = JSON.parse(line);
-            if (m.restart) again = true;
-            else if (m.stopped) stopped(m);
-            else if (m.begin) {
-              since = Date.now();
-              began(m.begin);
-            } else {
-              out.set(m.n, m.r);
-              each(m.n, m.r, m.ms);
-            }
-          } catch {
-            // (a line that isn't a message (something else the run printed): skipped)
-          }
-        }
-      });
-      p.on('close', (code) => {
-        live.delete(p);
-        if (!again) for (const n of left) if (!out.has(n)) out.set(n, { error: `the build stopped (exit ${code})` });
-        resolve(again);
-      });
-    });
+    const restart = await oneWorker({ dir, ws, left, out, each, limit, began });
     left = restart ? left.filter((n) => !out.has(n)) : [];
   }
   return Object.assign(out, { workers });
@@ -565,115 +769,138 @@ const runsOf = (list, most) => {
   return out;
 };
 
+// The runs of a queue built by `jobs` workers at once, each run's objects in one worker (and a fresh one when it
+// stops for its memory); what the builds added to the slow results is copied back after each run
+async function buildQueue(queue, { dir, tree, slow, jobs, limit, keep, begin, measures }) {
+  const next = async () => {
+    for (let q = queue.shift(); q; q = queue.shift()) {
+      const at = new Map(q.list.map((o) => [workerName(o), o]));
+      const got = await run(
+        dir,
+        q.ws,
+        [...at.keys()],
+        (k, r, ms) => keep(at.get(k), r, ms),
+        limit,
+        (k) => begin(at.get(k)),
+      );
+      for (const [k, o] of at) if (!measures.has(o.id)) keep(o, got.get(k));
+      keepShared(dir, tree, slow);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, next));
+}
+// Each failure built again once, alone in its workspace: workers sharing a workspace can meet as cad copies a kit rule
+// set into its rules/ (one reads the file while the other writes it); a real failure fails again (one stopped for its
+// memory would only be stopped again). Returns how many were built again.
+async function buildAgain(due, { dir, keep, begin, measures }) {
+  const again = due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory);
+  const byWorkspace = [...again].sort((x, y) => (x.ws < y.ws ? -1 : x.ws > y.ws ? 1 : 0));
+  for (const { ws, list } of runsOf(byWorkspace, Infinity)) {
+    const at = new Map(list.map((o) => [workerName(o), o]));
+    const got = await run(
+      dir,
+      ws,
+      [...at.keys()],
+      (k, r, ms) => keep(at.get(k), r, ms),
+      undefined,
+      (k) => begin(at.get(k)),
+    );
+    for (const [k, o] of at) if (got.get(k)?.error) keep(o, got.get(k));
+  }
+  return again.length;
+}
+// A kept measure read back, or null (a kept file that does not read, as a run stopped mid-write could once leave, is
+// built again)
+const readKept = (file) => {
+  try {
+    const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return r && typeof r === 'object' ? r : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * Each object's measures at a commit: from the cache by its key, else built, cheapest first.
+ * Each object's measures at a commit: from the cache by its key, else built, cheapest first, with the dependencies
+ * its own package-lock.json names (dependenciesFor). A measure is kept only when it was built with those.
  * @param {string} rev
  * @param {{ only?: string, jobs?: number, cache?: string, say?: (s: string) => void, skip?: Set<string>,
  *   ids?: Set<string>, each?: (o: ReturnType<typeof objectsOf>[number], r: object) => void,
- *   began?: (o: ReturnType<typeof objectsOf>[number]) => void }} [o]
+ *   began?: (o: ReturnType<typeof objectsOf>[number]) => void,
+ *   usedDeps?: (d: ReturnType<typeof dependenciesFor>) => void }} [o]
  *   skip: keys not to build (made from the same files on the other side: the same by construction); ids: only these
  *   objects (by name), when given; each: told every measure as it is known (read back or built); began: told each
- *   object as its build starts
+ *   object as its build starts; usedDeps: told the dependencies the builds use, when anything is built
  * @returns {Promise<{ objects: ReturnType<typeof objectsOf>, measures: Map<string, object>, built: number }>}
  */
 export async function measuresAt(
   rev,
-  { only, jobs = 4, cache = CACHE, say = () => {}, skip = new Set(), ids, each = () => {}, began = () => {} } = {},
+  {
+    only,
+    jobs = 4,
+    cache = CACHE,
+    say = () => {},
+    skip = new Set(),
+    ids,
+    each = () => {},
+    began = () => {},
+    usedDeps = () => {},
+  } = {},
 ) {
-  const tree = treeOf(rev),
-    objects = objectsOf(tree).filter((o) => (!only || o.id.includes(only)) && (!ids || ids.has(o.id))),
-    measures = new Map();
+  const tree = treeOf(rev);
+  const objects = objectsOf(tree).filter((o) => (!only || o.id.includes(only)) && (!ids || ids.has(o.id)));
+  const measures = new Map();
   fs.mkdirSync(cache, { recursive: true });
-  const kept = (o) => path.join(cache, `${o.key}.${MEASURES}.json`),
-    limit = memoryLimit(jobs);
+  const kept = (o) => path.join(cache, `${o.key}.${MEASURES}.json`);
+  const limit = memoryLimit(jobs);
   // (an object stopped for its memory is kept too: built again only with more memory than it was stopped at)
-  // (a kept file that does not read, as a run stopped mid-write could once leave, is built again)
-  const readKept = (o) => {
-    try {
-      return JSON.parse(fs.readFileSync(kept(o), 'utf8'));
-    } catch {
-      return null;
+  for (const o of objects) {
+    const r = readKept(kept(o));
+    if (r && !(r.memory < limit)) {
+      measures.set(o.id, r);
+      each(o, r);
+    }
+  }
+  const times = readTimes(cache);
+  const due = cheapestFirst(
+    objects.filter((o) => !measures.has(o.id) && !skip.has(o.key)),
+    times,
+  );
+  if (!due.length) return { objects, measures, built: 0 };
+  say(`building ${due.length} of ${objects.length} objects at ${rev}`);
+  const deps = dependenciesFor(rev, tree);
+  usedDeps(deps);
+  if (!deps.own) say(`  with this checkout's dependencies, not ${rev}'s own: ${deps.why}`);
+  const slow = path.join(cache, 'slow');
+  const dir = materialise(rev, tree, slow, deps);
+  // (each kept as it comes, so a run that is stopped keeps what it built)
+  let count = 0;
+  let t = Date.now();
+  const begin = (o) => {
+    building.set(o.id, { since: Date.now(), cache });
+    began(o);
+  };
+  const keep = (o, r, ms) => {
+    building.delete(o.id);
+    measures.set(o.id, r);
+    // (a measure made with other dependencies than the commit's own is not kept: a later run may build it with its own)
+    if ((!r.error || r.memory) && deps.own) writeWhole(kept(o), JSON.stringify(r));
+    if (Number.isFinite(ms)) {
+      times[o.id] = ms;
+      writeWhole(path.join(cache, TIMES), JSON.stringify(times));
+    }
+    each(o, r);
+    count++;
+    if (Date.now() - t > 30000 || count === due.length) {
+      t = Date.now();
+      say(`  ${count} of ${due.length} built at ${rev}`);
     }
   };
-  for (const o of objects) {
-    const r = fs.existsSync(kept(o)) ? readKept(o) : null;
-    if (r && typeof r === 'object') {
-      if (!(r.memory < limit)) {
-        measures.set(o.id, r);
-        each(o, r);
-      }
-    }
-  }
-  const times = readTimes(cache),
-    due = cheapestFirst(
-      objects.filter((o) => !measures.has(o.id) && !skip.has(o.key)),
-      times,
-    );
-  if (due.length) {
-    say(`building ${due.length} of ${objects.length} objects at ${rev}`);
-    const slow = path.join(cache, 'slow'),
-      dir = materialise(rev, tree, slow),
-      // a few workers, each building a run of one workspace's objects; the runs in order, cheapest first
-      queue = runsOf(due, jobs > 1 ? 8 : 32);
-    // (each kept as it comes, so a run that is stopped keeps what it built)
-    let count = 0,
-      t = Date.now();
-    const begin = (o) => {
-      building.set(o.id, { since: Date.now(), cache });
-      began(o);
-    };
-    const keep = (o, r, ms) => {
-      building.delete(o.id);
-      measures.set(o.id, r);
-      if (!r.error || r.memory) writeWhole(kept(o), JSON.stringify(r));
-      if (Number.isFinite(ms)) {
-        times[o.id] = ms;
-        writeWhole(path.join(cache, TIMES), JSON.stringify(times));
-      }
-      each(o, r);
-      count++;
-      if (Date.now() - t > 30000 || count === due.length) {
-        t = Date.now();
-        say(`  ${count} of ${due.length} built at ${rev}`);
-      }
-    };
-    const go = async () => {
-      for (let q; (q = queue.shift());) {
-        const at = new Map(q.list.map((o) => [workerName(o), o]));
-        const got = await run(
-          dir,
-          q.ws,
-          [...at.keys()],
-          (k, r, ms) => keep(at.get(k), r, ms),
-          limit,
-          (k) => begin(at.get(k)),
-        );
-        for (const [k, o] of at) if (!measures.has(o.id)) keep(o, got.get(k));
-        keepShared(dir, tree, slow);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.max(1, jobs) }, go));
-    // a failure is built again once, alone in its workspace: workers sharing a workspace can meet as cad copies a kit
-    // rule set into its rules/ (one reads the file while the other writes it); a real failure fails again
-    // (one stopped for its memory would only be stopped again)
-    const again = due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory);
-    for (const { ws, list } of runsOf(
-      [...again].sort((x, y) => (x.ws < y.ws ? -1 : x.ws > y.ws ? 1 : 0)),
-      Infinity,
-    )) {
-      const at = new Map(list.map((o) => [workerName(o), o]));
-      count -= list.length;
-      const got = await run(
-        dir,
-        ws,
-        [...at.keys()],
-        (k, r, ms) => keep(at.get(k), r, ms),
-        undefined,
-        (k) => begin(at.get(k)),
-      );
-      for (const [k, o] of at) if (got.get(k)?.error) keep(o, got.get(k));
-    }
-  }
+  // a few workers, each building a run of one workspace's objects; the runs in order, cheapest first
+  const queue = runsOf(due, jobs > 1 ? 8 : 32);
+  await buildQueue(queue, { dir, tree, slow, jobs, limit, keep, begin, measures });
+  count -= due.filter((o) => measures.get(o.id)?.error && !measures.get(o.id).memory).length;
+  await buildAgain(due, { dir, keep, begin, measures });
   return { objects, measures, built: due.length };
 }
 
@@ -733,21 +960,36 @@ function objectRows(x, y, add) {
   }
   measureRows(x, y, add);
 }
+// Why an object whose build fails the same way at both commits is not compared (its message follows)
+const FAILS = 'its build fails the same way at both commits: ';
+// Why an object built at both commits is not compared, or null: its build fails, the same way, at both
+const failsAtBoth = (x, y) => (x?.error && x.error === y?.error ? `${FAILS}${x.error}` : null);
+// Why an object is not compared, or null: stopped for its memory at a commit (not measured there), or failing alike
+const notComparable = (x, y) => [x, y].find((r) => r?.memory)?.error ?? failsAtBoth(x, y);
 /**
- * Every measure that differs between two sets of measures, object by object.
+ * Every measure that differs between two sets of measures, object by object. An object stopped for its memory at a
+ * commit, or whose build fails the same way at both, is not compared: it is listed in `notCompared` with why, not
+ * counted as alike.
  * @param {{ objects: { id: string, key: string }[], measures: Map<string, object> }} a @param {typeof a} b
- * @returns {{ rows: { object: string, what: string, from: string, to: string }[], same: number, unchanged: number }}
+ * @returns {{ rows: { object: string, what: string, from: string, to: string }[], same: number, unchanged: number,
+ *   notCompared: { id: string, why: string }[] }}
  *   unchanged: objects built from the same files at both (not compared, the same by construction)
  */
 export function compare(a, b) {
   const rows = [];
+  const notCompared = [];
   const keyA = new Map(a.objects.map((o) => [o.id, o.key]));
   const keyB = new Map(b.objects.map((o) => [o.id, o.key]));
-  let unchanged = 0,
-    alike = 0;
+  let unchanged = 0;
+  let alike = 0;
   for (const id of [...new Set([...keyA.keys(), ...keyB.keys()])].sort()) {
     if (keyA.get(id) && keyA.get(id) === keyB.get(id)) {
       unchanged++;
+      continue;
+    }
+    const why = notComparable(a.measures.get(id), b.measures.get(id));
+    if (why) {
+      notCompared.push({ id, why });
       continue;
     }
     const before = rows.length;
@@ -755,7 +997,7 @@ export function compare(a, b) {
     objectRows(a.measures.get(id), b.measures.get(id), add);
     if (rows.length === before) alike++;
   }
-  return { rows, same: alike, unchanged };
+  return { rows, same: alike, unchanged, notCompared };
 }
 
 // ---------- a run: the commit under test first, cheapest first, each object compared as soon as both sides are known ----------
@@ -764,31 +1006,38 @@ const QUICK = 60000;
 // Why an object left out with --skip is not measured
 const SKIPPED = 'left out of this run (--skip)';
 const keysOf = (list) => new Map(list.map((o) => [o.id, o.key]));
-// Why an object is not compared yet, or null when it is (made from the same files at both, or measured at each commit
-// that has it, neither stopped for its memory)
+// Why an object is not measured at a commit that has it, by where the run stands
+const NOT_YET = {
+  running: 'not measured yet',
+  stopped: 'the run was stopped first',
+  finished: 'not measured',
+};
+// Why an object is not compared (yet), or null when it is: made from the same files at both, or measured at each
+// commit that has it, neither stopped for its memory, its build not failing the same way at both
 function whyNot(id, { keyA, keyB, measured, skipped, state }) {
-  const ka = keyA.get(id),
-    kb = keyB.get(id);
+  const ka = keyA.get(id);
+  const kb = keyB.get(id);
   if (ka && ka === kb) return null;
   if (skipped.has(id)) return SKIPPED;
-  const x = measured.from.get(id),
-    y = measured.to.get(id),
-    stopped = [x, y].find((r) => r?.memory);
+  const x = measured.from.get(id);
+  const y = measured.to.get(id);
+  const stopped = [x, y].find((r) => r?.memory);
   if (stopped) return stopped.error;
-  if ((ka && !x) || (kb && !y))
-    return state === 'running'
-      ? 'not measured yet'
-      : state === 'stopped'
-        ? 'the run was stopped first'
-        : 'not measured';
-  return null;
+  if ((ka && !x) || (kb && !y)) return NOT_YET[state];
+  return failsAtBoth(x, y);
 }
+// Whether an object not compared makes the run unfinished: one left out with --skip does not, nor one whose build fails
+// the same way at both commits (the run measured it: there is nothing to compare)
+const unfinishedBy = (x) => x.why !== SKIPPED && !x.why.startsWith(FAILS);
 /**
  * Where a run stands: how many of how many objects are compared, the rows that differ among those, and each object not
- * measured with why. An object is compared when it is made from the same files at both commits, or measured at each.
+ * compared with why. An object is compared when it is made from the same files at both commits, or measured at each
+ * and not failing the same way at both. The counts add up: unchanged + same + differ = compared, and compared plus
+ * those not compared (notMeasured) = total.
  * @param {{ from: string, to: string, objects: { from: { id: string, key: string }[], to: { id: string, key: string }[] },
  *   measured: { from: Map<string, object>, to: Map<string, object> }, skipped?: Set<string>,
- *   state?: 'running' | 'finished' | 'stopped', built?: number, seconds?: number }} s
+ *   state?: 'running' | 'finished' | 'stopped', built?: number, seconds?: number, dependencies?: string | null }} s
+ *   dependencies: what the summary says of the dependencies each commit was built with (null: nothing to say)
  */
 export function tally({
   from,
@@ -799,26 +1048,27 @@ export function tally({
   state = 'finished',
   built = 0,
   seconds = 0,
+  dependencies = null,
 }) {
-  const keyA = keysOf(objects.from),
-    keyB = keysOf(objects.to),
-    ids = [...new Set([...keyA.keys(), ...keyB.keys()])].sort(),
-    done = new Set(),
-    notMeasured = [];
+  const keyA = keysOf(objects.from);
+  const keyB = keysOf(objects.to);
+  const ids = [...new Set([...keyA.keys(), ...keyB.keys()])].sort();
+  const done = new Set();
+  const notMeasured = [];
   for (const id of ids) {
     const why = whyNot(id, { keyA, keyB, measured, skipped, state });
     if (why) notMeasured.push({ id, why });
     else done.add(id);
   }
-  const pick = (list) => list.filter((o) => done.has(o.id)),
-    {
-      rows,
-      same: alike,
-      unchanged,
-    } = compare(
-      { objects: pick(objects.from), measures: measured.from },
-      { objects: pick(objects.to), measures: measured.to },
-    );
+  const pick = (list) => list.filter((o) => done.has(o.id));
+  const {
+    rows,
+    same: alike,
+    unchanged,
+  } = compare(
+    { objects: pick(objects.from), measures: measured.from },
+    { objects: pick(objects.to), measures: measured.to },
+  );
   return {
     from,
     to,
@@ -830,12 +1080,16 @@ export function tally({
     differ: new Set(rows.map((r) => r.object)).size,
     rows,
     notMeasured,
-    // (not measured for want of time or memory: what makes a run unfinished; those left out with --skip are not)
-    unfinished: notMeasured.filter((x) => x.why !== SKIPPED).length,
+    // (not measured for want of time or memory: what makes a run unfinished)
+    unfinished: notMeasured.filter(unfinishedBy).length,
+    dependencies,
     built,
     seconds,
   };
 }
+// How the objects divide: every one is made from the same files at both, built again alike, differs, or is not compared
+const counts = (t) =>
+  `${t.unchanged} made from the same files at both, ${t.same} built again alike, ${t.differ} differ, ${t.notMeasured.length} not compared`;
 const STATE = {
   running: ' so far (the run had not finished when this was written)',
   stopped: ' (the run was stopped before it finished)',
@@ -843,14 +1097,17 @@ const STATE = {
 };
 /**
  * A run's summary as Markdown: first how many of how many objects were compared, then the rows that differ, then the
- * objects not measured, each with why (a row missing for one of those says nothing about it).
+ * objects not compared, each with why (a row missing for one of those says nothing about it). The second line's
+ * counts add up to the first line's total; a line on the dependencies follows when the commits' locks differ.
  * @param {ReturnType<typeof tally>} t @returns {string}
  */
 export function markdown(t) {
+  const took = `${t.state === 'finished' ? `${t.built} built, ` : ''}${t.seconds.toFixed(1)} s`;
   return [
     `Dimension diff, ${t.from} to ${t.to}: ${t.compared} of ${t.total} objects compared${STATE[t.state]}.`,
     '',
-    `${t.unchanged} made from the same files at both, ${t.same} built again alike, ${t.differ} differ (${t.state === 'finished' ? `${t.built} built, ` : ''}${t.seconds.toFixed(1)} s).`,
+    `${counts(t)} (${took}).`,
+    ...(t.dependencies ? ['', t.dependencies] : []),
     '',
     ...(t.rows.length
       ? [
@@ -862,7 +1119,7 @@ export function markdown(t) {
     ...(t.notMeasured.length
       ? [
           '',
-          `Not measured (${t.notMeasured.length}): the table says nothing of these.`,
+          `Not compared (${t.notMeasured.length}): the table says nothing of these.`,
           '',
           ...t.notMeasured.map((x) => `- ${x.id}: ${x.why}`),
         ]
@@ -882,6 +1139,35 @@ const statusOf = (t) => ({
   unfinished: t.unfinished,
 });
 
+// The hash of a commit's package-lock.json, or null (none, or no such commit)
+const lockOf = (rev) => {
+  if (rev === '.') return installedLock();
+  try {
+    return git(['rev-parse', '--verify', '--quiet', `${rev}:${LOCK}`]).trim() || null;
+  } catch {
+    return null;
+  }
+};
+/**
+ * What a run's summary says of the dependencies the two commits were built with: nothing when both name the same
+ * package-lock.json; else that each was built with its own, or which was not, and why (a commit whose measures were
+ * all read back had them built with its own: no other is kept).
+ * @param {{ from: string, to: string, locks: { from: string | null, to: string | null },
+ *   used: { from?: { own: boolean, why?: string } | null, to?: { own: boolean, why?: string } | null } }} o
+ * @returns {string | null}
+ */
+export function dependenciesNote({ from, to, locks, used }) {
+  if (locks.from === locks.to) return null;
+  const others = [
+    ['from', from],
+    ['to', to],
+  ].filter(([side]) => used[side] && !used[side].own);
+  if (!others.length)
+    return 'Dependencies: package-lock.json differs between the commits, and each was built with the dependencies its own lock names.';
+  const which = others.map(([side, rev]) => `${rev} was built with this checkout's, not its own (${used[side].why})`);
+  return `Dependencies: package-lock.json differs between the commits, but ${which.join('; ')}: a change in a dependency does not show in this table.`;
+}
+
 /**
  * Starts a run: the commit under test (to) measured first, then the one it is compared with (from), the quick objects
  * of both (by the times kept) before the slow ones of both. The summary (out, Markdown; status, JSON) is written
@@ -890,8 +1176,9 @@ const statusOf = (t) => ({
  * @param {string} from @param {string} to
  * @param {{ only?: string, skip?: string[], jobs?: number, cache?: string, say?: (s: string) => void, out?: string,
  *   status?: string, objectsAt?: (rev: string) => { id: string, key: string, ws: string }[],
- *   measureAt?: typeof measuresAt, quick?: number }} [o]
- *   objectsAt and measureAt: how a commit's objects are listed and measured (a test gives its own)
+ *   measureAt?: typeof measuresAt, quick?: number, lockAt?: (rev: string) => string | null }} [o]
+ *   objectsAt, measureAt and lockAt: how a commit's objects are listed and measured, and its lock known (a test gives
+ *   its own)
  * @returns {{ finished: Promise<ReturnType<typeof tally>>, stop: () => ReturnType<typeof tally> }}
  */
 export function startDiff(
@@ -908,57 +1195,78 @@ export function startDiff(
     objectsAt = (rev) => objectsOf(treeOf(rev)),
     measureAt = measuresAt,
     quick = QUICK,
+    lockAt = lockOf,
   } = {},
 ) {
-  const t0 = Date.now(),
-    pick = (list) => list.filter((o) => !only || o.id.includes(only)),
-    objects = { from: pick(objectsAt(from)), to: pick(objectsAt(to)) },
-    keyA = keysOf(objects.from),
-    keyB = keysOf(objects.to),
-    unchanged = (id) => keyA.get(id) && keyA.get(id) === keyB.get(id),
-    ids = [...new Set([...keyA.keys(), ...keyB.keys()])].filter((id) => !unchanged(id)),
-    skipped = new Set(ids.filter((id) => skip.some((x) => x && id.includes(x)))),
-    measured = { from: new Map(), to: new Map() };
+  const t0 = Date.now();
+  const pick = (list) => list.filter((o) => !only || o.id.includes(only));
+  const objects = { from: pick(objectsAt(from)), to: pick(objectsAt(to)) };
+  const keyA = keysOf(objects.from);
+  const keyB = keysOf(objects.to);
+  const unchanged = (id) => keyA.get(id) && keyA.get(id) === keyB.get(id);
+  const ids = [...new Set([...keyA.keys(), ...keyB.keys()])].filter((id) => !unchanged(id));
+  const skipped = new Set(ids.filter((id) => skip.some((x) => x && id.includes(x))));
+  const measured = { from: new Map(), to: new Map() };
+  const locks = { from: lockAt(from), to: lockAt(to) };
+  const used = { from: null, to: null };
   // the same files at both: the same by construction, never built (by key: what is built from them)
-  const keysThere = new Set(keyB.values()),
-    both = new Set(objects.from.map((o) => o.key).filter((k) => keysThere.has(k)));
-  let state = 'running',
-    built = 0;
-  const now = () => tally({ from, to, objects, measured, skipped, state, built, seconds: (Date.now() - t0) / 1000 });
+  const keysThere = new Set(keyB.values());
+  const both = new Set(objects.from.map((o) => o.key).filter((k) => keysThere.has(k)));
+  let state = 'running';
+  let built = 0;
+  const now = () =>
+    tally({
+      from,
+      to,
+      objects,
+      measured,
+      skipped,
+      state,
+      built,
+      seconds: (Date.now() - t0) / 1000,
+      dependencies: dependenciesNote({ from, to, locks, used }),
+    });
   const write = () => {
     const t = now();
     if (out) writeWhole(out, markdown(t) + '\n');
     if (status) writeWhole(status, JSON.stringify(statusOf(t)) + '\n');
     return t;
   };
-  const times = readTimes(cache),
-    due = ids.filter((id) => !skipped.has(id)),
-    rounds = [
-      new Set(due.filter((id) => !(times[id] >= quick))),
-      new Set(due.filter((id) => times[id] >= quick)),
-    ].filter((r) => r.size);
+  const times = readTimes(cache);
+  const due = ids.filter((id) => !skipped.has(id));
+  const rounds = [
+    new Set(due.filter((id) => !(times[id] >= quick))),
+    new Set(due.filter((id) => times[id] >= quick)),
+  ].filter((r) => r.size);
+  const sides = [
+    ['to', to],
+    ['from', from],
+  ];
+  const measureSide = async (side, rev, round) => {
+    const got = await measureAt(rev, {
+      only,
+      jobs,
+      cache,
+      say,
+      skip: both,
+      ids: round,
+      each: (o, r) => {
+        if (state !== 'running') return;
+        measured[side].set(o.id, r);
+        write();
+      },
+      usedDeps: (d) => {
+        used[side] = d;
+      },
+    });
+    built += got?.built || 0;
+  };
   const finished = (async () => {
     write();
     for (const round of rounds)
-      for (const [side, rev] of [
-        ['to', to],
-        ['from', from],
-      ]) {
+      for (const [side, rev] of sides) {
         if (state !== 'running') return now();
-        const got = await measureAt(rev, {
-          only,
-          jobs,
-          cache,
-          say,
-          skip: both,
-          ids: round,
-          each: (o, r) => {
-            if (state !== 'running') return;
-            measured[side].set(o.id, r);
-            write();
-          },
-        });
-        built += got?.built || 0;
+        await measureSide(side, rev, round);
       }
     if (state === 'running') state = 'finished';
     return write();
@@ -972,41 +1280,63 @@ export function startDiff(
   };
 }
 
-const flag = (f) => process.argv.includes(f),
-  opt = (f) => {
-    const i = process.argv.indexOf(f);
-    return i > 0 ? process.argv[i + 1] : undefined;
-  },
-  every = (f) => process.argv.filter((_, i, all) => all[i - 1] === f),
-  VALUED = ['--only', '--jobs', '--skip', '--out', '--status'];
-if (process.argv[2] === '--worker') await worker(process.argv[3], process.argv.slice(4));
-else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+const flag = (f) => process.argv.includes(f);
+const opt = (f) => {
+  const i = process.argv.indexOf(f);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const every = (f) => process.argv.filter((_, i, all) => all[i - 1] === f);
+const VALUED = ['--only', '--jobs', '--skip', '--out', '--status'];
+// Whether a commit is there to compare with ("." is the working tree; all noughts is what a first push names)
+const known = (r) => {
+  if (r === '.') return true;
+  if (/^0+$/.test(r)) return false;
+  try {
+    git(['rev-parse', '--verify', '--quiet', `${r}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// A commit that is not there: said, in the summary files too, and the run exits 0 (nothing to diff is no failure)
+function noCommit(r, from, to) {
+  const said = `No commit ${r} to compare with: nothing to diff.`;
+  console.log(said);
+  if (opt('--out')) writeWhole(opt('--out'), said + '\n');
+  const status = { from, to, state: 'finished', compared: 0, total: 0, differ: 0, rows: 0, unfinished: 0 };
+  if (opt('--status')) writeWhole(opt('--status'), JSON.stringify(status) + '\n');
+  process.exit(0);
+}
+// The summary as plain text: each row, each object not compared with why, the dependencies, then the counts
+function printText(t) {
+  for (const r of t.rows) console.log(`${r.object}  ${r.what}: ${r.from} -> ${r.to}`);
+  for (const x of t.notMeasured) console.log(`${x.id}  not compared: ${x.why}`);
+  if (t.dependencies) console.log(t.dependencies);
+  console.log(
+    `${t.compared} of ${t.total} objects compared, ${t.from} to ${t.to}: ${counts(t)} (${t.built} built, ${t.seconds.toFixed(1)} s)`,
+  );
+}
+// --clean: every copy and install removed, and said
+function clean() {
+  const removed = cleanCopies({ olderThan: 0 });
+  console.log(`Removed ${removed.length} kept ${removed.length === 1 ? 'copy' : 'copies'} from ${tmpFolder()}.`);
+}
+
+const realPath = (f) => {
+  try {
+    return fs.realpathSync(f);
+  } catch {
+    return path.resolve(f);
+  }
+};
+
+async function main() {
+  if (flag('--clean')) return clean();
   const pos = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !VALUED.includes(all[i - 1]));
-  const [from = 'HEAD', to = '.'] = pos,
-    known = (r) =>
-      r === '.' ||
-      (!/^0+$/.test(r) &&
-        (() => {
-          try {
-            git(['rev-parse', '--verify', '--quiet', `${r}^{commit}`]);
-            return true;
-          } catch {
-            return false;
-          }
-        })());
-  for (const r of [from, to])
-    if (!known(r)) {
-      const said = `No commit ${r} to compare with: nothing to diff.`;
-      console.log(said);
-      if (opt('--out')) writeWhole(opt('--out'), said + '\n');
-      if (opt('--status'))
-        writeWhole(
-          opt('--status'),
-          JSON.stringify({ from, to, state: 'finished', compared: 0, total: 0, differ: 0, rows: 0, unfinished: 0 }) +
-            '\n',
-        );
-      process.exit(0);
-    }
+  const [from = 'HEAD', to = '.'] = pos;
+  for (const r of [from, to]) if (!known(r)) noCommit(r, from, to);
+  // (copies and installs not made or used for a day: a developer's temporary folder would otherwise fill)
+  cleanCopies();
   const job = startDiff(from, to, {
     only: opt('--only'),
     skip: every('--skip'),
@@ -1029,13 +1359,15 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(proce
   const t = await job.finished;
   if (flag('--json')) console.log(JSON.stringify(t, null, 2));
   else if (flag('--md')) console.log(markdown(t));
-  else {
-    for (const r of t.rows) console.log(`${r.object}  ${r.what}: ${r.from} -> ${r.to}`);
-    for (const x of t.notMeasured) console.log(`${x.id}  not measured: ${x.why}`);
-    console.log(
-      `${t.compared} of ${t.total} objects compared, ${from} to ${to}: ${t.unchanged} made from the same files, ${t.same} built again alike, ${t.differ} differ (${t.built} built, ${t.seconds.toFixed(1)} s)`,
-    );
-  }
+  else printText(t);
   if (flag('--fail') && t.rows.length) process.exitCode = 1;
   else if (t.unfinished) process.exitCode = 2;
 }
+
+// (run as a command: the file named, by its real path, as a temporary folder on macOS is reached through a link)
+const named = process.argv[1];
+const asCommand =
+  named &&
+  (import.meta.url === pathToFileURL(path.resolve(named)).href || realPath(named) === fileURLToPath(import.meta.url));
+if (process.argv[2] === '--worker') await worker(process.argv[3], process.argv.slice(4));
+else if (asCommand) await main();
