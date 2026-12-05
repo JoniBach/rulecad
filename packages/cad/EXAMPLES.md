@@ -4829,7 +4829,7 @@ export function main (v) {
 
 ### The thigh, the shin and the foot
 
-The thigh is the arm's upper arm, 100 mm long, without its home switch or bands. The shin is new, and its four screws into the knee's output are sunk 1.5 mm in their counterbores, as the forearm's are, so an M3x12 takes the whole flange and stops short of the planets. It is a tapered bar from the knee's flange to a disc, printed flat, so the bending under a foot's load runs along the layers. A disc for a foot means the contact rolls as the shin leans, so a point at the disc's centre stays over the ground: that centre is the `tip` the gait moves, and `height` is the hip to that centre. The pad is TPU, printed lying down, its ridge snapping into a groove round the disc so a wet floor can't pull it off and PLA doesn't skate on a scale's top.
+The thigh is the arm's upper arm, 100 mm long, without its home switch or bands. The shin is new, and its four screws into the knee's output are sunk 1.5 mm in their counterbores, as the forearm's are, so an M3x12 takes the whole flange and stops short of the planets. The bar passes 0.2 mm over the knee's clips, but each clip's screw head stands 3 mm higher: a ring groove 3.5 mm deep in the bar's face, at the posts' 37 mm radius, lets the knee bend the bar past all three heads at any angle. It is a tapered bar from the knee's flange to a disc, printed flat, so the bending under a foot's load runs along the layers. A disc for a foot means the contact rolls as the shin leans, so a point at the disc's centre stays over the ground: that centre is the `tip` the gait moves, and `height` is the hip to that centre. The pad is TPU, printed lying down, its ridge snapping into a groove round the disc so a wet floor can't pull it off and PLA doesn't skate on a scale's top.
 
 ```json projects/leg/objects/thigh.json
 {
@@ -4955,6 +4955,9 @@ export function main (v) {
     "foot_r": {"value": "leg.foot_r - pad_t", "unit": "mm", "rule": "The disc's radius, under the pad"},
     "pad_t": {"value": 3, "unit": "mm", "rule": "The pad's thickness, its tread included", "interface": true},
     "groove": {"value": 1, "unit": "mm", "rule": "The V groove the pad's ridge locks into, 1 mm deep: at 45° it prints without support", "interface": true},
+    "clip_r": {"value": 37, "unit": "mm", "rule": "The knee's three posts, as far from its axis as the thigh's post_r: the clips' screw heads stand there, and the bar turns over them"},
+    "relief_w": {"value": 7, "unit": "mm", "rule": "The groove under the bar for those heads, across: an M3 cap head's 5.5 mm and 0.75 mm each side"},
+    "relief": {"value": 3.5, "unit": "mm", "rule": "The groove's depth in the bar's face: each clip's screw head stands 6.3 mm off the flange (0.3 mm gap, the 3 mm clip, a 3 mm head) and the bar's face 3.5 mm (the boss less the bar), so 0.7 mm to spare; 4.5 mm of bar is left over it, about 4 MPa there under the worst stance load"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }
@@ -4978,7 +4981,10 @@ export function main (v) {
   const foot = translate([v.long, 0, 0], extrudeRotate({ segments: v.segments }, polygon({ points: [[0, 0], [r, 0], [r, mid - g], [r - g, mid], [r, mid + g], [r, v.foot_w], [0, v.foot_w]] })))
   const bolts = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: screw / 2, height: v.boss + 1, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), v.boss / 2], segments: v.segments }))
   const heads = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: head / 2, height: headDepth + 1, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), (headDepth - 1) / 2], segments: v.segments }))
-  return v.ops.subtract(v.ops.union(bar, boss, foot), bolts, heads)
+  // a ring groove in the bar's face where it turns over the clips' screw heads, so the knee bends through every post
+  const ring = (radius) => cylinder({ radius, height: v.relief + 1, center: [0, 0, v.bar - v.relief + (v.relief + 1) / 2], segments: v.segments * 2 })
+  const relief = v.ops.subtract(ring(v.clip_r + v.relief_w / 2), ring(v.clip_r - v.relief_w / 2))
+  return v.ops.subtract(v.ops.union(bar, boss, foot), bolts, heads, relief)
 }
 ```
 
@@ -5367,7 +5373,7 @@ To run the leg on the bench: tare the scale with the carriage resting on its sto
 
 ### The quadruped
 
-Four legs, on a body two plates wide: a design exercise. The two side plates are the same 242 mm print, turned end for end, held apart by two beams and each with two hips. Each hip motor goes through its plate, inward, so a body 100 mm wide takes two motors back to back. The knees point outward, front and back, so a front knee never reaches a back hip. Each hip's housing screws into M3 pilots in its plate, and each beam is held by screws through M3 clearance holes in the plates into pilots in the beam's ends: a pilot in the plate as well would leave the screw nothing to clamp, and the check's `fasten.clearance` would fail it.
+Four legs, on a body two plates wide: a design exercise. The two side plates are the same 242 mm print, turned end for end, held apart by two beams and each with two hips. Each hip motor goes through its plate, inward, so a body 100 mm wide takes two motors back to back. The knees point outward, front and back, so a front knee never reaches a back hip. Each hip's housing screws into M3 pilots in its plate, and each beam is held by screws through M3 clearance holes in the plates into pilots in the beam's ends: a pilot in the plate as well would leave the screw nothing to clamp, and the check's `fasten.clearance` would fail it. A beam's two screws at each end are 12 mm either side of its middle, not further out: the outer one's head sits on the plate's outer face, and further out it would be under the hip housing's motor plate, which the overlap check fails.
 
 ```json projects/leg/objects/side.json
 {
@@ -5395,7 +5401,7 @@ Four legs, on a body two plates wide: a design exercise. The two side plates are
     "window": {"value": 44.5, "unit": "mm", "rule": "The motor's way through the plate: a NEMA 17 and 1.1 mm each side"},
     "corner": {"value": 3, "unit": "mm", "rule": "Round the corners of the window"},
     "beam_at": {"value": 27, "unit": "mm", "rule": "The two cross beams, between the hip motors: the motors take the space from 54 mm to the plate's end"},
-    "beam_y": {"value": 16, "unit": "mm", "rule": "Each beam's two screws, this far either side of its middle"},
+    "beam_y": {"value": 12, "unit": "mm", "rule": "Each beam's two screws, this far either side of its middle: the outer one, 39 mm from the body's middle, keeps its head 2.25 mm clear of the hip housing's motor plate, which reaches in to 44 mm"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
@@ -5441,7 +5447,7 @@ export function main (v) {
     "deep": {"value": 46, "unit": "mm", "rule": "Across the body's length: its two screws at each end, plus room, and clear of the hip motors"},
     "wide": {"value": 12, "unit": "mm", "rule": "Thick: 25 layers of stiffness for the side plates to pull on"},
     "pilot_len": {"value": 12, "unit": "mm", "rule": "Each end's pilot depth, for the screw through the side plate"},
-    "screw_y": {"value": 16, "unit": "mm", "rule": "The two screws at each end"},
+    "screw_y": {"value": 12, "unit": "mm", "rule": "The two screws at each end, either side of the middle: the side plate's beam_y, where its holes are"},
     "segments": {"value": 32, "rule": "Round enough"}
   }
 }
@@ -6165,13 +6171,13 @@ The weight first, plainly: the shopping list says 1470 g of printing, 2260 g of 
 
 The screws are the stand's four times over, each chosen by `fasten`, with each hip's housing on its side plate (three M3x8) and the beams held by two M3x12 at each end: 24 M3x8 cap, 16 M3x8 countersunk, 12 M3x10, 40 M3x12 with the knee motors' own and 4 M3x16, and the hip motors' 16 M3x6.
 
-Trot and crawl are run through their checks by `cad check leg/quadruped --json` and `cad check leg/crawl --json`: they take several minutes each, so the replay here leaves them out; run them yourself. What they said when this chapter was written (quasi-static, a design, nothing built):
+Trot and crawl are run through their checks by `cad check leg/quadruped --json` and `cad check leg/crawl --json`: they take several minutes each, so the replay here leaves them out; run them yourself. Both pass, nothing failing, and the kit's nightly tests check them so (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`). What they said when this chapter was last checked (quasi-static, a design, nothing built):
 
-- **Trot.** Two feet down at a time: `gait.stable` reports it is quasi-static, resting on two feet, so its balance depends on moving: this is a slow walk, not a run. The worst joint is 1.465 N m at a back knee, against 3.364 N m from its 17HS4401 at 1 A through 38:1 at 47%, 2.3 times over; the worst hip 0.477 N m, 7 times. (With NEMA 14 knees at 0.8 A and 3.8 kg it was 1.325 N m against 2.27 N m, 1.7 times, and the check warned.) The 17HS4401 is 42.3 mm square and 40 mm long, against the NEMA 14's 35 mm and 34 mm; the trot's poses at its start, a quarter, a half and three quarters of its cycle were swept with the larger knee motors, and nothing collided.
-- **Crawl.** One foot up at a time: statically stable, the least margin 4.3 mm of balance to spare, with the worst joint 1.288 N m at a knee, 2.6 times over (1.165 N m and 1.9 times before). Slower, and safer: a crawl is what a quadruped with no balance control can do.
+- **Trot.** Two feet down at a time: `gait.stable` reports it is quasi-static, resting on two feet, so its balance depends on moving: this is a slow walk, not a run. The worst joint is 1.465 N m at a back knee, against 2.968 N m from its 17HS4401 at 1 A through its gearbox, 2 times over; the worst hip 0.477 N m, 6.2 times. (With NEMA 14 knees at 0.8 A and 3.8 kg it was 1.325 N m against 2.27 N m, 1.7 times, and the check warned.) The 17HS4401 is 42.3 mm square and 40 mm long, against the NEMA 14's 35 mm and 34 mm; the trot's poses at its start, a quarter, a half and three quarters of its cycle were swept with the larger knee motors, and nothing collided. Nor does anything through the whole cycle: the sweep looks at 12 poses of it.
+- **Crawl.** One foot up at a time: statically stable, the least margin 4.3 mm of balance to spare, with the worst joint 1.288 N m at a knee, 2.3 times over (1.165 N m and 1.9 times with NEMA 14 knees). Nothing collides through its cycle either. Slower, and safer: a crawl is what a quadruped with no balance control can do.
 - `cad plates` lays the quadruped's prints on beds, and `cad list` lists it all, ready to buy. That part of the design was done from the assembly, unchanged.
 
-The honest reading: with a 17HS4401 at each knee at 1 A, the knees have 2.3 times the torque a trot asks of them at 4.2 kg, where NEMA 14s at 0.8 A had 1.7 times at 3.8 kg and the check warned. The bigger motor more than pays for its 90 g. Two times is still thin on a printed gearbox whose efficiency is a guess, and the 0.4 kg of electronics is an estimate: weigh the robot as built, set `leg.robot_mass` to that, and check again before printing it as a robot.
+The honest reading: with a 17HS4401 at each knee at 1 A, the knees have 2 times the torque a trot asks of them at 4.2 kg, where NEMA 14s at 0.8 A had 1.7 times at 3.8 kg and the check warned. The bigger motor more than pays for its 90 g. Two times is still thin on a printed gearbox whose efficiency is a guess, and the 0.4 kg of electronics is an estimate: weigh the robot as built, set `leg.robot_mass` to that, and check again before printing it as a robot.
 
 ### What a walking robot needs that this does not do
 

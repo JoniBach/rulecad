@@ -32,6 +32,9 @@
     "foot_r": {"value": "leg.foot_r - pad_t", "unit": "mm", "rule": "The disc's radius, under the pad"},
     "pad_t": {"value": 3, "unit": "mm", "rule": "The pad's thickness, its tread included", "interface": true},
     "groove": {"value": 1, "unit": "mm", "rule": "The V groove the pad's ridge locks into, 1 mm deep: at 45° it prints without support", "interface": true},
+    "clip_r": {"value": 37, "unit": "mm", "rule": "The knee's three posts, as far from its axis as the thigh's post_r: the clips' screw heads stand there, and the bar turns over them"},
+    "relief_w": {"value": 7, "unit": "mm", "rule": "The groove under the bar for those heads, across: an M3 cap head's 5.5 mm and 0.75 mm each side"},
+    "relief": {"value": 3.5, "unit": "mm", "rule": "The groove's depth in the bar's face: each clip's screw head stands 6.3 mm off the flange (0.3 mm gap, the 3 mm clip, a 3 mm head) and the bar's face 3.5 mm (the boss less the bar), so 0.7 mm to spare; 4.5 mm of bar is left over it, about 4 MPa there under the worst stance load"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }

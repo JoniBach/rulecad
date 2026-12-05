@@ -1,6 +1,8 @@
-# The slowest end-to-end tests, which the test workflow skips: the EXAMPLES.md walk-through (about half an hour alone)
-# and the fresh --machine workspaces checked from end to end (three to five minutes each). They are marked SLOW in their
-# files and run when RULECAD_SLOW_TESTS is set; node scripts/test.mjs --slow runs the files that hold them, with it set.
+# The slowest end-to-end tests, which the test workflow skips: the EXAMPLES.md walk-through (about half an hour alone),
+# the bench's quadruped checked whole as leg/crawl and leg/quadruped (about half an hour each, a file each so that they
+# run side by side) and the fresh --machine workspaces checked from end to end (three to five minutes each). They are
+# marked SLOW in their files and run when RULECAD_SLOW_TESTS is set; node scripts/test.mjs --slow runs the files that
+# hold them, with it set.
 # They run every night on main, on the platforms the test workflow uses, and on a pull request that touches what they
 # replay or a CHANGELOG: a release pull request (scripts/release.mjs) is the one kind that writes CHANGELOGs, so every
 # release is walked through before it is published. Started by hand: gh workflow run slow-tests.yml --ref <branch>.
@@ -21,6 +23,9 @@ on:
       - packages/cad/test/coupons.test.mjs
       - packages/cad/test/examples.test.mjs
       - packages/create-rulecad/test.mjs
+      - packages/cad/test/bench-leg-*.test.mjs
+      - examples/bench/projects/leg/**
+      - examples/bench/rules/leg.json
       - scripts/test.mjs
       - .github/workflows/slow-tests.yml
 concurrency:
@@ -40,7 +45,7 @@ jobs:
           - { os: macos-latest, node: 24 }
           - { os: windows-latest, node: 24 }
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120 # (the walk-through and the two leg checks, about half an hour each, beside each other)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0

@@ -116,10 +116,12 @@ or say why it does not.
   still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
   differently on macOS; the nightly slow tests are the backstop.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
-  (`packages/cad/test/examples.test.mjs`, about half an hour alone) and the fresh `--machine arm`, `leg` and `frame`
-  workspaces checked from end to end (`packages/create-rulecad/test.mjs`, three to five minutes each). They run every
-  night on `main` on every platform, and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md
-  or those test files (`.github/workflows/slow-tests.yml`). To run them on your machine, set `RULECAD_SLOW_TESTS=1`
+  (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
+  `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,
+  about half an hour each) and the fresh `--machine arm`, `leg` and `frame` workspaces checked from end to end
+  (`packages/create-rulecad/test.mjs`, three to five minutes each). They run every night on `main` on every platform,
+  and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md, those test files or the
+  bench's leg project (`.github/workflows/slow-tests.yml`). To run them on your machine, set `RULECAD_SLOW_TESTS=1`
   (`RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`), or run `npm test -- --slow`, which runs the
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
