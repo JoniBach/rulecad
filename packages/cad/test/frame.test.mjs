@@ -43,8 +43,8 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
         { id: 'plate', object: 'plate', at: 'x1.top@50%' },
       ],
       fits: [
-        { a: 'plate', b: 'x1', min: -1000, note: 'the tab in the slot' },
-        { a: 'plate', b: 'x1.top@50%', min: -1000, max: 0.01, note: 'on the face' },
+        { a: 'plate', b: 'x1', overlap: 'allowed', note: 'the tab in the slot' },
+        { a: 'plate', b: 'x1.top@50%', overlap: 'allowed', max: 0.01, note: 'on the face' },
       ],
       loops: [
         { a: 'plate.centre', b: 'x1.top@50%', label: 'on the centre line' },
@@ -81,7 +81,10 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
     assert.deepEqual(r.parts['plate.body'], [[130, -20, 7], [170, 20, 13], 'part']);
     const by = (code) => r.findings.filter((x) => x.code === code);
     assert.equal(by('overlap')[0].level, 'pass', JSON.stringify(by('overlap'))); // beams meet face to face; the tab is allowed in by its fit
-    assert.match(by('fit').find((x) => /on the face/.test(x.text)).text, /on the face: press fit/); // (the faces near the address: the tab is in the beam's envelope)
+    assert.match(
+      by('fit').find((x) => /on the face/.test(x.text)).text,
+      /on the face: overlap [\d.]+ mm deep, allowed/,
+    ); // (the faces near the address: the tab is in the beam's envelope)
     assert.deepEqual(
       by('loop').map((x) => [x.level, x.text]),
       [

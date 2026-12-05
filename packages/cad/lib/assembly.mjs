@@ -11,7 +11,8 @@
 // }
 // Positions are expressions over rules (mx.pitch) and items' variables (cap.lift); rotate is degrees about x, y, z,
 // applied before at (a repeated item turns as a whole, its copies with it). An item can pin a release: "object": "keycap@0.2.1". fits measure the closest gap between two
-// items or item.parts; a negative min allows a press fit to overlap.
+// items or item.parts; a negative min is a press fit, the two into each other no deeper than that (mm), and
+// "overlap": "allowed" lets them overlap by any amount.
 // A holes fit follows each of a board's mounting holes down its screw's path into another part:
 //   { "holes": "pcb.board", "into": "case.body", "depth": "m2.insert_length", "label": "Screws find their inserts" }
 // The path must be clear for depth mm (it lands in a hole) and solid within "ring" mm of it (default: the hole's
@@ -625,7 +626,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   if (a.fits?.some((x) => x.fastener && typeof x.fastener === 'object')) pinning ||= await import('./pins.mjs');
   for (let x of a.fits || []) {
     if (x.fastener && typeof x.fastener === 'object') x = pinning.pinOfFit(x, project); // (pins or magnets by the schema's form: the fit's pin or magnet, and the fastener's name)
-    if (x.seat != null && x.min == null) x = { ...x, min: -1000 }; // a seat presses, so the pair may overlap
+    if (x.seat != null && x.min == null && x.overlap == null) x = { ...x, overlap: 'allowed' }; // a seat presses, so the pair may overlap (its own check holds the seat: fit.seat)
     if (x.holes) x = { ...x, a: x.holes, b: x.into }; // a holes fit: a board's holes (a) over what its screws go into (b)
     const star = [x.a, x.b].find((n) => n.includes('*'));
     if (!star) {
@@ -1830,6 +1831,40 @@ function principal(sym) {
   }
   return [a[0][0], a[1][1], a[2][2]].sort((x, y) => x - y);
 }
+// How deep two parts run into each other (mm), where they overlap: the volume they share over the area where they meet.
+// The shared solid's surface is part a's surface that lies inside b and part b's that lies inside a; of the two, the
+// smaller is where they meet (a block's top under a knob pressed into it, a hole's wall inside the pin pressed in it),
+// and the volume over that area is how thick the overlap is, as deep along the way they meet as it is: 1 mm for a
+// knob 1 mm into a block, whatever its width, and 0.1 mm for a pin 0.1 mm too big for its hole, however long. a's
+// surface inside b is half of (a's area + the shared solid's - the area of a less b), each face being on one side or
+// the other. No deeper than the shared solid is thin, and where one lies wholly inside the other (no area where they
+// meet), that thickness. 0 where they don't overlap. (Hardening 2.26, #383)
+/**
+ * How deep two solids run into each other (mm), 0 where they don't.
+ * @param {object} ga a JSCAD solid (geom3) @param {object} gb another
+ * @returns {number}
+ */
+export function overlapDepth(ga, gb) {
+  const fell = solid?.stats.fallbacks ?? 0;
+  const both = (solid ? solid.intersect : jscad.booleans.intersect)(ga, gb),
+    exact = !!solid && solid.stats.fallbacks === fell,
+    // (the volume as measureOverlap reads it: Manifold's of a closed solid, else what JSCAD's faces enclose)
+    v = exact ? Math.abs(jscad.measurements.measureVolume(both)) : enclosed(both).volume;
+  if (v < 1e-6) return 0;
+  if (!exact) {
+    // (JSCAD's answer: only if fit says they really run into each other, as measureOverlap has it)
+    const faces = (g) => jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
+    if (!overlapAt(faces(ga), faces(gb))) return 0;
+  }
+  const { measureArea, measureBoundingBox } = jscad.measurements,
+    [lo, hi] = measureBoundingBox(both),
+    thin = Math.min(...[0, 1, 2].map((k) => hi[k] - lo[k]));
+  const aLessB = (solid ? solid.subtract : jscad.booleans.subtract)(ga, gb);
+  const shared = measureArea(both),
+    aInside = Math.max(0, (measureArea(ga) + shared - measureArea(aLessB)) / 2),
+    meet = Math.min(aInside, Math.max(0, shared - aInside));
+  return meet > 1e-9 ? Math.min(v / meet, thin) : thin;
+}
 // How overlaps are measured: whether the surfaces cross, exactly (fit), and then how much, with Manifold where it's
 // installed. JSCAD's intersection misreads faces that come near without touching: two gears 0.07 mm apart (their
 // backlash) read as 2.7 mm³ into each other at one angle in twenty, and a planet 0.4 mm over a case as 1.3 mm³.
@@ -1851,10 +1886,10 @@ async function measurer() {
 const OVERLAPS = paths.cache('overlaps.json');
 let remembered = null,
   fresh = 0;
-// pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
-function pairOverlap(pa, pb) {
-  const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
-  if (!pa.hash || !pb.hash) return measureOverlap(solidOf(pa), solidOf(pb));
+const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
+// What was measured of two placed parts, remembered under the measure's words: measured again where nothing good is kept
+function recalled(pa, pb, words, good, measure) {
+  if (!pa.hash || !pb.hash) return measure(solidOf(pa), solidOf(pb));
   remembered ||= (() => {
     const kept = readCacheJson(OVERLAPS); // (one cut short or spoiled: nothing remembered)
     return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
@@ -1863,22 +1898,34 @@ function pairOverlap(pa, pb) {
     `${p.hash}@${Array.from(p.m || [])
       .map((x) => Math.round(x * 1e6) / 1e6)
       .join(',')}`;
-  // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
-  // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
-  // rough, and its volume as what the faces found enclose, films left out, with #411)
   const [x, y] = [at(pa), at(pb)].sort(),
     k = crypto
       .createHash('sha1')
-      .update(`flush+crossing+tracks+films+${solid ? 'manifold' : 'jscad'}|${x}|${y}`)
+      .update(`${words}+${solid ? 'manifold' : 'jscad'}|${x}|${y}`)
       .digest('hex');
-  const kept = remembered[k];
-  if (typeof kept?.volume !== 'number') {
-    remembered[k] = measureOverlap(solidOf(pa), solidOf(pb));
+  if (!good(remembered[k])) {
+    remembered[k] = measure(solidOf(pa), solidOf(pb));
     fresh++;
   }
-  const { volume, seam, rough } = remembered[k];
+  return remembered[k];
+}
+// (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
+// overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
+// rough, and its volume as what the faces found enclose, films left out, with #411)
+const MEASURED = 'flush+crossing+tracks+films';
+// pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
+function pairOverlap(pa, pb) {
+  const { volume, seam, rough } = recalled(
+    pa,
+    pb,
+    MEASURED,
+    (kept) => typeof kept?.volume === 'number',
+    measureOverlap,
+  );
   return { volume, seam: seam || false, ...(rough ? { rough: true } : {}) };
 }
+// How deep two placed parts run into each other (mm: overlapDepth), remembered as their overlap is
+const pairDepth = (pa, pb) => recalled(pa, pb, `${MEASURED}+depth`, (kept) => typeof kept === 'number', overlapDepth);
 function saveOverlaps() {
   if (!fresh) return;
   if (writeCacheFile(OVERLAPS, JSON.stringify(remembered))) fresh = 0; // (one that can't be written is only slower)
@@ -1886,6 +1933,60 @@ function saveOverlaps() {
 
 // A screw and what it is threaded into (its part, its nut, its insert) share space by design: fasten's hardware says which
 const threaded = (a, b) => !!(a.allow?.includes(b.leaf) || b.allow?.includes(a.leaf));
+
+// What a fit lets two parts do (Hardening 2.26, #383). A fit's range is a gap from min to max (mm); a negative min lets
+// the two run into each other no deeper than -min (a press fit), measured as a depth (overlapDepth). A pair that may
+// overlap by any amount says so: "overlap": "allowed". Bounds are held within FIT_NEAR, so a gap a design sets exactly
+// isn't lost to rounding; a min below -PRESS_DEEPEST without "overlap": "allowed" is refused (fit.range): it is no press
+// fit, and was once the way to let two parts overlap.
+const FIT_NEAR = 1e-3, // mm: 1 µm
+  PRESS_DEEPEST = 1; // mm
+/**
+ * Whether a fit holds (Hardening 2.26, #383): an overlap no deeper than -lo (a press fit; none where lo is 0 or more,
+ * or not given) and, where hi is negative, at least -hi deep (a press fit that must grip), or any where the fit says
+ * "overlap": "allowed"; else a gap from lo to hi. Each bound is held within 1 µm.
+ * @param {{ lo: number, hi: number, allowed?: boolean, depth?: number | null, gap?: number }} r lo and hi the fit's
+ *   range (mm; -Infinity and Infinity where not given), depth how deep the two run into each other (mm; null where they
+ *   don't), gap the closest gap between them where they don't (mm)
+ * @returns {boolean}
+ */
+export function fitHolds({ lo, hi, allowed = false, depth = null, gap = Infinity }) {
+  if (depth != null)
+    return (
+      allowed ||
+      (depth <= (Number.isFinite(lo) ? Math.max(0, -lo) : 0) + FIT_NEAR && // (no min: no overlap)
+        depth >= -hi - FIT_NEAR) // (a negative max: at least that deep)
+    );
+  return gap >= lo - FIT_NEAR && gap <= hi + FIT_NEAR;
+}
+// How deep a fit lets its two parts run into each other (mm): any depth where it says "overlap": "allowed" (or where
+// its min is refused as too deep, so that the refusal is said once, by the fit), -min where min is negative, else none
+function fitDepth(x) {
+  if (x.overlap === 'allowed') return Infinity;
+  const lo = x.min != null ? x.num(x.min) : 0;
+  return lo < -PRESS_DEEPEST ? Infinity : Math.max(0, -lo);
+}
+// allowanceOf(s, named)(a, b): how deep parts a and b may run into each other (mm), by the fits naming both
+function allowanceOf(s, named) {
+  return (a, b) =>
+    threaded(a, b)
+      ? Infinity
+      : s.fits.reduce(
+          (most, x) =>
+            (named(a, x.a) && named(b, x.b)) || (named(a, x.b) && named(b, x.a)) ? Math.max(most, fitDepth(x)) : most,
+          0,
+        );
+}
+// Whether two placed parts overlap more than they may (mm deep): { volume, seam, rough?, depth? } (volume, seam and
+// rough as measureOverlap's; depth where they may overlap some), or null where they don't
+function overlapBeyond(pa, pb, may) {
+  if (may === Infinity) return null;
+  const o = pairOverlap(pa, pb);
+  if (!(o.volume > 0.01)) return null;
+  if (may <= 0) return o;
+  const depth = pairDepth(pa, pb);
+  return depth <= may + FIT_NEAR ? null : { ...o, depth };
+}
 
 // checkAssembly(built) -> findings, as @rulecad/printcheck: { level, text, card? } (card: a short line for the mirror)
 // What a project prints in, for the motors' heat and press-fit checks
@@ -1945,13 +2046,10 @@ export function checkAssembly(s) {
     );
   }
   // Overlaps between object instances, inside components too. Bounding boxes first: most pairs can't touch.
+  // A pair a fit lets overlap is held to the depth it allows (a press fit no deeper than -min), or not at all where it
+  // says "overlap": "allowed"
   const named = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`);
-  const allowed = (a, b) =>
-    threaded(a, b) ||
-    s.fits.some(
-      (x) =>
-        x.min != null && x.num(x.min) < 0 && ((named(a, x.a) && named(b, x.b)) || (named(a, x.b) && named(b, x.a))),
-    );
+  const allowance = allowanceOf(s, named);
   const box = new Map(),
     bx = (p) => box.get(p) || (box.set(p, bounds(p.triangles)), box.get(p));
   const touch = (a, b) =>
@@ -1962,12 +2060,16 @@ export function checkAssembly(s) {
     for (let j = i + 1; j < s.parts.length; j++) {
       const pa = s.parts[i],
         pb = s.parts[j];
-      if (pa.leaf === pb.leaf || !touch(pa, pb) || allowed(pa, pb)) continue;
-      const { volume: v, seam, rough } = pairOverlap(pa, pb);
-      if (!(v > 0.01)) continue;
+      if (pa.leaf === pb.leaf || !touch(pa, pb)) continue;
+      const may = allowance(pa, pb),
+        o = overlapBeyond(pa, pb, may);
+      if (!o) continue;
+      const { volume: v, seam, rough, depth } = o,
+        // (a pair whose fit lets it press some, and which runs deeper)
+        deep = depth != null ? `, ${mm(depth)} mm deep where their fit allows ${mm(may)} mm` : '';
       if (seam)
         doubts.push({
-          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³`,
+          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³${deep}`,
           a: pa.name,
           b: pb.name,
           volume: v,
@@ -1975,11 +2077,12 @@ export function checkAssembly(s) {
         });
       else
         clashes.push({
-          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³`,
+          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³${deep}`,
           a: pa.name,
           b: pb.name,
           volume: v,
           ...(rough ? { rough } : {}),
+          ...(depth != null ? { depth } : {}),
         });
     }
   const listed = (xs) =>
@@ -2000,7 +2103,15 @@ export function checkAssembly(s) {
       {
         code: 'overlap',
         values: { count: clashes.length },
-        refs: { overlaps: clashes.map(({ a, b, volume, rough }) => ({ a, b, volume, ...(rough ? { rough } : {}) })) },
+        refs: {
+          overlaps: clashes.map(({ a, b, volume, rough, depth }) => ({
+            a,
+            b,
+            volume,
+            ...(rough ? { rough } : {}),
+            ...(depth != null ? { depth } : {}),
+          })),
+        },
       },
     );
   else if (!doubts.length)
@@ -2046,6 +2157,29 @@ export function checkAssembly(s) {
       .filter((p) => p.polygons.length);
   };
   const pick = (n) => pickIn(n, {});
+  // A range that can't hold: a min above its max, or a min so far below 0 that it can only be meant to let the two
+  // overlap (say that with "overlap": "allowed"); refused, naming the fit (Hardening 2.26, #383)
+  const rangeHolds = (x, key, lo, hi) => {
+    const no = (text) => (
+      f('fail', `${key}: ${text}`, null, {
+        code: 'fit.range',
+        values: { min: lo, max: hi },
+        refs: { a: x.a, b: x.b, label: x.label },
+      }),
+      false
+    );
+    if (lo > hi + FIT_NEAR)
+      return no(
+        `its min (${mm(lo)} mm) is above its max (${mm(hi)} mm), so no gap is in range: give the smaller as min and the larger as max`,
+      );
+    if (x.overlap != null && x.overlap !== 'allowed')
+      return no(`"overlap" takes only "allowed" (got ${JSON.stringify(x.overlap)})`);
+    if (Number.isFinite(lo) && lo < -PRESS_DEEPEST && x.overlap !== 'allowed')
+      return no(
+        `its min (${mm(lo)} mm) would let the two run ${mm(-lo)} mm into each other, deeper than any press fit (at most ${PRESS_DEEPEST} mm). If they may overlap by any amount (a pin through a part, an end cap's pegs in a beam), say so with "overlap": "allowed" in place of the min; if it is a press fit, give its depth as min (-0.1 for a tenth of a millimetre)`,
+      );
+    return true;
+  };
   const groups = new Map();
   for (const x of s.fits) {
     if (x.poses && !x.poses.includes(s.pose)) continue; // a fit for some poses only: the folded screen over the keys
@@ -2054,6 +2188,13 @@ export function checkAssembly(s) {
       continue;
     }
     if (x.silent) continue; // lets a pair overlap, and has nothing to report
+    const key = x.note || `${x.a} / ${x.b}`,
+      lo = x.min != null ? x.num(x.min) : -Infinity,
+      hi = x.max != null ? x.num(x.max) : Infinity,
+      allowed = x.overlap === 'allowed';
+    // (refused on every kind of fit: on an engage, seat or shaft fit a min says only how deep the two may overlap, and
+    // one too deep to be a press fit would still let them overlap by any amount, unsaid)
+    const sound = rangeHolds(x, key, lo, hi);
     if (x.engage != null) {
       engageFit(x);
       continue;
@@ -2073,10 +2214,8 @@ export function checkAssembly(s) {
       });
       continue;
     }
-    const A = pickIn(x.a, x),
-      key = x.note || `${x.a} / ${x.b}`;
-    const lo = x.min != null ? x.num(x.min) : -Infinity,
-      hi = x.max != null ? x.num(x.max) : Infinity;
+    if (!sound) continue;
+    const A = pickIn(x.a, x);
     const reach = Math.max(2, ...[lo, hi].filter(Number.isFinite)) + 1; // look past the range, so a gap near it is measured
     let B = pickIn(x.b, x);
     if (Array.isArray(x.b) && A.length) {
@@ -2092,22 +2231,41 @@ export function checkAssembly(s) {
       });
       continue;
     }
-    const vol = A.reduce(
-      (t, pa) => t + B.reduce((u, pb) => u + (touch(pa, pb) ? pairOverlap(pa, pb).volume : 0), 0),
-      0,
+    // the pairs that run into each other, each as the overlap check measures it
+    const hits = A.flatMap((pa) =>
+      B.flatMap((pb) => {
+        const o = touch(pa, pb) ? pairOverlap(pa, pb) : null;
+        return o?.volume > 0.01 ? [{ pa, pb, ...o }] : [];
+      }),
     );
     const near =
-      !B.length || vol > 0.01
+      !B.length || hits.length
         ? null
         : closestAt(
             A.flatMap((p) => p.polygons),
             B.flatMap((p) => p.polygons),
             reach,
           );
-    const gap = !B.length ? Infinity : vol > 0.01 ? -vol : near.gap; // negative: overlap, mm³
-    const ok = vol > 0.01 ? lo < 0 : gap >= lo && gap <= hi;
-    if (!groups.has(key)) groups.set(key, { x, lo, hi, results: [] });
-    groups.get(key).results.push({ ok, gap, id: x.a, at: near?.at || null });
+    // overlapping: how deep, the deepest of the pairs that overlap, held to -min (a press fit) unless any is allowed
+    const depth = hits.length ? Math.max(...hits.map((h) => pairDepth(h.pa, h.pb))) : null;
+    const gap = !B.length ? Infinity : depth != null ? -depth : near.gap; // negative: an overlap this deep (mm)
+    const ok = fitHolds({ lo, hi, allowed, depth, gap });
+    if (!groups.has(key)) groups.set(key, { x, lo, hi, allowed, results: [] });
+    groups.get(key).results.push({
+      ok,
+      gap,
+      ...(depth != null
+        ? {
+            depth,
+            volume: hits.reduce((t, h) => t + h.volume, 0),
+            // (JSCAD's measure: each under SEAM_SMALL, so in doubt, or of faces that don't close, so rough)
+            doubt: hits.every((h) => h.seam),
+            rough: hits.some((h) => h.rough),
+          }
+        : {}),
+      id: x.a,
+      at: near?.at || null,
+    });
   }
   // The anchor nearest a point, if one is within 20 mm: where to look
   const nearest = (pt) => {
@@ -2117,28 +2275,52 @@ export function checkAssembly(s) {
       .sort((a, b) => a.d - b.d)[0];
     return m.d <= 20 ? { near: m.k.id, distance: Number(m.d.toFixed(2)) } : {};
   };
-  for (const [key, { x, lo, hi, results }] of groups) {
+  for (const [key, { x, lo, hi, allowed, results }] of groups) {
     const worst = results.reduce((w, r) => (!r.ok && w.ok ? r : r.ok === w.ok && r.gap < w.gap ? r : w), results[0]);
-    const say = (g) =>
-      g < 0 ? `press fit, ${mm(-g)} mm³ overlap` : g === Infinity ? 'not near each other' : `closest gap ${mm(g)} mm`;
+    // a press fit only within the depth its fit allows; deeper, or where no overlap is allowed, an overlap
+    const amount = (r) => `${mm(r.depth)} mm deep (${r.rough ? 'about ' : ''}${mm(r.volume)} mm³)`;
+    const say = (r) =>
+      r.depth != null
+        ? allowed
+          ? `overlap ${mm(r.depth)} mm deep, allowed`
+          : r.ok
+            ? `press fit, ${amount(r)}`
+            : `${r.doubt ? 'may overlap' : 'overlap'} ${amount(r)}`
+        : r.gap === Infinity
+          ? 'not near each other'
+          : `closest gap ${mm(r.gap)} mm`;
+    // Out of range only by overlaps JSCAD measured under SEAM_SMALL: in doubt, so a warning, as the overlap check has it
+    const off = results.filter((r) => !r.ok),
+      // (only where too deep: one too shallow to grip, as a negative max wants, is no less so for a doubt)
+      doubted = off.length > 0 && off.every((r) => r.doubt && !(r.depth < -hi));
+    const wanted = `wanted ${lo === -Infinity ? '' : `${mm(lo)} `}to ${hi === Infinity ? 'any' : mm(hi)} mm${
+      worst.depth == null
+        ? ''
+        : Number.isFinite(lo) && lo < 0
+          ? hi < 0
+            ? ` (into each other ${mm(-hi)} to ${mm(-lo)} mm deep)`
+            : ` (into each other no deeper than ${mm(-lo)} mm)`
+          : ' (no overlap)'
+    }`;
     const n = results.length > 1 ? ` (${results.filter((r) => r.ok).length} of ${results.length} in range)` : '';
     const label = (x.label || x.a).replace(/ \(.*\)$/, '');
     const where = nearest(worst.at);
     f(
-      worst.ok ? 'pass' : 'warn',
-      `${key}: ${say(worst.gap)}${n}${
+      worst.ok ? 'pass' : doubted ? 'warn' : 'fail',
+      `${key}: ${say(worst)}${n}${
         worst.ok
           ? ''
-          : `, wanted ${lo === -Infinity ? '' : `${mm(lo)} `}to ${hi === Infinity ? 'any' : mm(hi)} mm (${results
-              .filter((r) => !r.ok)
-              .map((r) => r.id)
-              .join(', ')})${where.near ? `, ${where.distance} mm from ${where.near}` : ''}`
+          : `, ${wanted} (${off.map((r) => r.id).join(', ')})${where.near ? `, ${where.distance} mm from ${where.near}` : ''}${
+              doubted
+                ? `. "May overlap": under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`
+                : ''
+            }`
       }`,
-      `${label}: ${worst.gap < 0 ? `press fit ${mm(-worst.gap)} mm³` : worst.gap === Infinity ? 'apart' : `gap ${Number(worst.gap.toFixed(2))} mm`}${worst.ok ? '' : ' (out of range)'}`,
+      `${label}: ${worst.depth != null ? `${worst.ok && !allowed ? 'press fit' : 'overlap'} ${Number(worst.depth.toFixed(2))} mm deep` : worst.gap === Infinity ? 'apart' : `gap ${Number(worst.gap.toFixed(2))} mm`}${worst.ok ? '' : ' (out of range)'}`,
       {
         code: 'fit',
         values: {
-          ...(worst.gap < 0 ? { overlap: -worst.gap } : { gap: worst.gap }),
+          ...(worst.depth != null ? { overlap: worst.volume, depth: worst.depth } : { gap: worst.gap }),
           min: lo,
           max: hi,
           inRange: results.filter((r) => r.ok).length,
@@ -2149,7 +2331,8 @@ export function checkAssembly(s) {
           b: x.b,
           label: x.label,
           ...(s.pose ? { pose: s.pose } : {}),
-          outOfRange: results.filter((r) => !r.ok).map((r) => r.id),
+          outOfRange: off.map((r) => r.id),
+          ...(doubted ? { seam: 'small' } : {}),
           ...where,
         },
         ...(worst.at ? { at: { lo: worst.at, hi: worst.at } } : {}),
@@ -2547,15 +2730,11 @@ export function loopGaps(s) {
   });
 }
 
-// Pairs of parts that overlap, as checkAssembly finds them (fits with a negative min allowed): [[a, b, mm³, seam]],
-// seam as measureOverlap's (false, or 'small': JSCAD's measure, in doubt)
+// Pairs of parts that overlap, as checkAssembly finds them (a press fit no deeper than its fit allows, and a pair whose
+// fit says "overlap": "allowed", left out): [[a, b, mm³, seam]], seam as measureOverlap's (false, or 'small': JSCAD's
+// measure, in doubt)
 function clashesOf(s, named) {
-  const allowed = (a, b) =>
-    threaded(a, b) ||
-    s.fits.some(
-      (x) =>
-        x.min != null && x.num(x.min) < 0 && ((named(a, x.a) && named(b, x.b)) || (named(a, x.b) && named(b, x.a))),
-    );
+  const allowance = allowanceOf(s, named);
   const boxes = s.parts.map((p) => bounds(p.triangles)),
     out = [];
   for (let i = 0; i < s.parts.length; i++)
@@ -2564,14 +2743,10 @@ function clashesOf(s, named) {
         pb = s.parts[j],
         A = boxes[i],
         B = boxes[j];
-      if (
-        pa.leaf === pb.leaf ||
-        ![0, 1, 2].every((k) => A.lo[k] <= B.hi[k] + 1e-6 && B.lo[k] <= A.hi[k] + 1e-6) ||
-        allowed(pa, pb)
-      )
+      if (pa.leaf === pb.leaf || ![0, 1, 2].every((k) => A.lo[k] <= B.hi[k] + 1e-6 && B.lo[k] <= A.hi[k] + 1e-6))
         continue;
-      const { volume: v, seam } = pairOverlap(pa, pb);
-      if (v > 0.01) out.push([pa.name, pb.name, v, seam]);
+      const o = overlapBeyond(pa, pb, allowance(pa, pb));
+      if (o) out.push([pa.name, pb.name, o.volume, o.seam]);
     }
   return out;
 }
@@ -2690,7 +2865,7 @@ export function motionData(s) {
     names = mo.items.map((x) => x[0]);
   const named = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`),
     allow = [];
-  const loose = s.fits.filter((x) => x.min != null && x.num(x.min) < 0);
+  const loose = s.fits.filter((x) => x.overlap === 'allowed' || (x.min != null && x.num(x.min) < 0));
   s.parts.forEach((pa, i) =>
     s.parts.forEach((pb, j) => {
       if (

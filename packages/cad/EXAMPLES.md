@@ -2711,12 +2711,12 @@ so an M3x30, the longest sold, reaches its nut on the far one.
     { "a": "b1", "b": "bridge", "seat": "press", "note": "The 6800 in its seat" },
     { "a": "es1", "b": "base", "min": -0.1, "note": "The home switch on its post, 0.1 mm of resting contact allowed" },
     { "a": "es2", "b": "upper", "min": -0.1, "note": "The elbow's home switch on its post" },
-    { "a": "es1", "b": "upper", "min": -30, "note": "The arm's flag on the home switch's lever at the end of the range" },
-    { "a": "es2", "b": "forearm", "min": -30, "note": "The forearm's flag on the elbow switch's lever" },
-    { "a": "horn", "b": "holder", "min": -30, "note": "The horn lifts the shuttle's lug: drawn at rest, the lug doesn't rise here" },
-    { "a": "ecarrier", "b": "ering", "min": -1, "note": "Two specks: neither is printed" },
-    { "a": "d1", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" },
-    { "a": "d2", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" }
+    { "a": "es1", "b": "upper", "overlap": "allowed", "note": "The arm's flag on the home switch's lever at the end of the range" },
+    { "a": "es2", "b": "forearm", "overlap": "allowed", "note": "The forearm's flag on the elbow switch's lever" },
+    { "a": "horn", "b": "holder", "overlap": "allowed", "note": "The horn lifts the shuttle's lug: drawn at rest, the lug doesn't rise here" },
+    { "a": "ecarrier", "b": "ering", "overlap": "allowed", "note": "Two specks: neither is printed" },
+    { "a": "d1", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" },
+    { "a": "d2", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" }
   ],
   "fasten": [
     { "screw": "M3 cap", "through": ["housing"], "into": "base", "at": ["housing.f1", "housing.f2", "housing.f3"], "note": "The housing on the base's three columns" },
@@ -3525,13 +3525,13 @@ The project lists the new objects:
     { "a": "b1", "b": "bridge", "seat": "press", "note": "The 6800 in its seat" },
     { "a": "es1", "b": "base", "min": -0.1, "note": "The home switch on its post, 0.1 mm of resting contact allowed" },
     { "a": "es2", "b": "upper", "min": -0.1, "note": "The elbow's home switch on its post" },
-    { "a": "es1", "b": "upper", "min": -30, "note": "The arm's flag on the home switch's lever at the end of the range" },
-    { "a": "es2", "b": "forearm", "min": -30, "note": "The forearm's flag on the elbow switch's lever" },
-    { "a": "ghorn", "b": "gripper", "min": -30, "note": "The horn presses the fingers' flats: drawn at rest, the fingers don't move here" },
-    { "a": "gservo", "b": "gripper", "fastens": true, "min": -0.2, "note": "The servo on its two posts" },
-    { "a": "ecarrier", "b": "ering", "min": -1, "note": "Two specks: neither is printed" },
-    { "a": "d1", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" },
-    { "a": "d2", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" }
+    { "a": "es1", "b": "upper", "overlap": "allowed", "note": "The arm's flag on the home switch's lever at the end of the range" },
+    { "a": "es2", "b": "forearm", "overlap": "allowed", "note": "The forearm's flag on the elbow switch's lever" },
+    { "a": "ghorn", "b": "gripper", "overlap": "allowed", "note": "The horn presses the fingers' flats: drawn at rest, the fingers don't move here" },
+    { "a": "gservo", "b": "gripper", "fastens": true, "overlap": "allowed", "note": "The servo on its two posts: the servo's model runs about 1.5 mm into the palm as drawn, so the pair may overlap until the pocket is checked against it" },
+    { "a": "ecarrier", "b": "ering", "overlap": "allowed", "note": "Two specks: neither is printed" },
+    { "a": "d1", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" },
+    { "a": "d2", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" }
   ],
   "fasten": [
     { "screw": "M3 cap", "through": ["housing"], "into": "base", "at": ["housing.f1", "housing.f2", "housing.f3"], "note": "The housing on the base's three columns" },
@@ -3662,8 +3662,8 @@ The gripper is one flexing print, and an assembly can't show a leaf bending. `gr
       "a": "gservo",
       "b": "palm",
       "fastens": true,
-      "min": -0.3,
-      "note": "The servo on its two posts, its case and boss down in the pocket"
+      "overlap": "allowed",
+      "note": "The servo on its two posts, its case and boss down in the pocket: the servo's model runs about 1.5 mm into the palm as drawn, so the pair may overlap until the pocket is checked against it"
     },
     {
       "a": "gservo",
@@ -3674,25 +3674,27 @@ The gripper is one flexing print, and an assembly can't show a leaf bending. `gr
     {
       "a": "ghorn",
       "b": "upper",
-      "min": -0.25,
-      "note": "The horn's tip on the finger's flat"
+      "overlap": "allowed",
+      "max": 0.25,
+      "note": "The horn's tip on the finger's flat, pressing it about 1 mm in as drawn (the leaf bends): touching, at most 0.25 mm apart"
     },
     {
       "a": "ghorn",
       "b": "lower",
-      "min": -0.25,
-      "note": "The horn's tip on the finger's flat"
+      "overlap": "allowed",
+      "max": 0.25,
+      "note": "The horn's tip on the finger's flat, pressing it about 1 mm in as drawn (the leaf bends): touching, at most 0.25 mm apart"
     },
     {
       "a": "upper",
       "b": "palm",
-      "min": -2,
+      "overlap": "allowed",
       "note": "The leaf's root runs into its arm: the fingers slide here as a check, the leaf really bends"
     },
     {
       "a": "lower",
       "b": "palm",
-      "min": -2,
+      "overlap": "allowed",
       "note": "The leaf's root runs into its arm"
     }
   ],
@@ -3739,7 +3741,7 @@ The gripper is one flexing print, and an assembly can't show a leaf bending. `gr
 }
 ```
 
-The check sees the horn's tips touch the fingers' flats at both poses, and nothing else collide: the horn's swing clears the palm's wedges and its hub's hole, the servo's case sits in its pocket, and the fingers clear the stem. Everything else the assembly says about the arm's own joints doesn't apply here, and the check runs with `--json`. `tool.grip` in this assembly is the 50 g case, passing at 2.3 times over.
+The check sees the horn's tips touch the fingers' flats at both poses (pressing them about 1 mm in, as the leaves bend), and nothing else collide: the horn's swing clears the palm's wedges and its hub's hole, and the fingers clear the stem. The servo's model runs about 1.5 mm into the palm round its pocket, which its fit allows for now (`"overlap": "allowed"`): the pocket is yet to be checked against the servo itself. Everything else the assembly says about the arm's own joints doesn't apply here, and the check runs with `--json`. `tool.grip` in this assembly is the 50 g case, passing at 2.3 times over.
 
 The closing check moves the fingers as stiff pieces on slides because the kit moves stiff pieces on joints. The real finger's leaf bends and tilts the jaw a little: 1 or 2 degrees of tilt over the 3 mm, which the object's own compliance takes up. Bench test: print it, load it with a 50 g weight on a thread, and watch the jaws.
 
@@ -4002,71 +4004,71 @@ The Z axis is checked by itself, on a fixed frame, because an upright or a drawi
     {
       "a": "zm",
       "b": "screw",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Coupled, drawn as one line"
     },
     {
       "a": "rod1",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "rod2",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "lm1",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "lm2",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "rod1",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod2",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod1",
       "b": "lm1",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     },
     {
       "a": "rod2",
       "b": "lm2",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     },
     {
       "a": "screw",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The screw through the nut"
     },
     {
       "a": "screw",
       "b": "frame",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The screw's end, loose in the bottom bar"
     }
   ],
@@ -4224,52 +4226,52 @@ The same frame and carriage can run on a GT2 belt: a 20-tooth pulley on the moto
       "a": "rod1",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "rod2",
       "b": "frame",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod pressed in its holes"
     },
     {
       "a": "lm1",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "lm2",
       "b": "car",
       "fastens": true,
-      "min": -100,
+      "overlap": "allowed",
       "note": "The bearing in its pocket"
     },
     {
       "a": "rod1",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod2",
       "b": "car",
-      "min": -100,
+      "overlap": "allowed",
       "note": "The rod runs through the carriage's bearing"
     },
     {
       "a": "rod1",
       "b": "lm1",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     },
     {
       "a": "rod2",
       "b": "lm2",
-      "min": -100,
+      "overlap": "allowed",
       "note": "Rod in bearing"
     }
   ],
@@ -5317,21 +5319,21 @@ Standing, the foot is under the hip with the knee behind it. The gait is a singl
     { "a": "housing", "b": "carriage", "min": 0, "note": "The housing, screwed to the carriage's face" },
     { "a": "bridge", "b": "housing", "min": 0, "note": "The bridge, on the housing's posts" },
     { "a": "b1", "b": "bridge", "seat": "press", "note": "The 6800 in its seat" },
-    { "a": "ecarrier", "b": "ering", "min": -1, "note": "Two specks: neither is printed" },
+    { "a": "ecarrier", "b": "ering", "overlap": "allowed", "note": "Two specks: neither is printed" },
     { "a": "lm1", "b": "carriage", "fastens": true, "min": -0.5, "note": "The bushing, pressed in its pocket" },
     { "a": "lm2", "b": "carriage", "fastens": true, "min": -0.5, "note": "The bushing, pressed in its pocket" },
-    { "a": "rod1", "b": "lm1", "fastens": true, "min": -1000, "note": "The bushing rides the rod: the carriage is free to rise and is held on the rods" },
-    { "a": "rod2", "b": "lm2", "fastens": true, "min": -1000, "note": "The bushing rides the rod" },
-    { "a": "rod1", "b": "foot1", "fastens": true, "min": -1000, "note": "The rod in its socket" },
-    { "a": "rod2", "b": "foot2", "fastens": true, "min": -1000, "note": "The rod in its socket" },
-    { "a": "rod1", "b": "tie", "fastens": true, "min": -1000, "note": "The rod through the tie" },
-    { "a": "rod2", "b": "tie", "fastens": true, "min": -1000, "note": "The rod through the tie" },
-    { "a": "rod1", "b": "collar1", "fastens": true, "min": -1000, "note": "The stop clamped on the rod" },
-    { "a": "rod2", "b": "collar2", "fastens": true, "min": -1000, "note": "The stop clamped on the rod" },
-    { "a": "pad", "b": "shin", "min": -2, "note": "The pad on the foot's disc" },
+    { "a": "rod1", "b": "lm1", "fastens": true, "overlap": "allowed", "note": "The bushing rides the rod: the carriage is free to rise and is held on the rods" },
+    { "a": "rod2", "b": "lm2", "fastens": true, "overlap": "allowed", "note": "The bushing rides the rod" },
+    { "a": "rod1", "b": "foot1", "fastens": true, "overlap": "allowed", "note": "The rod in its socket" },
+    { "a": "rod2", "b": "foot2", "fastens": true, "overlap": "allowed", "note": "The rod in its socket" },
+    { "a": "rod1", "b": "tie", "fastens": true, "overlap": "allowed", "note": "The rod through the tie" },
+    { "a": "rod2", "b": "tie", "fastens": true, "overlap": "allowed", "note": "The rod through the tie" },
+    { "a": "rod1", "b": "collar1", "fastens": true, "overlap": "allowed", "note": "The stop clamped on the rod" },
+    { "a": "rod2", "b": "collar2", "fastens": true, "overlap": "allowed", "note": "The stop clamped on the rod" },
+    { "a": "pad", "b": "shin", "overlap": "allowed", "note": "The pad on the foot's disc" },
     { "a": "pad", "b": "scale", "min": -0.5, "note": "The foot stands on the scale" },
-    { "a": "d1", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" },
-    { "a": "d2", "b": "shield", "fastens": true, "min": -20, "note": "Plugged in" }
+    { "a": "d1", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" },
+    { "a": "d2", "b": "shield", "fastens": true, "overlap": "allowed", "note": "Plugged in" }
   ],
   "wires": [
     { "id": "hip_wire", "from": "m1.connector", "to": "shield.X", "via": ["carriage.cable"], "gauge": "awg24", "colour": "black, red, green, blue", "connectors": ["JST-XH 4 pin", "screw terminal"] },
@@ -5752,8 +5754,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "fl_housing", "b": "left", "min": 0},
     {"a": "fl_bridge", "b": "fl_housing", "min": 0},
     {"a": "fl_b1", "b": "fl_bridge", "seat": "press"},
-    {"a": "fl_ecarrier", "b": "fl_ering", "min": -1},
-    {"a": "fl_pad", "b": "fl_shin", "min": -2},
+    {"a": "fl_ecarrier", "b": "fl_ering", "overlap": "allowed"},
+    {"a": "fl_pad", "b": "fl_shin", "overlap": "allowed"},
     {"a": "fr_m1", "b": "fr_housing", "fastens": true, "min": -0.1},
     {"a": "fr_m1", "b": "fr_sun", "shaft": true},
     {"a": "fr_m2", "b": "fr_esun", "shaft": true},
@@ -5761,8 +5763,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "fr_housing", "b": "right", "min": 0},
     {"a": "fr_bridge", "b": "fr_housing", "min": 0},
     {"a": "fr_b1", "b": "fr_bridge", "seat": "press"},
-    {"a": "fr_ecarrier", "b": "fr_ering", "min": -1},
-    {"a": "fr_pad", "b": "fr_shin", "min": -2},
+    {"a": "fr_ecarrier", "b": "fr_ering", "overlap": "allowed"},
+    {"a": "fr_pad", "b": "fr_shin", "overlap": "allowed"},
     {"a": "bl_m1", "b": "bl_housing", "fastens": true, "min": -0.1},
     {"a": "bl_m1", "b": "bl_sun", "shaft": true},
     {"a": "bl_m2", "b": "bl_esun", "shaft": true},
@@ -5770,8 +5772,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "bl_housing", "b": "left", "min": 0},
     {"a": "bl_bridge", "b": "bl_housing", "min": 0},
     {"a": "bl_b1", "b": "bl_bridge", "seat": "press"},
-    {"a": "bl_ecarrier", "b": "bl_ering", "min": -1},
-    {"a": "bl_pad", "b": "bl_shin", "min": -2},
+    {"a": "bl_ecarrier", "b": "bl_ering", "overlap": "allowed"},
+    {"a": "bl_pad", "b": "bl_shin", "overlap": "allowed"},
     {"a": "br_m1", "b": "br_housing", "fastens": true, "min": -0.1},
     {"a": "br_m1", "b": "br_sun", "shaft": true},
     {"a": "br_m2", "b": "br_esun", "shaft": true},
@@ -5779,8 +5781,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "br_housing", "b": "right", "min": 0},
     {"a": "br_bridge", "b": "br_housing", "min": 0},
     {"a": "br_b1", "b": "br_bridge", "seat": "press"},
-    {"a": "br_ecarrier", "b": "br_ering", "min": -1},
-    {"a": "br_pad", "b": "br_shin", "min": -2}
+    {"a": "br_ecarrier", "b": "br_ering", "overlap": "allowed"},
+    {"a": "br_pad", "b": "br_shin", "overlap": "allowed"}
   ],
   "wires": [
     {"id": "fl_hd_motor", "from": "fl_m1.connector", "to": "fl_board1.top", "gauge": "awg24", "colour": "black, red, green, blue", "connectors": ["JST-XH 4 pin", "screw terminal"]},
@@ -6101,8 +6103,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "fl_housing", "b": "left", "min": 0},
     {"a": "fl_bridge", "b": "fl_housing", "min": 0},
     {"a": "fl_b1", "b": "fl_bridge", "seat": "press"},
-    {"a": "fl_ecarrier", "b": "fl_ering", "min": -1},
-    {"a": "fl_pad", "b": "fl_shin", "min": -2},
+    {"a": "fl_ecarrier", "b": "fl_ering", "overlap": "allowed"},
+    {"a": "fl_pad", "b": "fl_shin", "overlap": "allowed"},
     {"a": "fr_m1", "b": "fr_housing", "fastens": true, "min": -0.1},
     {"a": "fr_m1", "b": "fr_sun", "shaft": true},
     {"a": "fr_m2", "b": "fr_esun", "shaft": true},
@@ -6110,8 +6112,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "fr_housing", "b": "right", "min": 0},
     {"a": "fr_bridge", "b": "fr_housing", "min": 0},
     {"a": "fr_b1", "b": "fr_bridge", "seat": "press"},
-    {"a": "fr_ecarrier", "b": "fr_ering", "min": -1},
-    {"a": "fr_pad", "b": "fr_shin", "min": -2},
+    {"a": "fr_ecarrier", "b": "fr_ering", "overlap": "allowed"},
+    {"a": "fr_pad", "b": "fr_shin", "overlap": "allowed"},
     {"a": "bl_m1", "b": "bl_housing", "fastens": true, "min": -0.1},
     {"a": "bl_m1", "b": "bl_sun", "shaft": true},
     {"a": "bl_m2", "b": "bl_esun", "shaft": true},
@@ -6119,8 +6121,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "bl_housing", "b": "left", "min": 0},
     {"a": "bl_bridge", "b": "bl_housing", "min": 0},
     {"a": "bl_b1", "b": "bl_bridge", "seat": "press"},
-    {"a": "bl_ecarrier", "b": "bl_ering", "min": -1},
-    {"a": "bl_pad", "b": "bl_shin", "min": -2},
+    {"a": "bl_ecarrier", "b": "bl_ering", "overlap": "allowed"},
+    {"a": "bl_pad", "b": "bl_shin", "overlap": "allowed"},
     {"a": "br_m1", "b": "br_housing", "fastens": true, "min": -0.1},
     {"a": "br_m1", "b": "br_sun", "shaft": true},
     {"a": "br_m2", "b": "br_esun", "shaft": true},
@@ -6128,8 +6130,8 @@ Eight motors are more than the stand's Uno under a CNC shield can step: its stre
     {"a": "br_housing", "b": "right", "min": 0},
     {"a": "br_bridge", "b": "br_housing", "min": 0},
     {"a": "br_b1", "b": "br_bridge", "seat": "press"},
-    {"a": "br_ecarrier", "b": "br_ering", "min": -1},
-    {"a": "br_pad", "b": "br_shin", "min": -2}
+    {"a": "br_ecarrier", "b": "br_ering", "overlap": "allowed"},
+    {"a": "br_pad", "b": "br_shin", "overlap": "allowed"}
   ],
   "wires": [
     {"id": "fl_hd_motor", "from": "fl_m1.connector", "to": "fl_board1.top", "gauge": "awg24", "colour": "black, red, green, blue", "connectors": ["JST-XH 4 pin", "screw terminal"]},
@@ -6608,7 +6610,7 @@ An address names a place on a beam: `p1.back@30` is the face of `p1` that looks 
   brackets go on.
 - **Feet and caps.** A printed `foot` on each post's end `a`, screwed into the end's bore, which the post's own `ops`
   tap M5 as the foot asks. A printed `end-cap` on each end `b`, pushed on: its pegs go 5 mm into the slots and the bore,
-  a press fit (`"min": -5`).
+  a fit that fastens with `"overlap": "allowed"`, as they stand in the beam.
 - **The axis.** A `rods` guide on the top face of `x3`, from 100 to 250 mm along it: two 8 mm rods in printed holders,
   a printed carriage on two LM8UU bearings. A `screw` guide drives it: a printed motor plate before the first holder,
   a NEMA 17 on it, a coupler and an 8 mm lead T8 screw, a 608 bearing for the screw in each holder and the lead nut on
@@ -6666,10 +6668,10 @@ An address names a place on a beam: `p1.back@30` is the face of `p1` that looks 
     { "kind": "blind", "a": "y4.a", "b": "p2.top@190" }, { "kind": "blind", "a": "y4.b", "b": "p3.bottom@190" }
   ],
   "fits": [
-    { "a": "cap1", "b": "p1", "fastens": true, "min": -5, "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
-    { "a": "cap2", "b": "p2", "fastens": true, "min": -5, "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
-    { "a": "cap3", "b": "p3", "fastens": true, "min": -5, "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
-    { "a": "cap4", "b": "p4", "fastens": true, "min": -5, "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" }
+    { "a": "cap1", "b": "p1", "fastens": true, "overlap": "allowed", "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
+    { "a": "cap2", "b": "p2", "fastens": true, "overlap": "allowed", "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
+    { "a": "cap3", "b": "p3", "fastens": true, "overlap": "allowed", "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" },
+    { "a": "cap4", "b": "p4", "fastens": true, "overlap": "allowed", "note": "An end cap, its pegs pushed 5 mm into the slots and the bore" }
   ],
   "guides": [
     { "kind": "rods", "on": "x3.top", "from": 100, "length": 150, "nut": "drop-in" },

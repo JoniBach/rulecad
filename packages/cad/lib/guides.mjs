@@ -425,14 +425,14 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     // the rods pressed into the holders, run through the bearings; the bearings pressed into the carriage
     for (const r of rods)
       fits.push(
-        { a: r, b: ha, fastens: true, min: -100, note: 'The rod pressed through its holder' },
-        { a: r, b: hb, fastens: true, min: -100, note: 'The rod pressed through its holder' },
-        { a: r, b: cid, min: -100, note: "The rod runs through the carriage's bearing" },
+        { a: r, b: ha, fastens: true, overlap: 'allowed', note: 'The rod pressed through its holder' },
+        { a: r, b: hb, fastens: true, overlap: 'allowed', note: 'The rod pressed through its holder' },
+        { a: r, b: cid, overlap: 'allowed', note: "The rod runs through the carriage's bearing" },
       );
     lms.forEach((x, k) =>
       fits.push(
-        { a: x, b: cid, fastens: true, min: -100, note: 'The bearing pressed into its pocket' },
-        { a: rods[k], b: x, min: -100, note: 'Rod in bearing' },
+        { a: x, b: cid, fastens: true, overlap: 'allowed', note: 'The bearing pressed into its pocket' },
+        { a: rods[k], b: x, overlap: 'allowed', note: 'Rod in bearing' },
       ),
     );
     const record = {
@@ -547,16 +547,22 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         : [];
       fits.push(
         { a: mo, b: plate, fastens: true, min: -0.1, note: "The motor's face on its plate" },
-        { a: mo, b: cp, min: -100, note: "The motor's shaft in the coupler" },
-        { a: sw, b: cp, min: -100, note: 'The screw in the coupler' },
-        { a: sw, b: nt, min: -100, note: 'The screw through its nut' },
-        { a: sw, b: cid, min: -100, note: 'The screw through the carriage' },
-        { a: nt, b: cid, fastens: true, min: -100, note: 'The nut in its bore, its flange screwed on' },
-        { a: sw, b: ha, min: -100, note: 'The screw through holder a' },
-        { a: sw, b: hb, min: -100, note: 'The screw into holder b' },
+        { a: mo, b: cp, overlap: 'allowed', note: "The motor's shaft in the coupler" },
+        { a: sw, b: cp, overlap: 'allowed', note: 'The screw in the coupler' },
+        { a: sw, b: nt, overlap: 'allowed', note: 'The screw through its nut' },
+        { a: sw, b: cid, overlap: 'allowed', note: 'The screw through the carriage' },
+        { a: nt, b: cid, fastens: true, overlap: 'allowed', note: 'The nut in its bore, its flange screwed on' },
+        { a: sw, b: ha, overlap: 'allowed', note: 'The screw through holder a' },
+        { a: sw, b: hb, overlap: 'allowed', note: 'The screw into holder b' },
         ...sup.flatMap((x, k) => [
-          { a: x, b: k ? hb : ha, fastens: true, min: -100, note: "The screw's bearing pressed into its holder" },
-          { a: sw, b: x, min: -100, note: 'The screw in its bearing' },
+          {
+            a: x,
+            b: k ? hb : ha,
+            fastens: true,
+            overlap: 'allowed',
+            note: "The screw's bearing pressed into its holder",
+          },
+          { a: sw, b: x, overlap: 'allowed', note: 'The screw in its bearing' },
         ]),
       );
       legFastens(plate, pm, `${sc.id}: the motor plate's leg`, sc.id);
@@ -587,7 +593,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       added.push({ id: es.sw, bought: es.set, at: `${es.mount}.switch`, guideOf: id });
       fits.push(
         { a: es.sw, b: es.mount, fastens: true, min: -0.1, note: 'The switch screwed to its mount' },
-        { a: es.sw, b: cid, min: -1, note: 'The flag on the lever, at home' },
+        { a: es.sw, b: cid, overlap: 'allowed', note: 'The flag on the lever, at home' },
       );
       es.model.screws.forEach((x, k) =>
         fasten.push({
@@ -751,7 +757,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         a: nid,
         b: bid,
         fastens: true,
-        min: -100,
+        overlap: 'allowed',
         note: `${nid} in ${bid}'s ${q.name} slot, held there by the rail's screws`,
       });
     }
@@ -990,7 +996,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     });
     fits.push(
       { a: mo, b: plate, fastens: true, min: -0.1, note: "The motor's face under its plate" },
-      { a: mo, b: pu, min: -100, note: "The motor's shaft in the pulley" },
+      { a: mo, b: pu, overlap: 'allowed', note: "The motor's shaft in the pulley" },
       { a: il, b: blk, fastens: true, min: -0.1, note: "The idler on its axle, on the block's ring" },
     );
     const spec = joints.find((x) => x.id === jid);

@@ -578,9 +578,9 @@ test(
           { id: 'elbow', type: 'revolute', parent: 'upper.tip', child: 'fore.base', min: -150, max: 150 },
         ],
         fits: [
-          { a: 'upper', b: 'fore', min: -1000, silent: true },
-          { a: 'm0', b: 'upper', min: -1000, silent: true },
-          { a: 'm1', b: 'fore', min: -1000, silent: true, fastens: true, note: 'The motor, on four screws' },
+          { a: 'upper', b: 'fore', overlap: 'allowed', silent: true },
+          { a: 'm0', b: 'upper', overlap: 'allowed', silent: true },
+          { a: 'm1', b: 'fore', overlap: 'allowed', silent: true, fastens: true, note: 'The motor, on four screws' },
         ],
         loads: [{ joint: 'elbow', torque: 0.05 }],
         wires: [{ id: 'm1', from: 'upper.connector', to: 'fore.connector', gauge: 'awg22' }],

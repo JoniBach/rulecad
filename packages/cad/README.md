@@ -510,12 +510,21 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   "fits": [ { "a": "cap.cap", "b": "switch.stem", "min": "-x1c.hole_comp", "max": "x1c.fit", "note": "Slot over the stem" } ] }
 ```
 
-- **fit** assemblies check how parts go together: no overlaps (unless a fit allows a press fit with a negative
-  `min`), and the closest gap for each `fit` within its range. Supports are left out: they're snipped off first.
+- **fit** assemblies check how parts go together: no overlaps, and the closest gap for each `fit` within its range,
+  from `min` to `max` in millimetres; a gap outside it fails (within 1 µm of a bound passes). A negative `min` is a
+  press fit: the two may run into each other no deeper than that, measured as a depth (the volume they share over the
+  area where they meet), so a knob 1 mm into a block fails a fit whose `min` is -0.05. A negative `max` asks for at
+  least that depth, for a press fit that must grip. Round a pin pressed into its hole the depth reads a little deeper
+  than the interference (0.33 mm for 0.3 mm round a 3 mm pin). A `min` below -1 is
+  refused as deeper than any press fit, and a `min` above its `max` is refused (`fit.range`), on a fit of any kind
+  (a gap, an `engage`, a `seat`, a `shaft`). Where two parts may overlap by any amount (a rod through a part, an end
+  cap's pegs in a beam, a reference part drawn into another), say so with `"overlap": "allowed"` in place of the
+  `min`. Supports are left out: they're snipped off first.
   Overlaps are measured by Manifold where it is installed and can read both parts; else by JSCAD, whose unions can
   leave seams open (a flat face of no thickness across a bore). Such a face measures nothing, by itself or beside a
   real overlap, which fails by its own volume. An overlap under 0.5 mm³ that only JSCAD measured is a warning that
-  says how to measure it with Manifold, not a failure, and `--sweep` through one warns that the parts "may hit".
+  says how to measure it with Manifold, not a failure (in the overlap check and in a fit it puts out of range), and
+  `--sweep` through one warns that the parts "may hit".
   Where JSCAD finds faces that close into no solid and are no flat film, the overlap still fails, its volume given as
   "about", with the same advice.
   Objects with `"role": "reference"` (the MX switch) model things you don't print: drawn faint, never exported.
@@ -711,8 +720,9 @@ paste: `{ "screw": "M2 cap", "through": ["pcb.board"], "into": "case.body", "hol
 read from the fit's `fastener` (`M2x6`), else from a thread set the holes fit's `depth` names (`m2.insert_length`),
 else from the board's holes as drawn: the largest metric thread narrower than the narrowest hole. `cad add fasten
 <project>/<assembly> --from-fits` writes it in their place: the holes fit goes, the fit that fastens keeps its gap
-range (`min`, `max`) with `fastens`, `fastener` and `count` taken off, or goes too where it had no range. `--screw "M2x8
-countersunk"` gives another screw. Screws driven from below (`"direction": "up"`) are left for you to write.
+range (`min`, `max`) and its `"overlap": "allowed"` with `fastens`, `fastener` and `count` taken off, or goes too where
+it had neither. `--screw "M2x8 countersunk"` gives another screw. Screws driven from below (`"direction": "up"`) are
+left for you to write.
 
 `cad list` counts every fixing (`fasten.count`): each screw, nut, washer and insert a `fasten` placed (a component's
 too), a motor's mounting screws where a fit that `fastens` holds it (as many as its holes, at the length its mount
@@ -1002,8 +1012,9 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   (`"at": "x1.a"`); its anchor `b1` is its screw's, and its `ops` say the tap the end needs. In a mechanism, hold it
   as anything else is held: a foot by a `fasten` of its screw into the beam (`{ "screw": "M5 cap", "through": ["foot1"],
   "into": "p1", "at": ["foot1.b1"] }`, the beam's end tapped as its `ops` say), and an end cap by a fit that fastens,
-  its pegs a press fit (`"min": -5`). The overlap check measures an end cap without its pegs, which stand in the beam,
-  and an in-slot panel edge or a slot cover by what stands above the face alone: the rest lies in the slot by design.
+  its pegs standing in the beam (`"overlap": "allowed"`). The overlap check measures an end cap without its pegs, which
+  stand in the beam, and an in-slot panel edge or a slot cover by what stands above the face alone: the rest lies in the
+  slot by design.
   A panel item (below) holds its sheet with clips; a panel corner or an in-slot edge is placed by hand as an item.
 - A `bracket`, `gusset`, `splice`, `hidden` or `anchor` join with a bought fitting's set by name (`"fitting":
   "fitting-motedis-bracket-20-b6"`, @rulecad/frames' README, Bought fittings) adds that fitting as an item placed

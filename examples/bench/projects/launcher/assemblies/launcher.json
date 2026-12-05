@@ -459,9 +459,9 @@
     {
       "a": "pin_e",
       "b": "barrel",
-      "min": "0 - 0.3",
+      "min": "0 - pin_e.lip",
       "max": "x1c.fit",
-      "note": "and through the cartridge's wall"
+      "note": "and through the cartridge's wall: its barb no deeper than its lip (0.3 mm into the round hole, measured a little more)"
     },
     {
       "a": "pin_f",
@@ -473,9 +473,9 @@
     {
       "a": "pin_f",
       "b": "barrel",
-      "min": "0 - 0.3",
+      "min": "0 - pin_f.lip",
       "max": "x1c.fit",
-      "note": "and through the cartridge's wall"
+      "note": "and through the cartridge's wall: its barb no deeper than its lip (0.3 mm into the round hole, measured a little more)"
     }
   ],
   "pose": "rest"

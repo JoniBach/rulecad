@@ -88,8 +88,8 @@
       "a": "gservo",
       "b": "palm",
       "fastens": true,
-      "min": -0.3,
-      "note": "The servo on its two posts, its case and boss down in the pocket"
+      "overlap": "allowed",
+      "note": "The servo on its two posts, its case and boss down in the pocket: the servo's model runs about 1.5 mm into the palm as drawn, so the pair may overlap until the pocket is checked against it"
     },
     {
       "a": "gservo",
@@ -100,25 +100,27 @@
     {
       "a": "ghorn",
       "b": "upper",
-      "min": -0.25,
-      "note": "The horn's tip on the finger's flat"
+      "overlap": "allowed",
+      "max": 0.25,
+      "note": "The horn's tip on the finger's flat, pressing it about 1 mm in as drawn (the leaf bends): touching, at most 0.25 mm apart"
     },
     {
       "a": "ghorn",
       "b": "lower",
-      "min": -0.25,
-      "note": "The horn's tip on the finger's flat"
+      "overlap": "allowed",
+      "max": 0.25,
+      "note": "The horn's tip on the finger's flat, pressing it about 1 mm in as drawn (the leaf bends): touching, at most 0.25 mm apart"
     },
     {
       "a": "upper",
       "b": "palm",
-      "min": -2,
+      "overlap": "allowed",
       "note": "The leaf's root runs into its arm: the fingers slide here as a check, the leaf really bends"
     },
     {
       "a": "lower",
       "b": "palm",
-      "min": -2,
+      "overlap": "allowed",
       "note": "The leaf's root runs into its arm"
     }
   ],

@@ -149,7 +149,7 @@ test('building it: the order worked out and refused when nothing reaches a part;
       ],
       fits: [
         { a: 'brg', b: 'housing', seat: 'press' },
-        { a: 'pin', b: 'brg', engage: 5, min: -1000 },
+        { a: 'pin', b: 'brg', engage: 5, overlap: 'allowed' },
       ],
     });
     const spindle = JSON.parse(cad('order', 'home/spindle', '--json')).steps.flatMap((x) => x.items);

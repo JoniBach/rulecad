@@ -1,0 +1,9 @@
+{
+  "check": "fit-range",
+  "about": "the same knob 0.04 mm into the block is a press fit within 0.05 mm, and passes",
+  "finding": "cad-assembly-6",
+  "code": "fit",
+  "level": "pass",
+  "text": "0.04 mm deep",
+  "must_not": [{ "code": "fit", "level": "fail" }]
+}

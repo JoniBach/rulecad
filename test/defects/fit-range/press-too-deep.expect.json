@@ -1,0 +1,8 @@
+{
+  "check": "fit-range",
+  "about": "a knob pressed 1 mm into a block fails a press fit that allows 0.05 mm",
+  "finding": "cad-assembly-6",
+  "code": "fit",
+  "level": "fail",
+  "text": "1 mm deep"
+}
