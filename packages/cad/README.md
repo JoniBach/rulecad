@@ -500,8 +500,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 - **fit** assemblies check how parts go together: no overlaps, and the closest gap for each `fit` within its range,
   from `min` to `max` in millimetres; a gap outside it fails (within 1 µm of a bound passes). A negative `min` is a
   press fit: the two may run into each other no deeper than that, measured as a depth (the volume they share over the
-  area where they meet), so a knob 1 mm into a block fails a fit whose `min` is -0.05; round a pin pressed into its
-  hole it reads a little deeper than the interference (0.33 mm for 0.3 mm round a 3 mm pin). A `min` below -1 is
+  area where they meet), so a knob 1 mm into a block fails a fit whose `min` is -0.05. A negative `max` asks for at
+  least that depth, for a press fit that must grip. Round a pin pressed into its hole the depth reads a little deeper
+  than the interference (0.33 mm for 0.3 mm round a 3 mm pin). A `min` below -1 is
   refused as deeper than any press fit, and a `min` above its `max` is refused (`fit.range`), on a fit of any kind
   (a gap, an `engage`, a `seat`, a `shaft`). Where two parts may overlap by any amount (a rod through a part, an end
   cap's pegs in a beam, a reference part drawn into another), say so with `"overlap": "allowed"` in place of the

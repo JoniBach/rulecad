@@ -95,7 +95,7 @@
         "count": { "$ref": "#/$defs/expr", "description": "With fastener: how many" },
         "access": { "type": "string", "description": "<item>.<anchor>: where the screw's tool comes from, its z axis pointing out along the screw. Whatever stands on that line goes on after the screw; if nothing can, assembly.order says so" },
         "min": { "$ref": "#/$defs/expr", "description": "The smallest gap between a and b (mm). Negative for a press fit: they may run into each other no deeper than this, as measured (-0.1 for a tenth of a millimetre). A min below -1 is refused: where they may overlap by any amount, give \"overlap\": \"allowed\" in its place" },
-        "max": { "$ref": "#/$defs/expr", "description": "The largest gap between a and b (mm). A gap outside min to max fails" },
+        "max": { "$ref": "#/$defs/expr", "description": "The largest gap between a and b (mm). A gap outside min to max fails. Negative for a press fit that must grip: they run into each other at least this deep" },
         "overlap": { "enum": ["allowed"], "description": "a and b may overlap by any amount (a rod through a part, an end cap's pegs in a beam, a reference part drawn into another): the overlap check leaves the pair alone, and a gap is still held to min and max where they are given" },
         "note": { "type": "string" },
         "label": { "type": "string" },

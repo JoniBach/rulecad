@@ -1943,15 +1943,20 @@ const FIT_NEAR = 1e-3, // mm: 1 µm
   PRESS_DEEPEST = 1; // mm
 /**
  * Whether a fit holds (Hardening 2.26, #383): an overlap no deeper than -lo (a press fit; none where lo is 0 or more,
- * or not given), or any where the fit says "overlap": "allowed"; else a gap from lo to hi. Each bound is held within
- * 1 µm.
+ * or not given) and, where hi is negative, at least -hi deep (a press fit that must grip), or any where the fit says
+ * "overlap": "allowed"; else a gap from lo to hi. Each bound is held within 1 µm.
  * @param {{ lo: number, hi: number, allowed?: boolean, depth?: number | null, gap?: number }} r lo and hi the fit's
  *   range (mm; -Infinity and Infinity where not given), depth how deep the two run into each other (mm; null where they
  *   don't), gap the closest gap between them where they don't (mm)
  * @returns {boolean}
  */
 export function fitHolds({ lo, hi, allowed = false, depth = null, gap = Infinity }) {
-  if (depth != null) return allowed || depth <= (Number.isFinite(lo) ? Math.max(0, -lo) : 0) + FIT_NEAR; // (no min: no overlap)
+  if (depth != null)
+    return (
+      allowed ||
+      (depth <= (Number.isFinite(lo) ? Math.max(0, -lo) : 0) + FIT_NEAR && // (no min: no overlap)
+        depth >= -hi - FIT_NEAR) // (a negative max: at least that deep)
+    );
   return gap >= lo - FIT_NEAR && gap <= hi + FIT_NEAR;
 }
 // How deep a fit lets its two parts run into each other (mm): any depth where it says "overlap": "allowed" (or where
@@ -2286,12 +2291,15 @@ export function checkAssembly(s) {
           : `closest gap ${mm(r.gap)} mm`;
     // Out of range only by overlaps JSCAD measured under SEAM_SMALL: in doubt, so a warning, as the overlap check has it
     const off = results.filter((r) => !r.ok),
-      doubted = off.length > 0 && off.every((r) => r.doubt);
+      // (only where too deep: one too shallow to grip, as a negative max wants, is no less so for a doubt)
+      doubted = off.length > 0 && off.every((r) => r.doubt && !(r.depth < -hi));
     const wanted = `wanted ${lo === -Infinity ? '' : `${mm(lo)} `}to ${hi === Infinity ? 'any' : mm(hi)} mm${
       worst.depth == null
         ? ''
         : Number.isFinite(lo) && lo < 0
-          ? ` (into each other no deeper than ${mm(-lo)} mm)`
+          ? hi < 0
+            ? ` (into each other ${mm(-hi)} to ${mm(-lo)} mm deep)`
+            : ` (into each other no deeper than ${mm(-lo)} mm)`
           : ' (no overlap)'
     }`;
     const n = results.length > 1 ? ` (${results.filter((r) => r.ok).length} of ${results.length} in range)` : '';

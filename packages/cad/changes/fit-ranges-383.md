@@ -8,7 +8,7 @@ bump: minor
 - A fit with a negative `min` let two parts overlap by any amount: a 10 mm cube pressed 8 mm into a block passed a
   fit of `min: -0.05`, and the overlap check let it through as well. An overlap is now measured as a depth in mm (the
   volume the two share over the area where they meet) and held to `min`: a press fit may go no deeper than `-min`,
-  and the overlap check fails the pair beyond that depth. A fit's message says "press fit, 0.04 mm deep" only within
+  and the overlap check fails the pair beyond that depth. A negative `max` holds it to at least that depth. A fit's message says "press fit, 0.04 mm deep" only within
   that depth, and "overlap 1 mm deep" beyond it; the finding's `values` keep `overlap` (mm³) with `depth` (mm) beside
   it.
 - A fit whose gap is outside its range now fails (`cad check` exits 1); it was only a warning.

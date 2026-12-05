@@ -63,6 +63,9 @@ test('a fit holds an overlap to its depth and a gap to its range, and fails outs
     // the same switch on a fit that measures no gap (engage: how far one part is on the other): refused all the same
     knob('switch-engage', -8, { min: -1000, engage: 5 });
     knob('no-min', -1, { max: 0.1 }); // no min: no overlap at all, and nothing to refuse
+    // a negative max: a press fit that must grip, at least 0.05 mm deep and no deeper than 0.1
+    knob('grip-shallow', -0.03, { min: -0.1, max: -0.05 });
+    knob('grip', -0.08, { min: -0.1, max: -0.05 });
 
     for (const [name, deep] of [
       ['deep-1', 1],
@@ -146,6 +149,21 @@ test('a fit holds an overlap to its depth and a gap to its range, and fails outs
       assert.deepEqual(r.range, [], r.out);
       assert.equal(r.fit[0].level, 'fail', JSON.stringify(r.fit));
       assert.match(r.fit[0].text, /overlap 1 mm deep/);
+    }
+    {
+      const r = run('grip-shallow');
+      assert.equal(r.status, 1, r.out);
+      assert.deepEqual(
+        r.fit.map((x) => x.level),
+        ['fail'],
+        JSON.stringify(r.fit),
+      );
+      assert.match(r.fit[0].text, /overlap 0\.03 mm deep .*\(into each other 0\.05 to 0\.1 mm deep\)/);
+    }
+    {
+      const r = run('grip');
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.fit[0].text, /press fit, 0\.08 mm deep/);
     }
 
     // A pin 5 mm across pressed into a hole 4.8 mm across: 0.1 mm deep all round, however long the pin
