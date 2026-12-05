@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same M8 cap screws into M8 threads drawn to print: the screw ends in a thread that holds it",
+  "code": "fasten.end",
+  "level": "pass",
+  "must_not": ["fasten.end"]
+}

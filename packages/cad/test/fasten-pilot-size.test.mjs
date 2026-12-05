@@ -208,3 +208,70 @@ export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], cen
     done();
   }
 });
+
+test("fasten: a thread drawn to print for a larger screw holds nothing: its tips stand clear of the screw's crests", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // A bought M8 cap screw in an M10 thread printed in the base (tips 8.874 mm across as fixings draws them): the hole
+    // passes for a thread drawn to print, and its teeth do not reach the M8 screw's 8 mm crests. Its twin, the M8
+    // thread, holds.
+    object(
+      ws,
+      'pw/base',
+      {
+        uses: ['x1c'],
+        variables: { size: { value: 'M10', choice: ['M8', 'M10'], rule: 'The thread drawn' } },
+      },
+      `import jscad from '@jscad/modeling'
+const { cuboid } = jscad.primitives
+export function main (v) {
+  const block = cuboid({ size: [40, 20, 24], center: [0, 0, 12] })
+  return v.ops.subtract(block, ...[-12, 12].map((x) => v.fixings.hole(v.size, { kind: 'thread', depth: 22, at: [x, 0, 24] })))
+}
+`,
+    );
+    object(
+      ws,
+      'pw/bracket',
+      { uses: ['x1c'], anchors: { h1: { at: [-12, 0, 6], axis: [0, 0, 1] }, h2: { at: [12, 0, 6], axis: [0, 0, 1] } } },
+      `import jscad from '@jscad/modeling'
+const { cuboid } = jscad.primitives
+export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], center: [0, 0, 3] }), ...[-12, 12].map((x) => v.fixings.hole('M8', { depth: 6, at: [x, 0, 6] }))) }
+`,
+    );
+    fs.writeFileSync(
+      path.join(ws, 'projects/pw/project.json'),
+      JSON.stringify({ name: 'pw', material: 'PLA', objects: ['base', 'bracket'] }),
+    );
+    const file = path.join(ws, 'projects/pw/assemblies/joint.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const at = (size) => {
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          title: 'A bracket on bought screws in a printed thread',
+          kind: 'fit',
+          items: [
+            { id: 'base', object: 'base', set: { size } },
+            { id: 'bracket', object: 'bracket', at: [0, 0, 24] },
+          ],
+          fits: [{ a: 'bracket', b: 'base', min: 0, max: 0.05, note: 'The bracket sits on the base' }],
+          fasten: [{ screw: 'M8x30 cap', through: ['bracket'], into: 'base', at: ['bracket.h1', 'bracket.h2'] }],
+        }),
+      );
+      return cad.findings('check', 'pw/joint', '--json').find((x) => x.code === 'fasten.end');
+    };
+    const wide = at('M10');
+    assert.equal(wide?.level, 'fail', JSON.stringify(wide));
+    assert.match(
+      wide.text,
+      /a thread drawn to print whose tips are [\d.]+ mm across, as wide as the M8 screw \(8 mm\)/,
+    );
+    assert.match(wide.text, /v\.fixings\.hole\('M8', \{ kind: 'thread', mate: 'bought' \}\)/);
+    const own = at('M8');
+    assert.equal(own?.level, 'pass', JSON.stringify(own));
+    assert.match(own.text, /in a thread drawn to print/);
+  } finally {
+    done();
+  }
+});

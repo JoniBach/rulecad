@@ -881,7 +881,7 @@ function threadHole(F, fx, { kind, d, free, drilled, comp, tol }) {
         ? `${short} (the part is not printed: drilled as drawn)`
         : take
           ? `${short} (${mm(r3(d))} mm drawn less ${comp.name} ${mm(take)} mm${held ? `, held at the thread's basic minor diameter, ${mm(D1)} mm` : ''}; ${comp.name} is ${trust(comp.kind)}, so the size printed is an estimate)`
-          : `${short} (the size drawn: the printer's hole_comp is 0, so the size printed is an estimate)`;
+          : `${short} (the size drawn: the printer has no hole_comp, so a printed hole is taken as drawn, an estimate)`;
     return { hole: printed, diameter: printed, drawn: r3(d), comp: take, short, says };
   }
   if (kind === 'thread') {
@@ -2087,6 +2087,17 @@ export function fastenOf(s, worlds, opts = {}) {
               end.insert = null;
             }
           }
+        } else if (threaded && !fx.printed && end.free >= fx.major - 1e-9) {
+          // (a thread drawn for a larger screw: its tips stand clear of this one's crests, so its teeth hold nothing,
+          // and fixings' stripping refuses the hole: issue #710)
+          say(
+            'fasten.end',
+            'fail',
+            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread', mate: 'bought' })), or use the screw the thread is drawn for`,
+            endValues,
+          );
+          bad = true;
+          return;
         } else if (threaded) {
           end.kind = 'thread';
           end.hole = fx.printed ? null : threadHole(F, fx, { kind: 'thread', free: end.free, tol: sizeTol });

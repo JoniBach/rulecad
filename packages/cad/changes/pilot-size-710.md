@@ -16,10 +16,14 @@ bump: patch
   figure, so the size printed is an estimate, and `fasten.end` says so. A hole in a part that is not printed (a
   reference, a circuit board) is taken as drawn. A thread drawn to print is taken by its drawn tips, as fixings draws
   it for a printed bolt or for a bought screw.
+- A bought screw into a thread drawn to print for a larger screw (an M8 screw in a printed M10 thread, whose tips stand
+  clear of the screw's crests) passed `fasten.end` and was worked on the standard's full tooth. Its teeth hold nothing:
+  `fasten.end` now fails, naming the thread to draw.
 
 For someone upgrading: margins and torque limits on screws into pilots, tapped holes and printed threads fall. An M3
-screw 5 mm into the kit's 2.9 mm pilot in PLA (2.8 mm as printed) is now worked out to strip at about 300 N where it
-was about 830 N, so the torque to tighten it to falls from about 0.25 N m to 0.09 N m, and a torque given above about
-0.18 N m now fails `fasten.torque` (before, up to 0.5 N m passed or warned). These are estimates on a cut thread's sum: a screw that forms its
-own thread pushes plastic into the tooth, so it may hold more, until the M3 pilot coupon's strip torque is measured.
+screw 5 mm into the kit's 2.9 mm pilot in PLA (2.8 mm as printed) is now worked out to strip at about 300 N where it was
+about 830 N, so the most torque its thread takes falls from about 0.25 N m to 0.09 N m, which `fasten.seat` and `cad
+order` now give as the torque to tighten to; a torque given above about 0.18 N m now fails `fasten.torque` (before, up
+to 0.5 N m passed or warned). These are estimates on a cut thread's sum: a screw that forms its own thread pushes
+plastic into the tooth, so it may hold more, until the M3 pilot coupon's strip torque is measured.
 No printed size moves.
