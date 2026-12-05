@@ -34,11 +34,12 @@ test("cad clone refuses a board's model path that climbs out of the board's fold
     );
     const out = cad('clone', 'boards/b.kicad_pcb', 'b', '--licence', 'MIT');
     assert.match(out, /3D models: 1 as meshes/, 'only the model inside the folder');
-    // (../secret.wrl and the path from the top of the disc: each named by its file)
+    // (../secret.wrl and the path from the top of the disc: each named by its path, as the board gives it)
     const refused = (name) =>
       out.split('\n').filter((l) => l.includes(`note: no 3D model for ${name}: its path leaves the board's folder`));
-    assert.equal(refused('secret.wrl').length, 2, out);
-    if (links) assert.equal(refused('link.wrl').length, 1, 'a link in the folder that leads out of it');
+    assert.equal(refused('../secret.wrl').length, 1, out);
+    assert.equal(refused(path.join(ws, 'secret.wrl').replace(/\\/g, '/')).length, 1, out);
+    if (links) assert.equal(refused('lib/link.wrl').length, 1, 'a link in the folder that leads out of it');
     const models = JSON.parse(fs.readFileSync(path.join(ws, 'rules/b.json'), 'utf8')).circuit.models;
     assert.equal(models['${KIPRJMOD}/lib/r.wrl'].mesh, 'models/source/r.json');
     assert.deepEqual(fs.readdirSync(path.join(ws, 'models/source')), ['r.json'], 'nothing from outside was copied in');

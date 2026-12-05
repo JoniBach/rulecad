@@ -7,7 +7,9 @@
 //   align(moving, fixed) -> the turn and shift that best lays moving over fixed
 //   deviation(from, to) -> how far points on one surface are from the other, signed (+ outside, - inside)
 import fs from 'node:fs';
+import path from 'node:path';
 import zlib from 'node:zlib';
+import { constants as bufferLimits } from 'node:buffer';
 
 export const AXES = ['x', 'y', 'z'];
 export const axisOf = (a) => {
@@ -21,22 +23,66 @@ export const planeAxes = (axis) => (axis === 2 ? [0, 1] : axis === 1 ? [0, 2] : 
 // ---- reading ----
 
 export function readMesh(file) {
-  const buf = fs.readFileSync(file);
-  if (/\.3mf$/i.test(file)) return read3mf(buf);
-  if (/\.stl$/i.test(file)) return readStl(buf);
+  let buf;
+  try {
+    buf = fs.readFileSync(file);
+  } catch (e) {
+    // (what Node can't read at once is said as what it is: its own words name neither the file nor a way on)
+    const why =
+      e.code === 'ERR_FS_FILE_TOO_LARGE'
+        ? 'more than 2 GB, the most cad reads of a file'
+        : e.code === 'EISDIR'
+          ? 'a folder, not an STL or 3MF file'
+          : null;
+    if (!why) throw e;
+    throw new Error(`${path.basename(file)}: ${why}`, { cause: e });
+  }
+  // (what is wrong with the file is said with its name, as `cad measure a.3mf b.stl` reads two)
+  const named = (read) => {
+    try {
+      return read(buf);
+    } catch (e) {
+      throw new Error(`${path.basename(file)}: ${e.message}`, { cause: e });
+    }
+  };
+  if (/\.3mf$/i.test(file)) return named(read3mf);
+  if (/\.stl$/i.test(file)) return named(readStl);
   throw new Error(`${file}: an STL or 3MF, please (export STEP files from a CAD program as STL first)`);
 }
 
 // What cad reads from a file it did not make (an STL or 3MF from the internet): past these, the file is refused with
 // the limit named, rather than left to fill memory. Two million triangles is about 660 MB as cad holds them, and more
 // than a detailed print-ready model has; a 3MF that places its objects more than a hundred thousand times is made to
-// hurt, not to print; 512 MB is what its zip may unpack to.
-export const MESH_LIMITS = { triangles: 2_000_000, places: 100_000, unzipped: 512 * 1024 * 1024 };
+// hurt, not to print; 512 MB is what its zip may unpack to; 16 is how deep a 3MF's objects may sit inside each other
+// (a deeper one, or one that holds itself, is refused rather than read with its deeper parts left out); 64 MB is the
+// most `cad clone` downloads or reads for a board or one of its parts' models (KiCad's largest are a few MB); text is
+// the longest text Node holds (a little under 512 MB of characters): a 3MF's model file or a text STL past it is
+// refused in cad's words, since Node's own ("Cannot create a string longer than 0x1fffffe8 characters") name nothing.
+export const MESH_LIMITS = {
+  triangles: 2_000_000,
+  places: 100_000,
+  unzipped: 512 * 1024 * 1024,
+  depth: 16,
+  download: 64 * 1024 * 1024,
+  text: bufferLimits.MAX_STRING_LENGTH,
+};
+// A file's bytes as text, refused if they are more than Node holds as one text (what: the file, for the message)
+function asText(buf, what, longest = MESH_LIMITS.text) {
+  if (buf.length > longest)
+    throw new Error(`${what} is more than ${Math.floor(longest / (1024 * 1024))} MB of text, the most cad reads`);
+  return buf.toString('utf8');
+}
 const grouped = (n) => n.toLocaleString('en-GB');
+// A name out of a file from elsewhere, fit to say in a message: a damaged or hostile file can hold anything there, so
+// a character that is not print (one that could move a terminal's cursor, say) is shown as "?", and a long name is cut.
+const sayable = (name) => {
+  const s = String(name).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+  return s.length > 80 ? `${s.slice(0, 80)}...` : s;
+};
 const finite = (v) => v.length === 3 && v.every(Number.isFinite);
 
-// readStl(buf, { triangles }) -> triangles; refuses a corner that is not three numbers, and a file past the limit
-export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
+// readStl(buf, { triangles, text }) -> triangles; refuses a corner that is not three numbers, and a file past a limit
+export function readStl(buf, { triangles: most = MESH_LIMITS.triangles, text: longest = MESH_LIMITS.text } = {}) {
   const n = buf.length >= 84 ? buf.readUInt32LE(80) : -1;
   if (n >= 0 && 84 + n * 50 === buf.length) {
     // binary
@@ -53,7 +99,7 @@ export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
     return tris;
   }
   const pts = [];
-  for (const m of buf.toString('utf8').matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
+  for (const m of asText(buf, 'the STL', longest).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
     const p = [+m[1], +m[2], +m[3]];
     if (!finite(p)) {
       const k = pts.length;
@@ -70,8 +116,40 @@ export function readStl(buf, { triangles: most = MESH_LIMITS.triangles } = {}) {
 }
 
 // A zip's files by name (stored or deflated), from its central directory. What it unpacks, all entries together, may
-// come to `max` bytes (512 MB): a zip made to unpack far past its size is refused, not unpacked into memory.
+// come to `max` bytes (512 MB): a zip made to unpack far past its size is refused, not unpacked into memory. Every
+// place and size the file gives is held against its length before it is read: one that points past the end is a
+// damaged zip file, said with the entry, not Node's own "out of range".
 export function unzip(buf, { max = MESH_LIMITS.unzipped } = {}) {
+  const files = {},
+    tooBig = () => new Error(`the zip unpacks to more than ${max / (1024 * 1024)} MB, the most cad reads`);
+  let [count, p] = zipList(buf),
+    left = max;
+  for (let i = 0; i < count; i++) {
+    const { name, entry, method, data, next } = zipEntry(buf, p, i);
+    let file = null;
+    if (method === 8)
+      try {
+        // (one byte more than is left, so that an entry that fills the rest exactly is told from one that runs over)
+        file = zlib.inflateRawSync(data, { maxOutputLength: left + 1 });
+      } catch (err) {
+        if (err.code === 'ERR_BUFFER_TOO_LARGE') throw tooBig();
+        if (/^Z_/.test(err.code || '')) throw damagedZip(`${entry} doesn't unpack (${err.message})`);
+        throw err;
+      }
+    else if (method === 0) file = data;
+    if (file && (left -= file.length) < 0) throw tooBig();
+    files[name] = file;
+    p = next;
+  }
+  return files;
+}
+const damagedZip = (what) => new Error(`a damaged zip file: ${what}`);
+// Whether the `len` bytes at `at` are all in the file (a place past what a number holds exactly is not)
+const inZip = (buf, at, len) => Number.isSafeInteger(at) && at >= 0 && at + len <= buf.length;
+
+// How many files a zip lists and where its list (the central directory) starts: [count, place], from the record at
+// the zip's end, or from the Zip64 record before it when the file is written with 64-bit numbers
+function zipList(buf) {
   let e = buf.length - 22;
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) throw new Error('not a zip file');
@@ -80,66 +158,78 @@ export function unzip(buf, { max = MESH_LIMITS.unzipped } = {}) {
   if (p === 0xffffffff && e >= 20 && buf.readUInt32LE(e - 20) === 0x07064b50) {
     // Zip64: the real numbers are in its own record
     const z = Number(buf.readBigUInt64LE(e - 12));
+    if (!inZip(buf, z, 56)) throw damagedZip('its record of large sizes is past its end');
     count = Number(buf.readBigUInt64LE(z + 32));
     p = Number(buf.readBigUInt64LE(z + 48));
   }
-  const files = {},
-    tooBig = () => new Error(`the zip unpacks to more than ${max / (1024 * 1024)} MB, the most cad reads`);
-  let left = max;
-  for (let i = 0; i < count; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('a damaged zip file');
-    const method = buf.readUInt16LE(p + 10),
-      nameLen = buf.readUInt16LE(p + 28);
-    const extraLen = buf.readUInt16LE(p + 30),
-      noteLen = buf.readUInt16LE(p + 32);
-    let local = buf.readUInt32LE(p + 42),
-      csize = buf.readUInt32LE(p + 20);
-    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-    // Zip64: sizes and offset in the extra field when the 32-bit ones are 0xffffffff
-    const ext = buf.subarray(p + 46 + nameLen, p + 46 + nameLen + extraLen);
-    for (let q = 0; q + 4 <= ext.length;) {
-      const id = ext.readUInt16LE(q),
-        len = ext.readUInt16LE(q + 2);
-      if (id === 1) {
-        let r = q + 4;
-        if (buf.readUInt32LE(p + 24) === 0xffffffff) r += 8; // uncompressed size
-        if (buf.readUInt32LE(p + 20) === 0xffffffff) {
-          csize = Number(ext.readBigUInt64LE(r));
-          r += 8;
-        }
-        if (local === 0xffffffff) local = Number(ext.readBigUInt64LE(r));
+  if (count && !inZip(buf, p, 46)) throw damagedZip('its list of files starts past its end');
+  return [count, p];
+}
+
+// Entry i of a zip's list of files, at p: { name, entry (as a message names it), method (0 stored, 8 deflated), data
+// (its bytes as packed), next (where the list's next entry is) }, each place and size checked before it is read
+function zipEntry(buf, p, i) {
+  if (!inZip(buf, p, 46)) throw damagedZip(`its list of files runs past its end at entry ${i + 1}`);
+  if (buf.readUInt32LE(p) !== 0x02014b50) throw damagedZip(`entry ${i + 1} of its list of files is not an entry`);
+  const nameLen = buf.readUInt16LE(p + 28),
+    extraLen = buf.readUInt16LE(p + 30),
+    noteLen = buf.readUInt16LE(p + 32);
+  if (!inZip(buf, p + 46, nameLen + extraLen + noteLen))
+    throw damagedZip(`its list of files runs past its end at entry ${i + 1}`);
+  const name = buf.toString('utf8', p + 46, p + 46 + nameLen),
+    entry = `entry ${i + 1} (${sayable(name)})`;
+  let local = buf.readUInt32LE(p + 42),
+    csize = buf.readUInt32LE(p + 20);
+  // Zip64: sizes and offset in the extra field when the 32-bit ones are 0xffffffff
+  const ext = buf.subarray(p + 46 + nameLen, p + 46 + nameLen + extraLen);
+  for (let q = 0; q + 4 <= ext.length;) {
+    const id = ext.readUInt16LE(q),
+      len = ext.readUInt16LE(q + 2);
+    if (id === 1) {
+      let r = q + 4;
+      const big = () => {
+        if (r + 8 > Math.min(ext.length, q + 4 + len))
+          throw damagedZip(`${entry} lacks the large sizes it says it has`);
+        return Number(ext.readBigUInt64LE(r));
+      };
+      if (buf.readUInt32LE(p + 24) === 0xffffffff) r += 8; // uncompressed size
+      if (buf.readUInt32LE(p + 20) === 0xffffffff) {
+        csize = big();
+        r += 8;
       }
-      q += 4 + len;
+      if (local === 0xffffffff) local = big();
     }
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const data = buf.subarray(start, start + csize);
-    let file = null;
-    if (method === 8)
-      try {
-        // (one byte more than is left, so that an entry that fills the rest exactly is told from one that runs over)
-        file = zlib.inflateRawSync(data, { maxOutputLength: left + 1 });
-      } catch (err) {
-        if (err.code === 'ERR_BUFFER_TOO_LARGE') throw tooBig();
-        throw err;
-      }
-    else if (method === 0) file = data;
-    if (file && (left -= file.length) < 0) throw tooBig();
-    files[name] = file;
-    p += 46 + nameLen + extraLen + noteLen;
+    q += 4 + len;
   }
-  return files;
+  if (!inZip(buf, local, 30)) throw damagedZip(`${entry} starts past the end of the file`);
+  if (buf.readUInt32LE(local) !== 0x04034b50) throw damagedZip(`${entry} is not where its list of files says`);
+  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  if (!inZip(buf, start, csize)) throw damagedZip(`${entry} runs past the end of the file`);
+  return {
+    name,
+    entry,
+    method: buf.readUInt16LE(p + 10),
+    data: buf.subarray(start, start + csize),
+    next: p + 46 + nameLen + extraLen + noteLen,
+  };
 }
 
 // A 3MF: every build item, with its transform, and the components it is made of (in this model file or another).
-// limits: { triangles, places, max } (MESH_LIMITS): what it places is counted first, and a file past a limit is refused
-// before anything is placed, as is a corner that is not three numbers or a triangle naming a corner its object hasn't.
+// limits: { triangles, places, depth, max } (MESH_LIMITS): what it places is counted first, and a file past a limit is
+// refused before anything is placed, as is a corner that is not three numbers, a triangle naming a corner its object
+// hasn't, an object more than `depth` (16) levels deep inside others, and an object that holds itself.
 export function read3mf(buf, limits = {}) {
-  const { triangles: most = MESH_LIMITS.triangles, places: follows = MESH_LIMITS.places } = limits;
+  const {
+    triangles: most = MESH_LIMITS.triangles,
+    places: follows = MESH_LIMITS.places,
+    depth: deepest = MESH_LIMITS.depth,
+    text: longest = MESH_LIMITS.text,
+  } = limits;
   const files = unzip(buf, limits);
   const models = Object.fromEntries(
     Object.entries(files)
       .filter(([n, d]) => d && /\.model$/i.test(n))
-      .map(([n, d]) => ['/' + n.replace(/^\//, ''), d.toString('utf8')]),
+      .map(([n, d]) => ['/' + n.replace(/^\//, ''), asText(d, `the 3MF's model file ${sayable(n)}`, longest)]),
   );
   const root = Object.keys(models).find((n) => /^\/3D\/3dmodel\.model$/i.test(n)) || Object.keys(models)[0];
   if (!root) throw new Error('no 3D model in the 3MF');
@@ -158,19 +248,29 @@ export function read3mf(buf, limits = {}) {
     : Object.keys(objects)
         .filter((k) => k.startsWith(root))
         .map((ref) => ({ ref }));
-  // How many triangles and placings each object brings, with all it holds (by depth, as placing stops at 16)
-  const memo = new Map();
+  // How many triangles and placings each object brings, with all it holds (by depth). An object deeper than cad follows
+  // is refused, not left out: the model would look whole and not be; so is one that holds itself.
+  const memo = new Map(),
+    holding = new Set(),
+    named = (key) => `object ${sayable(key.split('#')[1])} (${sayable(key.split('#')[0].replace(/^\//, ''))})`;
   const tally = (key, depth) => {
     const o = objects[key];
-    if (!o || depth > 16) return [0, 0];
+    if (!o) return [0, 0];
+    if (holding.has(key)) throw new Error(`the 3MF's ${named(key)} holds itself, so it has no end`);
+    if (depth > deepest)
+      throw new Error(
+        `the 3MF holds ${named(key)} more than ${deepest} levels deep inside others, the most cad follows`,
+      );
     const k = `${key}@${depth}`;
     if (!memo.has(k)) {
       const sum = [o.tris.length, 1];
+      holding.add(key);
       for (const c of o.components) {
         const [t, n] = tally(c.ref, depth + 1);
         sum[0] += t;
         sum[1] += n;
       }
+      holding.delete(key);
       memo.set(k, sum);
     }
     return memo.get(k);
@@ -187,7 +287,7 @@ export function read3mf(buf, limits = {}) {
   const out = [];
   const place = (key, M, depth = 0) => {
     const o = objects[key];
-    if (!o || depth > 16) return;
+    if (!o || depth > deepest) return; // (refused above)
     for (const t of o.tris) {
       const placed = t.map((v) => apply3mf(M, v));
       // (finite corners and finite transforms can still multiply past what a number holds: 1e200 placed at 1e200)

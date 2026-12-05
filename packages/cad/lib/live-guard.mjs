@@ -15,6 +15,8 @@
 //   says it may not be framed.
 // The port is not checked: the name is what a page can't fake, and a view reached through a forwarded port (ssh -L
 // 9000:localhost:8090) arrives with another port in its Host.
+// The two servers a picture is taken from (picture-servers.mjs) run the same checks, for the few seconds they are up,
+// and tell a refused request what they are in words of their own (says).
 import net from 'node:net';
 
 const LOCAL = ['127.0.0.1', 'localhost', '::1'];
@@ -33,16 +35,27 @@ export function hostName(host) {
   return name.endsWith('.') ? name.slice(0, -1) : name;
 }
 
+// What a refused request is told, unless the server gives words of its own (says): a live view's person can ask for
+// another name, and its page has a stop button
+const LIVE_VIEW = {
+  host: (given) =>
+    `This live view answers only to this computer's own names and addresses, not "${given}". ` +
+    'To open it by another name (a Tailscale name, say), give that name with --allow-host.\n',
+  post: 'Only the live view itself can stop the run: this request came from another page.\n',
+};
+
 /**
  * Makes the check a live view's server runs on each request. It answers a refused request itself (421 for a Host
  * that isn't this computer's, 403 for another page's POST) and says whether to go on. Every answer refuses to be shown
  * in another page's frame.
- * @param {{ host?: string, allowHosts?: string[] }} [o] host: the address the server listens on; allowHosts: more
- *   names to accept, such as a Tailscale MagicDNS name (my-laptop)
+ * @param {{ host?: string, allowHosts?: string[], says?: { host: (given: string) => string, post: string } }} [o]
+ *   host: the address the server listens on; allowHosts: more names to accept, such as a Tailscale MagicDNS name
+ *   (my-laptop); says: what a refused request is told, for a server that is not a live view (host: for a Host that
+ *   isn't this computer's, given the Host it named; post: for another page's POST), each ending in a new line
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => boolean} true when
  *   the request may go on
  */
-export function liveGuard({ host, allowHosts = [] } = {}) {
+export function liveGuard({ host, allowHosts = [], says = LIVE_VIEW } = {}) {
   const names = new Set([...LOCAL, ...[host, ...allowHosts].filter(Boolean).map(hostName)]);
   const accepted = (name) => names.has(name) || net.isIP(name) !== 0;
   return (req, res) => {
@@ -51,16 +64,13 @@ export function liveGuard({ host, allowHosts = [] } = {}) {
     const given = req.headers.host;
     if (!given || !accepted(hostName(given))) {
       res.writeHead(421, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end(
-        `This live view answers only to this computer's own names and addresses, not "${given ?? ''}". ` +
-          'To open it by another name (a Tailscale name, say), give that name with --allow-host.\n',
-      );
+      res.end(says.host(given ?? ''));
       return false;
     }
     const origin = req.headers.origin;
     if (req.method === 'POST' && origin !== undefined && origin.toLowerCase() !== `http://${given.toLowerCase()}`) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('Only the live view itself can stop the run: this request came from another page.\n');
+      res.end(says.post);
       return false;
     }
     return true;

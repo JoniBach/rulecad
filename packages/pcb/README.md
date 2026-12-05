@@ -144,6 +144,14 @@ export function main(v) {
   whose shape can't be shared (no licence), or comes only as STEP, as a box its size (`stepBounds`). The board's
   build then has a `components` part beside `board`, each model where its part is (`partModels`), so fit checks
   see the real parts. `--no-models` skips them.
+- **Files too large to read:** the four readers of KiCad's files (`fromKicad`, `fromKicadPcb`, `wrlMesh`,
+  `stepBounds`) take text of up to 64 MB. More is refused, with what it is and the limit said ("the KiCad board is more
+  than 64 MB of text, the most @rulecad/pcb reads"): a large board is a few MB, and so are KiCad's largest models.
+  Text within that size can be written to unfold into far more than its size, so what it unfolds into is limited too:
+  `fromKicadPcb` refuses a file of more than 4 million bracketed lists (a large board has a few hundred thousand), and
+  `wrlMesh` a model of more than 2 million triangles, or of three times as many points in one shape ("the VRML model
+  has more than 2,000,000 triangles, the most @rulecad/pcb reads"). `wrlMesh(text, unit, { triangles })` reads with
+  another limit. Each of the four takes time in proportion to its text, whatever is in it.
 - **Pad shapes:** round SMD pads stay round, and rounded pads keep their corner radius, so clearances are measured to
   the real copper.
 - **Castellated and oval pads:** a pad `{ castellated: true }` is a half hole on the board's edge (tracks join it on

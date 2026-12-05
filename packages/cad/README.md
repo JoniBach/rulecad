@@ -155,6 +155,9 @@ else the current folder:
 - Designs are ES modules that import JSCAD themselves, so the workspace needs `"type": "module"` and
   `@jscad/modeling`. Circuit boards need `@rulecad/pcb` as well.
 - Previews need Chrome or Chromium: `$CAD_CHROME`, else the usual install paths.
+  cad shows that Chrome the page from a small server on this computer for the few seconds a picture takes. The
+  server answers only to this computer's own names and addresses, so a web page open in your browser can't read the
+  part from it.
 - Designs are code: run only designs you trust. Links and rule files are data and never run.
 
 ### Your copies of the kit's rule sets
@@ -281,7 +284,13 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   from its `.kicad_pcb` (a file, or a GitHub link: pinned to the commit, with the repository's licence). A board's code
   reads it as `v.sea_picro.circuit` and builds from it with @rulecad/pcb's `clone`. Its rules (`width`, `height`,
   `thickness`, `layers`) are `kind: derived`, with the source and its licence. A reciprocal licence (CERN-OHL-S,
-  share-alike) carries over to boards made from it: keep such a rule set apart from your others.
+  share-alike) carries over to boards made from it: keep such a rule set apart from your others. It reads up to 64 MB
+  for the board and for each 3D model of its parts, from a file or downloaded: a larger board is refused, and a larger
+  model is left out with a note that names it by its path in the board's folder or repository (`note: no 3D model for
+  hw/lib/usb.wrl: its .wrl file is more than the 64 MB cad clone reads`). A model of more than 2 million triangles is
+  left out the same way. Only a file is read: a board that is a folder, a device or a pipe is refused, and a model
+  that is one is left out with a note. A character in a model's name that doesn't print (a bell, an escape code) is
+  written in its note as its code, `\u{7}`.
 - An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions (`mx_switch.housing_top`),
   since a hyphen there is a minus.
 - Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting
@@ -429,8 +438,12 @@ To fit something someone else made (a maker's connector, a part from a model sit
 guessing, then check your design against it.
 
 `cad measure <model.stl|model.3mf>` (and `cad match`) reads a model from anywhere as data, up to 2,000,000 triangles,
-a 3MF's zip up to 512 MB unpacked and its objects placed up to 100,000 times: a file past a limit, a corner that is not
-three numbers, or a 3MF triangle naming a corner its object hasn't got is refused, naming what is wrong. It finds the stretches along the model's longest axis (or `--along y`) where its
+a 3MF's zip up to 512 MB unpacked, its objects placed up to 100,000 times and held up to 16 levels deep inside each
+other: a file past a limit, a corner that is not three numbers, a 3MF triangle naming a corner its object hasn't got,
+a 3MF object that holds itself, or a damaged zip (a size or place in it that points past the file's end) is refused,
+naming the file and what is wrong (`part.3mf: a damaged zip file: entry 2 (3D/3dmodel.model) runs past the end of the
+file`). So is a file of more than 2 GB, a text STL or a 3MF's model file of more than 511 MB of text (the most Node
+holds), and a folder given for a file. It finds the stretches along the model's longest axis (or `--along y`) where its
 cross-section stays the same, numbers the distinct sections (a section seen again gets the same letter), and describes
 each one: its extent and its height bands, the heights over which it has the same pieces across, split again at steps.
 It draws every distinct section in `.preview/measure/`. `--line 0.6,2.5` reports where a line along the axis is inside

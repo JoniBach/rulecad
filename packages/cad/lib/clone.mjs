@@ -7,6 +7,7 @@ import path from 'node:path';
 const nodePath = path;
 import { WS } from './workspace.mjs';
 import { pcbEngine } from './design.mjs';
+import { MESH_LIMITS } from './mesh.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 // Licences that ask boards made from the source to stay under them (or forbid that use): said when cloning
@@ -26,6 +27,63 @@ async function getJSON(url) {
   return r.json();
 }
 
+// What cad clone downloads or reads from a board's folder is at most MESH_LIMITS.download (64 MB) a file: a bigger one,
+// from a repository nobody here checked, is refused with the limit named rather than read into memory whole. (said: a
+// refusal that is told as it is, not passed over for another way to the same model.)
+const said = (message) => Object.assign(new Error(message), { said: true });
+const tooLarge = (what, max) => said(`${what} is more than the ${max / (1024 * 1024)} MB cad clone reads`);
+const notFile = (what) =>
+  said(`${what} is not a file (it is a folder, a device or a pipe), so cad clone doesn't read it`);
+
+/**
+ * A downloaded file's text, stopped at max bytes: refused at once if the server says it is bigger, else as soon as more
+ * than max has come.
+ * @param {Response} r the server's answer @param {string} what the file, for the message
+ * @param {number} [max] bytes (MESH_LIMITS.download) @returns {Promise<string>}
+ */
+export async function textOf(r, what, max = MESH_LIMITS.download) {
+  if (Number(r.headers?.get('content-length')) > max) {
+    await r.body?.cancel().catch(() => {});
+    throw tooLarge(what, max);
+  }
+  if (!r.body) return '';
+  const chunks = [];
+  let n = 0;
+  // (leaving the loop by throwing cancels the download)
+  for await (const c of r.body) {
+    if ((n += c.length) > max) throw tooLarge(what, max);
+    chunks.push(c);
+  }
+  // (read as the server's answer's own text() reads it: a byte order mark at the start is not part of the text)
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+// A file of this computer's, read the same way: refused by its size before it is read, and counted as it is read.
+// Only a plain file is read: a link to a device says it has no size and never ends (so it was read until the memory
+// was full), and a pipe nobody writes to held cad clone for ever (so the file is opened without waiting for one).
+async function readCapped(file, what, max = MESH_LIMITS.download) {
+  const fh = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0)).catch((e) => {
+    // (where a folder can't be opened at all)
+    throw e.code === 'EISDIR' ? notFile(what) : e;
+  });
+  try {
+    const is = await fh.stat();
+    if (!is.isFile()) throw notFile(what);
+    if (is.size > max) throw tooLarge(what, max);
+    const chunks = [];
+    for (let n = 0; ;) {
+      const { bytesRead, buffer } = await fh.read(Buffer.allocUnsafe(1024 * 1024), 0, 1024 * 1024, null);
+      if (!bytesRead) break;
+      // (a file that grew since its size was asked)
+      if ((n += bytesRead) > max) throw tooLarge(what, max);
+      chunks.push(buffer.subarray(0, bytesRead));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    await fh.close();
+  }
+}
+
 // The board's text and what to record about it: from a GitHub link, pinned to the commit the link names (a branch is
 // looked up), with the repository's licence; from a file, what --source and --licence say
 async function fetchBoard(ref, o) {
@@ -36,7 +94,7 @@ async function fetchBoard(ref, o) {
         `no file ${ref}: give a .kicad_pcb file, or a GitHub link to one (https://github.com/<owner>/<repo>/blob/<branch>/<path>.kicad_pcb)`,
       );
     return {
-      text: fs.readFileSync(ref, 'utf8'),
+      text: await readCapped(ref, `the board ${path.basename(ref)}`),
       source: o.source || path.basename(ref),
       licence: o.licence || null,
       dir: path.dirname(path.resolve(ref)),
@@ -61,7 +119,7 @@ async function fetchBoard(ref, o) {
     licence = l?.license?.spdx_id && l.license.spdx_id !== 'NOASSERTION' ? l.license.spdx_id : first;
   }
   return {
-    text: await raw.text(),
+    text: await textOf(raw, `the board ${gh.file}`),
     source: `https://github.com/${gh.owner}/${gh.repo}/blob/${commit}/${gh.file}`,
     licence,
     commit,
@@ -73,11 +131,28 @@ async function fetchBoard(ref, o) {
 // KiCad's own library, by the version its path variable names (6 and later name it; older boards say KISYS3DMOD)
 const KICAD = { 6: '6.0.11', 7: '7.0.11', 8: '8.0.8' };
 const KICAD_LICENCE = "CC-BY-SA-4.0 with the KiCad libraries exception (designs using the models aren't bound by it)";
-const fetchText = async (url) => {
+const fetchText = async (url, what) => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${r.status} for ${url}`);
-  return r.text();
+  return textOf(r, what);
 };
+// A model as notes name it: one of the board's own by its path in the board's folder (a board read from a file) or in
+// its repository (a board from GitHub), any other (one of KiCad's library, a path cad clone can't follow) as the board
+// gives it. Never by its last part alone: two refused files of one name then read the same. The name is the board's
+// text, so a character in it that would ring, move the cursor or hide what is written (a control character, a line or
+// direction mark) is shown as its code, "\u{1b}": a board's model path could wipe its own note off the screen, and
+// two names that differ only in such a character read the same. (A "\u{" written out in a name has its backslash
+// shown as a code too, so no two names are shown alike.)
+const shown = (name) =>
+  name
+    .replace(/\\(?=u\{)/g, '\\u{5c}')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+function modelName(model, got) {
+  const own = model.match(/^\$\{KIPRJMOD\}\/(.+)$/);
+  if (!own) return shown(model);
+  const posix = nodePath.posix;
+  return shown(got.github ? posix.normalize(posix.join(posix.dirname(got.github.file), own[1])) : own[1]);
+}
 
 // Whether file is in the folder dir, or a folder in it (by its name, and by where a link in the way leads)
 function inside(dir, file) {
@@ -174,7 +249,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
     try {
       const src = await modelSource(path, got);
       if (!src) {
-        notes.push(`no 3D model for ${path}: its path isn't one cad clone can follow`);
+        notes.push(`no 3D model for ${shown(path)}: its path isn't one cad clone can follow`);
         continue;
       }
       const name = path
@@ -183,15 +258,19 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           .replace(/\.(step|stp|wrl)$/i, ''),
         dir = src.kicad ? `kicad/${path.split('/').slice(-2, -1)[0]}` : 'source';
       const read = async (ext) => {
-        if (!src.file) return fetchText(src.url.replace(/\.[^./]+$/, ext));
+        if (!src.file) return fetchText(src.url.replace(/\.[^./]+$/, ext), `its ${ext} file`);
         const f = src.file.replace(/\.[^.]+$/, ext);
         // (and where a link in the board's folder leads: it must stay in the folder too)
         if (!inside(src.dir, f)) throw new Error(`its path leaves the board's folder, so cad clone doesn't follow it`);
-        return fs.promises.readFile(f, 'utf8');
+        return readCapped(f, `its ${ext} file`);
+      };
+      // (a file too big to read, or one that is no file, is said, not passed over for the next way to the model)
+      const unlessSaid = (e) => {
+        if (e.said) throw e;
       };
       if (src.licence || src.file) {
         // VRML where there is one (KiCad's library has both): a mesh
-        const wrl = /\.wrl$/i.test(path) || src.kicad ? await read('.wrl').catch(() => null) : null;
+        const wrl = /\.wrl$/i.test(path) || src.kicad ? ((await read('.wrl').catch(unlessSaid)) ?? null) : null;
         if (wrl) {
           const triangles = wrlMesh(wrl).map((t) => t.map((v) => v.map((n) => Math.round(n * 1e3) / 1e3)));
           const file = `models/${dir}/${name}.json`;
@@ -204,10 +283,13 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           continue;
         }
       }
-      const step = await read(nodePath.extname(path) || '.step').catch(() => read('.step'));
+      const step = await read(nodePath.extname(path) || '.step').catch((e) => {
+        unlessSaid(e);
+        return read('.step');
+      });
       const box = stepBounds(step);
       if (!box) {
-        notes.push(`no 3D model for ${name}: its file has no points to measure`);
+        notes.push(`no 3D model for ${modelName(path, got)}: its file has no points to measure`);
         continue;
       }
       out[path] = {
@@ -218,7 +300,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           : 'no licence: only its size is used, drawn as a box',
       };
     } catch (e) {
-      notes.push(`no 3D model for ${path.split('/').pop()}: ${e.message}`);
+      notes.push(`no 3D model for ${modelName(path, got)}: ${e.message}`);
     }
   }
   return out;
