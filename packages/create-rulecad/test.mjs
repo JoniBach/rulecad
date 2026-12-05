@@ -296,7 +296,7 @@ test('--machine arm sizes itself, refuses what it cannot make, and asks no one w
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'a-leg/rules/leg.json'), 'utf8')).rules.robot.value, 2);
     assert.throws(() => make('x', '--machine', 'hexapod'), /--machine is arm, leg or frame/);
     assert.throws(() => make('y', '--machine', 'arm', '--sheet', 'a3'), /--sheet is a6, a5, a4/);
-    assert.throws(() => make('z', '--machine', 'arm', '--accuracy', '0'), /--accuracy is above 0/);
+    assert.throws(() => make('z', '--machine', 'arm', '--accuracy', '0'), /--accuracy is a number of mm above 0/);
     assert.ok(!fs.existsSync(path.join(root, 'hexapod')), "an option's value is not the folder");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

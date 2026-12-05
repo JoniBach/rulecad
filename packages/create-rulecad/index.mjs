@@ -135,7 +135,8 @@ if (machine === 'arm') {
     stop(
       `--sheet is ${Object.keys(SHEETS).join(', ')} (got "${ask.sheet}"; a larger sheet's links wouldn't fit a 256 mm bed)`,
     );
-  if (!(accuracy > 0)) stop(`--accuracy is above 0 mm (got "${ask.accuracy}")`);
+  if (!(accuracy > 0 && Number.isFinite(accuracy)))
+    stop(`--accuracy is a number of mm above 0, as 0.3 (got "${ask.accuracy}")`);
 }
 // The heaviest robot the leg's stand is checked for: the quadruped as drawn (leg.robot_mass), whose share the knee's
 // motor carries with a little torque to spare (cad check leg/stand at 4.2 kg passes, its knee warned at 1.2 times)
