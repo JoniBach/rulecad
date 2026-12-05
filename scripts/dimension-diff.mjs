@@ -7,7 +7,8 @@
 //     slid or turned is a row, and so is a hole drawn somewhere else in it, which moves the part's centre or spread;
 //   - each hole and seat v.fixings drew: its figures and the way it goes in (into: '-z'). v.fixings keeps no hole's
 //     position, so a moved hole shows as its part's centre or spread;
-//   - in an assembly (in its default pose), where each part it places sits: its box's lowest corner and its centre.
+//   - in an assembly (in its default pose), where each part it places sits and which way it faces: its box's lowest
+//     corner, its centre and its spread as placed, so a part slid or turned in the assembly is a row.
 //
 //   node scripts/dimension-diff.mjs [from] [to]   from: a commit (HEAD by default); to: a commit, or . for the working
 //                                                  tree (the default). Prints the table; exit 0 either way
@@ -20,8 +21,8 @@
 // Fast when nothing changed: an object (or an assembly) is known by everything it is built from (the kit's code and
 // rules, its workspace's rules and its own project's files, by git's hashes), and its measures are kept in
 // .cache/dimension-diff/ by that (and by MEASURES, which changes when what is measured does). An object made from the
-// same files at both commits is the same by construction and isn't built at all; one built before is read back. Only what changed is built: from a copy of that commit's files under the system's
-// temporary folder (git archive, never a worktree), using this checkout's installed dependencies.
+// same files at both commits is the same by construction and isn't built at all; one built before is read back. Only
+// what changed is built: from a copy of that commit's files under the system's temporary folder (git archive, never a worktree), using this checkout's installed dependencies.
 //
 // Memory: a cold build of the showcase's optimisations and the launcher's staged physics is the slow and large part
 // (one optimisation held 3.5 GB within four minutes on a laptop, most of it outside the V8 heap, so a heap cap does not
@@ -195,11 +196,12 @@ export function partMeasure(tris) {
     ...(mass || {}),
   };
 }
-// Where a part placed in an assembly sits: its box's lowest corner and its centre, as placed
+// Where a part placed in an assembly sits and which way it faces: its box's lowest corner, its centre and its spread,
+// as placed (a part turned about its centre keeps its centre, and often its box, but not its spread)
 function placedMeasure(tris) {
   const box = boundsOf(tris),
     mass = centreOf(momentsOf(tris));
-  return { ...(box ? { at: box.at } : {}), ...(mass ? { centre: mass.centre } : {}) };
+  return { ...(box ? { at: box.at } : {}), ...(mass || {}) };
 }
 // A build's own variables, as numbers
 function valuesOf(b) {
@@ -235,15 +237,15 @@ export function measure(b) {
   return { values, parts, ...(fixings.length ? { fixings } : {}) };
 }
 /**
- * What an assembly is measured by: where each part it places sits (its box's lowest corner and its centre), by the
- * part's name in the assembly (lid.body, fasten-1-screw-2.body). What each object is like is its own row.
+ * What an assembly is measured by: where each part it places sits and which way it faces (its box's lowest corner,
+ * its centre and its spread), by the part's name in the assembly (lid.body, fasten-1-screw-2.body). What each object is like is its own row.
  * @param {{ parts?: { name: string, triangles: number[][][] }[] }} s a built assembly
  */
 export function measureAssembly(s) {
   const parts = {};
   for (const p of s.parts || []) {
     let name = p.name;
-    for (let k = 2; name in parts; k++) name = `${p.name} (${k})`; // (a name placed twice: each copy measured)
+    for (let k = 2; Object.hasOwn(parts, name); k++) name = `${p.name} (${k})`; // (a name placed twice: each copy measured)
     parts[name] = placedMeasure(p.triangles);
   }
   return { values: {}, parts };
@@ -520,8 +522,8 @@ const same = (a, b) =>
   (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)));
 const shown = (x) =>
   x == null ? '(none)' : Array.isArray(x) ? x.join(' × ') : typeof x === 'object' ? JSON.stringify(x) : String(x);
-// Two lists of figures alike, each within `floor` (a hundredth of a mm³ for a volume, a thousandth of a mm for a place:
-// what rounding the same solid built twice can leave), or within same()
+// Two lists of figures alike, each within `floor` (a hundredth of a mm³ for a volume, a thousandth of a mm for a
+// place: what rounding the same solid built twice can leave), or within same()
 const alikeWithin = (floor) => (a, b) => {
   if (a == null || b == null) return a == null && b == null;
   const xs = [a].flat(),

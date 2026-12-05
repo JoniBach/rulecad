@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, measure, compare, run } from '../scripts/dimension-diff.mjs';
+import { ROOT, measure, measureAssembly, compare, run } from '../scripts/dimension-diff.mjs';
 
 // One object, measured two ways, compared as if built at two commits
 const diff = (x, y, id = 'w/p/o') =>
@@ -79,6 +79,19 @@ test('a part turned a quarter turn about its centre is a row, though its box and
   );
   // spread: how the volume lies about its centre (xx, yy, zz, xy, xz, yz, mm²): a 20 mm block's length gives 20²/12
   assert.deepEqual(measure(built(block(0, 0, 0, 20, 10, 10))).parts.body.spread, [33.3333, 8.3333, 8.3333, 0, 0, 0]);
+});
+
+test('a part turned a quarter turn in an assembly is a row, though its box and centre stay where they were', () => {
+  // the same ribbed plate placed with its rib along x, then turned so the rib runs along y
+  const plate = block(0, 0, 0, 20, 20, 10),
+    placed = (rib) => measureAssembly({ parts: [{ name: 'plate.body', triangles: [...plate, ...rib] }] }),
+    alongX = placed(block(0, 7.5, 10, 20, 12.5, 15)),
+    alongY = placed(block(7.5, 0, 10, 12.5, 20, 15));
+  assert.deepEqual(alongX.parts['plate.body'].centre, alongY.parts['plate.body'].centre);
+  assert.deepEqual(
+    diff(alongX, alongY, 'w/p/assemblies/a').map((r) => r.what),
+    ['part plate.body spread (mm²)'],
+  );
 });
 
 test("a hole's direction and other words v.fixings drew are kept in its line", () => {
