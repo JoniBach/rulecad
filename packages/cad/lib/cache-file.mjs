@@ -121,12 +121,15 @@ const KEPT = 'rulecad-kept 1',
 export const cacheKeyFile = (env = process.env) =>
   path.resolve(env.CAD_CACHE_KEY || path.join(os.homedir(), '.config', 'rulecad', 'cache-key'));
 // `f` by the real path of the nearest folder above it that is there (/private/var for /var on macOS), so that a file
-// not made yet is placed as the folders that will hold it really are
-function realSpelling(f) {
+// not made yet is placed as the folders that will hold it really are. `real`: Node's own real path, which keeps the
+// letters as they were typed, or the system's (fs.realpathSync.native), which spells each folder as the disc does: on
+// a disc that does not tell capitals from small letters (macOS's and Windows' own), /Users/Me/WS and /users/me/ws are
+// one folder
+function realSpelling(f, real = fs.realpathSync) {
   const rest = [];
   for (let d = path.resolve(f); ; d = path.dirname(d)) {
     try {
-      return path.join(fs.realpathSync(d), ...rest);
+      return path.join(real(d), ...rest);
     } catch {
       if (path.dirname(d) === d) return path.resolve(f);
       rest.unshift(path.basename(d));
@@ -138,13 +141,18 @@ const under = (f, dir) => {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 };
 /**
- * Whether `file` is `dir` or lies inside it, as each is spelled or by their real paths (a link on the way to either).
+ * Whether `file` is `dir` or lies inside it, as each is spelled or by their real paths (a link on the way to either, or
+ * the same folder spelled with other capitals on a disc that does not tell them apart).
  * @param {string} file @param {string} dir @returns {boolean}
  */
 export function isWithin(file, dir) {
   const f = path.resolve(file),
     d = path.resolve(dir);
-  return under(f, d) || under(realSpelling(f), realSpelling(d));
+  return (
+    under(f, d) ||
+    under(realSpelling(f), realSpelling(d)) ||
+    under(realSpelling(f, fs.realpathSync.native), realSpelling(d, fs.realpathSync.native))
+  );
 }
 const within = isWithin;
 let key = null,

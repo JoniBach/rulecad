@@ -222,6 +222,30 @@ test('a cache key where a sandboxed design could read it is refused: no design i
   }
 });
 
+// (a disc that does not tell capitals from small letters: macOS's and Windows' own; Linux's tell them apart)
+const caseBlind = (dir) => fs.existsSync(path.join(path.dirname(dir), path.basename(dir).toUpperCase()));
+test('a cache key in the workspace spelled with other capitals is still found there', (t) => {
+  const w = workspace({});
+  try {
+    if (!caseBlind(w.ws)) return t.skip('this disc tells capitals from small letters');
+    object(w.ws, 'home/block', block(20), BOX);
+    const upper = path.join(path.dirname(w.ws), path.basename(w.ws).toUpperCase()),
+      inProject = path.join(w.ws, 'projects', 'home', 'cache-key');
+    const env = { CAD_CACHE_KEY: path.join(upper, 'projects', 'home', 'cache-key'), CAD_WORKSPACE: w.ws };
+    // in the sandbox's reach: refused, the design not run
+    const r = w.cad.with({ env: { ...env, CAD_TRUST: '', CAD_NO_CACHE: undefined } }).run('check', 'home/block');
+    assert.notEqual(r.status, 0, r.out);
+    assert.match(r.out, /cache key[^\n]*which a design may read, so the design isn't run/);
+    assert.ok(!fs.existsSync(inProject), 'no key made in the workspace');
+    // and in the tool's own process: a key of the run's own, none kept in the workspace
+    const trusted = w.cad.with({ env: { ...env, CAD_TRUST: '1', CAD_NO_CACHE: undefined } }).run('check', 'home/block');
+    assert.match(trusted.out, /could not use its cache key[^\n]*inside the workspace/);
+    assert.ok(!fs.existsSync(inProject), 'no key made in the workspace');
+  } finally {
+    w.done();
+  }
+});
+
 test('readCacheText takes only a file this user kept, under its own name, as it was kept', async () => {
   const keys = scratch();
   const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-cachetrust-')));
