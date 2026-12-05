@@ -15,6 +15,7 @@ import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
 import { runProgram } from './programs.mjs';
+import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 
 // git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
 const GIT = 'git, which keeps releases,';
@@ -204,11 +205,31 @@ const importedBy = (from, text) =>
 // projects/<project>/objects/<object>.js, …/rules/x1c.json), so that what the design imports by a path is found there
 // as it was, and what it imports from a package is found in the workspace's node_modules, above.
 // put: a file of the release written there from its tag (false when the tag has no such file)
+// A workspace cloned from someone else may bring a .versions/ of its own, and a link there (.versions itself, a
+// version's folder, a folder in its tree, one of its files) would have the tool write a file of the stranger's choosing
+// outside the workspace, remove a folder there, or read a file from elsewhere as the release's design (and send it out
+// in a model link). So nothing under .versions/ is written, read or removed through a link (cache-file.mjs notOwn,
+// the guard .cache/ has too): one found is refused, named, and nothing is written or removed (issue #696).
+function linkRefused(bad) {
+  const name = path.relative(WS, bad) || bad;
+  throw Object.assign(
+    new Error(
+      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${WS}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
+    ),
+    { code: 'versions.link', file: bad },
+  );
+}
+// A path under .versions/ that may be read or written: it, and every folder on its way, plain or not there yet
+const ownVersionPath = (p, folder = false) => {
+  const bad = notOwn(p, WS, { folder });
+  if (bad) linkRefused(bad);
+  return p;
+};
 function treeOf(tag, base) {
   const show = (f) => git('show', `${tag}:./${f}`); // (./: from the workspace, which may be below the repository's root)
   const put = (f) => {
     if (!isWorkspacePath(f)) return false;
-    const to = path.join(base, ...f.split('/'));
+    const to = ownVersionPath(path.join(base, ...f.split('/'))); // (a file there already is read: not through a link)
     if (fs.existsSync(to)) return true;
     let text;
     try {
@@ -216,8 +237,7 @@ function treeOf(tag, base) {
     } catch {
       return false;
     }
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, text);
+    writeOwnFile(to, text, linkRefused);
     return true;
   };
   // A design's file, and those it imports by a path, in turn (as written: what it imports as it runs is in the record)
@@ -286,11 +306,11 @@ export function materialise(d, version) {
   const base = paths.versions(d.project, `${d.name}@${version}`);
   // A file already in the folder is used as it is (treeOf), so the folder is made afresh when it was written from
   // another tag of the same name (one deleted and made again) or by an earlier version of the tool (another layout)
-  const stamp = path.join(base, '.tag');
+  // (.versions, the project's folder there and the version's: plain folders, or not there yet; the same for its stamp)
+  const stamp = ownVersionPath(path.join(ownVersionPath(base, true), '.tag'));
   if (fs.existsSync(base) && (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== id))
-    fs.rmSync(base, { recursive: true, force: true });
-  fs.mkdirSync(base, { recursive: true });
-  fs.writeFileSync(stamp, id);
+    removeOwnFolder(base, linkRefused);
+  writeOwnFile(stamp, id, linkRefused);
   const t = treeOf(tag, base);
   // (names from the release's own file, each written as a file here: plain names only, never ../)
   const object = JSON.parse(t.show(rel(d.json)));

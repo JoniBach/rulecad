@@ -1258,10 +1258,12 @@ async function main() {
   }
 
   if (cmd === 'agents') {
-    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it)
-    const to = path.join(WS, 'AGENTS.md'),
+    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written through
+    // a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
+    const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
       ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
       record = paths.cache('agents.md');
+    insideWorkspace(path.join(WS, 'CLAUDE.md'));
     // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
     // brought up to date; one edited here is kept, unless --force
     const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
