@@ -144,7 +144,8 @@ const guess = (kind, bending, twist, why) => ({
 /**
  * Each kind's stiffness, bending and twist, for a 20 mm series profile, as springs at the end of a in a frame's solve
  * (@rulecad/fea/frame's end joins). Every one is an estimate: a joint's stiffness is the honest unknown of a frame, and
- * the joint rig measures it. A profile of another size is scaled by the cube of its width over 20 mm (JOIN_SCALE).
+ * the joint rig measures it. A profile of another size is scaled about each axis by the side across it, by its screw,
+ * and never past the beam's own end (JOIN_SCALE.size, joinStiffness).
  * @type {Record<string, { bending: object, twist: object }>}
  */
 export const JOIN_STIFFNESS = {
@@ -247,14 +248,24 @@ export const JOIN_SCALE = {
     checked: CHECKED,
   },
   size: {
-    value: 3,
+    value: 2,
     unit: '',
-    rule: "A join on a profile of another size is scaled by its width over 20 mm to this power: a guess between a bolted joint (its screw grows with the profile) and a section's own bending stiffness",
+    rule: "A join on a profile of another size is scaled, about each axis across the beam, by the side across that axis over 20 mm to this power, and by its screw's stress area over an M5's: one screw's pull turns the end about the edge it tips on, so the spring goes with the screw's own stiffness times the lever squared. Its twist is scaled by both sides' product over 20 mm squared. Neither is ever taken stiffer than the beam's own end, 4EI/L (a beam held at its far end): a join is no stiffer than what it joins",
     kind: 'estimate',
-    source: 'A working guess of @rulecad/frames',
-    checked: CHECKED,
+    source:
+      'A working guess of @rulecad/frames, until the joint rig (issue 264) measures a series of sizes (it was the larger side cubed on every axis, which made a 2080 blind join, still one M5 screw, 64 times a 2020 one: issue 402)',
+    checked: '2026-12-05',
   },
 };
+// A thread's tensile stress area, mm² (ISO 898-1: π/4 (d - 0.9382 P)²; a unified thread 0.9743 P), or null
+function stressArea(thread) {
+  try {
+    const fx = fixingModel(thread);
+    return (Math.PI / 4) * (fx.major - (fx.form === 'unified' ? 0.9743 : 0.9382) * fx.pitch) ** 2;
+  } catch {
+    return null;
+  }
+}
 
 /** How deep a join taps the end of a, with what it rests on. */
 export const JOIN_TAP = {
@@ -337,8 +348,12 @@ const measuredOn = (r) => (r?.kind === 'measured' ? (r.checked ?? null) : null);
  * @rulecad/fea/frame ({ rx: twist, ry, rz: bending, in N mm/rad }), with what it rests on. A figure the workspace's
  * joins set holds (given.sets.joins, measured on the joint rig) is taken before the kit's estimate; measured says the
  * date each was measured, or null.
- * @param {string} kind @param {object} beam the beam whose end is joined (a) @param {{ fitting?: 'printed' | 'bought', given?: { sets?: object } }} [o]
- * @returns {{ bending: number, twist: number, scale: number, printed: boolean, end: { rx: number, ry: number, rz: number }, kind: string, measured: { bending: string | null, twist: string | null }, share: object | null, rests: object[] }}
+ * A profile other than a 20 x 20 is scaled about each axis (JOIN_SCALE.size): by the side across that axis and the
+ * screw's stress area over an M5's, and never past the beam's own end, 4EI/L. `bending` is the softer of the two
+ * axes, `end` has each; `scale` is bending's over the 20 mm figure, `scales` each axis's, `capped` the axes held to 4EI/L.
+ * @param {string} kind @param {object} beam the beam whose end is joined (a) @param {{ fitting?: 'printed' | 'bought', given?: { sets?: object }, thread?: string }} [o]
+ *   thread: the join's screw (default the thread of a's end bores; an M5's where they name none)
+ * @returns {{ bending: number, twist: number, scale: number, scales: { rx: number, ry: number, rz: number }, thread: string | null, capped: string[], printed: boolean, end: { rx: number, ry: number, rz: number }, kind: string, measured: { bending: string | null, twist: string | null }, share: object | null, rests: object[] }}
  */
 export function joinStiffness(kind, beam, o = {}) {
   const s = JOIN_STIFFNESS[kind];
@@ -347,11 +362,27 @@ export function joinStiffness(kind, beam, o = {}) {
     rb = ownRule(o.given, `${key}_bending`) ?? s.bending,
     rt = ownRule(o.given, `${key}_twist`) ?? s.twist;
   const share = SHARED.includes(kind) ? (ownRule(o.given, `${key}_printed_share`) ?? printedShare(kind)) : null;
-  const w = Math.max(beam.profile.width, beam.profile.height),
-    scale = (w / 20) ** JOIN_SCALE.size.value,
+  // the size: about each axis by the side across it (ry turns about the section's x, so its lever is the height; rz
+  // about its y, the width), and by the screw's stress area over an M5's; never past the beam's own end, 4EI/L
+  const w = beam.profile.width,
+    h = beam.profile.height,
+    p = JOIN_SCALE.size.value,
+    thread = o.thread ?? beam.bores?.find((x) => x.thread)?.thread ?? null,
+    own = thread ? stressArea(thread) : null,
+    screw = own ? own / stressArea('M5') : 1,
+    scales = { rx: ((w * h) / 400) * screw, ry: (h / 20) ** p * screw, rz: (w / 20) ** p * screw },
     printed = o.fitting === 'printed' && JOINS[kind].fitting && kind !== 'printed' ? JOIN_SCALE.printed.value : 1;
-  const bending = rb.value * scale * printed,
-    twist = rt.value * scale * printed,
+  const E = beam.material?.modulus,
+    L = beam.length,
+    I = { ry: beam.figures?.inertiaX?.value, rz: beam.figures?.inertiaY?.value },
+    cap = (k) => (E > 0 && L > 0 && I[k] > 0 ? (4 * E * I[k]) / L : Infinity),
+    axis = (k) => Math.min(rb.value * scales[k] * printed, cap(k));
+  const ry = axis('ry'),
+    rz = axis('rz'),
+    bending = Math.min(ry, rz),
+    twist = rt.value * scales.rx * printed,
+    capped = ['ry', 'rz'].filter((k) => rb.value * scales[k] * printed > cap(k)),
+    scale = bending / (rb.value * printed),
     measured = { bending: measuredOn(rb), twist: measuredOn(rt) };
   const named = (r, k) => ({
     value: r.value,
@@ -361,20 +392,30 @@ export function joinStiffness(kind, beam, o = {}) {
     name: `${JOIN_SET}.${key}_${k}`,
     ...(r.kind === 'measured' ? { checked: r.checked } : {}),
   });
+  const sized = Object.values(scales).some((x) => Math.abs(x - 1) > 1e-12);
   return {
     bending,
     twist,
     scale,
+    scales: { rx: twist / (rt.value * printed), ry: ry / (rb.value * printed), rz: rz / (rb.value * printed) },
+    thread,
+    capped,
     printed: printed !== 1,
-    end: { rx: twist, ry: bending, rz: bending },
+    end: { rx: twist, ry, rz },
     kind: measured.bending && measured.twist ? 'measured' : 'estimate',
     measured,
     share,
     rests: [
       named(rb, 'bending'),
       named(rt, 'twist'),
-      ...(scale !== 1 ? [JOIN_SCALE.size] : []),
+      ...(sized ? [JOIN_SCALE.size] : []),
       ...(printed !== 1 ? [JOIN_SCALE.printed] : []),
+      ...capped.map((k) => ({
+        value: cap(k),
+        unit: 'N mm/rad',
+        kind: 'derived',
+        source: `the beam's own end about ${k === 'ry' ? "its section's x" : "its section's y"}, 4EI/L: ${E} MPa, ${I[k]} mm⁴ (${k === 'ry' ? 'inertia_x' : 'inertia_y'}), ${L} mm long; the join is taken no stiffer`,
+      })),
     ].map((r) => ({
       value: r.value,
       unit: r.unit,
@@ -668,6 +709,8 @@ export function joinModel(kind, a, b, o = {}) {
       `${w}: ${A.profile.name}'s bores name no thread (bore_thread): give the screw, { screw: 'M5 button' }`,
     );
   out.a.bores = [bore.name];
+  // (the screw given, where it is another thread than the bores': the join is scaled by it)
+  if (thread !== out.stiffness.thread) out.stiffness = joinStiffness(kind, A, { given: o.given, thread });
   let depth;
   try {
     depth = joinTapDepth(thread, A.material);

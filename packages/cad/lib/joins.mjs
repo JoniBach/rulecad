@@ -491,7 +491,7 @@ export function joinChecks(s, f) {
     }
     f(
       'info',
-      `${j.label}: taken as ${(k.bending / 1e6).toFixed(2)} N·m/mrad in bending and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}${k.printed ? ", a printed fitting's share of a bought one's" : ''}${k.scale !== 1 ? `, scaled ${+k.scale.toFixed(2)}× for the profile's size` : ''}: ${restsOn(k)}`,
+      `${j.label}: taken as ${k.end && Math.abs(k.end.ry - k.end.rz) > 1e-9 * k.end.rz ? `${(k.end.ry / 1e6).toFixed(2)} N·m/mrad in bending about its section's x, ${(k.end.rz / 1e6).toFixed(2)} about its y,` : `${(k.bending / 1e6).toFixed(2)} N·m/mrad in bending`} and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}${k.printed ? ", a printed fitting's share of a bought one's" : ''}${k.scales ? (Object.values(k.scales).some((x) => Math.abs(x - 1) > 1e-9) ? `, scaled for the profile's size and its screw${k.capped?.length ? ', no stiffer than the beam itself' : ''}` : '') : k.scale !== 1 ? `, scaled ${+k.scale.toFixed(2)}× for the profile's size` : ''}: ${restsOn(k)}`,
       null,
       {
         code: 'join.stiffness',

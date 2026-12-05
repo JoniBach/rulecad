@@ -962,17 +962,44 @@ export function beamFigures(model, o = {}) {
     torsion: ['torsion_constant', 'mm⁴'],
     massPerMetre: ['mass_per_metre', 'kg/m'],
   };
+  // a bought extrusion's drawn outline leaves out its fillets, ribs and grooves: its torsion constant, which goes with
+  // the cube of a wall, comes out high (about 30% on Bosch-like sections), so it is an estimate, and says by how much
+  // the outline's area already misses the sheet's where that is past what the profile's check allows (issue #402)
+  const rough = ['t-slot', 'v-slot'].includes(m.family) && !s.measured,
+    areaOff =
+      s.sheet.area && Math.abs(s.sheet.area.difference) > DEFAULTS.section.value ? s.sheet.area.difference : null;
   for (const [k, [rule, unit]] of Object.entries(names)) {
+    const drawn = `the ${s.measured ? 'measured' : 'drawn'} outline of ${m.name}`;
+    // a section modulus the sheet leaves out, beside a second moment it gives: the sheet's I over the outline's farthest
+    // fibre from its centroid (the outline's own W beside the sheet's I read 8% low in stress on 80/20's sizes)
+    const I = k === 'modulusX' ? 'inertiaX' : k === 'modulusY' ? 'inertiaY' : null;
     out[k] =
       m.sheet[k] != null
         ? { value: m.sheet[k], unit, kind: m.figures[rule].kind, source: m.figures[rule].source, from: 'sheet' }
-        : {
-            value: s[k],
-            unit,
-            kind: 'derived',
-            source: `worked out from the ${s.measured ? 'measured' : 'drawn'} outline of ${m.name}${k === 'massPerMetre' && m.material ? ` and the density of ${m.material.name}` : ''}`,
-            from: 'outline',
-          };
+        : I && m.sheet[I] != null && s[I] > 0
+          ? {
+              value: (m.sheet[I] * s[k]) / s[I],
+              unit,
+              kind: 'derived',
+              source: `the sheet's second moment (${names[I][0]}) over the farthest fibre of ${drawn} from its centroid, ${+(s[I] / s[k]).toFixed(3)} mm`,
+              from: 'sheet',
+            }
+          : k === 'torsion' && rough
+            ? {
+                value: s[k],
+                unit,
+                kind: 'estimate',
+                source: `worked out from ${drawn}, an estimate: the drawing leaves out the extrusion's fillets, ribs and grooves, and a torsion constant goes with the cube of a wall, so it comes out high (about 30% over the sheet on Bosch-like sections)${areaOff != null ? `; the outline's area is already ${areaOff > 0 ? '+' : ''}${(areaOff * 100).toFixed(1)}% off the sheet's (profile.section.area), so this is further off` : ''}. Give the sheet's torsion_constant where the maker lists one`,
+                from: 'outline',
+                ...(areaOff != null ? { area: r4(areaOff) } : {}),
+              }
+            : {
+                value: s[k],
+                unit,
+                kind: 'derived',
+                source: `worked out from ${drawn}${k === 'massPerMetre' && m.material ? ` and the density of ${m.material.name}` : ''}`,
+                from: 'outline',
+              };
   }
   return out;
 }

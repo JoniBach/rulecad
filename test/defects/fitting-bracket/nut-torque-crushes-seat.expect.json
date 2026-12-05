@@ -1,0 +1,8 @@
+{
+  "check": "fitting-bracket",
+  "about": "a PLA bracket on MISUMI's 2020 with its slide-in M5 nuts, whose maker gives 6.8 N·m: that clamp crushes the plastic under the head, where the bracket once passed its head bearing twelve times over at the 100 N design load alone",
+  "finding": "frames-structure-2",
+  "code": "fitting.torque",
+  "level": "fail",
+  "text": "not 6.8"
+}

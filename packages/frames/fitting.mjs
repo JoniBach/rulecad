@@ -10,7 +10,7 @@
 // plate's frame: x along b, y along a, the joint's middle at the origin, z out of the beams' faces, its contact face at
 // z = 0; it prints contact face up (its tongues on top). Units: mm, N, grams.
 import jscad from '@jscad/modeling';
-import { hole, holeModel, counterbore, fixingModel } from '@rulecad/fixings';
+import { hole, holeModel, counterbore, fixingModel, seating, DEFAULTS as FIX } from '@rulecad/fixings';
 import * as fea from '@rulecad/fea';
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
@@ -122,6 +122,14 @@ export const FITTING_DEFAULTS = {
     source: 'A working figure of @rulecad/cad, mirrored here so the fitting and the check agree',
     checked: CHECKED,
   },
+  thickest: {
+    value: 1,
+    unit: '× width',
+    rule: "A printed fitting is sized no thicker than it is wide (a bracket's width across, a plate's arm): a load that asks more is past what a printed fitting on that profile is for, and a fail says so, where the sizing once grew the part until its cubes missed the screw's head and stopped with an internal error",
+    kind: 'default',
+    source: 'A working figure of @rulecad/frames (issue 402)',
+    checked: '2026-12-05',
+  },
   cells: {
     value: 3,
     unit: 'cells',
@@ -188,6 +196,14 @@ export const options = (what, o, keys) => {
     if (!keys.includes(k)) throw new Error(`${what}: no option "${k}": it takes ${keys.join(', ')}`);
 };
 /** @internal A profile's model by name or model. @param {string} what @param {any} p @param {any} given @returns {any} */
+// The tightening torque given, N·m, above 0, or 'seat' (tightened to what the seat takes, as cad's fasten check does),
+// or left out
+const torqueOk = (what, t) => {
+  if (t != null && t !== 'seat' && !(isNum(t) && t > 0))
+    throw new Error(
+      `${what}: torque is the tightening torque of the fitting's screws in N·m, above 0, or 'seat' for the most its seat takes (got ${shown(t)}): left out, the slot nut maker's is checked`,
+    );
+};
 export const profileOf = (what, p, given) => {
   if (p?.kind === 'profile') return p;
   if (typeof p !== 'string')
@@ -558,25 +574,48 @@ export const fittingCode = hash53(
     .join('\n'),
 );
 
+// A solve that gives null where the finite elements' grid can no longer find the part's held or loaded faces (its
+// cubes grown past the screw's head on a part far too thick for its size), and throws on anything else
+const tried = (solve) => (t) => {
+  try {
+    return solve(t);
+  } catch (e) {
+    if (/^fittingFE: the grid of /.test(String(e?.message))) return null;
+    throw e;
+  }
+};
+
 // Size a part's thickness from its load: from a start, thicker by the square root of the shortfall (stress goes with
-// the square of a bending member's thickness) until the margin is met, thinner while it is more than spread times it
-function sizeBy(start, least, step, solve, want) {
-  let t = Math.max(least, up(start, step)),
-    r = solve(t),
+// the square of a bending member's thickness) until the margin is met, thinner while it is more than spread times it.
+// No thicker than most (FITTING_DEFAULTS.thickest): a part that falls short there, or that the finite elements can no
+// longer solve, is returned as thick as it was solved, with over: true, and its fitting fails (fitting.load)
+function sizeBy(start, least, step, solve, want, most = Infinity) {
+  const top = Math.max(least, most),
+    go = tried(solve);
+  let t = Math.min(top, Math.max(least, up(start, step))),
+    r = go(t),
     tries = 0;
+  // (a start too thick to solve: thinner until it solves)
+  while (!r && t > least + 1e-9) {
+    t = Math.max(least, Math.floor(t / 1.5 / step) * step);
+    r = go(t);
+  }
+  if (!r) return solve(t); // (as thin as it may be and still not solved: the grid's own error says why)
   const spread = FITTING_DEFAULTS.spread.value;
   while (tries++ < 8) {
     if (r.margin < want - 1e-9) {
-      const next = up(t * Math.max(1.05, Math.sqrt(want / r.margin)), step);
+      const next = Math.min(top, up(t * Math.max(1.05, Math.sqrt(want / r.margin)), step));
+      const s = next > t + 1e-9 ? go(next) : null;
+      if (!s) return { ...r, over: true };
       t = next;
-      r = solve(t);
+      r = s;
       continue;
     }
     if (r.margin > spread * want && t > least + 1e-9) {
       const next = Math.max(least, up(t * Math.sqrt((1.5 * want) / r.margin), step));
       if (next >= t - 1e-9) break;
-      const s = solve(next);
-      if (s.margin < want - 1e-9) break;
+      const s = go(next);
+      if (!s || s.margin < want - 1e-9) break;
       t = next;
       r = s;
       continue;
@@ -632,9 +671,19 @@ export function sold(t, step, sides, thread) {
 // where none fits. (It stops at the last thickness solved, with that thickness's lengths, when no thicker one takes a
 // sold length or after 8 steps: the margin finding then says it falls short.)
 function fitSold(r, tOf, step, solve, want, sides, thread) {
+  if (r.over) {
+    const fits = sold(tOf(r), step, sides, thread);
+    return { r, fits: fits && fits.t <= tOf(r) + 1e-9 ? fits : null };
+  }
   let fits = sold(tOf(r), step, sides, thread);
+  const go = tried(solve);
   for (let k = 0; fits && fits.t > tOf(r) + 1e-9; k++) {
-    r = solve(fits.t);
+    const s = go(fits.t);
+    if (!s) {
+      fits = null;
+      break;
+    }
+    r = s;
     if (r.margin >= want - 1e-9 || k >= 7) break;
     const next = sold(r3(fits.t + step), step, sides, thread);
     if (!next) break;
@@ -661,10 +710,59 @@ export function screwOf(what, thread, head, pr) {
   return { thread: fx.thread, major: fx.major, head, dk, hd, face };
 }
 
+/**
+ * @internal What the plastic under a screw's head takes (@rulecad/fixings' seating), bare or on the thread's plain
+ * washer, and the most torque to tighten the screw to on it, as cad's fasten check gives it: half what the seat takes
+ * (fixings.load_margin, since the clamp a torque gives scatters by a quarter to a third), within a screw tightened fully
+ * (three quarters of its proof load), rounded down to the hundredth. clamp: the force that torque gives; Kd: the torque
+ * per newton of clamp (the nut factor times the major diameter), N·m/N.
+ * @param {string} thread @param {string} head cap or button @param {object} mat the plastic's rule set @param {object} pr the printer's
+ * @param {boolean} [washer] on the thread's plain washer
+ * @returns {{ takes: number, torque: number, clamp: number, full: number, area: number, within: boolean, hasWasher: boolean, limit: number, Kd: number }}
+ */
+export function seatLimit(thread, head, mat, pr, washer = false) {
+  const st = seating(thread, { head, material: mat, printer: pr }),
+    on = washer && st.washer,
+    takes = on ? st.most.washerForce : st.most.force,
+    Kd = (FIX.nut_factor.value * fixingModel(thread).major) / 1000,
+    torque = Math.floor(Math.min((Kd * takes) / FIX.load_margin.value, Kd * st.force) * 100 + 1e-9) / 100;
+  return {
+    takes: r3(takes),
+    torque,
+    clamp: r3(torque / Kd),
+    full: r3(st.force),
+    area: r3(on ? st.washer.area : st.area),
+    within: st.within,
+    hasWasher: !!st.washer,
+    limit: st.limit,
+    Kd,
+  };
+}
+/** @internal What seatLimit's figure rests on, in words. @param {{ takes: number, full: number }} st @returns {string} */
+export const seatSays = (st) =>
+  st.takes < st.full
+    ? `which takes ${mm(st.takes)} N, short of the screw tightened fully (${mm(st.full)} N): half what it takes, as a torque's clamp scatters by a quarter to a third (fixings.load_margin). The plastic's strength under a head is an estimate`
+    : `which takes the screw tightened fully (${mm(st.full)} N, three quarters of its proof load). The plastic's strength under a head is an estimate`;
+
 // ---------- a corner bracket ----------
+// bracketModel's options that are plain values, each refused by name where it is not one
+function bracketOptions(what, o) {
+  torqueOk(what, o.torque);
+  if (o.brace != null && typeof o.brace !== 'boolean')
+    throw new Error(`${what}: brace is true or false (got ${shown(o.brace)})`);
+  if (o.load != null && !(isNum(o.load) && o.load > 0))
+    throw new Error(
+      `${what}: load is the design load in N, above 0: the force across beam a at the bracket's screw (got ${shown(o.load)})`,
+    );
+  if (o.width != null && !(isNum(o.width) && o.width > 0))
+    throw new Error(`${what}: width is across the bracket in mm, above 0 (got ${shown(o.width)})`);
+  if (o.thread != null && typeof o.thread !== 'string')
+    throw new Error(`${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`);
+}
+
 /**
  * @typedef {{ kind: 'fitting', fitting: 'bracket', name: string, title: string, profile: string, other: string, faces: { b: string, a: string }, thread: string, head: string,
- *   brace: boolean, width: number, thickness: number, leg: number, screwAt: number, round: number, braceSize: number, hole: number, tongues: { b: object, a: object },
+ *   brace: boolean, width: number, thickness: number, over: boolean, torque: number | 'seat' | null, leg: number, screwAt: number, round: number, braceSize: number, hole: number, tongues: { b: object, a: object },
  *   screws: { leg: 'b' | 'a', thread: string, head: string, grip: number, at: number[], axis: number[], nut: string }[], load: { force: number, what: string, at: number[], direction: number[] },
  *   stiffness: { linear: number, bending: number, kind: string, rule: string }, stress: number, margin: number, deflection: number, fe: object,
  *   volume: number, grams: number, material: string, printer: string, section: number[][], findings: object[], rests: object[] }} Bracket
@@ -674,12 +772,15 @@ export function screwOf(what, thread, head, pr) {
  * made for, a tongue on each leg that keys into the slot, and legs sized from a named load by finite elements to about
  * twice the margin. Laid on its side it prints without supports, its first layer the whole L.
  * @param {string | object} profile b's profile (the beam whose face the base leg lies on), by name or model
- * @param {{ other?: string | object, face?: string, otherFace?: string, thread?: string, head?: 'cap' | 'button', nut?: string, brace?: boolean, load?: number, width?: number,
+ * @param {{ other?: string | object, face?: string, otherFace?: string, thread?: string, head?: 'cap' | 'button', nut?: string, brace?: boolean, load?: number, torque?: number | 'seat', width?: number,
  *   printer?: object, material?: string | object, given?: object, cache?: object }} [o]
  *   other: a's profile, for the upright leg (default the same); face, otherFace: the faces the legs lie on (default top);
  *   thread: the screws' (default the largest a slot nut is made for in both slots); head: cap (default) or button; nut: a
  *   kind of slot nut, for the tongue's depth (default the tallest tongue of any kind); brace: fill the inside corner with
- *   a web; load: the design load in N, across beam a at the upright's screw (default 100); width: across the bracket
+ *   a web; load: the design load in N, across beam a at the upright's screw (default 100); torque: the screws'
+ *   tightening in N·m, checked against what the plastic under each head takes, or 'seat' where it is tightened to
+ *   that (cad's fasten check does) (default the slot nut maker's figure, where it gives one; fitting.torque states the
+ *   most to tighten to either way); width: across the bracket
  *   (default the face's cell); cache: { get, set } for the finite elements' results
  * @returns {Bracket}
  */
@@ -694,12 +795,14 @@ export function bracketModel(profile, o = {}) {
     'nut',
     'brace',
     'load',
+    'torque',
     'width',
     'printer',
     'material',
     'given',
     'cache',
   ]);
+  bracketOptions(what, o);
   const given = o.given ?? {},
     pb = profileOf(what, profile, given),
     pa = o.other == null ? pb : profileOf(what, o.other, given);
@@ -707,16 +810,6 @@ export function bracketModel(profile, o = {}) {
     mat = materialOf(what, o.material ?? 'pla'),
     fit = pfig(pr, 'fit'),
     layer = pfig(pr, 'layer');
-  if (o.brace != null && typeof o.brace !== 'boolean')
-    throw new Error(`${what}: brace is true or false (got ${shown(o.brace)})`);
-  if (o.load != null && !(isNum(o.load) && o.load > 0))
-    throw new Error(
-      `${what}: load is the design load in N, above 0: the force across beam a at the bracket's screw (got ${shown(o.load)})`,
-    );
-  if (o.width != null && !(isNum(o.width) && o.width > 0))
-    throw new Error(`${what}: width is across the bracket in mm, above 0 (got ${shown(o.width)})`);
-  if (o.thread != null && typeof o.thread !== 'string')
-    throw new Error(`${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`);
   const head = o.head ?? 'cap';
   if (!['cap', 'button'].includes(head)) throw new Error(`${what}: head is cap or button (got ${shown(o.head)})`);
   let sb = slotSide(what, pb, o.face ?? 'top', o.thread, o.nut, fit, given);
@@ -817,7 +910,7 @@ export function bracketModel(profile, o = {}) {
   };
   // the start: the base leg bent at its root by F at the upright's screw, s from the corner, a stress raiser of 1.5
   const start = Math.sqrt((want * 6 * F * 1.5 * (2.5 * least + sc.dk / 2)) / (w * S));
-  const first = sizeBy(start, least, layer, solve, want),
+  const first = sizeBy(start, least, layer, solve, want, w * FITTING_DEFAULTS.thickest.value),
     sized = first.G.t;
   // thick enough that a length sold engages each slot nut fully and stops short of the slot's floor
   const { r: got, fits } = fitSold(first, (q) => q.G.t, layer, solve, want, [sb, sa], sb.thread),
@@ -875,6 +968,8 @@ export function bracketModel(profile, o = {}) {
       },
     ],
     sized: r3(sized),
+    over: !!first.over,
+    torque: o.torque ?? null,
     load: {
       force: F,
       what: `${F} N across beam a at the upright's screw, ${mm(s)} mm from the corner, opening or closing it`,
@@ -901,7 +996,7 @@ export function bracketModel(profile, o = {}) {
       { name: `${mat.name}.strength`, value: S },
       { name: `${mat.name}.modulus`, value: E },
       { name: `${pr.name}.fit`, value: fit },
-      ...['margin', 'least', 'round', 'brace', 'reach', 'end', 'cells'].map((k) => ({
+      ...['margin', 'least', 'round', 'brace', 'reach', 'end', 'thickest', 'cells'].map((k) => ({
         name: `FITTING_DEFAULTS.${k}`,
         value: FITTING_DEFAULTS[k].value,
         kind: FITTING_DEFAULTS[k].kind,
@@ -918,13 +1013,14 @@ export function bracketModel(profile, o = {}) {
     sc,
     sides: { b: sb, a: sa },
     pr,
+    mat,
     pose: 'laid on its side, the whole L on the bed',
     fits,
   });
   return model;
 }
 
-function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
+function addFindings(m, { least, S, F, sc, sides, pr, mat, pose, fits }) {
   const out = m.findings,
     want = FITTING_DEFAULTS.margin.value,
     thinnest = m.sized <= least + 1e-9,
@@ -969,6 +1065,16 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
       ),
     );
   }
+  // a load no printed fitting this wide carries at the margin asked: sized as far as it goes, and failed
+  if (m.over)
+    out.push(
+      finding(
+        'fail',
+        `no printed fitting carries this load at ${want}× on this profile: use a bought ${m.fitting === 'bracket' ? 'bracket' : 'plate'} or a larger profile. Sized up to ${mm(m.thickness)} mm thick${m.thickness >= m.width * FITTING_DEFAULTS.thickest.value - 1e-9 ? `, as thick as it is wide (FITTING_DEFAULTS.thickest)` : ', where the finite elements could solve it no thicker'}, it is ${mm(m.margin)} times under its plastic's strength at ${mm(F)} N`,
+        'fitting.load',
+        { values: { load: F, thickness: m.thickness, margin: m.margin, want } },
+      ),
+    );
   const fe = m.fe,
     ok = m.margin >= want - 1e-9;
   out.push(
@@ -1015,6 +1121,7 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
       ),
     );
   }
+  torqueFindings(m, { S, sc, sides, pr, mat });
   out.push(
     finding(
       'info',
@@ -1028,6 +1135,58 @@ function addFindings(m, { least, S, F, sc, sides, pr, pose, fits }) {
       values: { grams: m.grams, volume: m.volume },
     }),
   );
+}
+
+// Each screw's tightening: the most its head's seat on the plastic takes, against the torque given, else the slot nut
+// maker's (a figure for a nut in aluminium, which crushes a printed seat: 6.8 N·m on an M5 slide-in nut). Issue #402
+function torqueFindings(m, { S, sc, sides, pr, mat }) {
+  const out = m.findings;
+  for (const [k, sd] of Object.entries(sides)) {
+    if (!sd) continue;
+    const st = seatLimit(sc.thread, sc.head, mat, pr),
+      spec = sd.nut.torque?.value,
+      used = m.torque === 'seat' ? st.torque : (m.torque ?? (isNum(spec) ? spec : null)),
+      from =
+        m.torque === 'seat'
+          ? "tightened to what the seat takes, as cad's fasten check tightens it"
+          : m.torque != null
+            ? 'as given'
+            : `the figure ${sd.nut.name}'s maker gives, ${sd.nut.torque?.kind ?? 'spec'}`,
+      clamp = used != null ? used / st.Kd : null,
+      pressure = clamp != null ? clamp / st.area : null,
+      fails = used != null && used > st.torque + 1e-9,
+      leg =
+        m.fitting === 'bracket'
+          ? k === 'b'
+            ? "the base leg's"
+            : "the upright's"
+          : Object.values(sides).filter(Boolean).length > 1
+            ? `the arms on ${k}'s`
+            : "the plate's",
+      head = `tighten ${leg} ${sc.thread} ${sc.head} screw${m.fitting === 'bracket' ? '' : 's'} to ${st.torque} N·m at most: ${m.fitting === 'bracket' ? 'its head bears' : 'each head bears'} on ${mm(st.area)} mm² of ${m.material.toUpperCase()}, ${seatSays(st)}`;
+    out.push(
+      finding(
+        used == null ? 'info' : fails ? 'fail' : 'pass',
+        used == null
+          ? head
+          : fails
+            ? `${head}. At ${mm(used)} N·m (${from}) the screw clamps with about ${mm(clamp)} N, ${mm(pressure)} MPa under its head on ${m.material.toUpperCase()}, whose strength is ${S} MPa: ${pressure > st.limit ? 'more than the plastic takes, so it crushes or cracks' : 'past half what the seat takes'}. Tighten to ${st.torque} N·m, not ${mm(used)}, or give the torque you tighten to ("torque")`
+            : `${head}; ${mm(used)} N·m (${from}) is within it`,
+        'fitting.torque',
+        {
+          values: {
+            torque: st.torque,
+            takes: st.takes,
+            clamp: st.clamp,
+            full: st.full,
+            area: st.area,
+            ...(used != null ? { spec: used } : {}),
+          },
+          refs: { nut: sd.nut.name, side: k },
+        },
+      ),
+    );
+  }
 }
 
 function bracketSolid(m, pr, tongues = true, ops = null) {
@@ -1131,7 +1290,7 @@ export function bracket(m, o = {}) {
 // ---------- flat plates: gussets and splice plates ----------
 /**
  * @typedef {{ kind: 'fitting', fitting: 'gusset' | 'splice', shape: string, name: string, title: string, profile: string, face: string, thread: string, head: string,
- *   width: number, thickness: number, arm: number, round: number, hole: number, outline: number[][], tongues: object[], screws: { leg: 'b' | 'a', thread: string, head: string, grip: number, at: number[], axis: number[], nut: string }[],
+ *   width: number, thickness: number, over: boolean, torque: number | 'seat' | null, arm: number, round: number, hole: number, outline: number[][], tongues: object[], screws: { leg: 'b' | 'a', thread: string, head: string, grip: number, at: number[], axis: number[], nut: string }[],
  *   load: object, stiffness: object, stress: number, margin: number, deflection: number, fe: object, volume: number, grams: number, material: string, printer: string, findings: object[], rests: object[] }} Plate
  */
 /**
@@ -1141,8 +1300,9 @@ export function bracket(m, o = {}) {
  * a tongue that keys into the slot; the inside corners are rounded half an arm's width. Sized from the named load (in
  * the plate's plane, across beam a at its farthest screw, b's screws held) by finite elements to about twice the
  * margin. It prints contact face up, its tongues on top.
- * @param {string | object} profile @param {{ shape?: 'L' | 'T' | 'cross' | 'splice', other?: string | object, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, count?: number, load?: number, width?: number,
+ * @param {string | object} profile @param {{ shape?: 'L' | 'T' | 'cross' | 'splice', other?: string | object, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, count?: number, load?: number, torque?: number | 'seat', width?: number,
  *   printer?: object, material?: string | object, given?: object, cache?: object }} [o] count: screws on each arm (default 2);
+ *   torque: the screws' tightening in N·m, as bracketModel takes it;
  *   other: beam a's profile where it differs from b's: a's arms' tongues and nuts are its slot's, and the plate is
  *   thickened until a sold screw fits the slots of both
  * @returns {Plate}
@@ -1158,12 +1318,14 @@ export function plateModel(profile, o = {}) {
     'nut',
     'count',
     'load',
+    'torque',
     'width',
     'printer',
     'material',
     'given',
     'cache',
   ]);
+  torqueOk(what, o.torque);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     pa = o.other == null ? null : profileOf(what, o.other, given),
@@ -1297,7 +1459,7 @@ export function plateModel(profile, o = {}) {
     return { t, fe, margin: S / Math.max(fe.stress, 1e-9), far };
   };
   const least = r3(Math.max(FITTING_DEFAULTS.least.value * sc.major, 2 * layer));
-  const byLoad = sizeBy(least, least, layer, solve, want),
+  const byLoad = sizeBy(least, least, layer, solve, want, w * FITTING_DEFAULTS.thickest.value),
     sizedT = byLoad.t,
     { r, fits } = fitSold(byLoad, (q) => q.t, layer, solve, want, sa ? [sd, sa] : [sd], sd.thread),
     lengthOf = (leg) => fits?.lengths[leg === 'a' && sa ? 1 : 0] ?? null;
@@ -1345,6 +1507,8 @@ export function plateModel(profile, o = {}) {
       length: lengthOf(q.leg),
     })),
     sized: r3(sizedT),
+    over: !!byLoad.over,
+    torque: o.torque ?? null,
     load: {
       force: F,
       what: `${F} N in the plate's plane across beam a at its farthest screw, ${mm(far)} mm from the joint, b's screws held`,
@@ -1370,7 +1534,7 @@ export function plateModel(profile, o = {}) {
       { name: `${mat.name}.strength`, value: S },
       { name: `${mat.name}.modulus`, value: E },
       { name: `${pr.name}.fit`, value: fit },
-      ...['margin', 'least', 'reach', 'end', 'pitch', 'cells'].map((k) => ({
+      ...['margin', 'least', 'reach', 'end', 'pitch', 'thickest', 'cells'].map((k) => ({
         name: `FITTING_DEFAULTS.${k}`,
         value: FITTING_DEFAULTS[k].value,
         kind: FITTING_DEFAULTS[k].kind,
@@ -1387,6 +1551,7 @@ export function plateModel(profile, o = {}) {
     sc,
     sides: { b: sd, ...(sa ? { a: sa } : {}) },
     pr,
+    mat,
     pose: 'contact face up, its head side on the bed',
     fits,
   });

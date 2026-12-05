@@ -75,7 +75,8 @@ function fill(loop, x0, y0, h, nx, ny, mark) {
 
 /**
  * The torsion constant of a section (St Venant's J, written It on a maker's sheet): torque = G J × twist per length.
- * Prandtl's stress function φ is solved on a raster of square cells: ∇²φ = −2 in the material, φ = 0 on the outside,
+ * Prandtl's stress function φ is solved on a raster of square cells, each wall where the outline crosses between two
+ * cells' centres (a thin strip 40 x 2 within 0.1% of Timoshenko's series): ∇²φ = −2 in the material, φ = 0 on the outside,
  * and φ one unknown constant over each hole, fixed by the hole's own balance (the flow of φ into a hole is twice its
  * area). Then J = 2 ∫φ dA over material and holes. That is why a closed tube is stiff and a slotted one is not: an
  * open slot is outside (φ = 0 along it), a closed hole carries φ across itself.
@@ -128,7 +129,42 @@ export function torsionConstant(loops, o = {}) {
     }
   n = material + holes;
   if (!material) throw new Error('torsionConstant: no raster cell lies in the section: use more cells');
-  // The five-point Laplacian with the wall half a cell from a cell's centre (so a wall weighs 2). Each link is listed once
+  // Where each row and each column of cell centres crosses the loops, so a wall is put where it is: a cell's grid steps
+  // past a thin wall by up to a cell, and a wall taken half a cell from the last centre (weighing 2, as it once was)
+  // made a 2 mm strip about 2% too stiff, a 1 mm one 4% (issue #402)
+  const crossings = (along, across, count) => {
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const c = across + (k + 0.5) * h,
+        xs = [];
+      for (const loop of loops)
+        for (let i = 0, m = loop.length; i < m; i++) {
+          const p = loop[i],
+            q = loop[(i + 1) % m],
+            [pa, pc] = along ? [p[0], p[1]] : [p[1], p[0]],
+            [qa, qc] = along ? [q[0], q[1]] : [q[1], q[0]];
+          if ((pc <= c && qc > c) || (qc <= c && pc > c)) xs.push(pa + ((c - pc) * (qa - pa)) / (qc - pc));
+        }
+      out.push(Float64Array.from(xs).sort());
+    }
+    return out;
+  };
+  const rows = crossings(true, y0, ny),
+    cols = crossings(false, x0, nx);
+  // a wall's weight from a cell's centre toward its neighbour: 1 over the share of the step to where the row or column
+  // crosses a loop (2 where none is found within the step); a wall right at a centre is held to a twentieth of a cell
+  const wall = (i, j, di, dj) => {
+    const xs = di ? rows[j] : cols[i],
+      at = di ? x0 + (i + 0.5) * h : y0 + (j + 0.5) * h,
+      s = di || dj;
+    let d = Infinity;
+    for (const x of xs) {
+      const t = ((x - at) * s) / h;
+      if (t >= 0 && t <= 1 && t < d) d = t;
+    }
+    return d === Infinity ? 2 : 1 / Math.max(d, 0.05);
+  };
+  // The five-point Laplacian, each wall where the outline crosses between two centres. Each link is listed once
   const la = [],
     lb = [],
     lw = [],
@@ -160,8 +196,8 @@ export function torsionConstant(loops, o = {}) {
         if (tn === 1) {
           if (di + dj > 0) link(dof[c], dof[jj * nx + ii], 1);
         } // (material to material: once, from the lower cell)
-        else if (tn === 0) link(dof[c], -1, 2);
-        else link(dof[c], dof[jj * nx + ii], 2);
+        else if (tn === 0) link(dof[c], -1, wall(i, j, di, dj));
+        else link(dof[c], dof[jj * nx + ii], wall(i, j, di, dj));
       }
     }
   for (let k = 0; k < holes; k++) {
