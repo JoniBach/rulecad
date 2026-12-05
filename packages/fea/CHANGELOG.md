@@ -2,6 +2,17 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.5.0: A member's deflection limit can be held to its own bending
+
+### Added
+
+- `sizing`'s `limits.deflection` takes `held` on a member's limit: the distances from its start where it is held (mm).
+  Its movement is then measured from the line through its movement at the first and last of them (or from its
+  movement at the one, where there is one), so a short member hanging from a sagging one is held to its own bending,
+  not to the other's sag. A `held` that is not a list of numbers is refused by name (`fea.frame.input`).
+
+For someone upgrading: nothing changes unless you give `held`. No printed size moves.
+
 ## 0.4.0: the stress of each cell is worked out by the one von Mises formula; frame sizing refuses a choice without a strength or section modulus, and frames refuse keys they do not know; needs Node 22.13 or later, the version the kit is tested on; frame sizing can give each design its own end springs; frame sizing names the members its stress limit could not check, and refuses options it does not use
 
 ### Changed

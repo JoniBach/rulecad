@@ -4,6 +4,27 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.3.1: snap pins and their sockets are closed solids; PLA is read at its strength across its layers
+
+### Fixed
+
+- `snapPin` was a union of four overlapping cylinders and cones cut by its split, and `snapSocket` a block cut by its
+  hole; JSCAD's booleans left seams in both, so Manifold refused them as "Not manifold" and slicers had to repair
+  them. The pin's foot, shaft and barb are now one outline turned about its axis (a square back, `back: 90`, is a flat
+  step out to the lip, where it was a cone 0.01 mm high), and the seams the split and the hole leave are joined
+  (`@rulecad/shapes`' `seal`), whichever `ops` cuts them. The countersinks drawn through `@rulecad/shapes` are closed
+  as well.
+
+For someone upgrading: the meshes change (cached builds and dimension diffs move); no printed size moves.
+
+- `stripping`, `screwLoad`, `seating`, a dowel's bearing and `printedBoltModel` read PLA at its strength across the
+  layers, 35 MPa, now that the kit's `pla` set gives it (they read 39 MPa along the layers, and said PLA had none). An
+  M3 6 mm into PLA strips at about 1,000 N, not 1,114 N; an M8 printed bolt standing in a printed PLA nut
+  strips its teeth at 1,014 N, not 1,130 N. A printed PLA part also weighs about 1.6% less (density 1.24 g/cm³, was 1.26).
+
+Upgrading: recommended torques and margins for screws in PLA fall by about 10%. A plastic of your own with no
+`strength_z` is still read along its layers, and the finding says so. No printed size moves.
+
 ## 0.3.0: the README sends you to cad coupons to measure the printer's fits; snap pin sockets take the X1C's measured clearance; holeModel and hole take printed: false, for a part that is not printed; snap pins are held to a strain limit and heads bear on their real ring; holes, seats, nut pockets and nut slots print without supports; printed threads are judged by the overlap and the hole actually drawn
 
 ### Changed

@@ -3,6 +3,49 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.6.0: driver Vref ceilings and current measures, corrected motor figures; PLA's strength across its layers, and one written rule for each kind
+
+### Added
+
+- `a4988`, `drv8825` and `tmc2209` give `vref_max`, the most their reference pin takes (4 V, 3.5 V and 2.5 V, from the
+  Allegro and TI datasheets and FYSETC's page), and `current_measure`, whether their trimmer and current limits are the
+  peak (`a4988`, `drv8825`) or the RMS (`tmc2209`). The vocabulary names both, and `pull_in_rate`.
+- `bldc2204` gives `resistance`, 10 ohm between two leads: an estimate, as no maker publishes it. Measure yours.
+- `28byj48` gives `pull_in_rate`, the 120 Hz its pull-in torque is measured at.
+
+- `pla.strength_z`: 35 MPa (32 to 38) across the layers, from Bambu Lab's PLA Basic technical data sheet V2.0. Every
+  printed plastic in the kit now gives its strength across the layers, and a test holds them to it.
+- The README writes down what each `kind` means. **spec** is the maker's or a standard body's own document, and the
+  source names it. **community** is a widely used figure from anyone else: a shop's listing, a wiki, a forum, KiCad, a
+  layout convention. A test holds every spec rule to that.
+
+### Fixed
+
+- The `nema17` variant `17HS4401` takes its maker's figures, from MotionKing's catalogue: 1.7 A, 1.5 ohm and 2.8 mH,
+  where it said 1.5 A, 1.8 ohm and 4.2 mH from a seller's page that is gone. The 17HS19-2004S1 figures were read again
+  against StepperOnline's drawing A0842 and stand; their `checked` dates move to 2026-12-01.
+
+For someone upgrading: a design with a 17HS4401 has a higher corner speed and draws a little more power. No printed
+size moves.
+
+### Changed
+
+- `pla.density` is 1.24 g/cm³, the sheet's figure (it was 1.26): printed PLA parts weigh about 1.6% less.
+  `pla.strength` (39 MPa) is now spec, with the sheet's address.
+- These rules were spec and are now community, as their sources are a shop's listing, a wiki, a convention or someone
+  else's page: the 12 bought figures in `bldc2204`; `mx.pitch`, `cutout`, `plate`, `plate_to_pcb`, `travel` and
+  `height_pcb`; `choc.pitch`; `x1c.bed` and `x1c.nozzle`; `tap_drill` in the eight inch threads (`unc_*`, `unf_10_32`);
+  and the figures read off a shop's page for OpenBuilds' wheel kit (`v-wheel-solid`'s bearings, thread and material,
+  `v-wheel-mini`'s material).
+  Their values are unchanged. `cad measured` now lists them among the figures to measure.
+- Some sources say more plainly what they are (`nema14`'s product page, the ASM data sheets behind `al6061`, `al7075`,
+  `ss304` and `ti64`); no value changed.
+
+Upgrading: a part pulled across its layers in PLA is now worked out at 35 MPa, not 39, so `cad analyse` safety factors
+and printed-bolt breaking loads fall by about 10%, and a part near its margin may now warn. A workspace keeps its own
+copy of `pla.json`: `cad rules check` names the kit's correction, and `cad rules update pla` takes it. No printed size
+moves.
+
 ## 0.5.0: the fit test plate's measured fits are in the kit's x1c; each metric screw head's bearing face; the README says how a workspace takes the kit's corrections
 
 ### Changed
