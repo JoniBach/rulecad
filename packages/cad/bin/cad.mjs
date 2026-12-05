@@ -4,7 +4,7 @@
 import '../lib/node-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { runProgram } from '../lib/programs.mjs';
 import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
 import { estimatesFinding } from '../lib/estimates.mjs';
 import { WS, TOOL, paths, configError, printerOf, asks, trust } from '../lib/workspace.mjs';
@@ -26,6 +26,7 @@ import {
 } from '../lib/design.mjs';
 import {
   git,
+  gitAsByHand,
   tags,
   bump,
   bigger,
@@ -107,11 +108,19 @@ function filamentNotes(parts, fil) {
   ];
 }
 
-// --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files
+// --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
+// lib/programs.mjs)
 const openInSlicer = (f) =>
   process.platform === 'darwin'
-    ? execFileSync('open', ['-a', 'Bambu Studio', f])
-    : execFileSync(process.platform === 'win32' ? 'explorer' : 'xdg-open', [f]);
+    ? runProgram('open', ['-a', 'Bambu Studio', f], {}, 'open, which opens the file in Bambu Studio,')
+    : runProgram(
+        process.platform === 'win32' ? 'explorer' : 'xdg-open',
+        [f],
+        {},
+        process.platform === 'win32'
+          ? "explorer, Windows' file browser,"
+          : 'xdg-open, which opens a file in its program,',
+      );
 
 const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
 
@@ -2510,10 +2519,18 @@ function commitAndTag(paths, subject, tag, message, kept) {
   }
   let step = 'commit';
   try {
-    git('add', '--', ...paths);
-    git('commit', '-q', '-m', subject, ...(opt('trailer') ? ['--trailer', opt('trailer')] : []), '--', ...paths); // only these, whatever else is staged
+    gitAsByHand('add', '--', ...paths);
+    gitAsByHand(
+      'commit',
+      '-q',
+      '-m',
+      subject,
+      ...(opt('trailer') ? ['--trailer', opt('trailer')] : []),
+      '--',
+      ...paths,
+    ); // only these, whatever else is staged
     step = 'tag';
-    git('tag', '-a', tag, '-m', message);
+    gitAsByHand('tag', '-a', tag, '-m', message);
   } catch (e) {
     let undone = true;
     try {
@@ -2535,8 +2552,8 @@ function commitAndTag(paths, subject, tag, message, kept) {
   }
   if (opt('push'))
     try {
-      git('push', '-q', 'origin', 'HEAD');
-      git('push', '-q', 'origin', tag);
+      gitAsByHand('push', '-q', 'origin', 'HEAD');
+      gitAsByHand('push', '-q', 'origin', tag);
     } catch (e) {
       throw new Error(
         `released and tagged ${tag} here, but not pushed: git said ${gitSaid(e)}. Push it when you can: git push --follow-tags`,

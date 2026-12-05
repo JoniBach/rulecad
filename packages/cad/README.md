@@ -620,6 +620,23 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   same sandbox, through the host's `runDesign` (a copy of the design's project in a temporary folder, removed after),
   and in the tool's own process only when `build` is called with `{ trusted: true }`. (`test/sandbox.test.mjs`,
   `test/target-trust.test.mjs`, `test/board-trust.test.mjs` and `test/sandbox-limits.test.mjs` try each of these.)
+- **Programs cad starts:** cad itself starts a few of your computer's programs: git (for versions: `status`, `link`,
+  `show`, `history`, `diff`, `compare` and `release`, and `check` or `build` of a release such as `home/tray@1.2.3`),
+  `gh` (short links through a GitHub Gist) and the file browser (`open`, `explorer` or `xdg-open`, for `--open`). It
+  finds each in the folders on your PATH and starts it by the full path it found, never through a shell: never from the
+  workspace's own folder (where Windows looks first for a program named without its folder), never from a folder of
+  PATH inside the workspace (npm puts the workspace's `node_modules/.bin` there), and never from a PATH entry that is
+  not a full path, such as `.`. On Windows only a `.com` or `.exe` is taken. If one is not found, cad says which, and
+  that it should be installed or its folder added to PATH. A workspace that comes with its `.git` folder (in an
+  archive, or copied) brings git's settings and hooks with it, and those can name programs for git to run. The git
+  commands cad runs to read a workspace (its releases, what has changed since) run none of them: each is started with
+  git's file system monitor off, its hooks looked for where there are none, no pager, nothing written back to git's
+  index, and every filter and diff program git's settings name switched off. A release is different: `cad release`
+  commits, tags and pushes as `git commit`, `git tag` and `git push` do by hand, so the repository's own hooks (such as
+  pre-commit), filters, signing and push settings run, as they do for your own commits. So before you release in a
+  workspace that came from someone else with its `.git` folder, look at its settings (`git config --list
+  --show-origin`) and its `.git/hooks` folder, or start its git afresh (move `.git` aside, then `git init`).
+  (`test/workspace-programs.test.mjs` tries each of these.)
 - **Mistakes are named:** a design that reads a variable that isn't there (`v.widht`) stops with the name it
   probably meant, not a shape drawn from `undefined`; errors in a design carry its file and line.
 - **Units:** `cad check` warns where an expression mixes units (millimetres added to degrees, a sine of a length) or

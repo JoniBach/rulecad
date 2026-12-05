@@ -5,7 +5,6 @@
 // A project release (keyboard@1.0.0) records which version of each object it contains.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -15,9 +14,61 @@ import { readJson, readOwnText } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
+import { runProgram } from './programs.mjs';
 
-export const git = (...args) =>
-  execFileSync('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
+// git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
+const GIT = 'git, which keeps releases,';
+const runGit = (args) =>
+  runProgram('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
+
+// git's own settings can name programs for it to run, and a workspace that comes with its .git folder (an archive, a
+// copy) brings its .git/config and .git/hooks with it. Of the commands cad runs to read a workspace's releases and
+// changes, git status (and write-tree) start such programs: the file system monitor (core.fsmonitor), a filter driver
+// that cleans each file it compares (filter.<name>.clean, .process, chosen by the workspace's .gitattributes) and the
+// post-index-change hook. So every git command cad runs to read has them closed on its command line: the monitor
+// off, hooks looked for in a file (so none is found), no index written back (--no-optional-locks), no pager, and every
+// filter and diff program git's settings name blanked. (for-each-ref, tag -l, show <tag>:<file>, ls-tree, rev-parse,
+// cat-file and var start none of them; they are closed all the same.) What a release commits, tags and pushes runs as
+// those commands would by hand: gitAsByHand.
+let closing = null;
+function closed() {
+  if (closing) return closing;
+  const args = [
+    '--no-pager',
+    '--no-optional-locks',
+    '-c',
+    'core.fsmonitor=false',
+    '-c',
+    `core.hooksPath=${process.execPath}`,
+  ];
+  let list = '';
+  try {
+    list = runGit(['--no-pager', 'config', '--list', '-z']);
+  } catch (e) {
+    if (e.code === 'ENOENT') throw e; // (git missing: said in plain words)
+    // (settings git can't read: the command itself is refused by git, and says why)
+  }
+  for (const entry of list.split('\0')) {
+    const key = entry.split('\n')[0],
+      m = /^filter\.(.*)\.(?:clean|smudge|process)$/s.exec(key) || /^diff\.(.*)\.(?:textconv|command)$/s.exec(key);
+    if (!m && key !== 'diff.external') continue;
+    if (key.includes('=') || /[\r\n]/.test(key))
+      throw new Error(
+        `git's settings for this workspace name a program under a name cad cannot switch off (${JSON.stringify(key)}), so git is not run. Look at the settings (git config --list --show-origin) and remove that one`,
+      );
+    args.push('-c', `${key}=`);
+    if (key.startsWith('filter.')) args.push('-c', `filter.${m[1]}.required=false`);
+  }
+  return (closing = args);
+}
+
+/** A git command, run in the workspace with every program git's settings name closed (above). */
+export const git = (...args) => runGit([...closed(), ...args]);
+/**
+ * A git command run as it would be by hand, the repository's hooks and settings in force: only for what a release
+ * commits, tags and pushes (the cad README, "Programs cad starts"), where the user's own hooks and signing are wanted.
+ */
+export const gitAsByHand = (...args) => runGit(args);
 
 // ---------- semver: @rulecad/versions ----------
 export { parse, bump, newer, bigger, compare } from '@rulecad/versions';
