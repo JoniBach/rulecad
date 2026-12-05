@@ -27,7 +27,9 @@ A model page you can host anywhere, as plain static files: no server code, no bu
   printer would lay on air, shows in red over the model, with a button that jumps the slider to it. The layer height,
   overhang limit and line width come from the link's rules when it has them, and otherwise 0.2 mm, 45° and 0.42 mm.
 - **Or drop an STL file on it**: the page draws it, checks it for printing (bed, flat base, overhangs, bridges,
-  closed solid; `@rulecad/printcheck`), and turns the address into a link that holds the model, ready to share.
+  closed solid; `@rulecad/printcheck`), and turns the address into a link that holds the model, ready to share. The
+  checks run beside the page, not in it, so a large or open mesh leaves the model turning and the page answering: the
+  list says "checking…" until the quick checks come, then "slicing it" until the whole check is in.
 - **Nothing is uploaded.** The model lives in the link's `#fragment`, which browsers never send to the web host, so a
   public page can open private designs. Links are read as data, never run as code. (Short links, `#s=<id>`, fetch
   their data from a GitHub Gist.) The page sets a content policy (a `Content-Security-Policy` in `index.html`): it

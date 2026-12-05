@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
 import { fromTriangles, fromShapes, stl, encode, frame, zip } from '@rulecad/model-link';
 import { tri } from './jscad.mjs';
+import { block as grid } from './block.mjs';
 import { CHROME, startChrome, devtools } from './chrome.mjs';
 
 const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url));
@@ -40,7 +41,7 @@ async function watchPolicy(send, sessionId) {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH }, sessionId);
 }
 
-test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', timeout: 120000 }, async () => {
+test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', timeout: 180000 }, async () => {
   const { cuboid } = jscad.primitives,
     { translate } = jscad.transforms,
     { union } = jscad.booleans;
@@ -148,10 +149,12 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     await send('DOM.setFileInputFiles', { nodeId, files: [file] }, sessionId);
     const opened = await until(`document.getElementById('title')?.textContent === 'tee'`);
     assert.ok(opened, `the model opens${opened ? '' : await stuck()}`);
-    const rules = await run(`[...document.querySelectorAll('#rules li')].map((l) => l.textContent).join(' | ')`);
+    // the quick checks from the worker in place of 'checking…', then the sliced ones in their place, the page
+    // answering meanwhile
+    const rulesText = `[...document.querySelectorAll('#rules li')].map((l) => l.textContent).join(' | ')`;
+    assert.ok(await until(`/fits the bed/.test(${rulesText})`), 'the quick checks arrive from the worker');
+    const rules = await run(rulesText);
     assert.match(rules, /bridge/, rules);
-    assert.match(rules, /fits the bed/);
-    // the quick checks at once, then the sliced ones from the worker in their place, the page answering meanwhile
     assert.ok(
       await until(
         `/islands? (in|when sliced)/.test([...document.querySelectorAll('#rules li')].map((l) => l.textContent).join(' '))`,
@@ -175,6 +178,28 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
       await run(`document.getElementById('slice').checked + ' ' + document.getElementById('layerat').textContent`),
       'true 30 of 60 · 6.0 mm',
     );
+    // An open STL, a 40,000-triangle block with 1,224 edges that have nothing on the other side: all of its checks run
+    // in the worker, so the page goes on answering from the drop until the sliced check is in (#512: they ran on the
+    // page's thread, and an open mesh held it for minutes). A timer every 50 ms, set before the drop, finds the longest
+    // the page went without answering: drawing the block takes a moment, checking it on the page took seconds.
+    const holed = path.join(dir, 'open.stl');
+    fs.writeFileSync(holed, stl({ title: 'open', ...fromTriangles(grid(100).filter((_, i) => i % 100)) }));
+    await send('Page.navigate', { url: `http://localhost:${port}/?drop` }, sessionId);
+    assert.ok(await until(`!!document.querySelector('.drop input')`), 'the drop screen shows again');
+    await run(
+      `(() => { let last = performance.now(); window.longest = 0; setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 50); return true; })()`,
+    );
+    const doc = (await send('DOM.getDocument', {}, sessionId)).result.root,
+      input = (await send('DOM.querySelector', { nodeId: doc.nodeId, selector: '.drop input' }, sessionId)).result;
+    await send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [holed] }, sessionId);
+    assert.ok(await until(`document.getElementById('title')?.textContent === 'open'`), 'the open block opens');
+    // (open, turning, and saying it is checking: the quick checks of 40,000 triangles take a second or more)
+    assert.match(await run(rulesText), /checking…/, 'the page says it is checking while the worker checks');
+    const found = await until(`/1224 edges with nothing on the other side/.test(${rulesText})`, 60000);
+    assert.ok(found, `its holes are found${found ? '' : await stuck()}`);
+    assert.ok(await until(`!/checking…|slicing it/.test(${rulesText})`, 60000), 'and the sliced check comes in');
+    const longest = await run('longest');
+    assert.ok(longest < 2000, `the page went ${Math.round(longest)} ms without answering`);
     // A block floating beside a post: one island, in red, and its button jumps the slider to its layer
     const post = tri(translate([0, 0, 5], cuboid({ size: [4, 4, 10] }))),
       blob = tri(translate([8, 0, 5], cuboid({ size: [2, 2, 2] })));
