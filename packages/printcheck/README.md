@@ -90,7 +90,9 @@ What it checks:
 
 The layer checks (islands, the first layer, overhang as sliced) are the slow part, seconds on a curved part:
 `check(triangles, printer, { slice: false })` leaves them out and says so (`print.unsliced`), for a page that shows
-a part at once and slices it off its own thread (the viewer does).
+a part at once and slices it off its own thread (the viewer does). A layer drawn the same as the one below (an upright
+wall) is not measured again, so a part's height costs little where its section does not change: `islands()` says how
+many layers it cut (`layers`) and how many of them it measured (`measured`).
 
 Several parts printed together (a keycap with an inlaid legend in another colour): pass
 `{ parts: [{ triangles, role }] }`. Then one part resting on another isn't an overhang, and each part must be closed on

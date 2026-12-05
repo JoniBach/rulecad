@@ -2155,7 +2155,11 @@ A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
-it made for the tool to write. `CAD_NO_CACHE=1` computes everything afresh (and keeps it).
+it made for the tool to write. The print checks' findings (printcheck's islands, overhangs and the rest, which slice
+the part layer by layer) are kept in `.cache/print/`, by the build, the printer's values and printcheck's version and
+code, so a second `cad check` or a `cad release` of a part that has not changed reads them back (`--json` says
+`"refs": { "print": "print checks: cached" }`); the checks of parts printed in place run every time.
+`CAD_NO_CACHE=1` computes everything afresh (and keeps it).
 
 A kept build holds each part's corners once, as the exact numbers the build made, and its faces as lists of those
 corners, so a check on a kept build reads the very numbers a fresh build gives; a large part takes about a fifth of

@@ -1378,9 +1378,10 @@ export function flipped(polys, eps = 1e-3) {
  *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
  *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
  *   onLayer: called as each layer is cut (progress)
- * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, overhang: number }}
+ * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number }}
  *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
- *   many layers were cut; and overhang: the area (mm²) of layers lying further out than the one below can hold, but
+ *   many layers were cut; how many of them were measured (a layer drawn the same as the one below is not: an upright
+ *   cube is measured once, whatever its height); and overhang: the area (mm²) of layers lying further out than the one below can hold, but
  *   for what lies right over one of the flats
  */
 const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
@@ -1392,7 +1393,7 @@ export function islands(
     throw new Error(
       `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
     );
-  if (!polys.length) return { islands: [], layers: 0, overhang: 0 };
+  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0 };
   // The pixel: a quarter of a line, or coarser on a big part so a layer stays under about a million pixels
   const { lo, hi } = bounds(polys),
     pitch = Math.max(line / 4, Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 1000),
@@ -1449,19 +1450,22 @@ export function islands(
   let below = null,
     held = null,
     prev = null,
+    spare = null,
     counted = null,
-    overhangArea = 0;
+    overhangArea = 0,
+    measured = 0; // layers drawn and measured (the rest were drawn the same as the one below)
   let firstSprawl = 0; // the first layer's outline against a circle's of the same area
   const fused = []; // on the first layer, regions nearer each other than firstGap: { at, gap } (the first layer spreads, and they print as one)
   const px = (x) => Math.floor((x - lo[0]) / pitch) + 3;
   // Only what the printer can lay counts: each layer is opened by half a line (eroded, then grown back), so anything
   // narrower than a line, which the slicer drops, is not a region at all
   // Square windows, by running sums along each row and then each column: any (grow) or all (shrink) within r pixels
-  const sweep = (f, r, all) => {
-    const tmp = new Uint8Array(nx * ny),
-      out = new Uint8Array(nx * ny),
-      w = 2 * r + 1,
-      sum = new Int32Array(Math.max(nx, ny) + 1);
+  // (the row pass's buffer and the running sums are kept from call to call; `out` is new unless a buffer is given for
+  // a result that is used and dropped within the layer)
+  const tmp = new Uint8Array(nx * ny),
+    sum = new Int32Array(Math.max(nx, ny) + 1);
+  const sweep = (f, r, all, out = new Uint8Array(nx * ny)) => {
+    const w = 2 * r + 1;
     for (let j = 0; j < ny; j++) {
       // along x
       const row = j * nx;
@@ -1487,8 +1491,9 @@ export function islands(
     }
     return out;
   };
-  const erode = (f) => sweep(f, r2, true),
-    dilate = (f, r) => sweep(f, r, false);
+  const eroded = new Uint8Array(nx * ny),
+    erode = (f) => sweep(f, r2, true, eroded),
+    dilate = (f, r, into) => sweep(f, r, false, into);
   // Scanline fill of outlines (segments [[x, y], [x, y]]), even-odd, a pixel row at a time
   const fill = (segs, into = new Uint8Array(nx * ny)) => {
     for (let j = 0; j < ny; j++) {
@@ -1498,11 +1503,13 @@ export function islands(
         if (a[1] <= y !== b[1] <= y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2)
-        for (let i = Math.max(0, px(xs[k])); i <= Math.min(nx - 1, px(xs[k + 1]) - 1); i++) into[j * nx + i] = 1;
+        into.fill(1, j * nx + Math.max(0, px(xs[k])), j * nx + Math.max(0, Math.min(nx, px(xs[k + 1]))));
     }
     return into;
   };
   const opened = (f) => dilate(erode(f), r2);
+  const heldBuf = new Uint8Array(nx * ny),
+    overBuf = new Uint8Array(nx * ny); // where this layer may lie, and where a layer further down holds it: used within a layer
   for (let L = 0; L < count; L++) {
     onLayer?.(L, count);
     const z = lo[2] + (L + 0.5) * layer,
@@ -1511,8 +1518,13 @@ export function islands(
       if (zmin[t] > z || zmax[t] < z) continue;
       const pts = [];
       for (let i = 0; i < 3; i++) {
-        const a = tris[t][i],
+        // Each edge cut from its lower end, so the two triangles that share it get the very same point. Taken from
+        // either end, the point came out a rounding apart; when a pixel row fell right on it (the rows and the layers
+        // on the same 0.2 mm grid, a 200 mm part at 0.2 mm layers), the row was filled in one layer and not the next,
+        // and no layer was drawn the same as the one below (a 200 mm cube took six times as long as a 199 mm one)
+        let a = tris[t][i],
           b = tris[t][(i + 1) % 3];
+        if (a[2] > b[2]) [a, b] = [b, a];
         if (a[2] < z !== b[2] < z) {
           const u = (z - a[2]) / (b[2] - a[2]);
           pts.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
@@ -1520,14 +1532,29 @@ export function islands(
       }
       if (pts.length === 2) segs.push(pts);
     }
-    const raw = fill(segs);
+    // (two buffers in turn: this layer's drawing, and the one below's to compare it with)
+    const raw = fill(
+      segs,
+      (spare || new Uint8Array(new ArrayBuffer(Math.ceil((nx * ny) / 4) * 4), 0, nx * ny)).fill(0),
+    );
+    spare = prev;
     // A layer drawn the same as the one below (an upright wall, most of most parts) lies wholly on it: nothing to measure
     let same = !!prev;
-    for (let n = 0; same && n < nx * ny; n++) if (raw[n] !== prev[n]) same = false;
+    if (same) {
+      // (four pixels at a time: the drawings' buffers are a whole number of four bytes long)
+      const a = new Uint32Array(raw.buffer),
+        b = new Uint32Array(prev.buffer);
+      for (let n = 0; n < a.length; n++)
+        if (a[n] !== b[n]) {
+          same = false;
+          break;
+        }
+    }
     prev = raw;
     history.push(same ? below : null); // (filled in below, once this layer is drawn)
     if (history.length > SPANS.at(-1) + 1) history[history.length - SPANS.at(-1) - 2] = null; // older layers are let go
     if (same) continue;
+    measured++;
     const filled = opened(raw);
     history[L] = filled;
     if (L === 0) {
@@ -1613,12 +1640,12 @@ export function islands(
       }
     }
     if (below) {
-      held = dilate(below, reach); // where this layer may lie: on the one below, or a step out from it
+      held = dilate(below, reach, heldBuf); // where this layer may lie: on the one below, or a step out from it
       for (let k = 2; k <= gapLayers + 1 && L - k >= 0; k++) {
         // (or across a breakaway support's gap, on what lies a gap below)
         const far = history[L - k];
         if (!far || far === below) continue;
-        const over = dilate(far, reach);
+        const over = dilate(far, reach, overBuf);
         for (let n = 0; n < nx * ny; n++) if (over[n]) held[n] = 1;
       }
       // What lies right over a flat underside judged on its own (a bridge, a ledge) is that finding's, not an overhang
@@ -1646,7 +1673,7 @@ export function islands(
       for (let k = 0; k < SPANS.length; k++) {
         const far = L >= SPANS[k] ? history[L - SPANS[k]] : null;
         if (!far || far === below) continue;
-        const heldOver = dilate(far, reachOver[k]);
+        const heldOver = dilate(far, reachOver[k], overBuf);
         for (let n = 0; n < nx * ny; n++)
           if (filled[n] && held[n] && !below[n] && !heldOver[n] && !(counted && counted[n]) && !(mask && mask[n])) {
             leant++;
@@ -1704,7 +1731,7 @@ export function islands(
     }
     below = filled;
   }
-  return { firstSprawl, islands: out, layers: count, overhang: overhangArea, fused };
+  return { firstSprawl, islands: out, layers: count, measured, overhang: overhangArea, fused };
 }
 
 export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
