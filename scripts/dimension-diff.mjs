@@ -291,6 +291,7 @@ async function worker(dir, names) {
   console.log = console.error; // (a design's own logging stays off the results)
   for (const n of names) {
     let r;
+    log(JSON.stringify({ begin: n })); // (so a run stopped while it builds knows what it was building, and since when)
     const t = performance.now();
     try {
       r = await measureNamed(n, { build, locate, assembly });
@@ -426,9 +427,10 @@ export const stopWorkers = () => {
  * @param {string} dir a commit's copy @param {string} ws @param {string[]} names project/object
  * @param {(n: string, r: object, ms?: number) => void} [each] each result as it comes, with how long its build took
  * @param {number} [limit] MB past which a worker is stopped mid-build
+ * @param {(n: string) => void} [began] each object as its build starts
  * @returns {Promise<Map<string, object> & { workers: number }>}
  */
-export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()) {
+export async function run(dir, ws, names, each = () => {}, limit = memoryLimit(), began = () => {}) {
   const out = new Map();
   let workers = 0;
   for (let left = names; left.length;) {
@@ -450,7 +452,8 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
       });
       live.add(p);
       let buf = '',
-        again = false;
+        again = false,
+        since = Date.now(); // (when the build under way began, or the worker if none has said yet)
       // a worker stopped for its memory: the object it was building (the first of its list not yet measured) is not
       // measured, and a fresh worker takes the rest
       const stopped = (m) => {
@@ -461,7 +464,7 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
             memory: m.limit,
           };
           out.set(n, r);
-          each(n, r);
+          each(n, r, Date.now() - since);
         }
         again = true;
       };
@@ -475,7 +478,10 @@ export async function run(dir, ws, names, each = () => {}, limit = memoryLimit()
             const m = JSON.parse(line);
             if (m.restart) again = true;
             else if (m.stopped) stopped(m);
-            else {
+            else if (m.begin) {
+              since = Date.now();
+              began(m.begin);
+            } else {
               out.set(m.n, m.r);
               each(m.n, m.r, m.ms);
             }
@@ -512,6 +518,23 @@ export function readTimes(cache = CACHE) {
     return {};
   }
 }
+// The objects being built now, each with when its build began and where its time is kept: a run stopped while they
+// build (keepTimesSoFar) keeps how long they had taken, so the next run counts them slow, not unknown (and so quick),
+// and does not stop on the same object again
+const building = new Map();
+/**
+ * Keeps, for each object being built now, how long it has taken so far (when that is longer than the time kept for
+ * it): a run that is being stopped calls this, so an object that never finishes in time is built later next run.
+ */
+export function keepTimesSoFar() {
+  const byCache = new Map();
+  for (const [id, { since, cache }] of building) {
+    const times = byCache.get(cache) ?? readTimes(cache);
+    byCache.set(cache, times);
+    times[id] = Math.max(Number.isFinite(times[id]) ? times[id] : 0, Date.now() - since);
+  }
+  for (const [cache, times] of byCache) writeWhole(path.join(cache, TIMES), JSON.stringify(times));
+}
 // A file written whole: to a new file beside it, then renamed over it, so a reader (or a run stopped mid-write) never
 // finds part of one
 const writeWhole = (file, text) => {
@@ -546,14 +569,16 @@ const runsOf = (list, most) => {
  * Each object's measures at a commit: from the cache by its key, else built, cheapest first.
  * @param {string} rev
  * @param {{ only?: string, jobs?: number, cache?: string, say?: (s: string) => void, skip?: Set<string>,
- *   ids?: Set<string>, each?: (o: ReturnType<typeof objectsOf>[number], r: object) => void }} [o]
+ *   ids?: Set<string>, each?: (o: ReturnType<typeof objectsOf>[number], r: object) => void,
+ *   began?: (o: ReturnType<typeof objectsOf>[number]) => void }} [o]
  *   skip: keys not to build (made from the same files on the other side: the same by construction); ids: only these
- *   objects (by name), when given; each: told every measure as it is known (read back or built)
+ *   objects (by name), when given; each: told every measure as it is known (read back or built); began: told each
+ *   object as its build starts
  * @returns {Promise<{ objects: ReturnType<typeof objectsOf>, measures: Map<string, object>, built: number }>}
  */
 export async function measuresAt(
   rev,
-  { only, jobs = 4, cache = CACHE, say = () => {}, skip = new Set(), ids, each = () => {} } = {},
+  { only, jobs = 4, cache = CACHE, say = () => {}, skip = new Set(), ids, each = () => {}, began = () => {} } = {},
 ) {
   const tree = treeOf(rev),
     objects = objectsOf(tree).filter((o) => (!only || o.id.includes(only)) && (!ids || ids.has(o.id))),
@@ -593,7 +618,12 @@ export async function measuresAt(
     // (each kept as it comes, so a run that is stopped keeps what it built)
     let count = 0,
       t = Date.now();
+    const begin = (o) => {
+      building.set(o.id, { since: Date.now(), cache });
+      began(o);
+    };
     const keep = (o, r, ms) => {
+      building.delete(o.id);
       measures.set(o.id, r);
       if (!r.error || r.memory) writeWhole(kept(o), JSON.stringify(r));
       if (Number.isFinite(ms)) {
@@ -610,7 +640,14 @@ export async function measuresAt(
     const go = async () => {
       for (let q; (q = queue.shift());) {
         const at = new Map(q.list.map((o) => [workerName(o), o]));
-        const got = await run(dir, q.ws, [...at.keys()], (k, r, ms) => keep(at.get(k), r, ms), limit);
+        const got = await run(
+          dir,
+          q.ws,
+          [...at.keys()],
+          (k, r, ms) => keep(at.get(k), r, ms),
+          limit,
+          (k) => begin(at.get(k)),
+        );
         for (const [k, o] of at) if (!measures.has(o.id)) keep(o, got.get(k));
         keepShared(dir, tree, slow);
       }
@@ -626,7 +663,14 @@ export async function measuresAt(
     )) {
       const at = new Map(list.map((o) => [workerName(o), o]));
       count -= list.length;
-      const got = await run(dir, ws, [...at.keys()], (k, r, ms) => keep(at.get(k), r, ms));
+      const got = await run(
+        dir,
+        ws,
+        [...at.keys()],
+        (k, r, ms) => keep(at.get(k), r, ms),
+        undefined,
+        (k) => begin(at.get(k)),
+      );
       for (const [k, o] of at) if (got.get(k)?.error) keep(o, got.get(k));
     }
   }
@@ -975,6 +1019,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(proce
   // compared, stops its workers and exits 2
   const stop = (signal) => {
     const t = job.stop();
+    keepTimesSoFar();
     stopWorkers();
     console.error(`stopped (${signal}): ${t.compared} of ${t.total} objects compared`);
     process.exit(2);

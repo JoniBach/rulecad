@@ -12,6 +12,8 @@ import {
   compare,
   materialise,
   keepShared,
+  keepTimesSoFar,
+  readTimes,
   run,
   measuresAt,
   memoryLimit,
@@ -196,6 +198,10 @@ test('a build past the memory limit is stopped mid-build, reported not measured,
       first = await measuresAt('HEAD', { only, jobs: 1, cache });
     assert.equal(first.built, 1);
     assert.equal([...first.measures.values()][0].memory, 1);
+    assert.ok(
+      Number.isFinite(readTimes(cache)[only.replace('create-rulecad', 'packages/create-rulecad')]),
+      'its time is kept',
+    );
     assert.equal(
       (await measuresAt('HEAD', { only, jobs: 1, cache })).built,
       0,
@@ -210,6 +216,32 @@ test('a build past the memory limit is stopped mid-build, reported not measured,
     if (was == null) delete process.env.DIMENSION_DIFF_LIMIT_MB;
     else process.env.DIMENSION_DIFF_LIMIT_MB = was;
     fs.rmSync(slow, { recursive: true, force: true });
+    fs.rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test('a run stopped while an object builds keeps how long it had taken, so the next run does not count it quick', async () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-dd-')),
+    id = 'packages/create-rulecad/template/home/box';
+  try {
+    let during;
+    const got = await measuresAt('HEAD', {
+      only: id,
+      jobs: 1,
+      cache,
+      began: (o) => {
+        // (as the CLI does when it is stopped: SIGTERM while this build is under way)
+        keepTimesSoFar();
+        during = { id: o.id, times: readTimes(cache) };
+      },
+    });
+    assert.equal(during.id, id, 'told as its build began');
+    assert.ok(Number.isFinite(during.times[id]), 'its time so far is kept while it builds');
+    assert.ok(Number.isFinite(readTimes(cache)[id]), 'and its whole time once built');
+    keepTimesSoFar();
+    assert.deepEqual(Object.keys(readTimes(cache)), [id], 'nothing is building once the run is done');
+    assert.equal(got.built, 1);
+  } finally {
     fs.rmSync(cache, { recursive: true, force: true });
   }
 });
