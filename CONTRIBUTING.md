@@ -104,10 +104,14 @@ or say why it does not.
   already has a case marked `todo` takes the mark off in the same pull request: the end of the test run lists the todo
   cases that now pass.
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
-  (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under a
-  minute (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
-  long each took on CI, from the table at its top: when one part runs much longer than the others, refresh the table
-  from a run's log. A file that takes many minutes still holds up its part, so keep a slow command's tests apart from
+  (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
+  seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
+  long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
+  lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
+  took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
+  table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
+  `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
+  they were. A file that takes many minutes still holds up its part, so keep a slow command's tests apart from
   its quick ones, in a file of their own. The three macOS parts are a job of their own that starts once the quick job
   has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold three). When
   GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the `tests` check

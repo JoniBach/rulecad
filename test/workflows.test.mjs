@@ -147,8 +147,8 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   assert.ok(q, 'test.yml has a quick job');
   assert.match(q, /run:\s*npm test -- --quick/);
   assert.ok(
-    Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]) <= 15,
-    'the quick job is held to a quarter of an hour',
+    Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]) <= 10,
+    'the quick job is held to ten minutes, about twice its time: its files are those under 18 seconds',
   );
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
