@@ -157,7 +157,8 @@ export function main(v) {
   the real copper.
 - **Castellated and oval pads:** a pad `{ castellated: true }` is a half hole on the board's edge (tracks join it on
   its inner side, mid-way across its copper ring), checked against JLCPCB's rules for castellated holes instead of the edge clearance. A pad
-  `{ rect: { w, h, offset } }` is an oval (a rounded rectangle) round its hole, which can sit off-centre.
+  `{ rect: { w, h, offset, corner } }` is a rectangle round its hole, which can sit off-centre: its corners rounded by
+  `corner` (0 for a square or rectangular pad), or with no `corner` rounded all the way, an oval.
 - **Any board shape:** give `outline: [{ x, y }, ...]` in place of a centre and size. `shape.rounded(w, h, r)`,
   `shape.bevelled(w, h, b)`, `shape.circle(d)` and `shape.rect(w, h)` make common ones. The router keeps tracks
   inside the outline, and a check finds any pad outside it, by its whole copper: a rectangular pad by its corners, a

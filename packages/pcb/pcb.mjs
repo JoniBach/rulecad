@@ -1451,8 +1451,10 @@ export function fromKicadPcb(text) {
  * them in board.parts and board.nets. o.planes: nets left out of the routing, for planes to join (default: the nets
  * the source fills on inner layers, when it has them). o.layers: the board's copper layers (default the source's): on 4
  * or more, those nets get planes on inner layers (board.planes). Returns { parts, nets, planes, holes, outline, layers,
- * copper (the source's routing kept with moveGroup), via_pad, via_hole, plane_clearance (the source's), notes }: notes say what this board does with them, and what it can't carry yet. Slotted holes are carried as slots, square and rectangular pads keep their corners, and
- * surface pads turned by other than a quarter turn keep their outline and get solder paste.
+ * copper (the source's routing kept with moveGroup), via_pad, via_hole, plane_clearance (the source's), notes }: notes
+ * say what this board does with them, and what it can't carry yet. Slotted holes are carried as slots, square and
+ * rectangular pads keep their corners, and surface pads turned by other than a quarter turn keep their outline and get
+ * solder paste.
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {

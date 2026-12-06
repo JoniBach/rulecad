@@ -14,6 +14,9 @@ bump: patch
 - `clone` no longer drops a slotted hole in a pad whose copper is as wide as it is long.
 
 Upgrading: footprints already kept in a rule set are unchanged until imported again with `fromKicad`; import them
-again to get square pads. The copper of square and rectangular pads changes on the board and in its fab files (no
-printed part moves). `fromKicad` now refuses a square through-hole pad turned by other than a quarter turn, as it does
-any pad that isn't round: turn it in KiCad and turn the part instead.
+again to get square pads. A board made by `clone` changes at once, from the circuit already kept: its square pads are
+square and its rectangular ones have their own corners, so check its clearances again. The copper of square and
+rectangular pads changes on the board and in its fab files (no printed part moves); square-cornered pads need no KiCad
+to plot beside a copper plane, so such a board may now be plotted without it. `fromKicad` now refuses a square
+through-hole pad turned by other than a quarter turn, as it does any pad that isn't round: turn it in KiCad and turn
+the part instead.
