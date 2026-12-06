@@ -134,3 +134,143 @@ test("an upgrade of manifold-3d, or an edit to fixings or gears, moves the stage
     assert.notEqual(design.stageSaltOf(edited), salt, `${name} edited`);
   }
 });
+
+// Issue #711. A kept finite-element (FE) result (.cache/clip, link, mount: fe-key.mjs) was keyed by its inputs and a
+// version raised by hand, not by the code of @rulecad/fea that works it out; and a kept build (design.mjs's build key)
+// by the helper packages' code but not by the kit's rule sets they read their figures from (@rulecad/rules).
+
+// feCode with @rulecad/fea's (or its threads') file read as `text`, every other module as it is
+const feaWith = (fe, name, text) =>
+  fe.feCode((m) => (m === name ? text : fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8')));
+
+test("a change to @rulecad/fea's code moves every FE result's key; rewording a comment does not", async () => {
+  const fe = await import('../lib/fe-key.mjs'),
+    feaText = fs.readFileSync(new URL(import.meta.resolve('@rulecad/fea')), 'utf8'),
+    inputs = [[[0, 0, 0]], 1, 2];
+  const changed = feaText.replace('export function analyse(', 'export function analyse(extra, ');
+  assert.notEqual(changed, feaText, "fea's analyse is found");
+  const reworded = feaText
+    .replace('export function analyse(', '// a new note\n\nexport function analyse(')
+    .replace(/\n(\s*)\/\/ ([^\n]*)/, '\n$1// reworded: $2');
+  assert.notEqual(reworded, feaText);
+  for (const kind of ['clip', 'link', 'mount']) {
+    const was = fe.feKey(kind, inputs);
+    assert.equal(
+      fe.feKey(kind, inputs, 24, feaWith(fe, '@rulecad/fea', feaText)),
+      was,
+      `${kind}: the same as from the file`,
+    );
+    assert.notEqual(fe.feKey(kind, inputs, 24, feaWith(fe, '@rulecad/fea', changed)), was, `${kind}: fea changed`);
+    assert.equal(fe.feKey(kind, inputs, 24, feaWith(fe, '@rulecad/fea', reworded)), was, `${kind}: comments reworded`);
+  }
+  // a motor mount's is solved on the threads backend too
+  const threadsText = fs.readFileSync(new URL(import.meta.resolve('@rulecad/fea/threads')), 'utf8'),
+    threads = `${threadsText}\nexport const x = 1;`;
+  assert.notEqual(
+    fe.feKey('mount', inputs, 24, feaWith(fe, '@rulecad/fea/threads', threads)),
+    fe.feKey('mount', inputs),
+  );
+});
+
+// The modules a module imports, by kind: { imports, reexports: [{ from, names }] }, as resolved files or bare names
+const require2 = createRequire(import.meta.url);
+function importsOf(file) {
+  const text = fs.readFileSync(file, 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, ''),
+    from = createRequire(file),
+    at = (spec) => (spec.startsWith('.') ? path.resolve(path.dirname(file), spec) : spec);
+  const imports = [],
+    reexports = [];
+  for (const m of text.matchAll(/^(import|export)\s+([^;]*?)\s+from\s+'([^']+)'/gms)) {
+    const spec = m[3];
+    // (export * hands on every name, so its module is walked as an import is; a named re-export is checked by the
+    // names it hands on, as they are spelt where they are used: `b` of `a as b`)
+    if (m[1] === 'export' && !/^\*/.test(m[2]))
+      reexports.push({
+        from: at(spec),
+        names: [...m[2].matchAll(/(\w+)(?:\s+as\s+(\w+))?/g)].map((n) => n[2] ?? n[1]),
+      });
+    else imports.push(at(spec));
+  }
+  for (const m of text.matchAll(/^import\s+'([^']+)'/gm)) imports.push(at(m[1]));
+  for (const m of text.matchAll(/import\(\s*'([^']+)'\s*\)/g)) imports.push(at(m[1]));
+  // (a package of the kit's: its file, as the importing module finds it)
+  const file2 = (spec) =>
+    spec.startsWith('@rulecad/') && !spec.startsWith('@rulecad/rules/') ? from.resolve(spec) : spec;
+  return { imports: imports.map(file2), reexports: reexports.map((r) => ({ ...r, from: file2(r.from) })) };
+}
+const readsRules = (spec) => typeof spec === 'string' && spec.startsWith('@rulecad/rules');
+
+test("no module a lamina's kept stages run imports a figure from @rulecad/rules, so the stages' salt needs none", () => {
+  const flexures = path.dirname(require2.resolve('@rulecad/flexures'));
+  // the modules whose code runs a stage (cache.mjs stage()): lamina.mjs, and those it hands a stage to
+  const start = ['lamina.mjs', 'checks.mjs', 'bodies.mjs', 'flooded.mjs'].map((f) => path.join(flexures, f));
+  for (const f of start) assert.match(fs.readFileSync(f, 'utf8'), /await stage\(/, `${f} runs a stage`);
+  const seen = new Set(),
+    todo = [...start],
+    rules = [],
+    skipped = [];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const { imports, reexports } = importsOf(f);
+    for (const spec of imports) {
+      if (readsRules(spec)) rules.push(`${path.relative(flexures, f)} imports ${spec}`);
+      else if (path.isAbsolute(spec) && spec.endsWith('.mjs')) todo.push(spec);
+    }
+    // (a module re-exported, not imported: what it reaches runs only where a stage's module calls a name it hands on)
+    for (const r of reexports) skipped.push({ by: f, ...r });
+  }
+  assert.ok(seen.has(path.join(flexures, 'physics.mjs')), 'the physics is reached');
+  assert.ok(
+    [...seen].some((f) => f.includes(`${path.sep}fea${path.sep}`)),
+    "fea's code is reached",
+  );
+  assert.deepEqual(rules, [], 'a stage module imports a kit figure');
+  // what core.mjs hands on from @rulecad/fixings (snapPin and the like, whose sizes come from @rulecad/rules) is not
+  // called by any module a stage runs
+  const handedOn = skipped.filter((r) => !path.isAbsolute(r.from) || !seen.has(r.from));
+  assert.ok(
+    handedOn.some((r) => r.names.includes('snapPin')),
+    "core.mjs's re-export of fixings' snapPin is found",
+  );
+  for (const r of handedOn)
+    for (const f of seen) {
+      const text = fs
+        .readFileSync(f, 'utf8')
+        .replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')
+        .replace(/^export\s+\{[^}]*\}\s+from\s+'[^']+';?$/gm, '');
+      for (const name of r.names)
+        assert.doesNotMatch(
+          text,
+          new RegExp(`\\b${name}\\b`),
+          `${path.relative(flexures, f)} uses ${name}, which reads kit figures`,
+        );
+    }
+});
+
+test('a kept build is keyed by the kit figures its helper packages read: a corrected one builds again', () => {
+  const inputs = design.buildInputs(),
+    salt = design.buildSaltOf(inputs);
+  assert.equal(salt, design.buildSaltOf(design.buildInputs()), 'the same inputs, the same key');
+  const m3 = fs.readFileSync(require2.resolve('@rulecad/rules/m3.json'), 'utf8'),
+    nema17 = fs.readFileSync(require2.resolve('@rulecad/rules/nema17.json'), 'utf8');
+  assert.equal(inputs.figures['@rulecad/rules/m3.json'], m3, "fixings' M3 figures are in the key");
+  assert.equal(inputs.figures['@rulecad/rules/nema17.json'], nema17, "motors' NEMA 17 figures are in the key");
+  const corrected = {
+    ...inputs,
+    figures: { ...inputs.figures, '@rulecad/rules/m3.json': m3.replace(/"value": ([\d.]+)/, '"value": 99$1') },
+  };
+  assert.notDeepEqual(corrected.figures, inputs.figures, 'a figure is changed');
+  // every rule set a helper package names in its code (not its tests) is in the key, however it is imported
+  for (const name of ['fixings', 'motors', 'frames', 'shapes', 'flexures', 'gears', 'fea']) {
+    const dir = path.dirname(require2.resolve(`@rulecad/${name}`));
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs') && x !== 'test.mjs' && !x.startsWith('.')))
+      for (const [, spec] of fs
+        .readFileSync(path.join(dir, f), 'utf8')
+        .replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')
+        .matchAll(/'(@rulecad\/rules\/[^']+)'/g))
+        assert.ok(spec in inputs.figures, `${name}/${f} reads ${spec}, which is not in the key`);
+  }
+  assert.notEqual(design.buildSaltOf(corrected), salt, 'a corrected M3 figure builds again');
+});

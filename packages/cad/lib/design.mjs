@@ -234,23 +234,50 @@ const helperSources = (dir) =>
 const feaDir = path.dirname(
   createRequire(pathToFileURL(path.join(flexuresDir, 'package.json')).href).resolve('@rulecad/fea'),
 ); // (flexures' own, wherever npm put it)
+// The kit's rule sets a helper package's modules import (fixings' threads, pins and magnets; motors' motors and
+// drivers; frames' profiles, slots and fittings): { '@rulecad/rules/<file>.json': its text }, each read where that
+// package finds it. A design that calls the helper is made from those figures as much as from its code, and they are
+// not the workspace's rules/ that a build's key reads by name: a release of @rulecad/rules that corrects one builds
+// again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build.
+const KIT_FIGURE = /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.json)'/gm;
+function kitFigures(dir) {
+  const find = createRequire(pathToFileURL(path.join(dir, 'package.json')).href),
+    out = {};
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs') && x !== 'test.mjs' && !x.startsWith('.')))
+    for (const [, spec] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(KIT_FIGURE))
+      out[spec] ??= fs.readFileSync(find.resolve(spec), 'utf8');
+  return out;
+}
+/**
+ * What every build is made with, besides its own design and rules: cad's code that runs it, the code of the helper
+ * packages a design calls (frames, shapes, flexures, gears, motors, fixings, and fea under flexures), the kit's rule
+ * sets those packages import their figures from (@rulecad/rules), and JSCAD's version.
+ * @returns {{ sources: string, figures: Record<string, string>, jscad: string }}
+ */
+export function buildInputs() {
+  const helpers = [framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir];
+  // (each file once; where two packages find two copies that read differently, both)
+  const figures = {};
+  for (const [spec, text] of helpers.flatMap((dir) => Object.entries(kitFigures(dir))))
+    if (!figures[spec]?.includes(text)) figures[spec] = (figures[spec] ?? '') + text;
+  return {
+    sources:
+      source(import.meta.url) + source('./fixings.mjs') + source('./frames.mjs') + helpers.map(helperSources).join(''),
+    figures: Object.fromEntries(
+      Object.keys(figures)
+        .sort()
+        .map((k) => [k, figures[k]]),
+    ),
+    jscad: packageVersion('@jscad/modeling'),
+  };
+}
+/**
+ * The salt every build's key holds: a hash of buildInputs.
+ * @param {ReturnType<typeof buildInputs>} inputs @returns {string}
+ */
+export const buildSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
 // (as one digest, so each build's key hashes a line and not a megabyte of source)
-const own = crypto
-  .createHash('sha256')
-  .update(
-    source(import.meta.url) +
-      source('./fixings.mjs') +
-      source('./frames.mjs') +
-      helperSources(framesDir) +
-      helperSources(shapesDir) +
-      helperSources(flexuresDir) +
-      helperSources(gearsDir) +
-      helperSources(motorsDir) +
-      helperSources(fixingsDir) +
-      helperSources(feaDir) +
-      packageVersion('@jscad/modeling'),
-  )
-  .digest('hex'); // every shapes module, not just its entry
+const own = buildSaltOf(buildInputs()); // every shapes module, not just its entry
 // A lamina's slow stages (the physics, the flood's probe) are kept apart from the builds, keyed by the library's code
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes
@@ -262,6 +289,10 @@ const own = crypto
 // (@rulecad/fea, @rulecad/fixings and @rulecad/gears, and @rulecad/shapes, which fixings calls), each as flexures
 // finds it, and the versions of the geometry libraries it measures with (manifold-3d: every clash, offset and area;
 // @jscad/modeling: the shapes). A change to any of them works the stages out again.
+// No rule set of @rulecad/rules is in it: no module a stage runs imports one (fixings reads its figures from them, but
+// the stages reach fixings only through core.mjs's re-export of snapPin, which no stage calls; a design's own figures
+// come in with the stage's inputs). cache-salts.test.mjs holds it so: a stage that came to read a kit figure would
+// need that rule set in this salt, as a build's key has (buildInputs).
 const nextTo = (name, dir) =>
   path.dirname(createRequire(pathToFileURL(path.join(dir, 'package.json')).href).resolve(name));
 // (a package's version as installed where `dir` finds it, by its package.json, which manifold-3d does not export;
