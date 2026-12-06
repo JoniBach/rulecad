@@ -1,0 +1,7 @@
+{
+  "check": "fitting-bracket",
+  "about": "the same bracket with its screws tightened to 0.4 N·m, within what the plastic under each head takes",
+  "code": "fitting.torque",
+  "level": "pass",
+  "must_not": [{ "code": "fitting.torque", "level": "fail" }]
+}

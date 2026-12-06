@@ -233,8 +233,10 @@ export function fittingModel(spec, context, material = 'pla', what = 'fitting') 
   if (MORE[spec.kind]) return moreModel(spec, context, material, what);
   for (const k of Object.keys(spec))
     if (!KEYS.includes(k)) throw new Error(`${what}: a fitting has no "${k}": it takes ${KEYS.join(', ')}`);
+  // (its screws are tightened as the fasten check says, to half what the seat under each head takes, and the build's
+  // order says so: the fitting is checked at that torque, not at the slot nut maker's figure for aluminium)
   const given = givenFor(context, spec.profile),
-    o = { given, material, cache: fittingCache };
+    o = { given, material, cache: fittingCache, torque: 'seat' };
   for (const k of ['thread', 'head', 'nut', 'load']) if (spec[k] != null) o[k] = spec[k];
   try {
     if (spec.kind === 'bracket')

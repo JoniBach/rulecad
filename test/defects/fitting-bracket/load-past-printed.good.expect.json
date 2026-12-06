@@ -1,0 +1,7 @@
+{
+  "check": "fitting-bracket",
+  "about": "the same bracket at 300 N is sized to carry it at twice its strength",
+  "code": "fitting.margin",
+  "level": "pass",
+  "must_not": ["fitting.load"]
+}

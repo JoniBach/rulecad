@@ -551,11 +551,11 @@ test("beamFigures: the sheet's figure where the sheet gives one, the outline's w
   assert.match(sold.area.source, /MISUMI.*page 2-529/);
   assert.deepEqual(
     [sold.torsion.kind, sold.torsion.from, sold.torsion.unit],
-    ['derived', 'outline', 'mm⁴'],
-    'MISUMI prints no torsion constant: worked out',
+    ['estimate', 'outline', 'mm⁴'],
+    "MISUMI prints no torsion constant: worked out from the drawn outline, an estimate (it leaves out the extrusion's fillets and grooves)",
   );
   within(sold.torsion.value, 809, 0.02, 'J');
-  assert.match(sold.torsion.source, /worked out from the drawn outline of profile-2020-misumi-hfs5/);
+  assert.match(sold.torsion.source, /worked out from the drawn outline of profile-2020-misumi-hfs5, an estimate/);
   const item = frames.beamFigures(profileModel('2020-item-5'));
   assert.deepEqual([item.torsion.value, item.torsion.from], [700, 'sheet'], 'item prints one: used as printed');
   const tube = frames.beamFigures(profileModel('tube', { width: 25, height: 25, wall: 2 }));
@@ -2180,7 +2180,14 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
     ['gusset', 'splice', null, null],
   );
   const big = beamModel('4040-generic', { length: 300 });
-  assert.equal(joinModel('splice', { beam: big, end: 'b' }, { beam: big, address: 'a' }).stiffness.scale, 8); // (40 mm over 20, cubed)
+  // (40 mm over 20, squared, and its M8 screw's stress area over an M5's: issue #402)
+  const As = (d, p) => (Math.PI / 4) * (d - 0.9382 * p) ** 2;
+  within(
+    joinModel('splice', { beam: big, end: 'b' }, { beam: big, address: 'a' }).stiffness.scale,
+    4 * (As(8, 1.25) / As(5, 0.8)),
+    1e-6,
+    'scale',
+  );
   // a closed face where the head needs a slot: join.geometry fails, and nothing is derived
   const tube = beamModel('tube-al-20x20x2', { length: 300 }),
     shut = joinModel('blind', { beam: A, end: 'a' }, { beam: tube, address: 'back@120' });
@@ -4193,7 +4200,14 @@ test("measured joins: the joins set starts from the estimates, a measured figure
     ],
   );
   // scaled for a 40 mm profile as the estimate is; and joinModel hands it on
-  assert.equal(joinStiffness('blind', beamModel('4040-misumi-hfs8', { length: 150 }), { given }).bending, 9e5 * 8);
+  // (its side twice a 2020's, squared, and its M12 bore's stress area over an M5's)
+  const As = (d, p) => (Math.PI / 4) * (d - 0.9382 * p) ** 2;
+  within(
+    joinStiffness('blind', beamModel('4040-misumi-hfs8', { length: 150 }), { given }).bending,
+    9e5 * 4 * (As(12, 1.75) / As(5, 0.8)),
+    1e-6,
+    'bending',
+  );
   const post = beamModel('2020-misumi-hfs5', { length: 200 });
   assert.equal(
     joinModel('blind', { beam: b, end: 'a' }, { beam: post, address: 'back@100' }, { given }).stiffness.bending,

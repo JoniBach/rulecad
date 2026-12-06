@@ -1,0 +1,8 @@
+{
+  "check": "fitting-bracket",
+  "about": "a printed bracket on a 2020 asked to carry 5000 N, which no printed fitting on that profile carries at twice its strength: it once grew until its cubes missed the screw's head and stopped with an internal error",
+  "finding": "frames-structure-9",
+  "code": "fitting.load",
+  "level": "fail",
+  "text": "use a bought bracket or a larger profile"
+}

@@ -19,10 +19,9 @@ import {
   DEFAULTS as FIX,
   nutModel,
   washerModel,
-  seating,
   lengthFor,
 } from '@rulecad/fixings';
-import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf } from './fitting.mjs';
+import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf, seatLimit, seatSays } from './fitting.mjs';
 import { partSetup, loadOk, weigh, closingFindings, bendMargin, marginFinding } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
 import { section } from './profile.mjs';
@@ -258,30 +257,8 @@ function ending(m, k, fits) {
     );
   }
 }
-// What the plastic under a cap head takes (@rulecad/fixings' seating), bare or on the thread's plain washer, and the
-// most torque to tighten the screw to on it, as cad's fasten check gives it: half what the seat takes
-// (fixings.load_margin, since the clamp a torque gives scatters by a quarter to a third), within a screw tightened fully
-// (three quarters of its proof load), rounded down to the hundredth. clamp: the force that torque gives
-function seatOf(thread, k, washer = false) {
-  const st = seating(thread, { head: 'cap', material: k.mat, printer: k.pr }),
-    on = washer && st.washer,
-    takes = on ? st.most.washerForce : st.most.force,
-    Kd = (FIX.nut_factor.value * fixingModel(thread).major) / 1000,
-    torque = Math.floor(Math.min((Kd * takes) / FIX.load_margin.value, Kd * st.force) * 100 + 1e-9) / 100;
-  return {
-    takes: r3(takes),
-    torque,
-    clamp: r3(torque / Kd),
-    full: r3(st.force),
-    area: r3(on ? st.washer.area : st.area),
-    within: st.within,
-    hasWasher: !!st.washer,
-  };
-}
-const seatSays = (st) =>
-  st.takes < st.full
-    ? `which takes ${mm(st.takes)} N, short of the screw tightened fully (${mm(st.full)} N): half what it takes, as a torque's clamp scatters by a quarter to a third (fixings.load_margin). The plastic's strength under a head is an estimate`
-    : `which takes the screw tightened fully (${mm(st.full)} N, three quarters of its proof load). The plastic's strength under a head is an estimate`;
+// What the plastic under a cap head takes, and the most torque to tighten its screw to (fitting.mjs's seatLimit)
+const seatOf = (thread, k, washer = false) => seatLimit(thread, 'cap', k.mat, k.pr, washer);
 
 // ---------- an end cap ----------
 /**

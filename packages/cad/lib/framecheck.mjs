@@ -343,16 +343,18 @@ const waysAt = (solved, ls) =>
 
 /**
  * The springs at an element's ends from the joins there, { a, b }: where two joins hold one end (a printed brace
- * bracket beside the blind join asked for), their springs stand side by side, so their stiffnesses add, each way.
- * @param {{ end: 'a' | 'b', k: { twist: number, bending: number } }[]} list @returns {Record<string, { rx: number, ry: number, rz: number }>}
+ * bracket beside the blind join asked for), their springs stand side by side, so their stiffnesses add, each way. Each
+ * axis takes the join's own figure about it where the join gives one (k.end: a 20 x 80's join is stiffer about the
+ * axis its long side lies across), else its bending.
+ * @param {{ end: 'a' | 'b', k: { twist: number, bending: number, end?: { rx: number, ry: number, rz: number } } }[]} list @returns {Record<string, { rx: number, ry: number, rz: number }>}
  */
 export function endSprings(list) {
   const out = {};
   for (const { end, k } of list) {
     const e = (out[end] ??= { rx: 0, ry: 0, rz: 0 });
-    e.rx += k.twist;
-    e.ry += k.bending;
-    e.rz += k.bending;
+    e.rx += k.end?.rx ?? k.twist;
+    e.ry += k.end?.ry ?? k.bending;
+    e.rz += k.end?.rz ?? k.bending;
   }
   return out;
 }

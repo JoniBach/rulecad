@@ -176,8 +176,14 @@ metre. A few common sizes are ready sets, named for what they are (`profile-tube
 
 `beamFigures(model)` gives the figures to design a beam with, whatever the profile: the sheet's own where the maker
 prints one (`from: 'sheet'`, with the sheet's kind and source), and the outline's where it does not (`kind:
-'derived'`, `from: 'outline'`). A plain section's are all worked out; MISUMI prints no torsion constant, so that one
-figure of an HFS profile is worked out and the rest are the page's.
+'derived'`, `from: 'outline'`). A plain section's are all worked out. A section modulus the sheet leaves out, where
+it gives the second moment, is the sheet's second moment over the outline's farthest fibre (`kind: 'derived'`,
+`from: 'sheet'`): the outline's own modulus beside the sheet's second moment read 8% low in stress on 80/20's sizes.
+A slotted profile's drawn outline leaves out the extrusion's fillets, ribs and grooves, and the torsion constant goes
+with the cube of a wall, so where the sheet prints none (MISUMI's HFS, the generic sets) it is worked out from the
+outline and marked `kind: 'estimate'`: on Bosch's 2020, whose sheet gives one, the outline's comes out about 30% high.
+Its source also says where the outline's area already misses the sheet's by more than the profile's check allows.
+A measured outline is the section itself, so its figures stay `derived`.
 
 ### A custom section
 
@@ -703,9 +709,24 @@ corner. In an assembly, cad works these out from the two beams' ends.
 
 A frame's stiffness is set at its corners, and a joint's stiffness is the honest unknown. Each kind has a bending
 and a twist stiffness in N mm/rad for a 20 mm series profile (`JOIN_STIFFNESS`), every one an estimate with its
-reasoning in its rule. A profile of another size is scaled by the cube of its width over 20 mm, and a printed fitting
-is taken at 0.3 of a bought one's (`JOIN_SCALE`), both estimates too. `joinStiffness(kind, beam, { fitting })` gives
-the figures and the end join `@rulecad/fea/frame` takes (`{ rx: twist, ry: bending, rz: bending }`). The joint rig
+reasoning in its rule. A profile of another size is scaled about each axis by the side across that axis over 20 mm,
+squared, and by its screw's stress area over an M5's (the screw's pull turns the end about the edge it tips on, so
+the spring goes with the screw's stiffness times the lever squared); its twist by both sides' product over 400 mm²
+and the screw. The scaling never takes a bending figure past the beam's own end, 4EI/L, about that axis (a join is no
+stiffer than what it joins), though it never cuts it below the 20 mm figure either, so a 2020's join on a long beam
+keeps its own; the twist is not held so. A printed fitting is taken at 0.3 of a bought one's (`JOIN_SCALE`). All of it is an estimate until the
+rig measures a series of sizes. A blind join (one screw on the beam's axis) at a 500 mm beam's end:
+
+| Profile | About the section's x (`ry`) | About its y (`rz`) | Twist (`rx`) | Before (both ways) |
+|---|---|---|---|---|
+| 2020, M5 | 1.5 N·m/mrad | 1.5 | 0.3 | 1.5 |
+| 2040 (20 across, 40 up), M5 | 1.5 | 6 | 0.6 | 12 |
+| 2080 (80 across, 20 up), M5 | 1.5 | 24 | 1.2 | 96, 6.7 times the beam's own 4EI/L about its narrow side |
+| 4040 item 8, M8 | 15.5 | 15.5 | 3.1 | 12 |
+
+`joinStiffness(kind, beam, { fitting, thread })` gives the figures and the end join `@rulecad/fea/frame` takes
+(`end: { rx, ry, rz }`, each axis its own; `bending` is the softer of the two, `capped` names an axis held to 4EI/L;
+the thread is a's end bores' where it is not given). The joint rig
 (issue 264) measures them; until then a check that uses them says it rests on estimates. A bought fitting's set
 carries its own `bending_stiffness` and `twist_stiffness`, which `boughtStiffness(kind, beam, fitting)` reads in
 their place; no maker publishes one, so each set's is an estimate too, and its rule says where it comes from.
@@ -812,7 +833,21 @@ The finite elements' results are kept in memory, and in a cache handed in (`{ ca
 in `.cache/fitting`). Each fitting's findings, in the kit's one shape: `fitting.size`, `fitting.tongue`,
 `fitting.screw`, `fitting.margin` (pass or fail at the named load), `fitting.stiffness`, `fitting.nut` and
 `fitting.bearing` (a bracket's: each nut's rating and the head's bearing on the plastic, against twice the load),
-`fitting.printable` and `fitting.mass`.
+`fitting.torque`, `fitting.load`, `fitting.printable` and `fitting.mass`.
+
+The head's bearing under the design load is not what crushes a printed fitting: the screw's own clamp is. Each
+screw's `fitting.torque` states the most it may be tightened to, as cad's fasten check gives it: half what the
+plastic under its head takes (`@rulecad/fixings`' `seating`), since a torque's clamp scatters by a quarter to a third.
+It is checked against the torque given (`{ torque: 0.4 }`, N·m, or `'seat'` for tightened to that most, as cad's
+fasten check and its build order tighten it, and cad gives), else the slot nut maker's figure where the nut's set
+gives one, and fails past it: MISUMI gives 6.8 N·m for its M5 slide-in nut, a figure for aluminium, which clamps an M5
+cap head on PLA at about 260 MPa, where the plastic takes 39, so the default bracket on a 2020 fails until its torque
+is given (0.45 N·m at most there).
+
+A fitting is sized no thicker than it is wide (`FITTING_DEFAULTS.thickest`). A load past what it then carries at twice
+its strength (5000 N on a 2020's bracket, 3000 N on its gusset) is a `fitting.load` failure: no printed fitting carries
+it on that profile, so use a bought one or a larger profile. (The sizing once grew such a part until its cubes missed
+the screw's head and stopped with an internal error.)
 
 A bracket's frame: x along b's face away from a, y up a, z across, the corner line on the slots' centre. It prints
 laid on its side: the whole L is its first layer, its screw holes are teardrops with their points cut flat just over
@@ -1536,7 +1571,7 @@ solver. Refused by name: a profile whose material gives no modulus.
 | A spliced beam's strength | 0.5 × the whole beam's (`PRINTED_DEFAULTS.splice_share`) | `splice()`: each half keeps about half the section over the lap (361.5 and 363.9 mm³ of a printed 2020's 717.6 mm³; 353.6 and 320.7 mm³ net of a screw's hole and its seat or pocket) |
 | A half's section at its first screw | Z = I / c of the half section less the screw's hole (a teardrop, r below the axis and r √2 above) and its seat or pocket, each with walls round it | Beam theory, the net section through the holes; the teardrop's 45° roof |
 | A printed part's plastic | cost = grams / 1000 × the material's `cost` (EUR/kg) | The material's rule set (Bambu Lab's EU store for `pla` and `petg`) |
-| Torsion constant | Solve ∇²φ = −2 in the metal with φ = 0 on the outside and φ constant over each hole, the constant fixed by ∮ ∂φ/∂n ds = −2 A_hole round it. Then J = 2 ∫φ dA over metal and holes | Prandtl's stress function: Timoshenko and Goodier, *Theory of Elasticity*, the chapter on torsion |
+| Torsion constant | Solve ∇²φ = −2 in the metal with φ = 0 on the outside and φ constant over each hole, the constant fixed by ∮ ∂φ/∂n ds = −2 A_hole round it, on square cells with each wall where the outline crosses between two cells' centres (not half a cell out, which made a 2 mm strip 2% stiff): a solid rectangle, a 40 x 2 strip among them, within 0.1% of Timoshenko's series. Then J = 2 ∫φ dA over metal and holes | Prandtl's stress function: Timoshenko and Goodier, *Theory of Elasticity*, the chapter on torsion |
 | The solve | Square cells over the section (about 40 000), the five-point Laplacian with the wall half a cell from a cell's centre, one unknown for each hole, conjugate gradients | A finite-difference scheme; checked against the closed forms below |
 | Solid circle, for checking | J = π d⁴ / 32 | The polar moment of a circle, which is its torsion constant |
 | Solid rectangle a × b, for checking | J = a b³ (1/3 − (64 b / π⁵ a) Σ tanh(n π a / 2b) / n⁵), n odd | Timoshenko and Goodier, the chapter on torsion |
@@ -1552,7 +1587,7 @@ solver. Refused by name: a profile whose material gives no modulus.
 | A printed lip's hold | flat lips: σ = 6 (F / 2) a / (b t²), a from the lip's root to the middle of the nut's bearing; sloped lips also push the wall out by (F / 2) tan θ, σ = 6 (F / 2) tan θ h / (b w²); b = nut length + 2 lips; each at the strength its stress runs in (lying down, a top slot's lips along the layers, its walls across them) | Cantilever bending; the spread a working figure |
 | A splice screw's hold, across the cut | the least of d t S_z (bearing), 2 e t S_z / √3 (torn out to the nearer of the bed and the slot's floor, e from the hole's edge) and A_s S_proof / √3 (the screw sheared); t the thinner half's plastic beside the head's seat or the nut's pocket, S_z the strength across the layers | Bearing and tear-out of a pinned plate; von Mises' shear yield; ISO 898-1 for the proof stress |
 | A splice's capacity | M = least of S Z_a, S Z_b and F (lap - 2 x 2.5 d), Z the half's printed section modulus over the lap (`printedSection` with `between`), against 2 x the moment given, or 2 x the design moment x 4 z (L - z) / L² | Each half alone at its end of the lap; two screws as a couple; a spread load on a simply supported span |
-| A join's stiffness for another size | k = k₂₀ × (w / 20)³, w the profile's larger side in mm | `JOIN_SCALE.size`, an estimate |
+| A join's stiffness for another size | k_y = min(k₂₀ (h / 20)² A_s / A_s,M5, max(4 E I_x / L, k₂₀)), k_z the same with w and I_y; twist k₂₀ (w h / 400) A_s / A_s,M5; w and h the profile's sides in mm, A_s the screw's stress area | `JOIN_SCALE.size`, an estimate |
 | A join's spring from the joint rig | k = F L² / (d − F L³ / 3 E I): d the measured drop of a beam held out by the join, F the weight hung at L from the face it meets, E I the beam's across the load | A cantilever's tip deflection, F L³ / 3 E I, plus its root turning on a spring, F L / k, times L (Euler-Bernoulli beam theory; the beam's shear left out, under 1% of the drop of the rig's 150 mm beams) |
 | A beam's centre of mass | (x̄, ȳ, L / 2): the section's centroid, half way along | A prism of constant section and one material |
 | A fitting's first thickness | t = √(2 × 6 F s × 1.5 / (w S)), F the load, s the screw's distance from the corner, w the width, S the strength, 1.5 a stress raiser | Beam theory for a leg bent at its root (σ = 6M / w t²); only a start, the finite elements decide |
@@ -1742,7 +1777,7 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `joinModel(kind, { beam, end }, { beam, address }, { screw?, fitting?, mitre?, given? })` | A join: the operations on each beam, its screws, its fitting (printed, or a bought set by name), its stiffness, what to know |
 | `BOUGHT_KINDS`, `boughtFittings(given?)`, `boughtFittingModel(set, { profile?, other?, join?, given? })`, `boughtFitting(m, { pose? })`, `boughtStiffness(kind, beam, m)`, `printedCost(grams, material)` | Bought fittings: the kinds and the join kinds that take each, the sets, one set's model (screws, holes, price, stiffness, fit), its reference solid, a join's stiffness with it, and a printed part's plastic beside its price |
 | `blindKeyBlocked(B, place, slot, thread, screw, name, corners?)` | Whether a blind join's hex key, put in through the access hole across beam `B`, reaches its button head under `place`'s slot: null, or why not (a section in its way, a hole too narrow). The frame generators and cad's frame sizing ask it |
-| `JOINS`, `JOIN_STIFFNESS`, `JOIN_PLAY`, `JOIN_SCALE`, `JOIN_TAP`, `joinTapDepth(thread, material?)`, `joinStiffness(kind, beam, { fitting?, given? })` | The kinds; each kind's stiffness and its play once tightened (mm), all estimates; the scales and the tap depth (a blind or end-tap join's tap in a beam's end, mm); one join's stiffness as an end join, a workspace's measured figure first |
+| `JOINS`, `JOIN_STIFFNESS`, `JOIN_PLAY`, `JOIN_SCALE`, `JOIN_TAP`, `joinTapDepth(thread, material?)`, `joinStiffness(kind, beam, { fitting?, given?, thread? })` | The kinds; each kind's stiffness and its play once tightened (mm), all estimates; the scales and the tap depth (a blind or end-tap join's tap in a beam's end, mm); one join's stiffness as an end join, a workspace's measured figure first |
 | `JOIN_SET`, `joinRuleSet()` | The name of the rule set measured joins go in (`joins`), and that set as the kit starts it |
 | `beam(m, { display?, tracks?, ...beamModel's })` | A beam's solid, `link` or `preview`; a link with its V tracks cut (`tracks`) |
 | `beamAnchor(beam, address)` | An anchor by its address, with a distance along a face |
