@@ -30,7 +30,7 @@ import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { keptHeads, cacheKeyFile, isWithin } from './cache-file.mjs';
-import { ALLOWED } from './sandbox-hooks.mjs';
+import { ALLOWED, NOTE } from './sandbox-hooks.mjs';
 import { whereIs } from './programs.mjs';
 
 const flag = (() => {
@@ -275,7 +275,9 @@ function linkOut(dir, reads) {
 }
 
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
-// slashes): only files of the project are kept (the reply is untrusted, and the tool reads and hashes what is listed)
+// slashes), or null where it names one that is not a file of the project. Used for the import hooks' notes (the tool's
+// own list, issue #745: notesOut) and for the reply's list, which is untrusted and no more than a cross-check: a file
+// outside the project, one that isn't there, or one the hooks never noted, is a reply the runner never makes.
 function inProject(urls, project) {
   const top = fileURLToPath(project),
     out = new Set();
@@ -284,12 +286,49 @@ function inProject(urls, project) {
     try {
       f = fileURLToPath(u);
     } catch {
-      continue;
+      return null;
     }
     const rel = path.relative(top, f);
-    if (rel && !path.isAbsolute(rel) && !rel.split(path.sep).includes('..')) out.add(rel.split(path.sep).join('/'));
+    if (!rel || path.isAbsolute(rel) || rel.split(path.sep).includes('..')) return null;
+    try {
+      if (!fs.statSync(f).isFile()) return null;
+    } catch {
+      return null;
+    }
+    out.add(rel.split(path.sep).join('/'));
   }
   return [...out].sort();
+}
+
+// The runner's output split in two: the notes its import hooks wrote of the files of the project the design reached
+// (sandbox-hooks.mjs NOTE: the tool's own list of what it imported, issue #745), wherever they fall in it, and the reply,
+// the JSON that is left. (A reply as JSON.stringify writes it holds no NUL: one there that starts no whole note is
+// output cad never makes, and the parse fails.)
+function notesOut(text) {
+  const notes = [];
+  const rest = text.replace(new RegExp(`${NOTE}([^\\0]*)\\0`, 'g'), (m, url) => {
+    notes.push(url);
+    return '';
+  });
+  if (rest.includes('\0')) throw new Error('a NUL that starts no note');
+  return { reply: JSON.parse(rest), notes };
+}
+
+// What is wrong with a reply as this run takes it, or null: checkReply's verdict, then whether it names a file it
+// imported that is not one of its project's (imports null: inProject) and whether it has a board just where the
+// design is a board's
+function replyFault(r, board, imports) {
+  return (
+    checkReply(r) ||
+    (imports
+      ? null
+      : 'it names a file it imported that is not a file of its project, or one the import hooks never saw it reach') ||
+    (!board && r.board != null
+      ? 'it has a board, and the design is not one'
+      : board && r.board == null && !r.error
+        ? "a board design's reply has no board"
+        : null)
+  );
 }
 
 /** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
@@ -910,9 +949,9 @@ export function runSandboxed({
     child.on('close', (status, signal) => {
       done();
       if (over) return reject(stopped(over));
-      let r;
+      let r, notes;
       try {
-        r = JSON.parse(Buffer.concat(out).toString('utf8'));
+        ({ reply: r, notes } = notesOut(Buffer.concat(out).toString('utf8')));
       } catch {
         // No reply: the process stopped before it gave one. Node's own words say whether it ran out of memory
         const said = Buffer.concat(err).toString('utf8');
@@ -936,13 +975,13 @@ export function runSandboxed({
       }
       if (dropped) process.stderr.write(`(the design printed ${dropped} bytes more before this, not kept)\n`);
       if (err.length) process.stderr.write(Buffer.concat(err)); // what the design printed
-      const wrong =
-        checkReply(r) ||
-        (!board && r.board != null
-          ? 'it has a board, and the design is not one'
-          : board && r.board == null && !r.error
-            ? "a board design's reply has no board"
-            : null); // (every field is untrusted: see checkReply)
+      // What it imported: what the import hooks noted (each a file of the project, the design's own left out), with the
+      // reply's list as no more than a cross-check: a file it names that the hooks didn't note is a reply cad never makes
+      const itself = path.relative(projectDir, js).split(path.sep).join('/'),
+        noted = inProject(notes, project),
+        said = plain(r) && Array.isArray(r.imports) ? inProject(r.imports, project) : [],
+        imports = noted && said && said.every((f) => noted.includes(f)) ? noted.filter((f) => f !== itself) : null;
+      const wrong = replyFault(r, !!board, imports); // (every field is untrusted: see checkReply)
       if (wrong)
         return reject(
           located(
@@ -970,7 +1009,7 @@ export function runSandboxed({
       resolve({
         parts: r.parts.map(({ solid, ...p }) => ({ ...p, geometry: fromFaces(solid) })),
         read: new Set(r.read),
-        imports: inProject(r.imports || [], project),
+        imports,
         mechanism: r.mechanism || null,
         fixings: r.fixings || null,
         seats: r.seats || null,

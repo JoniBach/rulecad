@@ -3,6 +3,7 @@
 // another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
 // packages, the published rule sets) from disk.
 //   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
+//   host.readBytes(file): optional, a file's bytes (for a hash of a file that may not be text; text where a host has none)
 //   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
 //   tool's own process (a trusted one), loaded afresh when it or a file it imports has changed (design-imports.mjs)
 //   host.importsOf(file): a promise of the files of its own (not a package's) the design has imported since its last
@@ -25,6 +26,7 @@ export const nodeHost = {
   name: 'node',
   exists: (f) => fs.existsSync(f),
   readText: (f) => fs.readFileSync(f, 'utf8'),
+  readBytes: (f) => fs.readFileSync(f),
   writeText: (f, text) => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, text);
@@ -72,6 +74,12 @@ export function guardReads(check) {
  * @param {string} f
  */
 export const readOwnText = (f) => host.readText(guard(f));
+/**
+ * A file's bytes, read through the host and checked first as readOwnText checks it (a host that keeps only text, as a
+ * workspace in memory does, gives its text). For readers that hash a file whatever it holds.
+ * @param {string} f @returns {Buffer | string}
+ */
+export const readOwnBytes = (f) => (host.readBytes ? host.readBytes(guard(f)) : host.readText(guard(f)));
 
 /**
  * Whether a cache file is there to be read: a file of the workspace's .cache/ only where it really is inside the
@@ -138,6 +146,12 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       const t = mem.get(path.resolve(f));
       if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
       return t;
+    },
+    readBytes: (f) => {
+      if (!inside(f)) return fs.readFileSync(f);
+      const t = mem.get(path.resolve(f));
+      if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
+      return Buffer.from(t, 'utf8');
     },
     writeText: (f, text) => {
       mem.set(path.resolve(f), text);

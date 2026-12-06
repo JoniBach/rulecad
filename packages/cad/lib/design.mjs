@@ -43,6 +43,7 @@ import * as motors from '@rulecad/motors';
 import { designFrames, framesContext } from './frames.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
+import { importsIn, projectDigest } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
 import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
@@ -207,9 +208,11 @@ export function variantSet(d, object, set = {}) {
 }
 
 const CACHE = paths.cache('builds'),
-  CACHE_VERSION = 7; // (4: a kept build lists the files its design imported, and holds only while they read the same;
+  CACHE_VERSION = 8; // (4: a kept build lists the files its design imported, and holds only while they read the same;
 // 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to;
-// 7: each part's meshes packed, packed.mjs, in a file named with the version: an older version's files are removed)
+// 7: each part's meshes packed, packed.mjs, in a file named with the version: an older version's files are removed;
+// 8: a sandboxed design's list is the tool's own, and its build holds only while its whole project reads the same,
+// issue #745: a build kept before, from a list the design's reply gave, is made again once)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -979,8 +982,11 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const fixed = () => (fx ||= fixingsContext(d)),
     // (v.fixings as this object has it: a reference is not printed)
     bound = () => ({ ...fixed().context, ...(reference ? { printed: false } : {}) }),
-    known = (f, imported) => {
-      const more = (f || '') + (imported && Object.keys(imported).length ? JSON.stringify(imported) : '');
+    known = (f, imported, project) => {
+      const more =
+        (f || '') +
+        (imported && Object.keys(imported).length ? JSON.stringify(imported) : '') +
+        (project ? `project ${project}` : '');
       return more
         ? crypto
             .createHash('sha256')
@@ -993,8 +999,13 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
       ? importHashes(Object.keys(kept.imports))
       : null;
+  // (a sandboxed design's build holds only while every file of its project reads the same: design-reads.mjs)
+  const projectDir = path.dirname(path.dirname(path.resolve(d.js)));
   const keptParts =
-    kept && sameHashes(keptImports, kept.imports) && (!kept.fixed || kept.fixed === fixed().hash)
+    kept &&
+    sameHashes(keptImports, kept.imports) &&
+    (!kept.fixed || kept.fixed === fixed().hash) &&
+    (kept.project == null || kept.project === projectDigest(projectDir))
       ? unpackParts(kept.parts)
       : null; // (parts that don't unpack: a miss, made again)
   if (keptParts) {
@@ -1017,7 +1028,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       polygons: parts.flatMap((p) => p.polygons),
       triangles: parts.flatMap((p) => p.triangles),
       cached: true,
-      hash: known(c.fixed, keptImports),
+      hash: known(c.fixed, keptImports, c.project),
       imports: Object.keys(keptImports),
       reads: readsOf(d, {
         imports: Object.keys(keptImports),
@@ -1042,6 +1053,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     read,
     imported = [], // the files of the workspace the design imported (paths inside it, forward slashes)
     mechanism = null,
+    project = null, // (a sandboxed design's: the hash of its project's files, as they read before it ran and after)
     fixings = null,
     seats = null, // what v.shapes' seat helpers drew (lib/designshapes.mjs), as findings
     mounted = false;
@@ -1051,6 +1063,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
     // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
     noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
+    const before = projectDigest(projectDir); // (after noLinksOut: no link in the project leads out of it)
     let until; // (the design's time limit, here as in its sandbox, where a limit that isn't a number is refused)
     try {
       until = Date.now() + designLimits().timeout * 1000;
@@ -1072,8 +1085,15 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         throw syntaxAt(e, d);
       });
     ({ parts, read, mechanism, fixings, seats } = r);
-    const project = path.dirname(path.dirname(path.resolve(d.js)));
-    imported = (r.imports || []).map((f) => inWorkspace(path.resolve(project, f)));
+    // What it imported, as the tool finds it: the files its code names by a path, and those the import hooks noted
+    // (r.imports: the hooks' notes, not the reply's own list, which sandbox.mjs only checks against them), an import
+    // whose path is built as it runs among them. And the build is kept only under its project as a whole, read before
+    // the run and after: a file it reached that neither list names still makes it again.
+    imported = [...importsIn(d.js, projectDir), ...(r.imports || []).map((f) => path.resolve(projectDir, f))].map(
+      inWorkspace,
+    );
+    const after = projectDigest(projectDir);
+    project = before && before === after ? after : false; // (false: changed as it ran, or unreadable: not kept)
     if (pcb) {
       board = r.board;
       mounted = r.mounted;
@@ -1145,7 +1165,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   // (read after the run: a helper saved while the design ran is then read as it is now, and the build kept under it,
   // until the next edit; a window of the run's length, against a cache that otherwise never sees the helper at all)
   const importsNow = importHashes([...new Set(imported)].sort());
-  if (importsNow && littleEndian && ownCacheFile(hit))
+  if (importsNow && project !== false && littleEndian && ownCacheFile(hit))
     try {
       clearOldBuilds();
       writeCacheFile(
@@ -1153,6 +1173,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         JSON.stringify({
           used: entries.filter((e) => e.used).map((e) => e.name),
           imports: importsNow,
+          ...(project ? { project } : {}),
           parts: parts.map(({ geometry, polygons: pp, triangles, ...p }) => ({
             ...p,
             mesh: packMeshes({ polygons: pp, triangles, solid: faces(geometry) }),
@@ -1177,7 +1198,11 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     parts,
     polygons: parts.flatMap((p) => p.polygons),
     triangles: parts.flatMap((p) => p.triangles),
-    hash: known(fixings || seats || mounted ? fixed().hash : null, importsNow || { [crypto.randomUUID()]: 'unread' }), // (one not read: known by no other build)
+    hash: known(
+      fixings || seats || mounted ? fixed().hash : null,
+      importsNow && project !== false ? importsNow : { [crypto.randomUUID()]: 'unread' }, // (one not read: known by no other build)
+      project,
+    ),
     imports: [...new Set(imported)].sort(),
     reads: readsOf(d, {
       imports: [...new Set(imported)].sort(),

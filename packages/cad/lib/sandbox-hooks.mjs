@@ -38,6 +38,9 @@ export const QUIET = new Set(
 const call = Reflect.apply,
   startsWith = String.prototype.startsWith,
   slice = String.prototype.slice,
+  indexOf = String.prototype.indexOf,
+  toLowerCase = String.prototype.toLowerCase,
+  writeSync = fs.writeSync,
   has = Set.prototype.has,
   QUIET_NOW = new Set(QUIET),
   NODES = new Set(builtinModules);
@@ -106,6 +109,26 @@ const imported = new Set();
 /** The name the runner imports to learn which of its project's files the design imported (a list of file: URLs). */
 export const IMPORTED = 'rulecad-imports:list';
 /**
+ * What starts each note the hooks write of a file of the project the design reached, straight onto the runner's output
+ * (file descriptor 1, the reply's pipe): the note is this, the file's URL and a NUL ("\0"). The list above goes in the
+ * reply, which the design can change (it runs in the same thread as the runner, and can wrap JSON.stringify): so the
+ * tool takes its list from these notes instead (sandbox.mjs, issue #745). A design can write notes of its own (each
+ * must name a file of the project), never take one of these back: each is written before the file is loaded, with
+ * functions taken before any design runs, and an import whose note can't be written fails.
+ */
+export const NOTE = '\0rulecad-import:';
+// (only a URL under the project, without its query, and not in a node_modules folder there: a package kept in the
+// project changes with an install, as the tool's own do)
+function tell(url) {
+  if (typeof url !== 'string' || !project || !within(url, project)) return;
+  const q = call(indexOf, url, ['?']),
+    h = call(indexOf, url, ['#']),
+    end = q >= 0 && (h < 0 || q < h) ? q : h >= 0 ? h : url.length; // (no array or loop: what a design can change)
+  const u = call(slice, url, [0, end]);
+  if (call(indexOf, call(toLowerCase, call(slice, u, [project.length]), []), ['node_modules']) >= 0) return;
+  call(writeSync, fs, [1, `${NOTE}${u}\0`]);
+}
+/**
  * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.
  * @param {{ project?: string, homes?: Record<string, string | null> }} [data]
  */
@@ -135,13 +158,16 @@ export async function resolve(spec, context, next) {
 /** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after
  * the design's main has run); any other module as Node loads it, but a file of the project that is CommonJS. */
 export function loadHook(url, context, next) {
+  if (url !== IMPORTED) tell(url); // (before it is read: a note that can't be written stops the import)
   return url === IMPORTED
     ? { format: 'module', source: `export default ${JSON.stringify([...imported])};`, shortCircuit: true }
     : notCommonJS(url, next(url, context));
 }
 /** The import hook's load, in a worker (older Node): as loadHook. */
 export async function load(url, context, next) {
-  return url === IMPORTED ? loadHook(url, context) : notCommonJS(url, await next(url, context));
+  if (url === IMPORTED) return loadHook(url, context);
+  tell(url);
+  return notCommonJS(url, await next(url, context));
 }
 // A file of the project that Node would run as CommonJS (format 'commonjs', or 'commonjs-typescript' for a .cts) is
 // refused before it runs: it would have module.constructor, the CommonJS loader, which hands out Node's own modules
@@ -161,6 +187,7 @@ function notCommonJS(url, r) {
 // A file of the project the design reached by a relative path is noted (a package's copy kept in the project's
 // node_modules is not the design's own code: it changes with an install, as the tool's packages do)
 function noted(spec, r) {
+  tell(r?.url); // (the tool's own list: every file of the project, however it was named)
   if (isRelative(spec) && r.url.startsWith(project)) {
     const u = new URL(r.url);
     if (!u.pathname.split('/').some((s) => s.toLowerCase() === 'node_modules')) {
