@@ -56,12 +56,12 @@ export function main (v) {
   // back from it either way, so tipped a little it rolls rather than bearing on its corner
   const t = [0 - C.n[1], C.n[0]], bear = [C.xs + C.cock, C.yc], sOf = (y) => (y - bear[1]) / t[1]
   const dropAt = (s) => (Math.abs(s) <= v.engage ? (s * s) / (2 * v.face_r) : (v.engage * v.engage) / (2 * v.face_r) + ((Math.abs(s) - v.engage) * v.engage) / v.face_r) // (round over the engagement, on along its tangent beyond)
-  const roundFace = Array.from({ length: 9 }, (_, i) => { const y = C.toothLow + v.chamfer + ((C.spineLow + v.round - C.toothLow - v.chamfer) * i) / 8, drop = dropAt(sOf(y)); return [toothFace(y) - drop * C.n[0], y - drop * C.n[1]]; })
+  const roundFace = Array.from({ length: v.face_steps + 1 }, (_, i) => { const y = C.toothLow + v.chamfer + ((C.spineLow + v.round - C.toothLow - v.chamfer) * i) / v.face_steps, drop = dropAt(sOf(y)); return [toothFace(y) - drop * C.n[0], y - drop * C.n[1]]; })
   // Filled: its back slopes up from the foot into the spine, a gusset, so it has no neck to bend at, it stiffens the
   // spine where the catch pulls on it, and it rides the hook's ramp on a long slope as it's drawn
   const toothRoot = toothBack - v.tooth_gusset
   const tooth = polygon({ points: [[toothRoot, C.spineLow + v.round], [toothBack + v.tooth_w / 2, C.toothLow], [toothFace(C.toothLow) - v.chamfer, C.toothLow], ...roundFace] })
-  const R = r + g, hollow = Array.from({ length: 13 }, (_, i) => { const y = v.nose_w / 2 - (v.nose_w * i) / 12; return [noseFront + g + r - Math.sqrt(R * R - y * y), y]; }) // the nose's hollow, round the disc's edge
+  const R = r + g, hollow = Array.from({ length: v.hollow_steps + 1 }, (_, i) => { const y = v.nose_w / 2 - (v.nose_w * i) / v.hollow_steps; return [noseFront + g + r - Math.sqrt(R * R - y * y), y]; }) // the nose's hollow, round the disc's edge
   const shuttle = [
     rect(0 - v.bar_back, 0 - L.half, v.bar_back, L.half),
     rect(v.bar_back - v.round, 0 - v.spine / 2, noseFront - v.nose_l + v.round, v.spine / 2),

@@ -46,7 +46,7 @@ export function main (v) {
   const wl = v.channel_l + v.spacing * 2 + v.label_h * 2 - v.spacing, wy = y, holes = [0, 1, 2].map((i) => v.hole_gaps * (i ? 2 * i : 1)) // 0.05, 0.1, 0.2
   add.push(box([0, wy, 0], [wl, v.pin_wall, v.pin_wall_h]))
   holes.forEach((c, i) => {
-    const r = v.pin / 2 + c, x = wl * (i + 1) / (2 + 2), z = v.pin_wall_h / 2, len = v.pin_wall + 2
+    const r = v.pin / 2 + c, x = wl * (i + 1) / 2 / 2, z = v.pin_wall_h / 2, len = v.pin_wall + 2
     const round = translate([x, wy + v.pin_wall / 2, z], rotateX(Math.PI / 2, cylinder({ radius: r, height: len, segments: v.smooth })))
     cut.push(hull(round, box([x - v.step / 2, wy - 1, z + r * Math.SQRT2 - v.step / 2], [v.step, len, v.step])))
     add.push(label(fmt(c), x, wy + v.pin_wall + v.spacing / 2 + v.label_h / 2))
@@ -63,7 +63,7 @@ export function main (v) {
   const coupon = box([lx, v.disc + v.spacing, 0], [v.disc, v.coupon_l, v.disc_t])
   const pins = [[v.lip_a, v.back_a], [v.lip_b, v.back_b], [v.lip_c, v.back_c]].map(([lip, back], i) => {
     const p = v.flexures.snapPin({ diameter: v.pin, length: v.pin_len, lip, back, slot: v.slot, head: v.head })
-    const flats = [0, 1, 2].slice(0, i + 1).map((k) => jscad.transforms.rotateZ((k * Math.PI * 2) / (2 + 2 + 2), box([v.pin / 2 + v.head - v.flat, 0 - v.pin, 0 - 1], [v.pin, v.pin * 2, v.head + 1]))) // one, two or three flats on the foot
+    const flats = [0, 1, 2].slice(0, i + 1).map((k) => jscad.transforms.rotateZ((k * Math.PI * 2) / v.flat_steps, box([v.pin / 2 + v.head - v.flat, 0 - v.pin, 0 - 1], [v.pin, v.pin * 2, v.head + 1]))) // one, two or three flats on the foot
     return translate([lx + (v.pin + v.head * 2 + v.spacing / 2) * (i + 1 / 2), v.disc + v.coupon_l + v.spacing * 2 + v.pin, 0], v.ops.subtract(p, ...flats))
   })
   return { plate, disc, coupon, pin_a: pins[0], pin_b: pins[1], pin_c: pins[2] }

@@ -1,4 +1,4 @@
-// Written by ../shape-slide.mjs: the slide's spring's shape for the job below (don't edit; shape it again)
+// generated: ../shape-slide.mjs wrote this, the slide's spring's shape for the job below (don't edit it; shape it again)
 // 1046 s, 19998 tries: 1.13% strain, 38.75 mJ; it leaves its room; it bends tighter than 2.5 times its thickness; its peak strain 1.13% is over 1.00%
 export const shaped = {
   "job": "{\"root\":[-118,-33],\"tip\":[-65,-4.5],\"start\":90,\"end\":90,\"lead\":2.76,\"region\":{\"lo\":[-123,-33],\"hi\":[-61,-5.1]},\"gap\":0.3,\"apart\":1,\"bend\":2.5,\"thickness\":[1.26,2.5],\"moves\":\"x\",\"travel\":-19.5,\"energy\":8,\"across\":\"held\",\"width\":10,\"margin\":0.8,\"guess\":[[-118,-14.725],[-111.375,-8.1],[-104.75,-14.725],[-104.75,-23.375],[-98.125,-30],[-91.5,-23.375],[-91.5,-14.725],[-84.875,-8.1],[-78.25,-14.725],[-78.25,-23.375],[-71.625,-30],[-65,-23.375]],\"E\":1810,\"limit\":0.012523020257826888}",

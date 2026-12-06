@@ -16,7 +16,6 @@ import {
   locateIn,
   build,
   pick,
-  lint,
   readObject,
   printer,
   pcbEngine,
@@ -57,6 +56,7 @@ import {
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
+import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
 import {
@@ -1463,8 +1463,7 @@ async function main() {
 
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
-    const raw = lint(readOwnText(d.js)),
-      file = path.relative(WS, d.js),
+    const raw = rawNumbers(d, b),
       printHow = {}; // (whether printcheck's findings were kept from an earlier check: said in --json's refs)
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
     const own = (f) => path.relative(WS, f),
@@ -1499,14 +1498,7 @@ async function main() {
           refs: { file: own(d.json), path: u.path, variable: u.name },
         })),
         ...unruled(b.object, own(d.json)),
-        raw.length
-          ? {
-              level: 'fail',
-              text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`,
-              code: 'lint.numbers',
-              refs: { file, numbers: raw },
-            }
-          : { level: 'pass', text: 'every measurement is a variable', code: 'lint.numbers', refs: { file } },
+        ...rawFindings(raw),
         ...(b.object.role === 'reference'
           ? [
               {
@@ -2062,7 +2054,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     name = `${d.name}@${version}${tag}`;
   if (cmd === 'check') {
     say(`${title} ${version}`);
-    const raw = lint(readOwnText(d.js));
+    const raw = rawNumbers(d, b);
     // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
     const own = (f) => path.relative(WS, f),
       ruleFiles = (b.object.uses || [])
@@ -2095,12 +2087,7 @@ async function board(cmd, d, b, { title, version, tag }) {
           code: 'units',
           refs: { file: own(d.json), path: u.path, variable: u.name },
         })),
-        raw.length
-          ? {
-              level: 'fail',
-              text: `numbers in ${path.basename(d.js)} that should be variables: ${raw.map((r) => `line ${r.line}: ${r.text}`).join(', ')}`,
-            }
-          : { level: 'pass', text: 'every measurement is a variable' },
+        ...rawFindings(raw),
         ...(await boardChecks(b, d)),
       ],
       { object: `${d.project}/${d.name}`, title, version },
@@ -2621,7 +2608,7 @@ async function releaseObject(d, { batch = false } = {}) {
   if (!message || message === true) throw new Error('say what changed: -m "Wider slot for a looser fit"');
   const object = readObject(d),
     b = await build(d);
-  const raw = lint(readOwnText(d.js)),
+  const raw = rawTexts(rawNumbers(d, b)),
     fails = (
       b.circuit
         ? await boardChecks(b, d) // boards: the board's checks (under the design's limits, where it is sandboxed)
@@ -2630,9 +2617,7 @@ async function releaseObject(d, { batch = false } = {}) {
           : [...(await printChecks(b, d)), ...(b.mechanism?.findings || [])]
     ).filter((r) => r.level === 'fail'); // references aren't printed; a mechanism's own checks count
   if (raw.length || fails.length)
-    throw new Error(
-      `fix the check first: ${[...raw.map((r) => `raw number ${r.text} on line ${r.line}`), ...fails.map((f) => f.text)].join('; ')}`,
-    );
+    throw new Error(`fix the check first: ${[...raw, ...fails.map((f) => f.text)].join('; ')}`);
   let { last, kind, reasons } = await since(d);
   if (!kind) throw new Error(`nothing has changed since ${last.version}`);
   const asked = opt('bump');

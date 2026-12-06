@@ -68,6 +68,10 @@
       "unit": "mm",
       "rule": "Room for the largest pair (module 1.5: 25.5 mm apart, 28.5 mm tips) and its label"
     },
+    "columns": {
+      "value": 3,
+      "rule": "Columns across the plate: one for each backlash tried (a, b and c)"
+    },
     "margin": {
       "value": 6,
       "unit": "mm",

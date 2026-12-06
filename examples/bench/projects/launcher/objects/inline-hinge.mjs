@@ -1,4 +1,4 @@
-// Written by ../shape-hinge.mjs: the sear hinge's shape for the job below (don't edit; shape it again)
+// generated: ../shape-hinge.mjs wrote this, the sear hinge's shape for the job below (don't edit it; shape it again)
 // 61 s, 2993 tries: 1.13% strain at 19.5°, 10.33 mJ, gives 0.096 mm under 40 N; its peak strain 1.13% is over 1.00%
 export const shaped = {
   "job": "{\"root\":[8.193611968641195,-12.411418142961656],\"tip\":[28.206388031358813,-7.968581857038346],\"start\":[-12.483326085566096,37.5166739144339],\"end\":[-12.483326085566096,37.5166739144339],\"lead\":2.76,\"region\":{\"lo\":[7.693611968641195,-15.190000000000001],\"hi\":[28.706388031358813,-2.05]},\"gap\":0.3,\"apart\":1,\"bend\":2.5,\"thickness\":[1.26,2.5],\"moves\":\"turn\",\"about\":[18.200000000000003,-10.190000000000001],\"travel\":-19.5,\"energy\":1.5,\"width\":10,\"margin\":0.8,\"hold\":{\"force\":[37.92925098918517,12.703224763791107],\"at\":[18.200000000000003,-10.190000000000001],\"most\":0.1},\"guess\":[[13.196805984320598,-11.30070907148083],[18.200000000000003,-10.190000000000001],[23.203194015679408,-9.079290928519173]],\"E\":1810,\"limit\":0.012523020257826888}",

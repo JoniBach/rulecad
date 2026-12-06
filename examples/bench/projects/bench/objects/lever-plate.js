@@ -13,9 +13,9 @@ export function main (v) {
   const from = b.pitch + b.boss5, to = b.span - b.boss4 // the windows' row, between the bosses
   const window = (w) => [(to - from - (n + 1) * w) / n, b.depth - 2 * w] // each window's size for frame and webs w
   // The corners' rounding takes a little back: a rounded rectangle is short of its box by (4 - π) r² 
-  const area = (w) => { const [a, c] = window(w); return b.length * b.depth - holes - n * (a * c - (2 * 2 - Math.PI) * v.corner * v.corner) }
+  const area = (w) => { const [a, c] = window(w); return b.length * b.depth - holes - n * (a * c - 2 * (2 - Math.PI / 2) * v.corner * v.corner) }
   let lo = 0, hi = b.depth / 2
-  while (hi - lo > v.x1c.layer / (2 * 2 * 2 * 2)) { const w = (lo + hi) / 2; if (area(w) * b.thickness < v.target) lo = w; else hi = w }
+  while (hi - lo > v.x1c.layer / 2 / 2 / 2 / 2) { const w = (lo + hi) / 2; if (area(w) * b.thickness < v.target) lo = w; else hi = w }
   const w = (lo + hi) / 2, [a, c] = window(w)
   if (w < v.thinnest) throw new Error(`the frame would be ${w.toFixed(2)} mm: thinner than ${v.thinnest} mm (fewer windows, or a bigger fill)`)
   const windows = Array.from({ length: n }, (_, i) => roundedRectangle({ center: [from + w + a / 2 + i * (a + w), 0], size: [a, c], roundRadius: v.corner, segments: v.corner_smooth }))

@@ -224,6 +224,16 @@
       "unit": "mm",
       "rule": "The round where each arm meets the wall and the bar"
     },
+    "spring_start": {
+      "value": 270,
+      "unit": "degrees",
+      "rule": "The way each arm leaves the frame, for the spring's shaping (../shape-inline.mjs): straight down, a turn of 270 degrees from along the barrel"
+    },
+    "spring_end": {
+      "value": -90,
+      "unit": "degrees",
+      "rule": "The way each arm meets the shuttle's block: straight down, as it left the frame"
+    },
     "tooth": {
       "value": 6,
       "unit": "mm",
@@ -532,6 +542,16 @@
       "unit": "mJ",
       "rule": "What the slide's spring should store drawn: as little as brings the slide home (the thinnest arm the rules allow stores more)"
     },
+    "slide_start": {
+      "value": 90,
+      "unit": "degrees",
+      "rule": "The way the slide's spring leaves the frame's floor, for its shaping (../shape-slide.mjs): straight up"
+    },
+    "slide_end": {
+      "value": 90,
+      "unit": "degrees",
+      "rule": "The way the slide's spring meets the stem's underside: straight up, as it left the floor"
+    },
     "slide_legs": {
       "value": 5,
       "rule": "The slide's spring starts from a meander of this many legs"
@@ -569,6 +589,14 @@
       "value": 20,
       "unit": "mm",
       "rule": "The tooth's face is a little round where it bears, this radius: tipped a little under the load, it rolls on the hook's flat face, so the face's lean still sets the bite"
+    },
+    "face_steps": {
+      "value": 8,
+      "rule": "Straight steps the tooth's round face is drawn in"
+    },
+    "hollow_steps": {
+      "value": 12,
+      "rule": "Straight steps the nose's hollow is drawn in, round the disc's edge"
     },
     "tie_from": {
       "value": 5,

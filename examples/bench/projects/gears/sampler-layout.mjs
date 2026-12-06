@@ -2,7 +2,7 @@
 // (assemblies/sampler-mounted.json, written from this by make-sampler.mjs), so the pins and the gears on them can't
 // disagree. g is @rulecad/gears; v the plate's variables.
 export function layout (v, g) {
-  const z = v.teeth, cols = 3, modules = [v.module_a, v.module_b, v.module_c], backlashes = [v.backlash_a, v.backlash_b, v.backlash_c]
+  const z = v.teeth, cols = v.columns, modules = [v.module_a, v.module_b, v.module_c], backlashes = [v.backlash_a, v.backlash_b, v.backlash_c]
   const out = { pins: [], labels: [], rails: [], bars: [], lip: null, rack: null, ring: null }
   const rowTop = v.label + v.margin, m = 1, pinion = g.gearModel({ module: m, teeth: z })
   // Front row, left: a rack loose on the plate, sliding along a rail behind it, its pinion on a pin

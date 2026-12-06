@@ -659,111 +659,303 @@ export const fmt = (n) =>
   typeof n === 'number' ? String(Number(n.toFixed(2))) : Array.isArray(n) ? n.map(fmt).join(', ') : String(n); // choices are names; a list rule, each entry
 
 // lint(source) -> [{ line, text }]: number literals in a design's code that should be variables. Every measurement
-// belongs in a variable that says where it comes from; only 0, 1 and 2 (and numbers in comments and strings) pass.
+// belongs in a variable that says where it comes from; only 0, 1 and 2 (and numbers in comments, strings and regex
+// patterns) pass, and not even they when a sum is made of them alone: `(2 + 2) * 2` is an 8 by another name.
+// The code is read as tokens (a small tokeniser, so a // inside a string doesn't hide the rest of the line, code inside
+// a template's ${…} is read as code, a regex's pattern is read as a pattern, and every way of writing a number is seen:
+// 1e3, 0x1F, 1_000, .5), then each operator whose two sides are both small numbers is flagged.
+
+// Words after which a / starts a regex, as after an operator (`return /x/.test(s)`), and after which a - is a sign
+const KEYWORDS = new Set('return typeof instanceof in of new delete void throw case do else yield await'.split(' '));
+// The operators, longest first, so `**` is read as one and not as two `*`
+const OPERATORS = [
+  '>>>=',
+  '...',
+  '===',
+  '!==',
+  '**=',
+  '<<=',
+  '>>=',
+  '>>>',
+  '&&=',
+  '||=',
+  '??=',
+  '=>',
+  '==',
+  '!=',
+  '<=',
+  '>=',
+  '&&',
+  '||',
+  '??',
+  '?.',
+  '++',
+  '--',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '%=',
+  '&=',
+  '|=',
+  '^=',
+  '**',
+  '<<',
+  '>>',
+];
+// How tightly each operator binds (JavaScript's own order); anything not here (brackets, commas, `=`, `?`) binds
+// less tightly than all of them
+const BINDS = {
+  '**': 14,
+  '*': 13,
+  '/': 13,
+  '%': 13,
+  '+': 12,
+  '-': 12,
+  '<<': 11,
+  '>>': 11,
+  '>>>': 11,
+  '<': 10,
+  '>': 10,
+  '<=': 10,
+  '>=': 10,
+  instanceof: 10,
+  in: 10,
+  '==': 9,
+  '!=': 9,
+  '===': 9,
+  '!==': 9,
+  '&': 8,
+  '^': 7,
+  '|': 6,
+  '&&': 5,
+  '||': 4,
+  '??': 4,
+};
+const NUMBER =
+  /^(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)n?/;
+const small = (t) => t.type === 'num' && (t.value === 0 || t.value === 1 || t.value === 2);
+
+// A token that ends a value: after it a / divides and a - subtracts. After anything else (an operator, an opening
+// bracket, a comma, a keyword such as return, or nothing at all) a / starts a regex and a - is a sign.
+function endsValue(t) {
+  if (!t) return false;
+  if (t.type === 'name') return !KEYWORDS.has(t.text);
+  if (t.type === 'op') return [')', ']', '}', '++', '--'].includes(t.text);
+  return true; // a number, a string, a template or a regex
+}
+
+// Whether a number starts at i: a digit, or a . before one that isn't a property's (x.5 isn't code)
+const startsNumber = (source, i) =>
+  /\d/.test(source[i]) ||
+  (source[i] === '.' && /\d/.test(source[i + 1] || '') && !/[\w$)\].]/.test(source[i - 1] || ''));
+// The operator at i, the longest that fits (`a?.5:1` is a ? and a .5, not a ?.)
+const operatorAt = (source, i) =>
+  OPERATORS.find((o) => source.startsWith(o, i) && !(o === '?.' && /\d/.test(source[i + 2] || ''))) || source[i];
+// The tokens of a design's code: { type: 'num' | 'name' | 'op' | 'str' | 'regex', text, value?, line, start, end }
+function codeTokens(source) {
+  const out = [],
+    n = source.length,
+    depth = []; // open template literals: the brace depth their ${ started at
+  let line = 1,
+    i = 0,
+    braces = 0;
+  const push = (type, start, text, extra) => out.push({ type, text, line, start, end: start + text.length, ...extra });
+  const lines = (from, to) => {
+    for (let k = from; k < to; k++) if (source[k] === '\n') line++;
+  };
+  const skipString = (q) => {
+    const from = i;
+    i++;
+    while (i < n && source[i] !== q && source[i] !== '\n') i += source[i] === '\\' ? 2 : 1;
+    i++;
+    lines(from, Math.min(i, n));
+    push('str', from, '');
+  };
+  // From just after a backtick (or the closing } of a ${…}) to the next ${ or the closing backtick
+  const template = () => {
+    const from = i;
+    while (i < n) {
+      const c = source[i];
+      if (c === '\\') i += 2;
+      else if (c === '`') {
+        i++;
+        break;
+      } else if (c === '$' && source[i + 1] === '{') {
+        i += 2;
+        depth.push(braces);
+        braces++;
+        lines(from, i);
+        push('op', i - 2, '${');
+        return;
+      } else i++;
+    }
+    lines(from, Math.min(i, n));
+    push('str', from, '');
+  };
+  // A regex literal: to the closing / that is not escaped and not inside a [character class], then its flags. One that
+  // reaches the end of the line first wasn't a regex: false, and the / is read as division
+  const regex = () => {
+    let k = i + 1,
+      inClass = false;
+    while (k < n && source[k] !== '\n') {
+      const c = source[k];
+      if (c === '\\') k++;
+      else if (c === '[') inClass = true;
+      else if (c === ']') inClass = false;
+      else if (c === '/' && !inClass) {
+        k++;
+        while (k < n && /[\w$]/.test(source[k])) k++;
+        push('regex', i, source.slice(i, k));
+        i = k;
+        return true;
+      }
+      k++;
+    }
+    return false;
+  };
+  while (i < n) {
+    const c = source[i],
+      next = source[i + 1];
+    if (c === '\n') line++;
+    if (/\s/.test(c)) {
+      i++;
+    } else if (c === '/' && next === '/') {
+      while (i < n && source[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2),
+        stop = end < 0 ? n : end + 2;
+      lines(i, stop);
+      i = stop;
+    } else if (c === '/' && !endsValue(out.at(-1)) && regex()) {
+      // (read as a regex)
+    } else if (c === '"' || c === "'") {
+      skipString(c);
+    } else if (c === '`') {
+      i++;
+      template();
+    } else if (c === '}' && depth.length && braces - 1 === depth.at(-1)) {
+      braces--;
+      depth.pop();
+      push('op', i, '}');
+      i++;
+      template();
+    } else if (/[\w$]/.test(c) && !/\d/.test(c)) {
+      const from = i;
+      while (i < n && /[\w$]/.test(source[i])) i++;
+      push('name', from, source.slice(from, i)); // a name (x1, v2: not numbers)
+    } else if (startsNumber(source, i)) {
+      const text = source.slice(i).match(NUMBER)[0];
+      push('num', i, text, { value: Number(text.replace(/_/g, '').replace(/n$/, '')) });
+      i += text.length;
+    } else {
+      const op = operatorAt(source, i);
+      if (c === '{') braces++;
+      if (c === '}') braces--;
+      push('op', i, op);
+      i += op.length;
+    }
+  }
+  return out;
+}
+
+// A number that may be written as it is: 0, 1 or 2, either sign
+const writable = (value) => [0, 1, 2].includes(Math.abs(value));
+const ARITH = {
+  '**': (a, b) => a ** b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => a / b,
+  '%': (a, b) => a % b,
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+};
+// After this token, the number before it is taken by a member, a call or an index, not by the operator before it
+const TAKEN = new Set(['.', '?.', '[', '(', '++', '--']);
+const isOk = (x) => x?.type === 'num' && x.ok;
+// Tokens from..to replaced by one number: what they come to
+const put = (t, from, to, value, good) =>
+  t.splice(from, to - from + 1, {
+    type: 'num',
+    ok: good,
+    value,
+    line: t[from].line,
+    start: t[from].start,
+    end: t[to].end,
+  });
+// A sign on a number: -2
+function signAt(t, k) {
+  const x = t[k],
+    next = t[k + 1];
+  if (!(x.text === '-' || x.text === '+') || endsValue(t[k - 1]) || !isOk(next) || t[k + 2]?.text === '**')
+    return false;
+  put(t, k, k + 1, x.text === '-' ? -next.value : next.value, true);
+  return true;
+}
+// Brackets round a number: (2), not a call f(2)
+function bracketsAt(t, k) {
+  if (t[k].text !== '(' || endsValue(t[k - 1]) || !isOk(t[k + 1]) || t[k + 2]?.text !== ')') return false;
+  put(t, k, k + 2, t[k + 1].value, true);
+  return true;
+}
+// An operator on two numbers, when nothing to the left binds the first more tightly, nor anything to the right the
+// second (** groups from the right, so an ** to its left doesn't take the number away from this one). A sum that comes
+// to a number that may not be written, but for a half (`1 / 2`, as `v.w / 2`), is a finding.
+function sumAt(source, t, k, found) {
+  const x = t[k],
+    prev = t[k - 1],
+    next = t[k + 1];
+  if (!(x.text in ARITH) || !isOk(prev) || !isOk(next)) return false;
+  const before = BINDS[t[k - 2]?.text] || 0,
+    after = BINDS[t[k + 2]?.text] || 0,
+    binds = BINDS[x.text],
+    right = x.text === '**';
+  if ((right ? before > binds : before >= binds) || after > binds || (after === binds && right)) return false;
+  const value = ARITH[x.text](prev.value, next.value),
+    good = writable(value) || (x.text === '/' && next.value === 2);
+  if (!good)
+    found.push({ line: prev.line, text: source.slice(prev.start, next.end).replace(/\s+/g, ' '), at: prev.start });
+  put(t, k - 1, k + 1, value, good);
+  return true;
+}
+// The sums in the code made only of numbers that may be written (`(2 + 2) * 2`), which come to one that may not:
+// { line, text, at }. Worked out a step at a time: wherever a sign, a pair of brackets or an operator stands on such
+// numbers (or on what an earlier step made of them), it is replaced by the number it comes to, and the tokens just
+// before it are looked at again. (`v.w - 2 * 2`: 2 * 2 is worked out first, so it is one; `v.w / 2 / 2` is
+// `(v.w / 2) / 2`, so it isn't. A half of one passes, as a half of anything does: `1 / 2`.)
+function smallSums(source, list) {
+  const t = list.map((x) => (x.type === 'num' ? { ...x, ok: writable(x.value) } : x)),
+    found = [];
+  for (let k = 0; k < t.length;) {
+    const stepped =
+      t[k].type === 'op' &&
+      !TAKEN.has(t[k + 2]?.text) &&
+      (signAt(t, k) || bracketsAt(t, k) || sumAt(source, t, k, found));
+    k = stepped ? Math.max(0, k - 2) : k + 1;
+  }
+  return found;
+}
+
 /**
- * Number literals in a design's code other than 0, 1 and 2 (outside comments and strings).
+ * Number literals in a design's code other than 0, 1 and 2 (outside comments, strings and regex patterns), and sums
+ * made of 0, 1 and 2 alone (`2 + 2`), each with its line, in the order they come.
  * @param {string} source
  * @returns {{ line: number, text: string }[]}
  */
 export function lint(source) {
-  // A small tokeniser, so a // inside a string doesn't hide the rest of the line, code inside a template's ${…} is read
-  // as code, and every way of writing a number is seen (1e3, 0x1F, 1_000, .5)
-  const found = [],
-    n = source.length,
-    NUM = /^(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)n?/;
-  let line = 1,
-    i = 0;
-  const depth = []; // open template literals: the brace depth their ${ started at
-  let braces = 0;
-  const skipString = (q) => {
-    i++;
-    while (i < n && source[i] !== q) {
-      if (source[i] === '\\') i++;
-      else if (source[i] === '\n') line++;
-      i++;
-    }
-    i++;
-  };
-  const template = () => {
-    // from just after a backtick (or a closing } of ${…}) to the next ${ or the closing backtick
-    while (i < n) {
-      const c = source[i];
-      if (c === '\\') {
-        i += 2;
-        continue;
-      }
-      if (c === '\n') line++;
-      if (c === '`') {
-        i++;
-        return;
-      }
-      if (c === '$' && source[i + 1] === '{') {
-        i += 2;
-        depth.push(braces);
-        braces++;
-        return;
-      }
-      i++;
-    }
-  };
-  while (i < n) {
-    const c = source[i];
-    if (c === '\n') {
-      line++;
-      i++;
-      continue;
-    }
-    if (c === '/' && source[i + 1] === '/') {
-      while (i < n && source[i] !== '\n') i++;
-      continue;
-    }
-    if (c === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2),
-        stop = end < 0 ? n : end + 2;
-      for (let k = i; k < stop; k++) if (source[k] === '\n') line++;
-      i = stop;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      skipString(c);
-      continue;
-    }
-    if (c === '`') {
-      i++;
-      template();
-      continue;
-    }
-    if (c === '{') {
-      braces++;
-      i++;
-      continue;
-    }
-    if (c === '}') {
-      braces--;
-      i++;
-      if (depth.length && braces === depth.at(-1)) {
-        depth.pop();
-        template();
-      }
-      continue;
-    }
-    if (/[\w$]/.test(c) && !/\d/.test(c)) {
-      while (i < n && /[\w$]/.test(source[i])) i++;
-      continue;
-    } // a name (x1, v2: not numbers)
-    if (/\d/.test(c) || (c === '.' && /\d/.test(source[i + 1] || '') && !/[\w$)\]]/.test(source[i - 1] || ''))) {
-      if (c === '.' && /[\w$)\].]/.test(source[i - 1] || '')) {
-        i++;
-        continue;
-      } // (a property after a dot)
-      const m = source.slice(i).match(NUM),
-        text = m[0];
-      const value = Number(text.replace(/_/g, '').replace(/n$/, ''));
-      if (!(value === 0 || value === 1 || value === 2)) found.push({ line, text });
-      i += text.length;
-      continue;
-    }
-    i++;
-  }
-  return found;
+  const t = codeTokens(source),
+    numbers = t.filter((x) => x.type === 'num' && !small(x)).map((x) => ({ line: x.line, text: x.text, at: x.start })),
+    sums = smallSums(source, t);
+  return [...numbers, ...sums].sort((a, b) => a.line - b.line || a.at - b.at).map(({ line, text }) => ({ line, text }));
+}
+
+/**
+ * The script a file says made it, from a first line `// generated: <script> …` (a path, relative to the file): or
+ * null when its first line says no such thing. A made file's numbers come from the script that made it, so cad check
+ * doesn't ask for them as variables, once it has seen that the script is there and writes the file.
+ * @param {string} source
+ * @returns {string | null}
+ */
+export function generatedBy(source) {
+  const m = /^\/\/ generated: (\S+)/.exec(source.split('\n', 1)[0]);
+  return m ? m[1] : null;
 }

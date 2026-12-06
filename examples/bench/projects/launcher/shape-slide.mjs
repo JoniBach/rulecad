@@ -25,7 +25,7 @@ console.log(summary)
 if (view) view.close(summary, { hold: 10 * 60e3 })
 const job = JSON.stringify({ ...S.job, E: material.E, limit: material.strainLimit })
 const round = (x) => +x.toFixed(3), p = r.params
-if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-slide.mjs'), `// Written by ../shape-slide.mjs: the slide's spring's shape for the job below (don't edit; shape it again)
+if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-slide.mjs'), `// generated: ../shape-slide.mjs wrote this, the slide's spring's shape for the job below (don't edit it; shape it again)
 // ${summary}
 export const shaped = ${JSON.stringify({ job, params: { ...p, points: p.points.map((q) => q.map(round)), thickness: p.thickness.map(round), ...(p.start != null ? { start: round(p.start) } : {}), ...(p.end != null ? { end: round(p.end) } : {}) }, energy: round(r.energy), strain: +r.strain.toFixed(5), ok: r.ok }, null, 2)}
 `)

@@ -4,6 +4,8 @@
 // the arms meet, a thin spine forward, a tooth under it and a concave nose) and the arms. What only draws stays
 // behind: the pull ring on a slide, which pulls the shuttle back by a head on the shuttle's tail caught in a pocket in
 // its stem, and is put back by a spring of its own while the trigger holds the shuttle.
+import jscad from '@jscad/modeling'
+
 // f: @rulecad/flexures
 export function layout (v, f) {
   const g = v.gap, half = v.bar / 2
@@ -16,7 +18,7 @@ export function layout (v, f) {
     // the meander it starts from. Its room ends a little ahead of where it meets the block: ahead of that, under the
     // shuttle, is the catch's
     job: {
-      root, tip, start: 270, end: -90, lead: v.spring_round + v.least, // square off each block for longer than the round where it meets it
+      root, tip, start: v.spring_start, end: v.spring_end, lead: v.spring_round + v.least, // square off each block for longer than the round where it meets it
       region: { lo: [0 - v.reach, half + g * 2], hi: [v.room_front, top] }, gap: g, apart: v.arm_gap, bend: v.arm_bend,
       thickness: [v.least, v.most], moves: 'x', travel: 0 - v.stroke, energy: v.energy, mirror: 0,
       width: [v.height_min, v.height_max], margin: v.margin,
@@ -33,7 +35,7 @@ export function layout (v, f) {
 // down: it cams the shuttle back a little and lets it go.
 // v: the design's values; height: the print's (the arms' shaping sets it)
 export function catchOf (v, height) {
-  const g = v.gap, deg = Math.PI / 180, { draw, cock } = layout(v, { meander: () => null })
+  const g = v.gap, deg = jscad.utils.degToRad(1), { draw, cock } = layout(v, { meander: () => null })
   const spineLow = 0 - v.spine / 2, toothLow = spineLow - v.tooth
   const xs = v.catch_x, yc = toothLow + v.engage / 2 // the cocked tooth's front, and the middle of where it bears
   const P = [xs - v.sear_reach, yc - v.sear_drop], len = Math.hypot(v.sear_reach, v.sear_drop), u = [v.sear_reach / len, v.sear_drop / len] // the hinge's middle, and the line it pulls along
@@ -50,7 +52,7 @@ export function catchOf (v, height) {
       region: { lo: [root[0] - v.room, P[1] - v.hinge_room], hi: [tip[0] + v.room, spineLow - g - v.room] }, gap: g, apart: v.arm_gap, bend: v.arm_bend,
       thickness: [v.hinge_least, v.most], moves: 'turn', about: P, travel: 0 - v.hinge_travel, energy: v.hinge_energy, width: height, margin: v.margin,
       hold: { force: [n[0] * v.hold_design, n[1] * v.hold_design], at: P, most: v.hold_give }, // the pull along the face's normal, for a spring far stronger than this one
-      guess: [at(0 - v.hinge / 4), P, at(v.hinge / 4)],
+      guess: [at(0 - v.hinge / 2 / 2), P, at(v.hinge / 2 / 2)], // (its quarter points)
     },
   }
 }
@@ -81,7 +83,7 @@ export function slideOf (v, f, height) {
   return {
     slack, R, ringAt, pin, rp, slot: [slotBack, slotFront], tailEnd, back, end: guideBack - v.link_wall, ringBack: ringAt[0] - R, anchor, front, guide,
     job: {
-      root, tip: anchor, start: 90, end: 90, lead: v.spring_round + v.least,
+      root, tip: anchor, start: v.slide_start, end: v.slide_end, lead: v.spring_round + v.least,
       region: { lo: [v.slide_lo, root[1]], hi: [v.slide_hi, anchor[1] - v.gap * 2] }, gap: v.gap, apart: v.arm_gap, bend: v.arm_bend,
       thickness: [v.least, v.most], moves: 'x', travel: 0 - (v.stroke + v.slide_slack), energy: v.slide_energy, across: 'held', width: height, margin: v.margin,
       guess: f.meander({ root, tip: anchor, legs: v.slide_legs, lo: root[1] + v.slide_bend, hi: anchor[1] - v.gap * 2 - v.slide_bend }),

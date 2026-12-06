@@ -204,6 +204,10 @@
       "value": 0.5,
       "unit": "mm",
       "rule": "How deep each flat on a pin's foot is: one, two or three of them say A, B or C"
+    },
+    "flat_steps": {
+      "value": 6,
+      "rule": "The flats on a pin's foot stand a sixth of a turn apart: a turn split into this many steps"
     }
   }
 }
