@@ -1967,7 +1967,8 @@ export async function lamina(spec) {
   mark('across');
   // ---- bodies: the physics moves each body as a rigid piece, so whether a catch's lip or a trigger bends or snaps
   // under what pushes on it is a plate of its own, held where its flexures and pins meet it (bodies.mjs) ----
-  if (spec.check?.body !== false) await bodyStage({ f, parts, joints, pinsOf, sim, material, height, what });
+  if (spec.check?.body !== false)
+    await bodyStage({ f, parts, joints, pinsOf, sim, fire: spec.fire, material, height, what });
   mark('bodies');
   return {
     parts: { body: solid, ...(spec.loose || {}) },

@@ -3,7 +3,8 @@
 // snaps under what pushes on it. Here each body is laid on a grid of squares as an elastic plate as tall as the
 // print, held where its flexures and pins meet it, and loaded by what touches it and by the hand at the moment of each
 // step the most pushes on it: its peak strain against the material's limit, and how far it bends against how far the
-// spring that drives it moves.
+// spring that drives it moves. For a design that fires, the shot is read as well, where a fired part strikes its
+// stops: at the moments each thing strikes the body hardest, with the body's own mass pushing back as it is stopped.
 import { FE_MOST, empty, union, intersect, subtract, grow, box } from './plane.mjs';
 import { coverage } from './bent.mjs';
 import { stage } from './cache.mjs';
@@ -20,6 +21,11 @@ const CONTACT_SPREAD = 0.5,
 // A body that bends more than this share of its spring's travel, and more than BODY_FLEX mm, is a spring itself
 const FLEX_SHARE = 0.25,
   BODY_FLEX = 0.05;
+// In the shot, a blow is far harder than any push at a step (a disc struck off a pusher's nose, 200 N for a millisecond),
+// and it lands on the few cells round one point of contact, where a real blow spreads over the faces that meet: the
+// strain read just under it is the plate's squeeze there, a dent at most, not the body bending. It is not read within
+// this far of where a blow lands (mm, past what the load is shared over); a lip or an arm it bends is read at its root
+const BEARING = 1;
 // A member too thin for its body's grid is read again over a window this far round it at most (mm), with the loads
 // that bear within it
 const ZOOM_REACH = 15;
@@ -50,15 +56,17 @@ const placed = (sim, n, q, [x, y]) => {
 };
 
 // What pushes on body b at a step, on the body as drawn: each contact (a pair is reported on its first part, so the
-// second's share is the same force turned round) and the hand's push or pull where it takes the body
-function loadsOn(sim, b, step) {
+// second's share is the same force turned round) and the hand's push or pull where it takes the body. In the shot,
+// the contacts alone: the finger left on a trigger is checked in the steps up to it, and as the shot starts it pulls
+// on where the catch was, not on a body that has let go
+function loadsOn(sim, b, step, shot = false) {
   const back = toRest(sim, b, step.q),
     out = [];
   for (const x of step.forces || []) {
     let F = null;
     if (x.kind === 'contact' && x.on === b) F = x.force;
     else if (x.kind === 'contact' && x.by === b) F = [-x.force[0], -x.force[1]];
-    else if (x.kind === 'hand' && x.on === b) F = x.force;
+    else if (x.kind === 'hand' && x.on === b && !shot) F = x.force;
     if (!F || Math.hypot(...F) < 1e-6) continue;
     out.push({
       kind: x.kind,
@@ -71,18 +79,25 @@ function loadsOn(sim, b, step) {
 }
 const sizeOf = (loads) => loads.reduce((a, L) => a + Math.hypot(...L.force), 0);
 
-// The physics' steps for each transition: a run of the same number each, or those named for it
-function stepsOf(sim) {
+// The physics' steps for each transition: a run of the same number each, or those named for it. Then the shot, for a
+// design that fires (fire, the spec's: the state it fires from), as one more transition: where a fired part strikes
+// its stops and the forces are largest. Its steps are its frames, a step of time apart, and body b's moment of most
+// force between each two of them (a blow on it can be shorter than the time between frames)
+function stepsOf(sim, fire, b) {
   const per =
     sim.transitions.length && sim.frames.length % sim.transitions.length === 0
       ? sim.frames.length / sim.transitions.length
       : 0;
-  return sim.transitions.map((tr, ti) => ({
+  const planned = sim.transitions.map((tr, ti) => ({
     tr,
     steps: per
       ? sim.frames.slice(ti * per, (ti + 1) * per)
       : sim.frames.filter((x) => x.from === tr.from && x.to === tr.to),
   }));
+  if (!sim.fire?.frames?.length || !fire) return planned;
+  const seen = new Set(sim.fire.frames.map((x) => x.t)),
+    shot = [...sim.fire.frames, ...(sim.fire.peaks?.[b] || []).filter((x) => !seen.has(x.t))].sort((x, y) => x.t - y.t);
+  return [...planned, { tr: { from: fire.from, to: `${fire.from}, fired`, shot: true }, steps: shot }];
 }
 
 // Where body b is held: where each flexure on it meets it, and round each pin it turns on. And the flexures that
@@ -151,9 +166,82 @@ function tiedCells(fill, hold, nx, ny) {
   return tied;
 }
 
+// Each load shared over the solid cells round where it bears (the nearest solid cell, if none is that near), into the
+// plate's forces f; one on a piece standing apart is left out. In the shot, the cells round where a blow lands are
+// marked, so their strain is not read (see BEARING): the marks are returned
+function spreadLoads(loads, { g, fill, solid, mid, corners, side, f }, shot) {
+  const bears = new Uint8Array(g.cells);
+  for (const L of loads) {
+    const r = Math.max(L.kind === 'hand' ? HAND_SPREAD : CONTACT_SPREAD, side * 1.5);
+    let near = [],
+      best = null;
+    for (let e = 0; e < g.cells; e++) {
+      if (fill[e] < 0.5) continue;
+      const d = Math.hypot(mid(e)[0] - L.at[0], mid(e)[1] - L.at[1]);
+      if (d <= r && solid(e)) near.push(e);
+      if (shot && L.kind === 'contact' && d <= r + BEARING) bears[e] = 1;
+      if (!best || d < best.d) best = { e, d };
+    }
+    if (!near.length && best && solid(best.e)) near = [best.e];
+    for (const e of near)
+      for (const n of corners(e)) {
+        f[2 * n] += L.force[0] / near.length / 4;
+        f[2 * n + 1] += L.force[1] / near.length / 4;
+      }
+  }
+  return bears;
+}
+
+// In the shot, the body's own mass pushes back as it is stopped or sped up, into the plate's forces f: a blow lasts
+// far too short a time for a flexure to take it up, so the body's weight in motion bears it. How fast the body speeds
+// up and turns is what the blows (what is on f so far) give the plate's own mass, so the plate is balanced and its
+// holds only steady it; each cell's mass pushes back as the body there speeds up, along and round its centre of mass
+function addInertia({ g, fill, solid, mid, corners, side, f }, { x0, y0, nx, ny }) {
+  const w = (e) => (solid(e) ? Math.min(1, fill[e]) : 0); // (a cell's share of the mass: its area, the rest cancels)
+  let m = 0,
+    cx = 0,
+    cy = 0,
+    I = 0;
+  for (let e = 0; e < g.cells; e++) {
+    m += w(e);
+    cx += w(e) * mid(e)[0];
+    cy += w(e) * mid(e)[1];
+  }
+  if (m <= 0) return;
+  cx /= m;
+  cy /= m;
+  for (let e = 0; e < g.cells; e++) I += w(e) * ((mid(e)[0] - cx) ** 2 + (mid(e)[1] - cy) ** 2 + (side * side) / 6);
+  // What the blows add up to, and their turn about the centre of mass
+  let Fx = 0,
+    Fy = 0,
+    M = 0;
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= ny; j++) {
+      const n = g.node(i, j),
+        x = x0 + i * side,
+        y = y0 + j * side;
+      Fx += f[2 * n];
+      Fy += f[2 * n + 1];
+      M += (x - cx) * f[2 * n + 1] - (y - cy) * f[2 * n];
+    }
+  const ax = Fx / m,
+    ay = Fy / m,
+    turn = M / I;
+  for (let e = 0; e < g.cells; e++) {
+    if (!w(e)) continue;
+    const [x, y] = mid(e),
+      fx = -w(e) * (ax - turn * (y - cy)),
+      fy = -w(e) * (ay + turn * (x - cx));
+    for (const n of corners(e)) {
+      f[2 * n] += fx / 4;
+      f[2 * n + 1] += fy / 4;
+    }
+  }
+}
+
 // One body's plate under one step's loads: its peak strain (surface von Mises over the modulus, held cells aside),
 // where, and how far it bends (the most any node of the plate tied to where it is held moves)
-function analyseBody({ shape, held, loads, material, height }) {
+function analyseBody({ shape, held, loads, material, height, shot }) {
   const { lo, hi } = box(shape),
     side = Math.max(BODY_CELL, Math.sqrt(((hi[0] - lo[0]) * (hi[1] - lo[1])) / BODY_MOST));
   const nx = Math.ceil((hi[0] - lo[0]) / side) + 2,
@@ -174,27 +262,11 @@ function analyseBody({ shape, held, loads, material, height }) {
   if (!fixed.some(Boolean)) return { unheld: true };
   const tied = tiedCells(fill, hold, nx, ny),
     solid = (e) => tied[e] === 1;
-  // Each load shared over the solid cells round where it bears (the nearest solid cell, if none is that near); one on
-  // a piece standing apart is left out
   const f = new Float64Array(g.dofs),
-    mid = (e) => [x0 + ((e % nx) + 0.5) * side, y0 + (Math.floor(e / nx) + 0.5) * side];
-  for (const L of loads) {
-    const r = Math.max(L.kind === 'hand' ? HAND_SPREAD : CONTACT_SPREAD, side * 1.5);
-    let near = [],
-      best = null;
-    for (let e = 0; e < g.cells; e++) {
-      if (fill[e] < 0.5) continue;
-      const d = Math.hypot(mid(e)[0] - L.at[0], mid(e)[1] - L.at[1]);
-      if (d <= r && solid(e)) near.push(e);
-      if (!best || d < best.d) best = { e, d };
-    }
-    if (!near.length && best && solid(best.e)) near = [best.e];
-    for (const e of near)
-      for (const n of corners(e)) {
-        f[2 * n] += L.force[0] / near.length / 4;
-        f[2 * n + 1] += L.force[1] / near.length / 4;
-      }
-  }
+    mid = (e) => [x0 + ((e % nx) + 0.5) * side, y0 + (Math.floor(e / nx) + 0.5) * side],
+    cells = { g, fill, solid, mid, corners, side, f },
+    bears = spreadLoads(loads, cells, !!shot);
+  if (shot) addInertia(cells, { x0, y0, nx, ny });
   let r;
   try {
     r = feaAnalyse({
@@ -216,7 +288,7 @@ function analyseBody({ shape, held, loads, material, height }) {
   for (let e = 0; e < g.cells; e++) {
     if (!solid(e)) continue;
     for (const n of corners(e)) flex = Math.max(flex, Math.hypot(u[2 * n], u[2 * n + 1]));
-    if (hold[e] > 0.5) continue;
+    if (hold[e] > 0.5 || bears[e]) continue;
     const s = r.surface[0][e] / material.E;
     if (s > peak) {
       peak = s;
@@ -239,7 +311,7 @@ function analyseBody({ shape, held, loads, material, height }) {
 // low. Where the finite elements say so, the strain there is read again on a grid fine for the window round the thin
 // member and the loads that bear near it: the body cut to the window, held where it is cut as well as where it was
 // held. The larger reading counts. Null when there is nothing near to read
-function zoomed({ shape, held, loads, material, height }, r) {
+function zoomed({ shape, held, loads, material, height, shot }, r) {
   const c = r.thin.at,
     near = loads.filter((L) => Math.hypot(L.at[0] - c[0], L.at[1] - c[1]) <= ZOOM_REACH);
   if (!near.length) return null;
@@ -271,6 +343,7 @@ function zoomed({ shape, held, loads, material, height }, r) {
     loads: near,
     material,
     height,
+    shot,
   });
   return z.unheld ? null : z;
 }
@@ -287,8 +360,9 @@ const travelOf = (sim, b, springs, q) =>
     }),
   );
 
-// For each body: each transition's step where the most pushes on it, its plate loaded then, and the worst of them
-function bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }) {
+// For each body: each transition's step where the most pushes on it (in the shot, more moments: see shotMoments), its
+// plate loaded then, and the worst of them
+function bodyResults({ bodies, sim, fire, parts, joints, pinsOf, material, height }) {
   const out = {};
   for (const b of bodies) {
     const { held, springs } = holdsOf(b, { parts, joints, pinsOf });
@@ -298,31 +372,51 @@ function bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }) {
     }
     let worst = null,
       most = 0;
-    for (const { tr, steps } of stepsOf(sim)) {
-      const peak = steps
-        .map((step) => ({ step, loads: loadsOn(sim, b, step) }))
-        .reduce((a, x) => (sizeOf(x.loads) > sizeOf(a.loads) + 1e-9 ? x : a), { step: null, loads: [] });
-      if (!peak.step || sizeOf(peak.loads) < 1e-3) continue;
-      most = Math.max(most, sizeOf(peak.loads));
-      const plate = { shape: parts[b].shape, held, loads: peak.loads, material, height };
-      let r = analyseBody(plate);
-      if (r.unheld) {
-        out[b] = { unheld: true };
-        break;
+    each: for (const { tr, steps } of stepsOf(sim, fire, b)) {
+      const loaded = steps.map((step) => ({ step, loads: loadsOn(sim, b, step, tr.shot) })),
+        peak = loaded.reduce((a, x) => (sizeOf(x.loads) > sizeOf(a.loads) + 1e-9 ? x : a), { step: null, loads: [] });
+      for (const at of tr.shot ? shotMoments(loaded, peak) : [peak]) {
+        if (!at.step || sizeOf(at.loads) < 1e-3) continue;
+        most = Math.max(most, sizeOf(at.loads));
+        const plate = {
+          shape: parts[b].shape,
+          held,
+          loads: at.loads,
+          material,
+          height,
+          shot: !!tr.shot,
+        };
+        let r = analyseBody(plate);
+        if (r.unheld) {
+          out[b] = { unheld: true };
+          break each;
+        }
+        if (r.thin) {
+          const z = zoomed(plate, r);
+          if (z && z.strain > r.strain) r = { ...r, strain: z.strain, at: z.at, cell: z.cell, coarse: z.coarse };
+        }
+        delete r.thin;
+        // (in the shot, how far it bends under a blow is not set against its spring's travel: that is for a body that
+        // gives like a spring as it is worked, and as the shot passes rest the spring has nearly nothing to move)
+        const travel = tr.shot ? 0 : travelOf(sim, b, springs, at.step.q);
+        const when = { from: tr.from, to: tr.to, t: at.step.t, ...(tr.shot ? { shot: true } : {}) };
+        const it = { ...r, ...when, travel, loads: shares(at.loads) };
+        if (!worst || badness(it, material) > badness(worst, material)) worst = it;
       }
-      if (r.thin) {
-        const z = zoomed(plate, r);
-        if (z && z.strain > r.strain) r = { ...r, strain: z.strain, at: z.at, cell: z.cell, coarse: z.coarse };
-      }
-      delete r.thin;
-      const travel = travelOf(sim, b, springs, peak.step.q);
-      const when = { from: tr.from, to: tr.to, t: peak.step.t };
-      const it = { ...r, ...when, travel, loads: shares(peak.loads) };
-      if (!worst || badness(it, material) > badness(worst, material)) worst = it;
     }
     out[b] = out[b] || (worst ? worst : { most });
   }
   return out;
+}
+// The moments of the shot body b is read at: where the most pushes on it, where each thing that pushes on it pushes
+// hardest (the disc on its nose, a stop on its lip: each bends it somewhere else), and the shot's end
+function shotMoments(loaded, peak) {
+  const from = (x, by) => sizeOf(x.loads.filter((L) => `${L.kind}|${L.by}` === by)),
+    sources = new Set(loaded.flatMap((x) => x.loads.map((L) => `${L.kind}|${L.by}`))),
+    out = [peak];
+  for (const by of sources) out.push(loaded.reduce((a, x) => (from(x, by) > from(a, by) + 1e-9 ? x : a)));
+  if (loaded.length) out.push(loaded.at(-1));
+  return [...new Set(out)];
 }
 // How near a result is to failing or warning: its strain over the limit, or its bending over the share of its
 // spring's travel that warns (when it bends enough to count), whichever is the more
@@ -345,9 +439,10 @@ const shares = (loads) => {
 /**
  * The lamina.body findings, for lamina(): each rigid body's strength and stiffness under what pushes on it. A stage
  * kept between builds, by the bodies' outlines, where they are held and what loads them.
- * @param {object} o lamina's own: { f, parts, joints, pinsOf, sim, material, height, what }
+ * @param {object} o lamina's own: { f, parts, joints, pinsOf, sim, material, height, what }, and fire, the spec's own
+ *   (the state it fires from), for a design that fires: the shot is checked as well
  */
-export async function bodyStage({ f, parts, joints, pinsOf, sim, material, height, what }) {
+export async function bodyStage({ f, parts, joints, pinsOf, sim, fire, material, height, what }) {
   const bodies = Object.keys(parts).filter((n) => parts[n].kind === 'body');
   if (!bodies.length) return;
   if (!sim) {
@@ -365,7 +460,7 @@ export async function bodyStage({ f, parts, joints, pinsOf, sim, material, heigh
   // (and by when each step is, and how far each body's springs move then, which the findings say; and by the limit,
   // which picks each body's worst transition)
   const key = {
-    check: 'body plates, held at flexures and pins, worst step each transition',
+    check: 'body plates, held at flexures and pins, worst step each transition and the shot',
     E: material.E,
     strainLimit: material.strainLimit,
     height,
@@ -377,12 +472,13 @@ export async function bodyStage({ f, parts, joints, pinsOf, sim, material, heigh
           {
             shape: parts[b].shape,
             held,
-            steps: stepsOf(sim).map(({ tr, steps }) => ({
+            steps: stepsOf(sim, fire, b).map(({ tr, steps }) => ({
               from: tr.from,
               to: tr.to,
+              shot: !!tr.shot,
               at: steps.map((s) => ({
                 t: s.t,
-                loads: loadsOn(sim, b, s),
+                loads: loadsOn(sim, b, s, tr.shot),
                 travel: +travelOf(sim, b, springs, s.q).toFixed(4),
               })),
             })),
@@ -391,7 +487,9 @@ export async function bodyStage({ f, parts, joints, pinsOf, sim, material, heigh
       }),
     ),
   };
-  const results = await stage('body', key, () => bodyResults({ bodies, sim, parts, joints, pinsOf, material, height }));
+  const results = await stage('body', key, () =>
+    bodyResults({ bodies, sim, fire, parts, joints, pinsOf, material, height }),
+  );
   for (const b of bodies) say(f, what, b, results[b], material);
 }
 
@@ -417,8 +515,12 @@ function say(f, what, b, r, material) {
     );
     return;
   }
-  const moment =
-      r.t >= 1 - 1e-9 ? `at ${r.to}` : `going from ${r.from} to ${r.to}, ${Math.round(r.t * 100)}% of the way`,
+  // (in the shot, a step's t is the time since it let go, in seconds; otherwise how far along its transition)
+  const moment = r.shot
+      ? `in the shot from ${r.from}, ${(r.t * 1000).toFixed(1)} ms after it lets go`
+      : r.t >= 1 - 1e-9
+        ? `at ${r.to}`
+        : `going from ${r.from} to ${r.to}, ${Math.round(r.t * 100)}% of the way`,
     by = r.loads
       .slice(0, 3)
       .map((s) => `${s.kind === 'hand' ? 'the hand' : what(s.by)} pushing ${s.force.toFixed(2)} N`)
@@ -445,6 +547,7 @@ function say(f, what, b, r, material) {
       from: r.from,
       to: r.to,
       t: r.t,
+      ...(r.shot ? { shot: true } : {}),
       loads: r.loads,
     },
   );

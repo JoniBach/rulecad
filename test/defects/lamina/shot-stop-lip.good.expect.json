@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same pusher with a 2.5 mm lip: it holds as it strikes the stop, and the disc's blow on its nose passes too",
+  "code": "lamina.body",
+  "level": "pass",
+  "must_not": ["lamina.body"]
+}
