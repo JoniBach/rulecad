@@ -5,6 +5,156 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.12.0: Smaller build cache, pruned by size; kept results from elsewhere ignored; design files written only inside the workspace; EXAMPLES.md's quadruped and crawl now pass cad check as written; exports/ and .preview/ written only inside the workspace; A pilot's, a tapped hole's or a printed thread's size sets how strong its thread is; print checks cached; kept results follow the solver and the kit's figures
+
+### Fixed
+
+- The build cache wrote every part three times over as JSON text (its polygons, its triangles and its solid), and was
+  pruned only by the number of builds (800, on one run in twenty), so a few large parts could fill a disc: one
+  workspace's `.cache/` reached 4.9 GB, one part 149 MB. A kept build now holds each part's corners once, as the exact
+  numbers the build made, and each list of faces as lists of those corners. Nothing is rounded and nothing is worked
+  out again when a build is read back, so every check reads the same numbers from a kept build as from a fresh one
+  (a minus zero now too, which JSON text lost).
+- The whole of `.cache/` (builds, stages, routes, the finite elements' results and the rest) is held to a size, 4 GB
+  unless `"cacheSize"` in cad.config.json (megabytes) or `CAD_CACHE_SIZE` says otherwise. Before a run writes to the
+  cache, the files least lately used go until it fits; the optimised layouts and their densities (`.cache/optimise`,
+  `.cache/densities`), which take minutes to make again, go only once nothing else is left. A design's own folder of
+  stages or routes left empty goes too. A file directly in `.cache/` (the overlaps, the links) is not removed.
+
+Measured on one machine (warm: a build read back from the cache, in a fresh process; the median of five or more runs, or their range where it is within the timer's step):
+
+| part | triangles | kept build before | after | warm load before | after |
+|---|---|---|---|---|---|
+| the starter soap tray | 452 | 106 kB | 27 kB | 10 to 15 ms | 10 to 16 ms |
+| a block, ball and two holes | 22,948 | 9.0 MB | 1.8 MB | 261 ms | 138 ms |
+| a 380-segment ball (read alone) | 143,640 | 51.9 MB | 10.7 MB | 1.45 s | 0.34 s |
+
+For someone upgrading: the first check after upgrading builds every part once more, and removes the builds kept by
+the older version. `.cache/` shrinks. No printed size moves, and no check's figure moves: the kept meshes are the
+same numbers as before.
+
+- Security: cad read back any file in the workspace's `.cache/` whose name matched, and the name is a hash anyone
+  with the same version of cad can work out. A workspace that came as an archive, a copy, a shared folder or a
+  repository with `.cache/` committed could carry print findings that pass a part that fails, a built shape that is not
+  what its design draws (which `cad export` then wrote out to print), or a lamina's stage that passes a mechanism that
+  would fail. Now each file cad keeps starts with a line that vouches for it, made with a key of your own kept outside
+  every workspace (`~/.config/rulecad/cache-key`, made the first time it is needed, or the file `CAD_CACHE_KEY`
+  names). A kept file made with another key, changed since, moved to another name or kept by an older cad is ignored,
+  removed and worked out again. The stages and routes a sandboxed design reads are checked by the tool before the
+  design starts; the design never sees the key. A route cache shared between your workspaces (`RULECAD_ROUTE_CACHE`)
+  is vouched for the same way. A key that `CAD_CACHE_KEY` puts inside a folder a sandboxed design may read stops the
+  build, named.
+- A recorded `cad optimise` run (`.cache/runs/`) and the record `cad agents` keeps are read back only when this user's
+  cad kept them too.
+
+For someone upgrading: every kept result misses once after the upgrade, so the first run of each command is as slow as
+a first build (a launcher's physics, an optimisation's densities: minutes). No finding changes and no printed size
+moves. The links files in `.cache/links/` are written as before. A lamina's stages and a sandboxed board's routes are
+now kept in new folders of `.cache/stages/` and `.cache/routes/`, and an optimisation's densities under new names in
+`.cache/densities/`, so an older cad sharing the folder never takes them for spoiled files; the old ones go as the
+cache is held to its size, or delete `.cache/` by hand.
+
+- Security: the design files cad makes among a workspace's own were written with no check for links. A workspace
+  from someone else could hold a folder that is a link to a folder outside (`projects/home/objects`, `rules/`,
+  `models/`, `projects/` itself), or a file that is a link to a file outside, there already or not yet; an ordinary
+  command then wrote outside the workspace or over a file of yours: `cad new` (an object, a project, an assembly),
+  `cad import-kle` (even with `--force`), `cad plates`, `cad clone` (the rule set and the models), `cad measure` (and
+  `--profile`, with its outline), `cad measured` (the workspace's copy of a rule set), `cad coupons`, and
+  `cad rules draw` and `cad measured --table --out` for a file inside the workspace. The worst: `cad plates` passed
+  over a plate file that was a link it could not read, used its name again and wrote the plate through it. Now each of
+  these is written whole and only inside the workspace: a link on the way, or a file with a second name elsewhere (a
+  hard link), stops the command with `design.link`, naming it, before anything is written; `cad plates` says such a
+  file aloud rather than passing it over (any file in the project's `assemblies/` that is a link or hard-linked, as
+  it cannot tell whether it is one of its plates). The guard that keeps rule sets, AGENTS.md, CLAUDE.md, the
+  measurement ledger and the prints log (the same one now) also refuses a hard-linked file, which it let through; and
+  the rule sets `cad rules update` and `cad rules draft` save, AGENTS.md and CLAUDE.md are now written whole, as the
+  rest. A design file edited in place (`cad set`, `cad add`, `cad move`, `cad remove` and the other edits,
+  `cad fasten`, `cad frame --expand` and `--size --write`, `cad release`'s versions and changelog) was written
+  through a second name elsewhere (a hard link), over a file of yours outside the workspace: these are now written
+  whole by the same guard, so such a file, or a link to another file of the workspace, stops the edit and is named.
+
+For someone upgrading: nothing changes in a workspace whose folders and files are its own. Where one of them is a link
+(or a file hard-linked to a second name), a command that would write it now stops and names it: look at where it
+leads, make it a plain folder or file of the workspace's own, and run the command again. No printed size moves.
+
+- Chapter 14 of EXAMPLES.md (a leg, then a quadruped on paper) gave a quadruped that `cad check leg/quadruped` and
+  `cad check leg/crawl` failed. The outer screw at each end of each cross beam had its head under the hip housing's
+  motor plate (17.7 mm³ of overlap), and the shin's bar turned into the knee clips' screw heads as the knee bent. The
+  beams' screws are now 12 mm either side of the beam's middle (the side plate's `beam_y` and the beam's `screw_y`, were
+  16 mm), and the shin has a ring groove in its bar's face over the clips' heads. The chapter's figures for the trot
+  and the crawl are those the check gives now.
+
+For someone upgrading: printed sizes move. If you built the chapter's quadruped, print the side plates, the beams and
+the shins again. Nothing in the cad command changes.
+
+- Security: what cad makes for you was written into the workspace's `exports/` and `.preview/` folders, and old files
+  there removed, with no check for links. A workspace from someone else could bring either folder, or a folder or file
+  in it, as a link to a place outside, and an ordinary command then wrote outside the workspace: `cad export` overwrote
+  a file elsewhere with its 3MF, or wrote the 3MF into a folder elsewhere; `cad kit` removed a folder elsewhere, with
+  all in it, named like the kit; `cad beams` and its jigs removed files elsewhere by the start of their names; and the
+  pictures Chrome and the board engine draw landed elsewhere. Now every file cad writes there is written whole and
+  only inside the workspace, and every one it removes is removed only there: a link on the way (either folder, a
+  project's folder in one, a kit's folder, one of the files) stops the command with `output.link`, naming it, and
+  nothing is written or removed through it. The pictures Chrome and the board engine draw are made in a temporary
+  folder outside the workspace and only then put in place.
+
+For someone upgrading: nothing changes in a workspace whose `exports/` and `.preview/` are folders of its own. Where
+one of them, or something in one, is a link, the command now stops and names it: remove the link (cad makes what goes
+there again whenever it is asked) and run the command again. `cad wires --out` refuses a file inside the workspace
+that is a link the same way, also when the workspace is named another way than the path given (through a link above
+it, or in other letters). A file in `exports/` with a second name elsewhere (a hard link) is refused as well,
+rather than replaced through both names. No printed size moves.
+
+- `cad check` worked out the strength of a bought screw's thread in a printed pilot, a hole to tap or a thread drawn
+  to print as if the hole left the screw the standard's full tooth to bite into, whatever size the hole was drawn. A
+  pilot drawn too wide passed at full strength. It now hands the hole to @rulecad/fixings' `stripping` and `screwLoad`,
+  which take the share of the standard's tooth the hole leaves: a wider hole leaves a shallower tooth, which strips
+  sooner. The load the thread strips at, the most torque to tighten to (`fasten.seat`, `fasten.torque`, `cad order`)
+  and the joint's margin under a load (`fasten.load`) all follow from it, and each finding names the hole's size.
+- The size a pilot or a hole to tap prints to is the size drawn less the printer's `hole_comp` (a printed hole comes
+  out that much small), and never less than the thread's basic minor diameter. The X1C's `hole_comp` is a community
+  figure, so the size printed is an estimate, and `fasten.end` says so. A hole in a part that is not printed (a
+  reference, a circuit board) is taken as drawn. A thread drawn to print is taken by its drawn tips, as fixings draws
+  it for a printed bolt or for a bought screw.
+- A bought screw into a thread drawn to print for a larger screw (an M8 screw in a printed M10 thread, whose tips stand
+  clear of the screw's crests) passed `fasten.end` and was worked on the standard's full tooth. Its teeth hold nothing:
+  `fasten.end` now fails, naming the thread to draw.
+
+For someone upgrading: margins and torque limits on screws into pilots, tapped holes and printed threads fall. An M3
+screw 5 mm into the kit's 2.9 mm pilot in PLA (2.8 mm as printed) is now worked out to strip at about 300 N where it was
+about 830 N, so the most torque its thread takes falls from about 0.25 N m to 0.09 N m, which `fasten.seat` and `cad
+order` now give as the torque to tighten to; a torque given above about 0.18 N m now fails `fasten.torque` (before, up
+to 0.5 N m passed or warned). These are estimates on a cut thread's sum: a screw that forms its own thread pushes
+plastic into the tooth, so it may hold more, until the M3 pilot coupon's strip torque is measured.
+No printed size moves.
+
+- Every `cad check` and `cad release` sliced the part again for its print checks (islands, overhangs as sliced, the
+  first layer), even when nothing had changed: on a warm check of the starter soap tray that was about half the time,
+  and seconds on a tall or large part. printcheck's findings are now kept in `.cache/print/`, by the build, the parts
+  checked, the printer's values and printcheck's version and code, and a check of a part that has not changed reads
+  them back: a warm check of the soap tray went from about 2.2 s to about 1 s. A changed printer value, an edit to the
+  part or a new printcheck checks again; `CAD_NO_CACHE=1` checks afresh. The checks of parts printed in place still
+  run every time.
+- `cad check --json` says which it was: `"refs": { "print": "print checks: cached" }`, or `"print checks: sliced"`.
+
+For someone upgrading: no finding changes and no printed size moves; `.cache/` holds one small file more per part
+checked.
+
+- A finite-element result cad keeps (a printed clip's stress, a bent link's, a motor mount's, in `.cache/clip`,
+  `.cache/link` and `.cache/mount`) was kept by its inputs and a number raised by hand, not by the code of
+  `@rulecad/fea` that works it out: a fix to the solver reached a workspace only if someone remembered to raise the
+  number. Each is now kept by that code too (without its comments and blank lines, so rewording a comment keeps it),
+  and a new `@rulecad/fea` works them out again.
+- A kept build was kept by the code of the helper packages a design calls, but not by the kit's rule sets those
+  packages read their figures from (`@rulecad/rules`: a thread's, a pin's, a magnet's, a motor's, a profile's): a
+  release of `@rulecad/rules` that corrected a figure left a design that used it built with the old one. A build is
+  now kept by those rule sets too, so a corrected figure builds it again. A flat mechanism's slow stages
+  (`.cache/stages`) read no kit figure, so they are kept as before, and a test now holds them so.
+
+For someone upgrading: no finding changes and no printed size moves. Kept builds and kept finite-element results are
+worked out again once after the upgrade (a clip's, a link's or a mount's check takes its seconds once more); a flat
+mechanism's kept stages are not.
+
 ## 0.11.0: One bay finder squares a corner-post box's rings; every beam's own sag is checked; the guide budget quotes the solved sag; a belt guide's line and tensioner checks come from @rulecad/frames; AGENTS.md and EXAMPLES give npm create rulecad's options after --; A damaged zip, a 3MF nested too deep and a board or part model over 64 MB are refused in plain words, naming the file and the limit; a stepper's current is set on its driver as the peak per coil; A fit is held to its range by depth, and fails outside it; The overlap check no longer reads a JSCAD seam as an overlap, and a workspace can set its boolean engine; PLA's analysis and fastenings use its strength across its layers; The pages cad serves to take a picture answer only to this computer, as the live views do; a worm's mesh takes the flanks its object draws, and cad check says which flank drives; A design's sandbox stops when cad does; a sandbox or Node too old to run it is said in one sentence; cad never writes, reads or removes a released version through a link in the workspace's .versions folder (security); nothing of a cad command is left running in the workspace once it returns; cad never runs a program found in the workspace when it starts git, gh or the file browser (security)
 
 ### Fixed
