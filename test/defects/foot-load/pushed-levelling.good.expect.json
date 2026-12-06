@@ -1,0 +1,8 @@
+{
+  "check": "foot-load",
+  "about": "the same foot carrying 300 N and 100 N more under the push: 400 N, within the 2 times asked",
+  "code": "fitting.margin",
+  "level": "pass",
+  "text": "with frame.rack's push at the top",
+  "must_not": [{ "code": "fitting.margin", "level": "fail" }]
+}

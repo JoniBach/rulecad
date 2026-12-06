@@ -1,0 +1,7 @@
+{
+  "check": "foot-load",
+  "about": "a printed M12 levelling foot on 2020 carrying 600 N under its frame's weight and 400 N more on the side frame.rack's push leans the frame onto: 1000 N bends its stem 1.54 times under PLA's strength; it was judged at the 600 N of the load cases alone and passed",
+  "code": "fitting.margin",
+  "level": "fail",
+  "text": "1000 N down the foot"
+}

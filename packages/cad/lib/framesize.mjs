@@ -291,7 +291,7 @@ export function joinSpring(x, pa, pb, o, beamOf = beamAt) {
  * refuses it, a group naming no beam of the frame or a beam twice, a profile set that does not exist or has no modulus.
  * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
  * @param {object} [given] frame.size in place of the assembly's own
- * @returns {null | { ok: boolean, rows: object[], limits: object[], total: number, drawn: number, tried: number, search: string, sized: object, fm: object }}
+ * @returns {null | { ok: boolean, rows: object[], limits: object[], total: number, drawn: number, tried: number, search: string, feet: string[], sized: object, fm: object }}
  */
 export function frameSizing(s, helpers, given) {
   const opt = given ?? sizeOption(s) ?? sizeOption({ ...s, a: { ...s.a, frame: { ...s.a.frame, size: {} } } });
@@ -667,9 +667,20 @@ export function frameSizing(s, helpers, given) {
     search: sized.search,
     worst: sized.worst,
     unchecked: sized.unchecked,
+    feet: [...(fm.feet?.keys() ?? [])],
     sized,
     fm,
   };
+}
+
+/**
+ * What the sizing leaves to the check: the frame's feet are not weighed by it (each is judged at the frame's reaction
+ * by fitting.margin once the profiles are written in and checked), in words, or null where it has none.
+ * @param {string[]} [feet] frameSizing's feet @returns {string | null}
+ */
+export function feetText(feet) {
+  if (!feet?.length) return null;
+  return `the feet (${feet.join(', ')}) are not weighed by the sizing: cad check judges each at the frame's reaction, its side push included (fitting.margin), once the profiles are written in`;
 }
 
 // a limit's figure in words: what a lighter profile does there
@@ -736,6 +747,8 @@ export function sizingText(r) {
   );
   const passed = uncheckedText(r.unchecked);
   if (passed) lines.push(`not checked: ${passed}`);
+  const feet = feetText(r.feet);
+  if (feet) lines.push(`not checked: ${feet}`);
   return lines;
 }
 
@@ -765,7 +778,7 @@ export function sizeChecks(s, f, helpers) {
       : `${r.worst?.limit} at ${r.worst?.where}`;
   f(
     r.ok ? 'info' : 'warn',
-    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${broke} ${n3(r.worst.ratio, 2)} times over`}: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn (cad frame --size --write writes the profiles in)`,
+    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${broke} ${n3(r.worst.ratio, 2)} times over`}: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn (cad frame --size --write writes the profiles in)${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
     r.ok ? null : 'frame.size: not met',
     {
       code: 'frame.size',

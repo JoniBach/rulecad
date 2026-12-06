@@ -80,7 +80,11 @@ test("a box carrying four 100 kg loads fails its printed levelling feet at the f
       assert.notEqual(x.level, 'pass', x.text);
       assert.ok(x.values.margin < 2, x.text);
       assert.equal(x.refs.support, `${x.refs.item.slice(5)}.a`);
-      assert.match(x.text, /\(the frame's largest reaction at z\d\.a\)/);
+      // (with frame.rack's 20 N push at the top, the far side's share of its turning on each foot: #641)
+      assert.match(
+        x.text,
+        /\(the frame's largest reaction at z\d\.a, with frame\.rack's push at the top, 20 N along [xy], from frame\.push, an estimate\)/,
+      );
       assert.match(x.text, /short of the 2× asked/);
     }
     assert.equal(r.cart.length, 4);
