@@ -41,8 +41,9 @@ Fixes go into the newest version of each package on npm. Older versions are not 
   rule file or a layout.
 - **Files cad writes:** a `cad` command that writes, replaces or removes anything outside the workspace through a link
   in it. What cad makes and keeps goes only inside the workspace: `exports/` and `.preview/` (prints, kits, sheets,
-  pictures, reports), `.cache/` and `.versions/`; a link in any of them is refused, or for `.cache/` passed over, and
-  nothing is written or removed through it.
+  pictures, reports), `.cache/` and `.versions/`, and the designs it makes or adds to in `projects/`, `rules/` and
+  `models/` (new objects, projects and assemblies, plates, layouts, cloned boards, measured rule sets, the coupons); a
+  link in any of them is refused, or for `.cache/` passed over, and nothing is written or removed through it.
 - **Kept results:** a workspace whose `.cache/` folder came with it (an archive, a copy, a shared folder, a repository
   with `.cache/` committed) that changes what `cad check`, `build`, `export` or `release` report or write. `cad` reads
   back only what it kept itself, for you, on your machine: each kept file is vouched for with a key of your own kept

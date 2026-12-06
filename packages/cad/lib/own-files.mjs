@@ -15,6 +15,9 @@
 // writes into the workspace at all (madeElsewhere).
 //
 // A file outside the workspace is written as it is named: only a path the user gave (cad wires --out) is ever one.
+//
+// The design files cad makes among the workspace's own (projects/, rules/, models/: issue #707) are written here too,
+// below, under the same rule (writeDesign, checkDesign, removeDesign, copyDesignFolder; refused as design.link).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,6 +68,13 @@ function inside(file) {
     if (p === path.dirname(p)) return null;
   }
 }
+
+/**
+ * Whether `file` lies inside the workspace, however it is named (through a link above the workspace, or in other
+ * letters on a disc that does not tell them apart): see inside, above.
+ * @param {string} file @returns {boolean}
+ */
+export const inWorkspace = (file) => inside(file) !== null;
 
 /**
  * Write a file cad makes for the user (a 3MF, a sheet, a picture, a report): whole, never through a link, inside the
@@ -160,4 +170,84 @@ export async function madeElsewhere(to, make) {
  */
 export function takeOutput(made, to) {
   writeOutput(to, fs.readFileSync(made));
+}
+
+// ---------- design files (issue #707) ----------
+// The files cad makes or rewrites among the workspace's own designs: a new object or project (cad new), a new assembly,
+// a keyboard layout (cad import-kle), an assembly's plates (cad plates), a cloned board's rule set and its models
+// (cad clone), a measured rule set and outline (cad measure), a figure written into a rule set (cad measured), the
+// coupons project (cad coupons). Reading them is already refused through a link (workspace.mjs ownFile, #580); they
+// are written here under the same rule as the outputs above: only where the file and every folder on its way down from
+// the workspace are a plain file (not a link, nor a file with a second name elsewhere) and plain folders, or not there
+// yet; written whole beside its place and renamed over it. A link found is refused aloud (designRefused), named, and
+// nothing is written. A design file is always inside the workspace: one named outside it is refused the same way.
+
+/**
+ * The error for a link (or something else that is not the workspace's own plain file or folder) on the way to a design
+ * file cad makes: code design.link, naming it and saying what to do. Thrown, never returned.
+ * @param {string} bad what notOwn found @returns {never}
+ */
+export function designRefused(bad) {
+  const rel = path.relative(WS, bad),
+    out = !rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  if (out)
+    throw new CadError(
+      'design.link',
+      `${bad} is outside this workspace (${WS}), so cad did not write anything there: the designs it makes go in the workspace's own projects/, rules/ and models/`,
+      { file: bad },
+    );
+  throw new CadError(
+    'design.link',
+    `${rel} is a link (or not a plain folder or file of this workspace's own: a file with a second name elsewhere, say), so cad did not write, replace or remove anything through it: it could lead outside this workspace (${WS}). Look at where it leads; then make ${rel} a plain folder or file of the workspace's own (copy in what you mean to keep, and remove the link) and run the command again`,
+    { file: bad },
+  );
+}
+
+/**
+ * Hold a design file (or, with `folder`, a folder) that is about to be written to the guard, before anything is: it
+ * and the folders above it up to the workspace are a plain file and plain folders, or not there yet (notOwn); else
+ * refused aloud (designRefused). For a command that writes several files, so that one link refuses them all before the
+ * first is written. `refuse`: what says the refusal (designRefused, unless said: rules.mjs insideWorkspace has its own).
+ * @param {string} file @param {{ folder?: boolean, refuse?: (bad: string) => never }} [options]
+ * @returns {string} the file, named under the workspace as cad names it
+ */
+export function checkDesign(file, { folder = false, refuse = designRefused } = {}) {
+  const own = inside(file);
+  if (!own) refuse(path.resolve(file));
+  const bad = notOwn(own, WS, { folder });
+  if (bad) refuse(bad);
+  return own;
+}
+
+/**
+ * Write a design file: whole, never through a link, inside the workspace (writeOwnFile: a link on the way is refused
+ * aloud by designRefused and nothing is written).
+ * @param {string} file @param {string | Uint8Array} data
+ */
+export function writeDesign(file, data) {
+  writeOwnFile(checkDesign(file), /** @type {any} */ (data), designRefused);
+}
+
+/**
+ * Remove a design file cad made (a plate that is going), if it is there, only where it is a plain file and the folders
+ * above it are plain folders: else refused aloud and nothing removed.
+ * @param {string} file
+ */
+export function removeDesign(file) {
+  fs.rmSync(checkDesign(file), { force: true });
+}
+
+/**
+ * Copy the folder `from` (the kit's own: a template) and all in it to `to`, a new folder of the workspace's: `to` and
+ * the folders above it are held to the guard before anything is copied, and each file is written by writeDesign.
+ * @param {string} from @param {string} to
+ */
+export function copyDesignFolder(from, to) {
+  checkDesign(to, { folder: true });
+  const files = fs
+    .readdirSync(from, { recursive: true })
+    .map(String)
+    .filter((f) => fs.statSync(path.join(from, f)).isFile());
+  for (const f of files) checkDesign(path.join(to, f));
+  for (const f of files) writeDesign(path.join(to, f), fs.readFileSync(path.join(from, f)));
 }

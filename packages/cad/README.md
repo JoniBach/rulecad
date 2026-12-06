@@ -576,7 +576,11 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   workspace, the same way: a link on the way (either folder, a project's folder in one, a kit's folder, one of the
   files) stops the command with `output.link`, naming it, with nothing written or removed through it (remove the link,
   and cad makes a folder of the workspace's own in its place); a picture that Chrome or the board engine draws is made
-  in a temporary folder outside the workspace and only then put in place. To share a file between workspaces, copy it into each, or put it in a package and install that (the
+  in a temporary folder outside the workspace and only then put in place. The designs cad makes or adds to among your
+  own (a new object, project or assembly, an assembly's plates, an imported layout, a cloned board's rule set and
+  models, a measured rule set and outline, a figure written by `cad measured`, the coupons project), and AGENTS.md, are
+  held to the same: a link on the way, or a file with a second name elsewhere (a hard link), stops the command with
+  `design.link`, naming it, before anything is written. To share a file between workspaces, copy it into each, or put it in a package and install that (the
   workspace's own `node_modules` is the packages', and may link anywhere). A target named in cad.config.json is held
   to the same, by its real path. An import of a package must lead inside that package: a file of it is named by its
   path there (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or

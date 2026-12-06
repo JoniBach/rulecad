@@ -59,7 +59,7 @@ import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
-import { writeOutput, madeElsewhere } from '../lib/own-files.mjs';
+import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder } from '../lib/own-files.mjs';
 import {
   optimised,
   ownResults,
@@ -1176,7 +1176,7 @@ function ruleSheets(what, names) {
   if (what === 'update') return updateRules(name);
   if (what === 'draw') {
     const to = opt('out') || `${name}.svg`;
-    fs.writeFileSync(to, drawSet(name));
+    writeOutput(path.resolve(to), drawSet(name)); // (in the workspace never through a link: own-files.mjs)
     return console.log(`drew ${to}: compare it with the datasheet`);
   }
   const save = (as, set) => {
@@ -1290,10 +1290,10 @@ async function main() {
       );
     const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
     const to = path.join(paths.project(project), 'layouts', `${name}.json`);
+    checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
     if (fs.existsSync(to) && !opt('force'))
       throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
+    writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
     console.log(
       `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
     );
@@ -3323,12 +3323,13 @@ async function listCommand(what, ref) {
 function couponsCommand() {
   const to = paths.project('coupons'),
     from = path.join(TOOL, 'templates', 'coupons');
+  checkDesign(to, { folder: true }); // (never copied through a link, a dangling one included: own-files.mjs)
   if (fs.existsSync(to))
     throw new CadError(
       'coupons.exists',
       "projects/coupons is here already, and is kept as it is: to get the kit's newest, rename yours first (projects/coupons-old) and run cad coupons again",
     );
-  fs.cpSync(from, to, { recursive: true });
+  copyDesignFolder(from, to);
   say(
     'made projects/coupons: the fixings, holds and slot coupons, and MEASURE.md, which says how to print and read each and the command that writes it back',
   );

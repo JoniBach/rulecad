@@ -13,6 +13,7 @@ import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
 import { printedParts, materialOf } from './list.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, laidSpec } from './beams.mjs';
+import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -140,11 +141,16 @@ function pack(parts, { bed, gap }) {
 }
 
 const plateFile = (project, name) => assemblyPath(`${project}/${name}`);
-function existing(s) {
+// The plates already written for the assembly. With `write` (cad plates, cad kit), a file of the assemblies folder that
+// is a link (or the folder itself) is refused aloud (own-files.mjs, issue #707): it can't be read, so it can't be told
+// whether it is one of this assembly's plates, and passing it over would have its name used again and written through
+function existing(s, { write = false } = {}) {
   const dir = path.join(paths.project(s.project), 'assemblies'),
     out = [];
+  if (write) checkDesign(dir, { folder: true });
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!f.endsWith('.json')) continue;
+    if (write) checkDesign(path.join(dir, f));
     let a;
     try {
       a = readJson(path.join(dir, f));
@@ -206,7 +212,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       values: { size: p.size, bed },
     });
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
-    had = existing(s),
+    had = existing(s, { write }),
     kept = new Set(),
     used = new Set();
   // A plate stands if everything on it is still there and unchanged
@@ -268,11 +274,12 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   for (const n of goingNames) removed.push(n);
   plates.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   if (write) {
-    const dir = path.join(paths.project(s.project), 'assemblies');
-    fs.mkdirSync(dir, { recursive: true });
+    // never through a link (own-files.mjs): every plate written or removed held to the guard before the first is
+    const fresh = plates.filter((p) => !p.stood).map((p) => p.name);
+    for (const n of [...fresh, ...removed]) checkDesign(plateFile(s.project, n));
     for (const p of plates)
-      if (!p.stood) fs.writeFileSync(plateFile(s.project, p.name), `${JSON.stringify(p.a, null, 2)}\n`);
-    for (const n of removed) fs.rmSync(plateFile(s.project, n), { force: true });
+      if (!p.stood) writeDesign(plateFile(s.project, p.name), `${JSON.stringify(p.a, null, 2)}\n`);
+    for (const n of removed) removeDesign(plateFile(s.project, n));
   }
   const grams = new Map(printedParts(s).map((x) => [x.id.replace(/\./g, '_'), x]));
   return {

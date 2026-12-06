@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fmt } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
+import { checkDesign, writeDesign } from './own-files.mjs';
 import { picture, preview } from './preview.mjs';
 import {
   AXES,
@@ -193,6 +194,7 @@ function writeDraft({ o, file, B, axis, runs, shapes, found }) {
   const set = String(o.rules);
   if (!/^[a-z][a-z0-9_]*$/.test(set)) throw new Error('--rules <name>: lower case, digits and _ (a rule set name)');
   const to = path.join(WS, 'rules', `${set}.json`);
+  checkDesign(to); // (never written through a link, a dangling one included: own-files.mjs)
   if (fs.existsSync(to) && !o.force) throw new Error(`rules/${set}.json already exists (--force to replace it)`);
   const [u, w] = planeAxes(axis),
     A = AXES[axis],
@@ -244,8 +246,7 @@ function writeDraft({ o, file, B, axis, runs, shapes, found }) {
     }),
   );
   const doc = `Measured from ${path.basename(file)} by cad measure (along ${A}). kind derived: read off someone else's model, so check it against the real thing; rename the placeholder names before a design uses them.${o.licence ? ` The model's licence: ${o.licence}.` : ''}`;
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.writeFileSync(to, `${JSON.stringify({ _doc: doc, name: set, rules }, null, 2)}\n`);
+  writeDesign(to, `${JSON.stringify({ _doc: doc, name: set, rules }, null, 2)}\n`);
   console.log(
     `\n  draft rules: ${path.relative(process.cwd(), to)} (${Object.keys(rules).length} values, kind derived: rename them for what they are)`,
   );
