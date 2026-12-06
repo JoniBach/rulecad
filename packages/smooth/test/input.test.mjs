@@ -94,3 +94,16 @@ test("the README's example for smooth() runs as written and prints what it says"
   assert.ok(said, 'the example says what it prints');
   assert.deepEqual(logged, [JSON.parse(said[1].replace(/\s/g, ''))]);
 });
+
+test('a refusal is a plain message even for values that cannot be shown, and stays short', () => {
+  const loop = {};
+  loop.self = loop;
+  assert.throws(() => smooth(loop, []), /^Error: smooth: tracks must be a list/);
+  assert.throws(() => smooth([{ route, net: 'A' }], [pad], { clearance: 1n }), /clearance must be a number of mm/);
+  assert.throws(
+    () => smooth({ a: 'x'.repeat(500) }, []),
+    (e) => /tracks must be a list/.test(e.message) && e.message.length < 200,
+  );
+  // a clear of null is no clear of its own, as everywhere else in smooth: the default clearance applies
+  assert.equal(smooth([{ route, net: 'A' }], [{ ...pad, clear: null }])[0].length, 3);
+});

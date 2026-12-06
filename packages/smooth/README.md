@@ -54,7 +54,7 @@ sizes are in millimetres.
   none); `edge`, how far copper keeps from it (default 0.2). Each is a number, 0 or more.
 - **What comes back:** a list of routes, one for each track in the order given: the track's own points, with the bends
   it no longer needs left out. The points kept are the very objects you passed in; where a sharp bend is cut across, the
-  new points are copies of the bend's point, moved. Nothing you pass in is changed.
+  new points are copies of the bend's point, moved. The points you pass in are never changed.
 - **What it refuses:** anything it can't read is an error that names it, such as "smooth: track 2, point 5 has no width"
   or "smooth: clearance must be a number of mm, 0 or more, not NaN". A point given as a pair `[x, y]`, a point with no
   width or layer, and tracks or obstacles that aren't lists are all refused, rather than smoothed through copper it

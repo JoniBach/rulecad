@@ -120,7 +120,16 @@ const FORMAT =
   'give each point as { x, y, width, layer } (mm; route_type "wire" may be added, and a via is ' +
   '{ route_type: "via", x, y })';
 const mm = (v) => typeof v === 'number' && Number.isFinite(v);
-const said = (v) => (typeof v === 'number' ? String(v) : (JSON.stringify(v) ?? String(v)));
+// a value as a message shows it: short, and never itself an error (a BigInt or a loop of objects can't be JSON)
+const said = (v) => {
+  let s;
+  try {
+    s = typeof v === 'number' || typeof v === 'bigint' ? String(v) : (JSON.stringify(v) ?? String(v));
+  } catch {
+    s = typeof v === 'object' ? 'an object it cannot show' : typeof v;
+  }
+  return s.length > 60 ? `${s.slice(0, 57)}...` : s;
+};
 
 // smooth()'s input checked, so that nothing it can't read is smoothed through as if it weren't there (issue #412): a
 // width or clearance that isn't a number compares false with every distance, and an unknown point format is never moved
@@ -164,7 +173,7 @@ function checkInput(tracks, obstacles, { clearance, outline, edge }) {
         `${which} has no shape smooth can read: give { circle: { x, y, r } }, { capsule: { a, b, r } } or ` +
           '{ polygon: [{ x, y }, ...] }.',
       );
-    if (o.clear !== undefined && (!mm(o.clear) || o.clear < 0))
+    if (o.clear != null && (!mm(o.clear) || o.clear < 0))
       fail(`${which} has clear ${said(o.clear)}: its own clearance must be a number of mm, 0 or more.`);
   });
   if (outline != null && (!Array.isArray(outline) || outline.length < 3 || !outline.every((p) => mm(p?.x) && mm(p?.y))))
