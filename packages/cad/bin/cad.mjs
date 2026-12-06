@@ -59,7 +59,14 @@ import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
-import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder } from '../lib/own-files.mjs';
+import {
+  writeOutput,
+  madeElsewhere,
+  checkDesign,
+  writeDesign,
+  removeDesign,
+  copyDesignFolder,
+} from '../lib/own-files.mjs';
 import {
   optimised,
   ownResults,
@@ -2547,7 +2554,7 @@ function commitAndTag(paths, subject, tag, message, kept) {
     } catch {
       undone = false;
     }
-    for (const [f, text] of kept) text == null ? fs.rmSync(f, { force: true }) : fs.writeFileSync(f, text);
+    for (const [f, text] of kept) text == null ? removeDesign(f) : writeDesign(f, text); // (never through a link)
     throw new Error(
       `not released: git refused the release's ${step} (${gitSaid(e)}). ${
         undone
@@ -2594,7 +2601,7 @@ function changelog(dir, heading, message, reasons) {
         .join('')
     : '';
   const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
-  fs.writeFileSync(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`);
+  writeDesign(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`); // (whole, never through a link: own-files.mjs)
   return logFile; // (git's terms: forward slashes)
 }
 
@@ -2655,7 +2662,8 @@ async function releaseObject(d, { batch = false } = {}) {
     onlyChanged(allowed);
   }
   const kept = keep([d.json, path.join(d.dir, 'CHANGELOG.md')]);
-  fs.writeFileSync(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
+  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
+  writeDesign(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
   // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
   const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
@@ -2743,8 +2751,9 @@ async function releaseProject(project) {
     `projects/${project}/prints.jsonl`,
   ]);
   const kept = keep([pj, path.join(dir, 'CHANGELOG.md')]);
+  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
   // The release's version and the versions of its objects (fields of the project schema), the rest of the file as it was
-  fs.writeFileSync(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest));
+  writeDesign(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest)); // (never through a link)
   const log = changelog(dir, `${project} ${version} (${kind}), ${today()}`, message, reasons);
   commitAndTag(
     [`projects/${project}/project.json`, log],
@@ -3190,7 +3199,7 @@ async function frameCommand(ref) {
         console.log(sizingText(r).join('\n'));
         return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
       }
-      fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+      writeDesign(file, `${JSON.stringify(next, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
       if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(WS, file) }, null, 2));
       console.log(sizingText(r).join('\n'));
       return console.log(
@@ -3223,7 +3232,7 @@ async function frameCommand(ref) {
     );
   }
   if (opt('expand')) {
-    fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
+    writeDesign(file, `${JSON.stringify(out, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
     if (opt('json'))
       return console.log(JSON.stringify({ assembly: ref, file: path.relative(WS, file), frame: m }, null, 2));
     return console.log(

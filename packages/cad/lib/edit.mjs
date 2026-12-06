@@ -107,7 +107,7 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
     throw Object.assign(e, { file: d.json, message: `not changed: ${e.message}` });
   }
   const written = !dryRun && text !== before;
-  if (written) fs.writeFileSync(d.json, text);
+  if (written) writeDesign(d.json, text); // (whole, never through a link: own-files.mjs)
   return { file: d.json, changed: Object.keys(changes), written, ...(dryRun ? { dryRun: true } : {}) };
 }
 
@@ -204,7 +204,7 @@ export function fastenFromFitsEdit(ref, found, { screw, dryRun = false } = {}) {
   const added = found.map((g) => ({ ...g.fasten, ...(screw ? { screw } : {}) }));
   for (const x of added) text = appendAt(text, ['fasten'], x);
   checked(file, text, 'assembly');
-  if (!dryRun) fs.writeFileSync(file, text);
+  if (!dryRun) writeDesign(file, text); // (whole, never through a link: own-files.mjs)
   return { file, added, written: !dryRun, ...(dryRun ? { dryRun: true } : {}) };
 }
 
@@ -636,11 +636,9 @@ function finish({ ref, file, before, text, kind, changes, dryRun, touched, findi
   }
   findings.push(...extra);
   const written = !dryRun && text !== before;
-  // A file made (a new project or assembly) is never written through a link (own-files.mjs). A file edited was read
-  // by readOwnText, which refuses a link out of the workspace, and is rewritten in place (a file hard-linked to a
-  // second name elsewhere is still written through: issue #707 lists it, parked)
-  if (written && before === '') writeDesign(file, text);
-  else if (written) fs.writeFileSync(file, text);
+  // A file made (a new project or assembly) or edited is never written through a link (own-files.mjs): an edited one
+  // hard-linked to a second name elsewhere, which readOwnText reads, is refused too, not rewritten in place
+  if (written) writeDesign(file, text);
   return { file, written, ...(dryRun ? { dryRun: true } : {}), changes, findings };
 }
 // The list entry a path is in: 'joins.3.kind' → ['joins', 3]

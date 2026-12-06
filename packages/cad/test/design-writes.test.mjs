@@ -473,6 +473,58 @@ test('own-files.mjs: design files are written whole, never through a link, and a
   }
 });
 
+// The attack round on #707: a design file rewritten in place (cad set, cad add and the other edits, cad fasten, cad frame
+// --expand and --write, cad release) was read through readOwnText, which refuses a link out of the workspace but not a
+// file with a second name elsewhere (a hard link), and then written with a plain write, which wrote through that second
+// name: a file of the user's outside the workspace was overwritten. Each is now written by writeDesign, so refused.
+test('a design file edited in place is never written through a second name elsewhere (a hard link)', () => {
+  const s = setUp();
+  try {
+    s.cad('new', 'home/thing');
+    s.cad('new', 'home/pair', '--assembly');
+    const linkOut = (rel) => {
+      const f = s.at(...rel.split('/'));
+      fs.copyFileSync(f, s.out(path.basename(f)));
+      fs.rmSync(f);
+      fs.linkSync(s.out(path.basename(f)), f);
+      return () => {
+        fs.rmSync(f);
+        fs.copyFileSync(s.out(path.basename(f)), f);
+      };
+    };
+    // cad set on an object
+    let put = linkOut('projects/home/objects/thing.json');
+    let before = s.outside();
+    s.cad.refused(refusal('projects/home/objects/thing.json'), 'set', 'home/thing', 'width=55');
+    assert.deepEqual(s.outside(), before, 'the file outside as it was');
+    put();
+    assert.match(s.cad('set', 'home/thing', 'width=55'), /set width/, 'a plain file is set as before');
+    // an edit of an assembly (cad add)
+    put = linkOut('projects/home/assemblies/pair.json');
+    before = s.outside();
+    s.cad.refused(
+      refusal('projects/home/assemblies/pair.json'),
+      'add',
+      'item',
+      'home/pair',
+      '--id',
+      'a',
+      '--object',
+      'thing',
+    );
+    assert.deepEqual(s.outside(), before, 'the file outside as it was');
+    put();
+    // an edit of a project (cad set on its project.json, through a new object: the project's list of objects)
+    put = linkOut('projects/home/project.json');
+    before = s.outside();
+    s.cad.refused(refusal('projects/home/project.json'), 'new', 'home/other');
+    assert.deepEqual(s.outside(), before, 'the file outside as it was');
+    put();
+  } finally {
+    s.done();
+  }
+});
+
 // The sweep, kept: every plain write, append, copy, rename or removal in lib/ and bin/ outside own-files.mjs and
 // cache-file.mjs (the guarded writers) is one of these (matched by the start of its call, with the line after it), each with why it is not routed through the guard. A new one
 // fails here: write it with own-files.mjs (writeDesign, writeOutput) or add it below with its reason.
@@ -496,11 +548,6 @@ const PLAIN_WRITES = {
   ],
   'lib/preview.mjs': [['fs.rmSync(profile,', "Chrome's temporary profile, outside the workspace"]],
   'lib/rules.mjs': [['else host.writeText(own,', 'a workspace in memory, which has no links']],
-  'lib/edit.mjs': [
-    ['if (written) fs.writeFileSync(d.json, text)', 'cad set on an object: an in-place rewrite (#707, parked low)'],
-    ['if (!dryRun) fs.writeFileSync(file, text)', 'cad fasten: an in-place rewrite (#707, parked low)'],
-    ['else if (written) fs.writeFileSync(file, text)', 'an edited assembly or project: in place (#707, parked low)'],
-  ],
   'lib/measured.mjs': [
     ['fs.appendFileSync( insideWorkspace(ledgerFile(project))', 'the measurement ledger, held to insideWorkspace'],
     [
@@ -509,12 +556,6 @@ const PLAIN_WRITES = {
     ],
   ],
   'bin/cad.mjs': [
-    ['for (const [f, text] of kept)', "cad release's undo after a refused git step (#707, parked low)"],
-    ['fs.writeFileSync(f, `# ${path.basename(dir)} changelog', 'the changelog, held to insideWorkspace first'],
-    ['fs.writeFileSync(d.json, setAt(readOwnText(d.json)', "cad release: the object's version (#707, parked low)"],
-    ['fs.writeFileSync(pj, setAt(setAt(readOwnText(pj)', "cad release: the project's version (#707, parked low)"],
-    ['fs.writeFileSync(file, `${JSON.stringify(next', 'cad frame --write: in place (#707, parked low)'],
-    ['fs.writeFileSync(file, `${JSON.stringify(out', 'cad frame --expand: in place (#707, parked low)'],
     ['fs.appendFileSync(insideWorkspace(printsFile(d))', 'the prints log, appended after insideWorkspace'],
   ],
 };

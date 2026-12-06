@@ -19,7 +19,10 @@ bump: patch
   it cannot tell whether it is one of its plates). The guard that keeps rule sets, AGENTS.md, CLAUDE.md, the
   measurement ledger and the prints log (the same one now) also refuses a hard-linked file, which it let through; and
   the rule sets `cad rules update` and `cad rules draft` save, AGENTS.md and CLAUDE.md are now written whole, as the
-  rest.
+  rest. A design file edited in place (`cad set`, `cad add`, `cad move`, `cad remove` and the other edits,
+  `cad fasten`, `cad frame --expand` and `--size --write`, `cad release`'s versions and changelog) was written
+  through a second name elsewhere (a hard link), over a file of yours outside the workspace: these are now written
+  whole by the same guard, so such a file, or a link to another file of the workspace, stops the edit and is named.
 
 For someone upgrading: nothing changes in a workspace whose folders and files are its own. Where one of them is a link
 (or a file hard-linked to a second name), a command that would write it now stops and names it: look at where it
