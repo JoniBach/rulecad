@@ -1,0 +1,8 @@
+{
+  "check": "gait",
+  "about": "the same leg at 90 mm and 90 mm: the foot is the lowest point, 13 mm up in the middle of the swing",
+  "finding": "robots-machines-8",
+  "code": "gait.clearance",
+  "level": "pass",
+  "text": "foot"
+}

@@ -1,0 +1,8 @@
+{
+  "check": "gait",
+  "about": "a trot with its centre of mass half a metre ahead of its feet: it falls, and gait used to pass it with an info finding because it rests on two feet",
+  "finding": "robots-machines-7",
+  "code": "gait.stable",
+  "level": "fail",
+  "text": "never over its feet"
+}

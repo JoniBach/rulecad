@@ -220,13 +220,31 @@ between?, refs? }`, points in mm in the world.
 
 ## Legs and gaits
 
-A leg is a chain with a foot. `leg(name, { at, upper, lower, hip, knee })` makes a two-joint leg turning about y, hip at `at` in the body's frame. `gait({ legs, pattern, stride, lift, height, period, mass })` runs a gait through its cycle: in stance the foot is carried back along x under the body; in swing it is lifted and carried forward. Patterns are duty factors and phases: `crawl`, `walk`, `trot` and `tripod`, or your own `{ duty, phase }`.
+A leg is a chain with a foot. `leg(name, { at, upper, lower, hip, knee })` makes a two-joint leg turning about y, hip at `at` in the body's frame. `gait({ legs, pattern, stride, lift, height, period, mass, com, steps })` runs a gait through its cycle in `steps` frames (48; a whole number, 1 or more): in stance the foot is carried back along x under the body; in swing it is lifted and carried forward. Patterns are duty factors and phases: `crawl`, `walk`, `trot` and `tripod`, or your own `{ duty, phase }`, each phase a share of the cycle from 0 up to (not including) 1. There is no `friction` option: nothing here checks whether a foot slips, so it is refused rather than taken and ignored.
 
 | Figure | Formula |
 |---|---|
 | Static margin | the least distance from the centre of mass to the edge of the support polygon, mm; below 0 it tips |
-| Load per stance foot | the least-squares spread that balances the weight and its moments |
+| Load per stance foot | the least-squares spread that balances the weight and its moments, with no foot below zero (a foot pushes on the ground, it can't pull): a foot whose share would go below zero carries nothing and the rest share it |
+| Clearance | the lowest point of a swinging leg, its joints and its foot by forward kinematics, over the middle third of its swing, mm above the ground |
 | Joint torque | τ = Jᵀ F, the Jacobian transposed against the ground's force on the foot |
+
+`ok` is false when any finding fails:
+
+- `gait.stable` judges every frame with three feet or more down, even where other frames of the cycle rest on two: a
+  centre of mass outside its feet in any of them fails. A frame on two feet can't balance standing still, but the body
+  must come over its feet at some time of the cycle, inside a polygon of three or more or across the line between two
+  (a trot rocks over each diagonal in turn); one that never does fails. `summary.best` is how near it comes, mm: 0 or
+  more, it is over its feet at some time.
+- `gait.clearance` fails a leg that goes below the ground in the middle of its swing. `summary.clearance` is
+  `{ least, lift, leg, point, at }`: the lowest point found (a joint by its name, or `'foot'`), mm above the ground, and
+  the lift asked. The first and last thirds of a swing are left out, where the foot leaves the ground and meets it
+  again; in the middle third a foot that lifts as asked is at least sin 60°, 0.87, of its lift up. cad's
+  `gait.clearance` holds it to the clearance an assembly asks (half the lift unless it says).
+
+On four feet or more the load on each is an assumption: the stance is statically indeterminate (the share hangs on how
+stiff each leg is and how level the ground), and the most even share is the one taken. On three it is the only one;
+outside the feet no share holds the moment, and the weight goes on the edge the body tips about.
 
 A crawl's or a walk's body surges along x by `surge` (a quarter of the stride by default), away from each foot as it swings, since a centred body would sit on the line between two feet.
 
@@ -247,7 +265,7 @@ stretched.
 `gait.period` compares a cycle's time on the motors with the gait's period (a warning past 5% longer), `steps.rate` names
 the axis that held a block back, and `steps.jump` counts the junctions slowed.
 
-Only static and quasi-static gaits: the body's own acceleration, balance and feedback are not modelled. A trot rests on two feet, so it is reported quasi-static with its torques and no stability claim.
+Only static and quasi-static gaits: the body's own acceleration, balance and feedback are not modelled. A trot rests on two feet, so it is reported quasi-static with its torques and no stability claim beyond its centre of mass coming over its feet.
 
 ## Not here
 

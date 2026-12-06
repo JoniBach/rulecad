@@ -1,0 +1,9 @@
+{
+  "check": "gait",
+  "about": "the same trot with its centre of mass between its feet: it crosses each diagonal, quasi-static",
+  "finding": "robots-machines-7",
+  "code": "gait.stable",
+  "level": "info",
+  "text": "quasi-static",
+  "must_not": [{ "code": "gait.stable", "level": "fail" }, { "code": "gait.clearance", "level": "fail" }]
+}

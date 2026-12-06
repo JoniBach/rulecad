@@ -1,0 +1,1 @@
+{ "legs": [{"name":"fl","at":[100,60,0],"upper":90,"lower":90},{"name":"fr","at":[100,-60,0],"upper":90,"lower":90},{"name":"bl","at":[-100,60,0],"upper":90,"lower":90},{"name":"br","at":[-100,-60,0],"upper":90,"lower":90}], "pattern": "trot", "stride": 40, "lift": 15, "height": 120, "period": 1.2, "mass": 1.5, "com": [500, 0, 0] }

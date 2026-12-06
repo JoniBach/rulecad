@@ -660,11 +660,6 @@
       "count": 4
     }
   },
-  "packages/robots/gait.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/robots/kinematics.mjs": {
     "complexity": {
       "count": 1
