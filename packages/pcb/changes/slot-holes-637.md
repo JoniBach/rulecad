@@ -13,4 +13,6 @@ bump: patch
   hole as a rectangle. A slot used to be cut as a round hole as wide as its size along x. Only the 3D view of the board
   changes: no printed size moves, and the fab files are as before.
 
-Upgrading: a board whose slots are narrower than the fab drills now fails; widen the slot to 0.15 mm or more.
+Upgrading: a board whose slots are narrower than the fab drills now fails; widen the slot's narrow side to the fab's
+least (JLCPCB: 0.15 mm, or 0.5 mm for an unplated slot). The 3D board now also turns a slot or rectangular hole by its
+`hole_ccw_rotation`, as the edge check already did.
