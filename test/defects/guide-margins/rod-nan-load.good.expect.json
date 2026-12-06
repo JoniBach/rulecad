@@ -1,0 +1,8 @@
+{
+  "check": "guide-margins",
+  "about": "the same rod carriage with 10 N across the rods, 5 N on each 400 N bush: it passes",
+  "finding": "frames-motion-3",
+  "code": "guide.margin",
+  "level": "pass",
+  "must_not": ["guide.load"]
+}

@@ -1,0 +1,8 @@
+{
+  "check": "guide-margins",
+  "about": "the same carriage carrying a tenth of the load lasts a thousand times as long, past the 20000 km",
+  "finding": "frames-motion-5",
+  "code": "guide.life",
+  "level": "pass",
+  "must_not": ["guide.life"]
+}

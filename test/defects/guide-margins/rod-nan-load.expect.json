@@ -1,0 +1,9 @@
+{
+  "check": "guide-margins",
+  "about": "a rod carriage's load across the rods is NaN (a mass left out, times g): it used to give a margin of Infinity and pass",
+  "finding": "frames-motion-3",
+  "code": "guide.load",
+  "level": "fail",
+  "text": "load is { force: [along, across, out], moment: [roll, pitch, yaw] }",
+  "must_not": [{ "code": "guide.margin", "level": "pass" }]
+}

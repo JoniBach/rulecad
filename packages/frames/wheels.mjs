@@ -14,6 +14,7 @@ import jscad from '@jscad/modeling';
 import { SETS } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
+import { guideLoad, finiteRatios } from './guide-loads.mjs';
 
 const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear, extrudeRotate } = jscad.extrusions,
@@ -726,11 +727,7 @@ export function wheelMargin(m, load) {
   const what = 'wheelMargin';
   if (m?.fitting !== 'wheel-plate')
     throw new Error(`${what}: give a wheel plate's model (wheelsModel), not ${shown(m)}`);
-  const ok = (v) => Array.isArray(v) && v.length === 3 && v.every(isNum);
-  if (!load || !ok(load.force) || !ok(load.moment))
-    throw new Error(
-      `${what}: load is { force: [along, across, out], moment: [roll, pitch, yaw] }, in N and N m in the carriage's frame (got ${shown(load)})`,
-    );
+  guideLoad(what, load);
   const [Fx, Fy, Fz] = load.force,
     zs = m.below,
     Mx = load.moment[0] * 1000 - zs * Fy,
@@ -757,6 +754,7 @@ export function wheelMargin(m, load) {
       ratio: r3(radial / m.ratings.radial + axial / m.ratings.axial),
     };
   });
+  finiteRatios(what, Object.fromEntries(out.map((w) => [w.name, w.ratio])), m.wheel);
   const top = [...out].sort((a, b) => b.ratio - a.ratio)[0],
     margin = top.ratio > 0 ? 1 / top.ratio : Infinity;
   return { wheels: out, worst: top.name, margin, level: margin < 1 ? 'fail' : margin < 2 ? 'warn' : 'pass' };
