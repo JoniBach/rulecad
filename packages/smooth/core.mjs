@@ -23,13 +23,20 @@
  *   clear (mm, its own clearance, overriding the default)
  * outline: the board's edge, a polygon [{ x, y }, ...], with edge (mm): how far copper keeps from it
  * clearance: copper to copper (mm)
+ * A point with x and y but no route_type is a wire point too, so plain { x, y, width, layer } points work. Every wire
+ * point needs a width above 0 and a layer; anything smooth can't read (a point given as [x, y], a clearance that isn't a
+ * number of mm, 0 or more) is refused with an error naming it, rather than smoothed through what it can't see.
  * Returns the routes, in order: each a copy of its track's route with bend points removed, and sharp bends (under 90°)
- * cut across where there's room.
+ * cut across where there's room. The points kept are the ones given (the same objects); a cut across a bend adds new
+ * points, copies of the bend's point moved.
  * @param {{ route: object[], net?: any }[]} tracks @param {object[]} obstacles
  * @param {{ clearance?: number, outline?: { x: number, y: number }[] | null, edge?: number }} [o]
  * @returns {object[][]}
  */
 export function smooth(tracks, obstacles, { clearance = 0.1, outline = null, edge = 0.2 } = {}) {
+  checkInput(tracks, obstacles, { clearance, outline, edge });
+  // how far past a run to look for what is near it: the farthest any obstacle's clearance reaches (issue #412)
+  const farthest = obstacles.reduce((m, o) => Math.max(m, o.clear ?? 0), Math.max(clearance, edge));
   const grid = new Grid(1);
   const add = (o) => {
     o.box = boxOf(o.shape);
@@ -79,7 +86,7 @@ export function smooth(tracks, obstacles, { clearance = 0.1, outline = null, edg
   // router packed in tighter than clearance can still be straightened, and is never left worse
   function clear(a, b, layer, w, track, was = null) {
     const r = w / 2,
-      reach = r + Math.max(clearance, edge) + 1;
+      reach = r + farthest + 1;
     const near = grid.query({
       x0: Math.min(a.x, b.x) - reach,
       y0: Math.min(a.y, b.y) - reach,
@@ -106,6 +113,73 @@ export function smooth(tracks, obstacles, { clearance = 0.1, outline = null, edg
   }
 }
 
+// A wire point: one marked so, or one with no route_type at all (plain { x, y, width, layer })
+const isWire = (p) => p.route_type === 'wire' || p.route_type == null;
+
+const FORMAT =
+  'give each point as { x, y, width, layer } (mm; route_type "wire" may be added, and a via is ' +
+  '{ route_type: "via", x, y })';
+const mm = (v) => typeof v === 'number' && Number.isFinite(v);
+// a value as a message shows it: short, and never itself an error (a BigInt or a loop of objects can't be JSON)
+const said = (v) => {
+  let s;
+  try {
+    s = typeof v === 'number' || typeof v === 'bigint' ? String(v) : (JSON.stringify(v) ?? String(v));
+  } catch {
+    s = typeof v === 'object' ? 'an object it cannot show' : typeof v;
+  }
+  return s.length > 60 ? `${s.slice(0, 57)}...` : s;
+};
+
+// smooth()'s input checked, so that nothing it can't read is smoothed through as if it weren't there (issue #412): a
+// width or clearance that isn't a number compares false with every distance, and an unknown point format is never moved
+function checkInput(tracks, obstacles, { clearance, outline, edge }) {
+  const fail = (what) => {
+    throw new Error(`smooth: ${what}`);
+  };
+  if (!Array.isArray(tracks))
+    fail(`tracks must be a list of tracks, each { route: [points], net }, not ${said(tracks)}.`);
+  if (!Array.isArray(obstacles))
+    fail(
+      `obstacles must be a list of { layer, net, shape }, not ${said(obstacles)}. Pass [] when nothing is in the way.`,
+    );
+  for (const [name, v] of [
+    ['clearance', clearance],
+    ['edge', edge],
+  ])
+    if (!mm(v) || v < 0) fail(`${name} must be a number of mm, 0 or more, not ${said(v)}.`);
+  tracks.forEach((t, i) => {
+    const which = `track ${i + 1}`;
+    if (!t || typeof t !== 'object' || !Array.isArray(t.route))
+      fail(`${which} has no route: give each track as { route: [points], net }; ${FORMAT}.`);
+    t.route.forEach((p, k) => {
+      const at = `${which}, point ${k + 1}`;
+      if (!p || typeof p !== 'object' || Array.isArray(p)) fail(`${at} is ${said(p)}: ${FORMAT}.`);
+      if (!mm(p.x) || !mm(p.y)) fail(`${at} needs x and y, numbers in mm: ${FORMAT}.`);
+      if (!isWire(p)) return;
+      if (p.width === undefined) fail(`${at} has no width: give every point of a track its width in mm, above 0.`);
+      if (!mm(p.width) || p.width <= 0) fail(`${at} has width ${said(p.width)}: it must be a number of mm above 0.`);
+      if (p.layer == null) fail(`${at} has no layer: give every point of a track its layer, such as 'top'.`);
+    });
+  });
+  obstacles.forEach((o, i) => {
+    const which = `obstacle ${i + 1}`,
+      s = o?.shape;
+    if (!o || typeof o !== 'object') fail(`${which} is ${said(o)}: give each obstacle as { layer, net, shape }.`);
+    if (o.layer == null)
+      fail(`${which} has no layer: give it the layer it is on, such as 'top', or '*' for every layer.`);
+    if (!s || !(s.circle || s.capsule || Array.isArray(s.polygon)))
+      fail(
+        `${which} has no shape smooth can read: give { circle: { x, y, r } }, { capsule: { a, b, r } } or ` +
+          '{ polygon: [{ x, y }, ...] }.',
+      );
+    if (o.clear != null && (!mm(o.clear) || o.clear < 0))
+      fail(`${which} has clear ${said(o.clear)}: its own clearance must be a number of mm, 0 or more.`);
+  });
+  if (outline != null && (!Array.isArray(outline) || outline.length < 3 || !outline.every((p) => mm(p?.x) && mm(p?.y))))
+    fail("outline must be the board's edge, a list of at least three points { x, y } in mm, or null for none.");
+}
+
 // One track pulled tight: along each run of points on one layer and at one width, from each kept point straight to the
 // farthest point after it that it can reach clear (or no closer to anything than the stretch it replaces already came);
 // the points skipped are dropped. Vias and layer changes end a run.
@@ -114,10 +188,10 @@ function pull(r, isClear) {
   for (let i = 0; i < r.length;) {
     out.push(r[i]);
     let end = i; // the last point of the run from here
-    if (r[i].route_type === 'wire')
+    if (isWire(r[i]))
       while (
         end + 1 < r.length &&
-        r[end + 1].route_type === 'wire' &&
+        isWire(r[end + 1]) &&
         r[end + 1].layer === r[i].layer &&
         r[end + 1].width === r[i].width
       )
@@ -146,7 +220,7 @@ function pull(r, isClear) {
 // nearer of the two points, which removes a spike out and back). Each of the two new bends is then wider than 90°
 function cutSharp(r, isClear) {
   const out = [...r],
-    same = (p, q) => p.route_type === 'wire' && q.route_type === 'wire' && p.layer === q.layer && p.width === q.width;
+    same = (p, q) => isWire(p) && isWire(q) && p.layer === q.layer && p.width === q.width;
   for (let i = 1; i + 1 < out.length; i++) {
     const a = out[i - 1],
       b = out[i],
@@ -203,14 +277,7 @@ function trimLead(lead, r, isClear) {
     const J = r[0],
       A = lead[lead.length - 2],
       N = r[1];
-    if (
-      !N ||
-      J.route_type !== 'wire' ||
-      N.route_type !== 'wire' ||
-      N.layer !== J.layer ||
-      (A.layer && A.layer !== J.layer)
-    )
-      break;
+    if (!N || !isWire(J) || !isWire(N) || N.layer !== J.layer || (A.layer && A.layer !== J.layer)) break;
     if ((A.x - J.x) * (N.x - J.x) + (A.y - J.y) * (N.y - J.y) <= 1e-9) break; // 90° or wider: it doesn't turn back
     const at = (t) => ({ x: A.x + (J.x - A.x) * t, y: A.y + (J.y - A.y) * t }); // 0: at A, 1: at the joint
     const fits = (q) =>
@@ -252,7 +319,7 @@ function segmentsOf(route) {
   for (let i = 0; i + 1 < route.length; i++) {
     const p = route[i],
       q = route[i + 1];
-    if (p.route_type === 'wire' && q.route_type === 'wire' && p.layer === q.layer)
+    if (isWire(p) && isWire(q) && p.layer === q.layer)
       out.push({ a: p, b: q, w: Math.max(p.width, q.width), layer: p.layer });
   }
   return out;
@@ -358,6 +425,10 @@ class Grid {
  * @param {object[]} json @param {{ movable?: (trace: object) => boolean, clearance?: number, leads?: (trace: object) => any }} [o]
  */
 export function smoothCircuit(json, { movable = () => true, clearance, leads = () => null } = {}) {
+  if (!Array.isArray(json))
+    throw new Error(
+      'smoothCircuit: give the board as Circuit JSON, a list of elements such as pcb_trace and pcb_smtpad.',
+    );
   const net = netsOf(json);
   const board = json.find((e) => e.type === 'pcb_board') || {};
   const gap = clearance ?? board.min_trace_to_pad_edge_clearance ?? 0.1,

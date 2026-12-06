@@ -109,9 +109,11 @@ export function finishCircuit(
     return obstacles;
   };
   // was: the segments the new copper replaces ([[p, q], ...]): it may also come as close to anything as they already did,
-  // never closer (as smoothing does), so a track the router packed in tight can still be finished, and is never worse
+  // never closer (as smoothing does), so a track the router packed in tight can still be finished, and is never worse.
+  // With nothing replaced (fill copper), the new copper must keep the full clearance: "as close as before" is then
+  // infinitely far, so any gap under the clearance fails (issue #412: fills used to be laid with no check at all)
   const clearOf = (a, b, layer, w, n, was = null) => {
-    const before = (f) => (was?.length ? Math.min(...was.map(([p, q]) => f(p, q))) : -Infinity);
+    const before = (f) => (was?.length ? Math.min(...was.map(([p, q]) => f(p, q))) : Infinity);
     for (const o of copper()) {
       if (o.layer !== '*' && o.layer !== layer) continue;
       if (n != null && o.net != null && o.net === n) continue;
