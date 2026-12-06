@@ -839,7 +839,7 @@ function reportText({
   const pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x * 100)}%`;
   const rows = r.cases.map(
     (c) =>
-      `| ${c.name} | ${c.moment ? `${sig(c.moment / 1000)} N·m | ${sig((c.angle * 180) / Math.PI)}° | ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°` : `${fmt(c.force)} | ${sig(c.deflection)} | ${sig(c.stiffness)}`}${c.change ? ` (${pct(c.change.stiffness)})` : ''} | ${sig(c.stress)}${c.change ? ` (${pct(c.change.stress)})` : ''} at ${at(c.stressAt)} | ${strength ? `${sig(strength / c.stress)}×` : '–'}${m.fatigue ? ` (fatigue ${sig(m.fatigue / c.stress)}×)` : ''} | ${sig(c.movement)} at ${at(c.movementAt)} |`,
+      `| ${c.name} | ${c.moment ? `${sig(c.moment / 1000)} N·m | ${sig((c.angle * 180) / Math.PI)}° | ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°` : `${fmt(c.force)} | ${sig(c.deflection)} | ${sig(c.stiffness)}`}${c.change ? ` (${pct(c.change.stiffness)})` : ''} | ${sig(c.stress)}${c.change ? ` (${pct(c.change.stress)})` : ''} at ${at(c.stressAt)}${c.beside ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}${c.away ? `; ${sig(c.away.stress)} away from them, at ${at(c.away.at)}` : ''}` : ''} | ${strength ? `${sig(strength / c.stress)}×` : '–'}${m.fatigue ? ` (fatigue ${sig(m.fatigue / c.stress)}×)` : ''} | ${sig(c.movement)} at ${at(c.movementAt)} |`,
   );
   return [
     `# ${title}: analysed under ${a.problem}`,
@@ -959,7 +959,12 @@ async function analyses(b, d, tag) {
             ...(limit != null ? { limit } : {}),
           };
           const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
-          const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
+          // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
+          // points reads higher the smaller the cells. The peak beside it stays the one judged, as the cautious one
+          const away = c.beside
+            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'every cell is beside one'})${safety != null ? (minSafety != null ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
+            : '';
+          const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${away}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
           const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);
           const settled = c.change ? [settledFinding(a.problem, c.name, c.change, minSafety != null)] : [];
           return [
@@ -978,6 +983,7 @@ async function analyses(b, d, tag) {
               values: {
                 stress: c.stress,
                 at: c.stressAt,
+                ...(c.beside ? { beside: c.beside, away: c.away } : {}),
                 ...(safety != null ? { safety } : {}),
                 ...(fatigue != null ? { fatigue } : {}),
                 ...(minSafety != null ? { min: minSafety } : {}),
@@ -986,6 +992,14 @@ async function analyses(b, d, tag) {
             },
           ];
         });
+        // fea's own warnings (fea.coarse-stress: a peak in a member too few cells thick to read stress closely), each
+        // with its problem and load case named
+        for (const f of r.findings || [])
+          found.push({
+            ...f,
+            text: `${a.problem} ${f.text}`,
+            refs: { problem: a.problem, part: part.name, case: f.case },
+          });
         // Members the grid is too coarse for: under four cells thick, a cell's stiffness is a rough figure
         if (r.thin && r.thin.share > 0.05)
           found.push({

@@ -1059,7 +1059,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
     const { size, moment } = resultant(
       problem.loads.filter((l) => l.case === name).map((l) => ({ ...l, at: placeOf(l) })),
     );
-    return measures(name, size, moment, a, c, density, { nx, ny, nz: 1, h }, [x0, y0]);
+    return measures(name, size, moment, a, c, density, { nx, ny, nz: 1, h }, [x0, y0], besideHolds(g, fixed, loads[c]));
   });
   return {
     problem: ref,
@@ -1067,6 +1067,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
     material: r.material,
     critical: r.critical,
     cases,
+    findings: caseFindings(a.findings, names, [x0, y0]),
     thin: a.thin,
     volume: volume(triangles),
     grid: { nx, ny, h },
@@ -1091,13 +1092,20 @@ function analyseSolid(triangles, r, cell) {
     loads: spec.loads.map((l) => l.force),
     backend: threadsBackend,
   });
-  const cases = spec.loads.map((l, c) => measures(l.name, l.size, l.moment, a, c, density, spec.grid, spec.origin));
+  const cases = spec.loads.map((l, c) =>
+    measures(l.name, l.size, l.moment, a, c, density, spec.grid, spec.origin, besideHolds(g, spec.fixed, l.force)),
+  );
   return {
     problem: r.ref,
     dim: 3,
     material: r.material,
     critical: r.critical,
     cases,
+    findings: caseFindings(
+      a.findings,
+      spec.loads.map((l) => l.name),
+      spec.origin,
+    ),
     thin: a.thin,
     volume: volume(triangles),
     grid: spec.grid,
@@ -1106,24 +1114,104 @@ function analyseSolid(triangles, r, cell) {
   };
 }
 
+// How far from a support or load a peak stress is taken as beside it, in mm, and never under two cells: the cantilever
+// in test/analysis-peaks.test.mjs, held at three points, reads within 3% of beam theory from there on every cell
+// size from 0.5 to 2 mm, while the cells touching the hold read 1.5 to 2 times it, and more the smaller they are
+const BESIDE = 3;
+
+// Which cells lie beside a node held by a support (1) or carrying this case's load (2): the cells touching such a node,
+// and the rings of cells round them out to BESIDE mm (each ring the cells sharing a face, edge or corner with the last);
+// a cell beside both counts as beside the support. Stress there rises without limit as the cells shrink where a
+// support or load acts on a few points (in theory it is endless at a point), so a peak there means little on its own.
+function besideHolds(g, fixed, force) {
+  const m = g.cellDofs,
+    nz = g.dim === 3 ? g.nz : 1;
+  let mark = new Uint8Array(g.cells);
+  for (let e = 0; e < g.cells; e++)
+    for (let q = 0; q < m; q++) {
+      const d = g.edof[e * m + q];
+      if (fixed[d]) {
+        mark[e] = 1;
+        break;
+      }
+      if (force[d]) mark[e] = 2;
+    }
+  // a cell's centre in ring r is about r + 0.5 cells from the node it is beside
+  const rings = Math.max(1, Math.ceil(BESIDE / g.h - 0.5));
+  for (let r = 0; r < rings; r++) {
+    const last = mark;
+    mark = last.slice();
+    for (let k = 0; k < nz; k++)
+      for (let j = 0; j < g.ny; j++)
+        for (let i = 0; i < g.nx; i++) {
+          const e = (k * g.ny + j) * g.nx + i;
+          if (last[e] === 1) continue;
+          for (let dk = nz > 1 ? -1 : 0; dk <= (nz > 1 ? 1 : 0) && mark[e] !== 1; dk++)
+            for (let dj = -1; dj <= 1 && mark[e] !== 1; dj++)
+              for (let di = -1; di <= 1; di++) {
+                const ii = i + di,
+                  jj = j + dj,
+                  kk = k + dk;
+                if (ii < 0 || jj < 0 || kk < 0 || ii >= g.nx || jj >= g.ny || kk >= nz) continue;
+                const o = last[(kk * g.ny + jj) * g.nx + ii];
+                if (o === 1) {
+                  mark[e] = 1;
+                  break;
+                }
+                if (o === 2) mark[e] = 2;
+              }
+        }
+  }
+  return mark;
+}
+
+// fea's own findings (fea.coarse-stress: the peak is in a member too thin to read stress closely), each with its load
+// case named and placed in the problem's frame (fea places it on the grid, from its corner)
+function caseFindings(findings, names, origin) {
+  const place = (p) => p.map((x, q) => round(x + origin[q], 3));
+  return findings.map(({ text, values, at, box, ...f }) => ({
+    ...f,
+    case: names[values.load],
+    text: `${names[values.load]}: ${text.replace(/ under load \d+/, '')}`,
+    values,
+    ...(at ? { at: place(at) } : {}),
+    ...(box ? { box: { lo: place(box.lo), hi: place(box.hi) } } : {}),
+  }));
+}
+
 // A load case's numbers: how far the load moves along itself (compliance over force) and the stiffness (a twist: the
 // angle it turns, compliance over its moment, and the torsion, N·mm a radian), the largest
 // stress in the part and the centre of the cell it's in, and the largest movement of any point of the part and where.
 // The stress is fea's surface stress (analyse().surface): read at the cells' centres, half a cell inside the part, a
 // bending part's peak reads 10 to 30% low on the cells a part is usually analysed on, and min_safety passed parts
-// that beam theory fails
-function measures(name, force, moment, a, c, density, { nx, ny, h }, origin) {
+// that beam theory fails. The peak is the largest anywhere, the cautious one judged against min_safety; when it is in
+// a cell beside a support or this case's load (besideHolds, within BESIDE mm), beside says which, and away gives the
+// largest stress in the cells beside neither (null if there are none), nearer what a part held over the face it
+// really bears on reads
+function measures(name, force, moment, a, c, density, { nx, ny, h }, origin, mark) {
   const deflection = force ? a.compliance[c] / force : 0,
     angle = moment ? a.compliance[c] / moment : 0;
   let most = 0,
-    cellAt = 0;
+    cellAt = 0,
+    clear = 0,
+    clearAt = -1;
   for (let e = 0; e < density.length; e++)
-    if (density[e] >= 0.5 && a.surface[c][e] > most) {
-      most = a.surface[c][e];
-      cellAt = e;
+    if (density[e] >= 0.5) {
+      const s = a.surface[c][e];
+      if (s > most) {
+        most = s;
+        cellAt = e;
+      }
+      if (!mark[e] && s > clear) {
+        clear = s;
+        clearAt = e;
+      }
     }
-  const index = [cellAt % nx, Math.floor(cellAt / nx) % ny, Math.floor(cellAt / (nx * ny))];
-  const stressAt = origin.map((o, q) => round(o + (index[q] + 0.5) * h, 2)),
+  const where = (e) => {
+    const index = [e % nx, Math.floor(e / nx) % ny, Math.floor(e / (nx * ny))];
+    return origin.map((o, q) => round(o + (index[q] + 0.5) * h, 2));
+  };
+  const beside = mark[cellAt] === 1 ? 'support' : mark[cellAt] === 2 ? 'load' : null,
     d = a.deflection[c];
   return {
     name,
@@ -1131,7 +1219,8 @@ function measures(name, force, moment, a, c, density, { nx, ny, h }, origin) {
       ? { moment, angle, torsion: moment / angle }
       : { force, deflection, stiffness: deflection ? force / deflection : Infinity }),
     stress: most,
-    stressAt,
+    stressAt: where(cellAt),
+    ...(beside ? { beside, away: clearAt < 0 ? null : { stress: clear, at: where(clearAt) } } : {}),
     movement: d.most,
     movementAt: d.at.map((x, q) => round(x + origin[q], 2)),
   };
