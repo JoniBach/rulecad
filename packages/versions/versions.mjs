@@ -1,8 +1,11 @@
 // Versions for physical parts: semver where the interface is what fits. A part's interface variables are the
 // measurements other parts depend on (a keycap's stem slot), so:
-//   major: an earlier print may no longer fit: an interface variable changed or went away, a variant changed
-//   minor: something added that doesn't break fits: a new interface variable, option, variant or tweak range
-//   patch: anything else (print quality, tolerances that aren't interface, the shape's code, the rules it uses)
+//   major: an earlier print may no longer fit: an interface variable changed or went away, a variant changed, an
+//          interface tweak range lost values
+//   minor: something added that doesn't break fits: a new interface variable, option, variant or tweak range, an
+//          interface tweak range that only gained values, a rule set added to uses
+//   patch: anything else (print quality, tolerances that aren't interface, the shape's code, a rule's value, a rule
+//          set dropped from uses)
 // compare(before, after) reads two snapshots of a design and says which, with a reason for each change. Releases can
 // then be git tags, files, anything: this module only reads and compares, it stores nothing. No files, browsers too.
 import { fmt } from '@rulecad/variables';
@@ -108,14 +111,25 @@ export function compare(before, after) {
         if (!d.choice.includes(c)) add(d.interface ? 'major' : 'patch', `${name} can no longer be ${c}`);
     }
     if (d.tweak && !was?.tweak) add('minor', `${name} can now be set (${d.tweak.min} to ${d.tweak.max})`);
-    else if (d.tweak && was?.tweak && (d.tweak.min !== was.tweak.min || d.tweak.max !== was.tweak.max))
-      add('patch', `${name} range now ${d.tweak.min} to ${d.tweak.max}`);
-    else if (!d.tweak && was?.tweak)
+    else if (d.tweak && was?.tweak && (d.tweak.min !== was.tweak.min || d.tweak.max !== was.tweak.max)) {
+      // A part may have been made at any value in an interface range: a range that loses values can leave it with
+      // nothing to fit (major); one that only gains values breaks no fit (minor). Any other range is a patch.
+      const range = `${name} range now ${d.tweak.min} to ${d.tweak.max} (was ${was.tweak.min} to ${was.tweak.max})`;
+      if (!(d.interface && was.interface)) add('patch', range);
+      else if (d.tweak.min > was.tweak.min || d.tweak.max < was.tweak.max)
+        add('major', `interface ${range}: a part made at a value it no longer takes may not fit`);
+      else add('minor', `interface ${range}`);
+    } else if (!d.tweak && was?.tweak)
       add(
         d.interface ? 'major' : 'patch',
         `${name} can no longer be set (it was ${was.tweak.min} to ${was.tweak.max})`,
       );
   }
+  // The rule sets it uses: one added is minor (more rules it can be built from), one dropped a patch. An interface
+  // value that moved with it is major already, from the variables above.
+  const uses = (r) => (Array.isArray(r.object.uses) ? r.object.uses.map(String) : []);
+  for (const u of uses(after)) if (!uses(before).includes(u)) add('minor', `now uses rule set ${u}`);
+  for (const u of uses(before)) if (!uses(after).includes(u)) add('patch', `no longer uses rule set ${u}`);
   // Values the design builds from that changed without any variable changing: a rule's value
   for (const e of after.entries)
     if (e.name.includes('.')) {

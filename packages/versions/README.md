@@ -6,9 +6,9 @@ depend on, like a keycap's stem slot or a case's screw holes.
 
 | Change | Bump |
 |---|---|
-| An interface value changed or went away; a named variant changed | **major**: old prints may not fit |
-| A new interface value, option, variant or tweak range | **minor**: nothing that fitted stops fitting |
-| Anything else: tolerances that aren't interface, the shape's code, a rule's value, print settings | **patch** |
+| An interface value changed or went away; a named variant changed; an interface tweak range lost values (3 to 6 became 4 to 5) | **major**: old prints may not fit |
+| A new interface value, option, variant or tweak range; an interface tweak range that only gained values (4 to 5 became 3 to 6); a rule set added to `uses` | **minor**: nothing that fitted stops fitting |
+| Anything else: tolerances that aren't interface, a tweak range that isn't interface, the shape's code, a rule's value, a rule set dropped from `uses`, print settings | **patch** |
 
 ```js
 import { compare, bump } from '@rulecad/versions';

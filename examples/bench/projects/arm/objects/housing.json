@@ -29,9 +29,9 @@
     "segments": {"value": 64, "rule": "Round enough"},
     "ring_segments": {"value": 96, "rule": "Smooth to the eye and to the gear"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
-    "p1": {"value": 30, "unit": "°", "rule": "First post"},
-    "p2": {"value": 150, "unit": "°", "rule": "Second post"},
-    "p3": {"value": 270, "unit": "°", "rule": "Third post"},
+    "p1": {"value": 30, "unit": "°", "rule": "First post", "interface": true},
+    "p2": {"value": 150, "unit": "°", "rule": "Second post", "interface": true},
+    "p3": {"value": 270, "unit": "°", "rule": "Third post", "interface": true},
     "f1": {"value": 90, "unit": "°", "rule": "First foot, over a column"},
     "f2": {"value": 210, "unit": "°", "rule": "Second foot"},
     "f3": {"value": 330, "unit": "°", "rule": "Third foot"}

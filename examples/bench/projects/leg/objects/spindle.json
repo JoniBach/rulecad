@@ -18,7 +18,7 @@
   "variables": {
     "disc": {"value": "leg.disc", "unit": "mm", "rule": "Thick enough for the countersinks, with a wall of screw hole under each"},
     "rim": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle and its countersinks, 6.82 mm across, with a 0.6 mm edge outside them"},
-    "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle"},
+    "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle", "interface": true},
     "shaft": {"value": "leg.bearing_bore - x1c.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the thigh's screw"},
     "width": {"value": "leg.bearing_width", "unit": "mm", "rule": "The bearing"},
     "collar_top": {"value": "leg.bridge_low + leg.bridge - width - leg.output_top", "unit": "mm", "rule": "Where the inner race rests, above the disc's underside"},

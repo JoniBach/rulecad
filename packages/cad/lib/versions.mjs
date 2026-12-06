@@ -1,6 +1,6 @@
 // Versions: semver per object, kept as git tags (keyboard/keycap@1.2.0), so any release can be rebuilt exactly.
-//   major: an earlier print may no longer fit: an interface variable changed or went away
-//   minor: something added that doesn't break fits: a new interface variable or a new tweakable option
+//   major: an earlier print may no longer fit: an interface variable changed or went away, or its tweak range lost values
+//   minor: something added that doesn't break fits: a new interface variable, a new tweakable option, a rule set used
 //   patch: anything else (print quality, tolerances that aren't interface, the shape's code, the rules it uses)
 // A project release (keyboard@1.0.0) records which version of each object it contains.
 import fs from 'node:fs';

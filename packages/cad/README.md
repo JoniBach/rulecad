@@ -326,10 +326,12 @@ Every object has its own semver version, kept as a git tag (`keyboard/keycap@1.2
 (`cad export keyboard/keycap@1.0.0`). `cad release` compares the design with its last release and suggests the bump:
 
 - **major**: an earlier print may no longer fit. An `interface` variable changed or went away, including through a
-  rule it's built from (a new `x1c.hole_comp` widens the slot, so the keycap's slot changes: major).
-- **minor**: something added that doesn't break fits: a new interface variable, a new tweakable option.
-- **patch**: everything else: other variables, the shape's code, rules that don't reach the interface, and any other
-  file the design reads (below).
+  rule it's built from (a new `x1c.hole_comp` widens the slot, so the keycap's slot changes: major). An interface
+  variable's tweak range that lost values (3 to 6 became 4 to 5) is major too: a part made at 3 may not fit.
+- **minor**: something added that doesn't break fits: a new interface variable, a new tweakable option, an interface
+  tweak range that only gained values, a rule set added to `uses`.
+- **patch**: everything else: other variables and their tweak ranges, the shape's code, rules that don't reach the
+  interface, a rule set dropped from `uses`, and any other file the design reads (below).
 
 A release records everything its design is built from, so that it can be rebuilt exactly and any later change to
 one of those files asks for a new release. Its commit holds, and its tag names:
