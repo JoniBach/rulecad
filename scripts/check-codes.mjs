@@ -11,11 +11,15 @@
 //   say('fasten.slot', ...)              a finding through a file's own helper (say, warn, fail, code)
 // A code a check passes on from another package (`code: x.code`) is that package's, and its own tests hold it.
 //
-// A test counts for a code when a file under packages/cad/test/ names the code in quotes within six lines of the words
-// fail, warn, refused, throws, rejects or error (an assertion on the level, cad.refused, assert.throws, a refusal's
-// error.code), a code of one word (loop, schema) only on a line that also says code; or when a seeded defect in
-// test/defects/ (test/defects/README.md) expects the code at fail or warn. This is read from the text, not
-// by running the tests, so it is a guide rather than proof: a reviewer still reads the test.
+// A test counts for a code when a file under packages/cad/test/ names the code in quotes within six lines of the level
+// 'fail' or 'warn' in quotes, or of a refusal (cad.refused, assert.throws or rejects, a refusal's error.code); or names
+// it in a helper or a name that holds its findings (const tension = (ref) => ..., const seat = f.filter(...)) that a
+// later line of the same test, or of the file for a helper of the whole file, uses within six lines of 'fail' or
+// 'warn'. Comments do not count, nor a line that holds the code to 'pass', nor the filter a clean design is held to
+// (x.level === 'fail' || x.level === 'warn'); a code of one word (loop, schema) counts only on a line that also says
+// code. A seeded defect in test/defects/ (test/defects/README.md) that expects the code at fail or warn counts too.
+// This is read from the text, not by running the tests, so it is a guide rather than proof: a reviewer still reads
+// the test.
 //
 //   node scripts/check-codes.mjs                 the codes still without a test, by area, then the tally
 //   node scripts/check-codes.mjs --json          the same as JSON: { codes, tested, untested, problems }
@@ -47,8 +51,15 @@ const GIVEN = [
 // Words in a code's place that are not codes: the levels (a helper that takes the level first), and a table of field
 // types in sandbox.mjs ({ code: 'string' })
 const NOT_CODES = new Set(['fail', 'warn', 'pass', 'info', 'string', 'number', 'boolean', 'object']);
-// What, near a code in a test, says the test expects it to fail, warn or be refused
-const EXPECTS = /\b(?:fail|warn|error)\b|refused|throws|rejects/;
+// What, near a code in a test, says the test expects it to fail or warn (the level, in quotes), or to be refused (cad's
+// refused helper, assert.throws or rejects, a refusal's error.code or assert.equal(e.code, '...')). Comments are left out: "the error budget" or
+// "a short screw fails by name" in a comment is not an assertion.
+const LEVEL = /(['"`])(?:fail|warn)\1/;
+const REFUSAL = /\brefused\b|\bthrows\b|\brejects\b|\berror\??\.code\b|\.code,\s*['"`]/;
+// A filter for anything at fail or warn, which a test of a clean design expects to find nothing (x.level === 'fail' ||
+// x.level === 'warn'): it names the levels but expects none
+const NONE = /level\s*===\s*(['"`])(?:fail|warn)\1\s*\|\|\s*[\w.]*level\s*===\s*(['"`])(?:fail|warn)\2/;
+const PASS = /(['"`])pass\1/;
 const NEAR = 6;
 
 /** Every .mjs file under a folder of the repository, by its path from the root, in name order. @param {string} dir */
@@ -99,15 +110,41 @@ export function codesTested(codes, { root = ROOT, tests = TESTS, defects = DEFEC
   const quoted = new RegExp(String.raw`(['"\`])(${CODE})\1`, 'g');
   for (const dir of tests)
     for (const file of filesUnder(dir, root)) {
-      const lines = fs.readFileSync(path.join(root, file), 'utf8').split('\n');
+      const lines = fs
+        .readFileSync(path.join(root, file), 'utf8')
+        .split('\n')
+        .map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'));
+      // whether the lines round line i expect a fail or a warn (or, with refusals, a refusal)
+      const expects = (i, refusals = true) =>
+        lines
+          .slice(Math.max(0, i - NEAR), i + NEAR + 1)
+          .filter((l) => !NONE.test(l))
+          .some((l) => LEVEL.test(l) || (refusals && REFUSAL.test(l)));
+      // the lines after line i that call or read the name line i gives (seat(...), seat[0], seat.level): to the end of
+      // its test, or of the file for a helper of the whole file
+      const usesOf = (line, i) => {
+        const name = line.match(/^\s*(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/)?.[1];
+        if (!name) return [];
+        const use = new RegExp(String.raw`(?:^|[^\w$.])${name.replace(/\$/g, '\\$')}\s*[(.[]`),
+          whole = !/^\s/.test(line),
+          found = [];
+        for (let j = i + 1; j < lines.length && (whole || !/^(?:\}|test\b)/.test(lines[j])); j++)
+          if (use.test(lines[j])) found.push(j);
+        return found;
+      };
       lines.forEach((line, i) => {
         for (const m of line.matchAll(quoted)) {
           const code = m[2];
           if (!want.has(code) || seen.has(code)) continue;
           // (a code of one word, such as loop or fit, is a common word too: it counts only beside the word code)
           if (!code.includes('.') && !/\bcode\b/.test(line)) continue;
-          const near = lines.slice(Math.max(0, i - NEAR), i + NEAR + 1).join('\n');
-          if (EXPECTS.test(near)) seen.set(code, `${file}:${i + 1}`);
+          // (a line that holds the code to pass, and names no other level, is a test of a pass)
+          if (PASS.test(line) && !LEVEL.test(line)) continue;
+          // the code's own place, and, where the line names what holds its findings (const tension = (ref) => ...,
+          // const seat = f.filter(...)), each later line of the same test that calls or reads that name
+          // (a refusal near a use is another refusal: the findings a name holds are not refused)
+          const at = expects(i) ? i : usesOf(line, i).find((j) => expects(j, false));
+          if (at != null) seen.set(code, `${file}:${at + 1}`);
         }
       });
     }

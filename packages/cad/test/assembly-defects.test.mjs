@@ -121,7 +121,7 @@ test('loop: a loop whose two anchors stand 0.5 mm apart fails, naming the gap; c
   const { ws, cad, done } = workspace();
   try {
     pair(ws, slide, { loops: [lies] });
-    const loop = check(cad, 'loop');
+    const loop = cad.findings('check', 'demo/pair', '--json').filter((x) => x.code === 'loop');
     assert.deepEqual(
       loop.map((x) => [x.level, x.text]),
       [['fail', 'Top on base: apart (0.5 mm, axes 0° apart)']],

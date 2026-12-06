@@ -88,6 +88,45 @@ test('a test counts when it expects the code at fail or warn or as a refusal; a 
   }
 });
 
+test("a pass beside another code's fail, a filter for nothing failing, or a word in a comment does not count; a helper that holds the code does", () => {
+  const root = fixture({
+    'packages/cad/lib/b.mjs': ['c.ok', 'c.clean', 'c.said', 'c.held', 'c.kept', 'c.far']
+      .map((c) => `f('info', '', '', { code: '${c}' });`)
+      .join('\n'),
+    'packages/cad/test/b.test.mjs': [
+      "const heldOf = (f) => f.filter((x) => x.code === 'c.held');",
+      ...Array(8).fill('// ...'),
+      "test('one', () => {",
+      "  assert.equal(by(f, 'c.ok').level, 'pass');", // (a pass, beside another code's fail)
+      "  assert.equal(by(f, 'c.far').level, 'fail');",
+      '});',
+      ...Array(8).fill('// ...'),
+      "test('two', () => {",
+      "  assert.deepEqual(f.filter((x) => x.level === 'fail' || x.level === 'warn'), []);", // (nothing at fail or warn)
+      "  assert.match(by(f, 'c.clean').text, /fine/);",
+      "  assert.match(by(f, 'c.said').text, /fine/); // a short one fails by name, and an error budget",
+      '});',
+      ...Array(8).fill('// ...'),
+      "test('three', () => {",
+      "  const kept = f.filter((x) => x.code === 'c.kept');",
+      ...Array(8).fill('  // ...'),
+      '});',
+      "test('four', () => {",
+      ...Array(8).fill('  // ...'),
+      "  assert.equal(heldOf(f)[0].level, 'warn');", // (the file's helper, used far from where it names the code)
+      "  assert.equal(kept[0].level, 'fail');", // (another test's kept: not the one that holds c.kept)
+      '});',
+    ].join('\n'),
+  });
+  try {
+    const tested = codesTested(codesGiven({ root }).keys(), { root });
+    assert.deepEqual([...tested.keys()].sort(), ['c.far', 'c.held']);
+    assert.equal(tested.get('c.held'), 'packages/cad/test/b.test.mjs:55', 'found where the helper is used');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the guard fails a new code with no test, a listed code now tested or gone, and a list grown since the base', () => {
   const root = fixture({
     ...SOURCE,
