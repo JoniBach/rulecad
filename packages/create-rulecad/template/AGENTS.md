@@ -296,7 +296,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   to stand it on, or keep less. `cad check` tests the part for one piece and nothing starting in mid-air.
 - Before reporting numbers for a final shape, verify them: give the `analysis` a smaller `cell` (solids: about a
   third of the problem's) and check it has settled (`fea.settled`: the stiffness, and with `min_safety` the peak
-  stress too). Report the verified numbers, the safety factor, and where the peak stress is.
+  stress too). Report the verified numbers, the safety factor, and where the peak stress is. When `fea.strength` says
+  the peak is beside a support or load, report the peak away from them as well, and say the factor is for the one
+  beside it; a `fea.coarse-stress` warning means the peak's member is too few cells thick: check on smaller cells.
 - For a part that must not break (a lever, a pedal), give its problem a `"stress"` limit (the material's strength
   over a safety factor) instead of a `"volume"`: the lightest layout under it. Then verify it on finer cells.
   Add `"robust": true` so it holds made a little thin and a little thick too (`cad optimise` prints both copies'

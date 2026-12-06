@@ -2125,7 +2125,15 @@ reports:
   cells' centres, half a cell inside, it came out 10 to 30% low, and a PLA cantilever beam theory puts at 2.6 times
   under its strength passed `min_safety` 3.) Peak stress at a sharp inside corner, or beside a support or load held
   at a few points, keeps rising as cells shrink, so read it with its change: give a corner a fillet, and a support
-  or load the area it really acts on.
+  or load the area it really acts on. When the peak is within 3 mm (and never under two cells) of a node a support
+  holds or the case's load pushes, the finding says so (`values.beside`: `support` or `load`) and gives the peak
+  away from every support and load too (`values.away`: its stress and where), which is nearer what the part reads
+  when it is held over the face it really bears on: a PLA cantilever held at three points at its root reads 27 MPa
+  beside them on 2 mm cells, where beam theory gives 15, and 14.7 MPa away from them. The peak beside the hold is
+  still the one judged against `min_safety`, as the cautious figure.
+- **Peaks in thin members (`fea.coarse-stress`):** a warning, with the problem and load case named, when a case's
+  peak stress is in a member under eight cells through, where even the surface stress can be some percent out:
+  check it on cells half the size.
 - **The largest movement anywhere, and where.**
 
 A report goes in `.preview/` (`<object>-report-<problem>.md`, and `.json`), with what the analysis doesn't cover. A
