@@ -962,7 +962,7 @@ async function analyses(b, d, tag) {
           // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
           // points reads higher the smaller the cells. The peak beside it stays the one judged, as the cautious one
           const away = c.beside
-            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where a hold on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'no cell is'})${safety != null ? (minSafety != null ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
+            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'every cell is beside one'})${safety != null ? (minSafety != null ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
             : '';
           const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${away}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
           const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);

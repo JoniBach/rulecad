@@ -107,3 +107,38 @@ test("a part whose peak stress is in a member under eight cells through passes o
     done();
   }
 });
+
+test('a beam clamped at both ends and pushed at one point of its top says its peak stress is beside the load', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/opt/problems/beam.json', {
+      title: 'Clamped both ends',
+      material: 'pla',
+      thickness: 4,
+      cell: 1,
+      volume: 0.9,
+      space: { at: [20, 0], size: [40, 10] },
+      supports: [
+        { at: [0, 0], size: [1, 12] },
+        { at: [40, 0], size: [1, 12] },
+      ],
+      loads: [{ at: [20, 5], r: 0.5, force: [0, -50], case: 'down' }],
+    });
+    object(
+      ws,
+      'opt/bar',
+      { variables: { long: { value: 40, unit: 'mm', rule: 'Length' } }, analysis: [{ problem: 'beam' }] },
+      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 10, 4], center: [v.long / 2, 0, 2] }) }\n",
+    );
+    write(ws, 'projects/opt/project.json', { name: 'opt', material: 'PLA', objects: ['bar'] });
+    const strength = cad.findings('check', 'opt/bar', '--json').find((x) => x.code === 'fea.strength');
+    assert.equal(strength.values.beside, 'load', strength.text);
+    assert.match(strength.text, /beside the load/);
+    // the peak away from the load: on the beam's underside, below it, and lower than the one beside it
+    const { away } = strength.values;
+    assert.ok(away.stress < strength.values.stress && away.at[1] < 0, JSON.stringify(away));
+    assert.match(strength.text, /the safety factor is for the peak beside it: [\d.]+× under/);
+  } finally {
+    done();
+  }
+});
