@@ -134,11 +134,13 @@ test('the test job runs in parts side by side on each platform, each part a shar
     'it waits for the quick job, so a pull request that fails it takes no macOS runner',
   );
   assert.match(mac, /fail-fast:\s*false/);
+  // The parts took about 17 to 27 minutes in December 2026, once the catapult's tests were split
   const limit = Number(job.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]);
   assert.ok(
-    limit > 0 && limit <= 45,
-    `a part's limit is about twice its time, not the whole suite's (${limit} minutes)`,
+    limit >= 40 && limit <= 60,
+    `a part's limit is about twice its time, not the whole suite's nor barely over a part's (${limit} minutes)`,
   );
+  assert.equal(Number(mac.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]), limit, "macOS's parts have the same limit");
 });
 
 test('a quick job gives a first verdict, and one check stands for every part', () => {
@@ -226,6 +228,15 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
     new Set(top.map((f) => [1, 2, 3].find((i) => shard(files, i, 3).includes(f)))).size,
     3,
     `${top.join(', ')} in three parts`,
+  );
+  // The catapult's tests, about 20 minutes run one after another in one file, are in two files and two parts
+  const catapult = ['lamina-catapult.test.mjs', 'lamina-catapult-broken.test.mjs'].map(
+    (n) => `packages/flexures/test/${n}`,
+  );
+  assert.equal(
+    new Set(catapult.map((f) => [1, 2, 3].find((i) => shard(files, i, 3).includes(f)))).size,
+    2,
+    `${catapult.join(' and ')} in two parts`,
   );
   // A file the table doesn't name still runs somewhere
   assert.deepEqual([1, 2].flatMap((i) => shard(['b.test.mjs', 'a.test.mjs', 'c.test.mjs'], i, 2, {})).sort(), [
