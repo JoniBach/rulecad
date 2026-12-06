@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same corner in 2020 MISUMI: the key reaches both heads straight through the access holes",
+  "code": "fasten.access",
+  "level": "pass",
+  "must_not": ["fasten.access"]
+}

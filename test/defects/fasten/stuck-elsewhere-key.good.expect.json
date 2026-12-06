@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the same in 2020 MISUMI: the build order is found, and w2 goes on after the screw under it is done up",
+  "code": "fasten.access",
+  "level": "pass",
+  "text": "reaches the head before w2 (step",
+  "must_not": ["fasten.access"]
+}

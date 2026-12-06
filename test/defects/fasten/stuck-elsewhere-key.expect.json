@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the OpenBeam corner, whose screws no key reaches, so the build order stops there and gives no steps; beside it a 2020 rail w2 lies over another blind join's key hole: whether w2 goes on after that screw is not known, so the key is not passed as reaching the head before w2",
+  "code": "fasten.access",
+  "level": "info",
+  "text": "w2 (31.25 mm over the head) stands over the head",
+  "must_not": [{ "code": "fasten.access", "level": "pass", "text": "before w2" }]
+}
