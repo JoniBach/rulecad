@@ -141,6 +141,13 @@ test('the test job runs in parts side by side on each platform, each part a shar
     `a part's limit is about twice its time, not the whole suite's nor barely over a part's (${limit} minutes)`,
   );
   assert.equal(Number(mac.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]), limit, "macOS's parts have the same limit");
+  // A file's tests run one after another, so no part is shorter than its slowest file: one that grows past about a
+  // quarter of the limit (the catapult's single file took 14.7 of 35) leaves a part no room on a slow runner
+  const [slowest, minutes] = Object.entries(MINUTES).sort((a, b) => b[1] - a[1])[0];
+  assert.ok(
+    minutes <= limit / 4,
+    `${slowest} takes ${minutes} minutes, over a quarter of a part's limit (${limit}): split it into files that share their fixture through a helper module (CONTRIBUTING.md)`,
+  );
 });
 
 test('a quick job gives a first verdict, and one check stands for every part', () => {
@@ -238,6 +245,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
     2,
     `${catapult.join(' and ')} in two parts`,
   );
+  for (const f of catapult) assert.ok(MINUTES[f] > 1, `${f} needs its time in MINUTES, or the quick job runs it`);
   // A file the table doesn't name still runs somewhere
   assert.deepEqual([1, 2].flatMap((i) => shard(['b.test.mjs', 'a.test.mjs', 'c.test.mjs'], i, 2, {})).sort(), [
     'a.test.mjs',
