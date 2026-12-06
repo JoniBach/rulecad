@@ -2652,6 +2652,14 @@ export function fastenOf(s, worlds, opts = {}) {
                   within = p <= st.limit + 1e-9,
                   spare = p * want <= st.limit + 1e-9,
                   pw = onWasher ? st.force / onWasher : null,
+                  // (where the washer brings a failing seat within, but not under half, following it alone still warns:
+                  // say so, with the most to tighten to on it)
+                  washerHint =
+                    pw == null
+                      ? ''
+                      : pw * want <= st.limit + 1e-9
+                        ? 'under half its strength: give "washer": true'
+                        : `within its strength but more than half of it, so it still warns: give "washer": true${onIt != null ? ` and tighten to ${mm(onIt)} N m at most` : ''}`,
                   // the most to tighten to: the no-torque branch's figure, or for a printed bolt half the seat's take
                   most = fx.printed
                     ? hundredthDown(torqueOf(takes) / want)
@@ -2696,7 +2704,7 @@ export function fastenOf(s, worlds, opts = {}) {
                   say(
                     'fasten.seat',
                     'fail',
-                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, within: give "washer": true` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
+                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, ${washerHint}` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
                     { ...v2, pressure: +p.toFixed(1), ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
                   );
               }

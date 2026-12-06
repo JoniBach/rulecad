@@ -10,6 +10,9 @@ bump: patch
   (`fixings.load_margin`), as it already does for a torque into a thread in plastic (`fasten.torque`). It now passes a
   torque whose clamp is half what the seat takes or less, warns past half, naming the most to tighten to (and a washer
   where one brings the pressure under half), and fails past all of it, as before.
+- Where a torque fails the seat and the thread's washer would bring the pressure within what the seat takes but not
+  under half of it, the failure no longer says the washer brings it "within" as if that were the end of it: it says the
+  washer alone still warns, and names the most to tighten to on the washer.
 - The same rule now holds where the head bears on a beam slot's lips (a blind or end-tap join's screw) and a torque is
   given: before, no torque given there was judged at all.
 

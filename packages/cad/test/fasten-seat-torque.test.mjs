@@ -66,6 +66,12 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
       ['fail'],
       seat.map((x) => x.text).join('\n'),
     );
+    // the washer brings 1.1 times under half its strength, and is named as such (by hand: 417 N on the M3 washer's
+    // 28.9 mm², 14.4 MPa)
+    assert.match(
+      seat[0].text,
+      /The M3 washer, 7 mm across, brings it to 14\.\d MPa, under half its strength: give "washer": true$/,
+    );
     // the most it names passes its own check
     write({ base: { end: 'trap' }, fasten: { torque: 0.11 } });
     r = check();

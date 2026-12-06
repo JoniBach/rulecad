@@ -545,7 +545,7 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
     r = check(); // (into a steel nut: the seat alone, and the washer brings it within)
     assert.match(
       r.of('fasten.seat')[0].text,
-      /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength is 35 MPa\. The M3 washer, 7 mm across, brings it to 2\d(\.\d)? MPa, within: give "washer": true/,
+      /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength is 35 MPa\. The M3 washer, 7 mm across, brings it to 2\d(\.\d)? MPa, within its strength but more than half of it, so it still warns: give "washer": true and tighten to 0\.3 N m at most$/,
     );
     write({ fasten: { torque: 0.45, washer: true } });
     r = check(); // (the washer brings the seat within; the pilot's thread still strips at that torque)
