@@ -42,4 +42,9 @@ entries               // every variable and rule with its value, source and whet
 - **display:** values for a lighter on-screen copy (fewer segments, no fine detail). They aren't checked and they
   don't change what prints.
 - **`lint(source)`** lists the number literals in a design's code that should be variables. Only 0, 1 and 2 pass, plus
-  anything in comments or strings. It's how "every measurement is a variable" gets checked.
+  anything in comments, strings or regex patterns (`/\d{3}/`), and not even 0, 1 and 2 in a sum of their own that
+  comes to another number: `(2 + 2) * 2` is listed as `2 + 2`, though `v.w / 2 / 2` and a half, `1 / 2`, pass. It's how
+  "every measurement is a variable" gets checked.
+- **`generatedBy(source)`** reads the generated-data line a file a script wrote starts with,
+  `// generated: <script> …`: the script's path, or null. `cad check` lets such a file's numbers through once it has
+  seen the script is there and names the file.

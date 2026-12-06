@@ -1,0 +1,8 @@
+{
+  "check": "lint",
+  "about": "the same length with its overhang named, doubled: no raw numbers",
+  "finding": "journey-agent-11",
+  "code": "lint.clean",
+  "level": "pass",
+  "must_not": ["lint.number"]
+}

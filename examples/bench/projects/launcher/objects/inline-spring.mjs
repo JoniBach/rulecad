@@ -1,4 +1,4 @@
-// Written by ../shape-inline.mjs: the spring's shape for the job below (don't edit; shape it again)
+// generated: ../shape-inline.mjs wrote this, the spring's shape for the job below (don't edit it; shape it again)
 // It stores 58.0 mJ printed 10.0 mm tall, at the stroke, its peak strain 0.96% by the beam solver.
 export const shaped = {
   "job": "{\"root\":[-46,35],\"tip\":[0,5],\"start\":270,\"end\":-90,\"lead\":2.76,\"region\":{\"lo\":[-56,5.6],\"hi\":[4,35]},\"gap\":0.3,\"apart\":1,\"bend\":2.5,\"thickness\":[1.26,2.5],\"moves\":\"x\",\"travel\":-15,\"energy\":50,\"mirror\":0,\"width\":[10,20],\"margin\":0.8,\"guess\":[[-46,13.25],[-40.25,7.5],[-34.5,13.25],[-34.5,27.25],[-28.75,33],[-23,27.25],[-23,13.25],[-17.25,7.5],[-11.5,13.25],[-11.5,27.25],[-5.75,33],[0,27.25]],\"E\":1810,\"limit\":0.012523020257826888}",

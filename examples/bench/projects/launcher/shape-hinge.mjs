@@ -29,7 +29,7 @@ console.log(summary)
 if (view) view.close(summary, { hold: 10 * 60e3 })
 const job = JSON.stringify({ ...C.hingeJob, E: material.E, limit: material.strainLimit })
 const round = (x) => +x.toFixed(3), p = r.params
-if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-hinge.mjs'), `// Written by ../shape-hinge.mjs: the sear hinge's shape for the job below (don't edit; shape it again)
+if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-hinge.mjs'), `// generated: ../shape-hinge.mjs wrote this, the sear hinge's shape for the job below (don't edit it; shape it again)
 // ${summary}
 export const shaped = ${JSON.stringify({ job, params: { ...p, points: p.points.map((q) => q.map(round)), thickness: p.thickness.map(round), start: round(p.start), end: round(p.end) }, energy: round(r.energy), strain: +r.strain.toFixed(5), give: round(held.along) }, null, 2)}
 `)

@@ -2247,7 +2247,17 @@ An assembly with a motor, or with gears that follow a joint, plays its drive: `c
   shorter ones) count as closed, and so do hairline seams: a seam within 0.01 mm of another face, which booleans leave
   and no printer can resolve. Anything wider is reported as a hole.
 
-- **Every measurement is a variable**: numbers other than 0, 1 and 2 in a design fail.
+- **Every measurement is a variable**: numbers other than 0, 1 and 2 in a design fail, and so does a sum made of them
+  alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does). The files of the
+  workspace a design imports are read too (a helper beside it, and whatever that imports), each number named by its
+  file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't read). Numbers in comments, strings and regex patterns don't count.
+  - **Generated data.** A file a script wrote, such as a spring's shape the beam solver found, holds the script's
+    numbers, not the maker's. It says so on its first line, naming the script by its path from the file (and, after it,
+    what it is):
+    `// generated: ../shape-hinge.mjs wrote this, the sear hinge's shape for the job below`. Such a file is let
+    through only when the script is a file of the workspace and names the file it writes (other than by importing
+    it); otherwise its numbers are checked as any other, and the finding says why the line didn't count. A file
+    written by hand never takes the line: its numbers go in the design's variables, or in a rule set.
 - **Fits the bed** (256 mm), **sits on it** (lowest point z = 0, faces flat on it), **overhangs** past 45° (warning:
   supports or another orientation), **closed solid** (warning: JSCAD's booleans can leave small gaps where solids
   touch; slicers usually repair them).

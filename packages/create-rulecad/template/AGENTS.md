@@ -13,7 +13,12 @@ variable says which rule it comes from. Follow these steps; they're what makes a
    since), run `npx cad rules update <set>`: it takes the kit's figures and keeps the measured ones. Say in your report
    which figures moved, and check the designs that use them.
 2. `npx cad new <project>/<object>`, then write the variables in the .json and the shape in the .js. No numbers in
-   the .js other than 0, 1 and 2: `cad check` fails on any other.
+   the .js other than 0, 1 and 2, nor sums of them alone (`(2 + 2) * 2`): `cad check` fails on any other. That holds
+   for every file of the workspace the design imports as well (a helper beside it), so moving a number into a helper
+   doesn't get it past the check: name it as a variable. The one exception is data a script made, such as a shape a
+   solver found: its first line says so, naming the script by its path from the file, `// generated: ../shape.mjs
+   wrote this`, and `cad check` lets it through only when that script is in the workspace and names the file it
+   writes. Never put the line on a file written by hand.
 3. `npx cad check`, then `npx cad preview`, and **look at the preview image** before saying it's done. Check the views
    from below for anything that fits onto something else.
 4. Mark the variables that matter to the person `show` (six at most, short `label`s), and the ones other parts depend

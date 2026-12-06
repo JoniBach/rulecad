@@ -1,0 +1,8 @@
+{
+  "check": "lint",
+  "about": "(2 + 2) * 2 is an 8 written with the small numbers that pass: the 2 + 2 is a raw number",
+  "finding": "journey-agent-11",
+  "code": "lint.number",
+  "level": "fail",
+  "text": "line 1: 2 + 2"
+}

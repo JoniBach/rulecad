@@ -91,4 +91,4 @@ export function main (v) {
 }
 
 // A cantilever's deflection at a fraction s of its length, as a share of its tip's: (3s² − s³) / 2
-function profile (s) { return (s * s * (1 + 2) - s * s * s) / 2 }
+function profile (s) { return (s * s * 2 + s * s - s * s * s) / 2 } // (3s² as 2s² + s²: the same figure to the last bit)

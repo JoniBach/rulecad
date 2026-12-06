@@ -27,7 +27,7 @@ if (view) { view.close(summary, { hold: 10 * 60e3 }); console.log('the live view
 if (dry || r.stopped) { console.log(`${summary}${dry ? ' (dry: not written)' : ' (stopped: not written)'}`); if (!view) process.exit(0) } else
 console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s, ${r.evaluations} tries: stores ${r.energy.toFixed(1)} mJ printed ${r.width.toFixed(1)} mm tall, at ${(r.strain * 100).toFixed(2)}% strain${r.ok ? '' : `; ${r.why.join('; ')}`}`)
 const job = JSON.stringify({ ...L.job, E: material.E, limit: material.strainLimit })
-if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-spring.mjs'), `// Written by ../shape-inline.mjs: the spring's shape for the job below (don't edit; shape it again)
+if (!dry && !r.stopped) fs.writeFileSync(path.join(here, 'objects/inline-spring.mjs'), `// generated: ../shape-inline.mjs wrote this, the spring's shape for the job below (don't edit it; shape it again)
 // It stores ${r.energy.toFixed(1)} mJ printed ${r.width.toFixed(1)} mm tall, at the stroke, its peak strain ${(r.strain * 100).toFixed(2)}% by the beam solver.
 export const shaped = ${JSON.stringify({ job, params: { ...params, points: params.points.map((p) => p.map((x) => +x.toFixed(3))), thickness: params.thickness.map((x) => +x.toFixed(3)), width: +params.width.toFixed(2), ...(params.start != null ? { start: +params.start.toFixed(2) } : {}) }, energy: +r.energy.toFixed(2), strain: +r.strain.toFixed(5) }, null, 2)}
 `)
