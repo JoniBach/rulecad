@@ -26,4 +26,4 @@ planetary move by a few per cent: in `examples/bench`, `arm/arm`'s shoulder from
 13808 to 13212 °/s² and the tool's limit from 4671 to 4599 mm/s² (the move time stays 5.24 s); `arm/arm-upright`'s
 shoulder from 3351 to 3315 °/s² and its elbow from 9255 to 8968 °/s²; `benchmarks/shoulder-pip-drive` from 16430 to
 16135 °/s². `arm/arm-z`, `arm/arm-z-belt`, `arm/gripper-check`, `arm/jaws-check` and `benchmarks/servo-test` now warn
-in `motor.accel`. No printed size moves.
+in `motor.accel`, as do the worked examples' `home/driven` (a 28BYJ-48) and `home/winder-driven` (an N20). No printed size moves.

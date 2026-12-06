@@ -1833,7 +1833,8 @@ the rest by addresses (`examples/bench` `axes/x-belt` is one, written by the edi
   the plate's tab and ends before the block, or the guide is refused naming where to put it.
 - The motor drives the carriage's joint with `belt` from the sets (the pulley's teeth, the belt's pitch, stiffness and
   width), so `motor.torque`, `motor.speed` and the step's term in the error budget read 20 × 2 = 40 mm a turn. Its
-  load is what the belt pushes: everything the carriage carries (the mass the motor checks count, a mass declared at the tool and the task's payload counted once, the larger) at `accel` (the guide's, else the task's, else 1000
+  load is what the belt pushes: everything the carriage carries (the mass the motor checks count, a mass declared at
+  the tool and the task's payload counted once, the larger) at `accel` (the guide's, else the task's, else 1000
   mm/s²), a load on the joint that `motor.holds` leaves out (it is not there at rest). The push goes either way along
   the travel, so on an upright or sloping axis it adds to the weight: 1.04 kg on an upright 2020 at 5000 mm/s² needs
   10.18 + 5.19 = 15.37 N. Its shaft turns square to the travel (`motor.axis`).

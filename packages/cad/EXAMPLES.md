@@ -1087,8 +1087,8 @@ as drawn and chooses its length, and `cad list` counts it; chapter 15 explains `
 ```
 
 ```sh
-npx cad check home/driven
-npx cad check home/driven --sweep --steps 12
+npx cad check home/driven   # warns: the 28BYJ-48's rule set gives no rotor inertia
+npx cad check home/driven --sweep --steps 12   # warns, as above
 ```
 
 The check says which motor it is and how far a step moves (`0.0879° a step`, or 0.0107 mm of slide), that its shaft is
@@ -1100,6 +1100,9 @@ thousandths of a millimetre against the pinion's seat on the rail, far inside th
 fail the same check, and say how thick the plate would need to be. Each foot's `fasten` passes: an M3x10 cap, the
 shortest sold that fits, 5.4 mm into the foot's 2.9 mm pilot against the 5 mm `m3.pilot_depth` asks, its head flat on
 the rail and a 2.5 mm hex key clear above it. `npx cad list home/driven` lists the two, beside the motor's own two M3x8.
+
+It warns once: the 28BYJ-48's rule set gives no rotor inertia, so `motor.accel` gives the pinion's acceleration only
+as a ceiling, the rotor left out of what the motor turns. Its data sheet's figure, in g cm², would give the true one.
 
 ### The spool winder, driven
 

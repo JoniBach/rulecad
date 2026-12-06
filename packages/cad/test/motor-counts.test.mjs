@@ -168,3 +168,59 @@ test('one motor turning two joints in series: the far link is counted about both
   const want = (kg(2) * 12.5 ** 2 + kg(3) * 50 ** 2) / 0.95;
   assert.ok(Math.abs(a.inertia - a.rotor - want) < 1e-6 * want, `${a.inertia - a.rotor} kg mm² against ${want}`);
 });
+
+test('one motor turning two joints in series the opposite ways: their speeds take from each other', () => {
+  // the same arm, the elbow k turned back the other way by the same train (a reversing pair): per radian of the motor
+  // the forearm's centre moves 0.25 × 150 mm round j and 0.25 × 50 mm back round k, so 25 mm, not 50 or 37.5
+  const ELBOW = [1, 0, 0, 100, 0, 1, 0, 0, 0, 0, 1, 0];
+  const upper = jscad.primitives.cuboid({ size: [100, 10, 10], center: [50, 0, 0] }),
+    fore = jscad.primitives.cuboid({ size: [100, 10, 10], center: [150, 0, 0] });
+  const motion = {
+    items: [['m', ...AXIS], ['pinion'], ['upper'], ['fore']],
+    joints: [
+      { id: 'p', type: 'revolute', parent: -1, child: 1, a: AXIS, b: I, dofs: [[-720, 720, 0]] },
+      {
+        id: 'j',
+        type: 'revolute',
+        parent: -1,
+        child: 2,
+        a: AXIS,
+        b: I,
+        dofs: [[-180, 180, 0]],
+        follow: ['p', 0.25, 0],
+      },
+      {
+        id: 'k',
+        type: 'revolute',
+        parent: 2,
+        child: 3,
+        a: ELBOW,
+        b: I,
+        dofs: [[-180, 180, 0]],
+        follow: ['p', -0.25, 0],
+      },
+    ],
+    drives: [{ item: 0, id: 'm', model: motorModel('nema17'), spec: { model: 'nema17', drives: 'p' }, joint: 'p' }],
+    loads: [],
+    gravity: [0, 0, -1],
+    meshes: [],
+  };
+  const s = {
+    motion,
+    a: { gravity: [0, 0, -1] },
+    parts: [
+      { item: 'upper', triangles: trianglesOf(upper) },
+      { item: 'fore', triangles: trianglesOf(fore) },
+    ],
+    objects: [],
+    fits: [],
+    fastened: [],
+    project: null,
+  };
+  const masses = carriedMasses(s, placeItems(motion, jointValues(motion)), 'pla'),
+    kg = (item) => masses.find((m) => m.item === item).kg;
+  const { accel } = accelOf(s);
+  const a = accel[0].values;
+  const want = (kg(2) * 12.5 ** 2 + kg(3) * 25 ** 2) / 0.95;
+  assert.ok(Math.abs(a.inertia - a.rotor - want) < 1e-6 * want, `${a.inertia - a.rotor} kg mm² against ${want}`);
+});
