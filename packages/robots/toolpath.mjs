@@ -1,6 +1,6 @@
 // From strokes to joint moves to step blocks: order the drawing, interpolate each stroke in joint space until the tool
 // stays on the line, then turn that into synchronised steps a firmware can run.
-import { chain, ik, internal, refuse } from './kinematics.mjs';
+import { chain, ik, internal, jacobian, refuse } from './kinematics.mjs';
 import { sheetFrame, sheetPoint } from './reach.mjs';
 
 const num = Number.isFinite;
@@ -383,6 +383,12 @@ function resolveAxes(c, axes) {
         'steps.axes',
         `stepBlocks: axis "${name}" stepsPerUnit is steps per ${j.type === 'revolute' ? 'degree' : 'mm'}, above 0 (got ${JSON.stringify(spu)})`,
       );
+    // as gaitBlocks: a rate that is not a number above 0 would remove the cap (0, a string) or slow every move (a negative)
+    if (a.maxRate != null && (!num(a.maxRate) || !(a.maxRate > 0)))
+      throw refuse(
+        'steps.axes',
+        `stepBlocks: axis "${name}" maxRate is above 0 (got ${JSON.stringify(a.maxRate)}): the fastest it steps, steps/s`,
+      );
     return {
       name,
       stepsPerUnit: spu,
@@ -391,6 +397,32 @@ function resolveAxes(c, axes) {
       k,
     };
   });
+}
+
+// The step rate an axis with no maxRate is held to: the example streamers' MAX_RATE (examples/bench/projects/arm/send.mjs)
+const DEFAULT_MAX_RATE = 8000;
+
+// Rounding to whole steps puts each axis up to half a step off, which moves the tool by up to half a step times the
+// length of that axis's Jacobian column; the axes' shares add up at worst. The plan keeps its lines within half its
+// tolerance, leaving the other half for this. The pen-down pose where the sum is largest, if it is over that half, or null.
+function coarseSteps(c, plan, axes) {
+  const tol = plan.tolerance;
+  if (!num(tol) || !(tol > 0)) return null;
+  let worst = { error: 0, shares: null, at: null };
+  for (const m of plan.moves) {
+    if (m.kind !== 'draw') continue;
+    m.q.forEach((q, i) => {
+      const J = jacobian(c, q),
+        shares = axes.map((a, k) => (0.5 / a.stepsPerUnit) * Math.hypot(J[0][k], J[1][k], J[2][k])),
+        error = shares.reduce((t, x) => t + x, 0);
+      if (error > worst.error) worst = { error, shares, at: m.points[i] };
+    });
+  }
+  if (!(worst.error > tol / 2)) return null;
+  const by = axes
+    .map((a, k) => ({ axis: a.name, unit: a.unit, stepsPerUnit: a.stepsPerUnit, error: worst.shares[k] }))
+    .sort((x, y) => y.error - x.error);
+  return { error: worst.error, at: worst.at, by, tol };
 }
 
 /**
@@ -428,6 +460,10 @@ export function stepBlocks(plan, opts) {
   const axes = resolveAxes(c, opts.axes),
     N = axes.length;
   if (!plan.moves.length) throw refuse('steps.plan', 'stepBlocks: the plan has no moves');
+  // An axis with no maxRate is held to DEFAULT_MAX_RATE: tool speed alone lets a joint move that barely moves the tool
+  // ask for any step rate
+  const rates = axes.map((a) => a.maxRate ?? DEFAULT_MAX_RATE),
+    defaulted = axes.filter((a) => a.maxRate == null).map((a) => a.name);
   const toSteps = (q) => q.map((v, k) => Math.round(v * axes[k].stepsPerUnit));
   const out = [],
     findings = [];
@@ -520,8 +556,8 @@ export function stepBlocks(plan, opts) {
         chord > 1e-12 ? [(pb[0] - pa[0]) / chord, (pb[1] - pa[1]) / chord, (pb[2] - pa[2]) / chord] : [1, 0, 0];
       let vLimit = wantDown ? speed : travelSpeed;
       for (let k = 0; k < N; k++)
-        if (axes[k].maxRate && steps[k]) {
-          const v = (axes[k].maxRate * len) / Math.abs(steps[k]);
+        if (steps[k]) {
+          const v = (rates[k] * len) / Math.abs(steps[k]);
           if (v < vLimit) {
             vLimit = v;
             clipped++;
@@ -553,6 +589,31 @@ export function stepBlocks(plan, opts) {
       code: 'steps.rate',
       values: { clipped },
     });
+  if (defaulted.length)
+    findings.push({
+      level: 'info',
+      text: `${defaulted.join(', ')} ${defaulted.length === 1 ? 'has' : 'have'} no maxRate, so ${defaulted.length === 1 ? 'it is' : 'they are'} held to ${DEFAULT_MAX_RATE} steps/s, the example streamers' limit: give each axis its motor's maxRate`,
+      code: 'steps.maxRate',
+      values: { axes: defaulted, maxRate: DEFAULT_MAX_RATE },
+    });
+  const coarse = coarseSteps(c, plan, axes);
+  if (coarse) {
+    const w = coarse.by[0],
+      step = w.unit === 'deg' ? `${round3(1 / w.stepsPerUnit)}°` : `${round3(1 / w.stepsPerUnit)} mm`,
+      shares = coarse.by.map((x) => `${x.axis} ${round3(x.error)} mm`).join(', ');
+    findings.push({
+      level: 'warn',
+      text: `whole steps can put the tool up to ${round3(coarse.error)} mm off the line (${shares}), more than half the plan's ${coarse.tol} mm tolerance: the drawing will be coarser than planned. ${w.axis} moves ${step} a step; give it more steps per ${w.unit === 'deg' ? 'degree' : 'mm'} (microsteps or gearing)`,
+      code: 'steps.resolution',
+      at: coarse.at,
+      values: {
+        axis: w.axis,
+        error: coarse.error,
+        tolerance: coarse.tol,
+        axes: coarse.by.map(({ axis, error }) => ({ axis, error })),
+      },
+    });
+  }
   const header = {
     format: 'rulecad.steps/1',
     axes: axes.map(({ k, ...a }) => a),

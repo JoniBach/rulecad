@@ -158,10 +158,19 @@ finding naming the stroke and the point, and `stepBlocks` will not take it.
 ```
 
 An axis takes `stepsPerUnit`, or `stepAngle` and `microsteps` (with the joint's `ratio`, or its own `ratio`, and for a
-prismatic the `lead`, mm per turn). `maxRate` (steps/s) slows any block that would exceed it. `minBlockTime` (seconds, default 0)
+prismatic the `lead`, mm per turn). `maxRate` (steps/s, a number above 0; anything else is refused with `steps.axes`)
+slows any block that would exceed it. An axis with no `maxRate` is held to 8000 steps/s, the `MAX_RATE` of the example
+streamers, and the finding `steps.maxRate` names it: tool speed alone does not bound a step rate, as a joint move that
+barely moves the tool can turn a motor fast. Give each axis its motor's own rate. `minBlockTime` (seconds, default 0)
 slows any move that would be over sooner: its peak tool speed is held to its length over `minBlockTime`. A streamer that
 takes a line a block, over a serial line, needs this: a block must last as long as its line takes to arrive and be
 answered, or the queue runs dry. The finding `steps.blockTime` counts the moves slowed.
+
+Whole steps round each joint by up to half a step, which moves the tool by up to half a step times the length of the
+joint's Jacobian column; the axes' shares add up at worst. `planToolpath` keeps its lines within half its tolerance, so
+this has the other half. Where it is over that at a pen-down pose, the warning `steps.resolution` gives the worst error
+in mm and each axis's share, and names the axis that takes most: give it more steps per degree or mm (microsteps or
+gearing).
 
 To run a block, take the rate up from `entry` for `accelSteps` ticks, hold `peak`, take it down over `decelSteps` to
 `exit`. Each tick, for each axis: `acc[k] += abs(steps[k]); if (acc[k] >= major) { acc[k] -= major; step axis k }`,
@@ -193,6 +202,7 @@ between?, refs? }`, points in mm in the world.
 | Arc to cubics | k = (4/3) tan(Δ/4) per piece, Δ ≤ 30° | Goldapp 1991 |
 | Curve flatness | dist(B(t), L(t)) ≤ 3t(1-t) · max(dist(P1, L(1/3)), dist(P2, L(2/3))) ≤ (3/4) · that max, with L the chord at uniform parameter: split until below tolerance / 2 | From the Bernstein form of the cubic |
 | Synchronised steps | Accumulate abs(steps[k]) per tick and step on reaching major | Bresenham 1965 |
+| Step resolution | error ≤ Σ (0.5 / stepsPerUnit[k]) · abs(J column k), warned past tolerance / 2 | From the Jacobian, to first order |
 | Junction speed | v² = a δ sin(θ/2) / (1 - sin(θ/2)), θ the angle between the segments, δ `corner` | Jeon, Grbl planner |
 | Speed ramps | v² = v0² + 2 a s, a forward and a backward pass over the run, then a trapezoid per block | Standard constant-acceleration planning |
 
