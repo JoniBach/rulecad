@@ -1,0 +1,8 @@
+{
+  "check": "motor-loads",
+  "about": "the same arm on a NEMA 17, whose rule set gives its rotor's 82 g cm²: motor.accel gives a figure",
+  "code": "motor.accel",
+  "level": "info",
+  "text": "can accelerate at",
+  "must_not": [{ "code": "motor.accel", "level": "warn" }]
+}

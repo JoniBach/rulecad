@@ -28,11 +28,6 @@
       "count": 1
     }
   },
-  "packages/cad/lib/belts.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/clone.mjs": {
     "no-shadow": {
       "count": 2

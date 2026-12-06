@@ -1,0 +1,7 @@
+{
+  "check": "motor-loads",
+  "about": "a NEMA 14, whose rule set gives no rotor inertia, turning a 150 mm PLA arm: motor.accel took the rotor to weigh nothing and gave its acceleration as a figure, where it can only be a ceiling",
+  "code": "motor.accel",
+  "level": "warn",
+  "text": "gives no rotor_inertia"
+}

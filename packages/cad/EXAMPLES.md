@@ -1345,7 +1345,7 @@ speed to it.
 ```
 
 ```sh
-npx cad check home/winder-driven   # warns: nothing says whether it holds with the power off
+npx cad check home/winder-driven   # warns: nothing says whether it holds with the power off, or the N20's rotor inertia
 npx cad check home/winder-driven --sweep --steps 12   # warns, as above
 npx cad animate home/winder-driven
 npx cad preview home/winder-driven --check
@@ -1362,6 +1362,9 @@ about 26 rpm, a turn in 2.3 s, about 2 m of strap a minute onto the bare drum. `
 draws the motor's curve beside the picture, with that point on it: against the 0.2 N m load alone it would run nearer
 40 rpm. Printed, it's 51 g in ten parts, the reel 19 g of it. The feet take three M3x8 caps through the 3 mm ears, 5 mm
 into their pilots, and the motor its two M1.6x3.
+
+It also warns that the N20's rule set gives no rotor inertia: `motor.accel` can then give the reel's acceleration only
+as a ceiling, or not at all where the reel, through the gears, is next to nothing at the motor's shaft.
 
 It warns that nothing says whether the spool holds with the power off. It doesn't: an N20's spur gearbox can be turned
 back from its shaft, and the planetary is no help, since a pull on the reel turns the motor four times as fast the
@@ -4330,7 +4333,7 @@ What it says:
 - `link.deflection` gives 2.1 mm at full stretch from coarse FE on the whole link, an `estimate` (see above), 1.8 mm with the NEMA 14: the elbow motor's 90 g more bends the upper arm. It's the largest error in the stack, and `task.accuracy` warns at 2.36 mm worst case against the 2.5 mm budget (2.08 before).
 - `task.reach` passes with 48.9 mm in hand.
 - `tool.grip` warns at 100 g (1.2 times over) on `arm-upright` and passes on `gripper-check` at 50 g (2.3 times over). `tool.strain` passes at 10% of PETG's strength at full close, in the leaf the check reads as a plain cantilever (`leafModel`).
-- The Z axis gives 512 steps a mm, 15.5 N of force at 4.85 times over the 3.2 N it lifts (the 250 g load and the carriage's own 76 g), and holds with the power off because of the motor's gearbox. The belt gives 102.4 steps a mm and 5.1 N against the same 3.2 N, 1.6 times over: under the 2 times the check asks for, so `motor.torque` warns, and the screw is the axis to build. Its 0.07 mm of stretch is in the budget.
+- The Z axis gives 512 steps a mm, 15.5 N of force at 4.85 times over the 3.2 N it lifts (the 250 g load and the carriage's own 76 g), and holds with the power off because of the motor's gearbox. The belt gives 102.4 steps a mm and 5.1 N against the same 3.2 N, 1.6 times over: under the 2 times the check asks for, so `motor.torque` warns, and the screw is the axis to build. Its 0.07 mm of stretch is in the budget. Both warn in `motor.accel` too, giving the carriage's acceleration only as a ceiling: the 28BYJ-48's rule set has no rotor inertia, as the SG90's has none for the gripper.
 - `fasten` chooses every screw and passes each: the housing's three M3x8 caps into the base, the spindle's four M3x8 countersunk, the bridge's and the clips' six M3x10, the forearm's four M3x12, the upper arm's M3x16 into the hexagon, the home switches' four M2x10, and two M3x30 with their nuts through the yoke and the gripper. Each head has room for its hex key. The one warning, the twist on the hexagon's screw, is above.
 - `cad list` prints the same 444.2 g printed as `check`'s mass table, with the gripper's 37 g in it, and buys those screws with the motors' own (4 M3x6 and 4 M3x12 from their mounts): 30.3 g of fixings. To buy: the 6800, the two switches, the screws and the wire; in hand: the two 17HS4401s, the drivers, the shield, the bench supply and the one SG90. The whole machine weighs about 1.05 kg before the wires and the wall (the supply, the drivers and the shield have no mass in their sets).
 
