@@ -172,7 +172,7 @@ chooses it. Reference screws, nuts and washers are placed in the model as bought
 | `fasten.wall` | Enough plastic round the far hole on every side: the insert's least wall, or a boss twice the screw's diameter |
 | `fasten.length` | The chosen length is sold, reaches, and does not bottom out or stand proud |
 | `fasten.engagement` | Enough thread is engaged for the material it is in |
-| `fasten.seat` | The head has a flat seat as wide as itself, and the pressure under it is within the material |
+| `fasten.seat` | The head has a flat seat as wide as itself, and the pressure under it is within the material (a torque given warns past half of what the seat takes) |
 | `fasten.access` | A key or driver reaches the head along its axis with every other part in place |
 | `fasten.load` | With loads or a motor's torque on the joint, each screw's shear and tension against its strength and the thread's |
 | `fasten.count` | Every screw, nut, washer and insert, onto the shopping list |

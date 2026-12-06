@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "M3 cap heads on PLA done up to 0.2 N m: the 333 N clamp is within the 371 N the seat under each head takes, but more than half of it, and a torque's clamp scatters, so the seat must warn (issue #639), naming the 0.11 N m to keep to",
+  "code": "fasten.seat",
+  "level": "warn",
+  "text": "more than half of it"
+}
