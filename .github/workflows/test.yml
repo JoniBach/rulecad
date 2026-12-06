@@ -39,6 +39,13 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      # Every finding code cad gives has a test that builds its fault and expects it at fail or warn, or is on
+      # test/check-codes.json, the codes that had none when this guard came in (issue #389). That list may only
+      # shrink, so it is compared with the list on the branch a pull request goes into (main for a push).
+      - name: every cad finding code has a test of its fault (scripts/check-codes.mjs)
+        run: |
+          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF:-main}"
+          node scripts/check-codes.mjs --base FETCH_HEAD
       - run: npm test -- --quick
   test:
     # Every test file, in three parts run side by side on each platform (scripts/test.mjs shares the files out by how long

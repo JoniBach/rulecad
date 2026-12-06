@@ -71,6 +71,7 @@ export const MINUTES = {
   'packages/pcb/test.mjs': 0.7,
   'packages/cad/test/mechanisms.test.mjs': 0.7,
   'packages/cad/test/release-faults.test.mjs': 0.6,
+  'packages/cad/test/release-cases.test.mjs': 0.6, // (estimated from a run on a laptop, issue #389: refresh with the rest)
   'packages/gears/test.mjs': 0.6,
   'packages/cad/test/holds.test.mjs': 0.6,
   'packages/fea/test.mjs': 0.6,
