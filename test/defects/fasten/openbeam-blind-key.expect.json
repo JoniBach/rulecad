@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "an OpenBeam post with two beams joined blind to it: its slanted slot floor keeps the 2 mm key off both M3 heads, and the post the screws clamp is in place before they are done up, so neither head may pass as reached before the post goes on",
+  "code": "fasten.access",
+  "level": "fail",
+  "text": "and it is one of the parts the screw joins",
+  "must_not": [{ "code": "fasten.access", "level": "pass" }]
+}

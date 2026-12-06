@@ -3221,13 +3221,30 @@ function accessSays(sc, rel, order, numbered = null) {
       values,
     };
   const names = (list) => list.map((b) => `${b.item} (${mm(b.z)} mm over the head)`).join(' and ');
+  const ballEnd = () =>
+    t.size && acc.tilt == null && /hex key/.test(t.name)
+      ? `, and a ball-end key tilted ${mm(peekRuleSet('hexkey').rules.ball_end_tilt.value)}° does not clear it either`
+      : '';
+  // A part the screw itself joins (a blind join's post, whose slot the head sits in) is in place before the screw is
+  // done up, so it can never go on after the key: what stands over the head there blocks it, in any order (issue
+  // #640). Said here for every screw, not only the one the order check names first (it stops at the first it cannot
+  // place, and gives no steps then, which once let the rest pass as "before <the post> goes on over it")
+  const own = new Set([...rel.through, rel.into].map(top)),
+    member = acc.blockers.find((b) => own.has(b.item));
+  if (member && acc.tilt == null)
+    return {
+      level: 'fail',
+      text: `${an(t.name)} ${t.name} cannot reach the head: ${member.item} stands over it, ${mm(member.z)} mm up the screw's axis, and it is one of the parts the screw joins, so it is in place before the screw is done up${ballEnd()}. Move the screw, or open a way through ${member.item} to the head`,
+      values: { ...values, distance: member.z },
+      wall: member.item,
+    };
   const stuck = order?.stuck?.fasten === rel.index && order.stuck.screws?.includes(sc.index) ? order.stuck : null;
   if (stuck) {
     const b = acc.blockers.find((x) => x.item === stuck.wall) ?? acc.blockers[0],
       tail = stuck.text.split(`${stuck.wall} stands over it`)[1] ?? '';
     return {
       level: 'fail',
-      text: `${an(t.name)} ${t.name} cannot reach the head: ${b.item} stands over it, ${mm(b.z)} mm up the screw's axis${tail}${t.size && acc.tilt == null && /hex key/.test(t.name) ? `, and a ball-end key tilted ${mm(peekRuleSet('hexkey').rules.ball_end_tilt.value)}° does not clear it either` : ''}. Move the screw, open a way through ${b.item}, or fit ${b.item} after`,
+      text: `${an(t.name)} ${t.name} cannot reach the head: ${b.item} stands over it, ${mm(b.z)} mm up the screw's axis${tail}${ballEnd()}. Move the screw, open a way through ${b.item}, or fit ${b.item} after`,
       values: { ...values, distance: b.z },
       wall: b.item,
     };
@@ -3235,7 +3252,7 @@ function accessSays(sc, rel, order, numbered = null) {
   const step = (id) => order?.steps?.find((st) => st.items.includes(id))?.n,
     last = Math.max(...[...rel.through, rel.into].map((n) => step(top(n)) ?? Infinity));
   const after = order && !order.stuck && acc.blockers.every((b) => step(b.item) > last);
-  if (acc.tilt != null && !after)
+  if (acc.tilt != null && (!after || member))
     return {
       level: 'warn',
       text: `only a ball-end ${t.name} reaches the head, tilted up to ${mm(acc.tilt)}° (hexkey.ball_end_tilt): ${names(acc.blockers)} stand${acc.blockers.length > 1 ? '' : 's'} on the straight line, and a ball end takes less torque than a straight key`,
