@@ -2857,10 +2857,18 @@ export function shapes(parts) {
   return { shapes: list, place };
 }
 
-// An assembly's joints, for the page's sliders: each part moves with its item (motion in @rulecad/model-link)
-export function motionData(s) {
+// An assembly's joints, for the page's sliders: each part moves with its item (motion in @rulecad/model-link).
+// Without joints there is nothing to move, so no motion, unless `poses` is set: an assembly whose poses only redraw
+// parts (a tray folded by its own variable, no hinge) still needs the motion's poses for the page's pose buttons and
+// its swap of shapes (links.mjs assemblyModel), with no joints and every item where the assembly put it (#652)
+/**
+ * @param {any} s a built assembly (buildAssembly)
+ * @param {{ poses?: boolean }} [options] poses: give the motion even without joints (for the poses' shapes)
+ * @returns {{ motion?: any }}
+ */
+export function motionData(s, { poses = false } = {}) {
   const mo = s.motion;
-  if (!mo.joints.length) return {};
+  if (!mo.joints.length && !poses) return {};
   const r = (x) => Number(x.toFixed(6)),
     names = mo.items.map((x) => x[0]);
   const named = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`),
