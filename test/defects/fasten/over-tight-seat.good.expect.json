@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same screws done up to 0.09 N m: the 150 N clamp is under half what the seat under each head takes",
+  "code": "fasten.seat",
+  "level": "pass",
+  "must_not": ["fasten.seat"]
+}
