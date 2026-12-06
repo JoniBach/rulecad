@@ -1,0 +1,222 @@
+// Every finding code @rulecad/cad can give, and whether a test builds the fault it names. A check that silently stops
+// failing goes unnoticed: nothing goes red. So each code cad's checks and refusals give (fasten.stack, motor.accel,
+// edit.part, ...) should have a test that builds a design wrong in that one way and expects the code at fail or warn,
+// or as a refusal. This lists the codes that have none. The codes that had none when the guard came in (issue #389)
+// are written in test/check-codes.json, a list that may only shrink: a new code with no such test fails the guard,
+// and so does a code on the list that now has its test (take it off) or that cad no longer gives.
+//
+// A code is found in cad's own source (packages/cad/lib and packages/cad/bin), written as one of
+//   code: 'fasten.stack'                 a finding's, or an error's, code
+//   new CadError('edit.part', ...)       a refusal
+//   say('fasten.slot', ...)              a finding through a file's own helper (say, warn, fail, code)
+// A code a check passes on from another package (`code: x.code`) is that package's, and its own tests hold it.
+//
+// A test counts for a code when a file under packages/cad/test/ names the code in quotes within six lines of the words
+// fail, warn, refused, throws, rejects or error (an assertion on the level, cad.refused, assert.throws, a refusal's
+// error.code), a code of one word (loop, schema) only on a line that also says code; or when a seeded defect in
+// test/defects/ (test/defects/README.md) expects the code at fail or warn. This is read from the text, not
+// by running the tests, so it is a guide rather than proof: a reviewer still reads the test.
+//
+//   node scripts/check-codes.mjs                 the codes still without a test, by area, then the tally
+//   node scripts/check-codes.mjs --json          the same as JSON: { codes, tested, untested, problems }
+//   node scripts/check-codes.mjs --base <ref>    also fails when test/check-codes.json lists a code the list at the
+//                                                git commit <ref> did not (the list may only shrink); CI gives main
+//   node scripts/check-codes.mjs --prune         takes off the list the codes that now have a test or are gone
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+/** The list of codes that had no test when the guard came in, which may only shrink. */
+export const ALLOWED = path.join(ROOT, 'test', 'check-codes.json');
+/** Where cad's codes are given, and where its tests are, from the repository's root. */
+export const SOURCES = ['packages/cad/lib', 'packages/cad/bin'];
+export const TESTS = ['packages/cad/test'];
+export const DEFECTS = 'test/defects';
+
+// A code: lower-case words joined by dots, each word letters, digits and hyphens (fasten.stack, inplace.first-layer,
+// object.no-name), or one word (overlap, loop, schema) as the oldest checks give
+const CODE = String.raw`[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*`;
+const GIVEN = [
+  new RegExp(String.raw`\bcode:\s*'(${CODE})'`, 'g'),
+  new RegExp(String.raw`\bCadError\(\s*'(${CODE})'`, 'g'),
+  new RegExp(String.raw`\b(?:say|warn|fail|code)\(\s*'(${CODE})'`, 'g'),
+  new RegExp(String.raw`\b(?:say|f)\(\s*'(?:fail|warn|pass)',\s*'(${CODE})'`, 'g'), // (sheet.mjs: the level first)
+];
+// Words in a code's place that are not codes: the levels (a helper that takes the level first), and a table of field
+// types in sandbox.mjs ({ code: 'string' })
+const NOT_CODES = new Set(['fail', 'warn', 'pass', 'info', 'string', 'number', 'boolean', 'object']);
+// What, near a code in a test, says the test expects it to fail, warn or be refused
+const EXPECTS = /\b(?:fail|warn|error)\b|refused|throws|rejects/;
+const NEAR = 6;
+
+/** Every .mjs file under a folder of the repository, by its path from the root, in name order. @param {string} dir */
+function filesUnder(dir, root = ROOT, ending = '.mjs') {
+  const at = path.join(root, dir);
+  if (!fs.existsSync(at)) return [];
+  return fs
+    .readdirSync(at, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(ending))
+    .map((e) =>
+      path
+        .relative(root, path.join(e.parentPath ?? e.path, e.name))
+        .split(path.sep)
+        .join('/'),
+    )
+    .sort();
+}
+
+/**
+ * The finding and refusal codes cad's source gives, each with the files that give it.
+ * @param {{ root?: string, sources?: string[] }} [where]
+ * @returns {Map<string, string[]>} code → files, in code order
+ */
+export function codesGiven({ root = ROOT, sources = SOURCES } = {}) {
+  const found = new Map();
+  for (const dir of sources)
+    for (const file of filesUnder(dir, root)) {
+      const text = fs.readFileSync(path.join(root, file), 'utf8');
+      for (const re of GIVEN)
+        for (const m of text.matchAll(re)) {
+          if (NOT_CODES.has(m[1])) continue;
+          if (!found.has(m[1])) found.set(m[1], []);
+          if (!found.get(m[1]).includes(file)) found.get(m[1]).push(file);
+        }
+    }
+  return new Map([...found].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/**
+ * The codes, of those given, that a test expects at fail or warn or as a refusal, each with the first place that does.
+ * @param {Iterable<string>} codes the codes to look for
+ * @param {{ root?: string, tests?: string[], defects?: string }} [where]
+ * @returns {Map<string, string>} code → "file:line"
+ */
+export function codesTested(codes, { root = ROOT, tests = TESTS, defects = DEFECTS } = {}) {
+  const want = new Set(codes),
+    seen = new Map();
+  const quoted = new RegExp(String.raw`(['"\`])(${CODE})\1`, 'g');
+  for (const dir of tests)
+    for (const file of filesUnder(dir, root)) {
+      const lines = fs.readFileSync(path.join(root, file), 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        for (const m of line.matchAll(quoted)) {
+          const code = m[2];
+          if (!want.has(code) || seen.has(code)) continue;
+          // (a code of one word, such as loop or fit, is a common word too: it counts only beside the word code)
+          if (!code.includes('.') && !/\bcode\b/.test(line)) continue;
+          const near = lines.slice(Math.max(0, i - NEAR), i + NEAR + 1).join('\n');
+          if (EXPECTS.test(near)) seen.set(code, `${file}:${i + 1}`);
+        }
+      });
+    }
+  // A seeded defect (not its good twin) that expects the code at fail or warn
+  for (const file of filesUnder(defects, root, '.expect.json')) {
+    if (file.endsWith('.good.expect.json')) continue;
+    let x;
+    try {
+      x = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+    } catch {
+      continue; // (the defects' own runner refuses a file that is not JSON)
+    }
+    const levels = [x.level].flat();
+    if (!levels.some((l) => l === 'fail' || l === 'warn')) continue;
+    for (const code of [x.code].flat()) if (want.has(code) && !seen.has(code)) seen.set(code, file);
+  }
+  return seen;
+}
+
+/** The list of codes allowed no test yet, as test/check-codes.json holds it. @param {string} [text] the file's text */
+export function readAllowed(text = fs.existsSync(ALLOWED) ? fs.readFileSync(ALLOWED, 'utf8') : '{"codes":[]}') {
+  const x = JSON.parse(text);
+  if (!Array.isArray(x.codes) || !x.codes.every((c) => typeof c === 'string'))
+    throw new Error('test/check-codes.json must hold { "codes": [ "area.name", ... ] }');
+  return x.codes;
+}
+
+/**
+ * The guard: what cad gives, what is tested, what is not, and what is wrong with the list.
+ * @param {{ root?: string, allowed?: string[], base?: string[] | null }} [options] base: the list at an earlier commit
+ * @returns {{ codes: Record<string, string[]>, tested: Record<string, string>, untested: string[], problems: string[] }}
+ */
+export function guard({ root = ROOT, allowed = readAllowed(), base = null } = {}) {
+  const given = codesGiven({ root }),
+    tested = codesTested(given.keys(), { root }),
+    untested = [...given.keys()].filter((c) => !tested.has(c)),
+    listed = new Set(allowed),
+    problems = [];
+  for (const c of untested)
+    if (!listed.has(c))
+      problems.push(
+        `${c} (${given.get(c).join(', ')}) has no test that builds its fault and expects it at fail or warn: ` +
+          'add one (test/defects/README.md, CONTRIBUTING.md)',
+      );
+  for (const c of allowed) {
+    if (!given.has(c))
+      problems.push(`${c} is on test/check-codes.json but cad no longer gives it: take it off (--prune)`);
+    else if (tested.has(c))
+      problems.push(`${c} now has its test (${tested.get(c)}): take it off test/check-codes.json (--prune)`);
+  }
+  if (base) {
+    const before = new Set(base);
+    for (const c of allowed)
+      if (!before.has(c))
+        problems.push(
+          `${c} was added to test/check-codes.json: the list may only shrink; give the code a test instead`,
+        );
+  }
+  return {
+    codes: Object.fromEntries(given),
+    tested: Object.fromEntries(tested),
+    untested,
+    problems,
+  };
+}
+
+// The list as it was at a git commit, or null where that commit has none (before the guard came in)
+function allowedAt(ref) {
+  let text;
+  try {
+    text = execFileSync('git', ['show', `${ref}:test/check-codes.json`], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+  return readAllowed(text);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const args = process.argv.slice(2),
+    flag = (f) => args.includes(f),
+    baseRef = args.includes('--base') ? args[args.indexOf('--base') + 1] : null;
+  const base = baseRef ? allowedAt(baseRef) : null;
+  const r = guard({ base });
+  if (flag('--prune')) {
+    const keep = readAllowed().filter((c) => r.untested.includes(c)),
+      x = JSON.parse(fs.readFileSync(ALLOWED, 'utf8'));
+    fs.writeFileSync(ALLOWED, JSON.stringify({ ...x, codes: keep }, null, 2) + '\n');
+    console.log(`test/check-codes.json: ${x.codes.length - keep.length} taken off, ${keep.length} left`);
+    process.exit(0);
+  }
+  if (flag('--json')) console.log(JSON.stringify(r, null, 2));
+  else {
+    const byArea = new Map();
+    for (const c of r.untested) {
+      const area = c.includes('.') ? c.split('.')[0] : '(one word)';
+      byArea.set(area, [...(byArea.get(area) || []), c]);
+    }
+    console.log('cad finding codes with no test that builds their fault:');
+    for (const [area, cs] of byArea)
+      console.log(`  ${area}: ${cs.map((c) => (c.startsWith(`${area}.`) ? c.slice(area.length + 1) : c)).join(', ')}`);
+    const n = Object.keys(r.codes).length;
+    console.log(`${n - r.untested.length} of ${n} codes have one; ${r.untested.length} have none yet`);
+    if (baseRef && !base)
+      console.log(`(${baseRef} has no test/check-codes.json, so the list was not compared with it)`);
+    for (const p of r.problems) console.log(`✗ ${p}`);
+  }
+  process.exitCode = r.problems.length ? 1 : 0;
+}

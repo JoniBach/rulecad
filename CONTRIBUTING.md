@@ -102,7 +102,10 @@ or say why it does not.
   library no case reads yet needs a check: a new file of its own, `test/defects/checks/<name>.mjs`, never an edit to
   a file other pull requests also change (a shared file is where two pull requests collide). A fix for a fault that
   already has a case marked `todo` takes the mark off in the same pull request: the end of the test run lists the todo
-  cases that now pass.
+  cases that now pass. A new finding or refusal code in `cad` comes with a test that builds its fault and expects the
+  code at fail or warn (a seeded defect, or a case in `packages/cad/test/`, such as `assembly-defects.test.mjs`), and
+  CI's guard, `node scripts/check-codes.mjs`, fails without one; it lists the codes still without such a test, which
+  are kept in `test/check-codes.json`, a list that may only shrink (`--prune` takes off a code once it has its test).
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
   (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
   seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
