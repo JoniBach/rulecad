@@ -745,11 +745,6 @@
       "count": 1
     }
   },
-  "scripts/release.mjs": {
-    "no-shadow": {
-      "count": 1
-    }
-  },
   "scripts/shipped.mjs": {
     "no-shadow": {
       "count": 1

@@ -124,7 +124,9 @@ test('the run for a commit merged after the release publishes none of the versio
     r.earlier.map((p) => p.name),
     ['@rulecad/gears', '@rulecad/cad'],
   );
-  assert.equal(outputs(r).due, 'false', 'so the publish job does not run');
+  // its files can't be told unchanged here (no check given): left out, and the publish job runs to fail the run (#653)
+  assert.equal(outputs(r).due, 'true', 'so the publish job runs, to say so and fail');
+  assert.equal(outputs(r).versions, '', 'and publishes none of them');
 });
 
 test("an older commit's run never publishes a version below the one npm gives as latest", () => {

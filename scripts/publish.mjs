@@ -4,8 +4,9 @@
 // publishing, OIDC), so there are no tokens, and each release gets provenance (a link to the commit and the run that
 // built it). Packages go out after the ones they depend on; a package new to npm is held back, with what depends on
 // it, and the run is marked failed with the commands for its first publish (scripts/publish-plan.mjs). It publishes
-// the commit checked out (the one the tests passed on), and of that commit's versions only those it set itself: a
-// version its parent had already is left to the run of the commit that set it (publish-plan.mjs says why).
+// the commit checked out (the one the tests passed on): the versions it set itself, and a version set by an earlier
+// commit that is still not on npm when the package's files are unchanged since that commit. One whose files have
+// changed is left out, and the run is marked failed with what to do, so it isn't missed (publish-plan.mjs says why).
 //   node scripts/publish.mjs [--dry-run]
 // Then, in a job of its own that may write to the repository but cannot publish, each new version gets a GitHub
 // Release, tagged <name>@<version> at the commit that was tested (RELEASE_SHA), its notes the commits that changed
@@ -13,17 +14,18 @@
 // and has no release yet gets one, so running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
-import { behindNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
+import { behindNote, caughtUpNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
 
 if (process.argv.includes('--releases-only')) releases();
 else publishAll(process.argv.includes('--dry-run'));
 
 function publishAll(dry) {
   execFileSync(process.execPath, ['scripts/types.mjs'], { stdio: 'inherit' }); // declarations for editors, from the JSDoc
-  const { packages, publish, new: brandNew, held, earlier, behind } = planAt();
+  const { packages, publish, new: brandNew, held, earlier, caughtUp, behind } = planAt();
   const notHere = [...brandNew, ...held, ...earlier, ...behind];
   for (const p of packages)
     if (!publish.includes(p) && !notHere.includes(p)) console.log(`  ${p.name}@${p.version} is on npm`);
+  for (const p of caughtUp) console.log(caughtUpNote(p));
   for (const p of earlier) console.log(earlierNote(p));
   for (const p of behind) console.log(behindNote(p));
   // GitHub Actions can't publish a package npm has never seen (trusted publishing needs it to exist): those, and what
@@ -50,6 +52,12 @@ Publish ${brandNew.length > 1 ? 'them' : 'it'} once from a terminal, which also 
     console.error(firstPublish);
     process.exitCode = 1;
   } // (said at the end, and the run marked failed, so it isn't missed)
+  if (earlier.length) {
+    // a version whose own publish run never published it, and which this commit cannot: said again at the end, and the
+    // run marked failed, so the release is not lost behind a line in a green run
+    for (const p of earlier) console.error(earlierNote(p));
+    process.exitCode = 1;
+  }
 }
 
 // A GitHub Release for each published version that has none yet: what changed in this package since its last release,
