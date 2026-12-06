@@ -204,7 +204,8 @@ export async function assemblyModel(s, { title, versions, filaments: fil = {}, n
         beamSheet(m.beam, { mark: m.mark, items: m.items, grams: m.grams }).svg,
       ]),
     ];
-  Object.assign(model, motionData(s));
+  // (an assembly with poses that redraw parts but no joints still gets its motion: the poses and the swap need it, #652)
+  Object.assign(model, motionData(s, { poses: alts.length > 0 }));
   if (alts.length) {
     // the shapes parts take in other poses, on the same items, and which pose shows which
     model.motion.part.push(...alts.map((x) => model.motion.part[x.of]));
