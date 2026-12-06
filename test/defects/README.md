@@ -116,5 +116,7 @@ A check that `cad check` makes of a whole workspace (an assembly's joints, a fas
 the command, not one input to one library, so its cases are tests in `packages/cad/test/`, by the same rule: each
 builds a design wrong in one way and expects the finding's code at fail or warn, beside its good twin, and a fault
 still open is marked `todo` with its ticket (`test(name, { todo: '#523 …' }, fn)`). Cases gathered for a review's
-gaps are in files named for the area, `assembly-defects.test.mjs` and `release-cases.test.mjs`.
-`node scripts/check-codes.mjs` lists every finding code `cad` gives that has no such case yet, from either place.
+gaps are in files named for the area, `assembly-defects.test.mjs` and `release-cases.test.mjs`, and the cases that
+gave every remaining code its fault (issue #390) in `<area>-defects.test.mjs` (edit, measured, workspace, fea,
+assembly-fits, assembly-holds, motor-shaft, machine, frame, jig, gear). `node scripts/check-codes.mjs` lists every
+finding code `cad` gives that has no such case yet, from either place.

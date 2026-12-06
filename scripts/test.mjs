@@ -62,6 +62,7 @@ export const MINUTES = {
   'packages/cad/test/braces-rack.test.mjs': 1.2,
   'packages/cad/test/rules.test.mjs': 1.1,
   'packages/cad/test/motors.test.mjs': 1,
+  'packages/cad/test/machine-defects.test.mjs': 1.2, // (estimated from a run on a laptop, issue #390: refresh with the rest)
   'packages/cad/test/frame-generator-limits.test.mjs': 0.9,
   'packages/cad/test/start.test.mjs': 0.9,
   'packages/cad/test/frame-size-joins.test.mjs': 0.8,
@@ -77,6 +78,8 @@ export const MINUTES = {
   'packages/fea/test.mjs': 0.6,
   'packages/cad/test/design-writes.test.mjs': 0.6,
   'packages/cad/test/join-drop.test.mjs': 0.6,
+  'packages/cad/test/frame-defects.test.mjs': 0.5, // (estimated from a run on a laptop, issue #390: refresh with the rest)
+  'packages/cad/test/jig-defects.test.mjs': 0.5, // (estimated from a run on a laptop, issue #390: refresh with the rest)
   'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
   'packages/cad/test/belt-tension-spans.test.mjs': 0.5,
   'packages/cad/test/frame-sag.test.mjs': 0.5,
@@ -84,6 +87,8 @@ export const MINUTES = {
   'packages/cad/test/assembly.test.mjs': 0.5,
   'packages/fixings/test/print-up-from-bed.test.mjs': 0.5,
   'packages/flexures/test/material-and-margin.test.mjs': 0.5,
+  'packages/cad/test/edit-defects.test.mjs': 0.4, // (estimated from a run on a laptop, issue #390: refresh with the rest)
+  'packages/cad/test/workspace-defects.test.mjs': 0.4, // (estimated from a run on a laptop, issue #390: refresh with the rest)
   'packages/cad/test/fasten-pilot-size.test.mjs': 0.4,
   'packages/cad/test/sandbox.test.mjs': 0.4,
   'packages/fixings/test.mjs': 0.4,
@@ -94,6 +99,7 @@ export const MINUTES = {
   'packages/cad/test/frame-tip.test.mjs': 0.4,
   'packages/cad/test/links.test.mjs': 0.4,
   'packages/cad/test/names.test.mjs': 0.4,
+  'packages/cad/test/assembly-fits-defects.test.mjs': 0.3, // (estimated from a run on a laptop, issue #390: refresh with the rest)
   'packages/cad/test/print-pose-findings.test.mjs': 0.3,
   'packages/cad/test/workspace-links.test.mjs': 0.3,
   'packages/flexures/test/lamina-frame-shot.test.mjs': 0.3,
