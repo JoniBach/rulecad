@@ -21,14 +21,16 @@ permissions:
   contents: read
 jobs:
   quick:
-    # The test files that take under a minute (node scripts/test.mjs --quick: every file not in its table of slow ones),
-    # on Linux: a first verdict in a few minutes. The same files run again in the parts below, on every platform.
+    # The test files that take under 18 seconds (node scripts/test.mjs --quick: every file not in its table of slower
+    # ones), on Linux: a first verdict in a few minutes (about four, the tests three of them, in December 2026). The same
+    # files run again in the parts below, on every platform. A quick file that has grown past half a minute is named in a
+    # warning on the run: add it to the table. The limit is about twice the job's time, so a hung test costs little.
     # First, every .mjs and .js under packages, test, scripts and docs must be as the formatter writes it (Prettier,
     # .prettierrc.json): a line left unformatted fails here, and `npm run format` puts it right. Then the lint
     # (eslint.config.mjs): an unused name, an empty block, a key given twice, a shadowed name or a function over
     # complexity 30 in new code fails here; the faults already there are listed in eslint-suppressions.json.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
