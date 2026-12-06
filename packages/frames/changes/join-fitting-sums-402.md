@@ -24,7 +24,7 @@ bump: minor
   fitting is too small for it"); they now return the fitting as thick as it is wide with a `fitting.load` failure.
 - A join on a larger profile was scaled by its longer side cubed on every axis, so a 2080 blind join (one M5 screw)
   counted 64 times a 2020's, 6.7 times its own beam's end. It is now scaled about each axis by the side across it,
-  squared, and by its screw's stress area over an M5's, and never past the beam's own 4EI/L (`JOIN_SCALE.size` is now
+  squared, and by its screw's stress area over an M5's, and never scaled past the beam's own 4EI/L, though never below the 20 mm figure (`JOIN_SCALE.size` is now
   2, an estimate until the joint rig measures a series of sizes). Blind joins at a 500 mm beam, N·m/mrad, about the
   section's x and y: 2040 1.5 and 6 (was 12 and 12), 2080 1.5 and 24 (was 96 and 96), 4040 item 8 15.5 and 15.5 (was
   12). `bending` is now the softer axis.
@@ -41,4 +41,6 @@ For someone upgrading: frames of 2040, 2080 and other oblong profiles solve less
 40 mm profiles with M8 or larger bores a little stiffer; generic and Bosch-like profiles keep their figures but say
 their torsion constant is an estimate. A printed bracket or plate now fails `fitting.torque` until the torque its
 screws are tightened to is given (`torque`), where its slot nut's set gives a maker's torque. No printed size moves at
-the loads that sized before; a fitting whose load used to stop with an error is now drawn as thick as it is wide.
+the loads a fitting carries within its width; one that used to be sized thicker than it is wide now fails
+`fitting.load` at its width (on a 2020: a bracket at 1000 N, once 24.4 mm thick, or a gusset at 1500 N, once 29.4 mm),
+and one whose load used to stop with an error is now drawn as thick as it is wide, failing the same way.

@@ -712,8 +712,9 @@ and a twist stiffness in N mm/rad for a 20 mm series profile (`JOIN_STIFFNESS`),
 reasoning in its rule. A profile of another size is scaled about each axis by the side across that axis over 20 mm,
 squared, and by its screw's stress area over an M5's (the screw's pull turns the end about the edge it tips on, so
 the spring goes with the screw's stiffness times the lever squared); its twist by both sides' product over 400 mm²
-and the screw. Neither is taken stiffer than the beam's own end, 4EI/L, about that axis: a join is no stiffer than
-what it joins. A printed fitting is taken at 0.3 of a bought one's (`JOIN_SCALE`). All of it is an estimate until the
+and the screw. The scaling never takes a bending figure past the beam's own end, 4EI/L, about that axis (a join is no
+stiffer than what it joins), though it never cuts it below the 20 mm figure either, so a 2020's join on a long beam
+keeps its own; the twist is not held so. A printed fitting is taken at 0.3 of a bought one's (`JOIN_SCALE`). All of it is an estimate until the
 rig measures a series of sizes. A blind join (one screw on the beam's axis) at a 500 mm beam's end:
 
 | Profile | About the section's x (`ry`) | About its y (`rz`) | Twist (`rx`) | Before (both ways) |
@@ -1586,7 +1587,7 @@ solver. Refused by name: a profile whose material gives no modulus.
 | A printed lip's hold | flat lips: σ = 6 (F / 2) a / (b t²), a from the lip's root to the middle of the nut's bearing; sloped lips also push the wall out by (F / 2) tan θ, σ = 6 (F / 2) tan θ h / (b w²); b = nut length + 2 lips; each at the strength its stress runs in (lying down, a top slot's lips along the layers, its walls across them) | Cantilever bending; the spread a working figure |
 | A splice screw's hold, across the cut | the least of d t S_z (bearing), 2 e t S_z / √3 (torn out to the nearer of the bed and the slot's floor, e from the hole's edge) and A_s S_proof / √3 (the screw sheared); t the thinner half's plastic beside the head's seat or the nut's pocket, S_z the strength across the layers | Bearing and tear-out of a pinned plate; von Mises' shear yield; ISO 898-1 for the proof stress |
 | A splice's capacity | M = least of S Z_a, S Z_b and F (lap - 2 x 2.5 d), Z the half's printed section modulus over the lap (`printedSection` with `between`), against 2 x the moment given, or 2 x the design moment x 4 z (L - z) / L² | Each half alone at its end of the lap; two screws as a couple; a spread load on a simply supported span |
-| A join's stiffness for another size | k_y = min(k₂₀ (h / 20)² A_s / A_s,M5, 4 E I_x / L), k_z the same with w and I_y; twist k₂₀ (w h / 400) A_s / A_s,M5; w and h the profile's sides in mm, A_s the screw's stress area | `JOIN_SCALE.size`, an estimate |
+| A join's stiffness for another size | k_y = min(k₂₀ (h / 20)² A_s / A_s,M5, max(4 E I_x / L, k₂₀)), k_z the same with w and I_y; twist k₂₀ (w h / 400) A_s / A_s,M5; w and h the profile's sides in mm, A_s the screw's stress area | `JOIN_SCALE.size`, an estimate |
 | A join's spring from the joint rig | k = F L² / (d − F L³ / 3 E I): d the measured drop of a beam held out by the join, F the weight hung at L from the face it meets, E I the beam's across the load | A cantilever's tip deflection, F L³ / 3 E I, plus its root turning on a spring, F L / k, times L (Euler-Bernoulli beam theory; the beam's shear left out, under 1% of the drop of the rig's 150 mm beams) |
 | A beam's centre of mass | (x̄, ȳ, L / 2): the section's centroid, half way along | A prism of constant section and one material |
 | A fitting's first thickness | t = √(2 × 6 F s × 1.5 / (w S)), F the load, s the screw's distance from the corner, w the width, S the strength, 1.5 a stress raiser | Beam theory for a leg bent at its root (σ = 6M / w t²); only a start, the finite elements decide |

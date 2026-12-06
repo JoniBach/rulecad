@@ -195,7 +195,6 @@ export const options = (what, o, keys) => {
   for (const k of Object.keys(o))
     if (!keys.includes(k)) throw new Error(`${what}: no option "${k}": it takes ${keys.join(', ')}`);
 };
-/** @internal A profile's model by name or model. @param {string} what @param {any} p @param {any} given @returns {any} */
 // The tightening torque given, N·m, above 0, or 'seat' (tightened to what the seat takes, as cad's fasten check does),
 // or left out
 const torqueOk = (what, t) => {
@@ -204,6 +203,7 @@ const torqueOk = (what, t) => {
       `${what}: torque is the tightening torque of the fitting's screws in N·m, above 0, or 'seat' for the most its seat takes (got ${shown(t)}): left out, the slot nut maker's is checked`,
     );
 };
+/** @internal A profile's model by name or model. @param {string} what @param {any} p @param {any} given @returns {any} */
 export const profileOf = (what, p, given) => {
   if (p?.kind === 'profile') return p;
   if (typeof p !== 'string')

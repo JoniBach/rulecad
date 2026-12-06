@@ -485,7 +485,7 @@
   },
   "packages/frames/fitting.mjs": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/frames/generate.mjs": {

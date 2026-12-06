@@ -250,7 +250,7 @@ export const JOIN_SCALE = {
   size: {
     value: 2,
     unit: '',
-    rule: "A join on a profile of another size is scaled, about each axis across the beam, by the side across that axis over 20 mm to this power, and by its screw's stress area over an M5's: one screw's pull turns the end about the edge it tips on, so the spring goes with the screw's own stiffness times the lever squared. Its twist is scaled by both sides' product over 20 mm squared. Neither is ever taken stiffer than the beam's own end, 4EI/L (a beam held at its far end): a join is no stiffer than what it joins",
+    rule: "A join on a profile of another size is scaled, about each axis across the beam, by the side across that axis over 20 mm to this power, and by its screw's stress area over an M5's: one screw's pull turns the end about the edge it tips on, so the spring goes with the screw's own stiffness times the lever squared. Its twist is scaled by both sides' product over 20 mm squared. The scaling never takes a bending figure stiffer than the beam's own end about that axis, 4EI/L (a beam held at its far end): a join is no stiffer than what it joins; nor does it cut a figure below the 20 mm one (or the joint rig's). The twist is not held so",
     kind: 'estimate',
     source:
       'A working guess of @rulecad/frames, until the joint rig (issue 264) measures a series of sizes (it was the larger side cubed on every axis, which made a 2080 blind join, still one M5 screw, 64 times a 2020 one: issue 402)',
@@ -375,7 +375,10 @@ export function joinStiffness(kind, beam, o = {}) {
   const E = beam.material?.modulus,
     L = beam.length,
     I = { ry: beam.figures?.inertiaX?.value, rz: beam.figures?.inertiaY?.value },
-    cap = (k) => (E > 0 && L > 0 && I[k] > 0 ? (4 * E * I[k]) / L : Infinity),
+    end = (k) => (E > 0 && L > 0 && I[k] > 0 ? (4 * E * I[k]) / L : Infinity),
+    // (the size's scale is held there, but the 20 mm figure itself, or the joint rig's, is never cut below what it is:
+    // a 2020's join on a long beam keeps its figure)
+    cap = (k) => Math.max(end(k), rb.value * printed),
     axis = (k) => Math.min(rb.value * scales[k] * printed, cap(k));
   const ry = axis('ry'),
     rz = axis('rz'),
@@ -414,7 +417,7 @@ export function joinStiffness(kind, beam, o = {}) {
         value: cap(k),
         unit: 'N mm/rad',
         kind: 'derived',
-        source: `the beam's own end about ${k === 'ry' ? "its section's x" : "its section's y"}, 4EI/L: ${E} MPa, ${I[k]} mm⁴ (${k === 'ry' ? 'inertia_x' : 'inertia_y'}), ${L} mm long; the join is taken no stiffer`,
+        source: `the beam's own end about ${k === 'ry' ? "its section's x" : "its section's y"}, 4EI/L: ${E} MPa, ${I[k]} mm⁴ (${k === 'ry' ? 'inertia_x' : 'inertia_y'}), ${L} mm long; the join is scaled for its size no stiffer than that${cap(k) > end(k) ? `, and no softer than its 20 mm figure (${+cap(k).toPrecision(4)} N mm/rad)` : ''}`,
       })),
     ].map((r) => ({
       value: r.value,

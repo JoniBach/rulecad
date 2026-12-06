@@ -14,4 +14,6 @@ bump: patch
   it is checked at the slot nut maker's figure, which crushes a printed seat.
 
 For someone upgrading: frames of oblong profiles (2040, 2080, 3060, 4080) sway and sag more about their narrow side
-than before; 40 mm profiles with M8 or larger bores a little less. No printed size moves.
+than before; 40 mm profiles with M8 or larger bores a little less. No printed size moves, but a printed fitting is
+now sized no thicker than it is wide: one whose load once sized it thicker (about 1000 N on a 2020's bracket) fails
+`fitting.load`, saying to use a bought fitting or a larger profile, where a larger load once stopped with an error.

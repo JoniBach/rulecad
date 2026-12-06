@@ -107,6 +107,18 @@ test('a join is scaled by the side across each axis and by its screw, and never 
   }
   // a 2080's blind join is one M5 screw: across its narrow side it is a 2020's
   assert.equal(of('2080-misumi-hfs5').k.end.ry, 1.5e6);
+  // on a long beam a large profile's scaled join is held to the beam's own end, and says so
+  const long = beamModel('4080-bosch-l', { length: 2000 }),
+    F = beamFigures(long.profile),
+    k = joinStiffness('blind', long),
+    E = long.material.modulus;
+  assert.deepEqual(k.capped, ['ry', 'rz']);
+  assert.ok(Math.abs(k.end.ry / ((4 * E * F.inertiaX.value) / 2000) - 1) < 1e-9, `ry ${k.end.ry}`);
+  assert.ok(Math.abs(k.end.rz / ((4 * E * F.inertiaY.value) / 2000) - 1) < 1e-9, `rz ${k.end.rz}`);
+  assert.ok(k.rests.some((r) => /4EI\/L/.test(r.source)));
+  // but the 20 mm figure itself is not cut down: a 2020's join on a 2 m beam keeps it
+  const slim = joinStiffness('blind', beamModel('2020-misumi-hfs5', { length: 2000 }));
+  assert.deepEqual([slim.end.ry, slim.end.rz, slim.capped], [1.5e6, 1.5e6, []]);
 });
 
 test('a profile’s figures: W from the sheet’s I, and an outline’s torsion constant marked an estimate', () => {
