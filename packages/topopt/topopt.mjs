@@ -102,8 +102,14 @@ export function resultant(loads) {
   const w = loads.map((l) => Math.hypot(...l.force)),
     all = w.reduce((t, x) => t + x, 0) || 1,
     dim = loads[0]?.force.length ?? 3;
-  const p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
-    place = loads.map((l) => p3(placeOf(l))),
+  // (in a solid problem, a load drawn flat (a polygon, or a box or point with x and y) is a prism through the part: it
+  // acts at the height of the others, or 0, so it adds no lever along z; once it gave a twist of NaN, dropped unseen)
+  const flat = (q) => dim !== 3 || q[2] == null,
+    held = loads.map(placeOf),
+    tall = held.map((q, i) => (flat(q) ? 0 : w[i])),
+    zAt = held.reduce((t, q, i) => t + (flat(q) ? 0 : q[2] * w[i]), 0) / (tall.reduce((t, x) => t + x, 0) || 1),
+    p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
+    place = held.map((q) => [q[0], q[1], dim === 3 ? (q[2] ?? zAt) : 0]),
     c = [0, 1, 2].map((a) => place.reduce((t, q, i) => t + q[a] * w[i], 0) / all);
   const total = [0, 0, 0],
     turn = [0, 0, 0];

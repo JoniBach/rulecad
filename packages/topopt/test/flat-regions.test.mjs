@@ -56,6 +56,25 @@ test("a polygon load's resultant acts at the polygon's middle", () => {
   assert.ok(Math.abs(t.moment - 10) < 1e-9, `moment ${t.moment}`);
 });
 
+test('in a solid problem, a load drawn flat (a polygon, or a box with x and y) is a prism: its twist is a number', () => {
+  // A push up at x = 0 and a polygon (or box) pushing down at x = 10: a twist of 10 N·mm, once NaN, as the prism has no z
+  const up = { at: [0, 0, 5], force: [0, 0, 1] };
+  for (const down of [
+    { points: square(10, 0, 2), force: [0, 0, -1] },
+    { at: [10, 0], size: [2, 2], force: [0, 0, -1] },
+  ]) {
+    const t = resultant([up, down]);
+    assert.equal(t.size, 0);
+    assert.ok(Math.abs(t.moment - 10) < 1e-9, `moment ${t.moment}`);
+  }
+  // a prism pushing back along x against a point's push along the same line gives no twist (it adds no lever along z)
+  const t = resultant([
+    { at: [0, 0, 5], force: [1, 0, 0] },
+    { at: [0, 0], size: [2, 2], force: [-1, 0, 0] },
+  ]);
+  assert.equal(t.moment, 0);
+});
+
 test('a support, load or output that cannot meet a flat grid is refused by name', () => {
   const load = [{ at: [19.5, 5], size: [1, 2], force: [0, -1] }];
   // a cylinder lying along x or y meets no point of a flat plate
