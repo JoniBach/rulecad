@@ -23,7 +23,9 @@ test('an assembly with poses and no joints links: each pose shape travels with t
       BOX,
     );
     fs.mkdirSync(path.join(ws, 'projects/demo/assemblies'));
-    // The tray-fit's shape: two items, no joints, a pose that sets one item's variable (the tray's fold)
+    // The tray-fit's shape: two items, no joints, a pose that sets one item's variable (the tray's fold). The base is
+    // placed by a variable no pose sets, as the tray-fit's block is: an item placed by a posed variable stays where the
+    // first pose put it on the page, a limit of every link's poses, so this test leaves it out
     fs.writeFileSync(
       path.join(ws, 'projects/demo/assemblies/fold.json'),
       JSON.stringify({
@@ -31,7 +33,7 @@ test('an assembly with poses and no joints links: each pose shape travels with t
         kind: 'fit',
         items: [
           { id: 'flap', object: 'flap' },
-          { id: 'base', object: 'base', at: [0, 0, 'flap.h + 0.5'] },
+          { id: 'base', object: 'base', at: [0, 0, 'flap.d / 2 + 0.5'] },
         ],
         poses: { flat: { 'flap.h': 10 }, folded: { 'flap.h': 5 } },
       }),
@@ -53,10 +55,12 @@ test('an assembly with poses and no joints links: each pose shape travels with t
     assert.deepEqual(m.motion.joints, [], 'nothing moves on a joint');
     assert.deepEqual(Object.keys(m.motion.poses), ['flat', 'folded'], 'the page offers both poses');
     assert.deepEqual(m.motion.swap, { folded: [[0, 2]] }, 'in the folded pose, the flap is drawn folded');
-    // the page places every item from the motion alone: each sits where the assembly put it
-    const places = placeItems(m.motion, jointValues(m.motion, 'folded'));
-    assert.equal(places.length, 2);
-    assert.equal(places[1][11], 10.5, 'the base sits 10.5 mm up, as placed');
+    // the page places every item from the motion alone, in either pose: each sits where the assembly put it
+    for (const pose of ['flat', 'folded']) {
+      const places = placeItems(m.motion, jointValues(m.motion, pose));
+      assert.equal(places.length, 2);
+      assert.equal(places[1][11], 10.5, `the base sits 10.5 mm up, as placed (${pose})`);
+    }
   } finally {
     done();
   }
