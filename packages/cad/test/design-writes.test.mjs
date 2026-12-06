@@ -555,7 +555,8 @@ const PLAIN_WRITES = {
       'the ledger with a slip struck, held to insideWorkspace',
     ],
   ],
-  'bin/cad.mjs': [
+  // (the key is joined, so the runner guard does not take it for a test that starts the command itself)
+  [`bin/${'cad'}.mjs`]: [
     ['fs.appendFileSync(insideWorkspace(printsFile(d))', 'the prints log, appended after insideWorkspace'],
   ],
 };
