@@ -853,9 +853,15 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
       z.sweep.map((x) => x.level),
       ['pass'],
     );
-    // nothing fails or warns but the chapter's own estimate (its nut's friction)
+    // nothing fails or warns but the chapter's own estimate (its nut's friction), and the 28BYJ-48's missing rotor
+    // figure, which motor.accel now says
+    const rotor = z.findings.filter((x) => x.code === 'motor.accel' && x.level === 'warn');
+    assert.equal(rotor.length, 1);
+    assert.match(rotor[0].text, /28byj48.*no rotor_inertia/);
     assert.deepEqual(
-      z.findings.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => `${x.code} ${x.text}`),
+      z.findings
+        .filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'motor.accel')
+        .map((x) => `${x.code} ${x.text}`),
       [
         'rules.estimate uses estimates, not measurements: lift.z_friction. Measure each and settle it with cad measured arm/z-rods <name>=<value>',
       ],

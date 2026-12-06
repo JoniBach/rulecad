@@ -18,7 +18,8 @@ import { carriageChecks } from './guides.mjs';
 const G = 9.80665,
   sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const scale = (a, k) => a.map((x) => x * k);
+const scale = (a, k) => a.map((x) => x * k),
+  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => Math.hypot(a[0], a[1], a[2]),
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const rowsAt = (W, p) =>
@@ -440,34 +441,65 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
   return worst.total;
 }
 
-// The inertia a joint's motor turns and the gravity it holds, both at the joint that leads it: kg mm² and N m. A
-// revolute's masses by their distance from its axis; a slide's through its lever (mm per radian of its lead), so a
-// lead screw's mass reflects as m (lead / 2π)², and the weight along the travel takes the force times the same lever.
-// The inertia reads the masses this joint owns (each counted once along the train); the gravity reads every mass beyond
-// the joint, as motor.torque does: a weight beyond two joints of one train loads the motor through both
-function inertiaAt(motion, carried, loads, j, { base, poses, slide, lever, placeItems, mul, all = carried }) {
-  const axis = axisOf(motion, base, j, mul);
-  let I = 0,
-    gravity = 0;
-  for (const m of carried)
-    if (beyond(motion, j, m.item)) {
-      if (slide) I += m.kg * lever * lever;
-      else {
-        const r = sub(rowsAt(base[m.item], m.point), axis.O),
-          rad = norm(sub(r, scale(axis.Z, dot(r, axis.Z))));
-        I += m.kg * rad * rad;
-      }
-    }
+// The gravity a joint of a motor's train holds, at the joint that leads it: N m, or on a slide the force along it through
+// its lever (mm per radian of its lead). It reads every mass beyond the joint, as motor.torque does: a weight beyond two
+// joints of one train loads the motor through both
+function gravityAt(motion, loads, j, { poses, slide, lever, placeItems, mul, all }) {
+  let gravity = 0;
   for (const p of poses) {
     // the weight along the slide, or its moment about the axis, with what is declared on the joint (lib/carried.mjs)
     const q = Math.abs(driveLoadAt(motion, all, loads, placeItems(motion, p.values), j, mul));
     gravity = Math.max(gravity, slide ? (q * lever) / 1000 : q);
   }
-  return { I, gravity, at: axis.O };
+  return gravity;
 }
 
+// How far a joint of a motor's train moves for one radian of the joint that leads the train, signed: radians on a
+// revolute, mm on a slide (a lead screw's mm a turn over 2π; a rack's first stage is in mm a degree of its gear)
+function rateOf(motion, x) {
+  if (x.slide) return x.slide.mmPerTurn / (2 * Math.PI);
+  // a slide's own or its first stage's figure is mm a degree, as trainFrom reads it: so 180 / π for mm a radian
+  let k = x.type === 'prismatic' ? 180 / Math.PI : 1,
+    j = x;
+  while (j.follow) {
+    const [lead, r] = j.follow;
+    k *= r;
+    j = motion.joints.find((y) => y.id === lead);
+  }
+  return k;
+}
+
+// The inertia a motor turns, at its shaft (kg mm²): each mass by how fast it moves for each radian of the shaft, from
+// every joint of the train it is beyond (a forearm swings round the elbow and round the shoulder too, when one motor
+// turns both: its speeds about the two add, as vectors). Each joint's share is over its train's efficiency, so a mass
+// beyond one joint reads m (r / ratio)² / efficiency, and on a slide m (lever / ratio)² / efficiency, the usual figures
+function inertiaAtMotor(motion, carried, train, { base, mul }) {
+  const each = train.map((x) => ({
+    x,
+    axis: axisOf(motion, base, x, mul),
+    k: rateOf(motion, x) / Math.sqrt(trainFrom(motion, x.id).efficiency),
+  }));
+  let I = 0;
+  for (const m of carried) {
+    const P = rowsAt(base[m.item], m.point);
+    let v = [0, 0, 0];
+    for (const { x, axis, k } of each)
+      if (beyond(motion, x, m.item)) {
+        const r = sub(P, axis.O),
+          dv = x.type === 'prismatic' ? axis.Z : cross(axis.Z, r);
+        v = v.map((q, i) => q + k * dv[i]);
+      }
+    I += m.kg * dot(v, v);
+  }
+  return I;
+}
+
+// Below this much inertia at the shaft (kg mm², 1 g cm²), a motor's rotor may be most of what it turns, so with no rotor
+// figure there is no honest bound on its acceleration
+const NEAR_NONE = 0.1;
+
 // One joint's motor.accel: the acceleration its motor can give it (°/s², or mm/s² on a slide), 0 where it stalls, null
-// where no motor leads it
+// where no motor leads it or its motor's rule set gives no rotor inertia (a warning says so)
 function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads }) {
   const motion = s.motion,
     j = motion.joints.find((x) => x.id === id),
@@ -480,35 +512,18 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
     lever = leverOf(j, t),
     at = axisOf(motion, base, j, mul).O;
   // Everything the motor turns: each joint of its train (the gears it drives and what they drive, as motor.torque sums
-  // them), each mass's inertia counted once, at the nearest joint of the train up its chain, and its weight at every
-  // joint of the train it is beyond, as motor.torque counts it. Summed at the motor's shaft, then
-  // given at this joint (through its own ratio), so a single joint reads as it did
+  // them), each mass's inertia from every joint of the train it is beyond, and its weight at every joint of the train it
+  // is beyond, as motor.torque counts it. Summed at the motor's shaft, then given at this joint (through its own ratio),
+  // so a single joint reads as it did
   const train = motion.joints.filter((x) => x === j || trainFrom(motion, x.id).root === t.root),
-    nearest = (item) => {
-      const by = new Map(motion.joints.map((x) => [x.child, x]));
-      for (let i = item, n = 0; i >= 0 && n < 99; n++) {
-        const x = by.get(i);
-        if (!x) return null;
-        if (train.includes(x)) return x;
-        i = x.parent;
-      }
-      return null;
-    },
-    owner = new Map(carried.map((c) => [c, nearest(c.item)]));
-  let atMotorI = 0,
-    atMotorG = 0;
+    atMotorI = inertiaAtMotor(motion, carried, train, { base, mul });
+  let atMotorG = 0;
   for (const x of train) {
     const tx = x === j ? t : trainFrom(motion, x.id),
-      lx = leverOf(x, tx),
-      q = inertiaAt(
-        motion,
-        carried.filter((c) => owner.get(c) === x),
-        loads,
-        x,
-        { base, poses, slide: lx != null, lever: lx, placeItems, mul, all: carried },
-      );
-    atMotorI += q.I / (tx.ratio * tx.ratio * tx.efficiency);
-    atMotorG += q.gravity / (tx.ratio * tx.efficiency);
+      lx = leverOf(x, tx);
+    atMotorG +=
+      gravityAt(motion, loads, x, { poses, slide: lx != null, lever: lx, placeItems, mul, all: carried }) /
+      (tx.ratio * tx.efficiency);
   }
   const m = d.model,
     speed = workingSpeed(m, d.spec, d.supply),
@@ -516,8 +531,10 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
     eff = t.efficiency,
     I = atMotorI * ratio * ratio * eff, // kg mm² at this joint
     gravity = atMotorG * ratio * eff, // N m at the joint that leads it
-    rotor = (m.figures.rotor_inertia?.value ?? 0) * 0.1,
-    kgmm2 = atMotorI + rotor; // kg mm² at the motor
+    // the rotor's own inertia, g cm² in the rule set: kg mm². A rule set that gives none leaves it unknown, not 0
+    rotorGiven = m.figures.rotor_inertia?.value,
+    rotor = rotorGiven != null ? rotorGiven * 0.1 : null,
+    kgmm2 = atMotorI + (rotor ?? 0); // kg mm² at the motor (the load alone where the rotor is unknown)
   const avail = atCurrent(m, d.spec, performance(m, { speed, supply: d.supply }).motor.torque),
     left = avail - atMotorG,
     counted = countedFor(s, carried, loads, j),
@@ -534,6 +551,38 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
   const alphaLead = (left * 1e6) / kgmm2 / ratio, // rad/s² at the joint that leads (the motor's, over the ratio)
     alpha = slide ? alphaLead * lever : alphaLead * (180 / Math.PI), // mm/s² along a slide, °/s² about a revolute
     unit = slide ? 'mm/s²' : '°/s²';
+  if (rotor == null) {
+    // no rotor figure: the load's own inertia gives a ceiling, as the rotor only adds to it; next to no load, none at all.
+    // Nothing downstream (task.time) plans on it
+    const bound = atMotorI >= NEAR_NONE ? alpha : null,
+      named = `${d.id} (${m.name})`;
+    f(
+      'warn',
+      bound != null
+        ? `${id} can accelerate at most ${n3(bound, 0)} ${unit}: ${named}'s rule set gives no rotor_inertia, so its rotor is left out of the ${n3(atMotorI, 1)} kg mm² it turns (${n3(left, 3)} N m left after the load; ${counted.text}). Give the motor's rotor inertia (g cm², from its data sheet) for a figure`
+        : `${id}: no acceleration figure, as ${named}'s rule set gives no rotor_inertia and the load is only ${n3(atMotorI, 4)} kg mm² at its shaft, so the rotor may be most of what it turns (${n3(left, 3)} N m left after the load; ${counted.text}). Give the motor's rotor inertia (g cm², from its data sheet) for a figure`,
+      `${id}: rotor inertia unknown`,
+      {
+        code: 'motor.accel',
+        at,
+        refs,
+        values: {
+          alpha: null,
+          atMost: bound,
+          unit,
+          missing: 'rotor_inertia',
+          available: avail,
+          inertia: atMotorI,
+          load: I,
+          rotor: null,
+          torque: left,
+          gravity,
+          counted: counted.values,
+        },
+      },
+    );
+    return null;
+  }
   f(
     'info',
     `${id} can accelerate at ${n3(alpha, 0)} ${unit} (reflected inertia ${n3(kgmm2, 1)} kg mm², ${n3(left, 3)} N m left after the load; ${counted.text})`,

@@ -7,6 +7,7 @@
 import { BELT_DEFAULTS, beltRub } from '@rulecad/frames';
 import { massesOf, beyond } from './loads.mjs';
 import { axisOf } from './motors.mjs';
+import { pointMasses } from './carried.mjs';
 
 const G = 9.80665;
 const invAt = (W, p) => {
@@ -44,23 +45,22 @@ export function beltLoads(s, helpers) {
     belts = (s.guides ?? []).filter((x) => x.kind === 'belt');
   if (!motion || !belts.length) return;
   const ids = motion.items.map((x) => x[0]),
-    masses = massesOf(s, helpers),
+    masses = pointMasses(s, massesOf(s, helpers)),
     worlds = helpers.placeItems(motion, helpers.jointValues(motion, motion.pose ?? undefined));
   const g = motion.gravity || [0, 0, -1],
     gn = Math.hypot(...g);
   for (const r of belts) {
     const j = motion.joints.find((x) => x.id === r.joints[0]);
     if (!j) continue;
-    let kg = 0;
-    for (const q of masses) if (beyond(motion, j, q.item)) kg += q.kg;
-    const own = kg; // (the parts' own: the carriage, the clamp, what is drawn on them; the loads' masses the motor checks have)
-    for (const l of motion.loads ?? [])
-      if (l.mass != null && !l.belt) {
-        const k = typeof l.item === 'number' ? l.item : ids.indexOf(l.item);
-        if (beyond(motion, j, k)) kg += l.mass;
+    // the masses the motor checks count (lib/carried.mjs pointMasses): a mass declared at the tool is the task's
+    // payload, counted once (the larger), so the belt and the motor carry the same
+    let kg = 0,
+      own = 0; // (the parts' own: the carriage, the clamp, what is drawn on them; the loads' masses the motor checks have)
+    for (const q of masses)
+      if (beyond(motion, j, q.item)) {
+        kg += q.kg;
+        if (q.kind === 'part') own += q.kg;
       }
-    const tool = s.task?.item != null ? ids.indexOf(s.task.item) : -1;
-    if (s.task?.payload && tool >= 0 && beyond(motion, j, tool)) kg += s.task.payload;
     const accel = r.accel ?? s.task?.accel ?? BELT_DEFAULTS.accel.value,
       force = (kg * accel) / 1000;
     // the weight's part along the travel: kg × g × the cosine between the slide and gravity (0 on a level axis)
