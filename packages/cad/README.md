@@ -2250,7 +2250,7 @@ An assembly with a motor, or with gears that follow a joint, plays its drive: `c
 - **Every measurement is a variable**: numbers other than 0, 1 and 2 in a design fail, and so does a sum made of them
   alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does). The files of the
   workspace a design imports are read too (a helper beside it, and whatever that imports), each number named by its
-  file and line, as `cad release` does before it tags. Numbers in comments, strings and regex patterns don't count.
+  file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't read). Numbers in comments, strings and regex patterns don't count.
   - **Generated data.** A file a script wrote, such as a spring's shape the beam solver found, holds the script's
     numbers, not the maker's. It says so on its first line, naming the script by its path from the file (and, after it,
     what it is):

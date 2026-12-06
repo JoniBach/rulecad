@@ -9,7 +9,7 @@ bump: minor
   beside it, and whatever that imports) for raw numbers, as they read the design: each number is named by its file and
   line (`numbers in projects/demo/objects/parts/helper.js, which held.js imports, that should be variables: line 3:
   45`). They read only the design's own .js before, so a measurement moved into a helper was never seen. The pass says
-  how many files it read.
+  how many files it read. A .json file a design imports is data, not code, and is not read for raw numbers.
 - They also find what `@rulecad/variables` now finds: sums made of 0, 1 and 2 alone (`(2 + 2) * 2`), and numbers after
   a regex literal, which were missed.
 

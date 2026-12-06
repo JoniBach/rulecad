@@ -14,6 +14,9 @@ import { host, readOwnText } from './host.mjs';
 import { isWorkspacePath } from './names.mjs';
 
 const posix = (f) => f.split(path.sep).join('/');
+// The files read as code: JavaScript (and TypeScript, which Node may run). A .json file a design imports is data, a
+// place a measurement may be named (as in the design's own .json), so it is not read for raw numbers
+const CODE = /\.[cm]?[jt]s$/i;
 const inside = (abs) => posix(path.relative(WS, abs));
 
 // Why a file's generated header doesn't hold, or null when it does: the script is a file of the workspace, not the file
@@ -52,6 +55,7 @@ export function rawNumbers(d, b) {
     out = [{ file: own, numbers: lint(readOwnText(d.js)) }];
   for (const file of b.imports || []) {
     if (file === own || !isWorkspacePath(file)) continue; // (not the workspace's: a package, or the kit's)
+    if (!CODE.test(file)) continue; // (data, such as a .json file imported whole: a place numbers may be named)
     const text = readOwnText(path.resolve(WS, file)),
       by = generatedBy(text),
       fault = by ? headerFault(file, by) : null;

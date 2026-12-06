@@ -116,3 +116,25 @@ test('a generated header lets a made file through only on its first line, naming
     done();
   }
 });
+
+test('a .json file a design imports is data, not code: its numbers are not raw numbers', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    object(
+      ws,
+      'demo/data',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
+import sizes from './parts/sizes.json' with { type: 'json' }
+export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.h], center: [0, 0, v.h / 2] }) }
+`,
+    );
+    write(ws, `${parts}/sizes.json`, '{ "long": 45 }\n');
+    const [pass, ...more] = numbersOf(cad.findings('check', 'demo/data', '--json'));
+    assert.equal(more.length, 0);
+    assert.equal(pass.level, 'pass', pass.text);
+    assert.equal(pass.text, 'every measurement is a variable');
+  } finally {
+    done();
+  }
+});
