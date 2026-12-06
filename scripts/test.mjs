@@ -46,6 +46,8 @@ export const MINUTES = {
   'packages/cad/test/measure.test.mjs': 1.5,
   'packages/cad/test/printed-beams.test.mjs': 1.4,
   'packages/cad/test/edit.test.mjs': 1.2,
+  // (estimated: ten commands run against linked workspaces, two and a half minutes on a busy laptop)
+  'packages/cad/test/design-writes.test.mjs': 1.5,
   'packages/pcb/test.mjs': 1,
   'packages/fea/test.mjs': 1,
   // (estimated on a laptop until a CI run's log refreshes them: each runs a lamina's physics, a minute or two a design;
