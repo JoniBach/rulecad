@@ -56,6 +56,38 @@ test('a rating missing or zero is refused, not passed', () => {
     () => carriageMargin(none, { force: still, moment: still }),
     /the pitch load over its rating came out as NaN: rail-mgn12's ratings are missing or zero/,
   );
+  // a wheel with no axial rating, and a bush of one's own rated 0 N, are refused the same way
+  const wheels = structuredClone(wheelsModel('2040-openbuilds', { wheel: 'v-wheel-solid' }));
+  wheels.ratings.axial = 0;
+  assert.throws(
+    () => wheelMargin(wheels, { force: [0, 0, -10], moment: still }),
+    /load over its rating came out as (NaN|Infinity): v-wheel-solid.s ratings are missing or zero/,
+  );
+  const lm = SETS.lm8uu,
+    zero = {
+      ...lm,
+      name: 'lm8uu-zero',
+      rules: { ...lm.rules, static_rating: { ...lm.rules.static_rating, value: 0 } },
+    };
+  const c = rodCarriageModel(P, { bearing: 'lm8uu-zero', given: { sets: { 'lm8uu-zero': zero } } });
+  assert.throws(
+    () => rodMargin(c, { force: [0, 0, -10], moment: still }),
+    /load over its rating came out as Infinity: lm8uu-zero's ratings are missing or zero/,
+  );
+});
+
+test('a bush of its own with no dynamic rating gives no life, and says so', () => {
+  const lm = SETS.lm8uu,
+    { dynamic_rating, ...rules } = lm.rules,
+    plain = { ...lm, name: 'lm8uu-plain', rules };
+  assert.ok(dynamic_rating, "the kit's lm8uu has one");
+  const c = rodCarriageModel(P, { bearing: 'lm8uu-plain', given: { sets: { 'lm8uu-plain': plain } } }),
+    r = rodMargin(c, { force: [0, 0, -10], moment: still }, { duty: 1000 });
+  assert.equal(r.life_km, null);
+  assert.equal(r.level, 'pass', 'its static margin still stands');
+  const f = r.findings.find((x) => x.code === 'guide.life');
+  assert.equal(f.level, 'info');
+  assert.match(f.text, /has no dynamic rating \(C\) in its rule set/);
 });
 
 test("rodMargin reads its bearing from the model's own set, or from the sets given", () => {
