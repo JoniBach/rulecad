@@ -1,0 +1,8 @@
+{
+  "check": "topopt-printable",
+  "about": "a staircase of cells each touching the one below only at a corner leans 54.7° from vertical, past 45°, so all but the cell on the bed are emptied",
+  "finding": "topopt-2",
+  "code": "topopt.unheld",
+  "level": "fail",
+  "text": "5 cells emptied"
+}

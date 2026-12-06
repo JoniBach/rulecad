@@ -697,6 +697,12 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     console.log(
       `  peak stress ${sig(r.stress.peak)} MPa, the limit ${sig(r.stress.limit)} MPa${r.stress.peak > r.stress.limit * 1.02 ? ': over it (raise the volume, ease the limit, or use a smaller cell)' : ''}`,
     );
+  // The part as drawn (each cell solid or empty at half density): at the cells' centres, as the limit reads it, and at
+  // its surface, as cad check's strength checks read it
+  if (r.stress?.drawn)
+    console.log(
+      `  as drawn, peak stress ${sig(r.stress.drawn.peak)} MPa at the cells' centres, ${sig(r.stress.drawn.surface)} MPa at its surface (what cad check's min_safety reads)`,
+    );
   if (r.stress?.copies)
     console.log(
       `  made a little thin, peak stress ${sig(r.stress.copies.eroded)} MPa; a little thick, ${sig(r.stress.copies.dilated)} MPa${Math.max(r.stress.copies.eroded, r.stress.copies.dilated) > r.stress.limit * 1.02 ? ` (over the limit: ${p.problem?.robust ? 'a smaller cell or a looser limit' : 'give the problem robust: true'})` : ''}`,
@@ -778,7 +784,12 @@ function featureLine(r) {
 // a few per cent, on its surfaces (the 3D cantilever milled from above 5.3%, free 2D cantilevers 1 to 3%): a tenth
 // is a choice from those, an estimate
 function greyLine(r) {
-  return `${fmt(r.grey * 100)}% of the design is grey (neither empty nor solid): the outline drawn at half density is a guess, not a part. A section milled, cast or extruded across its own plane often comes out so; give the problem in 3D, make it from another side, or allow more steps`;
+  const head = `${fmt(r.grey * 100)}% of the design is grey (neither empty nor solid): the outline drawn at half density is a guess, not a part`;
+  if (r.process || r.symmetry || r.extrude)
+    return `${head}. A section milled, cast or extruded across its own plane often comes out so; give the problem in 3D, make it from another side, or allow more steps`;
+  if (r.stress)
+    return `${head}, and its peak stress is a blurred part's: check the part again on smaller cells${r.converged ? '' : ', with more steps'}`;
+  return `${head}. Allow more steps, or use smaller cells`;
 }
 // Enclosed voids, refused by the problem (powder that can't get out, a trapped core)
 function voidsLine(r) {

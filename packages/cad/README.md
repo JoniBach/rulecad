@@ -1916,10 +1916,12 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   item itself, a joint that doesn't move the part against the item, a part that never reaches into a flat plate's thickness,
   and more than 360 default steps (give `steps`, or larger cells).
 - **Or a stress limit instead of a volume:** `"stress": "pla.strength / 3"` (MPa) finds the lightest layout that keeps
-  every cell's von Mises stress under it, which rounds off the sharp inside corners where cracks start. It takes about
-  a thousand steps, each with two solves, so it's slower: give it a coarse cell first. Give supports and loads some
-  area (a hole's edge, a pad), as stress where a load meets a point has no limit. `cad optimise` reports the peak
-  stress against the limit. Check the final part with an `analysis` on a finer `cell`: a sharp corner that's
+  every cell's von Mises stress under it, which rounds off the sharp inside corners where cracks start. It takes about a
+  thousand steps, each with two solves, so it's slower: give it a coarse cell first. Give supports and loads some area
+  (a hole's edge, a pad), as stress where a load meets a point has no limit. Once it settles, it sharpens the layout
+  until under a tenth of it is grey. `cad optimise` reports the peak stress against the limit, and the peak of the part
+  as drawn (each cell solid or empty) at the cells' centres and at its surface: the surface is what `min_safety` reads,
+  and is higher in a member that bends. Check the final part with an `analysis` on a finer `cell`: a sharp corner that's
   within the limit on the optimiser's cells can still be over it on finer ones.
 - **Robust:** `"robust": true` optimises the design as made, a little thin and a little thick (eroded and dilated
   copies) together. With a stress or strain limit, the lightest layout that keeps it on all three; a mechanism, the
@@ -2023,14 +2025,17 @@ hold it.
 Any of them can also be `"symmetry": { "mirror": "y" }` (mirrored across the grid's middle planes; `"turns": 2` or
 `4` about `"axis"` for half or quarter turns) or `"extrude": "x"` (one section all along x, a part cut from a bar).
 A mirror or turn that would swap the side the part is made from for its opposite is refused by name (a mould in two
-halves parted at the middle may be mirrored across its draw). With a process or a tie, `cad optimise` warns when more
-than a tenth of the design is grey (neither empty nor solid): the outline drawn is then a guess. A 2D section milled
-or cast across its own plane often comes out so; give the problem in 3D or make it from another side.
+halves parted at the middle may be mirrored across its draw). `cad optimise` reports how grey every result is (`grey`
+in `--json`: the share of the design neither empty nor solid) and warns when it is more than a tenth: the outline
+drawn is then a guess. A 2D section milled or cast across its own plane often comes out so; give the problem in 3D or
+make it from another side.
 
 `cad optimise` draws the result's four views in `.preview/`. A design builds the result with
 `v.shapes.optimisedSolid(v.problems[v.problem], { ops: v.ops })`, which adds the keep regions and cuts the avoid
 regions exactly. The surface is a big mesh, so set the object's `"engine": "manifold"`. With `"overhang"` set, the
-surface is also kept within the printer's overhang limit: faces smoothing tipped past it are tipped back. An
+surface is also made printable: downward bumps smoothing leaves are filled, so nothing starts in mid-air (faces
+smoothing tips a little past the limit stay, unless `"outline": { "tip": true }` asks for them to be tipped back:
+that is off by default, as tipping them leaves new low corners, which slice as islands). An
 `analysis` of a solid part voxelises it on the problem's grid.
 
 The surface is drawn with many small triangles, and `cad optimise` thins them by default: the surface stays within
