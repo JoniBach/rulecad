@@ -114,10 +114,12 @@ export function compare(before, after) {
     else if (d.tweak && was?.tweak && (d.tweak.min !== was.tweak.min || d.tweak.max !== was.tweak.max)) {
       // A part may have been made at any value in an interface range: a range that loses values can leave it with
       // nothing to fit (major); one that only gains values breaks no fit (minor). Any other range is a patch.
+      // Compared as numbers ("10" is above "4"); an end that isn't a plain number can't be shown to have only
+      // gained values, so it counts as lost.
       const range = `${name} range now ${d.tweak.min} to ${d.tweak.max} (was ${was.tweak.min} to ${was.tweak.max})`;
+      const gained = Number(d.tweak.min) <= Number(was.tweak.min) && Number(d.tweak.max) >= Number(was.tweak.max);
       if (!(d.interface && was.interface)) add('patch', range);
-      else if (d.tweak.min > was.tweak.min || d.tweak.max < was.tweak.max)
-        add('major', `interface ${range}: a part made at a value it no longer takes may not fit`);
+      else if (!gained) add('major', `interface ${range}: a part made at a value it no longer takes may not fit`);
       else add('minor', `interface ${range}`);
     } else if (!d.tweak && was?.tweak)
       add(

@@ -23,7 +23,7 @@
     "post": {"value": 7, "unit": "mm", "rule": "Each post's diameter"},
     "post_high": {"value": "leg.bridge_low - 0 - plate", "unit": "mm", "rule": "From the plate to under the bridge", "interface": true},
     "pilot_depth": {"value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for the bridge's screw"},
-    "column_r": {"value": 37, "unit": "mm", "rule": "Over the base's columns"},
+    "column_r": {"value": 37, "unit": "mm", "rule": "Over the base's columns", "interface": true},
     "lobe": {"value": 12, "unit": "mm", "rule": "The plate reaches out over each column"},
     "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},
     "segments": {"value": 64, "rule": "Round enough"},

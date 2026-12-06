@@ -21,7 +21,7 @@
     "bolt": {"value": 20, "unit": "mm", "rule": "Radius of the bolt circle", "interface": true},
     "segments": {"value": 24, "rule": "Small holes"},
     "ring_segments": {"value": 96, "rule": "Smooth to the eye and to the gear"},
-    "quarter": {"value": 1.57079633, "rule": "The bolts, a quarter turn apart, in radians"},
-    "bolts": {"value": 4, "rule": "Four"}
+    "quarter": {"value": 1.57079633, "rule": "The bolts, a quarter turn apart, in radians", "interface": true},
+    "bolts": {"value": 4, "rule": "Four", "interface": true}
   }
 }

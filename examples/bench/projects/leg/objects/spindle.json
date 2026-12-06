@@ -23,12 +23,12 @@
     "width": {"value": "leg.bearing_width", "unit": "mm", "rule": "The bearing"},
     "collar_top": {"value": "leg.bridge_low + leg.bridge - width - leg.output_top", "unit": "mm", "rule": "Where the inner race rests, above the disc's underside"},
     "shoulder": {"value": 13, "unit": "mm", "rule": "Stops the inner race; clears the outer race"},
-    "hex": {"value": 8, "unit": "mm", "rule": "Hexagon across its flats: inside the bore, drives the thigh"},
+    "hex": {"value": 8, "unit": "mm", "rule": "Hexagon across its flats: inside the bore, drives the thigh", "interface": true},
     "hex_long": {"value": 5, "unit": "mm", "rule": "Into the thigh's socket"},
     "pilot_depth": {"value": 12, "unit": "mm", "rule": "The pilot in the hexagon's top, for the thigh's screw"},
     "cos30": {"value": "cosd(30)", "rule": "A hexagon, across corners to across flats"},
-    "bolts": {"value": 4, "rule": "On the bolt circle"},
-    "quarter": {"value": 1.57079633, "rule": "A quarter turn in radians"},
+    "bolts": {"value": 4, "rule": "On the bolt circle", "interface": true},
+    "quarter": {"value": 1.57079633, "rule": "A quarter turn in radians", "interface": true},
     "segments": {"value": 64, "rule": "Round enough"},
     "hex_segments": {"value": 6, "rule": "A hexagon's sides"}
   }

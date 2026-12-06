@@ -18,17 +18,17 @@
   "variables": {
     "disc": {"value": "arm.disc", "unit": "mm", "rule": "Thick enough for the countersinks, with a wall of screw hole under each"},
     "rim": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle and its countersinks, 6.82 mm across, with a 0.6 mm edge outside them"},
-    "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle"},
+    "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle", "interface": true},
     "shaft": {"value": "arm.bearing_bore - x1c.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the upper arm's screw"},
     "width": {"value": "arm.bearing_width", "unit": "mm", "rule": "The bearing"},
     "collar_top": {"value": "arm.bridge_low + arm.bridge - width - arm.output_top", "unit": "mm", "rule": "Where the inner race rests, above the disc's underside"},
     "shoulder": {"value": 13, "unit": "mm", "rule": "Stops the inner race; clears the outer race"},
-    "hex": {"value": 8, "unit": "mm", "rule": "Hexagon across its flats: inside the bore, drives the upper arm"},
+    "hex": {"value": 8, "unit": "mm", "rule": "Hexagon across its flats: inside the bore, drives the upper arm", "interface": true},
     "hex_long": {"value": 5, "unit": "mm", "rule": "Into the arm's socket"},
     "pilot_depth": {"value": 12, "unit": "mm", "rule": "The pilot in the hexagon's top, for the upper arm's screw"},
     "cos30": {"value": "cosd(30)", "rule": "A hexagon, across corners to across flats"},
-    "bolts": {"value": 4, "rule": "On the bolt circle"},
-    "quarter": {"value": 1.57079633, "rule": "A quarter turn in radians"},
+    "bolts": {"value": 4, "rule": "On the bolt circle", "interface": true},
+    "quarter": {"value": 1.57079633, "rule": "A quarter turn in radians", "interface": true},
     "segments": {"value": 64, "rule": "Round enough"},
     "hex_segments": {"value": 6, "rule": "A hexagon's sides"}
   }
