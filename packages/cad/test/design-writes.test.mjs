@@ -301,7 +301,7 @@ test('cad measure: a measured rule set, and a profile with its outline, are neve
   try {
     cube(s.at('cube.stl'));
     square(s.at('section.dxf'));
-    const measure = ['measure', 'cube.stl', '--no-pictures', '--rules', 'tray'],
+    const measure = ['measure', 'cube.stl', '--no-pictures', '--rules', 'tray', '--source', 'a page'],
       profile = ['measure', 'section.dxf', '--profile', 'profile-sq', '--no-pictures'];
     // rules/ a link to a folder outside
     folderLink(s.out(), s.at('rules'));

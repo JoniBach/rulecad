@@ -497,11 +497,49 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
 // and a field marked "list": true holds a list (the lengths a screw is sold in), which must ascend.
 // A number may carry the range it is found in, "low" and "high" (a printed plastic's, which varies with the printer and
 // the spool), each a number in its unit, low at most the value and high at least it.
+// A check may say "when": { "mount_pattern": "square" }, and holds only where the set's rules have those values. Every
+// set, with a part or without (a material, a printer), is held to the vocabulary's units, and to its "ranges": a rule
+// by that name is in that unit and between low and high, so a density written in kg/m³ fails rather than weighing a
+// part a thousand times over: { "density": { "unit": "g/cm³", "low": 0.01, "high": 23, "says": "…" } }.
+// A source says something (not blank), and checked is a real day, no later than today. A variant is held to the same:
+// its kind, its source and the day it was checked.
 const KINDS = ['measured', 'spec', 'community', 'default', 'derived', 'estimate'];
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
+const DAY = 86400000;
+// What is wrong with a checked date, or nothing: the shape YYYY-MM-DD, a day the calendar has, and not after today
+// (today by the clock of anywhere in the world, so a date written east of Greenwich passes)
+function badDate(d, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof d === 'string' ? d : '');
+  if (!m) return `the date it was last checked, YYYY-MM-DD (got ${JSON.stringify(d)})`;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  if (new Date(t).toISOString().slice(0, 10) !== d) return `${d} is no day of the calendar`;
+  if (t > now + DAY) return `${d} is after today: checked is the day it was last checked`;
+  return '';
+}
+const said = (s) => typeof s === 'string' && s.trim() !== '';
+// A rule set's checks that hold whatever its part: the vocabulary's ranges for a figure by its name
+function rangeFindings(name, r, range, units, f) {
+  if (!range || !finite(r.value)) return;
+  const want = range.unit ?? null,
+    got = r.unit === '' ? null : (r.unit ?? null);
+  if (want !== got) {
+    if (got == null || units.includes(got))
+      f(
+        'rules.unit',
+        `${name} is ${want == null ? 'a plain number, with no unit' : `in ${JSON.stringify(want)}`}, not ${JSON.stringify(r.unit ?? null)}: ${range.says}`,
+        name,
+      );
+  } else if (!(r.value >= range.low && r.value <= range.high))
+    f(
+      'rules.sense',
+      `${name} (${r.value}${want ? ` ${want}` : ''}) is not between ${range.low} and ${range.high}: ${range.says}`,
+      name,
+      { value: r.value, low: range.low, high: range.high },
+    );
+}
 /**
  * @param {RuleSet & { part?: string, interface?: Record<string, string> }} set
- * @param {{ units: string[], prefixes: string[], fields: Record<string, { unit?: string, choice?: string[], list?: boolean, points?: number }>, parts: Record<string, string[]>, checks?: Record<string, { ascending?: string[], near?: string, to?: string, within?: string, says: string }[]> }} vocabulary
+ * @param {{ units: string[], prefixes: string[], fields: Record<string, { unit?: string, choice?: string[], list?: boolean, points?: number }>, parts: Record<string, string[]>, checks?: Record<string, { when?: Record<string, unknown>, ascending?: string[], near?: string, to?: string, within?: string, says: string }[]>, ranges?: Record<string, { unit: string | null, low: number, high: number, says: string }> }} vocabulary
  * @returns {{ level: 'fail', code: string, text: string, rule?: string, values?: Record<string, number> }[]} what's wrong with it: nothing, if it passes
  */
 export function checkRuleSet(set, vocabulary) {
@@ -543,7 +581,7 @@ export function checkRuleSet(set, vocabulary) {
       f('rules.says', `${name} doesn't say what it is ("rule")`, name);
     if (!KINDS.includes(r.kind))
       f('rules.kind', `${name}: kind ${JSON.stringify(r.kind)} is not one of ${KINDS.join(', ')}`, name);
-    if (!(typeof r.source === 'string' && r.source)) f('rules.source', `${name} has no source`, name);
+    if (!said(r.source)) f('rules.source', `${name} has no source (say where its value comes from)`, name);
     for (const [k, ok] of [
       ['low', (v) => v <= r.value],
       ['high', (v) => v >= r.value],
@@ -563,19 +601,16 @@ export function checkRuleSet(set, vocabulary) {
           { value: r.value, [k]: r[k] },
         );
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.checked)))
+    const date = badDate(r.checked);
+    if (date) f('rules.checked', `${name}: checked is ${date}`, name);
+    if (r.unit != null && !units.includes(r.unit))
       f(
-        'rules.checked',
-        `${name}: checked is the date it was last checked, YYYY-MM-DD (got ${JSON.stringify(r.checked)})`,
+        'rules.unit',
+        `${name}: unit ${JSON.stringify(r.unit)} is not one of ${units.filter(Boolean).join(', ')}`,
         name,
       );
+    rangeFindings(name, r, vocabulary.ranges?.[name], units, f);
     if (set.part) {
-      if (r.unit != null && !units.includes(r.unit))
-        f(
-          'rules.unit',
-          `${name}: unit ${JSON.stringify(r.unit)} is not one of ${units.filter(Boolean).join(', ')}`,
-          name,
-        );
       if ((typeof r.value === 'number' || list) && r.unit == null)
         f('rules.unit', `${name} is a number with no unit (give "unit", "" if it has none)`, name);
       const field = fields[name];
@@ -617,6 +652,7 @@ export function checkRuleSet(set, vocabulary) {
       }
     };
     for (const c of vocabulary.checks?.[set.part] || []) {
+      if (c.when && !Object.entries(c.when).every(([n, v]) => rules[n]?.value === v)) continue;
       if (c.ascending) {
         const have = c.ascending.filter((n) => num(n) !== undefined);
         for (let i = 1; i < have.length; i++)
@@ -648,7 +684,9 @@ export function checkRuleSet(set, vocabulary) {
   for (const [name, v] of Object.entries(set.variants || {})) {
     if (!KINDS.includes(v.kind))
       f('rules.kind', `variant ${name}: kind ${JSON.stringify(v.kind)} is not one of ${KINDS.join(', ')}`);
-    if (!(typeof v.source === 'string' && v.source)) f('rules.source', `variant ${name} has no source`);
+    if (!said(v.source)) f('rules.source', `variant ${name} has no source (say where its values come from)`);
+    const date = badDate(v.checked);
+    if (date) f('rules.checked', `variant ${name}: checked is ${date}`);
     for (const rule of Object.keys(v.values || {}))
       if (!rules[rule]) f('rules.variant', `variant ${name} changes ${rule}, which isn't one of its rules`, rule);
   }

@@ -257,25 +257,49 @@ function partFindings(set, name, file, all) {
 // A draft's figures not yet read from a sheet: cad rules draft profile writes each with a source that starts "DRAFT"
 // (its rule is the field's own sentence, which stays), and cad rules draft from a PDF writes each figure's rule
 // "DRAFT: name and check me" while its kind is estimate. A set that still has one checks and draws as it stands, so it
-// is said by name until each is filled (a source of its own, or a rule of its own and kind spec) or deleted
+// is said by name until each is filled (a source of its own, or a rule of its own and kind spec) or deleted. A set
+// whose every figure it needs (a part's required fields, or all of them for a set with no part) is still the draft's
+// is nothing but placeholders, and fails: a script that reads the exit code never takes an untouched draft for a part
 const isDraft = (r) =>
   /^DRAFT\b/.test(String(r.source ?? '')) || (/^DRAFT\b/.test(String(r.rule ?? '')) && r.kind === 'estimate');
-function draftLeft(set) {
-  const left = Object.entries(set.rules && typeof set.rules === 'object' ? set.rules : {})
-    .filter(([, r]) => r && typeof r === 'object' && isDraft(r))
-    .map(([k]) => k);
-  if (!left.length) return [];
-  const n = Object.keys(set.rules).length,
-    named = left.length > 8 ? `${left.slice(0, 8).join(', ')} and ${left.length - 8} more` : left.join(', ');
-  return [
-    {
-      level: 'warn',
+// cad measure --rules names its figures by where they are on the model (meshcmd.mjs writeDraft): size_x, stretch2_len,
+// sectionB_w, sectionA_band1_piece2_w, line1_2_from. Each is a measured number, but until it is renamed for what it is
+// (and checked) nothing says which figure of the part it is, so it is said too, and warns rather than fails
+const PLACEHOLDER =
+  /^(?:size_[xyz]|stretch\d+_(?:from|len)|section[A-Z]+_(?:w|h|band\d+_(?:at|h|piece\d+_w))|line\d+_\d+_(?:from|to))$/;
+const isPlaceholder = (k, r) => r.kind === 'estimate' && PLACEHOLDER.test(k);
+const firstEight = (names) =>
+  names.length > 8 ? `${names.slice(0, 8).join(', ')} and ${names.length - 8} more` : names.join(', ');
+function draftLeft(set, parts = {}) {
+  // (a set with no rules, or rules that are no object, fails rules.shape: it has no draft left to say)
+  const figures = set?.rules && typeof set.rules === 'object' ? set.rules : {},
+    rules = Object.entries(figures).filter(([, r]) => r && typeof r === 'object'),
+    n = Object.keys(figures).length,
+    left = rules.filter(([, r]) => isDraft(r)).map(([k]) => k),
+    unnamed = rules.filter(([k, r]) => !isDraft(r) && isPlaceholder(k, r)).map(([k]) => k),
+    out = [];
+  const needed = (set?.part && parts[set.part]?.filter((k) => figures[k])) || rules.map(([k]) => k);
+  if (left.length) {
+    const all = needed.length > 0 && needed.every((k) => left.includes(k));
+    out.push({
+      level: all ? 'fail' : 'warn',
       code: 'rules.draft',
-      text: `${left.length} of its ${n} figures are still the draft's, not read from a sheet: ${named}. Fill each from the maker's sheet (its value, the sheet and page as its source, the date) or delete it`,
+      text: all
+        ? `every figure it needs is still the draft's, not read from a sheet (${left.length} of its ${n}: ${firstEight(left)}). Fill each from the maker's sheet (its value, the sheet and page as its source, the date) or delete it`
+        : `${left.length} of its ${n} figures are still the draft's, not read from a sheet: ${firstEight(left)}. Fill each from the maker's sheet (its value, the sheet and page as its source, the date) or delete it`,
       values: { count: left.length, total: n },
       refs: { rules: left },
-    },
-  ];
+    });
+  }
+  if (unnamed.length)
+    out.push({
+      level: 'warn',
+      code: 'rules.draft',
+      text: `${unnamed.length} of its ${n} figures still have the placeholder names cad measure gave them: ${firstEight(unnamed)}. Rename each for what it is (the vocabulary's name, where it has one), check it against the real part, and change its kind once checked`,
+      values: { count: unnamed.length, total: n },
+      refs: { rules: unnamed },
+    });
+  return out;
 }
 
 /** Every named set checked (or all of them): [{ name, file, findings, notes? }]. A finding's level is fail, warn or info;
@@ -289,7 +313,7 @@ export function checkSets(names = []) {
       notes = notesOf(set, file);
     if (!findings.length && ['profile', 'slot', 'slot_nut'].includes(set.part))
       findings.push(...partFindings(set, name, file, all));
-    findings.push(...draftLeft(set));
+    findings.push(...draftLeft(set, v.parts));
     return { name, file, findings, ...(notes.length ? { notes } : {}) };
   });
 }

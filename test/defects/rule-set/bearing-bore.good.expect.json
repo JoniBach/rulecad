@@ -1,0 +1,8 @@
+{
+  "check": "rule-set",
+  "about": "the kit's 608 bearing, an 8 mm bore in a 22 mm ring, passes",
+  "finding": "rules-data-3",
+  "code": "rules.ok",
+  "level": "pass",
+  "must_not": ["rules.order"]
+}

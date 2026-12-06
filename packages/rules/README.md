@@ -176,6 +176,12 @@ an expression takes `min(m3.lengths)` or `max(m3.lengths)`.
 
 `cad rules check` holds a thread to its vocabulary and to sense: a head wider than its loosest clearance hole, a tap
 drill close to the major diameter less the pitch, holes in the order close, normal, loose, and lengths ascending.
+Every set, of a part or not, is held to sense as well (`vocabulary.json`'s `checks` and `ranges`): a bearing's, an
+idler's or a pulley's bore inside its outside, a motor's square pattern of holes inside its face and a servo's pair of
+holes inside its tabs, a driver's pin rows inside its board, a density in g/cm³ between 0.01 and 23 (1260 is a figure
+in kg/m³, a thousand times out), a Poisson ratio from 0 to 0.5, a modulus in MPa and a printer's layer under a
+millimetre. Its units are among the vocabulary's, every source says something, and every `checked` date, a variant's
+too, is a day of the calendar no later than today.
 `cad rules draw m3` draws the screw in each head form the size is made in, its nuts and washer, and its holes:
 
 ![The M3 rule set as a drawing](drawings/m3.svg)

@@ -52,6 +52,8 @@ test('rules check passes every published set, with a motor held to the shared na
   assert.deepEqual(motors, ['28byj48', 'bldc2204', 'mg90s', 'n20', 'nema14', 'nema17', 'sg90']);
 });
 
+// (that a bearing's bore is inside its outside, a flange stands out and a thrust bearing's housing washer clears the
+// shaft is held for every set, a maker's own too, by the vocabulary's checks: cad rules check)
 test('every bearing is a real ring, and every radial one says its play class', () => {
   const bearings = sets.filter((s) => s.set.part === 'bearing');
   assert.deepEqual(bearings.map((b) => b.name).sort(), [
@@ -66,16 +68,12 @@ test('every bearing is a real ring, and every radial one says its play class', (
     name,
     set: { rules: r },
   } of bearings) {
-    assert.ok(
-      r.outer_diameter.value > r.bore.value && r.bore.value > 0 && r.width.value > 0,
-      `${name}: outer > bore > 0 and width > 0`,
-    );
+    assert.ok(r.bore.value > 0 && r.width.value > 0, `${name}: bore > 0 and width > 0`);
     assert.ok(r.static_rating.value > 0 && r.dynamic_rating.value > 0, `${name}: rated`);
     if (r.type.value !== 'thrust') assert.ok(r.radial_play, `${name}: a radial bearing has a radial play class`);
-    if (r.type.value === 'flanged')
-      assert.ok(r.flange_diameter.value > r.outer_diameter.value, `${name}: the flange stands out`);
+    if (r.type.value === 'flanged') assert.ok(r.flange_diameter, `${name}: a flanged bearing gives its flange`);
     if (r.type.value === 'thrust')
-      assert.ok(r.housing_washer_bore.value > r.bore.value, `${name}: the housing washer clears the shaft`);
+      assert.ok(r.housing_washer_bore, `${name}: a thrust bearing gives its housing washer`);
   }
 });
 

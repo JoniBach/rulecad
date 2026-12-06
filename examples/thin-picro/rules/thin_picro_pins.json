@@ -6,57 +6,65 @@
    "value": 59.67,
    "unit": "mm",
    "rule": "Module length, end to end",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "height": {
    "value": 21.04,
    "unit": "mm",
    "rule": "Module height, bottom edge to top edge",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "half_hole": {
    "value": 1.3,
    "unit": "mm",
    "rule": "Castellated half hole: drill",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "half_pad": {
    "value": 1.7,
    "unit": "mm",
    "rule": "Castellated half hole: its round pad",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "header_hole": {
    "value": 1,
    "unit": "mm",
    "rule": "Header hole: drill (a 0.64 mm square pin)",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "header_pad_w": {
    "value": 3,
    "unit": "mm",
    "rule": "Header pad: long side, from the half hole inwards",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "header_pad_h": {
    "value": 1.7,
    "unit": "mm",
    "rule": "Header pad: short side",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   },
   "pitch": {
    "value": 2.54,
    "unit": "mm",
    "rule": "Pin pitch",
-   "kind": "design",
-   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs"
+   "kind": "derived",
+   "source": "thin-picro/module@0.7.1, read from its KiCad board (cad export) by scripts/module-pins.mjs",
+   "checked": "2026-11-21"
   }
  },
  "footprints": {

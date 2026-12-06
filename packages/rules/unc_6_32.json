@@ -3,7 +3,7 @@
   "name": "unc_6_32",
   "part": "thread",
   "interface": {"screw_clearance":"clearance","screw_head":"head","screw_head_height":"head_height"},
-  "variants": {"6-32x3.8":{"kind":"community","source":"CNC Kitchen, heat-set insert dimensions and design guidelines (the maker's own sheet), https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf, with its guide page https://www.cnckitchen.com/blog/tipps-amp-tricks-fr-gewindeeinstze-im-3d-druck-3awey","values":{"insert_length":3.8,"insert_depth":4.8}}},
+  "variants": {"6-32x3.8":{"kind":"community","source":"CNC Kitchen, heat-set insert dimensions and design guidelines (the maker's own sheet), https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf, with its guide page https://www.cnckitchen.com/blog/tipps-amp-tricks-fr-gewindeeinstze-im-3d-druck-3awey","checked":"2026-11-15","values":{"insert_length":3.8,"insert_depth":4.8}}},
   "rules": {
     "thread_form": { "value": "unified", "rule": "A unified inch thread (60° flanks), coarse series", "kind": "spec", "source": "ASME B1.1 (unified inch screw threads), as tabulated at https://en.wikipedia.org/wiki/Unified_Thread_Standard and in the thread columns of https://www.fasten.it/norms/norm/asme_b18.3_table_1a", "checked": "2026-11-14" },
     "thread": { "value": "6-32 UNC", "rule": "The thread as it is written: 6-32 UNC is a #6 gauge screw (0.138 in across) with 32 threads to the inch", "kind": "spec", "source": "ASME B1.1 (unified inch screw threads), as tabulated at https://en.wikipedia.org/wiki/Unified_Thread_Standard and in the thread columns of https://www.fasten.it/norms/norm/asme_b18.3_table_1a", "checked": "2026-11-14" },

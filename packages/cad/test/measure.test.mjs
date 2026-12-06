@@ -86,6 +86,8 @@ test('cad measure and cad match: a model measured into draft rules, and a design
       '--no-pictures',
       '--rules',
       'tray',
+      '--source',
+      'https://example.com/soap-tray',
       '--licence',
       'CC BY-NC-SA 4.0',
       '--line',
@@ -96,9 +98,10 @@ test('cad measure and cad match: a model measured into draft rules, and a design
     assert.match(measured, /licence "CC BY-NC-SA 4.0" limits reuse/);
     const rules = JSON.parse(fs.readFileSync(path.join(ws, 'rules/tray.json'), 'utf8')).rules;
     assert.equal(rules.size_x.value, 40);
-    assert.equal(rules.size_x.kind, 'derived');
+    assert.equal(rules.size_x.kind, 'estimate');
+    assert.equal(rules.size_x.source, 'https://example.com/soap-tray');
     assert.equal(rules.size_x.licence, 'CC BY-NC-SA 4.0');
-    cad.refused(/already exists/, 'measure', file, '--no-pictures', '--rules', 'tray');
+    cad.refused(/already exists/, 'measure', file, '--no-pictures', '--rules', 'tray', '--source', 'a page');
   } finally {
     done();
   }

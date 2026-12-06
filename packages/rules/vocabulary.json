@@ -1,6 +1,6 @@
 {
-  "_doc": "The names rule sets share for what a part mounts by and what it does, so one piece of code can read any of them: a motor, a bearing, a driver, a screw. A set with \"part\" uses these names directly. An older set keeps its own names and says which is which in \"interface\". \"checks\" says what must hold between a part's figures (a head wider than its clearance hole). A field marked \"list\" holds a list, in ascending order; one marked \"points\" holds points of that many numbers each, one after another, in the order they are. A thread's older names are its vocabulary: clearance is the normal clearance hole, head and head_height the socket cap head, nut_flats and nut_height the hexagon nut. A profile (a beam's section), a slot family, a slot nut and a bought fitting for a frame are parts too: a profile names its slot family on each face, the thread its bores tap to and its material by their rule sets, and \"drafts\" holds every field of those parts with a starting value, in the order cad rules draft writes them. A rail is a miniature linear guide: its rail, its standard carriage in the set's rules and its long carriage as a variant, with the carriage's load and moment ratings. A workspace's joins set (part joins) holds how stiff each kind of join between beams is, written by cad measured from the joint rig; it has no file in the kit, which starts from @rulecad/frames' estimates. Read by cad rules check and cad rules draw.",
-  "units": ["mm", "deg", "kg", "g", "N m", "N", "V", "A", "ohm", "mH", "rpm", "rpm/V", "Hz", "s", "degC", "g cm2", ":1", "teeth", "A/V", "mT", "W", "bit", "N/strain", "N/strain/mm", "MPa", "mm²", "mm³", "mm⁴", "kg/m", "mm/m", "deg/m", "N/mm", "N mm/rad", "EUR", "GBP", "USD", "EUR/kg", ""],
+  "_doc": "The names rule sets share for what a part mounts by and what it does, so one piece of code can read any of them: a motor, a bearing, a driver, a screw. A set with \"part\" uses these names directly. An older set keeps its own names and says which is which in \"interface\". \"checks\" says what must hold between a part's figures (a head wider than its clearance hole). A check with \"when\" holds only where the set's rules have those values (a square pattern of holes sits inside the motor's face; a servo's pair of holes is out in its tabs). \"ranges\" holds a figure of any set, part or not, that has a rule by that name, to its unit and to what such a figure can be: a density in g/cm³ (a figure in kg/m³ is a thousand times out), a Poisson ratio from 0 to 0.5, a printer's layer under a millimetre. Every set's units are among \"units\". A field marked \"list\" holds a list, in ascending order; one marked \"points\" holds points of that many numbers each, one after another, in the order they are. A thread's older names are its vocabulary: clearance is the normal clearance hole, head and head_height the socket cap head, nut_flats and nut_height the hexagon nut. A profile (a beam's section), a slot family, a slot nut and a bought fitting for a frame are parts too: a profile names its slot family on each face, the thread its bores tap to and its material by their rule sets, and \"drafts\" holds every field of those parts with a starting value, in the order cad rules draft writes them. A rail is a miniature linear guide: its rail, its standard carriage in the set's rules and its long carriage as a variant, with the carriage's load and moment ratings. A workspace's joins set (part joins) holds how stiff each kind of join between beams is, written by cad measured from the joint rig; it has no file in the kit, which starts from @rulecad/frames' estimates. Read by cad rules check and cad rules draw.",
+  "units": ["mm", "deg", "kg", "g", "N m", "N", "V", "A", "ohm", "mH", "rpm", "rpm/V", "Hz", "s", "degC", "g cm2", ":1", "teeth", "A/V", "mT", "W", "bit", "N/strain", "N/strain/mm", "MPa", "mm²", "mm³", "mm⁴", "kg/m", "mm/m", "deg/m", "N/mm", "N mm/rad", "EUR", "GBP", "USD", "EUR/kg", "g/cm³", "1/K", "°C", "°", "T", "pins", "A/mm²", "mm³/s", "J", ""],
   "prefixes": ["body_", "boss_", "shaft_", "mount_", "cable_", "horn_", "screw_", "clearance_", "head_", "button_", "countersunk_", "hex_head_", "pan_head_", "nut_", "square_nut_", "lock_nut_", "washer_", "set_screw_", "insert_", "pilot_", "tap_", "slot_", "bore_", "corner_bore_", "corner_hollow_", "cavity_", "lip_", "floor_", "flank_", "track_", "cells_", "chamber_", "inertia_", "section_", "cut_", "tongue_", "rail_", "carriage_", "moment_", "wheel_", "spacer_", "eccentric_"],
   "fields": {
     "type": { "choice": ["stepper", "dc", "servo", "brushless", "radial", "flanged", "thrust"], "says": "what sort of motor, or of bearing" },
@@ -402,6 +402,36 @@
     ],
     "slot_nut": [
       { "ascending": ["tongue_width", "width"], "says": "a slot nut's tongue is narrower than the nut it stands on" }
+    ],
+    "bearing": [
+      { "ascending": ["bore", "outer_diameter"], "says": "a bearing's bore is inside its outside" },
+      { "ascending": ["outer_diameter", "flange_diameter"], "says": "a flange stands out from the bearing's outside" },
+      { "ascending": ["bore", "housing_washer_bore", "outer_diameter"], "says": "a thrust bearing's housing washer clears the shaft and is inside the bearing's outside" }
+    ],
+    "linear_bearing": [
+      { "ascending": ["bore", "outer_diameter"], "says": "a bearing's bore is inside its outside" }
+    ],
+    "idler": [
+      { "ascending": ["bore", "outer_diameter"], "says": "an idler's bore is inside its outside" }
+    ],
+    "pulley": [
+      { "ascending": ["bore", "outer_diameter"], "says": "a pulley's bore is inside its outside" }
+    ],
+    "motor": [
+      { "when": { "mount_pattern": "square" }, "ascending": ["mount_hole_spacing", "body_width"], "says": "a square pattern of holes is inside the motor's face" },
+      { "when": { "mount_pattern": "square" }, "ascending": ["mount_hole_spacing", "body_diameter"], "says": "a square pattern of holes is inside the motor's face" },
+      { "when": { "mount_pattern": "pair" }, "ascending": ["mount_hole_spacing", "mount_tab_length"], "says": "a pair of holes is inside the tabs they go through" },
+      { "ascending": ["shaft_diameter", "body_width"], "says": "a shaft is narrower than the motor it comes out of" },
+      { "ascending": ["shaft_diameter", "body_diameter"], "says": "a shaft is narrower than the motor it comes out of" }
+    ],
+    "driver": [
+      { "ascending": ["row_spacing", "body_width"], "says": "a driver's two rows of pins are inside its board" }
     ]
+  },
+  "ranges": {
+    "density": { "unit": "g/cm³", "low": 0.01, "high": 23, "says": "a density in g/cm³, from a foam's to osmium's (22.6): a figure in kg/m³ is a thousand times out" },
+    "poisson": { "unit": null, "low": 0, "high": 0.5, "says": "a Poisson ratio, a plain number from 0 to 0.5 (rubber's): above a half no solid material has one" },
+    "modulus": { "unit": "MPa", "low": 0.1, "high": 1200000, "says": "a stiffness in MPa, from a soft rubber's to diamond's: a figure in GPa is a thousand times out" },
+    "layer": { "unit": "mm", "low": 0.01, "high": 1, "says": "a printed layer's height in mm, under a millimetre" }
   }
 }

@@ -94,3 +94,22 @@ export function schemaFindings(json, kind, file) {
     refs: { file, path: x.path },
   }));
 }
+
+// What a rule set needs to be traced (each rule's kind, source and checked date) and the shape of its variants are
+// required by the rules schema, and cad rules check fails a set without them. A design that uses such a set is warned
+// of it, not failed: the schema asked for none of it before (issue #387), and its figures are read as they were
+const traceOnly = (x) =>
+  /^variants\./.test(x.path) ||
+  /^rules\.[^.]+\.(?:kind|source|checked)$/.test(x.path) ||
+  (/^rules\.[^.]+$/.test(x.path) && /^needs "(?:kind|source|checked)"$/.test(x.message));
+
+/** Problems with a rule set's file as findings, for cad check of a design that uses it: what is missing of its trace
+ * (kind, source, checked) warns, anything else fails. @param {any} json @param {string} file */
+export function ruleSetSchemaFindings(json, file) {
+  return validate(json, schema('rules')).map((x) => ({
+    level: traceOnly(x) ? 'warn' : 'fail',
+    text: `${file}: ${x.path}: ${x.message}${traceOnly(x) ? ' (cad rules check fails the set until it says this)' : ''}`,
+    code: 'schema',
+    refs: { file, path: x.path },
+  }));
+}

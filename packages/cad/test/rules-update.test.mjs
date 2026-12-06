@@ -19,7 +19,7 @@ function oldCopy() {
   const set = kitSet('mx');
   set.rules.cutout = { ...set.rules.cutout, value: 13.8, kind: 'estimate', checked: '2020-01-01' };
   set.rules.plate = { ...set.rules.plate, value: 1.45, kind: 'measured', checked: '2020-01-01', source: 'calipers' };
-  set.rules.housing = { ...set.rules.housing, value: 15.8, checked: '2099-01-01', source: 'my own switch' };
+  set.rules.housing = { ...set.rules.housing, value: 15.8, checked: '2026-12-01', source: 'my own switch' };
   set.rules.my_gap = {
     value: 0.3,
     unit: 'mm',

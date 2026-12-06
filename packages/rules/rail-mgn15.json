@@ -3,8 +3,8 @@
   "name": "rail-mgn15",
   "part": "rail",
   "variants": {
-    "MGN15C": {"kind": "spec", "source": "HIWIN MG Series catalogue 2025 (G99TE24-2410), section 2-4, the MGN dimension table: https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf", "values": {}},
-    "MGN15H": {"kind": "spec", "source": "HIWIN MG Series catalogue 2025 (G99TE24-2410), section 2-4, the MGN dimension table: https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf", "values": {"carriage_length": 58.8, "carriage_length_max": 59.4, "carriage_body_length": 43.4, "carriage_hole_x": 25, "carriage_mass": 0.092, "dynamic_rating": 6370, "static_rating": 9110, "moment_roll": 73.5, "moment_pitch": 57.82, "moment_yaw": 57.82, "carriage_stiffness": 134000}}
+    "MGN15C": {"kind": "spec", "source": "HIWIN MG Series catalogue 2025 (G99TE24-2410), section 2-4, the MGN dimension table: https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf", "checked": "2026-11-17", "values": {}},
+    "MGN15H": {"kind": "spec", "source": "HIWIN MG Series catalogue 2025 (G99TE24-2410), section 2-4, the MGN dimension table: https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf", "checked": "2026-11-17", "values": {"carriage_length": 58.8, "carriage_length_max": 59.4, "carriage_body_length": 43.4, "carriage_hole_x": 25, "carriage_mass": 0.092, "dynamic_rating": 6370, "static_rating": 9110, "moment_roll": 73.5, "moment_pitch": 57.82, "moment_yaw": 57.82, "carriage_stiffness": 134000}}
   },
   "rules": {
     "rail_width": {"value": 15, "unit": "mm", "rule": "The rail's width across (WR)", "kind": "spec", "source": "HIWIN MG Series catalogue 2025 (G99TE24-2410), section 2-4, the MGN dimension table: https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf", "checked": "2026-11-17"},

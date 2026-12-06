@@ -47,7 +47,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.match(ok(ws, ['check', 'home/tag:long']), /88 × 28 × [\d.]+ mm/, 'the long variant: 80 mm with its brim');
     assert.match(ok(ws, ['check', 'home/box']), /2 poses checked: shut, open/);
     const rules = JSON.parse(fs.readFileSync(path.join(ws, 'rules/basemodel.json'), 'utf8')).rules;
-    assert.equal(rules.size_x?.kind, 'derived', 'the measured model became draft rules');
+    assert.equal(rules.size_x?.kind, 'estimate', 'the measured model became draft rules');
     assert.match(ok(ws, ['check', 'home/arm']), /arm down: moves [\d.]+ mm under 10 N/);
     assert.match(ok(ws, ['check', 'home/pad']), /matrix: 4 keys on 2 rows × 2 columns/);
     // the pad in its case (chapter 6): the board's own M2 holes followed into insert bosses from v.fixings, and the screws on the list

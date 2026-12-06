@@ -1,0 +1,8 @@
+{
+  "check": "rule-set",
+  "about": "PLA's density 1260 under g/cm³ (kg/m³ written as g/cm³) is outside what any material's density can be",
+  "finding": "rules-data-3",
+  "code": "rules.sense",
+  "level": "fail",
+  "text": "density"
+}
