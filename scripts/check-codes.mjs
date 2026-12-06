@@ -112,7 +112,7 @@ export function codesTested(codes, { root = ROOT, tests = TESTS, defects = DEFEC
     for (const file of filesUnder(dir, root)) {
       const lines = fs
         .readFileSync(path.join(root, file), 'utf8')
-        .split('\n')
+        .split(/\r?\n/)
         .map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'));
       // whether the lines round line i expect a fail or a warn (or, with refusals, a refusal)
       const expects = (i, refusals = true) =>
