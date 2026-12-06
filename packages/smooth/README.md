@@ -36,10 +36,42 @@ const { json, changed, dropped, trimmed } = smoothCircuit(circuitJson, { movable
 - **Result:** `json` is a copy with the changed tracks replaced. `routes` maps each changed track's `pcb_trace_id`
   to its new route.
 
-For any other board description, `smooth(tracks, obstacles, { clearance, outline, edge })` does the geometry:
-`tracks` are `{ route, net }`, and `obstacles` are `{ layer, net, shape }`. A `shape` is `{ circle: { x, y, r } }`,
-`{ capsule: { a, b, r } }` or `{ polygon: [{ x, y }, ...] }`. The layer may be `'*'` for every layer, and an
-optional `clear` overrides the clearance.
+## Any other board: `smooth()`
+
+For any other board description, `smooth(tracks, obstacles, { clearance, outline, edge })` does the geometry. All
+sizes are in millimetres.
+
+- **Tracks:** a list of `{ route, net }`. `route` is the track's points in order. A point is `{ x, y, width, layer }`:
+  where the track's centre line runs, how wide its copper is there (above 0), and the layer it is on (any name, such as
+  `'top'`). Circuit JSON's `{ route_type: 'wire', x, y, width, layer }` is the same thing. A via is
+  `{ route_type: 'via', x, y }`: it stays where it is, and ends a run. `net` is anything you can compare; copper of the
+  track's own net is not in its way.
+- **Obstacles:** a list of `{ layer, net, shape }`, everything the tracks keep clear of. A `shape` is
+  `{ circle: { x, y, r } }`, `{ capsule: { a, b, r } }` (a track or a pill: the line from `a` to `b`, `r` either side)
+  or `{ polygon: [{ x, y }, ...] }`. The layer may be `'*'` for every layer, and an optional `clear` overrides the
+  clearance for that obstacle. Pass `[]` when nothing is in the way.
+- **Options:** `clearance`, copper to copper (default 0.1); `outline`, the board's edge as a list of `{ x, y }` (default
+  none); `edge`, how far copper keeps from it (default 0.2). Each is a number, 0 or more.
+- **What comes back:** a list of routes, one for each track in the order given: the track's own points, with the bends
+  it no longer needs left out. The points kept are the very objects you passed in; where a sharp bend is cut across, the
+  new points are copies of the bend's point, moved. Nothing you pass in is changed.
+- **What it refuses:** anything it can't read is an error that names it, such as "smooth: track 2, point 5 has no width"
+  or "smooth: clearance must be a number of mm, 0 or more, not NaN". A point given as a pair `[x, y]`, a point with no
+  width or layer, and tracks or obstacles that aren't lists are all refused, rather than smoothed through copper it
+  can't see.
+
+```js
+import { smooth } from '@rulecad/smooth';
+
+// One track, 0.2 mm wide, that wiggles on its way from (0, 0) to (10, 0); a pad of another net sits under its middle
+const point = (x, y) => ({ x, y, width: 0.2, layer: 'top' });
+const track = { net: 'LED', route: [point(0, 0), point(3, 0.4), point(5, 1), point(7, 0.3), point(10, 0)] };
+const pad = { layer: 'top', net: 'GND', shape: { circle: { x: 5, y: 0, r: 0.5 } } };
+
+const [route] = smooth([track], [pad], { clearance: 0.15 });
+console.log(route.map((p) => [p.x, p.y]));
+// [ [ 0, 0 ], [ 5, 1 ], [ 10, 0 ] ]: the wiggles are gone, and the track still goes round the pad
+```
 
 ## Finishing: square exits and no acute angles
 
