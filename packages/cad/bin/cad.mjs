@@ -689,6 +689,10 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     console.log(
       `  the output moves ${sig(r.mechanism.travel)} mm its way for ${sig(r.mechanism.input)} mm of push: an advantage of ${sig(r.mechanism.advantage)}`,
     );
+  if (r.mechanism?.barelyMoves)
+    console.log(
+      `  warning: this mechanism barely moves: its output ${r.mechanism.travel < 0 ? 'goes the wrong way' : `travels less than the ${sig(r.mechanism.firstTravel)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Run it again with the volume a hair either side (a ten-thousandth more or less)${r.stress ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+    );
   if (r.stress && r.mechanism)
     console.log(
       `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along`,

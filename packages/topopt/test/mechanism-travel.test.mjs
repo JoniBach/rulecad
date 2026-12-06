@@ -43,7 +43,14 @@ test("a mechanism that barely moves says so: a field and a warning, against the 
   const warning = (short.warnings || []).find((w) => /barely moves/.test(w));
   assert.ok(warning, JSON.stringify(short.warnings));
   assert.match(warning, /the even block the optimiser started from moved it/);
-  assert.match(warning, /volume a hair either side/);
+  assert.match(warning, /volume a hair either side \(say 0\.3001 or 0\.2999 in place of 0\.3\)/);
+  // (the volume it suggests is the problem's own, a hair either side)
+  const other = optimise(inverter({ steps: 3, volume: 0.4 }));
+  assert.equal(other.mechanism.barelyMoves, true);
+  assert.match(
+    other.warnings.find((w) => /barely moves/.test(w)),
+    /say 0\.4001 or 0\.3999 in place of 0\.4\)/,
+  );
   // Optimised to the end, the output moves several times as far as the first step's, and nothing is said
   const done = optimise(inverter({ steps: 400 }));
   assert.ok(done.mechanism.travel > 5 * done.mechanism.firstTravel, JSON.stringify(done.mechanism));

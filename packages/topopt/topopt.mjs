@@ -2035,6 +2035,9 @@ function climb(sub, lambda, here, direction) {
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
  *   { peak, surface }, the peak of the part as drawn (each cell solid at half density or more, else empty) at the cells'
  *   centres and at its surface (MPa), and warnings says when the result ends more than a tenth grey;
+ *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
+ *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
+ *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
@@ -2450,9 +2453,11 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
   // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
   // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
   const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
+  // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
+  const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
   if (still)
     warnings.push(
-      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say 0.3001 or 0.2999 in place of 0.3)${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
     );
   m.physical(x, beta);
   // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
