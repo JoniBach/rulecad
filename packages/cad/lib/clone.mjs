@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const nodePath = path;
 import { WS } from './workspace.mjs';
+import { checkDesign, writeDesign } from './own-files.mjs';
 import { pcbEngine } from './design.mjs';
 import { MESH_LIMITS } from './mesh.mjs';
 
@@ -274,9 +275,8 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         if (wrl) {
           const triangles = wrlMesh(wrl).map((t) => t.map((v) => v.map((n) => Math.round(n * 1e3) / 1e3)));
           const file = `models/${dir}/${name}.json`;
-          fs.mkdirSync(nodePath.join(WS, nodePath.dirname(file)), { recursive: true });
-          fs.writeFileSync(
-            nodePath.join(WS, file),
+          writeDesign(
+            nodePath.join(WS, file), // (never through a link: own-files.mjs)
             JSON.stringify({ source: src.url || src.file, licence: src.licence, triangles }),
           );
           out[path] = { mesh: file, licence: src.licence };
@@ -300,6 +300,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           : 'no licence: only its size is used, drawn as a box',
       };
     } catch (e) {
+      if (e.code === 'design.link') throw e; // (a link where the model goes: refused aloud, never passed over)
       notes.push(`no 3D model for ${modelName(path, got)}: ${e.message}`);
     }
   }
@@ -316,6 +317,10 @@ export async function cloneBoard(ref, name, o = {}) {
       'usage: cad clone <board.kicad_pcb | GitHub link> <name> [--source <link>] [--licence <licence>] [--force]  (name: lower case, digits and _)',
     );
   const to = path.join(WS, 'rules', `${name}.json`);
+  // never written through a link, a dangling one included (own-files.mjs): the rule set and the models' folder are
+  // held to the guard before anything is fetched or written
+  checkDesign(to);
+  if (!o.noModels) checkDesign(path.join(WS, 'models'), { folder: true });
   if (fs.existsSync(to) && !o.force) throw new Error(`rules/${name}.json already exists (--force to replace it)`);
   const { fromKicadPcb, clone, learnPlacement, wrlMesh, stepBounds } = await pcbEngine();
   if (!learnPlacement) throw new Error('cad clone needs @rulecad/pcb 0.3.8 or later: npm install @rulecad/pcb@latest');
@@ -344,8 +349,7 @@ export async function cloneBoard(ref, name, o = {}) {
   };
   if (circuit.thickness) rules.thickness = rule(circuit.thickness, 'mm', "The source board's thickness");
   const doc = `Cloned from ${got.source} by cad clone: the circuit of a published board (its parts, pads, nets, planes and outline), for @rulecad/pcb's clone() to redraw by rules.${got.licence ? ` Licence: ${got.licence}.` : ' Licence unknown: find it before sharing anything made from this.'}${reciprocal(got.licence) ? ' Boards made from it must be shared under the same licence, with their design files.' : ''}`;
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.writeFileSync(
+  writeDesign(
     to,
     `${JSON.stringify({ _doc: doc, name, ...(got.licence ? { licence: got.licence } : {}), rules, circuit }, null, 1)}\n`,
   );

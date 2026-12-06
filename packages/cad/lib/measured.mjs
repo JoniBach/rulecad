@@ -22,6 +22,7 @@ import { CadError } from './errors.mjs';
 import { paths, WS, RULE_DIRS, printerOf } from './workspace.mjs';
 import { peekRuleSet, insideWorkspace } from './rules.mjs';
 import { readOwnText } from './host.mjs';
+import { checkDesign, writeDesign, writeOutput } from './own-files.mjs';
 import { buildAssembly, checkAssembly, assemblyPath } from './assembly.mjs';
 import { slotModel, JOIN_SET, joinRuleSet } from '@rulecad/frames';
 import { fixingsContext } from './design.mjs';
@@ -201,8 +202,11 @@ function ruleFile(name) {
     );
   const set = name.slice(0, dot),
     rule = name.slice(dot + 1);
-  const file = path.join(WS, 'rules', `${set}.json`),
-    from = RULE_DIRS.map((d) => path.join(d, `${set}.json`)).find((f) => fs.existsSync(f));
+  const file = path.join(WS, 'rules', `${set}.json`);
+  // the workspace's copy is written, so never through a link (own-files.mjs): a rules/<set>.json that is a link to a
+  // file not there yet (fs.existsSync says false) would otherwise have the kit's set copied outside through it
+  checkDesign(file);
+  const from = RULE_DIRS.map((d) => path.join(d, `${set}.json`)).find((f) => fs.existsSync(f));
   // the joins set has no file in the kit: the workspace's copy starts from @rulecad/frames' estimates
   if (set === JOIN_SET && !from) {
     const text = JSON.stringify(joinRuleSet(), null, 2) + '\n';
@@ -705,9 +709,9 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   const texts = new Map();
   for (const w of writes)
     texts.set(w.file, { ...w, text: setAt(texts.get(w.file)?.text ?? w.text, ['rules', w.key], w.entry) });
+  insideWorkspace(ledgerFile(project)); // (the ledger, written after them, held to the guard before the first set is)
   for (const [file, w] of texts) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, w.text);
+    writeDesign(file, w.text); // (never through a link: own-files.mjs)
     if (w.copied) console.error(w.copied);
   }
   // (with no assembly there are no checks to run again: nothing is said to have moved)
@@ -1205,8 +1209,8 @@ export function writeTable(file, table) {
     a = text.indexOf(MARK[0]),
     b = text.indexOf(MARK[1]);
   const block = `${MARK[0]}\n${table}\n${MARK[1]}`;
-  fs.writeFileSync(
-    file,
+  writeOutput(
+    file, // (a file of the workspace never through a link, nor one with a second name elsewhere: own-files.mjs)
     a >= 0 && b > a
       ? text.slice(0, a) + block + text.slice(b + MARK[1].length)
       : `${text}${text && !text.endsWith('\n') ? '\n' : ''}\n${block}\n`,

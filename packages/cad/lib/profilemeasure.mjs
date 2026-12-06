@@ -12,7 +12,7 @@ import { WS, paths, RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { picture } from './preview.mjs';
 import { AXES, axisOf, readMesh, bounds, section, profiles, loops as chain, limitingLicence } from './mesh.mjs';
-import { writeOutput } from './own-files.mjs';
+import { writeOutput, checkDesign, writeDesign } from './own-files.mjs';
 
 const f2 = (n) => fmt(Math.round(n * 100) / 100),
   r2 = (n) => Math.round(n * 100) / 100,
@@ -480,6 +480,9 @@ export async function measureProfile(file, o = {}) {
     throw new Error(
       "this is the kit's own rules folder: a measured outline goes into a workspace of your own, never into the kit",
     );
+  // never written through a link, a dangling one included (own-files.mjs): both held to the guard before anything
+  checkDesign(to);
+  checkDesign(outlineTo);
   if ((fs.existsSync(to) || fs.existsSync(outlineTo)) && !o.force)
     throw new Error(`rules/${name}.json or its outline already exists (--force to replace them)`);
   const read =
@@ -664,12 +667,12 @@ export async function measureProfile(file, o = {}) {
   }
   const doc = `A draft profile, measured from ${path.basename(file)} by cad measure --profile (${read.says}). kind derived: read off someone else's model, so check each figure against the bar in hand, name its maker and series, and add what a model cannot say: the alloy, a material set (for its mass), the thread its bore taps to and the lengths it is sold in. Its outline is rules/outlines/${name}.json, which the check and the drawing use in place of a drawn one${others.length || feat.hollows.length ? `; it also holds ${[others.length ? `${others.length} round hole${others.length === 1 ? '' : 's'} off the cells' middles` : '', feat.hollows.length ? `${feat.hollows.length} hollow${feat.hollows.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} that the rules do not name` : ''}.${o.licence ? ` The model's licence: ${o.licence}.` : ''} The outline is the model's shape: it stays in this workspace.`;
   written.push([to, { _doc: doc, name, part: 'profile', rules }]);
-  fs.mkdirSync(path.dirname(outlineTo), { recursive: true });
-  fs.writeFileSync(
+  for (const [f] of written) checkDesign(f); // (a slot family's set too, before the first file is written)
+  writeDesign(
     outlineTo,
     `${JSON.stringify({ _doc: `The section of ${path.basename(file)}, measured by cad measure --profile. It is the model's shape: keep it in this workspace.`, name, unit: 'mm', source, licence: o.licence || "not given: find the model's terms before sharing this", checked: stamp, loops })}\n`,
   );
-  for (const [f, set] of written) fs.writeFileSync(f, `${JSON.stringify(set, null, 2)}\n`);
+  for (const [f, set] of written) writeDesign(f, `${JSON.stringify(set, null, 2)}\n`);
   // ---- the report ----
   for (const g of groups)
     console.log(

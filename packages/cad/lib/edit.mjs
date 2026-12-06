@@ -14,6 +14,7 @@ import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed } from './fittings.mjs';
+import { checkDesign, writeDesign } from './own-files.mjs';
 
 // A value from the command line: a number if it is one, otherwise an expression (or a name) as text
 export const parseValue = (s) =>
@@ -106,7 +107,7 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
     throw Object.assign(e, { file: d.json, message: `not changed: ${e.message}` });
   }
   const written = !dryRun && text !== before;
-  if (written) fs.writeFileSync(d.json, text);
+  if (written) writeDesign(d.json, text); // (whole, never through a link: own-files.mjs)
   return { file: d.json, changed: Object.keys(changes), written, ...(dryRun ? { dryRun: true } : {}) };
 }
 
@@ -203,7 +204,7 @@ export function fastenFromFitsEdit(ref, found, { screw, dryRun = false } = {}) {
   const added = found.map((g) => ({ ...g.fasten, ...(screw ? { screw } : {}) }));
   for (const x of added) text = appendAt(text, ['fasten'], x);
   checked(file, text, 'assembly');
-  if (!dryRun) fs.writeFileSync(file, text);
+  if (!dryRun) writeDesign(file, text); // (whole, never through a link: own-files.mjs)
   return { file, added, written: !dryRun, ...(dryRun ? { dryRun: true } : {}) };
 }
 
@@ -635,10 +636,9 @@ function finish({ ref, file, before, text, kind, changes, dryRun, touched, findi
   }
   findings.push(...extra);
   const written = !dryRun && text !== before;
-  if (written) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
-  }
+  // A file made (a new project or assembly) or edited is never written through a link (own-files.mjs): an edited one
+  // hard-linked to a second name elsewhere, which readOwnText reads, is refused too, not rewritten in place
+  if (written) writeDesign(file, text);
   return { file, written, ...(dryRun ? { dryRun: true } : {}), changes, findings };
 }
 // The list entry a path is in: 'joins.3.kind' → ['joins', 3]
@@ -1261,9 +1261,10 @@ export function newObject(ref, { dryRun = false } = {}) {
     { level: 'pass', text: 'matches the object schema', code: 'schema' },
   ];
   if (!dryRun) {
-    fs.mkdirSync(objects, { recursive: true });
-    files.forEach((f, i) => fs.writeFileSync(f, texts[i]));
-    if (text !== before) fs.writeFileSync(pj, text);
+    // never through a link (own-files.mjs): every file held to the guard before the first is written
+    for (const f of text !== before ? [...files, pj] : files) checkDesign(f);
+    files.forEach((f, i) => writeDesign(f, texts[i]));
+    if (text !== before) writeDesign(pj, text);
   }
   return {
     file: files[1],
@@ -1344,6 +1345,7 @@ export function newAssembly(
   } catch (e) {
     throw Object.assign(e, { message: e.message.replace(/^not changed: /, 'not made: ') });
   } // checked before anything is written, the project too
+  if (!dryRun) for (const f of hasProject ? [file] : [file, projectFile(project)]) checkDesign(f); // (nor through a link: own-files.mjs)
   const made = [];
   if (!hasProject) made.push(newProject(project, { ...projectFields, dryRun }));
   const r = finish({ ...args, dryRun });

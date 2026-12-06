@@ -1,10 +1,11 @@
 // Rules from files: the variables and expressions of @rulecad/variables, with rule sets read from the workspace's rules/
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
-import fs from 'node:fs';
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
 import { RULE_DIRS, WS, readOwnText } from './workspace.mjs';
 import { plainName } from './names.mjs';
+import { checkDesign, inWorkspace, writeDesign } from './own-files.mjs';
+import { CadError } from './errors.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 
 export { ANCHORS, isName, options, checkName, evaluate, fmt } from '@rulecad/variables';
@@ -21,35 +22,36 @@ export function loadRuleSet(name, dir) {
   const own = path.join(WS, 'rules', `${name}.json`);
   if (!dir && file !== own) {
     insideWorkspace(own);
-    host.writeText(own, readOwnText(file));
+    if (host.name === 'node')
+      writeDesign(own, readOwnText(file)); // (whole, never through a link: own-files.mjs)
+    else host.writeText(own, readOwnText(file)); // (a workspace in memory has no links)
     console.error(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
   }
   // (a release's own rules are read from its folder: the workspace's copy may have been measured again since)
   return readJson(dir ? file : own);
 }
 /**
- * `file` (a rule set about to be written into the workspace's rules/) if no folder or file on its way down from the
- * workspace is a link, else an error naming the link. A workspace can come from anyone, and git can carry a link: a
- * rules/ folder that links to a folder elsewhere, or a rules/<name>.json that links to a file not yet made, would have
- * the copy written outside the workspace.
+ * `file` (a rule set, AGENTS.md or another file about to be written into the workspace) if no folder or file on its way
+ * down from the workspace is a link, and the file is not hard-linked to a second name elsewhere; else an error naming
+ * the link (code design.link). A workspace can come from anyone, and git can carry a link: a rules/ folder that links
+ * to a folder elsewhere, or a rules/<name>.json that links to a file not yet made, would have the copy written outside
+ * the workspace. The one guard (cache-file.mjs notOwn, through own-files.mjs checkDesign) for this, the design files
+ * and cad's outputs. A file outside the workspace (a path the user gave) is returned as it is.
  * @param {string} file
  * @returns {string}
  */
 export function insideWorkspace(file) {
   if (host.name !== 'node') return file; // (a workspace in memory has no links)
-  const top = path.resolve(WS); // (the workspace's own folder may be reached by a link: only what is inside it counts)
-  for (let p = path.resolve(file); p.startsWith(top + path.sep); p = path.dirname(p)) {
-    let link = false;
-    try {
-      link = fs.lstatSync(p).isSymbolicLink();
-    } catch {
-      // (not there yet: nothing to follow)
-    }
-    if (link)
-      throw new Error(
-        `${path.relative(WS, p)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace. Make ${path.relative(WS, p)} a folder or file of the workspace's own`,
+  if (!inWorkspace(file)) return file;
+  checkDesign(file, {
+    refuse: (bad) => {
+      throw new CadError(
+        'design.link',
+        `${path.relative(WS, bad)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace (a file with a second name elsewhere, a hard link, counts as a link). Make ${path.relative(WS, bad)} a plain folder or file of the workspace's own`,
+        { file: bad },
       );
-  }
+    },
+  });
   return file;
 }
 // A rule set read as it is, the workspace's if it has one: for figures a check only reads, leaving the workspace alone.

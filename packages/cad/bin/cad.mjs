@@ -59,7 +59,14 @@ import { CadError, errorData, near } from '../lib/errors.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
-import { writeOutput, madeElsewhere } from '../lib/own-files.mjs';
+import {
+  writeOutput,
+  madeElsewhere,
+  checkDesign,
+  writeDesign,
+  removeDesign,
+  copyDesignFolder,
+} from '../lib/own-files.mjs';
 import {
   optimised,
   ownResults,
@@ -1083,7 +1090,7 @@ function updateRules(name) {
     was = (k) => `${said(u.copy.rules[k]?.value)} here, ${said(u.kit.rules[k]?.value)} in the kit's`;
   if (taken && !dry) {
     insideWorkspace(u.file); // (never written through a link out of rules/)
-    fs.writeFileSync(u.file, JSON.stringify(u.set, null, 2) + '\n');
+    writeDesign(u.file, JSON.stringify(u.set, null, 2) + '\n'); // (whole: own-files.mjs)
   }
   if (opt('json'))
     return console.log(
@@ -1176,7 +1183,7 @@ function ruleSheets(what, names) {
   if (what === 'update') return updateRules(name);
   if (what === 'draw') {
     const to = opt('out') || `${name}.svg`;
-    fs.writeFileSync(to, drawSet(name));
+    writeOutput(path.resolve(to), drawSet(name)); // (in the workspace never through a link: own-files.mjs)
     return console.log(`drew ${to}: compare it with the datasheet`);
   }
   const save = (as, set) => {
@@ -1185,8 +1192,7 @@ function ruleSheets(what, names) {
     ); // (from the command line: never ../, nor through a link out of rules/)
     if (fs.existsSync(to) && !opt('force'))
       throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, JSON.stringify(set, null, 2) + '\n');
+    writeDesign(to, JSON.stringify(set, null, 2) + '\n'); // (whole, never through a link: own-files.mjs)
     return to;
   };
   // cad rules draft profile <name>: every field of the vocabulary for that part, to fill from a sheet
@@ -1272,11 +1278,14 @@ async function main() {
       throw new Error(
         "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
       );
-    fs.writeFileSync(to, ours);
+    writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
     writeCacheFile(record, ours);
     const claude = path.join(WS, 'CLAUDE.md');
-    if (!fs.existsSync(claude)) fs.writeFileSync(claude, '@AGENTS.md\n');
-    else if (!fs.readFileSync(claude, 'utf8').includes('@AGENTS.md')) fs.appendFileSync(claude, '\n@AGENTS.md\n');
+    if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
+    else {
+      const said = fs.readFileSync(claude, 'utf8');
+      if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
+    }
     return console.log(
       `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
     );
@@ -1290,10 +1299,10 @@ async function main() {
       );
     const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
     const to = path.join(paths.project(project), 'layouts', `${name}.json`);
+    checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
     if (fs.existsSync(to) && !opt('force'))
       throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
+    writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
     console.log(
       `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
     );
@@ -2545,7 +2554,7 @@ function commitAndTag(paths, subject, tag, message, kept) {
     } catch {
       undone = false;
     }
-    for (const [f, text] of kept) text == null ? fs.rmSync(f, { force: true }) : fs.writeFileSync(f, text);
+    for (const [f, text] of kept) text == null ? removeDesign(f) : writeDesign(f, text); // (never through a link)
     throw new Error(
       `not released: git refused the release's ${step} (${gitSaid(e)}). ${
         undone
@@ -2592,7 +2601,7 @@ function changelog(dir, heading, message, reasons) {
         .join('')
     : '';
   const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
-  fs.writeFileSync(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`);
+  writeDesign(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`); // (whole, never through a link: own-files.mjs)
   return logFile; // (git's terms: forward slashes)
 }
 
@@ -2653,7 +2662,8 @@ async function releaseObject(d, { batch = false } = {}) {
     onlyChanged(allowed);
   }
   const kept = keep([d.json, path.join(d.dir, 'CHANGELOG.md')]);
-  fs.writeFileSync(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
+  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
+  writeDesign(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
   const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
   // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
   const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
@@ -2741,8 +2751,9 @@ async function releaseProject(project) {
     `projects/${project}/prints.jsonl`,
   ]);
   const kept = keep([pj, path.join(dir, 'CHANGELOG.md')]);
+  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
   // The release's version and the versions of its objects (fields of the project schema), the rest of the file as it was
-  fs.writeFileSync(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest));
+  writeDesign(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest)); // (never through a link)
   const log = changelog(dir, `${project} ${version} (${kind}), ${today()}`, message, reasons);
   commitAndTag(
     [`projects/${project}/project.json`, log],
@@ -3188,7 +3199,7 @@ async function frameCommand(ref) {
         console.log(sizingText(r).join('\n'));
         return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
       }
-      fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+      writeDesign(file, `${JSON.stringify(next, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
       if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(WS, file) }, null, 2));
       console.log(sizingText(r).join('\n'));
       return console.log(
@@ -3221,7 +3232,7 @@ async function frameCommand(ref) {
     );
   }
   if (opt('expand')) {
-    fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
+    writeDesign(file, `${JSON.stringify(out, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
     if (opt('json'))
       return console.log(JSON.stringify({ assembly: ref, file: path.relative(WS, file), frame: m }, null, 2));
     return console.log(
@@ -3323,12 +3334,13 @@ async function listCommand(what, ref) {
 function couponsCommand() {
   const to = paths.project('coupons'),
     from = path.join(TOOL, 'templates', 'coupons');
+  checkDesign(to, { folder: true }); // (never copied through a link, a dangling one included: own-files.mjs)
   if (fs.existsSync(to))
     throw new CadError(
       'coupons.exists',
       "projects/coupons is here already, and is kept as it is: to get the kit's newest, rename yours first (projects/coupons-old) and run cad coupons again",
     );
-  fs.cpSync(from, to, { recursive: true });
+  copyDesignFolder(from, to);
   say(
     'made projects/coupons: the fixings, holds and slot coupons, and MEASURE.md, which says how to print and read each and the command that writes it back',
   );
