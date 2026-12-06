@@ -27,6 +27,33 @@ export function plainName(name, what, where) {
   );
 }
 
+// Names Windows keeps for devices: a file called CON, or CON.json, is no file there
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+/** The longest name plainFileName gives, in characters (a whole path on Windows is at most 260). */
+export const MAX_FILE_NAME = 100;
+
+/**
+ * A plain name made from any text, for a file or folder the tool names after something it was given (a 3D model's
+ * file name as a circuit board gives it, which can come from anyone): PLAIN_NAME's characters (letters, digits, - and
+ * _), with a dot allowed inside as in "Resistor_SMD.3dshapes", starting with a letter or digit and not ending in a dot.
+ * Every other character (a slash, a backslash, a colon, a space, a letter with an accent) becomes _, what comes before
+ * the first letter or digit and the dots at the end are dropped, a name Windows keeps for a device (CON, NUL, COM1, as
+ * the part before the first dot) gets a _ after it, and a name longer than MAX_FILE_NAME is cut. What is left is a
+ * single name that climbs nowhere on any system; `fallback` (itself plain) where nothing is left.
+ * @param {unknown} text @param {string} fallback
+ * @returns {string}
+ */
+export function plainFileName(text, fallback) {
+  let s = String(text)
+    .replace(/[^a-z0-9._-]+/gi, '_')
+    .replace(/^[^a-z0-9]+/i, '')
+    .slice(0, MAX_FILE_NAME)
+    .replace(/\.+$/, '');
+  const dot = s.indexOf('.');
+  if (WINDOWS_DEVICE.test(dot < 0 ? s : s.slice(0, dot))) s = dot < 0 ? `${s}_` : `${s.slice(0, dot)}_${s.slice(dot)}`;
+  return s || fallback;
+}
+
 // An object named in another object's "uses": <project>/<object>, then optionally :<variant> and @<version or range>
 const OBJECT_REF = /^([^/:@]+)\/([^/:@]+)(?::([^/@]+))?(?:@([^/]+))?$/;
 
