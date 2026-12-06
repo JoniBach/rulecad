@@ -182,8 +182,13 @@ function importsOf(file) {
     reexports = [];
   for (const m of text.matchAll(/^(import|export)\s+([^;]*?)\s+from\s+'([^']+)'/gms)) {
     const spec = m[3];
-    if (m[1] === 'export')
-      reexports.push({ from: at(spec), names: [...m[2].matchAll(/(\w+)(?:\s+as\s+\w+)?/g)].map((n) => n[1]) });
+    // (export * hands on every name, so its module is walked as an import is; a named re-export is checked by the
+    // names it hands on, as they are spelt where they are used: `b` of `a as b`)
+    if (m[1] === 'export' && !/^\*/.test(m[2]))
+      reexports.push({
+        from: at(spec),
+        names: [...m[2].matchAll(/(\w+)(?:\s+as\s+(\w+))?/g)].map((n) => n[2] ?? n[1]),
+      });
     else imports.push(at(spec));
   }
   for (const m of text.matchAll(/^import\s+'([^']+)'/gm)) imports.push(at(m[1]));
