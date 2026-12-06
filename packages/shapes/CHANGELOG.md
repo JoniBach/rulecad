@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.7.1: follows @rulecad/variables 0.5.0
+
+### Changed
+
+- Takes @rulecad/variables 0.5.0.
+
 ## 0.7.0: every solid shapes draws is closed, and seal() joins the seams JSCAD's booleans leave; The README names the workspace's engine setting
 
 ### Fixed

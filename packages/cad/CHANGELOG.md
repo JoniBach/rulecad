@@ -5,6 +5,259 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.13.0: cad check's analysis says when its peak stress is beside a support or load, and passes on fea's warning about thin members; A screw's key is never passed as reaching its head before a part the screw itself joins goes on; Every foot under a frame is judged at the load the frame puts on it, its side push included; gait.clearance checks the lowest point of each swinging leg, knee and shin included; A join's spring about each axis of the beam, and a printed fitting's torque as the build tightens it; cad link makes a link for an assembly with poses and no joints, such as the bench's tray-fit; cad check reads the files a design imports for raw numbers; cad optimise warns when a mechanism it made barely moves; The motor and belt checks count every mass once, and say when a motor's rotor figure is missing; cad optimise takes a flat problem's load given as a polygon; cad optimise reports how grey every result is, and a stress-limited result's peak as drawn; cad check holds a rods guide's rods to a sag limit, and a screw guide's screw to buckling and whip; cad rules check fails gross errors, untouched drafts and undated figures; cad measure --rules needs --source; A torque given for a screw is warned about once it is past half of what the seat under its head takes; every finding code cad gives is listed, and assemblies and releases get tests of their faults; Every cad finding code has a test that builds its fault; cad release suggests a bigger bump for a narrowed interface range or a changed rule set list
+
+### Fixed
+
+- The analysis's peak stress (`fea.strength`) often landed in the cells beside a support or load held at a few
+  points, where stress rises without limit as the cells shrink: a PLA cantilever held at three points reads 27 MPa
+  there on 2 mm cells, where beam theory gives 15. Nothing said so. Now, when the peak is within 3 mm (and never
+  under two cells) of a node a support holds or the case's load pushes, the finding says it is beside a support or
+  the load, and gives the peak away from every support and load (`values.beside`, `values.away`: its stress and
+  where). The peak beside the hold is still the one judged against `min_safety`, and the text says so. The report
+  in `.preview/` says the same in its table.
+- `@rulecad/fea`'s warning that a peak is in a member too few cells thick to read stress closely
+  (`fea.coarse-stress`) was dropped. `cad check` now passes it on, with the problem and load case named, and where
+  it is in the problem's frame.
+
+For someone upgrading: no figure that is judged changes, and no printed size moves. An analysis whose peak sits
+beside a support or load has a longer `fea.strength` text and two new values; an analysis on cells too coarse for
+its thinnest stressed member gains a `fea.coarse-stress` warning, so `cad check` on it now warns where it passed. In
+`examples/bench`, `lever-plate` gains two (its peak member is 4 cells through) and `bracket-web` one (7 cells), and
+the peaks of `lever-bar`, `lever` and `bracket-web` are said to be beside a support.
+
+- fasten.access no longer passes a screw as "the key reaches the head before z2 goes on over it" where z2 is one of the
+  parts the screw joins: that part is in place before the screw is done up, so it can never go on later. Such a block
+  is now a fail at every screw it stands over ("… and it is one of the parts the screw joins …"), or the ball-end key
+  warning where a tilted key clears it. Before, the build-order check named only the first screw it could not reach,
+  and fasten.access passed the rest; a frame of OpenBeam (1515) joined blind by hand, whose slanted slot floor keeps
+  the 2 mm key off every head, passed fifteen of its sixteen joins. If your design has such a join, cad check now fails
+  it where it passed: move the screw or open a way through the part to the head (for OpenBeam, join with a bracket).
+  Where the build-order check stops at another screw it cannot reach (so it gives no steps), a part over a head that
+  the screw does not join is now said as information, "whether it goes on after the screw is done up is not known",
+  in place of a pass that the key reaches the head before it goes on; put right what assembly.order says, and the pass
+  comes back. No printed size moves.
+
+- A printed foot under a frame was judged at the frame's largest downward reaction over its load cases alone: the
+  side push `frame.rack` racks the frame with at its top (the push `frame.tip` tips it with) leans more of the weight
+  onto the feet on the far side, and was left out. Each foot's `fitting.margin` is now the largest over the load cases,
+  each alone and with that push each way, and names the case and the push that governs (`refs.case`, `refs.push`).
+  A box carrying 80 kg and racked by 200 N used to judge its feet at 201 N; each is now judged at 326 N.
+- A foot placed by a point (`"at": [x, y, z]`) rather than a beam end's address was matched to no support: the frame
+  was solved on its lowest ends, and the foot was judged at the 250 N default. It now stands on the beam end nearest
+  it within 50 mm (`frame.reach`), as a support, and is judged at the reaction there (`refs.matched`, how far off).
+  Farther from every end, it says it holds nothing up and how far off the nearest support is.
+- A foot's built values (`load`, `margin`) now follow the load it is judged at, not the load it was drawn for.
+
+- `gait.clearance` in `cad check` passed every gait: it compared the peak of the foot's own lift arc, which is the
+  lift, with half the lift. It now takes the lowest point of each swinging leg, its joints and its foot, over the middle
+  third of its swing (from @rulecad/robots' `summary.clearance.least`), names that leg and point, and fails it below the
+  clearance the assembly asks (half the lift unless it says) or below the ground. A foot that lifts as asked shows
+  about 0.87 of its lift there, so the figure in the finding is lower than before.
+- `gait.stable` now fails a gait whose centre of mass is never over its feet, and a frame on three feet or more that
+  tips where other frames rest on two (from @rulecad/robots).
+- A gait's `"steps": 0` was skipped, and the cycle run at 48 frames without a word; it is now refused, as any number of
+  steps that is not a whole number of 1 or more is.
+
+For someone upgrading: a gait whose knee or shin dips below the ground, or whose foot lifts less than asked in the
+middle of its swing, now fails; so does one whose body tips. The kit's leg examples still pass. No printed size moves.
+
+- A frame's check took one bending spring for a join about both axes across the beam. It now takes each axis's own
+  (`@rulecad/frames`' joinStiffness `end`): a 20 x 80's join is stiffer about the axis its long side lies across, and
+  as stiff as a 2020's about the other, where it was 64 times a 2020's both ways. `join.stiffness` says both figures
+  where they differ.
+- A printed bracket's or plate's new `fitting.torque` (`@rulecad/frames`) is checked at the torque the fasten check
+  and the build's order tighten its screws to, half what the seat under each head takes, and passes there; outside cad
+  it is checked at the slot nut maker's figure, which crushes a printed seat.
+
+For someone upgrading: frames of oblong profiles (2040, 2080, 3060, 4080) sway and sag more about their narrow side
+than before; 40 mm profiles with M8 or larger bores a little less. No printed size moves, but a printed fitting is
+now sized no thicker than it is wide: one whose load once sized it thicker (about 1000 N on a 2020's bracket) fails
+`fitting.load`, saying to use a bought fitting or a larger profile, where a larger load once stopped with an error.
+
+- `cad link` (and `cad show`) of an assembly whose poses change its parts' shapes but that has no joints, such as
+  the bench's `flexures/tray-fit` (a tray flat as printed and folded), stopped with "Cannot read properties of
+  undefined (reading 'part')" and gave no link. The link now carries the assembly's poses, with each part's shape in
+  each pose, so the page shows a button for each pose and draws the parts as they are in it. Nothing moves on a
+  slider, as the assembly has no joints.
+
+For someone upgrading: nothing to change. An assembly with no joints whose poses change no part's shape links as
+before. No printed size moves.
+
+- `cad optimise` on a mechanism (a problem with an `output`) printed how far its output moves and nothing more, so a
+  layout that barely moves, which keeps any stress or strain limit, looked like a good result. It now prints a warning
+  when topopt says the mechanism barely moves (its output, as made, travels less than the first step moved it), with
+  what to try; `--json` gives `mechanism.firstTravel` and `mechanism.barelyMoves`.
+
+For someone upgrading: nothing to do; a mechanism that moves as it should prints as before. No printed size moves.
+
+- `motor.accel` took a motor whose rule set gives no rotor inertia (the N20, the NEMA 14, the 28BYJ-48, the SG90 and
+  the MG90S today) to have none, so it could give an absurd acceleration: billions of degrees a second squared for an
+  N20 turning a light reel. It now warns, naming the motor and the missing `rotor_inertia`, and gives the acceleration
+  only as a ceiling (`values.atMost`; `values.alpha` is null), as the rotor would only add to what it turns, and no
+  figure at all where the load is under 1 g cm² at the motor's shaft. `task.time` is left out while a motor of the
+  task's joints has no rotor figure, rather than planned on a ceiling.
+- A belt guide's carried mass added both a mass declared at the tool and the task's payload, where the motor checks
+  take them as one mass, counted once (the larger). The belt now reads the same masses the motor checks read, so its
+  push (`belt.tension`, the belt's stretch, the load on the joint) no longer counts the payload twice.
+- With one motor turning joints in series (a shoulder and, through the same train, the elbow on it), `motor.accel`
+  counted a mass beyond both only about the nearer joint. It now counts each mass by how fast it moves round every
+  joint of the train it is beyond, so a forearm swings round the shoulder too; a planet's orbit round its sun in a
+  planetary is counted the same way.
+
+For someone upgrading: a design driven by one of those motors now has a `motor.accel` warning where it had an
+information line; give the motor's rotor inertia (g cm², from its data sheet) to get a figure back. A design with a
+mass declared at the tool and a task payload carries less on its belt than before. Acceleration figures through a
+planetary move by a few per cent: in `examples/bench`, `arm/arm`'s shoulder from 4314 to 4247 °/s², its elbow from
+13808 to 13212 °/s² and the tool's limit from 4671 to 4599 mm/s² (the move time stays 5.24 s); `arm/arm-upright`'s
+shoulder from 3351 to 3315 °/s² and its elbow from 9255 to 8968 °/s²; `benchmarks/shoulder-pip-drive` from 16430 to
+16135 °/s². `arm/arm-z`, `arm/arm-z-belt`, `arm/gripper-check`, `arm/jaws-check` and `benchmarks/servo-test` now warn
+in `motor.accel`, as do the worked examples' `home/driven` (a 28BYJ-48) and `home/winder-driven` (an N20). No printed size moves.
+
+- `cad optimise` on a flat problem whose load was a polygon (`points`) stopped with "Cannot read properties of
+  undefined (reading '0')". It now optimises, the load acting at the polygon's middle when its twist is worked out.
+- A support, load or output that cannot meet a flat plate (a cylinder lying along x or y, a box with three sizes) is
+  refused by name, rather than reported as not on any material.
+- `cad check`'s analysis of a flat part grows its supports and loads by topopt's own rule (`growRegion`), so the two
+  can no longer drift apart. What it catches is unchanged.
+
+For someone upgrading: cached optimisations run again (topopt's solver code changed). No printed size moves.
+
+- `cad optimise` reported how grey a result is (the share of the design neither empty nor solid) only for a milled,
+  cast, mirrored or extruded part. Every result now has `grey`, and the warning past a tenth is given for any result.
+  A stress-limited result whose peak stress was a blurred part's can no longer pass unnoticed.
+- A stress-limited result also prints its peak stress as drawn (each cell solid or empty), at the cells' centres and at
+  its surface, the reading `min_safety` uses, and has them in `--json` as `stress.drawn`.
+- The README said a printable solid's faces past the overhang limit are tipped back; that is only with
+  `"outline": { "tip": true }`.
+
+For someone upgrading: stress-limited problems and 3D problems with a build direction optimise again (topopt
+sharpens stress-limited layouts and holds `printable` to 45°), so their layouts can change a little. No other printed
+size moves.
+
+- `fasten.seat` passed any torque given for a screw up to the whole of what the seat under its head takes, although
+  the clamp a torque gives scatters by a quarter to a third and the kit asks for a margin of two
+  (`fixings.load_margin`), as it already does for a torque into a thread in plastic (`fasten.torque`). It now passes a
+  torque whose clamp is half what the seat takes or less, warns past half, naming the most to tighten to (and a washer
+  where one brings the pressure under half), and fails past all of it, as before.
+- Where a torque fails the seat and the thread's washer would bring the pressure within what the seat takes but not
+  under half of it, the failure no longer says the washer brings it "within" as if that were the end of it: it says the
+  washer alone still warns, and names the most to tighten to on the washer.
+- The same rule now holds where the head bears on a beam slot's lips (a blind or end-tap join's screw) and a torque is
+  given: before, no torque given there was judged at all.
+
+For someone upgrading: an M3 cap screw whose head sits on PLA, given 0.12 N m to 0.22 N m, used to pass `fasten.seat`
+and now warns: tighten to 0.11 N m at most, or give it a washer. Past 0.22 N m it fails, as before. A design with no
+torque given is checked as before. No printed size moves.
+
+### Added
+
+- A bought levelling foot (`"bought": "fitting-motedis-foot-m6-d19"`) is judged at the frame's reaction too: its
+  `fitting.margin` holds the reaction against the load its rule set allows (`allowable_load`), and fails over it. A
+  set that gives no allowable load, as the kit's Motedis foot does not, warns that the foot is not judged. A bought
+  item is taken for a foot the frame stands on by what its set says it is (`fitting_kind`), not only by "foot" or
+  "castor" in the set's name, so a workspace's own levelling-foot set under any name holds the frame up and is judged.
+- `frame.size` and `cad frame --size` say that the sizing does not weigh the frame's feet: `cad check` judges them once
+  the profiles are written in.
+
+For someone upgrading: a frame on feet now judges each foot at a larger load wherever it is racked, so a foot whose
+margin was close may now warn or fail; a frame on the kit's bought levelling feet now warns that they are not judged
+(add the maker's `allowable_load` to your copy of the set, with its source, to have them judged). A foot placed by a
+point near a beam's end now holds the frame up there, so the frame's other figures may move a little. No printed size
+moves.
+
+- Generated data: a file a script wrote (a spring's shape the beam solver found) may say so on its first line, naming
+  the script by its path from the file: `// generated: ../shape-hinge.mjs wrote this, …`. Its numbers are let through
+  when that script is a file of the workspace and names the file it writes (other than by importing it); otherwise the
+  file is checked as one written by hand, and the finding says why the line didn't count. The kit's launcher's three
+  shaped springs carry the line, and its scripts write it.
+
+For someone upgrading: a design whose helpers hold raw numbers now fails `cad check` and is refused by `cad release`,
+with each number's file and line: name them as variables in the design's .json (a helper reads them from the `v` it is
+handed), or, for data a script made, give the file the generated line. The kit's examples were put right the same way
+(the launcher's in-line action, its fit test, magazine and action, the gear sampler and the lever plate, with new
+variables in inline.json, fittest.json and sampler.json); no printed size moves.
+
+- `rods.span`: each rod of a rods guide is held to how far it bends under its carriage, at the middle of the stretch
+  and the worst pose, against 0.1 mm, its ends taken as free to tilt in the printed holders (an estimate). A rods
+  guide takes `"sag"` (the most allowed, mm) and `"fixity"` (`"pinned"`, the default, or `"clamped"`), and the
+  assembly schema takes both, so `cad set` and `cad add guide` can write them.
+- `screw.buckling` and `screw.whip`: a screw guide's screw is held to Euler's buckling load on its root diameter
+  against the thrust its motor pushes at its holding torque (a stall, or a crash into an end), and to its first
+  critical speed against the fastest its motor turns (its `speed` where the motor is given one). Each fails past the
+  critical figure and warns past 80% of it. The ends are pinned with a bearing in each holder, fixed at the motor and
+  free at the far end with `"support": null`; the screw's whole length is taken.
+- A workspace's own rule sets of `"part": "leadscrew"` (in `rules/`) can be named by a screw guide: a T8 of lead 2 is
+  the kit's `t8-screw` with its lead 2 and one start. A design that reads `v.frames` now counts those sets among the
+  files it reads, so a change to one rebuilds it.
+
+- Tests that build an assembly wrong in one way and expect the check to fail it: a cylindrical, a ball and a path joint
+  each taken past its range (`joint.range`) and a loop left apart (`loop`), each beside the same assembly made right,
+  which passes. Two more mark the keys the README documents that the assembly schema still refuses, a loop's
+  `tolerance` and a motor's `deflection`, as known faults until issue #523 puts the schema right.
+- Tests of the release paths no test reached: a minor and a major bump through `cad release`, a `--bump` lower than the
+  changes need refused and `--force` overriding it, a project release's bump as the biggest of its objects', and
+  `cad printed` against a release.
+- A guard, `node scripts/check-codes.mjs`, that lists every finding and refusal code cad gives and fails a new one
+  with no test that builds its fault (CONTRIBUTING.md says how to write one).
+
+For someone upgrading: nothing changes in how cad behaves or in any printed size; this is tests and a guard only.
+
+### Changed
+
+- `cad check`, the check of a board, and `cad release` read the files of the workspace a design imports (a helper
+  beside it, and whatever that imports) for raw numbers, as they read the design: each number is named by its file and
+  line (`numbers in projects/demo/objects/parts/helper.js, which held.js imports, that should be variables: line 3:
+  45`). They read only the design's own .js before, so a measurement moved into a helper was never seen. The pass says
+  how many files it read. A .json file a design imports is data, not code, and is not read for raw numbers.
+- They also find what `@rulecad/variables` now finds: sums made of 0, 1 and 2 alone (`(2 + 2) * 2`), and numbers after
+  a regex literal, which were missed.
+
+- A long rods axis, or a long screw on a fine lead, that passed `cad check` now fails or warns: a 500 mm stretch of
+  8 mm rods with 2 kg on its carriage sags 0.69 mm (fails), and a 400 mm lead-2 T8 driven by a NEMA 17 buckles under
+  the 635 N it can push (fails). Shorten the stretch, take thicker rods or a rail, give the holders' real fixity or a
+  looser `"sag"`; for the screw, a longer lead, a larger screw or a shorter one. No printed size moves.
+
+- `cad rules check` fails a set with gross errors it used to pass: a bearing's bore wider than its outside, a motor's
+  holes outside its face, a density written in kg/m³ under g/cm³ (`rules.sense`), a Poisson ratio over 0.5, a unit
+  the vocabulary does not know (a material's modulus in `GPa`), a blank source, a `checked` date that is no day of the
+  calendar or is after today, and a variant with no `checked` date.
+- `cad rules check` fails a set from `cad rules draft` while every figure it needs is still the draft's (it used to
+  warn and exit 0), and warns, as before, while some are.
+- `cad measure --rules <name>` needs `--source` (where the model comes from); without it, it is refused. Before, it
+  fell back to the file's name. It writes every figure as `kind: estimate`, not `derived`, and `cad rules check` warns
+  `rules.draft`, naming each figure that keeps its placeholder name (`size_x`, `stretch2_len`, `sectionB_w`), until it
+  is renamed.
+- `schemas/rules.schema.json` requires each rule's `kind` (one of measured, spec, community, default, derived,
+  estimate), `source` (not blank) and `checked` (`YYYY-MM-DD`), and gives a variant the same shape. `cad check` of a
+  design that uses a workspace set missing them warns (`schema`), where `cad rules check` fails the set.
+
+For someone upgrading: a rule set of yours that passed may now fail `cad rules check`; it says what to put right by
+name and code. Scripts calling `cad measure --rules` add `--source "<where the model comes from>"`. No printed size
+moves.
+
+- Every finding and refusal code `cad` gives at fail or warn now has a test that builds a design wrong in that one way
+  and expects the code (issue #390): the edit commands' refusals, `cad measured`'s, an object's own warnings, `cad
+  kit`, `cad plates`, `cad coupons` and `cad measure`, an assembly's fits, pins, magnets and boards, the motor and shaft
+  checks, a part's analysis, machines (plots, tasks, gaits, wires, the streamer's axes), frames (sizing, a printed
+  beam's creep, a lead screw's coupler, a profile's outline), the jigs and bevel gears. 80 codes that had no such test
+  have one, so a check that stops failing what it should is seen. The 31 codes `cad` gives only as a note or a pass
+  (`mesh.ratio`, `poses`, `guide.travel` ..) have no fault to build: `test/check-codes.json` now lists them apart, as
+  its `notes`. The guard no longer takes a line that holds a code at pass or info, or holds that it is not there, for
+  a test of that code's fault, and a code goes on the notes only with a test that holds it at pass or info.
+
+For someone upgrading: nothing changes in what `cad` does or prints; no printed size moves. Two faults the tests met
+are left for issues of their own: a task whose tool is on no chain of joints is refused by `cad check` with the
+robots library's words before `task.chain` can say it, and a guide reads a lead screw's coupler from the kit's rule
+sets only, never a workspace's own copy.
+
+- `cad release` now suggests major when an interface variable's tweak range loses values, and minor when one only
+  gains values or a rule set is added to the object's `uses`; a rule set dropped from `uses` is a patch with its own
+  reason, where it used to count as no change (`@rulecad/versions`).
+
+For someone upgrading: a release you would have made as a patch may now be suggested as minor or major. No printed
+size moves.
+
 ## 0.12.0: Smaller build cache, pruned by size; kept results from elsewhere ignored; design files written only inside the workspace; EXAMPLES.md's quadruped and crawl now pass cad check as written; exports/ and .preview/ written only inside the workspace; A pilot's, a tapped hole's or a printed thread's size sets how strong its thread is; print checks cached; kept results follow the solver and the kit's figures
 
 ### Fixed

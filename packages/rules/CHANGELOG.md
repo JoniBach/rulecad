@@ -3,6 +3,30 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.7.0: Two profile drawings show the torsion constant worked out the corrected way; The vocabulary holds bearings, motors, drivers and materials to sense, and every variant says when it was checked
+
+### Fixed
+
+- The drawings of `profile-2020-misumi-hfs5` and `profile-2040-bosch` quote the torsion constant of the drawn outline.
+  `@rulecad/frames` now works that out more exactly (thin walls came out 2 to 4% stiff), so both drawings are drawn
+  again with the new figure. No printed size moves.
+
+### Added
+
+- `vocabulary.json` has `checks` for bearings, linear bearings, idlers, pulleys, motors and drivers (a bore inside its
+  outside, a flange outside the ring, a square pattern of holes inside a motor's face and a pair inside its tabs, a
+  shaft narrower than its motor, a driver's pin rows inside its board), and `ranges` for density (g/cm³), Poisson
+  ratio, modulus (MPa) and a printer's layer height. These were held only by the kit's own tests; `cad rules check`
+  now holds a maker's own sets to them too.
+- The units the kit's sets already use are in the vocabulary's list: `g/cm³`, `1/K`, `°C`, `°`, `T`, `pins`, `A/mm²`,
+  `mm³/s`, and `J` for energy.
+
+### Changed
+
+- The 47 variants with no `checked` date have one: the day each was written from the source it names.
+
+For someone upgrading: no figure changes, and no printed size moves.
+
 ## 0.6.0: driver Vref ceilings and current measures, corrected motor figures; PLA's strength across its layers, and one written rule for each kind
 
 ### Added

@@ -2,6 +2,95 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.5.0: The README says feet are judged with the frame's side push, and how bought feet are judged; Guide margins refuse a load that is no load, and rail and rod guides give a rated life; Brackets, joins and section figures are worked out from the right quantities; Guide rods are checked for sag, and lead screws for buckling and whip
+
+### Changed
+
+- The README's account of `footAt` now says that cad's check judges each foot under a frame at the largest reaction
+  over the frame's load cases with its side push included, matches a foot placed by a point to the support nearest it,
+  and judges a bought levelling foot against its rule set's `allowable_load`. No code changes here.
+
+For someone upgrading: nothing to do. No printed size moves.
+
+### Fixed
+
+- `rodMargin` passed a load that was no load: a NaN (a mass left out, times g), a string or an empty list gave a margin
+  of Infinity and `'pass'`, and no load at all threw a TypeError. It now refuses such a load by name, as
+  `carriageMargin` and `wheelMargin` do, and it refuses a model that is not a rod carriage's. All three share one
+  guard, and each now refuses a rating missing or zero (its load over it came out as no number) instead of passing it.
+- `rodMargin` read its bearing from the kit's sets only. It now reads the set the model was made from, else the sets
+  given (`{ given: { sets } }`), else the kit's, and refuses an unknown one by name. `rodsLayout` and
+  `rodCarriageModel` now read a bearing from `given.sets` too.
+
+- A printed bracket's head bearing was checked only against the 100 N design load, and passed twelve times over a
+  seat the slot nut maker's tightening torque crushes (`fitting.torque` above).
+- `bracketModel(..., { load: 5000 })` and `plateModel(..., { load: 3000 })` stopped with an internal error ("the
+  fitting is too small for it"); they now return the fitting as thick as it is wide with a `fitting.load` failure.
+- A join on a larger profile was scaled by its longer side cubed on every axis, so a 2080 blind join (one M5 screw)
+  counted 64 times a 2020's, 6.7 times its own beam's end. It is now scaled about each axis by the side across it,
+  squared, and by its screw's stress area over an M5's, and never scaled past the beam's own 4EI/L, though never below the 20 mm figure (`JOIN_SCALE.size` is now
+  2, an estimate until the joint rig measures a series of sizes). Blind joins at a 500 mm beam, N·m/mrad, about the
+  section's x and y: 2040 1.5 and 6 (was 12 and 12), 2080 1.5 and 24 (was 96 and 96), 4040 item 8 15.5 and 15.5 (was
+  12). `bending` is now the softer axis.
+- A section modulus the sheet leaves out was the drawn outline's beside the sheet's second moment (80/20's 1515 read
+  8.5% high, so its stress 8% low): it is now the sheet's second moment over the outline's farthest fibre.
+- A slotted profile's torsion constant worked out from its drawn outline was marked `derived`, as if exact; it is now
+  `estimate` (about 30% high on Bosch-like sections), and says where the outline's area already misses the sheet's.
+- The torsion constant's raster put each wall half a cell from the last cell's centre, so thin walls came out 2 to 4%
+  stiff (a 40 x 2 strip +2%, a 10 x 1 strip +3.7%). Each wall is now where the outline crosses: rectangles, thin strips
+  among them, are within 0.1% of Timoshenko's series. Outline torsion constants move a little (HFS5 2020 809.3 to
+  810.2 mm⁴; Bosch's 4080 outline 105 483 to 101 668).
+
+For someone upgrading: frames of 2040, 2080 and other oblong profiles solve less stiff about their narrow side and
+40 mm profiles with M8 or larger bores a little stiffer; generic and Bosch-like profiles keep their figures but say
+their torsion constant is an estimate. A printed bracket or plate now fails `fitting.torque` until the torque its
+screws are tightened to is given (`torque`), where its slot nut's set gives a maker's torque. No printed size moves at
+the loads a fitting carries within its width; one that used to be sized thicker than it is wide now fails
+`fitting.load` at its width (on a 2020: a bracket at 1000 N, once 24.4 mm thick, or a gusset at 1500 N, once 29.4 mm),
+and one whose load used to stop with an error is now drawn as thick as it is wide, failing the same way.
+
+### Added
+
+- `carriageMargin` and `rodMargin` give `life_km`, the guide's rated life in km of travel: (C / (fw × P))³ × 50 km, C
+  its dynamic rating, P the load it carries (a rail carriage's summed load as C0 × sum; a rod carriage's most loaded
+  bearing) and fw the load factor, 1.5 unless `factor` is given (`GUIDE_DEFAULTS.life` and `GUIDE_DEFAULTS.factor`,
+  estimates from HIWIN's catalogue). Each also gives `findings` with a `guide.life` finding: an info, or, with `duty`
+  (the travel it must last, km), a warning under it and a pass over it. `wheelMargin` gives no life: a wheel's set has
+  no dynamic rating.
+
+Upgrading: a call that passed a NaN, string or empty load to `rodMargin` now throws: find where the load came from.
+Both functions take a third, optional argument (`{ duty, factor }`, and `given` for `rodMargin`); the margins and
+levels they gave before are unchanged. No printed size moves.
+
+- A printed fitting's `fitting.torque`, one for each screw: the most it may be tightened to, half what the plastic
+  under its head takes (`@rulecad/fixings`' `seating`), and a check of the torque against it. The torque is the one
+  given with the new option `torque` (N·m, or `'seat'`: tightened to what the seat takes, as cad's fasten check
+  tightens it) of `bracketModel` and `plateModel`, else the slot nut maker's figure. That
+  figure is for a nut in aluminium: MISUMI's 6.8 N·m on an M5 slide-in nut clamps an M5 cap head on PLA at about
+  260 MPa, so the default bracket and plate on a 2020 now fail it, saying to tighten to 0.45 N·m at most.
+- `fitting.load`: a load no printed fitting carries at twice its strength on that profile fails, saying to use a
+  bought fitting or a larger profile. Fittings are sized no thicker than they are wide (`FITTING_DEFAULTS.thickest`).
+- `joinStiffness` gives each axis its own figure (`end.ry`, `end.rz`), `scales`, `capped` and the `thread` it was
+  scaled by, and takes `thread`.
+
+- `rodSag(layout, load, { span, fixity, limit, weight })`: how far each guide rod bends under a carriage's load, at
+  the middle of its span, its worst place (Roark's Formulas for Stress and Strain, table 8.1: `P L³ / 48 E I` with the
+  rod's ends free to tilt, `P L³ / 192 E I` with them held square). Its `rods.span` finding fails past the limit,
+  0.1 mm unless given. The ends are taken as free to tilt (`fixity: 'pinned'`) unless said, as a rod pressed into a
+  printed holder is not held square: never less sag than the rods give. A 500 mm pair of 8 mm rods under 50 N sags
+  1.54 mm, which `rodMargin` passed sixteen times over.
+- `screwBuckling(screw, { length, thrust, fixity })` and `screwWhip(screw, { length, rpm, fixity })`: a lead screw
+  held to Euler's buckling load and to its first critical speed, both on its root diameter (`root_diameter` in its
+  set), its ends as `fixity` says (a bearing at each unless said). `screw.buckling` and `screw.whip` fail past the
+  critical load or speed and warn past 80% of it. A 400 mm T8 buckles at 582 N, which a NEMA 17 at its holding torque
+  pushes through a 2 mm lead; a 1 m T8 whips near 670 rpm.
+- `SPAN_DEFAULTS`: the sag limit, the rods' default fixity, steel's modulus and density, and the 80% share, each with
+  what it rests on.
+- `rodsLayout` reads a lead screw of your own from `given.sets`, as it reads a bearing, and its layout's `screw` gives
+  the screw's root diameter (`root`).
+
+Upgrading: nothing changes for code that does not call the new functions. No printed size moves.
+
 ## 0.4.1: follows @rulecad/fixings 0.4.0
 
 ### Changed

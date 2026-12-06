@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.3.2: follows @rulecad/rules 0.7.0
+
+### Changed
+
+- Takes @rulecad/rules 0.7.0.
+
 ## 0.3.1: follows @rulecad/fixings 0.4.0
 
 ### Changed

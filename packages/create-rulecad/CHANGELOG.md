@@ -5,6 +5,27 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.6.2: The template's agent guide says how to read a peak stress beside a support or load; new workspaces get cad 0.13; The workspace's notes for agents say to report a rod guide's sag and a lead screw's buckling and whip
+
+### Changed
+
+- `AGENTS.md` in a new workspace tells an assistant to report the peak stress away from the supports and loads as
+  well when `cad check` says the peak sits beside one, and that a `fea.coarse-stress` warning means checking on
+  smaller cells.
+
+For someone upgrading: nothing to do; a workspace made before keeps its own copy.
+
+- A new workspace now asks for `@rulecad/cad` 0.13 (`^0.13.0`), so it has this release's checks: a screw guide's
+  buckling and whip, a rods guide's sag, feet judged with the frame's side push, raw numbers in the files a design
+  imports, and the rest listed in cad's changelog.
+
+For someone upgrading: a workspace made before keeps the cad it asked for; raise `@rulecad/cad` in its
+`package.json` to `^0.13.0` and run `npm install` to get the new checks. A design that passed may then warn or fail
+where cad's changelog says. No printed size moves.
+
+- AGENTS.md, copied into a new workspace, now asks an agent to report `rods.span`, `screw.buckling` and `screw.whip`
+  (new in cad check) for a rods guide and its screw, and says what a failure there calls for. Nothing else changes.
+
 ## 0.6.1: The leg's shin has a groove where it turns over the knee clips' screw heads; new workspaces get cad 0.12
 
 ### Fixed
