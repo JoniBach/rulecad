@@ -1,0 +1,6 @@
+{
+  "check": "topopt-printable",
+  "about": "a staircase of cells each touching the one below along an edge leans 45°, so every cell is held",
+  "code": "topopt.held",
+  "level": "pass"
+}

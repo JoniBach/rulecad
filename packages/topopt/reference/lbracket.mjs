@@ -92,7 +92,9 @@ const runs = [
 ].map(({ title, spec }) => {
   const o = optimise(spec, { method: 'mg' }),
     made = asMade(spec, o.density);
-  const line = `${title}: ${(o.volume * 100).toFixed(1)}% of the space, compliance ${made.compliance.toFixed(0)} N·mm; peak stress ${o.stress ? `${o.stress.peak.toFixed(1)} MPa on its cells, ` : ''}${made.peak.toFixed(1)} MPa as made, at (${made.at.map((v) => v.toFixed(1)).join(', ')}); ${o.steps} steps${o.converged ? '' : ', not settled'}`;
+  // (on its cells: as optimised, grey and all; drawn: the cells at half density or more, solid, at their centres and at
+  // the surface, the reading cad's strength checks use; as made: the smoothed outline on half cells)
+  const line = `${title}: ${(o.volume * 100).toFixed(1)}% of the space, ${(o.grey * 100).toFixed(1)}% grey, compliance ${made.compliance.toFixed(0)} N·mm; peak stress ${o.stress ? `${o.stress.peak.toFixed(1)} MPa on its cells, drawn ${o.stress.drawn.peak.toFixed(1)} at the centres and ${o.stress.drawn.surface.toFixed(1)} at the surface, ` : ''}${made.peak.toFixed(1)} MPa as made, at (${made.at.map((v) => v.toFixed(1)).join(', ')}); ${o.steps} steps${o.converged ? '' : ', not settled'}`;
   console.log(line);
   return { title, made, line };
 });

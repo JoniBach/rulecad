@@ -17,7 +17,16 @@
 //   outlines(result)     a 2D result's edges as closed loops in mm, solid on the left, smoothed: ready to extrude
 //   surface(result)      a 3D result's surface as a closed triangle mesh in mm, smoothed: ready to print
 //   reduce(mesh)         a closed surface with fewer triangles, as close as asked, closed and as printable as it was
-import { grid as makeGrid, cellStiffness, solve, positions, jsBackend, centreStress, vonMises } from '@rulecad/fea';
+import {
+  grid as makeGrid,
+  cellStiffness,
+  solve,
+  positions,
+  jsBackend,
+  centreStress,
+  vonMises,
+  surfaceStress,
+} from '@rulecad/fea';
 
 export { jsBackend };
 
@@ -467,7 +476,7 @@ export function densityFilter({ nx, ny, nz = 1 }, radius, { pad = false } = {}) 
  * The overhang filter (Langelaar 2017): printed layer by layer from the bed, a cell can only be as solid as the
  * material under it: the cell itself and its neighbours along each side, in the layer below (3 cells in 2D, 5 in 3D,
  * so nothing overhangs by more than 45°). Smooth minimum and maximum keep it differentiable. apply gives the printable
- * densities; adjoint carries sensitivities back through it.
+ * densities, none above 1; adjoint carries sensitivities back through it.
  * With reach, a cell is also held up by a bridge: a run of up to reach solid cells along its own layer, each way along
  * each axis, ending on a cell that something below holds up (the run's cells and that cell's support, all through the
  * smooth minimum). That's what a printer spans: give reach as half the printer's bridge, in cells.
@@ -595,9 +604,17 @@ export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
           const d = x[e] - support[e],
             root = Math.sqrt(d * d + eps);
           printed[e] = 0.5 * (x[e] + support[e] - root) + halfRootEps;
-          powP[e] = Math.pow(printed[e], P);
           dX[e] = 0.5 * (1 - d / root);
           dSum[e] = 0.5 * (1 + d / root); // d printed / d x, d printed / d support
+          // No denser than solid: the smooth minimum adds halfRootEps, and the smooth maximum of solid cells below
+          // passes 1, so a held solid cell came out at 1.004 (and the kept regions' unsupported share below 0). Where
+          // it is held to 1, it no longer moves with either
+          if (printed[e] > 1) {
+            printed[e] = 1;
+            dX[e] = 0;
+            dSum[e] = 0;
+          }
+          powP[e] = Math.pow(printed[e], P);
         }
       }
       out.set(printed);
@@ -1323,6 +1340,13 @@ function draftEvery(draft) {
   return Math.max(1, Math.floor(1 / Math.tan((draft * Math.PI) / 180) + 1e-9));
 }
 
+// A stress-limited run's sharpening phase: the projection's sharpness at each level, the most steps at each, and the
+// grey share it stops under (the share of design cells between a tenth and nine tenths: see grey). 16 and 32 alone
+// left the tests' cantilever at 20 MPa 11 to 13% grey: each step up in sharpness takes a grey band off every edge,
+// and the steps after it put some back as members slim
+const SHARPEN = [16, 32, 64],
+  SHARP = [25, 50, 50],
+  GREY = 0.1;
 const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's compliances, over the kept cells
 const ERODE = 0.7,
   DILATE = 0.3,
@@ -1647,7 +1671,46 @@ export function model(spec, { method, backend = jsBackend } = {}) {
     });
     return { J, d, h, peak };
   };
-  return { physical, evaluate, volumeGradient, cells, passive, limits: Ss ? cells * Ss.length : 0 };
+  // The part as drawn: each cell solid where the design as made is at half density or more, empty where less (kept
+  // and avoided cells as set), analysed under every load case. Its peak stress over the limited cells, read at their
+  // centres (as the limits read it) and at the part's surface (fea's surfaceStress, the reading cad's strength checks
+  // use: at the centres, half a cell inside, a bending part's peak reads 10 to 30% low). A grey design's own peak is
+  // of a blurred part; this is the part an outline or surface drawn at half density gives
+  const drawn = (x, beta) => {
+    physical(x, beta);
+    const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
+      modulus = Float64Array.from(solid, (v) => (v ? E : Emin)),
+      st = new Float64Array(rows),
+      S = centreStress(g.h, spec.material.nu, dim);
+    const { u } = solve(g, {
+      scale: Float64Array.from(modulus, (v) => v * size),
+      ke,
+      fixed: spec.fixed,
+      loads: spec.loads.map((l) => l.force),
+      ...(spec.springs ? { springs: spec.springs } : {}),
+      method: solver,
+      backend,
+      ...(tol ? { tol } : {}),
+    });
+    let peak = 0,
+      outside = 0;
+    for (const uc of u) {
+      const at = surfaceStress(g, uc, modulus, spec.material.nu, solid).cells;
+      for (let e = 0; e < cells; e++) {
+        if (!solid[e] || !limited[e]) continue;
+        const o = e * m;
+        for (let q = 0; q < rows; q++) {
+          let t = 0;
+          for (let a = 0; a < m; a++) t += S[q * m + a] * uc[g.edof[o + a]];
+          st[q] = E * t;
+        }
+        peak = Math.max(peak, vonMises(st, dim));
+        outside = Math.max(outside, at[e]);
+      }
+    }
+    return { peak, surface: outside };
+  };
+  return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }
 
 /**
@@ -1928,7 +1991,10 @@ function climb(sub, lambda, here, direction) {
  * with projection at full sharpness, or steps run out.
  * @param {ReturnType<typeof discretise>} spec
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
- * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, steps: number, converged: boolean, history: number[], seconds: number }}
+ * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
+ *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
+ *   { peak, surface }, the peak of the part as drawn (each cell solid at half density or more, else empty) at the cells'
+ *   centres and at its surface (MPa), and warnings says when the result ends more than a tenth grey;
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
@@ -1963,6 +2029,12 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
   if (!free) throw new Error('no free cells: the keep and avoid regions cover the whole space');
 
   const betaMax = spec.projection ? (lightest ? 8 : 16) : 1,
+    // The lightest layout settles at a sharpness of 8 with about a third of its cells still grey, so its peak stress is
+    // a blurred part's. Once it has settled, a sharpening phase follows: the projection at each of SHARPEN in turn, up
+    // to SHARP steps each, the multipliers held and the move limit halved, until under GREY of the design cells are
+    // grey and the limit holds. If no design does both, the least grey one that holds the limit is kept (the settled
+    // one at the least). A run stopped by its step count before it settled is left as it is
+    sharpen = lightest && spec.projection ? SHARPEN : [],
     fixedValue = (p) => (p === 1 ? 1 : 0);
   const x = new Float64Array(cells),
     xnew = new Float64Array(cells);
@@ -2019,9 +2091,13 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
     sinceBeta = 0,
     peak = null,
     madePeak = null,
-    targetD = target;
+    targetD = target,
+    phase = false,
+    level = 0,
+    best = null;
   const tried = new Float64Array(cells); // the last design the bisection analysed, and how much it filled
-  while (step < spec.steps) {
+  // (the sharpening phase runs its own steps, past the step count if need be)
+  while (phase ? !(level === sharpen.length - 1 && sinceBeta >= SHARP[level]) : step < spec.steps) {
     step++;
     sinceBeta++;
     // A mechanism is optimised robustly (after Wang, Lazarov and Sigmund 2011): its travel on an eroded copy of the
@@ -2041,7 +2117,7 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       limits: synth,
     });
     // A sharper projection magnifies each change, so the move limit shrinks with it (else the design flickers)
-    const limit = move * Math.min(1, 2 / beta);
+    const limit = move * Math.min(1, 2 / beta) * (phase ? 0.5 : 1);
     if (lightest) {
       const others = copies
           .slice(1)
@@ -2058,16 +2134,31 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       const J = all.reduce((t, c) => t + c.J, 0);
       history.push(used);
       peak = Math.max(...all.map((c) => c.peak));
-      // Done at full sharpness when the material used has stopped changing (within 0.2% over 100 steps) and the limit
-      // holds (within 2%): this design, as just analysed
+      // Settled at full sharpness when the material used has stopped changing (within 0.2% over 100 steps) and the
+      // limit holds (within 2%): this design, as just analysed. Then sharpened, as above, unless no projection is asked
       if (
+        !phase &&
         beta >= betaMax &&
         sinceBeta > 100 &&
         Math.abs(history.at(-101) - used) <= 0.002 * used &&
         peak <= spec.stress * 1.02
       ) {
         converged = true;
-        break;
+        if (!sharpen.length) break;
+        phase = true;
+        best = { x: Float64Array.from(x), beta, grey: grey(m.physical(x, beta), passive) };
+        beta = sharpen[0];
+        sinceBeta = 0;
+        continue;
+      }
+      if (phase && peak <= spec.stress * 1.02) {
+        const gr = grey(m.physical(x, beta), passive);
+        // Sharpened: crisp, and within the limit (this design, as just analysed)
+        if (gr < GREY) {
+          best = null;
+          break;
+        }
+        if (gr < best.grey) best = { x: Float64Array.from(x), beta, grey: gr };
       }
       xf.set(pick(x));
       mmaStep(
@@ -2082,7 +2173,7 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       freeCells.forEach((e, k) => {
         xnew[e] = xf[k];
       });
-      if (step % INNER === 0) {
+      if (step % INNER === 0 && !phase) {
         multipliers.forEach((mu, c) => {
           mu.lam.forEach((l, k) => {
             for (let j = 0; j < l.length; j++) l[j] += mu.mu * all[c].h[k][j];
@@ -2232,7 +2323,7 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
     x.set(xnew);
     onStep?.({
       step,
-      steps: spec.steps,
+      steps: phase ? step + SHARP.slice(level).reduce((t, k) => t + k, 0) - sinceBeta : spec.steps,
       compliance,
       change,
       beta,
@@ -2241,9 +2332,12 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       ...(mechanism ? { travel: mech.travel } : {}),
     });
     if (lightest) {
-      // Sharper every 25 rounds of the multipliers
-      if (beta < betaMax && sinceBeta >= 25 * INNER) {
+      // Sharper every 25 rounds of the multipliers; in the sharpening phase, every SHARP steps
+      if (!phase && beta < betaMax && sinceBeta >= 25 * INNER) {
         beta *= 2;
+        sinceBeta = 0;
+      } else if (phase && sinceBeta >= SHARP[level] && level < sharpen.length - 1) {
+        beta = sharpen[++level];
         sinceBeta = 0;
       }
       continue;
@@ -2269,6 +2363,12 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
       break;
     }
   }
+  // Sharpened without getting both crisp and within the limit: the least grey design of the phase that kept the limit
+  // (the settled design at the least)
+  if (best) {
+    x.set(best.x);
+    beta = best.beta;
+  }
   // The final design, analysed as it is
   const final = m.evaluate(x, beta, { all: true }),
     phys = Float64Array.from(m.physical(x, beta));
@@ -2288,6 +2388,17 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
     };
     m.physical(x, beta);
   }
+  // How grey it is, and under a stress limit, the peak of the part as drawn; a grey stress-limited result is a blurred
+  // part, whose peak the part drawn from it need not keep to
+  const greyShare = grey(phys, passive),
+    drawn = final.stress ? m.drawn(x, beta) : null;
+  const warnings =
+    final.stress && greyShare > GREY
+      ? [
+          `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(spec.stress)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
+        ]
+      : [];
+  m.physical(x, beta);
   // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
   return {
     density: phys,
@@ -2304,7 +2415,9 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           },
         }
       : {}),
-    ...(final.stress ? { stress: stressReport(spec, final) } : {}),
+    ...(final.stress ? { stress: { ...stressReport(spec, final), drawn } } : {}),
+    grey: greyShare,
+    ...(warnings.length ? { warnings } : {}),
     volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
     steps: step,
     converged,
@@ -3344,8 +3457,8 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
 
 /**
  * A result made printable before it's drawn. Built up layer by layer from the bed, a cell denser than iso stays only if
- * something holds it up: a cell kept in the layer below, straight under it or diagonally next to that (so nothing
- * overhangs by more than 45°), or, within reach cells along its own layer, one that is (a short bridge). Kept regions
+ * something holds it up: a cell kept in the layer below, straight under it or next to that along one axis of the layer
+ * (so nothing overhangs by more than 45°: a cell touching one below only at a corner leans 54.7° and is not held), or, within reach cells along its own layer, one that is (a short bridge). Kept regions
  * always stay, and hold up what's above them. Whatever's left hanging (an icicle, a loose bit, a sheet hanging under an
  * edge) is emptied, and with it, layer by layer, whatever rested on it. The optimiser's overhang filter does the same
  * smoothly, on the densities as they're optimised; this is the hard version, on the result as it'll be drawn.
@@ -3393,18 +3506,10 @@ export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, re
       if (!solid(e)) continue;
       let held = L === 0 || (keep && keep[e]);
       if (!held) {
-        const below = e - sign * stride[ax],
-          under = [below];
-        // and its neighbours along each other axis, and diagonally (in 3D)
-        const offs = other.map((a) =>
-          [-stride[a], 0, stride[a]].filter((d, i) => {
-            const c = coord(below, a);
-            return (i === 0 && c > 0) || i === 1 || (i === 2 && c < n[a] - 1);
-          }),
-        );
-        if (offs.length === 1) for (const d of offs[0]) under.push(below + d);
-        else for (const d0 of offs[0]) for (const d1 of offs[1]) under.push(below + d0 + d1);
-        held = under.some((q) => ok[q]);
+        // the cell straight below, and that cell's neighbours along each other axis (not the corner cells: a cell
+        // touching another only at a corner leans 54.7°, past 45°): the overhang filter's five cells in 3D, three in 2D
+        const below = e - sign * stride[ax];
+        held = ok[below] === 1 || near(below).some((q) => ok[q]);
       }
       if (held) {
         ok[e] = 1;

@@ -142,9 +142,14 @@ and drops holes and islands smaller than `minArea`.
 
 `surface` does the same for a 3D result: a closed triangle mesh at density 0.5, by marching tetrahedra. Every cube
 is split along the same diagonal, so neighbouring cubes cut their shared faces the same way and the surface has no
-gaps. Then it's smoothed. With `overhang`, the smoothed surface is made printable: faces left steeper than the limit
-are tipped back to it, and tips left hanging in mid-air (the lowest point of a dip under an edge, which a printer has
-nothing to lay down on) are lifted level with their neighbours, in turn until neither finds any.
+gaps. Then it's smoothed. With `overhang`, the smoothed surface is made printable: tips left hanging in mid-air (the
+lowest point of a dip under an edge, which a printer has nothing to lay down on) are lifted level with their neighbours,
+so nothing starts in mid-air when it is sliced. Faces left steeper than the limit stay as they are by default: on the 3D
+example above (40 steps), 2.5% of the surface's area overhangs past 45°, against 0.04% with `tip`. With `tip: true` in
+`overhang`, those faces are tipped back to the limit as well, the two in turn until neither finds any; it is off by
+default because tipping a face can leave a new tip at a corner, which slices as an island. A result optimised with a
+build direction keeps its cells to 45° (the overhang filter, and `printable`), so what overhangs further comes from
+smoothing their steps.
 
 `reduce` gives a closed surface fewer triangles. It collapses edges one at a time, cheapest first, by the quadric
 error of Garland and Heckbert (1997): each corner keeps the planes of the faces it came from, and the sum of its squared
@@ -166,11 +171,12 @@ const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { 
 | Collapse allowed | error ≤ tolerance², ends share exactly two corners, no face turned over 70° | Garland and Heckbert (1997); Dey and others (1999) |
 | A face hangs | its normal points down more than sin(limit) from level, and it isn't on the bed | the printer's overhang limit, degrees from vertical |
 
-`printable` makes a result printable before it's drawn, the hard way: built up layer by layer from the bed, a cell
-stays only if something holds it up (a cell in the layer below, straight under it or diagonally next to that; or,
+`printable` makes a result printable before it's drawn, the hard way: built up layer by layer from the bed, a cell stays
+only if something holds it up (a cell in the layer below, straight under it or next to that along one axis of the layer,
+the five cells the overhang filter uses; a cell that touches one below only at a corner leans 54.7° and is not held; or,
 within `reach` cells along its own layer, one that is: a short bridge); kept regions always stay. Whatever's left
-hanging is emptied, and with it, layer by layer, whatever rested on it. It's what `cad optimise` does to every 3D
-result with a build direction.
+hanging is emptied, and with it, layer by layer, whatever rested on it. It's what `cad optimise` does to every 3D result
+with a build direction.
 
 ## Stress limits
 
@@ -180,14 +186,26 @@ Stiffness alone puts material in sharp inside corners, where stress concentrates
 ```js
 const spec = discretise({ ...problem, volume: undefined, stress: 13 }); // pla.strength / 3
 const result = optimise(spec);
-result.stress;     // { peak, limit }: the largest stress in the result's solid cells (MPa)
+result.stress;     // { peak, limit, drawn: { peak, surface }, copies }: MPa
+result.grey;       // the share of design cells neither empty nor solid: under 0.1 is a clear part
 ```
+
+`peak` is the largest stress in the cells at least half solid, analysed as the optimiser sees the design, grey cells
+and all. `drawn` analyses the part an outline drawn at half density gives (each cell solid or empty): `drawn.peak` at
+the cells' centres, as the limit reads it, and `drawn.surface` at the part's surface, as cad's strength checks read it
+(fea's surface stress). Compare a limit with cad's `min_safety` by `drawn.surface`. Where the result ends more than a
+tenth grey, `result.warnings` says so: its peak is a blurred part's; check it again on smaller cells.
 
 - **How:** each cell's stress at its centre, as if solid, gets its own limit, scaled by its density so an empty cell's
   limit vanishes (Senhora, Giraldo-Londoño, Menezes, Paulino 2020). An augmented Lagrangian keeps them all: every 5
   steps its multipliers are raised where a limit is broken, and its penalty grows. Each step is a step of the method
   of moving asymptotes (`mma`, also exported: written from Svanberg's 1987 paper and his 2007 notes), and needs one
   more solve, for the adjoint.
+- **Sharpening:** the projection settles at a sharpness of 8, where about a third of the cells were still grey (the
+  tests' cantilever at 40 MPa: 45%). Then it is raised to 16, 32 and 64, up to 25, 50 and 50 steps, with the
+  multipliers held and the move limit halved, and stops once under a tenth of the design is grey and the limit holds
+  (the cantilever: 8% grey, at a third less material). If no step does both, the least grey design that kept the limit
+  is kept, and reported as grey. A run stopped by its step count before it settled is not sharpened.
 - **Cost:** about a thousand steps, each with two solves, against about two hundred with one for the stiffest layout.
   Start on coarse cells.
 - **Supports and loads:** every cell is limited, those where the part is held and loaded too, so give them some area
@@ -197,10 +215,10 @@ The L-bracket (`reference/lbracket.mjs`), the usual test: a 100 mm square less i
 top of its upright arm and pushed down with 100 N at the end of its lower one, PLA 2 mm thick, on 1 mm cells. Each
 result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells.
 
-| | Space used | Compliance | Peak stress, on its cells | Peak stress, as made |
-|---|---|---|---|---|
-| Stiffest at 40% | 40.0% | 373 N·mm | – | 67.2 MPa |
-| Lightest under 25 MPa | 37.5% | 433 N·mm | 26.2 MPa | 37.8 MPa |
+| | Space used | Grey | Compliance | Peak stress, on its cells | As drawn: centres, surface | As made |
+|---|---|---|---|---|---|---|
+| Stiffest at 40% | 40.0% | 0.3% | 373 N·mm | – | – | 67.2 MPa |
+| Lightest under 25 MPa | 37.5% | 9.2% | 433 N·mm | 26.2 MPa | 28.5, 34.8 MPa | 37.8 MPa |
 
 ![The L-bracket, stiffest and stress-limited](reference/lbracket.svg)
 
@@ -211,7 +229,9 @@ falls by 44%. Two things to know:
   keep material there; on finer cells its stress keeps rising. The limit holds to within 5% on the optimiser's own
   cells, not on finer ones. Check the final part on finer cells (cad's `analysis` with a `cell`), and set the limit
   with that margin in mind.
-- **It may not settle within its steps.** This one ran its 1,000 steps with the peak hovering 5% over the limit.
+- **It may not settle within its steps.** This one ran its 1,000 steps with the peak hovering 5% over the limit, so
+  it was not sharpened (it ended 9.2% grey all the same). As drawn, its peak is 28.5 MPa at the cells' centres and
+  34.8 MPa at the surface, the reading cad's `min_safety` uses: compare a limit with cad's checks by the surface one.
 - **The limit is on each cell's centre, which reads low in bending.** fea's surface stress, which cad's analysis
   and every strength check of the kit read, is higher in a member that bends, by about a cell's share (27% on four
   cells through, 10% on ten). The limits keep the centre reading, as each one's gradient comes from its own cell's
@@ -231,21 +251,21 @@ limit and the layout is optimised as three copies at once: the design as made, a
 
 | The cantilever of the tests, 20 MPa, 2 mm cells | Space used | Peak as made | Made thin | Made thick |
 |---|---|---|---|---|
-| Plain | 76.1% | 20.3 MPa | 103 MPa | 19.9 MPa |
-| Robust | 89.1% | 19.9 MPa | 20.0 MPa | 19.8 MPa |
+| Plain | 73.3% | 20.2 MPa | 555 MPa | 19.9 MPa |
+| Robust | 92.1% | 19.8 MPa | 20.1 MPa | 19.8 MPa |
 
-The plain layout keeps a member that is just thick enough as drawn; a little thinner, its peak is five times the
-limit. On the L-bracket at 25 MPa, re-analysed as made on cells half the size:
+The plain layout keeps a member that is just thick enough as drawn; a little thinner, it comes apart (its peak is
+over 25 times the limit). On the L-bracket at 25 MPa, re-analysed as made on cells half the size:
 
-| L-bracket, 25 MPa | Space used | Peak as made (half cells) | Settled |
-|---|---|---|---|
-| Plain, 2 mm cells | 44.9% | 33.7 MPa | yes |
-| Robust, 2 mm cells | 56.9% | 32.1 MPa | yes, 619 steps |
-| Plain, 1.6 mm cells | 41.9% | 794 MPa (a member left too thin to carry) | no, 800 steps |
-| Robust, 1.6 mm cells | 52.8% | 27.5 MPa | yes, 584 steps |
+| L-bracket, 25 MPa | Space used | Grey | Peak as drawn (centres, surface) | Peak as made (half cells) | Settled |
+|---|---|---|---|---|---|
+| Plain, 2 mm cells | 45.1% | 8.0% | 25.7, 31.3 MPa | 32.6 MPa | yes, 930 steps |
+| Robust, 2 mm cells | 56.5% | 3.7% | 23.7, 27.3 MPa | 32.3 MPa | yes, 533 steps |
+| Plain, 1.6 mm cells | 41.3% | 6.1% | 25.5, 30.4 MPa | 719 MPa (a member left too thin to carry) | yes, 753 steps |
+| Robust, 1.6 mm cells | 53.1% | 2.7% | 24.5, 28.0 MPa | 27.9 MPa | yes, 564 steps |
 
 Robust costs three solves and three adjoints a step, and more material. What it buys is a result that is what it
-claims to be when made: on 1.6 mm cells the plain result came apart as made, the robust one stayed 10% over the limit,
+claims to be when made: on 1.6 mm cells the plain result came apart as made, the robust one stayed 12% over the limit,
 at the inside corner. That corner still stays sharp: robustness does not round the space's own corners, since the
 filter counts the cut-out as empty and the design as made keeps a solid cell there. Three more ways were tried on
 2 mm cells with the robust copies, and none is built in: limiting each cell at its four corners (the corner cell

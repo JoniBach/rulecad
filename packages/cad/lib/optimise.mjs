@@ -667,8 +667,9 @@ function made(r, spec, density) {
   }
   if (p.symmetry) out.symmetry = p.symmetry;
   if (p.extrude) out.extrude = p.extrude;
-  // How grey it came out: a process or a tie can leave no clear part (a 2D section milled from its side)
-  if (p.mill || p.cast || p.symmetry || p.extrude) out.grey = round(grey(density, spec.passive), 3);
+  // How grey it came out, for every result: a process or a tie can leave no clear part (a 2D section milled from its
+  // side), and a stress-limited run that did not sharpen leaves a blurred part whose peak stress is not the drawn one's
+  out.grey = round(grey(density, spec.passive), 3);
   if (r.voids === 'refused' || r.voids === 'prevented')
     out.voids = voids(spec.grid, density, { origin: spec.origin }).map((v) => ({
       volume: round(v.volume, 3),
