@@ -11,7 +11,8 @@
 //            rotation: 0 | 90 | 180 | 270 (counter-clockwise, seen from the side the part is on; default 0),
 //            pads: [{ pin, x, y, hole, outer }] (plated, relative to the part) or [{ pin, smd: true, hint, x, y, w, h }]
 //            (circle: true for a round one, corner: its corners' radius)
-//            or [{ pin, smd: true, x, y, points: [[x, y], ...] }] (copper of any shape; x, y: where tracks join it),
+//            or [{ pin, smd: true, x, y, points: [[x, y], ...] }] (copper of any shape, pasted as a plain pad is;
+//            x, y: where tracks join it),
 //            holes: [{ x, y, d }], courtyard: { w, h } | null,
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
 //            sch: { x, y, symbol?, pinLabels? } }
@@ -43,13 +44,24 @@
 //            a source's own routing, kept (moveGroup's keep): laid as it is; its pins count as joined. An island marked
 //            after: true is laid once the rest is routed, unseen by the router
 //   pads may be castellated ({ castellated: true }: a half hole on the edge, joined at its inner edge) or a rounded
-//            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h] } }: an oval pad, a hole off-centre
-//            (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole)
+//            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: an oval pad, a hole
+//            off-centre (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole;
+//            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
 import { symbols } from 'schematic-symbols';
 
 const SUB = 'subcircuit_source_group_0';
+/**
+ * The narrowest drill a hole needs, in mm: a round hole's (or a via's) diameter, a slot's or a rectangular hole's
+ * smaller side. A slot 4 mm long and 0.1 mm wide is a 0.1 mm drill to the fab, whichever way it lies. undefined for a
+ * hole with no size.
+ * @param {{ hole_diameter?: number, hole_width?: number, hole_height?: number }} e @returns {number | undefined}
+ */
+export const leastDrill = (e) =>
+  e.hole_diameter ??
+  (e.hole_width != null && e.hole_height != null ? Math.min(e.hole_width, e.hole_height) : e.hole_width);
+
 // Solder paste: each side of an SMD pad's opening this share of the pad's (an aperture about 10% smaller than its pad, as
 // stencil guides give for ordinary pads: 81% of the area; 0.7, tscircuit's, left 49%)
 const PASTE = 0.9;
@@ -238,7 +250,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
                   pin: `pin${e.port_hints[0]}`,
                   hint: e.port_hints[0],
                   ...at(e.x, e.y),
-                  hole: e.hole_diameter ?? Math.min(e.hole_width, e.hole_height),
+                  hole: leastDrill(e),
                   outer:
                     e.outer_diameter ??
                     Math.max(e.rect_pad_width ?? e.outer_width ?? 0, e.rect_pad_height ?? e.outer_height ?? 0),
@@ -363,8 +375,9 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
         source_port_id: sourcePorts[i].source_port_id,
       });
       if (p.poly) {
-        // copper of any shape: no paste (a contact, not a joint)
-        add('pcb_smtpad', {
+        // copper of any shape (a KiCad pad turned by other than a quarter turn), and its paste: the outline drawn in
+        // towards the copper's centre by the share a plain pad's opening keeps, so the part is soldered there too
+        const pad = add('pcb_smtpad', {
           ...own,
           pcb_port_id: port.pcb_port_id,
           layer: part.layer,
@@ -372,6 +385,14 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
           points: p.poly,
           port_hints: [p.hint ?? p.pin.replace(/^pin/, '')],
           is_covered_with_solder_mask: false,
+        });
+        add('pcb_solder_paste', {
+          layer: part.layer,
+          shape: 'polygon',
+          points: p.poly.map((q) => ({ x: p.cx + (q.x - p.cx) * PASTE, y: p.cy + (q.y - p.cy) * PASTE })),
+          pcb_component_id: pc.pcb_component_id,
+          pcb_smtpad_id: pad.pcb_smtpad_id,
+          subcircuit_id: SUB,
         });
       } else if (p.smd) {
         const pad = add('pcb_smtpad', {
@@ -413,7 +434,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
           pad_shape: 'rect',
           rect_pad_width: sz.w,
           rect_pad_height: sz.h,
-          rect_border_radius: Math.min(sz.w, sz.h) / 2,
+          rect_border_radius: Math.min(p.rect.corner ?? Infinity, sz.w / 2, sz.h / 2), // (unset: round ends, an oval)
           hole_offset_x: Math.round((o1.x - o0.x) * 1e6) / 1e6,
           hole_offset_y: Math.round((o1.y - o0.y) * 1e6) / 1e6,
           port_hints: [`unnamed_platedhole${i + 1}`, p.pin],

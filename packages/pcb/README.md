@@ -49,9 +49,10 @@ export function main(v) {
   one in KiCad and save it first) into pad data (y up) and its courtyard. Keep the result in a rule set's
   `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
-  (a USB-C socket's shell legs, a barrel jack's pins) and holes set off a pad's centre come through as KiCad draws
-  them, and an SMD pad turned by any angle keeps its turn. A through-hole pad that isn't round can turn only by
-  quarter turns: one at another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
+  (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
+  corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
+  keeps its turn and gets its solder paste. A through-hole pad that isn't round can turn only by quarter turns: one at
+  another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
 
   ```js
   // (pad "1" thru_hole oval (at 0 0) (size 1.2 2) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))
@@ -156,7 +157,8 @@ export function main(v) {
   the real copper.
 - **Castellated and oval pads:** a pad `{ castellated: true }` is a half hole on the board's edge (tracks join it on
   its inner side, mid-way across its copper ring), checked against JLCPCB's rules for castellated holes instead of the edge clearance. A pad
-  `{ rect: { w, h, offset } }` is an oval (a rounded rectangle) round its hole, which can sit off-centre.
+  `{ rect: { w, h, offset, corner } }` is a rectangle round its hole, which can sit off-centre: its corners rounded by
+  `corner` (0 for a square or rectangular pad), or with no `corner` rounded all the way, an oval.
 - **Any board shape:** give `outline: [{ x, y }, ...]` in place of a centre and size. `shape.rounded(w, h, r)`,
   `shape.bevelled(w, h, b)`, `shape.circle(d)` and `shape.rect(w, h)` make common ones. The router keeps tracks
   inside the outline, and a check finds any pad outside it, by its whole copper: a rectangular pad by its corners, a

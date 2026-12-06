@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "a 4 x 0.1 mm slot along x is too narrow for the fab to drill, though its length along x is over the least drill",
+  "code": "pcb.check",
+  "level": "fail",
+  "text": "a hole 0.1 mm across, under JLCPCB's 0.15 mm",
+  "must_not": [{ "code": "pcb.check", "level": "pass", "text": "holes, smallest" }]
+}

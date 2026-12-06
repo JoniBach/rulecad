@@ -13,7 +13,7 @@
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
 import fs from 'node:fs';
 import path from 'node:path';
-import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps, routeStore } from './circuit.mjs';
+import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps, routeStore, leastDrill } from './circuit.mjs';
 export { bounds, routeStore }; // (routeStore: where the autorouter's results are kept, circuit.mjs)
 import { createRequire } from 'node:module';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
@@ -896,7 +896,7 @@ function kicadSmdPad({ name, shape, rest, deg, quarter, size, w, h, x, y }) {
   return { pin: name, smd: true, x, y, points: turnedPad(x, y, size[0], size[1], deg, r) };
 }
 
-// A plated pad: round, or with rect for oval copper, a slotted hole or a hole off its centre
+// A plated pad: round, or with rect for oval, rectangular or square copper, a slotted hole or a hole off its centre
 function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, drill }) {
   if (!drill) throw new Error(`fromKicad: pad "${name}" is a through-hole pad with no drill`);
   // A hole set off the pad's centre: KiCad drills at the pad's place and moves its copper by the offset, turned with
@@ -910,7 +910,14 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
   const d = Number(drill[2]),
     long = Number(drill[3]),
     slot = drill[1] && drill[3] && long !== d ? (turn ? [long, d] : [d, long]) : null;
-  const oval = ['oval', 'rect', 'roundrect'].includes(shape) && w !== h;
+  // Copper that isn't a ring: an oval or rectangular pad, or a square one (KiCad's rect or roundrect with equal
+  // sides, which often marks pin 1), with its corners: square for rect, KiCad's share of the shorter side for
+  // roundrect, round all the way (no corner given) for an oval
+  const rectangular = ['rect', 'roundrect'].includes(shape),
+    oval = (shape === 'oval' && w !== h) || rectangular,
+    ratio = rest.match(/\(roundrect_rratio\s+([\d.]+)\)/),
+    corner =
+      shape === 'rect' ? 0 : shape === 'roundrect' ? r4((ratio ? Number(ratio[1]) : 0.25) * Math.min(w, h)) : null;
   if (!quarter && (oval || slot))
     throw new Error(
       `fromKicad: pad "${name}" is turned ${deg}°, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
@@ -922,7 +929,15 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
     hole: slot ? Math.min(...slot) : d,
     outer: Math.max(w, h),
     ...(oval || slot || o[0] || o[1]
-      ? { rect: { w, h, offset: [r4(-o[0]), r4(-o[1])], ...(slot ? { slot } : {}) } }
+      ? {
+          rect: {
+            w,
+            h,
+            offset: [r4(-o[0]), r4(-o[1])],
+            ...(slot ? { slot } : {}),
+            ...(corner != null ? { corner } : {}),
+          },
+        }
       : {}),
   };
 }
@@ -932,9 +947,11 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
  * (KiCad's y is down). Keep the result in a rule set's "footprints" (with its source), and place it with footprint():
  * a design never reads files. SMD pads: { pin, smd: true, x, y, w, h } (a pad turned a quarter: its w and h swapped),
  * or, turned by any other angle, { pin, smd: true, x, y, points: [[x, y], ...] } (its copper's outline, rounded as
- * KiCad's oval and rounded pads are; no solder paste is laid on such a pad). Plated holes: { pin, x, y, hole, outer };
- * one that isn't round (oval copper, a slotted hole, a hole off its pad's centre) has rect: { w, h, offset: [x, y],
- * slot?: [w, h] }: its copper's size, the hole's place from the copper's centre (x, y), and a slotted hole's size.
+ * KiCad's oval and rounded pads are; its solder paste is the outline drawn in, as a plain pad's). Plated holes:
+ * { pin, x, y, hole, outer }; one that isn't round (oval, rectangular or square copper, a slotted hole, a hole off its
+ * pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h], corner? }: its copper's size, the hole's place from
+ * the copper's centre (x, y), a slotted hole's size, and its corners' radius (0 for KiCad's rect, its share of the
+ * shorter side for roundrect; none for an oval, whose ends are round).
  * Unplated holes in holes: [{ x, y, d }].
  * Pads named alike (several GND pads) keep their name; unnamed plated pads (mechanical) are left out. Text that isn't
  * a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, and a through-hole pad that isn't round turned
@@ -1434,7 +1451,10 @@ export function fromKicadPcb(text) {
  * them in board.parts and board.nets. o.planes: nets left out of the routing, for planes to join (default: the nets
  * the source fills on inner layers, when it has them). o.layers: the board's copper layers (default the source's): on 4
  * or more, those nets get planes on inner layers (board.planes). Returns { parts, nets, planes, holes, outline, layers,
- * copper (the source's routing kept with moveGroup), via_pad, via_hole, plane_clearance (the source's), notes }: notes say what this board does with them, and what it can't carry yet (slots are drilled round).
+ * copper (the source's routing kept with moveGroup), via_pad, via_hole, plane_clearance (the source's), notes }: notes
+ * say what this board does with them, and what it can't carry yet. Slotted holes are carried as slots, square and
+ * rectangular pads keep their corners, and surface pads turned by other than a quarter turn keep their outline and get
+ * solder paste.
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {
@@ -1461,8 +1481,16 @@ export function clone(circuit, o = {}) {
             castellated.add(p.ref);
             return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true };
           }
-          if (q.w === q.h && !q.hole_offset) return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
-          // an oval pad, or a hole off its centre: a rounded rectangle round the hole, turned with the part (quarter turns)
+          // corners: square for KiCad's rect, its own for roundrect (KiCad's 0.25 of the shorter side when unsaid);
+          // none given for an oval, whose ends are round. (A square pad turned by other than a quarter turn stays a
+          // ring: this rectangle can't turn so.)
+          const corner =
+              q.shape === 'rect' ? 0 : q.shape === 'roundrect' ? (q.corner ?? r4(0.25 * Math.min(q.w, q.h))) : null,
+            square = corner != null && (q.angle + (quarterTurn ? 0 : p.rotation)) % 90 === 0;
+          if (q.w === q.h && !q.hole_offset && !q.hole_size && !square)
+            return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
+          // an oval, rectangular or square pad, or a hole off its centre: a rectangle round the hole, turned with the
+          // part (quarter turns)
           const sw = (q.angle + (quarterTurn ? 0 : p.rotation)) % 180 === 90,
             w = sw ? q.h : q.w,
             h = sw ? q.w : q.h;
@@ -1477,6 +1505,7 @@ export function clone(circuit, o = {}) {
               h,
               offset: q.hole_offset || [0, 0],
               ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}),
+              ...(corner != null ? { corner } : {}),
             },
           }; // (slot: a slotted hole's width and height)
         }
@@ -2631,17 +2660,22 @@ export function solids(json, { thickness, smooth = 16, models }) {
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,
     { subtract } = jscad.booleans,
+    { hull } = jscad.hulls,
     { extrudeLinear } = jscad.extrusions;
   const b = json.find((e) => e.type === 'pcb_board');
+  // each hole as the fab drills it (holeShape: off-centre in its pad where it's set off, turned as it is): a round hole
+  // as a circle; a slot as a stadium, two half circles of its width joined by a band, its length and width as given (a
+  // slot used to be cut as a round hole as wide as its size along x); a rectangular hole as its rectangle
   const drills = json
     .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map((e) =>
-      circle({
-        center: [e.x + (e.hole_offset_x ?? 0), e.y + (e.hole_offset_y ?? 0)],
-        radius: (e.hole_diameter ?? e.hole_width) / 2,
-        segments: smooth,
-      }),
-    ); // a hole off-centre in its pad, where the fab drills it
+    .map((e) => {
+      const h = holeShape(e),
+        round = (q) => circle({ center: [q.x, q.y], radius: h.r, segments: smooth });
+      if (h.kind === 'slot')
+        return h.pts[0].x === h.pts[1].x && h.pts[0].y === h.pts[1].y ? round(h.pts[0]) : hull(...h.pts.map(round));
+      if (h.kind === 'rect') return polygon({ points: h.pts.map((q) => [q.x, q.y]) });
+      return round(h.pts[0]);
+    });
   const outline = b.outline
     ? polygon({ points: b.outline.map((p) => [p.x, p.y]) })
     : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
@@ -3209,7 +3243,9 @@ export async function checks(json, v, matrix, source) {
             text: `silkscreen: lines ${j.silk_line} mm or wider, text ${j.silk_text} mm or taller (JLCPCB's least)`,
           },
     );
-  const unplated = json.filter((e) => e.type === 'pcb_hole').map((e) => e.hole_diameter ?? e.hole_width),
+  // each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever way
+  // it lies (taking its width along x passed a slot the fab can't drill)
+  const unplated = json.filter((e) => e.type === 'pcb_hole').map(leastDrill),
     npth = j.npth_min ?? 0.5;
   if (unplated.length && Math.min(...unplated) < npth - 1e-9)
     out.push({
@@ -3218,11 +3254,11 @@ export async function checks(json, v, matrix, source) {
     });
   const drills = json
     .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map((e) => e.hole_diameter ?? e.hole_width);
+    .map(leastDrill);
   if (drills.length)
     out.push(
       Math.min(...drills) < j.drill_min
-        ? { level: 'fail', text: `a hole under JLCPCB's ${j.drill_min} mm` }
+        ? { level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${j.drill_min} mm` }
         : {
             level: 'pass',
             text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)`,
