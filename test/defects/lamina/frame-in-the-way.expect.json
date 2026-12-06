@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a leaf bends up into a block of the frame it is rooted on: the force it takes rises past the 0.2 N asked",
+  "finding": "flexures-core-4",
+  "code": "lamina.requires",
+  "level": "fail"
+}

@@ -679,7 +679,11 @@ however slippery the plastic. examples/bench/projects/mechanisms has a key with 
 The kinematic checks above move each joint the way its model says and look for collisions. `lamina` then solves the
 mechanism as it would behave (`physics.mjs`): each flexure with a centreline (leaf, fixed-guided, guides, serpentine,
 wave spring, pivot pair, shaped or not) becomes a chain of large-deflection beams (`beams.mjs`), each body a rigid
-body, and everything touches everything it meets, flexures themselves included. A hand works it through the sequence:
+body. The bodies touch each other; a flexure touches the other flexures, its own folds, every body it doesn't join,
+and the body it is rooted on past its root (frame in a spring's way near the root), but not yet the body at its far
+end: a spring's arm that would press on the part it drives passes through it here, and only the kinematic checks
+would see it. What sits against a flexure's root at rest, closer than half the gap, is the root, not a contact. A
+hand works it through the sequence:
 a joint the next state sets to a new value is driven there; one it keeps is held; one it drops, or one a catch holds
 in the next state, is let go of, gradually, so the mechanism finds where it rests. The hand's force along each driven
 step is the force curve; the frames are the solved shapes, each flexure's outline bent along its centreline.

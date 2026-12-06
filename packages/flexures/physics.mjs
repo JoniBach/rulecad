@@ -266,8 +266,9 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
   if (S.skipped) return { skipped: S.skipped };
   const { sys, bodies, outline, centre, beams, beamOf, loose } = S;
 
-  // Contact: each moving body's outline points against every other body, and each beam's nodes against every body but
-  // its own two; a penalty spring on how far each goes in
+  // Contact: each moving body's outline points against every other body, each beam's nodes against every body but its
+  // own two (and against the one it's rooted on, past its root: below), and against the other flexures; a penalty
+  // spring on how far each goes in
   const gap = m.gap,
     k = contact ?? 50 * material.E * height * 1e-3,
     ds = Math.max(0.2, gap);
@@ -336,11 +337,84 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
   const tAt = new Map();
   for (const e of sys.elements)
     for (const end of [e.a, e.b]) if (end.dof != null) tAt.set(end, Math.max(tAt.get(end) || 0, e.t));
-  const nodeBeam = sys.nodes.map((nd) => ({
-    nd,
-    joint: beamOf[nd.beam],
-    r: (tAt.get(nd) ?? beams.find((b) => b.name === nd.beam).thickness[0] ?? 1) / 2,
-  }));
+  // Which bodies each node is tested against: every body but the two its flexure joins, and the one it is rooted on
+  // (`from`) as well where the node is clear of it at rest by half the gap or more. So the root, and the run of beam
+  // that goes into or along that body, is not a contact, but frame in the spring's way past it is (a block near the
+  // root that the spring bends up into: #398). The body at the far end (`to`) is still not tested: the arms of the
+  // kit's launcher press on the pusher they drive when it does, which changes how it cocks and catches, and that
+  // waits for the owner to say whether they really touch (see the change note)
+  const restClear = (B, p, r) => {
+    const at = sdfAt(sdfs[B], p[0], p[1]);
+    return !at || at.s - r >= gap / 2;
+  };
+  const nodeBeam = sys.nodes.map((nd) => {
+    const joint = beamOf[nd.beam],
+      j = joints[joint],
+      r = (tAt.get(nd) ?? beams.find((b) => b.name === nd.beam).thickness[0] ?? 1) / 2;
+    return {
+      nd,
+      joint,
+      r,
+      against: names.filter((B) => B !== j.to && (B !== j.from || restClear(B, nd.at, r))),
+    };
+  });
+  // Flexure against flexure: each flexure's free nodes against the other flexures' elements (its own are the
+  // self-contact below), by distance to the segment. A node and an element that are already within half the gap of
+  // touching at rest (two springs leaving one root side by side) are never a contact
+  const jointNames = Object.keys(joints),
+    nodesOf = Object.fromEntries(jointNames.map((jn) => [jn, nodeBeam.filter((x) => x.joint === jn)])),
+    elsOf = Object.fromEntries(
+      jointNames.map((jn) => [
+        jn,
+        sys.elements.filter((e) => beamOf[e.beam] === jn && e.a.dof != null && e.b.dof != null),
+      ]),
+    );
+  const segment = (px, py, ax, ay, bx, by) => {
+    const ex = bx - ax,
+      ey = by - ay,
+      l2 = ex * ex + ey * ey,
+      u = l2 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0,
+      fx = ax + u * ex,
+      fy = ay + u * ey;
+    return { u, fx, fy, d: Math.hypot(px - fx, py - fy) };
+  };
+  const crosses = [];
+  for (const A of jointNames)
+    for (const B of jointNames) {
+      if (A === B || !nodesOf[A].length || !elsOf[B].length) continue;
+      crosses.push({
+        A,
+        B,
+        // (as far as a node of A can be from B's centreline and still touch it)
+        within: Math.max(...elsOf[B].map((e) => e.t)) / 2 + Math.max(...nodesOf[A].map((x) => x.r)),
+        ends: [...new Set(elsOf[B].flatMap((e) => [e.a, e.b]))],
+        own: nodesOf[A].map((x) => x.nd),
+        nodes: nodesOf[A].map(({ nd, r }) => ({
+          nd,
+          r,
+          // the elements of B this node may touch: those it is clear of at rest
+          els: elsOf[B].filter(
+            (e) => segment(nd.at[0], nd.at[1], e.a.at[0], e.a.at[1], e.b.at[0], e.b.at[1]).d - r - e.t / 2 >= gap / 2,
+          ),
+        })),
+      });
+    }
+  // A flexure's box as it is now, grown by `grow`, so pairs far apart are passed over at once
+  const boxNow = (q, list, grow) => {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const nd of list) {
+      const x = nd.at[0] + q[nd.dof],
+        y = nd.at[1] + q[nd.dof + 1];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
+  };
   // Self-contact: each flexure's free nodes against its own elements further along it than a few thicknesses (a wave
   // spring's legs meeting as it stacks solid, a serpentine's folds)
   const selfs = Object.keys(joints).map((jn) => {
@@ -364,6 +438,11 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     };
   });
   let withLoose = false; // loose parts (a disc) only touch anything when firing
+  // The forces the contacts and the hand put in where the solver last asked (the sum of their squares, N²): what's
+  // left unbalanced is judged beside them, so a step that carries a push settles once it is small beside that push
+  // (with nothing to judge it by, the solver chased a millionth of a newton that the distance grid can't give)
+  let pushes = 0;
+  const work = () => pushes;
   // Friction (Coulomb, smoothed): each point touching a body at the start of a step is anchored where it touched, in
   // that body's own frame, with the push it touched with; sliding along the face from there costs μ times that push
   // per mm (a little less within `slip` of the anchor, so the solve stays smooth). Over a step, that's a potential, so
@@ -387,6 +466,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     },
   };
   const extra = (q, g, H) => {
+    pushes = 0;
     let U = 0;
     const n = sys.dofs;
     // One point (with its dofs and how it moves with them) against body B; key: the point's own, for its anchor
@@ -420,6 +500,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       };
       const J = jac(dlx, dly);
       U += 0.5 * k * pen * pen;
+      pushes += (k * pen) ** 2;
       if (meter.pairs) {
         const fx = -(cs * dlx - sn * dly) * k * pen,
           fy = -(sn * dlx + cs * dly) * k * pen;
@@ -509,15 +590,52 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
               [e.b.dof + 1, ny * u],
             ];
           U += 0.5 * k * pen * pen;
+          pushes += (k * pen) ** 2;
           for (const [di, v] of J) g[di] += k * pen * v;
           if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
         }
       }
-    for (const { nd, joint, r } of nodeBeam) {
-      const w = [nd.at[0] + q[nd.dof], nd.at[1] + q[nd.dof + 1]],
-        j = joints[joint];
-      for (const B of names)
-        if (B !== j.from && B !== j.to && (withLoose || !bodies[B].loose))
+    for (const { A, B, within, nodes, ends, own } of crosses) {
+      const bb = boxNow(q, ends, within),
+        ba = boxNow(q, own, 0);
+      if (ba[0] > bb[2] || ba[2] < bb[0] || ba[1] > bb[3] || ba[3] < bb[1]) continue;
+      for (const { nd, r, els } of nodes) {
+        const px = nd.at[0] + q[nd.dof],
+          py = nd.at[1] + q[nd.dof + 1];
+        if (px < bb[0] || px > bb[2] || py < bb[1] || py > bb[3]) continue;
+        for (const e of els) {
+          const { u, fx, fy, d } = segment(
+            px,
+            py,
+            e.a.at[0] + q[e.a.dof],
+            e.a.at[1] + q[e.a.dof + 1],
+            e.b.at[0] + q[e.b.dof],
+            e.b.at[1] + q[e.b.dof + 1],
+          );
+          const pen = r + e.t / 2 - d;
+          if (pen <= 0 || d < 1e-9) continue;
+          const nx = (px - fx) / d,
+            ny = (py - fy) / d,
+            J = [
+              [nd.dof, -nx],
+              [nd.dof + 1, -ny],
+              [e.a.dof, nx * (1 - u)],
+              [e.a.dof + 1, ny * (1 - u)],
+              [e.b.dof, nx * u],
+              [e.b.dof + 1, ny * u],
+            ];
+          U += 0.5 * k * pen * pen;
+          pushes += (k * pen) ** 2;
+          for (const [di, v] of J) g[di] += k * pen * v;
+          if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
+          if (meter.pairs) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
+        }
+      }
+    }
+    for (const { nd, joint, r, against } of nodeBeam) {
+      const w = [nd.at[0] + q[nd.dof], nd.at[1] + q[nd.dof + 1]];
+      for (const B of against)
+        if (withLoose || !bodies[B].loose)
           touch(
             w,
             [
@@ -561,6 +679,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         n = sys.dofs,
         J = [u[0], u[1], w[2] * u[0] + w[3] * u[1]];
       U += 0.5 * stiff * off * off;
+      pushes += (stiff * off) ** 2;
       for (let a = 0; a < 3; a++) {
         g[d + a] += stiff * off * J[a];
         if (H) for (let b = 0; b < 3; b++) H[(d + a) * n + d + b] += stiff * J[a] * J[b];
@@ -655,7 +774,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     out = { transitions: [], frames: [], findings: [], strain: {}, friction };
   if (!seq.length) return out;
   const still = new Map(Object.keys(loose).flatMap((n) => [0, 1, 2].map((k) => [sys.body[n].dof + k, 0]))); // loose parts stay put while a hand works it
-  let q = equilibrium(sys, { extra, held: still }).q,
+  let q = equilibrium(sys, { extra, held: still, work }).q,
     hand = new Set();
   const stateOf = (s) => m.states[s] || {};
   out.strainSettled = {};
@@ -733,7 +852,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         now = handsAt(t);
       anchor(last);
       const t0 = Date.now();
-      let r = equilibrium(sys, { start: last, extra: both(extra, handTerm(now)), iterations, held: still });
+      let r = equilibrium(sys, { start: last, extra: both(extra, handTerm(now)), iterations, held: still, work });
       // A step that doesn't settle: again from the last, the hand going there in smaller steps (as lamina's bentAt
       // does). If none settles, the first try is kept, and the step is listed as unsettled
       for (let parts = 2; !r.converged && parts <= 8; parts *= 2) {
@@ -746,6 +865,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
             extra: both(extra, handTerm(handsAt(before + ((t - before) * at) / parts))),
             iterations,
             held: still,
+            work,
           });
         }
         if (sub.converged) r = sub;
@@ -918,6 +1038,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           extra: both(extra, handTerm([...keep, ...part])),
           iterations,
           held: still,
+          work,
         });
         start = r.q;
         if (k === 8) settled = r.converged;
