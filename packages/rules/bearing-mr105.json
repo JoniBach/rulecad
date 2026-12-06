@@ -2,7 +2,7 @@
   "_doc": "An MR105 miniature ball bearing, 5 x 10 mm. The width depends on the seals: the open bearing is 3 mm and the shielded MR105ZZ is 4 mm (the default here, as usually sold; variant open gives 3). Maker's drawings were not found, so these figures, from distributors, are community until measured. Ratings differ by maker and by seal type: see the rule text. kind as in x1c.json. Bore along z, one face at z = 0.",
   "name": "bearing-mr105",
   "part": "bearing",
-  "variants": {"open":{"kind":"community","source":"EZO MR105 (open) as listed by a distributor, https://www.albeco.com.pl/en/product/1AU1/single-row-deep-groove-ball-bearing-miniature-mr105-ezo.html","values":{"width":3}}},
+  "variants": {"open":{"kind":"community","source":"EZO MR105 (open) as listed by a distributor, https://www.albeco.com.pl/en/product/1AU1/single-row-deep-groove-ball-bearing-miniature-mr105-ezo.html","checked":"2026-11-09","values":{"width":3}}},
   "rules": {
     "type": { "value": "radial", "rule": "A single-row deep groove ball bearing", "kind": "community", "source": "EZO MR105 (open) as listed by a distributor, https://www.albeco.com.pl/en/product/1AU1/single-row-deep-groove-ball-bearing-miniature-mr105-ezo.html", "checked": "2026-11-09" },
     "bore": { "value": 5, "unit": "mm", "rule": "Bore (d), from the designation", "kind": "community", "source": "EZO MR105 (open) as listed by a distributor, https://www.albeco.com.pl/en/product/1AU1/single-row-deep-groove-ball-bearing-miniature-mr105-ezo.html", "checked": "2026-11-09" },

@@ -15,27 +15,45 @@
     "private": { "type": "boolean" },
     "part": { "type": "string", "description": "What sort of part it describes (motor, bearing, thread): its names come from vocabulary.json, and cad rules check holds it to them" },
     "interface": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Which rule is which shared name in vocabulary.json, for a set that keeps its own names" },
-    "variants": { "type": "object", "description": "A maker's part numbers for this part, each the rules that differ: { \"17HS4401\": { \"kind\", \"source\", \"values\": { \"body_length\": 40 } } }" },
+    "variants": { "type": "object", "additionalProperties": { "$ref": "#/$defs/variant" }, "description": "A maker's part numbers for this part, each the rules that differ: { \"17HS4401\": { \"kind\", \"source\", \"checked\", \"values\": { \"body_length\": 40 } } }" },
     "footprints": { "type": "object" },
     "circuit": { "type": "object", "description": "A published board's circuit (parts, pads, nets, planes, outline), read by cad clone, for @rulecad/pcb's clone()" },
-    "rules": {
+    "rules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rule" } }
+  },
+  "$defs": {
+    "kind": { "enum": ["measured", "spec", "community", "default", "derived", "estimate"], "description": "How far to trust it, most to least: measured, spec, community, default, derived, estimate" },
+    "source": { "type": "string", "pattern": "\\S", "description": "where it comes from: a datasheet and its page, a standard, a measurement (not blank)" },
+    "checked": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "the day it was last checked against its source, YYYY-MM-DD" },
+    "rule": {
       "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "required": ["value"],
-        "additionalProperties": false,
-        "properties": {
-          "value": { "type": ["number", "string", "array"], "minItems": 1, "items": { "type": ["number", "string"] }, "description": "A number, an expression, text, or a list of numbers or expressions in the rule's one unit (the lengths a screw is sold in)" },
-          "unit": { "type": "string" },
-          "low": { "type": "number", "description": "The lowest it is found at, in the rule's unit (a printed plastic's, which varies with the printer and the spool): at most the value" },
-          "high": { "type": "number", "description": "The highest it is found at, in the rule's unit: at least the value" },
-          "rule": { "type": "string" },
-          "kind": { "type": "string", "description": "How far to trust it, most to least: measured, spec, community, default, derived, estimate" },
-          "source": { "type": "string" },
-          "checked": { "type": "string" },
-          "licence": { "type": "string", "description": "The source's licence, when the value was read off someone else's work (cad measure, cad clone)" },
-          "pins": {}
-        }
+      "required": ["value", "kind", "source", "checked"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": ["number", "string", "array"], "minItems": 1, "items": { "type": ["number", "string"] }, "description": "A number, an expression, text, or a list of numbers or expressions in the rule's one unit (the lengths a screw is sold in)" },
+        "unit": { "type": "string" },
+        "low": { "type": "number", "description": "The lowest it is found at, in the rule's unit (a printed plastic's, which varies with the printer and the spool): at most the value" },
+        "high": { "type": "number", "description": "The highest it is found at, in the rule's unit: at least the value" },
+        "rule": { "type": "string" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "source": { "$ref": "#/$defs/source" },
+        "checked": { "$ref": "#/$defs/checked" },
+        "licence": { "type": "string", "description": "The source's licence, when the value was read off someone else's work (cad measure, cad clone)" },
+        "pins": {}
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["kind", "source", "checked", "values"],
+      "additionalProperties": false,
+      "description": "One part number: the figures it changes, with how far to trust them, where they come from and the day they were checked, as a rule's",
+      "properties": {
+        "_doc": { "type": "string" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "source": { "$ref": "#/$defs/source" },
+        "checked": { "$ref": "#/$defs/checked" },
+        "licence": { "type": "string" },
+        "values": { "type": "object", "additionalProperties": { "type": ["number", "string", "array"] }, "description": "The rules this part number changes, by name: their new values" },
+        "rules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rule" }, "description": "Whole rules this part number has in place of the set's, each with its own source (a case's own mounting holes)" }
       }
     }
   }

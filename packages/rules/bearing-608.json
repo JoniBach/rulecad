@@ -2,7 +2,7 @@
   "_doc": "A 608 deep groove ball bearing, 8 x 22 x 7, open, from NTN's figures. The shielded 608ZZ and sealed 608-2RS keep the same envelope, so the 8 x 22 x 7 pocket fits either; other makers rate it a little differently (variant SKF-608-2Z gives SKF's). kind as in x1c.json. Bore along z, one face at z = 0.",
   "name": "bearing-608",
   "part": "bearing",
-  "variants": {"SKF-608-2Z":{"kind":"community","source":"SKF 608-2Z ratings as listed by a distributor, https://www.coolenbearings.com/skf/ball-bearings/deep-groove/608-2z","values":{"dynamic_rating":3450,"static_rating":1370,"mass":0.013}}},
+  "variants": {"SKF-608-2Z":{"kind":"community","source":"SKF 608-2Z ratings as listed by a distributor, https://www.coolenbearings.com/skf/ball-bearings/deep-groove/608-2z","checked":"2026-11-09","values":{"dynamic_rating":3450,"static_rating":1370,"mass":0.013}}},
   "rules": {
     "type": { "value": "radial", "rule": "A single-row deep groove ball bearing, open", "kind": "spec", "source": "NTN Bearing Finder, item 608, https://bearingfinder.ntnamericas.com/item/deep-groove-ball-bearings/single-row-radial-ball-bearings/608", "checked": "2026-11-09" },
     "bore": { "value": 8, "unit": "mm", "rule": "Bore (d)", "kind": "spec", "source": "NTN Bearing Finder, item 608, https://bearingfinder.ntnamericas.com/item/deep-groove-ball-bearings/single-row-radial-ball-bearings/608", "checked": "2026-11-09" },

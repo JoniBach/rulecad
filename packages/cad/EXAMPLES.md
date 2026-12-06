@@ -222,8 +222,9 @@ npx cad measure exports/home/base@0.1.0.3mf --rules basemodel --source "exports/
 npx cad match home/base exports/home/base@0.1.0.3mf --no-pictures --samples 3000
 ```
 
-The rule set `rules/basemodel.json` has every value as `kind: derived` with the file it came from: rename its
-placeholder names (`size_x`, `sectionA_w`) for what they are before a design uses them. The match of the design
+The rule set `rules/basemodel.json` has every value as `kind: estimate` with the source it came from (`--rules` needs
+`--source`): rename its placeholder names (`size_x`, `sectionA_w`) for what they are before a design uses them, and
+`cad rules check basemodel` warns, naming each, until you have. The match of the design
 against its own export is exact; against someone else's model, a deliberate clearance shows as an even offset.
 
 ## 5. An optimised part, analysed

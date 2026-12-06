@@ -55,7 +55,7 @@ import {
 } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
-import { schemaFindings } from '../lib/schema.mjs';
+import { schemaFindings, ruleSetSchemaFindings } from '../lib/schema.mjs';
 import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
@@ -1331,7 +1331,7 @@ async function main() {
   if (cmd === 'measure') {
     if (!ref)
       throw new Error(
-        'usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>',
+        'usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name> --source <url>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>',
       );
     if (opt('profile')) {
       const { measureProfile } = await import('../lib/profilemeasure.mjs');
@@ -1494,7 +1494,7 @@ async function main() {
     ].filter((f) => fs.existsSync(f));
     const schemaProblems = [
       ...schemaFindings(readJson(d.json), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => schemaFindings(readJson(f), 'rules', own(f))),
+      ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
       ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
     ];
     const failed = report(
@@ -2084,7 +2084,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     ].filter((f) => fs.existsSync(f));
     const schemaProblems = [
       ...schemaFindings(readJson(d.json), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => schemaFindings(readJson(f), 'rules', own(f))),
+      ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
       ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
     ];
     const failed = report(

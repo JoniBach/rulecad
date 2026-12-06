@@ -45,7 +45,7 @@ npx cad variants keyboard/keycap                 # named sets of inputs: keyboar
 npx cad compare keyboard/keycap dsa legend-f     # two variants (or releases) side by side
 npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into layouts/
 npx cad clone <github link to a .kicad_pcb> sea_picro   # a published board's circuit, into rules/, to redraw by rules
-npx cad measure cover.3mf --rules cover          # a model from elsewhere, measured into draft rules
+npx cad measure cover.3mf --rules cover --source "https://…"   # a model from elsewhere, measured into draft rules
 npx cad measure beam.stl --profile profile-2020-mine   # a beam's profile from its maker's model or a DXF of its section
 npx cad rules draft profile 2020-mine   # a beam's profile to fill from its maker's spec sheet; then cad rules check and draw
 npx cad match legion-go/rail cover.3mf           # how closely a design matches that model, both ways
@@ -180,6 +180,20 @@ word), and every rule the kit has none of. `--dry-run` prints what it would chan
 it as `{ changed: [{ rule, from, to }], added, refreshed, fields, kept: { measured, newer, own } }`. A figure that
 changes can move a printed size: check the designs that use the set afterwards. So that a correction of yours is never
 taken for an old figure, record it with `"kind": "measured"` (or today's date in `checked`).
+
+### What `cad rules check` holds a set to
+
+`cad rules check [<set> …]` checks the workspace's rule sets and the kit's, and exits 1 when any set fails, so a
+script or CI can rely on it. Every rule says what it is (`rule`), how far to trust it (`kind`: measured, spec,
+community, default, derived or estimate), where it comes from (`source`, not blank) and the day it was last checked
+(`checked`, a real day, `YYYY-MM-DD`, no later than today); a variant (a maker's part number) says the same of the
+figures it changes. Units are among `vocabulary.json`'s. A part's set (`"part": "motor"`) uses the vocabulary's names,
+and every set is held to sense: a bearing's bore inside its outside, a motor's square pattern of holes inside its
+face, a density in g/cm³ (`rules.sense`: 1260 is kg/m³ written as g/cm³, a thousand times out), a Poisson ratio from
+0 to 0.5. A set from `cad rules draft` that is still the draft's warns `rules.draft`, naming the figures left, and
+fails while every figure it needs is still a placeholder; a set from `cad measure --rules` warns while its figures
+keep their placeholder names. `schemas/rules.schema.json` asks the same of `kind`, `source` and `checked`, so an editor
+flags them as you type; `cad check` of a design that uses a set without them warns, and `cad rules check` fails it.
 
 ## Links
 
@@ -447,9 +461,11 @@ holds), and a folder given for a file. It finds the stretches along the model's 
 cross-section stays the same, numbers the distinct sections (a section seen again gets the same letter), and describes
 each one: its extent and its height bands, the heights over which it has the same pieces across, split again at steps.
 It draws every distinct section in `.preview/measure/`. `--line 0.6,2.5` reports where a line along the axis is inside
-the model (where notches start and stop); `--at 10,50` adds sections there. `--rules <name>` writes the numbers as a
-draft rule set, every value `kind: derived` with the file, `--source` and `--licence` it came from: rename the
-placeholder names (`stretch3_from`, `sectionB_w`) for what they are before a design uses them. Sections are compared by
+the model (where notches start and stop); `--at 10,50` adds sections there. `--rules <name> --source <where>` writes the numbers
+as a draft rule set, every value `kind: estimate` with the `--source` and `--licence` it came from (`--rules` without
+a `--source`, the page you took the model from or its maker, is refused): rename the placeholder names
+(`stretch3_from`, `sectionB_w`) for what they are before a design uses them, and change a figure's kind once you have
+checked it. Until then `cad rules check` warns `rules.draft`, naming each placeholder left. Sections are compared by
 shape, within 0.05 mm, so a curve faceted differently along its length is still one section.
 
 `cad match <project>/<object> <model>` lays the model over the design (trying every quarter turn whose size fits, then
@@ -492,7 +508,7 @@ sheet gives (its value, `"kind": "spec"`, the sheet and page as `source`, the da
 family's, and warns where the sheet's area, second moments or mass per metre differ from the drawn outline's by more
 than 5% (`profile.section.*`: check the typed figure first; if it is right the drawing lacks a shape, such as corner
 hollows, and the frame checks use the sheet's figures anyway); while any field's source is still the draft's it warns
-`rules.draft`, naming each.
+`rules.draft`, naming each, and while every field the part needs is still the draft's it fails (exit 1).
 `cad rules draw <name>` writes `<name>.svg`, the section to scale with each slot and bore dimensioned, to hold against
 the sheet's drawing. [The frames guide](https://jonibach.github.io/rulecad/docs/building-frames/) walks one from a
 sheet to a checked box.

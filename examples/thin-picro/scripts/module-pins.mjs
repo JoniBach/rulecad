@@ -34,7 +34,8 @@ for (const [pin, qs] of Object.entries(byPin)) {
 const order = { left: 0, bottom: 1, right: 2 };
 pins.sort((a, b) => order[a.side] - order[b.side] || (a.side === 'left' ? b.half.y - a.half.y : a.side === 'bottom' ? a.half.x - b.half.x : a.half.y - b.half.y));
 const length = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys), src = `thin-picro/module@${version}, read from its KiCad board (cad export) by scripts/module-pins.mjs`;
-const rule = (value, text, unit = 'mm') => ({ value: r3(value), unit, rule: text, kind: 'design', source: src });
+const checked = new Date().toISOString().slice(0, 10); // the day the board was read
+const rule = (value, text, unit = 'mm') => ({ value: r3(value), unit, rule: text, kind: 'derived', source: src, checked });
 const hole = pins.find((p) => p.hole), halfQ = j2.pads.find((q) => q.castellated && !q.hole_offset), headQ = j2.pads.find((q) => q.hole_offset);
 console.log(JSON.stringify({
   _doc: 'The thin RP2040 module\'s edge pins, for boards that carry it: each pin\'s signal (GP12 is GPIO12), its half hole on the board\'s edge and its 0.1 in header hole, in mm from the module\'s centre, seen from above with USB-C at the top. Generated; do not edit by hand.',

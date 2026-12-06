@@ -1,0 +1,8 @@
+{
+  "check": "rule-set",
+  "about": "the kit's PLA at 1.24 g/cm³ passes",
+  "finding": "rules-data-3",
+  "code": "rules.ok",
+  "level": "pass",
+  "must_not": ["rules.sense", "rules.unit"]
+}

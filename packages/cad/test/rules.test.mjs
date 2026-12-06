@@ -302,13 +302,14 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
       assert.doesNotMatch(r.rule, /DRAFT/, `${k}'s rule is the field's own sentence, which a person keeps`);
       assert.equal(r.unit, vocabulary.fields[k].unit, `${k} in its unit`);
     }
-    // it checks as it stands, and says by name that its figures are still the draft's until each is filled or deleted
-    const drafted = cad('rules', 'check', 'my-2020');
-    assert.match(drafted, /1 of 1 rule sets pass \(1 with something to know\)/);
+    // it checks as it stands, and says by name that its figures are still the draft's until each is filled or deleted;
+    // left as it was written, every figure it needs a placeholder, it fails (issue #387)
+    const drafted = cad.refused('rules.draft', 'rules', 'check', 'my-2020');
+    assert.match(drafted, /0 of 1 rule sets pass/);
     assert.match(
       drafted,
       new RegExp(
-        `WARN  ${Object.keys(draft.rules).length} of its ${Object.keys(draft.rules).length} figures are still the draft's, not read from a sheet: family, series, .* and \\d+ more\\. Fill each from the maker's sheet .*\\(rules\\.draft\\)`,
+        `FAIL  every figure it needs is still the draft's, not read from a sheet \\(${Object.keys(draft.rules).length} of its ${Object.keys(draft.rules).length}: family, series, .* and \\d+ more\\)\\. Fill each from the maker's sheet .*\\(rules\\.draft\\)`,
       ),
     );
     assert.deepEqual(
@@ -357,7 +358,7 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     cad('rules', 'draft', 'slot_nut', 'my-nut');
     assert.deepEqual(Object.keys(read('rules/my-slot.json').rules), Object.keys(vocabulary.drafts.slot));
     assert.deepEqual(Object.keys(read('rules/my-nut.json').rules), Object.keys(vocabulary.drafts.slot_nut));
-    assert.match(cad('rules', 'check', 'my-slot', 'my-nut'), /2 of 2 rule sets pass \(2 with something to know\)/);
+    assert.match(cad.refused('rules.draft', 'rules', 'check', 'my-slot', 'my-nut'), /0 of 2 rule sets pass/);
     cad('rules', 'draw', 'my-slot');
     for (const t of ['>6<', '>12<', '>2<', 'track 9', 'floor 6'])
       assert.ok(fs.readFileSync(path.join(ws, 'my-slot.svg'), 'utf8').includes(t), `the slot's drawing shows ${t}`);
@@ -449,13 +450,18 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     const w = run('rules', 'check', 'wide');
     assert.equal(w.status, 1);
     assert.match(w.stdout, /FAIL {2}wide: its flanks would start above the underside of its lips.*\(slot\.model\)/);
-    // a slot nut against its slot
+    // a slot nut against its slot (its slot read from the sheet: a draft wholly untouched fails, issue #387)
     const nut = read('rules/my-nut.json');
-    nut.rules.slot.value = 'slot-6-misumi';
+    Object.assign(nut.rules.slot, {
+      value: 'slot-6-misumi',
+      kind: 'spec',
+      source: 'MISUMI HFS5-2020, catalogue p. 2-529',
+      checked: '2026-11-20',
+    });
     write('rules/my-nut.json', nut);
     assert.match(
       cad('rules', 'check', 'my-nut'),
-      /^my-nut: passes, 1 to know\n {2}WARN {2}12 of its 12 figures are still the draft's.*\(rules\.draft\)\n1 of 1 rule sets pass \(1 with something to know\)\n$/,
+      /^my-nut: passes, 1 to know\n {2}WARN {2}11 of its 12 figures are still the draft's.*\(rules\.draft\)\n1 of 1 rule sets pass \(1 with something to know\)\n$/,
       'it fits its slot: the only thing to know is that it is still a draft',
     );
     nut.rules.width.value = 13;

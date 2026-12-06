@@ -3,7 +3,7 @@
   "name": "m4",
   "part": "thread",
   "interface": {"screw_clearance":"clearance","screw_head":"head","screw_head_height":"head_height"},
-  "variants": {"M4x4":{"kind":"community","source":"CNC Kitchen, heat-set insert dimensions and design guidelines (the maker's own sheet), https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf, with its guide page https://www.cnckitchen.com/blog/tipps-amp-tricks-fr-gewindeeinstze-im-3d-druck-3awey","values":{"insert_length":4,"insert_depth":5}}},
+  "variants": {"M4x4":{"kind":"community","source":"CNC Kitchen, heat-set insert dimensions and design guidelines (the maker's own sheet), https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf, with its guide page https://www.cnckitchen.com/blog/tipps-amp-tricks-fr-gewindeeinstze-im-3d-druck-3awey","checked":"2026-11-15","values":{"insert_length":4,"insert_depth":5}}},
   "rules": {
     "thread_form": { "value": "metric", "rule": "An ISO metric thread, coarse pitch (60° flanks)", "kind": "spec", "source": "ISO 261 and ISO 262 (general purpose metric threads, coarse and fine pitches), as tabulated at https://en.wikipedia.org/wiki/ISO_metric_screw_thread and in the thread column of https://www.fasteners.eu/standards/ISO/4762/", "checked": "2026-11-14" },
     "thread": { "value": "M4", "rule": "The thread as it is written: M4 is 4 mm across with a 0.7 mm pitch", "kind": "spec", "source": "ISO 261 and ISO 262 (general purpose metric threads, coarse and fine pitches), as tabulated at https://en.wikipedia.org/wiki/ISO_metric_screw_thread and in the thread column of https://www.fasteners.eu/standards/ISO/4762/", "checked": "2026-11-14" },

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fmt } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
+import { CadError } from './errors.mjs';
 import { picture, preview } from './preview.mjs';
 import {
   AXES,
@@ -99,6 +100,12 @@ function sectionsSvg(panels, { title, note, axis }) {
 // writes the profiles' drawing, and draft rules when asked
 export async function measure(file, o = {}) {
   if (!fs.existsSync(file)) throw new Error(`no file ${file}`);
+  // every figure in a rule set says where it was read: the model's page or maker, not only its file name
+  if (o.rules && !(typeof o.source === 'string' && o.source.trim()))
+    throw new CadError(
+      'measure.source',
+      `--rules needs --source: say where the model comes from (the page you downloaded it from, or its maker), so every figure in rules/${o.rules}.json says where it was read`,
+    );
   const tris = readMesh(file),
     B = bounds(tris);
   const axis = o.along ? axisOf(o.along) : B.size.indexOf(Math.max(...B.size)),
@@ -188,8 +195,10 @@ export async function measure(file, o = {}) {
   if (o.rules) writeDraft({ o, file, B, axis, runs, shapes, found });
 }
 
-// Draft rules from a measurement: kind derived, every value traced to the file (and its source and licence). Names are
-// placeholders (stretch2_from, sectionB_w): rename them for what they are before a design uses them.
+// Draft rules from a measurement: kind estimate, every value traced to its source (and licence). Names are placeholders
+// (stretch2_from, sectionB_w): rename them for what they are before a design uses them. cad rules check warns
+// rules.draft, naming each placeholder that is left (sheet.mjs, PLACEHOLDER), so read off someone else's model they
+// never pass as trusted figures.
 function writeDraft({ o, file, B, axis, runs, shapes, found }) {
   const set = String(o.rules);
   if (!/^[a-z][a-z0-9_]*$/.test(set)) throw new Error('--rules <name>: lower case, digits and _ (a rule set name)');
@@ -199,8 +208,7 @@ function writeDraft({ o, file, B, axis, runs, shapes, found }) {
   const [u, w] = planeAxes(axis),
     A = AXES[axis],
     base = B.min[axis];
-  const src = o.source || path.basename(file),
-    extra = { kind: 'derived', source: src, ...(o.licence ? { licence: o.licence } : {}), checked: today() };
+  const extra = { kind: 'estimate', source: o.source, ...(o.licence ? { licence: o.licence } : {}), checked: today() };
   const rules = {};
   const add = (k, v, rule) => {
     rules[k] = { value: Math.round(v * 100) / 100, unit: 'mm', rule, ...extra };
@@ -245,10 +253,10 @@ function writeDraft({ o, file, B, axis, runs, shapes, found }) {
       add(`line${i + 1}_${j + 1}_to`, b - base, 'Inside to');
     }),
   );
-  const doc = `Measured from ${path.basename(file)} by cad measure (along ${A}). kind derived: read off someone else's model, so check it against the real thing; rename the placeholder names before a design uses them.${o.licence ? ` The model's licence: ${o.licence}.` : ''}`;
+  const doc = `Measured from ${path.basename(file)} by cad measure (along ${A}). kind estimate: read off someone else's model, so check it against the real thing; rename the placeholder names for what they are before a design uses them, and change a figure's kind once you have checked it.${o.licence ? ` The model's licence: ${o.licence}.` : ''}`;
   writeDesign(to, `${JSON.stringify({ _doc: doc, name: set, rules }, null, 2)}\n`);
   console.log(
-    `\n  draft rules: ${path.relative(process.cwd(), to)} (${Object.keys(rules).length} values, kind derived: rename them for what they are)`,
+    `\n  draft rules: ${path.relative(process.cwd(), to)} (${Object.keys(rules).length} values, kind estimate: rename them for what they are, then cad rules check ${set})`,
   );
 }
 

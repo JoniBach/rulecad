@@ -1,0 +1,8 @@
+{
+  "check": "rule-set",
+  "about": "a bearing's bore (30 mm) is wider than its outside (22 mm): a set of any maker's is held to it, not only the kit's own tests",
+  "finding": "rules-data-3",
+  "code": "rules.order",
+  "level": "fail",
+  "text": "outer_diameter"
+}
