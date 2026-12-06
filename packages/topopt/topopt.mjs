@@ -93,8 +93,9 @@ export { jsBackend };
 
 /**
  * What a case's forces add up to: their total's size (N), and if that's nothing, the moment they turn the part with
- * (N·mm, about where they act, weighted by size): a twist.
- * @param {{ at: number[], force: number[] }[]} loads
+ * (N·mm, about where they act, weighted by size): a twist. A load acts at its at, or where it has none (a polygon,
+ * or a mesh), at the middle of its bounding box.
+ * @param {(Region & { force: number[] })[]} loads
  * @returns {{ size: number, moment: number }}
  */
 export function resultant(loads) {
@@ -102,12 +103,13 @@ export function resultant(loads) {
     all = w.reduce((t, x) => t + x, 0) || 1,
     dim = loads[0]?.force.length ?? 3;
   const p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
-    c = [0, 1, 2].map((a) => loads.reduce((t, l, i) => t + p3(l.at)[a] * w[i], 0) / all);
+    place = loads.map((l) => p3(placeOf(l))),
+    c = [0, 1, 2].map((a) => place.reduce((t, q, i) => t + q[a] * w[i], 0) / all);
   const total = [0, 0, 0],
     turn = [0, 0, 0];
-  for (const l of loads) {
+  for (const [i, l] of loads.entries()) {
     const F = p3(l.force),
-      at = p3(l.at),
+      at = place[i],
       r = [at[0] - c[0], at[1] - c[1], at[2] - c[2]];
     for (let a = 0; a < 3; a++) total[a] += F[a];
     turn[0] += r[1] * F[2] - r[2] * F[1];
@@ -116,6 +118,31 @@ export function resultant(loads) {
   }
   const size = Math.hypot(...total);
   return { size, moment: size < 1e-9 * all ? Math.hypot(...turn) : 0 };
+}
+
+// Where a region acts: its at, or the middle of its bounding box (a polygon or a mesh has no at)
+function placeOf(r) {
+  if (r.at) return r.at;
+  const b = bounds(r),
+    d = b.length / 2;
+  return b.slice(0, d).map((lo, a) => (lo + b[d + a]) / 2);
+}
+
+// Why a support's, load's or output's region cannot meet a dim-D problem's grid (it would catch no node), or '' if it can
+function offGrid(r, dim) {
+  if (dim === 2) {
+    if (r.triangles && !r.flat)
+      return 'a solid (3D) mesh, which a flat (2D) problem cannot meet: give its section (flat)';
+    if (r.length != null && (r.axis || 'z') !== 'z')
+      return `a cylinder along ${r.axis}, which a flat (2D) problem cannot meet: it lies across the plate. Give a box (size: x and y), a polygon (points), or a cylinder along z (a circle on the plate)`;
+    if (r.size && r.size.length !== 2)
+      return `a box with ${r.size.length} sizes, which a flat (2D) problem cannot meet: give it x and y`;
+    return '';
+  }
+  if (r.triangles || r.points || r.size) return ''; // (a polygon, flat mesh or 2D box: a prism through the solid)
+  if (r.at.length < 3 && (r.length == null || (r.axis || 'z') !== 'z'))
+    return `a ${r.length != null ? 'cylinder' : 'point'} with ${r.at.length} coordinates, which a solid (3D) problem cannot meet: give it x, y and z`;
+  return '';
 }
 
 /**
@@ -201,7 +228,9 @@ export function discretise(p) {
     if (passive[e] >= 0) for (let k = 0; k < corners; k++) onMaterial[g.edof[e * g.cellDofs + dim * k] / dim] = 1;
   // The nodes a support or load acts on: within r (and three quarters of a cell) of a point, or in a region grown by as much
   const select = (r, what) => {
-    const grown = grow(r, h * 0.75),
+    const off = offGrid(r, dim);
+    if (off) throw new Error(`${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} is ${off}`);
+    const grown = growRegion(r, h * 0.75),
       within =
         r.size || r.points || r.triangles || r.length != null
           ? insider(grown)
@@ -2548,8 +2577,14 @@ function meshInside(triangles) {
   };
 }
 
-// A region grown by d all round (a polygon or mesh as it is)
-function grow(r, d) {
+/**
+ * A region grown by d all round, as a support, load or output is caught by the nodes within three quarters of a cell
+ * of it: a box's sizes by 2d, a ball's radius (a point's: 0) by d, a cylinder's radius by d and its length by 2d. A
+ * polygon or a mesh is returned as it is drawn. cad's flat analysis grows its regions by this same rule.
+ * @param {Region} r @param {number} d mm
+ * @returns {Region}
+ */
+export function growRegion(r, d) {
   if (r.triangles || r.points) return r;
   if (r.size) return { ...r, size: r.size.map((s) => s + 2 * d) };
   if (r.length != null) return { ...r, r: r.r + d, length: r.length + 2 * d };

@@ -24,6 +24,12 @@ result.cases;      // [{ name: 'down', deflection (mm along the load), stiffness
 const loops = outlines(spec.grid, result.density, spec.origin);   // closed loops, solid on the left
 ```
 
+A flat problem's region can be a box (`size`, x and y), a disc (`at`, `r`), a polygon (`points`), or a cylinder along
+z, which is a disc on the plate. Supports, loads and the output can be any of them: a support or load acts on the nodes
+inside it or within three quarters of a cell of it (`growRegion(region, mm)` grows a region by that rule), and a load
+given as a polygon acts at its middle when its twist is worked out. A region that cannot meet a flat plate, such as a
+cylinder lying along x or y, or a box with three sizes, is refused by name.
+
 ### In 3D
 
 Regions take a z. A region can be a box (`size`), a cylinder (`r`, `length`, `axis`), a ball (`r`), or a closed
