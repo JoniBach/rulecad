@@ -71,7 +71,7 @@ jobs:
               allowed=false
               echo "::warning::$sha is not in main's history any more ($history), so nothing is published from it."
             elif [ "$sha" != "$main" ]; then
-              echo "::notice::main has moved on from $sha to $main since: this run publishes $sha, the commit its tests passed on, and only the versions it set."
+              echo "::notice::main has moved on from $sha to $main since: this run publishes $sha, the commit its tests passed on, not main's latest."
             fi
           fi
           if [ "$allowed" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then

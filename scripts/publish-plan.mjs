@@ -98,7 +98,7 @@ export function readPackages(root = '.') {
 
 /**
  * Each published package's version at a commit before the one checked out, by name (a package that wasn't there then
- * is left out). Read with git, so the checkout needs that commit (fetch-depth: 2 for the one before).
+ * is left out). Read with git, so the checkout needs that commit (in GitHub Actions, fetch-depth: 0, the whole history, which the earlier versions' check needs too).
  * @param {{ dir: string, name: string }[]} packages
  * @param {string} [root] the repository
  * @param {string} [rev] the commit, by default the one before the commit checked out (its first parent)
@@ -111,7 +111,7 @@ export function versionsAt(packages, root = '.', rev = 'HEAD^1') {
     commit = git('rev-parse', '--verify', '--quiet', `${rev}^{commit}`).trim();
   } catch {
     throw new Error(
-      `can't read the commit before this one (${rev}), so can't tell which versions this commit set: check out with its parent (in GitHub Actions, fetch-depth: 2)`,
+      `can't read the commit before this one (${rev}), so can't tell which versions this commit set: check out with the history (in GitHub Actions, fetch-depth: 0)`,
     );
   }
   const before = new Map();

@@ -132,6 +132,39 @@ test("a commit after the release that changed gears leaves the release's version
   }
 });
 
+test('the commit that set a version is found past later edits of package.json, and a release merged as a merge commit', () => {
+  const { dir, git, write, release: setBy } = repo();
+  try {
+    // a later commit edits gears' package.json but keeps its version: the release commit still set it
+    const json = JSON.parse(fs.readFileSync(path.join(dir, 'packages/gears/package.json'), 'utf8'));
+    write('packages/gears/package.json', JSON.stringify({ ...json, description: 'gears' }, null, 2));
+    git('commit', '-q', '-am', 'describe gears');
+    assert.equal(settingCommit({ dir: 'gears', version: '0.3.5' }, dir), setBy);
+    assert.equal(settingCommit({ dir: 'gears', version: '0.3.6' }, dir), null, 'not the version checked out');
+    // a release merged as a merge commit: that merge, on main's line, set the version
+    git('checkout', '-q', '-b', 'release');
+    write('packages/fit/package.json', JSON.stringify({ name: '@rulecad/fit', version: '0.4.2' }, null, 2));
+    git('commit', '-q', '-am', 'Release: @rulecad/fit 0.4.2');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '-m', 'Merge the release', 'release');
+    const merge = git('rev-parse', 'HEAD');
+    write('packages/gears/core.mjs', 'export const a = 3;\n');
+    git('commit', '-q', '-am', 'a fix to gears');
+    assert.equal(settingCommit({ dir: 'fit', version: '0.4.2' }, dir), merge);
+    const r = planAt(dir, onlyOld);
+    assert.deepEqual(
+      r.publish.map((p) => `${p.name}@${p.version}`),
+      ['@rulecad/fit@0.4.2'],
+    );
+    assert.deepEqual(
+      r.earlier.map((p) => p.name),
+      ['@rulecad/gears'],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('in a checkout without the history, the commit that set a version is not guessed: the version is left out', () => {
   const { dir, git, write } = repo();
   const shallow = fs.mkdtempSync(path.join(os.tmpdir(), 'nothing-left-out-shallow-'));
