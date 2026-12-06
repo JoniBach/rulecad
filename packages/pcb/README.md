@@ -49,9 +49,10 @@ export function main(v) {
   one in KiCad and save it first) into pad data (y up) and its courtyard. Keep the result in a rule set's
   `"footprints"` with its source and pin names (`labels: { pin1: 'GND' }`), then place it with
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
-  (a USB-C socket's shell legs, a barrel jack's pins) and holes set off a pad's centre come through as KiCad draws
-  them, and an SMD pad turned by any angle keeps its turn. A through-hole pad that isn't round can turn only by
-  quarter turns: one at another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
+  (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
+  corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
+  keeps its turn and gets its solder paste. A through-hole pad that isn't round can turn only by quarter turns: one at
+  another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
 
   ```js
   // (pad "1" thru_hole oval (at 0 0) (size 1.2 2) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))
