@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same slot 0.6 mm wide is drilled by its narrow side, over the fab's least",
+  "code": "pcb.check",
+  "level": "pass",
+  "text": "1 holes, smallest 0.6 mm",
+  "must_not": [{ "code": "pcb.check", "level": "fail", "text": "under JLCPCB's" }]
+}

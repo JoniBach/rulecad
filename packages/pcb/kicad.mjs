@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { leastDrill } from './circuit.mjs'; // (a hole's narrowest drill: a slot's narrow side)
 
 const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiCad's page (mm)
 
@@ -233,7 +234,7 @@ export function kicadProject(json, { clearance, track, edgeExempt = [] } = {}) {
   const vias = json.filter((e) => e.type === 'pcb_via'),
     holes = json
       .filter((e) => e.type === 'pcb_plated_hole' || e.type === 'pcb_hole' || e.type === 'pcb_via')
-      .map((e) => e.hole_diameter ?? e.hole_width)
+      .map(leastDrill) // (a slot by its narrow side)
       .filter(Boolean);
   const viaPad = Math.min(b.min_via_pad_diameter ?? 0.3, ...vias.map((v) => v.outer_diameter)),
     viaHole = Math.min(b.min_via_hole_diameter ?? 0.2, ...vias.map((v) => v.hole_diameter));

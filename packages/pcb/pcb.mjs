@@ -13,7 +13,7 @@
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
 import fs from 'node:fs';
 import path from 'node:path';
-import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps, routeStore } from './circuit.mjs';
+import { circuitJson, bounds, smtBounds, slideClear, viaHoleGaps, routeStore, leastDrill } from './circuit.mjs';
 export { bounds, routeStore }; // (routeStore: where the autorouter's results are kept, circuit.mjs)
 import { createRequire } from 'node:module';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
@@ -2631,17 +2631,22 @@ export function solids(json, { thickness, smooth = 16, models }) {
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,
     { subtract } = jscad.booleans,
+    { hull } = jscad.hulls,
     { extrudeLinear } = jscad.extrusions;
   const b = json.find((e) => e.type === 'pcb_board');
+  // each hole as the fab drills it (holeShape: off-centre in its pad where it's set off, turned as it is): a round hole
+  // as a circle; a slot as a stadium, two half circles of its width joined by a band, its length and width as given (a
+  // slot used to be cut as a round hole as wide as its size along x); a rectangular hole as its rectangle
   const drills = json
     .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map((e) =>
-      circle({
-        center: [e.x + (e.hole_offset_x ?? 0), e.y + (e.hole_offset_y ?? 0)],
-        radius: (e.hole_diameter ?? e.hole_width) / 2,
-        segments: smooth,
-      }),
-    ); // a hole off-centre in its pad, where the fab drills it
+    .map((e) => {
+      const h = holeShape(e),
+        round = (q) => circle({ center: [q.x, q.y], radius: h.r, segments: smooth });
+      if (h.kind === 'slot')
+        return h.pts[0].x === h.pts[1].x && h.pts[0].y === h.pts[1].y ? round(h.pts[0]) : hull(...h.pts.map(round));
+      if (h.kind === 'rect') return polygon({ points: h.pts.map((q) => [q.x, q.y]) });
+      return round(h.pts[0]);
+    });
   const outline = b.outline
     ? polygon({ points: b.outline.map((p) => [p.x, p.y]) })
     : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
@@ -3209,7 +3214,9 @@ export async function checks(json, v, matrix, source) {
             text: `silkscreen: lines ${j.silk_line} mm or wider, text ${j.silk_text} mm or taller (JLCPCB's least)`,
           },
     );
-  const unplated = json.filter((e) => e.type === 'pcb_hole').map((e) => e.hole_diameter ?? e.hole_width),
+  // each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever way
+  // it lies (taking its width along x passed a slot the fab can't drill)
+  const unplated = json.filter((e) => e.type === 'pcb_hole').map(leastDrill),
     npth = j.npth_min ?? 0.5;
   if (unplated.length && Math.min(...unplated) < npth - 1e-9)
     out.push({
@@ -3218,11 +3225,11 @@ export async function checks(json, v, matrix, source) {
     });
   const drills = json
     .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map((e) => e.hole_diameter ?? e.hole_width);
+    .map(leastDrill);
   if (drills.length)
     out.push(
       Math.min(...drills) < j.drill_min
-        ? { level: 'fail', text: `a hole under JLCPCB's ${j.drill_min} mm` }
+        ? { level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${j.drill_min} mm` }
         : {
             level: 'pass',
             text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)`,

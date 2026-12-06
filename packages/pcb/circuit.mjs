@@ -50,6 +50,16 @@ import { fp } from '@tscircuit/footprinter';
 import { symbols } from 'schematic-symbols';
 
 const SUB = 'subcircuit_source_group_0';
+/**
+ * The narrowest drill a hole needs, in mm: a round hole's (or a via's) diameter, a slot's or a rectangular hole's
+ * smaller side. A slot 4 mm long and 0.1 mm wide is a 0.1 mm drill to the fab, whichever way it lies. undefined for a
+ * hole with no size.
+ * @param {{ hole_diameter?: number, hole_width?: number, hole_height?: number }} e @returns {number | undefined}
+ */
+export const leastDrill = (e) =>
+  e.hole_diameter ??
+  (e.hole_width != null && e.hole_height != null ? Math.min(e.hole_width, e.hole_height) : e.hole_width);
+
 // Solder paste: each side of an SMD pad's opening this share of the pad's (an aperture about 10% smaller than its pad, as
 // stencil guides give for ordinary pads: 81% of the area; 0.7, tscircuit's, left 49%)
 const PASTE = 0.9;
@@ -238,7 +248,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
                   pin: `pin${e.port_hints[0]}`,
                   hint: e.port_hints[0],
                   ...at(e.x, e.y),
-                  hole: e.hole_diameter ?? Math.min(e.hole_width, e.hole_height),
+                  hole: leastDrill(e),
                   outer:
                     e.outer_diameter ??
                     Math.max(e.rect_pad_width ?? e.outer_width ?? 0, e.rect_pad_height ?? e.outer_height ?? 0),
