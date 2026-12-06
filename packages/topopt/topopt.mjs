@@ -93,21 +93,29 @@ export { jsBackend };
 
 /**
  * What a case's forces add up to: their total's size (N), and if that's nothing, the moment they turn the part with
- * (N·mm, about where they act, weighted by size): a twist.
- * @param {{ at: number[], force: number[] }[]} loads
+ * (N·mm, about where they act, weighted by size): a twist. A load acts at its at, or where it has none (a polygon,
+ * or a mesh), at the middle of its bounding box.
+ * @param {(Region & { force: number[] })[]} loads
  * @returns {{ size: number, moment: number }}
  */
 export function resultant(loads) {
   const w = loads.map((l) => Math.hypot(...l.force)),
     all = w.reduce((t, x) => t + x, 0) || 1,
     dim = loads[0]?.force.length ?? 3;
-  const p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
-    c = [0, 1, 2].map((a) => loads.reduce((t, l, i) => t + p3(l.at)[a] * w[i], 0) / all);
+  // (in a solid problem, a load drawn flat (a polygon, or a box or point with x and y) is a prism through the part: it
+  // acts at the height of the others, or 0, so it adds no lever along z; once it gave a twist of NaN, dropped unseen)
+  const flat = (q) => dim !== 3 || q[2] == null,
+    held = loads.map(placeOf),
+    tall = held.map((q, i) => (flat(q) ? 0 : w[i])),
+    zAt = held.reduce((t, q, i) => t + (flat(q) ? 0 : q[2] * w[i]), 0) / (tall.reduce((t, x) => t + x, 0) || 1),
+    p3 = (v) => [v[0], v[1], dim === 3 ? v[2] : 0],
+    place = held.map((q) => [q[0], q[1], dim === 3 ? (q[2] ?? zAt) : 0]),
+    c = [0, 1, 2].map((a) => place.reduce((t, q, i) => t + q[a] * w[i], 0) / all);
   const total = [0, 0, 0],
     turn = [0, 0, 0];
-  for (const l of loads) {
+  for (const [i, l] of loads.entries()) {
     const F = p3(l.force),
-      at = p3(l.at),
+      at = place[i],
       r = [at[0] - c[0], at[1] - c[1], at[2] - c[2]];
     for (let a = 0; a < 3; a++) total[a] += F[a];
     turn[0] += r[1] * F[2] - r[2] * F[1];
@@ -116,6 +124,31 @@ export function resultant(loads) {
   }
   const size = Math.hypot(...total);
   return { size, moment: size < 1e-9 * all ? Math.hypot(...turn) : 0 };
+}
+
+// Where a region acts: its at, or the middle of its bounding box (a polygon or a mesh has no at)
+function placeOf(r) {
+  if (r.at) return r.at;
+  const b = bounds(r),
+    d = b.length / 2;
+  return b.slice(0, d).map((lo, a) => (lo + b[d + a]) / 2);
+}
+
+// Why a support's, load's or output's region cannot meet a dim-D problem's grid (it would catch no node), or '' if it can
+function offGrid(r, dim) {
+  if (dim === 2) {
+    if (r.triangles && !r.flat)
+      return 'a solid (3D) mesh, which a flat (2D) problem cannot meet: give its section (flat)';
+    if (r.length != null && (r.axis || 'z') !== 'z')
+      return `a cylinder along ${r.axis}, which a flat (2D) problem cannot meet: it lies across the plate. Give a box (size: x and y), a polygon (points), or a cylinder along z (a circle on the plate)`;
+    if (r.size && r.size.length !== 2)
+      return `a box with ${r.size.length} sizes, which a flat (2D) problem cannot meet: give it x and y`;
+    return '';
+  }
+  if (r.triangles || r.points || r.size) return ''; // (a polygon, flat mesh or 2D box: a prism through the solid)
+  if (r.at.length < 3 && (r.length == null || (r.axis || 'z') !== 'z'))
+    return `a ${r.length != null ? 'cylinder' : 'point'} with ${r.at.length} coordinates, which a solid (3D) problem cannot meet: give it x, y and z`;
+  return '';
 }
 
 /**
@@ -201,7 +234,9 @@ export function discretise(p) {
     if (passive[e] >= 0) for (let k = 0; k < corners; k++) onMaterial[g.edof[e * g.cellDofs + dim * k] / dim] = 1;
   // The nodes a support or load acts on: within r (and three quarters of a cell) of a point, or in a region grown by as much
   const select = (r, what) => {
-    const grown = grow(r, h * 0.75),
+    const off = offGrid(r, dim);
+    if (off) throw new Error(`${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} is ${off}`);
+    const grown = growRegion(r, h * 0.75),
       within =
         r.size || r.points || r.triangles || r.length != null
           ? insider(grown)
@@ -1353,6 +1388,11 @@ const ERODE = 0.7,
   DILATE_EVERY = 10,
   ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
+// A mechanism that barely moves: its output, as made, travels less than this share of the first step's travel (either
+// way; the even block it starts from moves its output the way it is pushed). A choice: on the tests' inverters the
+// first step moves 0.05 to 0.2 mm, a working layout 8 to 40 times as far, and the robust PLA inverter that held still
+// under a strain limit 0.17 times as far
+const MOVES = 1;
 
 /**
  * The problem as a function of the design densities x (one per cell, 0 to 1), at projection sharpness beta:
@@ -1995,6 +2035,9 @@ function climb(sub, lambda, here, direction) {
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
  *   { peak, surface }, the peak of the part as drawn (each cell solid at half density or more, else empty) at the cells'
  *   centres and at its surface (MPa), and warnings says when the result ends more than a tenth grey;
+ *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
+ *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
+ *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
@@ -2066,7 +2109,9 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           ? mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
           : null;
   const xz = worst ? new Float64Array(n + 1) : null;
-  let scaleT = 0;
+  // (the first step's travel, either way, and the scale a mechanism's objective is divided by: that or 1 mm)
+  let scaleT = 0,
+    start = 0;
   // Robust (da Silva, Beck and Sigmund 2019): the limits hold on the eroded and dilated copies as well as the design as
   // made, each with its own multipliers, and the dilated copy's material is what's made least
   const copies = lightest && spec.robust ? [ETA_MADE, DILATE, ERODE] : [ETA_MADE];
@@ -2213,7 +2258,8 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           madePeak = evs[1].stress.peak;
         }
         if (!scaleT) {
-          scaleT = Math.max(...three.map((t) => Math.abs(t.travel))) || 1;
+          start = Math.max(...three.map((t) => Math.abs(t.travel)));
+          scaleT = start || 1;
           xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT;
         }
         xz.set(pick(x));
@@ -2251,15 +2297,21 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
             mu.mu = Math.min(1.1 * mu.mu, 1e4);
           });
       } else {
+        // (minimising −travel over the first step's, as the worst of three does, so the objective is about 1 whatever
+        // the part's units, stiffness and force, as the volume constraint is)
+        if (!scaleT) {
+          start = Math.abs(mech.travel);
+          scaleT = start || 1;
+        }
         xf.set(pick(x));
         mmaStep(
           xf,
-          -mech.travel,
-          pick(mech.d).map((v) => -v),
+          -mech.travel / scaleT,
+          pick(mech.d).map((v) => -v / scaleT),
           [usedD / targetD - 1],
           [pick(dvD).map((v) => v / targetD)],
           limit,
-        ); // (minimising −travel)
+        );
       }
       xnew.set(x);
       freeCells.forEach((e, k) => {
@@ -2398,6 +2450,15 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(spec.stress)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
         ]
       : [];
+  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
+  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
+  const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
+  // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
+  const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
+  if (still)
+    warnings.push(
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+    );
   m.physical(x, beta);
   // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
   return {
@@ -2412,6 +2473,8 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
             input: final.mechanism.input,
             advantage: final.mechanism.travel / (final.mechanism.input || 1),
             ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
+            firstTravel: start,
+            barelyMoves: still,
           },
         }
       : {}),
@@ -2548,8 +2611,14 @@ function meshInside(triangles) {
   };
 }
 
-// A region grown by d all round (a polygon or mesh as it is)
-function grow(r, d) {
+/**
+ * A region grown by d all round, as a support, load or output is caught by the nodes within three quarters of a cell
+ * of it: a box's sizes by 2d, a ball's radius (a point's: 0) by d, a cylinder's radius by d and its length by 2d. A
+ * polygon or a mesh is returned as it is drawn. cad's flat analysis grows its regions by this same rule.
+ * @param {Region} r @param {number} d mm
+ * @returns {Region}
+ */
+export function growRegion(r, d) {
   if (r.triangles || r.points) return r;
   if (r.size) return { ...r, size: r.size.map((s) => s + 2 * d) };
   if (r.length != null) return { ...r, r: r.r + d, length: r.length + 2 * d };
@@ -2736,6 +2805,8 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
 }
 
 const fmt = (n) => String(Number(n.toFixed(2)));
+// (a travel to two significant figures: a mechanism that barely moves may move a hundredth of a millimetre)
+const fmtTravel = (n) => String(Number(n.toPrecision(2)));
 // To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
 const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
   down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;

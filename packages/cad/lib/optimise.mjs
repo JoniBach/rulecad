@@ -32,6 +32,7 @@ import {
   featureCells,
   thin,
   inside,
+  growRegion,
 } from '@rulecad/topopt';
 import { islands } from '@rulecad/printcheck';
 import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
@@ -1019,21 +1020,15 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
   const g = makeGrid({ nx, ny, h }),
     at = positions(g).map(([x, y]) => [x + x0, y + y0]);
   // Supports and loads on the nodes of the part inside their regions, read as topopt's discretise reads them for cad
-  // optimise: a box (size) or a point and radius grown by three quarters of a cell, a polygon (points) or another
-  // design's part (its section halfway up) as drawn. (Once a point and a radius only: a box clamping an edge became
-  // one point there and the plate came out nine times too soft, and a polygon crashed the check.)
+  // optimise: grown by three quarters of a cell by topopt's own rule (growRegion: a box, a ball or a cylinder all round,
+  // a polygon or another design's part, its section halfway up, as drawn). (Once a point and a radius only: a box
+  // clamping an edge became one point there and the plate came out nine times too soft, and a polygon crashed the check.)
   const onPart = new Uint8Array(g.nodes);
   for (let e = 0; e < density.length; e++)
     if (density[e] >= 0.5) for (let k = 0; k < 4; k++) onPart[g.edof[e * 8 + 2 * k] / 2] = 1;
   const near = (zone, what) => {
-    const d = h * 0.75,
-      grown =
-        zone.points || zone.triangles
-          ? zone
-          : zone.size
-            ? { ...zone, size: zone.size.map((s) => s + 2 * d) }
-            : { ...zone, r: (zone.r || 0) + d };
-    const found = [];
+    const grown = growRegion(zone, h * 0.75),
+      found = [];
     for (let n = 0; n < g.nodes; n++) if (onPart[n] && inside(grown, at[n])) found.push(n);
     if (!found.length)
       throw new Error(

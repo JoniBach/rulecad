@@ -416,6 +416,7 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     assert.match(out, /the output moves [\d.e-]+ mm its way for [\d.e-]+ mm of push: an advantage of [\d.e-]+/);
     assert.match(out, /% of the space filled/);
     assert.match(out, /40 × 20 cells of 1 mm/);
+    assert.doesNotMatch(out, /barely moves/);
     // A strain limit: the mechanism is checked against it at its push, with the push and travel that reach it
     // (PLA: 39 MPa over 2680 MPa is 1.46%, so half of it is 0.73%, 19.5 MPa)
     const spec = JSON.parse(fs.readFileSync(path.join(project, 'problems', 'inverter.json'), 'utf8'));
@@ -426,6 +427,16 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     assert.match(
       cad('optimise', 'mech/strained'),
       /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 19\.5 MPa \(0\.728%\): it reaches the limit at [\d.]+ N of push, its output then [\d.e-]+ mm along/,
+    );
+    // Stopped after one step, still near the even block it started from (whose output moves the way it is pushed),
+    // it barely moves, and cad optimise says so
+    fs.writeFileSync(
+      path.join(project, 'problems', 'stopped.json'),
+      JSON.stringify({ ...spec, title: 'A stopped inverter', steps: 1 }),
+    );
+    assert.match(
+      cad('optimise', 'mech/stopped'),
+      /warning: this mechanism barely moves: its output (goes the wrong way|travels less than the [\d.e-]+ mm the even block the optimiser started from moved it), so it does not do the job asked\. Run it again with the volume a hair either side/,
     );
   } finally {
     done();

@@ -24,6 +24,12 @@ result.cases;      // [{ name: 'down', deflection (mm along the load), stiffness
 const loops = outlines(spec.grid, result.density, spec.origin);   // closed loops, solid on the left
 ```
 
+A flat problem's region can be a box (`size`, x and y), a disc (`at`, `r`), a polygon (`points`), or a cylinder along
+z, which is a disc on the plate. Supports, loads and the output can be any of them: a support or load acts on the nodes
+inside it or within three quarters of a cell of it (`growRegion(region, mm)` grows a region by that rule), and a load
+given as a polygon acts at its middle when its twist is worked out. A region that cannot meet a flat plate, such as a
+cylinder lying along x or y, or a box with three sizes, is refused by name.
+
 ### In 3D
 
 Regions take a z. A region can be a box (`size`), a cylinder (`r`, `length`, `axis`), a ball (`r`), or a closed
@@ -281,7 +287,8 @@ show, is still to be met.
 A compliant mechanism is a part that moves by bending: push here, and there moves, with no joints. Give the problem an
 `output` (where it should move, along one axis, against a spring) and the first load becomes the input (with
 `input_spring`, a spring it pushes against); the optimiser then makes the layout that moves the output furthest
-(Sigmund 1997), by the method of moving asymptotes under the volume.
+(Sigmund 1997), by the method of moving asymptotes under the volume. The travel it maximises is divided by the first
+step's, so the run goes the same way whatever the part's size, stiffness or force.
 
 ```js
 const spec = discretise({
@@ -291,13 +298,23 @@ const spec = discretise({
   output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.1 },    // the right edge should move left
 });
 const result = optimise(spec);
-result.mechanism;  // { travel (mm, the output along its direction), input (mm, the input along the push), advantage (travel / input) }
+result.mechanism;  // { travel (mm, the output along its direction), input (mm, the input along the push), advantage (travel / input),
+                   //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false) }
 ```
 
 That one is the force inverter, the classic test: a block pushed at its left edge whose right edge moves the other
 way. The springs matter: the output's stands for what the mechanism works against, the input's for what pushes it;
 softer springs give more travel and a smaller advantage. The travel's gradient (an adjoint solve with the output's
 direction as the load) agrees with finite differences.
+
+**Check that it moves.** Where a mechanism's run ends is sensitive: a change of a millionth in the volume asked for,
+or another machine, can turn a layout that moves its output nearly 2 mm into one that barely moves. A layout that does
+not move keeps any stress limit, so it can look like a good result. The run starts from an even block, whose output
+moves a little the way it is pushed; if the output of the design as made travels less than that first step's
+(`firstTravel`), the wrong way or hardly at all, `result.mechanism.barelyMoves` is true and `result.warnings` says
+so. Run it again with the volume a hair either side (0.3001 or 0.2999 in place of 0.3), or a looser limit. A working
+inverter's output moves 8 to 40 times as far as the first step's; the PLA inverter below, held still under a strain
+limit, moved a sixth as far.
 
 Left to itself, mechanism synthesis makes point hinges: a joint one cell wide and half empty is the most compliant
 there is, and no printer makes it. So a mechanism is optimised robustly (Wang, Lazarov and Sigmund 2011): its travel
@@ -308,7 +325,7 @@ stiffness (which goes as the width cubed), so `result.mechanism` reports what th
 less than the run's progress figures suggested. `result.mechanism.copies` gives the eroded and dilated copies' travels.
 
 The eroded copy alone leaves the dilated one free to stiffen: made a little thick, the hinges of the PLA inverter
-below fill in and its output moves 0.017 mm against 1.87 mm as made. With `robust: true` the worst of the three copies
+below fill in and its output moves 0.013 mm against 0.35 mm as made. With `robust: true` the worst of the three copies
 is optimised, by the bound formulation (Bendsøe, Olhoff and Taylor 1983, as Wang, Lazarov and Sigmund 2011 use it):
 one more variable z is minimised under each copy's minus travel over the first step's, z for each, so whichever
 copy moves least is the one improved. Two more things come with it, as in da Silva, Beck and Sigmund (2019): the filter
@@ -317,12 +334,13 @@ edge survives erosion and the copies cheat there; and so the cells at the suppor
 
 | PLA inverter, 1 mm cells, 10 N | Travel as made | Made thin | Made thick | Space used |
 |---|---|---|---|---|
-| Eroded copy (default) | 1.87 mm | 16.7 mm | 0.017 mm | 29.4% |
+| Eroded copy (default) | 0.35 mm | 16.5 mm | 0.013 mm | 29.8% |
 | Worst of three (`robust`) | 2.56 mm | 1.50 mm | 1.50 mm | 23.3% |
 
-The worst copy moves about 90 times as far. (Made a little thin, the default layout's hinges all but part, so it
-moves far and weakly. These layouts are sensitive to where the run goes: a volume of 0.300001 in place of 0.3 moves
-the default layout's output anywhere from 0.3 to 1.9 mm, so read these as one run's figures.) The robust layout leaves its volume unused (more material would not move the
+The worst copy moves about 115 times as far. (Made a little thin, the default layout's hinges all but part, so it
+moves far and weakly. These layouts are sensitive to where the run goes: a volume of 0.300001 or 0.29999 in place
+of 0.3 moves the default layout's output 0.70 or 0.12 mm, so read these as one run's figures. Before its travel was
+divided by the first step's, the same layout moved 1.87 mm.) The robust layout leaves its volume unused (more material would not move the
 worst copy further). On these cells, with a 1.5 mm filter, it keeps two joints where cells meet only at a corner, in all
 three copies: a hinge a node wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter moved
 0.02 mm, so on cells this coarse the robust inverter is a layout to read, not a part to print: its members are one
@@ -342,8 +360,8 @@ result.stress; // { peak, limit, strain, strainLimit, force, travel }
 `peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
 `force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
 linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 7.7 MPa and the output moves 1.87 mm,
-so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 7.7 = 10.5 N, its output then 2.0 mm along.
+20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 5.0 MPa and the output moves 0.35 mm,
+so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 5.0 = 16 N, its output then 0.56 mm along.
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -355,18 +373,20 @@ solid carry huge stresses, held the output still: the travel went to 0 at every 
 
 | PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
 |---|---|---|---|---|---|
-| Checked only (default) | 7.67 MPa | | | 1.87 mm | 0.017 mm |
+| Checked only (default) | 5.00 MPa | | | 0.35 mm | 0.013 mm |
 | Optimised under it (`robust`) | 0.28 MPa | 0.003 MPa | 1.26 MPa | 0.008 mm | 0.008 mm |
 
 **Experimental: the figures above are one machine's.** A mechanism optimised under a limit is sensitive to the
 floating point of the machine it runs on. The same problem in CI ended within 2% of the limit with the worst copy
-moving 0.55 mm and in more than one piece (macOS), 5.7% over (Linux), and within 2% (Windows). It always cuts the
-checked-only layout's peak by more than half, but check the result as drawn (`cad check` finds loose pieces) before
+moving 0.55 mm and in more than one piece (macOS), 5.7% over (Linux), and within 2% (Windows). It cuts the
+checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before
 printing it, and read its peak in `result.stress`. Making it hold the same on every machine is left. Since the method
 of moving asymptotes was rewritten (0.4.0), the run in the table ends well under the limit but hardly moving; with a
 volume of 0.300001 or 0.29999 in place of 0.3 its output moves 0.77 or 0.56 mm, and the code before the rewrite did
 the same (0.66 mm at 0.300001): the result is that sensitive to where the run goes, so try a volume a hair either side
-when one barely moves.
+when one barely moves. A run that ends like the one in the table now says so (`barelyMoves`, and a warning), and
+topopt's own test that this inverter still moves is kept as a known failure (marked to do) until it holds on every
+machine.
 
 Before the rewrite, on one machine, the design as made kept to the limit (4.03 MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over:
 the dilated copy's limits are in the problem but did not hold by the time it settled (its stopping test is the travel,
