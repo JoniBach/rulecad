@@ -83,7 +83,7 @@ test('points in a format smooth cannot read are refused with the format it reads
 
 test("the README's example for smooth() runs as written and prints what it says", async () => {
   const { readFile } = await import('node:fs/promises');
-  const text = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const text = (await readFile(new URL('../README.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   const block = [...text.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]).find((b) => /\bsmooth\(\[/.test(b));
   assert.ok(block, 'the README has an example calling smooth()');
   const body = block.replace(/^import \{ smooth \} from '@rulecad\/smooth';$/m, '');
