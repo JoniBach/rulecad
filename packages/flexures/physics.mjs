@@ -1156,8 +1156,10 @@ function massOf(loops, h, rho) {
 /**
  * Let go and step through time (explicit, a semi-implicit Euler step a few microseconds long): every body and beam
  * node with its mass (the material's density; a loose part's own mass), the springs' and contacts' forces, a little
- * damping. Units: mm, N, kg, s (so an acceleration is 1000 F / m in mm/s²).
- * @returns {{ frames: { t: number, q: number[] }[], speeds: Record<string, number>, exit: { body: string, speed: number, energy: number } | null, stored: number }}
+ * damping. Units: mm, N, kg, s (so an acceleration is 1000 F / m in mm/s²). A frame is kept every 0.3 ms; a part
+ * striking its stop can be on it for less than that, so for each moving body the step of each 0.3 ms where most acts
+ * on it (all of it, springs and contacts) is kept as well, in peaks: what the body check loads it with in the shot.
+ * @returns {{ frames: { t: number, q: number[] }[], peaks: Record<string, { t: number, q: number[] }[]>, speeds: Record<string, number>, exit: { body: string, speed: number, energy: number } | null, stored: number }}
  */
 function fire({
   sys,
@@ -1277,6 +1279,17 @@ function fire({
     if (b && !b.fixed) free[b.dof] = free[b.dof + 1] = free[b.dof + 2] = 1;
   }
   const steps = Math.round(duration / dt);
+  // For each moving body (not a loose one: its strength isn't checked), the step of each frame's span where most acts
+  // on it: kept in the span as it goes (where it is then), and measured at the span's end, so a blow shorter than a
+  // frame is still seen, at one measure a span
+  const peaks = {},
+    span = {},
+    moving = Object.entries(sys.body).filter(([name, b]) => !b.fixed && !loose?.[name]);
+  const keepPeaks = () => {
+    for (const [name, x] of Object.entries(span))
+      (peaks[name] ??= []).push({ t: x.t, q: x.q, ...measure(Float64Array.from(x.q)) });
+    for (const name of Object.keys(span)) delete span[name];
+  };
   const tStart = Date.now();
   if (DEBUG)
     console.error(
@@ -1312,6 +1325,11 @@ function fire({
       );
     }
     const r = energyOf(sys, q, { hessian: false, extra });
+    if (measure)
+      for (const [name, b] of moving) {
+        const F = Math.hypot(r.grad[b.dof], r.grad[b.dof + 1]);
+        if (F > 0.05 && F > (span[name]?.F ?? 0)) span[name] = { F, t: (k - 1) * dt, q: Array.from(q) };
+      }
     for (let i = 0; i < n; i++) {
       if (!mass[i]) continue;
       v[i] += (dt * 1000 * -r.grad[i]) / mass[i] - (free[i] ? 0 : dt * damping * v[i]);
@@ -1355,8 +1373,12 @@ function fire({
         }
       }
     }
-    if (k % every === 0) frames.push({ t: k * dt, q: Array.from(q), ...(measure ? measure(q) : {}) });
+    if (k % every === 0) {
+      frames.push({ t: k * dt, q: Array.from(q), ...(measure ? measure(q) : {}) });
+      keepPeaks();
+    }
     if (exit && k * dt > exit.t + 0.004) break; // (4 ms clear of everything: gone)
   }
-  return { frames, speeds, exit, stored, pressed, scaled: real > 0 ? added / real : 0 };
+  keepPeaks(); // (the last span, when the shot ends between frames)
+  return { frames, peaks, speeds, exit, stored, pressed, scaled: real > 0 ? added / real : 0 };
 }

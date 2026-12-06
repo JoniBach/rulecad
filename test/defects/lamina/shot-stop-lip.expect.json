@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a pusher's 0.6 mm lip strikes a stop on the frame as it fires, though nothing touches it at any planned step",
+  "code": "lamina.body",
+  "level": "fail",
+  "text": "in the shot from drawn"
+}

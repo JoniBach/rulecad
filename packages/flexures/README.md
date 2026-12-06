@@ -769,7 +769,17 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   over it) is left out, with what pushes on it: the plate can't carry it. The plate's grid is sized by the whole body, so
   where a member is too thin for it to read closely (a thin lip on a large body), the strain there is read again on a
   finer grid over a window round the member and the pushes near it, the body held where the window cuts it, and the
-  larger reading counts. With the physics off (`physics: false`) each body says its strength isn't checked.
+  larger reading counts. A design that fires (`fire`) is checked in the shot as well, where a fired part strikes its
+  stops and the forces are largest: at the moment the most strikes each body, at the moment each thing that strikes it
+  does so hardest (read between the shot's frames too, as a blow is shorter than the time between two), and at the
+  shot's end. There only what strikes the body loads it (the finger on a trigger is checked in the steps before), and
+  the body's own mass pushes back as the blow stops it and turns it, so a blow is borne by its weight in motion rather
+  than where it is held (a flexure is far too slow to take up a blow); a body on a guide (`parallelGuide`,
+  `compoundGuide`, `foldedGuide`) and on no pin is kept from turning by the guide, which bears the blow's turn. The
+  strain within a millimetre of where a blow lands is not read (the plate takes the blow on one point, where a real one
+  spreads over the faces that meet: a dent at most), nor is how far it bends set against its spring's travel. The
+  finding then says 'in the shot from drawn, 2.5 ms after it lets go'. With the physics off (`physics: false`) each
+  body says its strength isn't checked.
   The plates are kept between builds by the bodies' outlines and what loads them. `check.body: false` turns it off.
 - `physics: false` leaves the physics out, for speed: what it would say (the force curves, holds, the shot, the bodies'
   strength, the frame under load, the room as the flexures really bend) is not checked. Of those, only the flexures'
