@@ -1,0 +1,8 @@
+{
+  "check": "step-blocks",
+  "about": "a 150/120 mm arm at 0.5 steps per degree drawing a 35 mm circle at 0.1 mm: a whole step moves the tool millimetres, and step blocks used to pass it with no finding",
+  "finding": "robots-machines-4",
+  "code": "steps.resolution",
+  "level": "warn",
+  "text": "shoulder"
+}

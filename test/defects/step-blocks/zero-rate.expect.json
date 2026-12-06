@@ -1,0 +1,8 @@
+{
+  "check": "step-blocks",
+  "about": "a shoulder axis with a maxRate of 0, which used to remove its cap with no finding",
+  "finding": "robots-machines-5",
+  "code": "steps.axes",
+  "level": "fail",
+  "text": "axis \"shoulder\" maxRate is above 0"
+}
