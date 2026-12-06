@@ -12,6 +12,8 @@ bump: patch
   about 0.87 of its lift there, so the figure in the finding is lower than before.
 - `gait.stable` now fails a gait whose centre of mass is never over its feet, and a frame on three feet or more that
   tips where other frames rest on two (from @rulecad/robots).
+- A gait's `"steps": 0` was skipped, and the cycle run at 48 frames without a word; it is now refused, as any number of
+  steps that is not a whole number of 1 or more is.
 
 For someone upgrading: a gait whose knee or shin dips below the ground, or whose foot lifts less than asked in the
 middle of its swing, now fails; so does one whose body tips. The kit's leg examples still pass. No printed size moves.

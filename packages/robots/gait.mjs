@@ -462,6 +462,13 @@ function stableFinding(b, legs, worstMargin, worstFrame) {
       code: 'gait.stable',
       values: { margin: b.tip.margin, at: b.tip.at },
     };
+  if (b.never && !Number.isFinite(b.best))
+    return {
+      level: 'fail',
+      text: 'the body falls: at no time of the cycle are two feet or more on the ground together. Give each foot longer on the ground (a higher duty) or set the phases so that the feet overlap',
+      code: 'gait.stable',
+      values: { margin: null },
+    };
   if (b.never)
     return {
       level: 'fail',
@@ -485,7 +492,7 @@ function stableFinding(b, legs, worstMargin, worstFrame) {
     };
   return {
     level: 'info',
-    text: `quasi-static: at times it rests on two feet, so its balance depends on moving, and is not static (the worst moment is ${Math.max(0, -worstMargin).toFixed(1)} mm off the support line${b.worst3 ? `; on three feet or more, the least margin is ${b.worst3.margin.toFixed(1)} mm` : ''})`,
+    text: `quasi-static: at times it rests on two feet${Number.isFinite(worstMargin) ? '' : ' or fewer'}, so its balance depends on moving, and is not static (${Number.isFinite(worstMargin) ? `the worst moment is ${Math.max(0, -worstMargin).toFixed(1)} mm off the support line` : 'at the worst moment one foot or none is down'}${b.worst3 ? `; on three feet or more, the least margin is ${b.worst3.margin.toFixed(1)} mm` : ''})`,
     code: 'gait.stable',
     values: { margin: worstMargin },
   };

@@ -140,3 +140,16 @@ test('options that would mislead are refused: steps under 1, a phase outside [0,
   throwsCode(() => legTorques(legs[0].chain, [90, -30], [0, 0, NaN]), 'leg.force', /three numbers/);
   assert.ok(!('friction' in gait({ legs, pattern: 'crawl', ...base })));
 });
+
+test('a gait that never has two feet down together fails in words, with no figure of Infinity', () => {
+  const r = gait({ legs: quad(), pattern: { duty: 0.2, phase: [0, 0.25, 0.5, 0.75] }, ...base });
+  assert.equal(r.ok, false);
+  assert.equal(stable(r).level, 'fail');
+  assert.match(stable(r).text, /at no time of the cycle are two feet or more on the ground together/);
+  const biped = [
+    leg('l', { at: [0, 50, 0], upper: 90, lower: 90 }),
+    leg('r', { at: [0, -50, 0], upper: 90, lower: 90 }),
+  ];
+  const b = gait({ legs: biped, pattern: { duty: 0.6, phase: [0, 0.5] }, ...base });
+  for (const x of [...r.findings, ...b.findings]) assert.doesNotMatch(x.text, /Infinity/, x.text);
+});

@@ -35,7 +35,7 @@ export function gaitOf(a, motion, num) {
     period: num(g.period),
     height: num(g.height),
     mass: num(g.mass),
-    ...(g.steps ? { steps: num(g.steps) } : {}),
+    ...(g.steps != null ? { steps: num(g.steps) } : {}),
     ...(g.com ? { com: g.com.map(num) } : {}),
   };
   return out;

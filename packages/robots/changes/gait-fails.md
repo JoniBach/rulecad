@@ -8,6 +8,7 @@ bump: minor
 - `gait.stable` judges every frame on three feet or more, even where other frames rest on two (a walk's three-foot
   frames were not judged at all), and fails a gait whose centre of mass is never over its feet: a trot with its centre
   of mass half a metre ahead used to come back `ok: true` with an info finding. `summary.best` says how near it comes.
+  A gait that never has two feet down together fails too, and says so.
 - `summary.clearance` is now an object, `{ least, lift, leg, point, at }`: the lowest point of any swinging leg (its
   joints and its foot, by forward kinematics) over the middle third of its swing, against the lift asked. It used to be
   the peak of the foot's own lift arc, which is the lift, so it could not fail. A new finding, `gait.clearance`, fails a

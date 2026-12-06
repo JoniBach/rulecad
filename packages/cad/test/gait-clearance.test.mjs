@@ -52,7 +52,10 @@ const leg = (upper, lower) => ({
   },
 });
 
-function check({ objects, asm }) {
+function check(
+  { objects, asm },
+  run = (cad) => cad.findings('check', 'home/leg', '--json').filter((x) => x.code === 'gait.clearance'),
+) {
   const { ws, cad, done } = workspace();
   try {
     const write = (f, x) => {
@@ -65,7 +68,7 @@ function check({ objects, asm }) {
       write(`projects/home/objects/${n}.js`, LINK);
     }
     write('projects/home/assemblies/leg.json', asm);
-    return cad.findings('check', 'home/leg', '--json').filter((x) => x.code === 'gait.clearance');
+    return run(cad);
   } finally {
     done();
   }
@@ -87,4 +90,10 @@ test('a leg that lifts its foot as asked passes gait.clearance on the foot in th
   assert.equal(f[0].level, 'pass', f[0].text);
   assert.ok(Math.abs(f[0].values.least - 15 * Math.sin(Math.PI / 3)) < 0.1, JSON.stringify(f[0].values));
   assert.equal(f[0].values.min, 7.5);
+});
+
+test('a gait of no steps is refused, not run at the 48 it would otherwise take', () => {
+  const l = leg(90, 90);
+  l.asm.gait.steps = 0;
+  check(l, (cad) => cad.refused(/steps is a whole number of frames, 1 or more \(got 0\)/, 'check', 'home/leg'));
 });
