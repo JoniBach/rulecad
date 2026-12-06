@@ -5,14 +5,17 @@
 // them (it would land on npm needing a version that isn't there); every other package goes out as usual, so one new
 // package no longer stops every release.
 // A run publishes the commit its tests passed on (the release commit), even when main has moved on since, and a
-// version only from the commit that set it: a version the commit before it had already is "earlier", left to the run
-// of the commit that set it, so a fix merged while a release was being tested never goes out under the release's
-// numbers. And a version below the one npm gives as latest is "behind", never published: a late run of an older
-// release must not set npm's latest back.
+// version set by an earlier commit (one the commit before it had already) only when its package's files are the same
+// as at the commit that set it: a fix merged while a release was being tested never goes out under the release's
+// numbers. A version set earlier whose files have changed since (or whose commit can't be found) is "earlier": left
+// out, and the run is marked failed (the publish job ends red), so a release whose own run was cancelled, or never
+// came, is noticed rather than lost behind a warning. And a version below the one npm gives as latest is "behind",
+// never published: a late run of an older release must not set npm's latest back.
 //   node scripts/publish-plan.mjs     what is due, said here and (in GitHub Actions) as the plan job's outputs
 // The release workflow's first job runs this with read-only rights and nothing installed, so a run with nothing due
 // stops there; scripts/publish.mjs, in the job that may publish, makes the same plan again just before publishing.
-// Both need the commit before the one checked out (fetch-depth: 2), to know which versions this commit set.
+// Both need the history (fetch-depth: 0): the commit before the one checked out, to know which versions this commit
+// set, and the commit that set each earlier version, to compare its package's files.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -123,31 +126,98 @@ export function versionsAt(packages, root = '.', rev = 'HEAD^1') {
 }
 
 /**
+ * The commit on main's line (first parents) that set a package's version as it is at rev: the latest commit with that
+ * version whose parent had another, or none. Null when it can't be told: the history stops first (a shallow checkout),
+ * or the version at rev isn't the one asked about.
+ * @param {{ dir: string, version: string }} p
+ * @param {string} [root] the repository
+ * @param {string} [rev] the commit checked out
+ * @returns {string | null}
+ */
+export function settingCommit(p, root = '.', rev = 'HEAD') {
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const file = `packages/${p.dir}/package.json`;
+  const versionAt = (c) => {
+    try {
+      return JSON.parse(git('show', `${c}:${file}`)).version;
+    } catch {
+      return null; // not there at that commit
+    }
+  };
+  let shallow = new Set();
+  try {
+    const list = path.resolve(root, git('rev-parse', '--git-path', 'shallow').trim());
+    if (fs.existsSync(list)) shallow = new Set(fs.readFileSync(list, 'utf8').split(/\s+/).filter(Boolean));
+  } catch {
+    return null;
+  }
+  let commits;
+  try {
+    commits = git('log', '--first-parent', '--format=%H', rev, '--', file).split('\n').filter(Boolean);
+  } catch {
+    return null;
+  }
+  for (const c of commits) {
+    if (versionAt(c) !== p.version) return null;
+    if (shallow.has(c)) return null; // its parent isn't in this checkout: can't tell whether it set the version
+    const parents = git('rev-list', '--parents', '-n', '1', c).trim().split(' ').slice(1);
+    if (!parents.length || versionAt(parents[0]) !== p.version) return c;
+  }
+  return null;
+}
+
+/**
+ * Whether a package's files at rev are the same as at the commit that set its version (settingCommit): false when
+ * they differ or that commit can't be found.
+ * @param {{ dir: string, version: string }} p
+ * @param {string} [root] the repository
+ * @param {string} [rev] the commit checked out
+ * @returns {boolean}
+ */
+export function unchangedSinceSet(p, root = '.', rev = 'HEAD') {
+  const set = settingCommit(p, root, rev);
+  if (!set) return false;
+  try {
+    execFileSync('git', ['diff', '--quiet', set, rev, '--', `packages/${p.dir}`], { cwd: root, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false; // they differ (or git could not say)
+  }
+}
+
+/**
  * The plan for the repository as checked out at root: its packages, the versions its commit's parent had, and npm.
  * @param {string} [root]
  * @param {typeof registry} [npm]
  */
 export function planAt(root = '.', npm = registry) {
   const packages = readPackages(root);
-  return { packages, ...plan(packages, npm, { before: versionsAt(packages, root) }) };
+  return {
+    packages,
+    ...plan(packages, npm, { before: versionsAt(packages, root), unchanged: (p) => unchangedSinceSet(p, root) }),
+  };
 }
 
-/** What the plan says of a version set by an earlier commit (a GitHub Actions warning, so it is seen). */
+/** What the plan says of a version set by an earlier commit and left out (a GitHub Actions error: the run fails). */
 export const earlierNote = (p) =>
-  `::warning::${p.name}@${p.version} is not on npm, but its version was set by an earlier commit, so this run leaves it to that commit's own publish run (the release commit's: \`git log -G'"version"' -- packages/${p.dir}/package.json\` finds it). If that run was cancelled or failed, open it in the Actions tab and choose "Re-run all jobs": it publishes the release commit's files, not main's latest.`;
+  `::error::${p.name}@${p.version} is not on npm. Its version was set by an earlier commit, and the package's files have changed since (or that commit is not in this checkout's history), so this run cannot publish it: it would go out with files its release did not have. If that commit's own publish run is still waiting or running, let it finish: it publishes the version, and this message stops. If that run was cancelled or failed, open it in the Actions tab and choose "Re-run all jobs": it publishes that commit's files, not main's latest (\`git log --first-parent -G'"version"' -- packages/${p.dir}/package.json\` finds the commit). If that commit's tests failed, put the fault right and make a new release.`;
+/** What the plan says of a version set by an earlier commit and published by this run, its files being unchanged. */
+export const caughtUpNote = (p) =>
+  `::notice::${p.name}@${p.version} was set by an earlier commit and is not on npm yet; its package's files are unchanged since, so this run publishes it.`;
 /** What the plan says of a version below npm's latest. */
 export const behindNote = (p) =>
   `::warning::${p.name}@${p.version} is not on npm, and npm already has a later version of it: an older release is never published after a newer one (npm's latest would go back). Release its changes again from main.`;
 
 /**
- * What the jobs after the plan need: due ("true" when anything is to publish, or a package new to npm is waiting, which
- * the publish job reports), and versions, the name@version of each package to publish, space-separated (the releases).
- * @param {{ publish: { name: string, version: string }[], new: unknown[] }} result plan()'s answer
+ * What the jobs after the plan need: due ("true" when anything is to publish, or a package new to npm is waiting, or a
+ * version set earlier is left out: the publish job reports those and fails), and versions, the name@version of each
+ * package to publish, space-separated (the releases).
+ * @param {{ publish: { name: string, version: string }[], new: unknown[], earlier?: unknown[] }} result plan()'s answer
  * @returns {{ due: 'true' | 'false', versions: string }}
  */
 export function outputs(result) {
   return {
-    due: result.publish.length || result.new.length ? 'true' : 'false',
+    due: result.publish.length || result.new.length || result.earlier?.length ? 'true' : 'false',
     versions: result.publish.map((p) => `${p.name}@${p.version}`).join(' '),
   };
 }
@@ -155,12 +225,16 @@ export function outputs(result) {
  * @param {{ dir: string, name: string, version: string, dependencies?: Record<string, string> }[]} packages
  * @param {{ onNpm: (name: string, version: string) => boolean, exists: (name: string) => boolean,
  *   latest: (name: string) => string | null }} npm
- * @param {{ before: Map<string, string> }} at before: each package's version at the commit before the one tested
- *   (versionsAt), so a version that commit had already is left to the run of the commit that set it
+ * @param {{ before: Map<string, string>,
+ *   unchanged?: (p: { dir: string, name: string, version: string }) => boolean }} at
+ *   before: each package's version at the commit before the one tested (versionsAt), so a version that commit had
+ *   already is known to be set by an earlier commit; unchanged: whether such a package's files are the same as at the
+ *   commit that set its version (unchangedSinceSet), so that this run may publish it (without it, none is)
  * @returns {{ publish: typeof packages, new: typeof packages, held: typeof packages, earlier: typeof packages,
- *   behind: typeof packages }} publish: what goes out now; new: never on npm (a first publish by hand); earlier: set by
- *   an earlier commit, published by that commit's run; behind: below npm's latest, never published; held: waiting on
- *   one of the others
+ *   caughtUp: typeof packages, behind: typeof packages }} publish: what goes out now; new: never on npm (a first
+ *   publish by hand); earlier: set by an earlier commit and changed since, left out (the run fails); caughtUp: set by
+ *   an earlier commit, unchanged since, so in publish (unless behind or held); behind: below npm's latest, never
+ *   published; held: waiting on one of the others
  */
 export function plan(packages, { onNpm, exists, latest }, at) {
   if (!(at?.before instanceof Map))
@@ -179,7 +253,9 @@ export function plan(packages, { onNpm, exists, latest }, at) {
   };
   for (const p of [...due].sort((a, b) => a.dir.localeCompare(b.dir))) visit(p);
   const brandNew = ordered.filter((p) => !exists(p.name));
-  const earlier = ordered.filter((p) => !brandNew.includes(p) && at.before.get(p.name) === p.version);
+  const setEarlier = ordered.filter((p) => !brandNew.includes(p) && at.before.get(p.name) === p.version);
+  const caughtUp = setEarlier.filter((p) => at.unchanged?.(p) === true);
+  const earlier = setEarlier.filter((p) => !caughtUp.includes(p));
   const behind = ordered.filter((p) => {
     if (brandNew.includes(p) || earlier.includes(p)) return false;
     const top = latest(p.name);
@@ -193,6 +269,7 @@ export function plan(packages, { onNpm, exists, latest }, at) {
     publish: ordered.filter((p) => !held.has(p.name)),
     new: brandNew,
     earlier,
+    caughtUp: caughtUp.filter((p) => !held.has(p.name)),
     behind,
     held: ordered.filter((p) => held.has(p.name) && !stopped.has(p.name)),
   };
@@ -203,13 +280,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const p of result.publish) console.log(`+ ${p.name}@${p.version} is due`);
   for (const p of result.new)
     console.log(`! ${p.name}@${p.version} is new to npm: the publish job says how to publish it the first time`);
+  for (const p of result.caughtUp) console.log(caughtUpNote(p));
   for (const p of result.earlier) console.log(earlierNote(p));
   for (const p of result.behind) console.log(behindNote(p));
   for (const p of result.held)
     console.log(`  ${p.name}@${p.version} waits for a package that does not go out in this run`);
   const out = outputs(result);
   console.log(
-    out.due === 'true' ? 'due: the publish job runs next' : 'nothing new to publish: every version is on npm already',
+    out.due === 'true'
+      ? `due: the publish job runs next${result.earlier.length ? ', and fails for the versions left out' : ''}`
+      : 'nothing new to publish: every version is on npm already',
   );
   if (process.env.GITHUB_OUTPUT)
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${out.due}\nversions=${out.versions}\n`);
