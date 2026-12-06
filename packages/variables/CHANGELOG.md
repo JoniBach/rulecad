@@ -2,6 +2,43 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.5.0: lint reads regex patterns and sums of small numbers; Rule sets are held to sense whatever their part, with real dates and sources that say something
+
+### Fixed
+
+- `lint()` had no idea of regex literals: after a regex holding a quote, a backtick or `/*`, every later number in the
+  file was missed, and the digits in a pattern such as `/\d{3}/` were listed as numbers. A regex is now read as a
+  pattern wherever one can start (after an operator, an opening bracket, a comma, a word such as `return`, or at the
+  start of the code), to its closing `/` outside a `[character class]`.
+
+- `checkRuleSet` passed rule sets with gross errors outside threads, profiles, slots and nuts. It now holds every set
+  to the vocabulary's `checks` for its part (a bearing's bore inside its outside, a motor's square pattern of holes
+  inside its face) and to its `ranges`, for a set of any part or none (a density in g/cm³ from 0.01 to 23, a Poisson
+  ratio from 0 to 0.5, a modulus in MPa, a printer's layer under a millimetre), as `rules.sense` or `rules.unit`.
+- Units are checked against the vocabulary for every set, not only one with `part` (a material's modulus in `GPa`
+  passed).
+- A source of only spaces fails `rules.source`; a `checked` date that is no day of the calendar (`2026-13-45`) or
+  after today (`2099-01-01`) fails `rules.checked`. A date written today east of Greenwich passes.
+- A variant needs a real `checked` date as its rules do, and a source that says something.
+
+### Added
+
+- `lint()` lists a sum made only of 0, 1 and 2 that comes to another number, such as the `2 + 2` in `(2 + 2) * 2`:
+  it is an 8 under another name. JavaScript's order of operations is followed, so `v.w - 2 * 2` is listed but
+  `v.plate / 2 / 2` (a half of a half of a variable) is not, and a sum that comes to 0, 1 or 2 (`0 - 1`), or a half
+  (`1 / 2`), passes.
+- `generatedBy(source)`: the script a file's first line, `// generated: <script> …`, says made it, or null.
+
+For someone upgrading: a design with a sum such as `(2 + 2)` or `2 * 2 * 2` in its code now fails the check that every
+measurement is a variable: name the figure in the design's .json. No printed size moves.
+
+- A vocabulary check may say `"when": { "<rule>": <value> }`, and holds only where the set's rule has that value; a
+  vocabulary may give `"ranges"`: `{ "<rule>": { "unit", "low", "high", "says" } }`.
+
+For someone upgrading: a rule set of your own that has a unit slip, a blank source, a date in the future or a variant
+with no `checked` date now fails `cad rules check`; put the figure right, or give the date you checked it. No printed
+size moves.
+
 ## 0.4.0: needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

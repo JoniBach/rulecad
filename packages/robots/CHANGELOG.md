@@ -2,6 +2,49 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.3.0: Gaits fail a body that tips or falls and a leg that drags; foot loads never below zero; Step blocks warn of coarse steps, refuse a bad maxRate and hold every axis to a rate
+
+### Changed
+
+- `gait.stable` judges every frame on three feet or more, even where other frames rest on two (a walk's three-foot
+  frames were not judged at all), and fails a gait whose centre of mass is never over its feet: a trot with its centre
+  of mass half a metre ahead used to come back `ok: true` with an info finding. `summary.best` says how near it comes.
+  A gait that never has two feet down together fails too, and says so.
+- `summary.clearance` is now an object, `{ least, lift, leg, point, at }`: the lowest point of any swinging leg (its
+  joints and its foot, by forward kinematics) over the middle third of its swing, against the lift asked. It used to be
+  the peak of the foot's own lift arc, which is the lift, so it could not fail. A new finding, `gait.clearance`, fails a
+  leg that goes below the ground there.
+- `footLoads` never gives a foot a load below zero: a foot whose even share would go below zero carries nothing and the
+  rest share the weight again. On four feet or more the loads are an assumption (the stance is statically
+  indeterminate), as the comment now says. The frames' feet no longer carry a `tips` flag; `gait.stable` says whether
+  the body tips.
+- `ok` is false when any finding fails, `gait.clearance` included.
+- Refused now, each with its own code: `steps` that is not a whole number of 1 or more (`gait.steps`; 0 used to pass
+  with a margin of Infinity), a phase outside 0 up to 1 (`gait.phase`), `friction` (`gait.friction`: it was taken and
+  never used, and no check reads it) and a force for `legTorques` that is not three numbers (`leg.force`; two gave NaN).
+  The result no longer carries `friction`.
+
+For someone upgrading: read `summary.clearance.least` where you read `summary.clearance`; take `friction` out of a
+gait's options; some gaits that passed now fail on balance or clearance, and a frame's torques can move a little where
+a foot's load used to go below zero. No printed size moves.
+
+- A `maxRate` that is not a number above 0 (0, a string, a negative) is refused with `steps.axes`, naming the axis, as
+  `gaitBlocks` already did. Before, 0 and a string removed the cap and a negative slowed every move.
+
+For someone upgrading: a machine with a mistyped `maxRate` now throws; a coarse direct-drive arm gets a new warning;
+with no `maxRate` some moves take longer. `cad plot` always gives each axis its motor's rate, so its files change only
+where a step is too coarse for the drawing (a new warning). No printed size moves.
+
+### Added
+
+- `stepBlocks` warns (`steps.resolution`) when whole steps can put the tool further off the line than half the plan's
+  tolerance: half a step times the length of each axis's Jacobian column, added up over the axes, at every pen-down
+  pose. The warning gives the worst error in mm and each axis's share. An arm at 0.5 steps per degree drawing a 35 mm
+  circle at 0.1 mm used to pass with no finding, nearly 3 mm out.
+- An axis with no `maxRate` is held to 8000 steps/s, the example streamers' limit, and the info finding `steps.maxRate`
+  names the axes that took it. Pen-up travel was timed by tool speed alone, so a joint move that barely moved the tool
+  could ask for 17,600 steps/s, which the streamer refuses.
+
 ## 0.2.0: unused names removed; needs Node 22.13 or later, the version the kit is tested on; an SVG nested far deeper than a drawing needs is refused in plain words
 
 ### Changed

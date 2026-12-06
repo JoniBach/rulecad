@@ -4,6 +4,61 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.10.0: flexures touch their root body and each other; a lamina's bodies are checked for strength in the shot
+
+### Changed
+
+- In a lamina's physics a flexure now touches the body it is rooted on, past its root, and the other flexures. Before,
+  a flexure's beam was tested only against bodies other than the two it joins, and never against another flexure: a
+  block of frame 0.33 mm above a leaf, in the way it bends, left its force at 0.09 N, as if it were not there; now the
+  leaf presses on it and the force is 0.38 N. Two springs that cross as they move now push on each other. What sits
+  against a flexure's root at rest, closer than half the gap, is the root and not a contact. Pairs of flexures far
+  apart are passed over by their boxes, so a mechanism with nothing new touching runs as before.
+- The beam solver now judges whether a step has settled beside the contacts' pushes and the hand's pull, not only
+  against a fixed small force: a spring pressed on a sharp corner of the frame settled in 3.6 s instead of 27 s, with
+  no step left unsettled.
+- Not yet: the body at a flexure's far end. The kit's in-line launcher's spring arms press on the pusher between them
+  as it is drawn back (5 to 9 N in the physics); counted, that changes how the pusher cocks and catches, and the
+  trigger pull and the shot no longer settle. Until it is known whether the arms really rub the pusher, that contact is
+  left out, as before.
+
+In the kit's own examples: the wave mechanism's spring now bears on its frame near its root (its force peak 0.486 to
+0.490 N, strain 0.46 to 0.47%; it already failed `lamina.room` there); the in-line launcher's shot leaves with 10.7 mJ
+instead of 10.8, and its frame check (a fail before and after) now finds its worst moment as the trigger is pulled
+(13.3 mm) rather than in the shot (10.6 mm); the latch and the flat launcher each lose one step the solver didn't
+settle. The in-line launcher's physics took 377 s instead of 659 s.
+
+For someone upgrading: force curves, latch holds, shot speeds and the strain checks change for designs whose frame
+sits in a spring's way near its root (flooded frames) or whose springs meet each other as they move; such a design
+that passed may now fail. No printed size moves.
+
+### Fixed
+
+- `lamina.body` now checks each rigid body during the shot of a design that fires, as well as at each step of its
+  planned motions. Before, a body was loaded only at the planned steps, so a part that strikes its stop as it fires (a
+  pusher's lip on a stop, a disc on a nose) passed however thin it was: a pusher whose 0.6 mm lip strikes a stop half a
+  millimetre past rest read 0.01% strain, from the hand drawing it back; it now reads about 21% in the shot, 2.5 ms after it
+  lets go, and fails. The finding says when: 'in the shot from drawn, 2.5 ms after it lets go', and carries `shot:
+  true`.
+- The shot is read at the moment the most strikes each body, at the moment each thing that strikes it does so hardest,
+  and at its end. A blow is often shorter than the 0.3 ms between the shot's frames, so the physics now keeps, for each
+  moving body, its moment of most force between each two frames (`fire.peaks`).
+- In the shot, only what strikes a body loads it (the finger on a trigger is checked in the steps before the shot), and
+  the body's own mass pushes back as the blow stops it and turns it, so a blow is borne by the body's weight in motion
+  rather than where it is held; a body on a guide (`parallelGuide`, `compoundGuide`, `foldedGuide`) and on no pin is
+  kept from turning by the guide, which bears the blow's turn. The strain within a millimetre
+  of where a blow lands is not read (the plate takes the blow on one point, where a real one spreads over the faces that
+  meet), and how far a body bends in the shot is not set against its spring's travel. Without these, the 200 N blow of a
+  disc on a solid pusher's nose read over the limit. Planned steps are checked as before.
+
+For someone upgrading: a design that fires may now fail `lamina.body` where a part strikes its stops; thicken the part
+the finding names, or let the springs bring it to rest rather than a stop. A shot's physics runs a little longer (a
+measure of each body at each frame). No printed size moves.
+
+In the kit's own examples (`examples/bench`, launcher): the flat launcher's pusher now fails in the shot, 8.0 ms after
+it lets go, struck by the frame with 1934 N; the in-line launcher's shuttle, slide and sear fail in the shot. Both
+launchers already failed other checks.
+
 ## 0.9.0: snapPin, passed on from fixings, draws a solid root
 
 ### Changed

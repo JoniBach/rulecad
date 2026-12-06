@@ -2,6 +2,72 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.5.0: a flat problem takes a polygon load, refuses a region that cannot meet its plate by name, and exports growRegion; stress-limited results are sharpened and report their greyness; printable holds its 45-degree rule; a mechanism that barely moves says so, and the plain mechanism mode's objective is scaled
+
+### Fixed
+
+- In a flat (2D) problem, a load given as a polygon (`points`) stopped `discretise` with "Cannot read properties of
+  undefined (reading '0')", as `resultant` read the load's centre point, which a polygon has none of. A load without a
+  point (a polygon, or a mesh) now acts at the middle of its bounding box when its twist is worked out.
+- In a solid (3D) problem, a load drawn flat (a polygon, or a box or point given only x and y, which is a prism through
+  the part) gave a case's twist as NaN, so a balanced pair of such loads lost its twist from the result unseen. It now
+  acts at the height of the case's other loads (or 0), so it adds no lever along z.
+- A support, load or output that cannot meet the problem's grid is refused by name, saying what is wrong and what to
+  give instead. In a flat problem that is a cylinder lying along x or y, a box with three sizes, or a solid mesh not
+  read as its section; in a solid problem, a point or cylinder across z given only x and y. Each used to be reported as
+  "isn't on any material", which sent the user to move it rather than to change its shape.
+
+- The overhang filter printed a fully held solid cell at up to 1.004, so `result.unsupported`, a share from 0 to 1,
+  could come out below 0. Printed densities are now held to at most 1 (their slope is 0 where the cap holds).
+- The README said `surface()` with `overhang` tips faces steeper than the limit back to it; that is only with
+  `tip: true`, which is off by default. It now says what is done by default, what `tip` adds and why it is off.
+
+For someone upgrading: stress-limited layouts and every layout with a build direction can change, and cached
+optimisations run again. No printed size of a part already drawn moves.
+
+- A compliant mechanism whose output, as made, ended barely moving (the robust PLA inverter under a strain limit ended
+  at 0.0085 mm of travel) was reported like any other: a layout that does not move keeps any stress limit, so neither
+  the result nor the tests said so. `result.mechanism` now gives `firstTravel`, how far the first step moved the output
+  (either way), and `barelyMoves`, true when the output as made travels less than that; `result.warnings` then says
+  the mechanism barely moves and to run it again with the volume a hair either side, or a looser limit.
+- The plain mechanism mode handed the optimiser the output's travel as it was, in millimetres, while the worst-of-three
+  mode (`robust: true`) divided it by the first step's. The plain mode now divides it too, so the run goes the same way
+  whatever the part's stiffness or force.
+
+For someone upgrading: a plain (not robust) mechanism optimises to a different layout from before. The tests' PLA
+inverter now moves its output 0.35 mm as made where it moved 1.87 mm (its eroded copy, which is what is optimised,
+moves about the same, 16.5 mm against 16.7); check the travel of any mechanism you made with it. Cached optimisations
+run again. No printed size moves unless you print a new mechanism layout.
+
+### Added
+
+- `growRegion(region, mm)`: a region grown all round, the rule supports, loads and outputs are caught by (a box's
+  sizes by twice the distance, a ball's or cylinder's radius by it and a cylinder's length by twice it; a polygon or
+  mesh as drawn). cad's flat analysis now uses it rather than a copy of its own.
+
+For someone upgrading: a problem whose support or load could never touch its grid now stops with a plain refusal
+instead of "isn't on any material". Cached optimisations run again, as the solver's code is part of their key. No
+printed size moves.
+
+- Every `optimise` result has `grey`, the share of its design cells neither empty nor solid. A stress-limited result's
+  `stress.drawn` gives the peak stress of the part as drawn (each cell solid at half density or more, else empty),
+  `peak` at the cells' centres, as the limit reads it, and `surface` at its surface, as fea's `surfaceStress` and cad's
+  strength checks read it. `warnings` says when a stress-limited result ends more than a tenth grey, and to check it on
+  smaller cells.
+
+### Changed
+
+- A stress-limited run (`stress` without `volume`) used to stop at a projection sharpness of 8 with about a third of
+  its cells grey (between empty and solid; the tests' cantilever at 40 MPa ended 45% grey), so its peak stress was a
+  blurred part's. Once it has settled, it is now sharpened: the projection at 16, 32 and 64, up to 25, 50 and 50 steps,
+  the multipliers held, until under a tenth of the design is grey and the limit holds. If no step does both, the least
+  grey design that kept the limit is kept. The cantilever ends 8% grey, with about a fifth less material. A run stopped
+  by its step count before it settled is not sharpened. Stress-limited results come out crisper and lighter, and take
+  up to 125 more steps.
+- `printable()` in 3D held a cell up by the cells diagonally below it, touching it only at a corner, so a staircase
+  leaning 54.7° from vertical passed its 45° rule. It now holds a cell up only by the cell straight below and that
+  cell's four side neighbours, as the optimiser's overhang filter does. Some 3D results lose a few more cells to it.
+
 ## 0.4.2: follows @rulecad/fea 0.5.0
 
 ### Changed
