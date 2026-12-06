@@ -21,11 +21,19 @@
 // This is read from the text, not by running the tests, so it is a guide rather than proof: a reviewer still reads
 // the test.
 //
+// Some codes are only ever a note or a pass (mesh.ratio says a mesh's ratio, poses lists the poses checked): there is
+// no fault to build. These are the list's "notes" (issue #390), each given only at info or pass wherever cad gives it
+// (which a reviewer reads in the source: the guard cannot). A note that cad no longer gives, or that a test now expects
+// at fail or warn (so it is a note no longer), fails the guard; and "notes", like "codes", may only shrink, so a new
+// code that is only a note goes on it only in a pull request that says why.
+//
 //   node scripts/check-codes.mjs                 the codes still without a test, by area, then the tally
-//   node scripts/check-codes.mjs --json          the same as JSON: { codes, tested, untested, problems }
-//   node scripts/check-codes.mjs --base <ref>    also fails when test/check-codes.json lists a code the list at the
-//                                                git commit <ref> did not (the list may only shrink); CI gives main
-//   node scripts/check-codes.mjs --prune         takes off the list the codes that now have a test or are gone
+//   node scripts/check-codes.mjs --json          the same as JSON: { codes, tested, untested, notes, problems }
+//   node scripts/check-codes.mjs --base <ref>    also fails when test/check-codes.json lists a code (or a note) the
+//                                                list at the git commit <ref> did not (it may only shrink); CI gives
+//                                                main
+//   node scripts/check-codes.mjs --prune         takes off the list the codes that now have a test or are gone (and
+//                                                the notes cad no longer gives, or now tests at fail or warn)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -173,18 +181,38 @@ export function readAllowed(text = fs.existsSync(ALLOWED) ? fs.readFileSync(ALLO
 }
 
 /**
- * The guard: what cad gives, what is tested, what is not, and what is wrong with the list.
- * @param {{ root?: string, allowed?: string[], base?: string[] | null }} [options] base: the list at an earlier commit
- * @returns {{ codes: Record<string, string[]>, tested: Record<string, string>, untested: string[], problems: string[] }}
+ * The codes that are only ever a note or a pass, as test/check-codes.json holds them ("notes"; none where it has none).
+ * @param {string} [text] the file's text
  */
-export function guard({ root = ROOT, allowed = readAllowed(), base = null } = {}) {
+export function readNotes(text = fs.existsSync(ALLOWED) ? fs.readFileSync(ALLOWED, 'utf8') : '{"codes":[]}') {
+  const x = JSON.parse(text),
+    notes = x.notes ?? [];
+  if (!Array.isArray(notes) || !notes.every((c) => typeof c === 'string'))
+    throw new Error('test/check-codes.json\'s "notes" must be [ "area.name", ... ]');
+  return notes;
+}
+
+/**
+ * The guard: what cad gives, what is tested, what is not, and what is wrong with the list.
+ * @param {{ root?: string, allowed?: string[], notes?: string[], base?: string[] | null, baseNotes?: string[] | null }} [options]
+ *   base, baseNotes: the list and its notes at an earlier commit
+ * @returns {{ codes: Record<string, string[]>, tested: Record<string, string>, untested: string[], notes: string[], problems: string[] }}
+ */
+export function guard({
+  root = ROOT,
+  allowed = readAllowed(),
+  notes = root === ROOT ? readNotes() : [], // (another root, a test's small repository, has none unless given)
+  base = null,
+  baseNotes = null,
+} = {}) {
   const given = codesGiven({ root }),
     tested = codesTested(given.keys(), { root }),
     untested = [...given.keys()].filter((c) => !tested.has(c)),
     listed = new Set(allowed),
+    isNote = new Set(notes),
     problems = [];
   for (const c of untested)
-    if (!listed.has(c))
+    if (!listed.has(c) && !isNote.has(c))
       problems.push(
         `${c} (${given.get(c).join(', ')}) has no test that builds its fault and expects it at fail or warn: ` +
           'add one (test/defects/README.md, CONTRIBUTING.md)',
@@ -195,24 +223,41 @@ export function guard({ root = ROOT, allowed = readAllowed(), base = null } = {}
     else if (tested.has(c))
       problems.push(`${c} now has its test (${tested.get(c)}): take it off test/check-codes.json (--prune)`);
   }
+  for (const c of notes) {
+    if (listed.has(c)) problems.push(`${c} is on test/check-codes.json's codes and its notes: it is one or the other`);
+    if (!given.has(c))
+      problems.push(`${c} is on test/check-codes.json's notes but cad no longer gives it: take it off (--prune)`);
+    else if (tested.has(c))
+      problems.push(
+        `${c} is on test/check-codes.json's notes, and a test expects it at fail or warn (${tested.get(c)}): it is no note, take it off (--prune)`,
+      );
+  }
   if (base) {
-    const before = new Set(base);
+    const before = new Set(base),
+      notedBefore = new Set([...base, ...(baseNotes ?? [])]);
     for (const c of allowed)
       if (!before.has(c))
         problems.push(
           `${c} was added to test/check-codes.json: the list may only shrink; give the code a test instead`,
+        );
+    for (const c of notes)
+      if (!notedBefore.has(c))
+        problems.push(
+          `${c} was added to test/check-codes.json's notes: the list may only shrink; a code goes on it only in a pull request that says why`,
         );
   }
   return {
     codes: Object.fromEntries(given),
     tested: Object.fromEntries(tested),
     untested,
+    notes,
     problems,
   };
 }
 
-// The list as it was at a git commit, or null where that commit has none (before the guard came in)
-function allowedAt(ref) {
+// The list as it was at a git commit (its codes and its notes), or null where that commit has none (before the guard
+// came in)
+function listAt(ref) {
   let text;
   try {
     text = execFileSync('git', ['show', `${ref}:test/check-codes.json`], {
@@ -223,36 +268,48 @@ function allowedAt(ref) {
   } catch {
     return null;
   }
-  return readAllowed(text);
+  return { codes: readAllowed(text), notes: readNotes(text) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = process.argv.slice(2),
     flag = (f) => args.includes(f),
     baseRef = args.includes('--base') ? args[args.indexOf('--base') + 1] : null;
-  const base = baseRef ? allowedAt(baseRef) : null;
-  const r = guard({ base });
+  const at = baseRef ? listAt(baseRef) : null;
+  const r = guard({ base: at?.codes ?? null, baseNotes: at?.notes ?? null });
   if (flag('--prune')) {
     const keep = readAllowed().filter((c) => r.untested.includes(c)),
+      notes = readNotes(),
+      keepNotes = notes.filter((c) => c in r.codes && !(c in r.tested)),
       x = JSON.parse(fs.readFileSync(ALLOWED, 'utf8'));
-    fs.writeFileSync(ALLOWED, JSON.stringify({ ...x, codes: keep }, null, 2) + '\n');
-    console.log(`test/check-codes.json: ${x.codes.length - keep.length} taken off, ${keep.length} left`);
+    fs.writeFileSync(
+      ALLOWED,
+      JSON.stringify({ ...x, codes: keep, ...(x.notes ? { notes: keepNotes } : {}) }, null, 2) + '\n',
+    );
+    console.log(
+      `test/check-codes.json: ${x.codes.length - keep.length} taken off, ${keep.length} left` +
+        (x.notes ? `; notes: ${notes.length - keepNotes.length} taken off, ${keepNotes.length} left` : ''),
+    );
     process.exit(0);
   }
   if (flag('--json')) console.log(JSON.stringify(r, null, 2));
   else {
-    const byArea = new Map();
-    for (const c of r.untested) {
+    const byArea = new Map(),
+      faults = r.untested.filter((c) => !r.notes.includes(c));
+    for (const c of faults) {
       const area = c.includes('.') ? c.split('.')[0] : '(one word)';
       byArea.set(area, [...(byArea.get(area) || []), c]);
     }
     console.log('cad finding codes with no test that builds their fault:');
     for (const [area, cs] of byArea)
       console.log(`  ${area}: ${cs.map((c) => (c.startsWith(`${area}.`) ? c.slice(area.length + 1) : c)).join(', ')}`);
-    const n = Object.keys(r.codes).length;
-    console.log(`${n - r.untested.length} of ${n} codes have one; ${r.untested.length} have none yet`);
-    if (baseRef && !base)
-      console.log(`(${baseRef} has no test/check-codes.json, so the list was not compared with it)`);
+    const n = Object.keys(r.codes).length - r.notes.length;
+    console.log(`${n - faults.length} of ${n} codes have one; ${faults.length} have none yet`);
+    if (r.notes.length)
+      console.log(
+        `and ${r.notes.length} codes are only ever a note or a pass, with no fault to build (the list's notes)`,
+      );
+    if (baseRef && !at) console.log(`(${baseRef} has no test/check-codes.json, so the list was not compared with it)`);
     for (const p of r.problems) console.log(`✗ ${p}`);
   }
   process.exitCode = r.problems.length ? 1 : 0;

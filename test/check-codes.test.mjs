@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { guard, codesGiven, codesTested, readAllowed } from '../scripts/check-codes.mjs';
+import { guard, codesGiven, codesTested, readAllowed, readNotes } from '../scripts/check-codes.mjs';
 
 test('every cad finding code has a test that builds its fault, or is on the list of those that had none', () => {
   const r = guard();
@@ -19,12 +19,12 @@ test('every cad finding code has a test that builds its fault, or is on the list
   for (const c of ['fasten.stack', 'joint.range', 'loop']) assert.ok(c in r.tested, c);
 });
 
-test('the list is in name order with no code twice', () => {
-  const codes = readAllowed();
-  assert.deepEqual(
-    codes,
-    [...new Set(codes)].sort((a, b) => a.localeCompare(b)),
-  );
+test('the list and its notes are each in name order with no code twice', () => {
+  for (const codes of [readAllowed(), readNotes()])
+    assert.deepEqual(
+      codes,
+      [...new Set(codes)].sort((a, b) => a.localeCompare(b)),
+    );
 });
 
 // A small repository of the same shape: cad's source, its tests and the seeded defects
@@ -155,6 +155,50 @@ test('the guard fails a new code with no test, a listed code now tested or gone,
       'units was added to test/check-codes.json: the list may only shrink; give the code a test instead',
     ]);
     assert.deepEqual(guard({ root, allowed: untested, base: [...untested, 'old.code'] }).problems, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a code that is only a note needs no test of a fault; the guard fails a note cad no longer gives, one a test expects at fail or warn, one on both lists, and notes grown since the base', () => {
+  const root = fixture({
+    ...SOURCE,
+    'packages/cad/lib/c.mjs': "f('info', 'the ratio', null, { code: 'mesh.ratio' });\n",
+    'packages/cad/test/a.test.mjs': "assert.equal(by(f, 'part.far').level, 'fail');\n",
+  });
+  try {
+    const allowed = ['edit.where', 'fasten.gap', 'loop', 'sheet.schema', 'units'];
+    // a note, untested: it passes, and is not called untested in the list of faults
+    assert.deepEqual(guard({ root, allowed, notes: ['mesh.ratio'] }).problems, []);
+    // left off both lists, it fails as any code does
+    assert.match(
+      guard({ root, allowed, notes: [] }).problems.join('\n'),
+      /^mesh\.ratio \(packages\/cad\/lib\/c\.mjs\) has no test/,
+    );
+    // a note cad no longer gives, one a test expects at fail, one on both lists
+    const bad = guard({
+      root,
+      allowed: allowed.filter((c) => c !== 'units'),
+      notes: ['gone.away', 'mesh.ratio', 'part.far', 'units'],
+    }).problems;
+    assert.deepEqual(bad.length, 2, bad.join('\n'));
+    assert.match(bad.join('\n'), /gone\.away is on test\/check-codes\.json's notes but cad no longer gives it/);
+    assert.match(
+      bad.join('\n'),
+      /part\.far is on test\/check-codes\.json's notes, and a test expects it at fail or warn/,
+    );
+    assert.match(
+      guard({ root, allowed, notes: ['mesh.ratio', 'units'] }).problems.join('\n'),
+      /units is on test\/check-codes\.json's codes and its notes/,
+    );
+    // notes may only shrink: a code moved from the list's codes to its notes is not new; one on neither at the base is
+    assert.deepEqual(
+      guard({ root, allowed, notes: ['mesh.ratio'], base: [...allowed, 'mesh.ratio'], baseNotes: [] }).problems,
+      [],
+    );
+    assert.deepEqual(guard({ root, allowed, notes: ['mesh.ratio'], base: allowed, baseNotes: [] }).problems, [
+      "mesh.ratio was added to test/check-codes.json's notes: the list may only shrink; a code goes on it only in a pull request that says why",
+    ]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
