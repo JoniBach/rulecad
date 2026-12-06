@@ -3,6 +3,12 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.8.1: follows @rulecad/fixings 0.4.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.4.0.
+
 ## 0.8.0: The readers of KiCad's files refuse text over 64 MB, or made to unfold into far more than its size, saying the limit
 
 ### Fixed

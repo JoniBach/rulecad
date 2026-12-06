@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.3.1: follows @rulecad/fixings 0.4.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.4.0.
+
 ## 0.3.0: a motor's mount, bore and body are closed solids; driver current as peak or RMS, brushless torque at speed, checked motor figures; motor mounts print without supports in their pose, and say which pose
 
 ### Fixed

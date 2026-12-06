@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.1: follows @rulecad/fixings 0.4.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.4.0.
+
 ## 0.4.0: beltLayout refuses impossible tensions and checks its own tension, line and cut; PLA across its layers is read from its data sheet
 
 ### Fixed

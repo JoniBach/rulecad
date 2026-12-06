@@ -1,5 +1,11 @@
 # Changelog: @rulecad/fit
 
+## 0.5.2: follows @rulecad/printcheck 0.6.0
+
+### Changed
+
+- Takes @rulecad/printcheck 0.6.0.
+
 ## 0.5.1: follows @rulecad/printcheck 0.5.0
 
 ### Changed

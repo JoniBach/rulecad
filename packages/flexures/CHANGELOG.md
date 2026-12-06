@@ -4,6 +4,16 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.9.0: snapPin, passed on from fixings, draws a solid root
+
+### Changed
+
+- `snapPin`, `snapSocket` and `snapPinModel` are still @rulecad/fixings' own, passed on here, and they change with
+  it: a snap pin's slot now ends 1 mm above its foot unless `slot` is given, so solid plastic joins its halves, and
+  a `slot` that would run into the foot is refused. **Printed sizes move** for a pin drawn without a `slot`: the
+  split is shorter (7.8 mm from the tip on a 4 mm pin with a 6 mm shaft, not 12 mm); the outside is the same.
+  `snapPinModel` needs the shaft's `length` or the `slot`. See fixings' note for the strain the halves are held to.
+
 ## 0.8.0: every flexure is drawn as a closed solid; laminas flag slender lips, check spring room without physics, and warn on unsettled solves; The README's worked weights follow PLA's corrected density; print checks refuse printer values that are not numbers, the kirigami neck's strain is the converged mesh's, and shapeCurve refuses a bad job
 
 ### Fixed

@@ -5,6 +5,28 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.6.1: The leg's shin has a groove where it turns over the knee clips' screw heads; new workspaces get cad 0.12
+
+### Fixed
+
+- The shin in `npm create rulecad -- --machine leg` passed 0.2 mm over the knee's three clips, but each clip's M3 cap
+  screw head stands 3 mm above its clip, so a knee bent past a post would drive the shin's bar into that head. The
+  stand's own walk never bends the knee that far; the bench's quadruped, which shares the shin, does, and its gait check
+  failed on it. The shin now has a ring groove 3.5 mm deep and 7 mm wide in the face of its bar, at the posts' 37 mm
+  radius, so the bar clears every head by 0.7 mm at any knee angle.
+
+For someone upgrading: a printed size moves. Print the shin again only if your knee bends past a clip's post; the
+stand's checks and its walk are unchanged. A workspace made before keeps its own shin.
+
+### Changed
+
+- A new workspace gets `@rulecad/cad` `^0.12.0`, this release's cad, with its three security fixes (cad never writes
+  into `exports/` or `.preview/` through a link, never writes the design files it makes through a link, and no longer
+  trusts kept results in a `.cache` folder that came with the workspace); it was `^0.11.0`.
+
+Upgrading: workspaces made before keep the cad they have: to take up the new one, set `"@rulecad/cad": "^0.12.0"` in
+the workspace's package.json and run `npm install`. No printed size moves.
+
 ## 0.6.0: The arm and leg machines say "overlap": "allowed" where their parts may overlap; New workspaces build with Manifold; npm create rulecad reads every option as given, refuses what it can't use, and leaves no half-made folder; the streamer notes give the 17HS4401's homing torque from its maker's current
 
 ### Changed
