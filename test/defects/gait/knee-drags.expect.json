@@ -1,0 +1,8 @@
+{
+  "check": "gait",
+  "about": "one leg, a 150 mm thigh over a 60 mm shin with the hip 120 mm up: its knee is under the ground all through the swing, and gait used to report the foot's 15 mm lift",
+  "finding": "robots-machines-8",
+  "code": "gait.clearance",
+  "level": "fail",
+  "text": "d.knee goes"
+}

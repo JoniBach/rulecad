@@ -1,5 +1,5 @@
 // A gait in an assembly: poses in time. Each leg is the chain from the body to its foot; the cycle comes from
-// @rulecad/robots, and the checks run through it: stability, the swing foot's clearance, each joint's torque against its
+// @rulecad/robots, and the checks run through it: stability, the swinging legs' clearance, each joint's torque against its
 // motor, and the sweep along the sequence for one leg hitting another or the body.
 //   "gait": { "legs": ["fl.foot.tip", …], "pattern": "trot", "stride": 40, "lift": 15, "period": 1.2, "height": 120, "mass": 1.5 }
 import { chainFromMotion, fk, gait } from '@rulecad/robots';
@@ -35,7 +35,7 @@ export function gaitOf(a, motion, num) {
     period: num(g.period),
     height: num(g.height),
     mass: num(g.mass),
-    ...(g.steps ? { steps: num(g.steps) } : {}),
+    ...(g.steps != null ? { steps: num(g.steps) } : {}),
     ...(g.com ? { com: g.com.map(num) } : {}),
   };
   return out;
@@ -62,24 +62,36 @@ export const frameValues = (s, frame, jointValues) => {
 };
 export const framesOf = (s) => (s.gaitRun ??= gait(s.gait));
 
+// The lowest point of a swinging leg, its joints and its foot, over the middle third of its swing (where a foot that
+// lifts as asked is at least sin 60° of the lift up), against the clearance asked: half the lift unless the gait says
+function clearanceCheck(s, f, c) {
+  if (c?.least == null) return;
+  const min = s.a.gait.clearance != null ? s.num(s.a.gait.clearance) : s.gait.lift * 0.5,
+    ok = c.least >= min && c.least >= 0,
+    what = c.point === 'foot' ? `${c.leg}'s foot` : `${c.leg}'s joint ${c.point}`;
+  f(
+    ok ? 'pass' : 'fail',
+    c.least >= 0
+      ? `gait: in the middle of its swing the lowest point of a leg, ${what}, clears the ground by ${n3(c.least, 1)} mm (wanted ${n3(min, 1)}; the foot lifts ${n3(c.lift, 1)})`
+      : `gait: ${what} goes ${n3(-c.least, 1)} mm below the ground in the middle of its swing (wanted ${n3(min, 1)} mm clear): the leg drags. A higher body, a shorter upper leg or a knee bent the other way keeps it up`,
+    ok ? null : 'gait: leg drags',
+    { code: 'gait.clearance', refs: { leg: c.leg }, values: { least: c.least, lift: c.lift, min } },
+  );
+}
+
 export function gaitChecks(s, f, { jointValues, sweepOne, seamAdvice }) {
   if (!s.gait) return;
   const r = framesOf(s);
-  for (const x of r.findings)
+  // (robots' own clearance finding asks only that the legs stay above the ground: cad's below holds them to the
+  // clearance the assembly asks for)
+  for (const x of r.findings.filter((y) => y.code !== 'gait.clearance'))
     f(x.level, `gait: ${x.text}`, x.level === 'pass' || x.level === 'info' ? null : 'gait: fails', {
       code: x.code,
       values: x.values,
       refs: x.refs,
     });
   if (!r.summary?.torque) return;
-  const lift = r.summary.clearance,
-    min = s.a.gait.clearance != null ? s.num(s.a.gait.clearance) : s.gait.lift * 0.5;
-  f(
-    lift >= min ? 'pass' : 'fail',
-    `gait: the swing foot clears the ground by ${n3(lift, 1)} mm (wanted ${n3(min, 1)})`,
-    lift >= min ? null : 'gait: foot drags',
-    { code: 'gait.clearance', values: { lift, min } },
-  );
+  clearanceCheck(s, f, r.summary.clearance);
   // Each driven joint's torque through the cycle, against its motor
   const motion = s.motion;
   for (const [id, t] of Object.entries(r.summary.torque)) {

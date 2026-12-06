@@ -1685,7 +1685,8 @@ test('legs and gaits: a crawl stable with its margin, a trot quasi-static with t
   assert.equal(crawl.summary.standing, true);
   assert.ok(crawl.summary.margin > 1, `crawl's margin ${crawl.summary.margin}`);
   assert.equal(crawl.findings.find((x) => x.code === 'gait.stable').level, 'pass');
-  assert.ok(Math.abs(crawl.summary.clearance - 15) < 2, `lifts ${crawl.summary.clearance}`);
+  assert.equal(crawl.summary.clearance.lift, 15);
+  assert.ok(Math.abs(crawl.summary.clearance.least - 13) < 0.1, `clears ${crawl.summary.clearance.least}`); // 15 sin 60°
 
   const trot = gait({ legs: quad, pattern: 'trot', stride: 40, lift: 15, height: 120, period: 1.2, mass: 1.5 });
   assert.equal(trot.summary.standing, false);
