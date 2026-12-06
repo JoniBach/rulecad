@@ -183,6 +183,62 @@ test("a box on bought levelling feet judges each at the frame's reaction against
   }
 });
 
+test('a bought levelling foot from a set whose name says nothing of feet is still a foot the frame stands on and is judged', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const at = (f) => path.join(ws, 'projects/frame', f);
+    fs.mkdirSync(at('assemblies'), { recursive: true });
+    fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
+    // the kit's Motedis foot as the workspace's own set under another name, with a rated load: the frame's feet are
+    // found by what the set says it is (a levelling foot), not by the word "foot" in its name
+    fs.mkdirSync(path.join(ws, 'rules'), { recursive: true });
+    const set = JSON.parse(
+      fs.readFileSync(new URL('../../rules/fitting-motedis-foot-m6-d19.json', import.meta.url), 'utf8'),
+    );
+    set.name = 'fitting-acme-leveller-m6';
+    set.rules.allowable_load = {
+      value: 400,
+      unit: 'N',
+      rule: 'A test figure',
+      kind: 'estimate',
+      source: 'This test',
+      checked: '2026-12-06',
+    };
+    fs.writeFileSync(path.join(ws, 'rules/fitting-acme-leveller-m6.json'), JSON.stringify(set));
+    fs.writeFileSync(
+      at('assemblies/acme.json'),
+      JSON.stringify({
+        title: 'acme',
+        kind: 'fit',
+        frame: {
+          kind: 'box',
+          inside: [300, 300, 350],
+          profile: '2020-motedis-b6',
+          join: { kind: 'bracket', fitting: 'fitting-motedis-bracket-20-b6' },
+          feet: 'fitting-motedis-foot-m6-d19',
+        },
+        loads: [{ mass: 20, at: 'x1.top@50%' }],
+      }),
+    );
+    // written out, then the first foot changed to the workspace's set and placed by a point 15 mm under z1's end
+    cad('frame', 'frame/acme', '--expand');
+    const a = JSON.parse(fs.readFileSync(at('assemblies/acme.json'), 'utf8'));
+    const z1 = a.items.find((x) => x.id === 'foot-z1');
+    assert.equal(z1.bought, 'fitting-motedis-foot-m6-d19');
+    Object.assign(z1, { bought: 'fitting-acme-leveller-m6', at: [10, 10, -15] });
+    fs.writeFileSync(at('assemblies/acme.json'), JSON.stringify(a));
+    const x = feetOf(judged(ws, ['acme']).acme).find((y) => y.refs.item === 'foot-z1');
+    assert.ok(x, 'foot-z1 is judged');
+    assert.equal(x.level, 'pass', x.text);
+    assert.equal(x.values.allowable, 400, x.text);
+    assert.equal(x.refs.support, 'z1.a', x.text);
+    near(x.refs.matched, 15, 0.01, 'matched 15 mm off');
+    assert.ok(x.values.load > 10, x.text);
+  } finally {
+    done();
+  }
+});
+
 test("frame sizing says the feet are not weighed by it, and that cad check judges them at the frame's reaction", async () => {
   const { feetText } = await import('../lib/framesize.mjs');
   assert.equal(feetText([]), null);

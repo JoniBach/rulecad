@@ -845,9 +845,15 @@ export function frameModelOf(s, helpers) {
   // beam end it stands under: by its address (z1.a), or for one placed by a point (or any other address), the beam end
   // whose axis is nearest where it stands, to be taken within FRAME_CHECK.reach
   const endOf = (b, e) => ({ where: `${b.id}.${e}`, beam: b, z: e === 'a' ? 0 : b.L });
-  const footItems = [];
+  const footItems = [],
+    boughtSets = new Map(s.objects.filter((o) => o.bought).map((o) => [o.id, o.bought.fitting?.fitting]));
   for (const it of s.a.items || []) {
-    const kind = it.fitting?.kind ?? (it.bought && /foot|castor/i.test(it.bought) ? 'foot' : null);
+    // (a bought item is the kind of foot its set says it is, whatever the set is named; a set that says nothing is
+    // taken for a foot by its name, as before)
+    const set = it.bought ? boughtSets.get(it.id) : null,
+      kind =
+        it.fitting?.kind ??
+        (FEET.includes(set) ? set : it.bought && /foot|castor/i.test(it.bought) && !set ? 'foot' : null);
     if (!FEET.includes(kind)) continue;
     const m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
     if (m) {
@@ -855,7 +861,7 @@ export function frameModelOf(s, helpers) {
       continue;
     }
     // (a bought item placed by a point is a foot only where its set says it is one: a levelling foot)
-    if (it.bought && s.objects.find((o) => o.id === it.id)?.bought?.fitting?.fitting !== 'levelling-foot') continue;
+    if (it.bought && set !== 'levelling-foot') continue;
     const k = ids.indexOf(it.id);
     if (k < 0 || !worlds[k]) continue;
     const p = [worlds[k][3], worlds[k][7], worlds[k][11]];

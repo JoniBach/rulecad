@@ -20,7 +20,9 @@ bump: minor
 
 - A bought levelling foot (`"bought": "fitting-motedis-foot-m6-d19"`) is judged at the frame's reaction too: its
   `fitting.margin` holds the reaction against the load its rule set allows (`allowable_load`), and fails over it. A
-  set that gives no allowable load, as the kit's Motedis foot does not, warns that the foot is not judged.
+  set that gives no allowable load, as the kit's Motedis foot does not, warns that the foot is not judged. A bought
+  item is taken for a foot the frame stands on by what its set says it is (`fitting_kind`), not only by "foot" or
+  "castor" in the set's name, so a workspace's own levelling-foot set under any name holds the frame up and is judged.
 - `frame.size` and `cad frame --size` say that the sizing does not weigh the frame's feet: `cad check` judges them once
   the profiles are written in.
 
