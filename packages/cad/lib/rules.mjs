@@ -47,7 +47,7 @@ export function insideWorkspace(file) {
     refuse: (bad) => {
       throw new CadError(
         'design.link',
-        `${path.relative(WS, bad)} is a link to somewhere else (or not a plain folder or file of the workspace's own: a file with a second name elsewhere, say), so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace. Make ${path.relative(WS, bad)} a folder or file of the workspace's own`,
+        `${path.relative(WS, bad)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace (a file with a second name elsewhere, a hard link, counts as a link). Make ${path.relative(WS, bad)} a plain folder or file of the workspace's own`,
         { file: bad },
       );
     },

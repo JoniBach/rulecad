@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { workspace, object, write, remove, CAD } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
@@ -470,4 +471,71 @@ test('own-files.mjs: design files are written whole, never through a link, and a
     remove(ws);
     remove(outside);
   }
+});
+
+// The sweep, kept: every plain write, append, copy, rename or removal in lib/ and bin/ outside own-files.mjs and
+// cache-file.mjs (the guarded writers) is one of these (matched by the start of its call, with the line after it), each with why it is not routed through the guard. A new one
+// fails here: write it with own-files.mjs (writeDesign, writeOutput) or add it below with its reason.
+const PLAIN_WRITES = {
+  'lib/host.mjs': [
+    [
+      'fs.mkdirSync(path.dirname(f)',
+      "host.writeText: the node host's plain write, used only for a workspace in memory",
+    ],
+    ['fs.writeFileSync(f, text)', 'the same'],
+    ['remove: (f) => fs.rmSync(f', "host.remove: the cache's own files, held to ownCacheFile by its callers"],
+    ['fs.mkdirSync(path.dirname(to)', 'a design run in a temporary folder of its own, outside the workspace'],
+    ['fs.writeFileSync(to, text)', 'the same'],
+    ["fs.writeFileSync(path.join(tmp, 'package.json')", 'the same'],
+    ["fs.unlinkSync(path.join(tmp, 'node_modules'))", 'the same'],
+    ['fs.rmSync(tmp,', 'the same'],
+  ],
+  'lib/workspace.mjs': [
+    ['fs.mkdirSync(path.dirname(TRUSTED())', "the user's own list of trusted workspaces, outside any workspace"],
+    ['fs.writeFileSync(TRUSTED()', 'the same'],
+  ],
+  'lib/preview.mjs': [['fs.rmSync(profile,', "Chrome's temporary profile, outside the workspace"]],
+  'lib/rules.mjs': [['else host.writeText(own,', 'a workspace in memory, which has no links']],
+  'lib/edit.mjs': [
+    ['if (written) fs.writeFileSync(d.json, text)', 'cad set on an object: an in-place rewrite (#707, parked low)'],
+    ['if (!dryRun) fs.writeFileSync(file, text)', 'cad fasten: an in-place rewrite (#707, parked low)'],
+    ['else if (written) fs.writeFileSync(file, text)', 'an edited assembly or project: in place (#707, parked low)'],
+  ],
+  'lib/measured.mjs': [
+    ['fs.appendFileSync( insideWorkspace(ledgerFile(project))', 'the measurement ledger, held to insideWorkspace'],
+    [
+      'fs.writeFileSync( insideWorkspace(ledgerFile(project))',
+      'the ledger with a slip struck, held to insideWorkspace',
+    ],
+  ],
+  'bin/cad.mjs': [
+    ['for (const [f, text] of kept)', "cad release's undo after a refused git step (#707, parked low)"],
+    ['fs.writeFileSync(f, `# ${path.basename(dir)} changelog', 'the changelog, held to insideWorkspace first'],
+    ['fs.writeFileSync(d.json, setAt(readOwnText(d.json)', "cad release: the object's version (#707, parked low)"],
+    ['fs.writeFileSync(pj, setAt(setAt(readOwnText(pj)', "cad release: the project's version (#707, parked low)"],
+    ['fs.writeFileSync(file, `${JSON.stringify(next', 'cad frame --write: in place (#707, parked low)'],
+    ['fs.writeFileSync(file, `${JSON.stringify(out', 'cad frame --expand: in place (#707, parked low)'],
+    ['fs.appendFileSync(insideWorkspace(printsFile(d))', 'the prints log, appended after insideWorkspace'],
+  ],
+};
+
+test('every plain write in lib/ and bin/ is a guarded one or listed, with its reason (the sweep of #707)', () => {
+  const cadDir = fileURLToPath(CAD),
+    WRITE =
+      /\b(?:fs|fsp|host)\.(?:writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream|writeText|rmSync|rm|unlinkSync|unlink|rmdirSync|mkdirSync|mkdir|renameSync|rename|copyFileSync|copyFile|cpSync|cp)\(/;
+  const found = [];
+  for (const d of ['lib', 'bin'])
+    for (const f of fs.readdirSync(path.join(cadDir, d), { recursive: true }).map(String)) {
+      const name = `${d}/${f.split(path.sep).join('/')}`;
+      if (!name.endsWith('.mjs') || name === 'lib/own-files.mjs' || name === 'lib/cache-file.mjs') continue;
+      const lines = fs.readFileSync(path.join(cadDir, d, f), 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        const own = line.trim(),
+          code = `${own} ${(lines[i + 1] || '').trim()}`; // (with the next line: a call laid over two)
+        if (own.startsWith('//') || own.startsWith('*') || !WRITE.test(own)) return;
+        if (!(PLAIN_WRITES[name] || []).some(([start]) => code.includes(start)))
+          found.push(`${name}:${i + 1}: ${code}`);
+      });
+    }
+  assert.deepEqual(found, [], 'a plain write not routed through own-files.mjs nor listed in PLAIN_WRITES');
 });

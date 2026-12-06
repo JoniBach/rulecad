@@ -15,8 +15,11 @@ bump: patch
   over a plate file that was a link it could not read, used its name again and wrote the plate through it. Now each of
   these is written whole and only inside the workspace: a link on the way, or a file with a second name elsewhere (a
   hard link), stops the command with `design.link`, naming it, before anything is written; `cad plates` says such a
-  file aloud rather than passing it over. The guard that keeps rule sets, AGENTS.md, CLAUDE.md, the measurement ledger
-  and the prints log (the same one now) also refuses a hard-linked file, which it let through.
+  file aloud rather than passing it over (any file in the project's `assemblies/` that is a link or hard-linked, as
+  it cannot tell whether it is one of its plates). The guard that keeps rule sets, AGENTS.md, CLAUDE.md, the
+  measurement ledger and the prints log (the same one now) also refuses a hard-linked file, which it let through; and
+  the rule sets `cad rules update` and `cad rules draft` save, AGENTS.md and CLAUDE.md are now written whole, as the
+  rest.
 
 For someone upgrading: nothing changes in a workspace whose folders and files are its own. Where one of them is a link
 (or a file hard-linked to a second name), a command that would write it now stops and names it: look at where it

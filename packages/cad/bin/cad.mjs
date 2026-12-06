@@ -1083,7 +1083,7 @@ function updateRules(name) {
     was = (k) => `${said(u.copy.rules[k]?.value)} here, ${said(u.kit.rules[k]?.value)} in the kit's`;
   if (taken && !dry) {
     insideWorkspace(u.file); // (never written through a link out of rules/)
-    fs.writeFileSync(u.file, JSON.stringify(u.set, null, 2) + '\n');
+    writeDesign(u.file, JSON.stringify(u.set, null, 2) + '\n'); // (whole: own-files.mjs)
   }
   if (opt('json'))
     return console.log(
@@ -1185,8 +1185,7 @@ function ruleSheets(what, names) {
     ); // (from the command line: never ../, nor through a link out of rules/)
     if (fs.existsSync(to) && !opt('force'))
       throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, JSON.stringify(set, null, 2) + '\n');
+    writeDesign(to, JSON.stringify(set, null, 2) + '\n'); // (whole, never through a link: own-files.mjs)
     return to;
   };
   // cad rules draft profile <name>: every field of the vocabulary for that part, to fill from a sheet
@@ -1272,11 +1271,14 @@ async function main() {
       throw new Error(
         "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
       );
-    fs.writeFileSync(to, ours);
+    writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
     writeCacheFile(record, ours);
     const claude = path.join(WS, 'CLAUDE.md');
-    if (!fs.existsSync(claude)) fs.writeFileSync(claude, '@AGENTS.md\n');
-    else if (!fs.readFileSync(claude, 'utf8').includes('@AGENTS.md')) fs.appendFileSync(claude, '\n@AGENTS.md\n');
+    if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
+    else {
+      const said = fs.readFileSync(claude, 'utf8');
+      if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
+    }
     return console.log(
       `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
     );
