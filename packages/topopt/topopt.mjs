@@ -1388,6 +1388,11 @@ const ERODE = 0.7,
   DILATE_EVERY = 10,
   ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
+// A mechanism that barely moves: its output, as made, travels less than this share of the first step's travel (either
+// way; the even block it starts from moves its output the way it is pushed). A choice: on the tests' inverters the
+// first step moves 0.05 to 0.2 mm, a working layout 8 to 40 times as far, and the robust PLA inverter that held still
+// under a strain limit 0.17 times as far
+const MOVES = 1;
 
 /**
  * The problem as a function of the design densities x (one per cell, 0 to 1), at projection sharpness beta:
@@ -2101,7 +2106,9 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           ? mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
           : null;
   const xz = worst ? new Float64Array(n + 1) : null;
-  let scaleT = 0;
+  // (the first step's travel, either way, and the scale a mechanism's objective is divided by: that or 1 mm)
+  let scaleT = 0,
+    start = 0;
   // Robust (da Silva, Beck and Sigmund 2019): the limits hold on the eroded and dilated copies as well as the design as
   // made, each with its own multipliers, and the dilated copy's material is what's made least
   const copies = lightest && spec.robust ? [ETA_MADE, DILATE, ERODE] : [ETA_MADE];
@@ -2248,7 +2255,8 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           madePeak = evs[1].stress.peak;
         }
         if (!scaleT) {
-          scaleT = Math.max(...three.map((t) => Math.abs(t.travel))) || 1;
+          start = Math.max(...three.map((t) => Math.abs(t.travel)));
+          scaleT = start || 1;
           xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT;
         }
         xz.set(pick(x));
@@ -2286,15 +2294,21 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
             mu.mu = Math.min(1.1 * mu.mu, 1e4);
           });
       } else {
+        // (minimising −travel over the first step's, as the worst of three does, so the objective is about 1 whatever
+        // the part's units, stiffness and force, as the volume constraint is)
+        if (!scaleT) {
+          start = Math.abs(mech.travel);
+          scaleT = start || 1;
+        }
         xf.set(pick(x));
         mmaStep(
           xf,
-          -mech.travel,
-          pick(mech.d).map((v) => -v),
+          -mech.travel / scaleT,
+          pick(mech.d).map((v) => -v / scaleT),
           [usedD / targetD - 1],
           [pick(dvD).map((v) => v / targetD)],
           limit,
-        ); // (minimising −travel)
+        );
       }
       xnew.set(x);
       freeCells.forEach((e, k) => {
@@ -2433,6 +2447,13 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
           `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(spec.stress)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
         ]
       : [];
+  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
+  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
+  const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
+  if (still)
+    warnings.push(
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say 0.3001 or 0.2999 in place of 0.3)${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+    );
   m.physical(x, beta);
   // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
   return {
@@ -2447,6 +2468,8 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
             input: final.mechanism.input,
             advantage: final.mechanism.travel / (final.mechanism.input || 1),
             ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
+            firstTravel: start,
+            barelyMoves: still,
           },
         }
       : {}),
@@ -2777,6 +2800,8 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
 }
 
 const fmt = (n) => String(Number(n.toFixed(2)));
+// (a travel to two significant figures: a mechanism that barely moves may move a hundredth of a millimetre)
+const fmtTravel = (n) => String(Number(n.toPrecision(2)));
 // To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
 const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
   down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
