@@ -222,6 +222,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   Never draw the holders, motor plate, coupler or carriage yourself: the guides place them by addresses and give the
   motor its lead screw. Report the travel, `motor.torque`'s margin, `guide.coupler`, the bearings' `joint.moment`, the
   endstop's home, and each printed part's grams and margin; if the endstop is refused, use the address it names.
+  Report the rods' sag (`rods.span`) and the screw's `screw.buckling` and `screw.whip` with their figures: a failure
+  means a shorter stretch or screw, thicker rods, a rail or a longer lead, never a looser `"sag"` or `"fixity"`
+  without saying why.
   A belt drives a rail's carriage: `{ "kind": "belt", "guide": "g1", "motor": { "model": "nema17" }, "accel": 3000 }`
   (`npx cad add guide <project>/<assembly> --kind belt guide=g1 motor.model=nema17 accel=3000`). Never draw the
   pulley, idler, belt, plate or clamp yourself: the guide places them by addresses. Report `belt.length` (cut and

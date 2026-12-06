@@ -1,0 +1,8 @@
+{
+  "check": "rod-spans",
+  "about": "a 300 mm T8 buckles at 1034 N, over three times the 300 N a lead-8 screw takes from the same motor",
+  "finding": "gap-finish-unverified-units-4",
+  "code": "screw.buckling",
+  "level": "pass",
+  "must_not": ["screw.buckling"]
+}

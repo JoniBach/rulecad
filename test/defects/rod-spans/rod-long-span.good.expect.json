@@ -1,0 +1,8 @@
+{
+  "check": "rod-spans",
+  "about": "the same rods 200 mm between their holders under 10 N sag 0.02 mm: within the 0.1 mm allowed",
+  "finding": "gap-finish-unverified-units-1",
+  "code": "rods.span",
+  "level": "pass",
+  "must_not": ["rods.span"]
+}

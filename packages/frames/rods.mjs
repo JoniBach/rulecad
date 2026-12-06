@@ -245,7 +245,7 @@ function faceOf(what, p, face) {
  * height over it, the carriage's size, and the sets each part reads. The spacing leaves room for the lead nut's flange
  * between the bearings (ROD_DEFAULTS.web); the height clears the carriage, the nut's flange, the screw's bearing in a
  * holder, the coupler and the motor's body over the face. Refused by name: a set of the wrong part, a spacing or height
- * that leaves no room. @param {string | object} profile
+ * that leaves no room. A bearing or a lead screw of one's own is read from given.sets. @param {string | object} profile
  * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, nut?: string, support?: string | null, coupler?: string, motor?: string, given?: object }} [o]
  * @returns {object} the layout
  */
@@ -276,7 +276,7 @@ export function rodsLayout(profile, o = {}) {
     throw new Error(
       `${what}: ${bearing.name}'s ${mm(fig(bearing, 'bore'))} mm bore does not run on ${rod.name}'s ${mm(d)} mm rod`,
     );
-  const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw) : null,
+  const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw, o.given) : null,
     nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut') : null;
   if (screw && Math.abs(fig(nut, 'diameter') - fig(screw, 'diameter')) > 1e-6)
     throw new Error(
@@ -349,6 +349,7 @@ export function rodsLayout(profile, o = {}) {
           set: screw.name,
           d: fig(screw, 'diameter'),
           lead: fig(screw, 'lead'),
+          root: fig(screw, 'root_diameter') ?? null,
           friction: fig(screw, 'friction_coefficient') ?? null,
           frictionKind: screw.rules.friction_coefficient?.kind ?? null,
         }

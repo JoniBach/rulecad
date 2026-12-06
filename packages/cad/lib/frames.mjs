@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import * as frames from '@rulecad/frames';
 import { readOwnText } from './host.mjs';
 
-// The workspace's own profile, slot, slot nut, material, thread and bought fitting sets, and its joins set (cad measure
+// The workspace's own profile, slot, slot nut, material, thread, bought fitting and lead screw sets, and its joins set (cad measure
 // --profile writes a draft profile there, with its outline in rules/outlines/; cad measured writes a measured figure
 // into a copy there), read once per change to the folder
 let seen = null;
@@ -59,7 +59,9 @@ export function framesContext(dir) {
           into === sets
             ? s?.rules &&
               typeof s.rules === 'object' &&
-              (['profile', 'slot', 'slot_nut', 'material', 'thread', 'fitting', 'joins'].includes(s.part) ||
+              (['profile', 'slot', 'slot_nut', 'material', 'thread', 'fitting', 'joins', 'leadscrew'].includes(
+                s.part,
+              ) ||
                 (s.part == null && typeof s.rules.density?.value === 'number'))
             : Array.isArray(s?.loops)
         ) {
