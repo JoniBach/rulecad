@@ -866,31 +866,46 @@ const said = (f, o, x, refs = {}) =>
     },
   );
 
-// The printed parts a frame stands on, and their findings that hang on the load they carry: said by footFindings once
-// the frame is solved, at the load the frame puts on each (#378)
+// The parts a frame stands on, and their findings that hang on the load they carry: said by footFindings once the
+// frame is solved, at the load the frame puts on each (#378), its side push included (#641)
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'],
   AT_LOAD = ['fitting.margin', 'fitting.seat'];
 const isFoot = (o) => FEET.includes(o.fitting?.fitting);
+// a bought foot (a levelling foot from a rule set): judged against the load its maker allows (allowable_load)
+const isBoughtFoot = (o) => o.bought?.fitting?.fitting === 'levelling-foot';
 
 /**
- * Each printed foot's (a foot's, a levelling foot's, a castor plate's or a stacking foot's) fitting.margin, and a castor
- * plate's fitting.seat, judged at the load the frame puts on it: the largest downward reaction at the beam's end it
- * stands under, over the frame's load cases, with the joins' springs and with them rigid (the larger taken). A load
- * given in the item's fitting is kept where it is the larger. Where the frame is not solved, or holds nothing at that
- * end, the part is judged at the load it was drawn for, and a default load is said to be one, not the frame's.
+ * Each foot under a frame judged at the load the frame puts on it: the largest downward reaction at the support it
+ * stands on, over the frame's load cases, each alone and with frame.rack's side push at the top each way (the push
+ * frame.tip tips it with), with the joins' springs and with them rigid (the larger taken). A foot stands on the support
+ * at the beam end its address names, or, placed by a point, on the support nearest it within frame.reach. A printed
+ * foot's (a foot's, a levelling foot's, a castor plate's or a stacking foot's) fitting.margin, and a castor plate's
+ * fitting.seat, are said at that load, and its built values (load, margin) follow it; a load given in the item's
+ * fitting is kept where it is the larger. A bought foot's fitting.margin is the load its maker allows (its rule set's
+ * allowable_load) over that reaction, and where its set gives none, a warning that it is not judged. Where the frame is
+ * not solved, or holds nothing there, a printed foot is judged at the load it was drawn for, and a default load is said
+ * to be one, not the frame's.
  * @param {object} s a built assembly @param {Function} f the findings' sink
- * @param {{ model: object, results: object[] } | null} frame frameChecks's result: the frame's model and each case's solve
+ * @param {{ model: object, results: object[], pushes?: object[] } | null} frame frameChecks's result: the frame's
+ *   model, each case's solve and the side push's
  */
 export function footFindings(s, f, frame) {
   const items = new Map((s.a.items ?? []).map((it) => [it.id, it]));
   for (const o of s.objects) {
-    if (!isFoot(o) || o.unplaced || !o.fitting.findings.some((x) => AT_LOAD.includes(x.code))) continue;
+    if (o.unplaced) continue;
+    if (isBoughtFoot(o)) {
+      boughtFoot(o, f, frame, items.get(o.id));
+      continue;
+    }
+    if (!isFoot(o)) continue;
+    // (the model as drawn: a check run again judges it from the drawing, not from the load the last run judged it at)
+    const m = o.fitting.drawn ?? o.fitting;
+    if (!m.findings.some((x) => AT_LOAD.includes(x.code))) continue;
     const it = items.get(o.id),
-      m = o.fitting,
       given = it?.fitting?.load != null,
-      R = frame && it ? reactionAt(frame, it.at) : null;
+      R = frame && it ? reactionAt(frame, it.id) : null;
     let at, refs;
-    if (R && R.force > 0 && (!given || R.force > m.load.force)) {
+    if (R?.force > 0 && (!given || R.force > m.load.force)) {
       const F = +R.force.toFixed(1),
         resize =
           m.fitting === 'castor-plate' && F > m.load.force
@@ -898,50 +913,132 @@ export function footFindings(s, f, frame) {
             : given
               ? `, more than the ${mm(m.load.force)} N its fitting gives`
               : '';
-      at = frames.footAt(m, F, {
-        from: `the frame's largest reaction at ${R.where}${R.cases > 1 ? `, worst ${R.label}, of its ${R.cases} load cases` : ''}${R.rigid ? ', with the joins rigid' : ''}${resize}`,
-      });
-      refs = { support: R.where, reaction: F };
+      at = frames.footAt(m, F, { from: `${reactionSaid(R)}${resize}` });
+      refs = reactionRefs(R, F);
     } else if (given)
       at = frames.footAt(m, m.load.force, {
         from:
-          R && R.force > 0
+          R?.force > 0
             ? `its fitting's load, more than the frame's reaction of ${mm(R.force)} N`
             : "its fitting's load",
       });
     else
       at = frames.footAt(m, m.load.force, {
-        from: `the default ${mm(frames.END_DEFAULTS.load.value)} N for one foot, not the frame's load: ${
-          !frame
-            ? 'no frame is solved here'
-            : !R
-              ? `the frame's solve holds nothing at ${it?.at ?? 'its end'}`
-              : 'the frame lifts off it or puts no weight on it in every load case'
-        }`,
+        from: `the default ${mm(frames.END_DEFAULTS.load.value)} N for one foot, not the frame's load: ${unjudged(frame, it?.at, R)}`,
       });
     for (const x of at.findings) if (AT_LOAD.includes(x.code)) said(f, o, x, refs);
+    // its built values follow the load it is judged at (cad values, --json)
+    o.fitting = { ...at, drawn: m };
+    if (o.built?.values)
+      o.built = {
+        ...o.built,
+        values: {
+          ...o.built.values,
+          load: at.load.force,
+          ...(at.margin != null && Number.isFinite(at.margin) ? { margin: at.margin } : {}),
+        },
+      };
   }
 }
-// The largest downward force the frame puts on a support at a beam's end (as "z1.a"), over its cases: with the joins'
-// springs, or with them rigid where that is more than a hundredth larger. { force, where, label, cases, rigid }, or
-// null where the solve holds nothing there
-function reactionAt({ model: fm, results }, addr) {
-  const m = typeof addr === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(addr.trim()) : null,
-    b = m && fm.beams.get(m[1]);
-  if (!b) return null;
-  const node = fm.nodeAt(b, m[2] === 'a' ? 0 : b.L),
+
+// A bought foot judged at the frame's reaction against the load its maker allows; not judged, and said so, where its
+// set gives no allowable_load or no frame's reaction reaches it
+function boughtFoot(o, f, frame, it) {
+  const m = o.bought.fitting,
+    R = frame ? reactionAt(frame, o.id) : null,
+    allows = m.allowable,
+    refs = { item: o.id, fitting: m.set };
+  if (!(R?.force > 0)) {
+    f(
+      'info',
+      `${o.id}: ${m.set} is not judged at the frame's load: ${unjudged(frame, it?.at, R)}${allows != null ? ` (its maker allows ${mm(allows)} N)` : ''}`,
+      null,
+      { code: 'fitting.margin', ...(allows != null ? { values: { allowable: allows } } : {}), refs },
+    );
+    return;
+  }
+  const F = +R.force.toFixed(1),
+    from = reactionSaid(R),
+    more = reactionRefs(R, F);
+  if (allows == null) {
+    f(
+      'warn',
+      `${o.id}: ${m.set} carries ${mm(F)} N down onto the floor (${from}), and its rule set gives no load its maker allows on it, so whether it holds that is not judged. Add the maker's figure to the set as allowable_load (N), with its source, or choose a foot whose maker gives one`,
+      `${o.id}: margin`,
+      { code: 'fitting.margin', values: { load: F, allowable: null, margin: null }, refs: { ...refs, ...more } },
+    );
+    return;
+  }
+  const margin = +(allows / F).toFixed(3),
+    kind = m.rules?.allowable_load?.kind;
+  f(
+    margin < 1 ? 'fail' : 'pass',
+    `${o.id}: ${m.set} carries ${mm(F)} N down onto the floor (${from}), and its maker allows ${mm(allows)} N on it${kind ? ` (${kind === 'estimate' ? 'an estimate' : kind})` : ''}: ${margin < 1 ? `${mm(F / allows)} times over. Choose a foot its maker rates for ${Math.ceil(F)} N or more, or spread the load over more feet` : `${mm(margin)} times the load`}`,
+    margin < 1 ? `${o.id}: margin` : null,
+    { code: 'fitting.margin', values: { load: F, allowable: allows, margin }, refs: { ...refs, ...more } },
+  );
+  if (o.built?.values) o.built = { ...o.built, values: { ...o.built.values, load: F, margin } };
+}
+
+// Where a foot's load comes from, in words: the support and the case that governs it, with the push where it is one
+function reactionSaid(R) {
+  const where = `the frame's largest reaction at ${R.where}${R.by === 'point' ? `, the support nearest the point it is placed at${R.distance >= 0.05 ? `, ${mm(R.distance)} mm off` : ''}` : ''}`;
+  const kase = R.cases > 1 ? `${R.label}, the worst of its ${R.cases} load cases` : null;
+  const push = R.push
+    ? `with frame.rack's push at the top, ${mm(R.push.F)} N ${R.push.name}, from ${R.push.loadFrom}${R.push.tips ? `, which tips the frame over (frame.tip): what it carries as it goes over` : ''}`
+    : null;
+  return `${where}${[kase, push].map((x) => (x ? `, ${x}` : '')).join('')}${R.rigid ? ', with the joins rigid' : ''}`;
+}
+const reactionRefs = (R, F) => ({
+  support: R.where,
+  reaction: F,
+  case: R.label,
+  ...(R.push ? { push: R.push.name } : {}),
+  ...(R.by === 'point' ? { matched: R.distance } : {}),
+});
+// why a foot is not judged at the frame's load, in words (at: the item's "at")
+const unjudged = (frame, at, R) =>
+  !frame
+    ? 'no frame is solved here'
+    : R?.miss
+      ? R.miss
+      : !R
+        ? `the frame's solve holds nothing at ${typeof at === 'string' ? at : 'its end'}`
+        : 'the frame lifts off it or puts no weight on it in every load case';
+
+// The largest downward force the frame puts on the support a foot stands on (fm.feet: its beam end, or the support
+// nearest a foot placed by a point), over its cases, each alone and with the side push each way (frameChecks's
+// pushes): with the joins' springs, or with them rigid where that is more than a hundredth larger.
+// { force, where, label, cases, rigid, push, by, distance }; { miss } where a foot placed by a point is matched to no
+// support; null where the solve holds nothing there
+function reactionAt({ model: fm, results, pushes = [] }, id) {
+  const ft = fm.feet?.get(id);
+  if (!ft) return null;
+  if (ft.miss) return { miss: ft.miss };
+  if (!fm.beams.has(ft.beam.id)) return null;
+  const node = fm.nodeAt(ft.beam, ft.z);
+  if (node == null) return null;
+  const down = (six) => -dot(six.slice(0, 3), fm.down), // (the support pushes up on the frame: the foot carries its opposite)
     most = (rigid) => {
       let best = null;
+      const take = (force, label, push) => {
+        if (!best || force > best.force) best = { force, where: ft.where, label, rigid, push };
+      };
       for (const r of results ?? []) {
         const six = (rigid ? r.rigid : r.spring)?.reactions?.[node];
         if (!six) continue;
-        const force = -dot(six.slice(0, 3), fm.down); // (the support pushes up on the frame: the foot carries its opposite)
-        if (!best || force > best.force) best = { force, where: `${m[1]}.${m[2]}`, label: r.case.label, rigid };
+        take(down(six), r.case.label, null);
+        for (const p of pushes) {
+          const q = (rigid ? p.rigid : p.spring)?.reactions?.[node];
+          if (!q) continue;
+          // (the push either way: the reactions turn their signs with it, so the larger is the case's plus its size)
+          take(down(six) + Math.abs(down(q)), r.case.label, p);
+        }
       }
       return best;
     };
   const spring = most(false),
     rigid = most(true),
     best = rigid && (!spring || rigid.force > 1.01 * spring.force) ? rigid : spring;
-  return best && { ...best, cases: results.length };
+  return best && { ...best, cases: results.length, by: ft.by, distance: ft.distance };
 }

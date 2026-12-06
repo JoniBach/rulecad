@@ -1224,11 +1224,15 @@ load.
 
 `footAt(m, load, { from })` judges a part as drawn at another load: its stress scales with the load, its sizes stay,
 and its `fitting.margin` (and a castor plate's `fitting.seat`) are said again, `from` said after the load. cad's check
-does this for every printed foot under a frame it solves, at the largest downward reaction at that beam's end over
-the frame's load cases, and names it: a box carrying 400 kg on four printed M12 levelling feet puts about 987 N on
-each, where the stem bends to 25 MPa, 1.56 times under PLA's strength, short of the 2 times asked. Where no frame is
-solved, the margin says its load is the default, not the frame's. A castor plate under a frame heavier than it was
-drawn for says to give its fitting that load, so it is sized for it.
+does this for every printed foot under a frame it solves, at the largest downward reaction at the support it stands
+on over the frame's load cases, each alone and with the side push its racking check pushes the frame with at the top
+(the push its tipping check tips it with), and names the case and the push: a box carrying 400 kg on four printed M12
+levelling feet puts about 987 N on each, where the stem bends to 25 MPa, 1.56 times under PLA's strength, short of
+the 2 times asked, and its 20 N push leans about 12 N more onto the feet on the far side. A foot placed by a point
+stands on the support nearest it, within 50 mm. Where no frame is solved, the margin says its load is the default, not
+the frame's. A castor plate under a frame heavier than it was drawn for says to give its fitting that load, so it is
+sized for it. A bought levelling foot is judged at the same reaction against the load its rule set's
+`allowable_load` gives; a set with none is warned about, not judged.
 
 ```js
 footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.56: short of the 2× asked

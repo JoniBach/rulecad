@@ -43,7 +43,11 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
       want = 39 / ((6 * (F / 2) * 40) / (54 * 11 * 11));
     assert.ok(F > 0 && F < 250, `the cart's own reaction, well under the default: ${margin.text}`);
     assert.ok(Math.abs(margin.values.margin - want) < 0.05 * want, margin.text);
-    assert.match(margin.text, /\(the frame's largest reaction at z1\.a(, with the joins rigid)?\)/);
+    // (with frame.rack's 20 N push at the top, the far side's share of its turning on each plate: #641)
+    assert.match(
+      margin.text,
+      /\(the frame's largest reaction at z1\.a(, with frame\.rack's push at the top, 20 N along [xy], from frame\.push, an estimate)?(, with the joins rigid)?\)/,
+    );
     // each plate is screwed into its upright's tapped end, and its screw is seated and given a torque by the fasten check
     const fastenSeat = findings.filter((x) => x.code === 'fasten.seat' && /foot-z\d screwed into/.test(x.text));
     assert.equal(fastenSeat.length, 4);

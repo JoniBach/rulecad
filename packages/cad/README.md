@@ -1120,7 +1120,8 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   width off that axis) and its spring (`join.stiffness`) at that end. It is held where `"frame": { "supports": {
   "z1.a": "pinned", "z2.a": "fixed" } }` says (an empty `"supports": {}` is refused by name: it names nowhere the
   frame is held); else at the beam ends a foot, levelling foot, castor plate or
-  stacking foot (printed or bought) is fitted to; else at its lowest beam ends. Feet and lowest ends are pinned: held
+  stacking foot (printed or bought) is fitted to (one placed by a point, not an address, at the beam end nearest it
+  within 50 mm, `frame.reach`); else at its lowest beam ends. Feet and lowest ends are pinned: held
   from moving and free to turn, as a foot stands on a floor. Where lowest ends pinned would leave the frame free to
   move (two posts and a rail leaning over out of their plane, a beam on the floor rolling with a post on it), a beam
   lying with both ends lowest rests on its face (held from twisting about its length) and a beam standing on its
@@ -1227,6 +1228,16 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   `"frame": { "supports" }` says is taken as bolted or clamped down, both ways, and is not checked: `frame.tip` says
   so (info); give it feet to have it checked standing free. Feet in one line (a portal) tip over the ends of the
   line; across it only their pads would hold it, which the model does not have, and `frame.tip` says so (info).
+- Each foot under the frame (printed or bought) is judged at the load the frame puts on it: the largest downward
+  reaction at the support it stands on, over the load cases, each alone and with `frame.rack`'s push at the top each
+  way and both senses (the push `frame.tip` tips it with), with the joins' springs or rigid, the larger. Its
+  `fitting.margin` names the support, the case and the push that governs (`refs.support`, `refs.case`, `refs.push`)
+  and its built `load` and `margin` follow it. A foot placed by a point stands on the support nearest it within 50 mm
+  (`refs.matched`, how far off); farther, it holds nothing up and says so, judged at the default load. A printed foot
+  is judged by its own model; a bought levelling foot against its rule set's `allowable_load` (`fail` over it), and
+  where the set gives none it warns that the foot is not judged. Where the push tips the frame over, the solve still
+  holds the lifting feet down, so the figure on the others is the least they carry as it falls. Frame sizing does not
+  weigh the feet: its `frame.size` text says so.
 - A panel (not a door) on a bay of the frame is a shear web in the model: one diagonal bar across the bay, free to bend
   at both corners (a ball at one, pinned at the other, so it carries no twist and nothing in it spins free when the
   modes split it into pieces), as stiff along it as the sheet in shear in series with its clips' grip. The clips' grip

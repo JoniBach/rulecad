@@ -110,6 +110,15 @@ export const FRAME_CHECK = {
     source: 'A working order of @rulecad/cad, by the parts each needs; cad list prices them',
     checked: '2026-11-17',
   },
+  reach: {
+    value: 50,
+    unit: 'mm',
+    rule: "A foot placed by a point, not at a beam's end, stands under the beam end nearest it where that end's axis is within this distance of the point: a foot's own height and a profile's half width, with room to spare. Farther off, it is matched to no end, and said to be",
+    kind: 'default',
+    source:
+      "A working figure of @rulecad/cad: the kit's feet stand at most about 40 mm below the end they are screwed into",
+    checked: '2026-12-06',
+  },
   clip: {
     value: 200,
     unit: 'N/mm',
@@ -832,6 +841,40 @@ export function frameModelOf(s, helpers) {
       };
     });
 
+  // the frame's feet (a foot, a levelling foot, a castor plate or a stacking foot, printed or bought), each with the
+  // beam end it stands under: by its address (z1.a), or for one placed by a point (or any other address), the beam end
+  // whose axis is nearest where it stands, to be taken within FRAME_CHECK.reach
+  const endOf = (b, e) => ({ where: `${b.id}.${e}`, beam: b, z: e === 'a' ? 0 : b.L });
+  const footItems = [],
+    boughtSets = new Map(s.objects.filter((o) => o.bought).map((o) => [o.id, o.bought.fitting?.fitting]));
+  for (const it of s.a.items || []) {
+    // (a bought item is the kind of foot its set says it is, whatever the set is named; a set that says nothing is
+    // taken for a foot by its name, as before)
+    const set = it.bought ? boughtSets.get(it.id) : null,
+      kind =
+        it.fitting?.kind ??
+        (FEET.includes(set) ? set : it.bought && /foot|castor/i.test(it.bought) && !set ? 'foot' : null);
+    if (!FEET.includes(kind)) continue;
+    const m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
+    if (m) {
+      if (beams.has(m[1])) footItems.push({ id: it.id, kind, end: endOf(beams.get(m[1]), m[2]) });
+      continue;
+    }
+    // (a bought item placed by a point is a foot only where its set says it is one: a levelling foot)
+    if (it.bought && set !== 'levelling-foot') continue;
+    const k = ids.indexOf(it.id);
+    if (k < 0 || !worlds[k]) continue;
+    const p = [worlds[k][3], worlds[k][7], worlds[k][11]];
+    let near = null;
+    for (const b of beams.values())
+      for (const e of ['a', 'b']) {
+        const x = endOf(b, e),
+          d = Math.hypot(...sub(at(b, x.z), p));
+        if (!near || d < near.distance) near = { ...x, distance: d };
+      }
+    footItems.push({ id: it.id, kind, at: p, near });
+  }
+
   // supports
   const supports = [];
   if (opts.supports != null) {
@@ -869,19 +912,11 @@ export function frameModelOf(s, helpers) {
       });
     }
   } else {
-    for (const it of s.a.items || []) {
-      const kind = it.fitting?.kind ?? (it.bought && /foot|castor/i.test(it.bought) ? 'foot' : null),
-        m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
-      if (!m || !FEET.includes(kind) || !beams.has(m[1])) continue;
-      const b = beams.get(m[1]);
-      if (!supports.some((x) => x.beam === b && x.z === (m[2] === 'a' ? 0 : b.L)))
-        supports.push({
-          where: `${m[1]}.${m[2]}`,
-          beam: b,
-          z: m[2] === 'a' ? 0 : b.L,
-          how: 'pinned',
-          why: `${it.id}, a ${kind}`,
-        });
+    for (const ft of footItems) {
+      const e = ft.end ?? (ft.near && ft.near.distance <= FRAME_CHECK.reach.value ? ft.near : null);
+      if (!e) continue;
+      if (!supports.some((x) => x.beam === e.beam && x.z === e.z))
+        supports.push({ where: e.where, beam: e.beam, z: e.z, how: 'pinned', why: `${ft.id}, a ${ft.kind}` });
     }
     if (!supports.length) {
       const ends = [...beams.values()].flatMap((b) =>
@@ -895,6 +930,31 @@ export function frameModelOf(s, helpers) {
         if (x.h <= low + 1)
           supports.push({ where: `${x.b.id}.${x.e}`, beam: x.b, z: x.z, how: 'pinned', why: 'a lowest end' });
     }
+  }
+  // each foot and the place the frame stands on it: its beam end, or for a foot placed by a point the support nearest
+  // it within FRAME_CHECK.reach; else why it is matched to none (footFindings reads the frame's reaction there)
+  const reach = FRAME_CHECK.reach.value,
+    feet = new Map();
+  for (const ft of footItems) {
+    if (ft.end) {
+      feet.set(ft.id, { where: ft.end.where, beam: ft.end.beam, z: ft.end.z, by: 'address' });
+      continue;
+    }
+    let best = null;
+    for (const sp of supports) {
+      const d = Math.hypot(...sub(at(sp.beam, sp.z), ft.at));
+      if (!best || d < best.distance) best = { where: sp.where, beam: sp.beam, z: sp.z, distance: d };
+    }
+    feet.set(
+      ft.id,
+      best && best.distance <= reach
+        ? { ...best, by: 'point' }
+        : {
+            miss: best
+              ? `it is placed by a point, and the support nearest it, ${best.where}, is ${n3(best.distance, 1)} mm from where it stands, more than the ${reach} mm a foot is matched to a support within (frame.reach)${opts.supports != null ? '' : `: no beam end of the frame is that near it, so it holds nothing up. Place it at a beam's end by its address, as "at": "${ft.near?.where ?? 'z1.a'}"`}`
+              : 'it is placed by a point, and the frame has no support to match it to',
+          },
+    );
   }
 
   // joins between beams of the frame
@@ -1190,6 +1250,7 @@ export function frameModelOf(s, helpers) {
     points,
     guides: guides.filter(keep),
     supports: supports.filter(keep),
+    feet, // (each foot item's id and the place it stands under: { where, beam, z, by, distance? }, or { miss })
     joins: joins.filter((x) => beams.has(x.A.id)),
     cases,
     poses,
@@ -1868,6 +1929,12 @@ export function frameChecks(s, f, helpers) {
   } catch (e) {
     f('info', `whether the frame tips over is not found: ${e.message}`, null, { code: 'frame.tip' });
   }
+  let pushes = [];
+  try {
+    pushes = pushReactions(fm, rackOf(s, fm), tip);
+  } catch {
+    // (the push is not solved: the feet are judged at the load cases alone, as frame.rack says why)
+  }
   try {
     rackCheck(s, fm, f, { restsJoins, restsOn, tip });
   } catch (e) {
@@ -1890,7 +1957,39 @@ export function frameChecks(s, f, helpers) {
     } catch (e) {
       f('info', `which beams can be printed is not found: ${e.message}`, null, { code: 'beam.printable' });
     }
-  return { model: fm, results };
+  return { model: fm, results, pushes };
+}
+
+/**
+ * What the side push frame.rack racks the frame with (and frame.tip tips it with: the same push) does to its supports:
+ * each way across, the push alone at the top, shared among the top nodes as frame.rack shares it, solved with the
+ * joins' springs and with them rigid. The reactions are linear in the push, so the push the other way gives the same
+ * reactions with their signs turned, and a load case with the push gives the case's reactions plus these: footFindings
+ * reads the feet's largest reaction over every case, unpushed and pushed each way. Where the push tips the frame over
+ * (frame.tip fails it), the solve still holds the lifting feet down, so the figure on the feet that stay down is the
+ * least they carry as it goes over. A way the frame is free to move (nothing holds it: frame.rack warns) is left out.
+ * @param {object} fm frameModelOf's model @param {ReturnType<typeof rackOf>} rk @param {object | null} tip tipOf's
+ * @returns {{ name: string, F: number, loadFrom: string, tips: boolean, spring: object, rigid: object }[]}
+ */
+function pushReactions(fm, rk, tip) {
+  if (!rk) return [];
+  const out = [],
+    fs = solveFrame(fm.model),
+    fr = solveFrame(fm.rigid);
+  for (const { dir, name } of sideways(fm.down)) {
+    const loads = rk.top.map((n) => ({ node: n, force: scale(dir, rk.F / rk.top.length) }));
+    let spring, rigid;
+    try {
+      spring = fs.statics({ loads, gravity: [0, 0, 0] });
+      rigid = fr.statics({ loads, gravity: [0, 0, 0] });
+    } catch (e) {
+      if (e.code === 'fea.frame.mechanism') continue;
+      throw e;
+    }
+    const { tips } = tipsWay(tip, name);
+    out.push({ name, F: rk.F, loadFrom: rk.loadFrom, tips: tips != null && tips < rk.F, spring, rigid });
+  }
+  return out;
 }
 
 /**
