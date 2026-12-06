@@ -305,13 +305,15 @@ const BALANCE = 1e-4; // the share of the forces at work that may be left unbala
  * forces on others (`loads`: dof index to force). Newton's method, with a line search on the energy and a little
  * damping where the stiffness isn't positive (a buckled or snapping state), from `start`.
  * @param {ReturnType<typeof beamSystem>} sys
- * @param {{ held?: Map<number, number>, loads?: Map<number, number>, start?: Float64Array, tol?: number, iterations?: number, extra?: Function }} o
+ * @param {{ held?: Map<number, number>, loads?: Map<number, number>, start?: Float64Array, tol?: number, iterations?: number, extra?: Function, work?: () => number }} o
+ *   work: the sum of the squares of the forces `extra` put in where it was last asked (N²), counted among the forces at
+ *   work when judging whether what's left unbalanced is small
  * @returns {{ q: Float64Array, energy: number, reaction: Map<number, number>, strain: Record<string, number>, converged: boolean, iterations: number }}
  *   reaction: the force (or moment) it takes to hold each held dof where it is
  */
 export function equilibrium(
   sys,
-  { held = new Map(), loads = new Map(), start, tol = 1e-7, iterations = 60, extra } = {},
+  { held = new Map(), loads = new Map(), start, tol = 1e-7, iterations = 60, extra, work } = {},
 ) {
   const n = sys.dofs,
     q = start ? Float64Array.from(start) : new Float64Array(n);
@@ -336,11 +338,14 @@ export function equilibrium(
     const gf = free.map((d) => r.grad[d]),
       norm = Math.sqrt(gf.reduce((a, x) => a + x * x, 0));
     // Settled: what's left unbalanced is small beside a typical element's force, and beside the forces at work here
-    // (the loads, and what it takes to hold the held). The second matters on a fine mesh, whose short elements make
-    // the first so large that a small load would pass as balanced before anything had moved.
+    // (the loads, what it takes to hold the held, and what `work` says the extra term brings in: a contact's push, a
+    // hand's pull). The second matters on a fine mesh, whose short elements make the first so large that a small load
+    // would pass as balanced before anything had moved; and where a contact carries the load, whose distance grid
+    // leaves a millionth of a newton or so that no step takes away.
     let atWork = 0;
     for (const f of loads.values()) atWork += f * f;
     for (const d of held.keys()) atWork += r.grad[d] * r.grad[d];
+    if (work) atWork += work();
     if (norm < Math.min(tol * scale * Math.sqrt(m + 1), Math.max(BALANCE * Math.sqrt(atWork), 1e-9 * scale))) {
       converged = true;
       break;
