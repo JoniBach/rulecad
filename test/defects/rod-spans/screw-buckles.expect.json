@@ -1,0 +1,8 @@
+{
+  "check": "rod-spans",
+  "about": "a 400 mm T8 on its 5.5 mm root buckles at 582 N, and a NEMA 17 stalled on a 2 mm lead pushes it with 600 N: nothing checked it",
+  "finding": "gap-finish-unverified-units-4",
+  "code": "screw.buckling",
+  "level": "fail",
+  "text": "it bows"
+}

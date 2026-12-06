@@ -161,6 +161,7 @@ export {
   endstopMount,
   rodMargin,
 } from './rods.mjs';
+export { SPAN_DEFAULTS, rodSag, screwBuckling, screwWhip } from './rod-spans.mjs';
 export {
   END_DEFAULTS,
   endCapModel,

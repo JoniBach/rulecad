@@ -1,0 +1,8 @@
+{
+  "check": "rod-spans",
+  "about": "a 1 m T8 whips near 670 rpm and is turned at 700: nothing checked it",
+  "finding": "frames-motion-4",
+  "code": "screw.whip",
+  "level": "fail",
+  "text": "it whips"
+}

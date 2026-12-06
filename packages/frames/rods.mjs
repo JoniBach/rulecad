@@ -28,6 +28,7 @@ import {
   sold,
 } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendT, bendMargin } from './panel.mjs';
+import { guideLoad, finiteRatios, lifeOptions, ratedLife } from './guide-loads.mjs';
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -136,13 +137,15 @@ export const ROD_DEFAULTS = {
 };
 
 // ---------- the sets ----------
+// each rod layout's and rod carriage's bearing set, so that rodMargin reads the set the model was made from
+const BEARING_SETS = new WeakMap();
 const known = (part) =>
   Object.values(SETS)
     .filter((s) => s.part === part)
     .map((s) => s.name)
     .sort();
-const setOf = (what, key, part, name) => {
-  const s = SETS[String(name ?? '').toLowerCase()];
+const setOf = (what, key, part, name, given) => {
+  const s = given?.sets?.[name] ?? given?.load?.(name) ?? SETS[String(name ?? '').toLowerCase()];
   if (!s || s.part !== part)
     throw new Error(
       `${what}: ${key} is a ${part.replace('_', ' ')}'s rule set, one of ${known(part).join(', ') || 'none'} (got ${shown(name)})`,
@@ -242,7 +245,7 @@ function faceOf(what, p, face) {
  * height over it, the carriage's size, and the sets each part reads. The spacing leaves room for the lead nut's flange
  * between the bearings (ROD_DEFAULTS.web); the height clears the carriage, the nut's flange, the screw's bearing in a
  * holder, the coupler and the motor's body over the face. Refused by name: a set of the wrong part, a spacing or height
- * that leaves no room. @param {string | object} profile
+ * that leaves no room. A bearing or a lead screw of one's own is read from given.sets. @param {string | object} profile
  * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, nut?: string, support?: string | null, coupler?: string, motor?: string, given?: object }} [o]
  * @returns {object} the layout
  */
@@ -265,7 +268,7 @@ export function rodsLayout(profile, o = {}) {
   const p = profileOf(what, profile, o.given ?? {}),
     F = faceOf(what, p, o.face);
   const rod = setOf(what, 'rod', 'rod', o.rod ?? 'rod-8'),
-    bearing = setOf(what, 'bearing', 'linear_bearing', o.bearing ?? 'lm8uu');
+    bearing = setOf(what, 'bearing', 'linear_bearing', o.bearing ?? 'lm8uu', o.given);
   const d = fig(rod, 'diameter'),
     D = fig(bearing, 'outer_diameter'),
     Lb = fig(bearing, 'length');
@@ -273,7 +276,7 @@ export function rodsLayout(profile, o = {}) {
     throw new Error(
       `${what}: ${bearing.name}'s ${mm(fig(bearing, 'bore'))} mm bore does not run on ${rod.name}'s ${mm(d)} mm rod`,
     );
-  const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw) : null,
+  const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw, o.given) : null,
     nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut') : null;
   if (screw && Math.abs(fig(nut, 'diameter') - fig(screw, 'diameter')) > 1e-6)
     throw new Error(
@@ -323,7 +326,7 @@ export function rodsLayout(profile, o = {}) {
     Wc = r3(s + D + 2 * wall),
     zb = r3(h - D / 2 - wall),
     zt = r3(h + D / 2 + wall);
-  return {
+  const layout = {
     kind: 'rods-layout',
     profile: p.name,
     face: F.name,
@@ -346,6 +349,7 @@ export function rodsLayout(profile, o = {}) {
           set: screw.name,
           d: fig(screw, 'diameter'),
           lead: fig(screw, 'lead'),
+          root: fig(screw, 'root_diameter') ?? null,
           friction: fig(screw, 'friction_coefficient') ?? null,
           frictionKind: screw.rules.friction_coefficient?.kind ?? null,
         }
@@ -374,6 +378,8 @@ export function rodsLayout(profile, o = {}) {
     coupler: coupler ? { set: coupler.name, length: fig(coupler, 'length'), D: fig(coupler, 'outer_diameter') } : null,
     motor,
   };
+  BEARING_SETS.set(layout, bearing);
+  return layout;
 }
 
 // ---------- drawing ----------
@@ -1215,6 +1221,7 @@ export function rodCarriageModel(profile, o = {}) {
     marginText: `under ${m.load.what}, the ${mm(web)} mm over ${nut ? "the nut's bore" : 'the middle'} bends to ${mm(stress)} MPa`,
     pose: "on its far end, the bearings' pockets opening up",
   });
+  BEARING_SETS.set(m, BEARING_SETS.get(L));
   return m;
 }
 /** A rod carriage's solid: as it prints (on its far end) or in its fitted frame. @param {object} m rodCarriageModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
@@ -1492,17 +1499,40 @@ const screwFinding = (ls, where) =>
       );
 
 // ---------- the bearings' loads ----------
+// a rod carriage's bearing: its model's own set, else one of the sets given, else the kit's; refused by name
+function bearingOf(what, m, given) {
+  const own = BEARING_SETS.get(m);
+  if (own) return own;
+  const name = m.bearing,
+    s = given?.sets?.[name] ?? given?.load?.(name) ?? SETS[String(name ?? '').toLowerCase()];
+  if (!s?.rules || s.part !== 'linear_bearing')
+    throw new Error(
+      `${what}: ${shown(name)} is no linear bearing's rule set: one of ${known('linear_bearing').join(', ')}, or a set of your own: give it in given.sets`,
+    );
+  return s;
+}
 /**
  * A rod carriage's loads against its linear bearings' static rating: the force and moment on the carriage, in its frame
  * about its slide (on the rods' line between them), shared between its two bearings: the forces across the rods half
  * each, a roll about the rods' line as a couple across their spacing, pitch and yaw as a couple along each bearing
  * (ROD_DEFAULTS.couple: an estimate). Each bearing's radial load over its static rating; the margin is the least.
- * The force along the beam is the drive's. @param {object} m rodCarriageModel's (its bearing named)
+ * The force along the beam is the drive's. Its rated life is its most loaded bearing's, (C / (fw × P))³ × 50 km
+ * (GUIDE_DEFAULTS.life and .factor: estimates), as a guide.life finding held to the duty where one is given. A load
+ * that is not three numbers of force and three of moment is refused by name, as is a rating missing or zero.
+ * @param {object} m rodCarriageModel's (its bearing named)
  * @param {{ force: number[], moment: number[] }} load N and N m, in the carriage's frame
- * @returns {{ bearings: { name: string, radial: number, ratio: number }[], worst: string, margin: number, level: 'pass' | 'warn' | 'fail', rating: number }}
+ * @param {{ duty?: number, factor?: number, given?: object }} [o] duty: the travel it must last, km; factor: the load
+ *   factor fw, 1 or more (1.5); given: sets of your own, where the model's bearing is one ({ sets: { name: set } })
+ * @returns {{ bearings: { name: string, radial: number, ratio: number }[], worst: string, margin: number, level: 'pass' | 'warn' | 'fail', rating: number, life_km: number | null, findings: object[] }}
  */
-export function rodMargin(m, load) {
-  const B = SETS[m.bearing],
+export function rodMargin(m, load, o = {}) {
+  const what = 'rodMargin';
+  if (m?.fitting !== 'rod-carriage')
+    throw new Error(`${what}: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`);
+  guideLoad(what, load);
+  options(what, o ?? {}, ['duty', 'factor', 'given']);
+  const { duty, factor } = lifeOptions(what, o ?? {});
+  const B = bearingOf(what, m, o?.given),
     C0 = fig(B, 'static_rating'),
     Lb = fig(B, 'length'),
     s = m.spacing / 1000,
@@ -1515,15 +1545,19 @@ export function rodMargin(m, load) {
     const py = Mz / 2 / arm,
       pz = My / 2 / arm; // (pitch and yaw as forces at each bearing's two ends)
     const radial = Math.hypot(Math.abs(y) + Math.abs(py), Math.abs(z) + Math.abs(pz));
-    return { name: `lm${i + 1}`, radial: r3(radial), ratio: r3(radial / C0) };
+    return { name: `lm${i + 1}`, radial: r3(radial), ratio: r3(radial / C0), P: radial };
   });
+  finiteRatios(what, Object.fromEntries(bearings.map((b) => [b.name, b.ratio])), B.name);
   const worst = bearings.reduce((a, b) => (b.ratio > a.ratio ? b : a)),
     margin = worst.ratio > 0 ? r3(1 / worst.ratio) : Infinity;
+  const life = ratedLife({ C: fig(B, 'dynamic_rating'), P: worst.P, duty, factor, what: `${B.name} ${worst.name}` });
   return {
-    bearings,
+    bearings: bearings.map(({ name, radial, ratio }) => ({ name, radial, ratio })),
     worst: worst.name,
     margin,
     level: margin < 1 ? 'fail' : margin < want() ? 'warn' : 'pass',
     rating: C0,
+    life_km: life.life_km,
+    findings: [life.finding],
   };
 }

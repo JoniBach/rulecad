@@ -25,7 +25,9 @@ import {
   wheelMargin,
   rodsLayout,
   rodMargin,
+  rodSag,
   ROD_DEFAULTS,
+  SPAN_DEFAULTS,
   beltLayout,
   beltRub,
   beltSpans,
@@ -41,7 +43,23 @@ const KEYS = {
   rail: ['id', 'kind', 'rail', 'carriage', 'on', 'from', 'length', 'carriages', 'nut', 'note'],
   wheels: ['id', 'kind', 'wheel', 'wheels', 'pitch', 'load', 'on', 'from', 'length', 'note'],
   slider: ['id', 'kind', 'mode', 'size', 'load', 'on', 'from', 'length', 'note'],
-  rods: ['id', 'kind', 'rod', 'bearing', 'spacing', 'height', 'load', 'on', 'from', 'length', 'endstop', 'nut', 'note'],
+  rods: [
+    'id',
+    'kind',
+    'rod',
+    'bearing',
+    'spacing',
+    'height',
+    'load',
+    'on',
+    'from',
+    'length',
+    'endstop',
+    'nut',
+    'sag',
+    'fixity',
+    'note',
+  ],
   screw: ['id', 'kind', 'guide', 'screw', 'nut', 'support', 'coupler', 'motor', 'friction', 'note'],
   belt: [
     'id',
@@ -240,6 +258,19 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     const from = g.from != null ? num(g.from) : 0,
       length = num(g.length),
       opt = (k, x) => (x != null ? { [k]: typeof x === 'string' ? x : num(x) } : {});
+    // how far the rods may bend under the carriage, and how their holders hold their ends (rods.span, frames' rodSag)
+    const span = {
+      limit: g.sag != null ? num(g.sag) : SPAN_DEFAULTS.sag.value,
+      fixity: g.fixity ?? SPAN_DEFAULTS.fixity.value,
+    };
+    if (!(span.limit > 0))
+      throw new Error(
+        `${what}: sag is the most the rods may bend under the carriage, in mm, above 0 (got ${shown(g.sag)})`,
+      );
+    if (!['pinned', 'clamped'].includes(span.fixity))
+      throw new Error(
+        `${what}: fixity is how the holders hold the rods' ends: "pinned" (free to tilt, as a press fit in a printed holder is taken) or "clamped" (held square) (got ${shown(g.fixity)})`,
+      );
     let L;
     try {
       L = rodsLayout(P.name, {
@@ -419,7 +450,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         min: lo,
         max: travel0,
         label: `${cid} slides along ${bid} on ${L.rod.set} rods`,
-        _guide: { id, kind: 'rods', carriage: cid, model: cm, terms: [] },
+        _guide: { id, kind: 'rods', carriage: cid, model: cm, terms: [], layout: L, span: { ...span, length } },
       };
     joints.push(jspec);
     // the rods pressed into the holders, run through the bearings; the bearings pressed into the carriage
@@ -1416,6 +1447,38 @@ export function guideFindings(s, f) {
   }
 }
 
+// A rods guide's rods.span: each rod's sag at every pose's load (frames' rodSag), the carriage at the middle of the
+// span, its worst place; the worst pose's finding. The share of the rods' own weight across them is gravity's part
+// across the carriage's frame (none on an upright axis). Other guides have no rods to sag.
+function rodSpanCheck(spec, j, seen, f) {
+  const g = spec._guide;
+  if (g.kind !== 'rods' || !g.span) return;
+  const all = seen.map(({ load, p, O, down }) => ({
+      p,
+      O,
+      q: rodSag(g.layout, load, {
+        span: g.span.length,
+        fixity: g.span.fixity,
+        limit: g.span.limit,
+        weight: Math.min(1, Math.hypot(down[1], down[2])),
+      }),
+    })),
+    sag = all.reduce((a, b) => (b.q.sag > a.q.sag ? b : a), all[0]);
+  if (!sag) return;
+  const [x] = sag.q.findings;
+  f(
+    x.level,
+    `${g.carriage} on ${g.id}, worst ${sag.p.label}: ${x.text} (the rods taken ${mm(sag.q.span)} mm long, the whole stretch, by Roark's beam formula: an estimate)`,
+    x.level === 'pass' ? null : `${j.id}: rods sag ${n3(sag.q.sag, 2)} mm`,
+    {
+      code: 'rods.span',
+      at: sag.O,
+      refs: { joint: j.id, carriage: g.carriage, guide: g.id, rods: g.layout.rod.set },
+      values: { ...x.values, pose: sag.p.label },
+    },
+  );
+}
+
 /**
  * Each carriage's loads against its ratings, at every pose the machine is in (its named poses, the guide's two ends among
  * them, and as drawn): the weight of everything it carries and the masses the assembly's loads hang on it, as a force
@@ -1443,6 +1506,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
         .map((l) => ({ kg: l.mass, item: typeof l.item === 'number' ? l.item : ids.indexOf(l.item), frame: l.frame }));
     const o = rods ? m.anchors.slide.at : wheels ? [0, 0, 0] : [0, 0, m.rail.height]; // (about the carriage's middle: a rail's on its top, a wheel plate's on the face, a rod carriage's on its rods' line)
     let worst = null;
+    const seen = []; // (each pose's load on the carriage, for the rods' sag)
     for (const p of poses) {
       const W = placeItems(motion, p.values),
         C = W[ci],
@@ -1485,7 +1549,9 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       const load = { force: local(F), moment: local(M) },
         r = rods ? rodMargin(m, load) : wheels ? wheelMargin(m, load) : carriageMargin(m, load);
       if (!worst || r.margin < worst.r.margin) worst = { r, load, p, kg, O };
+      seen.push({ load, p, O, down: local(down) });
     }
+    rodSpanCheck(spec, j, seen, f);
     if (!worst) continue;
     const { r, load, p, kg, O } = worst,
       [, Fy, Fz] = load.force,

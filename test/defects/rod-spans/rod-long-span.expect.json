@@ -1,0 +1,8 @@
+{
+  "check": "rod-spans",
+  "about": "two 8 mm rods 500 mm between their holders under 50 N sag 1.5 mm at the middle: nothing checked it, and the bearings passed sixteen times over",
+  "finding": "gap-finish-unverified-units-1",
+  "code": "rods.span",
+  "level": "fail",
+  "text": "past the 0.1 mm allowed"
+}

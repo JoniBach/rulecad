@@ -14,6 +14,7 @@ import { SETS } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { nutFor, NUT_KINDS, carrierModel } from './slotnut.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
+import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -112,6 +113,7 @@ export const GUIDE_DEFAULTS = {
     'default',
     "A working figure of @rulecad/frames: no square inside corners, and under the beam's own corner radius",
   ),
+  ...LIFE_DEFAULTS,
 };
 
 const RAILS = () =>
@@ -378,19 +380,21 @@ export function carriage(m) {
 
 /**
  * A carriage's loads against its ratings: the force square to the rail's face and across it over C0, each moment over
- * its own rating, summed (GUIDE_DEFAULTS.combine). The force along the rail is the drive's, not the carriage's.
+ * its own rating, summed (GUIDE_DEFAULTS.combine). The force along the rail is the drive's, not the carriage's. Its
+ * rated life: the summed load as one equivalent load P = C0 × sum, (C / (fw × P))³ × 50 km (GUIDE_DEFAULTS.life and
+ * .factor: estimates), as a guide.life finding held to the duty where one is given. A load that is not three numbers of
+ * force and three of moment is refused by name, as is a rating missing or zero.
  * @param {object} m railModel's
  * @param {{ force: number[], moment: number[] }} load in the carriage's frame: force [along, across, out of the face] in N; moment [roll about x, pitch about y, yaw about z] in N m
- * @returns {{ ratios: { normal: number, roll: number, pitch: number, yaw: number }, sum: number, margin: number, level: 'pass' | 'warn' | 'fail', worst: string }}
+ * @param {{ duty?: number, factor?: number }} [o] duty: the travel it must last, km; factor: the load factor fw, 1 or more (1.5)
+ * @returns {{ ratios: { normal: number, roll: number, pitch: number, yaw: number }, sum: number, margin: number, level: 'pass' | 'warn' | 'fail', worst: string, life_km: number | null, findings: object[] }}
  */
-export function carriageMargin(m, load) {
+export function carriageMargin(m, load, o = {}) {
   const what = 'carriageMargin';
   if (m?.guide !== 'rail') throw new Error(`${what}: give a rail's model (railModel), not ${shown(m)}`);
-  const ok = (v) => Array.isArray(v) && v.length === 3 && v.every(isNum);
-  if (!load || !ok(load.force) || !ok(load.moment))
-    throw new Error(
-      `${what}: load is { force: [along, across, out], moment: [roll, pitch, yaw] }, in N and N m in the carriage's frame (got ${shown(load)})`,
-    );
+  guideLoad(what, load);
+  options(what, o ?? {}, ['duty', 'factor']);
+  const { duty, factor } = lifeOptions(what, o ?? {});
   const r = m.carriage.ratings,
     [, Fy, Fz] = load.force,
     [Mx, My, Mz] = load.moment;
@@ -400,15 +404,19 @@ export function carriageMargin(m, load) {
     pitch: Math.abs(My) / r.MP,
     yaw: Math.abs(Mz) / r.MY,
   };
+  finiteRatios(what, ratios, m.set);
   const sum = ratios.normal + ratios.roll + ratios.pitch + ratios.yaw,
     margin = sum > 0 ? 1 / sum : Infinity,
     worst = Object.entries(ratios).sort((a, b) => b[1] - a[1])[0][0];
+  const life = ratedLife({ C: r.C, P: r.C0 * sum, duty, factor, what: `${m.variant ?? m.set}'s carriage` });
   return {
     ratios: Object.fromEntries(Object.entries(ratios).map(([k, v]) => [k, r3(v * 1000) / 1000])),
     sum,
     margin,
     level: margin < 1 ? 'fail' : margin < 2 ? 'warn' : 'pass',
     worst,
+    life_km: life.life_km,
+    findings: [life.finding],
   };
 }
 

@@ -1827,6 +1827,17 @@ it, the switch's mount where its address says:
   refused, naming the address where it trips at the travel's start.
 - Each carriage's loads are shared between its bearings at every pose (`joint.moment`) against their static rating;
   a moment on one bush is taken as a couple along it, an estimate, said as one.
+- Each rod's sag under the carriage, at the middle of the stretch, at the worst pose (`rods.span`), fails past 0.1 mm:
+  the rods a beam the whole stretch long, their ends free to tilt in the holders (Roark's formula, an estimate). Give
+  the rods guide `"sag"` (the most allowed, mm) for another limit, and `"fixity": "clamped"` where the holders hold the
+  rods square (a quarter of the sag).
+- A screw guide's screw is held to Euler's buckling load on its root diameter against the thrust its motor pushes at
+  its holding torque, a stall or a crash into an end (`screw.buckling`), and to its first critical speed against the
+  fastest its motor turns, the motor's `speed` where given (`screw.whip`): a failure past either, a warning past 80% of
+  it. Its ends are pinned with a bearing in each holder, fixed at the motor and free at the other end without
+  (`"support": null`), and the screw's whole length is taken. A screw set of your own goes in the workspace's
+  `rules/`, with `"part": "leadscrew"` and its `root_diameter` (a T8 of lead 2: the kit's `t8-screw` with its lead
+  2 and one start).
 
 A timing belt drives a rail's one carriage: a pulley on a motor at the beam's end a, a toothed idler past the rail's
 end, both belt ends in a printed clamp on the carriage. The belt guide names the rail guide and the motor, and places

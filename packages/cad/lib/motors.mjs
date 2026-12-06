@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { motorModel, motorParts, mountModel, performance } from '@rulecad/motors';
 import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
+import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
@@ -316,6 +317,49 @@ export function workingSpeed(model, spec, supply) {
           : p.limit / 5;
 }
 
+// A screw guide's lead screw (lib/guides.mjs), against what its motor can do to it: Euler's buckling load on its root
+// diameter against the thrust the motor pushes with at its holding torque (a stall, or a crash into an end), and its
+// first critical speed against the fastest the motor turns it (the assembly's speed, else the motor's top speed). Its
+// ends from the guide's supports: a bearing in each holder is pinned at both ends; with none, the coupler holds it at
+// one end and nothing at the other. Its length is the screw's whole length, coupler to end: more than between its
+// supports, so the checks err on the cautious side. A lead screw an assembly draws itself (no screw guide) has no
+// length or root known, and is not checked here.
+function screwChecks(s, d, j, f, at) {
+  const g = (s.guides ?? []).find((x) => x.kind === 'screw' && x.motor === d.id),
+    L = g?.layout;
+  if (!g || !L?.screw?.root) return;
+  const m = d.model,
+    fig = (k) => m.figures[k]?.value,
+    kt = m.type === 'brushless' ? 60 / (2 * Math.PI * fig('kv')) : 0,
+    hold = atCurrent(m, d.spec, fig('holding_torque') ?? fig('stall_torque') ?? (kt ? kt * fig('rated_current') : 0)),
+    thrust = (2 * Math.PI * hold * 1000 * j.slide.efficiency) / j.slide.mmPerTurn, // N: T 2π η / lead
+    top = d.spec.speed ?? performance(m, { supply: d.supply }).limit,
+    screw = { name: L.screw.set, part: 'leadscrew', rules: { root_diameter: { value: L.screw.root } } },
+    o = { length: g.length, fixity: L.support ? 'pinned-pinned' : 'fixed-free' },
+    refs = { item: d.id, joint: d.joint, guide: g.id, screw: g.items.screw };
+  const ends = L.support ? `in a ${L.support.set} in each holder` : 'held by its coupler at the motor alone';
+  if (thrust > 0) {
+    const b = screwBuckling(screw, { ...o, thrust }),
+      [x] = b.findings;
+    f(
+      x.level,
+      `${g.id}: ${x.text}. The thrust is ${d.id}'s ${n3(hold)} N m holding torque through the ${n3(j.slide.mmPerTurn)} mm lead at ${n3(j.slide.efficiency * 100, 0)}% (a stall, or a crash into an end); the screw ${ends}, its whole length taken (an estimate)`,
+      x.level === 'pass' ? null : `${g.id}: screw buckles ${n3(b.margin, 2)}×`,
+      { code: 'screw.buckling', at, refs, values: { ...x.values, torque: hold, lead: j.slide.mmPerTurn } },
+    );
+  }
+  if (top > 0) {
+    const w = screwWhip(screw, { ...o, rpm: top }),
+      [x] = w.findings;
+    f(
+      x.level,
+      `${g.id}: ${x.text}. ${d.spec.speed != null ? `The speed is the ${n3(top, 1)} rpm the assembly gives ${d.id}` : `The speed is the most ${m.name} turns${d.supply ? ` on ${n3(d.supply, 1)} V` : ''}${x.level === 'pass' ? '' : ': give the motor a "speed" if it never runs that fast'}`}; the screw ${ends}, its whole length taken (an estimate)`,
+      x.level === 'pass' ? null : `${g.id}: screw whips`,
+      { code: 'screw.whip', at, refs, values: { ...x.values, speedGiven: d.spec.speed != null } },
+    );
+  }
+}
+
 const material = (name) => {
   const n = String(name || 'pla')
     .toLowerCase()
@@ -418,6 +462,7 @@ export function motorChecks(s, f, helpers, materialName) {
       );
       continue;
     } else f('pass', `${d.id}'s shaft is on ${d.joint}'s axis`, null, { code: 'motor.axis', at: S });
+    if (j.slide?.kind === 'screw') screwChecks(s, d, j, f, S);
     // Everything it drives that carries a load
     const driven = motion.joints
       .filter((x) => trainFrom(motion, x.id).root === d.joint)

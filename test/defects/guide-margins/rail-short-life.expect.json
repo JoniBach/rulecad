@@ -1,0 +1,8 @@
+{
+  "check": "guide-margins",
+  "about": "an MGN12H carrying 200 N and 5 N m of pitch passes its static ratings, but its rated life is under the 20000 km it must run: no guide used to report a life at all",
+  "finding": "frames-motion-5",
+  "code": "guide.life",
+  "level": "warn",
+  "text": "under the 20000 km it must run"
+}
