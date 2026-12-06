@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lamina } from '@rulecad/flexures';
 import { shotStopLip } from './shot-stop-lip.mjs';
+import { barrelWallShot } from './barrel-wall-shot.mjs';
 
 const bodyOf = (m, b) => m.findings.filter((f) => f.code === 'lamina.body' && f.body === b);
 const said = (m) =>
@@ -40,4 +41,15 @@ test("the same lip made stout passes lamina.body in the shot, the disc's blow on
   assert.ok(f, said(m));
   assert.equal(f.level, 'pass', said(m));
   assert.ok(f.strain < f.limit, `${f.strain} within ${f.limit}`);
+});
+
+// A pusher on a parallel guide is kept from turning by the guide: the turn of the disc's blow on its nose is borne
+// there, not by the pusher's own mass, which would whip its long arm round (it read 9.57% and bent 7.3 mm)
+test('a guided pusher struck off-centre in the shot is not read as whipped round by its own mass', async () => {
+  const m = await lamina(barrelWallShot({ bump: false }));
+  const [f] = bodyOf(m, 'pusher');
+  assert.ok(f, said(m));
+  assert.ok(f.shot, `read in the shot: ${said(m)}`);
+  assert.equal(f.level, 'pass', said(m));
+  assert.ok(f.flex < 1, `it bends ${f.flex} mm`);
 });

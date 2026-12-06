@@ -774,8 +774,9 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   does so hardest (read between the shot's frames too, as a blow is shorter than the time between two), and at the
   shot's end. There only what strikes the body loads it (the finger on a trigger is checked in the steps before), and
   the body's own mass pushes back as the blow stops it and turns it, so a blow is borne by its weight in motion rather
-  than where it is held (a flexure is far too slow to take up a blow; for a body a guide keeps from turning, this
-  reads high). The strain within a millimetre of where a blow lands is not read (the plate takes the blow on one point, where a real one
+  than where it is held (a flexure is far too slow to take up a blow); a body on a guide (`parallelGuide`,
+  `compoundGuide`, `foldedGuide`) and on no pin is kept from turning by the guide, which bears the blow's turn. The
+  strain within a millimetre of where a blow lands is not read (the plate takes the blow on one point, where a real one
   spreads over the faces that meet: a dent at most), nor is how far it bends set against its spring's travel. The
   finding then says 'in the shot from drawn, 2.5 ms after it lets go'. With the physics off (`physics: false`) each
   body says its strength isn't checked.

@@ -1279,11 +1279,17 @@ function fire({
     if (b && !b.fixed) free[b.dof] = free[b.dof + 1] = free[b.dof + 2] = 1;
   }
   const steps = Math.round(duration / dt);
-  // For each moving body (not a loose one), the step of each frame's span where most acts on it: kept in the span as it goes (where it
-  // is then), and measured at the span's end, so a blow shorter than a frame is still seen, at one measure a span
+  // For each moving body (not a loose one: its strength isn't checked), the step of each frame's span where most acts
+  // on it: kept in the span as it goes (where it is then), and measured at the span's end, so a blow shorter than a
+  // frame is still seen, at one measure a span
   const peaks = {},
     span = {},
-    moving = Object.entries(sys.body).filter(([name, b]) => !b.fixed && !loose?.[name]); // (a loose part has no strength checked)
+    moving = Object.entries(sys.body).filter(([name, b]) => !b.fixed && !loose?.[name]);
+  const keepPeaks = () => {
+    for (const [name, x] of Object.entries(span))
+      (peaks[name] ??= []).push({ t: x.t, q: x.q, ...measure(Float64Array.from(x.q)) });
+    for (const name of Object.keys(span)) delete span[name];
+  };
   const tStart = Date.now();
   if (DEBUG)
     console.error(
@@ -1369,11 +1375,10 @@ function fire({
     }
     if (k % every === 0) {
       frames.push({ t: k * dt, q: Array.from(q), ...(measure ? measure(q) : {}) });
-      for (const [name, x] of Object.entries(span))
-        (peaks[name] ??= []).push({ t: x.t, q: x.q, ...measure(Float64Array.from(x.q)) });
-      for (const name of Object.keys(span)) delete span[name];
+      keepPeaks();
     }
     if (exit && k * dt > exit.t + 0.004) break; // (4 ms clear of everything: gone)
   }
+  keepPeaks(); // (the last span, when the shot ends between frames)
   return { frames, peaks, speeds, exit, stored, pressed, scaled: real > 0 ? added / real : 0 };
 }

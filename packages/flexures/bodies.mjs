@@ -100,11 +100,18 @@ function stepsOf(sim, fire, b) {
   return [...planned, { tr: { from: fire.from, to: `${fire.from}, fired`, shot: true }, steps: shot }];
 }
 
+// The flexures that keep a body from turning as it moves (two or more blades side by side): a blow's turn on a body
+// they hold is taken by them, as it is by nothing else that holds a body (a pin, a single blade, a seat)
+const GUIDES = new Set(['parallelGuide', 'compoundGuide', 'foldedGuide']);
+
 // Where body b is held: where each flexure on it meets it, and round each pin it turns on. And the flexures that
-// drive it (those it is on the tip of), with the point where each meets it, to say how far the spring moves
+// drive it (those it is on the tip of), with the point where each meets it, to say how far the spring moves; and
+// whether it is guided, held by a guide (GUIDES) and on no pin
 function holdsOf(b, { parts, joints, pinsOf }) {
   const holds = [],
     springs = [];
+  let guide = false,
+    pinned = false;
   for (const [n, j] of Object.entries(joints)) {
     if (j.from !== b && j.to !== b) continue;
     const p = parts[n];
@@ -112,6 +119,7 @@ function holdsOf(b, { parts, joints, pinsOf }) {
     const join = intersect(grow(p.shape, 0.2), parts[b].shape);
     if (empty(join)) continue;
     holds.push(join);
+    if (GUIDES.has(j.kind)) guide = true;
     if (j.to === b) {
       const { lo, hi } = box(join);
       springs.push({ joint: n, from: j.from, at: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2] });
@@ -127,10 +135,13 @@ function holdsOf(b, { parts, joints, pinsOf }) {
         ]),
       ];
     const at = intersect(ring, parts[b].shape);
-    if (!empty(at)) holds.push(at);
+    if (!empty(at)) {
+      holds.push(at);
+      pinned = true;
+    }
     if (P.to === b) springs.push({ joint: P.joint, from: P.from, at: P.at });
   }
-  return { held: union(holds), springs };
+  return { held: union(holds), springs, guided: guide && !pinned };
 }
 
 // The cells of a body's grid joined in the plane to where it is held: the solid cells reached from the held ones, and
@@ -195,8 +206,9 @@ function spreadLoads(loads, { g, fill, solid, mid, corners, side, f }, shot) {
 // In the shot, the body's own mass pushes back as it is stopped or sped up, into the plate's forces f: a blow lasts
 // far too short a time for a flexure to take it up, so the body's weight in motion bears it. How fast the body speeds
 // up and turns is what the blows (what is on f so far) give the plate's own mass, so the plate is balanced and its
-// holds only steady it; each cell's mass pushes back as the body there speeds up, along and round its centre of mass
-function addInertia({ g, fill, solid, mid, corners, side, f }, { x0, y0, nx, ny }) {
+// holds only steady it; each cell's mass pushes back as the body there speeds up, along and round its centre of mass.
+// A guided body (see GUIDES) is kept from turning by its guide, so the blows' turn is left to where it is held
+function addInertia({ g, fill, solid, mid, corners, side, f }, { x0, y0, nx, ny }, guided) {
   const w = (e) => (solid(e) ? Math.min(1, fill[e]) : 0); // (a cell's share of the mass: its area, the rest cancels)
   let m = 0,
     cx = 0,
@@ -226,7 +238,7 @@ function addInertia({ g, fill, solid, mid, corners, side, f }, { x0, y0, nx, ny 
     }
   const ax = Fx / m,
     ay = Fy / m,
-    turn = M / I;
+    turn = guided ? 0 : M / I;
   for (let e = 0; e < g.cells; e++) {
     if (!w(e)) continue;
     const [x, y] = mid(e),
@@ -241,7 +253,7 @@ function addInertia({ g, fill, solid, mid, corners, side, f }, { x0, y0, nx, ny 
 
 // One body's plate under one step's loads: its peak strain (surface von Mises over the modulus, held cells aside),
 // where, and how far it bends (the most any node of the plate tied to where it is held moves)
-function analyseBody({ shape, held, loads, material, height, shot }) {
+function analyseBody({ shape, held, loads, material, height, shot, guided }) {
   const { lo, hi } = box(shape),
     side = Math.max(BODY_CELL, Math.sqrt(((hi[0] - lo[0]) * (hi[1] - lo[1])) / BODY_MOST));
   const nx = Math.ceil((hi[0] - lo[0]) / side) + 2,
@@ -266,7 +278,7 @@ function analyseBody({ shape, held, loads, material, height, shot }) {
     mid = (e) => [x0 + ((e % nx) + 0.5) * side, y0 + (Math.floor(e / nx) + 0.5) * side],
     cells = { g, fill, solid, mid, corners, side, f },
     bears = spreadLoads(loads, cells, !!shot);
-  if (shot) addInertia(cells, { x0, y0, nx, ny });
+  if (shot) addInertia(cells, { x0, y0, nx, ny }, guided);
   let r;
   try {
     r = feaAnalyse({
@@ -311,7 +323,7 @@ function analyseBody({ shape, held, loads, material, height, shot }) {
 // low. Where the finite elements say so, the strain there is read again on a grid fine for the window round the thin
 // member and the loads that bear near it: the body cut to the window, held where it is cut as well as where it was
 // held. The larger reading counts. Null when there is nothing near to read
-function zoomed({ shape, held, loads, material, height, shot }, r) {
+function zoomed({ shape, held, loads, material, height, shot, guided }, r) {
   const c = r.thin.at,
     near = loads.filter((L) => Math.hypot(L.at[0] - c[0], L.at[1] - c[1]) <= ZOOM_REACH);
   if (!near.length) return null;
@@ -344,6 +356,7 @@ function zoomed({ shape, held, loads, material, height, shot }, r) {
     material,
     height,
     shot,
+    guided,
   });
   return z.unheld ? null : z;
 }
@@ -365,7 +378,7 @@ const travelOf = (sim, b, springs, q) =>
 function bodyResults({ bodies, sim, fire, parts, joints, pinsOf, material, height }) {
   const out = {};
   for (const b of bodies) {
-    const { held, springs } = holdsOf(b, { parts, joints, pinsOf });
+    const { held, springs, guided } = holdsOf(b, { parts, joints, pinsOf });
     if (empty(held)) {
       out[b] = { unheld: true };
       continue;
@@ -385,6 +398,7 @@ function bodyResults({ bodies, sim, fire, parts, joints, pinsOf, material, heigh
           material,
           height,
           shot: !!tr.shot,
+          guided,
         };
         let r = analyseBody(plate);
         if (r.unheld) {
@@ -460,18 +474,20 @@ export async function bodyStage({ f, parts, joints, pinsOf, sim, fire, material,
   // (and by when each step is, and how far each body's springs move then, which the findings say; and by the limit,
   // which picks each body's worst transition)
   const key = {
-    check: 'body plates, held at flexures and pins, worst step each transition and the shot',
+    check:
+      'body plates, held at flexures and pins, worst step each transition and the shot, a guided body turned by its guide',
     E: material.E,
     strainLimit: material.strainLimit,
     height,
     bodies: Object.fromEntries(
       bodies.map((b) => {
-        const { held, springs } = holdsOf(b, { parts, joints, pinsOf });
+        const { held, springs, guided } = holdsOf(b, { parts, joints, pinsOf });
         return [
           b,
           {
             shape: parts[b].shape,
             held,
+            guided,
             steps: stepsOf(sim, fire, b).map(({ tr, steps }) => ({
               from: tr.from,
               to: tr.to,
