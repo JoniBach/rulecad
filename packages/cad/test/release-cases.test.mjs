@@ -135,7 +135,7 @@ test('cad printed after a release logs the print against the released version, a
     released(ws, cad);
     assert.match(
       cad('printed', 'home/tray', '--result', 'failed', '--note', 'slot too tight', '--material', 'PETG'),
-      /logged in projects\/home\/prints\.jsonl: tray@0\.1\.0 failed/,
+      /logged in projects[\\/]home[\\/]prints\.jsonl: tray@0\.1\.0 failed/,
     );
     const log = fs.readFileSync(path.join(ws, 'projects/home/prints.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
     assert.deepEqual(
