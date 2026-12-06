@@ -90,6 +90,9 @@ test('cad rules check fails a draft left as it was written, and warns of one par
     fs.writeFileSync(path.join(ws, 'sheet.pdf'), pdf);
     cad('rules', 'draft', 'sheet', '--from', 'sheet.pdf');
     cad.refused(/FAIL {2}every figure it needs is still the draft's/, 'rules', 'check', 'sheet');
+    // a part's set with no rules at all is said to have none, not taken for a draft (nor a crash looking for one)
+    write(ws, 'bare', { name: 'bare', part: 'motor' });
+    cad.refused(/FAIL {2}it has no rules {2}\(rules\.shape\)/, 'rules', 'check', 'bare');
   } finally {
     done();
   }

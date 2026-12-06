@@ -271,14 +271,14 @@ const isPlaceholder = (k, r) => r.kind === 'estimate' && PLACEHOLDER.test(k);
 const firstEight = (names) =>
   names.length > 8 ? `${names.slice(0, 8).join(', ')} and ${names.length - 8} more` : names.join(', ');
 function draftLeft(set, parts = {}) {
-  const rules = Object.entries(set.rules && typeof set.rules === 'object' ? set.rules : {}).filter(
-      ([, r]) => r && typeof r === 'object',
-    ),
-    n = Object.keys(set.rules || {}).length,
+  // (a set with no rules, or rules that are no object, fails rules.shape: it has no draft left to say)
+  const figures = set?.rules && typeof set.rules === 'object' ? set.rules : {},
+    rules = Object.entries(figures).filter(([, r]) => r && typeof r === 'object'),
+    n = Object.keys(figures).length,
     left = rules.filter(([, r]) => isDraft(r)).map(([k]) => k),
     unnamed = rules.filter(([k, r]) => !isDraft(r) && isPlaceholder(k, r)).map(([k]) => k),
     out = [];
-  const needed = (set.part && parts[set.part]?.filter((k) => set.rules[k])) || rules.map(([k]) => k);
+  const needed = (set?.part && parts[set.part]?.filter((k) => figures[k])) || rules.map(([k]) => k);
   if (left.length) {
     const all = needed.length > 0 && needed.every((k) => left.includes(k));
     out.push({

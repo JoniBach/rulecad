@@ -1,6 +1,6 @@
 ---
 title: Rule sets are held to sense whatever their part, with real dates and sources that say something
-bump: patch
+bump: minor
 ---
 
 ### Fixed
