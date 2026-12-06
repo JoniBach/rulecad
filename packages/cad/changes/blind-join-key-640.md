@@ -12,4 +12,7 @@ bump: patch
   and fasten.access passed the rest; a frame of OpenBeam (1515) joined blind by hand, whose slanted slot floor keeps
   the 2 mm key off every head, passed fifteen of its sixteen joins. If your design has such a join, cad check now fails
   it where it passed: move the screw or open a way through the part to the head (for OpenBeam, join with a bracket).
-  No printed size moves.
+  Where the build-order check stops at another screw it cannot reach (so it gives no steps), a part over a head that
+  the screw does not join is now said as information, "whether it goes on after the screw is done up is not known",
+  in place of a pass that the key reaches the head before it goes on; put right what assembly.order says, and the pass
+  comes back. No printed size moves.

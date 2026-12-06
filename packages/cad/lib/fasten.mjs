@@ -3258,6 +3258,16 @@ function accessSays(sc, rel, order, numbered = null) {
       text: `only a ball-end ${t.name} reaches the head, tilted up to ${mm(acc.tilt)}° (hexkey.ball_end_tilt): ${names(acc.blockers)} stand${acc.blockers.length > 1 ? '' : 's'} on the straight line, and a ball end takes less torque than a straight key`,
       values: { ...values, tilt: acc.tilt },
     };
+  // The order check stopped at another screw it cannot reach, so it gives no steps: whether what stands over this head
+  // goes on after the screw is done up is not known, and is not passed as if it were
+  if (order?.stuck) {
+    const one = acc.blockers.length === 1;
+    return {
+      level: 'info',
+      text: `${names(acc.blockers)} stand${one ? 's' : ''} over the head, in the way of ${an(t.name)} ${t.name}: whether ${one ? 'it goes' : 'they go'} on after the screw is done up is not known until the order of assembly is found (put right what assembly.order says first)`,
+      values: { ...values, distance: acc.blockers[0].z },
+    };
+  }
   const said = numbered ?? step;
   return {
     level: 'pass',

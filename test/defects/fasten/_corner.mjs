@@ -23,3 +23,17 @@ export const corner = (profile, w) => {
     },
   };
 };
+
+// Beside the corner, a second post z2 in 2020 with y2 joined blind to it, and a rail w2 laid across the far side of z2
+// over the hole the key goes in by: w2 is none of the screw's parts, so it may go on after the screw (issue #640)
+export const withRail = (c) => {
+  const a = c.files['projects/frame/assemblies/corner.json'],
+    beam = { profile: '2020-misumi-hfs5' };
+  a.items.push(
+    { id: 'z2', beam, from: [510, 10, 0], to: [510, 10, 200] },
+    { id: 'y2', beam, from: [510, 20, 10], to: [510, 220, 10] },
+    { id: 'w2', beam, from: [470, -20, 10], to: [550, -20, 10] },
+  );
+  a.joins.push({ kind: 'blind', a: 'y2.a', b: 'z2.top@10' });
+  return c;
+};
