@@ -10,9 +10,10 @@ bump: patch
   kit`, `cad plates`, `cad coupons` and `cad measure`, an assembly's fits, pins, magnets and boards, the motor and shaft
   checks, a part's analysis, machines (plots, tasks, gaits, wires, the streamer's axes), frames (sizing, a printed
   beam's creep, a lead screw's coupler, a profile's outline), the jigs and bevel gears. 80 codes that had no such test
-  have one, so a check that stops failing what it should is seen. The 27 codes `cad` gives only as a note or a pass
+  have one, so a check that stops failing what it should is seen. The 31 codes `cad` gives only as a note or a pass
   (`mesh.ratio`, `poses`, `guide.travel` ..) have no fault to build: `test/check-codes.json` now lists them apart, as
-  its `notes`.
+  its `notes`. The guard no longer takes a line that holds a code at pass or info, or holds that it is not there, for
+  a test of that code's fault, and a code goes on the notes only with a test that holds it at pass or info.
 
 For someone upgrading: nothing changes in what `cad` does or prints; no printed size moves. Two faults the tests met
 are left for issues of their own: a task whose tool is on no chain of joints is refused by `cad check` with the

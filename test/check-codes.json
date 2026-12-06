@@ -1,5 +1,5 @@
 {
-  "about": "The cad finding codes that had no test building their fault when scripts/check-codes.mjs came in (issue #389). This list may only shrink: give a code its test, then take it off with node scripts/check-codes.mjs --prune. A new code never goes on it. Its notes (issue #390) are the codes cad gives only at info or pass, which have no fault to build: each is held at its level by a test instead, and that list may only shrink too.",
+  "about": "The cad finding codes that had no test building their fault when scripts/check-codes.mjs came in (issue #389). This list may only shrink: give a code its test, then take it off with node scripts/check-codes.mjs --prune. A new code never goes on it. Its notes (issue #390) are the codes cad gives only at info or pass, which have no fault to build. A code new to the notes goes on only with a test that holds it at pass or info, and a note a test comes to expect at fail or warn is taken off.",
   "codes": [],
   "notes": [
     "assembly.frequency",
@@ -8,6 +8,9 @@
     "belt.length",
     "edit.refs",
     "edit.unread",
+    "fasten.suggest",
+    "fea.report",
+    "fea.verified",
     "frame.preload",
     "frame.size.unchecked",
     "gait.from",
@@ -19,6 +22,7 @@
     "join.drop",
     "mass.parts",
     "mesh.ratio",
+    "motor.model",
     "plot.time",
     "poses",
     "print.reference",

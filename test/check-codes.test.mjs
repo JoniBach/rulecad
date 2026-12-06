@@ -191,14 +191,58 @@ test('a code that is only a note needs no test of a fault; the guard fails a not
       guard({ root, allowed, notes: ['mesh.ratio', 'units'] }).problems.join('\n'),
       /units is on test\/check-codes\.json's codes and its notes/,
     );
-    // notes may only shrink: a code moved from the list's codes to its notes is not new; one on neither at the base is
+    // a code moved from the list's codes to its notes is not new; one on neither at the base needs a test that holds
+    // it at pass or info
     assert.deepEqual(
       guard({ root, allowed, notes: ['mesh.ratio'], base: [...allowed, 'mesh.ratio'], baseNotes: [] }).problems,
       [],
     );
     assert.deepEqual(guard({ root, allowed, notes: ['mesh.ratio'], base: allowed, baseNotes: [] }).problems, [
-      "mesh.ratio was added to test/check-codes.json's notes: the list may only shrink; a code goes on it only in a pull request that says why",
+      "mesh.ratio was added to test/check-codes.json's notes with no test that holds it at pass or info: add one, or give it a test of its fault",
     ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a line that holds a code at info or as not there is no test of its fault, however near another code's fail; a new note held at info or pass by a test may go on the notes", () => {
+  const root = fixture({
+    ...SOURCE,
+    'packages/cad/lib/c.mjs': ['m.ratio', 'm.report', 'm.verified', 'm.said', 'm.bare']
+      .map((c) => `f('info', '', null, { code: '${c}' });`)
+      .join('\n'),
+    'packages/cad/test/a.test.mjs': [
+      "test('one', () => {",
+      "  assert.equal(by(f, 'part.far').level, 'fail');",
+      "  assert.deepEqual(got['m.report'], ['info']);", // (a note, held at info beside another code's fail)
+      "  assert.equal(got['m.verified'], undefined);", // (not there: a good twin)
+      "  assert.ok(!f.some((x) => x.code === 'm.ratio'));", // (not there)
+      "  assert.deepEqual(levelsOf(f, 'm.bare'), []);", // (not there)
+      "  assert.deepEqual(got['m.verified'], ['pass']);",
+      '});',
+      ...Array(8).fill('// ...'),
+      "test('two', () => {",
+      "  const said = f.filter((x) => x.code === 'm.said');",
+      ...Array(8).fill('  // ...'),
+      "  assert.equal(said[0].level, 'info');", // (held at info through the name that holds it, beside a fail)
+      "  assert.equal(by(f, 'part.far').level, 'fail');",
+      '});',
+    ].join('\n'),
+  });
+  try {
+    const notes = ['m.bare', 'm.ratio', 'm.report', 'm.said', 'm.verified'],
+      allowed = ['edit.where', 'fasten.gap', 'loop', 'sheet.schema', 'units'];
+    assert.deepEqual([...codesTested(notes, { root }).keys()], []);
+    assert.deepEqual([...codesTested(notes, { root, held: true }).keys()].sort(), ['m.report', 'm.said', 'm.verified']);
+    // the base had no notes (the list is older than them): the held ones may go on, those no test holds may not
+    assert.deepEqual(
+      guard({ root, allowed, notes, base: allowed, baseNotes: null }).problems.map((p) => p.split(' ')[0]),
+      ['m.bare', 'm.ratio'],
+    );
+    assert.match(
+      guard({ root, allowed, notes, base: allowed, baseNotes: null }).problems[0],
+      /^m\.bare was added to test\/check-codes\.json's notes with no test that holds it at pass or info/,
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

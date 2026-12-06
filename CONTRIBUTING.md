@@ -106,8 +106,8 @@ or say why it does not.
   code at fail or warn (a seeded defect, or a case in `packages/cad/test/`, such as `assembly-defects.test.mjs`), and
   CI's guard, `node scripts/check-codes.mjs`, fails without one; since issue #390 every code has one. A code `cad`
   gives only as a note or a pass (`mesh.ratio`, `poses`) has no fault to build: those are the `notes` in
-  `test/check-codes.json`, a list that may only shrink, and a code there that a test comes to expect at fail or warn
-  is taken off it (`--prune`).
+  `test/check-codes.json`. A new one goes there only with a test that holds it at pass or info (the guard checks),
+  and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
   (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
   seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
