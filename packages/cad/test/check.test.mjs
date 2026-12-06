@@ -79,7 +79,10 @@ test('schemas: every format checked up front, a typo named with its path', async
   );
   assert.deepEqual(
     validate(
-      { name: 'p', rules: { line: { value: 0.42, unit: 'mm', rule: 'Line', kind: 'spec', source: 'x' } } },
+      {
+        name: 'p',
+        rules: { line: { value: 0.42, unit: 'mm', rule: 'Line', kind: 'spec', source: 'x', checked: '2026-01-01' } },
+      },
       schema('rules'),
     ),
     [],
