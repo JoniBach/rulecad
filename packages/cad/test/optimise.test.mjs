@@ -138,6 +138,13 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
     );
     const light = cad('optimise', 'beam/light');
     assert.match(light, /peak stress [\d.]+ MPa, the limit 13 MPa\n/);
+    // and the part as drawn (each cell solid or empty), at the cells' centres and at its surface; how grey it is, in
+    // --json, as for every result
+    assert.match(light, /as drawn, peak stress [\d.]+ MPa at the cells' centres, [\d.]+ MPa at its surface/);
+    const lightJson = JSON.parse(cad('optimise', 'beam/light', '--json'));
+    assert.ok(lightJson.grey >= 0 && lightJson.grey <= 1, `grey ${lightJson.grey}`);
+    assert.ok(lightJson.stress.drawn.surface > 0, 'stress.drawn in --json');
+    assert.ok(JSON.parse(cad('optimise', 'beam/arm', '--json')).grey >= 0, 'the stiffest layout reports grey too');
   } finally {
     done();
   }

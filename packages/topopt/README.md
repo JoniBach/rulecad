@@ -204,7 +204,7 @@ tenth grey, `result.warnings` says so: its peak is a blurred part's; check it ag
 - **Sharpening:** the projection settles at a sharpness of 8, where about a third of the cells were still grey (the
   tests' cantilever at 40 MPa: 45%). Then it is raised to 16, 32 and 64, up to 25, 50 and 50 steps, with the
   multipliers held and the move limit halved, and stops once under a tenth of the design is grey and the limit holds
-  (the cantilever: 8% grey, at a third less material). If no step does both, the least grey design that kept the limit
+  (the cantilever: 8% grey, with about a fifth less material). If no step does both, the least grey design that kept the limit
   is kept, and reported as grey. A run stopped by its step count before it settled is not sharpened.
 - **Cost:** about a thousand steps, each with two solves, against about two hundred with one for the stiffest layout.
   Start on coarse cells.
