@@ -23,7 +23,10 @@
 //
 // Each changes folder keeps a README.md, which is not a note and is never removed: a release that emptied the folder
 // made git forget it, and a pull request rebased across that release then had its note moved beside the package's files,
-// where nothing reads it. A release refuses while a note sits anywhere in a package outside its changes folder.
+// where nothing reads it. A release refuses while a note sits anywhere in a package outside its changes folder, and
+// while a changes folder holds a file that is neither a note (any name ending .md, whatever its case: X.MD too) nor its
+// README: notes.txt, or a note named .markdown, would otherwise be left out of the release without a word. Hidden files
+// (.DS_Store and the like) are left alone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -73,6 +76,27 @@ const noteFrontMatter = (text) => {
 };
 // The changes folder's README.md says what the folder is for; it is not a note
 const isReadme = (f) => f.toLowerCase() === 'readme.md';
+// A change note, by its name: any name ending .md, in any case (X.MD too), other than the README
+const isNote = (f) => f.toLowerCase().endsWith('.md') && !isReadme(f);
+
+/**
+ * Files in a package's changes folder that the release would not read: neither a note nor the README (hidden files and
+ * folders aside). @param {string} root the repository
+ * @returns {string[]} each file, from the repository's folder
+ */
+export function strangers(root) {
+  const out = [];
+  const packages = path.join(root, 'packages');
+  if (!fs.existsSync(packages)) return out;
+  for (const d of fs.readdirSync(packages).sort()) {
+    const notesDir = path.join(packages, d, 'changes');
+    if (!fs.existsSync(path.join(packages, d, 'package.json')) || !fs.existsSync(notesDir)) continue;
+    for (const e of fs.readdirSync(notesDir, { withFileTypes: true }))
+      if (!e.name.startsWith('.') && e.isFile() && !isNote(e.name) && !isReadme(e.name))
+        out.push(path.relative(root, path.join(notesDir, e.name)).replace(/\\/g, '/'));
+  }
+  return out.sort();
+}
 
 /**
  * Change notes outside their package's changes folder, where the release would never read them: each with the place it
@@ -170,10 +194,7 @@ function waitingNotes(d, dir) {
   const notesDir = path.join(dir, 'changes'),
     notes = [];
   if (fs.existsSync(notesDir))
-    for (const f of fs
-      .readdirSync(notesDir)
-      .filter((f) => f.endsWith('.md') && !isReadme(f))
-      .sort())
+    for (const f of fs.readdirSync(notesDir).filter(isNote).sort())
       notes.push({
         file: path.join(notesDir, f),
         ...parseNote(fs.readFileSync(path.join(notesDir, f), 'utf8'), `packages/${d}/changes/${f}`),
@@ -198,6 +219,11 @@ export function release(root, { write = false } = {}) {
       `a change note is outside its changes folder, where the release would not read it: nothing was changed. Move ${stray
         .map((s) => `${s.file} to ${s.belongs}`)
         .join(', ')}, then run the release again.`,
+    );
+  const odd = strangers(root);
+  if (odd.length)
+    throw new Error(
+      `a changes folder holds a file that is neither a change note (a name ending .md) nor its README, so the release would leave it out: nothing was changed. Rename ${odd.join(', ')} to end in .md if it is a note, or remove it, then run the release again.`,
     );
   const dirs = fs
     .readdirSync(path.join(root, 'packages'))

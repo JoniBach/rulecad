@@ -109,7 +109,11 @@ test("a merge after the release doesn't stop its run: the tested commit is publi
     "the commit must still be in main's history",
   );
   for (const name of ['plan', 'publish'])
-    assert.match(job(name), /fetch-depth:\s*2\b/, `${name}: the plan reads the versions at the tested commit's parent`);
+    assert.match(
+      job(name),
+      /fetch-depth:\s*0\b/,
+      `${name}: the plan reads the versions at the tested commit's parent, and the commit that set each earlier one`,
+    );
 });
 
 test('the publish job holds the right to publish alone, installs without install scripts and runs no tests', () => {
