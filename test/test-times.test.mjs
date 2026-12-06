@@ -36,15 +36,17 @@ test('--slow finds a file whose SLOW test is named by a variable, or given SLOW 
       'test/named.test.mjs': `import { ${S} } from './helpers.mjs';\nconst name = 'built';\ntest(name, ${S}, () => {});\n`,
       'test/template.test.mjs': `test(\`a \${1} b\`, ${S}, () => {});\n`,
       'test/spread.test.mjs': `test('a long one', { ...${S}, timeout: 5000 }, () => {});\n`,
+      'test/spread-last.test.mjs': `test('a long one', { timeout: 5000, ...${S} }, () => {});\n`,
       'test/split.test.mjs': `test(\n  'a long one',\n  ${S},\n  () => {},\n);\n`,
       'test/plain.test.mjs': `// ${S} tests are elsewhere\nconst ${S}EST = 1;\ntest('quick', () => {});\n`,
     },
     (dir) => {
       const files = testFiles(dir);
-      assert.equal(files.length, 5);
+      assert.equal(files.length, 6);
       assert.deepEqual(slow(files, dir), [
         'test/named.test.mjs',
         'test/split.test.mjs',
+        'test/spread-last.test.mjs',
         'test/spread.test.mjs',
         'test/template.test.mjs',
       ]);

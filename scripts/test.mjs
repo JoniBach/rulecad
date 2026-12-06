@@ -152,11 +152,11 @@ export const quick = (files, minutes = MINUTES) => files.filter((f) => !(f in mi
 
 /**
  * The files that hold a test marked SLOW: SLOW given as a test's option in any form, `test('...', SLOW, ...)`,
- * `test(name, SLOW, ...)` or `test(name, { ...SLOW, timeout }, ...)`, whatever the name is written as.
+ * `test(name, SLOW, ...)`, `test(name, { ...SLOW, timeout }, ...)` or `{ timeout, ...SLOW }`, whatever the name is written as.
  * @param {string[]} files @param {string} [root]
  */
 export const slow = (files, root = ROOT) =>
-  files.filter((f) => /[,(]\s*(?:\{\s*\.\.\.\s*)?SLOW\s*[,)}]/.test(fs.readFileSync(path.join(root, f), 'utf8')));
+  files.filter((f) => /(?:[,({]|\.\.\.)\s*SLOW\s*[,)}]/.test(fs.readFileSync(path.join(root, f), 'utf8')));
 
 /**
  * What a run's times say, from the seconds each file's tests took (scripts/test-times.mjs): `warnings`, one for each
