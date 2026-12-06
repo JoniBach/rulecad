@@ -7,14 +7,16 @@ bump: minor
 
 - `rods.span`: each rod of a rods guide is held to how far it bends under its carriage, at the middle of the stretch
   and the worst pose, against 0.1 mm, its ends taken as free to tilt in the printed holders (an estimate). A rods
-  guide takes `"sag"` (the most allowed, mm) and `"fixity"` (`"pinned"`, the default, or `"clamped"`).
+  guide takes `"sag"` (the most allowed, mm) and `"fixity"` (`"pinned"`, the default, or `"clamped"`), and the
+  assembly schema takes both, so `cad set` and `cad add guide` can write them.
 - `screw.buckling` and `screw.whip`: a screw guide's screw is held to Euler's buckling load on its root diameter
   against the thrust its motor pushes at its holding torque (a stall, or a crash into an end), and to its first
   critical speed against the fastest its motor turns (its `speed` where the motor is given one). Each fails past the
   critical figure and warns past 80% of it. The ends are pinned with a bearing in each holder, fixed at the motor and
   free at the far end with `"support": null`; the screw's whole length is taken.
 - A workspace's own rule sets of `"part": "leadscrew"` (in `rules/`) can be named by a screw guide: a T8 of lead 2 is
-  the kit's `t8-screw` with its lead 2 and one start.
+  the kit's `t8-screw` with its lead 2 and one start. A design that reads `v.frames` now counts those sets among the
+  files it reads, so a change to one rebuilds it.
 
 ### Changed
 

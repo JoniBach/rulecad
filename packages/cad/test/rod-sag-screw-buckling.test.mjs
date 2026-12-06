@@ -73,3 +73,16 @@ test('cad check: a 500 mm rods axis reports its sag against a stated limit, and 
     done();
   }
 });
+
+test("the assembly schema takes a rods guide's sag and fixity, so cad set and cad add can write them", async () => {
+  const { validate, schema } = await import('../lib/schema.mjs');
+  const a = (g) => ({
+    title: 't',
+    kind: 'fit',
+    items: [],
+    guides: [{ kind: 'rods', on: 'x1.top', length: 500, ...g }],
+  });
+  assert.deepEqual(validate(a({ sag: 0.2, fixity: 'clamped' }), schema('assembly')), []);
+  assert.deepEqual(validate(a({ sag: 'rod_sag', fixity: 'pinned' }), schema('assembly')), []);
+  assert.match(validate(a({ fixity: 'glued' }), schema('assembly'))[0]?.message ?? '', /pinned/);
+});
