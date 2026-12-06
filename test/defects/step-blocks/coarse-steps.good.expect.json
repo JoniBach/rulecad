@@ -1,0 +1,8 @@
+{
+  "check": "step-blocks",
+  "about": "the same circle at 71.11 steps per degree (1.8° motor, 1/16 step, 8:1): a step moves the tool well under the tolerance",
+  "finding": "robots-machines-4",
+  "code": "steps.blocks",
+  "level": "pass",
+  "must_not": ["steps.resolution", "steps.axes"]
+}

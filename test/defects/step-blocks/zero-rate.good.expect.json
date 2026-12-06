@@ -1,0 +1,8 @@
+{
+  "check": "step-blocks",
+  "about": "the same axes with a maxRate of 8000 steps/s each: taken as they are",
+  "finding": "robots-machines-5",
+  "code": "steps.blocks",
+  "level": "pass",
+  "must_not": ["steps.axes", "steps.maxRate"]
+}

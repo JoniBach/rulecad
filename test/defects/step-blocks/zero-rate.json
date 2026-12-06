@@ -1,0 +1,1 @@
+{ "links": [150, 120], "circle": { "cx": 74, "cy": 105, "r": 35 }, "sheet": { "size": "a5", "at": [0, 150, 0] }, "tolerance": 0.1, "axes": [{ "name": "shoulder", "stepsPerUnit": 71.11, "maxRate": 0 }, { "name": "elbow", "stepsPerUnit": 71.11, "maxRate": 8000 }] }
