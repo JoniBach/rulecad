@@ -23,7 +23,7 @@
     "window": {"value": 44.5, "unit": "mm", "rule": "The motor's way through the plate: a NEMA 17 and 1.1 mm each side"},
     "corner": {"value": 3, "unit": "mm", "rule": "Round the corners of the window"},
     "beam_at": {"value": 27, "unit": "mm", "rule": "The two cross beams, between the hip motors: the motors take the space from 54 mm to the plate's end"},
-    "beam_y": {"value": 16, "unit": "mm", "rule": "Each beam's two screws, this far either side of its middle"},
+    "beam_y": {"value": 12, "unit": "mm", "rule": "Each beam's two screws, this far either side of its middle: the outer one, 39 mm from the body's middle, keeps its head 2.25 mm clear of the hip housing's motor plate, which reaches in to 44 mm"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
     "segments": {"value": 64, "rule": "Round enough"}
   }

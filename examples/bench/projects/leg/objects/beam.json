@@ -16,7 +16,7 @@
     "deep": {"value": 46, "unit": "mm", "rule": "Across the body's length: its two screws at each end, plus room, and clear of the hip motors"},
     "wide": {"value": 12, "unit": "mm", "rule": "Thick: 25 layers of stiffness for the side plates to pull on"},
     "pilot_len": {"value": 12, "unit": "mm", "rule": "Each end's pilot depth, for the screw through the side plate"},
-    "screw_y": {"value": 16, "unit": "mm", "rule": "The two screws at each end"},
+    "screw_y": {"value": 12, "unit": "mm", "rule": "The two screws at each end, either side of the middle: the side plate's beam_y, where its holes are"},
     "segments": {"value": 32, "rule": "Round enough"}
   }
 }

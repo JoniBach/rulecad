@@ -15,5 +15,8 @@ export function main (v) {
   const foot = translate([v.long, 0, 0], extrudeRotate({ segments: v.segments }, polygon({ points: [[0, 0], [r, 0], [r, mid - g], [r - g, mid], [r, mid + g], [r, v.foot_w], [0, v.foot_w]] })))
   const bolts = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: screw / 2, height: v.boss + 1, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), v.boss / 2], segments: v.segments }))
   const heads = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: head / 2, height: headDepth + 1, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), (headDepth - 1) / 2], segments: v.segments }))
-  return v.ops.subtract(v.ops.union(bar, boss, foot), bolts, heads)
+  // a ring groove in the bar's face where it turns over the clips' screw heads, so the knee bends through every post
+  const ring = (radius) => cylinder({ radius, height: v.relief + 1, center: [0, 0, v.bar - v.relief + (v.relief + 1) / 2], segments: v.segments * 2 })
+  const relief = v.ops.subtract(ring(v.clip_r + v.relief_w / 2), ring(v.clip_r - v.relief_w / 2))
+  return v.ops.subtract(v.ops.union(bar, boss, foot), bolts, heads, relief)
 }
