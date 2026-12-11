@@ -1,0 +1,7 @@
+{
+  "check": "joint-loads",
+  "about": "a 300 mm PLA arm swinging round a vertical axis on one 6800 bearing, with a 3 kg tool declared at 300 mm: by hand 3 x 9.81 x 0.3 = 8.8 N m of tipping, some 1230 N on the bearing's pitch circle against its 925 N static rating, but joint.moment counted the arm's own 74 g alone and passed it 56 times over (issue #748)",
+  "code": "joint.moment",
+  "level": "fail",
+  "text": "counted: the parts' own 74 g, 3000 g declared"
+}
