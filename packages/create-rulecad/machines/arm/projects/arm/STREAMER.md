@@ -35,7 +35,7 @@ measured milestone.
 1. Flash the sketch: `arduino-cli compile --fqbn arduino:avr:uno firmware/arm` then `arduino-cli upload -p <port> --fqbn arduino:avr:uno firmware/arm`, or open `firmware/arm/arm.ino` in the Arduino IDE and upload it.
 2. Write the machine description and a step file: `npx cad machine arm/arm` writes `exports/arm/arm.machine.json`, and `npx cad plot arm/arm projects/arm/drawings/test.svg` writes `exports/arm/arm-test.steps.json`. `npx cad plot arm/arm --calibrate` writes the calibration drawing (a 100 mm square and a circle at three places on the sheet).
 3. Dry run, with no board: `node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --dry-run`. It prints each line it would send with the answer the streamer would give, then a summary. `--quiet` prints the summary only. A dry run has no clock, so it takes each block as finished before the next line: its answer to `?` is the positions summed from the blocks so far, with 0 blocks queued.
-4. Draw: `node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --port <port>`. It turns the drivers on, homes each axis, sends the file, reports every hundredth line, waits until the last move has run, and turns the drivers off. `--no-home` skips homing.
+4. Draw: `node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --port <port>`. It turns the drivers on, homes each axis, sends the file, reports every hundredth line, waits until the last move has run, and turns the drivers off. `--no-home` skips homing. Ctrl-C stops the machine at once and turns the drivers off (see [When a job ends early](#when-a-job-ends-early)).
 
 ## A leg on the same streamer
 
@@ -131,23 +131,49 @@ block, naming its line, before it sends anything (see Timing). `cad plot` plans 
 |---|---|---|---|
 | `e` | | Drivers on: the motors hold | `ok` |
 | `d` | | Drivers off: the motors go slack. Like `h`, it waits until every block, pen move and wait queued before it has run, so the last moves never run slack | `ok`, once the drivers are off |
-| `h` | axis, direction, rate, back | Home one axis (0, 1 or 2 on the Uno, 0 to 7 on the Mega): step towards direction (1 or -1) at rate steps/s until its switch closes, then step back off it by back steps, and call that position 0. It waits for the queue to empty first | `ok`; `error: endstop` if the switch has not closed after 60 s; `error: home` for a bad axis or rate |
+| `h` | axis, direction, rate, back, most | Home one axis (0, 1 or 2 on the Uno, 0 to 7 on the Mega): step towards direction (1 or -1) at rate steps/s until its switch closes, then step back off it by back steps, and call that position 0. It gives up after most steps (the sender gives the joint's whole travel and 10%). It waits for the queue to empty, and for a pen move's or a wait's time to pass, first | `ok`; `error: endstop not found after <most> steps` if the switch has not closed by then; `error: endstop` if it has not closed after 60 s (the only limit on a line with no most); `error: stopped` if a `!` arrives first; `error: home` for a bad axis, rate or most |
 | `p` | degrees, milliseconds | Queue the pen servo to degrees, then a wait of milliseconds before the next block | `ok` |
 | `w` | milliseconds | Queue a wait | `ok` |
 | `m` | a, b, c, entry, peak, exit, accel, up, down | Queue a block: signed steps on each axis (axes 0, 1 and 2 on the Uno; eight numbers, axes 0 to 7, on the Mega); the major axis's rate at entry, at its peak and at exit (steps/s); its acceleration (steps/s²); the major axis's steps spent speeding up, and slowing down. The major axis is the one with the most steps; the others step in proportion | `ok`; `error: block` if it moves nothing or its peak or acceleration is 0; `error: rate` if a rate is past MAX_RATE |
 | `?` | | Report | `q <pos0> <pos1> <pos2> <queued>` (eight positions on the Mega): positions in steps as of the last step taken, and the blocks waiting |
-| `!` | | Stop at once and empty the queue; the drivers stay on | `ok` |
+| `!` | | Stop at once and empty the queue; the drivers stay on. It stops a home under way, and drops a line still waiting for room in the queue (or a `d` or `h` waiting for it to empty), which is answered `error: stopped` first | `ok` |
 | | | A line over 95 characters (127 on the Mega), or a number in it that is not a whole number | `error: line` |
 | | | Anything else | `error: command` |
 
 On power-up, and each time the serial port opens (which resets the board), the streamer prints
-`streamer ready, 3 axes` (`8 axes` on the Mega). The sender waits 2.5 s for it, and refuses to send lines written for
+`streamer ready, 3 axes` (`8 axes` on the Mega). The sender waits up to 5 s for it and sends nothing before it: no
+greeting means no streamer on that port (`the board did not say "streamer ready"`). It refuses to send lines written for
 the other board.
 
 **The end of a job.** The sender's last line is `d`. Before it, the sender asks `?` every 100 ms until no block is
 queued and no axis has moved since the last answer (`?` counts the blocks waiting, not the one running, so a count of
 0 alone can mean the last block is still under way), then sends `d`, which the streamer itself holds until everything
 queued has run. So the drivers stay on until the last step, and the final `done` comes when the machine has stopped.
+
+### When a job ends early
+
+The sender stops a job, and says at which line, when:
+
+| What happened | The sender says |
+|---|---|
+| The board answers a line with an error | `line <n> ("<line>"): error: <what>` |
+| The board does not answer in time: the cable pulled, the board hung, a line or its answer garbled on the way | `line <n> ("<line>"): no reply from the board in <s> s: its position is lost, home again` |
+| The board says `streamer ready` again mid-job: it restarted (its power, its reset button, the cable) | `the board restarted at line <n>: its position is lost, home again` |
+| The serial port closes | `the port closed at line <n> (<why>): the board's position is lost, home again` |
+| You press Ctrl-C | `stopped at line <n> (Ctrl-C)` |
+
+Each time it sends `!` (stop at once, empty the queue) and then `d` (drivers off), waits for both to be written, and
+exits with an error. The time it waits for an answer is worked out for each line: the streamer answers a block when it
+has room for it, and `d` and `h` once everything before them has run, so the wait is the time of the 12 lines before it
+(all of which may still be on the board, back to the last `h` or `d`) and its own (a home's most steps at its rate), a
+quarter more, and 2 s: on the worked arm's drawing, under 6 s for any block. A job on a slow link that used to wait may
+now stop: the bench test times your board's link.
+
+A home whose switch never closes (one unplugged or broken reads as open, the same as one not pressed) stops after the
+joint's whole travel and 10% (`error: endstop not found after <most> steps`), not after a minute against the joint's
+end: the arm's `out` joint, 241 degrees of travel, stops after 265 degrees, where 60 s at its homing rate was 355.
+Check the switch's wiring before homing again. A streamer flashed before it took the most steps reads the line as
+before, with its 60 s limit alone: flash this one.
 A streamer flashed before November 2026 turned the drivers off the moment `d` arrived, with the last blocks still to
 run: the sender's wait keeps such a board safe, but reflash it to be sure (step 1 above).
 
@@ -208,7 +234,8 @@ board. On the simulated Mega the trot's 148 lines stream in 14.43 s against 14.5
 | Check | Held to |
 |---|---|
 | Every line answered | `ok`, homing included |
-| Homing | each axis stops at its switch (placed 300 steps away) and backs off by `back` steps |
+| Homing | each axis stops at its switch (placed 300 steps away) and backs off by `back` steps; with every switch open (unplugged), the first home stops after the most steps its line gives and names them |
+| Stopping | `!` and `d`, sent while a home runs and while a block waits for room in a full queue, are answered `error: stopped`, `ok`, `ok`, the drivers go off, and no step follows |
 | Steps | each axis's step count and its net position equal the step file's sums, and the streamer's own `?` report agrees |
 | Keeping up | the moves take no more than 5% longer than `cad plot` planned |
 | Short blocks | the shortest blocks the sender passes, streamed at MAX_RATE on every axis (three, or eight), cruising and slowing down on every step, take no more than 1% longer than planned |

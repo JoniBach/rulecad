@@ -10,7 +10,8 @@
 //                                                  through send.mjs's lines (the arm's drawing, the stand's gait, the
 //                                                  quadruped's trot), and measure its steps against the file and its fastest
 //                                                  step rate against the rates the machine asks for; the loop's own ceilings
-//                                                  are measured once on each board
+//                                                  are measured once on each board, and so is where the streamer stops: a
+//                                                  home with its switch open, and ! with d mid-home and mid-queue
 // arduino-cli needs the arduino:avr core and the Servo library installed. The simulation needs avr8js (npm install --prefix
 // .cache/avr8js avr8js@0.21.1, and AVR8JS=.cache/avr8js/node_modules/avr8js); it is not a dependency of the kit.
 import fs from 'node:fs';
@@ -179,7 +180,19 @@ export function uno(flash, avr, { limits = [], board = 'uno' } = {}) {
     ['timer2', avr.timer2Config],
   ])
     new avr.AVRTimer(cpu, { ...t, ...(v[k] ?? {}) });
-  const usart = new avr.AVRUSART(cpu, { ...avr.usart0Config, ...(v.usart0 ?? {}) }, CLOCK);
+  const usartConfig = { ...avr.usart0Config, ...(v.usart0 ?? {}) },
+    usart = new avr.AVRUSART(cpu, usartConfig, CLOCK);
+  // avr8js 0.21.1 drops a received byte not yet read whenever UCSR0B is written with the receiver on (its write hook
+  // clears the receive interrupt and its flag), and the Arduino core writes UCSR0B at the start and end of every send.
+  // The chip keeps it: RXC0 "is set when there are unread data in the receive buffer" (ATmega328P datasheet, UCSR0A).
+  // Without this a line that arrives as the streamer finishes an answer could lose a character on the simulated board.
+  const ucsrb = cpu.writeHooks[usartConfig.UCSRB];
+  cpu.writeHooks[usartConfig.UCSRB] = (value, old, addr, mask) => {
+    const unread = cpu.data[usartConfig.UCSRA] & 0x80; // RXC0
+    const r = ucsrb(value, old, addr, mask);
+    if (unread) cpu.setInterruptFlag(usart.RXC);
+    return r;
+  };
   const ports = Object.fromEntries(B.ports.map((p) => [p, new avr.AVRIOPort(cpu, avr[`port${p}Config`])]));
   const stepPort = ports[B.step[0]],
     dirReg = avr[`port${B.dir[0]}Config`].PORT,
@@ -242,16 +255,66 @@ export function uno(flash, avr, { limits = [], board = 'uno' } = {}) {
     }
     return false;
   };
+  /** Send a line without waiting for its answer. */
+  s.send = (line) => {
+    for (const c of `${line}\n`) s.rx.push(c.charCodeAt(0));
+    feed();
+  };
   /** Send a line and wait for its answer ("ok", "error: ..." or a "q" report): the sender's flow control. */
   s.ask = (line, seconds = 120) => {
     const from = s.lines.length;
-    for (const c of `${line}\n`) s.rx.push(c.charCodeAt(0));
-    feed();
+    s.send(line);
     const answer = () => s.lines.slice(from).find((l) => /^(ok|error|q )/.test(l));
     if (!s.run(() => answer() !== undefined, seconds * CLOCK)) return `no answer in ${seconds} s`;
     return answer();
   };
   return s;
+}
+
+/** The streamer stopping where it must, on a simulated board with every switch open (unplugged): a home whose switch never
+ * closes stops at the most steps its line gives (send.mjs's homeLines: the joint's travel plus 10%) and names them; a !
+ * sent while a home runs stops it, and one sent while a block waits for room in the queue drops that block and empties the
+ * queue; each followed by d, as send.mjs sends them on an error, a lost board or Ctrl-C, turns the drivers off with no step
+ * after. The first home in the job's lines is used (the arm's); a machine with no switch (the legs) has the queue's alone.
+ * @param {Uint8Array} flash @param {object} avr @param {string[]} lines the job's, send.mjs's jobLines @param {'uno' | 'mega'} [board]
+ * @returns {{ dead?: { line: string, most: number, answer: string, steps: number }, stopHome?: { answers: string[], off: boolean, after: number }, stopQueue: { queued: number, answers: string[], off: boolean, after: number } }} */
+export function stopChecks(flash, avr, lines, board = 'uno') {
+  const out = {},
+    h = lines.find((l) => l.startsWith('h ')),
+    fresh = () => {
+      const u = uno(flash, avr, { board });
+      ready(u);
+      u.ask('e');
+      return u;
+    },
+    steps = (u) => u.edges.reduce((t, e) => t + e.length, 0);
+  // ! then d, as the sender's stop sends them: the answers to the line waiting and to both, the drivers, and any step after
+  const stop = (u) => {
+    const from = u.lines.length;
+    u.send('!');
+    u.send('d');
+    u.run(() => u.lines.length >= from + 3, 2 * CLOCK);
+    const n = steps(u);
+    u.run(() => false, CLOCK / 10);
+    return { answers: u.lines.slice(from), off: u.offAt !== null, after: steps(u) - n };
+  };
+  if (h) {
+    const [, axis, , , , most] = h.split(' ').map(Number),
+      u = fresh(),
+      answer = u.ask(h, 90);
+    out.dead = { line: h, most, answer, steps: u.edges[axis].length };
+    const v = fresh();
+    v.send(h);
+    v.run(() => false, CLOCK / 2);
+    out.stopHome = stop(v);
+  }
+  // blocks of 4000 steps at 1000 steps/s, 4 s each, sent until one waits for room
+  const w = fresh(),
+    block = `m 4000 ${new Array(w.axes - 1).fill(0).join(' ')} 1000 1000 1000 10000 0 0`;
+  let queued = 0;
+  while (queued < 40 && w.ask(block, 0.2) === 'ok') queued++;
+  out.stopQueue = { queued, ...stop(w) };
+  return out;
 }
 
 /** The ways a block's steps run through the streamer's tick(): at its cruise (no change of speed, no division), speeding up
@@ -408,6 +471,7 @@ export async function simulate({
         }),
       );
   const lines = send.jobLines(file, machine);
+  const stops = measure ? stopChecks(flash, avr, lines, board) : null;
   // every homed axis's switch 300 steps from where it starts, in its homing direction
   const limits = machine.axes.map((a) => (a.homing ? { dir: a.homing.direction, at: 300 } : null));
   const u = uno(flash, avr, { limits, board });
@@ -511,6 +575,7 @@ export async function simulate({
       ? Object.fromEntries(PHASES.map((p) => [p, all.map((k) => ceiling(fast, avr, k + 1, p, board))]))
       : null,
     maxRates: machine.axes.map((a) => a.maxRate),
+    stops,
   };
 }
 
@@ -674,6 +739,30 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         if (b.seconds > b.planned * 1.01)
           fail(
             `streamed blocks of ${b.block.n} steps (${phase}) took ${b.seconds.toFixed(4)} s, over the planned ${b.planned.toFixed(4)} s by more than 1%: the streamer falls behind on the shortest blocks the sender passes`,
+          );
+      }
+      if (r.stops) {
+        const { dead, stopHome, stopQueue } = r.stops,
+          stopped = ['error: stopped', 'ok', 'ok'];
+        if (dead) {
+          console.log(
+            `  homed with every switch open: "${dead.line}" answered "${dead.answer}" after ${dead.steps} steps; a ! while it ran answered ${stopHome.answers.map((a) => `"${a}"`).join(', ')} with d, ${stopHome.after} steps after`,
+          );
+          if (dead.answer !== `error: endstop not found after ${dead.most} steps` || dead.steps !== dead.most)
+            fail(
+              `a home with its switch open answered "${dead.answer}" after ${dead.steps} steps, and it stops after the ${dead.most} its line gives, saying so`,
+            );
+          if (stopHome.answers.join() !== stopped.join() || !stopHome.off || stopHome.after)
+            fail(
+              `! and d sent while a home ran were answered ${stopHome.answers.join(', ')}, the drivers ${stopHome.off ? 'off' : 'on'}, ${stopHome.after} steps after: the home stops, then the drivers go off`,
+            );
+        }
+        console.log(
+          `  ! and d with ${stopQueue.queued} blocks taken and one waiting for room: answered ${stopQueue.answers.map((a) => `"${a}"`).join(', ')}, the drivers ${stopQueue.off ? 'off' : 'on'}, ${stopQueue.after} steps after`,
+        );
+        if (stopQueue.answers.join() !== stopped.join() || !stopQueue.off || stopQueue.after)
+          fail(
+            `! and d sent while a block waited for room were answered ${stopQueue.answers.join(', ')}, the drivers ${stopQueue.off ? 'off' : 'on'}, ${stopQueue.after} steps after: the waiting block is dropped, the queue emptied, the drivers off`,
           );
       }
       for (const [k, m] of r.maxRates.entries())

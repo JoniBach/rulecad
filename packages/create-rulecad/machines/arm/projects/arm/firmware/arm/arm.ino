@@ -7,8 +7,13 @@
 //
 //   e                      drivers on (the motors hold)
 //   d                      drivers off, once everything queued has run (like h, it waits; answers "ok" when off)
-//   h <axis> <dir> <rate> <back>   home an axis (0 to AXES - 1): step towards dir (1 or -1) at rate steps/s until its
-//                          endstop closes, then come back off it by back steps. Answers "ok" when done, "error: endstop" if none in 60 s
+//   h <axis> <dir> <rate> <back> <most>   home an axis (0 to AXES - 1): step towards dir (1 or -1) at rate steps/s until
+//                          its endstop closes, then come back off it by back steps. Answers "ok" when done; "error: endstop
+//                          not found after <most> steps" if the switch has not closed by then (send.mjs gives the joint's
+//                          travel plus 10%: a switch unplugged or broken reads as open, so this is what stops the joint
+//                          short of grinding into its end); "error: endstop" if none in 60 s (a line with no most, as an
+//                          older send.mjs wrote it, has only this limit); "error: stopped" if a ! arrives first. Like d, it
+//                          waits for everything queued, pen moves and waits included, to finish first
 //   p <deg> <ms>           the pen servo to deg, then wait ms before anything after it
 //   w <ms>                 wait
 //   m <a> <b> <c> <entry> <peak> <exit> <accel> <up> <down>
@@ -19,7 +24,10 @@
 //                          (a block must last as long as its line and answer take to cross the serial line: send.mjs
 //                          refuses a shorter one, and cad plot plans none shorter than the task's blockTime)
 //   ?                      prints "q <pos0> <pos1> ... <blocks queued>", a position for each axis (in steps, as of the last step)
-//   !                      stop at once, empty the queue, drivers stay on: answers "ok"
+//   !                      stop at once, empty the queue, drivers stay on: answers "ok". A ! that arrives while a home
+//                          runs stops it, and one that arrives while a line waits for room (or d or h waits for the queue)
+//                          drops that line, answered "error: stopped"; then the ! is obeyed. Send d after it to turn the
+//                          drivers off
 //
 // "error: line" if a line is over LINE_MAX characters (95 on the Uno, 127 on the Mega) or a number in it is not a whole number.
 //
@@ -122,17 +130,26 @@ void setup() {
 // DRV8825's 1.9 µs minimum; the A4988's is 1 µs)
 void pulse(uint8_t mask) { STEP_PORT |= mask; delayMicroseconds(4); STEP_PORT &= ~mask; }
 
-bool home(uint8_t axis, int dir, long hz, long back) {
+// How a home ended: at its switch, past the most steps it may take, past 60 s, or stopped by a ! from the sender (plain
+// numbers, not an enum: the Arduino build writes home()'s prototype above any type declared here)
+const uint8_t HOMED = 0, PAST_MOST = 1, PAST_TIME = 2, STOPPED = 3;
+// The switch is wired to ground with the pin pulled up, so an unplugged or broken switch reads HIGH, the same as one not
+// pressed: only a limit stops the joint then. most (the joint's travel and a margin, from send.mjs; 0 for none) is the
+// one that keeps it off its end; 60 s is the last resort. The ! is left in the serial buffer for readSerial to answer.
+uint8_t home(uint8_t axis, int dir, long hz, long back, long most) {
   digitalWrite(DIR[axis], dir > 0 ? HIGH : LOW);
   unsigned long gap = 1000000UL / hz, start = millis();
+  long taken = 0;
   while (digitalRead(LIMIT[axis]) == HIGH) {
-    if (millis() - start > 60000UL) return false;
-    pulse(STEP_MASK[axis]); delayMicroseconds(gap);
+    if (most > 0 && taken >= most) return PAST_MOST;
+    if (millis() - start > 60000UL) return PAST_TIME;
+    if (Serial.peek() == '!') return STOPPED;
+    pulse(STEP_MASK[axis]); delayMicroseconds(gap); taken++;
   }
   digitalWrite(DIR[axis], dir > 0 ? LOW : HIGH);
   for (long i = 0; i < back; i++) { pulse(STEP_MASK[axis]); delayMicroseconds(gap); }
   ax[axis].position = 0;
-  return true;
+  return HOMED;
 }
 
 // One character of a line: the first is the command, then numbers separated by spaces, a minus sign before a negative one
@@ -165,10 +182,14 @@ bool obey() {
   if (c == '!') { head = tail = 0; running = false; waiting = false; chained = false; Serial.println(F("ok")); return true; }
   if (c == '?') { Serial.print(F("q ")); for (uint8_t i = 0; i < AXES; i++) { Serial.print(ax[i].position); Serial.print(' '); } Serial.println(count()); return true; }
   if (c == 'h') {
-    if (running || count()) return false; // home only when everything before it is finished
-    long axis = a(0), dir = a(1), hz = a(2), back = a(3);
-    if (axis < 0 || axis >= AXES || hz <= 0) { Serial.println(F("error: home")); return true; }
-    Serial.println(home(axis, dir, hz, back) ? F("ok") : F("error: endstop"));
+    if (running || waiting || count()) return false; // only once everything before it has run, a dwell or a wait too
+    long axis = a(0), dir = a(1), hz = a(2), back = a(3), most = a(4);
+    if (axis < 0 || axis >= AXES || hz <= 0 || most < 0) { Serial.println(F("error: home")); return true; }
+    uint8_t r = home(axis, dir, hz, back, most);
+    if (r == HOMED) Serial.println(F("ok"));
+    else if (r == PAST_MOST) { Serial.print(F("error: endstop not found after ")); Serial.print(most); Serial.println(F(" steps")); }
+    else if (r == PAST_TIME) Serial.println(F("error: endstop"));
+    else Serial.println(F("error: stopped"));
     return true;
   }
   if (c != 'm' && c != 'p' && c != 'w') { Serial.println(F("error: command")); return true; }
@@ -189,7 +210,12 @@ bool obey() {
 }
 
 void readSerial() {
-  if (pending) { if (obey()) pending = false; else return; }
+  if (pending) {
+    // the sender's stop goes ahead of a line waiting for room or for the queue to empty: that line is dropped
+    if (Serial.peek() == '!') { pending = false; Serial.println(F("error: stopped")); }
+    else if (obey()) pending = false;
+    else return;
+  }
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n' || c == '\r') {
