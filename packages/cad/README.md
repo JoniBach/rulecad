@@ -2133,8 +2133,8 @@ reports:
   thick (what an opening of two cells takes away), where a cell's stiffness is a rough figure: use a smaller cell.
 - **Peak stress, where it is, and the safety factor:** against the material's strength (its weaker one across a
   print's layers, where the rule set has `strength_z`), and its fatigue strength where it has one. With
-  `min_safety`, a case below it fails; without it, a case whose factor is under 1 (the peak over the strength, so
-  the part is predicted to break) warns, and any other is information. The stress is read at the part's surface (`@rulecad/fea`'s surface stress),
+  `min_safety`, a case below it fails; a case whose factor is under 1 (the peak over the strength, so the part is
+  predicted to break) that nothing fails, with no `min_safety` or one under 1, warns, and any other is information. The stress is read at the part's surface (`@rulecad/fea`'s surface stress),
   where bending puts its peak: within a few percent of beam theory on members four cells thick or more. (Read at the
   cells' centres, half a cell inside, it came out 10 to 30% low, and a PLA cantilever beam theory puts at 2.6 times
   under its strength passed `min_safety` 3.) Peak stress at a sharp inside corner, or beside a support or load held

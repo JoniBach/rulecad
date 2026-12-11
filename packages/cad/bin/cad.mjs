@@ -591,19 +591,24 @@ const howFar = (c) =>
     ? `turns ${sig((c.angle * 180) / Math.PI)}° under ${sig(c.moment / 1000)} N·m, ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m a degree`
     : `moves ${sig(c.deflection)} mm along its load, ${sig(c.stiffness)} N/mm`;
 // How an analysed case's strength finding (fea.strength) is judged, from its least safety factor (strength or fatigue
-// strength over the peak stress): held to min_safety where the object gives one (pass or fail); without it, a factor
-// under 1 says the part breaks, so it warns (issue #750), and anything else is information. Gives the level and the
-// words to add to the finding's text.
+// strength over the peak stress): held to min_safety where the object gives one (pass or fail); a factor under 1 says
+// the part breaks, so it warns where nothing fails it: with no min_safety, or one under 1 that lets it pass (issue
+// #750). Anything else is information. Gives the level and the words to add to the finding's text.
 function strengthJudged(least, minSafety, safety) {
-  if (minSafety != null) return { level: least >= minSafety ? 'pass' : 'fail', say: ` (at least ${fmt(minSafety)}×)` };
-  if (!(least < 1)) return { level: 'info', say: '' };
+  const held = minSafety != null ? ` (at least ${fmt(minSafety)}×)` : '';
+  if (minSafety != null && !(least >= minSafety)) return { level: 'fail', say: held };
+  if (!(least < 1)) return { level: minSafety != null ? 'pass' : 'info', say: held };
   const over =
     safety != null && safety < 1
       ? 'its peak stress is over its strength'
       : 'its peak stress is over its fatigue strength, so a load that comes and goes breaks it in time';
+  const hold =
+    minSafety != null
+      ? `give the analysis a min_safety of 1 or more (such as 2): ${fmt(minSafety)} lets a part that breaks pass`
+      : 'give the analysis a min_safety (such as 2) to hold it to a safety factor';
   return {
     level: 'warn',
-    say: `. Predicted to break: ${over}. Make the part stronger there, or the load smaller, and give the analysis a min_safety (such as 2) to hold it to a safety factor`,
+    say: `${held}. Predicted to break: ${over}. Make the part stronger there, or the load smaller, and ${hold}`,
   };
 }
 // cad optimise: run a problem (with a progress line), then report it and draw it: a 2D layout as an SVG of its

@@ -1,7 +1,7 @@
 // An analysed part whose safety factor is under 1 (its peak stress over its plastic's strength, or its fatigue
 // strength) is predicted to break, and cad check warns of it even when the object asks for no least factor
-// (min_safety); with a factor of 1 or more and no min_safety, fea.strength stays information (issue #750). A seeded
-// defect for fea.strength at warn, with its good twin. The shared helpers are in ./helpers.mjs.
+// (min_safety), or for one under 1 that lets it pass; with a factor of 1 or more and no min_safety, fea.strength stays
+// information (issue #750). The seeded defect is test/defects/fea-strength. The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { workspace, object, write } from './helpers.mjs';
@@ -9,10 +9,16 @@ import { workspace, object, write } from './helpers.mjs';
 // A PLA plate 100 × 10 × 4 mm (its depth 10 mm in the problem's plane), held along its whole root and pushed across
 // its tip. Beam theory: F L (h / 2) / (t h³ / 12) = F × 100 × 5 / 333.3 = 1.5 F MPa at the root's surface, against
 // PLA's 35 MPa across its layers (pla.strength_z).
-function plate(ws, force, supports = [{ at: [0, 0], size: [1, 12] }], analysis = { problem: 'beam' }) {
+function plate(
+  ws,
+  force,
+  supports = [{ at: [0, 0], size: [1, 12] }],
+  analysis = { problem: 'beam' },
+  material = 'pla',
+) {
   write(ws, 'projects/opt/problems/beam.json', {
     title: 'Plate',
-    material: 'pla',
+    material,
     thickness: 4,
     cell: 1,
     volume: 0.9,
@@ -97,6 +103,37 @@ test('with min_safety given, a factor under 1 still fails, as before', () => {
     plate(ws, 30, undefined, { problem: 'beam', min_safety: 1.5 });
     const strength = strengthOf(cad);
     assert.equal(strength.level, 'fail', strength.text);
+  } finally {
+    done();
+  }
+});
+
+test('a min_safety under 1 that lets a part that breaks pass still warns that it is predicted to break', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // 30 N: about 0.78 times PLA's strength, over a min_safety of 0.5
+    plate(ws, 30, undefined, { problem: 'beam', min_safety: 0.5 });
+    const strength = strengthOf(cad);
+    assert.ok(strength.values.safety < 1 && strength.values.safety >= 0.5, `safety ${strength.values.safety}`);
+    assert.equal(strength.level, 'warn', strength.text);
+    assert.match(strength.text, /predicted to break/i);
+    assert.match(strength.text, /min_safety of 1 or more/);
+  } finally {
+    done();
+  }
+});
+
+test('a part under its strength but over its fatigue strength, with no min_safety, warns that it breaks in time', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // aluminium 6061: strength 276 MPa, fatigue strength 96.5. 100 N: about 150 MPa at the root, under the one, over
+    // the other
+    plate(ws, 100, undefined, { problem: 'beam' }, 'al6061');
+    const strength = strengthOf(cad);
+    assert.ok(strength.values.safety >= 1, `safety ${strength.values.safety}`);
+    assert.ok(strength.values.fatigue < 1, `fatigue ${strength.values.fatigue}`);
+    assert.equal(strength.level, 'warn', strength.text);
+    assert.match(strength.text, /over its fatigue strength/);
   } finally {
     done();
   }
