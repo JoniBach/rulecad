@@ -144,3 +144,25 @@ export function projectDigest(project) {
   if (!walk(path.resolve(project), '', 0)) return null;
   return crypto.createHash('sha256').update(JSON.stringify(all)).digest('hex');
 }
+
+/**
+ * A design's code as the tool reads it, for the stages and routes it hands back from the sandbox (issue #746): one
+ * hash of the design's own file and of each file of its project its code imports by a path (importsIn), by its path
+ * in the project and the hash of its bytes, with the list of those files (paths in the project, forward slashes,
+ * sorted). Null where one of them can't be read as the workspace's own file. A sandboxed design's stages are kept for
+ * that hash alone, so a design that is changed, or whose helper is, never reads what the one before handed back.
+ * @param {string} js the design's .js @param {string} project its project's folder
+ * @returns {{ digest: string, imports: string[] } | null}
+ */
+export function designCode(js, project) {
+  const rel = (f) => path.relative(path.resolve(project), f).split(path.sep).join('/'),
+    imports = importsIn(js, project),
+    h = crypto.createHash('sha256');
+  try {
+    for (const f of [path.resolve(js), ...imports])
+      h.update(`${rel(f)}\0${hashOwnFile(notSpecial(f), FILE_BYTES_MOST).hash}\n`);
+  } catch {
+    return null;
+  }
+  return { digest: h.digest('hex'), imports: imports.map(rel) };
+}

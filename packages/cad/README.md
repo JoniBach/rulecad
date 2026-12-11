@@ -609,7 +609,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
-  which no other design reads, under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
+  which no other design reads, nor a later version of this one (the folder is named by the design's code as cad reads
+  it: its file and the files it imports, so stages a design handed back are read only while those read the same, and
+  a design that imports a file by a path built as it runs keeps none), under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
   build (a design that makes more is built all the same, the rest made again next time; a reply that hands back more
   is refused). Each design's folder holds at most 512 MB, and `.cache/stages/` 2 GB in all: past a folder's limit its own
   oldest files go, past the whole cache's the oldest of any design's, so many designs, or one built again and again, can't fill the disk either
@@ -2224,7 +2226,11 @@ A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
-it made for the tool to write. The print checks' findings (printcheck's islands, overhangs and the rest, which slice
+it made for the tool to write. A sandboxed design runs in the same process as the code that works them out, so it
+could hand back any text: its stages are kept for its code alone (its file and the files of its project it imports),
+and an edit of the design, or of a helper it imports, works them out again (the two versions before are kept too, so
+switching a branch and back finds them). A design run in the tool's own process (a trusted workspace) keeps its
+stages across its edits. The print checks' findings (printcheck's islands, overhangs and the rest, which slice
 the part layer by layer) are kept in `.cache/print/`, by the build, the printer's values and printcheck's version and
 code, so a second `cad check` or a `cad release` of a part that has not changed reads them back (`--json` says
 `"refs": { "print": "print checks: cached" }`); the checks of parts printed in place run every time.

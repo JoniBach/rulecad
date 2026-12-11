@@ -192,7 +192,10 @@ function refused(e) {
 // before it is used (checkReply), and the only thing written from it is a stage of the cache: under a key of the form
 // the stage cache makes (@rulecad/flexures cache.mjs: `${name}-${sha256 hex}`, a name such as "physics" or "flood
 // probe"), as a file directly in the design's own stages folder (stageFile), which only that design reads: a key is a
-// hash anyone can work out, so a stage handed back under another design's key must never be read by that design. A
+// hash anyone can work out, so a stage handed back under another design's key must never be read by that design. Nor
+// by a later version of this one: the text under a key can be anything the design chose, so the tool holds what is
+// handed back until it has checked the run against the design's code, and keeps it for that code alone (design.mjs
+// designFolder and heldPuts, issue #746). A
 // reply that is not one the runner makes, or that hands back more stages than a build makes (STAGES_MOST), is refused
 // whole, with nothing written.
 

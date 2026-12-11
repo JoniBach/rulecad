@@ -43,7 +43,7 @@ import * as motors from '@rulecad/motors';
 import { designFrames, framesContext } from './frames.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
-import { importsIn, projectDigest } from './design-reads.mjs';
+import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
 import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
@@ -376,31 +376,100 @@ function inWorkspace(f) {
 }
 
 // A design's own folder of a cache: named by a hash of its file's path in the workspace, so it stays the same when the
-// workspace moves, and one design's results are never read by another. (Since each kept file began with the line that
-// vouches for it, cache-file.mjs sealKept, the hash has a mark of that too, "kept 1": a cad from before, which would
-// read that line as part of a stage's JSON and fail the build, never finds those files, nor this one the older ones.)
-const designFolder = (dir, d) =>
+// workspace moves, and one design's results are never read by another; then by the design's code as the tool reads it
+// (design-reads.mjs designCode: its file and the files it imports), so a changed design, or a design whose helper
+// changed, never reads what the one before handed back (issue #746: a sandboxed design runs in the same process as the
+// libraries that work its stages out, and can hand back any text under any key; a later, plain version of it at the
+// same path read them as cad's own). The name is `<path>-<code>`, so the folders of one design's earlier versions are
+// found and cleared (dropVersions). (Each kept file began with the line that vouches for it, cache-file.mjs sealKept,
+// and the hash of the path has a mark, "kept 2": a cad from before never finds these folders, nor this one the older
+// ones, which clearOldFolders removes.)
+// A design run in the tool's own process (a trusted workspace) is trusted to work its stages out honestly, so its
+// stages are kept across its edits, as before, in a folder of its own (code null: `<path>-trusted`) that no sandboxed
+// run reads or writes.
+const designFolder = (dir, d, code) =>
   path.join(
     dir,
-    crypto
+    `${crypto
       .createHash('sha256')
-      .update(`kept 1\n${path.relative(WS, path.resolve(d.js)).split(path.sep).join('/')}`)
+      .update(`kept 2\n${path.relative(WS, path.resolve(d.js)).split(path.sep).join('/')}`)
       .digest('hex')
-      .slice(0, 16),
+      .slice(0, 16)}-${code ? code.digest.slice(0, 32) : 'trusted'}`,
   );
-// Stages kept before each design had its own folder, directly in .cache/stages/: read by no one now, so cleared once a
-// run (only plain files of the workspace's own folder: never through a link)
-let oldStagesCleared = false;
-function clearOldStages() {
-  if (oldStagesCleared) return;
-  oldStagesCleared = true;
-  for (const f of host.list(STAGES))
-    if (f.endsWith('.json') && ownCacheFile(path.join(STAGES, f)))
+// How many folders of one design's earlier versions a cache keeps besides the one in use (a branch switched to and
+// back finds its stages still there)
+const VERSIONS_KEPT = 2;
+// The folders of a design's earlier versions in a cache (top), past the VERSIONS_KEPT most lately used, are emptied
+// as the design's folder is written: they would be read again only if the design came back to that text exactly. Only the design folders' own plain files, never through a link.
+function dropVersions(top, dir) {
+  const prefix = `${path.basename(dir).split('-')[0]}-`,
+    others = host
+      .list(top)
+      .filter((f) => f.startsWith(prefix) && /^[0-9a-f]{32}$/.test(f.slice(prefix.length)) && path.join(top, f) !== dir)
+      .map((f) => {
+        const p = path.join(top, f);
+        try {
+          return { p, t: host.mtime(p) };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.t - a.t);
+  for (const { p } of others.slice(VERSIONS_KEPT)) emptyFolder(p);
+}
+// A design folder of a cache emptied of its plain files and removed (never through a link: a folder that is a link, or
+// a file that is one, is left)
+function emptyFolder(dir) {
+  if (host.name !== 'memory')
+    try {
+      if (!fs.lstatSync(dir).isDirectory()) return;
+    } catch {
+      return;
+    }
+  for (const f of host.list(dir))
+    if (ownCacheFile(path.join(dir, f)))
       try {
-        host.remove(path.join(STAGES, f));
+        host.remove(path.join(dir, f));
       } catch {
         // (left for another run)
       }
+  if (host.name !== 'memory')
+    try {
+      fs.rmdirSync(dir);
+    } catch {
+      // (not empty, or gone: left)
+    }
+}
+// Stages kept before each design had its own folder, directly in .cache/stages/, and the folders named by a design's
+// path alone (before issue #746: 16 hex digits, no code): read by no one now, so cleared once a run, of each cache
+// written from replies (only plain files of the workspace's own folder: never through a link)
+const oldCleared = new Set();
+function clearOldFolders(top) {
+  if (oldCleared.has(top)) return;
+  oldCleared.add(top);
+  for (const f of host.list(top))
+    if (/^[0-9a-f]{16}$/.test(f)) emptyFolder(path.join(top, f));
+    else if (top === STAGES && f.endsWith('.json') && ownCacheFile(path.join(top, f)))
+      try {
+        host.remove(path.join(top, f));
+      } catch {
+        // (left for another run)
+      }
+}
+// What a store of a cache written from replies does with what a sandboxed design hands back: held (pending) until the
+// tool has seen the design's code read the same after the run as before it, and no file of its project imported that
+// the code didn't name (keep), so stages are never kept under a code they weren't made by; written at once where the
+// design runs in the tool's own process (trusted)
+function heldPuts(write, held) {
+  const pending = new Map();
+  return {
+    put: (k, text) => (held ? pending.set(k, text) : write(k, text)),
+    keep: () => {
+      for (const [k, text] of pending) write(k, text);
+      pending.clear();
+    },
+  };
 }
 // Room for a file of n bytes in a design's own folder (dir) of a cache written from replies (top: .cache/stages or
 // .cache/routes), within what that folder and every design's folder there may hold (kept.mjs STAGES_HELD): the files
@@ -435,8 +504,23 @@ function makeRoom(top, dir, n, held) {
   for (const p of gone) host.remove(p);
   return true;
 }
-function stageStore(d) {
-  const dir = designFolder(STAGES, d);
+// (code: the design's code as designCode reads it; held: a sandboxed design's, whose stages are kept only once the
+// tool has checked the run against that code, heldPuts)
+function stageStore(d, code, held) {
+  if (held && !code) return null; // (a sandboxed design whose code can't be read keeps no stages, nor reads any)
+  const dir = designFolder(STAGES, d, held ? code : null);
+  const write = (k, text) => {
+    const f = stageFile(dir, k);
+    if (!f || !ownCacheFile(f)) return;
+    try {
+      clearOldFolders(STAGES);
+      dropVersions(STAGES, dir);
+      prune(dir, STAGES_KEEP);
+      if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) writeCacheFile(f, text);
+    } catch {
+      // (a cache that can't be written is only slower)
+    }
+  };
   return {
     dir,
     salt: stageSalt,
@@ -449,17 +533,7 @@ function stageStore(d) {
       if (!f || process.env.CAD_NO_CACHE) return undefined;
       return readCacheText(f);
     }, // (CAD_NO_CACHE: computed afresh, and kept)
-    put: (k, text) => {
-      const f = stageFile(dir, k);
-      if (!f || !ownCacheFile(f)) return;
-      try {
-        clearOldStages();
-        prune(dir, STAGES_KEEP);
-        if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) writeCacheFile(f, text);
-      } catch {
-        // (a cache that can't be written is only slower)
-      }
-    },
+    ...heldPuts(write, held),
   };
 }
 const STAGES_KEEP = 60, // (a launcher's physics is 5 MB, its probe 9; a reply may hand back no more than sandbox.mjs STAGES_MOST)
@@ -469,25 +543,30 @@ const STAGES_KEEP = 60, // (a launcher's physics is 5 MB, its probe 9; a reply m
 // (RULECAD_ROUTE_CACHE: .cache/routes/, or a folder the user shares between workspaces). What it routes comes back to
 // be written in the design's own folder only, under a key of the route cache's form (ROUTE_KEY), never through a link
 // (ownCacheFile): the tool can't tell which keys the design really looked up, so a route it hands back is read by
-// that design alone, never by another board or another workspace. None with CAD_NO_CACHE.
-const routeStore = (d) => {
+// that design alone, as its code reads now (designFolder), never by another board, another workspace or a later
+// version of the design. None with CAD_NO_CACHE.
+const routeStore = (d, code) => {
   const shared = process.env.RULECAD_ROUTE_CACHE;
-  if (!shared) return null;
-  const dir = designFolder(paths.cache('routes'), d);
+  if (!shared || !code) return null;
+  const top = paths.cache('routes'),
+    dir = designFolder(top, d, code);
+  const write = (k, text) => {
+    const f = ROUTE_KEY.test(k) && stageFile(dir, k);
+    if (!f || !ownCacheFile(f)) return;
+    try {
+      clearOldFolders(top);
+      dropVersions(top, dir);
+      prune(dir, ROUTES_KEEP);
+      if (makeRoom(top, dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) writeCacheFile(f, text);
+    } catch {
+      // (a cache that can't be written is only slower)
+    }
+  };
   return {
     dir,
     shared,
     nameOf: (f) => routeName(path.basename(f, '.json')),
-    put: (k, text) => {
-      const f = ROUTE_KEY.test(k) && stageFile(dir, k);
-      if (!f || !ownCacheFile(f)) return;
-      try {
-        prune(dir, ROUTES_KEEP);
-        if (makeRoom(paths.cache('routes'), dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) writeCacheFile(f, text);
-      } catch {
-        // (a cache that can't be written is only slower)
-      }
-    },
+    ...heldPuts(write, true),
   };
 };
 // The route cache the tool's own process reads and writes (RULECAD_ROUTE_CACHE: .cache/routes, or a folder the user
@@ -1058,8 +1137,12 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     seats = null, // what v.shapes' seat helpers drew (lib/designshapes.mjs), as findings
     mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
-  const stages = stageStore(d);
-  if (!runsHere(trusted)) {
+  // (a sandboxed design's code as the tool reads it, before the run: its stages and routes are kept for that code alone)
+  const sandboxedRun = !runsHere(trusted),
+    code = sandboxedRun ? designCode(d.js, projectDir) : null,
+    stages = stageStore(d, code, sandboxedRun),
+    routes = pcb && sandboxedRun ? routeStore(d, code) : null;
+  if (sandboxedRun) {
     // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
     // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
     noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
@@ -1079,7 +1162,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
         optional,
         stages,
         bound: { frames: framed, fixings: bound() },
-        board: pcb ? { routes: routeStore(d) } : null,
+        board: pcb ? { routes } : null,
       })
       .catch((e) => {
         throw syntaxAt(e, d);
@@ -1094,6 +1177,15 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     );
     const after = projectDigest(projectDir);
     project = before && before === after ? after : false; // (false: changed as it ran, or unreadable: not kept)
+    // The stages and routes it handed back are kept only for the code they were made by: the design's code reads after
+    // the run as it did before (the folder they go in is named by it), and every file of its project the import hooks
+    // noted is one that code names, not one reached by a path built as it ran, which no reading of the code can tell
+    // before the next run (so a design that imports so keeps none; issue #746)
+    const codeAfter = designCode(d.js, projectDir);
+    if (code && codeAfter?.digest === code.digest && (r.imports || []).every((f) => code.imports.includes(f))) {
+      stages?.keep();
+      routes?.keep();
+    }
     if (pcb) {
       board = r.board;
       mounted = r.mounted;
