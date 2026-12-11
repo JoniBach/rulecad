@@ -20,13 +20,12 @@ import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
+// (the slot nuts that go in through a slot's opening, in the order a clip with no "nut" takes them: a bay's beams are
+// shut at both ends by the beams across them, so a nut that slides in from an end cannot reach a clip's place)
+import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 
 const KEYS = ['sheet', 'thickness', 'bay', 'out', 'pitch', 'nut', 'load', 'door'];
-// The slot nuts that go in through a slot's opening, in the order a clip with no "nut" takes them (as a generated
-// frame's panels and fittings do, @rulecad/frames generate.mjs): a bay's beams are shut at both ends by the beams
-// across them, so a nut that slides in from an end cannot reach a clip's place (frame.nut)
-const THROUGH = ['drop-in', 'roll-in', 'hammer', 't-bolt'];
 const DOOR_KEYS = ['hinge', 'open', 'handle', 'catch', 'latch', 'load'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const mm = (x) => String(+Number(x).toFixed(2)),

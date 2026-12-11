@@ -15,7 +15,8 @@ import { givenFor } from './frames.mjs';
 const mm = (x) => String(+Number(x).toFixed(2)),
   r3 = (x) => +x.toFixed(3);
 const EPS = 1e-3; // mm: a closure this near a nut is where the nut is, not beside it
-const THROUGH = ['drop-in', 'roll-in', 'hammer', 't-bolt']; // (the kinds that go in through the opening, in the order a stand-in is offered)
+/** The slot nut kinds that go in through a slot's opening anywhere along it, in the order one is offered or chosen. */
+export const THROUGH = ['drop-in', 'roll-in', 'hammer', 't-bolt'];
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a');
 
