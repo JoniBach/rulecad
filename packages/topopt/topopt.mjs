@@ -26,6 +26,7 @@ import {
   centreStress,
   vonMises,
   surfaceStress,
+  besideHolds,
 } from '@rulecad/fea';
 
 export { jsBackend };
@@ -1393,6 +1394,10 @@ const VENT = 10; // voids prevented: the virtual temperature's cap, in the even 
 // first step moves 0.05 to 0.2 mm, a working layout 8 to 40 times as far, and the robust PLA inverter that held still
 // under a strain limit 0.17 times as far
 const MOVES = 1;
+// How many more runs a stress-limited optimisation may take, its cells' centres held to a lower limit each time, while
+// its part as drawn reads over the limit at its surface (the tests' cantilever at 30 MPa on 2 mm cells: 3.9% over
+// after one more run, within after two)
+const CORRECT = 2;
 
 /**
  * The problem as a function of the design densities x (one per cell, 0 to 1), at projection sharpness beta:
@@ -1715,7 +1720,11 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // and avoided cells as set), analysed under every load case. Its peak stress over the limited cells, read at their
   // centres (as the limits read it) and at the part's surface (fea's surfaceStress, the reading cad's strength checks
   // use: at the centres, half a cell inside, a bending part's peak reads 10 to 30% low). A grey design's own peak is
-  // of a blurred part; this is the part an outline or surface drawn at half density gives
+  // of a blurred part; this is the part an outline or surface drawn at half density gives. The surface peak is placed
+  // (at, the cell's centre in mm), and where it is beside a support or that case's load (fea's besideHolds, within
+  // 3 mm, as cad's analysis says it), beside says which and away gives the surface peak in the cells beside neither
+  // (null if there are none): stress at a support or load acting on a few cells reads higher the smaller the cells.
+  // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one
   const drawn = (x, beta) => {
     physical(x, beta);
     const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
@@ -1733,9 +1742,17 @@ export function model(spec, { method, backend = jsBackend } = {}) {
       ...(tol ? { tol } : {}),
     });
     let peak = 0,
-      outside = 0;
-    for (const uc of u) {
-      const at = surfaceStress(g, uc, modulus, spec.material.nu, solid).cells;
+      outside = 0,
+      at = -1,
+      near = 0,
+      clear = 0,
+      clearAt = -1,
+      cleared = false;
+    u.forEach((uc, c) => {
+      const surf = surfaceStress(g, uc, modulus, spec.material.nu, solid).cells,
+        // (a mechanism's output is held on a pad as its load is: its cells count as beside the load)
+        force = spec.output ? spec.loads[c].force.map((f, q) => f || spec.output.force[q]) : spec.loads[c].force,
+        mark = besideHolds(g, spec.fixed, force);
       for (let e = 0; e < cells; e++) {
         if (!solid[e] || !limited[e]) continue;
         const o = e * m;
@@ -1745,10 +1762,36 @@ export function model(spec, { method, backend = jsBackend } = {}) {
           st[q] = E * t;
         }
         peak = Math.max(peak, vonMises(st, dim));
-        outside = Math.max(outside, at[e]);
+        if (surf[e] > outside) {
+          outside = surf[e];
+          at = e;
+          near = mark[e];
+        }
+        if (!mark[e]) {
+          cleared = true;
+          if (surf[e] > clear) {
+            clear = surf[e];
+            clearAt = e;
+          }
+        }
       }
-    }
-    return { peak, surface: outside };
+    });
+    const where = (e) => {
+      const index = [e % g.nx, Math.floor(e / g.nx) % g.ny, Math.floor(e / (g.nx * g.ny))];
+      return (spec.origin || [0, 0, 0])
+        .slice(0, dim)
+        .map((o, q) => Math.round((o + (index[q] + 0.5) * g.h) * 100) / 100);
+    };
+    const beside = near === 1 ? 'support' : near === 2 ? 'load' : null,
+      away = cleared ? { stress: clear, at: where(clearAt) } : null;
+    return {
+      peak,
+      surface: outside,
+      ...(at >= 0 ? { at: where(at) } : {}),
+      ...(beside ? { beside, away } : {}),
+      // (every cell beside a support or load: judged on the surface peak, the cautious figure)
+      judged: beside && away ? away.stress : outside,
+    };
   };
   return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }
@@ -2033,8 +2076,15 @@ function climb(sub, lambda, here, direction) {
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
- *   { peak, surface }, the peak of the part as drawn (each cell solid at half density or more, else empty) at the cells'
- *   centres and at its surface (MPa), and warnings says when the result ends more than a tenth grey;
+ *   { peak, surface, at, beside?, away?, judged }, the peak of the part as drawn (each cell solid at half density or
+ *   more, else empty) at the cells' centres and at its surface (MPa), where the surface peak is (mm), and when it is
+ *   beside a support or load (within 3 mm, where stress on a few cells reads higher the smaller they are), which, and
+ *   the surface peak away from them ({ stress, at }, null if every cell is beside one); judged, the figure the limit is
+ *   judged by (the surface peak, or away from supports and loads when it is beside one), and, for the lightest
+ *   layout, within (judged and the optimiser's own peak no more than 2% over the limit), runs (how many times it was
+ *   optimised: more than once when a run's surface read over the limit) and held (the limit the kept run held at the
+ *   cells' centres: lower than the limit when it is one of those later runs); steps counts every run's;
+ *   warnings says when the result ends more than a tenth grey, or over its limit at its surface;
  *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
  *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
  *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
@@ -2042,7 +2092,65 @@ function climb(sub, lambda, here, direction) {
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
  */
-export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}) {
+export function optimise(spec, options = {}) {
+  const started = Date.now(),
+    limit = spec.stress,
+    lightest = limit > 0 && !spec.output,
+    first = optimiseOnce(spec, options);
+  if (!lightest || !first.stress) return first;
+  // The limit is held at the cells' centres (each limit's gradient comes from its own cell), but the part breaks at
+  // its surface, which in a bending member reads higher by about a cell's share, and that is the figure cad check's
+  // min_safety reads. A settled run whose part as drawn reads over the limit there (away from supports and loads) is
+  // run again holding its centres to a lower limit, scaled down by as much as the surface read over, up to CORRECT
+  // times, stopping at the first that keeps to the limit or does not settle; of the settled runs, the one that reads
+  // lowest at the surface is kept. If that is still over, the result says so, with the figure, where it is and by
+  // how much
+  const over = (x) => x.stress.drawn.judged > limit * 1.02,
+    { onStep } = options;
+  let r = first,
+    held = limit,
+    last = first,
+    lastHeld = limit,
+    steps = first.steps,
+    tried = 0;
+  while (tried < CORRECT && last.converged && over(last)) {
+    tried++;
+    lastHeld = (lastHeld * limit) / last.stress.drawn.judged;
+    const done = steps;
+    last = optimiseOnce(
+      { ...spec, stress: lastHeld },
+      {
+        ...options,
+        ...(onStep ? { onStep: (st) => onStep({ ...st, step: done + st.step, steps: done + st.steps }) } : {}),
+      },
+      limit,
+    );
+    steps += last.steps;
+    if (last.converged && last.stress.drawn.judged < r.stress.drawn.judged) {
+      r = last;
+      held = lastHeld;
+    }
+  }
+  const d = r.stress.drawn,
+    within = r.stress.peak <= limit * 1.02 && d.judged <= limit * 1.02,
+    place = (p) => `(${p.map(fmt).join(', ')})`;
+  const warnings = [...(r.warnings || [])];
+  if (d.judged > limit * 1.02)
+    warnings.push(
+      `As drawn, the part's surface peaks at ${fmt(d.judged)} MPa at ${place(d.beside ? d.away.at : d.at)}${d.beside ? ` away from supports and loads (${fmt(d.surface)} MPa beside ${d.beside === 'support' ? 'a support' : 'the load'})` : ''}, ${fmt((d.judged / limit - 1) * 100)}% over the limit of ${fmt(limit)} MPa: the optimiser holds the limit at the cells' centres, half a cell inside the surface, where a bending part reads lower${tried ? `, and ${tried === 1 ? 'a second run' : `${tried} more runs`} holding them lower (down to ${fmt(lastHeld)} MPa) did not bring the surface within it` : first.converged ? '' : ', and the run stopped before it settled'}. This is the figure cad check's min_safety reads: give a lower limit, or smaller cells, and check the part before making it`,
+    );
+  return {
+    ...r,
+    stress: { ...r.stress, limit, held, within, runs: 1 + tried },
+    ...(warnings.length ? { warnings } : {}),
+    steps,
+    seconds: (Date.now() - started) / 1000,
+  };
+}
+
+// One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
+// result is reported against, where the run holds a lower one
+function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}, asked = spec.stress) {
   const started = Date.now(),
     m = model(spec, { method, backend }),
     { cells, passive } = m;
@@ -2447,7 +2555,7 @@ export function optimise(spec, { onStep, method, backend = jsBackend, tol = 0.01
   const warnings =
     final.stress && greyShare > GREY
       ? [
-          `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(spec.stress)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
+          `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(asked)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
         ]
       : [];
   // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the

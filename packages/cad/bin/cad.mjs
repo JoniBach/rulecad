@@ -668,7 +668,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     cells = r.dim === 3 ? `${r.grid.nx} × ${r.grid.ny} × ${r.grid.nz}` : `${r.grid.nx} × ${r.grid.ny}`;
   const lines = [
     `${p.material.name}${r.dim === 2 ? `, ${fmt(r.thickness)} mm thick` : ''}: ${r.cases.map((c) => (c.moment ? `${c.name} ${sig((c.angle * 180) / Math.PI)}° (${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°)` : `${c.name} ${sig(c.deflection)} mm (${sig(c.stiffness)} N/mm)`)).join(', ')}`,
-    `${fmt(r.volume * 100)}% of the space, ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? '' : ' (stopped: not settled)'}${r.overhang ? `, printable built ${r.overhang}` : ''}${r.stress ? `, peak stress ${sig(r.stress.peak)} MPa (limit ${sig(r.stress.limit)})` : ''}${r.dropped ? `; ${r.dropped.length} loose ${r.dropped.length === 1 ? 'piece' : 'pieces'} dropped (${sig(r.dropped.reduce((t, v) => t + v, 0))} mm³)` : ''}${r.emptied ? `; ${r.emptied} ${r.emptied === 1 ? 'cell' : 'cells'} that wouldn't print emptied` : ''}${r.cleared ? `; sliced as the printer will, ${r.cleared} ${r.cleared === 1 ? 'cell' : 'cells'} under islands emptied` : ''}`,
+    `${fmt(r.volume * 100)}% of the space, ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? '' : ' (stopped: not settled)'}${r.overhang ? `, printable built ${r.overhang}` : ''}${r.stress ? `, peak stress ${sig(r.stress.peak)} MPa (limit ${sig(r.stress.limit)}${r.stress.within === false ? ', over it at its surface' : ''})` : ''}${r.dropped ? `; ${r.dropped.length} loose ${r.dropped.length === 1 ? 'piece' : 'pieces'} dropped (${sig(r.dropped.reduce((t, v) => t + v, 0))} mm³)` : ''}${r.emptied ? `; ${r.emptied} ${r.emptied === 1 ? 'cell' : 'cells'} that wouldn't print emptied` : ''}${r.cleared ? `; sliced as the printer will, ${r.cleared} ${r.cleared === 1 ? 'cell' : 'cells'} under islands emptied` : ''}`,
     ...(r.unsupported > 0.01
       ? [
           `${fmt(r.unsupported * 100)}% of the kept regions has nothing holding it up (at ${r.overhang ? "the printer's overhang limit" : '45°'} or less): give the part more material to stand them on, or keep less`,
@@ -720,14 +720,22 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
   else if (r.stress)
     console.log(
-      `  peak stress ${sig(r.stress.peak)} MPa, the limit ${sig(r.stress.limit)} MPa${r.stress.peak > r.stress.limit * 1.02 ? ': over it (raise the volume, ease the limit, or use a smaller cell)' : ''}`,
+      `  peak stress ${sig(r.stress.peak)} MPa, the limit ${sig(r.stress.limit)} MPa${r.stress.held < r.stress.limit ? ` (held to ${sig(r.stress.held)} MPa at the cells' centres, optimised ${r.stress.runs} times: the first read over the limit at its surface)` : ''}${r.stress.peak > r.stress.limit * 1.02 ? ': over it (raise the volume, ease the limit, or use a smaller cell)' : ''}`,
     );
   // The part as drawn (each cell solid or empty at half density): at the cells' centres, as the limit reads it, and at
-  // its surface, as cad check's strength checks read it
-  if (r.stress?.drawn)
+  // its surface, as cad check's strength checks read it, said beside a support or load as cad's analysis says it; the
+  // limit is judged at the surface, away from them (topopt's stress.within)
+  if (r.stress?.drawn) {
+    const d = r.stress.drawn,
+      at = (pt) => (pt ? ` at (${pt.map(fmt).join(', ')})` : '');
     console.log(
-      `  as drawn, peak stress ${sig(r.stress.drawn.peak)} MPa at the cells' centres, ${sig(r.stress.drawn.surface)} MPa at its surface (what cad check's min_safety reads)`,
+      `  as drawn, peak stress ${sig(d.peak)} MPa at the cells' centres, ${sig(d.surface)} MPa at its surface${at(d.at)} (what cad check's min_safety reads)${d.beside ? `, beside ${d.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${d.away ? `${sig(d.away.stress)} MPa${at(d.away.at)}` : 'every cell is beside one'})` : ''}`,
     );
+    if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
+      console.log(
+        `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
+      );
+  }
   if (r.stress?.copies)
     console.log(
       `  made a little thin, peak stress ${sig(r.stress.copies.eroded)} MPa; a little thick, ${sig(r.stress.copies.dilated)} MPa${Math.max(r.stress.copies.eroded, r.stress.copies.dilated) > r.stress.limit * 1.02 ? ` (over the limit: ${p.problem?.robust ? 'a smaller cell or a looser limit' : 'give the problem robust: true'})` : ''}`,

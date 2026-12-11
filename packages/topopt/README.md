@@ -192,15 +192,26 @@ Stiffness alone puts material in sharp inside corners, where stress concentrates
 ```js
 const spec = discretise({ ...problem, volume: undefined, stress: 13 }); // pla.strength / 3
 const result = optimise(spec);
-result.stress;     // { peak, limit, drawn: { peak, surface }, copies }: MPa
+result.stress;     // { peak, limit, held, within, runs, drawn: { peak, surface, at, beside, away, judged }, copies }: MPa
 result.grey;       // the share of design cells neither empty nor solid: under 0.1 is a clear part
 ```
 
 `peak` is the largest stress in the cells at least half solid, analysed as the optimiser sees the design, grey cells
 and all. `drawn` analyses the part an outline drawn at half density gives (each cell solid or empty): `drawn.peak` at
 the cells' centres, as the limit reads it, and `drawn.surface` at the part's surface, as cad's strength checks read it
-(fea's surface stress). Compare a limit with cad's `min_safety` by `drawn.surface`. Where the result ends more than a
-tenth grey, `result.warnings` says so: its peak is a blurred part's; check it again on smaller cells.
+(fea's surface stress), with `drawn.at` where the surface peak is (mm). Where the result ends more than a tenth grey,
+`result.warnings` says so: its peak is a blurred part's; check it again on smaller cells.
+
+The limit is judged at the surface, as cad's `min_safety` reads a part: `drawn.judged` is the surface peak, or, when
+that peak is beside a support or load (`drawn.beside`, `'support'` or `'load'`: within 3 mm of a held or loaded node,
+never under one ring of cells, fea's `besideHolds`), the surface peak away from them (`drawn.away`, `{ stress, at }`,
+null if every cell is beside one). Stress where a support or load acts on a few cells reads higher the smaller the
+cells, so a peak there means little on its own; cad's analysis says it the same way. `within` is true when
+`drawn.judged` and `peak` are both no more than 2% over the limit. A settled run whose part reads over at its surface
+is optimised again from the start, holding the cells' centres to the limit scaled down by as much as the surface read
+over (`held`), up to twice more (`runs`, 1 to 3), stopping at the first that keeps to it or does not settle; the run
+that reads lowest at its surface is kept, and `steps` counts every run's. If that is still over, `within` is false and
+`result.warnings` gives the figure, where it is and by how much.
 
 - **How:** each cell's stress at its centre, as if solid, gets its own limit, scaled by its density so an empty cell's
   limit vanishes (Senhora, Giraldo-Londoño, Menezes, Paulino 2020). An augmented Lagrangian keeps them all: every 5
@@ -212,8 +223,8 @@ tenth grey, `result.warnings` says so: its peak is a blurred part's; check it ag
   multipliers held and the move limit halved, and stops once under a tenth of the design is grey and the limit holds
   (the cantilever: 8% grey, with about a fifth less material). If no step does both, the least grey design that kept the limit
   is kept, and reported as grey. A run stopped by its step count before it settled is not sharpened.
-- **Cost:** about a thousand steps, each with two solves, against about two hundred with one for the stiffest layout.
-  Start on coarse cells.
+- **Cost:** about a thousand steps, each with two solves, against about two hundred with one for the stiffest layout,
+  and two or three times that for a part optimised again to bring its surface within the limit. Start on coarse cells.
 - **Supports and loads:** every cell is limited, those where the part is held and loaded too, so give them some area
   (a hole's edge, a pad): a force on a point is an unlimited stress there.
 
@@ -237,12 +248,19 @@ falls by 44%. Two things to know:
   with that margin in mind.
 - **It may not settle within its steps.** This one ran its 1,000 steps with the peak hovering 5% over the limit, so
   it was not sharpened (it ended 9.2% grey all the same). As drawn, its peak is 28.5 MPa at the cells' centres and
-  34.8 MPa at the surface, the reading cad's `min_safety` uses: compare a limit with cad's checks by the surface one.
-- **The limit is on each cell's centre, which reads low in bending.** fea's surface stress, which cad's analysis
+  34.8 MPa at the surface, at the inside corner, the reading cad's `min_safety` uses: its result says it is over
+  (`within` false, and a warning: 39% over the limit). A run that did not settle is not optimised again; on 2 mm
+  cells, where the first run settles 23% over at its surface (30.8 MPa, on the upright arm, 43% of the space), the
+  third run keeps to it (24.8 MPa) with 69% of the space.
+- **The limit is held at each cell's centre, which reads low in bending.** fea's surface stress, which cad's analysis
   and every strength check of the kit read, is higher in a member that bends, by about a cell's share (27% on four
   cells through, 10% on ten). The limits keep the centre reading, as each one's gradient comes from its own cell's
-  movements, where the surface stress averages each corner over the cells round it. Set the limit with that margin
-  in mind, and check the part as made (cad's `analysis` with `min_safety`).
+  movements, where the surface stress averages each corner over the cells round it, and is not smooth in the
+  densities. So the result is judged at the surface, and optimised again under a lower centre limit where it reads
+  over (above). How far the surface reads over is not steady from one limit to the next (the tests' cantilever on
+  2 mm cells, one run each: 4% under to 26% over between 21 and 30 MPa), so a run again can come out much heavier, and
+  a run under a limit too low to settle in its steps (the cantilever at 17 MPa: not in 1,000) is not kept. Check the part
+  as made (cad's `analysis` with `min_safety`).
 - **Stress at each cell's corners does not round it either.** Limiting every cell at its four corners, where a sharp
   corner's stress shows, in place of its centre, was tried on 2 mm cells: at 25 MPa the peak as made fell from 33.7 to
   28.9 MPa, but the corner stayed solid, and at 20 MPa the run did not settle (a peak of 109 MPa). It is not built in.
