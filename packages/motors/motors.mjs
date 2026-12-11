@@ -5,7 +5,8 @@
 //
 // Every motor is one rule set in @rulecad/rules, so its numbers are open data and live there, not here. A motor is
 // drawn with its mounting face at z = 0, its shaft on the z axis at the origin, pointing up +z. Units: mm, degrees,
-// N m, rpm, kg.
+// N m (as data sheets give torque; performance() gives N·mm beside it, torqueNmm, the unit of every torque in the
+// kit's design libraries), rpm, kg.
 import jscad from '@jscad/modeling';
 import nema17 from '@rulecad/rules/nema17.json' with { type: 'json' };
 import nema14 from '@rulecad/rules/nema14.json' with { type: 'json' };
@@ -937,8 +938,10 @@ function used(m, names, rests) {
  * @param {Motor} m
  * @param {{ speed?: number, ratio?: number, efficiency?: number, supply?: number, volts?: number }} [p] speed: the output's, rpm (default 0, standing still);
  *   ratio: of the gears after the motor, input turns per output turn (default 1); efficiency: of those gears, 0 to 1 (default 1); supply: a stepper's driver supply, volts
- * @returns {{ output: { torque: number, speed: number }, motor: { torque: number, speed: number }, limit: number, ratio: number, efficiency: number, rests: string[], how: string, findings: object[] }}
- *   limit: the fastest the output can go; rests: the kinds of figure the answer rests on
+ * @returns {{ output: { torque: number, torqueNmm: number, speed: number }, motor: { torque: number, torqueNmm: number, speed: number }, limit: number, ratio: number, efficiency: number, rests: string[], how: string, findings: object[] }}
+ *   torque: N·m, as data sheets give it; torqueNmm: the same in N·mm, the unit of every torque in the kit's design
+ *   libraries (gears' strength, flexures' models, fixings), to hand to them as it is; speed: rpm; limit: the fastest
+ *   the output can go; rests: the kinds of figure the answer rests on
  */
 export function performance(m, p = {}) {
   const what = 'performance';
@@ -1019,8 +1022,8 @@ export function performance(m, p = {}) {
     );
   const motorTorque = n > limit ? 0 : torque;
   return {
-    output: { torque: motorTorque * ratio * efficiency, speed },
-    motor: { torque: motorTorque, speed: n },
+    output: { torque: motorTorque * ratio * efficiency, torqueNmm: motorTorque * ratio * efficiency * 1000, speed },
+    motor: { torque: motorTorque, torqueNmm: motorTorque * 1000, speed: n },
     limit: limit / ratio,
     ratio,
     efficiency,

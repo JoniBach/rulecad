@@ -126,7 +126,7 @@ export function tubeFourBarModel(p, m) {
     k = layoutOf(what, p);
   if (!(m && m.E > 0))
     refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf(what, m, { optional: true, code: 'developable.material' });
+  m = materialOf(what, m, { optional: true, code: 'developable.material' });
   // the web as drawn: thin for l - 2 rr, then thickening through the pockets' round corners, so it bends as a web of the
   // length that holds the same energy, l_eff = ∫ (t / t(x))³ dx (the peak strain, at the thin part, follows the same l_eff)
   const lEff = webLength(k),
@@ -294,7 +294,11 @@ export function tubeFourBar(p) {
  */
 export function tubeFourBarFindings(p, printer, material, model, o = {}) {
   if (material != null)
-    materialOf('tubeFourBarFindings', material, { optional: true, modulus: false, code: 'developable.material' });
+    material = materialOf('tubeFourBarFindings', material, {
+      optional: true,
+      modulus: false,
+      code: 'developable.material',
+    });
   const k = layoutOf('tubeFourBarFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
@@ -485,7 +489,7 @@ export function coneFourBarModel(p, m) {
     k = coneLayout(what, p);
   if (!(m && m.E > 0))
     refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf(what, m, { optional: true, code: 'developable.material' });
+  m = materialOf(what, m, { optional: true, code: 'developable.material' });
   const lEff = webLength(k),
     hinge = livingHingeModel({ flex: lEff, thickness: k.t, width: k.slant }, m),
     K = hinge.stiffness,
@@ -688,7 +692,11 @@ export function coneFourBarFindings(p, printer, material, model, o = {}) {
   const k = coneLayout('coneFourBarFindings', p);
   printerOf('coneFourBarFindings', printer, { code: 'developable.printer', also: ['overhang'] });
   if (material != null)
-    materialOf('coneFourBarFindings', material, { optional: true, modulus: false, code: 'developable.material' });
+    material = materialOf('coneFourBarFindings', material, {
+      optional: true,
+      modulus: false,
+      code: 'developable.material',
+    });
   const out = tubeFourBarFindings({ ...p, radius: k.R1, turn: undefined }, printer).filter(
       (x) => x.code !== 'developable.direction',
     ),

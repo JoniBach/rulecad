@@ -1,7 +1,8 @@
 // One tooth analysed: the tooth and a slice of rim under it as a flat part of finite elements (@rulecad/fea, plane
 // stress), the rim's cut edges held, the load at the tip along the line of action. The peak stress at the root, with
 // the fillet and the printed shape as they are, against Lewis's number, which leaves the fillet's concentration out.
-import { grid, analyse, positions } from '@rulecad/fea';
+import { grid, analyse, positions, material as asMaterial } from '@rulecad/fea';
+import { torqueNmm } from './torque.mjs';
 import { gearModel, spurProfile, lewisFactor } from './core.mjs';
 
 const fmt = (x, d = 1) => String(+x.toFixed(d));
@@ -25,9 +26,13 @@ const toSeg = ([px, py], [ax, ay], [bx, by]) => {
  * A tooth's root stress by finite elements, at a torque on the gear.
  * @param {object} p the gear's parameters (as gearModel takes them)
  * @param {{ width: number, torque: number, material: { E: number, nu: number, strength?: number, name?: string }, cells?: number }} o
- *   cells: across a module (16)
+ *   torque: on the gear, N·mm (a motor's N·m times 1000; under half a N·mm, which shows as 0 N·m, is refused);
+ *   material: { E, nu } in MPa, or a rule set's { modulus, poisson }, or the rule set itself (@rulecad/fea's
+ *   material()); cells: across a module (32)
  */
 export function toothStress(p, { width, torque, material, cells = 32 } = {}) {
+  material = asMaterial(material);
+  if (torque !== undefined) torqueNmm('toothStress', torque);
   const fine = solveTooth(p, { width, torque, material, cells }),
     coarse = solveTooth(p, { width, torque, material, cells: Math.round(cells * 0.75) });
   const change = fine.peak / coarse.peak - 1,

@@ -54,8 +54,10 @@ head in a seat 6 mm across and 3 mm deep. The screw weighs about 1.1 g.
 
 Most functions come in pairs, as in `@rulecad/motors`. `holeModel` gives the numbers, what they rest on, and findings
 in the kit's one shape (`level`, `text`, `code`, `values`, `refs`). `hole` gives the JSCAD solid, with the same model
-on it as `.model`. Lengths are in mm, angles in degrees, masses in grams, forces in newtons, torques in newton metres
-and stresses in MPa.
+on it as `.model`. Lengths are in mm, angles in degrees, masses in grams, forces in newtons, torques in newton
+millimetres (N·mm, as in every design library of the kit: a torque wrench's 0.5 N·m is 500) and stresses in MPa. The
+findings say a torque in N·mm with N·m beside it. A tightening torque under a hundredth of what tightens the screw
+fully is refused as a figure in N·m given by mistake.
 
 | Section | Functions |
 |---|---|
@@ -480,7 +482,7 @@ or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium o
 | `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor |
 | `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it under half the strength, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below). It passes at or under half the strength of what the head sits on (`fixings.load_margin`), warns between half and all of it, and fails over it; `limit` and `most` are the full strength and what the seat takes at it, so tighten to half of `most` |
 | `lengthFor(stack, m, { into })` | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud |
-| `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` and `moment` are on the part they hold, `z` along the screws and positive pulling it off |
+| `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` (N) and `moment` (N·mm) are on the part they hold, `z` along the screws and positive pulling it off |
 | `screwLoad(m, { tension, shear, depth, material, hole, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
 
 The screw is class 8.8 steel as its rule set gives it. `screw: 'stainless'` takes the A2-70 figure, and
@@ -505,8 +507,8 @@ import { engagement, stripping, preload, torqueFor, seating, lengthFor } from '@
 console.log(engagement('M3', { depth: 6, material: 'pla' }).need);           // 6 mm is short: 7.5 mm would do
 const s = stripping('M3', { depth: 6, material: 'pla' });
 console.log(s.strip, s.proof, s.margin, s.depthFor);                         // the thread goes first
-console.log(preload('M3', { torque: 0.5 }).force, torqueFor('M3', { force: 500 }).torque);
-const seat = seating('M3', { head: 'cap', material: 'pla', torque: 0.5 });
+console.log(preload('M3', { torque: 500 }).force, torqueFor('M3', { force: 500 }).torque);
+const seat = seating('M3', { head: 'cap', material: 'pla', torque: 500 });
 console.log(seat.pressure, seat.limit, seat.washer.pressure, seat.most.torque);
 const fit = lengthFor(6, 'M3', { into: 'insert' });
 console.log(fit.name, '|', fit.findings[1].text);
@@ -515,16 +517,16 @@ console.log(fit.name, '|', fit.findings[1].text);
 ```text
 7.5
 999.9 2917.9 0.34 17.5
-833.3 0.3
-78.9 35 28.9 0.222
+833.3 300
+78.9 35 28.9 222
 M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5.7 mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead)
 ```
 
 So an M3 screw 6 mm into PLA strips its thread at about 1,000 N, 0.34 of the 2,918 N the screw itself holds, and
 17.5 mm of thread would match the screw: PLA is read at its strength across its layers, 35 MPa, the weaker way of the
-print. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past PLA's 35 MPa,
-and it fails: an M3 washer brings it to 28.9 MPa, within 35 but more than half of it. The seat takes 0.222 N·m bare,
-so tighten to 0.11 N·m at most, half that: a strength is an estimate and a torque's clamp scatters by a quarter to a
+print. Tightened to 500 N·mm (0.5 N·m) it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past
+PLA's 35 MPa, and it fails: an M3 washer brings it to 28.9 MPa, within 35 but more than half of it. The seat takes
+222 N·mm (0.222 N·m) bare, so tighten to 110 N·mm at most, half that: a strength is an estimate and a torque's clamp scatters by a quarter to a
 third, so a seat is held to half its strength (`fixings.load_margin`), as cad's seat check holds it. Through a 6 mm
 plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.

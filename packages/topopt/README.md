@@ -24,6 +24,9 @@ result.cases;      // [{ name: 'down', deflection (mm along the load), stiffness
 const loops = outlines(spec.grid, result.density, spec.origin);   // closed loops, solid on the left
 ```
 
+The material is `{ E, nu }` in MPa, or one from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the
+rule set itself, read through `@rulecad/fea`'s `material()`.
+
 A flat problem's region can be a box (`size`, x and y), a disc (`at`, `r`), a polygon (`points`), or a cylinder along
 z, which is a disc on the plate. Supports, loads and the output can be any of them: a support or load acts on the nodes
 inside it or within three quarters of a cell of it (`growRegion(region, mm)` grows a region by that rule), and a load

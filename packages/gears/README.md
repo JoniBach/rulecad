@@ -249,18 +249,24 @@ are estimates until a printed sampler measures them.
 stress at a tooth's root with the whole load at its tip, σ = F_t / (b m Y), Y the Lewis form factor for its teeth
 (`lewisFactor(z)`). Given a torque (N·mm), it says the stress and how far under the material's strength
 (`gear.strength`: a warn under the safety factor, 2 by default; a fail past the strength). Without one, it says the
-torque the gear carries at the safety factor. Helical teeth are read in their normal section; a speed (rpm) adds
-Barth's velocity factor.
+torque the gear carries at the safety factor (`torque`, N·mm). Helical teeth are read in their normal section; a speed
+(rpm) adds Barth's velocity factor.
+
+Every torque in the kit's design libraries is in N·mm: a motor's N·m times 1000. `@rulecad/motors`' `performance`
+gives both, `torque` in N·m and `torqueNmm`: hand the gears `torqueNmm`. A torque under half a N·mm, which shows as
+0 N·m, is refused, saying the unit: a NEMA 17's 0.417 N·m handed in as it came once passed 1,560 times under PLA's
+strength, where its 417.2 N·mm warns.
 
 ```js
 strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: 500 });
-// at 0.5 N·m the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
+// at 500 N·mm (0.5 N·m) the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
 ```
 
 It is a first number. A printed tooth is weaker than a moulded one where its layers and voids are, and stronger than
 Lewis says where the root fillet and its neighbours share the load. Where it matters, print one and load it.
 
-Where it matters, `toothStress(params, { width, torque, material: { E, nu, strength } })` analyses one tooth by
+Where it matters, `toothStress(params, { width, torque, material: { E, nu, strength } })` (torque in N·mm; the material
+as `{ E, nu }`, a rule set's `{ modulus, poisson }`, or the rule set from `@rulecad/rules` itself) analyses one tooth by
 finite elements (`@rulecad/fea`, plane stress): the tooth and a slice of rim, the rim's cut edges held, the load at
 the tip along the line of action. It gives the peak stress at the root of the loaded side, with the fillet as drawn,
 and runs a grid a third coarser to say whether it has settled (`gear.fe.coarse` when it moved over 5%). For 18 teeth

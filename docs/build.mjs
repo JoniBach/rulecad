@@ -68,8 +68,8 @@ const browser = {
   'keyboard-layout': ['keyboard-layout.mjs'],
   'model-link': ['model-link.mjs'],
   versions: ['versions.mjs'],
-  fea: ['fea.mjs'],
-}; // (fea: frames bends a printed fitting with it)
+  fea: ['fea.mjs', 'material.mjs'],
+}; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs)
 for (const [dir, files] of Object.entries(browser))
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', f));
 // topopt runs in a worker on its page, and a worker cannot use the page's import map: its import of @rulecad/fea points

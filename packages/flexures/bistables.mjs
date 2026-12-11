@@ -266,8 +266,8 @@ export function tiltedBistable(p, { part = 'all' } = {}) {
 export function tiltedBistableModel(p, m, o = {}) {
   const what = 'tiltedBistableModel',
     k = tiltedLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
@@ -570,8 +570,8 @@ function geometry(k) {
 export function buckledSwitchModel(p, m, o = {}) {
   const what = 'buckledSwitchModel',
     k = switchLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
@@ -1022,8 +1022,8 @@ const holdAt = (S, sq, push, start) => {
 // (stiffness goes as 1 / l³) on the leaves alone set it
 const springCache = new Map();
 function cellSpring(p, m, what) {
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const key = JSON.stringify([p, m.E, m.strainLimit]);
   if (springCache.has(key)) return springCache.get(key);
   const k = cellLayout(p, what),
@@ -1365,8 +1365,8 @@ function restsOf(curve) {
 export function tiltedTristableModel(p, m, o = {}) {
   const what = 'tiltedTristableModel',
     k = tristableLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const steps = o.steps ?? 120;
   if (!(Number.isInteger(steps) && steps >= 20))
     throw new Error(`${what}: steps is a whole number, 20 or more (got ${JSON.stringify(o.steps)})`);

@@ -322,8 +322,8 @@ export function butterflyBeams(p, E, { rounds = true } = {}) {
 export function butterflyPivotModel(p, m) {
   const what = 'butterflyPivotModel',
     k = butterflyLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m, { optional: true });
+  m = need(what, {}, m);
+  m = materialOf(what, m, { optional: true });
   const I = (k.w * k.t ** 3) / 12,
     q = k.a / k.L,
     stage = 2 * ((4 * m.E * I) / k.L) * (1 + 3 * q + 3 * q * q),
@@ -492,8 +492,8 @@ export function xyThetaStage(p) {
 export function xyThetaStageModel(p, m, o = {}) {
   const what = 'xyThetaStageModel',
     k = xyThetaLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   if (!o || typeof o !== 'object') throw new Error(`${what}: the options are an object { travel? }`);
   const tv = o.travel;
   if (
@@ -813,8 +813,8 @@ export function rollingJoint(p, { part = 'all' } = {}) {
 export function rollingJointModel(p, m) {
   const what = 'rollingJointModel',
     k = rollingLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m, { optional: true });
+  m = need(what, {}, m);
+  m = materialOf(what, m, { optional: true });
   const bend = k.t / (2 * k.rho),
     stretch = k.stretch / (2 * (k.rho * k.beta + k.sb));
   const each = bend + stretch;

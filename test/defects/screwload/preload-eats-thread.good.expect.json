@@ -1,6 +1,6 @@
 {
   "check": "screwload",
-  "about": "the same screw tightened to 0.29 N m clamps with 483 N, so the thread holds the preload and the pull twice over",
+  "about": "the same screw tightened to 290 N·mm (0.29 N m) clamps with 483 N, so the thread holds the preload and the pull twice over",
   "finding": "fixings-1",
   "code": "screwLoad.margin",
   "level": "pass",

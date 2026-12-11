@@ -166,7 +166,7 @@ export function neckHingeModel(p, m) {
     b = size('neckHingeModel', p, 'depth', "the sheet's thickness");
   if (!(m && m.E > 0))
     refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf('neckHingeModel', m, { optional: true, code: 'kirigami.material' });
+  m = materialOf('neckHingeModel', m, { optional: true, code: 'kirigami.material' });
   const rho = r / w;
   if (!(rho >= RHO[0] - 1e-9 && rho <= RHO[1] + 1e-9))
     refuse(
@@ -278,7 +278,7 @@ export function rotatingSquaresModel(p, m) {
     { a, w, b, r, reach, s, alpha0: a0, n, m: rows } = S;
   if (!(m && m.E > 0))
     refuse('kirigami.material', `rotatingSquaresModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf('rotatingSquaresModel', m, { optional: true, code: 'kirigami.material' });
+  m = materialOf('rotatingSquaresModel', m, { optional: true, code: 'kirigami.material' });
   const neck = neckHingeModel({ neck: w, radius: r, depth: b }, m),
     K = neck.stiffness,
     N = (n - 1) * rows + n * (rows - 1);
@@ -367,7 +367,7 @@ export function rotatingSquaresModel(p, m) {
  */
 export function kirigamiFindings(p, printer, material, model) {
   if (material != null)
-    materialOf('kirigamiFindings', material, { optional: true, modulus: false, code: 'kirigami.material' });
+    material = materialOf('kirigamiFindings', material, { optional: true, modulus: false, code: 'kirigami.material' });
   const { w, g, b } = sheetOf('kirigamiFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });

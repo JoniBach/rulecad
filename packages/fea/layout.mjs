@@ -19,6 +19,8 @@
 //   Σ_k max(0, σt bᵢ·u_k, −σc bᵢ·u_k) > l_i + s,
 // its virtual strain past the limit, which is the test members are added by.
 
+import { material as asMaterial } from './material.mjs';
+
 /** @typedef {[number, number, number]} Vec3 */
 /** @typedef {{ at: number[], r: number, through?: boolean }} LayoutAvoid a ball (a circle in a flat layout) no node or member may enter: centre, mm, and radius; through: members may pass through it and only nodes are kept out (a wheel that stays straddle) */
 /** @typedef {{ node: string | number, force: number[] }} LayoutLoad a force, N, at a node: [x, y, z] (or [x, y] in a flat layout) */
@@ -860,15 +862,16 @@ const vec3 = (f) => /** @type {Vec3} */ ([f[0] ?? 0, f[1] ?? 0, f[2] ?? 0]);
  * not push it (`loose: 'hold'`).
  * @param {ReturnType<typeof layout>} result
  * @param {{ material: { E: number, nu?: number, G?: number, density?: number, strength?: number }, section?: object, ends?: 'rigid' | 'pinned' }} o
- *   material: the members' (E in MPa); section: one section for every member in place of the round bars; ends:
+ *   material: the members' (E in MPa; a rule set's { modulus, poisson }, or the rule set itself, as material() takes it); section: one section for every member in place of the round bars; ends:
  *   'rigid' (welded, brazed or bonded: the default) or 'pinned' (each member's ends free to turn: one 'ball', one 'pinned')
  * @returns {{ model: object, cases: { label: string, loads: { node: string, force: Vec3 }[] }[], members: string[] }}
  *   model: nodes, elements (ids as the layout's members), supports, the first case's loads and loose: 'hold';
  *   cases: every case as sizing takes it; members: the element ids
  */
 export function layoutFrame(result, o = {}) {
-  const r = isLayout(result, 'layoutFrame');
-  if (!o.material || !(o.material.E > 0))
+  const r = isLayout(result, 'layoutFrame'),
+    mat = asMaterial(o.material);
+  if (!mat || !(mat.E > 0))
     refuse(
       'input',
       `layoutFrame needs the members' material: { E, nu, density, strength } with E in MPa above 0 (got ${said(o.material)})`,
@@ -886,7 +889,7 @@ export function layoutFrame(result, o = {}) {
     a: m.a,
     b: m.b,
     section: o.section ?? bar(m.area),
-    material: { ...o.material },
+    material: { ...mat },
     ...(ends ? { ends } : {}),
   }));
   const supports = Object.fromEntries(

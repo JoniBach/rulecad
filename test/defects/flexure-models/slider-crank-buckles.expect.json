@@ -1,0 +1,8 @@
+{
+  "check": "flexure-models",
+  "about": "the slider-crank driven with 200 N·m (200,000 N·mm, the README's 200 read in the unit it once took): the coupler pushes 14,750 N through joints 6 mm long that buckle at about 870 N, and every check once passed",
+  "finding": "gap-finish-unverified-units-5",
+  "code": "linkage.buckle",
+  "level": "fail",
+  "text": "it buckles"
+}

@@ -27,6 +27,7 @@ import {
   vonMises,
   surfaceStress,
   besideHolds,
+  material as asMaterial,
 } from '@rulecad/fea';
 
 export { jsBackend };
@@ -47,7 +48,8 @@ export { jsBackend };
  * @property {Support[]} supports
  * @property {Load[]} loads each in its load case (default "load"); cases are optimised together
  * @property {Record<string, number>} [cases] each case's weight (default 1)
- * @property {{ E: number, nu: number }} material
+ * @property {{ E: number, nu: number }} material Young's modulus (MPa) and Poisson's ratio: a rule set's
+ *   { modulus, poisson }, or the rule set itself, is read the same (@rulecad/fea's material())
  * @property {number} [thickness] mm, for a 2D problem
  * @property {number} cell the grid's cell size, mm
  * @property {number} [volume] the share of the space to fill, 0 to 1 (keep regions count towards it)
@@ -255,6 +257,7 @@ export function discretise(p) {
   for (const s of p.supports || [])
     for (const m of select(s, 'a support'))
       for (let a = 0; a < dim; a++) if ((s.fix || axes).includes(axes[a])) fixed[dim * m + a] = 1;
+  const mat = asMaterial(p.material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
   if (p.strain != null) {
     if (p.stress != null)
       throw new Error(
@@ -264,9 +267,9 @@ export function discretise(p) {
       throw new Error(
         `the strain limit is a share of the length, more than 0 and below 0.2: 2% is 0.02 (got ${p.strain})`,
       );
-    if (!(p.material?.E > 0)) throw new Error("a strain limit needs the material's modulus, E in MPa");
+    if (!(mat?.E > 0)) throw new Error("a strain limit needs the material's modulus, E in MPa");
   }
-  const stress = p.stress ?? (p.strain != null ? p.strain * p.material.E : undefined);
+  const stress = p.stress ?? (p.strain != null ? p.strain * mat.E : undefined);
   const names = [...new Set((p.loads || []).map((l) => l.case || 'load'))];
   if (!names.length) throw new Error('a problem needs at least one load');
   const loads = names.map((name) => {
@@ -337,7 +340,7 @@ export function discretise(p) {
       fixed,
       loads,
       ...(output ? { output, springs } : {}),
-      material: p.material,
+      material: mat,
       thickness: p.thickness,
       volume: p.volume,
       // (a solid's default is more: the projection reaches full sharpness about step 200, and every 3D showcase part was
@@ -1410,6 +1413,7 @@ const CORRECT = 2;
  */
 export function model(spec, { method, backend = jsBackend } = {}) {
   clash(spec);
+  spec = { ...spec, material: asMaterial(spec.material) }; // (a spec built by hand may give a rule set's spelling)
   const g = makeGrid(spec.grid),
     dim = g.dim,
     cells = g.cells,
@@ -2153,6 +2157,7 @@ export function optimise(spec, options = {}) {
 // One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
 // result is reported against, where the run holds a lower one
 function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}, asked = spec.stress) {
+  spec = { ...spec, material: asMaterial(spec.material) }; // (as model() reads it)
   const started = Date.now(),
     m = model(spec, { method, backend }),
     { cells, passive } = m;
