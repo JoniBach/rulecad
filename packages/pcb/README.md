@@ -64,7 +64,9 @@ export function main(v) {
   fills as planes, its outline and holes. `cad clone` keeps it in a rule set's `"circuit"` with its source and licence.
   `clone(v.<set>.circuit)` gives a board's `parts` and `nets` from it, and `notes` on what boards here can't carry
   yet (castellated pads, oval pads, holes set off-centre in a pad, more than 2 layers: plane nets are left out of the
-  routing). `sameCircuit(json, circuit)` checks that a board joins exactly the pins the source joins, and names any
+  routing). A part turned by any angle keeps its pads' shapes and turn: a through-hole pad on a connector at 45°
+  (oval, rectangular or square, its slot, a hole set off its centre) is made turned with it, as the source has it.
+  `sameCircuit(json, circuit)` checks that a board joins exactly the pins the source joins, and names any
   that differ: the layout can change, the circuit can't.
 - **Placement learnt from the source:** `learnPlacement(circuit)` keeps each small part (a capacitor, a resistor, an
   LED) near the pin it serves on a bigger part, as the source has it: a decoupling capacitor by its power pin, a
@@ -161,7 +163,9 @@ export function main(v) {
 - **Castellated and oval pads:** a pad `{ castellated: true }` is a half hole on the board's edge (tracks join it on
   its inner side, mid-way across its copper ring), checked against JLCPCB's rules for castellated holes instead of the edge clearance. A pad
   `{ rect: { w, h, offset, corner } }` is a rectangle round its hole, which can sit off-centre: its corners rounded by
-  `corner` (0 for a square or rectangular pad), or with no `corner` rounded all the way, an oval.
+  `corner` (0 for a square or rectangular pad), or with no `corner` rounded all the way, an oval. `rect.turn` (degrees,
+  counter-clockwise) turns the pad on its part, its hole and slot with it: its `w`, `h`, `offset` and `slot` are as
+  they are before the turn (`clone` gives it for a part turned by other than a quarter turn).
 - **Any board shape:** give `outline: [{ x, y }, ...]` in place of a centre and size. `shape.rounded(w, h, r)`,
   `shape.bevelled(w, h, b)`, `shape.circle(d)` and `shape.rect(w, h)` make common ones. The router keeps tracks
   inside the outline, and a check finds any pad outside it, by its whole copper: a rectangular pad by its corners, a

@@ -46,7 +46,9 @@
 //   pads may be castellated ({ castellated: true }: a half hole on the edge, joined at its inner edge) or a rounded
 //            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: an oval pad, a hole
 //            off-centre (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole;
-//            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval)
+//            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval; turn: degrees,
+//            counter-clockwise, the pad turned on its part, its hole and slot with it: w, h, offset and slot before
+//            the turn)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
 import { symbols } from 'schematic-symbols';
@@ -72,6 +74,8 @@ function quarter(r = 0) {
   if (!t) throw new Error(`a part's rotation is ${r}°: boards take 0, 90, 180 or 270`);
   return t;
 }
+// An angle in degrees as 0 to 360 (to a thousandth of a degree, so a turn read as 44.99999 is 45)
+const turnOf = (deg) => (((Math.round(Number(deg) * 1e3) / 1e3) % 360) + 360) % 360;
 // The board's manufacturing minimums (mm): tscircuit's defaults, within what common fabs make. The router keeps to them.
 const FAB_MINIMUMS = {
   min_trace_width: 0.1,
@@ -185,6 +189,33 @@ function checkBoard(board) {
   (board.traces || []).forEach((t, i) =>
     (t?.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
   );
+}
+
+// A plated pad turned on its part (rect.turn, degrees: not a quarter turn, as a clone's part at 45° has them), as Circuit
+// JSON's turned pad: its rectangle and its hole (a slot, or a round hole as a slot of no length) turned together, by its
+// own turn and the part's (mirrored on the bottom); its sides, slot and hole's offset as the pad gives them, before its
+// turn, the offset then turned with the pad and the part. at and mirror: the part's (circuitJson's)
+function turnedPad(p, part, at, mirror) {
+  const deg = turnOf(mirror * (p.rect.turn + (part.rotation ?? 0))),
+    t = (p.rect.turn * Math.PI) / 180,
+    o0 = at(0, 0),
+    [ox, oy] = p.rect.offset ?? [0, 0],
+    o1 = at(ox * Math.cos(t) - oy * Math.sin(t), ox * Math.sin(t) + oy * Math.cos(t)),
+    [hw, hh] = p.rect.slot ?? [p.hole, p.hole];
+  return {
+    shape: 'rotated_pill_hole_with_rect_pad',
+    hole_shape: 'rotated_pill',
+    hole_width: hw,
+    hole_height: hh,
+    hole_ccw_rotation: deg,
+    pad_shape: 'rect',
+    rect_pad_width: p.rect.w,
+    rect_pad_height: p.rect.h,
+    rect_border_radius: Math.min(p.rect.corner ?? Infinity, p.rect.w / 2, p.rect.h / 2), // (unset: round ends, an oval)
+    rect_ccw_rotation: deg,
+    hole_offset_x: Math.round((o1.x - o0.x) * 1e6) / 1e6,
+    hole_offset_y: Math.round((o1.y - o0.y) * 1e6) / 1e6,
+  };
 }
 
 export async function circuitJson(board, { route = defaultRouter } = {}) {
@@ -417,6 +448,18 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
           pcb_component_id: pc.pcb_component_id,
           pcb_smtpad_id: pad.pcb_smtpad_id,
           subcircuit_id: SUB,
+        });
+      } else if (p.rect && turnOf(p.rect.turn ?? 0)) {
+        // a pad turned on its part (a clone's part at 45° has them): see turnedPad
+        add('pcb_plated_hole', {
+          ...own,
+          pcb_port_id: port.pcb_port_id,
+          ...turnedPad(p, part, at, mirror),
+          port_hints: [`unnamed_platedhole${i + 1}`, p.pin],
+          x: p.x,
+          y: p.y,
+          layers,
+          is_covered_with_solder_mask: false,
         });
       } else if (p.rect) {
         // an oval pad or a hole off-centre: a rounded rectangle, its hole offset turned with the part
@@ -1164,11 +1207,18 @@ function inward(board, x, y, d) {
   return { x: x + sides[0][1] * d, y: y + sides[0][2] * d };
 }
 
-// A plated hole's copper: its width and height (a round pad, or a rounded rectangle)
-export const holeSize = (e) =>
-  e.outer_diameter != null
-    ? { w: e.outer_diameter, h: e.outer_diameter }
-    : { w: e.rect_pad_width ?? e.outer_width, h: e.rect_pad_height ?? e.outer_height };
+// A plated hole's copper: its width and height (a round pad, or a rounded rectangle; one turned on the board, the box
+// square to the board round it)
+export const holeSize = (e) => {
+  if (e.outer_diameter != null) return { w: e.outer_diameter, h: e.outer_diameter };
+  const w = e.rect_pad_width ?? e.outer_width,
+    h = e.rect_pad_height ?? e.outer_height,
+    t = ((e.rect_ccw_rotation ?? 0) * Math.PI) / 180;
+  if (!t) return { w, h };
+  const c = Math.abs(Math.cos(t)),
+    s = Math.abs(Math.sin(t));
+  return { w: w * c + h * s, h: w * s + h * c };
+};
 
 // The source's copper kept with a block of parts (moveGroup's keep): its tracks and vias as they were, each island a
 // source trace joining its pins (and its plane, if its via reaches one), so nothing routes them again

@@ -1446,6 +1446,28 @@ export function fromKicadPcb(text) {
   };
 }
 
+// A cloned through-hole pad's rectangle round its hole ({ outer, rect }), turned by turn (degrees, the pad's own and,
+// for a part at another angle, the part's): a quarter turn swaps its sides (and its slot's); any other angle is kept
+// as rect.turn, its sides, slot and offset as the pad gives them (offset: in its own frame), turned together where it
+// is drawn
+function clonedRect(q, corner, turn, offset) {
+  const keep = turn % 90 !== 0,
+    sw = !keep && turn % 180 === 90,
+    w = sw ? q.h : q.w,
+    h = sw ? q.w : q.h;
+  return {
+    outer: Math.min(w, h),
+    rect: {
+      w,
+      h,
+      offset,
+      ...(keep ? { turn } : {}),
+      ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}), // (a slotted hole's sizes)
+      ...(corner != null ? { corner } : {}),
+    },
+  };
+}
+
 /**
  * A circuit's parts and nets (fromKicadPcb's, kept in a rule set) for a board, each part where the source put it: put
  * them in board.parts and board.nets. o.planes: nets left out of the routing, for planes to join (default: the nets
@@ -1453,8 +1475,9 @@ export function fromKicadPcb(text) {
  * or more, those nets get planes on inner layers (board.planes). Returns { parts, nets, planes, holes, outline, layers,
  * copper (the source's routing kept with moveGroup), via_pad, via_hole, plane_clearance (the source's), notes }: notes
  * say what this board does with them, and what it can't carry yet. Slotted holes are carried as slots, square and
- * rectangular pads keep their corners, and surface pads turned by other than a quarter turn keep their outline and get
- * solder paste.
+ * rectangular pads keep their corners, surface pads turned by other than a quarter turn keep their outline and get
+ * solder paste, and through-hole pads turned so keep their turn (rect.turn), their slot and any hole off their centre
+ * turned with them.
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {
@@ -1482,32 +1505,29 @@ export function clone(circuit, o = {}) {
             return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true };
           }
           // corners: square for KiCad's rect, its own for roundrect (KiCad's 0.25 of the shorter side when unsaid);
-          // none given for an oval, whose ends are round. (A square pad turned by other than a quarter turn stays a
-          // ring: this rectangle can't turn so.)
+          // none given for an oval, whose ends are round
           const corner =
-              q.shape === 'rect' ? 0 : q.shape === 'roundrect' ? (q.corner ?? r4(0.25 * Math.min(q.w, q.h))) : null,
-            square = corner != null && (q.angle + (quarterTurn ? 0 : p.rotation)) % 90 === 0;
-          if (q.w === q.h && !q.hole_offset && !q.hole_size && !square)
+            q.shape === 'rect' ? 0 : q.shape === 'roundrect' ? (q.corner ?? r4(0.25 * Math.min(q.w, q.h))) : null;
+          if (q.w === q.h && !q.hole_offset && !q.hole_size && corner == null)
             return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
-          // an oval, rectangular or square pad, or a hole off its centre: a rectangle round the hole, turned with the
-          // part (quarter turns)
-          const sw = (q.angle + (quarterTurn ? 0 : p.rotation)) % 180 === 90,
-            w = sw ? q.h : q.w,
-            h = sw ? q.w : q.h;
-          return {
-            pin,
-            hint: q.pin,
-            ...at,
-            hole: q.hole,
-            outer: Math.min(w, h),
-            rect: {
-              w,
-              h,
-              offset: q.hole_offset || [0, 0],
-              ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}),
-              ...(corner != null ? { corner } : {}),
-            },
-          }; // (slot: a slotted hole's width and height)
+          // an oval, rectangular or square pad, or a hole off its centre: a rectangle round the hole. The pad's own
+          // turn, and the part's when that isn't a quarter turn (the part is then laid square, its pads turned here):
+          // a quarter turn swaps the rectangle's sides; any other angle is kept as the pad's turn (rect.turn), its
+          // copper and its slot turned together. A hole's offset (the source's, in the part's frame) turns with the
+          // part, as the pad's place does; for a pad kept turned, it is given in the pad's own frame, as its sides are
+          const turn = turnOf(q.angle + (quarterTurn ? 0 : p.rotation)),
+            off = q.hole_offset || [0, 0],
+            unturn = (-q.angle * Math.PI) / 180,
+            offset =
+              turn % 90 !== 0
+                ? [
+                    off[0] * Math.cos(unturn) - off[1] * Math.sin(unturn),
+                    off[0] * Math.sin(unturn) + off[1] * Math.cos(unturn),
+                  ]
+                : quarterTurn
+                  ? off
+                  : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
+          return { pin, hint: q.pin, ...at, hole: q.hole, ...clonedRect(q, corner, turn, offset) };
         }
         const turn = q.angle + (quarterTurn ? 0 : p.rotation);
         if (turn % 90 === 0) {
