@@ -162,6 +162,37 @@ export function mirrorBackText(text) {
   return out.join('') + text.slice(from);
 }
 
+// A drill offset as KiCad reads it: in its pad's own frame, turned with the pad. The converter writes it in its
+// footprint's frame, which is the pad's only when the pad stands square to its footprint; a pad turned on its part (a
+// clone's part at 45°, whose pads are turned one by one) or on a part turned a quarter (its pads laid square to the
+// board, the footprint turned) had its hole put off by the turn between them
+function padFrameOffsets(text) {
+  const r4 = (n) => Math.round(n * 1e4) / 1e4,
+    out = [];
+  let from = 0;
+  for (const m of text.matchAll(/\(footprint\b/g)) {
+    const start = m.index,
+      end = start >= from ? closeOf(text, start) : -1;
+    if (end < 0) continue;
+    const item = text.slice(start, end + 1),
+      turn = Number(item.match(/\(at -?[\d.e-]+ -?[\d.e-]+(?: (-?[\d.e-]+))?\)/)?.[1] ?? 0); // (the footprint's own, its first)
+    const fixed = item.replace(
+      /(\(pad "[^"]*" thru_hole \w+\s*\(at -?[\d.e-]+ -?[\d.e-]+(?: (-?[\d.e-]+))?\)(?:(?!\(pad )[\s\S])*?\(drill [^()]*\(offset )(-?[\d.e-]+) (-?[\d.e-]+)\)/g,
+      (all, head, angle, dx, dy) => {
+        // from the footprint's frame to the pad's: turned by the footprint's angle less the pad's (KiCad's angles turn
+        // counter-clockwise on screen, its y down)
+        const t = ((turn - Number(angle ?? 0)) * Math.PI) / 180;
+        if (Math.abs(Math.sin(t)) < 1e-9 && Math.cos(t) > 0) return all; // (no turn between them)
+        const [x, y] = [Number(dx), Number(dy)];
+        return `${head}${r4(x * Math.cos(t) + y * Math.sin(t))} ${r4(-x * Math.sin(t) + y * Math.cos(t))})`;
+      },
+    );
+    out.push(text.slice(from, start), fixed);
+    from = end + 1;
+  }
+  return out.join('') + text.slice(from);
+}
+
 /**
  * The converter's .kicad_pcb made right for KiCad (see the top of this file): pads with an off-centre hole moved to
  * their hole, castellated pads marked, a via laid twice written once, text on the back mirrored.
@@ -175,6 +206,7 @@ export function patchKicadPcb(text, json) {
     /(\(pad "[^"]*" thru_hole \w+\s*\(at )(-?[\d.e-]+) (-?[\d.e-]+)((?: -?[\d.e-]+)?\)(?:(?!\(pad )[\s\S])*?\(drill [^()]*\(offset (-?[\d.e-]+) (-?[\d.e-]+)\))/g,
     (all, head, x, y, rest, dx, dy) => `${head}${r4(Number(x) - Number(dx))} ${r4(Number(y) - Number(dy))}${rest}`,
   );
+  text = padFrameOffsets(text);
   // Pads found by where their footprint puts them (the hole, now), in footprint coordinates
   const comp = new Map(json.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, e]));
   const at = (e) => {
