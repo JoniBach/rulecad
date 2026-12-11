@@ -73,7 +73,7 @@ test('the recorded fingerprints are well formed, one for 0.7.2 and one for the m
     assert.ok(fs.existsSync(f), `boards/module@${v}.sha256 is recorded`);
     assert.match(
       fs.readFileSync(f, 'utf8'),
-      new RegExp(`^[0-9a-f]{64}  module@${v.replace(/\./g, '\\.')}\\.kicad_pcb\\n$`),
+      new RegExp(`^[0-9a-f]{64}  module@${v.replace(/\./g, '\\.')}\\.kicad_pcb\\r?\\n$`),
     );
   }
 });
