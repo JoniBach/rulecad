@@ -1065,25 +1065,32 @@ test('firing: let go, a pusher on a spring throws a loose disc, never with more 
       material: { ...petg, density: 1.27 },
       printer: fdm,
       check: { fe: false },
-      // The guide moves the pusher along y: the disc sits on it, edge on, between rails that stop the pusher at rest
+      // The guide moves the pusher along y: the disc sits on it, edge on, between rails that stop the pusher at rest.
+      // The guide is rooted in the frame's back block, and the rails join it, by a bar over the guide and round by the
+      // bottom (the frame check then loads only frame: it used to put the guide's root, where there was no frame, on
+      // the nearest frame it found, #645)
       ground: [
-        rect(-8, -6, -3 + 0.5, 6),
-        rect(L + 1, half + g, L + 3.3 - g, half + 20),
-        rect(L + 6.7 + g, half + g, L + 9, half + 20),
+        rect(-8, -6, 0.5, 6), // the guide's root block
+        rect(-8, -14, -5, half + 10), // the back column
+        rect(-8, half + 8, L + 1.1, half + 10), // the bar over the guide, to the left rail
+        rect(L + 1, half + g, L + 3.3 - g, half + 20), // the left rail
+        rect(L + 6.7 + g, half + g, L + 13, half + 20), // the right rail
+        rect(L + 10.5, -14, L + 13, half + g), // the right column, down beside the pusher
+        rect(-8, -14, L + 13, -11.5), // the bottom bar, under the pusher drawn back
       ],
       bodies: { pusher: rect(L, -half, L + 10, half) },
       joints: {
         spring: {
           kind: 'parallelGuide',
           params: { length: L, thickness: t, gap: 8, shuttle: 3, base: 3, fillet: 1, into: t },
-          at: [L, 0],
-          angle: 180,
+          at: [0, 0],
+          angle: 0,
           from: 'ground',
           to: 'pusher',
         },
       },
       free: { disc: { shape: rect(L + 3.6, half + g, L + 6.4, half + g + 20), mass: 0.5 } },
-      states: { drawn: { spring: stroke } },
+      states: { drawn: { spring: -stroke } },
       sequence: ['rest', 'drawn'],
       fire: { from: 'drawn', disc: 'disc', duration: 0.01 },
     },
@@ -1093,6 +1100,13 @@ test('firing: let go, a pusher on a spring throws a loose disc, never with more 
   assert.ok(
     !m.findings.some((x) => x.code === 'lamina.fire' && /pressed/.test(x.text)),
     'nothing starts pressed into anything',
+  );
+  // The frame check loads only frame: no spring root or push is moved onto it from where there is no frame
+  const frame = m.findings.filter((x) => x.code === 'lamina.frame');
+  assert.ok(frame.length, 'the frame is checked');
+  assert.ok(
+    frame.every((x) => !x.moved && !/put on the nearest frame|where there is no frame/.test(x.text)),
+    frame.map((x) => x.text).join('; '),
   );
   const pusherMass = 1.27e-6 * 6 * 10 * (2 * half),
     most = Math.sqrt((2 * f.stored) / pusherMass); // all the energy in the pusher alone

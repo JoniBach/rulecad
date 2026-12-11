@@ -359,9 +359,6 @@
   "packages/flexures/checks.mjs": {
     "complexity": {
       "count": 2
-    },
-    "no-shadow": {
-      "count": 1
     }
   },
   "packages/flexures/clicks.mjs": {

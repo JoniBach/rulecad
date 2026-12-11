@@ -18,7 +18,7 @@ import { split, coverage } from './bent.mjs';
 import { fixedLoads } from './beams.mjs';
 import { outOfPlane } from './outofplane.mjs';
 import { stage } from './cache.mjs';
-import { grid as feaGrid, analyse as feaAnalyse } from '@rulecad/fea';
+import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
 
 // A shape's middle: its box's. (Before this was its own module, the across-the-plane check called a centroid that only
 // existed inside the strain check, so a moving body with no beam ends to push at threw instead of being checked)
@@ -78,6 +78,110 @@ export function kinematicRoom({ parts, joints, gap, spec, frames, what, f }) {
     );
 }
 
+// The frame's plate, to be solved under its loads a few at a time (one force on each node's two ways, per load), its
+// stiffness worked out once for them all: for each load, how far each node moves, or null for a load the plate, as it's
+// held, can slide or turn under (nothing to measure its bending against). As @rulecad/fea's analyse solves it (a cell's
+// stiffness as its share of the material, a hair's where it's empty), and it says a load is unheld the same way (most of
+// the plate moves many times its own size), each load on its own. (A few at a time: a shot can have hundreds of moments,
+// and each load and what it moves is as long as the plate has nodes, twice over)
+function frameSolver({ g, fill, material, height, fixed }) {
+  const E = material.E,
+    Emin = E * 1e-9,
+    scale = Float64Array.from(fill, (x) => (Emin + Math.min(1, x) * (E - Emin)) * height);
+  const solidNode = new Uint8Array(g.nodes);
+  for (let e = 0; e < g.cells; e++)
+    if (fill[e] >= 0.5) for (let k = 0; k < 4; k++) solidNode[g.edof[e * g.cellDofs + 2 * k] / 2] = 1;
+  const span = Math.max(g.nx, g.ny) * g.h;
+  let again = null;
+  const held = (x) => {
+    let solid = 0,
+      adrift = 0;
+    for (let n = 0; n < g.nodes; n++)
+      if (solidNode[n]) {
+        solid++;
+        if (!(Math.abs(x[2 * n]) < 1e4 * span && Math.abs(x[2 * n + 1]) < 1e4 * span)) adrift++;
+      }
+    return adrift > solid / 2 ? null : x;
+  };
+  return (loads) => {
+    if (!loads.length) return [];
+    if (again && loads.every((l) => l.every(Number.isFinite))) return again(loads).map(held);
+    // (a load that is not a number goes to fea's solve, which says so)
+    const r = feaSolve(g, { scale, ke: cellStiffness(0.38, 2), fixed, loads, method: 'direct' });
+    again = r.again;
+    return r.u.map(held);
+  };
+}
+const FRAME_BATCH = 16; // the frame's moments solved at a time
+
+// What bears on the frame, by what bears and how hard (N), for the finding: each spring's pull and each contact's push
+// added up, the hardest first; in the shot, each blow on its own (a disc squeezed between two walls is two blows, which
+// added together would all but cancel), with its impulse (N ms), how long it lasted (ms) and its peak (N)
+function sharesOf(loads) {
+  const by = new Map();
+  for (const L of loads) {
+    const k = L.blow ?? `${L.kind}|${L.by}`,
+      s = by.get(k) ?? { kind: L.kind, by: L.by, force: [0, 0], blow: L.blow };
+    by.set(k, s);
+    s.force[0] += L.force[0];
+    s.force[1] += L.force[1];
+  }
+  return [...by.values()]
+    .map((s) => ({
+      kind: s.kind,
+      by: s.by,
+      force: +Math.hypot(...s.force).toFixed(3),
+      ...(s.blow
+        ? {
+            blow: {
+              impulse: +(Math.hypot(...s.blow.impulse) * 1000).toFixed(4),
+              duration: +(s.blow.duration * 1000).toFixed(4),
+              peak: +s.blow.peak.toFixed(3),
+            },
+          }
+        : {}),
+    }))
+    .filter((s) => s.force > 1e-3)
+    .sort((a, b) => b.force - a.force);
+}
+
+/**
+ * The shot's moments for the frame check: its frames kept (every 0.3 ms), and a moment at each blow on the frame's
+ * peak, wherever that falls between the frames; each with the blows on the frame in progress then. The blows are the
+ * physics' (fire's `blows`), followed through every step of it, not only at the frames kept: a pusher striking its stop
+ * can be on it for a tenth of the time between two frames. A blow is told apart by where it lands, so a part squeezed
+ * between two faces of the frame is a blow on each, though the two all but cancel on the part; and a contact that goes
+ * on at one place is cut where its push changes in kind (a strike, then a rest), so a blow is not averaged with a touch.
+ *
+ * Each blow is loaded with its fair push: its impulse (what it changes the striking part's momentum by, which the
+ * contact's stiffness doesn't change) over how long it lasted, the push that, held for as long, passes the same
+ * impulse. Not the contact's peak: the contact is a stiff spring, and the frame is solved as if the push were held, so
+ * a peak would load the frame with a force it isn't under for long enough to bend to (DECISIONS.md, Hardening 10.33).
+ * A short blow's fair push is about two thirds of its peak (a half sine's mean, 2/π); a long squeeze's is its steady
+ * push. The frame's own mass, which a blow far shorter than the frame's own swing has to move first, is not counted, so
+ * it is still on the safe side.
+ * @param {{ frames: { t: number, q: number[], forces?: object[] }[], blows?: { on: string, by: string, at: number[], force: number[], impulse: number[], duration: number, peak: number, start: number, end: number, t: number, q: number[] }[] }} fire
+ * @returns {{ steps: object[], moments: object[], blows: number }}
+ */
+function shotBlows(fire) {
+  const blows = (fire.blows || []).filter((b) => b.on === 'ground'),
+    during = (t) => blows.filter((b) => b.start <= t + 1e-12 && t < b.end - 1e-12);
+  // (a part chattering on one place can strike it a hundred times in a shot: the hardest blow by each part at each place,
+  // PLACE square, is the moment kept, and the rest are in the loads of whatever moment they are in progress at)
+  const hardest = new Map();
+  for (const b of blows) {
+    const k = `${b.by}|${Math.round(b.at[0] / PLACE)}|${Math.round(b.at[1] / PLACE)}`,
+      was = hardest.get(k);
+    if (!was || Math.hypot(...b.force) > Math.hypot(...was.force)) hardest.set(k, b);
+  }
+  return {
+    steps: fire.frames.map((x) => ({ t: x.t, q: x.q, forces: x.forces, blows: during(x.t) })),
+    moments: [...hardest.values()].map((b) => ({ t: b.t, q: b.q, blows: during(b.t) })),
+    blows: blows.length,
+  };
+}
+const PLACE = 3; // mm
+
 // The checks on the mechanism as it moved, for lamina.mjs: nothing that moves runs into the frame in any frame
 // (planned, or as the physics moved it), a loose part (a disc) is held across the plane where it lies, the frame
 // bent by the flexures' pull and what pushes on it, at the end of each step and of the shot and at their worst
@@ -102,6 +206,7 @@ export async function checksStage({
   physicsInputs,
   pinsOf,
   planned,
+  shotParts,
   sim,
   spec,
   what,
@@ -199,7 +304,8 @@ export async function checksStage({
         ? await stage(
             'frame',
             {
-              loads: 'worst step and end, and of the shot; springs and contacts on the frame tied to the grip',
+              loads:
+                'worst step and end, and of the shot with each blow on the frame at its fair push; springs and contacts on the frame tied to the grip',
               spec: kinematicSpec,
               physics: physicsInputs,
               bridges: bridges.filter((x) => x.owner === 'ground').map((x) => x.shape),
@@ -245,7 +351,9 @@ export async function checksStage({
                   j = Math.max(0, Math.min(ny - 1, Math.floor((y - y0) / side)));
                 return { i, j, s: (x - x0) / side - i, t: (y - y0) / side - j };
               };
-              // A load where the flexure meets the frame's face lands in a cell that's mostly empty: put it on the nearest solid one
+              // A load where the flexure meets the frame's face lands in a cell that's mostly empty: put it on the nearest
+              // solid one (within 12 cells; further, it's on no frame). One that lands off the frame altogether (a flexure
+              // rooted where there is no frame) is moved there too, and how far is kept for the finding (movedBy)
               const solidAt = (p) => {
                 const c = cellAt(p);
                 let best = null;
@@ -260,6 +368,11 @@ export async function checksStage({
                     }
                 return best ? best.p : p;
               };
+              // (a load on the frame's face, in a cell the frame only touches, is where it is: one off the frame was moved)
+              const movedBy = (p, P) => {
+                const { i, j } = cellAt(p);
+                return fill[j * nx + i] > 1e-6 ? 0 : Math.hypot(P[0] - p[0], P[1] - p[1]);
+              };
               const cornersOf = ({ i, j, s, t }) => [
                 [g.node(i, j), (1 - s) * (1 - t), [i, j]],
                 [g.node(i + 1, j), s * (1 - t), [i + 1, j]],
@@ -272,7 +385,7 @@ export async function checksStage({
                 unheld = null; // shown: the frame where it bends most, its outline and how far each point moves
               // What bears on the frame at a step of the physics: each flexure's pull at its root, and each contact's push on it
               // (a pair is measured on the part whose points it is: the frame's on what it touches, or what touches the frame's
-              // on the frame, turned round)
+              // on the frame, turned round). In the shot, each blow on it in progress then, at its fair push (shotBlows)
               // (a contact on a piece of the frame the plate doesn't tie to where it's held, a post standing apart in the plane
               // and held by straps over and under it, or a fixture the print leaves out, is left out: the plate would carry
               // that piece off on nothing)
@@ -321,15 +434,21 @@ export async function checksStage({
                     force: L.force,
                     moment: L.moment,
                   })),
-                ...(step.forces || [])
-                  .filter((x) => x.kind === 'contact' && (x.on === 'ground') !== (x.by === 'ground') && onTied(x.at))
-                  .map((x) => ({
-                    kind: 'contact',
-                    by: x.on === 'ground' ? x.by : x.on,
-                    at: x.at,
-                    force: x.on === 'ground' ? x.force : [-x.force[0], -x.force[1]],
-                    moment: 0,
-                  })),
+                ...(step.blows
+                  ? step.blows
+                      .filter((b) => onTied(b.at))
+                      .map((b) => ({ kind: 'contact', by: b.by, at: b.at, force: b.force, moment: 0, blow: b }))
+                  : (step.forces || [])
+                      .filter(
+                        (x) => x.kind === 'contact' && (x.on === 'ground') !== (x.by === 'ground') && onTied(x.at),
+                      )
+                      .map((x) => ({
+                        kind: 'contact',
+                        by: x.on === 'ground' ? x.by : x.on,
+                        at: x.at,
+                        force: x.on === 'ground' ? x.force : [-x.force[0], -x.force[1]],
+                        moment: 0,
+                      }))),
               ];
               // How hard what bears on it can bend it: its loads but those where it's held (a spring rooted in the grip bends
               // nothing, however hard it pulls)
@@ -339,20 +458,6 @@ export async function checksStage({
                 return fill[e] >= 0.5 && held[e] > 0.5;
               };
               const total = (loads) => loads.reduce((a, L) => a + (onHeld(L.at) ? 0 : Math.hypot(...L.force)), 0);
-              // Each source's share, for the finding: what pushes or pulls on the frame, and how hard (N)
-              const sharesOf = (loads) => {
-                const by = {};
-                for (const L of loads) {
-                  const k = `${L.kind}|${L.by}`,
-                    s = (by[k] ??= { kind: L.kind, by: L.by, force: [0, 0] });
-                  s.force[0] += L.force[0];
-                  s.force[1] += L.force[1];
-                }
-                return Object.values(by)
-                  .map((s) => ({ kind: s.kind, by: s.by, force: +Math.hypot(...s.force).toFixed(3) }))
-                  .filter((s) => s.force > 1e-3)
-                  .sort((a, b) => b.force - a.force);
-              };
               // The physics' steps, a run of them for each transition (the same number each), and the frames the checks have,
               // a run of them for each transition too, with the parts where they were then
               const per =
@@ -365,10 +470,13 @@ export async function checksStage({
                 if (r && r[0].from === x.from && r[0].to === x.to && x.t > r.at(-1).t) r.push(x);
                 else runs.push([x]);
               }
-              // The frame loaded as it was at one step, and every gap to what moves (where it was then) checked on it as it bends
+              // Each moment to load the frame at, gathered first, then solved a few at a time (the plate's stiffness is the
+              // same each time, so it's worked out once): the moment and its loads; the frame's forces from them (nodalOf),
+              // and where the parts are then, if the shot has to work that out, are made only as each is solved
+              const cases = [],
+                movedLoads = {};
               const loadAt = (tr, step, fr) => {
                 const loads = loadsAt(step),
-                  f = new Float64Array(g.dofs),
                   hand = (step.forces || [])
                     .filter((x) => x.kind === 'hand')
                     .reduce((a, x) => a + Math.hypot(...x.force), 0);
@@ -380,37 +488,35 @@ export async function checksStage({
                   loads: sharesOf(loads),
                   ...(hand > 1e-3 ? { hand: +hand.toFixed(3) } : {}),
                 };
+                cases.push({ tr, fr, loads, when });
+              };
+              const nodalOf = ({ loads }) => {
+                const nodal = new Float64Array(g.dofs);
                 // Each load to the corners of its cell: the force shared as the point's place in the cell, the moment as a couple
                 for (const L of loads) {
                   const P = solidAt(L.at),
+                    away = movedBy(L.at, P),
                     c = cellAt(P),
                     cs = cornersOf(c),
                     r = cs.map(([, , [i, j]]) => [x0 + i * side - P[0], y0 + j * side - P[1]]),
                     rr = r.reduce((a, [rx, ry]) => a + rx * rx + ry * ry, 0) || 1;
+                  if (away > 0) {
+                    const k = `${L.kind}|${L.by}`;
+                    movedLoads[k] = {
+                      kind: L.kind,
+                      by: L.by,
+                      distance: Math.max(movedLoads[k]?.distance ?? 0, +away.toFixed(3)),
+                    };
+                  }
                   cs.forEach(([n, w], k) => {
-                    f[2 * n] += L.force[0] * w - (L.moment * r[k][1]) / rr;
-                    f[2 * n + 1] += L.force[1] * w + (L.moment * r[k][0]) / rr;
+                    nodal[2 * n] += L.force[0] * w - (L.moment * r[k][1]) / rr;
+                    nodal[2 * n + 1] += L.force[1] * w + (L.moment * r[k][0]) / rr;
                   });
                 }
-                if (!f.some((x) => Math.abs(x) > 1e-12)) return;
-                let u;
-                try {
-                  ({
-                    u: [u],
-                  } = feaAnalyse({
-                    grid: g,
-                    density: Float64Array.from(fill, (x) => Math.min(1, x)),
-                    material: { E: material.E, nu: 0.38 },
-                    thickness: height,
-                    fixed,
-                    loads: [f],
-                  }));
-                } catch (e) {
-                  if (e.code !== 'fea.unheld') throw e;
-                  // The frame, as it's held here, can slide or turn under its springs' loads: nothing to measure its bending against
-                  unheld ||= tr; // (said once, after the last transition)
-                  return;
-                }
+                return nodal.some((x) => Math.abs(x) > 1e-12) ? nodal : null;
+              };
+              // One moment, solved: the frame bent, and every gap to what moves (where it was then) checked on it
+              const bendAt = ({ tr, fr, when }, u) => {
                 const at = (p) => {
                   let dx = 0,
                     dy = 0;
@@ -500,19 +606,64 @@ export async function checksStage({
                   run = runs.filter((r) => r[0].from === tr.from && r[0].to === tr.to)[nth] || [];
                 worstAndEnd(tr, steps, run, steps.at(-1) ?? { t: 1, q: tr.end, forces: [] });
               });
-              // The shot as well, the same way: its moment of most force on the frame (a disc pressing open the barrel it
-              // flies down, a pusher striking its stop) and its end. Its frames are lamina's fired ones, every step of it
+              // The shot as well: its blows on the frame (a disc pressing open the barrel it flies down, a pusher striking its
+              // stop), each at the moment of its peak, wherever that falls between the frames kept, with every other blow on
+              // the frame then; and the frame kept where most bears on it, and the end. A blow is loaded with its fair push,
+              // not the contact's peak (see shotBlows)
               if (sim.fire?.frames?.length) {
                 const to = `${spec.fire.from}, fired`,
-                  run = frames.filter((x) => x.from === to && x.to === to);
-                worstAndEnd({ from: spec.fire.from, to, shot: true }, sim.fire.frames, run, sim.fire.frames.at(-1));
+                  tr = { from: spec.fire.from, to, shot: true },
+                  run = frames.filter((x) => x.from === to && x.to === to),
+                  { steps, moments } = shotBlows(sim.fire);
+                worstAndEnd(tr, steps, run, steps.at(-1));
+                for (const step of moments)
+                  loadAt(
+                    tr,
+                    step,
+                    run.find((y) => Math.abs(y.t - step.t) < 1e-9) ?? (() => ({ parts: shotParts(step.q) })),
+                  );
               }
+              // Every moment solved, in turn, a few at a time; one the frame, as it's held, can slide or turn under (nothing
+              // to measure its bending against) is said, once
+              const solve = frameSolver({ g, fill, material, height, fixed });
+              for (let k = 0; k < cases.length; k += FRAME_BATCH) {
+                const batch = cases
+                    .slice(k, k + FRAME_BATCH)
+                    .map((c) => ({ c, nodal: nodalOf(c) }))
+                    .filter((x) => x.nodal),
+                  us = solve(batch.map((x) => x.nodal));
+                batch.forEach(({ c }, i) =>
+                  us[i] ? bendAt({ ...c, fr: typeof c.fr === 'function' ? c.fr() : c.fr }, us[i]) : (unheld ||= c.tr),
+                );
+              }
+              // The springs left out, rooted on a piece of frame the plate doesn't join to where it's held
+              const apart = [...untied],
+                leftOut = apart.length
+                  ? ` (left out: ${apart.map(what).join(', ')}, rooted on a piece of the frame that doesn't join the rest where it is held, so ${apart.length > 1 ? 'they pull' : 'it pulls'} on that piece alone)`
+                  : '',
+                untiedValues = apart.length ? { untied: apart } : {};
+              // The loads that landed where there is no frame, put on the nearest of it: each named, with how far it was moved
+              const shifted = Object.values(movedLoads).sort((a, b) => b.distance - a.distance),
+                movedNote = shifted.length
+                  ? ` (put on the nearest frame, as ${shifted.length > 1 ? 'they land' : 'it lands'} where there is none: ${shifted.map((m) => `${what(m.by)}'s ${m.kind === 'spring' ? 'root' : 'push'} ${m.distance.toFixed(2)} mm`).join(', ')})`
+                  : '',
+                movedValues = shifted.length ? { moved: shifted } : {};
               if (unheld)
                 f(
                   'warn',
-                  `the frame isn't held where its springs, or what pushes on it, load it (${unheld.shot ? `in the shot from ${unheld.from}` : `${unheld.from} to ${unheld.to}`}), so how it bends can't be worked out: say where it is held with grip (by default, its back quarter)`,
+                  `the frame isn't held where its springs, or what pushes on it, load it (${unheld.shot ? `in the shot from ${unheld.from}` : `${unheld.from} to ${unheld.to}`}), so how it bends can't be worked out: say where it is held with grip (by default, its back quarter)${leftOut}`,
                   'lamina.frame',
-                  { from: unheld.from, to: unheld.to, ...(unheld.shot ? { shot: true } : {}) },
+                  { from: unheld.from, to: unheld.to, ...(unheld.shot ? { shot: true } : {}), ...untiedValues },
+                );
+              // A load moved further than two of the plate's cells is far from where it really bears: how the frame bends
+              // there is a guess
+              const far = shifted.filter((m) => m.distance > 2 * side);
+              if (far.length)
+                f(
+                  'warn',
+                  `${far.map((m) => `${what(m.by)}'s ${m.kind === 'spring' ? 'root' : 'push'}`).join(', ')} ${far.length > 1 ? 'land' : 'lands'} where there is no frame, up to ${far[0].distance.toFixed(2)} mm from it, so the frame check put ${far.length > 1 ? 'them' : 'it'} on the nearest frame and how the frame bends there is a guess: root the flexure in the frame, or draw the frame out to where it bears`,
+                  'lamina.frame',
+                  { moved: far, cell: side },
                 );
               // When it was loaded, and with what (the three that bear hardest), for the finding
               const momentOf = (w) =>
@@ -524,16 +675,13 @@ export async function checksStage({
               const withWhat = (w) =>
                 `${w.loads
                   .slice(0, 3)
-                  .map((s) => `${what(s.by)} ${s.kind === 'spring' ? 'pulling' : 'pushing'} ${s.force.toFixed(2)} N`)
+                  .map(
+                    (s) =>
+                      `${what(s.by)} ${s.kind === 'spring' ? 'pulling' : 'pushing'} ${s.force.toFixed(2)} N${s.blow ? ` (its blow, ${s.blow.impulse.toFixed(3)} N ms over ${s.blow.duration.toFixed(3)} ms: the push that passes that in that time; ${s.blow.peak.toFixed(1)} N at its peak)` : ''}`,
+                  )
                   .join(
                     ', ',
                   )}${w.loads.length > 3 ? ' and more' : ''}${w.hand ? ` (the hand's ${w.hand.toFixed(2)} N comes back to the frame where it is held)` : ''}`;
-              // The springs left out, rooted on a piece of frame the plate doesn't join to where it's held
-              const apart = [...untied],
-                leftOut = apart.length
-                  ? ` (left out: ${apart.map(what).join(', ')}, rooted on a piece of the frame that doesn't join the rest where it is held, so ${apart.length > 1 ? 'they pull' : 'it pulls'} on that piece alone)`
-                  : '',
-                untiedValues = apart.length ? { untied: apart } : {};
               if (most > 0) {
                 const w = worst,
                   where =
@@ -544,10 +692,10 @@ export async function checksStage({
                 f(
                   level,
                   w
-                    ? `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it; ${momentOf(w)}, with ${withWhat(w)}, it closes ${w.closed.toFixed(2)} mm towards ${what(w.part)}${where}, leaving ${w.after.toFixed(2)} mm${leftOut}${level === 'fail' ? ': it pinches it. Stiffen the frame there, or tie it across' : ''}`
-                    : `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it (most ${momentOf(shown)}, with ${withWhat(shown)}), closing no gap to what moves${leftOut}`,
+                    ? `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it; ${momentOf(w)}, with ${withWhat(w)}, it closes ${w.closed.toFixed(2)} mm towards ${what(w.part)}${where}, leaving ${w.after.toFixed(2)} mm${leftOut}${movedNote}${level === 'fail' ? ': it pinches it. Stiffen the frame there, or tie it across' : ''}`
+                    : `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it (most ${momentOf(shown)}, with ${withWhat(shown)}), closing no gap to what moves${leftOut}${movedNote}`,
                   'lamina.frame',
-                  { most, ...(w || {}), shown, ...untiedValues },
+                  { most, ...(w || {}), shown, ...untiedValues, ...movedValues },
                 );
               } else if (apart.length && !unheld)
                 f('pass', `the frame isn't bent by what loads it${leftOut}`, 'lamina.frame', {
