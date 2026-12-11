@@ -380,16 +380,17 @@ test("panels and doors: a bay closed with a 3 mm panel lists the panel's size an
       r.boxes['front-clip'],
       [
         [24.5, 44.5],
-        [-14.4, -9],
+        [-14.4, -8.9],
         [-6, 12.5],
       ],
-      "a clip over its edge, keyed 1 mm into x1's slot",
+      // (its tongue 1.1 mm deep: over the roll-in nut a clip with no "nut" now takes, issue #525)
+      "a clip over its edge, keyed 1.1 mm into x1's slot",
     );
     assert.equal(r.hardware.filter((h) => h === 'screw M5x10 button').length, 14);
     const list = cad('list', 'frame/bay');
     assert.match(list, /1 ×\s+acrylic sheet, 3 mm cut 367 x 287 mm\s+a panel\s+376 g each\s+front/);
     assert.match(list, /14 ×\s+M5x10 button/);
-    assert.match(list, /14 ×\s+slot-nut-6-misumi-m5-slide-in/);
+    assert.match(list, /14 ×\s+slot-nut-6-misumi-m5-roll-in/);
     assert.match(list, /1\.5 g\s+about \d+ min\s+front-clip-14 \(fitting:panel-clip-2020-misumi-hfs5-m5-3mm\)/);
     const checked = cad('check', 'frame/bay');
     assert.match(

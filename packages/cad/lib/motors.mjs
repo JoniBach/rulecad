@@ -23,6 +23,145 @@ const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
 const G = 9.80665; // m/s²
 
+/**
+ * The working figures of the motor checks that no motor's rule set holds, each with what it rests on, in fasten.mjs's
+ * FASTEN shape. A finding that rests on one names it in its refs (`figures: ['MOTOR_CHECK.margin']`), so it can be
+ * traced, and replaced by a measurement where the design gives its own figure.
+ */
+export const MOTOR_CHECK = {
+  margin: {
+    value: 2,
+    unit: '× torque',
+    rule: 'A motor passes motor.torque when it gives this many times the torque its load needs, where its drive gives no "margin": under it, a warning; under 1, a failure. A stepper\'s torque falls with speed, heat and a supply below its rating, and a stepper that is short of torque skips steps without saying so',
+    kind: 'default',
+    source:
+      'A working figure of @rulecad/cad: the cautious end of the 1.5 to 2 times that stepper sizing guides commonly advise',
+    checked: '2026-12-11',
+  },
+  axis: {
+    value: 0.05,
+    unit: 'mm',
+    rule: "A motor's shaft is on the axis of the joint it drives when it lies this near it and parallel: the play of floating point and of anchors placed by expressions, far under any coupling's allowance",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad: the same as FASTEN.align',
+    checked: '2026-12-11',
+  },
+  screw_friction: {
+    value: 0.15,
+    unit: '',
+    rule: "A lead screw's thread friction where its drive gives none: igus's figure for iglidur J running dry, assumed for a brass or POM nut. It sets the screw's efficiency and whether it holds with the power off: measure it",
+    kind: 'estimate',
+    source:
+      "The t8-screw rule set's friction_coefficient (igus blog on lead screw efficiency, https://blog.igus.eu/?p=19485)",
+    checked: '2026-12-11',
+  },
+  screw_flank: {
+    value: 15,
+    unit: '°',
+    rule: "A lead screw's flank angle, half its thread's included angle, where its drive gives none: a trapezoidal thread's 30° thread has 15° flanks. Friction on a flank pushes harder than on a square thread, by one over the cosine of this angle",
+    kind: 'standard',
+    source:
+      'ISO 2904 trapezoidal threads, 30° included angle (Roymech, https://roymech.org/Useful_Tables/Screws/Trapezoidal.html)',
+    checked: '2026-12-11',
+  },
+  screw_diameter: {
+    value: 8,
+    unit: 'mm',
+    rule: "A lead screw's outside diameter where its drive gives none: a T8, the common hobby lead screw",
+    kind: 'default',
+    source: "The t8-screw rule set's diameter",
+    checked: '2026-12-11',
+  },
+  screw_pitch: {
+    value: 2,
+    unit: 'mm',
+    rule: "The thread pitch a lead screw's pitch diameter is worked out from where its drive gives no pitch_diameter: the outside diameter less half this (the ISO 2904 formula d2 = d - 0.5 P), at a T8's pitch",
+    kind: 'default',
+    source: "The t8-screw rule set's pitch and pitch_diameter (ISO 2904 formula, as that set gives it)",
+    checked: '2026-12-11',
+  },
+  belt: {
+    value: 0.95,
+    unit: '',
+    rule: "The share of a motor's work a toothed belt passes to the slide it drives: the rest goes in the belt's flexing and the bearings of its pulleys",
+    kind: 'default',
+    source:
+      'A working figure of @rulecad/cad: the low, cautious end of what toothed belt drives are usually said to pass (about 95 to 98%)',
+    checked: '2026-12-11',
+  },
+  mount: {
+    value: 2,
+    unit: '× strength',
+    rule: "The part a motor is screwed to passes when the plastic under its screws bears at most half its material's strength, and when the part bends and is stressed at most half the fit and the strength allow, under the motor's full torque",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad: the factor of two the kit puts on printed parts under a known load',
+    checked: '2026-12-11',
+  },
+  mount_fit: {
+    value: 0.2,
+    unit: 'mm',
+    rule: 'How far a motor\'s shaft tip may move as its mount bends, where the drive gives no "deflection" and the printer\'s rule set no fit: the usual fit between printed parts',
+    kind: 'default',
+    source: "A working figure of @rulecad/cad: the fit most printers' rule sets give (x1c.fit)",
+    checked: '2026-12-11',
+  },
+  room: {
+    value: 25,
+    unit: '°C',
+    rule: "The room a motor works in, which its maker's temperature rise is added to for its case's temperature against what it is mounted on",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad: a warm room; a motor in an enclosure runs hotter',
+    checked: '2026-12-11',
+  },
+  bore_slack: {
+    value: 0.5,
+    unit: 'mm',
+    rule: 'A bore on a motor shaft fails as too slack when it is this far clear of the shaft at its closest: it does not hold the part true',
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+  bore_tight: {
+    value: 0.2,
+    unit: 'mm',
+    rule: "A bore on a motor shaft fails as too tight when it is this much smaller than the shaft: a printed hub does not stretch that far and won't go on",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+  grip: {
+    value: 1.5,
+    unit: '× shaft diameter',
+    rule: "A part on a motor shaft wants at least this many of the shaft's diameters of it in its bore (or, on a flatted shaft, the lesser of that and grip_flat of the flat), or it rocks and rounds its bore out",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+  grip_flat: {
+    value: 0.8,
+    unit: '× flat length',
+    rule: "On a flatted shaft, the share of the flat's length a part wants in its bore, where that is less than grip's diameters: a short flat can't give more",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+};
+const mc = (k) => `MOTOR_CHECK.${k}`;
+
+/**
+ * A lead screw's efficiency forwards, as the t8-screw rule set works it out: tan(λ) / tan(λ + atan(f / cos α)), with λ the
+ * lead angle at the pitch diameter, f the thread's friction and α its flank angle (half the thread's angle). It holds
+ * with the power off while λ is under atan(f / cos α).
+ * @param {{ lead: number, pitch_diameter: number, friction: number, flank: number }} o mm, mm, a fraction, degrees
+ * @returns {{ efficiency: number, lead: number, friction: number, locks: boolean }} the efficiency, a fraction; the lead
+ *   angle and the friction angle, radians; whether it locks
+ */
+export function leadScrewEfficiency({ lead, pitch_diameter, friction, flank }) {
+  const lambda = Math.atan(lead / (Math.PI * pitch_diameter)),
+    phi = Math.atan(friction / Math.cos((flank * Math.PI) / 180));
+  return { efficiency: Math.tan(lambda) / Math.tan(lambda + phi), lead: lambda, friction: phi, locks: lambda < phi };
+}
+
 // A motor item, built: its parts (body and shaft), anchors from its model, its figures as values and rules
 export function motorBuilt(spec, num, id) {
   const what = `item ${id}: motor`;
@@ -128,24 +267,38 @@ export function motorDrives(a, placed, joints, num) {
 }
 
 // A motor driving a slide directly, through a lead screw or a belt: mm per turn, how much power gets through, and whether
-// it holds with the power off. A screw locks when its lead angle is under its friction angle
+// it holds with the power off. A screw locks when its lead angle is under its friction angle. A screw's efficiency is
+// the t8-screw rule set's formula (leadScrewEfficiency), at its pitch diameter and flank; what the drive leaves out is
+// MOTOR_CHECK's, and `figures` names those entries for the findings that rest on them
 function slideDrive(spec, what, j, num) {
   if (spec.leadscrew) {
-    const lead = num(spec.leadscrew.lead),
-      d = num(spec.leadscrew.diameter ?? 8),
-      mu = num(spec.leadscrew.friction ?? 0.2),
-      lambda = Math.atan(lead / (Math.PI * d)),
-      phi = Math.atan(mu);
+    const L = spec.leadscrew,
+      lead = num(L.lead),
+      d = num(L.diameter ?? MOTOR_CHECK.screw_diameter.value),
+      d2 = num(L.pitch_diameter ?? d - 0.5 * MOTOR_CHECK.screw_pitch.value),
+      mu = num(L.friction ?? MOTOR_CHECK.screw_friction.value),
+      flank = num(L.flank ?? MOTOR_CHECK.screw_flank.value);
     if (!(lead > 0)) throw new Error(`${what}: a lead screw's lead is above 0 mm (got ${lead})`);
+    if (!(d2 > 0)) throw new Error(`${what}: a lead screw's pitch diameter is above 0 mm (got ${d2})`);
+    if (!(mu >= 0)) throw new Error(`${what}: a lead screw's friction is 0 or more (got ${mu})`);
+    if (!(flank >= 0 && flank < 90))
+      throw new Error(`${what}: a lead screw's flank angle is 0° to under 90° (got ${flank})`);
+    const e = leadScrewEfficiency({ lead, pitch_diameter: d2, friction: mu, flank }),
+      figures = [
+        ...(L.diameter == null && L.pitch_diameter == null ? [mc('screw_diameter')] : []),
+        ...(L.pitch_diameter == null ? [mc('screw_pitch')] : []),
+        ...(L.friction == null ? [mc('screw_friction')] : []),
+        ...(L.flank == null ? [mc('screw_flank')] : []),
+      ];
     return {
       kind: 'screw',
       mmPerTurn: lead,
-      efficiency: Math.tan(lambda) / Math.tan(lambda + phi),
-      locks:
-        lambda < phi
-          ? `the lead screw (its ${n3((lambda * 180) / Math.PI, 1)}° lead is under the ${n3((phi * 180) / Math.PI, 1)}° friction angle)`
-          : null,
+      efficiency: e.efficiency,
+      locks: e.locks
+        ? `the lead screw (its ${n3((e.lead * 180) / Math.PI, 1)}° lead is under the ${n3((e.friction * 180) / Math.PI, 1)}° friction angle)`
+        : null,
       detail: `a ${lead} mm lead`,
+      figures,
     };
   }
   const pitch = num(spec.belt.pitch ?? 2),
@@ -154,9 +307,10 @@ function slideDrive(spec, what, j, num) {
   return {
     kind: 'belt',
     mmPerTurn: teeth * pitch,
-    efficiency: 0.95,
+    efficiency: MOTOR_CHECK.belt.value,
     locks: null,
     detail: `a ${teeth} T pulley`,
+    figures: [mc('belt')],
     stretch:
       spec.belt.stiffness != null
         ? {
@@ -222,6 +376,7 @@ export function trainFrom(motion, id) {
       stages: [{ joint: j.id, kind: j.slide.kind, ratio: 1, efficiency: j.slide.efficiency }],
       slide: j.slide.mmPerTurn / 360,
       locks: j.slide.locks,
+      figures: j.slide.figures ?? [],
     };
   while (j.follow) {
     const [lead, r] = j.follow,
@@ -435,7 +590,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
   for (const d of drives) {
     const m = d.model,
       grams = n3(m.mass * 1000, 1),
-      K = d.spec.margin != null ? d.spec.margin : 2,
+      K = d.spec.margin != null ? d.spec.margin : MOTOR_CHECK.margin.value,
       W = worlds[d.item];
     f(
       'info',
@@ -463,15 +618,20 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         code: 'motor.axis',
         at: S,
       });
-    } else if (apart > 0.05 || tilt > 1e-6) {
+    } else if (apart > MOTOR_CHECK.axis.value || tilt > 1e-6) {
       f(
         'fail',
         `${d.id}'s shaft isn't on ${d.joint}'s axis: ${n3(apart, 2)} mm off${tilt > 1e-6 ? ', and not parallel to it' : ''}`,
         `${d.id}: shaft off axis`,
-        { code: 'motor.axis', at: S, refs: { item: d.id, joint: d.joint } },
+        { code: 'motor.axis', at: S, refs: { item: d.id, joint: d.joint, figures: [mc('axis')] } },
       );
       continue;
-    } else f('pass', `${d.id}'s shaft is on ${d.joint}'s axis`, null, { code: 'motor.axis', at: S });
+    } else
+      f('pass', `${d.id}'s shaft is on ${d.joint}'s axis`, null, {
+        code: 'motor.axis',
+        at: S,
+        refs: { figures: [mc('axis')] },
+      });
     if (j.slide?.kind === 'screw') screwChecks(s, d, j, f, S);
     // Everything it drives that carries a load
     const driven = motion.joints
@@ -527,6 +687,9 @@ export function motorChecks(s, f, helpers, materialName, belts) {
       backOn += still / reduction;
       lines.push({ x, t, load, unit, reduction, atLead, η, needed });
     }
+    // the MOTOR_CHECK figures a slide's drive rests on (a screw's friction and flank, a belt's efficiency)
+    const through = [...new Set(lines.flatMap((l) => l.t.figures ?? []))],
+      offRefs = through.length ? { refs: { figures: through } } : {};
     const speedOut = motorSpeed / loaded[0].t.ratio,
       rated = performance(m, { speed: motorSpeed, supply: d.supply }),
       avail = mountTorque(d),
@@ -555,7 +718,11 @@ export function motorChecks(s, f, helpers, materialName, belts) {
       {
         code: 'motor.torque',
         at: at(main.x),
-        refs: { item: d.id, joint: main.x.id },
+        refs: {
+          item: d.id,
+          joint: main.x.id,
+          figures: [...(d.spec.margin == null ? [mc('margin')] : []), ...through],
+        },
         values: {
           available,
           needed: main.load.torque,
@@ -606,21 +773,31 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         'pass',
         `${main.x.id} holds with the power off: ${brake ? `its brake (${brake})` : locked} is what holds it`,
         null,
-        { code: 'motor.holds', at: at(main.x) },
+        { code: 'motor.holds', at: at(main.x), ...offRefs },
       );
     else if (off_ != null && back <= off_)
       f(
         'pass',
         `${main.x.id} holds with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'} (${counted.text})`,
         null,
-        { code: 'motor.holds', at: at(main.x), values: { back, holds: off_, counted: counted.values } },
+        {
+          code: 'motor.holds',
+          at: at(main.x),
+          ...offRefs,
+          values: { back, holds: off_, counted: counted.values },
+        },
       );
     else if (off_ != null)
       f(
         'warn',
         `${main.x.id} drops with the power off: ${backS} N m back at the motor against ${n3(off_)} N m of ${fig('detent_torque') != null ? 'detent' : 'gearbox friction'} (${counted.text}). A worm, a ratchet, or more ratio`,
         `${main.x.id}: drops unpowered`,
-        { code: 'motor.holds', at: at(main.x), values: { back, holds: off_, counted: counted.values } },
+        {
+          code: 'motor.holds',
+          at: at(main.x),
+          ...offRefs,
+          values: { back, holds: off_, counted: counted.values },
+        },
       );
     else
       f(
@@ -650,7 +827,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
       const I = fig('rated_current'),
         set = d.spec.current != null && I ? Math.min(1, (d.spec.current / I) ** 2) : 1;
       const duty = d.spec.duty != null ? d.spec.duty : 1,
-        room = 25,
+        room = MOTOR_CHECK.room.value,
         caseT = room + rise * duty * set,
         ok = caseT <= mat.softening,
         name = mat.name.toUpperCase();
@@ -667,7 +844,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
           {
             code: 'motor.heat',
             at: S,
-            refs: { item: d.id },
+            refs: { item: d.id, figures: [mc('room')] },
             values: { case: caseT, softening: mat.softening, rise, room, scale: set * duty },
           },
         );
@@ -680,7 +857,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
           {
             code: 'motor.heat',
             at: S,
-            refs: { item: d.id },
+            refs: { item: d.id, figures: [mc('room')] },
             values: { case: caseT, softening: mat.softening, rise, room, scale: set * duty },
           },
         );
@@ -826,11 +1003,12 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       ...(x.values ? { values: x.values } : {}),
       ...(x.refs ? { refs: { item: d.id, ...x.refs } } : {}),
     });
+  const pulls = margin < MOTOR_CHECK.mount.value;
   f(
-    margin < 2 ? 'fail' : 'pass',
+    pulls ? 'fail' : 'pass',
     `${d.id} on ${other}: ${n3(plate, 2)} mm of plate at the screws, each taking ${n3(each, 1)} N against the torque (bearing ${n3(bearing, 1)} MPa, ${n3(margin, 0)} times under ${mat.name.toUpperCase()}'s ${mat.strength} MPa)`,
-    margin < 2 ? `${d.id}: screws pull through` : null,
-    { code: 'motor.mount', values: { plate, bearing, margin } },
+    pulls ? `${d.id}: screws pull through` : null,
+    { code: 'motor.mount', refs: { item: d.id, figures: [mc('mount')] }, values: { plate, bearing, margin } },
   );
   mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, ...frame });
 }
@@ -1106,19 +1284,19 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
       `${d.id}: mount not solved`,
       { code: 'motor.mount', at: S, refs },
     );
-  let limit = 0.2;
+  let limit = MOTOR_CHECK.mount_fit.value,
+    fromFit = true;
   try {
-    limit =
-      d.spec.deflection != null
-        ? s.num(d.spec.deflection)
-        : (peekRuleSet(printerOf(s.project)).rules.fit?.value ?? 0.2);
+    const given =
+      d.spec.deflection != null ? s.num(d.spec.deflection) : peekRuleSet(printerOf(s.project)).rules.fit?.value;
+    if (given != null) [limit, fromFit] = [given, false];
   } catch {
-    // (no printer rule set, or a deflection that doesn't read as a number: the usual 0.2 mm fit is the limit)
+    // (no printer rule set, or a deflection that doesn't read as a number: MOTOR_CHECK.mount_fit is the limit)
   }
   const bend = limit / Math.max(fe.deflection, 1e-9),
     strong = mat.strength / Math.max(fe.stress, 1e-9),
     margin = Math.min(bend, strong),
-    K = 2,
+    K = MOTOR_CHECK.mount.value,
     bad = margin < K;
   const where = fe.atHoles ? 'at the screw holes' : 'in the part, away from the screws';
   const how = `FE on ${n3(fe.cell, 2)} mm cubes, ${fe.across} across the plate, held ${fe.held}; an estimate: cells this coarse read a plate 10 to 20% stiffer than it is`;
@@ -1136,7 +1314,7 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
     {
       code: 'motor.mount',
       at: S,
-      refs,
+      refs: { ...refs, figures: [mc('mount'), ...(fromFit ? [mc('mount_fit')] : [])] },
       values: {
         deflection: fe.deflection,
         relative: fe.relative,
@@ -1289,35 +1467,41 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
         { ...code('shaft.slide'), values: { drawn: gap, printed, holeComp } },
       );
   }
-  if (gap > 0.5)
+  const resting = (c, ...k) => {
+    const base = code(c);
+    return { ...base, refs: { ...base.refs, figures: k.map(mc) } };
+  };
+  if (gap > MOTOR_CHECK.bore_slack.value)
     f(
       'fail',
       `${label}: the bore is ${n3(gap, 2)} mm clear of the shaft at its closest: too slack to hold`,
       `${label}: slack`,
-      code('shaft.bore'),
+      resting('shaft.bore', 'bore_slack'),
     );
-  if (gap < -0.2)
+  if (gap < -MOTOR_CHECK.bore_tight.value)
     f(
       'fail',
       `${label}: the bore is ${n3(-gap, 2)} mm tighter than the shaft: it won't go on`,
       `${label}: too tight`,
-      code('shaft.bore'),
+      resting('shaft.bore', 'bore_tight'),
     );
   const grip = S.flats ? Math.min(flatOn, on) : on,
-    want = S.flats ? Math.min(1.5 * S.diameter, 0.8 * S.flatLength) : 1.5 * S.diameter;
+    whole = MOTOR_CHECK.grip.value * S.diameter,
+    want = S.flats ? Math.min(whole, MOTOR_CHECK.grip_flat.value * S.flatLength) : whole,
+    gripRefs = S.flats ? resting('shaft.grip', 'grip', 'grip_flat') : resting('shaft.grip', 'grip');
   if (grip < want)
     f(
       'warn',
       `${label}: only ${n3(grip, 1)} mm of ${S.flats ? 'the flat' : 'the shaft'} is in the bore: ${n3(want, 1)} mm or more, or it rocks and rounds out`,
       `${label}: short grip`,
-      code('shaft.grip'),
+      gripRefs,
     );
   else
     f(
       'pass',
       `${label}: ${n3(grip, 1)} mm of ${S.flats ? 'the flat' : 'the shaft'} in the bore, ${n3(gap, 2)} mm of play at the closest`,
       null,
-      code('shaft.grip'),
+      gripRefs,
     );
   if (press && minWall < Infinity) {
     const a = r,

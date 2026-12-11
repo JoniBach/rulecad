@@ -935,6 +935,12 @@ An item can be a motor instead of a printed object: `{ "id": "drive", "motor": {
 - `"drives"`: the joint it turns, a revolute. The viewer's slider moves in a stepper's steps; a servo brings its range. Whatever follows that joint through a `mesh` or a `planetary` moves with it. `motor.axis` fails if its shaft isn't on the joint's axis.
 - What a motor lifts is counted for you: the weight of every part it moves, as drawn (the printed parts by their volume and the project's material, the bought parts, a motor among them, by the mass their rules give), under gravity, which is down (`-z`) unless `"gravity": [0, -1, 0]` says otherwise, and the task's `payload` at its tool. `"loads"` at the top of the assembly add what is not drawn: `{ "mass": 0.2, "at": "forearm.tip" }` (kg, a mass carried at an anchor, whose torque at each joint comes from where the pose puts it), `{ "joint": "elbow", "torque": 0.5 }` (N m) or `{ "joint": "slide", "force": 12 }` (N), each torque or force added the way that makes it worse. Declare only what the drawing leaves out (the payload, a cable's drag): a mass declared for a part that is drawn is counted twice. A mass declared at the task's tool is taken to be its payload, so the two are counted once. The check runs the motor through its range and reports the worst, and each motor finding says what it counted (`counted: the parts' own 605 g, 10 g of payload, gravity down`, and `values.counted`).
 - A compound planetary is a `planetary` with `"output": { "ring", "planet", "teeth" }`: a second ring on the planets' second step, following them in phase.
+- The working figures these checks rest on where no rule set gives one (the torque margin of 2, a belt's 0.95, a lead
+  screw's friction and flank, the mount's margin, a servo's 0.7 A, 0.7 of the motors' acceleration for a task's plan)
+  are in three tables, each figure with its rule, kind, source and date, as `FASTEN` is for the fasten checks:
+  `MOTOR_CHECK` (lib/motors.mjs), `LOAD_CHECK` (lib/loads.mjs) and `POWER_CHECK` (lib/power.mjs). A finding that rests
+  on one names it in its refs (`--json`: `"figures": ["MOTOR_CHECK.margin"]`); give the drive its own figure (its
+  `margin`, its leadscrew's `friction`, a servo's `duty`) to replace it.
 - `motor.torque`: what reaches the joint through the gears, against the load: a fail under 1 times, a warning under the margin. It says what its figures rest on. Its `values.available` and `values.needed` are in the joint's own unit, `values.unit`: N m about a revolute, N along a slide (a lead screw's or a belt's force); `values.shaft` is the torque at the motor's shaft.
 - `motor.accel`: how fast the motor can speed up what it moves, from the same weight: the inertia of the parts and the payload reflected to the motor's shaft through the gears (divided by the ratio squared and the train's efficiency), plus the rotor's, against the torque left once the weight and the declared torques and forces are held. A revolute's is in °/s²; a slide's in mm/s², its mass through the lead's mm per radian (m (lead / 2π)², the usual motion-sizing figure), with gravity along the travel. It fails when the load leaves no torque at all (the joint stalls). Where one motor turns joints in series (a shoulder and, through the same train, the elbow on it), a mass beyond both is counted by how fast it moves round both, so a forearm swings round the shoulder as well as the elbow; a planet's orbit round its sun counts the same way. A motor whose rule set gives no `rotor_inertia` is a warning that names the motor and the figure: the acceleration is given as a ceiling (`values.atMost`, with `values.alpha` null), as the rotor would only add to what it turns, and not at all where the load is under 1 g cm² at the shaft, as the rotor may then be most of it. A task's `task.time` reads it, and is left out while a motor's rotor is unknown: it plans the task's moves at 0.7 of the worst acceleration the motors give at the tool (`values.accel`; the task's own `accel` where it gives one), and `cad machine` writes that same figure into the machine description, worked out there too, so it does not depend on a check having run. `cad machine` refuses an assembly whose motors stall, naming the joints. `motor.speed`: how fast it moves and how long its range takes. Stages pass on `stageEfficiency` of the power (0.95 a mesh, an estimate).
 - A stepper's torque at speed is worked out at its driver's supply: the volts of the assembly's bought supply item (`supply-12v`, `supply-24v`), or 24 V where it has none. A stepper's torque is flat to its corner speed, 60 V / (2 L I × full steps a turn), and falls as one over the speed past it, so a 17HS4401 at 300 rpm gives 0.269 N m at full current on 12 V against 0.283 on 24 V. `motor.torque` says the volts and the rpm it read (`values.supply`, `values.rpm`).
@@ -1698,7 +1704,7 @@ Once an assembly is checked, these say how to make it. They all read the assembl
 **Panels and doors.** An item with `"panel"` is a sheet cut to the bay of four beams it closes:
 
 ```json
-{ "id": "front", "panel": { "sheet": "acrylic", "thickness": 3, "bay": ["x1", "z2", "x2", "z1"], "out": [0, -1, 0] } }
+{ "id": "front", "panel": { "sheet": "acrylic", "thickness": 3, "bay": ["x1", "z2", "x2", "z1"], "out": [0, -1, 0], "nut": "roll-in" } }
 ```
 
 - The bay is four beams placed by their ends, two each way round a rectangle, in order. Each has a slotted face that
@@ -1710,7 +1716,11 @@ Once an assembly is checked, these say how to make it. They all read the assembl
 - Its printed clips go along each edge at no more than `"pitch"` apart (150 mm by default, `PANEL_DEFAULTS.pitch`),
   clear of the beams across the edge's ends and of their clips: each is an item (`front-clip`, `front-clip-2`, ...)
   with a fasten into its beam's slot, so its screw is chosen, checked and counted (14 × M5x10 button and 14 slot
-  nuts round a 400 x 300 mm bay). `"nut"` chooses their slot nuts' kind; `"load"` (N) the load each clip is sized for.
+  nuts round a 400 x 300 mm bay). `"nut"` chooses their slot nuts' kind: left out, each clip takes the first kind
+  that goes in through the slot's opening and is made for the slot in the clip's thread (drop-in, then roll-in,
+  hammer, t-bolt; a 2020's M5 takes a roll-in), as a bay's beams are shut at both ends by the beams across them and
+  a slide-in nut could not reach the clip (`frame.nut`).
+  `"load"` (N) is the load each clip is sized for.
 - `cad check` says `panel.size` (its sheet, size, mass and how many clips hold it) and `panel.thickness` (a warning
   where the sheet is not commonly stocked in that thickness), with each clip's own findings.
 - With `"door": { "hinge": "z1" }` the panel is a door. It stands off the faces by the hinge's frame leaf, a head
@@ -1849,9 +1859,12 @@ it, the switch's mount where its address says:
   before holder a, the motor (`<id>-motor`, a motor item: give its `model` and any of `microsteps`, `duty`, `speed`,
   `current`, `driver`) at the plate's anchor `motor`, the coupler and the screw at its anchor `coupler`, a ball bearing
   for the screw in each holder (`support`, default `bearing-608`, or null) and the lead nut on the carriage's anchor
-  `nut`. The motor drives the carriage's joint with `leadscrew` from the screw's set (its lead and diameter) and
-  `friction` (default the set's, an estimate), so `motor.torque`, `motor.speed` and `motor.holds` read the drive's
-  ratio as they do any lead screw. `guide.drive` and `guide.coupler` (how far the shaft reaches into the coupler) say
+  `nut`. The motor drives the carriage's joint with `leadscrew` from the screw's set (its lead, diameter, pitch
+  diameter and flank) and `friction` (default the set's, an estimate), so `motor.torque`, `motor.speed` and
+  `motor.holds` read the drive's ratio as they do any lead screw. A lead screw's efficiency is the t8-screw set's
+  formula, tan(a) / tan(a + atan(f / cos 15°)) at its pitch diameter: a T8 at friction 0.15 passes 66%, 52% and 36% at
+  leads of 8, 4 and 2 mm. A hand-written `leadscrew` may give `pitch_diameter`, `flank` and `friction`; what it leaves
+  out is `MOTOR_CHECK`'s (a T8's 1 mm under the diameter, 15° and 0.15), and the findings name it. `guide.drive` and `guide.coupler` (how far the shaft reaches into the coupler) say
   what was placed. A screw on a rail or wheels is refused: a rail's carriage is driven by a belt.
 - An endstop's printed mount (`endstop-mount`) goes at a side face's address (`endstop.at`), the switch (`switch`,
   default `endstop-10t85`) on it; a flag on the carriage's far end meets its lever. Where that happens is the joint's

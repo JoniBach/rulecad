@@ -37,6 +37,46 @@ const invAt = (W, p) => {
   ];
 };
 
+/**
+ * The working figures of the load checks and of the acceleration a task is planned at, each with what it rests on, in
+ * fasten.mjs's FASTEN shape. A finding that rests on one names it in its refs (`figures: ['LOAD_CHECK.planned']`).
+ */
+export const LOAD_CHECK = {
+  planned: {
+    value: 0.7,
+    unit: '× the limit',
+    rule: "Where the task gives no accel, it is planned at this share of the worst acceleration its motors give at the tool: the rest is kept for what the figures leave out (the drivers' losses, a supply that sags, friction in the joints), so the motors do not run at the edge of skipping a step",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+  accel: {
+    value: 500,
+    unit: 'mm/s²',
+    rule: "The acceleration cad machine writes where the task gives no accel and its motors give no figure to plan on (a motor's rule set with no rotor inertia): a gentle figure for a small printed machine. FRAME_CHECK.ramp is the same figure",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad',
+    checked: '2026-12-11',
+  },
+  speed: {
+    value: 50,
+    unit: 'mm/s',
+    rule: "The tool's speed a drawing is planned and timed at where the task gives no speed",
+    kind: 'default',
+    source: 'A working figure of @rulecad/cad: a pen plotter drawing steadily',
+    checked: '2026-12-11',
+  },
+  margin: {
+    value: 2,
+    unit: '× the load',
+    rule: "A joint's bearings or printed clips pass joint.moment when they take this many times the load the joint puts on them (the bearings' static rating, the clips' strength): under it, a warning; under 1, a failure",
+    kind: 'default',
+    source:
+      'A working figure of @rulecad/cad: the factor of two the kit puts on parts under a known load (MOTOR_CHECK.mount)',
+    checked: '2026-12-11',
+  },
+};
+
 /** Each moving thing's mass in kg and its centre in its item's frame (lib/carried.mjs partMasses). */
 export function massesOf(s, { placeItems, jointValues }) {
   const W = placeItems(s.motion, jointValues(s.motion, s.motion.pose ?? undefined));
@@ -210,7 +250,7 @@ export function momentChecks(s, f, helpers, masses) {
         };
       });
       const m = bearingMargin(rows, L),
-        level = m.margin < 1 ? 'fail' : m.margin < 2 ? 'warn' : 'pass';
+        level = m.margin < 1 ? 'fail' : m.margin < LOAD_CHECK.margin.value ? 'warn' : 'pass';
       f(
         level,
         `${j.id}: ${say}. ${rows.map((r) => r.id).join(' and ')} take ${n3(m.P0, 1)} N equivalent against ${n3(m.C0, 0)} N static, ${n3(m.margin, 1)} times over`,
@@ -218,7 +258,7 @@ export function momentChecks(s, f, helpers, masses) {
         {
           code: 'joint.moment',
           at,
-          refs: { ...refs, bearings: rows.map((r) => r.id) },
+          refs: { ...refs, bearings: rows.map((r) => r.id), figures: ['LOAD_CHECK.margin'] },
           values: { ...values, equivalent: m.P0, rating: m.C0, margin: m.margin },
         },
       );
@@ -237,7 +277,7 @@ export function momentChecks(s, f, helpers, masses) {
       }
       const strength = mat?.strength ?? 30,
         margin = strength / worstClip.stress,
-        level = margin < 1 ? 'fail' : margin < 2 ? 'warn' : 'pass';
+        level = margin < 1 ? 'fail' : margin < LOAD_CHECK.margin.value ? 'warn' : 'pass';
       f(
         level,
         `${j.id}: ${say}. ${clips.length} printed clips, the worst (${worstClip.id}) at ${n3(worstClip.stress, 2)} MPa against ${strength} MPa (FE on ${cell} mm cells, an estimate), ${n3(margin, 1)} times over`,
@@ -245,7 +285,7 @@ export function momentChecks(s, f, helpers, masses) {
         {
           code: 'joint.moment',
           at,
-          refs: { ...refs, clips },
+          refs: { ...refs, clips, figures: ['LOAD_CHECK.margin'] },
           values: { ...values, stress: worstClip.stress, strength, margin },
         },
       );
@@ -545,7 +585,7 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
   const avail = atCurrent(m, d.spec, performance(m, { speed, supply: d.supply }).motor.torque),
     left = avail - atMotorG,
     counted = countedFor(s, carried, loads, j),
-    refs = { joint: id, item: d.id };
+    refs = { joint: id, item: d.id, ...(t.figures?.length ? { figures: t.figures } : {}) };
   if (left <= 0) {
     f(
       'fail',
@@ -628,7 +668,7 @@ const MODEL_LINK = { placeItems: modelLink.placeItems, jointValues: modelLink.jo
  * the guide's or the task's own acceleration (or the belt default), never at the planned one, so the plan counts the
  * push and the push never counts the plan.
  *
- * `given` is the task's own "accel"; `planned` 0.7 of the worst acceleration the motors give at the tool over the
+ * `given` is the task's own "accel"; `planned` LOAD_CHECK.planned (0.7) of the worst acceleration the motors give at the tool over the
  * task's samples (0 where a motor stalls), or null where there is no task or a joint has no figure (a motor whose rule
  * set gives no rotor inertia); `accel` is the given figure, else the planned one. `stalls` names each joint whose motor
  * cannot hold its load. `findings` are motor.accel's, as accelChecks gives them.
@@ -696,7 +736,7 @@ function planOf(s, helpers) {
   if (!s.task || limits.some((x) => x == null)) return plan;
   const { worst, r } = toolLimit(s, names, limits);
   if (worst === Infinity) return plan;
-  const planned = 0.7 * worst,
+  const planned = LOAD_CHECK.planned.value * worst,
     accel = given ?? planned;
   let move = null;
   if (s.task.speed != null) {
@@ -722,7 +762,11 @@ export function accelChecks(s, f, helpers) {
       'info',
       `a move across the task (${n3(plan.move.length, 0)} mm) takes ${n3(plan.move.time, 2)} s, at up to ${n3(plan.limit, 0)} mm/s² at the tool, planned at ${n3(plan.accel, 0)}`,
       null,
-      { code: 'task.time', values: { time: plan.move.time, accel: plan.accel, limit: plan.limit } },
+      {
+        code: 'task.time',
+        ...(plan.given == null ? { refs: { figures: ['LOAD_CHECK.planned'] } } : {}),
+        values: { time: plan.move.time, accel: plan.accel, limit: plan.limit },
+      },
     );
   return plan;
 }

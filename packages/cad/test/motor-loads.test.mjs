@@ -121,10 +121,11 @@ test('a slide on a lead screw or a belt: inertia through its lever, gravity alon
     const kg = (100 * 100 * 100 * PLA) / 1e6,
       weight = kg * G,
       rotor = 8.2; // kg mm², the NEMA 17's 82 g cm²
-    // a lead screw, 8 mm lead on 8 mm, friction 0.2: lever lead / 2π mm a radian, efficiency tan λ / tan (λ + φ)
+    // a lead screw with only its 8 mm lead, a T8 by MOTOR_CHECK (7 mm pitch diameter, 15° flanks, friction 0.15):
+    // lever lead / 2π mm a radian, efficiency tan λ / tan (λ + atan(f / cos 15°)), the t8-screw set's 66.1%
     const lead = 8,
-      lambda = Math.atan(lead / (Math.PI * 8)),
-      eff = Math.tan(lambda) / Math.tan(lambda + Math.atan(0.2));
+      lambda = Math.atan(lead / (Math.PI * 7)),
+      eff = Math.tan(lambda) / Math.tan(lambda + Math.atan(0.15 / Math.cos((15 * Math.PI) / 180)));
     for (const [name, motor, mmPerTurn, η] of [
       ['screw', { leadscrew: { lead } }, lead, eff],
       ['belt', { belt: { teeth: 20 } }, 40, 0.95],

@@ -1301,10 +1301,12 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
     );
     // 2. A stall against a hard stop. A 600 mm 2020 fixed at its end a, a press at its end b sliding square to it (world
     // z), driven through an 8 mm lead screw (8 mm across, friction 0.2) by a NEMA 17 mounted on the beam at 300 mm.
-    // Its holding torque, 0.59 N m, through the screw's efficiency, tan(l) / tan(l + f) with l = atan(8 / (pi x 8)) =
-    // 17.657 deg and f = atan(0.2) = 11.310 deg: 0.31831 / 0.55375 = 0.5748, pushes 2 pi x 590 x 0.5748 / 8 = 266.4 N at
-    // the stop. The stop takes it at the tip, the motor's mount 300 mm in takes it back along the same line, so only the
-    // outer 300 mm bends: the tip moves F a^3 / 3 E I = 266.4 x 300^3 / (3 x 5.192e8) = 4.619 mm. A motor on the bench
+    // Its holding torque, 0.59 N m, through the screw's efficiency, the t8-screw set's tan(l) / tan(l + f) with
+    // l = atan(8 / (pi x 7)) = 19.991 deg at the 7 mm pitch diameter a T8's 2 mm pitch gives (MOTOR_CHECK.screw_pitch)
+    // and f = atan(0.2 / cos 15 deg) = 11.698 deg on its 15 deg flanks: 0.36378 / 0.61734 = 0.5893, pushes
+    // 2 pi x 590 x 0.5893 / 8 = 273.1 N at the stop. The stop takes it at the tip, the motor's mount 300 mm in takes it
+    // back along the same line, so only the outer 300 mm bends: the tip moves F a^3 / 3 E I = 273.1 x 300^3 /
+    // (3 x 5.192e8) = 4.733 mm. A motor on the bench
     // (drives nothing) weighs the same, so the difference is the stall's own share
     const arm = (m) => ({
       title: 'Arm',
@@ -1331,7 +1333,8 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
         arm({ model: 'nema17', drives: 'press', leadscrew: { lead: 8, diameter: 8, friction: 0.2 } }),
       ),
       bench = probe('bench', arm({ model: 'nema17' }));
-    const eta = Math.tan(Math.atan(8 / (Math.PI * 8))) / Math.tan(Math.atan(8 / (Math.PI * 8)) + Math.atan(0.2)),
+    const l = Math.atan(8 / (Math.PI * 7)),
+      eta = Math.tan(l) / Math.tan(l + Math.atan(0.2 / Math.cos((15 * Math.PI) / 180))),
       F = (2 * Math.PI * 590 * eta) / 8;
     const solve = stalled.find((x) => x.code === 'frame.solve'),
       st = solve.refs.stalls;
@@ -1345,7 +1348,7 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
     assert.ok(Math.abs(st[0].value / F - 1) < 0.001, `stall push ${st[0].value} against ${F}`);
     assert.match(
       solve.text,
-      /m1 stalled against press's stop at each end of its travel \(266\.\d+ N from its 0\.59 N m holding torque, on the stop and back on its mount on x1\)/,
+      /m1 stalled against press's stop at each end of its travel \(273\.\d+ N from its 0\.59 N m holding torque, on the stop and back on its mount on x1\)/,
     );
     const tip = sagAt(stalled, 'x1.top@600'),
       push = tip.values.sag - sagAt(bench, 'x1.top@600').values.sag;
