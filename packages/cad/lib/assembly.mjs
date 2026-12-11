@@ -103,8 +103,11 @@ export function assemblyOverrides(ref, set) {
   const names = Object.keys(set);
   if (!names.length) return {};
   const [project] = ref.split('/'),
-    a = readJson(assemblyPath(ref)),
-    items = (a.items || []).filter((it) => it && typeof it.id === 'string'),
+    file = path.relative(WS, assemblyPath(ref)),
+    a = readJson(assemblyPath(ref));
+  // (the file against its schema first, as the build reads it: a malformed list is refused by file and field)
+  refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
+  const items = (a.items || []).filter((it) => it && typeof it.id === 'string'),
     out = {};
   for (const [k, v] of Object.entries(set)) {
     const said = `--set ${k}${v === undefined ? '' : `=${v}`}`,

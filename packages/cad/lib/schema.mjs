@@ -83,14 +83,15 @@ export function validate(value, s, root = s, at = '') {
     if (found.length) return found; // (else the keywords beside it apply too, as JSON Schema has it: a count, at least 1)
   }
   // oneOf is read as anyOf: the schemas' alternatives differ by type, so a value never fits two of them
-  for (const alts of [s.anyOf, s.oneOf].filter(Boolean)) {
-    const best = bestOf(
-      alts.map((x) => validate(value, x, root, at)),
-      here,
-    );
-    if (Object.keys(s).every((k) => k === 'anyOf' || k === 'oneOf' || k === 'description')) return best;
-    out.push(...best); // beside other keywords, as JSON Schema has it: each applies (a fit: a and b, or holes and into)
-  }
+  for (const alts of [s.anyOf, s.oneOf].filter(Boolean))
+    out.push(
+      ...bestOf(
+        alts.map((x) => validate(value, x, root, at)),
+        here,
+      ),
+    ); // beside other keywords, as JSON Schema has it: each applies (a fit: a and b, or holes and into)
+  if ((s.anyOf || s.oneOf) && Object.keys(s).every((k) => k === 'anyOf' || k === 'oneOf' || k === 'description'))
+    return out;
   if (s.type) {
     const types = [].concat(s.type);
     if (!types.some((t) => fits(value, t)))

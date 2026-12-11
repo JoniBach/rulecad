@@ -1529,7 +1529,7 @@ async function main() {
       printHow = {}; // (whether printcheck's findings were kept from an earlier check: said in --json's refs)
     // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
     const own = (f) => path.relative(WS, f),
-      schemaProblems = fileFindings(d, b.object);
+      schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
     const failed = report(
       [
         ...(schemaProblems.some((x) => x.code === 'schema')
@@ -2101,7 +2101,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     const raw = rawNumbers(d, b);
     // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
     const own = (f) => path.relative(WS, f),
-      schemaProblems = fileFindings(d, b.object);
+      schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
     const failed = report(
       [
         ...(schemaProblems.some((x) => x.code === 'schema')

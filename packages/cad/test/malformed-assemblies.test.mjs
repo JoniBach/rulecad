@@ -70,6 +70,17 @@ test('a malformed assembly is refused by cad check with its file and field, neve
     const out = cad.refused(`${FILE} is not in the form an assembly file takes`, 'preview', 'demo/pair');
     assert.match(out, /\n {2}joints: should be array, not object\n/);
     NO_TYPE_ERROR(out);
+    // and with --set, which reads the items before the build does
+    put(ws, pair({ items: { base: { object: 'block' } }, joints: [] }));
+    const set = cad.refused(
+      `${FILE} is not in the form an assembly file takes`,
+      'preview',
+      'demo/pair',
+      '--set',
+      'base.w=5',
+    );
+    assert.match(set, /\n {2}items: should be array, not object\n/);
+    NO_TYPE_ERROR(set);
   } finally {
     done();
   }
