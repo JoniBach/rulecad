@@ -1962,9 +1962,13 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   thousand steps, each with two solves, so it's slower: give it a coarse cell first. Give supports and loads some area
   (a hole's edge, a pad), as stress where a load meets a point has no limit. Once it settles, it sharpens the layout
   until under a tenth of it is grey. `cad optimise` reports the peak stress against the limit, and the peak of the part
-  as drawn (each cell solid or empty) at the cells' centres and at its surface: the surface is what `min_safety` reads,
-  and is higher in a member that bends. Check the final part with an `analysis` on a finer `cell`: a sharp corner that's
-  within the limit on the optimiser's cells can still be over it on finer ones.
+  as drawn (each cell solid or empty) at the cells' centres and at its surface, and where: the surface is what
+  `min_safety` reads, and is higher in a member that bends. The limit is judged at the surface, away from the cells
+  beside a support or load (within 3 mm, where stress on a few points reads higher the smaller the cells, said as the
+  analysis says it). A part over it there is optimised again, up to twice, holding the cells' centres to a lower limit
+  (so it may come out heavier, and take two or three times as long); if it is still over, `cad optimise` warns with the
+  figure and by how much. Check the final part with an `analysis` on a finer `cell`: a sharp corner that's within the
+  limit on the optimiser's cells can still be over it on finer ones.
 - **Robust:** `"robust": true` optimises the design as made, a little thin and a little thick (eroded and dilated
   copies) together. With a stress or strain limit, the lightest layout that keeps it on all three; a mechanism, the
   layout whose worst copy moves its output furthest, and with a limit, optimised under it. `cad optimise` prints

@@ -39,7 +39,7 @@ import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
 import { section, loops, slabLevels } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
 import { threadsBackend } from '@rulecad/fea/threads'; // the solver's products shared over the machine's cores
-import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
+import { grid as makeGrid, analyse, positions, besideHolds } from '@rulecad/fea';
 
 const VERSION = 2,
   source = (m) => fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8'); // the solver's code: a change remakes results
@@ -1114,57 +1114,6 @@ function analyseSolid(triangles, r, cell) {
   };
 }
 
-// How far from a support or load a peak stress is taken as beside it, in mm, and never under two cells: the cantilever
-// in test/analysis-peaks.test.mjs, held at three points, reads within 3% of beam theory from there on every cell
-// size from 0.5 to 2 mm, while the cells touching the hold read 1.5 to 2 times it, and more the smaller they are
-const BESIDE = 3;
-
-// Which cells lie beside a node held by a support (1) or carrying this case's load (2): the cells touching such a node,
-// and the rings of cells round them out to BESIDE mm (each ring the cells sharing a face, edge or corner with the last);
-// a cell beside both counts as beside the support. Stress there rises without limit as the cells shrink where a
-// support or load acts on a few points (in theory it is endless at a point), so a peak there means little on its own.
-function besideHolds(g, fixed, force) {
-  const m = g.cellDofs,
-    nz = g.dim === 3 ? g.nz : 1;
-  let mark = new Uint8Array(g.cells);
-  for (let e = 0; e < g.cells; e++)
-    for (let q = 0; q < m; q++) {
-      const d = g.edof[e * m + q];
-      if (fixed[d]) {
-        mark[e] = 1;
-        break;
-      }
-      if (force[d]) mark[e] = 2;
-    }
-  // a cell's centre in ring r is about r + 0.5 cells from the node it is beside
-  const rings = Math.max(1, Math.ceil(BESIDE / g.h - 0.5));
-  for (let r = 0; r < rings; r++) {
-    const last = mark;
-    mark = last.slice();
-    for (let k = 0; k < nz; k++)
-      for (let j = 0; j < g.ny; j++)
-        for (let i = 0; i < g.nx; i++) {
-          const e = (k * g.ny + j) * g.nx + i;
-          if (last[e] === 1) continue;
-          for (let dk = nz > 1 ? -1 : 0; dk <= (nz > 1 ? 1 : 0) && mark[e] !== 1; dk++)
-            for (let dj = -1; dj <= 1 && mark[e] !== 1; dj++)
-              for (let di = -1; di <= 1; di++) {
-                const ii = i + di,
-                  jj = j + dj,
-                  kk = k + dk;
-                if (ii < 0 || jj < 0 || kk < 0 || ii >= g.nx || jj >= g.ny || kk >= nz) continue;
-                const o = last[(kk * g.ny + jj) * g.nx + ii];
-                if (o === 1) {
-                  mark[e] = 1;
-                  break;
-                }
-                if (o === 2) mark[e] = 2;
-              }
-        }
-  }
-  return mark;
-}
-
 // fea's own findings (fea.coarse-stress: the peak is in a member too thin to read stress closely), each with its load
 // case named and placed in the problem's frame (fea places it on the grid, from its corner)
 function caseFindings(findings, names, origin) {
@@ -1185,7 +1134,7 @@ function caseFindings(findings, names, origin) {
 // The stress is fea's surface stress (analyse().surface): read at the cells' centres, half a cell inside the part, a
 // bending part's peak reads 10 to 30% low on the cells a part is usually analysed on, and min_safety passed parts
 // that beam theory fails. The peak is the largest anywhere, the cautious one judged against min_safety; when it is in
-// a cell beside a support or this case's load (besideHolds, within BESIDE mm), beside says which, and away gives the
+// a cell beside a support or this case's load (fea's besideHolds, within 3 mm), beside says which, and away gives the
 // largest stress in the cells beside neither (null if there are none), nearer what a part held over the face it
 // really bears on reads
 function measures(name, force, moment, a, c, density, { nx, ny, h }, origin, mark) {

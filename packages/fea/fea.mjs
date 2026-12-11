@@ -1463,6 +1463,64 @@ export function thinShare(g, density, k = 2) {
   return { share: lost / solid, cells: 2 * k };
 }
 
+// How far from a support or load a peak stress is taken as beside it, in mm, and never under two cells: the cantilever
+// in cad's test/analysis-peaks.test.mjs, held at three points, reads within 3% of beam theory from there on every cell
+// size from 0.5 to 2 mm, while the cells touching the hold read 1.5 to 2 times it, and more the smaller they are
+const BESIDE = 3;
+
+/**
+ * Which cells lie beside a node held by a support (1) or carrying a load (2): the cells touching such a node, and the
+ * rings of cells round them out to `within` mm (each ring the cells sharing a face, edge or corner with the last; never
+ * fewer than one ring); a cell beside both counts as beside the support. Stress there rises without limit as the cells
+ * shrink where a support or load acts on a few points (in theory it is endless at a point), so a peak there means
+ * little on its own: cad's analysis and topopt's stress limits give the peak away from these cells beside it.
+ * @param {Grid} g @param {ArrayLike<number>} fixed each dof, held (non-zero) or free
+ * @param {ArrayLike<number>} force each dof's load (non-zero where the load acts)
+ * @param {number} [within] how far from a held or loaded node a cell counts as beside it, mm (BESIDE, 3)
+ * @returns {Uint8Array} each cell: 0 beside neither, 1 beside a support, 2 beside a load
+ */
+export function besideHolds(g, fixed, force, within = BESIDE) {
+  const m = g.cellDofs,
+    nz = g.dim === 3 ? g.nz : 1;
+  let mark = new Uint8Array(g.cells);
+  for (let e = 0; e < g.cells; e++)
+    for (let q = 0; q < m; q++) {
+      const d = g.edof[e * m + q];
+      if (fixed[d]) {
+        mark[e] = 1;
+        break;
+      }
+      if (force[d]) mark[e] = 2;
+    }
+  // a cell's centre in ring r is about r + 0.5 cells from the node it is beside
+  const rings = Math.max(1, Math.ceil(within / g.h - 0.5));
+  for (let r = 0; r < rings; r++) {
+    const last = mark;
+    mark = last.slice();
+    for (let k = 0; k < nz; k++)
+      for (let j = 0; j < g.ny; j++)
+        for (let i = 0; i < g.nx; i++) {
+          const e = (k * g.ny + j) * g.nx + i;
+          if (last[e] === 1) continue;
+          for (let dk = nz > 1 ? -1 : 0; dk <= (nz > 1 ? 1 : 0) && mark[e] !== 1; dk++)
+            for (let dj = -1; dj <= 1 && mark[e] !== 1; dj++)
+              for (let di = -1; di <= 1; di++) {
+                const ii = i + di,
+                  jj = j + dj,
+                  kk = k + dk;
+                if (ii < 0 || jj < 0 || kk < 0 || ii >= g.nx || jj >= g.ny || kk >= nz) continue;
+                const o = last[(kk * g.ny + jj) * g.nx + ii];
+                if (o === 1) {
+                  mark[e] = 1;
+                  break;
+                }
+                if (o === 2) mark[e] = 2;
+              }
+        }
+  }
+  return mark;
+}
+
 /**
  * Each node's position in mm, [x, y] (or [x, y, z]), by node number.
  * @param {Grid} g

@@ -137,13 +137,25 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
       }),
     );
     const light = cad('optimise', 'beam/light');
-    assert.match(light, /peak stress [\d.]+ MPa, the limit 13 MPa\n/);
+    assert.match(
+      light,
+      /peak stress [\d.]+ MPa, the limit 13 MPa( \(held to [\d.]+ MPa at the cells' centres, optimised \d times: the first read over the limit at its surface\))?\n/,
+    );
     // and the part as drawn (each cell solid or empty), at the cells' centres and at its surface; how grey it is, in
     // --json, as for every result
     assert.match(light, /as drawn, peak stress [\d.]+ MPa at the cells' centres, [\d.]+ MPa at its surface/);
     const lightJson = JSON.parse(cad('optimise', 'beam/light', '--json'));
     assert.ok(lightJson.grey >= 0 && lightJson.grey <= 1, `grey ${lightJson.grey}`);
     assert.ok(lightJson.stress.drawn.surface > 0, 'stress.drawn in --json');
+    // The verdict is judged at the surface, away from supports and loads, and the command shows it as topopt gives it
+    const v = lightJson.stress;
+    assert.equal(typeof v.within, 'boolean', 'stress.within in --json');
+    assert.ok(v.held <= 13 && v.runs >= 1, `held ${v.held}, runs ${v.runs}`);
+    assert.equal(v.within, v.peak <= 13 * 1.02 && v.drawn.judged <= 13 * 1.02);
+    if (v.within) assert.doesNotMatch(light, /over the limit of 13 MPa/);
+    else assert.match(light, /warning: as drawn, the part reads [\d.]+ MPa at its surface.*% over the limit of 13 MPa/);
+    if (v.drawn.beside)
+      assert.match(light, /at its surface at \([\d., -]+\) \(what cad check's min_safety reads\), beside /);
     assert.ok(JSON.parse(cad('optimise', 'beam/arm', '--json')).grey >= 0, 'the stiffest layout reports grey too');
   } finally {
     done();

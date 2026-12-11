@@ -37,9 +37,11 @@ test('a stress-limited result that ends grey says so, and to check it on finer c
   const r = optimise(discretise(cantilever({ stress: 40, steps: 30 })));
   assert.ok(r.grey > 0.1, `grey ${r.grey}`);
   assert.ok(r.stress.drawn, 'the peak as drawn is reported however grey it is');
-  assert.equal(r.warnings?.length, 1);
-  assert.match(r.warnings[0], /grey/);
-  assert.match(r.warnings[0], /smaller cells/);
+  // (stopped early, its part as drawn may also read over the limit at its surface, which is a warning of its own:
+  // test/stress-surface.test.mjs)
+  const said = (r.warnings || []).filter((w) => /grey/.test(w));
+  assert.equal(said.length, 1, JSON.stringify(r.warnings));
+  assert.match(said[0], /smaller cells/);
 });
 
 test('every result reports its grey share, the stiffest layout too', () => {
