@@ -135,8 +135,10 @@ export it yourself and compare it with 0.7.2 in KiCad first.
 
 **Is my board the released one?** `boards/module@0.7.2.sha256` holds a fingerprint of the 0.7.2 board:
 `scripts/board-hash.mjs` hashes a KiCad board with the random ids its converter writes left out, so two exports of
-the same copper match. Check the published board, or one you exported from the 0.7.2 sources (`git log` finds the
-commit that set `module.json` to 0.7.2), against it:
+the same copper match. It is not the file's plain SHA-256, so `shasum` will not match it: use the script. Check the
+published board, or one you exported from the 0.7.2 sources, against it. Those are the whole repository at the
+commit that set `module.json` to 0.7.2, which
+`git log -S'"version": "0.7.2"' -- projects/thin-picro/objects/module.json` lists below the one that moved on to 0.7.3:
 
 ```sh
 node scripts/board-hash.mjs module-v0_7_2.kicad_pcb boards/module@0.7.2.sha256           # the published file

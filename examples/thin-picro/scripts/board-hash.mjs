@@ -13,6 +13,11 @@ if (!file) {
   console.error('usage: node scripts/board-hash.mjs <board.kicad_pcb> [<recorded .sha256 file>]');
   process.exit(1);
 }
+for (const f of [file, recorded].filter(Boolean))
+  if (!fs.existsSync(f)) {
+    console.error(`${f} is not there: give the path of a KiCad board (cad export writes it under exports/) and of a fingerprint (in boards/)`);
+    process.exit(1);
+  }
 const text = fs
   .readFileSync(file, 'utf8')
   .replace(/\r\n/g, '\n')

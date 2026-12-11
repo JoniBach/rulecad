@@ -55,6 +55,10 @@ test('board-hash: two exports differing only in their made-up ids match; moved c
     const other = hash(c, rec);
     assert.equal(other.status, 1);
     assert.match(other.stdout, /a different board from .*\n {2}this one {2}[0-9a-f]{64}\n {2}recorded {2}[0-9a-f]{64}/);
+    const missing = hash(path.join(dir, 'none.kicad_pcb'));
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /none\.kicad_pcb is not there: give the path of a KiCad board/);
+    assert.doesNotMatch(missing.stderr, /at .*\(node:/, 'a plain message, not a stack trace');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
