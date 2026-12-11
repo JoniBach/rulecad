@@ -428,3 +428,71 @@ export function main (v) {
     done();
   }
 });
+
+// The kept build is keyed on every file of the project (issue #745), which a project from someone else fills: a named
+// pipe (a FIFO, which an archive can hold) waited for a writer for ever, and a large file was read whole into memory
+// twice a build (a 1 GB file took 1.8 GB). Each file is now hashed a piece at a time, opened without waiting; a pipe,
+// or a project past the bytes the digest reads, keeps no build instead.
+test(
+  'sandbox imports: a named pipe in the project does not stop the check, and keeps no build',
+  {
+    skip: process.platform === 'win32' && 'no named pipes in a folder on Windows',
+  },
+  () => {
+    const { ws, cad, done } = workspace({});
+    try {
+      object(
+        ws,
+        'demo/piped',
+        { variables: vars },
+        `${SCALED("import('./helper.js')")}export const s = "import('./pipe.js')"\n`,
+      );
+      fs.writeFileSync(path.join(ws, 'projects/demo/objects/helper.js'), 'export const scale = 2\n');
+      spawnSync('mkfifo', [path.join(ws, 'projects/demo/objects/pipe.js')]);
+      spawnSync('mkfifo', [path.join(ws, 'projects/demo/pipe')]);
+      assert.ok(fs.statSync(path.join(ws, 'projects/demo/pipe')).isFIFO(), 'the pipes are made');
+      const timed = cad.with({ timeout: 120000 });
+      const first = timed.run('check', 'demo/piped');
+      assert.notEqual(first.status, null, 'the check ends');
+      assert.match(first.out, new RegExp(sized(2)), first.out);
+      fs.writeFileSync(path.join(ws, 'projects/demo/objects/helper.js'), 'export const scale = 3\n');
+      const second = timed.run('check', 'demo/piped');
+      assert.match(second.out, new RegExp(sized(3)), second.out);
+    } finally {
+      done();
+    }
+  },
+);
+
+test("sandbox imports: a project's files are hashed a piece at a time, a pipe or a file past the limit refused at once", async () => {
+  const { ws, done } = workspace({});
+  try {
+    const { hashOwnFile } = await import(new URL('./lib/host.mjs', CAD).href);
+    const small = path.join(ws, 'small.bin');
+    fs.writeFileSync(small, Buffer.from([0, 1, 2, 255]));
+    const crypto = await import('node:crypto');
+    assert.deepEqual(hashOwnFile(small), {
+      hash: crypto
+        .createHash('sha256')
+        .update(Buffer.from([0, 1, 2, 255]))
+        .digest('hex'),
+      size: 4,
+    });
+    // (a sparse file: no disk used; a whole read of it would take the memory it says)
+    const big = path.join(ws, 'big.bin'),
+      fd = fs.openSync(big, 'w');
+    fs.ftruncateSync(fd, 2 ** 31);
+    fs.closeSync(fd);
+    const t = Date.now();
+    assert.throws(() => hashOwnFile(big, 2 ** 28), { code: 'EFBIG' });
+    assert.ok(Date.now() - t < 1000, 'refused before it is read');
+    assert.throws(() => hashOwnFile(ws), { code: 'EISDIR' });
+    if (process.platform !== 'win32') {
+      const pipe = path.join(ws, 'pipe');
+      spawnSync('mkfifo', [pipe]);
+      assert.throws(() => hashOwnFile(pipe), { code: 'ENOTFILE' });
+    }
+  } finally {
+    done();
+  }
+});

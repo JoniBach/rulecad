@@ -13,9 +13,10 @@
 //   and whatever its reply says, can change without the build being made again. The cost: an edit to any file of a
 //   project builds its sandboxed designs again, not only those that import it.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { host, readOwnText, readOwnBytes } from './host.mjs';
+import { host, readOwnText, hashOwnFile } from './host.mjs';
 import { codeOnly } from './code-text.mjs';
 
 // A file read as code, whose imports are followed: JavaScript, and TypeScript, which Node may run (raw-numbers.mjs)
@@ -26,6 +27,26 @@ const IMPORT_PATH = /(?:\bfrom\s*|\bimport\s*\(?\s*)(['"`])(\.\.?\/[^'"`\n$]*)\1
 // How many files the walks below read at most: a project past it has no build kept (its key could not be told)
 const FILES_MOST = 20000,
   DEPTH_MOST = 32;
+// How many bytes projectDigest reads at most, of one file and of them all (each build reads them twice): a project past
+// either has no build kept, rather than a check that reads gigabytes, or a file that would never end, every time
+const FILE_BYTES_MOST = 2 ** 28,
+  BYTES_MOST = 2 ** 30;
+// Whether a path on the disk is neither a file nor a folder: a named pipe (a FIFO) waits for a writer that never comes,
+// so reading one would stop cad for good, and a project from someone else may hold one (an archive can). Such a
+// thing is never read: an import of it is none of the design's files, and a project holding one keeps no build. (A
+// path that isn't on the disk, as in a workspace kept in memory, is left to the host to read.)
+const special = (f) => {
+  try {
+    const s = fs.statSync(f);
+    return !s.isFile() && !s.isDirectory();
+  } catch {
+    return false;
+  }
+};
+const notSpecial = (f) => {
+  if (special(f)) throw Object.assign(new Error(`${f} is neither a file nor a folder`), { code: 'ENOTFILE' });
+  return f;
+};
 const inside = (dir, f) => {
   const rel = path.relative(dir, f);
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
@@ -43,13 +64,13 @@ export function importsIn(js, project) {
     todo = [path.resolve(js)];
   while (todo.length && found.size < FILES_MOST) {
     const file = todo.pop();
+    if (!CODE.test(file)) continue; // (data, such as a .json file: it imports nothing, and isn't read here)
     let text;
     try {
-      text = readOwnText(file);
+      text = readOwnText(notSpecial(file));
     } catch {
       continue; // (not there, or not a file: no import of the design's)
     }
-    if (!CODE.test(file)) continue; // (data, such as a .json file: it imports nothing)
     for (const [, , spec] of codeOnly(text).matchAll(IMPORT_PATH)) {
       let to;
       try {
@@ -73,7 +94,7 @@ export function importsIn(js, project) {
   return [...found]
     .filter((f) => {
       try {
-        readOwnText(f);
+        readOwnText(notSpecial(f));
         return true;
       } catch {
         return false; // (a folder, or a link out: no file the design imported)
@@ -84,12 +105,14 @@ export function importsIn(js, project) {
 
 /**
  * One hash of every file of a project, by its path in the project and the hash of its bytes, or null where that can't
- * be told (a file that can't be read as the workspace's own, a folder nested too deep, more files than FILES_MOST):
+ * be told (a file that can't be read as the workspace's own, or isn't a file, a folder nested too deep, more files than
+ * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
  * a build is then not kept, nor a kept one used.
  * @param {string} project the project's folder @returns {string | null}
  */
 export function projectDigest(project) {
   const all = [];
+  let bytes = 0;
   const walk = (dir, rel, depth) => {
     if (depth > DEPTH_MOST) return false;
     let names;
@@ -101,9 +124,9 @@ export function projectDigest(project) {
     for (const name of [...names].sort()) {
       const f = path.join(dir, name),
         r = rel ? `${rel}/${name}` : name;
-      let bytes;
+      let h;
       try {
-        bytes = readOwnBytes(f);
+        h = hashOwnFile(notSpecial(f), FILE_BYTES_MOST);
       } catch (e) {
         // (a folder: Node's file system says so, a workspace in memory has no such file but files under it)
         if (e.code === 'EISDIR' || (e.code === 'ENOENT' && host.exists(f))) {
@@ -112,8 +135,9 @@ export function projectDigest(project) {
         }
         return false;
       }
-      if (all.length >= FILES_MOST) return false;
-      all.push([r, crypto.createHash('sha256').update(bytes).digest('hex')]);
+      bytes += h.size;
+      if (all.length >= FILES_MOST || bytes > BYTES_MOST) return false;
+      all.push([r, h.hash]);
     }
     return true;
   };

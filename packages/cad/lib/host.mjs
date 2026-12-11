@@ -3,7 +3,8 @@
 // another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
 // packages, the published rule sets) from disk.
 //   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
-//   host.readBytes(file): optional, a file's bytes (for a hash of a file that may not be text; text where a host has none)
+//   host.readBytes(file): optional, a file's bytes (for a hash of a file that may not be text; text where a host has none:
+//   hashOwnFile)
 //   host.remove(file)  host.touch(file)  host.loadModule(file): a design's module (its main), for a design run in the
 //   tool's own process (a trusted one), loaded afresh when it or a file it imports has changed (design-imports.mjs)
 //   host.importsOf(file): a promise of the files of its own (not a package's) the design has imported since its last
@@ -14,6 +15,7 @@
 //   the server itself. Node's host runs the design where it is; memoryHost copies the design's project from memory into
 //   a temporary folder for the sandbox to read, and removes it after. A host without runDesign runs a design only when
 //   the caller trusts it (build's { trusted: true }).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -74,12 +76,42 @@ export function guardReads(check) {
  * @param {string} f
  */
 export const readOwnText = (f) => host.readText(guard(f));
+const refused = (f, code, why) => Object.assign(new Error(`${f} ${why}`), { code });
 /**
- * A file's bytes, read through the host and checked first as readOwnText checks it (a host that keeps only text, as a
- * workspace in memory does, gives its text). For readers that hash a file whatever it holds.
- * @param {string} f @returns {Buffer | string}
+ * The SHA-256 of a file's bytes (hex) and how many there are, read through the host and checked first as readOwnText
+ * checks it (a host that keeps only text, as a workspace in memory does, gives its text). For readers that hash a file
+ * whatever it holds. Node's file system reads it a piece at a time, so a large file never sits in memory whole, and
+ * opens it without waiting, so a named pipe (a FIFO, which waits for a writer that never comes) is refused at once,
+ * with code ENOTFILE; a folder is refused with code EISDIR, and a file of more than `most` bytes with code EFBIG.
+ * @param {string} f @param {number} [most] @returns {{ hash: string, size: number }}
  */
-export const readOwnBytes = (f) => (host.readBytes ? host.readBytes(guard(f)) : host.readText(guard(f)));
+export function hashOwnFile(f, most = Infinity) {
+  const file = guard(f);
+  if (host.readBytes !== nodeHost.readBytes) {
+    const b = host.readBytes ? host.readBytes(file) : host.readText(file),
+      size = Buffer.byteLength(b);
+    if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
+    return { hash: crypto.createHash('sha256').update(b).digest('hex'), size };
+  }
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  try {
+    const s = fs.fstatSync(fd);
+    if (s.isDirectory()) throw refused(file, 'EISDIR', 'is a folder');
+    if (!s.isFile()) throw refused(file, 'ENOTFILE', 'is neither a file nor a folder');
+    if (s.size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
+    const h = crypto.createHash('sha256'),
+      buf = Buffer.allocUnsafe(Math.min(1 << 20, Math.max(1, s.size)));
+    let size = 0;
+    for (let got; (got = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) {
+      size += got;
+      if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
+      h.update(buf.subarray(0, got));
+    }
+    return { hash: h.digest('hex'), size };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 /**
  * Whether a cache file is there to be read: a file of the workspace's .cache/ only where it really is inside the

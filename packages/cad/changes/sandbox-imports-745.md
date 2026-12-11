@@ -18,7 +18,9 @@ bump: patch
   file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
   cad never makes are. And a sandboxed design's kept build is used only while
   every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can
-  change without the build being made again.
+  change without the build being made again. Each of those files is read a piece at a time, never whole into memory,
+  and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
+  1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
 
 For someone upgrading: builds kept before are made again once. After that, an edit to any file of a project builds
 that project's sandboxed designs again, where before only the designs that import the edited file were (a trusted
