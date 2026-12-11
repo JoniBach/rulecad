@@ -96,7 +96,10 @@ export function main(v) {
   gives a 4-layer source's plane nets their planes, with the source's via size and clearance.
 - **Routing to a clearance:** `clearance` (mm) is the gap the autorouter keeps from everything in its way (a clone:
   the source's own). After routing, any connection in a design-rule error is pulled up and routed again with every good
-  track fixed in place, a minute per try, each round asking for a little more room and the best round kept. Then, with
+  track fixed in place, each round asking for a little more room and the best round kept. Each try may take up to
+  100 000 of the router's steps: a count of work, not of time, so a board comes out the same on a busy machine or a
+  slow one as on an idle one. A clock stops a try only if it runs for half an hour (far past what the steps take);
+  the checks then warn that the board may come out otherwise on another machine. Then, with
   `neck` (mm, the fab's smallest track), a track still a little too close to another is straightened where the router
   doubled back, moved in where it hugs the board's edge, or narrowed where they pass. Existing vias reach the router at
   their real size. `effort` asks the router to search harder, at more time.

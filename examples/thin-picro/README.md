@@ -84,30 +84,40 @@ Every size is a variable in `module.json`: the pin counts, where the USB-C socke
 
 ## Status
 
-59.7 × 21.0 mm. It routes in about 40 minutes (a route is cached once found), and `cad check` passes everything but the finish (below):
+59.7 × 21.0 mm. `cad check thin-picro/module` passes. From cold it builds, routes and checks in about 9 minutes (a
+route is cached once found: about 5 minutes after that), and it reports:
 - the circuit is Sea-Picro's, plus the added 3V3 and two GND pins
 - Sea-Picro's own routing, kept exactly as it was (but for 7 escapes cut back, and its VBUS bridge moved with the socket)
 - the placement
 - both planes
 - JLCPCB's clearances, track widths and gaps, and its rules for vias
 - the castellations and the outline
+- the finish: every routed track leaves its SMD pad square, and none meet at an acute angle
 - KiCad 10's design-rule check: no errors
 
-One warning stays: the 34 half holes' copper ring is 0.2 mm, Sea-Picro's, over JLCPCB's least and under the 0.25 mm
-it recommends.
+Two warnings stay:
+- the 34 half holes' copper ring is 0.2 mm, Sea-Picro's, over JLCPCB's least and under the 0.25 mm it recommends;
+- the finish, as Sea-Picro's own routing has them: 8 tracks leave an SMD pad at an angle and 1 acute corner, round
+  the RP2040, with no room to change without moving other copper.
 
-0.7.2 is finished for the fab (`finish: true`), after an engineer's review of 0.7.1 flagged sharp track angles and
+The result is the same on a busy machine as on an idle one: after routing, the connections in a design-rule error are
+routed again, and each try is held to a count of the router's steps, not to a time. The board's checks say so if a try
+ever ran into the clock instead.
+
+0.7.2 was finished for the fab (`finish: true`), after an engineer's review of 0.7.1 flagged sharp track angles and
 tracks leaving pads at an angle: tracks crossing an SMD pad's edge at an angle went from 75 to 15 (measured from the
-KiCad files), acute corners from 13 to 4. What's left has no room to change without moving other nets' copper: 12
-exits and 1 corner in Sea-Picro's own layout round the RP2040 (reported as the source's), and 4 exits and 3 corners on
-routed tracks at vias and the USB-C pad, which the finish check fails on and names.
+KiCad files), acute corners from 13 to 4. It left 4 exits and 3 corners on routed tracks, at vias and the USB-C pads,
+which the finish check failed on. 0.7.3 finishes those too (a track leaves from further along a pad's edge, or
+crosses over at 45°; two tracks of a net that leave a point side by side are drawn as one; corners beside tightly
+packed tracks are filled), so its copper differs from 0.7.2's. Compare the two in KiCad before ordering 0.7.3 in place
+of 0.7.2.
 
 The autorouter is sensitive here: a shift of a tenth of a millimetre can take a layout from passing to dozens of
 clearance errors. This one was found by trying small moves of the core and the mounting holes in turn (the first hole
 at `hole_a_x` 8.4 mm, the core at `core_y` 0.15 mm); if you change the layout, expect to try a few nearby values.
 Anything new the router has to fit changes the whole route: that's why the VBUS bridge is laid after routing.
 
-`cad export` makes the files JLCPCB needs, and KiCad's own (`module@0.7.1.kicad_pcb` with its project and rules). It
+`cad export` makes the files JLCPCB needs, and KiCad's own (`module@0.7.3.kicad_pcb` with its project and rules). It
 needs KiCad installed: KiCad plots the Gerbers and drill files from the board its design-rule check has just passed,
 because this board's rounded pads beside its planes, and the USB-C socket's slotted legs, are more than the other
 Gerber writer can draw. Before ordering, **check the pinout** below against your keyboard's wiring.
@@ -180,7 +190,7 @@ its documentation doesn't describe it, so check Sea-Picro's schematic before usi
 Board designs run in the design sandbox, with the board engine, as every design does: there is nothing to trust first.
 
 ```sh
-npx cad check thin-picro/module      # build, route and check (routing takes about 40 minutes)
+npx cad check thin-picro/module      # build, route and check (about 9 minutes from cold)
 npx cad preview thin-picro/module:with-headers   # the same board in 3D with pin headers fitted
 npx cad export thin-picro/module     # Gerbers, drill files, BOM and placement for JLCPCB
 ```

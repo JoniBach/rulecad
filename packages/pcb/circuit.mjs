@@ -705,6 +705,9 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   if (toRoute.length) {
     if (!board.autoroute) throw new Error(`${toRoute.length} connections have no track and the board isn't autorouted`);
     const routed = await route(out, toRoute, board);
+    // what the repair after routing did (defaultRouter): its attempts, the most router steps one took (none counted for
+    // one read back from the route cache), and how many the safety clock stopped, which the checks warn of
+    if (routed.repair) out.find((e) => e.type === 'pcb_board').rulecad_repair = routed.repair;
     for (const r of routed.traces) {
       const t = add('pcb_trace', {
         route: r.route,
@@ -2308,12 +2311,39 @@ const lay = (list) =>
     })),
   ]);
 
+/**
+ * How much work a repair attempt may do (issue #585): `steps`, a count of the router's steps, the same on every machine,
+ * so a board's repair gives the same tracks on a busy machine or a slow runner as on an idle one. (Each attempt used to
+ * get a minute of clock time, so a busy machine stopped it sooner and came out with other tracks.) 100 000 steps is
+ * about what an idle machine did in that minute on the thin-picro module, the one kit board that needs a repair: its
+ * attempts run their first 100 000 steps in about ten seconds, then slow to minutes a step, so they never finished in a
+ * minute and none does in 100 000 steps either, and the board comes out as it did on an idle machine. (A small crowded
+ * board's attempts finish in 5 000 to 11 000.) `seconds` is only a safety stop, far beyond what the steps take: an
+ * attempt it stops is counted (rulecad_repair.cut on the board) and the checks warn, as the board may then come out
+ * otherwise on another machine. `now` reads the clock (the tests slow it, to stand for a busy machine).
+ */
+export const repairLimits = { steps: 100000, seconds: 1800, now: () => Date.now() };
 async function defaultRouter(json, toRoute, board) {
   let traces = (await routeOnce(json, toRoute, board)).traces;
   const { runAllChecks } = await import('@tscircuit/checks');
   const problems = async (list) => (await runAllChecks([...json, ...lay(list)])).filter((e) => /_error$/.test(e.type));
   let errors = await problems(traces),
     best = { traces, n: errors.length };
+  // What the repair did, for the board's record: its attempts, the most steps one took, and how many the safety clock
+  // stopped
+  const repair = { attempts: 0, steps: 0, cut: 0 };
+  const attempt = async (list, connections, room) => {
+    const work = { steps: 0 };
+    repair.attempts++;
+    try {
+      return [...list, ...(await routeOnce([...json, ...lay(list)], connections, room, work)).traces];
+    } catch (e) {
+      if (e.late) repair.cut++;
+      return null; // (too tight, or over its work: the caller tries another way)
+    } finally {
+      repair.steps = Math.max(repair.steps, work.steps);
+    }
+  };
   // Repair: the connections in errors pulled up and routed again round every good track, each round asking for a little
   // more room than the last (so they don't land in the same squeeze), the best result kept
   for (let round = 0; round < 3 && errors.length; round++) {
@@ -2326,28 +2356,19 @@ async function defaultRouter(json, toRoute, board) {
     const keep = traces.filter((t) => !bad.has(t.source_trace_id)),
       again = toRoute.filter((c) => bad.has(c.id));
     const roomier = { ...board, clearance: (board.clearance ?? 0.1) + 0.05 * (round + 1) };
-    const minute = () => Date.now() + 60000; // each repair attempt gets a minute
-    let next = null;
-    try {
-      next = [...keep, ...(await routeOnce([...json, ...lay(keep)], again, roomier, minute())).traces];
-    } catch {
-      // (too tight together: below, a few are routed one at a time)
-    }
+    // (too tight together: below, a few are routed one at a time)
+    let next = await attempt(keep, again, roomier);
     if (!next && again.length <= 4) {
       // a few go one at a time, each round everything else, the router searching harder if it must
       next = traces;
       for (const c of again)
         for (const effort of [1, 2]) {
           const rest = next.filter((t) => t.source_trace_id !== c.id);
-          try {
-            next = [
-              ...rest,
-              ...(await routeOnce([...json, ...lay(rest)], [c], { ...roomier, effort }, minute())).traces,
-            ];
+          const routed = await attempt(rest, [c], { ...roomier, effort });
+          if (routed) {
+            next = routed;
             break;
-          } catch {
-            // (this one won't route this way: the router tries harder, or the next goes)
-          }
+          } // (else this one won't route this way: the router tries harder, or the next goes)
         }
     }
     if (!next) break; // too tight to better: the best result stands
@@ -2357,7 +2378,7 @@ async function defaultRouter(json, toRoute, board) {
   }
   traces = best.traces;
   if (board?.neck) traces = await neckDown(json, traces, board.neck);
-  return { traces };
+  return { traces, ...(repair.attempts ? { repair } : {}) };
 }
 
 /**
@@ -2579,7 +2600,29 @@ async function routeCache(input) {
   };
 }
 
-async function routeOnce(json, toRoute, board, limit = 0) {
+// A pipeline stepped by hand, so a repair can be held to its work, and to the safety clock (a first route, work null,
+// has neither): over either, it throws (over or late), for the repair to try another way; any other error inside the
+// router fails this pipeline only
+function solve(solver, work, until) {
+  try {
+    while (!solver.solved && !solver.failed) {
+      solver.step();
+      if (!work) continue;
+      if (++work.steps >= repairLimits.steps && !solver.solved && !solver.failed)
+        throw Object.assign(new Error(`a repair took more than ${repairLimits.steps} router steps`), { over: true });
+      if (repairLimits.now() > until)
+        throw Object.assign(new Error(`a repair ran past its ${repairLimits.seconds} s safety stop`), { late: true });
+    }
+  } catch (e) {
+    if (e.over || e.late) throw e;
+    solver.failed = true;
+    solver.error = solver.error || e.message;
+  }
+}
+
+// work: a repair's count of the router's steps, { steps }, shared by every pipeline it tries, bounded by repairLimits;
+// a first route has none, and runs as long as the router does
+async function routeOnce(json, toRoute, board, work = null) {
   // The autorouter uses JavaScript features from Node 22 (iterator helpers), and stops inside itself on anything
   // older: say what pcb needs instead. pcb states Node 24 (package.json engines, for circuit-to-svg and
   // jscad-electronics), the number the message gives; routing is left to run on 22 and 23, as it did before.
@@ -2597,7 +2640,12 @@ async function routeOnce(json, toRoute, board, limit = 0) {
   // A route already found for this very input (RULECAD_ROUTE_CACHE: a folder; cad sets its workspace's .cache/routes):
   // its tracks as the router handed them back, so a board whose routing is unchanged builds in seconds, not the
   // router's minutes, while what comes after routing (repairs, smoothing, the finish) can still change
-  const cache = await routeCache([srj, pipelines, board.effort ?? null, limit ? 'repair' : 'route']);
+  const cache = await routeCache([
+    srj,
+    pipelines,
+    board.effort ?? null,
+    work ? `repair in ${repairLimits.steps} steps` : 'route',
+  ]); // (a repair is read back only under the work it was found with)
   const hit = cache?.read();
   if (hit)
     try {
@@ -2605,20 +2653,11 @@ async function routeOnce(json, toRoute, board, limit = 0) {
     } catch {
       // (a stale one: route again)
     }
+  const until = work && repairLimits.now() + repairLimits.seconds * 1000; // the safety stop
   for (const name of pipelines) {
     if (!router[name]) continue;
     const solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) }); // effort: how hard it searches (1, the router's own)
-    // stepped by hand, so a repair can be given a time limit (a first route has none)
-    try {
-      while (!solver.solved && !solver.failed) {
-        solver.step();
-        if (limit && Date.now() > limit) throw Object.assign(new Error('a repair took too long'), { late: true });
-      }
-    } catch (e) {
-      if (e.late) throw e;
-      solver.failed = true;
-      solver.error = solver.error || e.message;
-    }
+    solve(solver, work, until);
     if (solver.failed) {
       tried.push(`${name}: ${solver.error || 'no reason given'}`);
       continue;

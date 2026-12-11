@@ -198,8 +198,8 @@ test("a track leaving a small pad at an angle is redrawn to leave square to the 
 });
 
 test('an exit with no room square to the pad is left, and said', () => {
-  // a track leaving a pad at 45°, clear of everything; small pads of other nets just past the pad's right and top edges,
-  // where a square exit would run
+  // a track leaving a pad at 45°, clear of everything; thin pads of other nets just past the pad's right and top edges,
+  // along the whole of each, where a square exit would run (from the middle of the edge or slid along it)
   const json = boardWith([[wire(0, 0), wire(2, 2)]], [[0, 0]]);
   for (const [x, y, i] of [
     [0.55, 0, 1],
@@ -209,10 +209,11 @@ test('an exit with no room square to the pad is left, and said', () => {
       type: 'pcb_smtpad',
       pcb_smtpad_id: `o${i}`,
       pcb_port_id: `op${i}`,
-      shape: 'circle',
+      shape: 'rect',
       x,
       y,
-      radius: 0.1,
+      width: i === 1 ? 0.1 : 0.7,
+      height: i === 1 ? 0.8 : 0.1,
       layer: 'top',
     });
   const { left, exits } = finishCircuit(json);
