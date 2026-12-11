@@ -46,6 +46,7 @@ const call = Reflect.apply,
   QUIET_NOW = new Set(QUIET),
   NODES = new Set(builtinModules);
 const endsWith = String.prototype.endsWith,
+  lastIndexOf = String.prototype.lastIndexOf,
   normalize = String.prototype.normalize,
   toUpperCase = String.prototype.toUpperCase,
   decode = decodeURIComponent,
@@ -166,28 +167,51 @@ const deny = (spec, why) =>
 // read one, or tell whether one is there. So an import whose path in the project is assemblies/<a .json name>, or
 // leads through one, is refused before Node looks for the file (the same whether or not it is there), and again once
 // Node has found where an import leads (a package's own main may name such a file). The folder's other files, a
-// node_modules folder and code there, stay the design's, and in the key. The names are taken as a disk that ignores
-// case and Windows (which drops trailing dots and spaces, and knows short names with a "~" and streams after a ":")
-// may take them, and a folder named only with dots and spaces is refused outright. Only functions taken before any
-// design runs are used, and no array: a design may change what the rest of the hook uses.
+// node_modules folder and code there, stay the design's, and in the key. The names are taken as any disk may take
+// them, on every system (a project may be on a Windows disk plugged into a Mac or Linux machine, whose short names
+// those systems find too): case ignored, trailing dots and spaces dropped (Windows), a stream ("kit.json:x" or
+// "kit.json::$DATA") taken by the name before its ":", and a name shaped as a short name (at most 8 letters with a "~"
+// and a number at the end, then at most 3: "ASSEMB~1", "KIT~1.JSO") taken as maybe either. An ordinary name with a
+// "~" or ":" in it ("data~v2", "my~helper.js") is not refused. A folder named only with dots and spaces is refused
+// outright. Only functions taken before any design runs are used, and no array: a design may change what the rest of
+// the hook uses.
 const plainFold = (s) => {
   let t = call(normalize, s, ['NFKC']);
   let n = t.length;
   while (n > 0 && (t[n - 1] === '.' || t[n - 1] === ' ')) n--;
   return call(slice, t, [0, n]);
 };
-const odder = (s) => call(indexOf, s, ['~']) >= 0 || call(indexOf, s, [':']) >= 0;
+// (the name before a stream's ":", folded)
+const streamFold = (s) => {
+  const colon = call(indexOf, s, [':']);
+  return plainFold(colon >= 0 ? call(slice, s, [0, colon]) : s);
+};
+// The part after the dot of a name shaped as a Windows short name ('' where it has none), or null where it is not one
+const shortExt = (t) => {
+  const dot = call(lastIndexOf, t, ['.']),
+    base = dot >= 0 ? call(slice, t, [0, dot]) : t,
+    ext = dot >= 0 ? call(slice, t, [dot + 1]) : '',
+    tilde = call(lastIndexOf, base, ['~']);
+  if (base.length > 8 || ext.length > 3 || tilde < 1 || tilde === base.length - 1) return null;
+  for (let i = tilde + 1; i < base.length; i++) if (!(base[i] >= '0' && base[i] <= '9')) return null;
+  return ext;
+};
+const same = (t, lower) =>
+  call(toLowerCase, t, []) === lower || call(toLowerCase, call(toUpperCase, t, []), []) === lower;
+// Whether the name s is, or may be on some disk, plainly that name ('plain') or another name for it ('other'), or not ('')
 const isAssemblies = (s) => {
-  const t = plainFold(s);
-  return call(toLowerCase, t, []) === 'assemblies' || call(toUpperCase, t, []) === 'ASSEMBLIES' || odder(s);
+  const t = streamFold(s);
+  return same(t, 'assemblies') ? 'plain' : shortExt(t) === '' ? 'other' : '';
 };
 const isJsonName = (s) => {
-  const t = plainFold(s);
-  return (
+  const t = streamFold(s);
+  if (
     call(endsWith, call(toLowerCase, t, []), ['.json']) ||
-    call(endsWith, call(toUpperCase, t, []), ['.JSON']) ||
-    odder(s)
-  );
+    call(endsWith, call(toLowerCase, call(toUpperCase, t, []), []), ['.json'])
+  )
+    return 'plain';
+  const ext = shortExt(t);
+  return ext !== null && same(ext, 'jso') ? 'other' : '';
 };
 // Why the file: URL `url` of the project may not be imported (cad's own file, or an odd folder name), or ''
 function ownWrite(url) {
@@ -213,8 +237,12 @@ function ownWrite(url) {
     if (plainFold(seg) === '') return 'a folder of its path is named only with dots or spaces';
     seen++;
     if (seen === 1) first = seg;
-    else if (seen === 2 && isAssemblies(first) && isJsonName(seg))
-      return "it is one of the assembly and plate files cad writes there itself (a .json file directly in the project's assemblies folder), which no design may read: move what it needs to a file of its own";
+    else if (seen === 2) {
+      const folder = isAssemblies(first),
+        file = folder ? isJsonName(seg) : '';
+      if (folder && file)
+        return `it ${folder === 'plain' && file === 'plain' ? 'is' : 'may be, on some disks, another name for'} one of the assembly and plate files cad writes there itself (a .json file directly in the project's assemblies folder), which no design may read: move what it needs to a file of its own`;
+    }
   }
   return '';
 }

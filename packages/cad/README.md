@@ -2224,7 +2224,13 @@ its kept build is used only while every file of its project reads as it did, whi
 an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
 cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`), is left
 out, so a plate packed does not build every part again: a design can't import those (nor any path through one),
-whether or not the file is there. Its other files there (a helper, a `node_modules` folder) are its own, and counted.
+whether or not the file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows
+disk a short name such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in
+it, such as `data~v2/`, is not refused). Its other files there (a helper, a `node_modules` folder) are its own, and
+counted. One way remains to see a stale part: a copy of an allowed package kept in the project whose `package.json`
+names such a file as its `main` lets a design tell whether that file is there (not what it holds), and a part made
+from that answer is not built again when cad writes the file; `CAD_NO_CACHE=1` builds it afresh. The copy is in the
+project, and counted, so the code doing it stays there to be read.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)

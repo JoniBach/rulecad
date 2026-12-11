@@ -3,7 +3,9 @@
 // written does not make every part's build new. That is sound only because a design can never read them: the sandbox
 // refuses an import of a .json file directly in assemblies/, or of a path through one, however it is spelled and
 // whether or not the file is there. Everything else in the folder (a helper, a node_modules folder, a link, a file
-// that was not there at the first run) stays in the key, and changing it builds the design again.
+// that was not there at the first run) stays in the key, and changing it builds the design again. Names are taken as
+// any disk may take them, on every system (Windows short names and streams among them: a Windows disk may be plugged
+// into any machine), but an ordinary name with a "~" or ":" in it is not refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -135,8 +137,11 @@ test("sandbox assemblies: a design can't read the files cad writes in assemblies
       climbing: './../assemblies/../assemblies/kit.json',
       trailingDot: '../assemblies./kit.json.',
       shortName: '../ASSEMB~1/KIT~1.JSO',
+      hashedShortName: '../AS3F2A~1/KIT-P~12.JSO',
       longS: '../aſſemblies/kit.json',
       stream: '../assemblies/kit.json::$DATA',
+      namedStream: '../assemblies/kit.json:x',
+      folderStream: '../assemblies:$I30:$INDEX_ALLOCATION/kit.json',
     };
     for (const [name, spec] of Object.entries(tries)) {
       object(
@@ -210,6 +215,42 @@ test('sandbox assemblies: a plate or an assembly that cad writes does not build 
     assert.equal(cached(), true, 'an assembly and a plate written: still kept');
     fs.writeFileSync(path.join(p, 'assemblies/notes.txt'), 'a note');
     assert.equal(cached(), false, 'any other file there: built again');
+  } finally {
+    done();
+  }
+});
+
+test('sandbox assemblies: a name with a "~" or a ":" that is no short name or stream of those files is still the design\'s', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    const p = path.join(ws, 'projects/demo');
+    // (a top-level folder that has nothing to do with assemblies/, with a "~" in its name)
+    object(
+      ws,
+      'demo/held',
+      { variables: vars },
+      SCALED("({ default: { scale } } = await import('../data~v2/t.json', { with: { type: 'json' } }))"),
+    );
+    fs.mkdirSync(path.join(p, 'data~v2'));
+    fs.writeFileSync(path.join(p, 'data~v2/t.json'), '{"scale":2}');
+    assert.equal(size(cad), 20, 'data~v2/t.json read');
+    // (a helper of the design's own in assemblies/, with a "~" in its name)
+    fs.mkdirSync(path.join(p, 'assemblies'));
+    fs.writeFileSync(path.join(p, 'assemblies/my~helper.js'), 'export const scale = 3\n');
+    object(ws, 'demo/held', { variables: vars }, SCALED("({ scale } = await import('../assemblies/my~helper.js'))"));
+    assert.equal(size(cad), 30, 'assemblies/my~helper.js read');
+    // (a ":" in a folder's name: not a name Windows takes)
+    if (process.platform !== 'win32') {
+      fs.mkdirSync(path.join(p, 'data:v2'));
+      fs.writeFileSync(path.join(p, 'data:v2/t.json'), '{"scale":4}');
+      object(
+        ws,
+        'demo/held',
+        { variables: vars },
+        SCALED("({ default: { scale } } = await import('../data:v2/t.json', { with: { type: 'json' } }))"),
+      );
+      assert.equal(size(cad), 40, 'data:v2/t.json read');
+    }
   } finally {
     done();
   }
