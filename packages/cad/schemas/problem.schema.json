@@ -25,7 +25,9 @@
     "uses": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+        "description": "A rule set's plain name: letters, digits, - and _, as pla"
       },
       "description": "Rule sets: the material's, the printer's, the part's own"
     },

@@ -55,11 +55,11 @@ test('a printed beam in an assembly: a printed part weighed by its walls and inf
       plate.items.map((it) => [it.beam?.profile, it.beam?.laid, it.beam?.length]),
       [['2020-printed', true, 240]],
     );
-    // refused by name: printed as a word
+    // refused by name: a pose there is none of (by the schema, read before anything is built: issue #523)
     a.items[0].beam.printed = { pose: 'upside-down' };
     fs.writeFileSync(file, JSON.stringify(a));
     cad.refused(
-      /item x1: printed.pose is lying \(on its bottom face, layers along the beam\) or standing/,
+      /items\[0\]\.beam\.printed\.pose: should be one of "lying", "standing" \(got "upside-down"\)/,
       'check',
       'frame/frame',
     );

@@ -200,7 +200,7 @@ test('guides: an MGN12 rail on a 2020 beam lists its nuts and screws at its pitc
     cad.refused(/guide 1: a belt guide has no "rail": it takes id, kind, guide, motor|guides\/0/, 'check', 'slide/bad');
     write('bad', { items: [x1], guides: [{ kind: 'chain', on: 'x1.top', length: 300 }] });
     cad.refused(
-      /guide 1: kind is rail \(a miniature linear rail\), wheels .* or belt .*|guides\/0\/kind/,
+      /guide 1: kind is rail \(a miniature linear rail\), wheels .* or belt .*|guides\[0\]\.kind: should be one of/,
       'check',
       'slide/bad',
     );

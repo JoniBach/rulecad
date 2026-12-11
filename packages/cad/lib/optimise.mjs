@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { host, readJson } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
-import { paths, printerOf, noLinksOut } from './workspace.mjs';
+import { WS, paths, printerOf, noLinksOut } from './workspace.mjs';
+import { refuseMalformed } from './schema.mjs';
 import { plainName } from './names.mjs';
 import { resolve, evaluate, fmt } from './rules.mjs';
 import { located } from './errors.mjs';
@@ -78,7 +79,8 @@ async function readOne(project, ref, link) {
   const [name, variant] = String(ref).split(':'),
     file = problemFile(project, name);
   if (!host.exists(file)) throw new Error(`no problem "${name}" (projects/${project}/problems/${name}.json)`);
-  const p = readJson(file);
+  // (read against its schema first: a mistake is named by its field, not met as a JavaScript error: issue #523)
+  const p = refuseMalformed(readJson(file), 'problem', path.relative(WS, file));
   if (variant && !p.variants?.[variant])
     throw new Error(
       `problem ${name} has no variant "${variant}" (variants: ${Object.keys(p.variants || {}).join(', ') || 'none'})`,

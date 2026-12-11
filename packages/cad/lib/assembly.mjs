@@ -29,8 +29,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { estimatesFinding } from './estimates.mjs';
-import { paths, printerOf } from './workspace.mjs';
+import { WS, paths, printerOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
+import { refuseMalformed } from './schema.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
 import { materialise } from './versions.mjs';
 import { satisfies } from '@rulecad/versions';
@@ -135,6 +136,31 @@ export function assemblyOverrides(ref, set) {
 
 export { satisfies }; // from @rulecad/versions
 
+/**
+ * Items, joints and wires that share an id in an assembly as written, as failing findings naming both entries: a pose
+ * would turn two joints of one name together, and a joint to an item of a doubled name would find the wrong one. cad add
+ * refuses a second; a file written by hand or by an agent is held to the same here (issue #523).
+ * @param {any} a the assembly as read @param {string} file as said @returns {{ level: string, text: string, code: string, refs: object }[]}
+ */
+export function duplicateIds(a, file) {
+  const out = [];
+  for (const list of ['items', 'joints', 'wires']) {
+    const first = new Map();
+    (Array.isArray(a?.[list]) ? a[list] : []).forEach((x, i) => {
+      if (typeof x?.id !== 'string') return;
+      if (!first.has(x.id)) first.set(x.id, i);
+      else
+        out.push({
+          level: 'fail',
+          text: `${file}: ${list}[${first.get(x.id)}] and ${list}[${i}] are both "${x.id}": give each its own id`,
+          code: 'assembly.ids',
+          refs: { file, path: `${list}[${i}]`, id: x.id },
+        });
+    });
+  }
+  return out;
+}
+
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }
 //   parts: [{ name: 'cap.cap', item, leaf, role, label, geometry, polygons, triangles, shape, m }], placed. item: the
 //   top-level item it belongs to; leaf: the object instance (key-0-0.cap), for overlap checks inside components too;
@@ -162,6 +188,10 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   const [project, name] = ref.split('/');
   if (stack.includes(ref)) throw new Error(`assembly ${ref} contains itself (${[...stack, ref].join(' → ')})`);
   let a = opts.assembly ? structuredClone(opts.assembly) : readJson(assemblyPath(ref));
+  // The file against its schema first, and each id in it once: a mistake is named by its file and field, never met later
+  // as a JavaScript error naming neither (issue #523)
+  const file = `${path.relative(WS, assemblyPath(ref))}${opts.assembly ? ' (as it would be written)' : ''}`;
+  refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
   // A pose may set items' variables as well as joints ("cocked": { "run": -30, "action.travel": 25 }): a flexure bent
   // as the pose bends it, while the part itself is printed as drawn. The pose being built sets them on its items.
   const itemSets = (name) => {
@@ -203,7 +233,15 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     if (typeof v !== 'number') throw new Error(`"${n}" isn't a number`);
     return v;
   };
-  const num = (x) => evaluate(x, lookup);
+  // An expression's value; where it fails, the field it was read from (at) is named, or else the expression itself
+  const num = (x, at) => {
+    try {
+      return evaluate(x, lookup);
+    } catch (e) {
+      e.message = at ? `${at}: ${e.message}` : /^is not/.test(e.message) ? `"${x}" ${e.message}` : e.message;
+      throw e;
+    }
+  };
   // A generated frame (lib/framegen.mjs): "frame": { "kind": "box", "inside": [..] } into beams, joins and their ends, first
   let generated = null;
   if (a.frame && typeof a.frame === 'object' && !Array.isArray(a.frame))
@@ -273,7 +311,9 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     }
     // from: inputs worked out from items built before this one ({ "usb_y": "board.pcb.pico_y" }): numbers, in this
     // assembly's names, so a part can take a value only another part knows once it's built
-    const from = Object.fromEntries(Object.entries(it.from || {}).map(([k, x]) => [k, num(x)]));
+    const from = Object.fromEntries(
+      Object.entries(it.from || {}).map(([k, x]) => [k, num(x, `item ${it.id}: from.${k}`)]),
+    );
     // The pose's settings for this item: expressions in the assembly's names (launcher.travel), which may name the item's
     // own variables (magazine.preload: the item is built once as drawn to read them), or a choice as it is
     const base = { ...(it.set || {}), ...from, ...(overrides[it.id] || {}), ...(it.assembly ? {} : extra) };
@@ -380,7 +420,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
           ).layouts?.[ln]
         : readLayout(project, ln);
       if (!data) throw new Error(`item ${it.id}: no layout "${ln}" in ${lp}.json`);
-      const step = num(it.repeat.step);
+      const step = num(it.repeat.step, `item ${it.id}: repeat.step`);
       // Values each copy sets: its width, a value for its row (rows: { "cap.row": ["R1", …] }) and constants (each)
       // per: { "cap.legend": "legend" } sets an input from each key's own property (skipped where the key has none)
       const per = (k) =>
@@ -421,13 +461,24 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         copies.push({ id: `${it.id}-${k.index}-${k.col}`, offset: [k.x * step, k.y * step], extra, label: k.label });
       }
     } else {
-      const nx = rx ? Math.round(num(rx.count)) : 1,
-        ny = ry ? Math.round(num(ry.count)) : 1;
+      const count = (r, axis) => {
+        const n = Math.round(num(r.count, `item ${it.id}: repeat.${axis}.count`));
+        if (n < 1)
+          throw new Error(
+            `item ${it.id}: repeat.${axis}.count comes to ${n}: give 1 or more (or leave the repeat out)`,
+          );
+        return n;
+      };
+      const nx = rx ? count(rx, 'x') : 1,
+        ny = ry ? count(ry, 'y') : 1;
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           copies.push({
             id: it.repeat ? `${it.id}-${i}${ry ? `-${j}` : ''}` : it.id,
-            offset: [rx ? i * num(rx.step) : 0, ry ? j * num(ry.step) : 0],
+            offset: [
+              rx ? i * num(rx.step, `item ${it.id}: repeat.x.step`) : 0,
+              ry ? j * num(ry.step, `item ${it.id}: repeat.y.step`) : 0,
+            ],
             extra: {},
           });
         }
@@ -850,11 +901,11 @@ function motionOf(a, placed, num, ref) {
       val = list(j.value);
     const dofs = kinds.map((kind, i) => {
       const range = j.type === 'path' ? [0, pathLength(path)] : kind === 'angle' ? LIMITS.angle : null;
-      const mn = lo[i] != null ? num(lo[i]) : range?.[0],
-        mx = hi[i] != null ? num(hi[i]) : range?.[1];
+      const mn = lo[i] != null ? num(lo[i], `${what}: min`) : range?.[0],
+        mx = hi[i] != null ? num(hi[i], `${what}: max`) : range?.[1];
       if (mn == null || mx == null) throw new Error(`${what}: give its ${kind} a min and max`);
       if (mn > mx) throw new Error(`${what}: min ${mn} is above max ${mx}`);
-      return [mn, mx, val[i] != null ? num(val[i]) : Math.min(mx, Math.max(mn, 0))];
+      return [mn, mx, val[i] != null ? num(val[i], `${what}: value`) : Math.min(mx, Math.max(mn, 0))];
     });
     joints.push({
       id: j.id,
@@ -891,8 +942,8 @@ function motionOf(a, placed, num, ref) {
     if (children.has(k)) return [c.id];
     const ends = it.beam ? beamPlace(it, num) : null; // a beam by its ends (lib/beams.mjs)
     if (ends) return [c.id, ...ends];
-    const base = (it.at || [0, 0, 0]).map(num),
-      rot = (it.rotate || [0, 0, 0]).map((r) => num(r) * deg);
+    const base = (it.at || [0, 0, 0]).map((x, i) => num(x, `item ${it.id}: at[${i}]`)),
+      rot = (it.rotate || [0, 0, 0]).map((r, i) => num(r, `item ${it.id}: rotate[${i}]`) * deg);
     // A repeated item turns as a whole about its at: each copy's offset turns with it (keys on a tilted plate)
     return [
       c.id,
@@ -924,7 +975,7 @@ function motionOf(a, placed, num, ref) {
     label: l.label || `${typeof l.a === 'string' ? l.a : 'anchor'} meets ${typeof l.b === 'string' ? l.b : 'anchor'}`,
     a: anchor(l.a, `loop ${i + 1}`),
     b: anchor(l.b, `loop ${i + 1}`),
-    tolerance: l.tolerance != null ? num(l.tolerance) : 0.01,
+    tolerance: l.tolerance != null ? num(l.tolerance, `loop ${i + 1}: tolerance`) : 0.01,
   }));
   // Every object item's anchors, to say where things are: a finding near one names it (keyboard@pivot)
   const marks = placed

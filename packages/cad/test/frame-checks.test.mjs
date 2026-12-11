@@ -1217,14 +1217,10 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     s = probe().find((x) => x.code === 'frame.solve');
     assert.equal(s.level, 'info', s.text);
     assert.ok(s.refs.guessed == null && !/guessed/.test(s.text));
-    // 3. "supports": {} names nowhere the frame is held: refused by name, not stood on nothing
+    // 3. "supports": {} names nowhere the frame is held: refused by name, not stood on nothing (by the schema, read
+    // before anything is built: issue #523)
     write({ ...table, frame: { supports: {} } });
-    s = probe().find((x) => x.code === 'frame.solve');
-    assert.equal(s.level, 'fail');
-    assert.match(
-      s.text,
-      /frame\.supports names no support: give at least one place the frame is held, as \{ "z1\.a": "pinned" \}, or leave supports out/,
-    );
+    assert.throws(probe, (e) => /arm\.json[^\n]*\n {2}frame\.supports: needs at least 1 entry/.test(String(e.stderr)));
   } finally {
     done();
   }

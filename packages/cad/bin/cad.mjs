@@ -46,6 +46,8 @@ import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
 import {
   isAssembly,
+  assemblyPath,
+  duplicateIds,
   buildAssembly,
   assemblyOverrides,
   checkAssembly,
@@ -55,7 +57,7 @@ import {
 } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
-import { schemaFindings, ruleSetSchemaFindings } from '../lib/schema.mjs';
+import { schemaFindings, ruleSetSchemaFindings, stopsBuild } from '../lib/schema.mjs';
 import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
@@ -1454,7 +1456,7 @@ async function main() {
     set = sets();
   // A check reads the files against their schemas first: a broken .json is said as that, before a build fails on it
   if (cmd === 'check' && !at && fs.existsSync(d.json)) {
-    const bad = schemaFindings(readJson(d.json), 'object', path.relative(WS, d.json)).filter((f) => f.level === 'fail'); // (readJson: broken JSON is named with its file)
+    const bad = fileFindings(d, readJson(d.json), { rules: false }).filter((f) => f.level === 'fail'); // (readJson: broken JSON is named with its file; the problems it reads too, before a build reads them: #523)
     if (bad.length) {
       say(`${d.project}/${d.name}`);
       report(bad, { object: `${d.project}/${d.name}` });
@@ -1525,32 +1527,14 @@ async function main() {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
     const raw = rawNumbers(d, b),
       printHow = {}; // (whether printcheck's findings were kept from an earlier check: said in --json's refs)
-    // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
+    // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
     const own = (f) => path.relative(WS, f),
-      ruleFiles = (b.object.uses || [])
-        .filter((u) => !u.includes('/'))
-        .map((u) => path.join(WS, 'rules', `${u}.json`))
-        .filter((f) => fs.existsSync(f));
-    const problemFiles = [
-      ...new Set(
-        [
-          ...Object.values(b.object.variables || {})
-            .filter((v) => v.type === 'problem')
-            .flatMap((v) => v.choice || [v.value]),
-          ...(b.object.analysis || []).map((a) => a.problem),
-        ].map((n) => problemFile(d.project, String(n).split(':')[0])),
-      ),
-    ].filter((f) => fs.existsSync(f));
-    const schemaProblems = [
-      ...schemaFindings(readJson(d.json), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
-    ];
+      schemaProblems = fileFindings(d, b.object);
     const failed = report(
       [
-        ...(schemaProblems.length
+        ...(schemaProblems.some((x) => x.code === 'schema')
           ? schemaProblems
-          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
+          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }, ...schemaProblems]),
         ...(b.units || []).map((u) => ({
           level: 'warn',
           text: `units: ${u.message}`,
@@ -2115,32 +2099,14 @@ async function board(cmd, d, b, { title, version, tag }) {
   if (cmd === 'check') {
     say(`${title} ${version}`);
     const raw = rawNumbers(d, b);
-    // The files first: the object's JSON, and the workspace's own rule sets it uses, against their schemas
+    // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
     const own = (f) => path.relative(WS, f),
-      ruleFiles = (b.object.uses || [])
-        .filter((u) => !u.includes('/'))
-        .map((u) => path.join(WS, 'rules', `${u}.json`))
-        .filter((f) => fs.existsSync(f));
-    const problemFiles = [
-      ...new Set(
-        [
-          ...Object.values(b.object.variables || {})
-            .filter((v) => v.type === 'problem')
-            .flatMap((v) => v.choice || [v.value]),
-          ...(b.object.analysis || []).map((a) => a.problem),
-        ].map((n) => problemFile(d.project, String(n).split(':')[0])),
-      ),
-    ].filter((f) => fs.existsSync(f));
-    const schemaProblems = [
-      ...schemaFindings(readJson(d.json), 'object', own(d.json)),
-      ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
-      ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
-    ];
+      schemaProblems = fileFindings(d, b.object);
     const failed = report(
       [
-        ...(schemaProblems.length
+        ...(schemaProblems.some((x) => x.code === 'schema')
           ? schemaProblems
-          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
+          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }, ...schemaProblems]),
         ...(b.units || []).map((u) => ({
           level: 'warn',
           text: `units: ${u.message}`,
@@ -2208,6 +2174,21 @@ async function board(cmd, d, b, { title, version, tag }) {
 // ---------- assemblies ----------
 async function assembly(cmd, ref) {
   const pose = typeof opt('pose') === 'string' ? opt('pose') : undefined;
+  // A check reads the file against its schema first, and each id in it once: a mistake that would stop the build
+  // (stopsBuild: anything but a key the schema does not list) is said as the findings that name its file and field,
+  // before the build would fail on it (issue #523; any other command is refused by the build). A key the schema does
+  // not list fails beside the other findings, as it always has.
+  if (cmd === 'check') {
+    const file = path.relative(WS, assemblyPath(ref)),
+      json = readJson(assemblyPath(ref)),
+      bad = [...schemaFindings(json, 'assembly', file), ...duplicateIds(json, file)].filter(stopsBuild);
+    if (bad.length) {
+      say(`${json && typeof json.title === 'string' ? json.title : ref}`);
+      report(bad, { assembly: ref, kind: json?.kind || 'fit' });
+      process.exitCode = 1;
+      return;
+    }
+  }
   // --set item.variable=value: that item built at the value (an unknown item or variable is refused by name)
   const set = sets(),
     overrides = assemblyOverrides(ref, set),
@@ -2227,7 +2208,7 @@ async function assembly(cmd, ref) {
       findings.push(
         ...sweep(s, {
           joint: typeof opt('sweep') === 'string' ? opt('sweep') : undefined,
-          steps: Number(opt('steps')) || 24,
+          steps: sweepSteps(),
           progress: showProgress,
         }),
       );
@@ -3080,6 +3061,48 @@ async function platesCommand(what, ref) {
   process.exitCode = fails ? 1 : 0;
 }
 
+// The files a check of an object reads against their schemas: the object's JSON, the workspace's own rule sets it uses
+// and the problems it reads (rules: false leaves the rule sets out, for the check made before the build)
+function fileFindings(d, object, { rules = true } = {}) {
+  const own = (f) => path.relative(WS, f),
+    names = (list) => (Array.isArray(list) ? list : []),
+    ruleFiles = rules
+      ? names(object.uses)
+          .filter((u) => typeof u === 'string' && !u.includes('/'))
+          .map((u) => path.join(WS, 'rules', `${u}.json`))
+          .filter((f) => fs.existsSync(f))
+      : [];
+  const problemFiles = [
+    ...new Set(
+      [
+        ...Object.values(object.variables && typeof object.variables === 'object' ? object.variables : {})
+          .filter((v) => v?.type === 'problem')
+          .flatMap((v) => v.choice || [v.value]),
+        ...names(object.analysis).map((a) => a?.problem),
+      ]
+        .filter((n) => isPlainName(String(n).split(':')[0]))
+        .map((n) => problemFile(d.project, String(n).split(':')[0])),
+    ),
+  ].filter((f) => fs.existsSync(f));
+  return [
+    ...schemaFindings(object, 'object', own(d.json)),
+    ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
+    ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
+  ];
+}
+
+// cad check --sweep --steps <n>: how many steps each joint is swept in, a whole number 1 or more (24 when not given)
+function sweepSteps() {
+  const v = opt('steps');
+  if (v === undefined) return 24;
+  const n = Number(v);
+  if (v === true || !Number.isInteger(n) || n < 1)
+    throw new Error(
+      `--steps takes a whole number of steps, 1 or more, as --steps 24 (got ${v === true ? 'none' : `"${v}"`})`,
+    );
+  return n;
+}
+
 // An assembly's findings as cad check gives them: each pose (or the one asked for), what is the same in every pose
 // said once and the rest under the pose's name, after its files' schema check. cad kit counts the same list
 // (raw: the assembly as it would be written, checked in place of its file's)
@@ -3198,8 +3221,7 @@ async function refuseFailing(ref, next) {
 async function frameCommand(ref) {
   if (!isAssembly(ref))
     throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
-  const { expandFrame, frameText } = await import('../lib/framegen.mjs'),
-    { assemblyPath } = await import('../lib/assembly.mjs');
+  const { expandFrame, frameText } = await import('../lib/framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
   if (opt('size')) {

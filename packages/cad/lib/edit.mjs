@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
-import { validate, schema } from './schema.mjs';
+import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError } from './errors.mjs';
 import { paths } from './workspace.mjs';
 import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
@@ -47,7 +47,15 @@ function checked(file, text, kind) {
       file,
       path: problems[0].path,
     });
+  refuseOtherLengths(json, kind, file, '');
   return json;
+}
+
+// A variable given a length unit other than mm, refused by name as cad check fails it (unitFindings: issue #523)
+function refuseOtherLengths(json, kind, file, said) {
+  if (kind !== 'object' && kind !== 'problem') return;
+  const bad = unitFindings(json, path.basename(file)).find((x) => x.level === 'fail');
+  if (bad) throw new CadError('units', `${said}${bad.text}`, { file, path: bad.refs.path });
 }
 
 /**
@@ -632,6 +640,7 @@ function finish({ ref, file, before, text, kind, changes, dryRun, touched, findi
         file,
         path: problems[0].path,
       });
+    refuseOtherLengths(json, kind, file, 'not changed: ');
     findings.push({ level: 'pass', text: `matches the ${kind} schema`, code: 'schema' });
   }
   findings.push(...extra);

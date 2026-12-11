@@ -2,7 +2,7 @@
 // fail, beside its good twin, the same assembly made right, which must pass (as test/defects/README.md asks of every
 // seeded defect). The joints the November review found no test of in an assembly, a cylindrical, a ball and a path
 // joint, are each taken past their range; a loop is left apart; and the keys the README documents are held to the
-// schema, which still refuses them (marked todo until issue #523 lands).
+// schema, which refused them until issue #523.
 //
 // The other assembly faults the review listed have their cases in the files of the issues that fixed them:
 //   parts apart under a fasten (fasten.stack)           fasten-gaps.test.mjs (#359)
@@ -18,9 +18,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { workspace, object, write, BOX } from './helpers.mjs';
 import { schemaFindings } from '../lib/schema.mjs';
-
-const TODO_523 =
-  '#523 Hardening 9.1: the schema validator honours every keyword, and malformed assemblies are refused by name';
 
 // A 10 mm block with an anchor on its top and one on its bottom, and an assembly of two of them, base and top, the top
 // carried by `joint` (and `more` added to the assembly: poses, loops)
@@ -139,7 +136,7 @@ test('loop: a loop whose two anchors stand 0.5 mm apart fails, naming the gap; c
 // The README documents a loop's "tolerance" (how far apart its anchors may be) and the code reads it, but the schema
 // refuses it, so the documented assembly fails cad check. The twin is the same loop 0.5 mm apart with no tolerance,
 // which must still fail (above).
-test('documented keys: a loop given the tolerance the README documents checks clean', { todo: TODO_523 }, () => {
+test('documented keys: a loop given the tolerance the README documents checks clean', () => {
   const { ws, cad, done } = workspace();
   try {
     pair(ws, slide, { loops: [{ ...lies, tolerance: 1 }] });
@@ -156,17 +153,13 @@ test('documented keys: a loop given the tolerance the README documents checks cl
 
 // The README documents a motor's "deflection" (the shaft's allowed movement, mm) and a set screw written with "into"
 // alone (fasten.mjs's own message asks for it so): the schema refuses both. A misspelt key must still be refused.
-test(
-  "documented keys: a motor's deflection and a set screw with into alone match the assembly schema",
-  { todo: TODO_523 },
-  () => {
-    const assembly = (item, fasten = []) => ({ title: 'M', kind: 'fit', items: [item], fasten });
-    const motor = { id: 'm', motor: { model: 'nema17', drives: 'j', deflection: 0.2 } };
-    assert.deepEqual(schemaFindings(assembly(motor), 'assembly', 'm.json'), []);
-    const grub = { screw: 'M3x4 set', into: 'hub' };
-    assert.deepEqual(schemaFindings(assembly({ id: 'hub', object: 'hub' }, [grub]), 'assembly', 'm.json'), []);
-  },
-);
+test("documented keys: a motor's deflection and a set screw with into alone match the assembly schema", () => {
+  const assembly = (item, fasten = []) => ({ title: 'M', kind: 'fit', items: [item], fasten });
+  const motor = { id: 'm', motor: { model: 'nema17', drives: 'j', deflection: 0.2 } };
+  assert.deepEqual(schemaFindings(assembly(motor), 'assembly', 'm.json'), []);
+  const grub = { screw: 'M3x4 set', into: 'hub' };
+  assert.deepEqual(schemaFindings(assembly({ id: 'hub', object: 'hub' }, [grub]), 'assembly', 'm.json'), []);
+});
 
 test('documented keys: a misspelt key in a motor is refused by the assembly schema', () => {
   const found = schemaFindings(

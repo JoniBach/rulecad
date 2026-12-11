@@ -10,7 +10,7 @@
     "$schema": { "type": "string" },
     "name": { "type": "string", "description": "The object's name, as its file name" },
     "title": { "type": "string" },
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "major.minor.patch, as 1.2.0" },
     "description": { "type": "string" },
     "note": { "type": "string" },
     "uses": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*(:[^/@]+)?(@[^/]+)?)?$", "description": "a rule set's plain name (letters, digits, - and _, as x1c), or another object as <project>/<object>, optionally with :<variant> and @<version> (keyboard/keycap@^1.0.0), never a path to a file" }, "description": "Rule sets (x1c, m3) and other objects (project/object, optionally :variant and @version), each name plain: letters, digits, - and _. A screw's holes need none listed: v.fixings reads the thread's set, the printer and the material itself" },
