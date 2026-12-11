@@ -33,6 +33,8 @@ const pair = (more = {}) => ({
 });
 const put = (ws, a) => write(ws, 'projects/demo/assemblies/pair.json', a);
 const FILE = 'projects/demo/assemblies/pair.json';
+// FILE as a pattern that takes either folder separator (Windows prints backslashes)
+const FILE_RE = 'projects.demo.assemblies.pair\\.json';
 // No run may end in a JavaScript error: the words Node gives one
 const NO_TYPE_ERROR = (out) =>
   assert.doesNotMatch(out, /is not a function|is not iterable|Cannot read propert|Invalid array length/);
@@ -67,13 +69,13 @@ test('a malformed assembly is refused by cad check with its file and field, neve
     }
     // Another command than check is refused by the build, with the same file and field
     put(ws, pair({ joints: { j: { type: 'prismatic' } } }));
-    const out = cad.refused(`${FILE} is not in the form an assembly file takes`, 'preview', 'demo/pair');
+    const out = cad.refused(new RegExp(`${FILE_RE} is not in the form an assembly file takes`), 'preview', 'demo/pair');
     assert.match(out, /\n {2}joints: should be array, not object\n/);
     NO_TYPE_ERROR(out);
     // and with --set, which reads the items before the build does
     put(ws, pair({ items: { base: { object: 'block' } }, joints: [] }));
     const set = cad.refused(
-      `${FILE} is not in the form an assembly file takes`,
+      new RegExp(`${FILE_RE} is not in the form an assembly file takes`),
       'preview',
       'demo/pair',
       '--set',
@@ -141,7 +143,11 @@ test('duplicate item, joint and wire ids are refused, naming both entries', () =
         ],
       }),
     );
-    const out = cad.refused(`${FILE}: items[1] and items[2] are both "top"`, 'check', 'demo/pair');
+    const out = cad.refused(
+      new RegExp(`${FILE_RE}: items\\[1\\] and items\\[2\\] are both "top"`),
+      'check',
+      'demo/pair',
+    );
     NO_TYPE_ERROR(out);
     assert.match(cad.refused('items[1] and items[2] are both "top"', 'preview', 'demo/pair'), /give each its own id/);
   } finally {
