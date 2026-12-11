@@ -145,24 +145,60 @@ export function projectDigest(project) {
   return crypto.createHash('sha256').update(JSON.stringify(all)).digest('hex');
 }
 
+// The node_modules folders inside a project (absolute paths, sorted), or null where its folders can't all be walked
+// (nested past DEPTH_MOST, or more than FILES_MOST names). A design may import a file of one by a path
+// ('./node_modules/x/y.js', or one built as it runs), or a copy of an allowed package kept there, and the import hooks
+// note neither (a package's files are not the design's own: sandbox-hooks.mjs tell), so designCode takes every file of
+// them. Only names are read here, never a file (a file, a named pipe among them, can't be listed).
+function packageFolders(project) {
+  const found = [];
+  let seen = 0;
+  const walk = (dir, depth) => {
+    if (depth > DEPTH_MOST) return false;
+    let names;
+    try {
+      names = host.list(dir);
+    } catch (e) {
+      return e.code === 'ENOTDIR'; // (a file: nothing under it)
+    }
+    for (const name of names) {
+      if (++seen > FILES_MOST) return false;
+      const f = path.join(dir, name);
+      if (name.toLowerCase() === 'node_modules') found.push(f);
+      else if (!walk(f, depth + 1)) return false;
+    }
+    return true;
+  };
+  return walk(path.resolve(project), 0) ? found.sort() : null;
+}
+
 /**
  * A design's code as the tool reads it, for the stages and routes it hands back from the sandbox (issue #746): one
  * hash of the design's own file and of each file of its project its code imports by a path (importsIn), by its path
- * in the project and the hash of its bytes, with the list of those files (paths in the project, forward slashes,
- * sorted). Null where one of them can't be read as the workspace's own file. A sandboxed design's stages are kept for
- * that hash alone, so a design that is changed, or whose helper is, never reads what the one before handed back.
+ * in the project and the hash of its bytes, and of every file in a node_modules folder of its project (projectDigest
+ * of each: what the design may import there is noted by no one), with the list of the imported files (paths in the
+ * project, forward slashes, sorted; none in node_modules). Null where one of them can't be read as the workspace's own
+ * file. A sandboxed design's stages are kept for that hash alone, so a design that is changed, or whose helper is,
+ * never reads what the one before handed back.
  * @param {string} js the design's .js @param {string} project its project's folder
  * @returns {{ digest: string, imports: string[] } | null}
  */
 export function designCode(js, project) {
   const rel = (f) => path.relative(path.resolve(project), f).split(path.sep).join('/'),
     imports = importsIn(js, project),
+    packages = packageFolders(project),
     h = crypto.createHash('sha256');
+  if (!packages) return null;
   try {
     for (const f of [path.resolve(js), ...imports])
       h.update(`${rel(f)}\0${hashOwnFile(notSpecial(f), FILE_BYTES_MOST).hash}\n`);
   } catch {
     return null;
+  }
+  for (const dir of packages) {
+    const all = projectDigest(dir);
+    if (!all) return null;
+    h.update(`${rel(dir)}/\0${all}\n`);
   }
   return { digest: h.digest('hex'), imports: imports.map(rel) };
 }

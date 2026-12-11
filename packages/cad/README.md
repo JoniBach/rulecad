@@ -610,7 +610,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
   which no other design reads, nor a later version of this one (the folder is named by the design's code as cad reads
-  it: its file and the files it imports, so stages a design handed back are read only while those read the same, and
+  it: its file, the files it imports and any `node_modules` folder in its project, so stages a design handed back are read only while those read the same, and
   a design that imports a file by a path built as it runs keeps none), under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
   build (a design that makes more is built all the same, the rest made again next time; a reply that hands back more
   is refused). Each design's folder holds at most 512 MB, and `.cache/stages/` 2 GB in all: past a folder's limit its own
@@ -2227,7 +2227,7 @@ a folder of each design's own in `.cache/stages/`, keyed by their own inputs and
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
 it made for the tool to write. A sandboxed design runs in the same process as the code that works them out, so it
-could hand back any text: its stages are kept for its code alone (its file and the files of its project it imports),
+could hand back any text: its stages are kept for its code alone (its file, the files of its project it imports, and any `node_modules` folder in its project),
 and an edit of the design, or of a helper it imports, works them out again (the two versions before are kept too, so
 switching a branch and back finds them). A design run in the tool's own process (a trusted workspace) keeps its
 stages across its edits. The print checks' findings (printcheck's islands, overhangs and the rest, which slice

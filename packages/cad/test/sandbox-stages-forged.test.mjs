@@ -113,27 +113,30 @@ test('a plain design reads none of the stages the hostile design before it at th
 
 test('a design whose helper forged its stages reads none of them once the helper is replaced by a plain one', () => {
   const want = noCache();
-  for (const how of ['static', 'nested', 'run time']) {
+  for (const how of ['static', 'nested', 'run time', 'package', 'package at run time']) {
     const w = untrusted();
     try {
       // the design is plain; the forging is in a helper it imports (by name, through another helper, or by a path built
       // as it runs), and the helper is later replaced by one that only passes the flexure through
-      const objects = path.join(w.ws, 'projects', 'p', 'objects');
+      // (or kept in a node_modules folder of the project, which the import hooks don't note as the design's own)
+      const objects = path.join(w.ws, 'projects', 'p', 'objects'),
+        helper = how.startsWith('package') ? 'node_modules/x/forge.js' : 'forge.js';
       object(w.ws, 'p/flick', FLICK_JSON, PLAIN);
-      write(w.ws, 'projects/p/objects/forge.js', FORGE);
-      const via =
-        how === 'static'
-          ? `import { forging } from './forge.js'`
-          : how === 'nested'
-            ? `import { forging } from './middle.js'`
-            : `const { forging } = await import(['.', 'forge.js'].join('/'))`;
+      write(w.ws, `projects/p/objects/${helper}`, FORGE);
+      const via = {
+        static: `import { forging } from './forge.js'`,
+        nested: `import { forging } from './middle.js'`,
+        'run time': `const { forging } = await import(['.', 'forge.js'].join('/'))`,
+        package: `import { forging } from './node_modules/x/forge.js'`,
+        'package at run time': `const { forging } = await import(['.', 'node_modules', 'x', 'forge.js'].join('/'))`,
+      }[how];
       if (how === 'nested') write(w.ws, 'projects/p/objects/middle.js', `export { forging } from './forge.js'\n`);
       fs.writeFileSync(
         path.join(objects, 'flick.js'),
         `import jscad from '@jscad/modeling'\n${via}\n${FLICK_FN}\nexport const main = forging(flick)\n`,
       );
       w.cad.run('check', 'p/flick');
-      write(w.ws, 'projects/p/objects/forge.js', 'export const forging = (flick) => (v) => flick(v, v.bend)\n');
+      write(w.ws, `projects/p/objects/${helper}`, 'export const forging = (flick) => (v) => flick(v, v.bend)\n');
       const now = later(w, 'p/flick');
       assert.deepEqual(now.lines, want.lines, `${how}: ${now.out}`);
       assert.equal(now.status, want.status, `${how}: ${now.out}`);

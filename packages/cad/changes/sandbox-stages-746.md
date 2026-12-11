@@ -12,7 +12,8 @@ bump: patch
   design's path alone, so once the design was replaced by a plain one at that path (a `git pull`, an edit, a fix
   someone sent), the plain one read them and its check passed a leaf that jams. Now a sandboxed design's stages are
   kept for its code as cad reads it: the design's own file and every file of its project its code imports by a path,
-  and those files' imports in turn. A design that is changed, or whose helper is, reads none of what the one before it
+  and those files' imports in turn, and every file of a `node_modules` folder inside its project (a design may import
+  from one, and nothing notes which file). A design that is changed, or whose helper is, reads none of what the one before it
   handed back. What a run hands back is kept only when that code reads the same after the run as before it, and the
   design imported no file of its project but those its code names (a design that imports a file by a path built as it
   runs keeps no stages: which file that is can't be told before its next run). A board's routes handed back from the
