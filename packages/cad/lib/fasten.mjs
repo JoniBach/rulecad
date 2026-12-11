@@ -2121,13 +2121,14 @@ export function fastenOf(s, worlds, opts = {}) {
               end.insert = null;
             }
           }
-        } else if (threaded && !fx.printed && end.free >= fx.major - 1e-9) {
+        } else if (threaded && end.free >= fx.major - 1e-9) {
           // (a thread drawn for a larger screw: its tips stand clear of this one's crests, so its teeth hold nothing,
-          // and fixings' stripping refuses the hole: issue #710)
+          // and fixings' stripping refuses the hole: issue #710. A printed bolt's crests are no wider than a bought
+          // screw's, so its teeth reach nothing either: issue #749)
           say(
             'fasten.end',
             'fail',
-            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread', mate: 'bought' })), or use the screw the thread is drawn for${seenFor(drawnFor(F, s.project, end.free, sizeTol, fx.thread))}`,
+            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread'${fx.printed ? '' : ", mate: 'bought'"} })), or use the screw the thread is drawn for${seenFor(drawnFor(F, s.project, end.free, sizeTol, fx.thread))}`,
             endValues,
           );
           bad = true;

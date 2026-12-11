@@ -52,7 +52,8 @@ export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], cen
   );
   const file = path.join(ws, 'projects/tm/assemblies/joint.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  return (cad, { screw, size, kind = 'thread', mate = 'printed' }) => {
+  // (`printed`: the screws are printed bolts, as 'M8 hex printed', in place of bought cap screws)
+  return (cad, { screw, size, kind = 'thread', mate = 'printed', printed = false }) => {
     fs.writeFileSync(
       file,
       JSON.stringify({
@@ -65,7 +66,14 @@ export function main (v) { return v.ops.subtract(cuboid({ size: [40, 20, 6], cen
           { id: 'bracket', object: 'bracket', at: [0, 0, 24], set: { screw } },
         ],
         fits: [{ a: 'bracket', b: 'base', min: 0, max: 0.05, note: 'The bracket sits on the base' }],
-        fasten: [{ screw: `${screw}x30 cap`, through: ['bracket'], into: 'base', at: ['bracket.h1', 'bracket.h2'] }],
+        fasten: [
+          {
+            screw: printed ? `${screw} hex printed` : `${screw}x30 cap`,
+            through: ['bracket'],
+            into: 'base',
+            at: ['bracket.h1', 'bracket.h2'],
+          },
+        ],
       }),
     );
     const f = cad.findings('check', 'tm/joint', '--json');
@@ -142,6 +150,42 @@ test('fasten: where fasten.end fails, fasten.load passes nothing beside it', () 
         assert.match(x.text, /not worked out/);
         assert.match(x.text, /fasten\.end/);
       }
+    }
+  } finally {
+    done();
+  }
+});
+
+test('fasten: a printed bolt into a thread printed for another size fails fasten.end, larger or smaller, and no load passes', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const at = joint(ws);
+    // An M8 printed bolt into an M10 thread drawn to print (tips 8.855 mm across, wider than the bolt's 8 mm): its
+    // teeth reach nothing. It passed before (#710's fail was for bought screws only), with fasten.load at 58 times over
+    {
+      const { end, load } = at(cad, { screw: 'M8', size: 'M10', printed: true });
+      assert.ok(end.length && end.every((e) => e.level === 'fail'), JSON.stringify(end));
+      for (const e of end) {
+        assert.match(e.text, /as wide as the M8 screw \(8 mm\) or wider: its teeth do not reach/);
+        assert.match(e.text, /drawn for an M10 screw \(for a printed bolt\)/);
+        assert.match(e.text, /v\.fixings\.hole\('M8', \{ kind: 'thread' \}\)/);
+      }
+      assert.ok(
+        load.length && load.every((x) => x.level === 'info' && /not worked out/.test(x.text)),
+        JSON.stringify(load),
+      );
+    }
+    // An M10 printed bolt into an M8 thread drawn to print: too narrow, as for a bought screw
+    {
+      const { end } = at(cad, { screw: 'M10', size: 'M8', printed: true });
+      assert.ok(end.length && end.every((e) => e.level === 'fail'), JSON.stringify(end));
+      for (const e of end)
+        assert.match(e.text, /narrower than the M10 screw[\s\S]*v\.fixings\.hole\('M10', \{ kind: 'thread' \}\)/);
+    }
+    // and an M8 printed bolt into the M8 thread drawn for it passes
+    {
+      const { end } = at(cad, { screw: 'M8', size: 'M8', printed: true });
+      assert.ok(end.length && end.every((e) => e.level === 'pass'), JSON.stringify(end));
     }
   } finally {
     done();
