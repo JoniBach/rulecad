@@ -37,8 +37,11 @@ for the brackets) and again on cells a quarter bigger, and its stiffness has set
 below). Each specimen's report is in `.preview/bench/` after `cad check`: peak stress and where, safety factor, and
 the largest movement. They change when the material rule changes.
 
-The lightened plate (B) is the one to watch: under 20 N its peak stress is 25 MPa, 1.5 times under PLA's strength, at
-the corner of a window. Load it gently: at about 2 kg it may crack, which is a result in itself. `cad optimise bench/lever` draws the optimised layout in
+The lightened plate (B) is the one to watch: under the analysis's full 20 N its peak stress is 38.2 MPa at the corner
+of a window, over PLA's 35 MPa across its layers (0.917 times its strength), so `cad check bench/lever-plate` warns
+that it is predicted to break. It is left as it is on purpose: it is the hand-made layout the others are measured
+against, at the same mass, and it is tested far below that load (stop at about 0.3 kg, below). Load it gently: at
+about 2 kg it may crack, which is a result in itself. `cad optimise bench/lever` draws the optimised layout in
 `.preview/bench/`.
 
 ### The rig

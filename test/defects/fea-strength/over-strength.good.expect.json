@@ -1,0 +1,7 @@
+{
+  "check": "fea-strength",
+  "about": "the same plate under half the load, its peak about 1.5 times under its strength: fea.strength stays information",
+  "code": "fea.strength",
+  "level": "info",
+  "must_not": [{ "code": "fea.strength", "level": "warn" }, { "code": "fea.strength", "level": "fail" }]
+}

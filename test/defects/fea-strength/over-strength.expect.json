@@ -1,0 +1,7 @@
+{
+  "check": "fea-strength",
+  "about": "a PLA plate analysed with no min_safety whose peak stress, about 45 MPa, is over its 35 MPa strength: predicted to break, so fea.strength must warn and say so",
+  "code": "fea.strength",
+  "level": "warn",
+  "text": "predicted to break"
+}

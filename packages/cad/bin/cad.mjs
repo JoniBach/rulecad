@@ -590,6 +590,27 @@ const howFar = (c) =>
   c.moment
     ? `turns ${sig((c.angle * 180) / Math.PI)}° under ${sig(c.moment / 1000)} N·m, ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m a degree`
     : `moves ${sig(c.deflection)} mm along its load, ${sig(c.stiffness)} N/mm`;
+// How an analysed case's strength finding (fea.strength) is judged, from its least safety factor (strength or fatigue
+// strength over the peak stress): held to min_safety where the object gives one (pass or fail); a factor under 1 says
+// the part breaks, so it warns where nothing fails it: with no min_safety, or one under 1 that lets it pass (issue
+// #750). Anything else is information. Gives the level and the words to add to the finding's text.
+function strengthJudged(least, minSafety, safety) {
+  const held = minSafety != null ? ` (at least ${fmt(minSafety)}×)` : '';
+  if (minSafety != null && !(least >= minSafety)) return { level: 'fail', say: held };
+  if (!(least < 1)) return { level: minSafety != null ? 'pass' : 'info', say: held };
+  const over =
+    safety != null && safety < 1
+      ? 'its peak stress is over its strength'
+      : 'its peak stress is over its fatigue strength, so a load that comes and goes breaks it in time';
+  const hold =
+    minSafety != null
+      ? `give the analysis a min_safety of 1 or more (such as 2): ${fmt(minSafety)} lets a part that breaks pass`
+      : 'give the analysis a min_safety (such as 2) to hold it to a safety factor';
+  return {
+    level: 'warn',
+    say: `${held}. Predicted to break: ${over}. Make the part stronger there, or the load smaller, and ${hold}`,
+  };
+}
 // cad optimise: run a problem (with a progress line), then report it and draw it: a 2D layout as an SVG of its
 // densities, a 3D one as the preview's views of its surface
 async function optimiseProblem(ref, { preview: previewing = false } = {}) {
@@ -959,13 +980,15 @@ async function analyses(b, d, tag) {
             ...(limit != null ? { limit } : {}),
           };
           const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
+          const least = Math.min(safety ?? Infinity, fatigue ?? Infinity),
+            judged = strengthJudged(least, minSafety, safety);
           // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
-          // points reads higher the smaller the cells. The peak beside it stays the one judged, as the cautious one
+          // points reads higher the smaller the cells. The peak beside it stays the one judged, as the cautious one,
+          // against min_safety and, without it, for the warning that a part is predicted to break (issue #750)
           const away = c.beside
-            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'every cell is beside one'})${safety != null ? (minSafety != null ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
+            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'every cell is beside one'})${safety != null ? (judged.level !== 'info' ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
             : '';
           const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${away}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
-          const least = Math.min(safety ?? Infinity, fatigue ?? Infinity);
           const settled = c.change ? [settledFinding(a.problem, c.name, c.change, minSafety != null)] : [];
           return [
             {
@@ -977,8 +1000,8 @@ async function analyses(b, d, tag) {
             },
             ...settled,
             {
-              level: minSafety == null ? 'info' : least >= minSafety ? 'pass' : 'fail',
-              text: `${a.problem} ${c.name}: ${strong}${minSafety != null ? ` (at least ${fmt(minSafety)}×)` : ''}`,
+              level: judged.level,
+              text: `${a.problem} ${c.name}: ${strong}${judged.say}`,
               code: 'fea.strength',
               values: {
                 stress: c.stress,
