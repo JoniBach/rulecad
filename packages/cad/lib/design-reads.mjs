@@ -104,14 +104,17 @@ export function importsIn(js, project) {
 }
 
 /**
- * One hash of every file of a project (but a folder of its top level named in `apart`), by its path in the project and the hash of its bytes, or null where that can't
+ * One hash of every file of a project, by its path in the project and the hash of its bytes, or null where that can't
  * be told (a file that can't be read as the workspace's own, or isn't a file, a folder nested too deep, more files than
  * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
- * a build is then not kept, nor a kept one used.
- * @param {string} project the project's folder @param {string[]} [apart] names (lower case) of folders of its top level left out
+ * a build is then not kept, nor a kept one used. With `ownWrites`, what cad writes in the project itself is left out:
+ * each name ending in .json directly in its assemblies/ folder (an assembly, or a plate it packed), which the sandbox
+ * never lets a design read (sandbox-hooks.mjs ownWrite), so a plate written does not make every part's build new.
+ * @param {string} project the project's folder
+ * @param {{ ownWrites?: boolean }} [options]
  * @returns {string | null}
  */
-export function projectDigest(project, apart = []) {
+export function projectDigest(project, { ownWrites = false } = {}) {
   const all = [];
   let bytes = 0;
   const walk = (dir, rel, depth) => {
@@ -125,10 +128,10 @@ export function projectDigest(project, apart = []) {
     for (const name of [...names].sort()) {
       const f = path.join(dir, name),
         r = rel ? `${rel}/${name}` : name;
-      // (a project's assemblies/ folder holds what cad itself writes and reads: assemblies, and the plates it packs when
-      // asked. A design reaches a file there only by an import, which the tool's own list of imports names and hashes;
-      // keeping the folder out stops every plate or assembly written from making every part's kept build and hash new)
-      if (!rel && apart.includes(name.toLowerCase())) continue;
+      // (only that folder, by that name, as cad writes it, and only those names in it: a subfolder, node_modules, a
+      // helper or a link there is the design's to import, and stays in the hash; the walk reaches assemblies/ only
+      // where it is a folder, never a link)
+      if (ownWrites && rel === 'assemblies' && name.endsWith('.json')) continue;
       let h;
       try {
         h = hashOwnFile(notSpecial(f), FILE_BYTES_MOST);

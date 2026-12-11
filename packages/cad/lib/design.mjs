@@ -47,9 +47,9 @@ import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
 import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
-// The top-level folders of a project that a kept build's key leaves out: what cad writes and reads itself (assemblies and
-// the plates it packs), which a design reaches only by an import, and the tool's list of imports names those.
-const GENERATED = ['assemblies'];
+// A kept build's key leaves out what cad writes in a project itself (the assembly and plate files directly in its
+// assemblies/ folder), which the sandbox never lets a design read: so a plate written does not build every part again
+const OWN_WRITES = { ownWrites: true };
 
 const require = createRequire(import.meta.url);
 const jscad = require('@jscad/modeling');
@@ -1088,7 +1088,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     kept &&
     sameHashes(keptImports, kept.imports) &&
     (!kept.fixed || kept.fixed === fixed().hash) &&
-    (kept.project == null || kept.project === projectDigest(projectDir, GENERATED))
+    (kept.project == null || kept.project === projectDigest(projectDir, OWN_WRITES))
       ? unpackParts(kept.parts)
       : null; // (parts that don't unpack: a miss, made again)
   if (keptParts) {
@@ -1150,7 +1150,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
     // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
     noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
-    const before = projectDigest(projectDir, GENERATED); // (after noLinksOut: no link in the project leads out of it)
+    const before = projectDigest(projectDir, OWN_WRITES); // (after noLinksOut: no link in the project leads out of it)
     let until; // (the design's time limit, here as in its sandbox, where a limit that isn't a number is refused)
     try {
       until = Date.now() + designLimits().timeout * 1000;
@@ -1179,7 +1179,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     imported = [...importsIn(d.js, projectDir), ...(r.imports || []).map((f) => path.resolve(projectDir, f))].map(
       inWorkspace,
     );
-    const after = projectDigest(projectDir, GENERATED);
+    const after = projectDigest(projectDir, OWN_WRITES);
     project = before && before === after ? after : false; // (false: changed as it ran, or unreadable: not kept)
     // The stages and routes it handed back are kept only for the code they were made by: the design's code reads after
     // the run as it did before (the folder they go in is named by it), and every file of its project the import hooks

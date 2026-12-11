@@ -45,6 +45,12 @@ const call = Reflect.apply,
   has = Set.prototype.has,
   QUIET_NOW = new Set(QUIET),
   NODES = new Set(builtinModules);
+const endsWith = String.prototype.endsWith,
+  normalize = String.prototype.normalize,
+  toUpperCase = String.prototype.toUpperCase,
+  decode = decodeURIComponent,
+  URLOf = URL,
+  hrefOf = Object.getOwnPropertyDescriptor(URL.prototype, 'href').get;
 const bare = (spec) => (call(startsWith, spec, ['node:']) ? call(slice, spec, [5]) : spec);
 /** Whether spec names a module of Node's own (with or without "node:"). @param {string} spec */
 export const isNodes = (spec) =>
@@ -154,18 +160,102 @@ export async function initialize(data) {
 const deny = (spec, why) =>
   Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
+// The files cad writes in a project's assemblies/ folder itself (assemblies/<name>.json: its assemblies, and the plates
+// it packs) are not a design's to read: a sandboxed design's kept build leaves them out of its key (design-reads.mjs
+// projectDigest), so a plate written does not make every part's build new, and that holds only while no design can
+// read one, or tell whether one is there. So an import whose path in the project is assemblies/<a .json name>, or
+// leads through one, is refused before Node looks for the file (the same whether or not it is there), and again once
+// Node has found where an import leads (a package's own main may name such a file). The folder's other files, a
+// node_modules folder and code there, stay the design's, and in the key. The names are taken as a disk that ignores
+// case and Windows (which drops trailing dots and spaces, and knows short names with a "~" and streams after a ":")
+// may take them, and a folder named only with dots and spaces is refused outright. Only functions taken before any
+// design runs are used, and no array: a design may change what the rest of the hook uses.
+const plainFold = (s) => {
+  let t = call(normalize, s, ['NFKC']);
+  let n = t.length;
+  while (n > 0 && (t[n - 1] === '.' || t[n - 1] === ' ')) n--;
+  return call(slice, t, [0, n]);
+};
+const odder = (s) => call(indexOf, s, ['~']) >= 0 || call(indexOf, s, [':']) >= 0;
+const isAssemblies = (s) => {
+  const t = plainFold(s);
+  return call(toLowerCase, t, []) === 'assemblies' || call(toUpperCase, t, []) === 'ASSEMBLIES' || odder(s);
+};
+const isJsonName = (s) => {
+  const t = plainFold(s);
+  return (
+    call(endsWith, call(toLowerCase, t, []), ['.json']) ||
+    call(endsWith, call(toUpperCase, t, []), ['.JSON']) ||
+    odder(s)
+  );
+};
+// Why the file: URL `url` of the project may not be imported (cad's own file, or an odd folder name), or ''
+function ownWrite(url) {
+  if (!within(url, project)) return '';
+  let rest = call(slice, url, [project.length]);
+  const q = call(indexOf, rest, ['?']),
+    h = call(indexOf, rest, ['#']),
+    end = q >= 0 && (h < 0 || q < h) ? q : h >= 0 ? h : rest.length;
+  rest = call(slice, rest, [0, end]);
+  let first = null,
+    seen = 0;
+  for (let at = 0; at <= rest.length;) {
+    let next = call(indexOf, rest, ['/', at]);
+    if (next < 0) next = rest.length;
+    let seg = call(slice, rest, [at, next]);
+    at = next + 1;
+    if (seg === '') continue; // (an empty folder name: the disk passes over it)
+    try {
+      seg = decode(seg);
+    } catch {
+      return 'its path is not a plain name';
+    }
+    if (plainFold(seg) === '') return 'a folder of its path is named only with dots or spaces';
+    seen++;
+    if (seen === 1) first = seg;
+    else if (seen === 2 && isAssemblies(first) && isJsonName(seg))
+      return "it is one of the assembly and plate files cad writes there itself (a .json file directly in the project's assemblies folder), which no design may read: move what it needs to a file of its own";
+  }
+  return '';
+}
+function notOwnWrite(spec, url) {
+  const why = typeof url === 'string' ? ownWrite(url) : '';
+  if (why) throw deny(spec, why);
+}
+// (before Node looks for a file a design names by a path or a URL: where it would be, as Node works it out. A design
+// may have changed String.prototype.startsWith, which the rest of the hook uses: the functions here are the hook's own)
+function notOwnWriteSpec(spec, context) {
+  if (typeof spec !== 'string') return;
+  let url;
+  try {
+    url = call(hrefOf, new URLOf(spec), []); // (a whole URL)
+  } catch {
+    if (!(call(startsWith, spec, ['./']) || call(startsWith, spec, ['../']) || call(startsWith, spec, ['/']))) return;
+    try {
+      url = call(hrefOf, new URLOf(spec, context.parentURL), []);
+    } catch {
+      return; // (no URL: Node refuses it itself)
+    }
+  }
+  notOwnWrite(spec, url);
+}
+
 // The same check, for in-thread hooks (synchronous) and worker hooks (async). (IMPORTED only after the check: a design
 // that imports it by name is refused, as any name that isn't an allowed package is.)
 export function resolveHook(spec, context, next) {
   const fromDesign = check(spec, context);
   if (spec === IMPORTED) return { url: IMPORTED, shortCircuit: true };
+  if (fromDesign) notOwnWriteSpec(spec, context);
   const r = next(spec, context);
+  if (fromDesign) notOwnWrite(spec, r?.url);
   return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
 export async function resolve(spec, context, next) {
   const fromDesign = check(spec, context);
   if (spec === IMPORTED) return { url: IMPORTED, shortCircuit: true };
+  if (fromDesign) notOwnWriteSpec(spec, context);
   const r = await next(spec, context);
+  if (fromDesign) notOwnWrite(spec, r?.url);
   return fromDesign ? noted(spec, after(spec, r)) : inPackage(spec, context, r);
 }
 /** The import hook's load, in this thread: IMPORTED's text, the list as it stands (the runner imports it once, after

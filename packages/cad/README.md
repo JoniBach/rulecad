@@ -568,7 +568,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
   | starts threads | never | never | never | the permission model (`--allow-worker` only where the hook needs one), and the runner, which shuts Node's modules to the design |
   | reads files | only its project's files and the packages below, by importing them | the same | the same | the import hook, and below it the permission model, which holds a design that finds a way round the hook (through an allowed package's own CommonJS code, say) to the same folders: of the workspace only the design's own project, its `package.json` and the design's own cache folders (never another project; and since the permission model follows a link wherever it leads, a link anywhere in the project, its `node_modules` too, that leads to another project or out of the workspace stops the design before it runs, and a cache folder that holds a link is not read), and the tool, the `node_modules` folders above them and the packages designs use |
-  | imports | the packages below and its project's files: never Node's own modules, and never a CommonJS file (`.cjs`, or `require` and `module.exports`) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
+  | imports | the packages below and its project's files: never Node's own modules, never a CommonJS file (`.cjs`, or `require` and `module.exports`), and never the assembly and plate files cad writes itself (a `.json` file directly in the project's `assemblies/` folder, or a path through one) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
   | sends over the network | no way the tests know of | the same | never | from Node 25 the permission model (no `--allow-net`); before it, rulecad's runner alone (`fetch` and its kin are gone, none of Node's modules that reach the network loads, whoever asks, and the design's standard streams are plain ones with no socket behind them) |
 
   The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
@@ -2220,8 +2220,11 @@ For a design run in the sandbox cad works that list out itself, never from what 
 can change): the files its code imports by a path, and those they import in turn, with every file of its project the
 sandbox's import hooks saw it reach as it ran (an import whose path is built as it runs among them). A reply whose own
 list names a file the hooks never saw, or one that is not a file of its project, is refused. And
-its kept build is used only while every file of its project reads as it did (but its `assemblies/` folder, which cad writes and reads itself and a design reaches only by an import), which is what the sandbox lets it read:
-an edit to any file of the project builds that project's sandboxed designs again, not only those that import it.
+its kept build is used only while every file of its project reads as it did, which is what the sandbox lets it read:
+an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
+cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`), is left
+out, so a plate packed does not build every part again: a design can't import those (nor any path through one),
+whether or not the file is there. Its other files there (a helper, a `node_modules` folder) are its own, and counted.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)

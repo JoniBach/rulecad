@@ -17,8 +17,13 @@ bump: patch
   their own, which the design has no way to write to or take a note back from). A reply whose own list names a
   file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
   cad never makes are. And a sandboxed design's kept build is used only while
-  every file of its project reads as it did, but its `assemblies/` folder (all the sandbox lets it read; what cad writes there, the plates it packs, is reached only by an import, which the list of imports names), so a plate written does not make every part's build new, so no file it reaches, by any path, can
-  change without the build being made again. Each of those files is read a piece at a time, never whole into memory,
+  every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can
+  change without the build being made again. The one exception is what cad writes there itself: the assembly and
+  plate files directly in the project's `assemblies/` folder (`assemblies/<name>.json`), so that a plate packed or an
+  assembly edited does not build every part again. A design can't read those: an import whose path is a `.json` file
+  directly in `assemblies/`, or leads through one, is now refused (`design.sandbox`), however it is spelled and
+  whether or not the file is there. Every other file there (a helper, a `node_modules` folder) is still the design's
+  to import, and in the key. Each of those files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
   The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was
@@ -29,6 +34,7 @@ bump: patch
 For someone upgrading: builds kept before are made again once. After that, an edit to any file of a project builds
 that project's sandboxed designs again, where before only the designs that import the edited file were (a trusted
 workspace, `"sandbox": false`, keeps the narrower rule). A build is known by a different hash in the sandbox than in
-the tool's own process, so the print checks are worked out again once where a workspace switches between the two. The
-raw-number check and a release's record now also name a file the design's code imports by a path on a line that did
+the tool's own process, so the print checks are worked out again once where a workspace switches between the two. A
+design that imported a `.json` file directly in its project's `assemblies/` folder is now refused: move what it reads
+to a file of its own (in `objects/`, say). The raw-number check and a release's record now also name a file the design's code imports by a path on a line that did
 not run (an import inside an `if`). No printed size moves.

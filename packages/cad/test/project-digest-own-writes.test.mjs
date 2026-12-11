@@ -1,0 +1,60 @@
+// projectDigest with `ownWrites` leaves out only what cad writes in a project itself: the names ending in .json directly
+// in its assemblies/ folder (issue #745). Everything else there, and a folder of that name anywhere else, is still read,
+// a link there by what it leads to, as elsewhere. (That a design can't read what is left out:
+// sandbox-assemblies.test.mjs.)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { projectDigest } from '../lib/design-reads.mjs';
+import { remove } from './helpers.mjs';
+
+const own = { ownWrites: true };
+
+test("projectDigest: cad's own assembly and plate files are left out, and nothing else", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-digest-'));
+  try {
+    const at = (f) => path.join(dir, f);
+    const put = (f, text) => {
+      fs.mkdirSync(path.dirname(at(f)), { recursive: true });
+      fs.writeFileSync(at(f), text);
+    };
+    put('objects/a.js', 'export const a = 1\n');
+    put('assemblies/kit.json', '{}');
+    put('assemblies/helper.js', 'export const h = 1\n');
+    put('assemblies/sub/x.json', '{}');
+    put('assemblies/node_modules/h/index.js', 'export const h = 1\n');
+    put('objects/assemblies/p.json', '{}');
+    const whole = projectDigest(dir),
+      left = projectDigest(dir, own);
+    assert.ok(whole && left && whole !== left, 'left out only when asked');
+    put('assemblies/kit.json', '{"x":1}');
+    put('assemblies/kit-base-1.json', '{}');
+    assert.equal(projectDigest(dir, own), left, 'an assembly changed and a plate written do not change it');
+    assert.notEqual(projectDigest(dir), whole);
+    for (const [f, text] of [
+      ['assemblies/helper.js', 'export const h = 2\n'],
+      ['assemblies/sub/x.json', '{"x":1}'],
+      ['assemblies/node_modules/h/index.js', 'export const h = 2\n'],
+      ['objects/assemblies/p.json', '{"x":1}'],
+      ['assemblies/notes.txt', 'new'],
+    ]) {
+      const before = projectDigest(dir, own);
+      put(f, text);
+      assert.notEqual(projectDigest(dir, own), before, `${f} is still read`);
+    }
+    put('objects/b.js', 'export const a = 2\n');
+    try {
+      fs.symlinkSync('../objects/a.js', at('assemblies/link.js'));
+    } catch {
+      return t.skip('no links to files here');
+    }
+    const linked = projectDigest(dir, own);
+    fs.unlinkSync(at('assemblies/link.js'));
+    fs.symlinkSync('../objects/b.js', at('assemblies/link.js'));
+    assert.notEqual(projectDigest(dir, own), linked, 'a link there re-pointed changes it');
+  } finally {
+    remove(dir);
+  }
+});
