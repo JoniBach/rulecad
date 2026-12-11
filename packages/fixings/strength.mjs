@@ -518,7 +518,10 @@ export function torqueFor(m, o = {}) {
  * since a hexagon head's corners are chamfered off underneath and a socket head's rim is rounded. Where the rule set
  * gives no dw, the head's outline (its diameter, or across its flats) is taken, with a warning naming the figure. A
  * countersunk head bears on its cone, seen from above (dw does not apply to it); a printed bolt's head on its whole
- * face as drawn. The limit is the material's strength.
+ * face as drawn. The limit is the material's strength, an estimate; and a torque's clamp scatters by a quarter to a
+ * third, so the pressure is held to fixings.load_margin as cad's seat check holds it: at or under half the strength
+ * it passes, between half and all of it it warns, over all of it it fails (the washer, where the bare head is over,
+ * is named as the way to bring it under half).
  * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number,
  * K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   head: cap, button, hex, countersunk or pan (default the model's, else cap); material: what the head sits on;
@@ -529,8 +532,10 @@ export function torqueFor(m, o = {}) {
  *   washer: { diameter: number, area: number, pressure: number, within: boolean } | null, most:
  *   { force: number, torque: number, washerForce: number | null, washerTorque: number | null }, rests: object[],
  *   findings: object[] }} area: the bearing ring under the head, mm²; bearing: the diameter its outside is taken
- *   at, mm; pressure and limit in MPa; washer: the same under the thread's plain washer; most: the greatest clamp
- *   force the seat takes and the torque for it, bare and on the washer
+ *   at, mm; pressure and limit in MPa; within: the pressure at or under the limit over fixings.load_margin (half the
+ *   strength); washer: the same under the thread's plain washer; most: the greatest clamp force the seat takes at
+ *   the material's full strength, and the torque for it, bare and on the washer. limit and most carry no margin: a
+ *   caller that tightens to them divides by fixings.load_margin itself, as frames and cad do
  */
 export function seating(m, o = {}) {
   const what = 'seating';
@@ -562,8 +567,11 @@ export function seating(m, o = {}) {
     area = ring(across),
     { f } = weakest(mat),
     limit = f.value,
+    want = DEFAULTS.load_margin.value,
     pressure = force / area,
-    within = pressure <= limit + 1e-9;
+    // at or under half the strength (fixings.load_margin) passes; under all of it holds, but warns
+    within = pressure * want <= limit + 1e-9,
+    holds = pressure <= limit + 1e-9;
   if (!(area > 0))
     throw new Error(
       `${what}: ${a(fx.thread)} ${form} head ${mm(across)} mm across has no seat round a ${mm(h.diameter)} mm hole`,
@@ -573,7 +581,7 @@ export function seating(m, o = {}) {
   if (w) {
     w.area = n2(ring(w.diameter));
     w.pressure = n1(force / ring(w.diameter));
-    w.within = force / ring(w.diameter) <= limit + 1e-9;
+    w.within = (force / ring(w.diameter)) * want <= limit + 1e-9;
   }
   const most = {
     force: n1(limit * area),
@@ -581,6 +589,26 @@ export function seating(m, o = {}) {
     washerForce: w ? n1(limit * ring(w.diameter)) : null,
     washerTorque: w ? torqueOf(limit * ring(w.diameter)) : null,
   };
+  // the most to tighten to: half what the seat takes, rounded down (rounded up, it would warn of itself)
+  const down = (T) => Math.floor(T * 1000 + 1e-9) / 1000,
+    safe = down((K * fx.major * limit * area) / want / 1000),
+    takesSays =
+      `The seat takes ${mm(most.force)} N bare (${mm(most.torque)} N·m)` +
+      (w ? ` and ${mm(most.washerForce)} N on the washer (${mm(most.washerTorque)} N·m)` : '') +
+      `: tighten to ${mm(safe)} N·m at most, half what it takes bare`,
+    washerSays = w
+      ? `the ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
+        (w.within
+          ? `brings it to ${mm(w.pressure)} MPa, under half`
+          : `only brings it to ${mm(w.pressure)} MPa, ${w.pressure <= limit ? 'more than half of it' : 'too much'}`)
+      : 'the thread has no washer in its rule set',
+    values = {
+      pressure: n1(pressure),
+      limit,
+      force: n1(force),
+      area: n2(area),
+      ...(w ? { washer: w.pressure } : {}),
+    };
   const load = given
     ? `${mm(n1(force))} N`
     : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
@@ -598,37 +626,23 @@ export function seating(m, o = {}) {
     `${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
   const out = [
     within
-      ? finding('pass', `${text}: within`, 'seating.pressure', {
+      ? finding('pass', `${text}: within, at most half of it (fixings.load_margin)`, 'seating.pressure', {
           values: { pressure: n1(pressure), limit, force: n1(force), area: n2(area) },
         })
-      : w?.within
+      : holds
         ? finding(
             'warn',
-            `${text}: too much for the bare seat. The ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
-              `brings it to ${mm(w.pressure)} MPa, within`,
+            `${text}: more than half of it, and a torque's clamp scatters by a quarter to a third ` +
+              `(fixings.load_margin), so the head may crush the part under it as it is done up. ${takesSays}` +
+              (w?.within ? `; or ${washerSays}` : ''),
             'seating.pressure',
-            { values: { pressure: n1(pressure), limit, force: n1(force), area: n2(area), washer: w.pressure } },
+            { values },
           )
         : finding(
             'fail',
-            `${text}: too much` +
-              (w
-                ? `, and the ${fx.thread} washer, ${mm(w.diameter)} mm across, only brings it to ${mm(w.pressure)} ` +
-                  `MPa`
-                : ', and the thread has no washer in its rule set') +
-              `. The seat takes ${mm(most.force)} N bare (${mm(most.torque)} N·m)` +
-              (w ? ` and ${mm(most.washerForce)} N on the washer (${mm(most.washerTorque)} N·m)` : '') +
-              `: tighten to that, or spread the load wider`,
+            `${text}: too much, ${w?.within ? 'but' : 'and'} ${washerSays}. ${takesSays}, or spread the load wider`,
             'seating.pressure',
-            {
-              values: {
-                pressure: n1(pressure),
-                limit,
-                force: n1(force),
-                area: n2(area),
-                ...(w ? { washer: w.pressure } : {}),
-              },
-            },
+            { values },
           ),
   ];
   const faceName = HEAD_FACES[form];

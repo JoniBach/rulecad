@@ -732,7 +732,9 @@ export function seatLimit(thread, head, mat, pr, washer = false) {
     clamp: r3(torque / Kd),
     full: r3(st.force),
     area: r3(on ? st.washer.area : st.area),
-    within: st.within,
+    // whether the bare seat takes a screw tightened fully at the plastic's full strength (seating's own within holds
+    // to half of it, fixings.load_margin; here the margin is on the torque above, so a full-strength take is asked)
+    within: st.force <= st.most.force,
     hasWasher: !!st.washer,
     limit: st.limit,
     Kd,
