@@ -2,7 +2,8 @@
 
 The `cad` command: design physical things in [JSCAD](https://github.com/jscad/OpenJSCAD.org) from rules you can trace,
 check them for printing and for fit, version them by what fits, share them as links, and export them for the printer
-(a 3MF in Bambu Studio's layout with each part on its own filament; an STL from the model's link). Every measurement in a design is a variable,
+(a 3MF in Bambu Studio's layout with each part on its own filament, which any slicer opens; an STL with `--stl`, or
+from the model's link). Every measurement in a design is a variable,
 and every variable says which rule it comes from: the printer, a standard (Cherry MX), or something you measured.
 
 ```sh
@@ -444,8 +445,16 @@ out. `--part cap` works on one part; `cad preview --explode` moves the parts apa
 - Print files (`cad export`) are written in Bambu Studio's own project layout (copied from a project it saved, and
   checked by loading ours back with its command line): one object per printed thing (a keycap), its parts' meshes in
   `3D/Objects/`, each part's name and AMS slot in `Metadata/model_settings.config`, all on plate 1. So the file opens
-  grouped, with legends already on their filament, and nothing to split. It carries no project settings, so your
-  printer, process and filament settings are left alone.
+  grouped, with legends already on their filament, and nothing to split. Each object stands on the bed (its lowest
+  point at z = 0) with its middle at the bed's centre, wherever the design was drawn from (the printer's `bed` rule,
+  256 mm without one). A plate's objects (`cad plates`, the jigs) keep the places they are laid out in, the whole
+  centred; objects that overlap as drawn go side by side in rows 5 mm apart, and a set that can't fit one bed is
+  refused. The design's material (its `"material"`, else the project's) is named in the model's metadata and as the
+  filament type of each slot, so the slicer can show it; that type is the only project setting the file carries, so
+  your printer, process and other filament settings are left alone. Other slicers open the 3MF too, as plain objects
+  made of parts. `cad export --stl` writes
+  an STL instead (`exports/<project>/<name>@<version>.stl`): every part as one mesh, where the design draws it, in
+  one filament (the slicer places it on its bed).
 - The print check treats parts that print together as one print: an underside resting on another part (a legend on its
   cap) isn't an overhang, and each part must be a closed solid on its own.
 

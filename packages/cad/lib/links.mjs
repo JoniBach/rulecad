@@ -2,8 +2,8 @@
 // slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show.
 import path from 'node:path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
-import { fmt } from './rules.mjs';
-import { paths, config, DEFAULT_VIEW } from './workspace.mjs';
+import { fmt, peekRuleSet } from './rules.mjs';
+import { paths, config, DEFAULT_VIEW, printerOf } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { pcbEngine } from './design.mjs';
 import { shapes, motionData, checkAssembly, wireRoutesOf } from './assembly.mjs';
@@ -14,12 +14,37 @@ import { cutListOf } from './beams.mjs';
 
 /** The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. @param {string} project */
 export const filaments = (project) => readJson(path.join(paths.project(project), 'project.json')).filaments || {};
-/** The filaments in AMS slot order, for the print file: [{ colour }, …], slot 1 first. */
-export const slots = (fil) => {
-  const out = [];
-  for (const f of Object.values(fil)) out[(f.slot || 1) - 1] = f;
-  return Array.from(out, (f) => f || {});
-};
+/**
+ * The material a print file names (written into the 3MF for the slicer): the object's own ("material": "PETG"), else
+ * the project's (project.json's "material"), else none.
+ * @param {string} project @param {string} [own] the object's material, or a plate's
+ * @returns {string | null}
+ */
+export function printMaterial(project, own) {
+  if (own) return String(own);
+  try {
+    const m = readJson(path.join(paths.project(project), 'project.json')).material;
+    return m ? String(m) : null;
+  } catch {
+    return null; // (no project.json to read: no material named)
+  }
+}
+/**
+ * The bed a print file lays its objects out on: the project's printer's "bed" rule (a size in mm, or [x, y, z]), as cad
+ * check and cad plates read it; 256 mm (Bambu Lab's X1 and P1) where it gives none.
+ * @param {string} project
+ * @returns {number | number[]}
+ */
+export function printBed(project) {
+  let bed = null;
+  try {
+    bed = peekRuleSet(printerOf(project)).rules?.bed?.value;
+  } catch {
+    bed = null; // (no printer's rules to read: the usual bed)
+  }
+  const ok = (x) => typeof x === 'number' && x > 0;
+  return ok(bed) || (Array.isArray(bed) && bed.length >= 2 && bed.slice(0, 2).every(ok)) ? bed : 256;
+}
 
 export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
 /**

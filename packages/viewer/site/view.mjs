@@ -72,8 +72,14 @@ function saveFab(f) {
 async function download(model, kind, pick = {}) {
   if (pick.keep && !pick.keep.size) return status('Tick the parts to download in the parts panel');
   status(`Making ${kind.toUpperCase()}…`);
-  const bytes = kind === '3mf' ? await threemf(model, pick.keep) : stl(model, pick.keep),
-    name = filename(model, kind, pick.name);
+  let bytes;
+  try {
+    // (a 3MF lays the parts picked out on the bed, and refuses, in words, a set that can't fit one)
+    bytes = kind === '3mf' ? await threemf(model, pick.keep) : stl(model, pick.keep);
+  } catch (e) {
+    return status(`No ${kind.toUpperCase()}: ${e.message}. Tick fewer parts in the parts panel`);
+  }
+  const name = filename(model, kind, pick.name);
   const a = Object.assign(document.createElement('a'), {
     href: URL.createObjectURL(new Blob([bytes], { type: kind === '3mf' ? 'model/3mf' : 'model/stl' })),
     download: name,

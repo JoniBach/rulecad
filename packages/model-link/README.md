@@ -55,4 +55,14 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   the same model gives the same bytes.
 - `bambu3mf([{ name, parts: [{ name, triangles, slot }] }])` writes a 3MF from triangles directly. It has been
   checked by loading the files back into Bambu Studio; other slicers read the same file as plain objects.
+- **On the bed:** each object of a 3MF stands on the bed (its lowest point at z = 0) with its middle at the bed's
+  centre, wherever it was drawn. Several keep their places, the group centred, when none overlaps another seen from
+  above and they fit the bed; otherwise they go side by side in rows, and a set that can't fit one bed is refused with
+  a message saying so. `bambu3mf(objects, { bed: [250, 210], gap: 5 })` sets the bed (256 mm by default) and the gap
+  between objects laid side by side.
+- **The material:** `bambu3mf(objects, { material: 'PETG' })`, and `threemf(m)` for a link with a `material`, name it
+  in the model's metadata (`rulecad:material`) and as each filament slot's type (`filament_type` in
+  `Metadata/project_settings.config`), so a slicer can show it. Without a material the file has neither.
+- `stlFile([triangles, …], { name })` writes a binary STL of parts given as triangles, one mesh, each part mended as
+  for the 3MF: what `stl(m)` writes from a link.
 - `zip([[name, text], …])` writes a ZIP of text files, with the platform's own compression (no library).

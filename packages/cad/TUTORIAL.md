@@ -123,7 +123,9 @@ npx cad export home/hook
 ```
 
 `preview` draws six views as a picture in `.preview/` (it needs Chrome or Chromium). Look at it before you print.
-`export` writes a 3MF for your slicer in `exports/`.
+`export` writes a 3MF for your slicer in `exports/`, the part standing in the middle of the bed and its material
+named. Any slicer opens it; Bambu Studio also puts each part on its filament. For PrusaSlicer, Cura or another slicer
+that you would rather give an STL, `npx cad export home/hook --stl` writes one in `exports/` instead.
 
 ## 5. When something is wrong
 
