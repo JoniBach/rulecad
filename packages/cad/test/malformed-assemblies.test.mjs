@@ -61,7 +61,7 @@ test('a malformed assembly is refused by cad check with its file and field, neve
       NO_TYPE_ERROR(r.out);
       const fails = r.json.findings.filter((x) => x.level === 'fail');
       assert.ok(
-        fails.some((x) => x.code === 'schema' && x.refs.file === FILE && x.refs.path === at),
+        fails.some((x) => x.code === 'schema' && x.refs.file.replaceAll('\\', '/') === FILE && x.refs.path === at),
         `${what}: a schema fail at ${at}, got ${JSON.stringify(fails)}`,
       );
     }
@@ -128,7 +128,7 @@ test('duplicate item, joint and wire ids are refused, naming both entries', () =
     );
     const found = cad.findings('check', 'demo/pair', '--json').filter((x) => x.level === 'fail');
     assert.deepEqual(
-      found.map((x) => [x.code, x.text]),
+      found.map((x) => [x.code, x.text.replaceAll('\\', '/')]),
       [['assembly.ids', `${FILE}: joints[0] and joints[1] are both "j": give each its own id`]],
     );
     put(
@@ -202,7 +202,12 @@ test('a malformed problem is refused by name before it is read: cad optimise say
       [{ avoid: [{ through: 9, steps: -3 }] }, 'avoid[0]'],
     ]) {
       write(ws, 'projects/opt/problems/t.json', problem(more));
-      const out = cad.refused(`projects/opt/problems/t.json: ${at}`, 'optimise', 'opt/t');
+      // any separator between the folders: Windows writes backslashes
+      const out = cad.refused(
+        new RegExp(`projects.opt.problems.t\\.json: ${at.replace(/\W/g, '.')}`),
+        'optimise',
+        'opt/t',
+      );
       NO_TYPE_ERROR(out);
     }
   } finally {
