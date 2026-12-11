@@ -64,6 +64,22 @@ test('firmware: every sketch in the kit is found, and the CI job compiles them a
   );
 });
 
+test('firmware: CI homes with every switch open and stops the streamer mid-home and mid-queue, on each board', () => {
+  // a home with its switch unplugged stops after the most steps its line gives (send.mjs's homeLines: the joint's travel
+  // and 10%), named; ! then d, as the sender sends them on an error, a lost board or Ctrl-C, stop it and turn the drivers off
+  const script = flat(read('scripts/firmware.mjs'));
+  assert.match(script, /const stops = measure \? stopChecks\(flash, avr, lines, board\) : null;/);
+  assert.match(
+    script,
+    /if \(dead\.answer !== `error: endstop not found after \$\{dead\.most\} steps` \|\| dead\.steps !== dead\.most\)/,
+  );
+  assert.match(script, /stopped = \['error: stopped', 'ok', 'ok'\]/);
+  assert.match(
+    script,
+    /if \(stopQueue\.answers\.join\(\) !== stopped\.join\(\) \|\| !stopQueue\.off \|\| stopQueue\.after\)/,
+  );
+});
+
 test('firmware: the compile report read for its flash and RAM', () => {
   const out =
     'Sketch uses 8244 bytes (25%) of program storage space. Maximum is 32256 bytes.\r\nGlobal variables use 924 bytes (45%) of dynamic memory, leaving 1124 bytes for local variables. Maximum is 2048 bytes.\r\n';
@@ -451,10 +467,11 @@ test("firmware: the quadruped's eight axes on a Mega 2560, the same streamer bui
     () => send.streamerOf({ controller: { board: 'due' } }),
     /controller\.board is "due", and the streamer runs on uno or mega/,
   );
-  // the sender refuses a streamer that says it was built for the other board
+  // the sender refuses a streamer that says it was built for the other board (and one that says nothing:
+  // packages/create-rulecad/test/sender.test.mjs runs both against a fake board)
   assert.match(
     read(`${ARM}/send.mjs`),
-    /if \(greeting != null && \+greeting !== axes\) \{ rd\.destroy\(\); wr\.end\(\); throw new Error\(`the board's streamer has \$\{greeting\} axes/,
+    /if \(greeting !== axes\) throw new Error\(`the board's streamer has \$\{greeting\} axes/,
   );
   // CI writes the quadruped's machine and trot, and streams it last, on the simulated Mega
   const yml = read('.github/workflows/test.yml'),

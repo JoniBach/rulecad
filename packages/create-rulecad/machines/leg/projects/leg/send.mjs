@@ -3,6 +3,9 @@
 // after the last was answered. The streamer runs on an Uno under a CNC Shield V3 (three axes) or a Mega 2560 (eight): the
 // machine description's controller says which. The streamer answers a block when it is queued, not when it has run, so
 // before the last line (d, drivers off) the sender asks the board where it is until nothing is queued and nothing moves.
+// It waits for the streamer's greeting before the first line, and for each answer only as long as the board can need
+// (replyTimeouts); a board that falls silent, a board that restarts (its greeting mid-job), an error answer or Ctrl-C
+// ends the job: the sender sends ! (stop) and d (drivers off), and exits saying at which line.
 //   node send.mjs <file.steps.json> --port /dev/tty.usbmodem101 [--machine arm.machine.json] [--no-home]
 //   node send.mjs <file.steps.json> --dry-run [--machine arm.machine.json] [--quiet]
 //                                                 echoes each line it would send with the answer the streamer would give,
@@ -68,10 +71,33 @@ export function linesOf(file, { pen = { up: 90, down: 30 }, axes = 3, names } = 
   return lines;
 }
 
-/** The lines to home a machine, from cad machine's description. @param {object} machine */
-export function homeLines(machine) {
-  return machine.axes.flatMap((a, i) => (a.homing ? [`h ${i} ${a.homing.direction} ${a.homing.rate} ${a.homing.back}`] : []));
+/** How far past a joint's whole travel a home may step before the streamer gives up on its switch: 10% more. */
+export const HOME_MARGIN = 1.1;
+/** The most steps a home may take before its switch closes: the joint's travel (its limits in cad machine's description,
+ * in degrees or mm, times its steps a degree or mm) and HOME_MARGIN, rounded up. A switch unplugged or broken reads as
+ * open, so this is what stops the joint before it grinds into its end; the arm's out joint, -116 to 125 degrees at 168.9
+ * steps a degree, gets 44773 steps (265 degrees). Null where the description gives no travel: the streamer's 60 s is then
+ * the only limit. @param {object} axis an axis of cad machine's description @returns {number | null} */
+export function homeMost(axis) {
+  const [lo, hi] = axis?.limits ?? [], per = axis?.stepsPerUnit;
+  if (![lo, hi, per].every(Number.isFinite) || hi <= lo || per <= 0) return null;
+  return Math.ceil((hi - lo) * per * HOME_MARGIN);
 }
+
+/** The lines to home a machine, from cad machine's description: axis, direction, rate, steps back, and the most steps to
+ * the switch (homeMost) where the description gives the joint's travel. A streamer flashed before it took the most steps
+ * reads the line as before, with its 60 s limit alone. @param {object} machine */
+export function homeLines(machine) {
+  return machine.axes.flatMap((a, i) => {
+    if (!a.homing) return [];
+    const most = homeMost(a);
+    return [`h ${i} ${a.homing.direction} ${a.homing.rate} ${a.homing.back}${most ? ` ${most}` : ''}`];
+  });
+}
+
+/** A home line's numbers as the streamer takes them: an axis it has, a direction, a rate over 0, the steps back, and the
+ * most steps to the switch (over 0) or none. @param {number[]} x @param {number} n the streamer's axes */
+const goodHome = (x, n) => x.length >= 4 && x.length <= 5 && x[0] >= 0 && x[0] < n && x[2] > 0 && !(x[4] <= 0);
 
 /** What the streamer would answer to each line, so the protocol can be tested with no board. Throws at the first line it
  * would refuse, naming it, and at a block too short for the streamer to keep up with (leastBlockTime). With a machine
@@ -90,7 +116,7 @@ export function dryRun(lines, { machine, turnaround = TURNAROUND } = {}) {
     if (l.length > st.lineMax) throw new Error(`${at}: longer than the streamer's ${st.lineMax} characters`);
     if (!(c in seen)) throw new Error(`${at}: no such command (the streamer takes e, d, h, p, w, m, ? and !)`);
     if (x.some((v) => !Number.isInteger(v))) throw new Error(`${at}: its numbers are whole`);
-    if (c === 'h' && (x.length !== 4 || x[0] < 0 || x[0] >= n || x[2] <= 0)) throw new Error(`${at}: a home is an axis ${n === 3 ? '0, 1 or 2' : `0 to ${n - 1}`}, a direction, a rate over 0 and the steps back`);
+    if (c === 'h' && !goodHome(x, n)) throw new Error(`${at}: a home is an axis ${n === 3 ? '0, 1 or 2' : `0 to ${n - 1}`}, a direction, a rate over 0, the steps back, and the most steps to its switch (over 0; homeLines writes the joint's travel and 10%)`);
     if (c === 'm') {
       if (x.length !== n + 6) throw new Error(`${at}: a block is ${n + 6} numbers (a step count for each of the streamer's ${n} axes, then six rates and counts)`);
       const major = Math.max(...x.slice(0, n).map(Math.abs)), [entry, top, exit, accel] = x.slice(n, n + 4);
@@ -124,6 +150,55 @@ export function jobLines(file, machine, { home = true } = {}) {
   return ['e', ...(machine && home ? homeLines(machine) : []), ...linesOf(file, { ...(machine?.pen ? { pen: machine.pen } : {}), axes: st.axes, ...(machine ? { names: machine.axes.map((a) => a.name) } : {}) }), 'd'];
 }
 
+/** The streamer's queue, QUEUE in arm.ino: 12 places, so up to 11 lines wait behind the block running. */
+export const QUEUE = 12;
+/** The slowest the streamer steps, MIN_RATE in arm.ino, steps/s: a block's entry and exit rates are held to it at least. */
+export const MIN_RATE = 80;
+
+/** The time a block line runs on the streamer, s, as its start() and tick() step it: from its entry rate up to its peak
+ * over its up steps (v² = v0² + 2as, then at the peak), at that rate, then down towards its exit rate over its down steps;
+ * the entry and exit rates MIN_RATE at least. The streamer's axes are the line's numbers less the six after them.
+ * @param {string} line an "m" line @returns {number} */
+export function blockTime(line) {
+  const x = line.split(' ').slice(1).map(Number), n = x.length - 6;
+  const major = Math.max(0, ...x.slice(0, n).map(Math.abs)), [entry, peak, exit, accel, up, down] = x.slice(n);
+  if (!major || !(accel > 0) || !(peak > 0)) return 0;
+  const v0 = Math.max(entry, MIN_RATE), su = Math.min(Math.max(up, 0), major), sd = Math.min(Math.max(down, 0), major - su);
+  const top = Math.max(v0, Math.min(peak, Math.sqrt(v0 ** 2 + 2 * accel * su))), rising = (top ** 2 - v0 ** 2) / (2 * accel);
+  const bottom = Math.min(top, Math.max(exit, MIN_RATE, Math.sqrt(Math.max(0, top ** 2 - 2 * accel * sd)))), falling = (top ** 2 - bottom ** 2) / (2 * accel);
+  return (top - v0) / accel + Math.max(0, su - rising) / top + (major - su - sd) / top + (top - bottom) / accel + Math.max(0, sd - falling) / bottom;
+}
+
+/** The time a line keeps the streamer busy, s: a block's run (blockTime), a pen move's or a wait's milliseconds, a home's
+ * steps to its switch (the most it may take, or 60 s on a line without) and back at its rate; nothing for the rest.
+ * @param {string} line */
+export function lineTime(line) {
+  const [c, ...args] = line.split(' '), x = args.map(Number);
+  if (c === 'm') return blockTime(line);
+  if (c === 'p') return Math.max(0, x[1] || 0) / 1000;
+  if (c === 'w') return Math.max(0, x[0] || 0) / 1000;
+  if (c === 'h' && x[2] > 0) return (x[4] > 0 ? x[4] / x[2] : 60) + Math.max(0, x[3] || 0) / x[2];
+  return 0;
+}
+
+/** The least the sender waits for any answer, s: the serial line, the USB link and a slow computer, with room to spare. */
+export const REPLY_MARGIN = 2;
+/** The longest the sender waits for each line's answer, s. The streamer answers a line once it has room for it, and d and h
+ * once everything before them has run, so the wait is at most the time of the lines that can be ahead of it on the board
+ * (the QUEUE before it, all of which may still be queued or running, back to the last h or d, answered only once all
+ * before it had run) and its own (a home's), a quarter more for a board that steps a little slow, and REPLY_MARGIN. Past
+ * it the board is taken as lost: a cable pulled, a line or its answer garbled on the way (a newline lost), the board hung.
+ * @param {string[]} lines @returns {number[]} */
+export function replyTimeouts(lines) {
+  const own = lines.map(lineTime);
+  let from = 0;
+  return own.map((_, i) => {
+    const ahead = own.slice(Math.max(from, i - QUEUE), i + 1).reduce((t, x) => t + x, 0);
+    if (/^[hd]( |$)/.test(lines[i])) from = i + 1;
+    return REPLY_MARGIN + 1.25 * ahead;
+  });
+}
+
 /** How long the sender waits between two questions to the board while its last moves run, ms. The slowest a block steps
  * is the streamer's MIN_RATE, 80 steps/s, a step every 12.5 ms, so a moving machine always moves between two questions. */
 export const POLL = 100;
@@ -141,12 +216,13 @@ export function report(line) {
  * still under way. A streamer flashed before d waited for its queue (it turned the drivers off at once, with up to 12
  * blocks still to run) is kept safe by this; the streamer now waits too. A final wait or pen move, with no axis moving,
  * is not waited for here (the streamer's own d waits for it).
- * @param {(line: string) => Promise<string> | string} ask sends a line, gives its answer
- * @param {(ms: number) => Promise<void> | void} [pause] @returns {Promise<string>} the board's last report */
-export async function settle(ask, pause = (ms) => new Promise((res) => setTimeout(res, ms))) {
+ * @param {(line: string, ms?: number, at?: number) => Promise<string> | string} ask sends a line, gives its answer (as stream
+ * takes it: each "?" answered in REPLY_MARGIN) @param {(ms: number) => Promise<void> | void} [pause]
+ * @param {number} [at] the line it waits before (d's), for a message @returns {Promise<string>} the board's last report */
+export async function settle(ask, pause = (ms) => new Promise((res) => setTimeout(res, ms)), at) {
   let last = null;
   for (;;) {
-    const a = await ask('?'), r = report(a);
+    const a = await ask('?', REPLY_MARGIN * 1000, at), r = report(a);
     if (!r) throw new Error(`the board answered "?" with "${a}", and the streamer answers "q <positions> <blocks queued>"`);
     if (r.queued === 0 && last && r.position.join(' ') === last.position.join(' ')) return a;
     last = r;
@@ -155,13 +231,19 @@ export async function settle(ask, pause = (ms) => new Promise((res) => setTimeou
 }
 
 /** Send a job's lines, each after the last was answered "ok", waiting for the board to finish moving (settle) before d.
- * Throws at the first line answered otherwise, naming it, after stop() (the sender's "!": stop at once).
- * @param {string[]} lines @param {(line: string) => Promise<string> | string} ask sends a line, gives its answer
+ * Throws at the first line answered otherwise, naming it, after stop() (the sender's "!": stop at once); an ask that
+ * throws (no answer in time, the board restarted) is passed on after stop() too.
+ * @param {string[]} lines @param {(line: string, ms?: number, at?: number) => Promise<string> | string} ask sends a line,
+ * gives its answer; ms: the longest to wait for it (replyTimeouts), at: the line's number in the job, for a message
  * @param {{ pause?: (ms: number) => Promise<void> | void, say?: (text: string) => void, stop?: () => void }} [o] */
 export async function stream(lines, ask, { pause, say = () => {}, stop = () => {} } = {}) {
+  const limits = replyTimeouts(lines);
   for (const [i, l] of lines.entries()) {
-    if (l === 'd') await settle(ask, pause);
-    const reply = await ask(l);
+    let reply;
+    try {
+      if (l === 'd') await settle(ask, pause, i + 1);
+      reply = await ask(l, limits[i] * 1000, i + 1);
+    } catch (e) { stop(); throw e; }
     if (reply !== 'ok') { stop(); throw new Error(`line ${i + 1} ("${l}"): ${reply}`); }
     if (i % 100 === 0) say(`${i} of ${lines.length}`);
   }
@@ -170,18 +252,93 @@ export async function stream(lines, ask, { pause, say = () => {}, stop = () => {
 /** What a gait's step file is, for the summary: its cycles, time and start pose (nothing for a drawing). @param {object} file */
 export const gait = (file) => (file?.kind === 'gait' ? `, ${file.cycles} cycle${file.cycles === 1 ? '' : 's'} of a gait, ${Number(file.time).toFixed(1)} s${file.pose ? ` from the pose "${file.pose}" and back` : ''}` : '');
 
-async function send(port, lines, say, axes = 3) {
+/** How long the sender waits for the streamer's greeting once the port is open, ms: the board restarts when its port
+ * opens, and its bootloader waits for a new program for about 1.6 s before the streamer starts and says it is ready. */
+export const GREETING_WAIT = 5000;
+/** How long the sender waits for its stop (! and d) to be written to a port that may be gone, ms. */
+export const HALT_WAIT = 1000;
+
+/** Stream a job to a board over its serial port, opened as a stream to read and one to write. The streamer's greeting
+ * ("streamer ready, <n> axes") must come first, with the axes the lines are written for; a board that did not restart as
+ * the port opened (so says nothing) must answer "?" with a report of that many positions instead. Each line waits for its answer
+ * no longer than replyTimeouts allows. The job ends at the first error answer, a silence past that time, the greeting
+ * again (the board restarted: its position is lost), the port closing, or signal (Ctrl-C): the sender writes ! (stop
+ * at once, empty the queue) and d (drivers off), waits for them to be written, and throws, naming the line.
+ * @param {import('node:stream').Readable} rd @param {import('node:stream').Writable} wr @param {string[]} lines
+ * @param {{ say?: (text: string) => void, axes?: number, wait?: number, signal?: AbortSignal }} [o] axes: the streamer's
+ * the lines are written for (3, the Uno's); wait: for the greeting, ms (GREETING_WAIT); signal: Ctrl-C's */
+export async function talk(rd, wr, lines, { say = () => {}, axes = 3, wait = GREETING_WAIT, signal } = {}) {
+  let buffer = '', pending = null, greeting = null, greeted = () => {}, started = false, at = 0, failure = null;
+  const fail = (e) => {
+    failure ??= e;
+    greeted();
+    if (pending) { const p = pending; pending = null; clearTimeout(p.timer); p.reject(failure); }
+  };
+  const onData = (d) => {
+    buffer += d;
+    let i;
+    while ((i = buffer.indexOf('\n')) >= 0) {
+      const l = buffer.slice(0, i).trim(), g = /^streamer ready, (\d+) axes$/.exec(l);
+      buffer = buffer.slice(i + 1);
+      if (g) {
+        say(l);
+        // the greeting mid-job: the board restarted (its power, its reset button, the cable), so its queue and position are gone
+        if (started) fail(new Error(`the board restarted at line ${at}: its position is lost, home again`));
+        else { greeting = +g[1]; greeted(); }
+      } else if (pending && /^(ok|error|q )/.test(l)) { const p = pending; pending = null; clearTimeout(p.timer); p.resolve(l); }
+      else if (l) say(l);
+    }
+  };
+  const lost = (why) => fail(new Error(started ? `the port closed at line ${at} (${why}): the board's position is lost, home again` : `the port closed (${why}) before the board said it was ready`));
+  const onEnd = () => lost('no more to read'), onError = (e) => lost(e.code ?? e.message);
+  const onAbort = () => fail(new Error(started ? `stopped at line ${at} (Ctrl-C)` : 'stopped (Ctrl-C)'));
+  rd.on('data', onData); rd.on('end', onEnd); rd.on('error', onError); wr.on('error', onError);
+  signal?.addEventListener('abort', onAbort);
+  if (signal?.aborted) onAbort();
+  // stop at once, then drivers off: the board may be gone, so the wait for the write is bounded
+  const halt = () => new Promise((res) => { const t = setTimeout(res, HALT_WAIT); try { wr.write('!\nd\n', () => { clearTimeout(t); res(); }); } catch { clearTimeout(t); res(); } });
+  try {
+    // the board restarts when the port first opens: no job line is sent until the streamer says it is ready
+    await new Promise((res) => { const t = setTimeout(res, wait); greeted = () => { clearTimeout(t); res(); }; if (greeting != null || failure) greeted(); });
+    if (failure) throw failure;
+    if (greeting == null) {
+      // a board that did not restart says nothing: the port settings above (-hupcl) keep the port's next opening, a second
+      // job's, from restarting it. It is asked where it is instead, and its report's positions are its axes
+      const q = await new Promise((resolve) => {
+        const timer = setTimeout(() => { pending = null; resolve(null); }, REPLY_MARGIN * 1000);
+        pending = { resolve, reject: () => resolve(null), timer };
+        wr.write('?\n');
+      });
+      if (failure) throw failure;
+      if (greeting == null && report(q)) greeting = report(q).position.length;
+    }
+    if (greeting == null) throw new Error(`the board did not say "streamer ready" within ${wait / 1000} s of the port opening, nor answer "?": flash the streamer (firmware/), and check that this is its port`);
+    // the streamer says how many axes it was built for: lines written for another board would be misread
+    if (greeting !== axes) throw new Error(`the board's streamer has ${greeting} axes, and the lines are written for ${axes}: flash the streamer built for this machine's controller`);
+    started = true;
+    const ask = (l, ms = REPLY_MARGIN * 1000, n = at) => new Promise((resolve, reject) => {
+      at = n;
+      if (failure) return reject(failure);
+      const timer = setTimeout(() => fail(new Error(`line ${n} ("${l}"): no reply from the board in ${(ms / 1000).toFixed(1)} s: its position is lost, home again`)), ms);
+      pending = { resolve, reject, timer };
+      wr.write(`${l}\n`);
+    });
+    try { await stream(lines, ask, { say }); } catch (e) {
+      await halt();
+      e.message += '. The board was sent ! (stop) and d (drivers off)';
+      throw e;
+    }
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    rd.off('data', onData); rd.off('end', onEnd);
+    rd.destroy(); wr.end();
+  }
+}
+
+async function send(port, lines, say, axes = 3, signal) {
   const r = spawnSync('stty', [process.platform === 'darwin' ? '-f' : '-F', port, '115200', 'raw', '-echo', '-hupcl'], { encoding: 'utf8' });
   if (r.status) throw new Error(`stty ${port}: ${r.stderr}`);
-  const rd = fs.createReadStream(port), wr = fs.createWriteStream(port);
-  let buffer = '', answer = null;
-  let greeting = null;
-  rd.on('data', (d) => { buffer += d; let i; while ((i = buffer.indexOf('\n')) >= 0) { const l = buffer.slice(0, i).trim(); buffer = buffer.slice(i + 1); if (answer && /^(ok|error|q )/.test(l)) { const a = answer; answer = null; a(l); } else if (l) { greeting = /^streamer ready, (\d+) axes$/.exec(l)?.[1] ?? greeting; say(l); } } });
-  await new Promise((res) => setTimeout(res, 2500)); // the board resets when the port opens
-  // the streamer says how many axes it was built for: lines written for another board would be misread
-  if (greeting != null && +greeting !== axes) { rd.destroy(); wr.end(); throw new Error(`the board's streamer has ${greeting} axes, and the lines are written for ${axes}: flash the streamer built for this machine's controller`); }
-  const ask = (l) => new Promise((res) => { answer = res; wr.write(`${l}\n`); });
-  try { await stream(lines, ask, { say, stop: () => wr.write('!\n') }); } finally { rd.destroy(); wr.end(); }
+  await talk(fs.createReadStream(port), fs.createWriteStream(port), lines, { say, axes, signal });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -201,5 +358,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!opt('port')) { console.error('--port <device>, or --dry-run'); process.exit(2); }
   // a gait has no home: the streamer counts from where the motors stand when it starts, so the leg must be in its pose
   if (file.kind === 'gait') console.log(`a gait${gait(file)}: the streamer counts from where the motors stand now, so the leg must be in ${file.pose ? `its pose "${file.pose}"` : "the cycle's first frame"}`);
-  send(opt('port'), lines, console.log, st.axes).then(() => console.log('done')).catch((e) => { console.error(e.message); process.exit(1); });
+  // Ctrl-C ends the job as an error does: ! and d written to the board before the sender exits
+  const ctrlC = new AbortController();
+  process.on('SIGINT', () => ctrlC.abort());
+  send(opt('port'), lines, console.log, st.axes, ctrlC.signal).then(() => { console.log('done'); process.exit(0); }).catch((e) => { console.error(e.message); process.exit(1); });
 }
