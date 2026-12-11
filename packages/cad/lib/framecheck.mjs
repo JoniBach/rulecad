@@ -1401,6 +1401,9 @@ function ownSagAlong(r, beam, held, down) {
  * frame.deflection, frame.stress and frame.buckling on a built assembly, and frame.solve saying what the frame's model
  * holds and what it leaves out. @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * @returns {{ model: object, results: object[], pushes: object[], guideSag: Map<string, { sag: number, rigid: number,
+ *   pose: string, restsOn: string, beam: string }> } | null} the solve, and each rail guide's beam sag (by the guide's
+ *   id) for guideBudgetFindings and the task's error budget; null where the frame is not solved
  */
 export function frameChecks(s, f, helpers) {
   let fm;
@@ -1625,6 +1628,9 @@ export function frameChecks(s, f, helpers) {
       w = worst((r) => ({ sag: sagAt(r, n, down) }));
     report(`${p.beam.id} at ${p.where}`, p.where, p.beam, w, null, null, fm.nodes[n]);
   }
+  // each rail guide's beam sag, kept for the error budget (guide.budget and the task's terms, lib/task.mjs frameTerms):
+  // returned, not written on the assembly, so the checks that read it are handed it (#471)
+  const guideSag = new Map();
   for (const g of fm.guides) {
     const w = worst((r) => sagAlong(r, g.beam, g.from, g.to, down)),
       own = g.tolerance
@@ -1642,8 +1648,7 @@ export function frameChecks(s, f, helpers) {
       null,
       add(g.beam.A, scale(g.beam.u, w.z)),
     );
-    // kept for the error budget: the task's terms take the beam's sag along the guide from here (lib/task.mjs terms)
-    (s.frameGuideSag ??= new Map()).set(g.id, {
+    guideSag.set(g.id, {
       sag: sagR(w.sag),
       rigid: sagR(w.rigid),
       pose: w.case.label,
@@ -1958,7 +1963,7 @@ export function frameChecks(s, f, helpers) {
     } catch (e) {
       f('info', `which beams can be printed is not found: ${e.message}`, null, { code: 'beam.printable' });
     }
-  return { model: fm, results, pushes };
+  return { model: fm, results, pushes, guideSag };
 }
 
 /**

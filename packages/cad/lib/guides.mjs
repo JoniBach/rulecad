@@ -1294,14 +1294,15 @@ export function guideBuilt(it, id) {
 
 /**
  * What each rail guide adds to an error budget (guide.budget), said once the frame is solved (after frameChecks), so
- * that the beam's sag under the guide is the frame's own figure, the one frame.deflection gives (s.frameGuideSag), and
- * the rail's estimate only where the frame is not solved. @param {object} s a built assembly @param {Function} f the
- * findings' sink
+ * that the beam's sag under the guide is the frame's own figure, the one frame.deflection gives, and the rail's
+ * estimate only where the frame is not solved. @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ guideSag?: Map<string, object> } | null} [frame] what lib/framecheck.mjs frameChecks returned (its
+ *   guideSag, each guide's beam sag), handed in rather than read off the assembly
  */
-export function guideBudgetFindings(s, f) {
+export function guideBudgetFindings(s, f, frame = null) {
   for (const r of s.guides ?? []) {
     if (['rods', 'belt', 'screw', 'wheels', 'slider'].includes(r.kind) || !r.terms?.length) continue;
-    const solved = s.frameGuideSag?.get(r.id),
+    const solved = frame?.guideSag?.get(r.id),
       t = r.terms.map((x) =>
         x.term === 'beam sag' && solved
           ? {

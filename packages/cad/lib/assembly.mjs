@@ -2681,14 +2681,18 @@ export function checkAssembly(s) {
   // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
   const solved = frameChecks(s, f, { placeItems, jointValues, mul });
   // (each rail guide's error budget after the frame's checks: its beam's sag is the frame's own where it is solved)
-  guideBudgetFindings(s, f);
+  guideBudgetFindings(s, f, solved);
   joinDropChecks(s, f, solved);
   // (each printed foot judged at the load the frame's solve puts on it, #378)
   footFindings(s, f, solved);
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f, { accel: plannedAccel(s).accel });
   gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named), seamAdvice });
-  taskChecks(s, f, { deflection: worked?.deflection ?? null, stretch: belts.stretch });
+  taskChecks(s, f, {
+    deflection: worked?.deflection ?? null,
+    stretch: belts.stretch,
+    guideSag: solved?.guideSag ?? null,
+  });
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references
   if (s.a.kind === 'plate') {

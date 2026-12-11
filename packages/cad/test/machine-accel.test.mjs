@@ -184,3 +184,64 @@ test('the belt, motor and load checks give the same findings run alone, in eithe
     done();
   }
 });
+
+test("the frame's solve hands each rail guide's beam sag to the error budget rather than writing it on the assembly", () => {
+  const { ws, done } = workspace();
+  try {
+    // frame-checks.test.mjs's axis: a 600 mm 2020 beam held fixed at both ends, an MGN12 rail on its top carrying 2 kg
+    write(ws, 'projects/slide/project.json', { name: 'slide', material: 'PLA', objects: [] });
+    write(ws, 'projects/slide/assemblies/axis.json', {
+      title: 'Axis',
+      kind: 'fit',
+      items: [{ id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 300], to: [600, 0, 300] }],
+      guides: [{ kind: 'rail', rail: 'rail-mgn12', carriage: 'MGN12H', on: 'x1.top', from: 50, length: 500 }],
+      loads: [{ mass: 2, at: { item: 'g1-carriage-1', at: [0, 0, 13] } }],
+      frame: { supports: { 'x1.a': 'fixed', 'x1.b': 'fixed' } },
+      task: { tool: 'g1-carriage-1.top', volume: { x: [100, 500], y: [0, 0], z: [323, 323] }, accuracy: 4 },
+    });
+    const lib = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`./lib/${f}`, CAD))).href);
+    const script = `
+      import { buildAssembly, checkAssembly } from ${lib('assembly.mjs')};
+      import { frameChecks } from ${lib('framecheck.mjs')};
+      import { guideBudgetFindings } from ${lib('guides.mjs')};
+      import { accuracyOf } from ${lib('task.mjs')};
+      import { taskData } from ${lib('buildpage.mjs')};
+      import { placeItems, jointValues, mul } from '@rulecad/model-link';
+      const s = await buildAssembly('slide/axis'), found = [], budget = [];
+      const keys = Object.keys(s);
+      const solved = frameChecks(s, (level, text, card, extra = {}) => found.push({ code: extra.code, values: extra.values, refs: extra.refs }), { placeItems, jointValues, mul });
+      const added = Object.keys(s).filter((k) => !keys.includes(k));
+      const sagOf = (list) => list[0].terms.find((x) => x.term === 'beam sag');
+      guideBudgetFindings(s, (level, text, card, extra = {}) => budget.push(extra), solved);
+      const alone = [];
+      guideBudgetFindings(s, (level, text, card, extra = {}) => alone.push(extra));
+      const s2 = await buildAssembly('slide/axis'), page = taskData(s2, checkAssembly(s2));
+      console.log(JSON.stringify({
+        added,
+        guideSag: solved?.guideSag?.get('g1') ?? null,
+        under: found.find((x) => x.code === 'frame.deflection' && x.refs.where === 'g1')?.values.sag,
+        handed: sagOf(accuracyOf(s, { guideSag: solved?.guideSag }).list),
+        own: sagOf(accuracyOf(s).list),
+        budget: budget[0]?.refs?.sag, alone: alone[0]?.refs?.sag,
+        page: page.terms.find((x) => x[1] === 'beam sag'),
+      }));
+      process.exit(0); // (the checks' worker threads would keep it running)`;
+    const r = JSON.parse(
+      execFileSync(process.execPath, [(write(ws, 'sag.mjs', script), path.join(ws, 'sag.mjs'))], {
+        cwd: ws,
+        encoding: 'utf8',
+        maxBuffer: 1 << 26,
+      }),
+    );
+    assert.deepEqual(r.added, [], 'frameChecks writes nothing on the assembly');
+    assert.ok(r.guideSag && r.guideSag.sag === r.under, `the solve's sag under g1 (${r.under} mm) comes back`);
+    // handed the solve, the budget counts the frame's figure; not handed it, the rail's own estimate
+    assert.deepEqual([r.handed.value, r.handed.kind], [r.under, 'derived']);
+    assert.equal(r.own.kind, 'estimate');
+    assert.deepEqual([r.budget, r.alone], ['frame', 'estimate']);
+    // the build page's task data counts the frame's figure too, read from the check's findings
+    assert.deepEqual([r.page[2], r.page[3]], [+Number(r.under).toFixed(6), 'derived']);
+  } finally {
+    done();
+  }
+});

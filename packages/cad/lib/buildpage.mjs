@@ -68,11 +68,33 @@ export function taskData(s, findings) {
       s.a.task?.deflection == null
         ? (findings?.find((x) => x.code === 'link.deflection')?.values?.total ?? t.deflection)
         : t.deflection,
+    // each rail guide's beam sag as the frame's solve gave it (frame.deflection under the guide), as the check counts it
+    guideSag = new Map(
+      (s.guides ?? []).flatMap((g) => {
+        const x = findings?.find(
+          (y) => y.code === 'frame.deflection' && y.refs?.where === g.id && y.refs?.beam === g.beam,
+        );
+        return x
+          ? [
+              [
+                g.id,
+                {
+                  sag: x.values.sag,
+                  rigid: x.values.rigid,
+                  pose: x.refs.pose,
+                  restsOn: x.refs.restsOn,
+                  beam: x.refs.beam,
+                },
+              ],
+            ]
+          : [];
+      }),
+    ),
     { elbow } = sample(s),
     plane = planeOf(t);
   const terms =
     t.accuracy != null
-      ? accuracyOf(s, { deflection, stretch: beltLoads(s).stretch }).list.flatMap((j, i) =>
+      ? accuracyOf(s, { deflection, stretch: beltLoads(s).stretch, guideSag }).list.flatMap((j, i) =>
           j.terms.map((x) => [i, x.term, r(x.value), x.kind ?? '']),
         )
       : [];

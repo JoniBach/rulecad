@@ -21,12 +21,13 @@ bump: minor
 - `cad machine` refuses an assembly whose motors stall (`motor.accel` fails), naming the joints: there is no machine to
   describe. Give it a stronger motor, more reduction or a lighter load.
 - The checks that work out loads write nothing on the assembly any more: a belt's push (lib/belts.mjs `beltLoads`), the
-  joints' loads and the links' drop (lib/loads.mjs `loadChecks`) and the planned acceleration are returned and handed to
-  the checks that read them, so the findings are the same whichever check runs first. For code that calls cad's library:
+  joints' loads and the links' drop (lib/loads.mjs `loadChecks`), the planned acceleration and each rail guide's beam
+  sag from the frame's solve (lib/framecheck.mjs `frameChecks`) are returned and handed to the checks that read them, so the findings are the same whichever check runs first. For code that calls cad's library:
   `beltLoads` returns `{ loads, guides, stretch }` instead of adding to `motion.loads` and the guides; `motorChecks` and
   `guideFindings` take it as their last argument (required when the assembly has a belt guide); `loadChecks` returns
-  `{ jointLoads, deflection, plan }`; `accelChecks` returns the plan; `taskChecks` and `accuracyOf` take
-  `{ deflection, stretch }`; `gripChecks` takes `{ accel }`.
+  `{ jointLoads, deflection, plan }`; `accelChecks` returns the plan; `frameChecks` also returns `guideSag`, which
+  `guideBudgetFindings` takes as its last argument; `taskChecks` and `accuracyOf` take `{ deflection, stretch,
+  guideSag }`, and `terms` takes `stretch` and `guideSag`; `gripChecks` takes `{ accel }`.
 - Upgrading: a machine description made with no `task.accel` now carries the planned acceleration in place of 500
   mm/s², so step files made from it move faster or slower to match the motors: set `task.accel` to keep a figure of
   your own. `cad check`'s findings do not change (the kit's 31 bench examples give the same findings, figure for figure),
