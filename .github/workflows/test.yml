@@ -51,7 +51,10 @@ jobs:
     # Every test file, in three parts run side by side on each platform (scripts/test.mjs shares the files out by how long
     # each took, so the parts take about as long as each other): one job that ran the whole suite took 50 to 85 minutes.
     # The slowest end-to-end tests (the EXAMPLES.md walk-through, the fresh --machine workspaces) are skipped here: they
-    # run nightly and on release pull requests (slow-tests.yml). The limit is about twice the slowest part's time.
+    # run nightly and on release pull requests (slow-tests.yml). The limit is about twice the slowest part's time: the
+    # parts took 13 to 31 minutes on main in December 2026 before the catapult's tests were split in two (one file of
+    # 20 minutes held part 1 up), about 17 to 27 after. A file's tests run one after another, so no part is shorter
+    # than its slowest file: CONTRIBUTING.md says to split one that takes more than about ten minutes.
     name: test (${{ matrix.platform.os }}, ${{ matrix.platform.node }}, part ${{ matrix.shard }} of 3)
     strategy:
       fail-fast: false
@@ -62,7 +65,7 @@ jobs:
           - { os: windows-latest, node: 24 }
         shard: [1, 2, 3]
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -75,7 +78,8 @@ jobs:
   test-macos:
     # The same three parts on macOS, in a job of their own so that the tests check can tell a part GitHub found no
     # runner for from one that failed. They wait for the quick job, so a pull request that fails it (a formatting
-    # slip, a quick test) does not hold three of GitHub's scarce macOS runners; every test still runs on macOS.
+    # slip, a quick test) does not hold three of GitHub's scarce macOS runners; every test still runs on macOS. Its
+    # limit is the other parts' (macOS's parts are the slowest, about 27 minutes).
     name: test (macos-latest, 24, part ${{ matrix.shard }} of 3)
     needs: quick
     strategy:
@@ -83,7 +87,7 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0

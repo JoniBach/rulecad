@@ -789,8 +789,9 @@ const rect = (x0, y0, x1, y1) =>
       [x0, y1],
     ],
   });
-// The catapult's tests (a lamina mechanism, broken, and held by hand) are in test/lamina-catapult.test.mjs: they take
-// about ten of this file's minutes, and in a file of their own they run beside these rather than after them.
+// The catapult's tests (a lamina mechanism, and held by hand) are in test/lamina-catapult.test.mjs, and the broken
+// catapults in test/lamina-catapult-broken.test.mjs: they take many minutes, and in files of their own they run beside
+// these rather than after them.
 
 test('displacement-first sizing: the travel and strain limit set the length, the force is set by the width (or, at a fixed width, the thickness)', () => {
   const free = size.forTravel('leaf', { travel: 10, energy: 20, material: petg }, fdm);

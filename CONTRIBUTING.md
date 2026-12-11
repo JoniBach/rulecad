@@ -116,14 +116,17 @@ or say why it does not.
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
   table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
-  they were. A file that takes many minutes still holds up its part, so keep a slow command's tests apart from
-  its quick ones, in a file of their own. The three macOS parts are a job of their own that starts once the quick job
-  has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold three). When
-  GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the `tests` check
-  then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and in the
-  run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed, which
-  still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
-  differently on macOS; the nightly slow tests are the backstop.
+  they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
+  a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
+  tests apart from its quick ones, in a file of their own, and split a file that takes more than about ten minutes on CI
+  into files of their own that share their fixture through a helper module (as
+  `packages/flexures/test/lamina-catapult-fixture.mjs` does). The three macOS parts are a job of their own that starts
+  once the quick job has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold
+  three). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
+  `tests` check then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and
+  in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
+  which still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could
+  behave differently on macOS; the nightly slow tests are the backstop.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
   `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,
