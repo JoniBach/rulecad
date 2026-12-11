@@ -4,17 +4,84 @@
 // across (R = S + 2P), the planets go in evenly spaced ((S + R) a whole number of times the planets), and they clear
 // each other. It lays the gearbox out with every planet in phase with the sun and the ring.
 import { gearModel, internalModel, mesh, phase, DEFAULTS } from './core.mjs';
+import { shown, size, whole } from './checks.mjs';
 
 const DEG = Math.PI / 180;
 const MEMBERS = ['sun', 'carrier', 'ring'];
 const fmt = (x, d = 3) => String(+x.toFixed(d));
 
+// The held, input and output members, each one of the three and no two the same, by name
+function members(what, held, input, output) {
+  for (const [k, v] of [
+    ['held', held],
+    ['input', input],
+    ['output', output],
+  ])
+    if (!MEMBERS.includes(v)) throw new Error(`${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`);
+  if (new Set([held, input, output]).size !== 3)
+    throw new Error(
+      `${what}: held, input and output are the sun, the carrier and the ring, one each (got ${held}, ${input}, ${output})`,
+    );
+}
+
+// How far from the ratio asked counts as the same, in percent (default 1.5): within it the smallest gearbox is taken
+function toleranceOf(what, spec) {
+  if (spec.tolerance == null) return 0.015;
+  if (!(typeof spec.tolerance === 'number' && spec.tolerance >= 0 && spec.tolerance <= 10))
+    throw new Error(
+      `${what}: tolerance is how far from the ratio asked counts as the same, in percent from 0 to 10 (got ${shown(spec.tolerance)})`,
+    );
+  return spec.tolerance / 100;
+}
+
+// The sets in the order they are offered: within the tolerance, the smallest rim first (then the nearer ratio); past
+// it, the nearest ratio first (then the smaller rim). The others start with the nearest ratio when the best is not it,
+// so a maker who wants that exact ratio sees what it costs.
+function choose(sets, tol) {
+  const byOff = (x, y) => x.off - y.off || x.rim - y.rim,
+    near = sets.filter((x) => x.off <= tol + 1e-12).sort((x, y) => x.rim - y.rim || x.off - y.off),
+    far = sets.filter((x) => !(x.off <= tol + 1e-12)).sort(byOff),
+    order = [...near, ...far],
+    nearest = [...sets].sort(byOff)[0],
+    others = order.slice(1, 6);
+  if (nearest !== order[0]) {
+    if (others.includes(nearest)) others.splice(others.indexOf(nearest), 1);
+    else if (others.length === 5) others.pop();
+    others.unshift(nearest);
+  }
+  return { best: order[0], nearest, others, within: near.length > 0 };
+}
+
+// How far the ratio is from the one asked, in words, and what is left out for it
+function offBy(b, nearest, asked, tol, d) {
+  if (b.off < 0.0005) return 'as asked';
+  const pct = `${fmt(b.off * 100, 2)}% from the ${fmt(asked)} asked`;
+  if (b.off > tol + 1e-12) return `${pct}: the nearest that puts together`;
+  return nearest === b || nearest.off >= b.off
+    ? `${pct}, within the ${fmt(tol * 100, 2)}% taken as the same`
+    : `${pct}, within the ${fmt(tol * 100, 2)}% taken as the same, and the smallest that near (the nearest, ${fmt(nearest.ratio, d)} : 1, is ${fmt(nearest.rim, 1)} mm across: give tolerance: 0 for it)`;
+}
+
 /**
  * Turns of the input for one of the output, with one member held: the planetary's ratio, by Willis's relation.
+ * Refuses a member that isn't the sun, the carrier or the ring, or the same one twice.
  * @param {{ sun: number, ring: number }} teeth @param {{ held: string, input: string, output: string }} how
  */
-export function planetaryRatio({ sun: S, ring: R }, { held, input, output }) {
-  // ω for each member with the held one at 0, from ω_s − ω_c = −(R/S)(ω_r − ω_c)
+export function planetaryRatio(teeth, how) {
+  const what = 'planetaryRatio';
+  const S = size(what, 'sun', teeth?.sun),
+    R = size(what, 'ring', teeth?.ring);
+  if (!(R > S))
+    throw new Error(
+      `${what}: the ring has more teeth than the sun (the sun and two planets across; got ${S} and ${R})`,
+    );
+  const { held, input, output } = how ?? {};
+  members(what, held, input, output);
+  return willis(S, R, held, input, output);
+}
+
+// ω for each member with the held one at 0, from ω_s − ω_c = −(R/S)(ω_r − ω_c)
+function willis(S, R, held, input, output) {
   const w =
     held === 'ring'
       ? { ring: 0, carrier: 1, sun: 1 + R / S }
@@ -25,11 +92,14 @@ export function planetaryRatio({ sun: S, ring: R }, { held, input, output }) {
 }
 
 /**
- * Teeth for a planetary gearbox: the sets that put together, nearest the wanted ratio first (then the smallest).
+ * Teeth for a planetary gearbox: the sets that put together. Ratios within the tolerance of the one asked count as the
+ * same, and of those the smallest gearbox is taken; with none that near, the nearest ratio (then the smallest).
  * @param {{ module: number, ratio: number, planets?: number, held?: 'sun' | 'carrier' | 'ring', input?: 'sun' | 'carrier' | 'ring',
- *   output?: 'sun' | 'carrier' | 'ring', size?: number, least?: number, most?: number, pressureAngle?: number, backlash?: number }} spec
- *   size: the most the ring's rim may be across (mm); least: the fewest teeth on the sun and planets (17 at 20°, so none is undercut)
- * @returns {{ best: object, others: object[], findings: object[] }}
+ *   output?: 'sun' | 'carrier' | 'ring', size?: number, least?: number, most?: number, pressureAngle?: number, backlash?: number, tolerance?: number }} spec
+ *   size: the most the ring's rim may be across (mm); least: the fewest teeth on the sun and planets (17 at 20°, so none is undercut);
+ *   tolerance: how far from the ratio counts as the same, in percent (default 1.5; 0 for the nearest whatever its size)
+ * @returns {{ best: object, others: object[], findings: object[] }} others: the next choices, the nearest ratio among
+ *   them when the best is not it
  */
 export function planetary(spec) {
   const what = 'planetary';
@@ -39,30 +109,57 @@ export function planetary(spec) {
     n = spec.planets ?? 3,
     held = spec.held ?? 'ring',
     input = spec.input ?? 'sun';
-  if (!(typeof m === 'number' && m > 0))
-    throw new Error(`${what}: module is a size above 0 (got ${JSON.stringify(m)})`);
+  if (!(typeof m === 'number' && m > 0)) throw new Error(`${what}: module is a size above 0 (got ${shown(m)})`);
   if (!(typeof ratio === 'number' && Number.isFinite(ratio) && ratio !== 0))
-    throw new Error(
-      `${what}: ratio is turns of the input for one of the output, a number (got ${JSON.stringify(ratio)})`,
-    );
+    throw new Error(`${what}: ratio is turns of the input for one of the output, a number (got ${shown(ratio)})`);
   if (!(Number.isInteger(n) && n >= 2 && n <= 8))
-    throw new Error(`${what}: planets is a whole number from 2 to 8 (got ${JSON.stringify(n)})`);
+    throw new Error(`${what}: planets is a whole number from 2 to 8 (got ${shown(n)})`);
   for (const [k, v] of [
     ['held', held],
     ['input', input],
   ])
-    if (!MEMBERS.includes(v))
-      throw new Error(`${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${JSON.stringify(v)})`);
+    if (!MEMBERS.includes(v)) throw new Error(`${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`);
   const output = spec.output ?? MEMBERS.find((x) => x !== held && x !== input);
-  if (!MEMBERS.includes(output) || new Set([held, input, output]).size !== 3)
-    throw new Error(
-      `${what}: held, input and output are the sun, the carrier and the ring, one each (got ${held}, ${input}, ${output})`,
-    );
+  members(what, held, input, output);
+  const tol = toleranceOf(what, spec);
   const least = spec.least ?? 17,
     most = spec.most ?? 150,
     pa = spec.pressureAngle ?? 20;
   const common = { module: m, pressureAngle: pa, ...(spec.backlash != null ? { backlash: spec.backlash } : {}) };
-  // Every set that puts together, scored by how near its ratio is
+  const search = (planets, rimSize) =>
+    simpleSets({ m, n: planets, least, most, size: rimSize, held, input, output, ratio });
+  const sets = search(n, spec.size);
+  if (!sets.length)
+    throw new Error(
+      `${what}: no teeth put together${spec.size != null ? ` within a rim of ${spec.size} mm` : ''} with ${n} planets of ${least} teeth or more: a larger size, fewer planets, or a smaller module`,
+    );
+  const pick = choose(sets, tol),
+    b = pick.best;
+  const best = layout(b, { n, m, common, held, input, output });
+  const out = [],
+    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
+  const off = b.off,
+    why = pick.within ? '' : whyNot({ search, n, size: spec.size, tol, input, output, held });
+  f(
+    off <= Math.max(tol, 0.005) ? 'pass' : off < 0.05 ? 'warn' : 'fail',
+    `${fmt(best.ratio)} : 1 (${input} to ${output}, ${held} held), ${offBy(b, pick.nearest, ratio, tol, 3)}${why}: sun ${best.sun.teeth}, planets ${best.planet.teeth} × ${n}, ring ${best.ring.teeth}, ${fmt(best.rim, 1)} mm across`,
+    'planetary.ratio',
+    { ratio: best.ratio, asked: ratio, off, tolerance: tol },
+  );
+  for (const [pair, ms] of [
+    ['sun and planet', best.sunMesh],
+    ['planet and ring', best.ringMesh],
+  ])
+    for (const x of ms.findings) out.push({ ...x, text: `${pair}: ${x.text}` });
+  return {
+    best,
+    others: pick.others.map((x) => ({ sun: x.sun, planet: x.planet, ring: x.ring, ratio: x.ratio, rim: x.rim })),
+    findings: out,
+  };
+}
+
+// Every simple planetary set that puts together, with its ratio and how far that is from the one asked
+function simpleSets({ m, n, least, most, size: rimSize, held, input, output, ratio }) {
   const sets = [];
   for (let S = least; S <= most; S++)
     for (let P = least; P <= most; P++) {
@@ -73,35 +170,31 @@ export function planetary(spec) {
         tip = m * (P + 2);
       if (n > 1 && 2 * a * Math.sin(Math.PI / n) < tip + m) continue; // the planets' tips a module apart
       const rim = m * (R + 2.5) + 6 * m;
-      if (spec.size != null && rim > spec.size) continue;
-      const i = planetaryRatio({ sun: S, ring: R }, { held, input, output });
+      if (rimSize != null && rim > rimSize) continue;
+      const i = willis(S, R, held, input, output);
       sets.push({ sun: S, planet: P, ring: R, ratio: i, off: Math.abs(i - ratio) / Math.abs(ratio), rim });
     }
-  if (!sets.length)
-    throw new Error(
-      `${what}: no teeth put together${spec.size != null ? ` within a rim of ${spec.size} mm` : ''} with ${n} planets of ${least} teeth or more: a larger size, fewer planets, or a smaller module`,
-    );
-  sets.sort((x, y) => x.off - y.off || x.rim - y.rim);
-  const best = layout(sets[0], { n, m, common, held, input, output });
-  const out = [],
-    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  const off = sets[0].off;
-  f(
-    off < 0.005 ? 'pass' : off < 0.05 ? 'warn' : 'fail',
-    `${fmt(best.ratio)} : 1 (${input} to ${output}, ${held} held), ${off < 0.005 ? 'as asked' : `${fmt(off * 100, 1)}% from the ${fmt(ratio)} asked: the nearest that puts together`}: sun ${best.sun.teeth}, planets ${best.planet.teeth} × ${n}, ring ${best.ring.teeth}`,
-    'planetary.ratio',
-    { ratio: best.ratio, asked: ratio },
-  );
-  for (const [pair, ms] of [
-    ['sun and planet', best.sunMesh],
-    ['planet and ring', best.ringMesh],
-  ])
-    for (const x of ms.findings) out.push({ ...x, text: `${pair}: ${x.text}` });
-  return {
-    best,
-    others: sets.slice(1, 6).map((x) => ({ sun: x.sun, planet: x.planet, ring: x.ring, ratio: x.ratio, rim: x.rim })),
-    findings: out,
-  };
+  return sets;
+}
+
+// Why no set comes within the tolerance: fewer planets (their tips have more room, and they go in evenly round more
+// sets of teeth), or a bigger rim, would reach it
+function whyNot({ search, n, size: rimSize, tol, input, output, held }) {
+  const within = (sets) => choose(sets, tol);
+  for (let k = n - 1; k >= 2; k--) {
+    const sets = search(k, rimSize);
+    if (!sets.length) continue;
+    const c = within(sets);
+    if (c.within)
+      return ` (${n} planets go in no set that near, their tips touching or their places uneven: ${k} planets give ${fmt(c.best.ratio)} : 1, sun ${c.best.sun}, planets ${c.best.planet}, ring ${c.best.ring})`;
+  }
+  if (rimSize != null) {
+    const sets = search(n, null),
+      c = sets.length ? within(sets) : null;
+    if (c?.within)
+      return ` (no set that near fits a rim of ${fmt(rimSize, 1)} mm: ${fmt(c.best.rim, 1)} mm gives ${fmt(c.best.ratio)} : 1)`;
+  }
+  return ` (no teeth from the fewest to the most allowed come nearer, ${input} to ${output} with the ${held} held)`;
 }
 
 // The gearbox laid out: the sun at the centre, its first tooth on +x; each planet at its place round the carrier,
@@ -141,8 +234,20 @@ function layout({ sun: S, planet: P, ring: R, ratio }, { n, m, common, held, inp
  * P1 teeth on the held ring and the sun, P2 on the ring that turns. The ring turns the sun's way when the result is positive.
  * @param {{ sun: number, planet: number, planet2: number, ring: number, ring2: number }} t
  */
-export function compoundRatio({ sun: S, planet: P1, planet2: P2, ring: R1, ring2: R2 }) {
+export function compoundRatio(t) {
+  const { sun: S, planet: P1, planet2: P2, ring: R1, ring2: R2 } = compoundTeeth('compoundRatio', t);
   return (S + R1) / S / (1 - (R1 * P2) / (P1 * R2));
+}
+
+// A compound planetary's teeth, each a whole number above 0, and rings that don't turn together (R1 / P1 = R2 / P2:
+// then the output ring keeps pace with the held one, which doesn't turn, and nothing does), by name
+function compoundTeeth(what, t, names = ['sun', 'planet', 'planet2', 'ring', 'ring2']) {
+  const x = Object.fromEntries(names.map((name) => [name, whole(what, name, t?.[name], 1)]));
+  if (x.ring * x.planet2 === x.planet * x.ring2)
+    throw new Error(
+      `${what}: the two rings turn together with these teeth (ring ${x.ring} over planet ${x.planet} is ring2 ${x.ring2} over planet2 ${x.planet2}), so the output can't turn: give rings a few teeth apart, and planet steps that differ by as many`,
+    );
+  return x;
 }
 
 /**
@@ -152,7 +257,13 @@ export function compoundRatio({ sun: S, planet: P1, planet2: P2, ring: R1, ring2
  * @param {{ sun: number, planet: number, planet2: number, ring: number, ring2: number }} t
  * @param {number} [each] the share per mesh (default 0.95, an estimate)
  */
-export function compoundEfficiency({ planet: P1, planet2: P2, ring: R1, ring2: R2 }, each = 0.95) {
+export function compoundEfficiency(t, each = 0.95) {
+  const what = 'compoundEfficiency',
+    { planet: P1, planet2: P2, ring: R1, ring2: R2 } = compoundTeeth(what, t, ['planet', 'planet2', 'ring', 'ring2']);
+  if (!(typeof each === 'number' && each > 0 && each <= 1))
+    throw new Error(
+      `${what}: each is the share of the power one mesh passes on, above 0 and at most 1 (got ${shown(each)})`,
+    );
   const rho = (R1 * P2) / (P1 * R2),
     lost = 1 - each ** 2;
   return each / (1 + (lost * rho) / Math.abs(1 - rho));
@@ -170,8 +281,10 @@ export function compoundEfficiency({ planet: P1, planet2: P2, ring: R1, ring2: R
  * the one that leaves that gap normal to every flank, 2 gap / (cos α cos β_b), and the dedendum leaves it under every
  * tip; the teeth are herringbones (helix, default DEFAULTS.helix), the sun's one hand and the planets' and rings' the
  * other, so the rings can't walk off the planets; and there is no carrier: the two rings hold the planets.
- * @param {{ module: number, ratio: number, planets?: number, size?: number, least?: number, most?: number, step?: number, pressureAngle?: number, backlash?: number, printInPlace?: boolean, gap?: number, helix?: number }} spec
- *   ratio: turns of the sun for one of the output ring, in size (a negative one turns the other way); step: the rings' difference, in planets (default tries 1 and 2)
+ * Ratios within the tolerance of the one asked count as the same, and of those the smallest gearbox is taken.
+ * @param {{ module: number, ratio: number, planets?: number, size?: number, least?: number, most?: number, step?: number, pressureAngle?: number, backlash?: number, printInPlace?: boolean, gap?: number, helix?: number, tolerance?: number }} spec
+ *   ratio: turns of the sun for one of the output ring, in size (a negative one turns the other way); step: the rings' difference, in planets (default tries 1 and 2);
+ *   tolerance: how far from the ratio counts as the same, in percent (default 1.5; 0 for the nearest whatever its size)
  * @returns {{ best: object, others: object[], findings: object[] }} best.play: the output ring's free turn with the
  *   sun and the held ring still (compoundPlay); best.printInPlace: the gap, backlash, dedendum and helix it was drawn to
  */
@@ -180,18 +293,18 @@ export function compoundPlanetary(spec) {
   if (!spec || typeof spec !== 'object') throw new Error(`${what}: give it { module, ratio, planets, size }`);
   const { module: m, ratio } = spec,
     n = spec.planets ?? 3;
-  if (!(typeof m === 'number' && m > 0))
-    throw new Error(`${what}: module is a size above 0 (got ${JSON.stringify(m)})`);
+  if (!(typeof m === 'number' && m > 0)) throw new Error(`${what}: module is a size above 0 (got ${shown(m)})`);
   if (!(typeof ratio === 'number' && Number.isFinite(ratio) && Math.abs(ratio) > 1))
     throw new Error(
-      `${what}: ratio is turns of the sun for one of the output, more than 1 either way (got ${JSON.stringify(ratio)})`,
+      `${what}: ratio is turns of the sun for one of the output, more than 1 either way (got ${shown(ratio)})`,
     );
   if (!(Number.isInteger(n) && n >= 2 && n <= 6))
-    throw new Error(`${what}: planets is a whole number from 2 to 6 (got ${JSON.stringify(n)})`);
+    throw new Error(`${what}: planets is a whole number from 2 to 6 (got ${shown(n)})`);
   const least = spec.least ?? 17,
     most = spec.most ?? 90,
     pa = spec.pressureAngle ?? 20,
     steps = spec.step != null ? [spec.step] : [1, -1, 2, -2];
+  const tol = toleranceOf(what, spec);
   const inPlace = printedInPlace(what, spec, m, pa);
   const common = {
     module: m,
@@ -231,10 +344,10 @@ export function compoundPlanetary(spec) {
     throw new Error(
       `${what}: no teeth put together${spec.size != null ? ` within a rim of ${spec.size} mm` : ''} with ${n} planets of ${least} teeth or more: a larger size, or a smaller module`,
     );
-  sets.sort((x, y) => x.off - y.off || x.rim - y.rim);
+  const pick = choose(sets, tol);
   // (helical teeth: two outer gears in mesh are of opposite hands, a ring and its pinion of the same)
   const hand = (h) => (inPlace ? { hand: h } : {});
-  const b = sets[0],
+  const b = pick.best,
     sun = gearModel({ ...common, ...hand('right'), teeth: b.sun }),
     planet = gearModel({ ...common, ...hand('left'), teeth: b.planet }),
     planet2 = gearModel({ ...common, ...hand('left'), teeth: b.planet2 }),
@@ -277,9 +390,9 @@ export function compoundPlanetary(spec) {
   }
   f(
     b.off < 0.05 ? 'pass' : b.off < 0.2 ? 'warn' : 'fail',
-    `${fmt(b.ratio, 2)} : 1 (sun to the output ring, the other ring held), ${b.off < 0.01 ? 'as asked' : `${fmt(b.off * 100, 1)}% from the ${fmt(ratio)} asked`}: sun ${b.sun}, stepped planets ${b.planet}/${b.planet2} × ${n}, rings ${b.ring} and ${b.ring2}`,
+    `${fmt(b.ratio, 2)} : 1 (sun to the output ring, the other ring held), ${offBy(b, pick.nearest, ratio, tol, 2)}: sun ${b.sun}, stepped planets ${b.planet}/${b.planet2} × ${n}, rings ${b.ring} and ${b.ring2}, ${fmt(b.rim, 1)} mm across`,
     'compound.ratio',
-    { ratio: b.ratio, asked: ratio },
+    { ratio: b.ratio, asked: ratio, off: b.off, tolerance: tol },
   );
   f(
     'info',
@@ -332,7 +445,7 @@ export function compoundPlanetary(spec) {
       play,
       ...(inPlace ? { printInPlace: inPlace } : {}),
     },
-    others: sets.slice(1, 6).map(({ off, ...x }) => x),
+    others: pick.others.map(({ off, ...x }) => x),
     findings: out,
   };
 }
@@ -346,7 +459,7 @@ function printedInPlace(what, spec, m, pa) {
     return null;
   }
   if (spec.printInPlace !== true)
-    throw new Error(`${what}: printInPlace is true or false (got ${JSON.stringify(spec.printInPlace)})`);
+    throw new Error(`${what}: printInPlace is true or false (got ${shown(spec.printInPlace)})`);
   if (spec.backlash != null)
     throw new Error(
       `${what}: printed in place, the backlash comes from the gap (2 gap / (cos α cos β_b)): give gap, the print gap each side in mm, not backlash`,
@@ -355,10 +468,10 @@ function printedInPlace(what, spec, m, pa) {
     helix = spec.helix ?? DEFAULTS.helix.value;
   if (!(typeof gap === 'number' && gap > 0 && gap < m / 2))
     throw new Error(
-      `${what}: gap is the print gap each side, above 0 and under half the module (${fmt(m / 2)} mm) (got ${JSON.stringify(spec.gap)})`,
+      `${what}: gap is the print gap each side, above 0 and under half the module (${fmt(m / 2)} mm) (got ${shown(spec.gap)})`,
     );
   if (!(typeof helix === 'number' && helix >= 10 && helix <= 45))
-    throw new Error(`${what}: helix is the herringbone's angle, from 10 to 45° (got ${JSON.stringify(spec.helix)})`);
+    throw new Error(`${what}: helix is the herringbone's angle, from 10 to 45° (got ${shown(spec.helix)})`);
   // The gap normal to a flank: the transverse backlash j_t at the pitch circle, times cos α_t across the involute,
   // times cos β_b along the helix (ISO/TR 10064-2: j_bn = j_t cos α_t cos β_b), shared by the two flanks of a space
   const a = pa * DEG,
@@ -383,10 +496,9 @@ export function compoundPlay({ planet: P1, planet2: P2, ring2: R2, module: m }, 
   for (const k of ['sun', 'ring', 'ring2'])
     if (!(typeof backlash?.[k] === 'number' && backlash[k] >= 0))
       throw new Error(
-        `compoundPlay: backlash.${k} is the ${k === 'sun' ? "sun's" : k === 'ring' ? "held ring's" : "output ring's"} mesh's, 0 or more mm (got ${JSON.stringify(backlash?.[k])})`,
+        `compoundPlay: backlash.${k} is the ${k === 'sun' ? "sun's" : k === 'ring' ? "held ring's" : "output ring's"} mesh's, 0 or more mm (got ${shown(backlash?.[k])})`,
       );
-  if (!(typeof m === 'number' && m > 0))
-    throw new Error(`compoundPlay: module is a size above 0 (got ${JSON.stringify(m)})`);
+  if (!(typeof m === 'number' && m > 0)) throw new Error(`compoundPlay: module is a size above 0 (got ${shown(m)})`);
   const k = P2 / P1,
     mm = (backlash.sun * Math.abs(1 - k)) / 2 + (backlash.ring * (1 + k)) / 2 + backlash.ring2,
     radians = mm / ((m * R2) / 2);

@@ -3,8 +3,8 @@
 Gears for printed parts. An involute spur gear, a rack or a ring gear is drawn from three numbers (its module, its
 teeth and its pressure angle) and the printer, with everything else following from them by rule. Each comes with its
 numbers (pitch, base, tip and root diameters, tooth thickness), how a pair meshes (centre distance, ratio, contact
-ratio, and the phase that puts a tooth in a gap) and how it prints. No dependencies but JSCAD. Part of
-[rulecad](https://github.com/JoniBach/rulecad).
+ratio, and the phase that puts a tooth in a gap) and how it prints. It needs JSCAD, and `@rulecad/fea` for a tooth's
+stress by finite elements (`toothStress`). Part of [rulecad](https://github.com/JoniBach/rulecad).
 
 ```js
 import { gearModel, rackModel, spur, mesh, phase, printable } from '@rulecad/gears';
@@ -112,24 +112,33 @@ with `angle` the direction from a's centre to b's. `rackPhase(pinion, at)` does 
 ## Planetary gearboxes
 
 A sun in the middle, planets round it on a carrier, and a ring round them all. Hold one of the three and the other two
-turn at a ratio set by the teeth alone. `planetary({ module, ratio, planets, held, input, output, size })` finds the
-teeth for a ratio that also put together, nearest the ratio first and then the smallest:
+turn at a ratio set by the teeth alone. `planetary({ module, ratio, planets, held, input, output, size, tolerance })`
+finds the teeth for a ratio that also put together, and takes the smallest gearbox among the ratios within `tolerance`
+of the one asked (in percent, 1.5 by default: a difference no one can feel), or the nearest ratio when none is that
+near (`tolerance: 0` asks for the nearest whatever its size):
 
 - the ring is the sun and two planets across: R = S + 2P;
 - the planets go in evenly spaced: S + R a whole number of times the number of planets;
 - the planets' tips clear each other by a module, and the ring has at least 12 teeth more than a planet;
 - the sun and planets have 17 teeth or more (`least`), so none is undercut; the rim fits `size` if given.
 
-`best` holds the teeth (ring held, sun in, carrier out, 5:1: a sun of 18, three planets of 27, a ring of 72), each
-planet's place round the carrier and the turn that puts it in phase with the sun, and the ring's turn. When no set
-gives the ratio exactly, the nearest is returned and `planetary.ratio` says how far off it is (a fail past 5%).
-`planetaryRatio({ sun, ring }, { held, input, output })` is the ratio of any teeth, any way round.
+`best` holds the teeth (ring held, sun in, carrier out, 5:1: a sun of 17, three planets of 25, a ring of 67, 4.94:1
+and 75.5 mm across, where the exact 18/27/72 is 80.5 mm), each
+planet's place round the carrier and the turn that puts it in phase with the sun, and the ring's turn. `others` holds
+the next choices, the nearest ratio first when the best is not it, so you see what an exact ratio costs in size.
+`planetary.ratio` says how far the ratio is from the one asked, and the rim across (a pass within the tolerance, a fail
+past 5%); when no set comes within the tolerance it says why, where fewer planets or a bigger rim would reach it.
+Four planets can't make 7:1 with the sun in and the ring held, for example: their tips touch past about 6.8:1, and
+three give 7.06:1. `planetaryRatio({ sun, ring }, { held, input, output })` is the ratio of any teeth, any way round;
+it refuses a member that is not the sun, the carrier or the ring, or the same one twice.
 
 ## Compound planetaries
 
-`compoundPlanetary({ module, ratio, planets, size })` finds teeth for two rings a few teeth apart: one held, the other
-the output, each meshing its own step of a stepped planet, so a ratio of 30 to 200 fits in one stage. The ratio is
-Willis's twice over, `(S + R1) / S / (1 − R1 P2 / (P1 R2))` (`compoundRatio`). The planets' steps differ by what the
+`compoundPlanetary({ module, ratio, planets, size, tolerance })` finds teeth for two rings a few teeth apart: one
+held, the other the output, each meshing its own step of a stepped planet, so a ratio of 30 to 200 fits in one stage. The ratio is
+Willis's twice over, `(S + R1) / S / (1 − R1 P2 / (P1 R2))` (`compoundRatio`, which refuses rings that turn
+together, R1 / P1 = R2 / P2). As with `planetary`, the smallest gearbox within the tolerance is taken: 44:1 printed in
+place is 18/21/18/60/57, 44.33:1 and 68.6 mm across, where the exact 44:1 (63/33/30/129/126, in `others`) is 138 mm. The planets' steps differ by what the
 rings do, so one centre distance serves both, and every tooth count is a multiple of the planets, so identical planets
 go in evenly and in phase. The rings are set from the first planet; each other planet takes the first tooth of its
 first step (on the sun and the held ring) that also puts its second step in a space of the output ring, and a
@@ -169,7 +178,9 @@ length, bore })` draws it along z. Its wheel is a helical gear at the worm's lea
 which printed teeth spread). `wormMesh(wormSpec, { teeth })` gives the centre distance, the ratio (`starts` teeth of the
 wheel for each turn of the worm), whether it **locks** (the lead angle under the friction angle: the wheel can't turn
 the worm back; `worm.locks`) and how **efficient** it is. A single start of module 1 on a 10 mm worm: a 5.71° lead,
-it locks at μ 0.25, 27% efficient. Three starts on 8 mm: 20.6°, it doesn't.
+it locks at μ 0.25, 27% efficient. Three starts on 8 mm: 20.6°, it doesn't. The friction (`friction`, 0 to 1) is
+0.25 unless you give it, an estimate for printed PLA on PLA, so the lock finding says it rests on that and asks you to
+hang the load on the printed pair before trusting it to hold.
 
 A worm prints **standing on its end**, its axis up, as `worm()` draws it. The rack's own flank leans 70° from upright,
 so where it faces down it would need supports. By default (`flanks: 'printed'`) that flank is laid back about its root
@@ -250,7 +261,7 @@ stress at a tooth's root with the whole load at its tip, σ = F_t / (b m Y), Y t
 (`lewisFactor(z)`). Given a torque (N·mm), it says the stress and how far under the material's strength
 (`gear.strength`: a warn under the safety factor, 2 by default; a fail past the strength). Without one, it says the
 torque the gear carries at the safety factor (`torque`, N·mm). Helical teeth are read in their normal section; a speed
-(rpm) adds Barth's velocity factor.
+(rpm) adds Barth's velocity factor, in its cast-profile form (Shigley's eq. 14-4a): the cautious one, for printed flanks.
 
 Every torque in the kit's design libraries is in N·mm: a motor's N·m times 1000. `@rulecad/motors`' `performance`
 gives both, `torque` in N·m and `torqueNmm`: hand the gears `torqueNmm`. A torque under half a N·mm, which shows as
@@ -306,7 +317,7 @@ a point.
 | Compound play at the output | j_s \|1 − r2/r1\| / 2 + j_r1 (1 + r2/r1) / 2 + j_r2, over the output ring's pitch radius | The three contacts' slips along their pitch circles, planets free of a carrier (this package) |
 | Backlash for a gap normal to the flanks | j_t = 2 g / (cos α_t cos β_b), tan β_b = tan β cos α_t | ISO/TR 10064-2:1996 (j_bn = j_wt cos α_wt cos β_b) |
 | Tooth bending (Lewis) | σ = K_v F_t / (b m Y); helical: m cos β, z / cos³β teeth | Budynas and Nisbett, Shigley's Mechanical Engineering Design, 10th ed., §14-1 and Table 14-2 |
-| Velocity factor (Barth, cut profile) | K_v = (3.05 + V) / 3.05, V in m/s | Shigley, eq. 14-4b |
+| Velocity factor (Barth, cast profile) | K_v = (3.05 + V) / 3.05, V in m/s: the cast-profile form, kept as the cautious one for printed teeth (a cut profile's is (6.1 + V) / 6.1) | Shigley, eq. 14-4a |
 | Tooth by finite elements | plane stress, 32 cells a module, load F_t / cos α along the line of action at the tip | `@rulecad/fea`; AGMA 908-B89 for the geometry factor it is compared with |
 | Worm lead angle | tan γ = s π m / (π d) | ISO 21771 (worms: ISO/TR 10828) |
 | Worm locking and efficiency | locks when γ < atan μ; η = tan γ (cos α_n − μ tan γ) / (cos α_n tan γ + μ) | Dudley (1984), ch. 3; Shigley, §13-11 |

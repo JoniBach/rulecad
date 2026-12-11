@@ -60,6 +60,10 @@ export function driver(name, { variant } = {}) {
  *   own measure, what its trimmer is set for
  */
 export function setting(d, current, { cooled = false, supply, microsteps } = {}) {
+  if (!d || typeof d !== 'object' || typeof d.gain !== 'number')
+    throw new Error(
+      `setting: give a driver, as driver('a4988') gives it (got ${d === undefined ? 'nothing' : JSON.stringify(d)})`,
+    );
   const { peak, rms } = currentOf(current),
     own = d.measure === 'rms' ? rms : peak,
     said = d.measure === 'rms' ? 'RMS' : 'peak',
@@ -129,18 +133,30 @@ function currentOf(c) {
 }
 
 /**
- * The power a machine draws, against a supply. Each part is what it draws at its worst, with the duty it runs at; a
- * stepper's is its copper loss, both coils at the set current, since a chopper draws power and not phase current.
+ * The power a machine draws, against a supply. Each part is what it draws at its worst; a stepper's is its copper
+ * loss, both coils at the set current, since a chopper draws power and not phase current. The supply is checked
+ * against every part drawing at once, as they can (a heater on a tenth of the time still draws its whole power while
+ * it is on); each part's duty, the share of the time it draws (from 0 to 1; the supply's duty, 1 unless given, where a
+ * part gives none), only sets the average beside it, for a battery or the heat.
  * @param {{ name: string, watts?: number, current?: number, resistance?: number, voltage?: number, duty?: number }[]} parts
  *   current and resistance: a stepper's coil; current and voltage: anything else
  * @param {{ voltage: number, current?: number, margin?: number, duty?: number }} supply current: the supply's rating, to check against
- * @returns {{ watts: number, amps: number, needed: number, parts: object[], findings: object[] }}
+ * @returns {{ watts: number, average: number, amps: number, needed: number, parts: object[], findings: object[] }}
+ *   watts: everything at once; average: by each part's duty
  */
 export function powerBudget(parts, { voltage, current, margin = 1.25, duty = 1 } = {}) {
   if (!(voltage > 0)) throw new Error(`powerBudget: give the supply's voltage (got ${voltage})`);
   if (!Array.isArray(parts) || !parts.length) throw new Error('powerBudget: give the parts that draw power');
+  const share = (who, v) => {
+    if (!(typeof v === 'number' && v >= 0 && v <= 1))
+      throw new Error(
+        `powerBudget: ${who}duty is the share of the time it draws, from 0 to 1 (got ${v === undefined ? 'nothing' : Number.isNaN(v) ? 'NaN' : JSON.stringify(v)})`,
+      );
+    return v;
+  };
+  share('', duty);
   const rows = parts.map((p) => {
-    const d = p.duty ?? duty,
+    const d = p.duty == null ? duty : share(`${p.name}: `, p.duty),
       full =
         p.watts ??
         (p.resistance != null
@@ -151,6 +167,12 @@ export function powerBudget(parts, { voltage, current, margin = 1.25, duty = 1 }
     return { name: p.name, watts: full, duty: d, average: full * d };
   });
   const watts = rows.reduce((t, p) => t + p.watts, 0),
+    average = rows.reduce((t, p) => t + p.average, 0),
+    // (the average, by duty, said beside the supply's check, which is of everything at once)
+    mean =
+      average < watts - 1e-9
+        ? `; ${n3(average, 1)} W on average, by duty, but the supply is sized for everything drawing at once`
+        : '',
     amps = watts / voltage,
     needed = amps * margin,
     findings = [];
@@ -159,24 +181,24 @@ export function powerBudget(parts, { voltage, current, margin = 1.25, duty = 1 }
     if (current < amps)
       findings.push({
         level: 'fail',
-        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W), and the supply gives ${current} A`,
+        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W${mean}), and the supply gives ${current} A`,
         code: 'power.supply',
         values: v,
       });
     else if (current < needed)
       findings.push({
         level: 'fail',
-        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W): with ${margin} times in hand it wants ${n3(needed, 2)} A, and the supply gives ${current} A`,
+        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W${mean}): with ${margin} times in hand it wants ${n3(needed, 2)} A, and the supply gives ${current} A`,
         code: 'power.supply',
         values: v,
       });
     else
       findings.push({
         level: 'pass',
-        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W), and the supply gives ${current} A, ${n3(current / amps, 1)} times over`,
+        text: `the machine draws ${n3(amps, 2)} A at ${voltage} V (${n3(watts, 1)} W${mean}), and the supply gives ${current} A, ${n3(current / amps, 1)} times over`,
         code: 'power.supply',
         values: v,
       });
   }
-  return { watts, amps, needed, parts: rows, findings };
+  return { watts, average, amps, needed, parts: rows, findings };
 }

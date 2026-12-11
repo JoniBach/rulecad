@@ -35,7 +35,7 @@ stepper 5 31 0.59 spec
 ```
 
 So the 48 mm NEMA 17 gets a 22.5 mm pocket for its boss and 3.5 mm holes for M3 × 9 screws, a D-bore 5.2 mm across and
-4.8 mm over its flat, and 16.7 N m at the output of 50:1 gears turning at 12 rpm.
+4.7 mm over its flat, and 16.7 N m at the output of 50:1 gears turning at 12 rpm.
 
 ## The motors
 
@@ -152,7 +152,7 @@ in `how`, and the straight model is on the cautious side of most motors but not 
 
 ## Drivers and the power budget
 
-A stepper's current is set on its driver, and the driver's heat and the supply's size follow from it. `driver(name)` reads a driver's rule set; `setting(d, current, { cooled, supply, microsteps })` gives the trimmer voltage and whatever is wrong with the choice; `powerBudget(parts, { voltage, current, margin })` adds up the machine against a supply.
+A stepper's current is set on its driver, and the driver's heat and the supply's size follow from it. `driver(name)` reads a driver's rule set; `setting(d, current, { cooled, supply, microsteps })` gives the trimmer voltage and whatever is wrong with the choice; `powerBudget(parts, { voltage, current, margin, duty })` adds up the machine against a supply: the supply is sized for every part drawing at once, as they can, and each part's `duty` (the share of the time it draws, 1 unless given) only sets the average it reports beside that (`average`, W), for a battery or the heat.
 
 A current is the peak per coil or its RMS: give `{ peak: 1.2 }` or `{ rms: 0.85 }`. A bare number is the peak. Each
 driver's trimmer sets one of them (an A4988's and a DRV8825's the peak, a TMC2209's the RMS, the peak over √2), so

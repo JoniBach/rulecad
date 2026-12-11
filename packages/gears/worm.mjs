@@ -3,17 +3,15 @@
 // printed teeth, a little soft, spread). One turn of a worm of s starts moves its wheel s teeth. With a lead angle
 // under the friction angle it locks: the wheel can't turn the worm.
 import jscad from '@jscad/modeling';
-import { rackProfile, helical, gearModel } from './core.mjs';
+import { rackProfile, helical, gearModel, DEFAULTS } from './core.mjs';
+import { isNum, shown, size, between, common } from './checks.mjs';
 
 const { extrudeFromSlices, slice } = jscad.extrusions;
 const { mat4 } = jscad.maths;
 const DEG = Math.PI / 180;
 const fmt = (x, d = 3) => String(+x.toFixed(d));
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-function size(what, k, v) {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
-  return v;
-}
+// The friction between printed PLA flanks when none is given: an estimate, so a lock that rests on it is one to test
+const FRICTION = 0.25;
 
 // The thread's axial section, one pitch of it: its height above the pitch cylinder at u along the axis (going up z),
 // sampled finely. Printed standing (flanks 'printed'), the flank that faces down is laid back about its root to the
@@ -72,7 +70,7 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
 /**
  * A worm's numbers. module: its axial module (the wheel's transverse module); starts: threads round it (1 to 4);
  * diameter: its pitch diameter (default 10 modules, a stout worm); friction: the coefficient between the flanks
- * (0.25 for printed PLA on PLA, an estimate) for whether it locks and how efficient it is. flanks: 'printed' (the
+ * (0 to 1; 0.25 for printed PLA on PLA, an estimate) for whether it locks and how efficient it is. flanks: 'printed' (the
  * default) lays the flank that faces down, as it stands on the bed, back to overhang degrees from upright (default
  * 45), so it prints with no supports; 'standard' keeps the rack's own flank, which leans about 70° and needs them.
  * The model's print says how the thread prints standing: crest (its height over the pitch line, mm), lean (the
@@ -83,10 +81,16 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
 export function wormModel(p) {
   const what = 'wormModel';
   if (!p || typeof p !== 'object') throw new Error(`${what}: give it { module, starts, diameter }`);
-  const m = size(what, 'module', p.module),
+  // the module, pressure angle, backlash and hand, checked as every gear's are
+  const c = common(
+      what,
+      { module: p.module, pressureAngle: p.pressureAngle, backlash: p.backlash, hand: p.hand },
+      DEFAULTS,
+    ),
+    m = c.module,
     starts = p.starts ?? 1;
   if (!(Number.isInteger(starts) && starts >= 1 && starts <= 4))
-    throw new Error(`${what}: starts is a whole number from 1 to 4 (got ${JSON.stringify(p.starts)})`);
+    throw new Error(`${what}: starts is a whole number from 1 to 4 (got ${shown(p.starts)})`);
   const d = p.diameter === undefined ? 10 * m : size(what, 'diameter', p.diameter);
   if (d < 2 * 1.25 * m + 4 * m)
     throw new Error(
@@ -96,21 +100,24 @@ export function wormModel(p) {
   if (!['printed', 'standard'].includes(flanks))
     throw new Error(
       `${what}: flanks is 'printed' (the flank facing down laid back, to print standing with no supports) or ` +
-        `'standard' (got ${JSON.stringify(p.flanks)})`,
+        `'standard' (got ${shown(p.flanks)})`,
     );
   const limit = p.overhang ?? 45;
   if (!(isNum(limit) && limit >= 20 && limit <= 70))
     throw new Error(
       `${what}: overhang is the steepest a flank may lean from upright and still print, in degrees from 20 to 70 ` +
-        `(got ${JSON.stringify(p.overhang)})`,
+        `(got ${shown(p.overhang)})`,
     );
-  const mu = p.friction ?? 0.25,
+  const mu =
+      p.friction === undefined
+        ? FRICTION
+        : between(what, 'friction', p.friction, 0, 1, ' (the coefficient between the flanks)'),
     axialPitch = Math.PI * m,
     lead = starts * axialPitch;
   const gamma = Math.atan(lead / (Math.PI * d)),
     phi = Math.atan(mu),
-    alpha = (p.pressureAngle ?? 20) * DEG,
-    backlash = p.backlash ?? 0.15;
+    alpha = c.pressureAngle * DEG,
+    backlash = c.backlash;
   // efficiency driving from the worm, through the normal pressure angle: tan γ (cos αn − μ tan γ) / (cos αn tan γ + μ)
   const an = Math.atan(Math.tan(alpha) * Math.cos(gamma));
   const efficiency = (Math.tan(gamma) * (Math.cos(an) - mu * Math.tan(gamma))) / (Math.cos(an) * Math.tan(gamma) + mu);
@@ -134,11 +141,12 @@ export function wormModel(p) {
     root: d - 2.5 * m,
     axialPitch,
     lead,
-    hand: p.hand ?? 'right',
+    hand: c.hand,
     pressureAngle: alpha / DEG,
     backlash,
     leadAngle: gamma / DEG,
     friction: mu,
+    frictionEstimated: p.friction === undefined,
     frictionAngle: phi / DEG,
     locks: gamma < phi,
     efficiency,
@@ -158,6 +166,7 @@ export function wormModel(p) {
 export function worm(p) {
   const w = wormModel(p),
     length = size('worm', 'length', p.length),
+    bore = p.bore == null || p.bore === 0 ? 0 : size('worm', 'bore', p.bore),
     m = w.module,
     r = w.pitch / 2;
   // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
@@ -170,14 +179,14 @@ export function worm(p) {
       rho = r + heightAt((-sense * w.lead * t) / (2 * Math.PI));
     return [rho * Math.cos(t), rho * Math.sin(t)];
   });
-  const hole = p.bore
+  const hole = bore
     ? Array.from({ length: 48 }, (_, i) => {
         const t = (-2 * Math.PI * i) / 48;
-        return [(p.bore / 2) * Math.cos(t), (p.bore / 2) * Math.sin(t)];
+        return [(bore / 2) * Math.cos(t), (bore / 2) * Math.sin(t)];
       })
     : null;
-  if (p.bore && !(p.bore < w.root - 2 * m))
-    throw new Error(`worm: a bore of ${p.bore} mm leaves under a module of wall under the threads`);
+  if (bore && !(bore < w.root - 2 * m))
+    throw new Error(`worm: a bore of ${bore} mm leaves under a module of wall under the threads`);
   // up the axis the section turns: a turn for each lead, the thread's own helix
   const steps = Math.max(2, Math.ceil((length / w.lead) * 72)),
     slices = [];
@@ -195,12 +204,19 @@ export function worm(p) {
   return extrudeFromSlices({ numberOfSlices: slices.length, repair: false, callback: (t, i) => slices[i] }, slices[0]);
 }
 
+// The wheel's parameters, as an object, before anything reads them
+function wheelGiven(what, p, form) {
+  if (!p || typeof p !== 'object')
+    throw new Error(`${what}: give the wheel as ${form}, after the worm's parameters (got ${shown(p)})`);
+}
+
 /**
  * The wheel a worm drives: a helical gear at the worm's lead angle, of the worm's hand, its transverse module the
  * worm's axial module. @param {object} wormSpec the worm's parameters @param {{ teeth: number, width: number, bore?: number, shift?: number }} p
  */
 export function wormWheel(wormSpec, p) {
   const w = wormModel(wormSpec);
+  wheelGiven('wormWheel', p, '{ teeth, width }');
   return helical({
     module: w.module,
     teeth: p.teeth,
@@ -220,15 +236,16 @@ export function wormWheel(wormSpec, p) {
  * whether it locks, and how efficient it is. @param {object} wormSpec @param {{ teeth: number, shift?: number }} wheel
  */
 export function wormMesh(wormSpec, wheel) {
-  const w = wormModel(wormSpec),
-    g = gearModel({
-      module: w.module,
-      teeth: wheel.teeth,
-      shift: wheel.shift ?? 0,
-      pressureAngle: w.pressureAngle,
-      helix: w.leadAngle,
-      hand: w.hand,
-    });
+  const w = wormModel(wormSpec);
+  wheelGiven('wormMesh', wheel, '{ teeth }');
+  const g = gearModel({
+    module: w.module,
+    teeth: wheel.teeth,
+    shift: wheel.shift ?? 0,
+    pressureAngle: w.pressureAngle,
+    helix: w.leadAngle,
+    hand: w.hand,
+  });
   const out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
   const ratio = w.starts / g.teeth;
@@ -238,19 +255,25 @@ export function wormMesh(wormSpec, wheel) {
     'worm.ratio',
     { ratio },
   );
+  // The lock rests on the friction between the flanks, which printing makes hard to know: when none is given it is an
+  // estimate, so say so; either way, a print to be trusted with a load is one to try holding that load
+  const mu = w.frictionEstimated
+      ? `an estimated μ of ${w.friction} for printed PLA on PLA`
+      : `μ ${w.friction}, the friction given`,
+    hold = 'hang the load on the printed pair and see it hold before trusting it';
   if (w.locks)
     f(
       'pass',
-      `it locks: the lead angle (${fmt(w.leadAngle, 2)}°) is under the friction angle (${fmt(w.frictionAngle, 1)}° at μ ${w.friction}), so the wheel can't turn the worm; ${fmt(w.efficiency * 100, 0)}% efficient driving`,
+      `it should lock: the lead angle (${fmt(w.leadAngle, 2)}°) is under the friction angle (${fmt(w.frictionAngle, 1)}° at ${mu}), so the wheel can't turn the worm; ${hold}. ${fmt(w.efficiency * 100, 0)}% efficient driving`,
       'worm.locks',
-      { locks: true },
+      { locks: true, friction: w.friction, estimated: w.frictionEstimated },
     );
   else
     f(
       'info',
-      `it doesn't lock: the lead angle (${fmt(w.leadAngle, 2)}°) is over the friction angle (${fmt(w.frictionAngle, 1)}°), so a load on the wheel can turn the worm back; ${fmt(w.efficiency * 100, 0)}% efficient driving`,
+      `it doesn't lock: the lead angle (${fmt(w.leadAngle, 2)}°) is over the friction angle (${fmt(w.frictionAngle, 1)}° at ${mu}), so a load on the wheel can turn the worm back; ${fmt(w.efficiency * 100, 0)}% efficient driving`,
       'worm.locks',
-      { locks: false },
+      { locks: false, friction: w.friction, estimated: w.frictionEstimated },
     );
   // The contact ratio in the wheel's middle plane, where the worm's thread is a rack: from where the wheel's tips
   // leave the line of action to where the thread's crest does, over the base pitch. Laid back for printing, the

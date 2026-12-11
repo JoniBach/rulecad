@@ -78,7 +78,9 @@ const D = (k) => DEFAULTS[k].value;
 
 const r3 = (x) => +x.toFixed(3);
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
+// what came, as a message shows it: NaN and Infinity as themselves (JSON writes them as null)
+const shown = (v) =>
+  v === undefined ? 'nothing' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v);
 const near = (a, b) => {
   // edits between two names, to suggest the nearest
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -92,7 +94,6 @@ function positive(what, k, v) {
   if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0 (got ${shown(v)})`);
   return v;
 }
-const shownValue = (v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : shown(v));
 // A changed figure, held to what its rule is: a number in a unit is a number above 0 (a length may be 0: a part that
 // is not there), a count with no unit is a whole number of 0 or more, and a word is one of the words the rule takes
 function figureFits(what, n, f) {
@@ -102,11 +103,11 @@ function figureFits(what, n, f) {
   if (f.unit != null && f.unit !== '') {
     const zero = f.unit === 'mm';
     if (!(isNum(v) && (v > 0 || (zero && v === 0))))
-      throw new Error(`${what}: ${n} is a number ${zero ? '0 or above' : 'above 0'} ${f.unit} (got ${shownValue(v)})`);
+      throw new Error(`${what}: ${n} is a number ${zero ? '0 or above' : 'above 0'} ${f.unit} (got ${shown(v)})`);
   } else if (f.unit === '') {
     if (!(Number.isInteger(v) && v >= 0))
-      throw new Error(`${what}: ${n} is a whole number, 0 or more (got ${shownValue(v)})`);
-  } else if (typeof v !== 'string' || !v.trim()) throw new Error(`${what}: ${n} is a word (got ${shownValue(v)})`);
+      throw new Error(`${what}: ${n} is a whole number, 0 or more (got ${shown(v)})`);
+  } else if (typeof v !== 'string' || !v.trim()) throw new Error(`${what}: ${n} is a word (got ${shown(v)})`);
   else if (choice && !choice.includes(v))
     throw new Error(`${what}: ${n} is one of ${choice.join(', ')} (got ${shown(v)})`);
   else if (/_(thread|screw)$/.test(n) && !threads().includes(v))

@@ -9,9 +9,11 @@
 //
 // This is the package's core: the code planetary.mjs, contact.mjs, tooth.mjs, worm.mjs and diagram.mjs build on. They
 // import it, and gears.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
-// without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
+// without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278). The checks on
+// what it is given are in checks.mjs, which imports nothing, so planetary.mjs and worm.mjs make the same ones.
 import jscad from '@jscad/modeling';
 import { torqueNmm, saysTorque } from './torque.mjs';
+import { isNum, shown, size, whole, between, common as checkCommon } from './checks.mjs';
 
 const { extrudeFromSlices, slice } = jscad.extrusions;
 const { mat4 } = jscad.maths;
@@ -96,69 +98,8 @@ const D = (k) => DEFAULTS[k].value;
 
 // ---------- refusing what isn't a gear ----------
 
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-/** A size above 0, by name. */
-function size(what, k, v) {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a size above 0 (got ${shown(v)})`);
-  return v;
-}
-function whole(what, k, v, least) {
-  if (!(Number.isInteger(v) && v >= least))
-    throw new Error(`${what}: ${k} is a whole number of ${least} or more (got ${shown(v)})`);
-  return v;
-}
-function between(what, k, v, lo, hi, unit = '') {
-  if (!(isNum(v) && v >= lo && v <= hi))
-    throw new Error(`${what}: ${k} is a number from ${lo} to ${hi}${unit} (got ${shown(v)})`);
-  return v;
-}
-function atLeast0(what, k, v) {
-  if (!(isNum(v) && v >= 0)) throw new Error(`${what}: ${k} is 0 or more (got ${shown(v)})`);
-  return v;
-}
-
-// The parameters every gear shares, checked and with their defaults
-function common(what, p) {
-  if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the gear's parameters as an object ({ module, teeth, … }), not ${shown(p)}`);
-  const module = size(what, 'module', p.module);
-  const pressureAngle = between(what, 'pressureAngle', p.pressureAngle ?? D('pressureAngle'), 10, 35, '°');
-  const shift = between(what, 'shift', p.shift ?? 0, -1, 1.5, ' (times the module)');
-  const backlash = atLeast0(what, 'backlash', p.backlash ?? D('backlash'));
-  const addendum = between(what, 'addendum', p.addendum ?? D('addendum'), 0.5, 1.5, ' (times the module)');
-  const dedendum = between(
-    what,
-    'dedendum',
-    p.dedendum ?? D('dedendum'),
-    addendum,
-    2,
-    ' (times the module, at least the addendum)',
-  );
-  const rootFillet = between(what, 'rootFillet', p.rootFillet ?? D('rootFillet'), 0, 0.6, ' (times the module)');
-  const tipRound = between(what, 'tipRound', p.tipRound ?? D('tipRound'), 0, 0.4, ' (times the module)');
-  // Helical teeth: the spur profile turned along the width by the helix angle (the module and pressure angle are the
-  // transverse ones, in the gear's own plane, so a helical gear's centre distance is a spur gear's)
-  const helix = between(what, 'helix', p.helix ?? 0, 0, 45, '°');
-  if (p.hand != null && p.hand !== 'right' && p.hand !== 'left')
-    throw new Error(`${what}: hand is "right" or "left" (got ${shown(p.hand)})`);
-  if (p.herringbone != null && typeof p.herringbone !== 'boolean')
-    throw new Error(`${what}: herringbone is true or false (got ${shown(p.herringbone)})`);
-  if (p.herringbone && !helix) throw new Error(`${what}: a herringbone needs a helix angle (say helix: 30)`);
-  return {
-    module,
-    pressureAngle,
-    shift,
-    backlash,
-    addendum,
-    dedendum,
-    rootFillet,
-    tipRound,
-    helix,
-    hand: p.hand ?? 'right',
-    herringbone: !!p.herringbone,
-  };
-}
+// The checks, in checks.mjs (shared with planetary.mjs and worm.mjs): every gear's parameters with core's defaults
+const common = (what, p) => checkCommon(what, p, DEFAULTS);
 
 // ---------- the numbers ----------
 
@@ -178,6 +119,13 @@ function common(what, p) {
 // The half-angle a tooth (or, for an internal gear, a space) takes at radius ρ, from its thickness s on the pitch circle
 // of radius r: s / 2r + inv α − inv φ, where cos φ = rb / ρ. Under the base circle the flank runs straight down.
 const halfAt = (s, r, rb, rho) => s / (2 * r) + inv(Math.acos(rb / r)) - inv(Math.acos(rb / Math.max(rho, rb)));
+
+// What to change when a gear's teeth come to a point at the tip: a backlash past the usual takes from every tooth,
+// and a profile shift out (in, for a ring) thins the tips; name the backlash where it is past the usual
+const pointCause = (shift, backlash, thins) =>
+  backlash > D('backlash')
+    ? `less backlash (${backlash} mm now)${thins ? `, less profile shift (${shift} now)` : ''}`
+    : `less profile shift (${shift} now)`;
 
 /**
  * A spur gear's numbers: its circles, tooth thickness, and the limits it was checked against. Refuses a gear whose teeth
@@ -211,7 +159,7 @@ export function gearModel(p) {
   const tipHalf = halfAt(s, r, rb, ra);
   if (!(tipHalf > 0))
     throw new Error(
-      `${what}: the teeth come to a point before the tip circle: less profile shift (${x} now), or a smaller addendum`,
+      `${what}: the teeth come to a point before the tip circle: ${pointCause(x, backlash, x > 0)}, or a smaller addendum`,
     );
   const rootHalf = halfAt(s, r, rb, Math.max(rf, rb));
   return {
@@ -265,7 +213,8 @@ export function internalModel(p) {
     );
   // An internal tooth's width at a radius is the pitch angle less the space's
   const toothHalf = (rho) => Math.PI / teeth - halfAt(e, r, rb, rho);
-  if (!(toothHalf(ra) > 0)) throw new Error(`${what}: the teeth come to a point at the tip circle: less profile shift`);
+  if (!(toothHalf(ra) > 0))
+    throw new Error(`${what}: the teeth come to a point at the tip circle: ${pointCause(x, backlash, x < 0)}`);
   return {
     kind: 'internal',
     module: m,
@@ -723,11 +672,28 @@ function working(a, sum, zs) {
 }
 
 /**
+ * @typedef {object} MeshResult
+ * @property {'external' | 'internal' | 'rack'} kind the second gear's kind
+ * @property {number} centre the centre distance they need, mm (for a rack, the pinion's centre above its pitch line)
+ * @property {number} ratio turns of the second for one of the first, negative when they turn opposite ways (for a
+ *   rack, mm of rack for one turn of the pinion)
+ * @property {number} contact the contact ratio, with the overlap ratio added for helical teeth given a width
+ * @property {number} overlap the overlap ratio (0 for spur teeth, or with no width)
+ * @property {number} thrust the axial push for each newton round the pitch circle (tan of the helix; 0 for a herringbone)
+ * @property {number} pressureAngle the working pressure angle where they mesh, degrees
+ * @property {number} clearance the least gap under a tip, mm
+ * @property {number} backlash mm at the pitch circle
+ * @property {string} text the ratio in words
+ * @property {{ level: string, text: string, code: string, values?: object }[]} findings
+ */
+/**
  * How two gears mesh: the centre distance they need (with their profile shifts), the ratio (turns of b for one of a,
  * negative when they turn opposite ways; for a rack, mm for one turn of the pinion), the contact ratio (how many teeth
  * share the load on average: under 1 the drive jumps, under 1.2 it is rough), and findings. Give `centre` (mm) to have
  * a centre distance checked: closer than needed jams the teeth, further adds backlash.
- * @param {GearModel} a @param {GearModel} b @param {{ centre?: number }} [o]
+ * Give `width` (mm, the face width) for a helical pair's overlap ratio, added to the contact ratio.
+ * @param {GearModel} a @param {GearModel} b @param {{ centre?: number, width?: number }} [o]
+ * @returns {MeshResult}
  */
 export function mesh(a, b, { centre, width } = {}) {
   const out = [],
@@ -1318,8 +1284,10 @@ export function lewisFactor(z) {
  * kit's design libraries is: a motor's N·m times 1000, @rulecad/motors' torqueNmm) for the stress and safety factor
  * at it; give a safety factor for the torque the gear carries at it (result.torque, N·mm). A torque under half a N·mm,
  * which shows as 0 N·m, is refused as a figure in N·m given by mistake. Helical teeth are read in their normal
- * section (m cos β, z / cos³β teeth). A speed (rpm) adds Barth's velocity factor, (3.05 + V) / 3.05 for a cut (here a
- * printed) profile. A first number: the root fillet and a tooth's neighbours help, a printed tooth's layers and
+ * section (m cos β, z / cos³β teeth). A speed (rpm) adds Barth's velocity factor in its cast-profile form, (3.05 + V) /
+ * 3.05 (Shigley, eq. 14-4a), V the pitch line speed in m/s: kept as the cautious choice for printed teeth, whose
+ * flanks are rougher than a cut gear's (the cut or milled form, eq. 14-4b, (6.1 + V) / 6.1, gives a smaller factor,
+ * so more torque). A first number: the root fillet and a tooth's neighbours help, a printed tooth's layers and
  * voids hurt. Where it matters, measure it, or analyse the tooth (fea).
  * @param {GearModel} g
  * @param {{ width: number, material: { strength: number, name?: string }, torque?: number, safety?: number, speed?: number }} o
@@ -1341,7 +1309,7 @@ export function strength(g, o = {}) {
   const Y = g.kind === 'internal' ? lewisFactor(Infinity) : lewisFactor(teeth);
   const r = g.kind === 'rack' ? null : g.pitch / 2;
   const V = o.speed !== undefined && r ? (size('strength', 'speed', o.speed) * 2 * Math.PI * r) / 60000 : 0,
-    Kv = (3.05 + V) / 3.05;
+    Kv = (3.05 + V) / 3.05; // Barth, cast profile (Shigley eq. 14-4a): the cautious form, for printed flanks
   const perNewton = Kv / (width * mn * Y); // MPa for each newton at the pitch circle
   const out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
