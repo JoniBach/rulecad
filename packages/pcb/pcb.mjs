@@ -1448,7 +1448,8 @@ export function fromKicadPcb(text) {
 
 // A cloned through-hole pad's rectangle round its hole ({ outer, rect }), turned by turn (degrees, the pad's own and,
 // for a part at another angle, the part's): a quarter turn swaps its sides (and its slot's); any other angle is kept
-// as rect.turn, its sides and slot as the pad gives them, turned together where it is drawn
+// as rect.turn, its sides, slot and offset as the pad gives them (offset: in its own frame), turned together where it
+// is drawn
 function clonedRect(q, corner, turn, offset) {
   const keep = turn % 90 !== 0,
     sw = !keep && turn % 180 === 90,
@@ -1512,10 +1513,20 @@ export function clone(circuit, o = {}) {
           // an oval, rectangular or square pad, or a hole off its centre: a rectangle round the hole. The pad's own
           // turn, and the part's when that isn't a quarter turn (the part is then laid square, its pads turned here):
           // a quarter turn swaps the rectangle's sides; any other angle is kept as the pad's turn (rect.turn), its
-          // copper and its slot turned together. A hole's offset turns with the part, as the pad's place does
+          // copper and its slot turned together. A hole's offset (the source's, in the part's frame) turns with the
+          // part, as the pad's place does; for a pad kept turned, it is given in the pad's own frame, as its sides are
           const turn = turnOf(q.angle + (quarterTurn ? 0 : p.rotation)),
             off = q.hole_offset || [0, 0],
-            offset = quarterTurn ? off : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
+            unturn = (-q.angle * Math.PI) / 180,
+            offset =
+              turn % 90 !== 0
+                ? [
+                    off[0] * Math.cos(unturn) - off[1] * Math.sin(unturn),
+                    off[0] * Math.sin(unturn) + off[1] * Math.cos(unturn),
+                  ]
+                : quarterTurn
+                  ? off
+                  : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
           return { pin, hint: q.pin, ...at, hole: q.hole, ...clonedRect(q, corner, turn, offset) };
         }
         const turn = q.angle + (quarterTurn ? 0 : p.rotation);

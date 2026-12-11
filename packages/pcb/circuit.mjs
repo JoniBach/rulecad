@@ -47,7 +47,8 @@
 //            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: an oval pad, a hole
 //            off-centre (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole;
 //            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval; turn: degrees,
-//            counter-clockwise, the pad turned on its part, its hole and slot with it: w, h and slot before the turn)
+//            counter-clockwise, the pad turned on its part, its hole and slot with it: w, h, offset and slot before
+//            the turn)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
 import { symbols } from 'schematic-symbols';
@@ -192,13 +193,14 @@ function checkBoard(board) {
 
 // A plated pad turned on its part (rect.turn, degrees: not a quarter turn, as a clone's part at 45° has them), as Circuit
 // JSON's turned pad: its rectangle and its hole (a slot, or a round hole as a slot of no length) turned together, by its
-// own turn and the part's (mirrored on the bottom); its sides as the pad gives them, before any turn; its hole's offset
-// turned with the part. at and mirror: the part's (circuitJson's)
+// own turn and the part's (mirrored on the bottom); its sides, slot and hole's offset as the pad gives them, before its
+// turn, the offset then turned with the pad and the part. at and mirror: the part's (circuitJson's)
 function turnedPad(p, part, at, mirror) {
   const deg = turnOf(mirror * (p.rect.turn + (part.rotation ?? 0))),
+    t = (p.rect.turn * Math.PI) / 180,
     o0 = at(0, 0),
     [ox, oy] = p.rect.offset ?? [0, 0],
-    o1 = at(ox, oy),
+    o1 = at(ox * Math.cos(t) - oy * Math.sin(t), ox * Math.sin(t) + oy * Math.cos(t)),
     [hw, hh] = p.rect.slot ?? [p.hole, p.hole];
   return {
     shape: 'rotated_pill_hole_with_rect_pad',

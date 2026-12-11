@@ -208,3 +208,39 @@ test("a part on the back at 30°: a turned through-hole pad's copper is the same
       `a surface pad corner (${q.x - cx}, ${q.y - cy}) the plated pad has too`,
     );
 });
+
+test("a pad given rect.turn: its hole's offset turns with it, as its sides and slot do", async () => {
+  const json = await render({
+    center: { x: 0, y: 0 },
+    width: 20,
+    height: 20,
+    thickness: 1.6,
+    track: 0.25,
+    parts: [
+      {
+        name: 'J1',
+        x: 0,
+        y: 0,
+        layer: 'top',
+        rotation: 90,
+        courtyard: null,
+        pads: [
+          {
+            pin: '1',
+            x: 2,
+            y: 0,
+            hole: 1,
+            outer: 1.7,
+            rect: { w: 2.5, h: 1.7, corner: 0, offset: [0.5, 0], turn: 30 },
+          },
+        ],
+      },
+    ],
+    nets: {},
+  });
+  const e = json.find((x) => x.type === 'pcb_plated_hole') ?? assert.fail('no pad');
+  near(e.rect_ccw_rotation, 120, "the pad's turn and its part's");
+  // the hole 0.5 mm along the pad's width, turned with the pad (30°) and the part (90°)
+  near(e.hole_offset_x, 0.5 * Math.cos((120 * Math.PI) / 180), 'offset x');
+  near(e.hole_offset_y, 0.5 * Math.sin((120 * Math.PI) / 180), 'offset y');
+});

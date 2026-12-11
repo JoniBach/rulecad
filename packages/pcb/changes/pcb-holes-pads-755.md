@@ -16,7 +16,7 @@ bump: patch
   quarter, was put off by the turn between them (KiCad reads the offset in the pad's own frame). It is now written in
   the pad's frame, so KiCad's check and its fab files drill it where the design has it.
 - A pad description may give `rect.turn` (degrees, counter-clockwise): the pad turned on its part, its hole and slot
-  with it.
+  with it (its `w`, `h`, `offset` and `slot` as they are before the turn).
 
 Upgrading: a cloned board with a through-hole part turned by other than a quarter turn changes copper. Its turned
 pads now stand as the source has them, so their size and place on the board move (a square pad is square again, not
