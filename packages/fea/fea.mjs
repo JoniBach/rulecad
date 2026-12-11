@@ -1351,8 +1351,9 @@ function coarsePeak(g, density, surface, centre, load, loads) {
  *   (fea.coarse-stress) for each load whose peak surface stress is in a member under 8 cells through. deflection: the
  *   largest movement of any node in solid material, and where. thin: how much of the part is in members under 4 cells
  *   thick (thinShare), where a cell's stiffness is a rough figure. adrift: per load, the share of the solid nodes on
- *   pieces not joined to anything held (a loose piece lying beside the part; 0 when it is all one). Throws, with code
- *   fea.unheld, when over half the part is adrift or when a load acts on a loose piece; penal must be 1 or more.
+ *   pieces not joined to anything held, or that moved without limit (a loose piece lying beside the part; 0 when it is
+ *   all one). Throws, with code fea.unheld, when over half the part moved without limit or when a load acts on a
+ *   loose piece; penal must be 1 or more.
  */
 export function analyse({
   grid: g,
@@ -1402,13 +1403,34 @@ export function analyse({
       for (let d = 0; d < g.dim; d++) if (!(Math.abs(x[g.dim * n + d]) < 1e4 * span)) return true;
       return false;
     };
+  // Which nodes are on a piece joined to a held node, through cells stiffer than a millionth of solid. How far a loose
+  // piece moves goes with its load and the material: a light load on a stiff one (10 N on steel) moved it hundreds of
+  // metres, under the size `loose` reads as without limit, so a load is judged by what its piece is joined to as well.
+  const piece = Int32Array.from({ length: g.nodes }, (_, n) => n),
+    root = (n) => {
+      while (piece[n] !== n) n = piece[n] = piece[piece[n]];
+      return n;
+    };
+  for (let e = 0; e < g.cells; e++)
+    if (modulus[e] >= 1e-6 * E) {
+      const a = root(g.edof[e * g.cellDofs] / g.dim);
+      for (let k = 1; k < corners; k++) {
+        const b = root(g.edof[e * g.cellDofs + g.dim * k] / g.dim);
+        if (b !== a) piece[b] = a;
+      }
+    }
+  const heldPiece = new Uint8Array(g.nodes);
+  for (let i = 0; i < g.dofs; i++) if (fixed[i]) heldPiece[root(Math.floor(i / g.dim))] = 1;
+  const unjoined = (n) => !heldPiece[root(n)];
   const adrift = u.map((x, c) => {
     let solid = 0,
-      drifting = 0;
+      drifting = 0,
+      apart = 0;
     for (let n = 0; n < g.nodes; n++)
       if (solidNode[n]) {
         solid++;
         if (loose(x, n)) drifting++;
+        else if (unjoined(n)) apart++;
       }
     if (drifting > solid / 2)
       throw Object.assign(
@@ -1424,7 +1446,7 @@ export function analyse({
       if (!solidNode[n]) continue;
       let loaded = false;
       for (let d = 0; d < g.dim; d++) if (f[g.dim * n + d] && !fixed[g.dim * n + d]) loaded = true;
-      if (loaded && loose(x, n)) {
+      if (loaded && (loose(x, n) || unjoined(n))) {
         const at = position[n].map((v) => Math.round(v * 1000) / 1000);
         throw Object.assign(
           new Error(
@@ -1434,7 +1456,7 @@ export function analyse({
         );
       }
     }
-    return solid ? drifting / solid : 0;
+    return solid ? (drifting + apart) / solid : 0;
   });
   const centre = u.map((x) => stress(g, x, modulus, nu)),
     surface = u.map((x, c) => recover(g, x, modulus, nu, density, centre[c]));

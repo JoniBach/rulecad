@@ -77,10 +77,42 @@ test('a load on a piece not joined to the held part is fea.unheld, naming the lo
 
 test("a loose piece that carries no load is still the caller's business, and the share adrift is returned", () => {
   // the load on the held part, the loose piece (12 of 30 columns) lying beside it, as a disc in a mechanism: with no
-  // load on it, it stays where it lies, so nothing is adrift and the held part's figures are as they were
+  // load on it, it stays where it lies and the held part's figures are as they were; its share is counted as adrift
+  // (65 of the 150 solid nodes: x = 18 to 30 on the loose piece, x = 0 to 16 on the held one)
   const r = analyse(island(2, 'held'));
-  assert.deepEqual(r.adrift, [0]);
+  assert.equal(r.adrift.length, 1);
+  assert.ok(Math.abs(r.adrift[0] - 65 / 150) < 1e-12, `adrift ${r.adrift[0]}`);
   assert.ok(r.deflection[0].most > 0 && r.deflection[0].most < 100);
+});
+
+test('a light load on a loose piece of a stiff part is fea.unheld too', () => {
+  // 10 N on steel moves a loose piece some hundreds of metres, which is under what reads as "without limit" for a
+  // part 90 mm long; the piece is judged by what it is joined to, not only by how far it went
+  const nx = 30,
+    g = grid({ nx, ny: 4, nz: 4, h: 3 }),
+    across = new Int32Array(g.nodes);
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= 4; j++) for (let k = 0; k <= 4; k++) across[g.node(i, j, k)] = i;
+  const density = new Float64Array(g.cells),
+    fixed = new Uint8Array(g.dofs),
+    f = new Float64Array(g.dofs);
+  for (let e = 0; e < g.cells; e++) {
+    let i = nx;
+    for (let k = 0; k < 8; k++) i = Math.min(i, across[g.edof[e * g.cellDofs + 3 * k] / 3]);
+    density[e] = i < 16 || i >= 18 ? 1 : 0;
+  }
+  for (let j = 0; j <= 4; j++)
+    for (let k = 0; k <= 4; k++) for (let d = 0; d < 3; d++) fixed[3 * g.node(0, j, k) + d] = 1;
+  f[3 * g.node(nx, 2, 2) + 1] = -10;
+  const steel = { E: 200000, nu: 0.3 };
+  assert.throws(
+    () => analyse({ grid: g, density, material: steel, fixed, loads: [f], method: 'direct' }),
+    (e) => e.code === 'fea.unheld' && /\(90, 6, 6\)/.test(e.message),
+  );
+  // joined, the same bar bends by a few thousandths of a millimetre
+  density.fill(1);
+  const r = analyse({ grid: g, density, material: steel, fixed, loads: [f], method: 'direct' });
+  assert.ok(r.deflection[0].most > 1e-3 && r.deflection[0].most < 0.1);
+  assert.deepEqual(r.adrift, [0]);
 });
 
 test('a load spread onto empty cells beside the part, as well as onto it, is not a loose piece', () => {

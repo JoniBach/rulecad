@@ -10,8 +10,9 @@ bump: minor
   every node at 0: a part infinitely stiff and free of stress. When a solve runs out of steps, the message now names
   the tolerance as a cause beside the supports.
 - `analyse()` throws `fea.unheld` when a load acts on a piece not joined to anything held, naming the load and where
-  it acts (the error carries `load` and `at`). Before, unless over half the part was loose, it handed back a movement
-  of billions of millimetres with no word. A loose piece carrying no load, such as a disc lying in a mechanism, is
+  it acts (the error carries `load` and `at`). A piece is loose when no cell stiffer than a millionth of solid joins it
+  to a held node, or when it moved without limit. Before, unless over half the part was loose, it handed back a
+  movement of billions of millimetres (or, for a light load on a stiff part, hundreds of metres) with no word. A loose piece carrying no load, such as a disc lying in a mechanism, is
   still solved as before.
 - `grid()` refuses a cell side `h` that is not a number above 0, and `analyse()` a `penal` below 1, by name. Before,
   `h: 0` came out as "not held still", `h: -1` as a cell's stiffness below 0, and `penal: -3` made half-full cells
@@ -23,8 +24,8 @@ bump: minor
 
 ### Added
 
-- `analyse()` returns `adrift`: per load, the share of the part's solid nodes that moved without limit (0 when it is
-  all held).
+- `analyse()` returns `adrift`: per load, the share of the part's solid nodes on pieces not joined to anything held,
+  or that moved without limit (0 when it is all held).
 - The README's mesh table gives 3D its own column (a cantilever too stiff by 36%, 13%, 4.3% and 1.7% at 1, 2, 4 and
   8 cells through), and `analyse`'s documentation describes `thin` and `adrift`.
 

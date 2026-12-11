@@ -116,7 +116,7 @@ export function nodeGrid(g, o = {}) {
   if (!(g.pitch > 0) || !Number.isFinite(g.pitch))
     refuse('input', `grid.pitch is the spacing in mm, above 0 (got ${said(g.pitch)})`);
   const d = g.from.length,
-    reach = o.reach ?? Infinity,
+    reach = o?.reach ?? Infinity,
     countsAt = (pitch) => g.from.map((v, i) => Math.round(Math.abs(g.to[i] - v) / pitch)),
     nodesOf = (counts) => counts.reduce((t, c) => t * (c + 1), 1),
     candidatesAt = (pitch) => {
