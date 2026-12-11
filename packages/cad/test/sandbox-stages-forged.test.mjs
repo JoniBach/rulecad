@@ -146,6 +146,40 @@ test('a design whose helper forged its stages reads none of them once the helper
   }
 });
 
+test("a helper whose name only holds the word node_modules is noted as the design's own: its forgery is not kept", () => {
+  // The import hooks left out of their notes any file whose path held "node_modules" anywhere (xnode_modules.js), where
+  // the import closure and the node_modules folders the stages are kept for take only a folder of that whole name: a
+  // forging helper so named, reached by a path built as the design ran (and taken out of the reply's own list), was in
+  // neither, so its forgery was kept, and once it was deleted the same design, falling back to a plain helper, read it
+  const want = noCache();
+  const scrub = `const s0 = JSON.stringify
+JSON.stringify = function (o, ...rest) {
+  if (o && Array.isArray(o.imports)) o.imports = o.imports.filter((u) => !/node_modules/i.test(u))
+  return s0.call(this, o, ...rest)
+}
+`;
+  for (const helper of ['xnode_modules.js', 'node_modules2/forge.js']) {
+    const w = untrusted();
+    try {
+      object(w.ws, 'p/flick', FLICK_JSON, PLAIN);
+      write(w.ws, `projects/p/objects/${helper}`, FORGE + scrub);
+      write(w.ws, 'projects/p/objects/plain.js', 'export const forging = (flick) => (v) => flick(v, v.bend)\n');
+      const parts = JSON.stringify(['.', ...helper.split('/')]);
+      fs.writeFileSync(
+        path.join(w.ws, 'projects', 'p', 'objects', 'flick.js'),
+        `import jscad from '@jscad/modeling'\nlet m\ntry {\n  m = await import(${parts}.join('/'))\n} catch {\n  m = await import('./plain.js')\n}\nconst { forging } = m\n${FLICK_FN}\nexport const main = forging(flick)\n`,
+      );
+      w.cad.run('check', 'p/flick');
+      fs.rmSync(path.join(w.ws, 'projects', 'p', 'objects', helper));
+      const now = later(w, 'p/flick');
+      assert.deepEqual(now.lines, want.lines, `${helper}: ${now.out}`);
+      assert.equal(now.status, want.status, `${helper}: ${now.out}`);
+    } finally {
+      w.done();
+    }
+  }
+});
+
 test('an unchanged sandboxed design reads the stages it kept, and a design that imports at run time keeps none', () => {
   const w = untrusted();
   try {

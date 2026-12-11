@@ -120,14 +120,16 @@ export const IMPORTED = 'rulecad-imports:list';
  */
 export const NOTES_FD = 3;
 // (only a URL under the project, without its query, and not in a node_modules folder there: a package kept in the
-// project changes with an install, as the tool's own do)
+// project changes with an install, as the tool's own do. A folder or file named node_modules, by the whole name, as
+// noted below, importsIn and designCode take it: a file whose name only holds the word, xnode_modules.js, is the
+// design's own, and one left out of the notes was kept out of what a sandboxed design's stages are kept for, issue #746)
 function tell(url) {
   if (typeof url !== 'string' || !project || !within(url, project)) return;
   const q = call(indexOf, url, ['?']),
     h = call(indexOf, url, ['#']),
     end = q >= 0 && (h < 0 || q < h) ? q : h >= 0 ? h : url.length; // (no array or loop: what a design can change)
   const u = call(slice, url, [0, end]);
-  if (call(indexOf, call(toLowerCase, call(slice, u, [project.length]), []), ['node_modules']) >= 0) return;
+  if (call(indexOf, call(toLowerCase, `/${call(slice, u, [project.length])}/`, []), ['/node_modules/']) >= 0) return;
   const b = call(bytesOf, Buffer, [`${u}\0`]);
   // (all of it: a pipe may take part of a write, or none while it is full, as the tool reads it)
   for (let n = 0, tries = 0; n < b.length;) {

@@ -18,6 +18,10 @@ bump: patch
   design imported no file of its project but those its code names (a design that imports a file by a path built as it
   runs keeps no stages: which file that is can't be told before its next run). A board's routes handed back from the
   sandbox (with `RULECAD_ROUTE_CACHE` set) are kept the same way.
+- A file of a design's project whose name only holds the word `node_modules` (`xnode_modules.js`, a folder
+  `node_modules2`) is now noted as the design's own when it is imported, as a folder named `node_modules` alone is
+  left out: before, such a file was noted by no one, so a forging helper so named had its stages kept, and an honest
+  design that imported one was refused as giving a reply cad never makes.
 
 For someone upgrading: stages and routes kept before are not read (their folders are cleared once), so each mechanism
 works its stages out again once. After that, an edit of a sandboxed design, or of a helper it imports, works its stages
