@@ -1,6 +1,8 @@
 // What the machine's own weight and its payload do to it: the force and tipping moment each joint's bearing or printed
 // location takes, how far the links bend, how fast the arm rings, and what acceleration the motors can give it. Masses come
-// from the parts as drawn (volume and density) and the bought parts' rules. Findings in the assembly's shape.
+// from the parts as drawn (volume and density), the bought parts' rules, the loads the assembly declares with a mass and
+// the task's payload: one list (lib/carried.mjs pointMasses) that every check here, the motor checks and the guides'
+// carriage checks read. Findings in the assembly's shape.
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
@@ -10,8 +12,8 @@ import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
 import { materialOf } from './list.mjs';
-import { trainFrom, workingSpeed, atCurrent, carriedMasses } from './motors.mjs';
-import { axisOf, beyond, partMasses, loadAt as carriedLoadAt, driveLoadAt, countedFor } from './carried.mjs';
+import { trainFrom, workingSpeed, atCurrent } from './motors.mjs';
+import { axisOf, beyond, partMasses, pointMasses, loadAt, driveLoadAt, countedFor, massesCounted } from './carried.mjs';
 import { sample, chainOf } from './task.mjs';
 import { carriageChecks } from './guides.mjs';
 
@@ -61,20 +63,6 @@ function extent(tris) {
   return { lo, hi };
 }
 export { beyond };
-
-// Force and moment about a joint's origin, at one pose: the parts' masses and the task's payload (the sum the motor
-// checks read too, lib/carried.mjs)
-const loadAt = (motion, masses, payload, worlds, j, mul) =>
-  carriedLoadAt(
-    motion,
-    [
-      ...masses.map((m) => ({ item: m.item, kg: m.kg, point: m.centre })),
-      ...(payload ? [{ item: payload.item, kg: payload.kg, point: payload.point }] : []),
-    ],
-    worlds,
-    j,
-    mul,
-  );
 
 // The poses the machine will be in: the task's samples, the named poses, or each joint at its ends
 /** The poses the machine will be in: the task's samples, the named poses, or each joint at its ends; and as drawn. */
@@ -164,7 +152,15 @@ export function clipStress(tris, force, modulus, nu, cell) {
   return out;
 }
 
-export function momentChecks(s, f, helpers, masses, payload) {
+/**
+ * joint.moment: what each joint's bearings or printed clips take, at its worst pose, from the weight of every mass
+ * beyond it (lib/carried.mjs pointMasses: the parts, the declared loads with a mass, the task's payload), each finding
+ * saying what it counted. A guide's carriage is carriageChecks' (lib/guides.mjs). @param {object} s a built assembly
+ * @param {Function} f the findings' sink @param {{ placeItems: Function, mul: Function, jointValues: Function }} helpers
+ * @param {{ item: number, kg: number, point: number[], kind: string }[]} masses pointMasses' list
+ * @returns {Record<string, object>} each joint's loads at its worst pose
+ */
+export function momentChecks(s, f, helpers, masses) {
   const motion = s.motion,
     { placeItems, mul, jointValues } = helpers,
     specs = new Map((s.a.joints || []).map((j) => [j.id, j])),
@@ -184,7 +180,7 @@ export function momentChecks(s, f, helpers, masses, payload) {
     let worst = null;
     for (const p of poses) {
       const w = placeItems(motion, p.values),
-        L = loadAt(motion, masses, payload, w, j, mul);
+        L = loadAt(motion, masses, w, j, mul);
       if (!worst || L.tipping + L.radial / 50 > worst.L.tipping + worst.L.radial / 50) worst = { L, p, w };
     }
     if (!worst || !worst.L.carried) continue;
@@ -192,8 +188,9 @@ export function momentChecks(s, f, helpers, masses, payload) {
       spec = specs.get(j.id) ?? {},
       at = L.O,
       refs = { joint: j.id },
-      say = `${n3(L.carried * 1000, 0)} g carried: ${n3(L.tipping, 3)} N m tipping, ${n3(L.radial, 2)} N across and ${n3(L.axial, 2)} N along it, worst ${p.label}`,
-      values = { axial: L.axial, radial: L.radial, tipping: L.tipping, carried: L.carried };
+      counted = massesCounted(masses.filter((m) => beyond(motion, j, m.item))),
+      say = `${n3(L.carried * 1000, 0)} g carried: ${n3(L.tipping, 3)} N m tipping, ${n3(L.radial, 2)} N across and ${n3(L.axial, 2)} N along it, worst ${p.label} (${counted.text})`,
+      values = { axial: L.axial, radial: L.radial, tipping: L.tipping, carried: L.carried, counted: counted.values };
     out[j.id] = { ...values, pose: p.label };
     if (spec.support?.bearings?.length) {
       const rows = spec.support.bearings.map((id) => {
@@ -314,7 +311,15 @@ export function linkFE(tris, O, far, force, E, nu, cell) {
   return out;
 }
 
-export function deflectionChecks(s, f, helpers, masses, payload) {
+/**
+ * link.deflection and assembly.frequency: each link of the task's chain bent by FE under the weight of every mass beyond
+ * its joint (pointMasses' list, as momentChecks), at full stretch and folded; the drop at the tool, and the lowest mode
+ * from it. @param {object} s a built assembly with a task @param {Function} f the findings' sink
+ * @param {{ placeItems: Function, mul: Function, jointValues: Function }} helpers
+ * @param {{ item: number, kg: number, point: number[], kind: string }[]} masses pointMasses' list
+ * @returns {number} the drop at the tool, mm (0 where nothing was bent)
+ */
+export function deflectionChecks(s, f, helpers, masses) {
   if (!s.task) return 0;
   const motion = s.motion,
     { placeItems, mul, jointValues } = helpers,
@@ -352,6 +357,7 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
       rows = [];
     let total = 0,
       carried = 0,
+      counted = null,
       tool = x.point,
       dir = (() => {
         const g = motion.gravity || [0, 0, -1],
@@ -372,9 +378,8 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
         (p) => group.has(ids.indexOf(p.item)) && p.role !== 'support' && p.role !== 'reference',
       );
       if (!parts.length) return;
-      const m =
-        masses.filter((q) => beyond(motion, j, q.item)).reduce((t, q) => t + q.kg, 0) +
-        (payload && beyond(motion, j, payload.item) ? payload.kg : 0);
+      const on = masses.filter((q) => beyond(motion, j, q.item)),
+        m = on.reduce((t, q) => t + q.kg, 0);
       if (!m) return;
       const O = axisOf(motion, W, j, mul).O,
         nextJ = links[i + 1],
@@ -403,10 +408,10 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
         beyondLength = norm(sub(tool, end)),
         drop = fe.deflection + (1.5 * fe.deflection * beyondLength) / L;
       total += drop;
-      carried = Math.max(carried, m);
+      if (m > carried) [carried, counted] = [m, massesCounted(on)]; // (the first link's: it carries all the rest)
       rows.push({ link: ids[j.child], deflection: fe.deflection, at_tool: drop, cell: fe.cell, stress: fe.stress });
     });
-    return { label, total, carried, rows };
+    return { label, total, carried, counted, rows };
   };
   const stretch = at(far, 'at full stretch'),
     folded = at(near, 'folded'),
@@ -414,12 +419,12 @@ export function deflectionChecks(s, f, helpers, masses, payload) {
   if (!worst.rows.length) return 0;
   f(
     'info',
-    `the tool drops ${n3(worst.total, 3)} mm ${worst.label}: ${worst.rows.map((x) => `${x.link} ${n3(x.at_tool, 3)} mm`).join(', ')} (FE from the parts as drawn, cells ${worst.rows.map((x) => n3(x.cell, 1)).join(', ')} mm: a person can refine with "linkCell" on the joint's support)`,
+    `the tool drops ${n3(worst.total, 3)} mm ${worst.label}: ${worst.rows.map((x) => `${x.link} ${n3(x.at_tool, 3)} mm`).join(', ')} (FE from the parts as drawn, cells ${worst.rows.map((x) => n3(x.cell, 1)).join(', ')} mm: a person can refine with "linkCell" on the joint's support; ${worst.counted.text})`,
     null,
     {
       code: 'link.deflection',
       predict: { name: 'link.deflection', figure: `drop at ${s.task.tool}`, value: worst.total, unit: 'mm' },
-      values: { total: worst.total, rows: worst.rows, label: worst.label },
+      values: { total: worst.total, rows: worst.rows, label: worst.label, counted: worst.counted.values },
     },
   );
   const finds = [stretch, folded]
@@ -608,8 +613,8 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
 }
 
 // What the motors can do to the arm's inertia: the worst acceleration at the tool, and the time a move across the task
-// takes. The masses are everything the motors lift (lib/motors.mjs carriedMasses: the parts, the bought parts, the
-// declared masses, the task's payload), the sum motor.torque reads too. A revolute's limit is in °/s², a slide's in mm/s².
+// takes. The masses are everything the motors lift (lib/carried.mjs pointMasses: the parts, the bought parts, the
+// declared masses, the task's payload), the list motor.torque reads too. A revolute's limit is in °/s², a slide's in mm/s².
 export function accelChecks(s, f, helpers, carried) {
   const motion = s.motion,
     { placeItems, jointValues } = helpers;
@@ -702,30 +707,31 @@ function pinv2(J, v) {
   }
 }
 
+/**
+ * The load checks of an assembly with joints: each guide's carriages against their ratings, each joint's bearings or
+ * clips (joint.moment), the links' bending (link.deflection) and what the motors can accelerate (motor.accel). Every one
+ * reads the same list of masses, made once here at the pose the parts were built at (lib/carried.mjs pointMasses: the
+ * parts, the bought parts, the loads declared with a mass and the task's payload), the list the motor checks read too.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ placeItems: Function, mul: Function, jointValues: Function }} helpers
+ */
 export function loadChecks(s, f, helpers) {
   const motion = s.motion;
-  // a guide's carriages are held to their ratings whether or not the machine has a task: they carry what is on them
-  // (the masses' centres read against the frames of the pose the parts were built at, which a pose's own check is)
-  if (s.guides?.length && motion?.joints?.length)
-    carriageChecks(s, f, helpers, {
-      masses: massesOf(s, { ...helpers, jointValues: (m, p) => s.jointValues ?? helpers.jointValues(m, p) }),
-      beyond,
-      poses: posesOf(s, helpers.jointValues),
-    });
   if (!motion?.joints?.length) return;
+  // (the masses' centres read against the frames of the pose the parts were built at, as the motor checks read them)
+  const worlds = helpers.placeItems(motion, s.jointValues ?? helpers.jointValues(motion, motion.pose ?? undefined)),
+    parts = partMasses(s, worlds, materialOf(s.project).density),
+    masses = pointMasses(s, parts);
+  // a guide's carriages are held to their ratings whether or not the machine has a task: they carry what is on them
+  if (s.guides?.length) carriageChecks(s, f, helpers, { masses, beyond, poses: posesOf(s, helpers.jointValues) });
   // a driven joint is checked for what its motor can accelerate whether or not the assembly gives a task or gravity:
   // the parts weigh what they weigh, and gravity is down (-Z) unless the assembly says otherwise
-  const worlds = helpers.placeItems(motion, s.jointValues ?? helpers.jointValues(motion, motion.pose ?? undefined)),
-    carried = motion.drives?.length ? carriedMasses(s, worlds, materialOf(s.project)) : null;
+  const driven = motion.drives?.length;
   if (!(s.task || s.a.gravity)) {
-    if (carried) accelChecks(s, f, helpers, carried);
+    if (driven) accelChecks(s, f, helpers, masses);
     return;
   }
-  const masses = massesOf(s, helpers),
-    payload = s.task?.payload
-      ? { kg: s.task.payload, item: motion.items.findIndex((x) => x[0] === s.task.item), point: s.task.point }
-      : null;
-  const unknown = masses.filter((m) => !m.known).map((m) => m.id);
+  const unknown = parts.filter((m) => !m.known).map((m) => m.id);
   if (unknown.length && s.task)
     f(
       'warn',
@@ -733,10 +739,10 @@ export function loadChecks(s, f, helpers) {
       'masses unknown',
       { code: 'joint.moment.mass', refs: { items: unknown } },
     );
-  s.jointLoads = momentChecks(s, f, helpers, masses, payload);
+  s.jointLoads = momentChecks(s, f, helpers, masses);
   if (s.task?.payload != null || s.a.gravity) {
-    const d = deflectionChecks(s, f, helpers, masses, payload);
+    const d = deflectionChecks(s, f, helpers, masses);
     if (d && s.a.task?.deflection == null) s.task.deflection = d;
   }
-  if (carried) accelChecks(s, f, helpers, carried);
+  if (driven) accelChecks(s, f, helpers, masses);
 }

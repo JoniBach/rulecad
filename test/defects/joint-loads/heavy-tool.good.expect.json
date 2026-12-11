@@ -1,0 +1,7 @@
+{
+  "check": "joint-loads",
+  "about": "the same arm with nothing declared on it: its own 74 g, 0.12 N m of tipping, well inside the 6800's rating",
+  "code": "joint.moment",
+  "level": "pass",
+  "text": "counted: the parts' own 74 g)"
+}

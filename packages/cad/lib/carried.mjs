@@ -1,7 +1,8 @@
 // What a joint carries: every mass beyond it (the parts as drawn, the bought parts by their rules, the loads the
 // assembly declares, the task's payload) and the force and moment their weight puts on it. The motor checks
-// (motor.torque, motor.holds, lib/motors.mjs) and motor.accel (lib/loads.mjs) both read this one sum, so they cannot
-// disagree about what a motor lifts. It imports nothing of the kit's own, so both can import it without a loop.
+// (motor.torque, motor.holds, lib/motors.mjs), motor.accel, joint.moment and link.deflection (lib/loads.mjs) and the
+// guides' carriage checks (lib/guides.mjs carriageChecks) all read this one list (pointMasses), so they cannot disagree
+// about what a joint carries. It imports nothing of the kit's own, so all of them can import it without a loop.
 
 const G = 9.80665; // m/s²
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -120,6 +121,26 @@ export function pointMasses(s, parts) {
     if (item >= 0 && extra > 1e-12) out.push({ item, kg: extra, point: s.task.point, kind: 'payload' });
   }
   return out;
+}
+
+/**
+ * What a check of a joint, a link or a carriage counted, in words and figures: the parts' own mass, the declared loads'
+ * and the task's payload, of the masses it keeps (pointMasses' list, so every such check says the same of one design).
+ * @param {{ kg: number, kind: string }[]} masses pointMasses' list, or the part of it the check counted
+ * @returns {{ text: string, values: { parts: number, loads: number, payload: number } }} kg each
+ */
+export function massesCounted(masses) {
+  const kg = (kind) => masses.filter((m) => m.kind === kind).reduce((t, m) => t + m.kg, 0),
+    parts = kg('part'),
+    loads = kg('load'),
+    payload = kg('payload'),
+    grams = (x) => `${String(Number((x * 1000).toFixed(0)))} g`;
+  const bits = [
+    `the parts' own ${grams(parts)}`,
+    ...(loads ? [`${grams(loads)} declared`] : []),
+    ...(payload ? [`${grams(payload)} of payload`] : []),
+  ];
+  return { text: `counted: ${bits.join(', ')}`, values: { parts, loads, payload } };
 }
 
 /**

@@ -37,6 +37,7 @@ import { beamOf, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
+import { massesCounted } from './carried.mjs';
 import { fittingModel } from './fittings.mjs';
 
 const KEYS = {
@@ -1481,10 +1482,12 @@ function rodSpanCheck(spec, j, seen, f) {
 
 /**
  * Each carriage's loads against its ratings, at every pose the machine is in (its named poses, the guide's two ends among
- * them, and as drawn): the weight of everything it carries and the masses the assembly's loads hang on it, as a force
- * and a moment about the carriage's middle on the rail's top, in the carriage's frame. joint.moment fails past its
- * ratings (frames' carriageMargin). @param {object} s @param {Function} f
- * @param {{ placeItems: Function, jointValues: Function }} helpers @param {{ masses: object[], beyond: Function, poses: object[] }} known
+ * them, and as drawn): the weight of everything it carries (lib/carried.mjs pointMasses' list, the one the joint and
+ * motor checks read: the parts, the masses the assembly's loads hang on it and the task's payload), as a force and a
+ * moment about the carriage's middle on the rail's top, in the carriage's frame. joint.moment fails past its ratings
+ * (frames' carriageMargin), and says what it counted. @param {object} s @param {Function} f
+ * @param {{ placeItems: Function, jointValues: Function }} helpers
+ * @param {{ masses: { item: number, kg: number, point: number[], kind: string }[], beyond: Function, poses: object[] }} known
  */
 export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
   const motion = s.motion,
@@ -1501,9 +1504,8 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       wheels = spec._guide.kind === 'wheels',
       rods = spec._guide.kind === 'rods',
       ci = ids.indexOf(spec._guide.carriage),
-      hang = (motion.loads || [])
-        .filter((l) => l.mass != null)
-        .map((l) => ({ kg: l.mass, item: typeof l.item === 'number' ? l.item : ids.indexOf(l.item), frame: l.frame }));
+      on = masses.filter((q) => q.item === ci || beyond(motion, j, q.item)),
+      counted = massesCounted(on);
     const o = rods ? m.anchors.slide.at : wheels ? [0, 0, 0] : [0, 0, m.rail.height]; // (about the carriage's middle: a rail's on its top, a wheel plate's on the face, a rod carriage's on its rods' line)
     let worst = null;
     const seen = []; // (each pose's load on the carriage, for the rods' sag)
@@ -1525,26 +1527,15 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
         ];
         kg += mass;
       };
-      for (const q of masses)
-        if (q.item === ci || beyond(motion, j, q.item)) {
-          const Wq = W[q.item];
-          add(
-            q.kg,
-            [0, 1, 2].map(
-              (k) =>
-                Wq[4 * k] * q.centre[0] + Wq[4 * k + 1] * q.centre[1] + Wq[4 * k + 2] * q.centre[2] + Wq[4 * k + 3],
-            ),
-          );
-        }
-      for (const l of hang)
-        if (l.item === ci || beyond(motion, j, l.item)) {
-          const Wq = W[l.item],
-            at = [l.frame[3], l.frame[7], l.frame[11]];
-          add(
-            l.kg,
-            [0, 1, 2].map((k) => Wq[4 * k] * at[0] + Wq[4 * k + 1] * at[1] + Wq[4 * k + 2] * at[2] + Wq[4 * k + 3]),
-          );
-        }
+      for (const q of on) {
+        const Wq = W[q.item];
+        add(
+          q.kg,
+          [0, 1, 2].map(
+            (k) => Wq[4 * k] * q.point[0] + Wq[4 * k + 1] * q.point[1] + Wq[4 * k + 2] * q.point[2] + Wq[4 * k + 3],
+          ),
+        );
+      }
       const local = (v) => [0, 1, 2].map((k) => C[k] * v[0] + C[4 + k] * v[1] + C[8 + k] * v[2]); // (the carriage's axes, as rows of its frame's transpose)
       const load = { force: local(F), moment: local(M) },
         r = rods ? rodMargin(m, load) : wheels ? wheelMargin(m, load) : carriageMargin(m, load);
@@ -1558,7 +1549,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       [Mx, My, Mz] = load.moment;
     if (rods) {
       const b = r.bearings.find((x) => x.name === r.worst);
-      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried, worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rods, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded bearing, ${r.worst}, takes ${n3(b.radial, 1)} N against ${m.bearing}'s ${n3(r.rating, 0)} N static rating: ${n3(r.margin, 1)} times over${r.level === 'fail' ? ', past its rating' : ''} (a moment on a bush as a couple along it: an estimate)`;
+      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rods, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded bearing, ${r.worst}, takes ${n3(b.radial, 1)} N against ${m.bearing}'s ${n3(r.rating, 0)} N static rating: ${n3(r.margin, 1)} times over${r.level === 'fail' ? ', past its rating' : ''} (a moment on a bush as a couple along it: an estimate)`;
       f(r.level, text, r.level === 'pass' ? null : `${j.id}: bearings ${n3(r.margin, 1)}×`, {
         code: 'joint.moment',
         at: O,
@@ -1570,6 +1561,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
           worst: r.worst,
           margin: r.margin,
           carried: kg,
+          counted: counted.values,
           pose: p.label,
           rating: r.rating,
         },
@@ -1579,7 +1571,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
     if (wheels) {
       const w = r.wheels.find((x) => x.name === r.worst),
         rt = m.ratings;
-      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried, worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N on the plate, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded wheel, ${r.worst}, takes ${n3(w.radial, 1)} N across and ${n3(w.axial, 1)} N along its axle against ${n3(rt.radial, 1)} and ${n3(rt.axial, 1)} N: ${n3(r.margin, 2)} times over${r.level === 'fail' ? ', past its rating' : ''} (each wheel's rating from its plastic's contact pressure, and the loads shared out among the wheels: estimates)`;
+      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N on the plate, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded wheel, ${r.worst}, takes ${n3(w.radial, 1)} N across and ${n3(w.axial, 1)} N along its axle against ${n3(rt.radial, 1)} and ${n3(rt.axial, 1)} N: ${n3(r.margin, 2)} times over${r.level === 'fail' ? ', past its rating' : ''} (each wheel's rating from its plastic's contact pressure, and the loads shared out among the wheels: estimates)`;
       f(r.level, text, r.level === 'pass' ? null : `${j.id}: wheels ${n3(r.margin, 1)}×`, {
         code: 'joint.moment',
         at: O,
@@ -1591,6 +1583,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
           worst: r.worst,
           margin: r.margin,
           carried: kg,
+          counted: counted.values,
           pose: p.label,
           ratings: { radial: rt.radial, axial: rt.axial },
         },
@@ -1598,7 +1591,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       continue;
     }
     const c = m.carriage.ratings;
-    const text = `${spec._guide.carriage} (${m.carriage.variant}) on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried, worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rail, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m, against C0 ${c.C0} N, MR ${c.MR}, MP ${c.MP} and MY ${c.MY} N m: ${n3(r.margin, 2)} times over${r.level === 'fail' ? `, past its ${r.worst} rating` : ''} (each load over its rating, summed: an estimate of how they combine)`;
+    const text = `${spec._guide.carriage} (${m.carriage.variant}) on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rail, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m, against C0 ${c.C0} N, MR ${c.MR}, MP ${c.MP} and MY ${c.MY} N m: ${n3(r.margin, 2)} times over${r.level === 'fail' ? `, past its ${r.worst} rating` : ''} (each load over its rating, summed: an estimate of how they combine)`;
     f(r.level, text, r.level === 'pass' ? null : `${j.id}: carriage ${n3(r.margin, 1)}×`, {
       code: 'joint.moment',
       at: O,
@@ -1609,6 +1602,7 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
         ratios: r.ratios,
         margin: r.margin,
         carried: kg,
+        counted: counted.values,
         pose: p.label,
         ratings: c,
       },
