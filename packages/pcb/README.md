@@ -164,8 +164,8 @@ export function main(v) {
   its inner side, mid-way across its copper ring), checked against JLCPCB's rules for castellated holes instead of the edge clearance. A pad
   `{ rect: { w, h, offset, corner } }` is a rectangle round its hole, which can sit off-centre: its corners rounded by
   `corner` (0 for a square or rectangular pad), or with no `corner` rounded all the way, an oval. `rect.turn` (degrees,
-  counter-clockwise) turns the pad on its part, its hole and slot with it, and its `w` and `h` are its sides before
-  the turn (`clone` gives it for a part turned by other than a quarter turn).
+  counter-clockwise) turns the pad on its part, its hole and slot with it: its `w`, `h`, `offset` and `slot` are as
+  they are before the turn (`clone` gives it for a part turned by other than a quarter turn).
 - **Any board shape:** give `outline: [{ x, y }, ...]` in place of a centre and size. `shape.rounded(w, h, r)`,
   `shape.bevelled(w, h, b)`, `shape.circle(d)` and `shape.rect(w, h)` make common ones. The router keeps tracks
   inside the outline, and a check finds any pad outside it, by its whole copper: a rectangular pad by its corners, a
