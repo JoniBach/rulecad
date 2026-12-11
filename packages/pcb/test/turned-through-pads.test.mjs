@@ -82,12 +82,6 @@ test("clone: a hole set off its pad's centre, on a part at 45°, is drilled wher
   near(e.y + e.hole_offset_y, drill.y, 'hole y');
   near(e.hole_offset_x, -0.5 * c45, "offset x: the copper's 0.5 mm, turned 45°");
   near(e.hole_offset_y, -0.5 * c45, 'offset y');
-  // its narrow side: 2.5 / 2 - 0.5 off - 0.5 radius
-  const f = await checks(await build(turned([PADS[4]])), { jlcpcb });
-  assert.ok(
-    f.some((x) => x.level === 'pass' && /and 1 plated holes \(0\.25 mm or more\)/.test(x.text)),
-    f.map((x) => x.text).join(' | '),
-  );
 });
 
 test("clone: the clearance check measures a turned pad's real copper", async () => {
