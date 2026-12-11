@@ -273,8 +273,10 @@ function speedCheck(s, f) {
 }
 
 // Each joint's error terms: step resolution from its motor, what the assembly says of its play, its twist and so on, and a
-// guide's rail's (its parallelism, its carriage's play, the beam's straightness and sag)
-export function terms(s, c) {
+// guide's rail's (its parallelism, its carriage's play, the beam's straightness and sag). A belt's stretch is under the
+// push lib/belts.mjs beltLoads works out, where the caller hands it in (`stretch`, by joint), else under the drive's own
+// figure; a guide's beam sag is the frame's own where the caller hands in what frameChecks solved (`guideSag`, by guide)
+export function terms(s, c, stretch = null, guideSag = null) {
   const motion = s.motion,
     specs = new Map((s.a.joints || []).map((j) => [j.id, j]));
   return c.names.map((id) => {
@@ -291,7 +293,8 @@ export function terms(s, c) {
         note: `${n3(d.model.stepAngle, 3)}° at 1/${micro} step, ${n3(t.ratio, 1)}:1`,
       });
     }
-    const belt = motion.joints.find((x) => x.id === id)?.slide?.stretch;
+    const own = motion.joints.find((x) => x.id === id)?.slide?.stretch,
+      belt = own && { ...own, ...stretch?.get(id) };
     if (belt)
       out.push({
         term: 'belt stretch',
@@ -303,7 +306,7 @@ export function terms(s, c) {
       out.push({ term, value: s.num(expr), kind: kindOf(expr), expr });
     for (const x of spec?._guide?.terms ?? []) out.push({ term: x.term, value: x.value, kind: x.kind, note: x.note }); // (a guide's rail: mm along its travel, from its rule sets and the beam's)
     if (spec?._guide?.id) {
-      const fr = frameTerms(s, spec._guide);
+      const fr = frameTerms(s, spec._guide, guideSag);
       return {
         joint: id,
         terms: [...out.filter((x) => !fr.drop.includes(x.term)), ...fr.add],
@@ -319,9 +322,11 @@ export function terms(s, c) {
  * the frame where the frame checks ran, in place of the guide's own pinned-ends estimate), and is only as straight and
  * untwisted as its profile is made. Twist turns the carriage about the beam's axis, so it moves the tool by the angle
  * times the tool's distance from that axis. Rods and screws span between holders at their ends, so the beam's own form
- * does not reach them. @returns {{ add: object[], drop: string[] }} terms to add, and the guide's own to drop
+ * does not reach them. @param {object} s a built assembly @param {{ id: string, terms?: object[] }} g the guide
+ * @param {Map<string, object> | null} [guideSag] lib/framecheck.mjs frameChecks's guideSag, where the frame was solved
+ * @returns {{ add: object[], drop: string[] }} terms to add, and the guide's own to drop
  */
-export function frameTerms(s, g) {
+export function frameTerms(s, g, guideSag = null) {
   const none = { add: [], drop: [] },
     rec = (s.guides ?? []).find((x) => x.id === g.id);
   if (!rec?.beam || ['rods', 'screw'].includes(rec.kind)) return none;
@@ -332,7 +337,7 @@ export function frameTerms(s, g) {
   const add = [],
     drop = [],
     have = new Set((g.terms ?? []).map((x) => x.term)),
-    solved = s.frameGuideSag?.get(g.id);
+    solved = guideSag?.get(g.id);
   if (solved) {
     drop.push('beam sag');
     add.push({
@@ -413,18 +418,27 @@ function errorAt(c, q, list, extra) {
 // The worst-case error at one joint configuration
 export const jacobianError = (c, q, list, extra) => errorAt(c, q, list, extra).worst;
 
-export function accuracyOf(s) {
+/**
+ * The error budget over the task's samples. What the load checks work out is handed in, never read off the assembly:
+ * `deflection`, the links' drop at the tool (lib/loads.mjs loadChecks), else the task's own "deflection"; `stretch`,
+ * each belt's stretch under its push (lib/belts.mjs beltLoads); `guideSag`, each rail guide's beam sag where the frame
+ * was solved (lib/framecheck.mjs frameChecks), else the rail's own estimate.
+ * @param {object} s a built assembly with a task
+ * @param {{ deflection?: number | null, stretch?: Map<string, object> | null, guideSag?: Map<string, object> | null }} [worked]
+ */
+export function accuracyOf(s, { deflection = null, stretch = null, guideSag = null } = {}) {
   const { c, r } = sample(s),
-    list = terms(s, c),
-    at = r.samples.filter((x) => x.reachable).map((x) => ({ x, e: errorAt(c, x.q, list, s.task.deflection) }));
+    list = terms(s, c, stretch, guideSag),
+    drop = deflection ?? s.task.deflection,
+    at = r.samples.filter((x) => x.reachable).map((x) => ({ x, e: errorAt(c, x.q, list, drop) }));
   return { list, at, worst: at.reduce((a, b) => (b.e.worst > a.e.worst ? b : a), at[0]) };
 }
 
-function accuracyCheck(s, f, picture) {
+function accuracyCheck(s, f, picture, worked) {
   const t = s.task,
     code = 'task.accuracy';
   if (t.accuracy == null) return null;
-  const { list, at, worst } = accuracyOf(s);
+  const { list, at, worst } = accuracyOf(s, worked);
   if (!worst) return null;
   const big = [...worst.e.parts].sort((a, b) => b.mm - a.mm)[0],
     soft = worst.e.parts.filter((p) => p.kind === 'estimate');
@@ -515,8 +529,13 @@ function pictures(s, errors) {
   return out;
 }
 
-/** The task's findings, in the assembly's shape. */
-export function taskChecks(s, f) {
+/**
+ * The task's findings, in the assembly's shape.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ deflection?: number | null, stretch?: Map<string, object> | null, guideSag?: Map<string, object> | null }}
+ *   [worked] what the load, belt and frame checks worked out, for the accuracy budget (accuracyOf)
+ */
+export function taskChecks(s, f, worked = {}) {
   if (!s.task) return;
   const relative = (x) => x && x.replace(`${paths.preview(s.project, '')}/`, '');
   let drawn = null;
@@ -527,10 +546,10 @@ export function taskChecks(s, f) {
   } catch (e) {
     return f('fail', `task: ${e.message}`, 'task: no chain', { code: 'task.chain' });
   }
-  const pic = pictures(s, s.task.accuracy != null ? accuracyOf(s).at : null);
+  const pic = pictures(s, s.task.accuracy != null ? accuracyOf(s, worked).at : null);
   reachCheck(s, f, relative(pic?.reach));
   speedCheck(s, f);
-  accuracyCheck(s, f, relative(pic?.error));
+  accuracyCheck(s, f, relative(pic?.error), worked);
   return drawn;
 }
 

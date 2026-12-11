@@ -11,11 +11,16 @@ import {
   gaitBlocks,
 } from '@rulecad/robots';
 import { gaitSequence } from './gait.mjs';
+import { plannedAccel } from './loads.mjs';
+import { beltLoads } from './belts.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { chainOf, accuracyOf, sample, jacobianError } from './task.mjs';
 import { paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
 
+// The acceleration a description carries where the task gives none and its motors give no figure to plan on (a rule
+// set with no rotor inertia), in mm/s²: frame.ramp's default too (lib/framecheck.mjs)
+const DEFAULT_ACCEL = 500;
 const num = Number.isFinite,
   r6 = (x) => +Number(x).toFixed(6),
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
@@ -146,6 +151,14 @@ export function slotsOf(a, c) {
 export function machineOf(s) {
   if (!s.task && s.gait) return gaitMachineOf(s);
   if (!s.task) throw new Error(`${s.project}/${s.name} has no "task" and no "gait": a machine says what it is for`);
+  // the acceleration cad check plans from the motors' limits (lib/loads.mjs plannedAccel, the task.time finding's
+  // figure), worked out here too, so the description does not depend on a check having run first; a joint whose motor
+  // stalls is refused, as no acceleration moves it
+  const plan = plannedAccel(s);
+  if (plan.stalls.length)
+    throw new Error(
+      `${s.project}/${s.name}: ${plan.stalls.join(' and ')} stall${plan.stalls.length > 1 ? '' : 's'}: the motor${plan.stalls.length > 1 ? 's' : ''} cannot hold the load, so there is no machine to describe. cad check ${s.project}/${s.name} says by how much (motor.accel): a stronger motor, more reduction or a lighter load`,
+    );
   const c = chainOf(s),
     motion = s.motion;
   const axes = c.names.map((id) => axisOf(s, id));
@@ -170,7 +183,7 @@ export function machineOf(s) {
       volume: s.a.task.volume ?? null,
       speed: s.task.speed,
       accuracy: s.task.accuracy,
-      accel: s.task.accel ?? 500,
+      accel: plan.accel ?? DEFAULT_ACCEL,
       ...(s.task.blockTime ? { blockTime: s.task.blockTime } : {}),
     },
     ...(pen ? { pen } : {}),
@@ -394,7 +407,7 @@ export function plot(s, svg, { tolerance, name } = {}) {
     ...(m.task.blockTime ? { minBlockTime: m.task.blockTime } : {}),
   });
   // The pen-down lines, with what the budget predicts along them
-  const { list } = s.task.accuracy != null ? accuracyOf(s) : { list: null },
+  const { list } = s.task.accuracy != null ? accuracyOf(s, { stretch: beltLoads(s).stretch }) : { list: null },
     drawn = plan.moves
       .filter((x) => x.kind === 'draw')
       .map((x) => ({

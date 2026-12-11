@@ -16,6 +16,8 @@ import { trainFrom, workingSpeed, atCurrent } from './motors.mjs';
 import { axisOf, beyond, partMasses, pointMasses, loadAt, driveLoadAt, countedFor, massesCounted } from './carried.mjs';
 import { sample, chainOf } from './task.mjs';
 import { carriageChecks } from './guides.mjs';
+import { loadsOn } from './belts.mjs';
+import * as modelLink from '@rulecad/model-link';
 
 const G = 9.80665,
   sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -612,33 +614,49 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
   return alpha;
 }
 
-// What the motors can do to the arm's inertia: the worst acceleration at the tool, and the time a move across the task
-// takes. The masses are everything the motors lift (lib/carried.mjs pointMasses: the parts, the bought parts, the
-// declared masses, the task's payload), the list motor.torque reads too. A revolute's limit is in °/s², a slide's in mm/s².
-export function accelChecks(s, f, helpers, carried) {
-  const motion = s.motion,
-    { placeItems, jointValues } = helpers;
-  if (!motion.drives?.length) return null;
-  const c = s.task ? chainOf(s) : null,
-    // with no task, one finding a motor, named for the far end of its train (the joint that turns slowest, the reel or
-    // the output of its gears), as jointAccel sums the whole train
-    names = c
-      ? c.names
-      : motion.drives
-          .map((d) => motion.joints.filter((j) => j.id === d.joint || trainFrom(motion, j.id).root === d.joint))
-          .filter((t) => t.length)
-          .map(
-            (t) =>
-              t.reduce((a, b) => (trainFrom(motion, b.id).ratio > trainFrom(motion, a.id).ratio + 1e-9 ? b : a)).id,
-          ),
-    base = placeItems(motion, s.jointValues ?? jointValues(motion, motion.pose ?? undefined)),
-    poses = posesOf(s, jointValues).slice(0, 30),
-    loads = motion.loads || [],
-    limits = [];
-  for (const id of names) limits.push(jointAccel(s, f, helpers, carried, { id, base, poses, loads }));
-  if (!s.task || limits.some((x) => x == null)) return limits;
-  const { r } = sample(s),
-    frame = s.task.sheet ? s.task : null;
+// The plans worked out, one for each built assembly: plannedAccel depends only on the assembly as built
+const plans = new WeakMap();
+const MODEL_LINK = { placeItems: modelLink.placeItems, jointValues: modelLink.jointValues, mul: modelLink.mul };
+
+/**
+ * The acceleration a task is planned at, and what the motors can give each joint: the one figure cad check says
+ * (task.time) and cad machine writes. Pure: it reads the built assembly and writes nothing on it (issue #471), and the
+ * same object comes back for the same assembly whichever caller asks first, so treat it as read only.
+ *
+ * The masses are everything the motors lift (lib/carried.mjs pointMasses), at the pose the parts were built at; the
+ * loads are those declared on joints and each belt's push (lib/belts.mjs loadsOn). The order rule: a belt's push is at
+ * the guide's or the task's own acceleration (or the belt default), never at the planned one, so the plan counts the
+ * push and the push never counts the plan.
+ *
+ * `given` is the task's own "accel"; `planned` 0.7 of the worst acceleration the motors give at the tool over the
+ * task's samples (0 where a motor stalls), or null where there is no task or a joint has no figure (a motor whose rule
+ * set gives no rotor inertia); `accel` is the given figure, else the planned one. `stalls` names each joint whose motor
+ * cannot hold its load. `findings` are motor.accel's, as accelChecks gives them.
+ * @param {object} s a built assembly
+ * @param {{ placeItems: Function, jointValues: Function, mul: Function }} [helpers] @rulecad/model-link's, the default
+ * @returns {{ given: number | null, planned: number | null, accel: number | null, limit: number | null,
+ *   joints: { joint: string, alpha: number | null }[], stalls: string[], findings: any[][],
+ *   move: { length: number, time: number } | null }}
+ */
+export function plannedAccel(s, helpers = MODEL_LINK) {
+  if (!plans.has(s)) plans.set(s, planOf(s, helpers));
+  return plans.get(s);
+}
+
+// The names of the joints whose motors are checked: the task's chain, or with no task one a motor, named for the far
+// end of its train (the joint that turns slowest, the reel or the output of its gears), as jointAccel sums the train
+function namesOf(s, motion) {
+  if (s.task) return chainOf(s).names;
+  return motion.drives
+    .map((d) => motion.joints.filter((j) => j.id === d.joint || trainFrom(motion, j.id).root === d.joint))
+    .filter((t) => t.length)
+    .map((t) => t.reduce((a, b) => (trainFrom(motion, b.id).ratio > trainFrom(motion, a.id).ratio + 1e-9 ? b : a)).id);
+}
+
+// The worst acceleration at the tool over the task's samples, in every direction in the plane, from each joint's limit
+function toolLimit(s, names, limits) {
+  const c = chainOf(s),
+    { r } = sample(s);
   let worst = Infinity;
   for (const x of r.samples)
     if (x.reachable) {
@@ -655,32 +673,58 @@ export function accelChecks(s, f, helpers, carried) {
         worst = Math.min(worst, k);
       }
     }
-  if (worst === Infinity) return limits;
-  const accel = 0.7 * worst;
-  s.task.accel = s.a.task.accel != null ? s.num(s.a.task.accel) : accel;
-  void frame;
+  return { worst, r };
+}
+
+function planOf(s, helpers) {
+  const motion = s.motion,
+    given = s.task?.accel ?? null,
+    none = { given, planned: null, accel: given, limit: null, joints: [], stalls: [], findings: [], move: null };
+  if (!motion?.drives?.length || !motion.joints?.length) return none;
+  const { placeItems: place, jointValues: values } = helpers,
+    base = place(motion, s.jointValues ?? values(motion, motion.pose ?? undefined)),
+    carried = pointMasses(s, partMasses(s, base, materialOf(s.project).density)),
+    poses = posesOf(s, values).slice(0, 30),
+    loads = loadsOn(s),
+    names = namesOf(s, motion),
+    findings = [],
+    note = (...x) => findings.push(x),
+    limits = names.map((id) => jointAccel(s, note, helpers, carried, { id, base, poses, loads })),
+    joints = names.map((joint, i) => ({ joint, alpha: limits[i] })),
+    stalls = names.filter((_, i) => limits[i] === 0),
+    plan = { ...none, joints, stalls, findings };
+  if (!s.task || limits.some((x) => x == null)) return plan;
+  const { worst, r } = toolLimit(s, names, limits);
+  if (worst === Infinity) return plan;
+  const planned = 0.7 * worst,
+    accel = given ?? planned;
+  let move = null;
   if (s.task.speed != null) {
-    const L = s.task.sheet
-        ? Math.hypot(
-            ...(() => {
-              const c0 = r.summary.corners;
-              const a = c0[0].point,
-                b = c0[2].point;
-              return sub(a, b);
-            })(),
-          )
-        : 100,
-      v = s.task.speed,
-      a = s.task.accel,
-      t = L > (v * v) / a ? v / a + L / v : 2 * Math.sqrt(L / a);
+    // a move across the sheet's diagonal (or 100 mm), speeding up and slowing down at the planned acceleration
+    const c0 = r.summary.corners,
+      L = s.task.sheet ? Math.hypot(...sub(c0[0].point, c0[2].point)) : 100,
+      v = s.task.speed;
+    move = { length: L, time: L > (v * v) / accel ? v / accel + L / v : 2 * Math.sqrt(L / accel) };
+  }
+  return { ...plan, planned, accel, limit: worst, move };
+}
+
+// What the motors can do to the arm's inertia: what each joint's motor can accelerate it at (motor.accel), and the time
+// a move across the task takes (task.time). The figures are plannedAccel's: the masses are everything the motors lift
+// (lib/carried.mjs pointMasses: the parts, the bought parts, the declared masses, the task's payload), the list
+// motor.torque reads too. A revolute's limit is in °/s², a slide's in mm/s².
+export function accelChecks(s, f, helpers) {
+  if (!s.motion?.drives?.length) return null;
+  const plan = plannedAccel(s, helpers);
+  for (const x of plan.findings) f(...x);
+  if (plan.move)
     f(
       'info',
-      `a move across the task (${n3(L, 0)} mm) takes ${n3(t, 2)} s, at up to ${n3(worst, 0)} mm/s² at the tool, planned at ${n3(s.task.accel, 0)}`,
+      `a move across the task (${n3(plan.move.length, 0)} mm) takes ${n3(plan.move.time, 2)} s, at up to ${n3(plan.limit, 0)} mm/s² at the tool, planned at ${n3(plan.accel, 0)}`,
       null,
-      { code: 'task.time', values: { time: t, accel: s.task.accel, limit: worst } },
+      { code: 'task.time', values: { time: plan.move.time, accel: plan.accel, limit: plan.limit } },
     );
-  }
-  return limits;
+  return plan;
 }
 function pinv2(J, v) {
   // Minimum-norm joint rates for a tool velocity, from a 2-row or 3-row Jacobian
@@ -712,8 +756,12 @@ function pinv2(J, v) {
  * clips (joint.moment), the links' bending (link.deflection) and what the motors can accelerate (motor.accel). Every one
  * reads the same list of masses, made once here at the pose the parts were built at (lib/carried.mjs pointMasses: the
  * parts, the bought parts, the loads declared with a mass and the task's payload), the list the motor checks read too.
+ * They write nothing on the assembly: what they work out comes back, for the checks after them to be handed.
  * @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, mul: Function, jointValues: Function }} helpers
+ * @returns {{ jointLoads: Record<string, object> | null, deflection: number | null, plan: ReturnType<typeof plannedAccel> | null } | undefined}
+ *   each joint's loads at its worst pose, the drop at the tool the accuracy budget counts (the task's own "deflection"
+ *   where it gives one, else the links' bending worked out here, else null) and the acceleration plan
  */
 export function loadChecks(s, f, helpers) {
   const motion = s.motion;
@@ -727,10 +775,8 @@ export function loadChecks(s, f, helpers) {
   // a driven joint is checked for what its motor can accelerate whether or not the assembly gives a task or gravity:
   // the parts weigh what they weigh, and gravity is down (-Z) unless the assembly says otherwise
   const driven = motion.drives?.length;
-  if (!(s.task || s.a.gravity)) {
-    if (driven) accelChecks(s, f, helpers, masses);
-    return;
-  }
+  if (!(s.task || s.a.gravity))
+    return { jointLoads: null, deflection: null, plan: driven ? accelChecks(s, f, helpers) : null };
   const unknown = parts.filter((m) => !m.known).map((m) => m.id);
   if (unknown.length && s.task)
     f(
@@ -739,10 +785,11 @@ export function loadChecks(s, f, helpers) {
       'masses unknown',
       { code: 'joint.moment.mass', refs: { items: unknown } },
     );
-  s.jointLoads = momentChecks(s, f, helpers, masses);
+  const jointLoads = momentChecks(s, f, helpers, masses);
+  let deflection = null;
   if (s.task?.payload != null || s.a.gravity) {
     const d = deflectionChecks(s, f, helpers, masses);
-    if (d && s.a.task?.deflection == null) s.task.deflection = d;
+    if (d && s.a.task?.deflection == null) deflection = d;
   }
-  if (driven) accelChecks(s, f, helpers, masses);
+  return { jointLoads, deflection, plan: driven ? accelChecks(s, f, helpers) : null };
 }

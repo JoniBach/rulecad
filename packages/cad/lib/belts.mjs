@@ -1,13 +1,18 @@
 // A belt guide's load, worked out once the assembly is built: the carriage and everything it carries, pushed at the
-// carriage's acceleration (the guide's accel, else the task's, else BELT_DEFAULTS.accel). That force goes on the drive's
-// joint as a load, so the motor's checks hold the motor to it through the belt's ratio (motor.torque, motor.speed), and
+// carriage's acceleration (the guide's accel, else the task's, else BELT_DEFAULTS.accel). That force is a load on the
+// drive's joint, so the motor's checks hold the motor to it through the belt's ratio (motor.torque, motor.speed), and
 // the belt's stretch under it is a term of the error budget (task.mjs reads the joint's slide). Where the travel is not
 // level, the belt also carries the weight's part along it all the time: belt.tension and the stretch read the two
 // together (the motor's checks already have the weight, from the loads). Units: kg, mm/s², N.
+//
+// beltLoads returns what it works out and writes nothing on the assembly (issue #471): each check that needs the belt's
+// push is handed it (motorChecks, guideFindings, taskChecks) or asks for it here (loadsOn), so the checks give the same
+// findings in any order. The order rule: a belt's push is at the guide's or the task's own acceleration, or the
+// default, never at the acceleration the motor checks plan (lib/loads.mjs plannedAccel), which itself counts the push.
 import { BELT_DEFAULTS, beltRub } from '@rulecad/frames';
-import { massesOf, beyond } from './loads.mjs';
-import { axisOf } from './motors.mjs';
-import { pointMasses } from './carried.mjs';
+import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { axisOf, beyond, partMasses, pointMasses } from './carried.mjs';
+import { materialOf } from './list.mjs';
 
 const G = 9.80665;
 const invAt = (W, p) => {
@@ -36,17 +41,38 @@ function boxIn(W, parts) {
   return Number.isFinite(lo[0]) ? { lo, hi } : null;
 }
 
+const HELPERS = { placeItems, jointValues, mul };
+// worked out once for each built assembly: what beltLoads gives depends only on the assembly as built
+const known = new WeakMap();
+
 /**
- * Each belt guide's carried mass and the force that pushes it, added to the motion's loads and to the drive's stretch.
- * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * Each belt guide's carried mass and the force that pushes it: the loads on the drives' joints, each guide's figures
+ * (what belt.tension and belt.rub say) and each joint's belt stretch under the push. Nothing is written on the assembly;
+ * the same object comes back for the same assembly, so treat it as read only.
+ * @param {object} s a built assembly
+ * @param {{ placeItems: Function, jointValues: Function, mul: Function }} [helpers] @rulecad/model-link's, the default
+ * @returns {{ loads: object[], guides: Map<string, object>, stretch: Map<string, { load: number, length: number }> }}
  */
-export function beltLoads(s, helpers) {
+export function beltLoads(s, helpers = HELPERS) {
+  if (!known.has(s)) known.set(s, workOut(s, helpers));
+  return known.get(s);
+}
+
+/**
+ * The loads on an assembly's joints: those it declares ("loads") and each belt's push at its carriage.
+ * @param {object} s a built assembly @param {ReturnType<typeof beltLoads>} [belts] beltLoads(s), when the caller has it
+ * @returns {object[]}
+ */
+export const loadsOn = (s, belts = beltLoads(s)) => [...(s.motion?.loads ?? []), ...belts.loads];
+
+function workOut(s, helpers) {
   const motion = s.motion,
-    belts = (s.guides ?? []).filter((x) => x.kind === 'belt');
-  if (!motion || !belts.length) return;
+    belts = (s.guides ?? []).filter((x) => x.kind === 'belt'),
+    out = { loads: [], guides: new Map(), stretch: new Map() };
+  if (!motion || !belts.length) return out;
   const ids = motion.items.map((x) => x[0]),
-    masses = pointMasses(s, massesOf(s, helpers)),
-    worlds = helpers.placeItems(motion, helpers.jointValues(motion, motion.pose ?? undefined));
+    worlds = helpers.placeItems(motion, helpers.jointValues(motion, motion.pose ?? undefined)),
+    masses = pointMasses(s, partMasses(s, worlds, materialOf(s.project).density));
   const g = motion.gravity || [0, 0, -1],
     gn = Math.hypot(...g);
   for (const r of belts) {
@@ -68,17 +94,17 @@ export function beltLoads(s, helpers) {
       cos = (Z[0] * g[0] + Z[1] * g[1] + Z[2] * g[2]) / (Math.hypot(...Z) * gn),
       along = Math.abs(cos) > 1e-9 ? cos : 0,
       weight = kg * G * Math.abs(along);
-    Object.assign(r, {
+    const fig = {
       carried: kg,
       accelUsed: accel,
       accelFrom: r.accel != null ? 'the guide' : s.task?.accel != null ? 'the task' : 'BELT_DEFAULTS.accel',
       force,
       weight,
-    });
+    };
+    out.guides.set(r.id, fig);
     // the push, either way along the travel (motors.mjs adds it in the worse direction); off level, the parts' own weight
     // along it too, signed as gravity's (the declared loads' weight the motor checks read from their masses)
-    motion.loads = [
-      ...(motion.loads ?? []).filter((l) => l.belt !== r.id && l.beltWeight !== r.id),
+    out.loads.push(
       { joint: j.id, value: force, note: `${r.id}: ${(kg * 1000).toFixed(0)} g pushed at ${accel} mm/s²`, belt: r.id },
       ...(along && own
         ? [
@@ -90,8 +116,8 @@ export function beltLoads(s, helpers) {
             },
           ]
         : []),
-    ];
-    if (j.slide?.stretch) Object.assign(j.slide.stretch, { load: force + weight, length: r.layout.span });
+    );
+    if (j.slide?.stretch) out.stretch.set(j.id, { load: force + weight, length: r.layout.span });
     // what else the carriage carries, by its box: held against the belt's runs through the travel (belt.rub), as the
     // beam, the rail, the carriage and the clamp are
     const kb = ids.indexOf(r.items.belt),
@@ -108,6 +134,7 @@ export function beltLoads(s, helpers) {
       if (b) carried.push({ part: id, lo: [b.lo[0] - xc, b.lo[1], b.lo[2]], hi: [b.hi[0] - xc, b.hi[1], b.hi[2]] });
     });
     if (carried.length)
-      Object.assign(r, { rub: beltRub(r.layout, { carried }), carriedParts: carried.map((x) => x.part) });
+      Object.assign(fig, { rub: beltRub(r.layout, { carried }), carriedParts: carried.map((x) => x.part) });
   }
+  return out;
 }

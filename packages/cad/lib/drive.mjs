@@ -5,6 +5,7 @@ import { jointValues, placeItems, mul } from '@rulecad/model-link';
 import { axisFrame, sliceAt } from './seats.mjs';
 import { loops } from './mesh.mjs';
 import { trainFrom, axisOf } from './motors.mjs';
+import { loadsOn } from './belts.mjs';
 
 const fmt = (n) => +Number(n).toFixed(3);
 const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
@@ -23,7 +24,7 @@ export function drivePlan(s, { turns } = {}) {
     d?.joint ?? motion.joints.find((j) => !j.follow && motion.joints.some((x) => x.follow?.[0] === j.id))?.id;
   if (!root) return null;
   const load =
-    (motion.loads || []).find((l) => l.joint)?.joint ??
+    loadsOn(s).find((l) => l.joint)?.joint ??
     motion.joints
       .filter((j) => trainFrom(motion, j.id).root === root && j.id !== root)
       .sort((a, b) => trainFrom(motion, b.id).ratio - trainFrom(motion, a.id).ratio)[0]?.id ??

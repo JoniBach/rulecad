@@ -441,10 +441,10 @@ test('guides: a belt X axis on a 2020 built by the edit commands, an MGN12H carr
         path.join(ws, 'probe.mjs'),
         `
       const lib = (f) => import(${JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '../lib')).href)} + '/' + f);
-      const { buildAssembly, checkAssembly } = await lib('assembly.mjs'), { shoppingList } = await lib('list.mjs'), { terms } = await lib('task.mjs'), { motorModel, performance } = await import('@rulecad/motors');
+      const { buildAssembly, checkAssembly } = await lib('assembly.mjs'), { shoppingList } = await lib('list.mjs'), { terms } = await lib('task.mjs'), { beltLoads } = await lib('belts.mjs'), { motorModel, performance } = await import('@rulecad/motors');
       const s = await buildAssembly('axes/${name}'), findings = checkAssembly(s), l = shoppingList(s);
       console.log(JSON.stringify({ bought: l.bought.map((b) => [b.qty, b.set, b.part, b.length ?? null]), printed: l.printed.map((p) => [p.id, p.grams]), fasteners: l.fasteners.map((x) => [x.qty, x.fastener]),
-        terms: terms(s, { names: ['g1-1'] })[0].terms.map((x) => [x.term, x.kind, x.value]), torque600: performance(motorModel('nema17'), { speed: 600 }).motor.torque,
+        terms: terms(s, { names: ['g1-1'] }, beltLoads(s).stretch)[0].terms.map((x) => [x.term, x.kind, x.value]), torque600: performance(motorModel('nema17'), { speed: 600 }).motor.torque,
         findings: findings.map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
       process.exit(0);
     `,

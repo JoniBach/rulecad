@@ -21,7 +21,8 @@
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
-import { massesOf } from './loads.mjs';
+import { massesOf, plannedAccel } from './loads.mjs';
+import { loadsOn } from './belts.mjs';
 import { axisOf, workingSpeed, trainFrom, atCurrent, mountTorque } from './motors.mjs';
 import { joinStiffness, PANEL_DEFAULTS } from '@rulecad/frames';
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
@@ -617,7 +618,7 @@ export function frameModelOf(s, helpers) {
   // mounted on: each in every pose, one way and then the other (none says which way it acts). A belt's share of its
   // carriage's own weight along the travel is that weight, already on the frame, so it is not counted again
   const onJoints = [];
-  for (const l of motion.loads || []) {
+  for (const l of loadsOn(s)) {
     if (l.joint == null || l.beltWeight || !(Math.abs(l.value) > 0)) continue;
     const j = motion.joints.find((x) => x.id === l.joint),
       mt = j ? mountOf(j.child) : null;
@@ -1400,6 +1401,9 @@ function ownSagAlong(r, beam, held, down) {
  * frame.deflection, frame.stress and frame.buckling on a built assembly, and frame.solve saying what the frame's model
  * holds and what it leaves out. @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * @returns {{ model: object, results: object[], pushes: object[], guideSag: Map<string, { sag: number, rigid: number,
+ *   pose: string, restsOn: string, beam: string }> } | null} the solve, and each rail guide's beam sag (by the guide's
+ *   id) for guideBudgetFindings and the task's error budget; null where the frame is not solved
  */
 export function frameChecks(s, f, helpers) {
   let fm;
@@ -1624,6 +1628,9 @@ export function frameChecks(s, f, helpers) {
       w = worst((r) => ({ sag: sagAt(r, n, down) }));
     report(`${p.beam.id} at ${p.where}`, p.where, p.beam, w, null, null, fm.nodes[n]);
   }
+  // each rail guide's beam sag, kept for the error budget (guide.budget and the task's terms, lib/task.mjs frameTerms):
+  // returned, not written on the assembly, so the checks that read it are handed it (#471)
+  const guideSag = new Map();
   for (const g of fm.guides) {
     const w = worst((r) => sagAlong(r, g.beam, g.from, g.to, down)),
       own = g.tolerance
@@ -1641,8 +1648,7 @@ export function frameChecks(s, f, helpers) {
       null,
       add(g.beam.A, scale(g.beam.u, w.z)),
     );
-    // kept for the error budget: the task's terms take the beam's sag along the guide from here (lib/task.mjs terms)
-    (s.frameGuideSag ??= new Map()).set(g.id, {
+    guideSag.set(g.id, {
       sag: sagR(w.sag),
       rigid: sagR(w.rigid),
       pose: w.case.label,
@@ -1957,7 +1963,7 @@ export function frameChecks(s, f, helpers) {
     } catch (e) {
       f('info', `which beams can be printed is not found: ${e.message}`, null, { code: 'beam.printable' });
     }
-  return { model: fm, results, pushes };
+  return { model: fm, results, pushes, guideSag };
 }
 
 /**
@@ -2252,13 +2258,21 @@ export function excitesOf(s) {
       });
     }
   if (s.task?.speed) {
-    const acc = s.task.accel ?? FRAME_CHECK.ramp.value,
+    // (the acceleration the task is planned at, the figure cad check says and cad machine writes: the task's own, else
+    // what its motors give, else frame.ramp)
+    const planned = plannedAccel(s).accel,
+      acc = planned ?? FRAME_CHECK.ramp.value,
       t = s.task.speed / acc;
     excites.push({
       kind: 'move',
       what: `the task's moves, ramping to ${n3(s.task.speed, 1)} mm/s in ${n3(t, 3)} s`,
       Hz: 1 / t,
-      from: s.task.accel != null ? "the task's speed and accel" : "the task's speed and frame.ramp",
+      from:
+        s.task.accel != null
+          ? "the task's speed and accel"
+          : planned != null
+            ? "the task's speed and the acceleration its motors are planned at"
+            : "the task's speed and frame.ramp",
     });
   }
   return excites;
