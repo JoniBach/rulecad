@@ -25,6 +25,11 @@ r.deflection[0];   // { most, at }: the largest movement of solid material, and 
 r.thin;            // { share, cells }: how much of the part is in members under 4 cells thick (thinShare), where a cell's stiffness is rough
 ```
 
+- **Material:** `{ E, nu }` in MPa, or a material from `@rulecad/rules` as it is: its values' `{ modulus, poisson }`,
+  or the rule set itself. `material(m)` gives the one shape every model of the kit reads, with both spellings set
+  (`material({ modulus: 2680, poisson: 0.36 })` is `{ modulus: 2680, poisson: 0.36, E: 2680, nu: 0.36 }`), and refuses
+  a material that gives the modulus both ways, differently. `analyse`, `frame` and `layoutFrame` read their material
+  through it, as do `@rulecad/topopt`, `@rulecad/gears`' `toothStress` and `@rulecad/flexures`' models.
 - **3D:** give the grid `nz` too (`grid({ nx, ny, nz, h })`) and every node has x, y and z.
 - **Cells:** 4-node squares (bilinear, integrated at 2 × 2 Gauss points) or 8-node cubes (trilinear, 2 × 2 × 2). Each cell's density, 0 to 1, scales its
   stiffness (by `density ** penal`), so the same code analyses a part, a part filling only some of its thickness, and
@@ -132,7 +137,7 @@ fine.modes({ count: 3 }).frequencies;    // [26.7, 36.6, 66.9] Hz
 | `nodes` | `{ name: [x, y, z] }`, or a list of positions named by place | mm |
 | `elements` | `[{ id, a, b, section, material, roll, up, ends }]` | From node `a` to node `b`. `section` and `material` are objects, or names in the model's `sections` and `materials` |
 | a section | `{ A, Iy, Iz, J, Asy, Asz, cy, cz }` | Area (mm²); second moments about the element's own y and z, and the torsion constant (mm⁴); shear areas (mm², leave out for no shear deformation); the distances to the furthest fibre along y and z (mm), or the section moduli `Wy` and `Wz` (mm³), for stress |
-| a material | `{ E, nu, density }` | MPa; Poisson's ratio (or `G` in MPa); g/cm³, as the kit's material rule sets give it |
+| a material | `{ E, nu, density }` | MPa; Poisson's ratio (or `G` in MPa); g/cm³, as the kit's material rule sets give it. A rule set's `{ modulus, poisson }`, or the rule set itself, is read the same (`material()`) |
 | `ends` | `{ a, b }`, each `'rigid'`, `'pinned'`, `'ball'` or `{ rx, ry, rz }` | How each end is joined to its node: each rotation `'rigid'`, `'free'`, or a spring's stiffness in N·mm/rad, about the element's own axes. `'pinned'` frees both bending rotations and still carries twist; `'ball'` frees all three |
 | `supports` | `{ node: 'fixed' }`, `'pinned'`, or `{ x, y, z, rx, ry, rz }` | Each freedom `true` (held), left out (free), or a spring to ground in N/mm or N·mm/rad |
 | `loads` | `{ node, force, moment }` or `{ element, spread, axes }` | N and N·mm in global axes; a spread load is N per mm of the element's length, in `'global'` axes or the element's `'local'` ones |

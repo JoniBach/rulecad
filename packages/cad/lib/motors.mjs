@@ -813,7 +813,8 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       screw: screwsFor(d, +plate.toFixed(2), +t.toFixed(2)).name,
     }),
     mat = material(materialName) || material('pla'),
-    each = Math.max(...screwGroup(m.mount.holes, { moment: [0, 0, avail] }).screws.map((x) => x.shear)),
+    // (avail is in N m; @rulecad/fixings takes a moment in N·mm, issue #493)
+    each = Math.max(...screwGroup(m.mount.holes, { moment: [0, 0, avail * 1000] }).screws.map((x) => x.shear)),
     bearing = each / (hd * t),
     margin = mat.strength / bearing;
   // mount.printable is left out: it is about the solid mount() cuts for a pose, and neither is known here (the part

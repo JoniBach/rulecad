@@ -125,7 +125,7 @@ export function latticeCell(p, m) {
   const { l, h, t, s, c, gap, reentrant } = cellOf('latticeCell', p);
   if (!(m && m.E > 0))
     refuse('lattice.material', `latticeCell: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf('latticeCell', m, { optional: true, code: 'lattice.material' });
+  m = materialOf('latticeCell', m, { optional: true, code: 'lattice.material' });
   const { E } = m,
     beta = h / l,
     a = t / l,
@@ -392,7 +392,7 @@ export function latticeBlockModel(p, m) {
   const B = blockOf('latticeBlockModel', p);
   if (!(m && m.E > 0))
     refuse('lattice.material', `latticeBlockModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf('latticeBlockModel', m, { optional: true, code: 'lattice.material' });
+  m = materialOf('latticeBlockModel', m, { optional: true, code: 'lattice.material' });
   const cell = latticeCell(p, m),
     { t, b } = B.cell,
     E = m.E,
@@ -506,7 +506,7 @@ export function latticeBlockModel(p, m) {
  */
 export function latticeFindings(p, printer, material, model) {
   if (material != null)
-    materialOf('latticeFindings', material, { optional: true, modulus: false, code: 'lattice.material' });
+    material = materialOf('latticeFindings', material, { optional: true, modulus: false, code: 'lattice.material' });
   const { l, t, b, gap } = cellOf('latticeFindings', p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });

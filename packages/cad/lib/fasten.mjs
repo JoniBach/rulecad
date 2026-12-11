@@ -822,7 +822,7 @@ function lipsTake(F, s, item, fx, D, w) {
   let limit, full;
   try {
     limit = F.seating(fx, { head: 'button', material: { name, rules: mat.rules }, force: 1 }).limit;
-    full = F.preload(fx, { force: 1 }).full;
+    full = fullOf(F, fx);
   } catch {
     return null;
   }
@@ -849,6 +849,11 @@ function lipsTake(F, s, item, fx, D, w) {
 // fully (three quarters of its proof load, `full` N m), rounded down to the hundredth. The rule screwLoad of
 // @rulecad/fixings keeps under a load, so a joint is tightened alike with a load on it and without
 const hundredthDown = (t) => Math.floor(t * 100 + 1e-9) / 100,
+  // a screw tightened fully, as @rulecad/fixings gives it, its torque in cad's N m (fixings works in N·mm: issue #493)
+  fullOf = (F, fx) => {
+    const { force, torque } = F.preload(fx, { force: 1 }).full;
+    return { force, torque: torque / 1000 };
+  },
   SCATTER = "fixings.load_margin: a torque's clamp scatters by a quarter to a third",
   HALF_THAT = `half that (${SCATTER})`;
 function seatMost(fx, force, full = Infinity) {
@@ -2621,7 +2626,7 @@ export function fastenOf(s, worlds, opts = {}) {
                 st = F.seating(fx, {
                   head: form,
                   material: seatMat.name,
-                  ...(torque != null ? { torque } : fx.printed ? { force: 1 } : {}),
+                  ...(torque != null ? { torque: torque * 1000 } : fx.printed ? { force: 1 } : {}),
                 });
               } catch {
                 st = null;
@@ -2659,7 +2664,7 @@ export function fastenOf(s, worlds, opts = {}) {
                 }; // (a printed bolt: no tightening torque)
               // the most to tighten to: half what the seat takes, within a screw tightened fully (seatMost), with a load
               // on the joint or without
-              const seatSafe = fx.printed ? null : seatMost(fx, takes, F.preload(fx, { force: 1 }).full.torque),
+              const seatSafe = fx.printed ? null : seatMost(fx, takes, fullOf(F, fx).torque),
                 takesSays = `takes ${mm(+takes.toFixed(0))} N, a tightening of ${mm(+torqueOf(takes).toFixed(2))} N m`,
                 safeSays =
                   seatSafe == null
@@ -2671,10 +2676,7 @@ export function fastenOf(s, worlds, opts = {}) {
               // what a thread in plastic strips at, where that is more than without it
               const onIt =
                   !washer && onWasher && sunk <= 0.01 && seatSafe != null
-                    ? Math.min(
-                        seatMost(fx, st.limit * onWasher, F.preload(fx, { force: 1 }).full.torque),
-                        threadMost?.torque ?? Infinity,
-                      )
+                    ? Math.min(seatMost(fx, st.limit * onWasher, fullOf(F, fx).torque), threadMost?.torque ?? Infinity)
                     : null,
                 washerMost = onIt != null && onIt > Math.min(seatSafe, threadMost?.torque ?? Infinity) ? onIt : null;
               if (!fx.printed) {
@@ -3060,22 +3062,24 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
   const Mt = torques.reduce((t, q) => add(t, q.M), [0, 0, 0]);
   // the worst of the motor turning either way; each screw against its strength at its share
   const cases = (torques.length ? [1, -1] : [1]).map((sign) =>
-    screwGroup(places, { force: local(Fw), moment: local(add(Mc, Mt, sign)).map((m) => m / 1000), pivot }),
+    screwGroup(places, { force: local(Fw), moment: local(add(Mc, Mt, sign)), pivot }),
   );
   const loadOn = (sc, pick, most = sc.seatForce) => {
     const threaded = ['pilot', 'tap', 'thread'].includes(sc.endKind) && sc.intoMaterial && sc.engaged > 0;
     return fx.printed
       ? printedLoad(F, fx, sc, pick, material)
-      : F.screwLoad(fx, {
-          tension: Math.max(0, pick.tension),
-          shear: pick.shear,
-          ...(threaded
-            ? { depth: sc.engaged, material: sc.intoMaterial, ...(sc.hole ? { hole: sc.hole.hole } : {}) }
-            : ['insert', 'nut'].includes(sc.endKind)
-              ? { end: sc.endKind }
-              : {}),
-          ...(rel.torque != null ? { torque: rel.torque } : most > 0 ? { most } : {}),
-        });
+      : inNm(
+          F.screwLoad(fx, {
+            tension: Math.max(0, pick.tension),
+            shear: pick.shear,
+            ...(threaded
+              ? { depth: sc.engaged, material: sc.intoMaterial, ...(sc.hole ? { hole: sc.hole.hole } : {}) }
+              : ['insert', 'nut'].includes(sc.endKind)
+                ? { end: sc.endKind }
+                : {}),
+            ...(rel.torque != null ? { torque: rel.torque * 1000 } : most > 0 ? { most } : {}),
+          }),
+        );
   };
   let screws = ok.map((sc, i) => {
     const pick = cases
@@ -3105,7 +3109,9 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     );
   const share = torques.length
     ? Math.max(
-        ...screwGroup(places, { moment: [0, 0, torques.reduce((t, q) => t + q.about, 0)] }).screws.map((x) => x.shear),
+        ...screwGroup(places, { moment: [0, 0, torques.reduce((t, q) => t + q.about, 0) * 1000] }).screws.map(
+          (x) => x.shear,
+        ),
       )
     : null;
   // (worst: at the same margin, the screw pulled harder, since a thread's margin counts its preload and an unloaded screw
@@ -3140,7 +3146,7 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     tighten,
     rests,
     line: cases[0].line,
-    turns: cases.map((gp) => gp.turns).find((t) => t != null) ?? null,
+    turns: cases.map((gp) => (gp.turns == null ? null : gp.turns / 1000)).find((t) => t != null) ?? null, // (N m)
   };
 }
 
@@ -3150,6 +3156,8 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
 // What a printed bolt's thread mates with: a thread printed in the part takes half the gap (printed); a nut, a heat-set
 // insert or a tapped hole is a standard thread, so the bolt takes the whole gap (steel)
 const boltMate = (sc) => (sc.endKind == null || sc.endKind === 'thread' ? 'printed' : 'steel');
+// screwLoad's answer with its preload's torque in cad's N m, as cad says every torque (@rulecad/fixings gives N·mm)
+const inNm = (r) => ({ ...r, preload: { ...r.preload, torque: r.preload.torque / 1000 } });
 function printedLoad(F, fx, sc, pick, material) {
   const T = Math.max(0, pick.tension),
     S = pick.shear,

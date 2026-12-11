@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same slider-crank driven with 200 N·mm: 14.75 N at rest, far under what its joints buckle at",
+  "code": "linkage.buckle",
+  "level": "pass",
+  "must_not": ["linkage.buckle", "flexure.torque"]
+}

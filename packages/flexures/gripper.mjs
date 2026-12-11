@@ -15,6 +15,7 @@
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict } from './core.mjs';
+import { torqueNmm } from './pivots.mjs';
 
 const { rectangle, roundedRectangle, circle, polygon } = jscad.primitives;
 const { translate, mirrorY } = jscad.transforms;
@@ -318,7 +319,8 @@ export function gripperJaws(p, { part = 'all' } = {}) {
  * @param {GripperJaws} p
  * @param {{ E: number, strainLimit: number, density?: number, name?: string }} m flexureMaterial(rules)
  * @param {{ torque: number, share?: number, payload?: number, accel?: number, friction?: number, margin?: number,
- *   printer?: { line: number, layer: number, wall_min?: number } }} o torque: the servo's stall torque (N m); share:
+ *   printer?: { line: number, layer: number, wall_min?: number } }} o torque: the servo's stall torque (N·mm: a data
+ *   sheet's N·m times 1000, an SG90's 0.1765 N·m is 176.5; under half a N·mm, which shows as 0 N·m, is refused); share:
  *   the part of it counted on to open the jaws (default 0.6, as the kit's grip check; the stops take the full stall torque); payload: the object's mass (kg, default 0);
  *   accel: the arm's (mm/s², default 0); friction: jaw on object (default 0.4, an estimate); margin: asked of the
  *   servo against the springs, of the grip against the load and of the stops against the stalled servo (default 2); printer: for the leaves' lines and layers
@@ -340,17 +342,17 @@ export function gripperJaws(p, { part = 'all' } = {}) {
  */
 export function gripperJawsModel(p, m, o) {
   const k = layout(p, 'gripperJawsModel');
-  need('gripperJawsModel', {}, m);
-  materialOf('gripperJawsModel', m);
+  m = need('gripperJawsModel', {}, m);
+  m = materialOf('gripperJawsModel', m);
   if (!o || typeof o !== 'object')
-    throw new Error('gripperJawsModel: give the servo { torque } in N m (an SG90: 0.1765, sg90.stall_torque)');
+    throw new Error('gripperJawsModel: give the servo { torque } in N·mm (an SG90: 176.5, sg90.stall_torque × 1000)');
   const num = (key, d, ok, says) => {
     const v = o[key] ?? d;
     if (typeof v !== 'number' || !Number.isFinite(v) || !ok(v))
       throw new Error(`gripperJawsModel: ${key} ${says} (got ${JSON.stringify(o[key])})`);
     return v;
   };
-  const torque = num('torque', undefined, (v) => v > 0, "is the servo's stall torque in N m, above 0");
+  const torque = torqueNmm('gripperJawsModel', "the servo's stall torque", o.torque);
   const share = num(
     'share',
     0.6,
@@ -377,7 +379,7 @@ export function gripperJawsModel(p, m, o) {
 
   // The horn: its tip's top on the bar's flat inner face, at r sin a + tip; it pushes each bar with T / (2 r cos a)
   // (half the torque on each arm, over the arm's lever across the push)
-  const T = torque * 1000 * share,
+  const T = torque * share,
     push = (a) => T / (2 * k.r * Math.cos(a * rad));
   const guide = parallelGuideModel(k.leaf, m),
     kg = guide.stiffness,
@@ -399,9 +401,9 @@ export function gripperJawsModel(p, m, o) {
 
   f(
     'pass',
-    `the horn opens each jaw ${n2(k.stroke)} mm, turning from ${n2(k.aRest, 1)}° (its tip on the bar) to ${n2(k.aOpen, 1)}°: it pushes each bar with ${n2(push(k.aRest))} N at rest and ${n2(pushOpen)} N fully open (${n2(T / 1000, 4)} N m, ${n2(share * 100, 0)}% of ${torque} N m)`,
+    `the horn opens each jaw ${n2(k.stroke)} mm, turning from ${n2(k.aRest, 1)}° (its tip on the bar) to ${n2(k.aOpen, 1)}°: it pushes each bar with ${n2(push(k.aRest))} N at rest and ${n2(pushOpen)} N fully open (${n2(T, 1)} N·mm, ${n2(share * 100, 0)}% of ${n2(torque, 1)} N·mm)`,
     'gripper.drive',
-    { stroke: k.stroke, rest: k.aRest, open: k.aOpen, pushRest: push(k.aRest), pushOpen, torque: T / 1000 },
+    { stroke: k.stroke, rest: k.aRest, open: k.aOpen, pushRest: push(k.aRest), pushOpen, torque: T },
   );
   f(
     servoMargin >= want ? 'pass' : servoMargin >= 1 ? 'warn' : 'fail',
@@ -471,7 +473,7 @@ export function gripperJawsModel(p, m, o) {
   // is (F upper + F lower) r cos a. It rises as the stops take hold, then falls to 0 at 90° as the lever goes: if it
   // never reaches the stall torque, the horn drives through to 90° (its toggle) and each jaw sees the tip's whole
   // travel there, r - (inner - tip). The figure is the jaw that goes furthest
-  const Ts = torque * 1000,
+  const Ts = torque,
     EIb = (m.E * (k.W * k.bw ** 3)) / 12;
   const jaw = (d, l) => {
     const kb = (3 * EIb) / l ** 3,
@@ -516,10 +518,10 @@ export function gripperJawsModel(p, m, o) {
   const thin = held && resists < want && toggle.x > 0.8 * limit;
   const stopLevel = most > limit ? 'fail' : most > 0.8 * limit || thin ? 'warn' : 'pass';
   const how = held
-    ? `Driven on at its full stall torque (${torque} N m) the horn turns to ${n2(end.a, 1)}°, where the stops hold it (they resist up to ${n2(resists, 2)} times that, at ${n2(peak.a, 1)}°): a tongue takes ${n2(onStop)} N and its jaw goes to ${n2(most)} mm, the tip ${n2(end.d)} mm out and the bar bending between`
+    ? `Driven on at its full stall torque (${n2(torque, 1)} N·mm) the horn turns to ${n2(end.a, 1)}°, where the stops hold it (they resist up to ${n2(resists, 2)} times that, at ${n2(peak.a, 1)}°): a tongue takes ${n2(onStop)} N and its jaw goes to ${n2(most)} mm, the tip ${n2(end.d)} mm out and the bar bending between`
     : end.d <= k.so
       ? `The horn's tip reaches only ${n2(end.d)} mm out, at 90°: the jaws stop short of the stops, at ${n2(most)} mm`
-      : `Driven on at its full stall torque (${torque} N m) the horn drives through to 90°, its toggle: the stops resist at most ${n2(resists, 2)} times that (at ${n2(peak.a, 1)}°), so the tip goes ${n2(end.d)} mm out and a jaw to ${n2(most)} mm, its tongue taking ${n2(onStop)} N`;
+      : `Driven on at its full stall torque (${n2(torque, 1)} N·mm) the horn drives through to 90°, its toggle: the stops resist at most ${n2(resists, 2)} times that (at ${n2(peak.a, 1)}°), so the tip goes ${n2(end.d)} mm out and a jaw to ${n2(most)} mm, its tongue taking ${n2(onStop)} N`;
   if (k.so < k.stroke)
     f(
       'fail',

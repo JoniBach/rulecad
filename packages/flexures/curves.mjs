@@ -5,6 +5,7 @@
 // mechanism's own frame: the points are where they are (give the joint no `at` or `angle`).
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
+import { material as asMaterial } from '@rulecad/fea';
 import { beamSystem, equilibrium } from './beams.mjs';
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -165,8 +166,9 @@ export function curve(p) {
  * @param {object} p the curve's params (moves: 'x' or 'y', default 'y'; across: 'free' or 'held', default held when mirrored)
  * @param {{ E: number }} m
  */
-export function curveSolver(p, { E }) {
-  const lines = curveLines(p),
+export function curveSolver(p, mat) {
+  const { E } = asMaterial(mat),
+    lines = curveLines(p),
     tip = lines[0].path.at(-1),
     axis = p.moves === 'x' ? 0 : 1,
     turning = p.moves === 'turn';

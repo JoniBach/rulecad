@@ -32,7 +32,7 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
       write({ base: { end: 'trap' }, fasten: { torque } });
       r = check();
       const seat = r.of('fasten.seat'),
-        lib = seating('M3', { head: 'cap', material: 'pla', torque }).findings[0];
+        lib = seating('M3', { head: 'cap', material: 'pla', torque: torque * 1000 }).findings[0]; // (fixings: N·mm)
       assert.equal(lib.level, seat[0]?.level, `fixings at ${torque} N m: ${lib.text}`);
       return seat;
     };

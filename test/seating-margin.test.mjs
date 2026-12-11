@@ -34,20 +34,13 @@ test("frames' seatLimit names the torques it did before seating() kept the margi
 test("the figures cad's seat check reads from seating() are what the seat takes at full strength", () => {
   // [limit MPa, bearing mm, area mm², force N, most, washer diameter mm]
   const held = {
-    'M3 cap pla': [
-      35,
-      5.07,
-      10.57,
-      2188.4,
-      { force: 369.9, torque: 0.222, washerForce: 1010.2, washerTorque: 0.606 },
-      7,
-    ],
+    'M3 cap pla': [35, 5.07, 10.57, 2188.4, { force: 369.9, torque: 222, washerForce: 1010.2, washerTorque: 606 }, 7],
     'M5 button pla': [
       35,
       8.74,
       35.36,
       6169.4,
-      { force: 1237.8, torque: 1.238, washerForce: 1886.8, washerTorque: 1.887 },
+      { force: 1237.8, torque: 1238, washerForce: 1886.8, washerTorque: 1887 },
       10,
     ],
     'M5 cap petg': [
@@ -55,7 +48,7 @@ test("the figures cad's seat check reads from seating() are what the seat takes 
       8.03,
       26.01,
       6169.4,
-      { force: 598.3, torque: 0.598, washerForce: 1239.9, washerTorque: 1.24 },
+      { force: 598.3, torque: 598, washerForce: 1239.9, washerTorque: 1240 },
       10,
     ],
   };
@@ -81,11 +74,12 @@ test("fixings and cad agree on every seat the kit's examples tighten", () => {
             cad = p * want <= s.limit + 1e-6 ? 'pass' : p <= s.limit + 1e-6 ? 'warn' : 'fail';
           assert.equal(s.findings[0].level, cad, `${at} at ${share} of what its seat takes`);
         }
-        // tightened to the torque frames (and cad) name for it, the seat passes in fixings too
+        // tightened to the torque frames (and cad) name for it, the seat passes in fixings too (frames names it in N·m,
+        // fixings takes N·mm: issue #493)
         if (head === 'hex') continue; // (frames' seats are cap and button heads)
         for (const washer of [false, true]) {
           const f = seatLimit(thread, head, material, undefined, washer),
-            s = seating(thread, { head, material, torque: f.torque });
+            s = seating(thread, { head, material, torque: f.torque * 1000 });
           assert.ok(f.torque > 0, `${at}: a torque is named`);
           assert.ok(
             washer ? s.washer.within : s.within,

@@ -97,8 +97,8 @@ const centre = (q) =>
 export function miuraModel(p, m) {
   check('miuraModel', p);
   if (m !== undefined) {
-    need('miuraModel', {}, m);
-    materialOf('miuraModel', m, { optional: true });
+    m = need('miuraModel', {}, m);
+    m = materialOf('miuraModel', m, { optional: true });
   }
   const hg = p.hinge,
     h = p.thickness;
@@ -367,8 +367,8 @@ export function kreslingModel(p, m) {
   ];
   const out = { sides: { polygon: s, side: Math.sqrt(a2), diagonal: Math.sqrt(b2) }, states, bistable, flat };
   if (m !== undefined) {
-    need('kreslingModel', {}, m);
-    materialOf('kreslingModel', m, { optional: true });
+    m = need('kreslingModel', {}, m);
+    m = materialOf('kreslingModel', m, { optional: true });
   }
   if (m && p.panel) {
     need('kreslingModel: panel', { thickness: p.panel.thickness });
@@ -522,8 +522,8 @@ const waterbombEnd = (n) => Math.asin(Math.cos(Math.PI / n));
 export function waterbombModel(p, m, o = {}) {
   checkW('waterbombModel', p);
   if (m !== undefined) {
-    need('waterbombModel', {}, m);
-    materialOf('waterbombModel', m, { optional: true });
+    m = need('waterbombModel', {}, m);
+    m = materialOf('waterbombModel', m, { optional: true });
   }
   const n = p.sides,
     R = p.radius,
@@ -885,8 +885,8 @@ export function kreslingTube(p) {
  */
 export function kreslingTubeModel(p, m, printer = {}) {
   checkKT('kreslingTubeModel', p);
-  need('kreslingTubeModel', {}, m);
-  materialOf('kreslingTubeModel', m, { code: 'kresling.material' });
+  m = need('kreslingTubeModel', {}, m);
+  m = materialOf('kreslingTubeModel', m, { code: 'kresling.material' });
   const k = kreslingModel({ ...p, hinge: undefined }, m),
     n = p.sides,
     R = p.radius,

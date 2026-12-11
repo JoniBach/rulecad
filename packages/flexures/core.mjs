@@ -11,6 +11,7 @@
 // import it, and flexures.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
 import jscad from '@jscad/modeling';
+import { material as asMaterial } from '@rulecad/fea';
 import { union, subtract } from './booleans.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
@@ -50,6 +51,12 @@ const SIZES = [
   'stroke',
   'energy',
 ];
+/**
+ * Checks a model's sizes by name, and its material where one is given (materialOf, its limit optional), and gives the
+ * material as the models read it: { E } from a rule set's { modulus } as well (@rulecad/fea's material()).
+ * @param {string} what the model's name, for the message @param {object} [p] the sizes @param {object} [m] the material
+ * @returns {any} the material, read as materialOf gives it (undefined where none was given)
+ */
 export function need(what, p = {}, m) {
   for (const k of SIZES) {
     if (!(k in p) || p[k] === undefined) continue;
@@ -59,7 +66,7 @@ export function need(what, p = {}, m) {
       throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
   }
   // the material's units checked here too (a limit as a percent, a modulus in GPa), the limit itself where it is judged
-  if (m !== undefined) materialOf(what, m, { optional: true });
+  return m === undefined ? m : materialOf(what, m, { optional: true });
 }
 
 // The most a strain limit may be, as a fraction. flexureMaterial holds a rule set's flex_strain to the same, so a rule
@@ -80,17 +87,24 @@ const E_LEAST = 1,
 /**
  * Checks a flexure's material once, for every model that judges a strain against its limit: refuses one with no strain
  * limit, a limit given as a percent (2 for 2%) and a modulus given in GPa or Pa, each by name and with what to do.
- * flexureMaterial(rules) makes a material that always passes.
+ * flexureMaterial(rules) makes a material that always passes. A rule set's spelling, { modulus, poisson }, or the
+ * rule set itself, is read as { E, nu } (@rulecad/fea's material()), so a material from @rulecad/rules goes into any
+ * model as it is (a model that judges strain still asks its strainLimit: flexureMaterial(rules) gives one).
  * @param {string} what the model's name, for the message
  * @param {{ E?: number, strainLimit?: number }} m the material: E in MPa, strainLimit a fraction (0.02 for 2%)
  * @param {{ optional?: boolean, code?: string, modulus?: boolean }} [o] optional: a material with no strainLimit passes
  *   (the model gives no strain verdict then); code: the refusal's code (default 'flexure.material'); modulus: false
  *   for a check that reads only the limit, so a material with no E passes (one given is still checked)
- * @returns {{ E: number, strainLimit?: number }} the material, as it was given
+ * @returns {any} the material as the models read it: its values, with E and nu set from modulus and poisson
  */
 export function materialOf(what, m, { optional = false, code = 'flexure.material', modulus = true } = {}) {
   const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code });
   if (!m || typeof m !== 'object') throw refuse('give the material, flexureMaterial(rules) makes one');
+  try {
+    m = asMaterial(m);
+  } catch (e) {
+    throw refuse(String(e.message).replace(/^material: /, ''));
+  }
   const { E, strainLimit: lim } = m;
   if (!(modulus === false && E === undefined) && !(typeof E === 'number' && E > 0))
     throw refuse(`the material needs a modulus E above 0 MPa (got ${E})`);
@@ -203,7 +217,7 @@ export function leaf(p) {
 }
 /** @param {Leaf} p @param {Material} m @returns {Model} */
 export function leafModel(p, m) {
-  need('leafModel', arguments[0], arguments[1]);
+  m = need('leafModel', arguments[0], m);
   if (shaped(p)) return beamModel(p, m, 'leaf');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
@@ -224,7 +238,7 @@ export function fixedGuided(p) {
 }
 /** @param {Leaf} p @param {Material} m @returns {Model} */
 export function fixedGuidedModel(p, m) {
-  need('fixedGuidedModel', arguments[0], arguments[1]);
+  m = need('fixedGuidedModel', arguments[0], m);
   if (shaped(p)) return beamModel(p, m, 'guided');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
@@ -312,8 +326,8 @@ function beamOutline(p, ends) {
  * @param {ShapedLeaf} p @param {Material} m @param {'leaf' | 'guided'} ends
  * @returns {Model & { least: number, energy: (travel: number) => number }}
  */
-export function beamModel(p, { E }, ends = 'leaf') {
-  need('beamModel', arguments[0], arguments[1]);
+export function beamModel(p, mat, ends = 'leaf') {
+  const { E } = need('beamModel', arguments[0], mat);
   return profiled(beamProfile(p, ends), p.length, p.width, E, ends);
 }
 // A beam L long whose half-thickness is half(s) at s from its root, integrated in 600 slices (Euler-Bernoulli): a leaf
@@ -369,8 +383,8 @@ export function pivotPair(p) {
  * fixed. Stiffness in N·mm a radian; strain at the tip, the worse end. Checked against the beam solver.
  * @param {ShapedLeaf & { angles: number[], near: number }} p @param {Material} m
  */
-export function pivotPairModel(p, { E }) {
-  need('pivotPairModel', arguments[0], arguments[1]);
+export function pivotPairModel(p, mat) {
+  const { E } = need('pivotPairModel', arguments[0], mat);
   const { length: L, thickness: t, width: w, near: d } = p,
     I = (w * t ** 3) / 12,
     n = p.angles.length;
@@ -428,7 +442,7 @@ export function parallelGuide(p) {
 }
 /** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
 export function parallelGuideModel(p, m) {
-  need('parallelGuideModel', arguments[0], arguments[1]);
+  m = need('parallelGuideModel', arguments[0], m);
   const one = fixedGuidedModel(p, m);
   return { ...one, stiffness: 2 * one.stiffness, drop: (d) => (3 * d * d) / (5 * p.length) };
 }
@@ -452,8 +466,8 @@ export function serpentine({ length, thickness, width, turns, pitch }) {
   return union(...parts);
 }
 /** @param {Leaf & { turns: number }} p @param {Material} m @returns {Model} */
-export function serpentineModel({ length: L, thickness: t, width: w, turns: n }, { E }) {
-  need('serpentineModel', arguments[0], arguments[1]);
+export function serpentineModel({ length: L, thickness: t, width: w, turns: n }, mat) {
+  const { E } = need('serpentineModel', arguments[0], mat);
   const stiffness = (E * w * t ** 3) / (n * L ** 3),
     strain = (d) => (3 * t * (d / n)) / (L * L);
   return { stiffness, strain, travel: (e) => (n * L * L * e) / (3 * t), stress: (d) => E * strain(d) };
@@ -518,8 +532,8 @@ export function waveSpring(p) {
   );
 }
 /** Each leg a beam guided at its bends, the legs in series: a first guess, the bends' own give left out (the beam solver has it). */
-export function waveSpringModel({ span: L, thickness: t, width: w, turns: n }, { E }) {
-  need('waveSpringModel', arguments[0], arguments[1]);
+export function waveSpringModel({ span: L, thickness: t, width: w, turns: n }, mat) {
+  const { E } = need('waveSpringModel', arguments[0], mat);
   const stiffness = (E * w * t ** 3) / (n * L ** 3),
     strain = (d) => (3 * t * (d / n)) / (L * L);
   return { stiffness, strain, travel: (e) => (n * L * L * e) / (3 * t), stress: (d) => E * strain(d) };
@@ -546,8 +560,8 @@ export function notchHinge({ radius: R, neck: t, width, arms }) {
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian; angles in radians
  */
-export function notchHingeModel({ radius: R, neck: t, width: w }, { E, concentration = 1.2 }) {
-  need('notchHingeModel', arguments[0], arguments[1]);
+export function notchHingeModel({ radius: R, neck: t, width: w }, mat) {
+  const { E, concentration = 1.2 } = need('notchHingeModel', arguments[0], mat);
   const stiffness = (2 * E * w * t ** 2.5) / (9 * Math.PI * Math.sqrt(R)),
     strain = (th) => (concentration * 4 * th * Math.sqrt(t / R)) / (3 * Math.PI);
   const angle = (e) => (3 * Math.PI * e) / (concentration * 4 * Math.sqrt(t / R));
@@ -598,8 +612,8 @@ export function bistable({ length: L, rise: h, thickness: t, width, gap, ends })
  *   clamped beams (384EI/L³); travel: to the other stable shape (about 2 × rise); strain: the most the material sees
  *   on the way over, from the curvature reversing: 2π² h t / L²
  */
-export function bistableModel({ length: L, rise: h, thickness: t, width: w }, { E }) {
-  need('bistableModel', arguments[0], arguments[1]);
+export function bistableModel({ length: L, rise: h, thickness: t, width: w }, mat) {
+  const { E } = need('bistableModel', arguments[0], mat);
   const I = (w * t ** 3) / 12,
     Q = h / t,
     strain = (2 * Math.PI * Math.PI * h * t) / (L * L);
@@ -628,8 +642,8 @@ export function livingHinge({ flex: l, thickness: t, width, arms }) {
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian (EI / l); angles in radians
  */
-export function livingHingeModel({ flex: l, thickness: t, width: w }, { E }) {
-  need('livingHingeModel', arguments[0], arguments[1]);
+export function livingHingeModel({ flex: l, thickness: t, width: w }, mat) {
+  const { E } = need('livingHingeModel', arguments[0], mat);
   const I = (w * t ** 3) / 12,
     strain = (th) => (t * th) / (2 * l);
   const angle = (e) => (2 * l * e) / t;
@@ -648,8 +662,9 @@ export function livingHingeModel({ flex: l, thickness: t, width: w }, { E }) {
  *   shortening: how much nearer the tip is along x; angle: the tip's turn, radians; stiffness: force over travel (secant);
  *   centreline: the bent leaf's middle line, [x, y] along it
  */
-export function elastica({ length: L, thickness: t, width: w }, { E }, { force, travel } = {}) {
-  const I = (w * t ** 3) / 12,
+export function elastica({ length: L, thickness: t, width: w }, mat, { force, travel } = {}) {
+  const { E } = asMaterial(mat),
+    I = (w * t ** 3) / 12,
     n = 200,
     h = L / n;
   // The beam under a tip force P: θ' = κ, κ' = −(P / EI) cos θ (the moment falls as the tip's lever shortens),
@@ -778,7 +793,7 @@ export function compoundGuide({ length, thickness: t, width, gap, clearance, shu
 }
 /** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
 export function compoundGuideModel(p, m) {
-  need('compoundGuideModel', arguments[0], arguments[1]);
+  m = need('compoundGuideModel', arguments[0], m);
   const one = fixedGuidedModel(p, m);
   return {
     stiffness: one.stiffness,
@@ -823,8 +838,8 @@ export function letJoint({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb
  *   stiffness in N·mm a radian; strain: the most the material sees, the bars' shear as an equivalent (von Mises) strain
  *   or the bridges' bending; twist: each half-bar's share of the angle; bend: each bridge's
  */
-export function letJointModel({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb }, { E, nu = 0.35 }) {
-  need('letJointModel', arguments[0], arguments[1]);
+export function letJointModel({ width: W, thickness: h, bar: wt, slot: sl, bridge: wb }, mat) {
+  const { E, nu = 0.35 } = need('letJointModel', arguments[0], mat);
   const G = E / (2 * (1 + nu)),
     a = Math.max(wt, h),
     b = Math.min(wt, h);
@@ -907,8 +922,8 @@ export function constantForceCrank({ leaf: l, thickness: t, width, crank, pin = 
  *   offset: how far the ground pin sits beside the slider's line (r2 sin rest), so the leaf is straight at rest;
  *   reach: from the coupler's pin to the ground pin along the line at rest (r2 cos rest)
  */
-export function constantForceModel({ leaf: l, thickness: t, width: w, crank, rest = 5 }, { E }) {
-  need('constantForceModel', arguments[0], arguments[1]);
+export function constantForceModel({ leaf: l, thickness: t, width: w, crank, rest = 5 }, mat) {
+  const { E } = need('constantForceModel', arguments[0], mat);
   const g = 0.85,
     Kt = 2.65,
     r2 = crank ?? l / 2,
@@ -1010,8 +1025,8 @@ export function ellipticalHinge({ along: a, across: b, neck: t, width, arms }) {
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian; angles in radians
  */
-export function ellipticalHingeModel({ along: a, across: b, neck: t, width: w }, { E, concentration = 1.2 }) {
-  need('ellipticalHingeModel', arguments[0], arguments[1]);
+export function ellipticalHingeModel({ along: a, across: b, neck: t, width: w }, mat) {
+  const { E, concentration = 1.2 } = need('ellipticalHingeModel', arguments[0], mat);
   const n = 2000,
     dx = (2 * a) / n;
   let compliance = 0;
@@ -1064,8 +1079,8 @@ export function cartwheel({ spoke: s, thickness: t, width, hub, rim = 3, arm, op
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian; angles in radians
  */
-export function cartwheelModel({ spoke: s, thickness: t, width: w, hub }, { E }) {
-  need('cartwheelModel', arguments[0], arguments[1]);
+export function cartwheelModel({ spoke: s, thickness: t, width: w, hub }, mat) {
+  const { E } = need('cartwheelModel', arguments[0], mat);
   // Each spoke is a beam fixed at the rim, its hub end turned through θ and carried round by rθ. Its moment at the
   // hub is 4EI/s × (1 + 1.5 r/s) θ, which sets the strain; the hub also feels its shear, 6EI/s² × (1 + 2 r/s) θ, at
   // the hub's radius, so the torque a spoke gives is 4EI/s × (1 + 3 r/s + 3 r²/s²) θ.
@@ -1116,9 +1131,10 @@ const filletHalf = (l, r, t) => (x) => {
   return t / 2 + r - Math.sqrt(Math.max(0, r * r - d * d));
 };
 function refuseHinge(what, p, m) {
-  need(what, p, m);
+  m = need(what, p, m);
   if (p.concentration !== undefined && !(p.concentration >= 1))
     throw new Error(`${what}: concentration is a factor of 1 or more (got ${p.concentration})`);
+  return m;
 }
 
 /**
@@ -1144,7 +1160,7 @@ export function filletHinge(p) {
  *   stiffness in N·mm a radian; angles in radians
  */
 export function filletHingeModel(p, m) {
-  refuseHinge('filletHingeModel', { ...p, concentration: m?.concentration }, m);
+  m = refuseHinge('filletHingeModel', { ...p, concentration: m?.concentration }, m);
   const { flex: l, radius: r, neck: t, width: w } = p;
   return notchModel(filletHalf(l, r, t), l + 2 * r, t, w, m.E, m.concentration ?? 1.2);
 }
@@ -1173,7 +1189,7 @@ const hyperbolicHalf = (a, b, t) => {
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  */
 export function hyperbolicHingeModel(p, m) {
-  refuseHinge('hyperbolicHingeModel', { ...p, concentration: m?.concentration }, m);
+  m = refuseHinge('hyperbolicHingeModel', { ...p, concentration: m?.concentration }, m);
   const { along: a, across: b, neck: t, width: w } = p;
   return notchModel(hyperbolicHalf(a, b, t), 2 * a, t, w, m.E, m.concentration ?? 1.2);
 }
@@ -1184,7 +1200,7 @@ const smoothStep = (u) => {
   return v * v * (3 - 2 * v);
 };
 function refuseSpiral(what, p, m) {
-  need(what, p, m);
+  m = need(what, p, m);
   const { hub: r0, turns: n, pitch: pt, thickness: t } = p;
   if (!(n >= 1.25))
     throw new Error(
@@ -1198,6 +1214,7 @@ function refuseSpiral(what, p, m) {
     throw new Error(
       `${what}: the pitch ${pt} mm must be more than 1.5 × the thickness (${+(1.5 * t).toFixed(3)} mm): the coils, with their ends thickened to twice the strip, need room between them`,
     );
+  return m;
 }
 /**
  * A spiral spring's centreline and thickness: an Archimedean spiral r = hub + pitch × φ / 2π from the hub (φ = 0, on
@@ -1280,7 +1297,7 @@ export function spiralSpring(p) {
  *   the thickened ends; a little less, as the coils cross a radius on the slant), mm
  */
 export function spiralSpringModel(p, m) {
-  refuseSpiral('spiralSpringModel', p, m);
+  m = refuseSpiral('spiralSpringModel', p, m);
   const { path, thickness, length } = spiralPath(p),
     { E } = m,
     w = p.width;
@@ -1365,7 +1382,7 @@ export function pinnedLeaf(p) {
   return notched(q.half, q.span, q.T, q.e, p.width);
 }
 function pinned(what, p, m) {
-  need(what, p, m);
+  m = need(what, p, m);
   const { length: L, flex: l, thickness: t } = p,
     T = p.link ?? Math.max(2, 3 * t),
     e = p.ends ?? Math.max(3, 2 * t);
@@ -1378,7 +1395,7 @@ function pinned(what, p, m) {
     span = 2 * pivot + L,
     neck = filletHalf(l, r, t);
   const half = (s) => (s < pivot ? neck(s) : s <= pivot + L ? T / 2 : neck(s - pivot - L));
-  return { T, e, r, pivot, span, half, neck };
+  return { T, e, r, pivot, span, half, neck, m };
 }
 /**
  * The far block moved across (along y) and held from turning, as a link between two parts that stay parallel: the
@@ -1391,7 +1408,7 @@ function pinned(what, p, m) {
  */
 export function pinnedLeafModel(p, m) {
   const q = pinned('pinnedLeafModel', p, m),
-    { E } = m,
+    { E } = q.m,
     w = p.width;
   const g = profiled(q.half, q.span, w, E, 'guided'),
     K = notchModel(q.neck, q.pivot, p.thickness, w, E, 1).stiffness;
@@ -1404,7 +1421,7 @@ export function pinnedLeafModel(p, m) {
 
 // ---------- the split tube ----------
 function refuseTube(what, p, m) {
-  need(what, p, m);
+  m = need(what, p, m);
   const { radius: r, thickness: t, slot: s } = p;
   if (!(t < r)) throw new Error(`${what}: the wall (${t} mm) must be thinner than the tube's mean radius (${r} mm)`);
   if (!(s < Math.PI * r))
@@ -1413,6 +1430,7 @@ function refuseTube(what, p, m) {
     );
   if (m?.nu !== undefined && !(m.nu >= 0 && m.nu < 0.5))
     throw new Error(`${what}: Poisson's ratio nu is from 0 to under 0.5 (got ${m.nu})`);
+  return m;
 }
 /**
  * A split tube: a thin tube standing on the bed, slotted along its length between two closed collars. Cut open, it
@@ -1451,7 +1469,7 @@ export function splitTube(p) {
  *   stiffness in N·mm a radian; closed: the same tube unslotted, for comparison
  */
 export function splitTubeModel(p, m) {
-  refuseTube('splitTubeModel', p, m);
+  m = refuseTube('splitTubeModel', p, m);
   const { radius: r, thickness: t, length: L, slot: s } = p,
     { E, nu = 0.35 } = m,
     G = E / (2 * (1 + nu)),
@@ -1505,7 +1523,7 @@ export function xyStage(p) {
  *   a strain; parasitic: where the stage strays at [dx, dy], mm
  */
 export function xyStageModel(p, m) {
-  need('xyStageModel', p, m);
+  m = need('xyStageModel', p, m);
   const g = parallelGuideModel(p, m),
     across = (2 * m.E * p.width * p.thickness) / p.length;
   return {
@@ -1559,11 +1577,8 @@ export function snapHook({ length: L, thickness: t, width, undercut: y, lead = 3
  *   force: to deflect the hook its undercut; insertion and removal: along the push, N (removal Infinity when the back
  *   face is square); undercut: the most the hook may be deflected at a strain
  */
-export function snapHookModel(
-  { length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 },
-  { E, friction: mu = 0.3 },
-) {
-  need('snapHookModel', arguments[0], arguments[1]);
+export function snapHookModel({ length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 }, mat) {
+  const { E, friction: mu = 0.3 } = need('snapHookModel', arguments[0], mat);
   const m = leafModel({ length: L, thickness: t, width: w }, { E }),
     P = m.stiffness * y;
   const along = (deg) => {
@@ -1616,8 +1631,8 @@ export function ratchetPawl({ length: L, thickness: t, width, root }) {
  *   angle, radians; pitch: tooth to tooth at the rim, mm; lift: the force to lift the pawl a tooth; click: the force
  *   along the rim to turn the wheel past a tooth; the pawl's strain is at the tooth height
  */
-export function ratchetModel({ teeth: n, radius: R, height: ht }, pawl, { E, friction: mu = 0.3 }) {
-  need('ratchetModel', arguments[0], arguments[2]);
+export function ratchetModel({ teeth: n, radius: R, height: ht }, pawl, mat) {
+  const { E, friction: mu = 0.3 } = need('ratchetModel', arguments[0], mat);
   need('ratchetModel: the pawl', pawl);
   const m = leafModel(pawl, { E }),
     pitch = (2 * Math.PI * R) / n,
@@ -1668,7 +1683,7 @@ export function foldedGuide({ length: L, thickness: t, width, gap, clearance, sh
 }
 /** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
 export function foldedGuideModel(p, m) {
-  need('foldedGuideModel', arguments[0], arguments[1]);
+  m = need('foldedGuideModel', arguments[0], m);
   return compoundGuideModel(p, m);
 }
 
@@ -1850,7 +1865,7 @@ export function curvedLeaf({ length: L, thickness: t, width, rise: s }) {
  *   the curvature already puts in as printed (t / 2ρ), to add to the bending strain when the limit is tight
  */
 export function curvedLeafModel({ length: L, thickness: t, width: w, rise: s }, m) {
-  need('curvedLeafModel', arguments[0], arguments[1]);
+  m = need('curvedLeafModel', arguments[0], m);
   const straight = leafModel({ length: L, thickness: t, width: w }, m),
     rho = (L * L + 4 * s * s) / (8 * s);
   return { ...straight, preset: t / (2 * rho), range: (e) => [-straight.travel(e), straight.travel(e)] };
@@ -1881,7 +1896,7 @@ export function contactLeaf({ length, thickness: t, width, stop: a, gap: g, post
  *   stop after
  */
 export function contactLeafModel({ length: L, thickness: t, width: w, stop: a, gap: g }, m) {
-  need('contactLeafModel', arguments[0], arguments[1]);
+  m = need('contactLeafModel', arguments[0], m);
   const one = leafModel({ length: L, thickness: t, width: w }, m),
     EI = (one.stiffness * L ** 3) / 3,
     b = L - a;
@@ -1971,7 +1986,7 @@ export function parallelogram({ link: L, apart, width, radius: R, neck: t, bar =
  *   N/mm; strain and travel through the hinges' angle; rise: how far the coupler lifts along y at a travel
  */
 export function parallelogramModel({ link: L, width: w, radius: R, neck: t }, m) {
-  need('parallelogramModel', arguments[0], arguments[1]);
+  m = need('parallelogramModel', arguments[0], m);
   const h = notchHingeModel({ radius: R, neck: t, width: w }, m),
     angle = (d) => Math.asin(Math.min(1, d / L));
   return {
@@ -2024,7 +2039,7 @@ export function tweezers({ spring: s, thickness: t, width, arm, jaw = 6, open, b
  *   force); strain and travel through the squeeze
  */
 export function tweezersModel({ spring: s, thickness: t, width: w, open }, m) {
-  need('tweezersModel', arguments[0], arguments[1]);
+  m = need('tweezersModel', arguments[0], m);
   const leafM = fixedGuidedModel({ length: s, thickness: t, width: w }, m);
   return {
     ...leafM,

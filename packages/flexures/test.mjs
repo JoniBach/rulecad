@@ -2418,12 +2418,12 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${
 
 test("gripper jaws: the horn's stroke and push, the springs, the grip and what it holds, worked by hand", async () => {
   const { gripperJawsModel } = await import('@rulecad/flexures');
-  const m = gripperJawsModel(jawsP, petgJ, { torque: 0.1765, payload: 0.05, accel: 300 });
+  const m = gripperJawsModel(jawsP, petgJ, { torque: 176.5, payload: 0.05, accel: 300 });
   // At rest the tip's top touches the bar: 18 sin a + 2.25 = 14, a = asin(11.75 / 18) = 40.751°. Fully open, 65°: the
   // tip's top is at 18 sin 65° + 2.25 = 16.3135 + 2.25, so each bar has moved 18 × 0.906308 - 11.75 = 4.5635 mm.
   near(m.rest, 40.7514, 1e-3, 'rest angle');
   near(m.stroke, 4.56354, 1e-4, 'stroke');
-  // The push: 60% of 0.1765 N m is 105.9 N mm, half on each arm, over the lever 18 cos a across the push:
+  // The push: 60% of 176.5 N·mm (an SG90's 0.1765 N·m) is 105.9 N·mm, half on each arm, over the lever 18 cos a across the push:
   // at rest 105.9 / (2 × 18 × 0.757549) = 3.8831 N; open, 105.9 / (2 × 18 × 0.422618) = 6.9606 N
   near(m.push(m.rest), 3.8831, 1e-3, 'push at rest');
   near(m.push(65), 6.9606, 1e-3, 'push open');
@@ -2471,7 +2471,7 @@ test("gripper jaws: the horn's stroke and push, the springs, the grip and what i
     'the defaults it rests on, by name',
   );
   assert.deepEqual(
-    gripperJawsModel(jawsP, petgJ, { torque: 0.1765, friction: 0.8, share: 0.5, payload: 0.05 }).rests.filter((r) =>
+    gripperJawsModel(jawsP, petgJ, { torque: 176.5, friction: 0.8, share: 0.5, payload: 0.05 }).rests.filter((r) =>
       /friction|share/.test(r),
     ),
     [],
@@ -2481,7 +2481,7 @@ test("gripper jaws: the horn's stroke and push, the springs, the grip and what i
 
 test('gripper jaws: the model says when the servo cannot open the springs, when the grip drops the load, and when a stop is short or past the limit', async () => {
   const { gripperJawsModel } = await import('@rulecad/flexures');
-  const of = (p, o, code) => gripperJawsModel(p, petgJ, { torque: 0.1765, ...o }).findings.find((f) => f.code === code);
+  const of = (p, o, code) => gripperJawsModel(p, petgJ, { torque: 176.5, ...o }).findings.find((f) => f.code === code);
   // leaves twice as thick are eight times as stiff: 4.63 N/mm × 4.56 = 21 N against 6.96: it can't open them
   const thick = of({ ...jawsP, leaf: { ...jawsP.leaf, thickness: 1.68, apart: 16 } }, {}, 'gripper.servo');
   assert.equal(thick.level, 'fail');
@@ -2504,7 +2504,7 @@ test('gripper jaws: the model says when the servo cannot open the springs, when 
     'fail',
   );
   const printed = gripperJawsModel(jawsP, petgJ, {
-    torque: 0.1765,
+    torque: 176.5,
     printer: { line: 0.42, layer: 0.2, wall_min: 0.84 },
   }).findings;
   assert.deepEqual(
@@ -2521,18 +2521,18 @@ test('gripper jaws: the model says when the servo cannot open the springs, when 
 test("gripper jaws: a stop takes the servo's full stall torque, whatever share of it is counted on to open", async () => {
   const { gripperJawsModel } = await import('@rulecad/flexures');
   const stop = (p, o) =>
-    gripperJawsModel(p, petgJ, { torque: 0.1765, ...o }).findings.find((f) => f.code === 'gripper.stop');
+    gripperJawsModel(p, petgJ, { torque: 176.5, ...o }).findings.find((f) => f.code === 'gripper.stop');
   // A servo driven on past its target stalls and pushes with all of its torque, so the share counted on to open
   // changes nothing at the stops
   const s = stop(jawsP, {});
   for (const share of [0.3, 1]) assert.deepEqual(stop(jawsP, { share }), s, `share ${share} leaves the stop as it is`);
-  assert.match(s.text, /at its full stall torque \(0\.1765 N m\)/);
+  assert.match(s.text, /at its full stall torque \(176\.5 N·mm\)/);
 });
 
 test('gripper jaws: a stalled servo turns its horn on until the stops hold it, or through to its toggle at 90°, the bars bending between', async () => {
   const { gripperJawsModel } = await import('@rulecad/flexures');
   const stop = (p, o) =>
-    gripperJawsModel(p, petgJ, { torque: 0.1765, ...o }).findings.find((f) => f.code === 'gripper.stop');
+    gripperJawsModel(p, petgJ, { torque: 176.5, ...o }).findings.find((f) => f.code === 'gripper.stop');
   // The arm's leaves (37 mm with 1 mm rounds, a 2 mm gap, stops 4.8 open and 0.85 closed), the tongue at its default 6.
   // The guide kg 0.73739 N/mm and the tongue kt 25.1708 N/mm are the model's (the tongue an integral over its width).
   // Each bar a cantilever from the fork's front at x -21.25, 3 E I / l^3 with E I = 1810 x 16 x 5^3 / 12 = 301666.7.
@@ -2598,7 +2598,7 @@ test('gripper jaws: bad input is refused by name, before any sums', async () => 
   const { gripperJaws, gripperJawsModel } = await import('@rulecad/flexures');
   const bad = (p, re) => {
     assert.throws(() => gripperJaws(p), re);
-    assert.throws(() => gripperJawsModel(p, petgJ, { torque: 0.1765 }), re);
+    assert.throws(() => gripperJawsModel(p, petgJ, { torque: 176.5 }), re);
   };
   bad({ ...jawsP, leaf: undefined }, /leaf is an object/);
   bad({ ...jawsP, width: 0 }, /width is a size above 0/);
@@ -2617,13 +2617,13 @@ test('gripper jaws: bad input is refused by name, before any sums', async () => 
   bad({ ...jawsP, guide: { end: -10 } }, /guide\.end -10 is in the horn's sweep/);
   assert.throws(() => gripperJaws(jawsP, { part: 'finger' }), /part is all, ground, upper or lower/);
   assert.throws(() => gripperJawsModel(jawsP, petgJ), /give the servo \{ torque \}/);
-  assert.throws(() => gripperJawsModel(jawsP, { E: 1810 }, { torque: 0.1765 }), /needs a strainLimit/);
+  assert.throws(() => gripperJawsModel(jawsP, { E: 1810 }, { torque: 176.5 }), /needs a strainLimit/);
   for (const [o, re] of [
     [{ torque: 0 }, /torque is the servo's stall torque/],
-    [{ torque: 0.1765, share: 1.5 }, /share is the part/],
-    [{ torque: 0.1765, friction: 0 }, /friction is the friction/],
-    [{ torque: 0.1765, payload: -1 }, /payload is the object's mass/],
-    [{ torque: 0.1765, margin: 0.5 }, /margin is the margin asked, 1 or more/],
+    [{ torque: 176.5, share: 1.5 }, /share is the part/],
+    [{ torque: 176.5, friction: 0 }, /friction is the friction/],
+    [{ torque: 176.5, payload: -1 }, /payload is the object's mass/],
+    [{ torque: 176.5, margin: 0.5 }, /margin is the margin asked, 1 or more/],
   ])
     assert.throws(() => gripperJawsModel(jawsP, petgJ, o), re);
 });
@@ -2633,7 +2633,7 @@ test('gripper jaws: drawn flat at rest, the stops stop where the model says, the
   const { ready, flat, intersect, area, moved, shift } = await import('./plane.mjs');
   await ready();
   const p = { ...jawsP, leaf: { ...jawsP.leaf, fillet: 1 } },
-    m = gripperJawsModel(p, petgJ, { torque: 0.1765 });
+    m = gripperJawsModel(p, petgJ, { torque: 176.5 });
   const all = gripperJaws(p),
     box = measureBoundingBox(all);
   near(box[1][2], 16, 1e-6, 'as tall as the leaves are wide');
@@ -2731,10 +2731,11 @@ test("gripper jaws: the arm's jaws (examples/bench arm/jaws) sit on the yoke blo
     stop: { open: v.stop_open, close: v.stop_close, tongue: v.stop_tongue },
     base: v.base,
   };
-  // PETG as the bench has it: E 1810 MPa, 34 MPa, a strain limit of 34 / 1810 / 1.5; the SG90's stall torque 0.1765 N m
+  // PETG as the bench has it: E 1810 MPa, 34 MPa, a strain limit of 34 / 1810 / 1.5; the SG90's stall torque 176.5
+  // N·mm (0.1765 N·m)
   const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
   const m = gripperJawsModel(p, petg, {
-    torque: 0.1765,
+    torque: 176.5,
     payload: lift.payload.value,
     accel: 300,
     printer: { line: 0.42, layer: 0.2, wall_min: 0.84 },
@@ -3438,16 +3439,16 @@ test('a compliant four-bar: the parallelogram and the crank-rocker against their
 test("a compliant slider-crank: the slider's place and rate by hand, the push from virtual work, the guide in the sums", async () => {
   const { sliderCrank, sliderCrankModel, parallelGuideModel } = await import('@rulecad/flexures');
   const p = { crank: 15, coupler: 35, angle: 100, width: 6, flex: flex0, guide: { length: 25, thickness: 0.84 } };
-  const m = sliderCrankModel(p, plaG, { torque: 0.2 });
+  const m = sliderCrankModel(p, plaG, { torque: 200 });
   // x = r cos θ + √(l² - r² sin² θ): at 100°, -2.6047 + √(1225 - 218.21) = 29.1251; at 110°, -5.1303 + 32.0362 =
   // 26.9059, so turning the crank 10° on slides it -2.2192 mm
   near(m.slide(10), -2.2192, 1e-3, 'the slide at 10°');
   // dx/dθ = -r sin θ - r² sin θ cos θ / √(l² - r² sin² θ) = -14.7721 + 38.4777 / 31.7299 = -13.5595 mm a radian;
-  // at rest the flexures ask nothing, so 0.2 N m pushes 200 / 13.5595 = 14.750 N
+  // at rest the flexures ask nothing, so 200 N·mm (0.2 N·m) pushes 200 / 13.5595 = 14.750 N
   near(m.rate(0), -13.5595, 1e-3, 'the rate');
-  near(m.force(0, 0.2), 14.75, 0.01, 'the push at rest');
+  near(m.force(0, 200), 14.75, 0.01, 'the push at rest');
   // turned on, the flexures and guide take their share: F = (T - torque) / |dx/dθ|
-  near(m.force(5, 0.2), (200 - m.torque(5)) / Math.abs(m.rate(5)), 1e-9, 'virtual work');
+  near(m.force(5, 200), (200 - m.torque(5)) / Math.abs(m.rate(5)), 1e-9, 'virtual work');
   const g = parallelGuideModel({ length: 25, thickness: 0.84, width: 6, fillet: 1 }, plaG);
   near(m.guide, g.stiffness, 1e-12, 'the guide');
   // the guide's drop at the stroke's end: 3δ² / 5L
@@ -3459,7 +3460,7 @@ test("a compliant slider-crank: the slider's place and rate by hand, the push fr
   );
   // too little torque to turn it against the flexures fails by name
   assert.equal(
-    sliderCrankModel(p, plaG, { torque: 0.01 }).findings.find((x) => x.code === 'linkage.force').level,
+    sliderCrankModel(p, plaG, { torque: 10 }).findings.find((x) => x.code === 'linkage.force').level,
     'fail',
   );
   const shape = sliderCrank(p);

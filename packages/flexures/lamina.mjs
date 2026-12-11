@@ -18,6 +18,7 @@
 // The plane's geometry and the print in 3D are plane.mjs; a flexure drawn bent and its finite-element peak are
 // bent.mjs; a flooded frame is flooded.mjs; the slow stages are kept between builds by cache.mjs.
 
+import { material as asMaterial } from '@rulecad/fea';
 import * as flexures from './core.mjs';
 import { curve, curveClearance } from './curves.mjs';
 import { ports, models } from './compose.mjs';
@@ -159,7 +160,8 @@ export async function lamina(spec) {
         : 'lamina (flooded)'
       : 'lamina',
   );
-  const { height, gap, material, printer } = spec,
+  const { height, gap, printer } = spec,
+    material = asMaterial(spec.material), // (a rule set's { modulus }, or the rule set itself, read as { E })
     slack = spec.check?.slack ?? gap / 10,
     steps = spec.check?.steps ?? 8,
     stepMost = spec.check?.step ?? 0.25;
@@ -2025,10 +2027,12 @@ export async function lamina(spec) {
  * PETG's 1.9%, nylon's higher still. A rubber (TPU) is different: it never yields as a plastic does, and its strength
  * over its modulus (3.2 for TPU 95A) is far past where its stiffness holds. Its rule set gives flex_strain, the strain
  * a flexure in it is sized to, and that is the limit as it stands (it is a design figure already, not divided again).
- * @param {{ modulus: number, strength: number, name?: string, density?: number, flex_strain?: number }} rules
+ * @param {{ modulus: number, strength: number, name?: string, density?: number, flex_strain?: number }} rules the
+ *   rule set's values, or the rule set itself ({ name, rules: { modulus: { value }, ... } }), or { E, strength }
  * @param {{ safety?: number }} [o] (default 1.5)
  */
-export function flexureMaterial({ modulus, strength, name, density, flex_strain }, { safety = 1.5 } = {}) {
+export function flexureMaterial(rules, { safety = 1.5 } = {}) {
+  const { modulus, strength, name, density, flex_strain } = asMaterial(rules) ?? {};
   if (!(modulus > 0) || !(strength > 0)) throw new Error('a flexure material needs its modulus and strength (MPa)');
   if (flex_strain !== undefined && !(flex_strain > 0 && flex_strain < flexures.STRAIN_CAP))
     throw new Error(

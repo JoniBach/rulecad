@@ -135,7 +135,7 @@ export function letArray(p) {
  */
 export function letArrayModel(p, m) {
   letCheck('letArrayModel', p);
-  need('letArrayModel', p, m);
+  m = need('letArrayModel', p, m);
   const L = letLayout(p),
     one = letJointModel(p, m),
     strain = (th) => one.strain(Math.abs(th) / L.n),
@@ -556,7 +556,7 @@ const orient = (pts) => {
  */
 export function foldSheetModel(S, m) {
   const Lo = layout(S, 'foldSheetModel');
-  need('foldSheetModel', {}, m);
+  m = need('foldSheetModel', {}, m);
   const hinges = Object.fromEntries(
     Lo.hinges.map((g) => {
       if (g.kind === 'let') {
@@ -613,8 +613,8 @@ export function foldSheetModel(S, m) {
  */
 export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}) {
   const Lo = layout(S, 'foldCheck');
-  need('foldCheck', {}, m);
-  materialOf('foldCheck', m, { code: 'fold.material' }); // a fold with no limit would go unchecked, and pass
+  m = need('foldCheck', {}, m);
+  m = materialOf('foldCheck', m, { code: 'fold.material' }); // a fold with no limit would go unchecked, and pass
   if (!poses || typeof poses !== 'object' || !Object.keys(poses).length)
     throw refuse('fold.pose', 'foldCheck: give the poses to check, { name: { hinge: degrees } }');
   if (!(clearance >= 0))

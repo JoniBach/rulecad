@@ -1225,16 +1225,23 @@ test('frame: subdivide keeps the answer, the joints and the loads; the module is
     4,
     'a list of nodes grows at its end',
   );
-  // Its own path, with nothing imported and no reach for Node (test/zero-deps.test.mjs leaves a package's extra
-  // paths out, as fea's other one is Node-only: this one is held to the rule here)
-  const src = fs.readFileSync(new URL('./frame.mjs', import.meta.url), 'utf8'),
-    pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-  assert.ok(
-    !/^[ \t]*(?:import|export)\b[\w$*\s{},]*?\bfrom\s+['"]/m.test(src) &&
-      !/\bimport\s*\(/.test(src.replace(/^\s*(\*|\/\/).*$/gm, '')),
-    'frame.mjs imports nothing',
-  );
-  assert.ok(!/\brequire\(|\bprocess\.|['"`]node:/.test(src), 'frame.mjs does not reach for Node');
+  // Its own path, with nothing imported but fea's material() (material.mjs, which imports nothing) and no reach for
+  // Node (test/zero-deps.test.mjs leaves a package's extra paths out, as fea's other one is Node-only: this one is held
+  // to the rule here)
+  const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8'),
+    pkg = JSON.parse(read('./package.json'));
+  for (const [f, allowed] of [
+    ['./frame.mjs', /^import \{ material as asMaterial \} from '\.\/material\.mjs';$/m],
+    ['./material.mjs', null],
+  ]) {
+    const src = allowed ? read(f).replace(allowed, '') : read(f);
+    assert.ok(
+      !/^[ \t]*(?:import|export)\b[\w$*\s{},]*?\bfrom\s+['"]/m.test(src) &&
+        !/\bimport\s*\(/.test(src.replace(/^\s*(\*|\/\/).*$/gm, '')),
+      `${f} imports nothing${allowed ? ' but material.mjs' : ''}`,
+    );
+    assert.ok(!/\brequire\(|\bprocess\.|['"`]node:/.test(src), `${f} does not reach for Node`);
+  }
   assert.deepEqual(pkg.exports['./frame'], { types: './frame.d.mts', default: './frame.mjs' });
   assert.ok(
     shippedModules(fileURLToPath(new URL('.', import.meta.url))).includes('frame.mjs') &&

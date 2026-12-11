@@ -44,7 +44,7 @@ test('a printed bracket states the most torque its plastic takes, and fails at t
     assert.equal(f.level, 'fail', f.text);
     assert.equal(f.values.spec, 6.8);
     assert.ok(f.values.torque > 0 && f.values.torque < 6.8, f.text);
-    assert.ok(f.values.torque <= most.torque, 'no more than the seat itself takes');
+    assert.ok(f.values.torque * 1000 <= most.torque, 'no more than the seat itself takes (fixings gives N·mm)');
     assert.match(f.text, /6\.8 N·m/);
     assert.match(f.text, new RegExp(`${f.values.torque} N·m at most`));
   }

@@ -20,6 +20,7 @@ import {
   beamsOf,
   stepTo,
   size,
+  torqueNmm,
   n2,
   rad,
   sub,
@@ -67,8 +68,7 @@ function options(what, o = {}) {
     throw new Error(
       `${what}: travel is the input's swing each way in degrees, above 0 (got ${JSON.stringify(o.travel)})`,
     );
-  if (o.torque != null && !(typeof o.torque === 'number' && o.torque > 0))
-    throw new Error(`${what}: torque is the input's torque in N m, above 0 (got ${JSON.stringify(o.torque)})`);
+  if (o.torque != null) torqueNmm(what, "the input's torque", o.torque);
   return o;
 }
 
@@ -230,8 +230,8 @@ function fourBarMoves(k, d) {
 export function fourBarModel(p, m, o) {
   const what = 'fourBarModel',
     k = fourBarLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   options(what, o);
   const piv = pivotModel(k.fx, k.W, m.E),
     rest = k.rest,
@@ -541,20 +541,22 @@ function sliderMoves(k, d) {
  * @param {SliderCrank} p
  * @param {{ E: number, strainLimit: number, density?: number, name?: string }} m
  * @param {{ travel?: number, torque?: number, printer?: { line: number, layer: number, wall_min?: number } }} [o]
- *   travel: the crank's swing each way (degrees; default where the most strained flexure sees half the strain limit); torque: at the crank, N m
+ *   travel: the crank's swing each way (degrees; default where the most strained flexure sees half the strain limit);
+ *   torque: at the crank, N·mm (a servo's or motor's N·m times 1000; under half a N·mm, which shows as 0 N·m, is
+ *   refused)
  * @returns {{ stroke: number[], slide: (deg: number) => number, rate: (deg: number) => number, force: (deg: number, torque: number) => number,
  *   torque: (deg: number) => number, strain: (deg: number) => number, swing: number[], travel: number, K: number,
  *   guide: number, drop: number, clear: object, grams: number | null, findings: object[], rests: string[] }}
  *   slide(deg): the slider's move (mm) for the crank's turn; rate(deg): dx/dθ (mm a radian); force(deg, torque):
- *   the push at the slider for a torque at the crank (N m), the flexures' and guide's share taken off (N);
+ *   the push at the slider for a torque at the crank (N·mm), the flexures' and guide's share taken off (N);
  *   torque(deg): what the flexures and guide ask at the crank (N·mm); stroke: the slider's move at -travel and
  *   +travel; guide: its stiffness along x (N/mm); drop: its leaves' parasitic drop at the stroke's end (3δ²/5L)
  */
 export function sliderCrankModel(p, m, o) {
   const what = 'sliderCrankModel',
     k = sliderLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   options(what, o);
   const piv = pivotModel(k.fx, k.W, m.E),
     g = parallelGuideModel(k.gl, m),
@@ -588,7 +590,7 @@ export function sliderCrankModel(p, m, o) {
   const force = (deg, T) => {
     const d = deg * rad,
       sg = Math.sign(d) || 1;
-    return (T * 1000 - sg * torqueR(d)) / Math.abs(rateR(d));
+    return (T - sg * torqueR(d)) / Math.abs(rateR(d));
   };
   const swing = swings(strainR, (d) => k.xAt(k.th0 + d) != null, m.strainLimit),
     travel = o?.travel ?? Math.min(...swings(strainR, (d) => k.xAt(k.th0 + d) != null, m.strainLimit / 2));
@@ -629,9 +631,33 @@ export function sliderCrankModel(p, m, o) {
     const ok = ends.every((x) => x.F > 0);
     f(
       ok ? 'pass' : 'fail',
-      `${o.torque} N m driving the crank on pushes the slider ${ends.map((x) => `${n2(x.F, 1)} N at ${n2(x.deg, 1)}°`).join(' and ')}, the flexures' share taken off${ok ? `; most at ${n2(most.deg, 1)}°, where the slider moves ${n2(Math.abs(rateR(most.deg * rad)))} mm a radian of crank` : ': under 0, the torque cannot turn the crank that far against the flexures'}`,
+      `${n2(o.torque, 1)} N·mm driving the crank on pushes the slider ${ends.map((x) => `${n2(x.F, 1)} N at ${n2(x.deg, 1)}°`).join(' and ')}, the flexures' share taken off${ok ? `; most at ${n2(most.deg, 1)}°, where the slider moves ${n2(Math.abs(rateR(most.deg * rad)))} mm a radian of crank` : ': under 0, the torque cannot turn the crank that far against the flexures'}`,
       'linkage.force',
       { values: { ends } },
+    );
+    // The coupler pushes the slider along its own line, so each joint's flexure carries the coupler's push: taken along
+    // the strip (the safe side), a strip held from turning at both knuckles buckles at 4π² E I / l² (Euler), its
+    // thinnest t over its whole length l (its rounds stiffen it: the safe side again)
+    const coupler = (deg) => {
+        const th = k.th0 + deg * rad,
+          B = [k.r * Math.cos(th), k.r * Math.sin(th)];
+        return Math.abs(Math.cos(Math.atan2(k.e - B[1], k.xAt(th) - B[0])));
+      },
+      pushes = ends.map((x) => ({ deg: x.deg, F: Math.abs(x.F) / Math.max(coupler(x.deg), 1e-9) })),
+      worst = pushes.reduce((a, b) => (b.F > a.F ? b : a)),
+      Pcr = (4 * Math.PI ** 2 * m.E * ((k.W * k.fx.t ** 3) / 12)) / k.fx.l ** 2,
+      kb = Pcr / worst.F;
+    f(
+      kb >= 2 ? 'pass' : kb >= 1 ? 'warn' : 'fail',
+      `the coupler carries ${n2(worst.F, 1)} N at ${n2(worst.deg, 1)}° through each joint's flexure, which buckles at ` +
+        `${n2(Pcr, 1)} N (4π² E I / l², a ${n2(k.fx.t)} mm strip ${n2(k.fx.l)} mm long and ${n2(k.W)} mm wide): ` +
+        (kb >= 2
+          ? `${n2(kb, 1)} times under`
+          : kb >= 1
+            ? `${n2(kb, 2)} times under, short of the twice asked: less torque, or thicker or shorter joints`
+            : 'it buckles: less torque, or thicker or shorter joints'),
+      'linkage.buckle',
+      { values: { force: worst.F, buckle: Pcr, margin: kb } },
     );
   }
   const clear = swept(k, (d) => sliderMoves(k, d), travel * rad);

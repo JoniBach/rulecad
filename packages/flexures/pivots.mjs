@@ -44,6 +44,27 @@ export function cornerRound(x, y, sx, sy, r) {
 }
 const rot = (a, phi) => [a[0] * Math.cos(phi) - a[1] * Math.sin(phi), a[0] * Math.sin(phi) + a[1] * Math.cos(phi)];
 
+// Every torque in the kit's design libraries is in N·mm (issue #493), as they work in newtons, millimetres and MPa; a
+// servo's or a motor's data sheet gives N·m. One under half a N·mm shows as 0.000 N·m: far more often a figure in N·m
+// given by mistake than a torque a printed mechanism is driven with, so it is refused, saying the unit.
+export const TORQUE_LEAST = 0.5;
+/**
+ * A torque in N·mm, above 0 and at least TORQUE_LEAST, or the reason it is not, by name (code flexure.torque).
+ * @param {string} what the model's name @param {string} says what the torque is, for the message @param {unknown} v
+ * @returns {number} the torque, N·mm
+ */
+export function torqueNmm(what, says, v) {
+  const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code: 'flexure.torque' });
+  if (!(typeof v === 'number' && Number.isFinite(v) && v > 0))
+    throw refuse(`torque is ${says} in N·mm, above 0 (got ${JSON.stringify(v)})`);
+  if (v < TORQUE_LEAST)
+    throw refuse(
+      `torque is ${says} in N·mm (newton millimetres): ${v} N·mm shows as 0 N·m, too little to drive ` +
+        `anything. A figure in N·m (as a data sheet gives it) is a thousand times this: give ${n2(v * 1000, 3)}`,
+    );
+  return v;
+}
+
 /**
  * A size checked by name: a number above 0, or the default when none is given.
  * @param {string} what @param {object} o @param {string} k @param {string} label @param {number} [d]

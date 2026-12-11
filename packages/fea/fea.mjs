@@ -17,9 +17,12 @@
 // The work the solvers repeat (a stiffness product, its diagonal, dot products) sits behind a backend, so a GPU can do
 // it; plain JavaScript in 64-bit floats is the reference.
 
+import { material as asMaterial } from './material.mjs';
+export { material } from './material.mjs';
+
 /** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
 /** @typedef {GridSize & { dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
-/** @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio */
+/** @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio (or a rule set's { modulus, poisson }, as material() takes it) */
 
 // A cell's corners, in order: counter-clockwise from the lowest (then the same again a layer up, in 3D)
 const CORNERS = {
@@ -1348,6 +1351,7 @@ export function analyse({
   method = g.dim === 3 ? 'mg' : 'direct',
   backend,
 }) {
+  material = asMaterial(material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
   if (!(material?.E > 0)) throw new Error(`the material needs a modulus E above 0, in MPa (got ${material?.E})`);
   if (!(material.nu > -1 && material.nu < 0.5))
     throw new Error(

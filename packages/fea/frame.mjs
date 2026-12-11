@@ -21,6 +21,8 @@
 // K_sᵀ, which is exact for the stiffness and the loads; the mass and geometric stiffness are carried through the same
 // reduction (Guyan's), so buckling and modes want each member cut into several elements (`subdivide`).
 
+import { material as asMaterial } from './material.mjs';
+
 /** @typedef {[number, number, number]} Vec3 */
 /**
  * @typedef {object} FrameSection A beam's cross-section, in its local axes
@@ -728,7 +730,7 @@ function read(model, { shear = true } = {}) {
         { element: id },
       );
     const section = named(e.section, model.sections, 'section', whose),
-      material = named(e.material, model.materials, 'material', whose);
+      material = asMaterial(named(e.material, model.materials, 'material', whose));
     if (!section || typeof section !== 'object')
       refuse('section', `${whose} needs a section: { A, Iy, Iz, J } in mm² and mm⁴`, { element: id });
     for (const key of ['A', 'Iy', 'Iz', 'J'])

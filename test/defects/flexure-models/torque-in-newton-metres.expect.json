@@ -1,0 +1,9 @@
+{
+  "check": "flexure-models",
+  "about": "the slip clutch asked to carry 0.03, a torque in N·m where N·mm is asked: it once passed clutch.torque 2,450 times over",
+  "finding": "gap-finish-unverified-units-5",
+  "code": "flexure.torque",
+  "level": "fail",
+  "text": "in N·mm",
+  "must_not": ["clutch.torque"]
+}

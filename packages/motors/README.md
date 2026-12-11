@@ -125,6 +125,16 @@ Anchors for placing a motor in an assembly are on the model: `face`, `shaft` (wh
 the fastest the output can go (`limit`), what it rests on (`rests`) and how it was worked out (`how`). A speed past the
 motor's limit is a `motor.speed` failure.
 
+Torque comes in two units. `torque` is in N·m, as data sheets and the rule sets give it. `torqueNmm` is the same
+figure in N·mm, the unit of every torque in the kit's design libraries (`@rulecad/gears`' `strength` and
+`toothStress`, `@rulecad/flexures`' models, `@rulecad/fixings`). Hand `torqueNmm` to them as it is:
+
+```js
+import { strength, gearModel } from '@rulecad/gears';
+const drive = performance(motorModel('nema17'), { speed: 300 });
+strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: drive.output.torqueNmm });
+```
+
 | What | Formula | Source |
 |---|---|---|
 | Stepper, moving | T = T_hold / √2, flat to the corner speed, then T_hold / √2 × n_c / n | Both phases are on at holding, one vector's worth moving; two-part curve as in Geckodrive's *Step Motor Basics* |

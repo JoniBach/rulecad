@@ -30,8 +30,7 @@ function common(p, what) {
   return { W, bw, gap, fx };
 }
 function material(what, m) {
-  need(what, {}, m);
-  materialOf(what, m);
+  return materialOf(what, need(what, {}, m));
 }
 function gramsOf(shape, m, f, what) {
   if (!(m.density > 0)) return null;
@@ -151,7 +150,7 @@ export function rhombusAmplifier(p) {
 export function bridgeAmplifierModel(p, m, o = {}) {
   const what = o.rhombus ? 'rhombusAmplifierModel' : 'bridgeAmplifierModel',
     k = bridgeLayout(p, what, !!o.rhombus);
-  material(what, m);
+  m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
     throw new Error(`${what}: input is the actuator's stroke in mm, above 0 (got ${JSON.stringify(o.input)})`);
   const piv = pivotModel(k.fx, k.W, m.E),
@@ -347,7 +346,7 @@ export function leverAmplifier(p) {
 export function leverAmplifierModel(p, m, o = {}) {
   const what = 'leverAmplifierModel',
     k = leverLayout(p, what);
-  material(what, m);
+  m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
     throw new Error(`${what}: input is the stroke at the input in mm, above 0 (got ${JSON.stringify(o.input)})`);
   const piv = pivotModel(k.fx, k.W, m.E),

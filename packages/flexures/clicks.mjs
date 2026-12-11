@@ -324,8 +324,8 @@ function youngPRB(k, sense, gamma = 0.85) {
 export function youngBistableModel(p, m, o = {}) {
   const what = 'youngBistableModel',
     k = youngLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const steps = o.steps ?? 80,
     to = o.to ?? 80;
   if (!(Number.isInteger(steps) && steps >= 10))
@@ -784,8 +784,8 @@ export function tensuralBistable(p, { part = 'all' } = {}) {
 export function tensuralBistableModel(p, m, o = {}) {
   const what = 'tensuralBistableModel',
     k = tensuralLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
     throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);

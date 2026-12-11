@@ -326,7 +326,7 @@ export const size = {
     },
     printer,
   ) {
-    need(`size.forTravel`, { travel, force, energy, width }, material);
+    material = need(`size.forTravel`, { travel, force, energy, width }, material);
     const model = models[kind];
     if (
       !model ||
@@ -388,7 +388,7 @@ export const size = {
   },
   /** A leaf for a force at a travel: tip force F at travel δ. @returns {{ length: number, thickness: number, width: number, stiffness: number, strain: number } | null} */
   leaf({ travel, force, width, material, margin = 0.8, maxLength = Infinity }, printer) {
-    need('size.leaf', { travel, force, width }, material);
+    material = need('size.leaf', { travel, force, width }, material);
     for (const t of lines(printer)) {
       const L = Math.cbrt((material.E * width * t ** 3 * travel) / (4 * force)),
         m = leafModel({ length: L, thickness: t, width }, material);
@@ -399,7 +399,7 @@ export const size = {
   },
   /** A fixed-guided beam, or one leaf of a guide. */
   fixedGuided({ travel, force, width, material, margin = 0.8, maxLength = Infinity }, printer) {
-    need('size.fixedGuided', { travel, force, width }, material);
+    material = need('size.fixedGuided', { travel, force, width }, material);
     for (const t of lines(printer)) {
       const L = Math.cbrt((material.E * width * t ** 3 * travel) / force),
         m = fixedGuidedModel({ length: L, thickness: t, width }, material);
@@ -410,7 +410,7 @@ export const size = {
   },
   /** A compound guide (or folded guide) for a force at a travel: each beam takes half the travel. */
   compoundGuide({ travel, force, width, material, margin = 0.8, maxLength = Infinity }, printer) {
-    need('size.compoundGuide', { travel, force, width }, material);
+    material = need('size.compoundGuide', { travel, force, width }, material);
     for (const t of lines(printer)) {
       const L = Math.cbrt((material.E * width * t ** 3 * travel) / force),
         m = compoundGuideModel({ length: L, thickness: t, width }, material);
@@ -421,7 +421,7 @@ export const size = {
   },
   /** A serpentine for a force at a travel in a box: the fewest turns of the longest leaf that fits `box` along x. */
   serpentine({ travel, force, width, material, box, margin = 0.8 }, printer) {
-    need('size.serpentine', { travel, force, width }, material);
+    material = need('size.serpentine', { travel, force, width }, material);
     for (const t of lines(printer))
       for (let n = 2; n <= 12; n++) {
         const L = Math.min(box, Math.cbrt((material.E * width * t ** 3 * travel) / (n * force))),
@@ -459,7 +459,7 @@ export const size = {
   },
   /** A constant-force mechanism for a force over a stroke: the thinnest leaf (whole lines) and the length whose flat stretch covers the stroke at about the force. */
   constantForce({ force, stroke, width, material, margin = 0.8 }, printer) {
-    need('size.constantForce', { force, stroke, width }, material);
+    material = need('size.constantForce', { force, stroke, width }, material);
     for (const t of lines(printer))
       for (let l = 20; l <= 120; l += 5) {
         const m = constantForceModel({ leaf: l, thickness: t, width }, material);

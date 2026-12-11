@@ -11,6 +11,7 @@
 // import it, and gears.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
 import jscad from '@jscad/modeling';
+import { torqueNmm, saysTorque } from './torque.mjs';
 
 const { extrudeFromSlices, slice } = jscad.extrusions;
 const { mat4 } = jscad.maths;
@@ -1313,13 +1314,16 @@ export function lewisFactor(z) {
 
 /**
  * How strong a gear's teeth are by the Lewis equation: the bending stress at the root of a tooth carrying the whole
- * load at its tip, σ = F_t / (b m Y), against the material's strength. Give a torque (N·mm) for the stress and safety
- * factor at it; give a safety factor for the torque the gear carries at it. Helical teeth are read in their normal
+ * load at its tip, σ = F_t / (b m Y), against the material's strength. Give a torque (N·mm, as every torque in the
+ * kit's design libraries is: a motor's N·m times 1000, @rulecad/motors' torqueNmm) for the stress and safety factor
+ * at it; give a safety factor for the torque the gear carries at it (result.torque, N·mm). A torque under half a N·mm,
+ * which shows as 0 N·m, is refused as a figure in N·m given by mistake. Helical teeth are read in their normal
  * section (m cos β, z / cos³β teeth). A speed (rpm) adds Barth's velocity factor, (3.05 + V) / 3.05 for a cut (here a
  * printed) profile. A first number: the root fillet and a tooth's neighbours help, a printed tooth's layers and
  * voids hurt. Where it matters, measure it, or analyse the tooth (fea).
  * @param {GearModel} g
  * @param {{ width: number, material: { strength: number, name?: string }, torque?: number, safety?: number, speed?: number }} o
+ *   torque: N·mm
  */
 export function strength(g, o = {}) {
   if (!g || !['external', 'internal', 'rack'].includes(g.kind))
@@ -1328,7 +1332,7 @@ export function strength(g, o = {}) {
     sigma = o.material?.strength;
   if (!(isNum(sigma) && sigma > 0))
     throw new Error(`strength: the material needs a strength above 0 MPa (got ${shown(sigma)})`);
-  if (o.torque !== undefined) size('strength', 'torque', o.torque);
+  if (o.torque !== undefined) torqueNmm('strength', o.torque);
   const safety = o.safety === undefined ? 2 : size('strength', 'safety', o.safety);
   const beta = (g.helix ?? 0) * DEG,
     mn = g.module * Math.cos(beta);
@@ -1357,14 +1361,14 @@ export function strength(g, o = {}) {
     Object.assign(result, { stress, safety: n });
     f(
       n >= safety ? 'pass' : n >= 1 ? 'warn' : 'fail',
-      `at ${fmt(o.torque / 1000, 3)} N·m the teeth see ${fmt(stress, 1)} MPa at their roots (Lewis, Y ${fmt(Y, 3)}${Kv > 1 ? `, ×${fmt(Kv, 2)} for speed` : ''}): ${fmt(n, 1)}× under ${name}'s ${sigma} MPa${n >= safety ? '' : n >= 1 ? `, under the ${safety}× asked` : ': they break'}`,
+      `at ${saysTorque(o.torque)} the teeth see ${fmt(stress, 1)} MPa at their roots (Lewis, Y ${fmt(Y, 3)}${Kv > 1 ? `, ×${fmt(Kv, 2)} for speed` : ''}): ${fmt(n, 1)}× under ${name}'s ${sigma} MPa${n >= safety ? '' : n >= 1 ? `, under the ${safety}× asked` : ': they break'}`,
       'gear.strength',
       { stress, safety: n },
     );
   } else if (r)
     f(
       'info',
-      `the teeth carry ${fmt(result.torque / 1000, 3)} N·m at ${safety}× under ${name}'s ${sigma} MPa (Lewis, Y ${fmt(Y, 3)})`,
+      `the teeth carry ${saysTorque(result.torque)} at ${safety}× under ${name}'s ${sigma} MPa (Lewis, Y ${fmt(Y, 3)})`,
       'gear.strength',
       { torque: result.torque },
     );

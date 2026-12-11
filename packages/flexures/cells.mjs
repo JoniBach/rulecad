@@ -63,7 +63,7 @@ export function curvedCellModel(p, m, o = {}) {
     { L, h, t, w, g, sw } = archOf(what, p);
   if (!(m && m.E > 0))
     refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
-  materialOf(what, m, { optional: true, code: 'cell.material' });
+  m = materialOf(what, m, { optional: true, code: 'cell.material' });
   const steps = o.steps ?? 60,
     to = o.to ?? 2.2 * h;
   if (!(Number.isInteger(steps) && steps >= 10))

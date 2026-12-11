@@ -855,7 +855,7 @@ test("fasten.load: a bracket carrying 2 kg on two M3 screws into PLA pilots hold
     near(main.values.margin, 2.01, 0.01, 'as written in the comment');
     assert.match(
       main.text,
-      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 133\.3 N \(0\.08 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 307\.5 N \(an estimate: 20\.21 MPa in shear\), 2\.01 times the preload and this pull together; the screw yields at 141\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.01 times the preload and the load, the thread first\. Its thread's strength is worked on its 2\.8 mm pilot as printed\. It rests on estimates: /,
+      /^bracket to base, 2 M3 cap screws carry bracket, 2\.005 kg with the load hung on it: screw 2 \(bracket\.h2\) takes the most: an M3 screw with 19\.6 N of pull and 0 N of shear, clamped with 133\.3 N \(80 N·mm, 0\.08 N·m, T = K d F with K = 0\.2, an estimate; the clamp a torque gives scatters by a quarter to a third\): its thread in pla strips at about 307\.5 N \(an estimate: 20\.21 MPa in shear\), 2\.01 times the preload and this pull together; the screw yields at 141\.\d+ times it \(proof load 2917\.9 N\)\. It holds 2\.01 times the preload and the load, the thread first\. Its thread's strength is worked on its 2\.8 mm pilot as printed\. It rests on estimates: /,
     );
     for (const k of ['fixings.shear_ratio', 'fixings.nut_factor'])
       assert.ok(main.refs.rests.includes(k), `rests on ${k}`);

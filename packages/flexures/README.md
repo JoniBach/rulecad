@@ -28,6 +28,15 @@ Build the material with `flexureMaterial` from a rule set, as here, rather than 
 either wrong, by name. The limit is for a flexure bent and held: no fatigue over many cycles and no creep under a steady
 load are modelled, so a part that flexes thousands of times, or stays loaded, wants a lower one or a test print.
 
+A material straight from `@rulecad/rules` goes into any model as it is: a rule set's `{ modulus, poisson }`, or the
+rule set itself, is read as `{ E, nu }` (`@rulecad/fea`'s `material()`), so `leafModel(spring, plaRules)` works. A
+model that judges a strain still asks its `strainLimit`, which `flexureMaterial(plaRules)` gives.
+
+Every torque the models take or give is in N·mm (newton millimetres), as in every design library of the kit: a data
+sheet's or a motor's N·m times 1000 (an SG90's 0.1765 N·m stall torque is 176.5; `@rulecad/motors`' `performance`
+gives `torqueNmm`). A torque under half a N·mm, which shows as 0 N·m, is refused (`flexure.torque`) as a figure in N·m
+given by mistake.
+
 Every model judges a strain the same way: it passes with the strain at half the limit or less (a margin of 2: a print is
 often weaker than its data sheet), warns from there to the limit, and fails over it.
 
@@ -287,7 +296,7 @@ import { gripperJaws, gripperJawsModel, flexureMaterial } from '@rulecad/flexure
 const p = { width: 16, leaf: { length: 37, thickness: 0.84, apart: 14, fillet: 1 }, bar: { inner: 14, width: 5 },
   horn: { reach: 18, open: 65 }, jaws: { from: 20, to: 30, gap: 2 }, stop: { open: 4.8, close: 0.85, tongue: 10 } };   // mm and degrees
 const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
-const m = gripperJawsModel(p, petg, { torque: 0.1765, payload: 0.1, accel: 300 });           // an SG90, 100 g
+const m = gripperJawsModel(p, petg, { torque: 176.5, payload: 0.1, accel: 300 });            // an SG90 (N·mm), 100 g
 m.stroke;     // 4.56 mm each jaw opens
 m.grip(10);   // 2.73 N a jaw on an object 10 mm across
 m.rated;      // 9.41: the narrowest object held twice over
@@ -384,9 +393,13 @@ In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and th
 they snap through at 1.6%, past what PLA keeps. They show how each part works; to print one that lasts, give it
 thinner or longer leaves, or a tougher material, and check it again.
 
-- **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work). The
-  push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel guide, so it
-  drops 3δ² / 5L at a stroke δ.
+- **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work, T in
+  N·mm). The push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel
+  guide, so it drops 3δ² / 5L at a stroke δ. The coupler carries that push through each joint's flexure, a thin strip
+  that buckles under it: `linkage.buckle` holds the push to half of 4π² E I / l² (Euler, the strip held from turning
+  at both knuckles, taken as carrying the push along it), so 200 N·mm on a 15 mm crank with a 35 mm coupler at
+  100° pushes 14.75 N and passes, where 200 N·m would push 14,750 N on joints 6 mm long that buckle at about 870 N,
+  and fails.
 - **The bridge and the rhombus** move their outputs cot α times their input for the rigid links. The flexures stretch
   and shear a little, so the drawn bridge gives less (the solver's `solved`). A bridge pushed past flat toggles, and
   the model fails it by name.

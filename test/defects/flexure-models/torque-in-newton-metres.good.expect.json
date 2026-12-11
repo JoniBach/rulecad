@@ -1,0 +1,7 @@
+{
+  "check": "flexure-models",
+  "about": "the same clutch asked to carry 20 N·mm, in the unit asked: judged against its slip torque, and it passes",
+  "code": "clutch.torque",
+  "level": "pass",
+  "must_not": ["flexure.torque"]
+}

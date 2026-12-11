@@ -75,7 +75,7 @@ const MODELS = {
         jaws: { from: 20, to: 30, gap: 1 },
       },
       m,
-      { torque: 0.1765 },
+      { torque: 176.5 },
     ),
   kreslingTubeModel: (m) =>
     f.kreslingTubeModel(
@@ -138,7 +138,8 @@ test("the kit's own materials pass: PLA, PETG and TPU from their rule sets, and 
       strength: r.strength.value,
       ...(r.flex_strain ? { flex_strain: r.flex_strain.value } : {}),
     });
-    assert.equal(f.materialOf(n, m), m, `${n} passes`);
+    // (given back as the models read it: the same values, the modulus spelt both ways, issue #493)
+    assert.deepEqual(f.materialOf(n, m), { ...m, modulus: m.E }, `${n} passes`);
   }
   // flexureMaterial and materialOf agree on the cap: what one makes the other takes, and both refuse past it
   assert.ok(f.materialOf('tpu', f.flexureMaterial({ modulus: 9.2, strength: 29.6, flex_strain: 0.49 })));
@@ -268,7 +269,7 @@ test('the sheet, cell, lattice and developable models, their findings and printa
 test('a soft plastic in MPa is taken, a metal or a plastic in GPa refused, and a strain not worked out fails', () => {
   // a polythene: 200 MPa, its limit 3.3%; steel in GPa: 210 with 0.3%; PLA in GPa: 2.68 with 0.97%
   const pe = f.flexureMaterial({ modulus: 200, strength: 10, name: 'LDPE' });
-  assert.equal(f.materialOf('pe', pe), pe);
+  assert.deepEqual(f.materialOf('pe', pe), { ...pe, modulus: pe.E });
   assert.throws(() => f.materialOf('steel', { E: 210, strainLimit: 0.003 }), /E is in MPa.*a metal's modulus in GPa/);
   assert.throws(() => f.materialOf('pla', { E: 2.68, strainLimit: 0.0097 }), /a plastic's modulus in GPa/);
   assert.equal(f.strainVerdict(NaN, 0.01).level, 'fail');

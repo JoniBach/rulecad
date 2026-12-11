@@ -15,7 +15,7 @@ import { union, subtract } from './booleans.mjs';
 import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf } from './bistables.mjs';
-import { size, n2, rad, cornerRound } from './pivots.mjs';
+import { size, n2, rad, cornerRound, torqueNmm } from './pivots.mjs';
 
 const { polygon, rectangle, roundedRectangle, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -244,7 +244,7 @@ function gaugeOutline(k, sums) {
 export function forceGauge(p, m, { part = 'all' } = {}) {
   const what = 'forceGauge',
     k = gaugeLayout(p, what);
-  need(what, {}, m);
+  m = need(what, {}, m);
   if (!['all', 'frame', 'platform'].includes(part))
     throw new Error(`${what}: part is all, frame or platform (got ${JSON.stringify(part)})`);
   const s = gaugeSums(k, m);
@@ -276,8 +276,8 @@ export function forceGauge(p, m, { part = 'all' } = {}) {
 export function forceGaugeModel(p, m, o = {}) {
   const what = 'forceGaugeModel',
     k = gaugeLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const cal = o.calibration;
   if (cal !== undefined && !(cal && cal.load > 0 && cal.reading > 0))
     throw new Error(
@@ -592,13 +592,12 @@ function torqueText(carry, torque) {
 export function slipClutchModel(p, m, o = {}) {
   const what = 'slipClutchModel',
     k = clutchLayout(p, what);
-  need(what, {}, m);
-  materialOf(what, m);
+  m = need(what, {}, m);
+  m = materialOf(what, m);
   const mu = m.friction ?? 0.3;
   if (!(typeof mu === 'number' && mu >= 0 && mu < 1))
     throw new Error(`${what}: friction is μ, 0 or more and under 1 (got ${JSON.stringify(m.friction)})`);
-  if (o.torque !== undefined && !(o.torque > 0))
-    throw new Error(`${what}: torque is the most it must carry, N·mm above 0 (got ${JSON.stringify(o.torque)})`);
+  if (o.torque !== undefined) torqueNmm(what, 'the most it must carry', o.torque);
   const tan = Math.tan(k.al * rad);
   if (mu * tan >= 1)
     throw new Error(

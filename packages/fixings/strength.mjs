@@ -2,7 +2,8 @@
 // gives, the pressure under a head, and the sold length that fits a stack of parts. Each returns its numbers, what
 // they rest on, and findings in the kit's one shape. The strengths of materials come from the kit's material rule
 // sets (pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304), or one handed in. These are first sums for a printed
-// joint, with their estimates named: a joint that matters is tested. Units: mm, N, N·m, MPa.
+// joint, with their estimates named: a joint that matters is tested. Units: mm, N, N·mm (torque, as in every design
+// library of the kit; the findings give N·m beside it), MPa.
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import abs from '@rulecad/rules/abs.json' with { type: 'json' };
@@ -45,7 +46,38 @@ export const MATERIALS = Object.keys(KIT);
 /** The classes of material the engagement rules know. */
 export const MATERIAL_CLASSES = ['plastic', 'aluminium', 'steel'];
 const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2);
+  n2 = (x) => +x.toFixed(2),
+  // a torque to the whole N·mm (the thousandth of a N·m it was rounded to when it was given in N·m)
+  n0 = (x) => +x.toFixed(0);
+// A tightening torque as the findings say it: in N·mm, the unit of every torque in the kit's design libraries (issue
+// #493), with N·m beside it, the unit on a torque wrench's scale
+const saysTorque = (T) => `${mm(n0(T))} N·mm (${mm(r3(T / 1000))} N·m)`,
+  // the same said within brackets of its own
+  bracketTorque = (T) => `${mm(n0(T))} N·mm, ${mm(r3(T / 1000))} N·m`;
+// A tightening torque given, in N·mm. One under a hundredth of what tightens the screw fully (three quarters of its
+// proof load: 1,360 N·mm on an M3 of class 8.8), or under half a N·mm, which shows as 0 N·m, is far more often a
+// figure in N·m given by mistake (an M3's 0.33 N·m read as 0.33 N·mm) than a tightening: even finger tight is a tenth
+// or more of it. It is refused, saying the unit, rather than giving a clamp a thousand times low
+const TORQUE_SHARE_LEAST = 0.01;
+// The torque that tightens a screw fully, N·mm, for torqueGiven: none for one with no proof load (a printed bolt, a
+// thread-forming screw for plastic), held to half a N·mm alone
+function fullTorque(what, fx, o, K) {
+  if (fx.printed || fx.form === 'plastic') return null;
+  return K * fx.major * DEFAULTS.preload_share.value * proofOf(what, fx, o).load;
+}
+function torqueGiven(what, v, full) {
+  positive(what, 'torque (the tightening torque, in N·mm)', v);
+  const least = Math.max(0.5, full == null ? 0 : TORQUE_SHARE_LEAST * full);
+  if (v < least)
+    throw new Error(
+      `${what}: torque is in N·mm (newton millimetres): ${mm(v)} N·mm is ` +
+        (full == null
+          ? 'under half a N·mm, which shows as 0 N·m'
+          : `under a hundredth of the ${mm(n0(full))} N·mm that tightens the screw fully`) +
+        `. A figure in N·m (a torque wrench's) is a thousand times this: give ${mm(n1(v * 1000))}`,
+    );
+  return v;
+}
 const options = (what, o, example) => {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
     throw new Error(`${what}: the second argument is its options (${example}), not ${shown(o)}`);
@@ -426,68 +458,67 @@ export function stripping(m, o = {}) {
  * estimate (0.2 unless given). Give torque or force.
  * @param {Fixing | string} m @param {{ torque?: number, force?: number, K?: number, screw?: 'steel' | 'stainless',
  * proof?: number, sets?: object }} o
- *   torque: in N·m; force: the clamp force (preload) wanted, in N; K: another nut factor (a lubricated thread's is
- *   lower)
+ *   torque: in N·mm (a torque wrench's N·m times 1000; under a hundredth of what tightens the screw fully is refused
+ *   as a figure in N·m given by mistake); force: the clamp force (preload) wanted, in N; K: another nut factor (a
+ *   lubricated thread's is lower)
  * @returns {{ thread: string, torque: number, force: number, K: number, proof: number, share: number,
  * full: { force: number, torque: number }, rests: object[], findings: object[] }}
- *   share: the force as a share of the screw's proof load; full: the force and torque of a screw tightened to three
- *   quarters of its proof load
+ *   torque: N·mm, to the whole N·mm; share: the force as a share of the screw's proof load; full: the force and
+ *   torque (N·mm) of a screw tightened to three quarters of its proof load
  */
 export function preload(m, o = {}) {
   const what = 'preload';
-  options(what, o, '{ torque: 0.5 }');
+  options(what, o, '{ torque: 500 }');
   const fx = fixingOf(what, m, o),
     rule = DEFAULTS.nut_factor,
     K = o.K ?? rule.value;
   if ((o.torque == null) === (o.force == null))
     throw new Error(
-      `${what}: give torque (N·m), to get the clamp force, or force (N), to get the torque for it: one of ` +
+      `${what}: give torque (N·mm), to get the clamp force, or force (N), to get the torque for it: one of ` +
         `the two (got ${shown({ torque: o.torque, force: o.force })})`,
     );
   if (!(isNum(K) && K > 0))
     throw new Error(`${what}: K is the nut factor, a number above 0 (0.2 for plain steel threads) (got ${shown(o.K)})`);
   const screw = proofOf(what, fx, o),
     d = fx.major,
+    full = DEFAULTS.preload_share.value * screw.load,
     torque =
-      o.torque != null
-        ? positive(what, 'torque (in N·m)', o.torque)
-        : (K * d * positive(what, 'force (in N)', o.force)) / 1000,
-    force = o.force ?? (torque * 1000) / (K * d),
+      o.torque != null ? torqueGiven(what, o.torque, K * d * full) : K * d * positive(what, 'force (in N)', o.force),
+    force = o.force ?? torque / (K * d),
     share = force / screw.load;
-  const full = DEFAULTS.preload_share.value * screw.load,
-    out = [
-      finding(
-        'info',
-        `${mm(r3(torque))} N·m on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = ` +
-          `K d F, K = ${mm(K)}` +
-          (o.K == null ? ', an estimate: a torque wrench scatters the force by a quarter to a third' : ', as given') +
-          `)`,
-        'preload.force',
-        {
-          values: { torque: r3(torque), force: n1(force), K },
-          refs: { thread: fx.thread, kind: o.K == null ? 'estimate' : 'given' },
-        },
-      ),
-    ];
+  const out = [
+    finding(
+      'info',
+      `${saysTorque(torque)} on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = ` +
+        `K d F, K = ${mm(K)}` +
+        (o.K == null ? ', an estimate: a torque wrench scatters the force by a quarter to a third' : ', as given') +
+        `)`,
+      'preload.force',
+      {
+        values: { torque: n0(torque), force: n1(force), K },
+        refs: { thread: fx.thread, kind: o.K == null ? 'estimate' : 'given' },
+      },
+    ),
+  ];
   out.push(
     finding(
       share <= 0.9 + 1e-9 ? 'pass' : share <= 1 + 1e-9 ? 'warn' : 'fail',
       `that is ${mm(n1(share * 100))}% of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says})` +
         (share > 1 ? ': the screw yields first' : share > 0.9 ? ': past the 90% a permanent joint is taken to' : '') +
         `. A screw tightened fully, to ${mm(DEFAULTS.preload_share.value * 100)}% of proof, carries ` +
-        `${mm(n1(full))} N at ${mm(r3((K * d * full) / 1000))} N·m`,
+        `${mm(n1(full))} N at ${saysTorque(K * d * full)}`,
       'preload.proof',
       { values: { share: r3(share), proof: n1(screw.load) } },
     ),
   );
   return {
     thread: fx.thread,
-    torque: r3(torque),
+    torque: n0(torque),
     force: n1(force),
     K,
     proof: n1(screw.load),
     share: r3(share),
-    full: { force: n1(full), torque: r3((K * d * full) / 1000) },
+    full: { force: n1(full), torque: n0(K * d * full) },
     rests: [
       ...(o.K == null ? [rest('fixings.nut_factor', rule)] : []),
       rest('fixings.preload_share', DEFAULTS.preload_share),
@@ -525,7 +556,7 @@ export function torqueFor(m, o = {}) {
  * @param {Fixing | string} m @param {{ head?: string, material: string | object, force?: number, torque?: number,
  * K?: number, hole?: string, printer?: object, screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   head: cap, button, hex, countersunk or pan (default the model's, else cap); material: what the head sits on;
- *   force: the clamp force in N, or torque: the tightening torque in N·m (default a screw tightened fully, to three
+ *   force: the clamp force in N, or torque: the tightening torque in N·mm (default a screw tightened fully, to three
  *   quarters of its proof load); hole: clearance (the default), close or loose
  * @returns {{ thread: string, head: string, material: string, force: number, area: number, pressure: number,
  * limit: number, within: boolean, bearing: number,
@@ -534,8 +565,8 @@ export function torqueFor(m, o = {}) {
  *   findings: object[] }} area: the bearing ring under the head, mm²; bearing: the diameter its outside is taken
  *   at, mm; pressure and limit in MPa; within: the pressure at or under the limit over fixings.load_margin (half the
  *   strength); washer: the same under the thread's plain washer; most: the greatest clamp force the seat takes at
- *   the material's full strength, and the torque for it, bare and on the washer. limit and most carry no margin: a
- *   caller that tightens to them divides by fixings.load_margin itself, as frames and cad do
+ *   the material's full strength, and the torque for it (N·mm), bare and on the washer. limit and most carry no
+ *   margin: a caller that tightens to them divides by fixings.load_margin itself, as frames and cad do
  */
 export function seating(m, o = {}) {
   const what = 'seating';
@@ -548,7 +579,7 @@ export function seating(m, o = {}) {
     mat = materialOf(what, o.material, o.sets),
     kind = oneOf(what, 'hole', o.hole ?? 'clearance', ['clearance', 'close', 'loose']),
     h = holeModel(fx, { kind, printer: o.printer });
-  if (o.force != null && o.torque != null) throw new Error(`${what}: give force (N) or torque (N·m), not both`);
+  if (o.force != null && o.torque != null) throw new Error(`${what}: give force (N) or torque (N·mm), not both`);
   const K = o.K ?? DEFAULTS.nut_factor.value,
     given = o.force != null || o.torque != null,
     screw = given ? null : proofOf(what, fx, o); // (the screw's proof load sets the force only when none is given)
@@ -557,7 +588,7 @@ export function seating(m, o = {}) {
     o.force != null
       ? positive(what, 'force (in N)', o.force)
       : o.torque != null
-        ? (positive(what, 'torque (in N·m)', o.torque) * 1000) / (K * fx.major)
+        ? torqueGiven(what, o.torque, fullTorque(what, fx, o, K)) / (K * fx.major)
         : DEFAULTS.preload_share.value * screw.load;
   // What the head bears on: its flat face (dw) where the rule set gives it; a countersunk head its cone, and a printed
   // head its whole face, as drawn; else its outline, warned of
@@ -576,7 +607,7 @@ export function seating(m, o = {}) {
     throw new Error(
       `${what}: ${a(fx.thread)} ${form} head ${mm(across)} mm across has no seat round a ${mm(h.diameter)} mm hole`,
     );
-  const torqueOf = (F) => r3((K * fx.major * F) / 1000),
+  const torqueOf = (F) => n0(K * fx.major * F),
     w = fx.made.washer ? { diameter: figure(what, fx, 'washer_diameter') } : null;
   if (w) {
     w.area = n2(ring(w.diameter));
@@ -589,13 +620,12 @@ export function seating(m, o = {}) {
     washerForce: w ? n1(limit * ring(w.diameter)) : null,
     washerTorque: w ? torqueOf(limit * ring(w.diameter)) : null,
   };
-  // the most to tighten to: half what the seat takes, rounded down (rounded up, it would warn of itself)
-  const down = (T) => Math.floor(T * 1000 + 1e-9) / 1000,
-    safe = down((K * fx.major * limit * area) / want / 1000),
+  // the most to tighten to: half what the seat takes, rounded down to the N·mm (rounded up, it would warn of itself)
+  const safe = Math.floor((K * fx.major * limit * area) / want + 1e-9),
     takesSays =
-      `The seat takes ${mm(most.force)} N bare (${mm(most.torque)} N·m)` +
-      (w ? ` and ${mm(most.washerForce)} N on the washer (${mm(most.washerTorque)} N·m)` : '') +
-      `: tighten to ${mm(safe)} N·m at most, half what it takes bare`,
+      `The seat takes ${mm(most.force)} N bare (${bracketTorque(most.torque)})` +
+      (w ? ` and ${mm(most.washerForce)} N on the washer (${bracketTorque(most.washerTorque)})` : '') +
+      `: tighten to ${saysTorque(safe)} at most, half what it takes bare`,
     washerSays = w
       ? `the ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
         (w.within
@@ -944,14 +974,14 @@ const crossed = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2],
  * @param {number[][]} places each screw's place across the joint, [x, y] in mm; the screws stand along z
  * @param {{ force?: number[], moment?: number[], at?: number[], pivot?: number }} [o]
  *   force: [x, y, z] in N on the part the screws hold, z along the screws, positive pulling it off the joint;
- *   moment: [x, y, z] in N·m on that part, about `at`; at: where the force acts, [x, y] or [x, y, z] in mm, z the
+ *   moment: [x, y, z] in N·mm on that part, about `at`; at: where the force acts, [x, y] or [x, y, z] in mm, z the
  *   height off the joint's face (default the centroid); pivot: for screws in a line, how far the clamped face
  *   reaches past the line, in mm
  * @returns {{ count: number, centroid: number[], polar: number, line: boolean, screws: { at: number[], shear: number,
  * tension: number, across: number[] }[], turns: number | null, rests: object[] }}
  *   polar: the sum of the squared distances from the centroid, mm²; screws: each one's shear (N, across the joint) and
  *   tension (N, along it: under 0, the load presses that screw's parts together); turns: a twist one screw alone
- *   cannot hold by shear, in N·m (it holds by friction only), null when it rounds to 0 at the thousandth
+ *   cannot hold by shear, in N·mm (it holds by friction only), null when it rounds to 0 at the whole N·mm
  */
 export function screwGroup(places, o = {}) {
   const what = 'screwGroup';
@@ -962,7 +992,7 @@ export function screwGroup(places, o = {}) {
     n = P.length,
     c = [P.reduce((t, p) => t + p[0], 0) / n, P.reduce((t, p) => t + p[1], 0) / n, 0];
   const F = o.force != null ? xyz(what, 'force', o.force, 3) : [0, 0, 0],
-    M0 = o.moment != null ? xyz(what, 'moment', o.moment, 3).map((m) => m * 1000) : [0, 0, 0],
+    M0 = o.moment != null ? xyz(what, 'moment', o.moment, 3) : [0, 0, 0],
     A = o.at != null ? xyz(what, 'at', o.at, 3) : c;
   if (o.pivot != null)
     positive(what, 'pivot (how far the clamped face reaches past the line of screws, in mm)', o.pivot);
@@ -992,7 +1022,7 @@ export function screwGroup(places, o = {}) {
     if (Math.abs(about) > 1e-9 && o.pivot == null)
       throw new Error(
         `${what}: the screws stand in one line${n === 1 ? ' (there is one)' : ''}, and ` +
-          `${mm(n1(Math.abs(about) / 1000))} N·m tips the part about it: give pivot, how far the clamped face ` +
+          `${saysTorque(Math.abs(about))} tips the part about it: give pivot, how far the clamped face ` +
           `reaches past the line in mm`,
       );
     tension = s.map(
@@ -1004,7 +1034,7 @@ export function screwGroup(places, o = {}) {
     const across = polar > 1e-9 ? [F[0] / n - (M[2] * y) / polar, F[1] / n + (M[2] * x) / polar] : [F[0] / n, F[1] / n];
     return { at: [P[i][0], P[i][1]], shear: Math.hypot(...across), tension: tension[i], across };
   }); // (not rounded: a check rounds what it prints)
-  const twist = r3(Math.abs(M[2]) / 1000); // N·m, as said: a twist that rounds to nothing is none
+  const twist = n0(Math.abs(M[2])); // N·mm, as said: a twist that rounds to nothing is none
   return {
     count: n,
     centroid: [r3(c[0]), r3(c[1])],
@@ -1049,7 +1079,7 @@ export function screwGroup(places, o = {}) {
  * screw?: 'steel' | 'stainless', proof?: number, sets?: object }} o
  *   tension, shear: the screw's share, in N; depth and material: the thread engaged and what it is in (a pilot, tap or
  *   printed thread), and hole: the hole it is in, as stripping takes it; or end: 'insert' or 'nut' where the thread is
- *   metal; torque: the tightening torque given, N·m;
+ *   metal; torque: the tightening torque given, N·mm;
  *   most: the most clamp force the seat under the head takes, N; friction: between the clamped parts (default
  *   fixings.clamp_friction)
  * @returns {{ thread: string, tension: number, shear: number, preload: { force: number, torque: number,
@@ -1094,7 +1124,7 @@ export function screwLoad(m, o = {}) {
   let pre;
   if (o.torque != null) {
     const p = preload(fx, {
-      torque: positive(what, 'torque (in N·m)', o.torque),
+      torque: o.torque,
       K: o.K,
       screw: o.screw,
       proof: o.proof,
@@ -1106,9 +1136,10 @@ export function screwLoad(m, o = {}) {
         0,
         Math.min((o.most ?? Infinity) / want, DEFAULTS.preload_share.value * P, st ? st.strip / want - T : Infinity),
       ),
-      // (the thread left want times the preload and the pull: at most half its stripping load; the torque rounded down)
-      t = Math.floor(((K * d * F) / 1000) * 100 + 1e-9) / 100;
-    pre = { force: n1((t * 1000) / (K * d)), torque: t, given: false };
+      // (the thread left want times the preload and the pull: at most half its stripping load; the torque rounded down
+      // to ten N·mm, a hundredth of a N·m)
+      t = Math.floor((K * d * F) / 10 + 1e-9) * 10;
+    pre = { force: n1(t / (K * d)), torque: t, given: false };
   }
   const Fp = pre.force,
     a2 = T * T + 3 * S * S,
@@ -1123,7 +1154,7 @@ export function screwLoad(m, o = {}) {
   const level = margin < 1 ? 'fail' : margin < want ? 'warn' : 'pass',
     load = `${mm(n1(T))} N of pull and ${mm(n1(S))} N of shear`;
   const clamp =
-    `clamped with ${mm(Fp)} N (${mm(pre.torque)} N·m` +
+    `clamped with ${mm(Fp)} N (${bracketTorque(pre.torque)}` +
     (pre.given ? '' : ', the torque to tighten to') +
     `, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by ` +
     `a quarter to a third` +

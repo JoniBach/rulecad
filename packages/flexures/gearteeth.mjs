@@ -155,7 +155,7 @@ function halfWidth(k, loop) {
 export function splitToothGearModel(p, m, o = {}) {
   const what = 'splitToothGearModel',
     k = splitLayout(p, what);
-  materialOf(what, m);
+  m = materialOf(what, m);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,
