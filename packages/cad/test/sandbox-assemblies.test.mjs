@@ -1,8 +1,9 @@
 // A sandboxed design's kept build and its project's assemblies/ folder (issue #745). cad writes the assembly and plate
-// files directly in that folder (assemblies/<name>.json) itself, so the kept build's key leaves those out: a plate
-// written does not make every part's build new. That is sound only because a design can never read them: the sandbox
-// refuses an import of a .json file directly in assemblies/, or of a path through one, however it is spelled and
-// whether or not the file is there. Everything else in the folder (a helper, a node_modules folder, a link, a file
+// files directly in that folder (assemblies/<name>.json) itself, so the kept build's key takes those by name alone: a
+// plate packed again does not make every part's build new. That is sound only because a design can never read them:
+// the sandbox refuses an import of a .json file directly in assemblies/, or of a path through one, however it is
+// spelled and whether or not the file is there, and any path out of the project before Node looks. Whether one is
+// there is in the key, by its name, for the ways to tell that only Node's own look-up answers. Everything else in the folder (a helper, a node_modules folder, a link, a file
 // that was not there at the first run) stays in the key, and changing it builds the design again. Names are taken as
 // any disk may take them, on every system (Windows short names and streams among them: a Windows disk may be plugged
 // into any machine), but an ordinary name with a "~" or ":" in it is not refused.
@@ -172,6 +173,47 @@ test("sandbox assemblies: a design can't read the files cad writes in assemblies
     const said = cad.refused(/designs can't import "@rulecad\/gears"/, 'check', 'demo/held');
     assert.match(said, /cad writes there itself/, said);
     remove(path.join(p, 'node_modules'));
+    // Ways that lead to the folder without starting from the project's own name for it, or that Node's look-up cuts
+    // short: a NUL at the end of the name (Node stops reading the name there), the project's folder in other capitals
+    // (a case-insensitive disk takes it for the project), and a link in the workspace, outside the project, that leads
+    // into it. Each is refused before Node looks, so the answer is the same whether or not the plate is there.
+    const alias = path.join(ws, 'alias');
+    let linked = true;
+    try {
+      fs.symlinkSync(p, alias, 'junction');
+    } catch {
+      linked = false; // (no links here: that way is not tried)
+    }
+    const probes = {
+      nul: ['..', 'assemblies', 'kit-pla-1.json%00'],
+      projectInCapitals: ['..', '..', 'DEMO', 'assemblies', 'kit-pla-1.json'],
+      ...(linked ? { outsideLink: ['..', '..', '..', 'alias', 'assemblies', 'kit-pla-1.json'] } : {}),
+    };
+    const plate = path.join(p, 'assemblies/kit-pla-1.json');
+    // (the answer the design gets, run afresh each time: what the hook says, whatever the kept build's key holds)
+    const answer = () => {
+      const r = cad.with({ env: { CAD_NO_CACHE: '1' } }).run('check', 'demo/held');
+      const m = r.out.match(/answer: (\S+)/);
+      assert.ok(m, r.out);
+      return m[1];
+    };
+    for (const [name, parts] of Object.entries(probes)) {
+      object(
+        ws,
+        'demo/held',
+        { variables: vars },
+        SCALED(
+          `try { await import(${JSON.stringify(parts)}.join('/'), { with: { type: 'json' } }) } catch (e) { throw new Error('answer: ' + e.code) }\n  throw new Error('answer: read')`,
+        ),
+      );
+      remove(plate);
+      const without = answer();
+      fs.writeFileSync(plate, '{"scale":3}');
+      const withIt = answer();
+      assert.equal(withIt, without, `${name}: the same answer with the plate as without it`);
+      assert.equal(without, 'design.sandbox', `${name}: refused before Node looks`);
+    }
+    remove(plate); // (the link is left: done() takes it away, not what it leads to)
     // (a design's own helper in assemblies/ is still its to import)
     fs.writeFileSync(path.join(p, 'assemblies/helper.js'), 'export const scale = 2\n');
     object(ws, 'demo/held', { variables: vars }, SCALED("({ scale } = await import('../assemblies/helper.js'))"));
@@ -181,7 +223,7 @@ test("sandbox assemblies: a design can't read the files cad writes in assemblies
   }
 });
 
-test('sandbox assemblies: a plate or an assembly that cad writes does not build a kept part again, any other file there does', () => {
+test('sandbox assemblies: a plate or an assembly that cad writes again does not build a kept part again; a new one, or any other file there, does', () => {
   const { ws, done } = workspace({});
   try {
     const p = path.join(ws, 'projects/demo');
@@ -212,7 +254,15 @@ test('sandbox assemblies: a plate or an assembly that cad writes does not build 
     assert.equal(cached(), true, 'kept');
     fs.writeFileSync(path.join(p, 'assemblies/kit.json'), JSON.stringify({ title: 'Kit', kind: 'fit', items: [] }));
     fs.writeFileSync(path.join(p, 'assemblies/kit-base-1.json'), JSON.stringify({ kind: 'plate' }));
-    assert.equal(cached(), true, 'an assembly and a plate written: still kept');
+    assert.equal(
+      cached(),
+      false,
+      'an assembly and a plate that were not there: built again (their names are in the key)',
+    );
+    assert.equal(cached(), true, 'kept');
+    fs.writeFileSync(path.join(p, 'assemblies/kit.json'), JSON.stringify({ title: 'Kit', kind: 'fit', items: [{}] }));
+    fs.writeFileSync(path.join(p, 'assemblies/kit-base-1.json'), JSON.stringify({ kind: 'plate', packed: {} }));
+    assert.equal(cached(), true, 'the same assembly and plate written again: still kept');
     fs.writeFileSync(path.join(p, 'assemblies/notes.txt'), 'a note');
     assert.equal(cached(), false, 'any other file there: built again');
   } finally {
@@ -251,6 +301,38 @@ test('sandbox assemblies: a name with a "~" or a ":" that is no short name or st
       );
       assert.equal(size(cad), 40, 'data:v2/t.json read');
     }
+  } finally {
+    done();
+  }
+});
+
+test('sandbox assemblies: a design that tells whether a plate is there is built again when one appears', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    const p = path.join(ws, 'projects/demo');
+    // A copy of an allowed package kept in the project whose main names a plate: Node looks for the plate before the
+    // hook can tell where the import leads, so the design learns whether it is there (refused) or not (not found).
+    // Whatever way a design finds to learn that, the plates' names are in its kept build's key.
+    const pkg = path.join(p, 'node_modules/@rulecad/gears');
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, 'package.json'),
+      JSON.stringify({ name: '@rulecad/gears', main: '../../../assemblies/kit-pla-1.json' }),
+    );
+    object(
+      ws,
+      'demo/held',
+      { variables: vars },
+      SCALED(
+        "try { await import('@rulecad/gears', { with: { type: 'json' } }) } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') scale = 3 }",
+      ),
+    );
+    fs.mkdirSync(path.join(p, 'assemblies'));
+    assert.equal(size(cad), 10);
+    fs.writeFileSync(path.join(p, 'assemblies/kit-pla-1.json'), JSON.stringify({ kind: 'plate' }));
+    assert.equal(size(cad), 30, 'the plate written: built again, not the kept build');
+    remove(path.join(p, 'assemblies/kit-pla-1.json'));
+    assert.equal(size(cad), 10, 'the plate taken away: built again');
   } finally {
     done();
   }

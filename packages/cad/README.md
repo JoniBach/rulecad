@@ -2222,15 +2222,18 @@ sandbox's import hooks saw it reach as it ran (an import whose path is built as 
 list names a file the hooks never saw, or one that is not a file of its project, is refused. And
 its kept build is used only while every file of its project reads as it did, which is what the sandbox lets it read:
 an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
-cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`), is left
-out, so a plate packed does not build every part again: a design can't import those (nor any path through one),
-whether or not the file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows
-disk a short name such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in
-it, such as `data~v2/`, is not refused). Its other files there (a helper, a `node_modules` folder) are its own, and
-counted. One way remains to see a stale part: a copy of an allowed package kept in the project whose `package.json`
-names such a file as its `main` lets a design tell whether that file is there (not what it holds), and a part made
-from that answer is not built again when cad writes the file; `CAD_NO_CACHE=1` builds it afresh. The copy is in the
-project, and counted, so the code doing it stays there to be read.
+cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`), is counted
+by its name alone, not what it holds, so a plate packed again or an assembly edited does not build every part again;
+a new one, or one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop, and every
+plate is packed again on that run). A design can't import those files (nor any path through one), whether or not the
+file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows disk a short name
+such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in it, such as
+`data~v2/`, is not refused). Nor may it name a path that leaves its project's folder, even one that leads back in (the
+folder in other capitals, a link elsewhere in the workspace), or a name with a NUL in it: Node is never asked to look
+for those. Its other files there (a helper, a `node_modules` folder) are its own, and counted. Whether such a file is
+there a design may still find out by a way only Node's own look-up answers (a copy of an allowed package kept in the
+project whose `package.json` names one as its `main`), but as their names are counted, a part made from that answer is
+built again when one appears or goes.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)

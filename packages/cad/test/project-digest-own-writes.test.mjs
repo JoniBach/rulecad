@@ -1,6 +1,7 @@
-// projectDigest with `ownWrites` leaves out only what cad writes in a project itself: the names ending in .json directly
-// in its assemblies/ folder (issue #745). Everything else there, and a folder of that name anywhere else, is still read,
-// a link there by what it leads to, as elsewhere. (That a design can't read what is left out:
+// projectDigest with `ownWrites` leaves out only the contents of what cad writes in a project itself: the names ending in
+// .json directly in its assemblies/ folder (issue #745). Their names are kept: one that appears or goes changes it.
+// Everything else there, and a folder of that name anywhere else, is still read, a link there by what it leads to, as
+// elsewhere. (That a design can't read what is left out:
 // sandbox-assemblies.test.mjs.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ import { remove } from './helpers.mjs';
 
 const own = { ownWrites: true };
 
-test("projectDigest: cad's own assembly and plate files are left out, and nothing else", (t) => {
+test("projectDigest: what cad's own assembly and plate files hold is left out, not their names, and nothing else", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-digest-'));
   try {
     const at = (f) => path.join(dir, f);
@@ -30,9 +31,15 @@ test("projectDigest: cad's own assembly and plate files are left out, and nothin
       left = projectDigest(dir, own);
     assert.ok(whole && left && whole !== left, 'left out only when asked');
     put('assemblies/kit.json', '{"x":1}');
-    put('assemblies/kit-base-1.json', '{}');
-    assert.equal(projectDigest(dir, own), left, 'an assembly changed and a plate written do not change it');
+    assert.equal(projectDigest(dir, own), left, 'an assembly changed does not change it');
     assert.notEqual(projectDigest(dir), whole);
+    put('assemblies/kit-base-1.json', '{}');
+    const plated = projectDigest(dir, own);
+    assert.notEqual(plated, left, 'a plate written that was not there does: its name is kept');
+    put('assemblies/kit-base-1.json', '{"x":1}');
+    assert.equal(projectDigest(dir, own), plated, 'the same plate written again does not');
+    remove(at('assemblies/kit-base-1.json'));
+    assert.equal(projectDigest(dir, own), left, 'and taken away, it is as before');
     for (const [f, text] of [
       ['assemblies/helper.js', 'export const h = 2\n'],
       ['assemblies/sub/x.json', '{"x":1}'],

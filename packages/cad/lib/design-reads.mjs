@@ -107,9 +107,11 @@ export function importsIn(js, project) {
  * One hash of every file of a project, by its path in the project and the hash of its bytes, or null where that can't
  * be told (a file that can't be read as the workspace's own, or isn't a file, a folder nested too deep, more files than
  * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
- * a build is then not kept, nor a kept one used. With `ownWrites`, what cad writes in the project itself is left out:
- * each name ending in .json directly in its assemblies/ folder (an assembly, or a plate it packed), which the sandbox
- * never lets a design read (sandbox-hooks.mjs ownWrite), so a plate written does not make every part's build new.
+ * a build is then not kept, nor a kept one used. With `ownWrites`, what cad writes in the project itself is taken by
+ * its name alone, not what it holds: each name ending in .json directly in its assemblies/ folder (an assembly, or a
+ * plate it packed), which the sandbox never lets a design read (sandbox-hooks.mjs ownWrite), so a plate packed again
+ * or an assembly edited does not make every part's build new. One that appears or goes does: a design can't read it,
+ * but there are ways to tell whether it is there that only Node's own look-up can answer.
  * @param {string} project the project's folder
  * @param {{ ownWrites?: boolean }} [options]
  * @returns {string | null}
@@ -130,8 +132,14 @@ export function projectDigest(project, { ownWrites = false } = {}) {
         r = rel ? `${rel}/${name}` : name;
       // (only that folder, by that name, as cad writes it, and only those names in it: a subfolder, node_modules, a
       // helper or a link there is the design's to import, and stays in the hash; the walk reaches assemblies/ only
-      // where it is a folder, never a link)
-      if (ownWrites && rel === 'assemblies' && name.endsWith('.json')) continue;
+      // where it is a folder, never a link. The name is kept, without what the file holds: a design may find out
+      // whether such a file is there, by some way the sandbox can refuse only once Node has looked, so one that
+      // appears or goes makes its build again)
+      if (ownWrites && rel === 'assemblies' && name.endsWith('.json')) {
+        if (all.length >= FILES_MOST) return false;
+        all.push([r, null]);
+        continue;
+      }
       let h;
       try {
         h = hashOwnFile(notSpecial(f), FILE_BYTES_MOST);

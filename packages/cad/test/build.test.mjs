@@ -192,6 +192,9 @@ test('building it: the order worked out and refused when nothing reaches a part;
     assert.ok(sheet.packed.parts.a, 'it remembers what is on it');
     assert.match(cad('export', 'home/kit-base-1'), /kit-base-1\.3mf/, 'exports as a print');
     assert.ok(fs.existsSync(path.join(ws, 'exports/home/kit-base-1.3mf')));
+    // (the plates' names are new to each part's kept build, whose key holds the names of the files cad writes in
+    // assemblies/, since a design may find out whether one is there: so the next run builds each part again, once)
+    cad('plates', 'home/kit', '--json');
     // A changed part re-packs only its plate: the other file is left exactly as it was
     const stood = fs.readFileSync(path.join(ws, 'projects/home/assemblies/kit-base-legend-1.json'), 'utf8'),
       asm = JSON.parse(fs.readFileSync(path.join(ws, 'projects/home/assemblies/kit.json'), 'utf8'));

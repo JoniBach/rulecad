@@ -162,11 +162,13 @@ const deny = (spec, why) =>
   Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
 // The files cad writes in a project's assemblies/ folder itself (assemblies/<name>.json: its assemblies, and the plates
-// it packs) are not a design's to read: a sandboxed design's kept build leaves them out of its key (design-reads.mjs
-// projectDigest), so a plate written does not make every part's build new, and that holds only while no design can
-// read one, or tell whether one is there. So an import whose path in the project is assemblies/<a .json name>, or
-// leads through one, is refused before Node looks for the file (the same whether or not it is there), and again once
-// Node has found where an import leads (a package's own main may name such a file). The folder's other files, a
+// it packs) are not a design's to read: a sandboxed design's kept build takes them by name alone, not what they hold
+// (design-reads.mjs projectDigest), so a plate packed again does not make every part's build new, and that holds only
+// while no design can read one. (Whether one is there is in the key, by its name: so a way to tell that, which only
+// Node's own look-up answers, as a package's main naming such a file, builds the design again when one appears.) So
+// an import whose path in the project is assemblies/<a .json name>, or leads through one, is refused before Node looks
+// for the file (the same whether or not it is there), and again once Node has found where an import leads (a
+// package's own main may name such a file). The folder's other files, a
 // node_modules folder and code there, stay the design's, and in the key. The names are taken as any disk may take
 // them, on every system (a project may be on a Windows disk plugged into a Mac or Linux machine, whose short names
 // those systems find too): case ignored, trailing dots and spaces dropped (Windows), a stream ("kit.json:x" or
@@ -234,6 +236,10 @@ function ownWrite(url) {
     } catch {
       return 'its path is not a plain name';
     }
+    // (a NUL ends the name where Node's look-up hands it to the disk, so it would look for less than the hook reads;
+    // a slash written as %2F or %5C Node refuses itself, whether or not the file is there)
+    if (call(indexOf, seg, ['\0']) >= 0 || call(indexOf, seg, ['/']) >= 0 || call(indexOf, seg, ['\\']) >= 0)
+      return 'its path holds a NUL, or a slash written as %2F or %5C, which no file name holds';
     if (plainFold(seg) === '') return 'a folder of its path is named only with dots or spaces';
     seen++;
     if (seen === 1) first = seg;
@@ -252,6 +258,11 @@ function notOwnWrite(spec, url) {
 }
 // (before Node looks for a file a design names by a path or a URL: where it would be, as Node works it out. A design
 // may have changed String.prototype.startsWith, which the rest of the hook uses: the functions here are the hook's own)
+// A path that leads out of the project as cad spells it (its real folder, as the hooks were given it) is refused here
+// too, before Node looks, though Node would find it is outside once it had looked, for that look itself tells the design
+// whether the file is there: the project's own folder in other capitals (a case-insensitive disk takes them for the
+// same), or a link elsewhere in the workspace that leads back into the project. So what Node looks for is a plain path
+// inside the project, one the hook reads as Node does.
 function notOwnWriteSpec(spec, context) {
   if (typeof spec !== 'string') return;
   let url;
@@ -265,6 +276,7 @@ function notOwnWriteSpec(spec, context) {
       return; // (no URL: Node refuses it itself)
     }
   }
+  if (!within(url, project)) throw deny(spec, 'it is outside the project');
   notOwnWrite(spec, url);
 }
 
