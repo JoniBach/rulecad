@@ -4,7 +4,8 @@
 // (optimised.mjs: what cad optimise finds, as a 2D shape to extrude or a 3D solid), and seal (seal.mjs: a JSCAD
 // solid with the seams its booleans leave joined, so Manifold and slicers read it as closed).
 //   text({ text, height, stroke, segments }) -> a 2D outline of the text, centred on 0: JSCAD's single-line
-//     font, scaled so a capital is height tall, each line thickened to stroke wide (whole print lines, so it prints).
+//     font, scaled so a capital's lines are height apart centre to centre, each line thickened to stroke wide (whole
+//     print lines, so it prints): a capital stands height plus a stroke. text may be a number, written as its figures.
 //     The arrows the font lacks (up, down, left, right) are drawn in the same stroke, alone or among letters.
 //   anchor({ width, depth }, size, at) -> [x, y]: where something size wide and deep goes on a face width ×
 //     depth (centred on 0, y to the back) at one of 9 anchors: tl tc tr / ml mc mr / bl bc br
@@ -40,15 +41,20 @@ function arrow(char, height) {
 }
 
 /**
- * Text as a 2D outline that prints: JSCAD's single-line font, a capital `height` tall, lines `stroke` wide.
- * @param {{ text: string, height: number, stroke: number, segments?: number }} options
+ * Text as a 2D outline that prints: JSCAD's single-line font, lines `stroke` wide. `height` is a capital's, measured
+ * between the centres of its strokes, so a capital stands `height` plus a stroke on the part. A number is written as
+ * its figures.
+ * @param {{ text: string | number, height: number, stroke: number, segments?: number }} options
  * @returns {object} a JSCAD geom2
  */
 export function text({ text: input, height, stroke, segments = 8 }) {
+  if (typeof input === 'number' && Number.isFinite(input)) input = String(input);
+  else if (input != null && typeof input !== 'string')
+    throw new Error(`text: text is words or a number to write (got ${JSON.stringify(input)})`);
   if (!input) throw new Error('text: nothing to write');
   if (!(height > 0) || !(stroke > 0))
     throw new Error(`text: height and stroke are sizes above 0 mm (got ${height} and ${stroke})`);
-  if (input in ARROWS)
+  if (Object.hasOwn(ARROWS, input))
     return union(
       ...arrow(input, height).map((l) =>
         expand({ delta: stroke / 2, corners: 'round', segments }, path2.fromPoints({}, l)),
@@ -65,7 +71,7 @@ export function text({ text: input, height, stroke, segments = 8 }) {
     mid = (capital[0][1] + capital[1][1]) / 2;
   let x = 0;
   for (const run of input.split(/([↑→↓←])/).filter(Boolean)) {
-    if (run in ARROWS) {
+    if (Object.hasOwn(ARROWS, run)) {
       const w = (capital[1][1] - capital[0][1]) * 0.7;
       lines.push(...arrow(run, height).map((l) => l.map(([ax, ay]) => [x + w / 2 + ax / k, mid + ay / k])));
       x += w + gap;

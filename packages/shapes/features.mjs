@@ -19,6 +19,7 @@
 import jscad from '@jscad/modeling';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
+import { sizes, range } from './sizes.mjs';
 
 const { cylinder, cylinderElliptic, cuboid } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
@@ -63,15 +64,13 @@ function tear(r0, r1, z0, z1, up) {
   return up ? hull(round, ridge(r0, z0), ridge(r1, z1)) : round;
 }
 
-// Sizes are lengths above 0: a feature given 0 or less (or nothing) says so by name, rather than drawing garbage
-function sizes(what, o) {
-  for (const [k, v] of Object.entries(o))
-    if (!(typeof v === 'number' && v > 0)) throw new Error(`${what}: ${k} is a size above 0 mm (got ${v})`);
-}
+// Sizes are lengths above 0 (sizes.mjs): a feature given 0 or less (or nothing) says so by name, rather than drawing
+// garbage; sizes that contradict each other (a head inside its hole) are refused the same way
 
 /** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`. */
 export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop: tear_ = across(into) }) {
   sizes('countersink', { hole, head, length });
+  if (head <= hole) throw new Error(`countersink: a head ${head} mm across is no wider than its ${hole} mm hole`);
   const up = tear_ ? UP[into] : null,
     cone = (head - hole) / 2,
     rings = [
@@ -101,6 +100,8 @@ export function teardropHole({ d, length, at = [0, 0, 0], into = '+x', through =
  * printer's bridge, a top flat wider than that rises at 45° from each end to a flat that wide. */
 export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z', bridge }) {
   sizes('nutPocket', { flats, height, hole, ...(bridge != null ? { bridge } : {}) });
+  if (hole >= flats)
+    throw new Error(`nutPocket: a hole ${hole} mm across is no narrower than the nut's ${flats} mm flats`);
   const corner = flats / 2 / Math.cos(Math.PI / 6);
   // Across, a flat on top (a bridge as long as a side, which is the corner's radius); going up, a corner along x
   const hex = (g) => (across(into) && UP[into][0] !== 0 ? rotateZ(Math.PI / 6, g) : g);
@@ -128,6 +129,19 @@ export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z', br
 /** Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part. */
 export function crushRibs({ at, into, z, radius, protrude }) {
   sizes('crushRibs', { radius, protrude });
+  // (a rib's centre sits radius - protrude behind the wall: standing out further, it floats clear of the wall)
+  if (protrude > radius)
+    throw new Error(
+      `crushRibs: ribs ${radius} mm in radius stand at most ${radius} mm out of the wall, or they float clear of it ` +
+        `(got protrude ${protrude})`,
+    );
+  range('crushRibs', 'z', z);
+  if (!Array.isArray(at) || !at.length)
+    throw new Error(`crushRibs: at is a list of points on the wall, [[x, y], …] (got ${JSON.stringify(at)})`);
+  if (!Array.isArray(into) || !into.length)
+    throw new Error(
+      `crushRibs: into is a list of directions into the pocket, [[nx, ny], …] (got ${JSON.stringify(into)})`,
+    );
   // (ribs close enough to cross: their seams joined, so the ribs are one closed solid)
   return seal(
     union(
@@ -145,7 +159,7 @@ export function crushRibs({ at, into, z, radius, protrude }) {
 
 /** A square-cornered opening through an upright wall, centred on at (a cable's plug, a switch). */
 export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y', bridge }) {
-  sizes('wallOpening', { width, height, depth });
+  sizes('wallOpening', { width, height, depth, ...(bridge != null ? { bridge } : {}) });
   if (!across(into)) throw new Error('wallOpening goes through an upright wall: into ±x or ±y');
   const long = depth + OUT,
     w = into.endsWith('x') ? [long, width, height] : [width, long, height],

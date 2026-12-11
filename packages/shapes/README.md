@@ -21,8 +21,10 @@ const inlay = jscad.transforms.translate([x, y, 0], jscad.extrusions.extrudeLine
 const cap = cut(body, inlay);                                                // only the faces near the legend are cut
 ```
 
-- `text({ text, height, stroke, segments })` uses JSCAD's single-line font, scaled so a capital is `height` tall.
-  Every line is thickened to `stroke` wide, so make it whole print lines. Punctuation keeps its size, and the arrows
+- `text({ text, height, stroke, segments })` uses JSCAD's single-line font, scaled so a capital's lines are `height`
+  apart from the centre of one stroke to the centre of the other. Every line is thickened to `stroke` wide, so make it
+  whole print lines: a capital stands `height` plus one `stroke` on the part (3.5 mm with a 0.84 mm stroke stands
+  4.34 mm). `text` may be a number, which is written as its figures. Punctuation keeps its size, and the arrows
   the font lacks (↑ ↓ ← →) are drawn in the same stroke.
 - `anchor({ width, depth }, [w, d], at)` places something `w` × `d` on a face at one of nine anchors: `tl tc tr / ml
   mc mr / bl bc br`. The face is centred on 0, with y to the back.
@@ -52,10 +54,16 @@ const window = gabled([-1, 1], [-1, 4], [10, 13]);                              
   sloped by `edge`, with a lip `ring` wide that drops `lip` deep inside a shell's walls, `fit` away. Place it turned
   over (an assembly item's `"rotate": [180, 0, 0]`).
 - `dovetail({ base, height, gap })`: a rail's profile rising from y = 0, flanks at 45 degrees; with `gap`, the slot
-  that takes it, `gap` wider each side and deeper.
+  that takes it. The slot's sloping flanks stand `gap` clear of the rail's, measured square to the flank (so the slot
+  is `gap` × 1.41 wider each side across), and its top `gap` above the rail's. Give your printer's sliding fit as
+  `gap`.
 - `gabled([x0, x1], [y0, y1], [z0, z1], axis)`: a box with a 45 degree gabled roof, for openings in upright walls.
 - `diamond(size, axis, length)`: a square hole turned 45 degrees, for small holes in upright walls.
 - `vents({ count, width, pitch, length, depth })`: slots side by side along x.
+
+Every helper here refuses a size that is missing, 0 or less where it must be a length, or at odds with another (a
+wall too thick for its box, a range given high end first, a countersink head narrower than its hole, a crush rib
+standing further out than its radius), naming the helper and the size, before it draws anything.
 
 ## Seats for bought parts
 
@@ -138,6 +146,9 @@ wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y
   hexagon's side, and given `bridge`, a longer one rises at 45° from each end to a flat that wide (`@rulecad/fixings`
   gives 0.8 of the printer's bridge, for a margin).
 - An opening wider than the printer's `bridge` rises at 45° each side to a flat that wide.
+- A crush rib's centre sits `radius - protrude` behind the wall, so `protrude` is at most `radius`: further out, the
+  rib would float clear of the wall. `z` runs low to high. A countersink's head is wider than its hole, and a nut
+  pocket's hole narrower than its flats; anything else is refused by name.
 - Cutters start a little outside the face they enter by, so no faces lie on each other.
 - Every solid here is closed: each edge of each face has exactly one edge running back along it, so Manifold reads it
   and slicers need not repair it. A cutter with steps (a countersink, a bearing's seat, an LM8UU's pocket) is one
