@@ -259,7 +259,8 @@ export const GREETING_WAIT = 5000;
 export const HALT_WAIT = 1000;
 
 /** Stream a job to a board over its serial port, opened as a stream to read and one to write. The streamer's greeting
- * ("streamer ready, <n> axes") must come first, with the axes the lines are written for. Each line waits for its answer
+ * ("streamer ready, <n> axes") must come first, with the axes the lines are written for; a board that did not restart as
+ * the port opened (so says nothing) must answer "?" with a report of that many positions instead. Each line waits for its answer
  * no longer than replyTimeouts allows. The job ends at the first error answer, a silence past that time, the greeting
  * again (the board restarted: its position is lost), the port closing, or signal (Ctrl-C): the sender writes ! (stop
  * at once, empty the queue) and d (drivers off), waits for them to be written, and throws, naming the line.
@@ -297,10 +298,21 @@ export async function talk(rd, wr, lines, { say = () => {}, axes = 3, wait = GRE
   // stop at once, then drivers off: the board may be gone, so the wait for the write is bounded
   const halt = () => new Promise((res) => { const t = setTimeout(res, HALT_WAIT); try { wr.write('!\nd\n', () => { clearTimeout(t); res(); }); } catch { clearTimeout(t); res(); } });
   try {
-    // the board restarts when the port opens: nothing is sent until the streamer says it is ready
+    // the board restarts when the port first opens: no job line is sent until the streamer says it is ready
     await new Promise((res) => { const t = setTimeout(res, wait); greeted = () => { clearTimeout(t); res(); }; if (greeting != null || failure) greeted(); });
     if (failure) throw failure;
-    if (greeting == null) throw new Error(`the board did not say "streamer ready" within ${wait / 1000} s of the port opening: flash the streamer (firmware/), and check that this is its port`);
+    if (greeting == null) {
+      // a board that did not restart says nothing: the port settings above (-hupcl) keep the port's next opening, a second
+      // job's, from restarting it. It is asked where it is instead, and its report's positions are its axes
+      const q = await new Promise((resolve) => {
+        const timer = setTimeout(() => { pending = null; resolve(null); }, REPLY_MARGIN * 1000);
+        pending = { resolve, reject: () => resolve(null), timer };
+        wr.write('?\n');
+      });
+      if (failure) throw failure;
+      if (greeting == null && report(q)) greeting = report(q).position.length;
+    }
+    if (greeting == null) throw new Error(`the board did not say "streamer ready" within ${wait / 1000} s of the port opening, nor answer "?": flash the streamer (firmware/), and check that this is its port`);
     // the streamer says how many axes it was built for: lines written for another board would be misread
     if (greeting !== axes) throw new Error(`the board's streamer has ${greeting} axes, and the lines are written for ${axes}: flash the streamer built for this machine's controller`);
     started = true;

@@ -140,15 +140,19 @@ block, naming its line, before it sends anything (see Timing). `cad plot` plans 
 | | | A line over 95 characters (127 on the Mega), or a number in it that is not a whole number | `error: line` |
 | | | Anything else | `error: command` |
 
-On power-up, and each time the serial port opens (which resets the board), the streamer prints
-`streamer ready, 3 axes` (`8 axes` on the Mega). The sender waits up to 5 s for it and sends nothing before it: no
-greeting means no streamer on that port (`the board did not say "streamer ready"`). It refuses to send lines written for
-the other board.
+On power-up, and when the serial port opens and resets the board, the streamer prints
+`streamer ready, 3 axes` (`8 axes` on the Mega). The sender waits up to 5 s for it and sends no line of the job before
+it. The port settings the sender makes (`-hupcl`) keep the port's next opening, a second job's, from restarting the
+board, so then nothing is said: the sender asks `?` instead and counts the positions in the report. No greeting and no
+report means no streamer on that port (`the board did not say "streamer ready" ..., nor answer "?"`). It refuses to send
+lines written for the other board.
 
 **The end of a job.** The sender's last line is `d`. Before it, the sender asks `?` every 100 ms until no block is
 queued and no axis has moved since the last answer (`?` counts the blocks waiting, not the one running, so a count of
 0 alone can mean the last block is still under way), then sends `d`, which the streamer itself holds until everything
 queued has run. So the drivers stay on until the last step, and the final `done` comes when the machine has stopped.
+A streamer flashed before November 2026 turned the drivers off the moment `d` arrived, with the last blocks still to
+run: the sender's wait keeps such a board safe, but reflash it to be sure (step 1 above).
 
 ### When a job ends early
 
@@ -174,8 +178,6 @@ joint's whole travel and 10% (`error: endstop not found after <most> steps`), no
 end: the arm's `out` joint, 241 degrees of travel, stops after 265 degrees, where 60 s at its homing rate was 355.
 Check the switch's wiring before homing again. A streamer flashed before it took the most steps reads the line as
 before, with its 60 s limit alone: flash this one.
-A streamer flashed before November 2026 turned the drivers off the moment `d` arrived, with the last blocks still to
-run: the sender's wait keeps such a board safe, but reflash it to be sure (step 1 above).
 
 ## Timing
 

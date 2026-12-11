@@ -49,18 +49,32 @@ test('the sender streams a job to a board that answers: the greeting first, each
 });
 
 test('the greeting is needed before the first line, and must name the axes the lines are written for', async () => {
-  const quiet = board(willing, { greet: null });
+  const quiet = board(() => null, { greet: null });
   await assert.rejects(
     send.talk(quiet.rd, quiet.wr, ['e', 'd'], { wait: 200 }),
-    /the board did not say "streamer ready" within 0\.2 s of the port opening: flash the streamer \(firmware\/\), and check that this is its port/,
+    /the board did not say "streamer ready" within 0\.2 s of the port opening, nor answer "\?": flash the streamer \(firmware\/\), and check that this is its port/,
   );
-  assert.deepEqual(quiet.got, [], 'nothing is sent to a board that has not said it is ready');
+  assert.deepEqual(quiet.got, ['?'], 'no line of the job is sent to a board that has not said it is ready');
   const mega = board(willing, { greet: 'streamer ready, 8 axes' });
   await assert.rejects(
     send.talk(mega.rd, mega.wr, ['e', 'd'], { wait: 200 }),
     /the board's streamer has 8 axes, and the lines are written for 3: flash the streamer built for this machine's controller/,
   );
   assert.deepEqual(mega.got, []);
+});
+
+test('a board that did not restart as the port opened (a second job: the port is set -hupcl) is asked "?" instead', async () => {
+  // it says nothing, but answers "?" as the streamer does: three positions, so three axes
+  const b = board(willing, { greet: null });
+  await send.talk(b.rd, b.wr, ['e', BLOCK, 'd'], { wait: 200 });
+  assert.deepEqual(b.got, ['?', 'e', BLOCK, '?', '?', 'd']);
+  // a report of eight positions is a Mega's streamer, and the lines are written for the Uno's three
+  const mega = board((l) => (l === '?' ? 'q 0 0 0 0 0 0 0 0 0' : 'ok'), { greet: null });
+  await assert.rejects(
+    send.talk(mega.rd, mega.wr, ['e', 'd'], { wait: 200 }),
+    /the board's streamer has 8 axes, and the lines are written for 3/,
+  );
+  assert.deepEqual(mega.got, ['?']);
 });
 
 test('a silent board ends the job within seconds, naming the line and "no reply from the board", with ! and d sent', async () => {
