@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "M3 cap screws into clearance holes, with a load hung on the bracket: fasten.end fails, so fasten.load must say the load is not worked out rather than pass a margin with nothing behind it",
+  "code": "fasten.load",
+  "level": "info",
+  "text": "is not worked out: fasten.end fails",
+  "must_not": [{ "code": "fasten.load", "level": "pass" }]
+}
