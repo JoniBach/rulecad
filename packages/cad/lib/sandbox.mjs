@@ -806,16 +806,28 @@ export function runSandboxed({
     const w = networkWarning();
     if (w) process.stderr.write(`Note: ${w}\n`);
   }
-  // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches)
-  const js = fs.realpathSync(d.js),
-    project = pathToFileURL(path.dirname(path.dirname(js)) + path.sep).href;
+  // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches.
+  // The project is the folder the design is in by its name, <project>/objects/<name>.js, as the tool keys its kept build
+  // on (design-reads.mjs projectDigest), not the folder above where its file really is: a project whose objects folder
+  // is a link to the project itself would make that the folder of every project, issue #745)
+  const projectDir = fs.realpathSync(path.dirname(path.dirname(path.resolve(d.js)))),
+    js = fs.realpathSync(d.js),
+    project = pathToFileURL(projectDir + path.sep).href;
+  if (!isWithin(js, projectDir) || path.resolve(js) === projectDir)
+    return Promise.reject(
+      Object.assign(
+        new Error(
+          `${d.js} is really ${js}, which is not a file of its project, ${projectDir}, so the design isn't run: in the sandbox a design reads only its own project. Take the link out`,
+        ),
+        { code: 'workspace.outside', file: d.js },
+      ),
+    );
   // Of the workspace, the sandbox reads only the design's project, the package.json that says its files are ES
   // modules, and the design's own folders of the caches: not the workspace's other projects
   // Node's permission model follows a link wherever it leads, and a design can get Node's fs by way of a package's
   // code (sandbox-lock.mjs): so a cache folder holding a link is not read at all (every stage a miss), the workspace's
   // package.json only where it is no link, and a link anywhere in the project (its node_modules too) must lead to a
   // folder the sandbox reads anyway, never to another project or out of the workspace (linksIn)
-  const projectDir = path.dirname(path.dirname(js));
   const own = [
     projectDir,
     ...[path.join(WS, 'package.json')].filter((f) => !isLink(f)),

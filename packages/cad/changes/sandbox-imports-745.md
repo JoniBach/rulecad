@@ -21,6 +21,10 @@ bump: patch
   change without the build being made again. Each of those files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
+  The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was
+  the folder above where the design's file really is: a project whose `objects` folder was a link to the project itself
+  let its designs import any other project's files, which the kept build, the release's record and the raw-number
+  check never named. Such an import is now refused, as any import from outside the project is.
 
 For someone upgrading: builds kept before are made again once. After that, an edit to any file of a project builds
 that project's sandboxed designs again, where before only the designs that import the edited file were (a trusted

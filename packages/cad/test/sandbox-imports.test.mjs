@@ -496,3 +496,35 @@ test("sandbox imports: a project's files are hashed a piece at a time, a pipe or
     done();
   }
 });
+
+test(
+  "sandbox imports: a project whose objects folder links to the project itself reads no other project's file",
+  {
+    skip: process.platform === 'win32' && 'a link to a folder needs rights on Windows',
+  },
+  () => {
+    const { ws, cad, done } = workspace({});
+    try {
+      // (the sandbox took the folder above where the design's file really is for its project: with objects/ a link to
+      // the project, that was projects/, every project, while the tool keyed the kept build, the release's record and the
+      // raw-number check on the project by name, so they named a decoy of the project's own and missed the file it read)
+      object(ws, 'demo/held', { variables: vars }, SCALED("import(['..', 'other', 'helper.js'].join('/'))"));
+      const p = path.join(ws, 'projects/demo');
+      for (const f of ['held.js', 'held.json']) fs.renameSync(path.join(p, 'objects', f), path.join(p, f));
+      fs.rmdirSync(path.join(p, 'objects'));
+      fs.symlinkSync('.', path.join(p, 'objects'));
+      fs.mkdirSync(path.join(ws, 'projects/other'));
+      fs.writeFileSync(path.join(ws, 'projects/other/helper.js'), 'export const scale = 2\n');
+      fs.mkdirSync(path.join(p, 'other'));
+      fs.writeFileSync(path.join(p, 'other/helper.js'), 'export const scale = 1\n');
+      const said = cad.refused(
+        /designs can't import "\.\.\/other\/helper\.js": it is outside the project/,
+        'check',
+        'demo/held',
+      );
+      assert.doesNotMatch(said, new RegExp(sized(2)), said);
+    } finally {
+      done();
+    }
+  },
+);
