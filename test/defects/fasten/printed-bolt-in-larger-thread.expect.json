@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "M8 printed bolts into M10 threads drawn to print: the thread's tips stand clear of the bolt's crests, so nothing holds it, and fasten.end must fail (before, it passed: #710's fail was for bought screws only)",
+  "code": "fasten.end",
+  "level": "fail",
+  "text": "its teeth do not reach the screw's thread"
+}

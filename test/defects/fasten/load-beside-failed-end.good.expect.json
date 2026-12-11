@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "the same load on M3 cap screws into pilots: the screws are held, and fasten.load shares the load out to them and passes",
+  "code": "fasten.load",
+  "level": "pass",
+  "must_not": ["fasten.end"]
+}

@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "M10 cap screws into M8 threads drawn to print: the thread's tips stand in the way of the screw's thread, which would cut the plastic away to go in, so fasten.end must fail and name the M8 thread (before, it passed and the thread was worked at full strength)",
+  "code": "fasten.end",
+  "level": "fail",
+  "text": "It looks drawn for an M8 screw (for a printed bolt)"
+}

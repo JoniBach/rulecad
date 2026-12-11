@@ -856,6 +856,47 @@ function seatMost(fx, force, full = Infinity) {
     Math.min((DEFAULTS.nut_factor.value * fx.major * force) / DEFAULTS.load_margin.value / 1000, full),
   );
 }
+// The internal threads fixings draws to print for a screw or a thread's name `m`, on this printer: one for a printed
+// bolt (the default) and one for a bought screw (mate 'bought'), each with its drawn tips (drawn.minor); none where
+// the thread is too fine to print
+function printedThreads(F, m) {
+  return [{}, { mate: 'bought' }].flatMap((o) => {
+    try {
+      return [F.threadModel(m, { internal: true, length: (m.pitch ?? 1) * 4, ...o })];
+    } catch {
+      return []; // (no thread the fixings draw for it this way)
+    }
+  });
+}
+// The threads a printed thread whose tips measure `free` mm across looks drawn for (issue #749): those of the
+// project's fixings (or the kit's) other than `not`, each with what it is drawn to take, whose drawn tips are within
+// `tol` mm of `free`. Tips alone do not tell some apart (M8's for a printed bolt and 5/16-18 UNC's for a bought screw
+// are 0.016 mm apart), so all are given: those of the same family as `not` (metric or not) first, then the nearest
+function drawnFor(F, project, free, tol, not) {
+  let sets = {};
+  try {
+    sets = fixingsContext({ project, dir: paths.project(project) }).context.sets;
+  } catch {
+    // (the project's fixings can't be read: only the kit's own threads are known)
+  }
+  const metric = (t) => /^M\d/.test(t),
+    away = (c) => (metric(c.thread) === metric(not) ? 0 : 1);
+  const near = threads({ sets })
+    .filter((t) => t !== not)
+    .map(
+      (t) =>
+        printedThreads(F, t)
+          .map((m) => ({ thread: t, mate: m.mate, off: Math.abs(m.drawn.minor - free) }))
+          .sort((p, q) => p.off - q.off)[0],
+    )
+    .filter((c) => c && c.off <= tol);
+  return near.sort((p, q) => away(p) - away(q) || p.off - q.off);
+}
+// The words that name the threads a printed thread looks drawn for (drawnFor), or none
+const seenFor = (like) =>
+  like.length
+    ? `. It looks drawn for ${like.map((c) => `${an(c.thread)} ${c.thread} screw (for ${c.mate === 'bought' ? 'a bought screw' : 'a printed bolt'})`).join(' or ')}`
+    : '';
 // The hole a bought screw forms or meets its thread in, as @rulecad/fixings' stripping and screwLoad take it (their
 // `hole`), so the thread's strength is worked on the tooth that hole leaves and not on the standard's full tooth
 // (issue #710). A wider hole leaves a shallower tooth, which strips sooner.
@@ -885,14 +926,7 @@ function threadHole(F, fx, { kind, d, free, drilled, comp, tol }) {
     return { hole: printed, diameter: printed, drawn: r3(d), comp: take, short, says };
   }
   if (kind === 'thread') {
-    const models = [{}, { mate: 'bought' }].flatMap((o) => {
-      try {
-        return [F.threadModel(fx, { internal: true, length: fx.pitch * 4, ...o })];
-      } catch {
-        return []; // (no thread the fixings draw for it this way)
-      }
-    });
-    const t = models
+    const t = printedThreads(F, fx)
       .filter((m) => Math.abs(m.drawn.minor - free) <= tol)
       .sort((p, q) => Math.abs(p.drawn.minor - free) - Math.abs(q.drawn.minor - free))[0];
     if (t)
@@ -2087,13 +2121,31 @@ export function fastenOf(s, worlds, opts = {}) {
               end.insert = null;
             }
           }
-        } else if (threaded && !fx.printed && end.free >= fx.major - 1e-9) {
+        } else if (threaded && end.free >= fx.major - 1e-9) {
           // (a thread drawn for a larger screw: its tips stand clear of this one's crests, so its teeth hold nothing,
-          // and fixings' stripping refuses the hole: issue #710)
+          // and fixings' stripping refuses the hole: issue #710. A printed bolt's crests are no wider than a bought
+          // screw's, so its teeth reach nothing either: issue #749)
           say(
             'fasten.end',
             'fail',
-            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread', mate: 'bought' })), or use the screw the thread is drawn for`,
+            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread'${fx.printed ? '' : ", mate: 'bought'"} })), or use the screw the thread is drawn for${seenFor(drawnFor(F, s.project, end.free, sizeTol, fx.thread))}`,
+            endValues,
+          );
+          bad = true;
+          return;
+        } else if (threaded && end.free < Math.min(...printedThreads(F, fx).map((m) => m.drawn.minor)) - sizeTol) {
+          // (a thread drawn for a smaller screw: its tips stand in the way of this one's thread, which would cut the
+          // plastic away to go in, so the thread is not the one drawn and its strength is not known: issue #749. The
+          // narrowest thread drawn for this screw, less FASTEN.size, is the least taken, so a thread drawn for a
+          // printed bolt, a little narrower than one for a bought screw, still passes)
+          const own = printedThreads(F, fx)
+              .map((m) => `${mm(m.drawn.minor)} mm for ${m.mate === 'bought' ? 'a bought screw' : 'a printed bolt'}`)
+              .join(', '),
+            like = drawnFor(F, s.project, end.free, sizeTol, fx.thread);
+          say(
+            'fasten.end',
+            'fail',
+            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, narrower than the ${fx.thread} screw's own thread is drawn (its tips ${own}): the screw would cut the plastic away to go in, so nothing is known of what holds it${seenFor(like)}. ${like.length ? `Use ${an(like[0].thread)} ${like[0].thread} screw, or draw the thread for this one` : 'Draw the thread for this screw'} (v.fixings.hole('${fx.thread}', { kind: 'thread'${fx.printed ? '' : ", mate: 'bought'"} }))`,
             endValues,
           );
           bad = true;
@@ -2944,8 +2996,10 @@ function beyondOf(s, rel, list, ids) {
  */
 function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
   const ok = rel.screws.filter((sc) => sc.dir && sc.at),
-    loads = (s.motion.loads || []).filter((l) => l.mass != null);
-  if (!ok.length || ok.length < rel.screws.length) return null;
+    loads = (s.motion.loads || []).filter((l) => l.mass != null),
+    // (screws whose fasten.end failed: nothing known holds them, so a load shared out to them, and a margin, would
+    // have nothing behind it. The load is not worked out until the end is put right: issue #749)
+    ended = rel.screws.filter((sc) => sc.found['fasten.end']?.some((q) => q.level === 'fail'));
   const beyond = beyondOf(s, rel, list, ids);
   const drives = (s.motion.drives || []).filter(
     (d) =>
@@ -2957,9 +3011,11 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
       })(),
   );
   if (!loads.length && !drives.length) return null;
-  if (!beyond) return { closed: true };
+  if (ended.length) return { note: 'ended', ended };
+  if (!ok.length || ok.length < rel.screws.length) return null;
+  if (!beyond) return { note: 'closed' };
   const u = unit(ok[0].dir);
-  if (ok.some((sc) => Math.abs(dot(unit(sc.dir), u) - 1) > 1e-6)) return { skew: true };
+  if (ok.some((sc) => Math.abs(dot(unit(sc.dir), u) - 1) > 1e-6)) return { note: 'skew' };
   const headSide = rel.through.some((t) => beyond.has(ids.indexOf(top(t)))),
     n = headSide ? u.map((c) => -c) : u; // n: the way the held part comes off
   const g = s.motion.gravity || [0, 0, -1],
@@ -3276,6 +3332,36 @@ function accessSays(sc, rel, order, numbered = null) {
   };
 }
 const RANK = { fail: 0, warn: 1, info: 2, pass: 3 };
+// fasten.load where the load is not shared out to the screws, as a note (loadOf's `note`): the joint's parts are held
+// to the ground by other ways too ('closed'); the screws do not stand parallel ('skew'); or fasten.end fails for some of
+// them ('ended', issue #749), which are named, so that no pass stands beside an end that nothing known holds
+function noteSays(f, rel, lead, L, refs) {
+  if (L.note === 'closed')
+    return f(
+      'info',
+      `${lead}: ${[...rel.through, rel.into].join(' and ')} are held to the ground by other ways too, so what this joint carries is not shared out to its screws`,
+      null,
+      { code: 'fasten.load', refs },
+    );
+  if (L.note === 'skew')
+    return f('info', `${lead}: the screws do not stand parallel, so the load is not shared out between them`, null, {
+      code: 'fasten.load',
+      refs,
+    });
+  const one = L.ended.length === 1,
+    which =
+      rel.screws.length === 1
+        ? 'the screw'
+        : L.ended.length === rel.screws.length
+          ? 'the screws'
+          : `screw${one ? '' : 's'} ${L.ended.map((sc) => `${sc.index + 1} (${sc.name})`).join(', ')}`;
+  return f(
+    'info',
+    `${lead}: what the joint carries is not worked out: fasten.end fails for ${which}, so nothing known holds ${one ? 'it' : 'them'}. Put the end right first`,
+    null,
+    { code: 'fasten.load', refs: { ...refs, ended: L.ended.map((sc) => sc.name) } },
+  );
+}
 // fasten.load for one relation: what it carries, the screw that takes the most against its strength, and slipping
 function loadSays(s, f, rel, lead) {
   const L = rel.load;
@@ -3288,18 +3374,7 @@ function loadSays(s, f, rel, lead) {
     screws: rel.screws.map((sc) => sc.name),
     ...(s.pose ? { pose: s.pose } : {}),
   };
-  if (L.closed)
-    return f(
-      'info',
-      `${lead}: ${[...rel.through, rel.into].join(' and ')} are held to the ground by other ways too, so what this joint carries is not shared out to its screws`,
-      null,
-      { code: 'fasten.load', refs },
-    );
-  if (L.skew)
-    return f('info', `${lead}: the screws do not stand parallel, so the load is not shared out between them`, null, {
-      code: 'fasten.load',
-      refs,
-    });
+  if (L.note) return noteSays(f, rel, lead, L, refs);
   const n = rel.screws.length,
     w = L.worst,
     who = (x) => (n > 1 ? `screw ${x.sc.index + 1} (${x.sc.name})` : 'the screw'),
