@@ -122,6 +122,34 @@ needs KiCad installed: KiCad plots the Gerbers and drill files from the board it
 because this board's rounded pads beside its planes, and the USB-C socket's slotted legs, are more than the other
 Gerber writer can draw. Before ordering, **check the pinout** below against your keyboard's wiring.
 
+### Ordering boards
+
+**0.7.2 is the release to order.** Its files are published, so you need neither the route nor KiCad to order it:
+[the 0.7.2 review pack](https://jonibach.github.io/rulecad-archive/m/thin-rp2040-module-review/), with
+[the fab zip](https://jonibach.github.io/rulecad-archive/m/thin-rp2040-module-review/files/module-v0_7_2-fab.zip)
+to upload to JLCPCB as it is,
+[the KiCad board](https://jonibach.github.io/rulecad-archive/m/thin-rp2040-module-review/files/module-v0_7_2.kicad_pcb)
+and its schematic, project and rules. Every file there is named `v0_7_2`: never upload a 0.7.1 file, whose sharp
+track angles the engineer's review flagged. 0.7.3 is finished further but not yet published or reviewed; to order it,
+export it yourself and compare it with 0.7.2 in KiCad first.
+
+**Is my board the released one?** `boards/module@0.7.2.sha256` holds a fingerprint of the 0.7.2 board:
+`scripts/board-hash.mjs` hashes a KiCad board with the random ids its converter writes left out, so two exports of
+the same copper match. It is not the file's plain SHA-256, so `shasum` will not match it: use the script. Check the
+published board, or one you exported from the 0.7.2 sources, against it. Those are the whole repository at the
+commit that set `module.json` to 0.7.2, which
+`git log -S'"version": "0.7.2"' -- projects/thin-picro/objects/module.json` lists below the one that moved on to 0.7.3:
+
+```sh
+node scripts/board-hash.mjs module-v0_7_2.kicad_pcb boards/module@0.7.2.sha256           # the published file
+node scripts/board-hash.mjs exports/thin-picro/module@0.7.2.kicad_pcb boards/module@0.7.2.sha256   # your export
+```
+
+It says `same board` or prints both fingerprints (and exits 1). A route of today's sources is 0.7.3, with its own
+fingerprint in `boards/module@0.7.3.sha256`: compare `exports/thin-picro/module@0.7.3.kicad_pcb` with that. A
+different fingerprint means the copper differs: open both boards in KiCad to see where, and check the export with
+`cad check` before ordering it.
+
 **Flash:** 8 MB. The board file this module is read from fits a GD25Q64 (64 Mbit, LCSC C395511); the Sea-Picro EXT
 sold ready-made has 16 MB.
 
@@ -204,12 +232,12 @@ an assembly (`assemblies/macropad-front.json`, `macropad-rear.json`) showing it 
 footprint that takes either a Cherry MX or a Kailh Choc v1 switch (soldered: `hybridSwitch` in @rulecad/pcb, Choc's
 holes from the kit's `choc` rule set), in a 4-row × 3-column matrix with a 1N4148 (DO-35, the kit's `do35`) per key, lying in
 the gap beside its switch on the front, its cathode down. M2 holes sit where four keys meet, below rows 1 and 2. The
-module's pins come from `rules/thin_picro_pins.json`, read from the module's KiCad board by `scripts/module-pins.mjs`,
-so the macropads build without routing the module. Nothing on them is for JLCPCB to place: order bare boards and
-solder the switches, diodes, sockets and module yourself. Both are finished for the fab: every track leaves its pad
+module's pins come from `rules/thin_picro_pins.json`, read from the module's 0.7.2 KiCad board by
+`scripts/module-pins.mjs`, so the macropads build without routing the module. Nothing on them is for JLCPCB to
+place: order bare boards and solder the switches, diodes, sockets and module yourself. Both are finished for the fab: every track leaves its pad
 square, no tracks meet at an acute angle.
 
-- **`macropad:front`**, 67.6 × 105.7 mm: the module on top, above the keys, on one long pad per pin. Each pad takes the
+- **`macropad:front`**, 65.2 × 106.5 mm: the module on top, above the keys, on one long pad per pin. Each pad takes the
   module either way: soldered flat by its castellated edges (the pad reaches 1 mm past the module's edge for the
   fillet), or on 0.1 in pin headers in sockets, so one module can move between boards. At the module's right end, an
   8-pin socket in its display order (GND VCC SCL SDA RES DC CS BLK, GPIO 14 15 16 12 13 9), set so a 2.0 in ST7789

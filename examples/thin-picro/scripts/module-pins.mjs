@@ -1,8 +1,10 @@
 // The module's edge pins as a rule set (rules/thin_picro_pins.json), read from the KiCad board `cad export` made of it:
 // each pin's signal, its half hole on the edge and its header hole, in mm from the board's centre, seen from above with
 // USB-C at the top (y up). Boards that carry the module (the macropads) place it from these, so they need no build of
-// the module (whose route takes 40 minutes). Run it again after a new module release:
-//   node scripts/module-pins.mjs exports/thin-picro/module@0.7.1.kicad_pcb 0.7.1 > rules/thin_picro_pins.json
+// the module (whose route takes several minutes). They are read from 0.7.2, the first release finished for the fab,
+// whose KiCad board is published (see the README, "Ordering boards"); 0.7.3's copper differs but its pins do not.
+// Run it again after a release that moves a pin:
+//   node scripts/module-pins.mjs exports/thin-picro/module@0.7.2.kicad_pcb 0.7.2 > rules/thin_picro_pins.json
 import fs from 'node:fs';
 import { fromKicadPcb } from '@rulecad/pcb';
 
