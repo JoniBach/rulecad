@@ -23,6 +23,7 @@ r.surface[0];      // each solid cell's von Mises stress (MPa) at the part's sur
 r.findings;        // [{ level, text, code, values, at, box }]: a warning where the peak stress is in a member under 8 cells through
 r.deflection[0];   // { most, at }: the largest movement of solid material, and where
 r.thin;            // { share, cells }: how much of the part is in members under 4 cells thick (thinShare), where a cell's stiffness is rough
+r.adrift[0];       // the share of the part on pieces not joined to anything held: 0 when it is all one
 ```
 
 - **Material:** `{ E, nu }` in MPa, or a material from `@rulecad/rules` as it is: its values' `{ modulus, poisson }`,
@@ -43,6 +44,13 @@ r.thin;            // { share, cells }: how much of the part is in members under
     iterations, where plain `cg` takes 371.
 - **Solving again:** `solve(...)` returns `again(loads)`, which solves more right-hand sides on the same matrix,
   reusing its factorisation or preconditioner: an adjoint, for a gradient.
+- **What is refused:** each input that is wrong is said by name before anything is solved: a cell side `h` that is
+  not a number above 0, a solver tolerance `tol` outside above 0 to 0.1 (at 1 or not a number, the iterative solvers
+  stopped before their first step and every node stayed at 0), a `maxIter` that is not a whole number from 1, and a
+  `penal` below 1. `analyse` throws with code `fea.unheld` when over half the part can slide or turn, and when a load
+  acts on a piece not joined to anything held (it named no fault before, and the piece moved billions of millimetres).
+  A loose piece carrying no load, such as a disc lying in a mechanism, is left to the caller; `adrift` gives the share
+  of the part that moved without limit.
 - **Stress at the surface:** `stress` is read at each cell's centre, half a cell inside the part. In bending the
   stress peaks at the surface, so in a member n cells through the centre stress reads low by about one cell's share:
   27 to 30% low at 4 cells, 10% at 10. `surface` (and `surfaceStress(g, u, modulus, nu, density)`, which also gives
@@ -79,14 +87,14 @@ Multigrid is tested against the direct solver with stiffnesses a millionfold apa
 **How fine a grid.** The cells are exact for a part that only stretches, and converge on beam theory with shear
 (Timoshenko's) as they shrink. What matters is how many cells cross the depth of whatever bends:
 
-| Cells through the depth | Too stiff by | `stress` (cell centres) reads low by | `surface` is out by |
-|---|---|---|---|
-| 1 | about 32% | about 94% | about 24% low |
-| 2 | about 11% | about 55% | about 5% low |
-| 4 | about 3% (4% in 3D) | about 27% (29% in 3D) | under 1% |
-| 8 | about 1% | about 13% | about 1% high |
-| 10 | under 1% | about 10% | about 1% high |
-| 20 | under 0.5% | about 5% | under 1% high |
+| Cells through the depth | Too stiff by, 2D | Too stiff by, 3D | `stress` (cell centres) reads low by | `surface` is out by |
+|---|---|---|---|---|
+| 1 | about 32% | about 36% | about 94% | about 24% low |
+| 2 | about 11% | about 13% | about 55% | about 5% low |
+| 4 | about 3% | about 4.3% | about 27% (29% in 3D) | under 1% |
+| 8 | about 1% | about 1.7% | about 13% | about 1% high |
+| 10 | under 1% | | about 10% | about 1% high |
+| 20 | under 0.5% | | about 5% | under 1% high |
 
 So give every member that bends at least four cells, read its strength from `surface`, not `stress`, and check a
 final shape on cells half the size: if the stiffness or the peak stress moves by more than a few percent, the grid
@@ -357,7 +365,7 @@ const joints = layoutJoints(r, { material: 's275' });  // [{ node: 'C', members,
 | Part of the problem | Shape | Notes |
 |---|---|---|
 | `nodes` | `{ name: [x, y] or [x, y, z] }` | Candidate nodes, mm (a list is named by place) |
-| `grid` | `{ from, to, pitch }` | More candidates, every `pitch` mm across a box, named `"i,j"` or `"i,j,k"` by place; one within a hundredth of the pitch of a named node gives way to it |
+| `grid` | `{ from, to, pitch }` | More candidates, every `pitch` mm across a box, named `"i,j"` or `"i,j,k"` by place; one within a hundredth of the pitch of a named node gives way to it. At most 20,000 nodes, and at most two million candidate members between them within `reach` (more would not fit in memory): a finer grid is refused at once, with a pitch that fits |
 | `supports` | `{ node: 'pinned' or { x, y, z } }` | Which movements are held at each |
 | `loads` or `cases` | `[{ node, force }]` or `[{ label, loads }]` | One load case, or several, each carried alone with the same areas |
 | `strength` | MPa, or `{ tension, compression }` | Each member's force over its area stays within it: give the material's strength over your margin |
