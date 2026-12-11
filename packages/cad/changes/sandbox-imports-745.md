@@ -13,8 +13,8 @@ bump: patch
   helper had made, while the files a reviewer read were plain. A release left the helper out of its record of what
   the design read, and the raw-number check never read it. cad now works the list out itself: the files the design's
   code imports by a path, and those they import in turn, with every file of the project the sandbox's import hooks saw
-  it reach as it ran (an import whose path is built as the design runs among them: the hooks write each straight to
-  the sandbox's output, where the design can add to them but never take one back). A reply whose own list names a
+  it reach as it ran (an import whose path is built as the design runs among them: the hooks write each down a pipe of
+  their own, which the design has no way to write to or take a note back from). A reply whose own list names a
   file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
   cad never makes are. And a sandboxed design's kept build is used only while
   every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can

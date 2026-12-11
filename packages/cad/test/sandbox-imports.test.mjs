@@ -402,3 +402,29 @@ export async function main (v) {
     done();
   }
 });
+
+test("sandbox imports: what a design writes to stdout is never taken for the import hooks' notes", () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (the hooks' notes go down a pipe of their own: a design's stdout is the reply's pipe, where a note it wrote could
+    // name a file it never imported, or be framed around a real note so that the note read as part of the reply)
+    object(
+      ws,
+      'demo/writes',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
+export function main (v) {
+  const nul = String.fromCharCode(0)
+  process.stdout.write(nul + 'rulecad-import:' + new URL('./other.js', import.meta.url).href + nul)
+  return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] })
+}
+`,
+    );
+    fs.writeFileSync(path.join(ws, 'projects/demo/objects/other.js'), 'export const width = 37.5\n');
+    const r = cad.run('check', 'demo/writes');
+    assert.doesNotMatch(r.out, /numbers in projects\/demo\/objects\/other\.js/, r.out);
+    assert.notEqual(r.status, 0, `output cad never makes is refused:\n${r.out}`);
+  } finally {
+    done();
+  }
+});

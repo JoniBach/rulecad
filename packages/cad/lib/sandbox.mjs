@@ -30,7 +30,7 @@ import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
 import { keptHeads, cacheKeyFile, isWithin } from './cache-file.mjs';
-import { ALLOWED, NOTE } from './sandbox-hooks.mjs';
+import { ALLOWED, NOTES_FD } from './sandbox-hooks.mjs';
 import { whereIs } from './programs.mjs';
 
 const flag = (() => {
@@ -276,7 +276,7 @@ function linkOut(dir, reads) {
 
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
 // slashes), or null where it names one that is not a file of the project. Used for the import hooks' notes (the tool's
-// own list, issue #745: notesOut) and for the reply's list, which is untrusted and no more than a cross-check: a file
+// own list, issue #745: notesOf) and for the reply's list, which is untrusted and no more than a cross-check: a file
 // outside the project, one that isn't there, or one the hooks never noted, is a reply the runner never makes.
 function inProject(urls, project) {
   const top = fileURLToPath(project),
@@ -300,18 +300,11 @@ function inProject(urls, project) {
   return [...out].sort();
 }
 
-// The runner's output split in two: the notes its import hooks wrote of the files of the project the design reached
-// (sandbox-hooks.mjs NOTE: the tool's own list of what it imported, issue #745), wherever they fall in it, and the reply,
-// the JSON that is left. (A reply as JSON.stringify writes it holds no NUL: one there that starts no whole note is
-// output cad never makes, and the parse fails.)
-function notesOut(text) {
-  const notes = [];
-  const rest = text.replace(new RegExp(`${NOTE}([^\\0]*)\\0`, 'g'), (m, url) => {
-    notes.push(url);
-    return '';
-  });
-  if (rest.includes('\0')) throw new Error('a NUL that starts no note');
-  return { reply: JSON.parse(rest), notes };
+// The notes the import hooks wrote of the files of the project the design reached (sandbox-hooks.mjs NOTES_FD: the
+// tool's own list of what it imported, issue #745), each ended by a NUL; null where the last is cut short
+function notesOf(text) {
+  const notes = text.split('\0');
+  return notes.pop() === '' ? notes : null;
 }
 
 // What is wrong with a reply as this run takes it, or null: checkReply's verdict, then whether it names a file it
@@ -872,7 +865,7 @@ export function runSandboxed({
   return new Promise((resolve, reject) => {
     const child = ourOwn(
       spawn(process.execPath, args, {
-        stdio: ['pipe', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe', 'pipe'], // (the last: the import hooks' notes, NOTES_FD)
         env: { ...env, CAD_SANDBOX_PROJECT: project, NODE_NO_WARNINGS: '1' },
       }),
     ); // (its stderr is passed on: what the design prints, not Node's notes on its own flags)
@@ -884,7 +877,8 @@ export function runSandboxed({
     // longest text this process can read; what it prints, only its last PRINT_KEPT bytes
     const replyMost = Math.min(limits.memory * MB, bufferConstants.MAX_STRING_LENGTH);
     const out = [],
-      err = [];
+      err = [],
+      noteBytes = [];
     let sent = 0,
       kept = 0,
       dropped = 0,
@@ -899,6 +893,12 @@ export function runSandboxed({
       sent += b.length;
       if (sent > replyMost) return stop('reply');
       out.push(b);
+    });
+    child.stdio[NOTES_FD].on('data', (b) => {
+      if (over) return;
+      sent += b.length;
+      if (sent > replyMost) return stop('reply');
+      noteBytes.push(b);
     });
     child.stderr.on('data', (b) => {
       err.push(b);
@@ -951,7 +951,8 @@ export function runSandboxed({
       if (over) return reject(stopped(over));
       let r, notes;
       try {
-        ({ reply: r, notes } = notesOut(Buffer.concat(out).toString('utf8')));
+        r = JSON.parse(Buffer.concat(out).toString('utf8'));
+        notes = notesOf(Buffer.concat(noteBytes).toString('utf8'));
       } catch {
         // No reply: the process stopped before it gave one. Node's own words say whether it ran out of memory
         const said = Buffer.concat(err).toString('utf8');
@@ -978,7 +979,7 @@ export function runSandboxed({
       // What it imported: what the import hooks noted (each a file of the project, the design's own left out), with the
       // reply's list as no more than a cross-check: a file it names that the hooks didn't note is a reply cad never makes
       const itself = path.relative(projectDir, js).split(path.sep).join('/'),
-        noted = inProject(notes, project),
+        noted = notes && inProject(notes, project),
         said = plain(r) && Array.isArray(r.imports) ? inProject(r.imports, project) : [],
         imports = noted && said && said.every((f) => noted.includes(f)) ? noted.filter((f) => f !== itself) : null;
       const wrong = replyFault(r, !!board, imports); // (every field is untrusted: see checkReply)

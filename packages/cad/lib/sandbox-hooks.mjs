@@ -41,6 +41,7 @@ const call = Reflect.apply,
   indexOf = String.prototype.indexOf,
   toLowerCase = String.prototype.toLowerCase,
   writeSync = fs.writeSync,
+  bytesOf = Buffer.from,
   has = Set.prototype.has,
   QUIET_NOW = new Set(QUIET),
   NODES = new Set(builtinModules);
@@ -109,14 +110,15 @@ const imported = new Set();
 /** The name the runner imports to learn which of its project's files the design imported (a list of file: URLs). */
 export const IMPORTED = 'rulecad-imports:list';
 /**
- * What starts each note the hooks write of a file of the project the design reached, straight onto the runner's output
- * (file descriptor 1, the reply's pipe): the note is this, the file's URL and a NUL ("\0"). The list above goes in the
- * reply, which the design can change (it runs in the same thread as the runner, and can wrap JSON.stringify): so the
- * tool takes its list from these notes instead (sandbox.mjs, issue #745). A design can write notes of its own (each
- * must name a file of the project), never take one of these back: each is written before the file is loaded, with
- * functions taken before any design runs, and an import whose note can't be written fails.
+ * The file descriptor the hooks write their notes on: one for each file of the project the design reached, its URL and
+ * a NUL ("\0"), on a pipe of its own that the tool reads (sandbox.mjs, issue #745). The list above goes in the reply,
+ * which the design can change (it runs in the same thread as the runner, and can wrap JSON.stringify); and what the
+ * design writes to stdout goes down the reply's pipe, where a note could be framed so that it read as something else.
+ * The design has no way to this one (it gets no node: module, and process.stdout and stderr are file descriptors 1 and
+ * 2): it can neither write a note nor take one back. Each is written before the file is loaded, with functions taken
+ * before any design runs, and an import whose note can't be written fails.
  */
-export const NOTE = '\0rulecad-import:';
+export const NOTES_FD = 3;
 // (only a URL under the project, without its query, and not in a node_modules folder there: a package kept in the
 // project changes with an install, as the tool's own do)
 function tell(url) {
@@ -126,7 +128,16 @@ function tell(url) {
     end = q >= 0 && (h < 0 || q < h) ? q : h >= 0 ? h : url.length; // (no array or loop: what a design can change)
   const u = call(slice, url, [0, end]);
   if (call(indexOf, call(toLowerCase, call(slice, u, [project.length]), []), ['node_modules']) >= 0) return;
-  call(writeSync, fs, [1, `${NOTE}${u}\0`]);
+  const b = call(bytesOf, Buffer, [`${u}\0`]);
+  // (all of it: a pipe may take part of a write, or none while it is full, as the tool reads it)
+  for (let n = 0, tries = 0; n < b.length;) {
+    try {
+      n += call(writeSync, fs, [NOTES_FD, b, n]);
+      tries = 0;
+    } catch (e) {
+      if (e?.code !== 'EAGAIN' || ++tries > 1e6) throw e;
+    }
+  }
 }
 /**
  * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.

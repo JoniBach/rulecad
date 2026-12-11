@@ -6,8 +6,8 @@
 // - importsIn: the files of its project a design's code names by a path, and those files' in turn. Every import
 //   written as a path is found, however the reply is changed, an import on a line that did not run too. An import
 //   whose path is built as the design runs is not (no reading of the text finds that): the sandbox's import hooks
-//   note each file of the project as it is reached, onto the runner's output where the design can't take a note back
-//   (sandbox-hooks.mjs NOTE), and those notes are added (sandbox.mjs).
+//   note each file of the project as it is reached, on a pipe of their own the design has no way to (sandbox-hooks.mjs
+//   NOTES_FD), and those notes are added (sandbox.mjs).
 // - projectDigest: one hash of every file of the design's project, which is what the sandbox lets the design read
 //   (sandbox.mjs readable): a kept build holds only while it is the same, so no file a design reaches, by whatever path
 //   and whatever its reply says, can change without the build being made again. The cost: an edit to any file of a
