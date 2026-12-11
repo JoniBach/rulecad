@@ -17,7 +17,7 @@ bump: patch
   their own, which the design has no way to write to or take a note back from). A reply whose own list names a
   file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
   cad never makes are. And a sandboxed design's kept build is used only while
-  every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can
+  every file of its project reads as it did, but its `assemblies/` folder (all the sandbox lets it read; what cad writes there, the plates it packs, is reached only by an import, which the list of imports names), so a plate written does not make every part's build new, so no file it reaches, by any path, can
   change without the build being made again. Each of those files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.

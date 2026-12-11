@@ -11,7 +11,7 @@ import path from 'node:path';
 import * as nodeModule from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, object, remove, ROOT_MODULES, CAD } from './helpers.mjs';
 
 const inThread = typeof nodeModule.registerHooks === 'function';
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
@@ -511,14 +511,15 @@ test(
       object(ws, 'demo/held', { variables: vars }, SCALED("import(['..', 'other', 'helper.js'].join('/'))"));
       const p = path.join(ws, 'projects/demo');
       for (const f of ['held.js', 'held.json']) fs.renameSync(path.join(p, 'objects', f), path.join(p, f));
-      fs.rmdirSync(path.join(p, 'objects'));
+      remove(path.join(p, 'objects'));
       fs.symlinkSync('.', path.join(p, 'objects'));
       fs.mkdirSync(path.join(ws, 'projects/other'));
       fs.writeFileSync(path.join(ws, 'projects/other/helper.js'), 'export const scale = 2\n');
       fs.mkdirSync(path.join(p, 'other'));
       fs.writeFileSync(path.join(p, 'other/helper.js'), 'export const scale = 1\n');
       const said = cad.refused(
-        /designs can't import "\.\.\/other\/helper\.js": it is outside the project/,
+        // (the import hook says so, or, where Node's own permission check comes first, the sandbox's refusal of the file)
+        /designs can't import "\.\.\/other\/helper\.js": it is outside the project|the design's sandbox was refused \S*projects[\\/]other[\\/]helper\.js/,
         'check',
         'demo/held',
       );

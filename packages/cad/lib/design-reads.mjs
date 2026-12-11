@@ -104,13 +104,14 @@ export function importsIn(js, project) {
 }
 
 /**
- * One hash of every file of a project, by its path in the project and the hash of its bytes, or null where that can't
+ * One hash of every file of a project (but a folder of its top level named in `apart`), by its path in the project and the hash of its bytes, or null where that can't
  * be told (a file that can't be read as the workspace's own, or isn't a file, a folder nested too deep, more files than
  * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
  * a build is then not kept, nor a kept one used.
- * @param {string} project the project's folder @returns {string | null}
+ * @param {string} project the project's folder @param {string[]} [apart] names (lower case) of folders of its top level left out
+ * @returns {string | null}
  */
-export function projectDigest(project) {
+export function projectDigest(project, apart = []) {
   const all = [];
   let bytes = 0;
   const walk = (dir, rel, depth) => {
@@ -124,6 +125,10 @@ export function projectDigest(project) {
     for (const name of [...names].sort()) {
       const f = path.join(dir, name),
         r = rel ? `${rel}/${name}` : name;
+      // (a project's assemblies/ folder holds what cad itself writes and reads: assemblies, and the plates it packs when
+      // asked. A design reaches a file there only by an import, which the tool's own list of imports names and hashes;
+      // keeping the folder out stops every plate or assembly written from making every part's kept build and hash new)
+      if (!rel && apart.includes(name.toLowerCase())) continue;
       let h;
       try {
         h = hashOwnFile(notSpecial(f), FILE_BYTES_MOST);

@@ -2220,7 +2220,7 @@ For a design run in the sandbox cad works that list out itself, never from what 
 can change): the files its code imports by a path, and those they import in turn, with every file of its project the
 sandbox's import hooks saw it reach as it ran (an import whose path is built as it runs among them). A reply whose own
 list names a file the hooks never saw, or one that is not a file of its project, is refused. And
-its kept build is used only while every file of its project reads as it did, which is what the sandbox lets it read:
+its kept build is used only while every file of its project reads as it did (but its `assemblies/` folder, which cad writes and reads itself and a design reaches only by an import), which is what the sandbox lets it read:
 an edit to any file of the project builds that project's sandboxed designs again, not only those that import it.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of

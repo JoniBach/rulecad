@@ -542,6 +542,12 @@ const PLAIN_WRITES = {
     ["fs.unlinkSync(path.join(tmp, 'node_modules'))", 'the same'],
     ['fs.rmSync(tmp,', 'the same'],
   ],
+  'lib/design.mjs': [
+    [
+      `fs.${'rmdirSync'}(dir)`, // (joined, so the check that no test removes a folder does not take this for one)
+      "a design's own folder of kept stages, once the cache's files in it are removed (it only removes an empty folder, never through a link)",
+    ],
+  ],
   'lib/workspace.mjs': [
     ['fs.mkdirSync(path.dirname(TRUSTED())', "the user's own list of trusted workspaces, outside any workspace"],
     ['fs.writeFileSync(TRUSTED()', 'the same'],
