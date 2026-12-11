@@ -9,6 +9,7 @@ import { WS } from './workspace.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { pcbEngine } from './design.mjs';
 import { MESH_LIMITS } from './mesh.mjs';
+import { plainFileName } from './names.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 // Licences that ask boards made from the source to stay under them (or forbid that use): said when cloning
@@ -241,10 +242,75 @@ export async function modelSource(path, got) {
   };
 }
 
+/**
+ * Where a model's mesh is kept in the workspace: models/<dir>/<name>.json, named after the model's file as the board
+ * gives it (and, for KiCad's library, the folder it is in there). A board can come from anyone, and on Windows a
+ * backslash is a folder break as a slash is: ${KIPRJMOD}/x/y/a\..\..\..\projects\p\objects\box.wrl, which stays in
+ * the board's folder, once named a design of the workspace (issue #747). So the path is split at both, and the name
+ * and folder are made plain (lib/names.mjs: letters, digits, ., - and _, no leading dot, no name Windows keeps for a
+ * device); a model whose file would be one already given out (in `taken`, which this adds to; on Windows and macOS
+ * R.json and r.json are one file) gets -2, -3 and so on after its name.
+ * @param {string} model the model's path as the board gives it @param {boolean | undefined} kicad from KiCad's library
+ * @param {Set<string>} taken the files given out so far, in lower case
+ * @param {(file: string) => boolean} [mayUse] whether models/<dir>/<name>.json may be written (not a file of
+ * another model already in the workspace, from an earlier clone of another board: ownMesh)
+ * @returns {{ dir: string, name: string }} dir is source or kicad/<folder>
+ */
+export function modelFile(model, kicad, taken, mayUse = () => true) {
+  const parts = model.split(/[\\/]/),
+    file = plainFileName(parts[parts.length - 1].replace(/\.(step|stp|wrl)$/i, ''), 'model'),
+    // (the folder in KiCad's library: none, or .., is "other", never models/kicad itself)
+    dir = kicad ? `kicad/${plainFileName(parts.length > 2 ? parts[parts.length - 2] : '', 'other')}` : 'source';
+  let name = file;
+  for (let n = 2; taken.has(`${dir}/${name}`.toLowerCase()) || !mayUse(`models/${dir}/${name}.json`); n++)
+    name = `${file}-${n}`;
+  taken.add(`${dir}/${name}`.toLowerCase());
+  return { dir, name };
+}
+
+/**
+ * Whether a model's mesh may be written at `file` (models/<dir>/<name>.json, under the workspace): nothing is there yet,
+ * or the mesh there was fetched from the same `source`, by an earlier clone of this board or of one that uses the same
+ * model. Another board's model of the same name, or a file of the user's own, is never written over (issue #747's attack
+ * round): the model is given a name of its own. What is not a plain file (a link, a folder) is left for writeDesign to
+ * refuse aloud.
+ * @param {string} file @param {string} source
+ * @returns {boolean}
+ */
+export function ownMesh(file, source) {
+  const at = nodePath.join(WS, file);
+  let st;
+  try {
+    st = fs.lstatSync(at);
+  } catch {
+    return true;
+  }
+  if (!st.isFile() || st.nlink > 1) return true;
+  // (a mesh is written as {"source":..., so its start says where it came from: the whole file is not read)
+  const head = Buffer.alloc(4096),
+    fd = fs.openSync(at, 'r');
+  let got;
+  try {
+    got = fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const m = head
+    .subarray(0, got)
+    .toString('utf8')
+    .match(/^\{"source":("(?:[^"\\]|\\.)*")/);
+  try {
+    return !!m && JSON.parse(m[1]) === source;
+  } catch {
+    return false;
+  }
+}
+
 // Each model the circuit's parts name, fetched once into the workspace's models/ (a mesh, where its licence lets it be
 // shared and it comes as VRML) or kept as its size (a STEP file, or a shape with no licence): circuit.models[path]
 async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
   const out = {},
+    taken = new Set(),
     paths = [...new Set(circuit.parts.filter((p) => p.model).map((p) => p.model.path))];
   for (const path of paths) {
     try {
@@ -253,11 +319,6 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         notes.push(`no 3D model for ${shown(path)}: its path isn't one cad clone can follow`);
         continue;
       }
-      const name = path
-          .split('/')
-          .pop()
-          .replace(/\.(step|stp|wrl)$/i, ''),
-        dir = src.kicad ? `kicad/${path.split('/').slice(-2, -1)[0]}` : 'source';
       const read = async (ext) => {
         if (!src.file) return fetchText(src.url.replace(/\.[^./]+$/, ext), `its ${ext} file`);
         const f = src.file.replace(/\.[^.]+$/, ext);
@@ -274,7 +335,8 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         const wrl = /\.wrl$/i.test(path) || src.kicad ? ((await read('.wrl').catch(unlessSaid)) ?? null) : null;
         if (wrl) {
           const triangles = wrlMesh(wrl).map((t) => t.map((v) => v.map((n) => Math.round(n * 1e3) / 1e3)));
-          const file = `models/${dir}/${name}.json`;
+          const { dir, name } = modelFile(path, src.kicad, taken, (f) => ownMesh(f, src.url || src.file)),
+            file = `models/${dir}/${name}.json`;
           writeDesign(
             nodePath.join(WS, file), // (never through a link: own-files.mjs)
             JSON.stringify({ source: src.url || src.file, licence: src.licence, triangles }),
