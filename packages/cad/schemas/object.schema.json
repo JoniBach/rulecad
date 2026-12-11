@@ -55,7 +55,7 @@
         "label": { "type": "string" },
         "show": { "type": "boolean" },
         "interface": { "type": "boolean", "description": "Other objects depend on it: a change bumps the version accordingly" },
-        "tweak": { "type": "object", "required": ["min", "max"], "additionalProperties": false, "properties": { "min": { "$ref": "#/$defs/expr" }, "max": { "$ref": "#/$defs/expr" }, "step": { "type": "number" } } },
+        "tweak": { "type": "object", "required": ["min", "max"], "additionalProperties": false, "properties": { "min": { "type": "number" }, "max": { "type": "number" }, "step": { "type": "number" } } },
         "type": { "enum": ["text", "anchor", "choice", "layout", "problem"] },
         "choice": { "type": "array" },
         "max": { "type": "number" },

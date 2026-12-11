@@ -245,7 +245,8 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   also checks the version; `"macropad/pcb@0.2.0"` reads that release. `cad rules` shows each borrowed number with the
   object and version it came from; two objects can't read each other.
 - `show`: on the rules card `cad show` hands its target (six at most). `interface`: other parts depend on it (versioning will compare these).
-- `tweak: { min, max }`: may be changed with `--set`. Variables without one are fixed by their rule. On an assembly,
+- `tweak: { min, max }`: may be changed with `--set`, within the range. Both ends are plain numbers (an expression
+  there is refused by name). Variables without one are fixed by their rule. On an assembly,
   `--set <item>.<variable>=<value>` builds that object item at the value (`cad check`, `preview`, `export`, `show`,
   `link`, `animate`, `cad list`, `wires` and `beams`); a name that is not one of the assembly's object items and that
   object's variables is refused by name, never passed over. The commands that make a build from the file as written
