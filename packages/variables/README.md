@@ -36,7 +36,8 @@ entries               // every variable and rule with its value, source and whet
   still reads the value. Reading an end a rule does not give is refused by name (`var.range`), with the rules in that set
   that do give one.
 - **Rule sets** are handed in through `sets`, or fetched by name with `load: (name) => …` (from files, a URL, anywhere).
-- **Tweaks:** only variables with a `tweak` range can be set, and only within it. Errors say which variable and why.
+- **Tweaks:** only variables with a `tweak` range can be set, and only within it. The range's ends
+  are plain numbers: an end written as an expression is refused. Errors say which variable and why.
 - **Names, not numbers:** `choice: [...]`, `type: 'text'` or `type: 'anchor'` (one of `ANCHORS`: tl tc tr / ml mc
   mr / bl bc br) hold names, and they're checked too.
 - **display:** values for a lighter on-screen copy (fewer segments, no fine detail). They aren't checked and they

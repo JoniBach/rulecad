@@ -547,7 +547,7 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
         title: 'Pad',
         version: '0.1.0',
         engine: 'manifold',
-        variables: { thick: { value: 6, unit: 'mm', rule: 'Its thickness', tweak: [1, 20] } },
+        variables: { thick: { value: 6, unit: 'mm', rule: 'Its thickness', tweak: { min: 1, max: 20 } } },
       }),
     );
     fs.writeFileSync(

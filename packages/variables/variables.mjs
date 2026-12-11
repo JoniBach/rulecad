@@ -300,6 +300,21 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
         `"${name}" is a rule set in uses and a variable too: rename the variable, so each name means one thing`,
         `variables.${own(vars, name) ? name : name.replace(/-/g, '_')}`,
       );
+  // A tweak range's ends are plain numbers. An end written as an expression ("wall * 2") would be compared as text
+  // below, and a number is never smaller or larger than text, so every value set would pass: refuse it by name, set or
+  // not, as the object schema does (issue #756)
+  for (const [k, d] of Object.entries(vars)) {
+    if (!d || typeof d !== 'object' || d.tweak == null) continue;
+    for (const end of ['min', 'max']) {
+      const x = d.tweak[end];
+      if (typeof x !== 'number' || !Number.isFinite(x))
+        throw fail(
+          'var.tweak',
+          `${k}'s tweak range needs a plain number for its ${end}, not ${x === undefined ? 'nothing' : typeof x === 'string' ? JSON.stringify(x) : String(x)}: write the figure itself (an expression is not worked out there)`,
+          `variables.${k}.tweak.${end}`,
+        );
+    }
+  }
   for (const [k, v] of Object.entries(set)) {
     const d = own(vars, k);
     if (!d)
