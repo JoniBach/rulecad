@@ -106,3 +106,43 @@ test("a declared load's mass is counted in joint.moment and link.deflection, as 
     done();
   }
 });
+
+// an MGN12 rail on a 2020 beam, its carriage the task's tool with a 500 g payload, and a 1 kg declared on the carriage
+// 50 mm ahead of its middle; or the payload declared at the tool as well, as the motor checks once asked
+function axis(ws, loads) {
+  const at = (f) => path.join(ws, 'projects/slide', f);
+  fs.mkdirSync(at('assemblies'), { recursive: true });
+  fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'slide', material: 'PLA', objects: [] }));
+  fs.writeFileSync(
+    at('assemblies/axis.json'),
+    JSON.stringify({
+      title: 'Axis',
+      kind: 'fit',
+      gravity: [0, 0, -1],
+      items: [{ id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [400, 0, 0] }],
+      guides: [{ kind: 'rail', rail: 'rail-mgn12', on: 'x1.top', from: 50, length: 300 }],
+      loads,
+      task: { tool: 'g1-carriage-1.top', volume: { x: [150, 250], y: [0, 0], z: [23, 23] }, payload: 0.5 },
+    }),
+  );
+}
+
+test("a guide's carriage counts the same list: the declared loads and the task's payload, the payload once where it is declared at the tool too", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const carriage = () => cad.findings('check', 'slide/axis', '--json').find((x) => x.code === 'joint.moment');
+    axis(ws, [{ mass: 1, at: { item: 'g1-carriage-1', at: [50, 0, 13] } }]);
+    const both = carriage();
+    // the carriage's own, the 1 kg declared and the 500 g payload (before #748 the payload was left out: 1034 g)
+    assert.deepEqual([both.values.counted.loads, both.values.counted.payload], [1, 0.5]);
+    assert.ok(Math.abs(both.values.carried - both.values.counted.parts - 1.5) < 1e-9, both.text);
+    assert.match(both.text, /g carried \(counted: the parts' own \d+ g, 1000 g declared, 500 g of payload\)/);
+    // the payload declared at the tool as well: counted once, as the motor checks count it
+    axis(ws, [{ mass: 0.5, at: 'g1-carriage-1.top' }]);
+    const once = carriage();
+    assert.deepEqual([once.values.counted.loads, once.values.counted.payload], [0.5, 0]);
+    assert.ok(Math.abs(once.values.carried - once.values.counted.parts - 0.5) < 1e-9, once.text);
+  } finally {
+    done();
+  }
+});
