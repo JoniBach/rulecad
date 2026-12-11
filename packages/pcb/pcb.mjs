@@ -2625,6 +2625,33 @@ function copperShape(e) {
     return rectShape(e.x, e.y, e.rect_pad_width, e.rect_pad_height, e.rect_border_radius, e.rect_ccw_rotation);
   return coreShape(e.x, e.y, [[0, 0]], 0); // (a shape this doesn't know: its centre, as before)
 }
+// Has a via or a plated hole a size for its copper (the pad round its hole)? Each shape by the fields copperShape reads
+const copperSized = (e) =>
+  e.type === 'pcb_via' || e.shape === 'circle'
+    ? e.outer_diameter > 0
+    : e.shape === 'oval' || e.shape === 'pill'
+      ? e.outer_width > 0 && e.outer_height > 0
+      : e.shape === 'hole_with_polygon_pad'
+        ? e.pad_outline?.length >= 3
+        : e.rect_pad_width > 0 && e.rect_pad_height > 0;
+// The narrowest copper ring round a via's or a plated hole's hole, in mm (below 0, the hole breaks out of its pad), or
+// null where the hole or its copper has no size. A round hole in a round pad: the pad's diameter less the hole's,
+// halved. Any other (a slot, a hole in a rectangular or oval pad, a hole off its pad's centre): for each point of the
+// hole's core (its centre, a slot's two ends, a square hole's corners), how far it lies inside the copper, less the
+// hole's radius; the shapes being convex, the narrowest ring is at one of those points (a slot is measured on its
+// narrow side, an off-centre hole on its thin side)
+function ringOf(e) {
+  if (!(leastDrill(e) > 0) || !copperSized(e)) return null;
+  if (e.type === 'pcb_via' || (e.shape === 'circle' && e.hole_diameter != null && !e.hole_offset_x && !e.hole_offset_y))
+    return (e.outer_diameter - e.hole_diameter) / 2;
+  const bore = holeShape(e),
+    copper = copperShape(e),
+    n = copper.pts.length;
+  // how far a point lies inside the copper: its rounding less the point's distance from the copper's core (a point,
+  // a slot's middle line or a polygon; inside a polygon, the distance to its nearest side counts the other way)
+  const depth = (q) => copper.r - (n >= 3 && inside(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
+  return Math.min(...bore.pts.map(depth)) - bore.r;
+}
 // How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
 // crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
 function reachPast(outline, s) {
@@ -2835,7 +2862,15 @@ export async function checks(json, v, matrix, source) {
       w = Math.max(...t.route.map((q) => q.width ?? 0));
     return Number(m[1]) - w / 2 >= srcEdge - 1e-3;
   };
-  const drc = (await runAllChecks(json))
+  // (tscircuit's checks throw on what they can't read, such as a hole with no size: said as a failure, and the checks
+  // below still run, so that the fault is named)
+  let unread = null;
+  const drc = (
+    await runAllChecks(json).catch((e) => {
+      unread = e;
+      return [];
+    })
+  )
     .filter((e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e))
     .filter((e) => !((same?.(e) || keptByEdge(e)) && inherited.push(e)))
     .filter((e) => !planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1])); // planes join these: checked below, pad by pad
@@ -2843,15 +2878,17 @@ export async function checks(json, v, matrix, source) {
   const seen = new Set(),
     errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
   out.push(
-    errors.length
-      ? {
-          level: 'fail',
-          text: `${errors.length} design-rule errors: ${errors
-            .slice(0, 3)
-            .map((e) => e.message)
-            .join('; ')}`,
-        }
-      : { level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" },
+    unread
+      ? { level: 'fail', text: `tscircuit's design checks couldn't read the board (${unread.message}): see below` }
+      : errors.length
+        ? {
+            level: 'fail',
+            text: `${errors.length} design-rule errors: ${errors
+              .slice(0, 3)
+              .map((e) => e.message)
+              .join('; ')}`,
+          }
+        : { level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" },
   );
   // Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
   // a plane: a track to a via, or the pad's own hole
@@ -3165,12 +3202,12 @@ export async function checks(json, v, matrix, source) {
   const inPad = (e) =>
     e.type === 'pcb_plated_hole' &&
     e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
+  // every via's and plated hole's ring, by ringOf: slots and holes in rectangular or oval pads, off-centre or not, too
+  // (it used to take only a round hole in a round pad). One with no size for its hole or its pad is refused below
   const rings = json
-    .filter(
-      (e) =>
-        e.type === 'pcb_via' || (e.type === 'pcb_plated_hole' && e.outer_diameter != null && e.hole_diameter != null),
-    )
-    .map((e) => ({ e, ring: (e.outer_diameter - e.hole_diameter) / 2, via: e.type === 'pcb_via' || inPad(e) }));
+    .filter((e) => e.type === 'pcb_via' || e.type === 'pcb_plated_hole')
+    .map((e) => ({ e, ring: ringOf(e), via: e.type === 'pcb_via' || inPad(e) }))
+    .filter((r) => r.ring != null);
   const leastOf = (r) => (r.via ? (j.via_annular_min ?? j.annular_min ?? 0.18) : (j.annular_min ?? 0.18)),
     wantOf = (r) => (r.via ? (j.via_annular ?? j.annular) : j.annular);
   const badVias = rings.filter(
@@ -3255,25 +3292,33 @@ export async function checks(json, v, matrix, source) {
     );
   // each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever way
   // it lies (taking its width along x passed a slot the fab can't drill)
-  const unplated = json.filter((e) => e.type === 'pcb_hole').map(leastDrill),
+  // A hole, via or plated hole with no size for its drill (or a via's or plated hole's for its pad) is refused by name:
+  // it can't be drilled as drawn, and its missing size used to make the smallest drill NaN, which passed
+  const drilled = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via'),
+    unsized = drilled.filter((e) => !(leastDrill(e) > 0) || (e.type !== 'pcb_hole' && !copperSized(e))),
+    sized = drilled.filter((e) => !unsized.includes(e));
+  if (unsized.length) {
+    const which = unsized.map((e) => (e.type === 'pcb_via' ? `a via at (${mm(e.x)}, ${mm(e.y)})` : holeName(e)));
+    out.push({
+      level: 'fail',
+      text: `${unsized.length} ${unsized.length === 1 ? 'hole has' : 'holes have'} no size to drill (or no size for the copper round it), so the fab can't make it: ${which.slice(0, 3).join(', ')}${which.length > 3 ? ', …' : ''}. Give each its hole's size, and a plated hole or via its pad's`,
+    });
+  }
+  const unplated = sized.filter((e) => e.type === 'pcb_hole').map(leastDrill),
     npth = j.npth_min ?? 0.5;
   if (unplated.length && Math.min(...unplated) < npth - 1e-9)
     out.push({
       level: 'fail',
       text: `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes`,
     });
-  const drills = json
-    .filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via')
-    .map(leastDrill);
-  if (drills.length)
-    out.push(
-      Math.min(...drills) < j.drill_min
-        ? { level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${j.drill_min} mm` }
-        : {
-            level: 'pass',
-            text: `${drills.length} holes, smallest ${Math.min(...drills)} mm (JLCPCB: ${j.drill_min} mm)`,
-          },
-    );
+  const drills = sized.map(leastDrill);
+  if (drills.length && Math.min(...drills) < j.drill_min)
+    out.push({ level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${j.drill_min} mm` });
+  else if (drills.length && !unsized.length)
+    out.push({
+      level: 'pass',
+      text: `${drills.length} holes, smallest ${mm(Math.min(...drills))} mm (JLCPCB: ${j.drill_min} mm)`,
+    });
   const size = `${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`;
   if (b.outline) {
     // a shaped board: every pad and hole inside it, by its whole shape (its holes and round plated pads tested above)
