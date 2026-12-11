@@ -41,7 +41,8 @@ bump: patch
   the path of its own file from an option a design can set on every object). Until issue #779 is fixed, a part made
   from a file read that way stays as it was after the file is changed under the same name (`CAD_NO_CACHE=1` builds it
   again); the same way reads files outside the project the sandbox may read, such as the workspace's `package.json`,
-  as it did before this change. Each of the project's files is read a piece at a time, never whole into memory,
+  as it did before this change, and neither a release's record of what the design read nor the raw-number check sees
+  such a read. Each of the project's files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
   The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was
