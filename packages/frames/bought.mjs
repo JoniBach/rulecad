@@ -111,6 +111,11 @@ export function boughtFittingModel(which, o = {}) {
     kind: 'fitting',
     bought: true,
     set: set.name,
+    // (a set of the user's own, from given, or handed in as read with figures not the kit's: its findings say so)
+    own:
+      typeof which === 'string'
+        ? set !== SETS[which]
+        : !SETS[set.name] || JSON.stringify(set.rules) !== JSON.stringify(SETS[set.name].rules),
     fittingKind: kind,
     fitting: spec.fitting,
     what: spec.what,
@@ -282,7 +287,8 @@ function plateOutline(m) {
 // a foot the thread of the end's bore. Each a finding, a fail where it would not go on
 function fits(m, profileB, profileA, given) {
   const out = [],
-    seen = new Set();
+    seen = new Set(),
+    named = m.own ? `${m.set} (your own set)` : m.set; // (whose figures these are: the user's own set, or the kit's)
   for (const [side, profile] of [
     ['b', profileB],
     ['a', profileA],
@@ -296,7 +302,7 @@ function fits(m, profileB, profileA, given) {
       out.push(
         finding(
           'fail',
-          `${m.set} is made for ${m.series} mm profiles, and ${short} is ${mm(size)} mm: choose a fitting made for it, or "fitting": "printed"`,
+          `${named} is made for ${m.series} mm profiles, and ${short} is ${mm(size)} mm: choose a fitting made for it, or "fitting": "printed"`,
           'fitting.fit',
           { values: { series: m.series, size }, refs: { set: m.set, profile: p.name, side } },
         ),
@@ -311,7 +317,7 @@ function fits(m, profileB, profileA, given) {
         ok = have.some((n) => n === m.slot || family(n) === want);
       if (!have.length)
         out.push(
-          finding('fail', `${m.set} keys into a slot (${m.slot}), and ${short} has none`, 'fitting.fit', {
+          finding('fail', `${named} keys into a slot (${m.slot}), and ${short} has none`, 'fitting.fit', {
             refs: { set: m.set, profile: p.name, side },
           }),
         );
@@ -319,7 +325,7 @@ function fits(m, profileB, profileA, given) {
         out.push(
           finding(
             'fail',
-            `${m.set} is made for ${m.slot} (nut family ${want}), and ${short}'s slots are ${have.join(', ')} (${[...new Set(have.map(family))].join(', ')}): its lugs and nuts are not promised to fit. Choose a fitting made for ${have[0]}, or "fitting": "printed"`,
+            `${named} is made for ${m.slot} (nut family ${want}), and ${short}'s slots are ${have.join(', ')} (${[...new Set(have.map(family))].join(', ')}): its lugs and nuts are not promised to fit. Choose a fitting made for ${have[0]}, or "fitting": "printed"`,
             'fitting.fit',
             { values: { family: want }, refs: { set: m.set, profile: p.name, side, slots: have } },
           ),
@@ -331,7 +337,7 @@ function fits(m, profileB, profileA, given) {
         out.push(
           finding(
             'fail',
-            `${m.set}'s stem is ${m.thread}, and ${short}'s end bore ${bore ? `is tapped ${bore}` : 'takes no thread'}: ${bore ? `choose a foot with an ${bore} stem` : 'it has nothing to screw into'}`,
+            `${named}'s stem is ${m.thread}, and ${short}'s end bore ${bore ? `is tapped ${bore}` : 'takes no thread'}: ${bore ? `choose a foot with an ${bore} stem` : 'it has nothing to screw into'}`,
             'fitting.fit',
             { values: { thread: m.thread, bore }, refs: { set: m.set, profile: p.name } },
           ),
@@ -342,7 +348,7 @@ function fits(m, profileB, profileA, given) {
     out.push(
       finding(
         'pass',
-        `${m.set} fits ${[...seen].map((n) => n.replace(/^profile-/, '')).join(' and ')}: made for ${m.series} mm profiles${m.slot ? ` with ${m.slot}'s slot` : ''}${m.fitting === 'levelling-foot' ? `, its ${m.thread} stem into the end's bore` : ''}`,
+        `${named} fits ${[...seen].map((n) => n.replace(/^profile-/, '')).join(' and ')}: made for ${m.series} mm profiles${m.slot ? ` with ${m.slot}'s slot` : ''}${m.fitting === 'levelling-foot' ? `, its ${m.thread} stem into the end's bore` : ''}`,
         'fitting.fit',
         { refs: { set: m.set, profiles: [...seen] } },
       ),

@@ -3602,7 +3602,10 @@ test('rods: a layout from the rod, bearing, screw, nut and motor sets; holders, 
     '900 N across is past two 400 N bushes',
   );
   // refused by name
-  assert.throws(() => rodsLayout(P, { rod: 'lm8uu' }), /rod is a rod's rule set, one of rod-8 \(got "lm8uu"\)/);
+  assert.throws(
+    () => rodsLayout(P, { rod: 'lm8uu' }),
+    /rod is a rod's rule set, one of rod-8, or a rule set of your own whose part is rod \(got "lm8uu"\)/,
+  );
   assert.throws(() => rodsLayout(P, { motor: '28byj48' }), /a motor drives the carriage through a screw: give screw/);
   assert.throws(
     () => rodsLayout(P, { screw: 't8-screw', spacing: 30 }),

@@ -60,6 +60,7 @@ export const MINUTES = {
   'packages/cad/test/printed-beams.test.mjs': 1.6,
   'packages/cad/test/machine-defects.test.mjs': 1.3,
   'packages/cad/test/frame-bays.test.mjs': 1.2,
+  'packages/cad/test/guide-own-sets.test.mjs': 1.2, // (an estimate, new with issue #753: two half-minute checks)
   'packages/cad/test/measure.test.mjs': 1.2,
   'packages/cad/test/rules.test.mjs': 1.2,
   'packages/cad/test/board-sandbox.test.mjs': 1.1,

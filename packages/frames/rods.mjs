@@ -144,14 +144,25 @@ const known = (part) =>
     .filter((s) => s.part === part)
     .map((s) => s.name)
     .sort();
+// the sets read from given (given.sets, else given.load) rather than the kit's: a layout says which, so that a finding
+// can say whose figure it took (a workspace's own copy, measured, or the kit's)
+const OWN_SETS = new WeakSet();
+// a set by name for a guide or a drive: given.sets first, then given.load, then the kit's; refused by name where it is
+// not a set of the part asked for. Every set a rod guide, its drive and its endstop read comes through here with given.
 const setOf = (what, key, part, name, given) => {
-  const s = given?.sets?.[name] ?? given?.load?.(name) ?? SETS[String(name ?? '').toLowerCase()];
+  const mine = given?.sets?.[name] ?? given?.load?.(name),
+    s = mine ?? SETS[String(name ?? '').toLowerCase()];
   if (!s || s.part !== part)
     throw new Error(
-      `${what}: ${key} is a ${part.replace('_', ' ')}'s rule set, one of ${known(part).join(', ') || 'none'} (got ${shown(name)})`,
+      `${what}: ${key} is a ${part.replace('_', ' ')}'s rule set, one of ${known(part).join(', ') || 'none'}, or a rule set of your own whose part is ${part} (got ${shown(name)})`,
     );
+  if (mine && typeof mine === 'object') OWN_SETS.add(mine);
   return s;
 };
+/** @returns {boolean} whether a set was read from given (a workspace's own copy) rather than the kit @param {object} s */
+const ownSet = (s) => OWN_SETS.has(s);
+// a set's name as a finding says it: marked where the figure is the user's own set's, not the kit's
+const whose = (name, own) => (own?.includes(name) ? `${name} (your own set)` : name);
 // a motor's mounting figures from its set: the holes in its own frame (x across, y along its body's offset, z along the
 // shaft), the thread its screws take, the boss and the shaft; read as @rulecad/motors reads them
 function motorFigures(what, s) {
@@ -245,7 +256,7 @@ function faceOf(what, p, face) {
  * height over it, the carriage's size, and the sets each part reads. The spacing leaves room for the lead nut's flange
  * between the bearings (ROD_DEFAULTS.web); the height clears the carriage, the nut's flange, the screw's bearing in a
  * holder, the coupler and the motor's body over the face. Refused by name: a set of the wrong part, a spacing or height
- * that leaves no room. A bearing or a lead screw of one's own is read from given.sets. @param {string | object} profile
+ * that leaves no room. Every set is read from given.sets (then given.load) before the kit's; own names those taken so. @param {string | object} profile
  * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, nut?: string, support?: string | null, coupler?: string, motor?: string, given?: object }} [o]
  * @returns {object} the layout
  */
@@ -267,7 +278,7 @@ export function rodsLayout(profile, o = {}) {
   ]);
   const p = profileOf(what, profile, o.given ?? {}),
     F = faceOf(what, p, o.face);
-  const rod = setOf(what, 'rod', 'rod', o.rod ?? 'rod-8'),
+  const rod = setOf(what, 'rod', 'rod', o.rod ?? 'rod-8', o.given),
     bearing = setOf(what, 'bearing', 'linear_bearing', o.bearing ?? 'lm8uu', o.given);
   const d = fig(rod, 'diameter'),
     D = fig(bearing, 'outer_diameter'),
@@ -277,16 +288,18 @@ export function rodsLayout(profile, o = {}) {
       `${what}: ${bearing.name}'s ${mm(fig(bearing, 'bore'))} mm bore does not run on ${rod.name}'s ${mm(d)} mm rod`,
     );
   const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw, o.given) : null,
-    nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut') : null;
+    nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut', o.given) : null;
   if (screw && Math.abs(fig(nut, 'diameter') - fig(screw, 'diameter')) > 1e-6)
     throw new Error(
       `${what}: ${nut.name} is for a ${mm(fig(nut, 'diameter'))} mm screw and ${screw.name} is ${mm(fig(screw, 'diameter'))} mm`,
     );
-  const support = screw && o.support !== null ? setOf(what, 'support', 'bearing', o.support ?? 'bearing-608') : null;
+  const support =
+    screw && o.support !== null ? setOf(what, 'support', 'bearing', o.support ?? 'bearing-608', o.given) : null;
   if (support && fig(support, 'bore') < fig(screw, 'diameter') - 1e-6)
     throw new Error(`${what}: ${support.name}'s ${mm(fig(support, 'bore'))} mm bore is smaller than ${screw.name}`);
-  const coupler = o.motor != null ? setOf(what, 'coupler', 'coupler', o.coupler ?? 'coupler-5-8') : null,
-    motor = o.motor != null ? motorFigures(what, setOf(what, 'motor', 'motor', o.motor)) : null;
+  const coupler = o.motor != null ? setOf(what, 'coupler', 'coupler', o.coupler ?? 'coupler-5-8', o.given) : null,
+    motorSet = o.motor != null ? setOf(what, 'motor', 'motor', o.motor, o.given) : null,
+    motor = motorSet ? motorFigures(what, motorSet) : null;
   if (motor && !screw) throw new Error(`${what}: a motor drives the carriage through a screw: give screw (t8-screw)`);
   if (
     coupler &&
@@ -377,6 +390,8 @@ export function rodsLayout(profile, o = {}) {
       : null,
     coupler: coupler ? { set: coupler.name, length: fig(coupler, 'length'), D: fig(coupler, 'outer_diameter') } : null,
     motor,
+    // the sets read from given (a workspace's own copies) rather than the kit's, by name
+    own: [rod, bearing, screw, nut, support, coupler, motorSet].filter((x) => x && ownSet(x)).map((x) => x.name),
   };
   BEARING_SETS.set(layout, bearing);
   return layout;
@@ -650,7 +665,7 @@ export function rodHolderModel(profile, o = {}) {
     m.findings.push(
       finding(
         'info',
-        `${sup.set} pressed ${mm(sup.width)} mm into a pocket from its inner face (${mm(pocket)} mm across: ${mm(ROD_DEFAULTS.press.value)} mm under its ${mm(sup.D)} mm, an estimate of a light press): the screw's bearing at this end`,
+        `${whose(sup.set, L.own)} pressed ${mm(sup.width)} mm into a pocket from its inner face (${mm(pocket)} mm across: ${mm(ROD_DEFAULTS.press.value)} mm under its ${mm(sup.D)} mm, an estimate of a light press): the screw's bearing at this end`,
         'guide.support',
         { values: { pocket, depth: sup.width } },
       ),
@@ -768,7 +783,8 @@ export function motorPlateModel(profile, o = {}) {
   const p = profileOf(what, profile, o.given ?? {}),
     F = faceOf(what, p, o.face),
     k = partSetup(what, o),
-    mo = motorFigures(what, setOf(what, 'motor', 'motor', o.motor)),
+    moSet = setOf(what, 'motor', 'motor', o.motor, o.given),
+    mo = motorFigures(what, moSet),
     gap = ROD_DEFAULTS.gap.value,
     wall = ROD_DEFAULTS.wall.value;
   const least = r3(mo.body.size / 2 - mo.offset + gap),
@@ -777,11 +793,13 @@ export function motorPlateModel(profile, o = {}) {
     throw new Error(
       `${what}: height is the shaft's height over the face, mm, at least ${mm(least)} so ${mo.set}'s body clears it (got ${shown(o.height)})`,
     );
-  const cs =
-    o.coupler ??
-    (SETS['coupler-5-8'] && Math.abs(fig(SETS['coupler-5-8'], 'bore_a') - mo.shaft.d) < 1e-6
-      ? { length: fig(SETS['coupler-5-8'], 'length'), D: fig(SETS['coupler-5-8'], 'outer_diameter') }
-      : null);
+  // (the default coupler read as any other set: given's copy of coupler-5-8 before the kit's)
+  const c58 = o.coupler == null ? setOf(what, 'coupler', 'coupler', 'coupler-5-8', o.given) : null,
+    cs =
+      o.coupler ??
+      (Math.abs(fig(c58, 'bore_a') - mo.shaft.d) < 1e-6
+        ? { length: fig(c58, 'length'), D: fig(c58, 'outer_diameter') }
+        : null);
   if (cs != null && !(isNum(cs.length) && cs.length > 0 && isNum(cs.D) && cs.D > 0))
     throw new Error(`${what}: coupler is { length, D } in mm (got ${shown(o.coupler)})`);
   const S = loadOf(what, o.load, ROD_DEFAULTS.load.value),
@@ -850,6 +868,8 @@ export function motorPlateModel(profile, o = {}) {
     frame: F,
     motor: mo.set,
     mount: mo,
+    // the sets read from given (a workspace's own copies) rather than the kit's, by name
+    own: [moSet, c58].filter((x) => x && ownSet(x)).map((x) => x.name),
     height: h,
     thickness: t,
     legs,
@@ -896,7 +916,7 @@ export function motorPlateModel(profile, o = {}) {
   m.findings.push(
     finding(
       'info',
-      `${mo.set} on its mounting face at the plate's outer face, from its own rules: ${mo.holes.length} ${mo.thread} clearance holes (${mm(clear)} mm${mo.tapped ? ", into the motor's own thread" : ', through its ears to a nut'}) through ${mm(t)} mm, its ${mm(mo.boss.d)} mm boss in a ${mm(pocketDepth)} mm pocket, its shaft through a ${mm(shaftHole)} mm hole${cs ? ` and ${mm(engaged)} mm into the coupler${recess ? `, which sits ${mm(recess.depth)} mm into a ${mm(recess.d)} mm recess in the inner face` : ''}` : ''}`,
+      `${whose(mo.set, m.own)} on its mounting face at the plate's outer face, from its own rules: ${mo.holes.length} ${mo.thread} clearance holes (${mm(clear)} mm${mo.tapped ? ", into the motor's own thread" : ', through its ears to a nut'}) through ${mm(t)} mm, its ${mm(mo.boss.d)} mm boss in a ${mm(pocketDepth)} mm pocket, its shaft through a ${mm(shaftHole)} mm hole${cs ? ` and ${mm(engaged)} mm into the coupler${recess ? `, which sits ${mm(recess.depth)} mm into a ${mm(recess.d)} mm recess in the inner face` : ''}` : ''}`,
       'fitting.motor',
       {
         values: {
@@ -1192,7 +1212,7 @@ export function rodCarriageModel(profile, o = {}) {
   m.findings.push(
     finding(
       'info',
-      `two ${B.set} pressed ${mm(B.length)} mm into pockets from its inner end (${mm(pocket)} mm across: ${mm(ROD_DEFAULTS.press.value)} mm under their ${mm(B.D)} mm, an estimate of a light press), on a ${mm(Lc - B.length)} mm floor, ${mm(s)} mm apart`,
+      `two ${whose(B.set, L.own)} pressed ${mm(B.length)} mm into pockets from its inner end (${mm(pocket)} mm across: ${mm(ROD_DEFAULTS.press.value)} mm under their ${mm(B.D)} mm, an estimate of a light press), on a ${mm(Lc - B.length)} mm floor, ${mm(s)} mm apart`,
       'guide.bearings',
       { values: { pocket, spacing: s, floor: r3(Lc - B.length) } },
     ),
@@ -1201,7 +1221,7 @@ export function rodCarriageModel(profile, o = {}) {
     m.findings.push(
       finding(
         'info',
-        `${nut.set}'s body in a ${mm(nutBore)} mm bore, its flange on the far end held by ${hardware[0].count} ${hardware[0].name} into ${mm(pilots.depth)} mm pilots (${mm(pilots.need)} mm of ${k.mat.name} asked)`,
+        `${whose(nut.set, L.own)}'s body in a ${mm(nutBore)} mm bore, its flange on the far end held by ${hardware[0].count} ${hardware[0].name} into ${mm(pilots.depth)} mm pilots (${mm(pilots.need)} mm of ${k.mat.name} asked)`,
         'guide.nut',
         { values: { bore: nutBore, screws: hardware[0].count, length: pilots.length, depth: pilots.depth } },
       ),
@@ -1300,7 +1320,7 @@ export function endstopMountModel(profile, o = {}) {
   const what = 'endstopMountModel';
   options(what, o ?? {}, ['switch', 'face', 'toward', 'load', 'thread', 'nut', 'printer', 'material', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
-    sw = setOf(what, 'switch', 'switch', o.switch ?? 'endstop-10t85'),
+    sw = setOf(what, 'switch', 'switch', o.switch ?? 'endstop-10t85', o.given),
     k = partSetup(what, o),
     toward = o.toward ?? 1;
   if (![1, -1].includes(toward))
@@ -1355,6 +1375,7 @@ export function endstopMountModel(profile, o = {}) {
     profile: p.name,
     face: sd.face,
     switch: sw.name,
+    own: ownSet(sw) ? [sw.name] : [], // (the switch's set, where it was read from given: a workspace's own copy)
     toward,
     thickness: tb,
     outline: [
@@ -1429,7 +1450,7 @@ export function endstopMountModel(profile, o = {}) {
   m.findings.push(
     finding(
       'info',
-      `${sw.name} by 2 × ${th}x${Ls} cap through its ${mm(hd)} mm holes into ${mm(pilot)} mm pilots, ${mm(sp)} mm apart (${sw.rules.mount_hole_spacing.kind}: measure your switch)`,
+      `${whose(sw.name, m.own)} by 2 × ${th}x${Ls} cap through its ${mm(hd)} mm holes into ${mm(pilot)} mm pilots, ${mm(sp)} mm apart (${sw.rules.mount_hole_spacing.kind}: measure your switch)`,
       'fitting.device',
       { values: { thread: th, length: Ls, pilot } },
     ),

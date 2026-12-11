@@ -7,9 +7,29 @@ import crypto from 'node:crypto';
 import * as frames from '@rulecad/frames';
 import { readOwnText } from './host.mjs';
 
-// The workspace's own profile, slot, slot nut, material, thread, bought fitting and lead screw sets, and its joins set (cad measure
-// --profile writes a draft profile there, with its outline in rules/outlines/; cad measured writes a measured figure
-// into a copy there), read once per change to the folder
+// The workspace's own sets of every part frames reads (cad measure --profile writes a draft profile there, with its
+// outline in rules/outlines/; cad measured writes a measured figure into a copy there), read once per change to the
+// folder: a beam's profile, slot, slot nuts, material and threads, a join's bought fitting and the joins set, and what a
+// guide, its drive and its endstop read (rail, rods, linear bearings, the lead screw and its nut, the screw's bearings,
+// the coupler, the motor, the switch). A set left out here is read from the kit by frames, never the user's copy
+const FRAME_PARTS = [
+  'profile',
+  'slot',
+  'slot_nut',
+  'material',
+  'thread',
+  'fitting',
+  'joins',
+  'leadscrew',
+  'rail',
+  'rod',
+  'linear_bearing',
+  'nut',
+  'bearing',
+  'coupler',
+  'motor',
+  'switch',
+];
 let seen = null;
 /**
  * What @rulecad/frames is handed from a workspace: its own rule sets by name, and the measured outlines beside them.
@@ -59,10 +79,7 @@ export function framesContext(dir) {
           into === sets
             ? s?.rules &&
               typeof s.rules === 'object' &&
-              (['profile', 'slot', 'slot_nut', 'material', 'thread', 'fitting', 'joins', 'leadscrew'].includes(
-                s.part,
-              ) ||
-                (s.part == null && typeof s.rules.density?.value === 'number'))
+              (FRAME_PARTS.includes(s.part) || (s.part == null && typeof s.rules.density?.value === 'number'))
             : Array.isArray(s?.loops)
         ) {
           into[s.name ?? f.slice(0, -5)] = s;
