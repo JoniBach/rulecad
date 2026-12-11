@@ -3,11 +3,14 @@
 // minute of clock time, so on a busy machine or a slow runner an attempt stopped sooner and the board came out with
 // other tracks: two people checking one design could get different verdicts. The clock is kept only as a safety stop,
 // far beyond what the steps take, and a repair it stops is reported.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { part, render, checks, routeStore } from '@rulecad/pcb';
-import { repairLimits } from '../circuit.mjs';
+import * as circuit from '../circuit.mjs';
+
+// (read through the module, so that on code without it only the tests that set it fail, at their assertions)
+const repairLimits = circuit.repairLimits ?? {};
 
 const jlcpcb = Object.fromEntries(
   Object.entries(createRequire(import.meta.url)('@rulecad/rules/jlcpcb.json').rules).map(([k, r]) => [k, r.value]),
@@ -64,12 +67,20 @@ test(
     routeStore(null);
     try {
       const quick = await render(board());
+      // Each step a twentieth of a second: a minute of clock is 1200 steps, under what each attempt here takes. The
+      // machine's own clock is slowed (Date.now), as a busy machine would be, so the test needs no hook in the code
+      const clock = slowClock(50);
+      mock.method(Date, 'now', clock);
+      let slow;
+      try {
+        slow = await render(board());
+      } finally {
+        mock.restoreAll();
+      }
+      assert.deepEqual(tracks(slow), tracks(quick), 'the same tracks and vias on a slow machine');
       const r = repaired(quick);
       assert.ok(r?.attempts > 0, `the board needs repairing, so the test tests something (${JSON.stringify(r)})`);
       assert.equal(r.cut, 0, 'no repair attempt stopped by the clock');
-      // Each step a twentieth of a second: a minute of clock is 1200 steps, under what each attempt here takes
-      const slow = await withLimits({ now: slowClock(50) }, () => render(board()));
-      assert.deepEqual(tracks(slow), tracks(quick), 'the same tracks and vias on a slow machine');
       assert.deepEqual(repaired(slow), r, 'the same repair, to the step');
     } finally {
       if (was !== undefined) process.env.RULECAD_ROUTE_CACHE = was;

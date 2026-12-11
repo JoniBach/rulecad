@@ -90,7 +90,10 @@ console.log(route.map((p) => [p.x, p.y]));
   each on its way somewhere else, are drawn as one piece of copper as far as they go together, and the corner where
   they part is filled.
 - Every new piece keeps the board's clearance from all other copper and the edge; a piece across a corner may come as
-  near to something as the two tracks it joins already do, as it lies between them. What it can't finish is in `left`.
+  near to something as the two tracks it joins already do, as it lies between them. A track drawn along another of its
+  net (two leaving a point side by side) is checked from where it leaves the other; where it is the wider of the two,
+  its copper along the other reaches past the other's edge by half the difference in their widths, unchecked. What it
+  can't finish is in `left`.
 
 It returns `{ json, exits, fills, left }`. A redrawn kept track (`rulecad_kept`) carries its first shape as
 `rulecad_squared`; fill copper is a track of its own, marked `rulecad_fill`. `unfinished(json)` lists what a board still

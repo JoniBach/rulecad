@@ -263,3 +263,53 @@ test('two tracks of a net leaving a point side by side run as one until they par
   assert.deepEqual(left, [], 'nothing left unfinished');
   assert.deepEqual(unfinished(out).acute, [], 'and the check finds no acute corner');
 });
+
+// The same where one track carries on through the point (it arrives on the top layer and changes layer at a via there),
+// so it has no end at the joint to move: its bend, inside the other's copper, is moved onto the other's centre line
+const throughVia = (w2, oy) => {
+  const bottom = (x, y, w = 0.15) => ({ ...wire(x, y, w), layer: 'bottom' });
+  return board([
+    {
+      type: 'pcb_via',
+      pcb_via_id: 'va',
+      pcb_trace_id: 't2',
+      x: 0,
+      y: 0,
+      outer_diameter: 0.3,
+      hole_diameter: 0.15,
+      layers: ['top', 'bottom'],
+    },
+    {
+      type: 'pcb_trace',
+      pcb_trace_id: 't1',
+      source_trace_id: 'stA',
+      route: [bottom(0, 0), bottom(-0.355, 0), bottom(-1.675, -2.298)],
+    },
+    {
+      type: 'pcb_trace',
+      pcb_trace_id: 't2',
+      source_trace_id: 'stA',
+      route: [
+        wire(1.5, 1.5, w2),
+        wire(0, 0, w2),
+        { route_type: 'via', x: 0, y: 0, from_layer: 'top', to_layer: 'bottom' },
+        bottom(0, 0, w2),
+        bottom(-0.283, oy, w2),
+        bottom(-1.648, -1.744, w2),
+        bottom(-2.362, -1.236, w2),
+      ],
+    },
+  ]);
+};
+const t2 = (json) => json.find((e) => e.type === 'pcb_trace' && e.pcb_trace_id === 't2');
+
+test('a track that carries on through the point has its bend moved onto the other track', () => {
+  const json = throughVia(0.15, 0.021);
+  assert.ok(unfinished(json).acute.length > 0, 'the notch is found before finishing');
+  const { json: out, left } = finishCircuit(json);
+  assert.deepEqual(left, [], 'nothing left unfinished');
+  assert.deepEqual(unfinished(out).acute, [], 'and the check finds no acute corner');
+  const bend = t2(out).route[4];
+  assert.ok(Math.abs(bend.y) < 1e-9 && bend.x < 0, `its bend on the other's centre line: ${JSON.stringify(bend)}`);
+  assert.equal(t2(out).route[3].x, 0, 'and it still leaves the via');
+});
