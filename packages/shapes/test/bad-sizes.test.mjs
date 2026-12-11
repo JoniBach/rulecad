@@ -18,11 +18,28 @@ const CASES = [
   ['a shell with no depth', () => S.shell({ width: 20, height: 20, wall: 2, floor: 1 }), /^shell: depth is a size/],
   ['a shell with walls meeting', () => S.shell({ ...box, wall: 11, floor: 1 }), /^shell: walls 11 mm thick/],
   ['a shell with a floor up to its top', () => S.shell({ ...box, wall: 2, floor: 6 }), /^shell: a floor 6 mm thick/],
+  [
+    'a shell whose bottom slope cuts into the room',
+    () => S.shell({ ...box, wall: 2, floor: 1, bottom: 3 }),
+    /^shell: a bottom slope of 3 mm cuts through walls 2 mm thick/,
+  ],
+  [
+    'a shell whose top slope cuts into the room',
+    () => S.shell({ ...box, wall: 2, floor: 1, top: 2 }),
+    /^shell: a top slope of 2 mm cuts through walls 2 mm thick/,
+  ],
+  [
+    'a shell of endless width',
+    () => S.shell({ ...box, width: Infinity, wall: 2, floor: 1 }),
+    /^shell: width is a size/,
+  ],
   ['a lid with no ring', () => S.lid({ ...lidSizes, ring: undefined }), /^lid: ring is a size above 0 mm/],
   ['a lid with no wall', () => S.lid({ ...lidSizes, wall: undefined }), /^lid: wall is a size above 0 mm/],
   ['a lid with no thickness', () => S.lid({ ...lidSizes, thick: undefined }), /^lid: thick is a size above 0 mm/],
   ['a lid with a negative fit', () => S.lid({ ...lidSizes, fit: -1 }), /^lid: fit is 0 mm or more \(got -1\)/],
   ['a lid whose lip fills it', () => S.lid({ ...lidSizes, ring: 9 }), /^lid: a lip .* leaves no room/],
+  ['a lid edge sloped outwards', () => S.lid({ ...lidSizes, edge: -1 }), /^lid: edge is 0 mm or more \(got -1\)/],
+  ['a lid lip given as a word', () => S.lid({ ...lidSizes, lip: '2' }), /^lid: lip is 0 mm or more \(got "2"\)/],
   ['a lid edge as deep as it', () => S.lid({ ...lidSizes, edge: 2 }), /^lid: slopes of 2 and 0 mm need more/],
   ['a slab sloped outwards', () => S.slab({ ...box, bottom: -3 }), /^slab: bottom is 0 mm or more \(got -3\)/],
   ['a slab with a negative top', () => S.slab({ ...box, top: -1 }), /^slab: top is 0 mm or more/],
@@ -71,6 +88,7 @@ for (const [what, call, message] of CASES)
 test('good sizes still draw: a shell, a lid, vents, a gabled box, ribs, a countersink and a nut pocket', () => {
   const v = (g) => jscad.measurements.measureVolume(g);
   assert.ok(v(S.shell({ ...box, wall: 2, floor: 1 })) > 0);
+  assert.ok(v(S.shell({ ...box, wall: 2, floor: 1.6, bottom: 0.4, top: 1 })) > 0, 'slopes inside the walls');
   assert.ok(v(S.lid(lidSizes)) > 0);
   assert.ok(v(S.lid({ ...lidSizes, lip: 0, wall: undefined, ring: undefined, fit: undefined })) > 0, 'no lip: a plate');
   assert.ok(v(S.vents({ count: 1, width: 2, pitch: 4, length: 10, depth: 3 })) > 0);
@@ -91,6 +109,9 @@ test('text: a word an object answers to, and a number, are drawn like any other'
   assert.deepEqual(size(0), size('0'), 'even nought');
   assert.throws(() => S.text({ text: { a: 1 }, height: 4, stroke: 0.8 }), {
     message: /^text: text is words or a number/,
+  });
+  assert.throws(() => S.text({ text: NaN, height: 4, stroke: 0.8 }), {
+    message: /^text: text is words or a number to write \(got NaN\)/,
   });
 });
 

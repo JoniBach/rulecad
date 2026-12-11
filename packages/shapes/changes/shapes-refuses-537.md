@@ -5,11 +5,12 @@ bump: minor
 
 ### Fixed
 
-- `shell`, `lid`, `slab`, `vents`, `gabled`, `diamond` and `dovetail` refuse a missing size, or one 0 or less, with
-  their own name and the size's: a shell without `wall` used to say "outline: NaN × NaN mm is not a shape", and
-  `vents` with `count: 0` "wrong number of arguments". Sizes that cannot go together are refused too: walls that meet,
-  a floor as deep as the box, a lid's lip with no room inside it, a range given high end first, and slopes, rounds and
-  clearances below 0 (a `slab` with `bottom: -3` used to draw 6 mm too wide without a word).
+- `shell`, `lid`, `slab`, `vents`, `gabled`, `diamond` and `dovetail` refuse a missing size, one 0 or less, or one
+  without end (`Infinity`), with their own name and the size's: a shell without `wall` used to say "outline: NaN × NaN
+  mm is not a shape", and `vents` with `count: 0` "wrong number of arguments". Sizes that cannot go together are refused
+  too: walls that meet, a floor as deep as the box, a shell's sloped edge that would cut through its wall into the room,
+  a lid's lip with no room inside it, a range given high end first, and slopes, rounds and clearances below 0 (a `slab`
+  with `bottom: -3` used to draw 6 mm too wide without a word).
 - `countersink` refuses a head no wider than its hole, `nutPocket` a hole no narrower than the nut's flats,
   `crushRibs` a `protrude` larger than its `radius` (the rib used to float clear of the wall and print as a loose
   piece) or a `z` range given high end first, and `wallOpening` a `bridge` of 0.

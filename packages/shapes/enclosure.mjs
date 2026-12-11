@@ -80,6 +80,15 @@ export function shell({ wall, floor, ...o }) {
   if (wall * 2 >= Math.min(o.width, o.height))
     throw new Error(`shell: walls ${wall} mm thick leave no room inside ${o.width} × ${o.height} mm`);
   if (floor >= o.depth) throw new Error(`shell: a floor ${floor} mm thick leaves no room in ${o.depth} mm of depth`);
+  // (the sloped edges come in towards the room: by the wall's thickness, they would open the room's side)
+  const { bottom = 0, top = 0 } = o;
+  if (bottom - floor >= wall)
+    throw new Error(
+      `shell: a bottom slope of ${bottom} mm cuts through walls ${wall} mm thick above a ${floor} mm floor: ` +
+        `make the slope smaller, or the floor or walls thicker`,
+    );
+  if (top >= wall)
+    throw new Error(`shell: a top slope of ${top} mm cuts through walls ${wall} mm thick: make it less than the wall`);
   const room = inset({ ...o, round: o.round || 0, bevel: o.bevel || 0 }, wall);
   // (the room's walls meet the slab's top face part way along its edges: those seams joined, a closed solid)
   return seal(
@@ -96,7 +105,8 @@ export function shell({ wall, floor, ...o }) {
  */
 export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall, fit, lip, ring, segments = 32 }) {
   const o = { width, height, round, bevel, segments };
-  sizes('lid', { thick }); // (the plate's depth, by the name the lid was given it)
+  sizes('lid', { thick }); // (the plate's depth and slope, by the names the lid was given them)
+  atLeast0('lid', { edge });
   slabSizes('lid', { ...o, depth: thick, bottom: edge });
   if (lip != null) atLeast0('lid', { lip });
   if (lip) {

@@ -61,9 +61,10 @@ const window = gabled([-1, 1], [-1, 4], [10, 13]);                              
 - `diamond(size, axis, length)`: a square hole turned 45 degrees, for small holes in upright walls.
 - `vents({ count, width, pitch, length, depth })`: slots side by side along x.
 
-Every helper here refuses a size that is missing, 0 or less where it must be a length, or at odds with another (a
-wall too thick for its box, a range given high end first, a countersink head narrower than its hole, a crush rib
-standing further out than its radius), naming the helper and the size, before it draws anything.
+Every helper here refuses a size that is missing, 0 or less where it must be a length, or at odds with another (a wall
+too thick for its box, a shell's slope that would cut through its wall, a range given high end first, a countersink head
+narrower than its hole, a crush rib standing further out than its radius), naming the helper and the size, before it
+draws anything.
 
 ## Seats for bought parts
 

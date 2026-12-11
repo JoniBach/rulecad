@@ -50,7 +50,9 @@ function arrow(char, height) {
 export function text({ text: input, height, stroke, segments = 8 }) {
   if (typeof input === 'number' && Number.isFinite(input)) input = String(input);
   else if (input != null && typeof input !== 'string')
-    throw new Error(`text: text is words or a number to write (got ${JSON.stringify(input)})`);
+    throw new Error(
+      `text: text is words or a number to write (got ${typeof input === 'number' ? input : JSON.stringify(input)})`,
+    );
   if (!input) throw new Error('text: nothing to write');
   if (!(height > 0) || !(stroke > 0))
     throw new Error(`text: height and stroke are sizes above 0 mm (got ${height} and ${stroke})`);
