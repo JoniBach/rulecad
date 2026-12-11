@@ -226,6 +226,16 @@ test(
       assert.ok(r.findings, JSON.stringify(r));
       const fails = r.findings.filter((x) => x.level === 'fail');
       assert.equal(fails.length, 0, fails.map((x) => x.text).join('\n'));
+      // No warning but the three a fresh arm has until its bench is done: its figures are estimates (rules.estimate),
+      // so the error budget rests on them (task.accuracy says which to measure), and the bought and reference items
+      // (the carriers, the horn, the pen, the drivers, the supply) have no mass in their rule sets (joint.moment.mass)
+      const warns = r.findings.filter((x) => x.level === 'warn');
+      assert.deepEqual(
+        warns.map((x) => x.code).sort(),
+        ['joint.moment.mass', 'rules.estimate', 'task.accuracy'],
+        warns.map((x) => `${x.code}: ${x.text}`).join('\n'),
+      );
+      assert.match(warns.find((x) => x.code === 'task.accuracy').text, /Rests on estimates/);
       assert.equal(r.findings.find((x) => x.code === 'task.reach').level, 'pass');
       // The elbow on a 17HS4401, the shoulder's motor, on 12 V at 0.5 A, by hand. What it must do (arm.elbow_torque): the
       // pen's 0.3 N of drag at 115 mm, 0.035 N m, the forearm's 0.0006 kg m2 at 500 mm/s2 over 115 mm (4.35 rad/s2),
@@ -299,7 +309,7 @@ test('--machine arm sizes itself, refuses what it cannot make, and asks no one w
     );
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'a-leg/rules/leg.json'), 'utf8')).rules.robot.value, 2);
     assert.throws(() => make('x', '--machine', 'hexapod'), /--machine is arm, leg or frame/);
-    assert.throws(() => make('y', '--machine', 'arm', '--sheet', 'a3'), /--sheet is a6, a5, a4/);
+    assert.throws(() => make('y', '--machine', 'arm', '--sheet', 'a3'), /--sheet is a5, a4/);
     assert.throws(() => make('z', '--machine', 'arm', '--accuracy', '0'), /--accuracy is a number of mm above 0/);
     assert.ok(!fs.existsSync(path.join(root, 'hexapod')), "an option's value is not the folder");
   } finally {
@@ -323,6 +333,15 @@ test('--machine leg: the stand checks with no failures, and its step of a gait c
     assert.ok(r.findings, JSON.stringify(r));
     const fails = r.findings.filter((x) => x.level === 'fail');
     assert.equal(fails.length, 0, fails.map((x) => x.text).join('\n'));
+    // No warning but these: its figures are estimates until measured (rules.estimate), and two of the four screws
+    // holding the shin on the knee's output are reached by a ball-end key only, past the rod and a collar
+    // (fasten.access, which says so for the builder)
+    const warns = r.findings.filter((x) => x.level === 'warn');
+    assert.deepEqual(
+      warns.map((x) => x.code).sort(),
+      ['fasten.access', 'fasten.access', 'rules.estimate'],
+      warns.map((x) => `${x.code}: ${x.text}`).join('\n'),
+    );
     assert.ok(
       r.findings.find((x) => x.code === 'gait.clearance'),
       'its step',

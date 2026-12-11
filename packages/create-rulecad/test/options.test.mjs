@@ -91,7 +91,7 @@ test('an option npm kept for itself (given before --) stops with the fix, and no
 test('a refused value leaves no folder behind, so the retry works', () =>
   inTemp((root) => {
     for (const [a, said] of [
-      [['--machine', 'arm', '--sheet', 'a3'], /--sheet is a6, a5, a4/],
+      [['--machine', 'arm', '--sheet', 'a3'], /--sheet is a5, a4/],
       [['--machine', 'arm', '--accuracy=-1'], /--accuracy is a number of mm above 0/],
       [['--machine', 'arm', '--accuracy', 'Infinity'], /--accuracy is a number of mm above 0/],
       [['--machine', 'arm', '--accuracy', '-1'], /--accuracy/],

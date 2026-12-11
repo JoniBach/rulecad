@@ -5,7 +5,11 @@
   "version": "0.1.0",
   "uses": ["x1c", "arm"],
   "engine": "manifold",
-  "orientation": "The bar flat on the bed, the boss and flag up",
+  "orientation": "The bar flat on the bed, the boss and flag up. A plug in each of the boss's four screw-head seats holds the seat's roof up while it prints: snap them out",
+  "parts": {
+    "body": {"label": "Forearm"},
+    "plug": {"role": "support", "label": "Breakaway plugs in the screw-head seats"}
+  },
   "anchors": {
     "b1": {"at": ["bolt", 0, 0], "axis": [0, 0, 1]},
     "b2": {"at": [0, "bolt", 0], "axis": [0, 0, 1]},
@@ -25,7 +29,7 @@
     "wide": {"value": 20, "unit": "mm", "rule": "Width by the boss"},
     "mid": {"value": "arm.arm_mid", "unit": "mm", "rule": "Half the thickness"},
     "boss": {"value": "arm.boss", "unit": "mm", "rule": "The bar passes under the elbow's clips, the boss above reaches the flange"},
-    "boss_d": {"value": 46, "unit": "mm", "rule": "Round the 40 mm bolt circle"},
+    "boss_d": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle, a millimetre of wall outside each screw head's seat"},
     "sink": {"value": 1.5, "unit": "mm", "rule": "Each screw head sits this far into the boss, so an M3x12 engages the whole flange and its tip stops at the flange's far face, clear of the planets"},
     "bolt": {"value": 20, "unit": "mm", "rule": "The output's bolt circle, radius"},
     "bolts": {"value": 4, "rule": "On the bolt circle"},
@@ -34,7 +38,7 @@
     "cheek": {"value": 6, "unit": "mm", "rule": "Each cheek's thickness"},
     "slot_fit": {"value": "x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "Across the slot, over the holder"},
     "slot_from": {"value": 8, "unit": "mm", "rule": "The slot runs back this far before the holder's bolts"},
-    "reach": {"value": 7, "unit": "mm", "rule": "Past the bolts, to the slot's end: stops before the servo's tab"},
+    "reach": {"value": 8, "unit": "mm", "rule": "Past the bolts, to the slot's end: a millimetre of wall past the far screw head's seat, and stops before the servo's tab"},
     "pitch": {"value": 4, "unit": "mm", "rule": "Half the spacing between the holder's two bolts"},
     "flag_x": {"value": 44.75, "unit": "mm", "rule": "The home flag, along the arm"},
     "flag_y": {"value": 9.5, "unit": "mm", "rule": "On the cheek's far edge, past the elbow's posts: about 46 mm from the elbow"},
@@ -42,6 +46,8 @@
     "flag_wide": {"value": 5.5, "unit": "mm", "rule": "Along the arm"},
     "flag_thick": {"value": 4, "unit": "mm", "rule": "Sideways"},
     "segments": {"value": 64, "rule": "Round enough"},
+    "support_gap": {"value": "x1c.support_gap", "unit": "mm", "rule": "Between each breakaway plug's top and the seat's roof it holds up: one layer, so it snaps off"},
+    "plug_clear": {"value": "x1c.print_gap + 2 * x1c.foot", "unit": "mm", "rule": "Each plug stands this far in from its counterbore's wall, so the first layer prints them apart"},
     "bias_d": {"value": 4, "unit": "mm", "rule": "A hole for the elbow's rubber band"},
     "bias_at": {"value": 30, "unit": "mm", "rule": "Clear of the boss"}
   }

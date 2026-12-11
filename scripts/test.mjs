@@ -64,6 +64,7 @@ export const MINUTES = {
   'packages/cad/test/measure.test.mjs': 1.2,
   'packages/cad/test/rules.test.mjs': 1.2,
   'packages/cad/test/board-sandbox.test.mjs': 1.1,
+  'packages/create-rulecad/test/arm-sizes.test.mjs': 1, // (an estimate, new with issue #429: 54 s here, six part checks)
   'packages/cad/test/feet-sideways.test.mjs': 1,
   'packages/cad/test/release-reads.test.mjs': 1,
   'packages/cad/test/frame-generator-limits.test.mjs': 1,

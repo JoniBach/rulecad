@@ -1,10 +1,17 @@
 // The sun with a hub above it, up through both stages, for grip on the shaft's flat.
+// Printed gear down, the shaft's round goes in first and its flat higher up, so the bore's flat face would hang over
+// the round below it as a ledge: a cone at 45 degrees eases the round into the flat instead, so it prints unsupported.
 import jscad from '@jscad/modeling'
-const { cylinder } = jscad.primitives
+const { cylinder, cylinderElliptic } = jscad.primitives
 
 export function main (v) {
   const motor = v.motors.motorModel('nema17')
   const gear = v.gears.spur({ module: v.module, teeth: v.teeth, width: v.width })
   const hub = cylinder({ radius: v.hub / 2, height: v.tall, center: [0, 0, v.tall / 2], segments: v.segments })
-  return v.ops.subtract(v.ops.union(gear, hub), v.motors.bore(motor, { depth: v.tall, tip: v.tip }, v.ops))
+  const fit = { depth: v.tall, tip: v.tip }, bore = v.motors.bore(motor, fit, v.ops), b = v.motors.boreModel(motor, fit)
+  if (!(b.flats && b.flatFrom > 0)) return v.ops.subtract(v.ops.union(gear, hub), bore)
+  // from a little wider than the round, under where the flat starts, in at 45 degrees to the flat's own distance from the axis
+  const r = b.diameter / 2, flat = b.flats === 2 ? b.across / 2 : b.across - r, under = v.ease
+  const ease = cylinderElliptic({ startRadius: [r + under, r + under], endRadius: [flat, flat], height: r - flat + under, center: [0, 0, b.flatFrom - under + (r - flat + under) / 2], segments: v.segments })
+  return v.ops.subtract(v.ops.union(gear, hub), bore, ease)
 }

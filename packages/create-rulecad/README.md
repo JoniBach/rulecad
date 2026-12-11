@@ -29,7 +29,8 @@ npx cad check arm/arm
 npx cad plot arm/arm projects/arm/drawings/test.svg
 ```
 
-`--machine arm` also makes a two-link arm that draws: sized for a landscape A6, A5 or A4 sheet (`--sheet`, default A5) and an
+`--machine arm` also makes a two-link arm that draws: sized for a landscape A5 or A4 sheet (`--sheet`, default A5; an A6 sheet
+fits inside the A5 arm's reach, as an A6 arm's 80 mm forearm is too short to carry its pen holder) and an
 accuracy at the pen (`--accuracy` in mm, default 0.3), with its task, bought items, wires, plates, a test drawing fitted to the
 sheet, and the streamer for an Uno. `--machine leg` makes a leg on a test stand, for a robot of `--robot` kg (default 1.5; at most 4.2, the quadruped its stand is checked for), with the same streamer and sender. In a
 terminal with neither given it asks; given a flag, or with no terminal, it uses the defaults without asking. The arm and the leg
