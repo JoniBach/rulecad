@@ -10,6 +10,9 @@
 import { copperOf, netsOf, distance, inside, segSeg } from './core.mjs';
 
 const EPS = 1e-6;
+// A clearance met to within a millionth of a millimetre is met: coordinates read from a board file come with rounding
+// (0.3 - 0.15 is 0.14999999999999997), and new copper laid exactly a clearance from a track must not fail on it
+const TIE = 1e-6;
 const len = (v) => Math.hypot(v.x, v.y);
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a, v, t = 1) => ({ x: a.x + v.x * t, y: a.y + v.y * t });
@@ -113,19 +116,19 @@ export function finishCircuit(
   // With nothing replaced (fill copper), the new copper must keep the full clearance: "as close as before" is then
   // infinitely far, so any gap under the clearance fails (issue #412: fills used to be laid with no check at all)
   const clearOf = (a, b, layer, w, n, was = null) => {
-    const before = (f) => (was?.length ? Math.min(...was.map(([p, q]) => f(p, q))) : Infinity);
+    const before = (f) => (was?.length ? Math.min(...was.map(([p, q, ww = w]) => f(p, q) - (ww - w) / 2)) : Infinity); // (a narrower track's copper: as far off as its edge is)
     for (const o of copper()) {
       if (o.layer !== '*' && o.layer !== layer) continue;
       if (n != null && o.net != null && o.net === n) continue;
       const d = distance(a, b, o.shape);
-      if (d < w / 2 + (o.clear ?? gap) - 1e-9 && d < before((p, q) => distance(p, q, o.shape)) - 1e-9) return false;
+      if (d < w / 2 + (o.clear ?? gap) - TIE && d < before((p, q) => distance(p, q, o.shape)) - 1e-9) return false;
     }
     if (outline) {
       if (!inside(outline, a) || !inside(outline, b)) return false;
       for (let i = 0; i < outline.length; i++) {
         const e = [outline[i], outline[(i + 1) % outline.length]],
           d = segSeg(a, b, ...e);
-        if (d < w / 2 + edge - 1e-9 && d < before((p, q) => segSeg(p, q, ...e)) - 1e-9) return false;
+        if (d < w / 2 + edge - TIE && d < before((p, q) => segSeg(p, q, ...e)) - 1e-9) return false;
       }
     }
     return true;
@@ -156,6 +159,18 @@ export function finishCircuit(
   }
 
   // ---- square exits ----
+  // The points an exit has placed (its stub's end, a dog-leg's bend): a track's other end, finished after, carries on
+  // to them but never past them, or it would undo the first exit (a short track between two pads, issue #585)
+  const placed = new Set();
+  // a point of a track at (x, y), like p but joined to no pad (a pad's port stays on the track's end)
+  const plain = (p, { x, y }) => {
+    const q = { ...p, x, y };
+    delete q.start_pcb_port_id;
+    delete q.end_pcb_port_id;
+    return q;
+  };
+  const skips = (r, k, j, layer) =>
+    j > k && r.slice(k, j).some((p) => p.route_type !== 'wire' || p.layer !== layer || placed.has(p)); // (nor a via)
   for (const t of traces) {
     const may = movable(t),
       n = net(t);
@@ -172,11 +187,12 @@ export function finishCircuit(
       if (!p1 || p1.route_type !== 'wire' || p1.layer !== p0.layer) continue;
       const d = unit(sub(p1, r[k - 1]));
       if (!d) continue;
+      // each way out of the pad: its direction, how far the edge is from the centre, and half the edge's length
       const axes = [
-        [pad.f.u, pad.f.hu],
-        [{ x: -pad.f.u.x, y: -pad.f.u.y }, pad.f.hu],
-        [pad.f.v, pad.f.hv],
-        [{ x: -pad.f.v.x, y: -pad.f.v.y }, pad.f.hv],
+        [pad.f.u, pad.f.hu, pad.f.hv],
+        [{ x: -pad.f.u.x, y: -pad.f.u.y }, pad.f.hu, pad.f.hv],
+        [pad.f.v, pad.f.hv, pad.f.hu],
+        [{ x: -pad.f.v.x, y: -pad.f.v.y }, pad.f.hv, pad.f.hu],
       ];
       if (axes.some(([a]) => dot(a, d) > Math.cos((1 * Math.PI) / 180))) continue; // already square (within 1°)
       if (!may) {
@@ -192,29 +208,91 @@ export function finishCircuit(
       const w = p0.width ?? 0.15,
         last = k === r.length - 1; // (a trace's last point joins other copper: it stays)
       let done = null;
-      for (const [a, half] of axes.filter(([a]) => dot(a, d) > -EPS).sort(([a], [b]) => dot(b, d) - dot(a, d))) {
-        for (const s of stubs) {
-          const from = r[k - 1],
-            x = add(from, a, half - dot(sub(from, pad.f.c), a) + s); // straight out of the edge, s past it
-          // carry on to p1, or (when p1 is behind the stub's end and isn't the track's end) to the point after it
-          for (const j of last ? [k] : [k, k + 1, k + 2]) {
-            const q = r[j];
-            if (!q || q.route_type !== 'wire' || q.layer !== p0.layer) continue;
-            if (angleAt(x, from, q) < 90 - 1e-6) continue; // no new acute bend at the stub's end
-            const was = r
-              .slice(k - 1, j + 1)
-              .map((p, i, all) => [p, all[i + 1]])
-              .slice(0, -1)
-              .filter(([p, q]) => q && p.route_type === 'wire' && q.route_type === 'wire');
-            if (j > k && r.slice(k, j).some((p) => p.route_type !== 'wire' || p.layer !== p0.layer)) continue; // (never skip a via)
-            if (!clearOf(from, x, p0.layer, w, n, was) || !clearOf(x, q, p0.layer, w, n, was)) continue;
-            done = { x: { ...from, x: x.x, y: x.y }, j };
-            break;
+      // Out of the pad's edge from `from`: the last point inside the pad, or (shifted) a point beside it along the edge
+      const outOf = (from, shifted) => {
+        const head = shifted ? [shifted] : [],
+          at = shifted ?? from;
+        if (shifted && !clearOf(from, shifted, p0.layer, w, n)) return null;
+        for (const [a, half] of axes.filter(([u]) => dot(u, d) > -EPS).sort(([u], [v]) => dot(v, d) - dot(u, d))) {
+          for (const s of stubs) {
+            const x = add(at, a, half - dot(sub(at, pad.f.c), a) + s); // straight out of the edge, s past it
+            // carry on to p1, or (when p1 is behind the stub's end and isn't the track's end) to the point after it
+            for (const j of last ? [k] : [k, k + 1, k + 2]) {
+              const q = r[j];
+              if (!q || q.route_type !== 'wire' || q.layer !== p0.layer) continue;
+              if (angleAt(x, at, q) < 90 - 1e-6) continue; // no new acute bend at the stub's end
+              const was = r
+                .slice(k - 1, j + 1)
+                .map((p, i, all) => [p, all[i + 1]])
+                .slice(0, -1)
+                .filter(([u, v]) => v && u.route_type === 'wire' && v.route_type === 'wire');
+              if (skips(r, k, j, p0.layer)) continue;
+              if (!clearOf(at, x, p0.layer, w, n, was) || !clearOf(x, q, p0.layer, w, n, was)) continue;
+              return { head, x: { ...at, x: x.x, y: x.y }, j };
+            }
+          }
+        }
+        return dogLeg(head, at);
+      };
+      // No straight way: out of the edge, then across at 45° to the line out of the edge through the point it carries on
+      // to, and along it (a dog-leg: two obtuse bends, no acute one), where that run is clear
+      const dogLeg = (head, at) => {
+        for (const [a, half] of axes.filter(([u]) => dot(u, d) > -EPS).sort(([u], [v]) => dot(v, d) - dot(u, d))) {
+          const across = { x: -a.y, y: a.x };
+          for (const s of stubs) {
+            const x = add(at, a, half - dot(sub(at, pad.f.c), a) + s);
+            for (const j of last ? [k] : [k, k + 1, k + 2]) {
+              const q = r[j];
+              if (!q || q.route_type !== 'wire' || q.layer !== p0.layer) continue;
+              if (skips(r, k, j, p0.layer)) continue;
+              const side = dot(sub(q, x), across),
+                ahead = dot(sub(q, x), a);
+              if (Math.abs(side) < 1e-3 || ahead < Math.abs(side) + 1e-3) continue; // (straight on, or no room to cross over)
+              const m = add(add(x, a, Math.abs(side)), across, side),
+                after = r[j + 1];
+              if (
+                !last &&
+                j < r.length - 1 &&
+                after.route_type === 'wire' &&
+                after.layer === p0.layer &&
+                angleAt(q, m, after) < 90 - 1e-6
+              )
+                continue; // (no new acute bend where it joins the track again)
+              const was = r
+                .slice(k - 1, j + 1)
+                .map((p, i, all) => [p, all[i + 1]])
+                .slice(0, -1)
+                .filter(([u, v]) => v && u.route_type === 'wire' && v.route_type === 'wire');
+              if (
+                !clearOf(at, x, p0.layer, w, n, was) ||
+                !clearOf(x, m, p0.layer, w, n, was) ||
+                !clearOf(m, q, p0.layer, w, n, was)
+              )
+                continue;
+              return { head, x: { ...at, x: x.x, y: x.y }, also: [plain(at, m)], j };
+            }
+          }
+        }
+        return null;
+      };
+      done = outOf(r[k - 1]);
+      // Still none: the exit slid along the edge, away from what crowds it, the track's copper still inside the pad's
+      // width as it leaves. The track runs across the pad to that place first (inside the pad's copper, at a right
+      // angle), from the pad's end of it: any points it had inside the pad go
+      if (!done)
+        for (const [a, , side] of axes.filter(([u]) => dot(u, d) > -EPS).sort(([u], [v]) => dot(v, d) - dot(u, d))) {
+          const across = { x: -a.y, y: a.x },
+            most = side - w / 2,
+            out = Math.max(0, dot(sub(p0, pad.f.c), a)); // (never behind p0: no acute bend inside the pad)
+          if (most < 1e-3) continue;
+          for (const off of [most / 2, -most / 2, most, -most]) {
+            const to = add(add(pad.f.c, a, out), across, off);
+            if (len(sub(to, p0)) < 1e-3) continue;
+            done = outOf(p0, plain(p0, to));
+            if (done) break;
           }
           if (done) break;
         }
-        if (done) break;
-      }
       // A track that ends where it joins one other track (a kept source's segments, a pair): the two redrawn together,
       // the first leaving the pad square and joining the second's far end, where nothing else meets at the joint
       if (!done && last) {
@@ -281,7 +359,13 @@ export function finishCircuit(
         });
         continue;
       }
-      const next = [...r.slice(0, k), done.x, ...r.slice(done.j)];
+      for (const p of [...(done.head || []), done.x, ...(done.also || [])]) placed.add(p);
+      const next = [
+        ...(done.head?.length ? [r[0], ...done.head] : r.slice(0, k)),
+        done.x,
+        ...(done.also || []),
+        ...r.slice(done.j),
+      ];
       if (t.rulecad_kept && !t.rulecad_squared) t.rulecad_squared = { a: { ...t.route[0] }, b: { ...t.route.at(-1) } };
       t.route = end === 'start' ? next : next.reverse();
       stale = true;
@@ -320,6 +404,71 @@ export function finishCircuit(
         pts.push(r[i]);
       return pts;
     };
+    // the segments of a path from its start as far as d along it ([[p, q], ...])
+    const upTo = (pts, d) => {
+      const out = [];
+      for (let i = 1; i < pts.length && d > 1e-9; i++) {
+        const l = len(sub(pts[i], pts[i - 1]));
+        out.push([pts[i - 1], l <= d ? pts[i] : add(pts[i - 1], unit(sub(pts[i], pts[i - 1])), d)]);
+        d -= l;
+      }
+      return out;
+    };
+    // The far end of an arm's segment, where its track bends on along the same layer (not a track's end, nor a via):
+    // [its index in the route, the index of the point after it], or null
+    const snapAt = (S, p) => {
+      const { t, i } = S.s,
+        r = t.route,
+        [k, nx] = key(r[i]) === key(p) ? [i + 1, i + 2] : [i, i - 1];
+      if (nx < 0 || nx >= r.length || len(sub(r[k], add(p, S.dir, S.reach))) > 2e-3) return null; // (joints are matched to a thousandth)
+      return r[nx].route_type === 'wire' && r[nx].layer === S.s.layer && r[k].route_type === 'wire' ? [k, nx] : null;
+    };
+    // Arm S's bend moved onto arm O's path, where it lies within O's copper and the move keeps the clearance: done?
+    const snap = (S, O, j) => {
+      const at = snapAt(S, j.p);
+      if (!at || !movable(S.s.t)) return false;
+      const route = S.s.t.route,
+        [i, nx] = at,
+        F = route[i],
+        next = route[nx],
+        after = route[nx + (nx > i ? 1 : -1)];
+      // the nearest point of O's path to F, as a distance along it
+      let from = null,
+        best = Infinity;
+      for (let m = 1, run = 0; m < O.path.length; run += len(sub(O.path[m], O.path[m - 1])), m++) {
+        const a = O.path[m - 1],
+          u = unit(sub(O.path[m], a)),
+          l = len(sub(O.path[m], a));
+        if (!u) continue;
+        const along = dot(sub(F, a), u);
+        if (along <= EPS || along >= l + (m < O.path.length - 1 ? EPS : -EPS)) continue;
+        const dist = len(sub(F, add(a, u, along)));
+        if (dist < best) [best, from] = [dist, run + along];
+      }
+      if (from == null || best <= 1e-6 || best > O.w / 2 + 1e-9) return false;
+      // there, or (where that would crowd something) a little further along O, where S then leaves it for its next point
+      const bent = (p) => (after?.route_type === 'wire' && after.layer === S.s.layer ? angleAt(next, p, after) : 180);
+      const total = lengthOf(O.path);
+      for (let d = from; d <= Math.min(total, from + 1) - 1e-9; d += 0.02) {
+        const Q = pointOn(O.path, d);
+        if (!Q || bent(Q) < Math.min(90, bent(F)) - 1e-6) continue; // (no new acute bend where S carries on)
+        if (!clearOf(Q, next, j.layer, S.w, S.s.net, [[F, next, S.w]])) continue;
+        if (!S.s.t.rulecad_squared) S.s.t.rulecad_squared = { a: { ...route[0] }, b: { ...route.at(-1) } };
+        // where Q is past a bend of O's, S follows O round it from the joint: one piece of copper
+        let on = 1;
+        for (let run = 0; on < O.path.length - 1; on++) {
+          run += len(sub(O.path[on], O.path[on - 1]));
+          if (run >= d - 1e-9) break;
+        }
+        const round_ = O.path.slice(1, on).map((q) => plain(F, q));
+        route[i] = { ...F, x: Q.x, y: Q.y };
+        if (round_.length) route.splice(i > nx ? i + 1 : i, 0, ...(i > nx ? round_.reverse() : round_)); // (between Q and the joint)
+        rerooted++;
+        stale = true;
+        return true;
+      }
+      return false;
+    };
     const lengthOf = (pts) => pts.slice(1).reduce((n, q, i) => n + len(sub(q, pts[i])), 0);
     const pointOn = (pts, d) => {
       for (let i = 1; i < pts.length; i++) {
@@ -328,6 +477,19 @@ export function finishCircuit(
         d -= l;
       }
       return null;
+    };
+    // Two arms that lie along each other as far as the shorter goes, their centre lines never more than half a track's
+    // width apart: one piece of copper, with no notch between them (where one ends, its round end meets the other's
+    // edge at a right angle or more)
+    const alongside = (A, B) => {
+      const most = Math.max(A.w, B.w) / 2,
+        far = Math.min(A.far, B.far);
+      for (let d = 0; ; d = Math.min(far, d + 0.01)) {
+        const a = pointOn(A.path, d),
+          b = pointOn(B.path, d);
+        if (!a || !b || len(sub(a, b)) >= most - 1e-9) return false;
+        if (d >= far) return true;
+      }
     };
     const arm = (p, s, to) => {
       const k = `${s.layer} ${key(p)}`;
@@ -366,7 +528,11 @@ export function finishCircuit(
             B = arms[m],
             th = (Math.acos(Math.max(-1, Math.min(1, dot(A.dir, B.dir)))) * 180) / Math.PI;
           if (th >= 90 - 1e-6 || th < 1e-3) continue;
-          if (th < 2 && Math.min(A.far, B.far) * Math.sin((th * Math.PI) / 180) < Math.max(A.w, B.w) / 2) continue; // (two tracks lying along each other: one piece of copper, no notch)
+          if (
+            (th < 2 && Math.min(A.far, B.far) * Math.sin((th * Math.PI) / 180) < Math.max(A.w, B.w) / 2) ||
+            alongside(A, B)
+          )
+            continue; // (two tracks lying along each other: one piece of copper, no notch)
           // nothing between the two arms (another arm inside the corner already splits it)
           if (
             arms.some(
@@ -436,8 +602,17 @@ export function finishCircuit(
               });
               continue;
             }
+            // The same where the arm's track carries on past where it bends (two tracks of a net leaving one point side
+            // by side, each on its way somewhere else): the bend, inside the other's copper, is moved onto the other's
+            // centre line, so the two run as one piece of copper as far as that; where they part, the corner is taken
+            // next round. The shorter arm's bend first, else the longer's
+            if (endAt < 0 && snap(S, O, j)) continue;
+            if (endAt < 0 && snap(O, S, j)) continue;
           }
-          if (r < rmin - 1e-6 || !clearOf(a, b, j.layer, w, A.s.net)) {
+          // The piece lies in the corner between the two arms: its copper may come as near to anything as the arms' own
+          // copper out to it already does, never nearer
+          const arms2 = [...upTo(A.path, r).map((g) => [...g, A.w]), ...upTo(B.path, r).map((g) => [...g, B.w])];
+          if (r < rmin - 1e-6 || !clearOf(a, b, j.layer, w, A.s.net, arms2)) {
             pending.push({
               kind: 'acute',
               at: { x: j.p.x, y: j.p.y },
@@ -469,7 +644,7 @@ export function finishCircuit(
           stale = true;
         }
     }
-    if (!rerooted || round >= 2) {
+    if (!rerooted || round >= 8) {
       left.push(...pending);
       break;
     }

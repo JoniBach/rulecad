@@ -2948,6 +2948,16 @@ export async function checks(json, v, matrix, source) {
           },
     );
   }
+  // A repair after routing is held to a count of the router's steps, the same on every machine; the clock only stops
+  // one that runs far past that (circuit.mjs repairLimits). Where it did, this board may come out otherwise elsewhere
+  {
+    const cut = json.find((e) => e.type === 'pcb_board')?.rulecad_repair?.cut;
+    if (cut)
+      out.push({
+        level: 'warn',
+        text: `routing: ${cut} ${cut === 1 ? 'repair was' : 'repairs were'} cut short by the clock (this machine was too slow to finish ${cut === 1 ? 'it' : 'them'} in time), so this board may come out otherwise on another machine: build it again on a less busy one`,
+      });
+  }
   // What a fab's engineer flags in tracks: one leaving a surface-mount pad at an angle (a small part can tombstone, drawn
   // up on one end as its solder melts) and acute corners between tracks of a net (acid traps). A board that asks for
   // finishing (finish: true) fails on any left; others are told
