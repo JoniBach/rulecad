@@ -57,6 +57,7 @@ const browser = {
     'shapes.mjs',
     'enclosure.mjs',
     'features.mjs',
+    'sizes.mjs',
     'seats.mjs',
     'profiles.mjs',
     'seal.mjs',
