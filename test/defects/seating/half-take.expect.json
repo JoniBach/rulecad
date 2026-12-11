@@ -1,0 +1,8 @@
+{
+  "check": "seating",
+  "about": "an M3 cap head at 222 N on PLA, 0.6 of the 369.9 N its seat takes: 21 MPa against 35, within the strength but over half of it, where a torque's clamp scatters by a quarter to a third (it used to pass as within)",
+  "code": "seating.pressure",
+  "level": "warn",
+  "text": "more than half of it",
+  "must_not": [{ "code": "seating.pressure", "level": "pass" }]
+}

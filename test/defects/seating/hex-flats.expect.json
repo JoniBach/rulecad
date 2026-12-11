@@ -3,7 +3,7 @@
   "about": "an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face, 6.78 mm² round the hole, 73.7 MPa: too much for the bare seat (read across its flats it was 14.14 mm² and passed)",
   "finding": "fixings-5",
   "code": "seating.pressure",
-  "level": "warn",
+  "level": "fail",
   "text": "6.78 mm²",
   "must_not": [{ "code": "seating.pressure", "level": "pass" }]
 }

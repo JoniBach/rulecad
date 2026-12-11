@@ -2072,7 +2072,7 @@ test('seating: the pressure under a head against what it sits on, and the washer
   //   28.863 mm² tightened fully (2188.4 N): 2188.4 / 10.567 = 207.1 MPa, and 75.8 MPa on the washer: both past PLA's
   //   35 MPa (pla.strength_z, the weaker way of the print) the most the seat takes: 35 x 10.567 = 369.9 N bare
   //   (0.2 x 3 x 369.9 / 1000 = 0.222 N·m), 35 x 28.863 = 1010.2 N on the washer (0.606 N·m) at 0.5 N·m (833.3 N):
-  //   78.9 MPa bare, too much; 28.9 MPa on the washer, within
+  //   78.9 MPa bare, too much; 28.9 MPa on the washer, within 35 but over half of it (fixings.load_margin, #751)
   const full = seating('M3x10 cap', { material: 'pla' });
   assert.deepEqual(
     {
@@ -2096,25 +2096,28 @@ test('seating: the pressure under a head against what it sits on, and the washer
       /an M3 cap head, its bearing face 5\.07 mm across \(m3\.head_face, dw\), on a 3\.5 mm hole, /,
       /bears on 10\.57 mm²: at 2188\.4 N, a screw tightened fully \(75% of its proof load\), 207\.1 MPa on pla, /,
       /whose strength is 35 MPa \(pla\.strength_z.*an estimate\): too much, and /,
-      /the M3 washer, 7 mm across, only brings it to 75\.8 MPa\. The seat takes 369\.9 N bare \(0\.222 N·m\) and /,
+      /the M3 washer, 7 mm across, only brings it to 75\.8 MPa, too much\. /,
+      /The seat takes 369\.9 N bare \(0\.222 N·m\) and /,
       /1010\.2 N on the washer \(0\.606 N·m\)/,
     ),
   );
   const half = seating('M3', { material: 'pla', torque: 0.5 });
   assert.equal(half.pressure, 78.9);
-  assert.equal(half.findings[0].level, 'warn');
+  assert.equal(half.findings[0].level, 'fail');
   assert.equal(half.washer.pressure, 28.9);
-  assert.equal(half.washer.within, true);
+  assert.equal(half.washer.within, false);
   assert.match(
     half.findings[0].text,
-    /too much for the bare seat\. The M3 washer, 7 mm across, brings it to 28\.9 MPa, within/,
+    /too much, and the M3 washer, 7 mm across, only brings it to 28\.9 MPa, more than half of it/,
   );
-  assert.equal(seating('M3', { material: 'pla', force: 300 }).findings[0].level, 'pass', '300 / 10.567 = 28.4 MPa');
+  // 300 / 10.567 = 28.4 MPa: within PLA's 35, but over half of it (fixings.load_margin), so it warns (issue #751)
+  assert.equal(seating('M3', { material: 'pla', force: 300 }).findings[0].level, 'warn');
   assert.equal(seating('M3', { material: 'pla', force: 300 }).pressure, 28.4);
+  assert.equal(seating('M3', { material: 'pla', force: 150 }).findings[0].level, 'pass', '14.2 MPa, under half');
   assert.equal(
     seating('M3', { material: 'al6061' }).findings[0].level,
-    'pass',
-    'on aluminium a fully tightened M3 seats: 207.1 against 276 MPa',
+    'warn',
+    'on aluminium a fully tightened M3 is within, but over half: 207.1 against 276 MPa',
   );
   // other heads: a button head bears on its own face (ISO 7380-1's dw, 5 mm), a hexagon head on its face inside its
   // flats (ISO 4017's dw, 8.88 mm for M6, where its flats are 10), and a close hole leaves more seat

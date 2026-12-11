@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { seating } from '@rulecad/fixings';
 import { workspace, fastened, BIN } from './helpers.mjs';
 
 test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what its seat takes passes, warns, warns and fails', () => {
@@ -24,10 +25,16 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
     const takes = free.values.torque;
     assert.ok(Math.abs(takes - 0.222) < 0.002, `the seat takes ${takes} N m`);
     // each share of what the seat takes, to the hundredth of a N m: 0.1, 0.13, 0.2 and 0.25 N m
+    // and at each, fixings' seating() of the same head on the same plastic gives the same verdict (issue #751: it
+    // keeps the margin cad keeps, so a caller of the library is told what cad check tells)
     const at = (share) => {
-      write({ base: { end: 'trap' }, fasten: { torque: +(share * takes).toFixed(2) } });
+      const torque = +(share * takes).toFixed(2);
+      write({ base: { end: 'trap' }, fasten: { torque } });
       r = check();
-      return r.of('fasten.seat');
+      const seat = r.of('fasten.seat'),
+        lib = seating('M3', { head: 'cap', material: 'pla', torque }).findings[0];
+      assert.equal(lib.level, seat[0]?.level, `fixings at ${torque} N m: ${lib.text}`);
+      return seat;
     };
     // under half of what the seat takes passes; 0.6 times is past half, and warns (the issue's "0.6 passes" read the
     // margin of two the wrong way: half the take is the most that passes)

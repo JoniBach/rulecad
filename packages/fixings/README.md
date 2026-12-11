@@ -478,7 +478,7 @@ or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium o
 | `engagement(m, { depth, material })` | Threads engaged, against the rule for that class of material, and the depth that would do. `material` may be a class by name |
 | `stripping(m, { depth, material, hole, load })` | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `hole`, the hole the thread is in (below); with `load`, whether it is held twice over |
 | `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor |
-| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it within, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below) |
+| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it under half the strength, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below). It passes at or under half the strength of what the head sits on (`fixings.load_margin`), warns between half and all of it, and fails over it; `limit` and `most` are the full strength and what the seat takes at it, so tighten to half of `most` |
 | `lengthFor(stack, m, { into })` | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud |
 | `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` and `moment` are on the part they hold, `z` along the screws and positive pulling it off |
 | `screwLoad(m, { tension, shear, depth, material, hole, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
@@ -522,8 +522,11 @@ M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5
 
 So an M3 screw 6 mm into PLA strips its thread at about 1,000 N, 0.34 of the 2,918 N the screw itself holds, and
 17.5 mm of thread would match the screw: PLA is read at its strength across its layers, 35 MPa, the weaker way of the
-print. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past PLA's 35 MPa: an
-M3 washer brings it to 28.9 MPa. Through a 6 mm plate into the 5.7 mm insert,
+print. Tightened to 0.5 N·m it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past PLA's 35 MPa,
+and it fails: an M3 washer brings it to 28.9 MPa, within 35 but more than half of it. The seat takes 0.222 N·m bare,
+so tighten to 0.11 N·m at most, half that: a strength is an estimate and a torque's clamp scatters by a quarter to a
+third, so a seat is held to half its strength (`fixings.load_margin`), as cad's seat check holds it. Through a 6 mm
+plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.
 
 **What a head bears on.** A head presses on the ring between the flat face under it and the hole, as VDI 2230 takes

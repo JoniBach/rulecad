@@ -1,6 +1,6 @@
 {
   "check": "seating",
-  "about": "the same head at 230 N is 33.9 MPa on its 6.78 mm² face: within PLA's 35 across its layers",
+  "about": "the same head at 110 N is 16.2 MPa on its 6.78 mm² face: under half PLA's 35 across its layers (fixings.load_margin)",
   "finding": "fixings-5",
   "code": "seating.pressure",
   "level": "pass",
