@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import jscad from '@jscad/modeling';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { RULE_DIRS } from './workspace.mjs';
+import { framesContext } from './frames.mjs';
 import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';
@@ -369,7 +370,7 @@ export function boughtFindings(s, f) {
       if (!beam) continue;
       for (const x of boughtFittingModel(o.bought.fitting.set, {
         profile: beam.profile,
-        ...(s.frames ? { given: s.frames } : {}),
+        given: { sets: framesContext(RULE_DIRS[0]).sets }, // (the workspace's own bought fittings, as the joins read them)
       }).findings.filter((y) => y.code === 'fitting.fit'))
         f(x.level, `${o.id}: ${x.text}`, x.level === 'fail' ? `${o.id}: fit` : null, {
           code: x.code,

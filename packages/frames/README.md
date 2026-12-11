@@ -1060,7 +1060,11 @@ on. `wheelPlate(m, { pose })` and `vWheel(m, { eccentric, collide })` draw them;
 Two smooth rods along a beam's face carry a printed carriage on linear bearings; a lead screw between them drives it
 from a motor at one end. Every part comes from a rule set: the rods (`rod-8`), the bearings (`lm8uu`, `lm8luu`), the
 screw and its nut (`t8-screw`, `t8-nut`), the ball bearing the screw turns in (`bearing-608`), the coupler
-(`coupler-5-8`), the motor (`28byj48`, `nema14`, `nema17`) and the switch (`endstop-10t85`).
+(`coupler-5-8`), the motor (`28byj48`, `nema14`, `nema17`) and the switch (`endstop-10t85`). Each is read from
+`given.sets` (then `given.load`) before the kit's, by the options' names or the defaults' (`rod-8`, `t8-nut`,
+`bearing-608`, `coupler-5-8`, `endstop-10t85`; a motor plate's default coupler too): so a copy of your own, measured, is
+the one used. The layout's `own`, and a motor plate's or an endstop mount's, lists the sets taken from `given`, and the
+findings name each `(your own set)`, so you can see whose figure was taken. A bought fitting's model has `own` too.
 
 ```js
 import { rodsLayout, rodHolderModel, motorPlateModel, rodCarriageModel, endstopMountModel, rodMargin } from '@rulecad/frames'

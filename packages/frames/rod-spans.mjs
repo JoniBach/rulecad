@@ -140,7 +140,7 @@ export function rodSag(layout, load, o = {}) {
     own = w > 0 ? ((fixity === 'pinned' ? 5 : 1) * w * span ** 4) / (384 * E * I) : 0,
     sag = (P * span ** 3) / (k * E * I) + own;
   const level = sag > limit + 1e-12 ? 'fail' : 'pass',
-    rod = `${layout.rod.set} rod`,
+    rod = `${layout.rod.set}${layout.own?.includes(layout.rod.set) ? ' (your own set)' : ''} rod`,
     held = fixity === 'pinned' ? 'its ends free to tilt in their holders' : 'its ends held square';
   const text =
     level === 'pass'

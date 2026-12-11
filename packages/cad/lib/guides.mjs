@@ -95,8 +95,13 @@ const strip = (e) =>
   );
 const G = 9.80665;
 const SETS_OF = (m) => ({ diameter: r3(2 * (m.seat.axle + m.seat.depth)) });
+// a set's name as a finding says it: marked where its figures are the workspace's own copy's (rules/<name>.json), not
+// the kit's; own is the names frames read from the sets it was given (a layout's or a model's own)
+const whose = (name, own) => (own?.includes(name) ? `${name} (your own set)` : name);
+// a finding's refs.own: the sets a layout read from the workspace's own copies, where it read any
+const ownRefs = (L) => (L.own?.length ? { own: L.own } : {});
 const SETS_KIND = (L) =>
-  `${L.bearing.set}'s ratings as its set gives them: a single bush's moment capacity is worked as a couple along it, an estimate`;
+  `${whose(L.bearing.set, L.own)}'s ratings as its set gives them: a single bush's moment capacity is worked as a couple along it, an estimate`;
 
 /**
  * An assembly's guides worked out before its items are built: each rail an item on its beam's face with its screws as a
@@ -1348,10 +1353,17 @@ export function guideFindings(s, f) {
     if (r.kind === 'rods') {
       const m = r.model,
         L = r.layout,
-        refs = { guide: r.id, beam: r.beam, carriages: r.carriages, rods: r.rods, bearings: r.bearings };
+        refs = {
+          guide: r.id,
+          beam: r.beam,
+          carriages: r.carriages,
+          rods: r.rods,
+          bearings: r.bearings,
+          ...ownRefs(L), // (the sets read from the workspace's own copies)
+        };
       f(
         'info',
-        `${r.id}: two ${L.rod.set} rods ${mm(L.spacing)} mm apart, ${mm(L.height)} mm over ${r.beam}'s ${r.face} face, in printed holders from ${mm(r.from)} to ${mm(r.from + r.length)} mm along it; a printed carriage on two ${L.bearing.set} (${mm(m.own)} mm long with what it carries) slides ${mm(r.travel)} mm${r.lo ? `, from its home ${mm(r.lo)} mm along` : ''}`,
+        `${r.id}: two ${whose(L.rod.set, L.own)} rods ${mm(L.spacing)} mm apart, ${mm(L.height)} mm over ${r.beam}'s ${r.face} face, in printed holders from ${mm(r.from)} to ${mm(r.from + r.length)} mm along it; a printed carriage on two ${whose(L.bearing.set, L.own)} (${mm(m.own)} mm long with what it carries) slides ${mm(r.travel)} mm${r.lo ? `, from its home ${mm(r.lo)} mm along` : ''}`,
         null,
         {
           code: 'guide.travel',
@@ -1369,14 +1381,14 @@ export function guideFindings(s, f) {
       );
       f(
         'info',
-        `${r.id}: the rods are ${mm(r.length)} mm of ${L.rod.set}, cut to length; each ${L.bearing.set} is rated ${mm(L.bearing.C0)} N static and ${mm(L.bearing.C)} N dynamic (${SETS_KIND(L)})`,
+        `${r.id}: the rods are ${mm(r.length)} mm of ${whose(L.rod.set, L.own)}, cut to length; each ${whose(L.bearing.set, L.own)} is rated ${mm(L.bearing.C0)} N static and ${mm(L.bearing.C)} N dynamic (${SETS_KIND(L)})`,
         null,
         { code: 'guide.rating', values: { static: L.bearing.C0, dynamic: L.bearing.C }, refs },
       );
       if (r.endstop)
         f(
           'info',
-          `${r.id}: ${r.endstop.switch} on its printed mount at ${r.endstop.at}; the carriage's flag meets its lever ${mm(r.endstop.home)} mm along the travel, where the joint homes (the lever's place is an estimate: measure your switch's lever and its pretravel)`,
+          `${r.id}: ${r.endstop.switch} (${whose(r.endstop.model.switch, r.endstop.model.own)}) on its printed mount at ${r.endstop.at}; the carriage's flag meets its lever ${mm(r.endstop.home)} mm along the travel, where the joint homes (the lever's place is an estimate: measure your switch's lever and its pretravel)`,
           null,
           {
             code: 'guide.endstop',
@@ -1392,10 +1404,10 @@ export function guideFindings(s, f) {
     }
     if (r.kind === 'screw') {
       const L = r.layout,
-        refs = { guide: r.id, drives: r.guide, motor: r.motor, ...r.items };
+        refs = { guide: r.id, drives: r.guide, motor: r.motor, ...r.items, ...ownRefs(L) };
       f(
         'info',
-        `${r.id}: ${L.motor.set} on a printed plate ${mm(r.from)} mm along ${r.beam}, through ${L.coupler.set} to ${mm(r.length)} mm of ${L.screw.set} (a ${mm(r.lead)} mm lead${L.support ? `, in a ${L.support.set} at each holder` : ''}), the ${L.nut.set} on ${r.guide}'s carriage; the lead and the nut's friction μ ${n3(r.friction, 3)} (${r.frictionKind ?? 'default'}) go to the motor's checks as a lead screw`,
+        `${r.id}: ${whose(L.motor.set, L.own)} on a printed plate ${mm(r.from)} mm along ${r.beam}, through ${whose(L.coupler.set, L.own)} to ${mm(r.length)} mm of ${whose(L.screw.set, L.own)} (a ${mm(r.lead)} mm lead${L.support ? `, in a ${whose(L.support.set, L.own)} at each holder` : ''}), the ${whose(L.nut.set, L.own)} on ${r.guide}'s carriage; the lead and the nut's friction μ ${n3(r.friction, 3)} (${r.frictionKind ?? 'default'}) go to the motor's checks as a lead screw`,
         null,
         {
           code: 'guide.drive',
@@ -1407,7 +1419,7 @@ export function guideFindings(s, f) {
         want = L.motor.shaft.d;
       f(
         engaged >= want - 1e-9 ? 'pass' : 'warn',
-        `${r.id}: the motor's shaft reaches ${mm(engaged)} mm into ${L.coupler.set} (the plate ${mm(r.plate.thickness)} mm${r.plate.recess ? `, the coupler ${mm(r.plate.recess.depth)} mm into it` : ''}), ${engaged >= want - 1e-9 ? 'at least' : 'less than'} its ${mm(want)} mm diameter${engaged >= want - 1e-9 ? '' : ': a thinner plate at the shaft, or a motor with a longer shaft'}`,
+        `${r.id}: the motor's shaft reaches ${mm(engaged)} mm into ${whose(L.coupler.set, L.own)} (the plate ${mm(r.plate.thickness)} mm${r.plate.recess ? `, the coupler ${mm(r.plate.recess.depth)} mm into it` : ''}), ${engaged >= want - 1e-9 ? 'at least' : 'less than'} its ${mm(want)} mm diameter${engaged >= want - 1e-9 ? '' : ': a thinner plate at the shaft, or a motor with a longer shaft'}`,
         engaged >= want - 1e-9 ? null : `${r.id}: shaft short`,
         { code: 'guide.coupler', values: { engaged, want }, refs },
       );
