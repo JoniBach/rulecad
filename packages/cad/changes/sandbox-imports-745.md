@@ -19,9 +19,13 @@ bump: patch
   cad never makes are. And a sandboxed design's kept build is used only while
   every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can
   change without the build being made again. The one exception is what cad writes there itself: the assembly and
-  plate files directly in the project's `assemblies/` folder (`assemblies/<name>.json`) are counted by their names
+  plate files directly in the project's `assemblies/` folder (`assemblies/<name>.json`, plain files: a folder or a
+  link with such a name is counted by what is in it or where it leads, as anywhere else) are counted by their names
   alone, not what they hold, so that a plate packed again or an assembly edited does not build every part again (a
-  new one, or one taken away, does). A design can't read those: an import whose path is a `.json` file
+  new one, or one taken away, does). A design can't read those. The two ways a design had to make Node read a file
+  without an import are taken away in the sandbox: `process.setSourceMapsEnabled` (with it, Node read the file a
+  module's last comment names as its source map, and an error's message then showed what that file held) and
+  `process.chdir` (which told whether a path is a folder, a file or nothing). And an import whose path is a `.json` file
   directly in `assemblies/`, or leads through one, is now refused (`design.sandbox`), however it is spelled and
   whether or not the file is there, and by another name a disk may give it (other letters in capitals; on a Windows
   disk, which may be plugged into any machine, a short name such as `ASSEMB~1/KIT~1.JSO` or a stream such as
@@ -46,7 +50,9 @@ workspace, `"sandbox": false`, keeps the narrower rule). A build is known by a d
 the tool's own process, so the print checks are worked out again once where a workspace switches between the two. A
 design that imported a `.json` file directly in its project's `assemblies/` folder is now refused, as is one whose
 path there is shaped as a Windows short name (`ASSEMB~1/KIT~1.JSO`) or names a stream (`kit.json:x`): move what it
-reads to a file of its own (in `objects/`, say). An import that leaves the project and comes back into it (`../../Demo/`
+reads to a file of its own (in `objects/`, say). A design that calls `process.setSourceMapsEnabled` or
+`process.chdir` now finds them gone (an error "is not a function"): neither has any use in making a shape. An import
+that leaves the project and comes back into it (`../../Demo/`
 for `demo`, or through a link elsewhere in the workspace) is now refused before Node looks for it; most such paths
 were refused before too, once Node had found them. A path that climbs out and back in must spell the project's folder
 exactly as it is on the disk (`../../demo/objects/box.js` still works), or better, not climb out at all (`./box.js`). The first run after cad writes a

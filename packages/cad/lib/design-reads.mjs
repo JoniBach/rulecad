@@ -47,6 +47,15 @@ const notSpecial = (f) => {
   if (special(f)) throw Object.assign(new Error(`${f} is neither a file nor a folder`), { code: 'ENOTFILE' });
   return f;
 };
+// Whether a path is a plain file as it stands, not a folder or a link (to either). A path that isn't on the disk, as in
+// a workspace kept in memory, which has no links, is a file where the host has it and nothing under it.
+const plainFile = (f) => {
+  try {
+    return fs.lstatSync(f).isFile();
+  } catch (e) {
+    return e.code === 'ENOENT' && host.exists(f) && !host.list(f).length;
+  }
+};
 const inside = (dir, f) => {
   const rel = path.relative(dir, f);
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
@@ -108,8 +117,10 @@ export function importsIn(js, project) {
  * be told (a file that can't be read as the workspace's own, or isn't a file, a folder nested too deep, more files than
  * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
  * a build is then not kept, nor a kept one used. With `ownWrites`, what cad writes in the project itself is taken by
- * its name alone, not what it holds: each name ending in .json directly in its assemblies/ folder (an assembly, or a
- * plate it packed), which the sandbox never lets a design read (sandbox-hooks.mjs ownWrite), so a plate packed again
+ * its name alone, not what it holds: each plain file (not a folder, not a link) whose name ends in .json directly in
+ * its assemblies/ folder (an assembly, or a plate it packed), which the sandbox never lets a design read (an import of
+ * one is refused, sandbox-hooks.mjs ownWrite, and the ways to read a file past the import hook are shut,
+ * sandbox-lock.mjs shutProcess), so a plate packed again
  * or an assembly edited does not make every part's build new. One that appears or goes does: a design can't read it,
  * but there are ways to tell whether it is there that only Node's own look-up can answer.
  * @param {string} project the project's folder
@@ -130,12 +141,12 @@ export function projectDigest(project, { ownWrites = false } = {}) {
     for (const name of [...names].sort()) {
       const f = path.join(dir, name),
         r = rel ? `${rel}/${name}` : name;
-      // (only that folder, by that name, as cad writes it, and only those names in it: a subfolder, node_modules, a
-      // helper or a link there is the design's to import, and stays in the hash; the walk reaches assemblies/ only
-      // where it is a folder, never a link. The name is kept, without what the file holds: a design may find out
-      // whether such a file is there, by some way the sandbox can refuse only once Node has looked, so one that
-      // appears or goes makes its build again)
-      if (ownWrites && rel === 'assemblies' && name.endsWith('.json')) {
+      // (only that folder, by that name, as cad writes it, and only plain files with those names in it: a subfolder,
+      // node_modules, a helper, or a folder or link named as such a file, is the design's to import, and is walked or
+      // hashed as anywhere else; the walk reaches assemblies/ only where it is a folder, never a link. The name is
+      // kept, without what the file holds: a design may find out whether such a file is there, by some way the sandbox
+      // can refuse only once Node has looked, so one that appears or goes makes its build again)
+      if (ownWrites && rel === 'assemblies' && name.endsWith('.json') && plainFile(f)) {
         if (all.length >= FILES_MOST) return false;
         all.push([r, null]);
         continue;

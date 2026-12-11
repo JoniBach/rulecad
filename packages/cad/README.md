@@ -2222,10 +2222,13 @@ sandbox's import hooks saw it reach as it ran (an import whose path is built as 
 list names a file the hooks never saw, or one that is not a file of its project, is refused. And
 its kept build is used only while every file of its project reads as it did, which is what the sandbox lets it read:
 an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
-cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`), is counted
-by its name alone, not what it holds, so a plate packed again or an assembly edited does not build every part again;
+cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`, plain
+files only: a folder or a link with such a name is counted by what is in it or where it leads), is counted by its
+name alone, not what it holds, so a plate packed again or an assembly edited does not build every part again;
 a new one, or one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop, and every
-plate is packed again on that run). A design can't import those files (nor any path through one), whether or not the
+plate is packed again on that run). A design can't read those files: the sandbox takes away
+`process.setSourceMapsEnabled` and `process.chdir`, which make Node read a file (as a source map) or tell whether one
+is there without an import, and it can't import them (nor any path through one), whether or not the
 file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows disk a short name
 such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in it, such as
 `data~v2/`, is not refused). Nor may it name a path that leaves its project's folder, even one that leads back in (the

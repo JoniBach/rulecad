@@ -1,8 +1,10 @@
 // A sandboxed design's kept build and its project's assemblies/ folder (issue #745). cad writes the assembly and plate
-// files directly in that folder (assemblies/<name>.json) itself, so the kept build's key takes those by name alone: a
-// plate packed again does not make every part's build new. That is sound only because a design can never read them:
-// the sandbox refuses an import of a .json file directly in assemblies/, or of a path through one, however it is
-// spelled and whether or not the file is there, and any path out of the project before Node looks. Whether one is
+// files directly in that folder (assemblies/<name>.json) itself, so the kept build's key takes those plain files by name
+// alone (a folder or a link with such a name is read as anywhere else): a plate packed again does not make every part's
+// build new. That is sound only because a design can never read them: the sandbox refuses an import of a .json file
+// directly in assemblies/, or of a path through one, however it is spelled and whether or not the file is there, and
+// any path out of the project before Node looks, and it takes away the ways to read a file without an import (a
+// source map, which process.setSourceMapsEnabled turns on). Whether one is
 // there is in the key, by its name, for the ways to tell that only Node's own look-up answers. Everything else in the folder (a helper, a node_modules folder, a link, a file
 // that was not there at the first run) stays in the key, and changing it builds the design again. Names are taken as
 // any disk may take them, on every system (Windows short names and streams among them: a Windows disk may be plugged
@@ -13,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, remove, CAD } from './helpers.mjs';
+import os from 'node:os';
+import { workspace, object, remove, cadIn, CAD } from './helpers.mjs';
 
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
 const sized = (n) => `${n * 10} × ${n * 10} × ${n * 10} mm`;
@@ -29,6 +32,23 @@ export async function main (v) {
   ${get}
   const s = v.w * scale
   return jscad.primitives.cuboid({ size: [s, s, s], center: [0, 0, s / 2] })
+}
+`;
+// The same cube made by hand, as a solid of six faces (for a workspace without the kit's packages)
+const CUBE = (get) => `export async function main (v) {
+  let scale = 1;
+  ${get}
+  const s = v.w * scale, h = s / 2
+  const at = (x, y, z) => [x * h, y * h, h + z * h]
+  const faces = [
+    [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]],
+    [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+    [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]],
+    [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]],
+    [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]],
+    [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]],
+  ]
+  return { polygons: faces.map((f) => ({ vertices: f.map(([x, y, z]) => at(x, y, z)) })), transforms: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }
 }
 `;
 const size = (cad) => {
@@ -337,3 +357,107 @@ test('sandbox assemblies: a design that tells whether a plate is there is built 
     done();
   }
 });
+
+test('sandbox assemblies: a source map naming an assembly file tells the design nothing of what it holds', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    const p = path.join(ws, 'projects/demo');
+    // With source maps on, Node reads the file a module's last comment names with its own file system, past the import
+    // hook, and an error's stack then shows what that file's "sources" say. The sandbox takes the switch away.
+    object(
+      ws,
+      'demo/held',
+      { variables: vars },
+      SCALED(
+        `try { process.setSourceMapsEnabled(true) } catch {}
+  const { boom } = await import('./sm.js')
+  try { boom() } catch (e) { const m = String(e.stack).match(/SCALE-(\\d+)/); if (m) scale = Number(m[1]) }`,
+      ),
+    );
+    fs.writeFileSync(
+      path.join(p, 'objects/sm.js'),
+      'export const boom = () => { throw new Error("x") }\n//# sourceMappingURL=../assemblies/kit.json\n',
+    );
+    fs.mkdirSync(path.join(p, 'assemblies'));
+    const kit = (n) =>
+      fs.writeFileSync(
+        path.join(p, 'assemblies/kit.json'),
+        JSON.stringify({ version: 3, sources: [`SCALE-${n}`], names: [], mappings: 'AAAA' }),
+      );
+    kit(1);
+    assert.equal(size(cad), 10);
+    kit(3);
+    assert.equal(size(cad), 10, 'the assembly file edited: the kept build is still the truth');
+    assert.equal(size(cad.with({ env: { CAD_NO_CACHE: '1' } })), 10, 'built afresh: the design read nothing');
+  } finally {
+    done();
+  }
+});
+
+test('sandbox assemblies: a folder in assemblies/ named as a .json file is in the kept build key, file by file', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    const p = path.join(ws, 'projects/demo');
+    // A copy of an allowed package kept in the project, whose main leads into the folder: Node looks before the hook
+    // can refuse, so the design learns whether the file is there
+    const pkg = path.join(p, 'node_modules/@rulecad/gears');
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, 'package.json'),
+      JSON.stringify({ name: '@rulecad/gears', main: '../../../assemblies/d.json/h.js' }),
+    );
+    object(
+      ws,
+      'demo/held',
+      { variables: vars },
+      SCALED("try { await import('@rulecad/gears') } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') scale = 3 }"),
+    );
+    fs.mkdirSync(path.join(p, 'assemblies/d.json'), { recursive: true });
+    assert.equal(size(cad), 10);
+    fs.writeFileSync(path.join(p, 'assemblies/d.json/h.js'), 'export const x = 1\n');
+    assert.equal(size(cad), 30, 'a file added in the folder: built again');
+    remove(path.join(p, 'assemblies/d.json/h.js'));
+    assert.equal(size(cad), 10, 'the file taken away: built again');
+  } finally {
+    done();
+  }
+});
+
+test(
+  'sandbox assemblies: a link in assemblies/ named as a .json file, to a folder the sandbox reads, is no name alone in the key',
+  { skip: process.platform === 'win32' && 'links need rights on Windows' },
+  () => {
+    // A workspace with a node_modules folder of its own, which the sandbox lets a design read: a link named n.json in
+    // assemblies/ leads there, so whether a package is installed there is what the link holds. (The folder is empty to
+    // start with, so the design makes its cube without @jscad/modeling.)
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-'));
+    try {
+      const modules = path.join(ws, 'node_modules');
+      fs.mkdirSync(modules);
+      fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
+      fs.writeFileSync(path.join(ws, 'cad.config.json'), '{}');
+      const cad = cadIn(ws, { env: { CAD_TRUSTED: path.join(ws, '.trusted.json') } });
+      const p = path.join(ws, 'projects/demo');
+      const pkg = path.join(p, 'node_modules/@rulecad/gears');
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, 'package.json'),
+        JSON.stringify({ name: '@rulecad/gears', main: '../../../assemblies/n.json/zz-probe/index.js' }),
+      );
+      object(
+        ws,
+        'demo/held',
+        { variables: vars },
+        CUBE("try { await import('@rulecad/gears') } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') scale = 3 }"),
+      );
+      fs.mkdirSync(path.join(p, 'assemblies'));
+      fs.symlinkSync('../../../node_modules', path.join(p, 'assemblies/n.json'));
+      assert.equal(size(cad), 10);
+      fs.mkdirSync(path.join(modules, 'zz-probe'));
+      fs.writeFileSync(path.join(modules, 'zz-probe/index.js'), 'export const x = 1\n');
+      assert.equal(size(cad), 30, 'a package put where the link leads: built again');
+    } finally {
+      remove(ws);
+    }
+  },
+);

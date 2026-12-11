@@ -1,7 +1,7 @@
-// projectDigest with `ownWrites` leaves out only the contents of what cad writes in a project itself: the names ending in
-// .json directly in its assemblies/ folder (issue #745). Their names are kept: one that appears or goes changes it.
-// Everything else there, and a folder of that name anywhere else, is still read, a link there by what it leads to, as
-// elsewhere. (That a design can't read what is left out:
+// projectDigest with `ownWrites` leaves out only the contents of what cad writes in a project itself: the plain files
+// whose names end in .json directly in its assemblies/ folder (issue #745). Their names are kept: one that appears or
+// goes changes it. Everything else there (a folder or a link named as such a file among it), and a folder of that name
+// anywhere else, is still read, a link by what it leads to, as elsewhere. (That a design can't read what is left out:
 // sandbox-assemblies.test.mjs.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,6 +46,9 @@ test("projectDigest: what cad's own assembly and plate files hold is left out, n
       ['assemblies/node_modules/h/index.js', 'export const h = 2\n'],
       ['objects/assemblies/p.json', '{"x":1}'],
       ['assemblies/notes.txt', 'new'],
+      // (a folder named as such a file is walked: what is in it is read, as anywhere else)
+      ['assemblies/d.json/h.js', 'export const h = 1\n'],
+      ['assemblies/d.json/h.js', 'export const h = 2\n'],
     ]) {
       const before = projectDigest(dir, own);
       put(f, text);
@@ -61,6 +64,17 @@ test("projectDigest: what cad's own assembly and plate files hold is left out, n
     fs.unlinkSync(at('assemblies/link.js'));
     fs.symlinkSync('../objects/b.js', at('assemblies/link.js'));
     assert.notEqual(projectDigest(dir, own), linked, 'a link there re-pointed changes it');
+    // (a link named as such a file is no name alone: it is read by what it leads to)
+    fs.symlinkSync('../objects/a.js', at('assemblies/l.json'));
+    const named = projectDigest(dir, own);
+    fs.unlinkSync(at('assemblies/l.json'));
+    fs.symlinkSync('../objects/b.js', at('assemblies/l.json'));
+    assert.notEqual(projectDigest(dir, own), named, 'a link named l.json re-pointed changes it');
+    fs.unlinkSync(at('assemblies/l.json'));
+    fs.symlinkSync('../objects', at('assemblies/l.json'));
+    const toFolder = projectDigest(dir, own);
+    put('objects/c.js', 'export const c = 1\n');
+    assert.notEqual(projectDigest(dir, own), toFolder, 'a file added where a link named l.json leads changes it');
   } finally {
     remove(dir);
   }
