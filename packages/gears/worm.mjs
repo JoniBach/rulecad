@@ -208,6 +208,8 @@ export function worm(p) {
 function wheelGiven(what, p, form) {
   if (!p || typeof p !== 'object')
     throw new Error(`${what}: give the wheel as ${form}, after the worm's parameters (got ${shown(p)})`);
+  if (!(Number.isInteger(p.teeth) && p.teeth >= 1))
+    throw new Error(`${what}: the wheel's teeth is a whole number (got ${shown(p.teeth)})`);
 }
 
 /**

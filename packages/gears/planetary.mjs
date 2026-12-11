@@ -388,9 +388,11 @@ export function compoundPlanetary(spec) {
       );
     else p.angle += (360 * t) / b.planet;
   }
+  // the rim as drawn (printed in place, the deeper dedendum makes it a little bigger than the search's reckoning)
+  const drawnRim = Math.max(ring.rim, ring2.rim);
   f(
     b.off < 0.05 ? 'pass' : b.off < 0.2 ? 'warn' : 'fail',
-    `${fmt(b.ratio, 2)} : 1 (sun to the output ring, the other ring held), ${offBy(b, pick.nearest, ratio, tol, 2)}: sun ${b.sun}, stepped planets ${b.planet}/${b.planet2} × ${n}, rings ${b.ring} and ${b.ring2}, ${fmt(b.rim, 1)} mm across`,
+    `${fmt(b.ratio, 2)} : 1 (sun to the output ring, the other ring held), ${offBy(b, pick.nearest, ratio, tol, 2)}: sun ${b.sun}, stepped planets ${b.planet}/${b.planet2} × ${n}, rings ${b.ring} and ${b.ring2}, ${fmt(drawnRim, 1)} mm across`,
     'compound.ratio',
     { ratio: b.ratio, asked: ratio, off: b.off, tolerance: tol },
   );
@@ -440,7 +442,7 @@ export function compoundPlanetary(spec) {
       centre: a,
       ratio: b.ratio,
       efficiency: b.efficiency,
-      rim: Math.max(ring.rim, ring2.rim),
+      rim: drawnRim,
       module: m,
       play,
       ...(inPlace ? { printInPlace: inPlace } : {}),

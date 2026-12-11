@@ -17,6 +17,8 @@ test('a 44:1 compound planetary printed in place comes back at about 69 mm, with
   const f = ratioFinding(r);
   assert.equal(f.level, 'pass');
   assert.match(f.text, /% from the 44 asked/, 'the finding says how far off the ratio is');
+  // the size it says is the gearbox's as drawn, the one it returns
+  assert.match(f.text, new RegExp(`, ${+r.best.rim.toFixed(1)} mm across$`), f.text);
   // the nearest ratio, a much bigger gearbox, is still offered among the others
   assert.ok(
     r.others.some((x) => Math.abs(x.ratio - 44) < 1e-6),

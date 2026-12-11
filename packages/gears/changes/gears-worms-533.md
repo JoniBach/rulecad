@@ -27,7 +27,7 @@ bump: minor
   refuses a share per mesh outside 0 to 1.
 - `wormModel` refuses a friction outside 0 to 1 or not a number (-1 gave an efficiency of -0.115, NaN gave NaN), and its
   pressure angle, backlash and hand by its own name, as every gear's are checked. `worm()` refuses a bore that is not a
-  size (-3 and '3' drew). `wormMesh` and `wormWheel` refuse a missing wheel by name.
+  size (-3 and '3' drew). `wormMesh` and `wormWheel` refuse a missing wheel, or one with no whole number of teeth, by name.
 - A refusal shows NaN and Infinity as themselves, not as null.
 - Teeth brought to a point by a big backlash name the backlash, not the profile shift.
 - `mesh()`'s declared options include `width`, and its result is typed; `toothStress`'s cells default reads 32, as the

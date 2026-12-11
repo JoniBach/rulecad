@@ -30,6 +30,11 @@ test('worm refuses a bore that is not a size', () => {
 test('wormMesh and wormWheel refuse a missing wheel by name', () => {
   assert.throws(() => wormMesh({ module: 1 }), /wormMesh: give the wheel as \{ teeth/);
   assert.throws(() => wormWheel({ module: 1 }), /wormWheel: give the wheel as \{ teeth/);
+  assert.throws(() => wormMesh({ module: 1 }, {}), /wormMesh: the wheel's teeth is a whole number \(got nothing\)/);
+  assert.throws(
+    () => wormWheel({ module: 1 }, { teeth: 2.5, width: 5 }),
+    /wormWheel: the wheel's teeth is a whole number/,
+  );
 });
 
 test('the lock rests on an estimated friction, and says to test the print holding', () => {
