@@ -109,3 +109,28 @@ test('a stiffest layout (a volume, no stress limit) is not judged or run again',
   assert.equal(r.stress, undefined);
   assert.equal(r.steps, 40);
 });
+
+test('a part every cell of which is beside a support or load is judged at its surface peak, and said so', () => {
+  // An 8 mm square on 2 mm cells, held along its left edge and loaded on its right: every cell is within 3 mm of one,
+  // so there is no peak away from them and the surface peak itself is judged (this threw before the review)
+  const spec = discretise({
+      space: { at: [4, 4], size: [8, 8] },
+      supports: [{ at: [0, 4], size: [0.1, 8] }],
+      loads: [{ at: [8, 4], r: 1, force: [0, -200] }],
+      material: { E: 2680, nu: 0.36 },
+      thickness: 2,
+      cell: 2,
+      filter: 3,
+      stress: 5,
+      steps: 60,
+    }),
+    r = optimise(spec),
+    d = r.stress.drawn;
+  assert.ok(d.beside, `beside ${d.beside}`);
+  assert.equal(d.away, null);
+  assert.equal(d.judged, d.surface);
+  assert.equal(r.stress.within, false);
+  const said = r.warnings.find((w) => /surface peaks at/.test(w));
+  assert.match(said, /as every cell of the part is/);
+  assert.doesNotMatch(said, /away from supports and loads/);
+});

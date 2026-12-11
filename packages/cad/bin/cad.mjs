@@ -733,7 +733,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
     if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
       console.log(
-        `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
+        `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside && d.away ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
       );
   }
   if (r.stress?.copies)

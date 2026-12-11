@@ -2133,11 +2133,13 @@ export function optimise(spec, options = {}) {
   }
   const d = r.stress.drawn,
     within = r.stress.peak <= limit * 1.02 && d.judged <= limit * 1.02,
-    place = (p) => `(${p.map(fmt).join(', ')})`;
+    place = (p) => `(${p.map(fmt).join(', ')})`,
+    // (judged away from supports and loads, unless every cell is beside one: then at the surface peak itself)
+    clear = d.beside && d.away;
   const warnings = [...(r.warnings || [])];
   if (d.judged > limit * 1.02)
     warnings.push(
-      `As drawn, the part's surface peaks at ${fmt(d.judged)} MPa at ${place(d.beside ? d.away.at : d.at)}${d.beside ? ` away from supports and loads (${fmt(d.surface)} MPa beside ${d.beside === 'support' ? 'a support' : 'the load'})` : ''}, ${fmt((d.judged / limit - 1) * 100)}% over the limit of ${fmt(limit)} MPa: the optimiser holds the limit at the cells' centres, half a cell inside the surface, where a bending part reads lower${tried ? `, and ${tried === 1 ? 'a second run' : `${tried} more runs`} holding them lower (down to ${fmt(lastHeld)} MPa) did not bring the surface within it` : first.converged ? '' : ', and the run stopped before it settled'}. This is the figure cad check's min_safety reads: give a lower limit, or smaller cells, and check the part before making it`,
+      `As drawn, the part's surface peaks at ${fmt(d.judged)} MPa at ${place(clear ? d.away.at : d.at)}${clear ? ` away from supports and loads (${fmt(d.surface)} MPa beside ${d.beside === 'support' ? 'a support' : 'the load'})` : d.beside ? ', beside a support or load, as every cell of the part is' : ''}, ${fmt((d.judged / limit - 1) * 100)}% over the limit of ${fmt(limit)} MPa: the optimiser holds the limit at the cells' centres, half a cell inside the surface, where a bending part reads lower${tried ? `, and ${tried === 1 ? 'a second run' : `${tried} more runs`} holding them lower (down to ${fmt(lastHeld)} MPa) did not bring the surface within it` : first.converged ? '' : ', and the run stopped before it settled'}. This is the figure cad check's min_safety reads: give a lower limit, or smaller cells, and check the part before making it`,
     );
   return {
     ...r,
