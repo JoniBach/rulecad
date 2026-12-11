@@ -252,17 +252,58 @@ export async function modelSource(path, got) {
  * R.json and r.json are one file) gets -2, -3 and so on after its name.
  * @param {string} model the model's path as the board gives it @param {boolean | undefined} kicad from KiCad's library
  * @param {Set<string>} taken the files given out so far, in lower case
+ * @param {(file: string) => boolean} [mayUse] whether models/<dir>/<name>.json may be written (not a file of
+ * another model already in the workspace, from an earlier clone of another board: ownMesh)
  * @returns {{ dir: string, name: string }} dir is source or kicad/<folder>
  */
-export function modelFile(model, kicad, taken) {
+export function modelFile(model, kicad, taken, mayUse = () => true) {
   const parts = model.split(/[\\/]/),
     file = plainFileName(parts[parts.length - 1].replace(/\.(step|stp|wrl)$/i, ''), 'model'),
     // (the folder in KiCad's library: none, or .., is "other", never models/kicad itself)
     dir = kicad ? `kicad/${plainFileName(parts.length > 2 ? parts[parts.length - 2] : '', 'other')}` : 'source';
   let name = file;
-  for (let n = 2; taken.has(`${dir}/${name}`.toLowerCase()); n++) name = `${file}-${n}`;
+  for (let n = 2; taken.has(`${dir}/${name}`.toLowerCase()) || !mayUse(`models/${dir}/${name}.json`); n++)
+    name = `${file}-${n}`;
   taken.add(`${dir}/${name}`.toLowerCase());
   return { dir, name };
+}
+
+/**
+ * Whether a model's mesh may be written at `file` (models/<dir>/<name>.json, under the workspace): nothing is there yet,
+ * or the mesh there was fetched from the same `source`, by an earlier clone of this board or of one that uses the same
+ * model. Another board's model of the same name, or a file of the user's own, is never written over (issue #747's attack
+ * round): the model is given a name of its own. What is not a plain file (a link, a folder) is left for writeDesign to
+ * refuse aloud.
+ * @param {string} file @param {string} source
+ * @returns {boolean}
+ */
+export function ownMesh(file, source) {
+  const at = nodePath.join(WS, file);
+  let st;
+  try {
+    st = fs.lstatSync(at);
+  } catch {
+    return true;
+  }
+  if (!st.isFile() || st.nlink > 1) return true;
+  // (a mesh is written as {"source":..., so its start says where it came from: the whole file is not read)
+  const head = Buffer.alloc(4096),
+    fd = fs.openSync(at, 'r');
+  let got;
+  try {
+    got = fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const m = head
+    .subarray(0, got)
+    .toString('utf8')
+    .match(/^\{"source":("(?:[^"\\]|\\.)*")/);
+  try {
+    return !!m && JSON.parse(m[1]) === source;
+  } catch {
+    return false;
+  }
 }
 
 // Each model the circuit's parts name, fetched once into the workspace's models/ (a mesh, where its licence lets it be
@@ -294,7 +335,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
         const wrl = /\.wrl$/i.test(path) || src.kicad ? ((await read('.wrl').catch(unlessSaid)) ?? null) : null;
         if (wrl) {
           const triangles = wrlMesh(wrl).map((t) => t.map((v) => v.map((n) => Math.round(n * 1e3) / 1e3)));
-          const { dir, name } = modelFile(path, src.kicad, taken),
+          const { dir, name } = modelFile(path, src.kicad, taken, (f) => ownMesh(f, src.url || src.file)),
             file = `models/${dir}/${name}.json`;
           writeDesign(
             nodePath.join(WS, file), // (never through a link: own-files.mjs)

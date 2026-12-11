@@ -198,3 +198,37 @@ globalThis.fetch = async (url) => {
     done();
   }
 });
+
+// The attack round: a second board whose model has the name of one already in models/ (from an earlier clone of
+// another board), or a file of the user's own there, once wrote over it, so the first rule set drew the second board's
+// model. Each keeps its file; a clone of the same board again still uses its own.
+test("cad clone never writes over another board's model, or a file of the user's own, in models/", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'boards/lib/box.wrl', WRL);
+    write(ws, 'boards/b.kicad_pcb', boardOf(['${KIPRJMOD}/lib/box.wrl']));
+    cad('clone', 'boards/b.kicad_pcb', 'b', '--licence', 'MIT');
+    const first = fs.readFileSync(path.join(ws, 'models/source/box.json'), 'utf8');
+    write(ws, 'models/source/mine.json', '{"keep": true}\n');
+    write(ws, 'other/lib/box.wrl', WRL.replace('0.2 0 0', '9 9 9'));
+    write(ws, 'other/lib/Mine.wrl', WRL);
+    write(ws, 'other/c.kicad_pcb', boardOf(['${KIPRJMOD}/lib/box.wrl', '${KIPRJMOD}/lib/Mine.wrl']));
+    const before = files(ws);
+    cad('clone', 'other/c.kicad_pcb', 'c', '--licence', 'MIT');
+    const got = assertOnlyItsOwnFiles(ws, before, 'c');
+    assert.equal(fs.readFileSync(path.join(ws, 'models/source/box.json'), 'utf8'), first);
+    assert.equal(fs.readFileSync(path.join(ws, 'models/source/mine.json'), 'utf8'), '{"keep": true}\n');
+    assert.equal(got['${KIPRJMOD}/lib/box.wrl'].mesh, 'models/source/box-2.json');
+    assert.match(got['${KIPRJMOD}/lib/Mine.wrl'].mesh, /^models\/source\/Mine-2\.json$|^models\/source\/Mine\.json$/);
+    if (process.platform !== 'linux') assert.equal(got['${KIPRJMOD}/lib/Mine.wrl'].mesh, 'models/source/Mine-2.json');
+    // the first board cloned again keeps its own file
+    cad('clone', 'boards/b.kicad_pcb', 'b2', '--licence', 'MIT');
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(ws, 'rules/b2.json'), 'utf8')).circuit.models['${KIPRJMOD}/lib/box.wrl']
+        .mesh,
+      'models/source/box.json',
+    );
+  } finally {
+    done();
+  }
+});
