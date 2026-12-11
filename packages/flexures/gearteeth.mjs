@@ -13,7 +13,7 @@ import jscad from '@jscad/modeling';
 import { subtract } from './booleans.mjs';
 import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
-import { size, n2, rad } from './pivots.mjs';
+import { size, n2, rad, torqueNmm } from './pivots.mjs';
 import { materialOf, printerOf, strainVerdict } from './core.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
@@ -141,7 +141,8 @@ function halfWidth(k, loop) {
  * @param {SplitToothGear} p
  * @param {{ E: number, strainLimit: number, nu?: number, density?: number, name?: string }} m
  * @param {{ mate?: number, torque?: number, printer?: { line: number, layer: number, wall_min?: number, gap?: number } }} [o] mate: its teeth (default
- *   as many); torque: what it drives, N·mm, its strain checked against the limit (default the hold)
+ *   as many); torque: what it drives, N·mm, its strain checked against the limit (default the hold; under half a N·mm,
+ *   which shows as 0 N·m, is refused)
  * @returns {{ stiffness: number, solvedBending: number, bending: number, preload: number, force: number, hold: number, strain: number,
  *   stop: { force: number, strain: number, closed: number }, driven: { torque: number, force: number, strain: number, margin: number }, halves: { pitch: number, tip: number, root: number },
  *   mesh: { centre: number, contact: number }, grams: number | null, findings: object[], rests: string[] }}
@@ -233,9 +234,8 @@ export function splitToothGearModel(p, m, o = {}) {
   // (the trailing half lets go of the rest); past it, all of T / rb. Past the stop (its slit closed) the half and its
   // sibling bend on together, sharing what is more: the strain then is the stop's and the half's share of the rest
   // (more members join as each next slit closes, so this is the most it can be)
-  const T = o.torque ?? hold;
-  if (!(typeof T === 'number' && T > 0))
-    throw new Error(`${what}: torque is what the gear drives, N·mm above 0 (got ${JSON.stringify(o.torque)})`);
+  // (N·mm, as every torque in the kit's design libraries: under half a N·mm is refused, a figure in N·m given by mistake)
+  const T = o.torque != null ? torqueNmm(what, 'what the gear drives', o.torque) : hold;
   const Fn = T <= hold ? force + T / (2 * k.rb) : T / k.rb,
     Ft = Fn * ca,
     driven = Ft <= Fstop ? strainAt(Ft) : stopStrain + strainAt((Ft - Fstop) / 2),

@@ -1392,6 +1392,21 @@ export function fastenOf(s, worlds, opts = {}) {
     const torque = x.torque != null ? s.num(x.torque) : null;
     if (torque != null && !(torque > 0))
       throw new Error(`${what}: "torque" is the tightening torque, above 0 N m (got ${torque})`);
+    // @rulecad/fixings refuses a tightening under a hundredth of a full one (under 0.0005 N m where the screw has no
+    // proof load) as a figure in the wrong unit (issue #493): held to it here, in N m, so the design is told in its own
+    // unit, not left with its seat unchecked or a load check stopped by fixings' sentence in N·mm
+    if (torque != null) {
+      const full = fx.printed || fx.form === 'plastic' ? null : fullOf(F, fx).torque,
+        least = Math.max(0.0005, full == null ? 0 : full / 100);
+      if (torque < least)
+        throw new Error(
+          `${what}: "torque" is the tightening torque in N m, and ${torque} N m is under ` +
+            (full == null
+              ? 'half a thousandth of one (0.0005 N m), too little to tighten anything'
+              : `a hundredth of the ${mm(full)} N m that tightens the ${fx.thread} screw fully: even finger tight is more`) +
+            `. Give it in N m (a figure in N·mm is a thousand times the N m)`,
+        );
+    }
     let head = null,
       washer = null;
     if (form !== 'set') {

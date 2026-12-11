@@ -8,12 +8,14 @@ bump: minor
 - `sliderCrankModel`'s and `fourBarModel`'s `torque` and `gripperJawsModel`'s servo `torque` are now in N·mm, as the
   clutch and every other model already were (issue #493), and the slider-crank's `force(deg, torque)` takes N·mm. The
   slider-crank took N·m beside the clutch's N·mm, so a figure moved from one to the other was a thousand times out with
-  every check passing. A torque under half a N·mm, which shows as 0 N·m, is refused by every model that takes one, with
+  every check passing. A torque under half a N·mm, which shows as 0 N·m, is refused by every model that takes one (`splitToothGearModel`'s
+  `torque` too), with
   the code `flexure.torque`, as a figure in N·m given by mistake. The findings say torque in N·mm.
 - Every model reads a material from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the rule set
   itself, is read as `{ E, nu }` through `@rulecad/fea`'s `material()`, so `leafModel(spring, plaRules)` works where it
   refused "the material needs a modulus E". `flexureMaterial` takes the rule set itself too. A material that gives the
-  modulus both ways, differently, is refused by name.
+  modulus both ways, differently, is refused by name. `materialOf` and `need` give back the material as the models read
+  it, a new object with E and nu set beside modulus and poisson, not the object given.
 
 ### Added
 

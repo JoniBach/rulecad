@@ -123,8 +123,10 @@ function cellOf(what, p) {
  */
 export function latticeCell(p, m) {
   const { l, h, t, s, c, gap, reentrant } = cellOf('latticeCell', p);
-  if (!(m && m.E > 0))
-    refuse('lattice.material', `latticeCell: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  // (a rule set's { modulus }, or the rule set itself, read as { E } first: @rulecad/fea's material())
+  const E0 = m && typeof m === 'object' ? (m.E ?? m.modulus ?? m.rules?.modulus?.value) : undefined;
+  if (!(E0 > 0))
+    refuse('lattice.material', `latticeCell: the material needs a modulus E above 0 MPa (got ${said(E0)})`);
   m = materialOf('latticeCell', m, { optional: true, code: 'lattice.material' });
   const { E } = m,
     beta = h / l,

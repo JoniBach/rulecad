@@ -8,10 +8,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { motorModel, performance } from '@rulecad/motors';
 import { gearModel, strength, toothStress } from '@rulecad/gears';
-import { sliderCrankModel, slipClutchModel, flexureMaterial } from '@rulecad/flexures';
+import {
+  sliderCrankModel,
+  slipClutchModel,
+  splitToothGearModel,
+  latticeCell,
+  flexureMaterial,
+} from '@rulecad/flexures';
 import { preload, seating, screwLoad, screwGroup } from '@rulecad/fixings';
 import { grid, analyse, material } from '@rulecad/fea';
-import { statics } from '@rulecad/fea/frame';
+import { statics, sizing } from '@rulecad/fea/frame';
 import { discretise, optimise } from '@rulecad/topopt';
 import plaSet from '@rulecad/rules/pla.json' with { type: 'json' };
 
@@ -70,6 +76,14 @@ test('a torque that shows as 0 in the printed unit is refused, saying the unit: 
   );
   assert.throws(() => seating('M3', { material: 'pla', torque: 3.68 }), /seating: torque is in N·mm.*give 3680/);
   assert.throws(() => screwLoad('M3', { tension: 10, torque: 0.33 }), /torque is in N·mm/);
+  // the split-tooth gear takes a torque too, in N·mm like the clutch beside it
+  const gear = { module: 2, teeth: 24, width: 6, bore: 5 };
+  assert.throws(
+    () => splitToothGearModel(gear, pla, { torque: 0.3 }),
+    (e) =>
+      e.code === 'flexure.torque' && /what the gear drives in N·mm \(newton millimetres\).*give 300/.test(e.message),
+  );
+  assert.equal(splitToothGearModel(gear, pla, { torque: 300 }).driven.torque, 300);
 });
 
 test("slider-crank and clutch agree on one torque: N·mm, and the slider-crank's joints are held from buckling", () => {
@@ -156,6 +170,32 @@ test("a rules material goes unchanged into fea's own models and topopt", () => {
       loads: [{ node: 'b', force: [0, 0, -1] }],
     });
   near(beam(rulesPla).displacements.b[2], beam({ E: 2680, nu: 0.36 }).displacements.b[2], 1e-12, 'frame');
+  // fea's sizing: a column held to Euler buckling, its choice's material and the frame's own spelt either way
+  const euler = (mat, own = true) => {
+    const square = { A: 400, Iy: 20 ** 4 / 12, Iz: 20 ** 4 / 12, J: 0.141 * 20 ** 4 },
+      r = sizing(
+        {
+          nodes: { a: [0, 0, 0], b: [0, 0, 1000] },
+          elements: [{ id: 'c', a: 'a', b: 'b', section: square, material: mat }],
+          supports: { a: 'fixed', b: { x: 0, y: 0 } },
+          loads: [{ node: 'b', force: [0, 0, -50] }],
+          gravity: [0, 0, 0],
+        },
+        {
+          groups: { c: ['c'] },
+          choices: [{ name: 'square', section: square, ...(own ? { material: mat } : {}) }],
+          limits: { buckling: { factor: 2, euler: 1 } },
+        },
+      );
+    return r.checks.find((c) => c.where === 'c (Euler)').ratio;
+  };
+  near(euler(rulesPla), euler({ E: 2680, nu: 0.36, density: 1.24 }), 1e-12, 'sizing');
+  near(euler(rulesPla, false), euler(rulesPla), 1e-12, "sizing, the choice taking the frame's material");
+  near(euler(rulesPla), (2 * 50 * 1000 ** 2) / ((Math.PI ** 2 * 2680 * 20 ** 4) / 12), 1e-6, 'sizing, by hand');
+  // flexures' lattice cell, the one model that asked for E before it read the material
+  const cell = { slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 5 };
+  near(latticeCell(cell, rulesPla).E1, latticeCell(cell, { E: 2680 }).E1, 1e-12, 'latticeCell');
+  near(latticeCell(cell, plaSet).E1, latticeCell(cell, { E: 2680 }).E1, 1e-12, 'latticeCell, the rule set itself');
   // topopt: the same material spelt either way gives the same part
   const problem = (mat) => ({
     space: { at: [20, 10], size: [40, 20] },

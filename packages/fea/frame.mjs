@@ -1751,7 +1751,7 @@ export function sizing(model, o = {}) {
   if (!Array.isArray(o.choices) || !o.choices.length)
     refuse('input', 'choices is a list of { name, section, material, mass }: the sections a group may be given');
   const choices = new Map();
-  for (const [i, c] of o.choices.entries()) {
+  for (let [i, c] of o.choices.entries()) {
     if (!c || typeof c !== 'object' || typeof c.name !== 'string' || !c.name)
       refuse('input', `choice ${i + 1} is ${said(c)}: a choice is { name, section, material, mass, cost, roll }`);
     if (choices.has(c.name)) refuse('input', `choice ${said(c.name)} is listed twice`);
@@ -1765,6 +1765,8 @@ export function sizing(model, o = {}) {
           'section',
           `choice ${said(c.name)}'s section has ${key} = ${said(c.section[key])}: it needs ${key} above 0`,
         );
+    // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu }: material())
+    if (c.material != null) c = { ...c, material: asMaterial(c.material) };
     if (c.material != null && !(c.material?.E > 0))
       refuse('material', `choice ${said(c.name)}'s material has no E above 0 (got ${said(c.material)})`);
     for (const key of ['mass', 'cost'])
@@ -2165,7 +2167,7 @@ export function sizing(model, o = {}) {
               p.L += r.length;
             }
             const sec = named(m.elements[i].section, m.sections),
-              mat = named(m.elements[i].material, m.materials);
+              mat = asMaterial(named(m.elements[i].material, m.materials));
             p.I = Math.min(p.I, sec.Iy, sec.Iz);
             p.E = mat.E;
             if (-r.axial > p.N) {
