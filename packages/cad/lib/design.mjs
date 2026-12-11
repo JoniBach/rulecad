@@ -48,8 +48,9 @@ import { satisfies } from '@rulecad/versions';
 import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
-// assemblies/ folder), which the sandbox never lets a design read, by name alone: so a plate packed again or an
-// assembly edited does not build every part again (a new one, or one taken away, does)
+// assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
+// assembly edited does not build every part again (a new one, or one taken away, does). One way to read them past the
+// import hook is known and left open, issue #779 (design-reads.mjs projectDigest says what it costs)
 const OWN_WRITES = { ownWrites: true };
 
 const require = createRequire(import.meta.url);

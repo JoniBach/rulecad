@@ -17,14 +17,14 @@ bump: patch
   their own, which the design has no way to write to or take a note back from). A reply whose own list names a
   file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
   cad never makes are. And a sandboxed design's kept build is used only while
-  every file of its project reads as it did (all the sandbox lets it read), so no file it reaches, by any path, can
-  change without the build being made again. The one exception is what cad writes there itself: the assembly and
+  every file of its project reads as it did, so a file it imports, by any path, can't change without the build being
+  made again. The one exception is what cad writes there itself: the assembly and
   plate files directly in the project's `assemblies/` folder (`assemblies/<name>.json`, plain files: a folder or a
   link with such a name is counted by what is in it or where it leads, as anywhere else) are counted by their names
   alone, not what they hold, so that a plate packed again or an assembly edited does not build every part again (a
-  new one, or one taken away, does). A design can't read those. The two ways a design had to make Node read a file
-  without an import are taken away in the sandbox: `process.setSourceMapsEnabled` (with it, Node read the file a
-  module's last comment names as its source map, and an error's message then showed what that file held) and
+  new one, or one taken away, does). That is sound only while a design can't read those. Two ways a design had to make
+  Node read a file without an import are taken away in the sandbox: `process.setSourceMapsEnabled` (with it, Node
+  read the file a module's last comment names as its source map, and an error's message then showed what that file held) and
   `process.chdir` (which told whether a path is a folder, a file or nothing). And an import whose path is a `.json` file
   directly in `assemblies/`, or leads through one, is now refused (`design.sandbox`), however it is spelled and
   whether or not the file is there, and by another name a disk may give it (other letters in capitals; on a Windows
@@ -36,7 +36,12 @@ bump: patch
   the answer is the same whether or not a file is there. A design may still tell whether such a file is there by a
   way only Node's own look-up answers (a copy of an allowed package kept in the project whose `package.json` names one
   as its `main`), never what it holds; as the names are in the key, a part made from that answer is built again when
-  one appears or goes. Each of those files is read a piece at a time, never whole into memory,
+  one appears or goes. One way is known, and not closed here, for a design to read what such a file holds: to make a
+  package it may import read the file for it (manifold-3d, which `@rulecad/shapes` and `@rulecad/flexures` load, takes
+  the path of its own file from an option a design can set on every object). Until issue #779 is fixed, a part made
+  from a file read that way stays as it was after the file is changed under the same name (`CAD_NO_CACHE=1` builds it
+  again); the same way reads files outside the project the sandbox may read, such as the workspace's `package.json`,
+  as it did before this change. Each of the project's files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
   The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was

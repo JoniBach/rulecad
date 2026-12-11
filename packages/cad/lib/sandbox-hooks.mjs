@@ -162,13 +162,14 @@ const deny = (spec, why) =>
   Object.assign(new Error(`designs can't import "${spec}": ${why}`), { code: 'design.sandbox' });
 
 // The files cad writes in a project's assemblies/ folder itself (assemblies/<name>.json: its assemblies, and the plates
-// it packs) are not a design's to read: a sandboxed design's kept build takes them by name alone, not what they hold
+// it packs) are not a design's to import: a sandboxed design's kept build takes them by name alone, not what they hold
 // (design-reads.mjs projectDigest), so a plate packed again does not make every part's build new, and that holds only
-// while no design can read one. (Whether one is there is in the key, by its name: so a way to tell that, which only
-// Node's own look-up answers, as a package's main naming such a file, builds the design again when one appears.) So
-// an import whose path in the project is assemblies/<a .json name>, or leads through one, is refused before Node looks
-// for the file (the same whether or not it is there), and again once Node has found where an import leads (a
-// package's own main may name such a file). The folder's other files, a
+// while no design can read one. (One way past this hook is known and left open: a design can make manifold-3d read
+// such a file for it, issue #779; projectDigest's note says what that costs.) (Whether one is there is in the key, by
+// its name: so a way to tell that, which only Node's own look-up answers, as a package's main naming such a file,
+// builds the design again when one appears.) So an import whose path in the project is assemblies/<a .json name>, or
+// leads through one, is refused before Node looks for the file (the same whether or not it is there), and again once
+// Node has found where an import leads (a package's own main may name such a file). The folder's other files, a
 // node_modules folder and code there, stay the design's, and in the key. The names are taken as any disk may take
 // them, on every system (a project may be on a Windows disk plugged into a Mac or Linux machine, whose short names
 // those systems find too): case ignored, trailing dots and spaces dropped (Windows), a stream ("kit.json:x" or

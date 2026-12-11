@@ -2220,15 +2220,15 @@ For a design run in the sandbox cad works that list out itself, never from what 
 can change): the files its code imports by a path, and those they import in turn, with every file of its project the
 sandbox's import hooks saw it reach as it ran (an import whose path is built as it runs among them). A reply whose own
 list names a file the hooks never saw, or one that is not a file of its project, is refused. And
-its kept build is used only while every file of its project reads as it did, which is what the sandbox lets it read:
+its kept build is used only while every file of its project reads as it did:
 an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
 cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`, plain
 files only: a folder or a link with such a name is counted by what is in it or where it leads), is counted by its
 name alone, not what it holds, so a plate packed again or an assembly edited does not build every part again;
 a new one, or one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop, and every
-plate is packed again on that run). A design can't read those files: the sandbox takes away
+plate is packed again on that run). That is sound only while a design can't read those files. The sandbox takes away
 `process.setSourceMapsEnabled` and `process.chdir`, which make Node read a file (as a source map) or tell whether one
-is there without an import, and it can't import them (nor any path through one), whether or not the
+is there without an import, and a design can't import them (nor any path through one), whether or not the
 file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows disk a short name
 such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in it, such as
 `data~v2/`, is not refused). Nor may it name a path that leaves its project's folder, even one that leads back in (the
@@ -2236,7 +2236,13 @@ folder in other capitals, a link elsewhere in the workspace), or a name with a N
 for those. Its other files there (a helper, a `node_modules` folder) are its own, and counted. Whether such a file is
 there a design may still find out by a way only Node's own look-up answers (a copy of an allowed package kept in the
 project whose `package.json` names one as its `main`), but as their names are counted, a part made from that answer is
-built again when one appears or goes.
+built again when one appears or goes. One way is known for a design to read what such a file holds: to make a package
+it may import read the file for it (manifold-3d, which `@rulecad/shapes` and `@rulecad/flexures` load, takes the path
+of its own file from an option a design can set on every object; issue #779). Until that issue is fixed, a part made
+from a file read that way stays as it was after the file is changed under the same name; `CAD_NO_CACHE=1` builds it
+again. The same way reads other files the sandbox may read outside the project (the workspace's `package.json`, say),
+which are in no kept build's key, and a file read that way is named neither in a release's record nor by the
+raw-number check.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)

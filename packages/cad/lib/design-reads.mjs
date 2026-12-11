@@ -8,9 +8,11 @@
 //   whose path is built as the design runs is not (no reading of the text finds that): the sandbox's import hooks
 //   note each file of the project as it is reached, on a pipe of their own the design has no way to (sandbox-hooks.mjs
 //   NOTES_FD), and those notes are added (sandbox.mjs).
-// - projectDigest: one hash of every file of the design's project, which is what the sandbox lets the design read
-//   (sandbox.mjs readable): a kept build holds only while it is the same, so no file a design reaches, by whatever path
-//   and whatever its reply says, can change without the build being made again. The cost: an edit to any file of a
+// - projectDigest: one hash of every file of the design's project, the only project the sandbox lets it read
+//   (sandbox.mjs readable) and the files of its own the import hook lets it import: a kept build holds only while it
+//   is the same, so no file a design imports, by whatever path and whatever its reply says, can change without the
+//   build being made again (cad's own assembly and plate files are taken by their names alone: projectDigest's note
+//   says why, and names the one way known to read them past the hook, issue #779). The cost: an edit to any file of a
 //   project builds its sandboxed designs again, not only those that import it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -118,11 +120,13 @@ export function importsIn(js, project) {
  * FILES_MOST, more bytes than FILE_BYTES_MOST in one or BYTES_MOST in all):
  * a build is then not kept, nor a kept one used. With `ownWrites`, what cad writes in the project itself is taken by
  * its name alone, not what it holds: each plain file (not a folder, not a link) whose name ends in .json directly in
- * its assemblies/ folder (an assembly, or a plate it packed), which the sandbox never lets a design read (an import of
- * one is refused, sandbox-hooks.mjs ownWrite, and the ways to read a file past the import hook are shut,
- * sandbox-lock.mjs shutProcess), so a plate packed again
- * or an assembly edited does not make every part's build new. One that appears or goes does: a design can't read it,
- * but there are ways to tell whether it is there that only Node's own look-up can answer.
+ * its assemblies/ folder (an assembly, or a plate it packed), so a plate packed again or an assembly edited does not
+ * make every part's build new. One that appears or goes does: there are ways to tell whether it is there that only
+ * Node's own look-up can answer. Taking them by name is sound only while a design can't read what they hold: an import
+ * of one is refused (sandbox-hooks.mjs ownWrite), and process's ways to read a file past the import hook are shut
+ * (sandbox-lock.mjs shutProcess). One way is known and left open: a design can make manifold-3d, which shapes and
+ * flexures load, read such a file for it (issue #779); a part made from it then stays as it was after the file is
+ * changed under the same name, until that issue is fixed (CAD_NO_CACHE=1 builds it again).
  * @param {string} project the project's folder
  * @param {{ ownWrites?: boolean }} [options]
  * @returns {string | null}
