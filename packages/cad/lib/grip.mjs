@@ -8,7 +8,13 @@ import { materialOf } from './list.mjs';
 const G = 9.80665,
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 
-export function gripChecks(s, f) {
+/**
+ * tool.grip and tool.strain: the grip against the payload's weight and the arm's acceleration.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ accel?: number | null }} [plan] the acceleration the task is planned at (lib/loads.mjs plannedAccel), handed
+ *   in by the check; the task's own "accel" where none is given
+ */
+export function gripChecks(s, f, { accel: planned } = {}) {
   const g = s.a.task?.grip;
   if (!g) return;
   const code = 'tool.grip',
@@ -34,7 +40,7 @@ export function gripChecks(s, f) {
     pull = ((torque * 1000) / horn / 2) * lever,
     spring = m.stiffness * travel,
     grip = pull - spring,
-    accel = (s.task.accel ?? 0) / 1000,
+    accel = (planned ?? s.task.accel ?? 0) / 1000,
     need = payload * (G + accel);
   const held = 2 * mu * grip,
     margin = need > 0 ? held / need : Infinity,

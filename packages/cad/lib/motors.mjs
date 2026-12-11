@@ -402,11 +402,21 @@ export function carriedMasses(s, worlds, printed) {
   return pointMasses(s, partMasses(s, worlds, densityOf(printed)));
 }
 
-// The findings: f(level, text, card, extra), as the assembly's check makes them
-export function motorChecks(s, f, helpers, materialName) {
+/**
+ * The motor checks' findings: f(level, text, card, extra), as the assembly's check makes them. A belt's push is a load
+ * on its drive's joint: lib/belts.mjs beltLoads works it out and the caller hands it in (nothing reads it off the
+ * assembly, so the findings are the same whichever check runs first).
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * @param {{ density?: number } | string} materialName the project's material (lib/list.mjs materialOf, or its name)
+ * @param {{ loads: object[] }} [belts] beltLoads(s): needed when the assembly has a belt guide
+ */
+export function motorChecks(s, f, helpers, materialName, belts) {
+  if (!belts && s.guides?.some((r) => r.kind === 'belt'))
+    throw new Error("motorChecks: a belt guide's push is a load on its motor: give beltLoads(s) from lib/belts.mjs");
   const motion = s.motion,
     drives = motion?.drives || [],
-    loads = motion?.loads || [],
+    loads = [...(motion?.loads || []), ...(belts?.loads ?? [])],
     { placeItems, jointValues, mul } = helpers;
   if (!drives.length) {
     if (loads.length && !s.a.fasten?.length)

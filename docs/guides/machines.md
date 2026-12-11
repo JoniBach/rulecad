@@ -84,6 +84,10 @@ end of its hole.
 npx cad machine arm/arm                # exports/arm/arm.machine.json: steps per degree, rates, homing, and writes the wiring sheet
 ```
 
+The machine description's `task.accel` is the acceleration the check plans from the motors (its `task.time` line), or the
+task's own `accel` where it gives one. An arm whose motors cannot hold its load is refused, with the joints named: `cad check`
+says by how much.
+
 The check says what voltage to set each driver's trimmer to for the current in the assembly. Read the sense resistors on your own
 driver boards first: clones differ, and the voltage follows from them. Power the arm only with the shield's jumpers and the firmware
 in place, and flash the streamer before connecting the motors.

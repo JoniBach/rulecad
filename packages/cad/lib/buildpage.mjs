@@ -12,6 +12,7 @@ import { accuracyOf, sample, chainOf } from './task.mjs';
 import { machineOf } from './machine.mjs';
 import { shoppingList, materialOf } from './list.mjs';
 import { carriedMasses } from './motors.mjs';
+import { beltLoads, loadsOn } from './belts.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
 import { wiresFor } from './assembly.mjs';
 import { orderOf, isBuilt } from './order.mjs';
@@ -62,11 +63,18 @@ function planeOf(t) {
 /** The task as the page reads it. @param {object} s a built assembly with a task @param {object[]} findings from checkAssembly */
 export function taskData(s, findings) {
   const t = s.task,
+    // the drop at the tool the accuracy budget counts: the task's own, else the links' bending the check worked out
+    deflection =
+      s.a.task?.deflection == null
+        ? (findings?.find((x) => x.code === 'link.deflection')?.values?.total ?? t.deflection)
+        : t.deflection,
     { elbow } = sample(s),
     plane = planeOf(t);
   const terms =
     t.accuracy != null
-      ? accuracyOf(s).list.flatMap((j, i) => j.terms.map((x) => [i, x.term, r(x.value), x.kind ?? '']))
+      ? accuracyOf(s, { deflection, stretch: beltLoads(s).stretch }).list.flatMap((j, i) =>
+          j.terms.map((x) => [i, x.term, r(x.value), x.kind ?? '']),
+        )
       : [];
   // what the motors lift, as motor.torque counts it (lib/carried.mjs): every mass on the machine (the parts as drawn,
   // the bought parts, the declared masses, the payload) as a point on its item, and the torques and forces declared on
@@ -78,7 +86,7 @@ export function taskData(s, findings) {
       ...(worlds ? carriedMasses(s, worlds, materialOf(s.project)) : [])
         .filter((m) => m.kg > 0)
         .map((m) => ({ item: m.item, at: m.point.map(r), mass: m.kg })),
-      ...(s.motion.loads || [])
+      ...loadsOn(s)
         .filter((l) => l.mass == null && l.joint != null && !l.beltWeight)
         .map((l) => ({ joint: l.joint, value: l.value })),
     ];
@@ -103,7 +111,7 @@ export function taskData(s, findings) {
     ...(elbow ? { elbow } : {}),
     ...(t.speed != null ? { speed: t.speed } : {}),
     ...(t.accuracy != null ? { accuracy: t.accuracy } : {}),
-    ...(t.deflection ? { deflection: t.deflection } : {}),
+    ...(deflection ? { deflection } : {}),
     ...(terms.length ? { terms } : {}),
     ...(loads.length ? { loads, gravity: s.motion.gravity } : {}),
     ...(torque.length ? { torque } : {}),

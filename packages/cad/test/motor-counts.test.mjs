@@ -45,13 +45,13 @@ function armOn(model, size) {
 const accelOf = (s) => {
   const found = [],
     f = (level, text, card, extra = {}) => found.push({ level, text, ...extra });
-  const limits = accelChecks(s, f, helpers, carriedMasses(s, placeItems(s.motion, jointValues(s.motion)), 'pla'));
-  return { accel: found.filter((x) => x.code === 'motor.accel'), limits };
+  const plan = accelChecks(s, f, helpers);
+  return { accel: found.filter((x) => x.code === 'motor.accel'), limits: plan.joints.map((x) => x.alpha), plan };
 };
 
 test('a motor with no rotor inertia in its rule set is said to be missing it: an upper bound where the load has inertia', () => {
   // nema14's rule set gives no rotor_inertia; a 150 mm arm has plenty of its own, so the figure is a ceiling
-  const { accel, limits } = accelOf(armOn('nema14', [150, 20, 20]));
+  const { accel, limits, plan } = accelOf(armOn('nema14', [150, 20, 20]));
   assert.equal(accel.length, 1, JSON.stringify(accel));
   const a = accel[0];
   assert.equal(a.level, 'warn', a.text);
@@ -63,6 +63,7 @@ test('a motor with no rotor inertia in its rule set is said to be missing it: an
   assert.equal(a.values.missing, 'rotor_inertia');
   assert.equal(a.values.rotor, null);
   assert.deepEqual(limits, [null], 'nothing downstream plans on it');
+  assert.equal(plan.planned, null, 'no planned acceleration');
 });
 
 test('a motor with no rotor inertia turning next to nothing gives no figure at all', () => {
@@ -116,14 +117,14 @@ test("a belt's carriage carries what the motor checks count: a mass at the tool 
     task: { item: 'cart', point: [0, 0, 20], payload: 0.2, accel: 1000 },
     guides: [{ kind: 'belt', id: 'g1', joints: ['s'], carriage: 'cart', items: { belt: 'none' } }],
   };
-  beltLoads(s, helpers);
+  const belts = beltLoads(s, helpers);
   const counted = carriedMasses(s, placeItems(motion, jointValues(motion)), 'pla')
     .filter((m) => beyond(motion, motion.joints[0], m.item))
     .reduce((t, m) => t + m.kg, 0);
-  const [g] = s.guides;
+  const g = belts.guides.get('g1');
   assert.ok(counted > 0.2, `the cart's own and the 0.2 kg: ${counted}`);
   assert.ok(Math.abs(g.carried - counted) < 1e-9, `the belt carries ${g.carried} kg, the motor checks ${counted} kg`);
-  const push = motion.loads.find((l) => l.belt === 'g1');
+  const push = belts.loads.find((l) => l.belt === 'g1');
   assert.ok(Math.abs(push.value - (counted * 1000) / 1000) < 1e-9, `pushed at 1000 mm/s²: ${push.value} N`);
 });
 

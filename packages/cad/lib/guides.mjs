@@ -1341,9 +1341,13 @@ export function guideBudgetFindings(s, f) {
 /**
  * A built assembly's guide findings: guide.holes, guide.end and guide.travel from the rail's model, guide.fit (on the
  * face, its nuts, its ends) and guide.jig (the printed jig that centres it, and how to print one); guide.budget comes
- * after the frame's solve (guideBudgetFindings). @param {object} s a built assembly @param {Function} f the findings' sink
+ * after the frame's solve (guideBudgetFindings). A belt's push and what its carriage carries are lib/belts.mjs
+ * beltLoads's, handed in rather than read off the assembly, so these findings are the same whichever check runs first.
+ * @param {object} s a built assembly @param {Function} f the findings' sink
+ * @param {{ guides: Map<string, object> }} [belts] beltLoads(s): needed when the assembly has a belt guide
  */
-export function guideFindings(s, f) {
+export function guideFindings(s, f, belts) {
+  const figures = beltFigures(s, belts);
   for (const r of s.guides ?? []) {
     if (r.kind === 'rods') {
       const m = r.model,
@@ -1387,7 +1391,7 @@ export function guideFindings(s, f) {
       continue;
     }
     if (r.kind === 'belt') {
-      beltFindings(r, f);
+      beltFindings({ ...r, ...figures.get(r.id) }, f);
       continue;
     }
     if (r.kind === 'screw') {
@@ -1612,6 +1616,13 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
 
 // A belt drive's findings: what it is and its ratio, its length to cut and to buy, its tension, whether its runs rub
 // what they pass through the travel, whether it lies square, and what is left of the tensioner's travel
+// Each belt guide's figures from beltLoads (its carried mass, its push, what its carriage carries), by its id
+function beltFigures(s, belts) {
+  if (!belts && s.guides?.some((r) => r.kind === 'belt'))
+    throw new Error('guideFindings: a belt guide needs its loads, beltLoads(s) from lib/belts.mjs');
+  return belts?.guides ?? new Map();
+}
+
 function beltFindings(r, f) {
   const L = r.layout,
     S = L.sets,

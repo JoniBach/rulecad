@@ -60,7 +60,7 @@ import { wiresOf, wireChecks } from './wires.mjs';
 import { printedParts } from './list.mjs';
 import { taskOf, taskChecks } from './task.mjs';
 import { powerChecks } from './power.mjs';
-import { loadChecks, beyond } from './loads.mjs';
+import { loadChecks, beyond, plannedAccel } from './loads.mjs';
 import { gripChecks } from './grip.mjs';
 import { gaitOf, gaitChecks, gaitSequence } from './gait.mjs';
 import { boughtBuilt, boughtFindings, boughtSets } from './bought.mjs';
@@ -2650,8 +2650,10 @@ export function checkAssembly(s) {
   fittingFindings(s, f);
   panelFindings(s, f);
   serviceFindings(s, f);
-  beltLoads(s, { placeItems, jointValues, mul }); // (a belt's carriage pushed at its acceleration: a load on its joint, before the motor's checks read the loads)
-  guideFindings(s, f);
+  // (a belt's carriage pushed at its acceleration: a load on its joint, handed to the checks that read it. Nothing is
+  // written on the assembly, so these checks give the same findings in any order, #471)
+  const belts = beltLoads(s, { placeItems, jointValues, mul });
+  guideFindings(s, f, belts);
   if (s.generated) {
     const m = s.generated,
       [what, ...more] = frameText(m);
@@ -2673,9 +2675,9 @@ export function checkAssembly(s) {
   massFinding(s, f);
   runningChecks(s, f, { axisOf, placeItems, jointValues, mul });
   if (s.wires?.length) wireChecks(s, f, { placeItems, jointValues, mul });
-  motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project));
+  motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project), belts);
   powerChecks(s, f);
-  loadChecks(s, f, { placeItems, jointValues, mul });
+  const worked = loadChecks(s, f, { placeItems, jointValues, mul });
   // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
   const solved = frameChecks(s, f, { placeItems, jointValues, mul });
   // (each rail guide's error budget after the frame's checks: its beam's sag is the frame's own where it is solved)
@@ -2684,9 +2686,9 @@ export function checkAssembly(s) {
   // (each printed foot judged at the load the frame's solve puts on it, #378)
   footFindings(s, f, solved);
   sizeChecks(s, f, { placeItems, jointValues, mul });
-  gripChecks(s, f);
+  gripChecks(s, f, { accel: plannedAccel(s).accel });
   gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named), seamAdvice });
-  taskChecks(s, f);
+  taskChecks(s, f, { deflection: worked?.deflection ?? null, stretch: belts.stretch });
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references
   if (s.a.kind === 'plate') {

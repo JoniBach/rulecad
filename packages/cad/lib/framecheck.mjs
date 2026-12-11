@@ -21,7 +21,8 @@
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
-import { massesOf } from './loads.mjs';
+import { massesOf, plannedAccel } from './loads.mjs';
+import { loadsOn } from './belts.mjs';
 import { axisOf, workingSpeed, trainFrom, atCurrent, mountTorque } from './motors.mjs';
 import { joinStiffness, PANEL_DEFAULTS } from '@rulecad/frames';
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
@@ -617,7 +618,7 @@ export function frameModelOf(s, helpers) {
   // mounted on: each in every pose, one way and then the other (none says which way it acts). A belt's share of its
   // carriage's own weight along the travel is that weight, already on the frame, so it is not counted again
   const onJoints = [];
-  for (const l of motion.loads || []) {
+  for (const l of loadsOn(s)) {
     if (l.joint == null || l.beltWeight || !(Math.abs(l.value) > 0)) continue;
     const j = motion.joints.find((x) => x.id === l.joint),
       mt = j ? mountOf(j.child) : null;
@@ -2252,13 +2253,21 @@ export function excitesOf(s) {
       });
     }
   if (s.task?.speed) {
-    const acc = s.task.accel ?? FRAME_CHECK.ramp.value,
+    // (the acceleration the task is planned at, the figure cad check says and cad machine writes: the task's own, else
+    // what its motors give, else frame.ramp)
+    const planned = plannedAccel(s).accel,
+      acc = planned ?? FRAME_CHECK.ramp.value,
       t = s.task.speed / acc;
     excites.push({
       kind: 'move',
       what: `the task's moves, ramping to ${n3(s.task.speed, 1)} mm/s in ${n3(t, 3)} s`,
       Hz: 1 / t,
-      from: s.task.accel != null ? "the task's speed and accel" : "the task's speed and frame.ramp",
+      from:
+        s.task.accel != null
+          ? "the task's speed and accel"
+          : planned != null
+            ? "the task's speed and the acceleration its motors are planned at"
+            : "the task's speed and frame.ramp",
     });
   }
   return excites;

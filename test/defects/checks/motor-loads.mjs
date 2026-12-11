@@ -6,7 +6,7 @@
 import jscad from '@jscad/modeling';
 import { motorModel } from '@rulecad/motors';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
-import { motorChecks, carriedMasses } from '../../../packages/cad/lib/motors.mjs';
+import { motorChecks } from '../../../packages/cad/lib/motors.mjs';
 import { accelChecks } from '../../../packages/cad/lib/loads.mjs';
 
 // the axis along +y: a frame whose z is the world's y
@@ -38,6 +38,6 @@ export const check = ({ motor, arm: [L, w, h], out = 12, loads = [] }) => {
     found = [],
     f = (level, text, card, extra = {}) => found.push({ level, code: extra.code, text });
   motorChecks(s, f, helpers, 'pla');
-  accelChecks(s, f, helpers, carriedMasses(s, placeItems(motion, jointValues(motion)), 'pla'));
+  accelChecks(s, f, helpers);
   return found.filter((x) => /^motor\.(torque|holds|speed|accel)$/.test(x.code));
 };
