@@ -78,7 +78,7 @@
         "rotate": { "type": "array", "items": { "$ref": "#/$defs/expr" }, "minItems": 3, "maxItems": 3, "description": "Turns the part into the problem's frame first, for a part drawn as it prints: degrees about x, then y, then z (as JSCAD's rotate)" },
         "move": { "type": "array", "items": { "$ref": "#/$defs/expr" }, "minItems": 2, "maxItems": 3, "description": "Then moves it, in mm" },
         "cell": { "$ref": "#/$defs/expr", "description": "Analyse on cells this size (mm) rather than the problem's: finer, to check a final shape" },
-        "min_safety": { "$ref": "#/$defs/expr", "description": "Fail if any load case's safety factor (strength, or fatigue strength where the material has one, over the peak stress) is below this" }
+        "min_safety": { "$ref": "#/$defs/expr", "description": "Fail if any load case's safety factor (strength, or fatigue strength where the material has one, over the peak stress) is below this. Without it, a factor under 1 (predicted to break) warns" }
       }
     },
     "part": {
