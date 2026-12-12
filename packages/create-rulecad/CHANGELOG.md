@@ -5,6 +5,78 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.7.0: The new workspace's AGENTS.md says what to do when an analysed part is predicted to break; The drawing arm checks clean at every sheet it offers, and its torques and bend follow its links; The new workspace's AGENTS.md shows a panel with its slot nuts; the package no longer ships the arm's test drawing, which every workspace writes for itself; The arm's and leg's streamer stops homing at a dead switch, and the sender ends a job on a lost board or Ctrl-C; new workspaces get cad 0.14
+
+### Changed
+
+- A new workspace now asks for `@rulecad/cad` 0.14 (`^0.14.0`), so it has this release's checks and its security
+  fixes to the sandbox a design runs in, listed in cad's changelog. Upgrading: a workspace made before keeps the cad it
+  asked for; raise `@rulecad/cad` in its `package.json` to `^0.14.0` and run `npm install`. A design that passed may
+  then warn or fail where cad's changelog says. No printed size moves.
+
+- A new workspace's `AGENTS.md` (the cad package's, copied in) now says that `cad check`'s warning that an analysed
+  part is predicted to break (`fea.strength`, a safety factor under 1) is to be reported and put right, with a
+  stronger part or a smaller load and then a `min_safety`, never by lowering the load to pass. Upgrading: nothing to
+  do; an existing workspace keeps its own copy. No printed size moves.
+
+- A new workspace's `AGENTS.md` (the cad package's, copied in) shows a panel with `"nut": "roll-in"`, a slot nut that
+  goes in through the slot's opening, as a closed bay needs. Upgrading: nothing to do; an existing workspace keeps its
+  own copy. No printed size moves.
+
+- Homing stops at the joint's travel. An unplugged or broken end switch reads as open, so a home used to drive its
+  joint into its end for a full minute (the arm's `out` joint 355 degrees on 241 of travel). The sender now gives each
+  home the most steps it may take, the joint's travel from the machine description and 10%, and the streamer stops
+  there with `error: endstop not found after <n> steps`. A home also waits for a pen move's or a wait's time to pass,
+  as `d` does, and a `!` stops a home under way.
+- The sender waits for the streamer's `streamer ready` before it sends the job (a board that did not restart as the
+  port opened, as on a second job, must answer `?` instead), and for each answer only as long as the board can need (the time of what can be ahead of that line on the board, a quarter more, and 2 s). A board that falls
+  silent (`no reply from the board`), restarts mid-job (`the board restarted at line <n>: its position is lost, home
+  again`) or loses its port, an error answer, and Ctrl-C each end the job: the sender sends `!` (stop) and `d` (drivers
+  off), waits for them to be written, and exits with an error naming the line. A `!` now goes ahead of a line the
+  streamer is holding for room in its queue.
+
+Upgrading: flash the new streamer (`firmware/arm` or `firmware/leg`) and copy the new `send.mjs` and `STREAMER.md` into
+an existing workspace's machine project. A streamer flashed before still homes with the new sender, with its 60 s limit
+alone. A job on a slow serial link may now stop where it used to wait: the bench test times your board's link. No
+printed size moves.
+
+### Fixed
+
+- The arm's and the leg's sun and planet gears print without supports. Printed gear down, the sun's bore steps from
+  the round of the motor's shaft to its flat, and that step hung as a ledge (`cad check arm/sun` warned of a ledge at
+  z 3.6): a 45° cone now eases the round into the flat. The planet's top step's teeth reach 0.75 mm past the root of
+  the wider step under them and hung over its tooth gaps (three ledges at z 8): their undersides are now trimmed by a
+  45° cone up from that root, in place of the 0.25 mm chamfer, so the top step's teeth are up to 0.75 mm shorter at
+  their lower edge.
+- The forearm prints without supports. Its four screw-head seats in the boss, flat roofs over a counterbore printed from
+  the bed, each get a breakaway plug one layer under the roof (a support part: snap the plugs out after printing). The
+  boss grows from 46 to 48 mm across and the yoke runs 1 mm further past its bolts (`reach` 7 to 8 mm), so a
+  millimetre of wall stands round each head's seat where there was none. The leg's shin, which bolts to the knee's
+  output the same way, gets the same plugs and the same 48 mm boss (from 46): `cad check leg/shin` warned of four
+  ledges at z 4.4.
+- `--sheet a6` is refused, saying why: its 80 mm forearm is too short to hold the pen holder clear of the elbow or to
+  carry the elbow switch's flag, so an A6 arm neither assembled (`cad check arm/arm` failed) nor printed without
+  supports. Draw on an A6 sheet with the A5 arm, inside whose reach it fits.
+- A resized arm's `shoulder_torque`, `elbow_torque` and `deflection` are worked out from its own links and far corner,
+  with their working in each rule's `source`, where they kept the A5 arm's figures: an A4 arm needs 0.28 N m at the
+  shoulder (0.22 before), 0.09 N m at the elbow (0.08) and bends 0.059 mm (0.02). The assembly's description names
+  the sheet, and the sheet's rules read "An A4 sheet" where they read "A A4 sheet". An A5 arm's figures are unchanged.
+  The larger bend counts in an A4 arm's error at the pen: `cad check arm/arm` now puts its worst at 0.36 mm (0.32
+  before), so an A4 arm needs `--accuracy 0.4` or more to pass `task.accuracy` until its play is measured; at the
+  default 0.3 mm it failed before this change too.
+
+Upgrading: a new workspace gets these parts; in an existing one, copy `sun.js`, `sun.json`, `planet.js`,
+`planet.json`, `forearm.js` and `forearm.json` (on a leg, `shin.js` and `shin.json` in place of the forearm's) from a
+new workspace's machine project, and for an A4 arm the three figures from its `rules/arm.json`. Printed sizes move:
+the sun's bore (0.5 mm of cone into the flat), the planet's top step's teeth (up to 0.75 mm off their lower edge), the
+forearm's boss (48 mm across, from 46) and yoke (1 mm longer), and the shin's boss (48 mm across, from 46). Nothing
+else on the arm or the leg moves.
+
+- The package carried `machines/arm/projects/arm/drawings/test.svg`, a leftover from testing: `--machine arm` has
+  always written that drawing afresh, sized to the sheet chosen, over the copy. The copy is gone and the folder is made
+  when the drawing is written. Upgrading: nothing to do; a new `--machine arm` workspace has the same test drawing as
+  before. No printed size moves.
+
 ## 0.6.2: The template's agent guide says how to read a peak stress beside a support or load; new workspaces get cad 0.13; The workspace's notes for agents say to report a rod guide's sag and a lead screw's buckling and whip
 
 ### Changed

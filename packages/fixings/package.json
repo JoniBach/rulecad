@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/fixings",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Screws, nuts, washers and inserts from rule sets, and the holes and seats they need in printed parts: a fixing as a model with sourced figures, holes sized by what they are for, counterbores, countersinks, nut pockets and insert bosses that print without supports, light solids of the hardware for an assembly, threads cut for printing, and first sums for a joint (engagement, stripping, preload, seating, the sold length that fits).",
   "type": "module",
   "exports": {
@@ -48,6 +48,6 @@
   },
   "dependencies": {
     "@rulecad/rules": "^0.7.0",
-    "@rulecad/shapes": "^0.7.1"
+    "@rulecad/shapes": "^0.8.0"
   }
 }

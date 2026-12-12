@@ -4,6 +4,45 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.5.0: seating() holds the pressure under a head to half the strength of what it sits on, as cad's seat check does; snapPin says that it only draws, and where its check is; Torques are in N·mm, as in every design library of the kit
+
+### Fixed
+
+- `seating()` passed a head as within up to the full strength of what it sits on, with no margin, though a strength
+  is an estimate and a torque's clamp scatters by a quarter to a third, so it told a caller a head was fine at twice
+  the pressure cad's seat check warns about. It now holds the pressure to `fixings.load_margin`, as cad does: at or
+  under half the strength it passes, between half and all of it it warns (naming the most to tighten to, half what
+  the seat takes bare, and the washer where that brings it under half), and over all of it it fails, even where the
+  washer would bring it within (it used to warn: the bare head crushes the part as it is done up). `within`, and the
+  washer's `within`, now mean at or under half the strength.
+- Upgrading: `limit` and `most` do not move: they are still the full strength and what the seat takes at it, and a
+  caller that tightens to `most` divides it by `fixings.load_margin` itself. A seat that used to pass at more than
+  half its strength now warns, and one over its strength that a washer would have brought within now fails. The
+  torques frames and cad name for a seat do not move, and no printed size moves.
+
+- `snapPin` draws a snap pin from plain figures and checks nothing: a pin whose halves would bend past what the
+  plastic takes is drawn all the same. Its description and the README now say so, and point to `snapPinModel` (the
+  halves' strain at the barb) and `pinModel` by name (held to `fixings.snap_pin_brief`, finding `pin.strain`) for the
+  check. In a rulecad design, `cad check` now runs that check on each snap pin drawn through `v.fixings` or
+  `v.flexures`.
+
+For someone upgrading: nothing changes in what the package draws or works out. No printed size moves.
+
+### Changed
+
+- Every torque `@rulecad/fixings` takes or gives is now in N·mm (newton millimetres), not N·m: `preload`'s and
+  `seating`'s and `screwLoad`'s `torque`, the `torque` they give back (`preload`'s `torque` and `full.torque`,
+  `torqueFor`'s `torque`, `seating`'s `most.torque` and `most.washerTorque`, `screwLoad`'s `preload.torque`), and
+  `screwGroup`'s `moment` and `turns`. The design libraries work in newtons, millimetres and MPa, and `@rulecad/gears`
+  and `@rulecad/flexures` already gave torque in N·mm, so a figure handed from one to the next was a thousand times
+  out with every check passing (issue #493). The findings say a torque in N·mm with N·m beside it, the unit on a
+  torque wrench: "500 N·mm (0.5 N·m) on an M3 screw".
+- A tightening torque under a hundredth of what tightens the screw fully (1,313 N·mm on an M3), or under half a N·mm,
+  is refused, saying the unit: it is a figure in N·m given by mistake far more often than a tightening.
+- Upgrading: multiply every torque you give by 1,000 (`preload('M3', { torque: 0.5 })` is now
+  `preload('M3', { torque: 500 })`), and read every torque given back as N·mm: figures in the old unit now differ by
+  1,000. A torque in N·m now is refused rather than read as N·mm. No printed size moves.
+
 ## 0.4.1: follows @rulecad/rules 0.7.0
 
 ### Changed

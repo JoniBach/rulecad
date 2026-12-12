@@ -1,5 +1,11 @@
 # Changelog: @rulecad/versions
 
+## 0.4.1: follows @rulecad/variables 0.6.0
+
+### Changed
+
+- Takes @rulecad/variables 0.6.0.
+
 ## 0.4.0: Stricter classes for tweak ranges and rule sets
 
 ### Changed

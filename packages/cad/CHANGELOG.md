@@ -5,6 +5,419 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.14.0: An analysed part predicted to break warns in cad check, with or without min_safety; A kept build or finite-element result is made again when the cad code it was made by changes; cad clone writes each 3D model only to its own file under models/; A declared load's mass is counted in joint.moment, link.deflection and the carriage checks, as in the motor checks; Exports stand centred on the bed and name the design's material, and cad export --stl writes an STL; A screw into a printed thread drawn for a smaller screw fails fasten.end, and no fasten.load passes beside a failed end; Motor, load, wire, power, frame and problem figures are range-checked, and refusals name the file and field; cad keeps torque in N m where @rulecad/fixings now works in N·mm; Guides, drives and bought fittings on a frame read the workspace's own copies of their rule sets; A design file or project folder that is a link out of its project is stopped before it runs; cad machine writes the acceleration cad check plans, and refuses an arm whose motors stall; Motor, load and power checks name the figures they rest on; one lead-screw formula; panel clips take nuts that load; cad optimise judges a stress limit at the part's surface, and warns when the part is still over it; A sandboxed design can no longer hide the files it imports from its kept build, a release or the raw-number check; A sandboxed design can no longer make a package it imports read a file for it; A sandboxed design can no longer hand back forged mechanism stages, or board routes, for a later version of itself; Files are held to every rule their schemas give, and a malformed assembly is refused by file and field; A snap pin a design draws itself is held to the same strain limit as a named one; The object schema takes only plain numbers for a tweak range's ends
+
+### Fixed
+
+- `cad check` gave an analysed part's strength finding (`fea.strength`) only as information when its `analysis` set
+  no least safety factor (`min_safety`), whatever the factor: a part whose peak stress was over its plastic's strength,
+  so predicted to break, passed with a line of information. Now, without `min_safety`, a safety factor under 1 (against
+  the strength, or the fatigue strength where the plastic has one) warns, saying the part is predicted to break and how
+  to hold it to a factor with `min_safety`. A `min_safety` under 1 that lets such a part pass warns the same way,
+  saying to raise it to 1 or more. Where the peak is beside a support or load held at a few points, the peak
+  beside it is the one judged, as with `min_safety`, and the finding says so. Upgrading: a design whose analysis has
+  no `min_safety` and a factor under 1 now warns in `cad check`; with a `min_safety` of 1 or more nothing changes, nor
+  does a factor of 1 or more. The kit's bench lever plate (`examples/bench`, 0.917 times its strength at the full test load) now
+  warns, as its README explains. No printed size moves.
+
+- cad keeps each part's build in `.cache/` under a key that holds everything the build is made from, so that an old
+  part is never used after a change. The key held cad's `design.mjs`, `fixings.mjs` and `frames.mjs`, but a build also
+  runs through `designshapes.mjs` (what a design's `v.shapes` and its printer-aware helpers are), `parts.mjs` (how a
+  build's parts are named and handed over), `packed.mjs` (how a kept build is written and read back) and the
+  sandbox's runner, `sandbox-run.mjs`, which sets up `v` for a sandboxed design with its own copy of that code. A cad
+  upgrade that changed one of them left every kept build in place, and `cad check`, `cad export` and model links went
+  on using parts the old code had made until the design itself was edited. Those modules are now in the key.
+  `design.mjs` lists them by name (`BUILD_MODULES`), and a test follows every module a build runs through and fails
+  on one that is neither in that list nor left out with a reason. The rest of cad's code is left out on purpose: a
+  module that only checks or reports (`loads.mjs`, a check's wording) does not change what a build makes, so it keeps
+  every kept build.
+- A kept finite-element result (a printed clip's stress, a bent link's, a motor mount's: `.cache/clip`, `.cache/link`
+  and `.cache/mount`) was kept by the code of `@rulecad/fea` that solves it, but cad's own share of the sum (how the
+  part is filled with cells, held and loaded: `clipStress` and `linkFE` in `loads.mjs`, `mountFE` in `motors.mjs`, and
+  `solidFill` in `optimise.mjs`) was kept only by a version number someone had to remember to raise. Those functions,
+  and the helpers they call, are now in each result's key, without their comments and blank lines. A change to the
+  checks around them in the same modules keeps every kept result. A test follows what each function calls and fails
+  on one of cad's own that is not in the key.
+
+For someone upgrading: no finding changes and no printed size moves. Every kept build and every kept finite-element
+result is made again once after the upgrade. For most designs that is a few seconds a part: the bench's gears project
+(eleven objects) took about a minute cold, against ten seconds warm. A flat mechanism's kept stages (`.cache/stages`)
+and an optimisation's kept densities are not made again. Continuous integration's dimensions job finds its shared
+cache cold once, on the first run after this change.
+
+- Security: `cad clone` named each 3D model's mesh file after the model's path as the board gives it, split at `/`
+  only. On Windows a backslash is a folder break too, so a board from someone else with a model path such as
+  `${KIPRJMOD}/x/y/a\..\..\..\projects\home\objects\box.wrl` could overwrite a file of the workspace (a design, an
+  assembly, a rule set) with model data. The path is now split at `/` and `\`, and the name and the KiCad library folder
+  are made plain: letters, digits, `.`, `-` and `_`, no dot at the start or end, no name Windows keeps for a device
+  (CON, NUL, COM1 get a `_` after them), at most 100 characters. A model from KiCad's library with no folder, or `..` as
+  its folder, goes in `models/kicad/other/`, and two models that would share a file are told apart with `-2`, `-3`
+  after the name. A model is never written over a file already in `models/` that holds another model (from an earlier
+  clone of another board) or a file of your own: it is given a name of its own; a clone of the same board again keeps
+  its file. Upgrading: a model whose name was already plain keeps its file (the kit's examples are unchanged); a
+  clone of a board whose model names held other characters writes them under the new names, which its rule set records.
+  No printed size moves.
+
+- A load an assembly declares with a mass (`"loads": [{ "mass": 2, "at": "fore.tip" }]`, a tool on an arm's end) was
+  counted by the motor checks but not by `joint.moment` (what a joint's bearings or printed clips take) or
+  `link.deflection` (how far the links bend): those counted the parts and the task's payload only, so a bearing or an
+  arm that was fine bare passed however heavy the declared load. All of them, and the guides' carriage checks, now read
+  one list of masses (the parts as drawn, the bought parts, each load declared with a mass, and the task's payload less
+  what is declared at the tool, so it is counted once), and each finding says what it counted: `counted: the parts' own
+  412 g, 2000 g declared, 100 g of payload`, with the same figures under `values.counted`. A guide's carriage now also
+  counts the task's payload, which it left out before. The joint checks now read the parts' centres at the pose the
+  parts were built at, as the motor checks do (they read them at the assembly's `pose` before, which differs only when a
+  check is run at another pose).
+- Upgrading: where an assembly declares a load with a mass, `joint.moment`'s force and tipping moment, `link.deflection`'s
+  drop at the tool and `assembly.frequency` rise, and a joint that passed may now warn or fail: give it a stouter
+  bearing, or a lighter load. Where a load is declared at the tool and the task also gives a payload, the payload is no
+  longer counted on top of it. No printed size moves.
+
+- `cad export` moved a design's own origin to the bed's centre, so a part drawn from its corner hung off the plate (a
+  35 × 200 × 48 mm part from 0 spanned y 128 to 328 on a 256 mm bed) although `cad check` said it fit. Each object
+  now stands on the bed (its lowest point at z = 0) with its middle at the bed's centre, on the project's printer's
+  bed (its `bed` rule; 256 mm without one). A plate (`cad plates`, a hand-made `kind: "plate"`, `cad kit`'s plates,
+  the jigs of `cad beams --jigs`) keeps its layout, the whole centred; objects that overlap as drawn are laid side by
+  side in rows 5 mm apart, and a set that cannot fit one bed is refused, saying so.
+
+- `fasten.end` took a hole for a thread drawn to print when it measured like one, without asking whether the thread
+  was drawn for this screw. A screw into a thread printed for a smaller one (an M10 screw into a thread printed for M8,
+  tips about 7.1 mm across) passed, and its strength was worked as a whole thread, though the screw would cut the
+  plastic away to go in. It now fails when the thread's tips are narrower than this screw's own thread is drawn (the
+  narrower of the two fixings draws, for a printed bolt and for a bought screw), less `FASTEN.size`, and names the
+  thread the tips look drawn for and the screw that fits it. A thread drawn for a printed bolt, a little narrower than
+  one for a bought screw, still passes. The fail for a thread drawn for a larger screw (since #710) now names the
+  thread it looks drawn for too, and now holds for a printed bolt as well as a bought screw: an M8 printed bolt into a
+  thread printed for M10 passed before, though its teeth reach nothing.
+- `fasten.load` was worked out, and could pass with a margin, beside a `fasten.end` that failed (a clearance hole with
+  no nut, a thread for another size): a figure with nothing behind it. Where any of a joint's screws fails
+  `fasten.end`, `fasten.load` is now a note saying the load is not worked out until the end is put right.
+- Upgrading: a design whose screws go into printed threads drawn for a smaller screw now fails `cad check`; use the
+  screw the thread is drawn for, or draw the thread for this screw; so does a printed bolt into a thread printed for a
+  larger one. A joint with a failed end, which failed already, shows its load as a note in place of a margin. No
+  printed size moves, and the kit's examples keep their verdicts.
+
+- A figure out of the range it makes sense in is refused by its file and field, rather than worked into a confident
+  nonsense finding: a motor's `speed`, `margin`, `current` and `deflection` (above 0) and `duty` (above 0, up to 1);
+  a lead screw's `lead` and `diameter`; a belt's `teeth`, `pitch` and stretch figures; a load's `mass`; a wire's
+  `current`; the power's `margin`; `frame.limit`; and a problem's `cell`, `stress`, `strain` and `thickness` (above
+  0). A number as written fails the schema check (`schema`, naming the file and field); an expression that comes out
+  of range is refused when the assembly or problem is read. A lead screw of diameter 0 used to give a torque of
+  -1e18 N, a frame limit of 0 "Infinity times over".
+- A motor's `speed`, `margin`, `duty` and `deflection` are read as expressions, as the schema types them: a speed of
+  `"300"` is 300 rpm, no longer refused as a string. A deflection that does not read (`"oops"`) is refused naming the
+  field; it was checked against 0.2 mm without a word.
+- `"gravity": [0, 0, 0]` is refused by the file and field (it gave a tipping moment of NaN N m).
+- A problem file whose cell is larger than its space, a load with a force of all naught, or a stress limit of 0 is
+  refused naming the file and field (each used to end in "cell 0's stiffness is NaN" or "(got undefined)").
+- A frame option that does not read names its field (`frame.limit: "abc": ...`), not only the expression.
+- A device mount at a percentage address (`rail.front@50%`) builds, at the same place as in mm; it stopped the check
+  with "can't read %".
+- Inside a generated frame, refusals number the assembly's own fastens and joins by their place in its file (the only
+  join is `join 1`, no longer `join 17`), and the frame's own as "the generated frame's join 3"; an address past the
+  end of a beam names the beam item, its profile and its length (`"x3.top.1@400" is past the end of x3
+  (profile-2020-misumi-hfs5 x 300)`).
+- A printer rule set that is there but does not resolve (a bad reference) is refused when a design is built, naming
+  the set, its file and why; it was dropped as if no printer were set, and the design drawn for none.
+
+Upgrading: an assembly or problem with one of these figures out of range, or a printer rule set that does not resolve,
+now fails with a reason where it used to give strange findings; put the figure right. Refusals inside a generated
+frame carry different numbers. No printed size moves.
+
+- A rods guide read its rods, its lead screw's nut, the screw's ball bearings, the coupler, the motor and the endstop's
+  switch from the kit's own rule sets, never the workspace's copies in `rules/`; a linear bearing of the workspace's
+  own (`"bearing": "lm10-mine"`) was refused; a rail of the workspace's own was not read either. So a figure you had
+  measured into your copy (`cad measured`) was ignored by these checks and the kit's used. They now read
+  `rules/<set>.json` first, as every other check does: cad hands @rulecad/frames the workspace's sets of every part a
+  rail guide, a rods guide, its screw drive, its endstop or a bought fitting reads (rail, rod, linear bearing, nut,
+  bearing, coupler, motor, switch), beside the profile, slot, slot nut, material, thread, fitting, joins and lead screw
+  sets it handed before. A wheels guide and a belt drive still read their wheels, eccentrics, belts, pulleys, idlers and
+  the belt's motor from the kit's sets: that is to be put right separately.
+- A bought fitting of the workspace's own placed at a beam's address (`{ "bought": "my-end-cap", "at": "x1.a" }`)
+  stopped `cad check` with "no bought fitting": it is now judged on the beam like the kit's.
+- The findings that rest on one of those sets name it `(your own set)` where the figure is the workspace's copy's
+  (`guide.travel`, `guide.rating`, `guide.drive`, `guide.coupler`, `guide.endstop`, `rods.span`, the printed parts'
+  own findings and `fitting.fit`), and `guide.travel`'s and `guide.drive`'s `refs.own` list them. `guide.endstop` now
+  names the switch's set beside its item.
+- Upgrading: in a workspace whose `rules/` holds a set of one of those parts (a motor's set copied there by a design's
+  `uses`, say), every build whose design uses frames (`v.frames`) is made again once, because the sets cad hands frames
+  are part of each build's key (a release of such a design records those sets' files with it too). Where the workspace
+  holds copies of these sets whose figures differ from the kit's, the guide's printed holders, carriage, motor plate and
+  endstop mount are drawn from your figures, so their printed sizes move, and a check may now pass, warn or fail
+  differently; where it holds none, nothing moves.
+
+- Security: in the sandbox a design reads, of the workspace, only its own project. A project folder that was itself a
+  link to another project of the workspace (`projects/second` a link to `projects/home`) ran its designs with that
+  other project readable, so a workspace from someone else could read your other projects through it. Such a design
+  is now stopped before it runs, with code `workspace.outside`, naming the link; so is one whose `projects` folder is
+  a link to another folder of the workspace. A design file, or its `objects` folder, that is a link to a file outside
+  its project (another project's design, a file in `projects/`, or one at the top of the workspace, which made the
+  folder holding the workspace readable) is stopped the same way, and the refusal now says what to do. It is stopped
+  even where a build of it is kept from before (made by an earlier cad, or before the link was put in): that build is
+  not used. Likewise a link anywhere else in the project (a file the design imports, its `.json`, a data file, a
+  folder) to what a design may not read, which a run already refused: it is now refused before a kept build is used
+  too, including one kept by a run outside the sandbox (`CAD_TRUST=1`). Two kinds of link the look through the
+  project missed are now refused the same way: a hard link (a file of the project that is a second name for another
+  project's file, or one of yours), and any link in a folder of the project that can be passed through but not
+  listed (such a folder is now refused itself, since what is in it can't be looked at).
+- A design file that is a link to another design of the same project (`objects/tray.js` a link to
+  `objects/sub/real.js`) still runs. The files it imports are now found beside the real file, as Node finds them: the
+  raw-number check had read a file of the same name beside the link instead, and failed the design on numbers in a
+  file it never imported, and the build's key and a release's record named that file too.
+- An imported file the raw-number check can't read (gone since the build) is now a plain `lint.numbers` failure that
+  names the file, never the system's own "ENOENT" error.
+- Still open (issue #792): a design file placed directly in `projects/<name>/`, with no `objects/` folder, is still
+  given every project of the workspace as its own, so it can import their files; its fix comes in the next release.
+  Until then keep every design in its project's `objects/` folder, and look for a stray `.js` file at the top of a
+  project folder from someone else before running it.
+
+For someone upgrading: a design whose file, `objects` folder, project folder or `projects` folder is a link to
+something outside its project has to be copied into the project, in the link's place; so does a file of the project
+with a second name (a hard link), and a folder of the project whose files can't be listed has to be made listable
+(`chmod u+r`) or taken out. No printed size moves.
+
+- `cad machine` (and `cad plot`, which reads the machine description) wrote 500 mm/s² as the task's acceleration
+  whenever the task gave none, although `cad check` plans it from the motors' limits (`task.time`: "planned at 14483").
+  The check wrote its plan onto the built assembly and `cad machine` never runs the check, so the description handed to
+  the firmware ignored what the motors can do, even when every motor stalls. Both now read one function that works the
+  plan out (lib/loads.mjs `plannedAccel`), and the description carries the same figure as the check.
+- The motor diagram beside the preview (`cad preview`, lib/motorsvg.mjs) left a belt's push out of what the motor works
+  against: it now counts it, as `motor.torque` does.
+- The frame's `frame.frequency` reads the planned acceleration for the task's moves wherever it is worked out (`cad
+  size` too), not only after the motor checks had run; its source now says "the acceleration its motors are planned at"
+  where the task gives no `accel`.
+
+- A lead screw's efficiency is now worked out as the t8-screw rule set works it out, tan(a) / tan(a + atan(f / cos 15°))
+  with a the lead angle at the pitch diameter, in place of a formula at the outside diameter with no flank angle. A T8
+  at the set's friction of 0.15 now passes 66.1%, 52.4% and 36.4% at leads of 8, 4 and 2 mm (it was 64.7%, 50.3% and
+  34.2%). A screw guide hands the screw's pitch diameter and flank on from its set (`@rulecad/frames` `rodsLayout`). A
+  hand-written `leadscrew` may give `pitch_diameter` and `flank`; with none, a T8's are taken (1 mm under the diameter,
+  15°), and with no `friction` the set's 0.15 in place of 0.2.
+- A panel's clips with no `"nut"` take the first slot nut that goes in through the slot's opening, of the clip's own
+  thread (drop-in, then roll-in, hammer, t-bolt), in place of a slide-in nut. A bay's beams are shut at both ends by the
+  beams across them, so the README's panel on any closed bay failed `frame.nut` for every clip and `assembly.order`,
+  and `cad kit` refused to write the kit. The README's and AGENTS.md's panel example now shows `"nut"`.
+
+- `cad optimise` printed a stress-limited layout's peak against its limit at the cells' centres, and the surface
+  peak (what `min_safety` reads) beside it without a verdict, so a part two thirds over at its surface read as within
+  its limit. topopt now judges the limit at the surface, away from supports and loads, and optimises a part over it
+  there again under a lower limit; `cad optimise` says where the surface peak is, whether it is beside a support or
+  load (with the peak away from them, as the analysis says it), the lower limit held when the part was optimised
+  again, and warns with the figure and by how much when it is still over.
+- Upgrading: a stress-limited problem whose surface read over its limit is optimised again the first time it is run
+  after this release, and may come out heavier (more material, so its printed size moves) and take two or three
+  times as long. The kit's examples have no stress-limited problem.
+
+- Security: a design run in the sandbox (the default for every workspace) told cad which files of its project it had
+  imported, in the reply it sends back, and cad kept its build only while those files read the same. The design runs in
+  the same process as the code that writes that reply, so a helper it imports could leave itself out of the list (by
+  wrapping `JSON.stringify`). Its build was then kept as if it imported nothing: once that helper was replaced by a
+  plain one (a `git pull`, a fix someone sent), `cad check`, `cad export` and a model link still used what the hidden
+  helper had made, while the files a reviewer read were plain. A release left the helper out of its record of what
+  the design read, and the raw-number check never read it. cad now works the list out itself: the files the design's
+  code imports by a path, and those they import in turn, with every file of the project the sandbox's import hooks saw
+  it reach as it ran (an import whose path is built as the design runs among them: the hooks write each down a pipe of
+  their own, which the design has no way to write to or take a note back from). A reply whose own list names a
+  file the hooks never saw, or one that is not a file of the project, is refused (`design.sandbox`), as other replies
+  cad never makes are. And a sandboxed design's kept build is used only while
+  every file of its project reads as it did, so a file it imports, by any path, can't change without the build being
+  made again. The one exception is what cad writes there itself: the assembly and
+  plate files directly in the project's `assemblies/` folder (`assemblies/<name>.json`, plain files: a folder or a
+  link with such a name is counted by what is in it or where it leads, as anywhere else) are counted by their names
+  alone, not what they hold, so that a plate packed again or an assembly edited does not build every part again (a
+  new one, or one taken away, does). That is sound only while a design can't read those. Two ways a design had to make
+  Node read a file without an import are taken away in the sandbox: `process.setSourceMapsEnabled` (with it, Node
+  read the file a module's last comment names as its source map, and an error's message then showed what that file held) and
+  `process.chdir` (which told whether a path is a folder, a file or nothing). And an import whose path is a `.json` file
+  directly in `assemblies/`, or leads through one, is now refused (`design.sandbox`), however it is spelled and
+  whether or not the file is there, and by another name a disk may give it (other letters in capitals; on a Windows
+  disk, which may be plugged into any machine, a short name such as `ASSEMB~1/KIT~1.JSO` or a stream such as
+  `kit.json:x`). An ordinary name with a `~` or `:` in it (`data~v2/t.json`, `assemblies/my~helper.js`) is not
+  refused. Every other file there (a helper, a `node_modules` folder) is still the design's to import, and in the key.
+  An import whose path leaves the project's folder is refused before Node looks for it, even where it would lead back
+  in (the project's folder in other capitals, a link elsewhere in the workspace), as is a name with a NUL in it, so
+  the answer is the same whether or not a file is there. A design may still tell whether such a file is there by a
+  way only Node's own look-up answers (a copy of an allowed package kept in the project whose `package.json` names one
+  as its `main`), never what it holds; as the names are in the key, a part made from that answer is built again when
+  one appears or goes. Nor can a design have a package it may import read such a file for it: issue #779 closed that
+  way (see sandbox-prototype-reads-779.md). Each of the project's files is read a piece at a time, never whole into memory,
+  and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
+  1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
+  The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was
+  the folder above where the design's file really is: a project whose `objects` folder was a link to the project itself
+  let its designs import any other project's files, which the kept build, the release's record and the raw-number
+  check never named. Such an import is now refused, as any import from outside the project is.
+
+For someone upgrading: builds kept before are made again once. After that, an edit to any file of a project builds
+that project's sandboxed designs again, where before only the designs that import the edited file were (a trusted
+workspace, `"sandbox": false`, keeps the narrower rule). A build is known by a different hash in the sandbox than in
+the tool's own process, so the print checks are worked out again once where a workspace switches between the two. A
+design that imported a `.json` file directly in its project's `assemblies/` folder is now refused, as is one whose
+path there is shaped as a Windows short name (`ASSEMB~1/KIT~1.JSO`) or names a stream (`kit.json:x`): move what it
+reads to a file of its own (in `objects/`, say). A design that calls `process.setSourceMapsEnabled` or
+`process.chdir` now finds them gone (an error "is not a function"): neither has any use in making a shape. An import
+that leaves the project and comes back into it (`../../Demo/`
+for `demo`, or through a link elsewhere in the workspace) is now refused before Node looks for it; most such paths
+were refused before too, once Node had found them. A path that climbs out and back in must spell the project's folder
+exactly as it is on the disk (`../../demo/objects/box.js` still works), or better, not climb out at all (`./box.js`). The first run after cad writes a
+new plate or assembly (or one is taken away) builds the project's sandboxed parts again and packs every plate again,
+once: about 20 seconds for a project of six gears. The raw-number check and a release's record now also name a file the design's code imports by a path on a line that did
+not run (an import inside an `if`). No printed size moves.
+
+- Security: a design in the sandbox could read a file without importing it, so the import hook never saw the read. It
+  set `Object.prototype.locateFile` (or changed `URL`) and asked for the Manifold engine (`ops('manifold')` from
+  `@rulecad/shapes`) or a lamina mechanism (`@rulecad/flexures`); manifold-3d's loader, which takes the path of its own
+  `.wasm` file from such an option, then read the file the design named, and the design got the bytes through a
+  wrapped `WebAssembly.instantiate`. A plate or assembly file in the project's `assemblies/` folder read this way left
+  the part stale after the file was edited under the same name (`cad check` and `cad export` kept the old size), and a
+  file outside the project the sandbox may read (the workspace's `package.json`) was named neither in a release's
+  record of what the design read nor by the raw-number check. A board design could do the same through the copper
+  pour solver that pours a board's planes. Now the sandbox loads each of these before the design runs, and each is
+  kept and never read again, so the design has nothing left to redirect; `@rulecad/shapes` and `@rulecad/flexures`
+  also give manifold-3d's loader options that inherit nothing. The README's sandbox table, which says a design reads
+  files only by importing them, is now true.
+- Every kept build is made again once (the sandbox's runner is part of each build's key). Each sandboxed run takes a
+  little longer to start: a few tens of milliseconds, and for a board about half a second more, as the copper pour solver is loaded too.
+  Nothing a design builds changes; no printed size moves.
+
+- Security: a flat mechanism's slow stages (its physics, its flood's probe) are worked out as the design runs, and a
+  design run in the sandbox (the default for every workspace) hands them back for cad to keep. The design runs in the
+  same process as `@rulecad/flexures`, so it could change `JSON.stringify` or `crypto.subtle.digest` and hand back,
+  under the keys of its own failing mechanism, the results of a passing one. cad kept them in a folder named by the
+  design's path alone, so once the design was replaced by a plain one at that path (a `git pull`, an edit, a fix
+  someone sent), the plain one read them and its check passed a leaf that jams. Now a sandboxed design's stages are
+  kept for its code as cad reads it: the design's own file and every file of its project its code imports by a path,
+  and those files' imports in turn, and every file of a `node_modules` folder inside its project (a design may import
+  from one, and nothing notes which file). A design that is changed, or whose helper is, reads none of what the one before it
+  handed back. What a run hands back is kept only when that code reads the same after the run as before it, and the
+  design imported no file of its project but those its code names (a design that imports a file by a path built as it
+  runs keeps no stages: which file that is can't be told before its next run). A board's routes handed back from the
+  sandbox (with `RULECAD_ROUTE_CACHE` set) are kept the same way.
+- A file of a design's project whose name only holds the word `node_modules` (`xnode_modules.js`, a folder
+  `node_modules2`) is now noted as the design's own when it is imported, as a folder named `node_modules` alone is
+  left out: before, such a file was noted by no one, so a forging helper so named had its stages kept, and an honest
+  design that imported one was refused as giving a reply cad never makes.
+
+For someone upgrading: stages and routes kept before are not read (their folders are cleared once), so each mechanism
+works its stages out again once. After that, an edit of a sandboxed design, or of a helper it imports, works its stages
+out again, where before only a change to the stages' own inputs did: for the kit's bench launcher that is the time of a
+cold check: about 5 minutes for `launcher/flat`, where a check that finds its stages takes about 15 s (measured on a
+busy machine), and much longer for `launcher/inline`. A design kept unchanged reads its stages as before. A design run
+in the tool's own process (a trusted workspace) keeps its stages across edits as before, in a folder of its own that no
+sandboxed run reads or writes. Up to two earlier versions of each design keep their stages, so switching a branch and
+back finds them still there. No printed size moves.
+
+- The schema check skipped eight of the rules the schemas use (one of several forms, least and most values, a value
+  above a limit, at least one entry, not empty, a fixed value, no entry twice), so out-of-range numbers and misspelt
+  keys passed: `frame.join: 5`, `frame.shelves: -3`, a guide's `carriages: 99`, a problem's `space: 42` or
+  `space: { at, sise }`, an object's `version: "1.2.3abc"`. Each now fails `cad check` with its field named, and the
+  edit commands (`cad set`, `cad add`) refuse it. A test fails on any rule in a schema that the check does not apply.
+- The assembly schema refused keys the code reads and the README documents: a loop's `tolerance` and a motor's
+  `deflection` now check clean, and a fasten needs only `screw` and `into` (a set screw has no `through`).
+- An assembly or a problem is read against its schema before anything is built from it: a list written as one entry,
+  an empty entry, a value of the wrong kind or out of range, or a key it needs left out is refused naming the file and
+  field, where it used to end in a JavaScript error naming neither. A key the schema does not list still fails
+  `cad check` beside the other findings, and is left to the build. An expression that comes to no number names the
+  field it was read from (`joint j: min`).
+- The assembly schema takes a fit's `silent`, which the check reads.
+- Two items, joints or wires of one id in an assembly are refused, naming both entries (`assembly.ids`); two joints
+  of one id used to turn together.
+- A repeat of fewer than 1 copy, and `cad check --sweep --steps` of less than 1 or not a whole number, are refused.
+- A variable in another length unit than mm (`in`, `inch`, `cm`, `m`, `ft`) was drawn as that many millimetres. It
+  now fails `cad check`, saying the value in mm to write (10 in is 254 mm); a unit one letter off a known one
+  (`mmm`) warns. A word that labels a count (keys, pins) passes as before.
+
+- A snap pin (a printed peg split down its middle, with a barb at its tip) was checked for the strain its two halves
+  take as they close only when it was named as a fastener in a fit (`"pin": "snap pin 4x6"`). One a design drew
+  itself with `v.flexures.snapPin(...)` or `v.fixings.snapPin(...)` got its solid and nothing else, so a pin that bends
+  past what the plastic takes, and may snap as it is pushed home, passed `cad check` without a word. Each snap pin a
+  design draws is now recorded with its build (as `v.fixings` records its holes), handed back by the sandbox with the
+  parts, kept with the build, and checked by `cad check` against the project's plastic with the same finding as a
+  named pin, `pin.strain` (`fixings.snap_pin_brief`, 3.2% in PLA): pass within it, fail past it, naming the barb
+  (`lip`) and the slot that would pass. Pins drawn alike are said once, with their count. A snap pin 3x4 or 2.5x4 with
+  the default 0.4 mm barb now fails, as it does when named.
+
+For someone upgrading: `cad check` on an object that draws snap pins gains a `pin.strain` line for them, and fails
+where a pin bends past the limit; put the barb or the slot the finding names into the design. Every kept build is
+made again once after the upgrade. No printed size moves in your designs. In the kit's own examples, the gears
+project's tensioner frame now draws its two 2.5 mm push pins with a 0.25 mm barb, not 0.3 mm (they bent 3.75%), and
+the holds coupon's 4 mm snap pin with a 0.5 mm barb fails its check on purpose: it is printed to find out whether it
+breaks (MEASURE.md row 40).
+
+- The object schema let a tweak range's `min` and `max` be expressions (`"min": "wall * 2"`), which `--set` and the
+  model page then failed to hold a value to: every value passed. The schema now takes a plain number at each end, and
+  `@rulecad/variables` refuses any other end by name (`var.tweak`), so a value set outside a tweak range is always
+  refused.
+- Upgrading: write each end of a tweak range as the figure itself. None of the kit's designs uses an expression there.
+  No printed size moves.
+
+### Added
+
+- `cad export <project>/<object> --stl` (and a plate) writes an STL instead of the 3MF, in `exports/`: every part as
+  one mesh, where the design draws it, for PrusaSlicer, Cura and other slicers. In `cad help`.
+- The 3MF names the design's material (its `"material"`, else the project's): as the model's metadata
+  (`rulecad:material`) and as each filament slot's type in `Metadata/project_settings.config`. A design with no
+  material named anywhere gets neither.
+
+### Changed
+
+- Upgrading: no printed size moves. Exported parts land in a different place on the plate (centred, standing on it),
+  so a 3MF exported again differs from the last one; a plate's parts keep their places relative to each other.
+
+- `@rulecad/fixings` now takes and gives every torque in N·mm (issue #493). cad converts at each call, so a design's
+  `"torque"` stays in N m, as do cad's own findings, and every torque and margin cad works out is as before. The one
+  change shows in `fasten.load`: its text carries the screw's sentence from fixings, which now gives the torque in
+  N·mm with N m beside it ("clamped with 133.3 N (80 N·mm, 0.08 N·m, …").
+- A fasten's `"torque"` under a hundredth of what tightens its screw fully (0.013 N m on an M3 of class 8.8), or under
+  0.0005 N m on a printed bolt or a screw for plastic, is refused, saying the unit: `@rulecad/fixings` now refuses such a
+  tightening, and without this the seat check of the design was left out without a word.
+- Upgrading: nothing to change in a design that gives a real tightening torque in N m. No printed size moves.
+
+- `cad machine` refuses an assembly whose motors stall (`motor.accel` fails), naming the joints: there is no machine to
+  describe. Give it a stronger motor, more reduction or a lighter load.
+- The checks that work out loads write nothing on the assembly any more: a belt's push (lib/belts.mjs `beltLoads`), the
+  joints' loads and the links' drop (lib/loads.mjs `loadChecks`), the planned acceleration and each rail guide's beam
+  sag from the frame's solve (lib/framecheck.mjs `frameChecks`) are returned and handed to the checks that read them, so the findings are the same whichever check runs first. For code that calls cad's library:
+  `beltLoads` returns `{ loads, guides, stretch }` instead of adding to `motion.loads` and the guides; `motorChecks` and
+  `guideFindings` take it as their last argument (required when the assembly has a belt guide); `loadChecks` returns
+  `{ jointLoads, deflection, plan }`; `accelChecks` returns the plan; `frameChecks` also returns `guideSag`, which
+  `guideBudgetFindings` takes as its last argument; `taskChecks` and `accuracyOf` take `{ deflection, stretch,
+  guideSag }`, and `terms` takes `stretch` and `guideSag`; `gripChecks` takes `{ accel }`.
+- Upgrading: a machine description made with no `task.accel` now carries the planned acceleration in place of 500
+  mm/s², so step files made from it move faster or slower to match the motors: set `task.accel` to keep a figure of
+  your own. `cad check`'s findings do not change (the kit's 31 bench examples give the same findings, figure for figure),
+  except `frame.frequency`'s source line above. No printed size moves.
+
+- The working figures of the motor, load, power and machine checks are in tables of their own, each with its rule, kind,
+  source and the date it was checked, as the fasten checks' FASTEN is: `MOTOR_CHECK` (lib/motors.mjs: the torque margin
+  of 2, a shaft's 0.05 mm off its axis, a lead screw's friction, flank, diameter and pitch where the drive gives none, a
+  belt's 0.95, the mount's margin of 2 and its 0.2 mm fit, the 25 °C room, a shaft bore's slack and tightness and the
+  grip a part wants on it), `LOAD_CHECK` (lib/loads.mjs: the planned 0.7 of the motors' acceleration, the 500 mm/s² and
+  50 mm/s `cad machine` and `cad plot` take where the task gives none, a joint's bearings' or clips' margin of 2) and
+  `POWER_CHECK` (lib/power.mjs: a servo's 0.7 A, 0.2 duty and 5 V, a board's 0.1 A at 5 V, the supply's margin of
+  1.25). A finding that rests on one names it in its refs, `figures: ["MOTOR_CHECK.margin"]` (motor.axis, motor.torque,
+  motor.holds, motor.mount, motor.heat, motor.accel, shaft.bore, shaft.grip, joint.moment, task.time, power.supply,
+  plot.time), and `cad machine`'s description says where its acceleration came from (`task._why.accel`). No figure's
+  value changes.
+- Upgrading: a motor driving a slide through a lead screw gives about 2 points more efficiency at the same friction, so
+  `motor.torque`'s force and margin rise a little (the bench's T8 Z axis: 15.5 N, 4.86 times over, is now 15.9 N, 4.98
+  times), and a motor stalled against a stop pushes as much harder on the frame (`frame.solve`). A hand-written
+  `leadscrew` with no `friction` now reads 0.15, not 0.2: a 4 mm lead T8 no longer holds with the power off on the screw
+  alone (the set says it back-drives), so `motor.holds` may now warn where it passed. Give `"friction"` to keep a figure
+  of your own. A panel clip with no `"nut"` on a 2020 now takes an M5 roll-in nut (`cad list` shows
+  slot-nut-6-misumi-m5-roll-in in place of the slide-in), and its printed tongue keys 1.1 mm into the slot in place of
+  1 mm, as the roll-in's tongue is lower: that printed size moves by 0.1 mm. The panel's own size does not move.
+- Tests whose expected figures moved with the lead-screw formula: test/guides.test.mjs (the chapter's Z, 15.9 N),
+  test/frame-checks.test.mjs and test/printed-beams.test.mjs (a NEMA 17 stalled through an 8 mm lead screw: 273.1 N,
+  was 266.4 N), test/motor-loads.test.mjs (a hand-written screw's efficiency), and test/fittings.test.mjs (a clip's
+  tongue and its nuts on the list). EXAMPLES.md's Z axis chapter says 15.9 N at about 59%, 4.98 times over.
+
+- Upgrading: files that passed before and now fail are those with a number outside its schema's range, a misspelt
+  key inside a frame's `join`, `printed` or a problem's `space`, an object `version` with anything after its third
+  number, a rule set in `uses` that is not a plain name, a length unit other than mm, or a repeated id. Each fails
+  naming its file and field: change what it names. None of the kit's examples or templates is among them. No printed
+  size moves, except that a design whose lengths were written in inches or centimetres must now be written in mm.
+
 ## 0.13.0: cad check's analysis says when its peak stress is beside a support or load, and passes on fea's warning about thin members; A screw's key is never passed as reaching its head before a part the screw itself joins goes on; Every foot under a frame is judged at the load the frame puts on it, its side push included; gait.clearance checks the lowest point of each swinging leg, knee and shin included; A join's spring about each axis of the beam, and a printed fitting's torque as the build tightens it; cad link makes a link for an assembly with poses and no joints, such as the bench's tray-fit; cad check reads the files a design imports for raw numbers; cad optimise warns when a mechanism it made barely moves; The motor and belt checks count every mass once, and say when a motor's rotor figure is missing; cad optimise takes a flat problem's load given as a polygon; cad optimise reports how grey every result is, and a stress-limited result's peak as drawn; cad check holds a rods guide's rods to a sag limit, and a screw guide's screw to buckling and whip; cad rules check fails gross errors, untouched drafts and undated figures; cad measure --rules needs --source; A torque given for a screw is warned about once it is past half of what the seat under its head takes; every finding code cad gives is listed, and assemblies and releases get tests of their faults; Every cad finding code has a test that builds its fault; cad release suggests a bigger bump for a narrowed interface range or a changed rule set list
 
 ### Fixed

@@ -4,6 +4,48 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.11.0: A lamina's geometry can no longer be led to read another file by an option set on every object; The README says snapPin only draws, and where its check is; Torques in N·mm in every model, a buckling check on the slider-crank's joints, and rules materials read as they are
+
+### Fixed
+
+- Security: the plane geometry that lamina mechanisms and folded sheets use started manifold-3d's loader with no
+  options, so the loader made a plain object and looked up its options (among them `locateFile`, where its `.wasm`
+  file is) on `Object.prototype`. Code in the same process that set `Object.prototype.locateFile`, such as a design in
+  cad's sandbox, could make it read any file it was allowed to read in place of its `.wasm`, and see the bytes. The
+  loader is now given an options object with no prototype, so nothing is inherited, and it is loaded once, even when
+  two mechanisms ask for it at the same moment (cad's sandbox loads it before a design runs). Nothing changes in what a
+  mechanism builds; no printed size moves.
+
+- `snapPin`, passed on unchanged from `@rulecad/fixings`, draws a snap pin and checks nothing. The README now says so
+  and points to `snapPinModel` (or fixings' `pinModel` by name) for the halves' strain. In a rulecad design, `cad
+  check` now holds each pin drawn with `v.flexures.snapPin` to the same limit as a pin named in a fit.
+
+For someone upgrading: nothing changes in what the package draws or works out. No printed size moves.
+
+### Changed
+
+- `sliderCrankModel`'s and `fourBarModel`'s `torque` and `gripperJawsModel`'s servo `torque` are now in N·mm, as the
+  clutch and every other model already were (issue #493), and the slider-crank's `force(deg, torque)` takes N·mm. The
+  slider-crank took N·m beside the clutch's N·mm, so a figure moved from one to the other was a thousand times out with
+  every check passing. A torque under half a N·mm, which shows as 0 N·m, is refused by every model that takes one (`splitToothGearModel`'s
+  `torque` too), with
+  the code `flexure.torque`, as a figure in N·m given by mistake. The findings say torque in N·mm.
+- Every model reads a material from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the rule set
+  itself, is read as `{ E, nu }` through `@rulecad/fea`'s `material()`, so `leafModel(spring, plaRules)` works where it
+  refused "the material needs a modulus E". `flexureMaterial` takes the rule set itself too. A material that gives the
+  modulus both ways, differently, is refused by name. `materialOf` and `need` give back the material as the models read
+  it, a new object with E and nu set beside modulus and poisson, not the object given.
+
+### Added
+
+- `sliderCrankModel` checks the coupler's push against each joint's flexure buckling (`linkage.buckle`): Euler's
+  4π² E I / l² for a strip held from turning at both knuckles, taken as carrying the push along it. Under half of it
+  passes, under all of it warns, over it fails, so 200 N·m given as 200,000 N·mm (14,750 N on a 6 mm joint that buckles
+  at about 870 N) fails.
+- Upgrading: multiply the servo's and the crank's torque by 1,000 (an SG90's 0.1765 N·m is 176.5): figures given in the
+  old unit now differ by 1,000, and one under half a N·mm is refused. A slider-crank driven hard enough to buckle its
+  joints now fails. No printed size moves.
+
 ## 0.10.0: flexures touch their root body and each other; a lamina's bodies are checked for strength in the shot
 
 ### Changed

@@ -4,6 +4,28 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.4.0: powerBudget says what duty does, and setting() and refusals name what is wrong; performance() gives torque in N·mm beside N·m
+
+### Fixed
+
+- `powerBudget` sizes the supply for every part drawing at once, as before, and now says so: its result gives `average`,
+  the watts by each part's duty, and the `power.supply` finding adds that average beside the whole when a duty brings it
+  down. A duty outside 0 to 1, or not a number, is refused by name.
+- `setting()` with no driver, or something that is not one, is refused by name (it was a TypeError).
+- A refusal shows NaN and Infinity as themselves, not as null.
+- The README's NEMA 17 D-bore is 4.7 mm over its flat, as `boreModel` gives it (it said 4.8).
+
+Upgrading: a `powerBudget` call with a duty above 1 or below 0 now throws. No printed size moves.
+
+### Added
+
+- `performance()` gives `torqueNmm` beside `torque`, at the output and at the motor: the same figure in N·mm, the unit of
+  every torque in the kit's design libraries (`@rulecad/gears`, `@rulecad/flexures`, `@rulecad/fixings`), to hand to
+  them as it is (issue #493). Handed `torque`, in N·m, a NEMA 17's 0.417 passed gears' strength 1,560 times under;
+  `torqueNmm`, 417.2, gives the right verdict.
+- Upgrading: `torque` stays in N·m, as data sheets and the rule sets give it. Code that handed `torque` to another
+  package was a thousand times out: hand it `torqueNmm`. No printed size moves.
+
 ## 0.3.2: follows @rulecad/rules 0.7.0
 
 ### Changed

@@ -2,6 +2,27 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.3: released with every release of the packages it bundles; The model page says why a 3MF can't be made; npm pack --json reads cleanly while the viewer builds its site
+
+### Changed
+
+- The viewer's package.json lists the packages it copies into its site (`bundles`: model-link, printcheck and robots),
+  and the release script now releases the viewer whenever one of them is released. Before, a new print check or robots
+  release left the viewer's npm package holding an older copy under the same version. Nothing changes in the page; no
+  printed size moves.
+
+### Fixed
+
+- Download 3MF now lays the ticked parts out on the bed (each standing on it, centred; parts that overlap as drawn
+  side by side), from @rulecad/model-link. When the ticked parts can't fit one bed, the page says so in its status
+  line and asks for fewer parts, where before a failure to make a file was silent.
+- Upgrading: nothing to do.
+
+- The viewer's build (`scripts/build.mjs`, run by npm before packing) now writes its list of site files to the error
+  stream, not the output. Before, `npm pack --json` printed that line ahead of its JSON, so tools that read npm's JSON
+  could not read the viewer's. Upgrading: nothing to do; the page and the files shipped are the same. No printed size
+  moves.
+
 ## 0.4.2: a dropped STL is checked beside the page, so the page keeps answering; the slice panel no longer shows an island over a breakaway support
 
 ### Fixed
