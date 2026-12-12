@@ -15,9 +15,11 @@
 //     --write           write the list afresh from this run, keeping each reason that still applies (a new entry
 //                       gets an empty reason, which test/examples-sweep.test.mjs refuses until one is written)
 //     --json            the result as JSON, at the end, each design's findings with the words of the first of each
+//                       (the summary then goes to stderr, so that the output is the JSON alone)
 //   Exit 1 when any check differs from the list: a finding at warn or fail the list does not have for that design, a
 //   finding the list has that the check no longer gives (take it off the list), a check that stopped with an error the
-//   list does not name, or one that ran out of time. Else 0.
+//   list does not name, one that failed with no failure in its result to say why, or one that ran out of time.
+//   Else 0.
 //
 // What a design is compared on: each finding's code and level (warn or fail), not its words or figures, which move
 // with every small change. A design that still gives a warning the list has passes even if the warning's figure
@@ -195,16 +197,26 @@ function checkOne(cwd, target, minutes, key) {
   });
 }
 
-// What a check's run comes to: its findings, or the reason it gave none
-function readRun(r) {
+/**
+ * What a check's run comes to: its findings, or the reason it gave none. A check that failed (exit other than 0)
+ * without a finding at fail or an error in its result is a problem too: whatever stopped it is not on the list.
+ * @param {{ status: number | null, stdout: string, stderr: string, seconds: number, timedOut?: boolean }} r
+ * @returns {{ findings: { code: string, level: string }[], words: Record<string, string>, problem?: string }}
+ */
+export function readRun(r) {
   if (r.timedOut) return { findings: [], words: {}, problem: `ran out of time (${Math.round(r.seconds)} s)` };
+  const last = () => (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ');
+  let result;
   try {
-    const result = JSON.parse(r.stdout);
-    return { findings: findingsOf(result), words: wordsOf(result) };
+    result = JSON.parse(r.stdout);
   } catch {
-    const last = (r.stderr || r.stdout).trim().split('\n').slice(-3).join(' | ');
-    return { findings: [], words: {}, problem: `gave no result to read (exit ${r.status}): ${last}` };
+    return { findings: [], words: {}, problem: `gave no result to read (exit ${r.status}): ${last()}` };
   }
+  const findings = findingsOf(result),
+    words = wordsOf(result);
+  if (r.status !== 0 && !findings.some((f) => f.level === 'fail' || f.level === 'error'))
+    return { findings, words, problem: `failed (exit ${r.status}) with no failure in its result: ${last()}` };
+  return { findings, words };
 }
 
 /**
@@ -319,16 +331,18 @@ async function main() {
   if (flag('--write')) {
     console.error(`wrote ${path.relative(ROOT, EXPECTED)}: write a reason for each entry whose reason is empty`);
   }
+  // (with --json, the result alone goes to the output, so that it can be read as it is; the summary goes to stderr)
+  const say = flag('--json') ? console.error : console.log;
   if (flag('--json')) console.log(JSON.stringify(t, null, 2));
   const checked = t.results.length;
-  console.log(
+  say(
     `${checked} designs checked, ${t.differ.length} differ from examples/expected-findings.json` +
       (t.skipped.length ? `; ${t.skipped.length} left out (${t.skipped.map((s) => s.name).join(', ')})` : ''),
   );
-  for (const r of t.differ) console.log(lineOf(r));
-  for (const n of t.unlisted) console.log(`on the list but not in examples/ (take it off the list): ${n}`);
+  for (const r of t.differ) say(lineOf(r));
+  for (const n of t.unlisted) say(`on the list but not in examples/ (take it off the list): ${n}`);
   if (t.differ.length && !flag('--write'))
-    console.log(
+    say(
       'A design differs from the list: fix what the change broke, or, when the new verdict is right, run this again ' +
         'with --only <design> --write and write the reason for each new entry in examples/expected-findings.json.',
     );

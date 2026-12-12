@@ -62,18 +62,21 @@ jobs:
       # The examples sweep's copies of the workspaces, with what their checks worked out (optimisations, a lamina's
       # staged physics), kept from night to night: cad works them out again only where their inputs changed. (cad reads
       # a kept result only where its cache key vouches for it: the sweep keeps that key with the copies, in cache-key.)
-      # Saved when the tests fail too, so that a night with a failure still keeps what it worked out.
+      # Saved when the tests fail too, so that a night with a failure still keeps what it worked out. Keyed by Node too,
+      # so that the two Linux jobs each save their own.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/examples-sweep
-          key: examples-sweep-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: examples-sweep-${{ runner.os }}-
+          key: examples-sweep-${{ runner.os }}-node${{ matrix.platform.node }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            examples-sweep-${{ runner.os }}-node${{ matrix.platform.node }}-
+            examples-sweep-${{ runner.os }}-
       - run: npm test -- --slow
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
         with:
           path: .cache/examples-sweep
-          key: examples-sweep-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: examples-sweep-${{ runner.os }}-node${{ matrix.platform.node }}-${{ github.run_id }}-${{ github.run_attempt }}
   summary:
     # What ran: fails when a job ran and failed, and says "macOS did not run: GitHub had no runner" when that is why the
     # macOS job was cancelled, as the tests check does in the test workflow.

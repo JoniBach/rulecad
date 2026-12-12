@@ -6,7 +6,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { targetsOf, findingsOf, differences, rewrite, readExpected, sweep, ROOT } from '../scripts/examples-sweep.mjs';
+import {
+  targetsOf,
+  findingsOf,
+  differences,
+  readRun,
+  rewrite,
+  readExpected,
+  sweep,
+  ROOT,
+} from '../scripts/examples-sweep.mjs';
 
 // The option that keeps the sweep out of the pull request run, as in packages/cad/test/helpers.mjs
 const SLOW = {
@@ -84,6 +93,25 @@ test('a check is compared on its codes and levels at warn and fail, wherever in 
     1,
     'a warning become a failure is a difference',
   );
+});
+
+test('a check that failed with nothing in its result to say why, gave no result, or ran out of time differs', () => {
+  const run = (status, result, stderr = '') => readRun({ status, stdout: JSON.stringify(result), stderr, seconds: 3 });
+  const warned = { findings: [{ level: 'warn', code: 'print.overhang' }] };
+  assert.equal(run(0, warned).problem, undefined, 'passed, with a warning');
+  assert.equal(
+    run(1, { findings: [{ level: 'fail', code: 'lamina.held' }] }).problem,
+    undefined,
+    'failed, and says why',
+  );
+  assert.equal(run(1, { error: { code: 'design.run', message: 'x' } }).problem, undefined, 'stopped with an error');
+  assert.match(
+    run(1, warned, 'out of memory').problem,
+    /failed \(exit 1\) with no failure in its result: out of memory/,
+  );
+  assert.match(run(null, warned).problem, /failed \(exit null\)/, 'stopped by a signal');
+  assert.match(readRun({ status: 1, stdout: 'Error: x', stderr: '', seconds: 1 }).problem, /gave no result to read/);
+  assert.match(readRun({ status: null, stdout: '', stderr: '', seconds: 1800, timedOut: true }).problem, /ran out/);
 });
 
 test('the list written afresh keeps the reasons that still apply, and leaves the designs not checked alone', () => {
