@@ -1446,15 +1446,25 @@ export function fromSTL(bytes) {
 // generator: the name the file says made it (rulecad by default)
 /** A binary STL of the printed parts (or those kept). @param {Model} m @param {Set<number> | ((part: any[], index: number) => boolean)} [keep] the parts to write: their places in partsOf(m), or a test of each @param {{ generator?: string }} [options] @returns {Uint8Array} */
 export function stl(m, keep, { generator = 'rulecad' } = {}) {
-  const picked = chosen(m, keep),
-    work = { budget: 2e6 + 100 * picked.reduce((n, x) => n + x[4], 0) }; // one mend budget for the file
-  const tris = picked.flatMap((x) => {
-      const { verts, tris: t } = mesh(triangles(m, x), work);
+  return stlFile(
+    chosen(m, keep).map((x) => triangles(m, x)),
+    { generator, name: m.src || m.title || '' },
+  );
+}
+
+// stlFile(parts) -> a binary STL of parts given as triangles (each a list of triangles in mm), as one mesh, each part
+// mended (mesh) as for 3MF: what stl() writes from a link, and `cad export --stl` from a design. The triangles stay where
+// they are drawn (a slicer places an STL on its bed itself).
+/** A binary STL of parts given as triangles. @param {Triangle[][]} parts each part's triangles @param {{ generator?: string, name?: string }} [options] name: what the file's header says it is @returns {Uint8Array} */
+export function stlFile(parts, { generator = 'rulecad', name = '' } = {}) {
+  const work = { budget: 2e6 + 100 * parts.reduce((n, p) => n + p.length, 0) }; // one mend budget for the file
+  const tris = parts.flatMap((p) => {
+      const { verts, tris: t } = mesh(p, work);
       return t.map((ids) => ids.map((i) => verts[i]));
     }),
     buf = new ArrayBuffer(84 + 50 * tris.length),
     dv = new DataView(buf);
-  const head = `${generator} ${m.src || m.title || ''}`.slice(0, 80);
+  const head = `${generator} ${name}`.slice(0, 80);
   for (let i = 0; i < head.length; i++) dv.setUint8(i, head.charCodeAt(i) & 0x7f);
   dv.setUint32(80, tris.length, true);
   tris.forEach(([a, b, c], i) => {
@@ -1489,7 +1499,7 @@ export async function threemf(m, keep, { generator = 'rulecad' } = {}) {
   }
   return bambu3mf(
     [...things].map(([id, parts]) => ({ name: id || m.title || 'model', parts })),
-    { title: m.title, generator },
+    { title: m.title, generator, ...(m.material ? { material: m.material } : {}) },
   );
 }
 
@@ -1502,10 +1512,18 @@ export async function threemf(m, keep, { generator = 'rulecad' } = {}) {
 // Other slicers read the same file as plain objects with components. The layout was copied from a project Bambu Studio
 // 01.09 saved itself (BambuStudio --assemble … --export-3mf), and checked by loading ours back the same way: one object
 // per keycap, its parts and their filaments come through. The file names its generator (rulecad by default), not Bambu Studio: a file
-// that claims to be a Bambu project but has no printer settings makes Bambu Studio 01.09 crash. There are no project
-// settings in it at all, so opening it never touches your printer, process or filament settings; the parts' AMS slots
-// map onto the filaments you have loaded. Works the same in a browser and in Node.
-//   await bambu3mf([{ name, parts: [{ name, triangles, slot }] }], { centre }) -> Uint8Array (a zip)
+// that claims to be a Bambu project but has no printer settings makes Bambu Studio 01.09 crash. Its only project setting
+// is the filament type of each slot (below), and only where the design names its material: no printer, process or
+// other filament setting, so the parts' AMS slots map onto the filaments you have loaded. Works the same in a browser
+// and in Node.
+// Each object sits on the plate (bedPlaces below): its lowest point at z = 0 and, on its own, its middle (the middle of
+// the box round it, seen from above) at the bed's centre, wherever it was drawn: a part drawn from its corner once hung
+// off the plate. Several objects keep their places as drawn, the whole group centred, when none overlaps another seen
+// from above and they fit the bed (a plate laid out by cad plates, the jigs); otherwise they go side by side in rows,
+// gap apart, and a set that can't fit one bed is refused. The design's material, where it is given, is written as the
+// model's metadata (rulecad:material) and as the filament type of each slot in Metadata/project_settings.config, so a
+// slicer can name it.
+//   await bambu3mf([{ name, parts: [{ name, triangles, slot }] }], { bed, material }) -> Uint8Array (a zip)
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (x) => String(Number(x.toFixed(5)));
 // A part's extruder as the settings file holds it: its filament slot, a whole number (1 without one), never the text it
@@ -1741,11 +1759,114 @@ const uuid = (n, kind) =>
   `${kind.toString(16).padStart(4, '0')}${(n & 0xffff).toString(16).padStart(4, '0')}-81cb-4c03-9d28-80fed5dfa1dc`;
 const IDENTITY = '1 0 0 0 1 0 0 0 1 0 0 0',
   IDENTITY4 = '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1';
+// rulecad's own metadata (the design's material): a 3MF names any metadata of its own in a namespace it declares
+const NS_RULECAD = 'xmlns:rulecad="https://github.com/JoniBach/rulecad/3mf/2026"';
 const NS =
   'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"';
 
-/** @param {{ name: string, parts: { name: string, triangles: Triangle[], slot?: number }[] }[]} objects @param {{ centre?: [number, number], generator?: string, date?: string, title?: string }} [options] @returns {Promise<Uint8Array>} a .3mf (a zip) */
-export async function bambu3mf(objects, { centre = [128, 128], generator = 'rulecad', date, title } = {}) {
+// The box round an object's triangles ({ lo, hi }), or null for an object with none
+function boxOf(parts) {
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of parts)
+    for (const t of p.triangles)
+      for (const v of t)
+        for (let k = 0; k < 3; k++) {
+          if (v[k] < lo[k]) lo[k] = v[k];
+          if (v[k] > hi[k]) hi[k] = v[k];
+        }
+  return lo.every(Number.isFinite) && hi.every(Number.isFinite) ? { lo, hi } : null;
+}
+const mm1 = (x) => String(Math.round(x * 10) / 10);
+// Two boxes overlap seen from above (touching is not overlapping)
+const overlaps = (a, b) =>
+  a.lo[0] < b.hi[0] - 1e-6 && b.lo[0] < a.hi[0] - 1e-6 && a.lo[1] < b.hi[1] - 1e-6 && b.lo[1] < a.hi[1] - 1e-6;
+
+// Rows on the bed, deepest first, each object gap from the next: [x, y] of each box's low corner, the rows from y = 0,
+// or null when they don't fit the bed
+function rows(boxes, bed, gap) {
+  const size = (b) => [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]],
+    order = boxes.map((b, i) => i).sort((i, j) => size(boxes[j])[1] - size(boxes[i])[1] || i - j),
+    at = [];
+  let x = 0,
+    y = 0,
+    depth = 0;
+  for (const i of order) {
+    const [w, d] = size(boxes[i]);
+    if (x > 0 && x + w > bed[0] + 1e-6) [x, y, depth] = [0, y + depth + gap, 0];
+    if (x + w > bed[0] + 1e-6 || y + d > bed[1] + 1e-6) return null;
+    at[i] = [x, y];
+    x += w + gap;
+    depth = Math.max(depth, d);
+  }
+  return at;
+}
+
+// Where each object goes on the bed: the shift [x, y, z] of its build item. Each stands on the bed (its lowest point at
+// z = 0). One object: its middle seen from above at the bed's centre (one larger than the bed is centred all the same:
+// cad check says it doesn't fit). Several: kept as drawn, the group centred, when none overlaps another seen from
+// above and the group fits the bed; else in rows (rows above), the rows centred; refused when even rows don't fit.
+function bedPlaces(objects, { bed, centre, gap }) {
+  const boxes = objects.map((o) => boxOf(o.parts)),
+    real = boxes.map((b, i) => [b, i]).filter(([b]) => b),
+    out = boxes.map(() => [centre[0], centre[1], 0]);
+  const centred = (list, lowAt) => {
+    // lowAt(box, i): where the box's low corner goes, the group then moved so the middle of the whole is at the centre
+    const lo = [Infinity, Infinity],
+      hi = [-Infinity, -Infinity];
+    for (const [b, i] of list) {
+      const [x, y] = lowAt(b, i);
+      lo[0] = Math.min(lo[0], x);
+      lo[1] = Math.min(lo[1], y);
+      hi[0] = Math.max(hi[0], x + b.hi[0] - b.lo[0]);
+      hi[1] = Math.max(hi[1], y + b.hi[1] - b.lo[1]);
+    }
+    const shift = [centre[0] - (lo[0] + hi[0]) / 2, centre[1] - (lo[1] + hi[1]) / 2];
+    for (const [b, i] of list) {
+      const [x, y] = lowAt(b, i);
+      out[i] = [x + shift[0] - b.lo[0], y + shift[1] - b.lo[1], -b.lo[2]];
+    }
+    return out;
+  };
+  if (real.length <= 1) return centred(real, (b) => [b.lo[0], b.lo[1]]);
+  const span = [0, 1].map((k) => Math.max(...real.map(([b]) => b.hi[k])) - Math.min(...real.map(([b]) => b.lo[k])));
+  const apart = real.every(([a], n) => real.slice(n + 1).every(([b]) => !overlaps(a, b)));
+  if (apart && span[0] <= bed[0] + 1e-6 && span[1] <= bed[1] + 1e-6) return centred(real, (b) => [b.lo[0], b.lo[1]]);
+  const at = rows(
+    real.map(([b]) => b),
+    bed,
+    gap,
+  );
+  if (!at)
+    throw new Error(
+      `these ${real.length} objects don't fit side by side on one ${mm1(bed[0])} × ${mm1(bed[1])} mm bed, ${mm1(gap)} mm apart: export fewer at once, or put them on plates (cad plates)`,
+    );
+  return centred(real, (b, i) => at[real.findIndex(([, j]) => j === i)]);
+}
+const bedOf = (bed) => {
+  const b = Array.isArray(bed) ? bed.slice(0, 2).map(Number) : [Number(bed), Number(bed)];
+  if (!b.every((x) => Number.isFinite(x) && x > 0))
+    throw new Error(`bambu3mf: the bed is a size in mm above 0, or [x, y] (not ${JSON.stringify(bed)})`);
+  return b;
+};
+// The design's material as the file names it: text, cut short (PETG, "PLA Basic"); the filament type the letters,
+// figures, + and - it starts with, in capitals (PETG, PLA, PETG-CF), or '' when it starts with none
+const materialText = (m) => (m == null ? '' : String(m).trim().slice(0, 60));
+const filamentType = (m) => (materialText(m).match(/^[A-Za-z0-9+-]+/)?.[0] || '').toUpperCase();
+
+/** @param {{ name: string, parts: { name: string, triangles: Triangle[], slot?: number }[] }[]} objects @param {{ bed?: number | [number, number], centre?: [number, number], gap?: number, material?: string, generator?: string, date?: string, title?: string }} [options] bed: the bed's size in mm (256, Bambu Lab's X1 and P1); centre: where on it the objects are centred (its middle); gap: mm between objects laid side by side (5); material: the design's material (PETG), written as metadata and each slot's filament type @returns {Promise<Uint8Array>} a .3mf (a zip) */
+export async function bambu3mf(
+  objects,
+  { bed = 256, centre, gap = 5, material, generator = 'rulecad', date, title } = {},
+) {
+  const size = bedOf(bed),
+    mid = centre == null ? [size[0] / 2, size[1] / 2] : Array.isArray(centre) ? centre.map(Number) : [];
+  if (mid.length !== 2 || !mid.every(Number.isFinite))
+    throw new Error(`bambu3mf: the centre is [x, y] in mm (not ${JSON.stringify(centre)})`);
+  if (!(Number.isFinite(Number(gap)) && Number(gap) >= 0))
+    throw new Error(`bambu3mf: the gap is a distance in mm, 0 or more (not ${JSON.stringify(gap)})`);
+  const places = bedPlaces(objects, { bed: size, centre: mid, gap: Number(gap) }),
+    named = materialText(material);
   const files = {},
     rels = [],
     resources = [],
@@ -1783,7 +1904,7 @@ export async function bambu3mf(objects, { centre = [128, 128], generator = 'rule
         '   </components>\n  </object>\n',
     );
     build.push(
-      `  <item objectid="${parent}" p:UUID="${uuid(n + 1, 3)}" transform="1 0 0 0 1 0 0 0 1 ${centre[0]} ${centre[1]} 0" printable="1"/>\n`,
+      `  <item objectid="${parent}" p:UUID="${uuid(n + 1, 3)}" transform="1 0 0 0 1 0 0 0 1 ${places[n].map(num).join(' ')}" printable="1"/>\n`,
     );
     settings.push(
       `  <object id="${parent}">\n    <metadata key="name" value="${esc(o.name)}"/>\n    <metadata key="extruder" value="${extruder(parts[0]?.slot)}"/>\n` +
@@ -1801,6 +1922,8 @@ export async function bambu3mf(objects, { centre = [128, 128], generator = 'rule
   });
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n',
     today = date || new Date().toISOString().slice(0, 10); // date: '2026-10-14' for a reproducible file
+  // the filament slots the parts use, 1 up to the highest: each the design's material
+  const slotsUsed = Math.max(1, ...objects.flatMap((o) => o.parts.map((p) => Number(extruder(p.slot)))));
   return zip([
     [
       '[Content_Types].xml',
@@ -1816,12 +1939,20 @@ export async function bambu3mf(objects, { centre = [128, 128], generator = 'rule
     ],
     [
       '3D/3dmodel.model',
-      `${xml}<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="Application">${esc(generator)}</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <metadata name="Title">${esc(title || objects[0]?.name || 'model')}</metadata>\n <metadata name="CreationDate">${today}</metadata>\n <resources>\n${resources.join('')} </resources>\n <build p:UUID="${uuid(0, 4)}">\n${build.join('')} </build>\n</model>\n`,
+      `${xml}<model unit="millimeter" xml:lang="en-US" ${NS}${named ? ` ${NS_RULECAD}` : ''}>\n <metadata name="Application">${esc(generator)}</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <metadata name="Title">${esc(title || objects[0]?.name || 'model')}</metadata>\n <metadata name="CreationDate">${today}</metadata>\n${named ? ` <metadata name="rulecad:material">${esc(named)}</metadata>\n` : ''} <resources>\n${resources.join('')} </resources>\n <build p:UUID="${uuid(0, 4)}">\n${build.join('')} </build>\n</model>\n`,
     ],
     [
       'Metadata/model_settings.config',
       `${xml}<config>\n${settings.join('')}  <plate>\n    <metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="false"/>\n${instances.join('')}  </plate>\n</config>\n`,
     ],
+    ...(filamentType(named)
+      ? [
+          [
+            'Metadata/project_settings.config',
+            `${JSON.stringify({ filament_type: Array.from({ length: slotsUsed }, () => filamentType(named)) }, null, 4)}\n`,
+          ],
+        ]
+      : []),
     ...Object.entries(files),
   ]);
 }

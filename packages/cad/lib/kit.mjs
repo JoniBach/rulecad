@@ -82,10 +82,10 @@ const csv = (rows) =>
 /** The kit's folder for an assembly: exports/<project>/<assembly>-kit. @param {object} s a built assembly */
 export const kitDir = (s) => paths.exports(s.project, `${s.name}-kit`);
 
-// A plate assembly's printed parts as a 3MF: one object per printed thing, a part per part, each in its filament (as
-// cad export writes a plate)
+// A plate assembly's printed parts as a 3MF: one object per printed thing, a part per part, each in its filament, the
+// plate centred on the bed and its material named (as cad export writes a plate)
 async function plate3mf(ref, file) {
-  const { filaments, slots } = await import('./links.mjs');
+  const { filaments, printMaterial, printBed } = await import('./links.mjs');
   const s = await buildAssembly(ref),
     fil = filaments(s.project),
     things = new Map();
@@ -97,7 +97,11 @@ async function plate3mf(ref, file) {
     file,
     await threemf(
       [...things].map(([name, parts]) => ({ name, parts })),
-      { filaments: slots(fil) },
+      {
+        material: printMaterial(s.project, s.a.packed?.material),
+        bed: printBed(s.project),
+        title: s.a.title || s.name,
+      },
     ),
   );
 }

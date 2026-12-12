@@ -96,10 +96,19 @@ import {
   moveInAssembly,
 } from '../lib/edit.mjs';
 import { setAt } from '../lib/jsonedit.mjs';
-import { threemf, slotOf } from '../lib/threemf.mjs';
+import { threemf, stlFile, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
 import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet } from '../lib/sheet.mjs';
-import { filaments, slots, linkTo, objectModel, assemblyModel, VIEW, viewNote } from '../lib/links.mjs';
+import {
+  filaments,
+  printMaterial,
+  printBed,
+  linkTo,
+  objectModel,
+  assemblyModel,
+  VIEW,
+  viewNote,
+} from '../lib/links.mjs';
 import { endSandbox } from '../lib/sandbox.mjs';
 
 // What the print file asks of the AMS: which filament each kind of part prints in
@@ -117,6 +126,19 @@ function filamentNotes(parts, fil) {
           : 'one filament',
     },
   ];
+}
+
+// What an STL leaves out: it is one mesh, so parts in other filaments (a legend) come out in one
+function stlNotes(parts) {
+  const used = [...new Set(parts.map((p) => p.filament || 'base'))];
+  return used.length > 1
+    ? [
+        {
+          level: 'info',
+          text: `an STL is one mesh in one filament: the parts in ${used.filter((f) => f !== 'base').join(', ')} are in it too, in the same filament. Export without --stl for a 3MF with each part on its filament`,
+        },
+      ]
+    : [{ level: 'pass', text: 'one filament' }];
 }
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
@@ -191,7 +213,9 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     each run is kept to watch again: <problem>-run.html in .preview/
   cad preview <project>/problems/<problem>  a problem's result and its run, step by step, as a page that needs no
                                     server (or the run live, with --watch [port], and --allow-host as for cad optimise)
-  cad export <project>/<object>     a 3MF for Bambu Studio in exports/ [--open: open it in Bambu Studio]
+  cad export <project>/<object>     a 3MF for Bambu Studio in exports/ (any slicer opens it), centred on the bed, its
+                                    material named [--stl: an STL instead, for PrusaSlicer, Cura and the like]
+                                    [--open: open it in Bambu Studio]
   cad show <project>/<object>       the model on display through your show target, with its rules [--ttl 10m]
   cad link <project>/<object>       links to open the model in a browser, and to download its STL or 3MF
                                     [--md: one labelled Markdown link, for chat (the page downloads any parts): short unless --long]
@@ -321,6 +345,7 @@ const COMMANDS = [
 ];
 const OPTIONS = [
   'table',
+  'stl',
   'export',
   'strike',
   'calibrate',
@@ -459,6 +484,7 @@ const args = process.argv.slice(2);
 // (--sweep, --watch and --nut take one or not).
 const FLAGS = [
   'with-refs',
+  'stl',
   'table',
   'export',
   'calibrate',
@@ -1624,21 +1650,28 @@ async function main() {
   }
 
   if (cmd === 'export') {
-    const out = paths.exports(d.project, `${d.name}@${version}${tag}.3mf`);
+    const asStl = !!opt('stl'),
+      out = paths.exports(d.project, `${d.name}@${version}${tag}.${asStl ? 'stl' : '3mf'}`);
     const fil = filaments(d.project); // one object, a part per part, each in its filament
+    const name = `${d.name}${d.variant ? ` ${d.variant}` : ''}`;
     writeOutput(
       out,
-      await threemf(
-        [
-          {
-            name: `${d.name}${d.variant ? ` ${d.variant}` : ''}`,
-            parts: b.parts.map((p) => ({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) })),
-          },
-        ],
-        { filaments: slots(fil) },
-      ),
+      asStl
+        ? stlFile(
+            b.parts.map((p) => p.triangles),
+            { name: `${d.project}/${name} ${version}` },
+          ) // (one mesh, where it is drawn: a slicer puts an STL on its bed itself)
+        : await threemf(
+            [
+              {
+                name,
+                parts: b.parts.map((p) => ({ name: p.label, triangles: p.triangles, slot: slotOf(fil, p.filament) })),
+              },
+            ],
+            { material: printMaterial(d.project, b.object.material), bed: printBed(d.project) },
+          ),
     );
-    const notes = filamentNotes(b.parts, fil);
+    const notes = asStl ? stlNotes(b.parts) : filamentNotes(b.parts, fil);
     if (opt('open')) openInSlicer(out);
     if (opt('json'))
       return console.log(
@@ -2302,8 +2335,10 @@ async function assembly(cmd, ref) {
       throw new Error(
         `${ref} is a fit assembly, for checking: export its objects, or make a plate (kind: plate) to print them together`,
       );
-    const out = paths.exports(s.project, `${s.name}${setTag}.3mf`);
-    // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament
+    const asStl = !!opt('stl'),
+      out = paths.exports(s.project, `${s.name}${setTag}.${asStl ? 'stl' : '3mf'}`);
+    // One object per printed thing (a keycap with its legend and supports), a part per part, each in its filament;
+    // kept where the plate lays them out, the plate centred on the bed
     const fil = filaments(s.project),
       things = new Map();
     for (const p of printed) {
@@ -2312,12 +2347,17 @@ async function assembly(cmd, ref) {
     }
     writeOutput(
       out,
-      await threemf(
-        [...things].map(([name, parts]) => ({ name, parts })),
-        { filaments: slots(fil) },
-      ),
+      asStl
+        ? stlFile(
+            printed.map((p) => p.triangles),
+            { name: `${s.project}/${s.name}` },
+          )
+        : await threemf(
+            [...things].map(([name, parts]) => ({ name, parts })),
+            { material: printMaterial(s.project, s.a.packed?.material), bed: printBed(s.project), title },
+          ),
     );
-    report(filamentNotes(printed, fil));
+    report(asStl ? stlNotes(printed) : filamentNotes(printed, fil));
     if (opt('open')) openInSlicer(out);
     return console.log(out);
   }

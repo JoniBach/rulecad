@@ -478,7 +478,11 @@ export async function writeJigs(s, { write = true } = {}) {
         },
       ],
     }));
-    if (write) writeOutput(file, await threemf(objects, { title: `${s.a.title || s.name}: jigs` }));
+    if (write)
+      writeOutput(
+        file,
+        await threemf(objects, { title: `${s.a.title || s.name}: jigs`, material: material(), bed: check.bed }),
+      );
     plates.push({ file, material: material(), parts: b.parts.map((p) => p.name), objects });
   }
   return {
