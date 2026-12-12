@@ -1,6 +1,8 @@
 # The slowest end-to-end tests, which the test workflow skips: the EXAMPLES.md walk-through (about half an hour alone),
 # the bench's quadruped checked whole as leg/crawl and leg/quadruped (about half an hour each, a file each so that they
-# run side by side) and the fresh --machine workspaces checked from end to end (three to five minutes each). They are
+# run side by side), the fresh --machine workspaces checked from end to end (three to five minutes each) and the
+# examples sweep (test/examples-sweep.test.mjs: every example design's cad check compared with
+# examples/expected-findings.json, so that an example which comes to fail or gains a warning shows). They are
 # marked SLOW in their files and run when RULECAD_SLOW_TESTS is set; node scripts/test.mjs --slow runs the files that
 # hold them, with it set.
 # They run every night on main, on the platforms the test workflow uses, and on a pull request that touches what they
@@ -24,6 +26,9 @@ on:
       - packages/cad/test/examples.test.mjs
       - packages/create-rulecad/test.mjs
       - packages/cad/test/bench-leg-*.test.mjs
+      - examples/expected-findings.json
+      - scripts/examples-sweep.mjs
+      - test/examples-sweep.test.mjs
       - examples/bench/projects/leg/**
       - examples/bench/rules/leg.json
       - scripts/test.mjs
@@ -45,14 +50,30 @@ jobs:
           - { os: macos-latest, node: 24 }
           - { os: windows-latest, node: 24 }
     runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 120 # (the walk-through and the two leg checks, about half an hour each, beside each other)
+    # (the walk-through and the two leg checks, about half an hour each, beside each other, and the examples sweep beside
+    # them: about an hour, longer on a night when the kit's code changed what an optimisation works out)
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ matrix.platform.node }}
       - run: npm ci
+      # The examples sweep's copies of the workspaces, with what their checks worked out (optimisations, a lamina's
+      # staged physics), kept from night to night: cad works them out again only where their inputs changed. (cad reads
+      # a kept result only where its cache key vouches for it: the sweep keeps that key with the copies, in cache-key.)
+      # Saved when the tests fail too, so that a night with a failure still keeps what it worked out.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/examples-sweep
+          key: examples-sweep-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: examples-sweep-${{ runner.os }}-
       - run: npm test -- --slow
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: .cache/examples-sweep
+          key: examples-sweep-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
   summary:
     # What ran: fails when a job ran and failed, and says "macOS did not run: GitHub had no runner" when that is why the
     # macOS job was cancelled, as the tests check does in the test workflow.

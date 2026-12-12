@@ -274,6 +274,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
       'packages/cad/test/sourced-figures.test.mjs',
       'packages/create-rulecad/test.mjs',
       'packages/create-rulecad/test/arm-sizes.test.mjs',
+      'test/examples-sweep.test.mjs',
     ],
     'the files that hold tests marked SLOW',
   );

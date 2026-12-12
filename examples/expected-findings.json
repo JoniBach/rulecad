@@ -1,0 +1,1295 @@
+{
+  "about": "What cad check is expected to say of each example design at warn or fail, with the reason for each; scripts/examples-sweep.mjs checks every design against it, nightly (test/examples-sweep.test.mjs). A design with no findings passes clean. skip: designs the sweep leaves to a test of their own.",
+  "skip": {
+    "bench/leg/assemblies/crawl": "checked whole by packages/cad/test/bench-leg-crawl.test.mjs, nightly (about half an hour)",
+    "bench/leg/assemblies/quadruped": "checked whole by packages/cad/test/bench-leg-quadruped.test.mjs, nightly (about half an hour)",
+    "bench/showcase/bin": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
+    "bench/showcase/guitar": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
+    "bench/showcase/tree": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
+    "bench/showcase/twist": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests"
+  },
+  "designs": {
+    "bench/arm/assemblies/arm": {
+      "findings": [
+        {
+          "code": "joint.moment.mass",
+          "level": "warn",
+          "reason": "bought parts with no mass in their rule sets (carrier, ecarrier, ering, horn, pen, d1, d2, shield, psu) weigh nothing in the joint checks; clears when their rule sets give one"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (arm); clears as each is measured and settled with cad measured"
+        },
+        {
+          "code": "task.accuracy",
+          "level": "warn",
+          "reason": "the pen holder can be out by 0.24 mm at worst against the 0.3 mm asked, so it is within; the warning is that the figure rests on estimated joint play and twist, which clears when they are measured"
+        }
+      ]
+    },
+    "bench/arm/assemblies/arm-upright": {
+      "findings": [
+        {
+          "code": "joint.moment",
+          "level": "warn",
+          "reason": "the gripper drive carries 3 g on the servo's own shaft with no support named; the load is a few grams, which the servo's shaft takes"
+        },
+        {
+          "code": "joint.moment.mass",
+          "level": "warn",
+          "reason": "bought parts with no mass in their rule sets (carrier, ecarrier, ering, ghorn, d1, d2, shield, psu) weigh nothing in the joint checks; clears when their rule sets give one"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (arm); clears as each is measured and settled with cad measured"
+        },
+        {
+          "code": "task.accuracy",
+          "level": "warn",
+          "reason": "the gripper can be out by 2.35 mm at worst against the 2.5 mm asked, so it is within; the warning is that the figure rests on estimated joint play, twist and link bending, which clears when they are measured"
+        },
+        {
+          "code": "tool.grip",
+          "level": "warn",
+          "reason": "the gripper holds its 100 g load 1.2 times over, under the 2 times the check asks, on an estimated friction; enough for the light test load it is drawn for, to be measured before anything heavier"
+        }
+      ]
+    },
+    "bench/arm/assemblies/arm-z": {
+      "findings": [
+        {
+          "code": "joint.moment",
+          "level": "warn",
+          "reason": "the Z carriage's 325 g tips its slide by 0.07 N m and no bearing or clip is named to take it: the two guide rods do, but rods are not yet a support the check reads"
+        },
+        {
+          "code": "joint.moment.mass",
+          "level": "warn",
+          "reason": "bought parts with no mass in their rule sets (rod1, rod2, screw) weigh nothing in the joint checks; clears when their rule sets give one"
+        },
+        {
+          "code": "motor.accel",
+          "level": "warn",
+          "reason": "the motor's rule set gives no rotor inertia (its maker publishes none), so the acceleration leaves the rotor out; clears when it is measured"
+        },
+        {
+          "code": "motor.driver",
+          "level": "warn",
+          "reason": "the 28BYJ-48's own driver board is not a bought item in this assembly, so nothing checks its current"
+        },
+        {
+          "code": "power.supply",
+          "level": "warn",
+          "reason": "a check of the Z axis on its own, with no supply among its bought items; the whole arm's assembly names the supply"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/assemblies/arm-z-belt": {
+      "findings": [
+        {
+          "code": "joint.moment",
+          "level": "warn",
+          "reason": "the Z carriage's 325 g tips its slide by 0.07 N m and no bearing or clip is named to take it: the two guide rods do, but rods are not yet a support the check reads"
+        },
+        {
+          "code": "joint.moment.mass",
+          "level": "warn",
+          "reason": "bought parts with no mass in their rule sets (rod1, rod2) weigh nothing in the joint checks; clears when their rule sets give one"
+        },
+        {
+          "code": "motor.accel",
+          "level": "warn",
+          "reason": "the motor's rule set gives no rotor inertia (its maker publishes none), so the acceleration leaves the rotor out; clears when it is measured"
+        },
+        {
+          "code": "motor.driver",
+          "level": "warn",
+          "reason": "the 28BYJ-48's own driver board is not a bought item in this assembly, so nothing checks its current"
+        },
+        {
+          "code": "motor.torque",
+          "level": "warn",
+          "reason": "the 28BYJ-48 lifts the Z carriage 1.6 times over, under the 2 times the check asks, on community torque figures for the motor; to be measured"
+        },
+        {
+          "code": "power.supply",
+          "level": "warn",
+          "reason": "a check of the belt-driven Z axis on its own, with no supply among its bought items; the whole arm's assembly names the supply"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/assemblies/gripper-check": {
+      "findings": [
+        {
+          "code": "joint.moment",
+          "level": "warn",
+          "reason": "the gripper's close joint carries 56 g (50 g of payload) on the servo's own shaft with no support named: 0.54 N across it, which the servo's shaft takes"
+        },
+        {
+          "code": "joint.moment.mass",
+          "level": "warn",
+          "reason": "bought parts with no mass in their rule sets (ghorn) weigh nothing in the joint checks; clears when their rule sets give one"
+        },
+        {
+          "code": "motor.accel",
+          "level": "warn",
+          "reason": "the motor's rule set gives no rotor inertia (its maker publishes none), so the acceleration leaves the rotor out; clears when it is measured"
+        },
+        {
+          "code": "power.supply",
+          "level": "warn",
+          "reason": "a check of the gripper on its own, with no supply among its bought items; the whole arm's assembly names the supply"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (reach, lift); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/assemblies/jaws-check": {
+      "findings": [
+        {
+          "code": "motor.accel",
+          "level": "warn",
+          "reason": "the motor's rule set gives no rotor inertia (its maker publishes none), so the acceleration leaves the rotor out; clears when it is measured"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (reach); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/base": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (arm); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/bridge": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/clip": {
+      "findings": []
+    },
+    "bench/arm/forearm": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "four ledges, up to 1.2 mm, round holes that open on the bed, at z 4.6: they droop a little, which a hole of that size forgives; slanted roofs there are a small redraw not yet done"
+        },
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "2.4 mm² of sliced overhang: small enough for the printer to bridge"
+        }
+      ]
+    },
+    "bench/arm/ghorn": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (reach); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/gripper": {
+      "findings": []
+    },
+    "bench/arm/holder": {
+      "findings": []
+    },
+    "bench/arm/horn": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (reach); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/housing": {
+      "findings": []
+    },
+    "bench/arm/jaws": {
+      "findings": []
+    },
+    "bench/arm/output": {
+      "findings": []
+    },
+    "bench/arm/pen": {
+      "findings": []
+    },
+    "bench/arm/planet": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
+        }
+      ]
+    },
+    "bench/arm/speck": {
+      "findings": []
+    },
+    "bench/arm/spindle": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/sun": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "a 0.5 mm ledge at z 3.6, held on one side: it droops a little, small enough to leave"
+        }
+      ]
+    },
+    "bench/arm/upper": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (arm); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/zcar": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/arm/zframe": {
+      "findings": []
+    },
+    "bench/axes/assemblies/x-belt": {
+      "findings": []
+    },
+    "bench/bench/assemblies/bracket-bench": {
+      "findings": []
+    },
+    "bench/bench/assemblies/lever-bench": {
+      "findings": []
+    },
+    "bench/bench/bracket": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "specimen B is the stiffest bracket ignoring how it prints: 220 mm² of its layers lie past 45° once sliced, as the bench README says; C and D are the printable ones"
+        }
+      ]
+    },
+    "bench/bench/bracket-web": {
+      "findings": [
+        {
+          "code": "fea.coarse",
+          "level": "warn",
+          "reason": "6.31% of the plain web is in members under 4 cells thick, its thin upright web, so its stiffness is rough there; the bench README says so"
+        },
+        {
+          "code": "fea.coarse-stress",
+          "level": "warn",
+          "reason": "its peak stress, 6.4 MPa, is in a member 7 cells through, under the 8 it takes to read stress closely; far under PLA's strength, so a guide is enough (the bench README says so)"
+        },
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "specimen A, the plain web, has about 25 mm² of sliced overhang standing on its back plate: small, bridged by the printer; the bench README says so"
+        }
+      ]
+    },
+    "bench/bench/gauge-arm": {
+      "findings": []
+    },
+    "bench/bench/hanger": {
+      "findings": []
+    },
+    "bench/bench/lever": {
+      "findings": []
+    },
+    "bench/bench/lever-bar": {
+      "findings": []
+    },
+    "bench/bench/lever-plate": {
+      "findings": [
+        {
+          "code": "fea.coarse-stress",
+          "level": "warn",
+          "reason": "the same corner's peak stress is in a member 4 cells through, too few to read stress closely; the plate is a specimen to break on the bench, so its predicted stress is a guide"
+        },
+        {
+          "code": "fea.strength",
+          "level": "warn",
+          "reason": "specimen B, the lightened plate, is predicted to break at its corner under the analysis's full 20 N (38.2 MPa, past PLA's strength across its layers): the bench README says so, and the bench loads it only to 1 mm, well under that force"
+        }
+      ]
+    },
+    "bench/bench/reach-arm": {
+      "findings": []
+    },
+    "bench/bench/rig": {
+      "findings": []
+    },
+    "bench/benchmarks/assemblies/beam-test": {
+      "findings": [
+        {
+          "code": "motor.loads",
+          "level": "warn",
+          "reason": "a rig that loads a beam by hand-hung weights: there is no motor to check the loads against"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/card-mounted": {
+      "findings": []
+    },
+    "bench/benchmarks/assemblies/fixings-test": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/joint-test": {
+      "findings": [
+        {
+          "code": "beam.op",
+          "level": "warn",
+          "reason": "the 7.1 mm hole across c3's slot is the pocket the kit's anchor join drills for MISUMI's anchor connector; beam.op doesn't yet tell an anchor's pocket, meant to cross the slot, from a drill that spoils it"
+        },
+        {
+          "code": "fasten.load",
+          "level": "warn",
+          "reason": "the printed bracket's M5 screw holds its 20 N by friction only 0.6 times over on an estimated friction: the rig is built to find where each join slips, so that is what it measures"
+        },
+        {
+          "code": "frame.solve",
+          "level": "warn",
+          "reason": "the rig is solved with its base beam's ends pinned where they are clamped to the table, as the check says it assumes; the rig measures the joins, not the base"
+        },
+        {
+          "code": "join.end",
+          "level": "warn",
+          "reason": "the base beam's two ends are clamped to the table's edge, not joined or capped"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/mesh-rig-test": {
+      "findings": [
+        {
+          "code": "joint.running",
+          "level": "warn",
+          "reason": "the pinion's bore leaves 0.15 mm a side printed, under the printer's 0.2 mm running fit, so it may bind: the rig is for finding what a printed mesh passes on, and its bore is a figure it measures"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/motor-test": {
+      "findings": [
+        {
+          "code": "motor.holds",
+          "level": "warn",
+          "reason": "the stepper's detent does not hold the rig's 100 g with the power off: the rig is run powered, and its arm drops when it is not"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/servo-test": {
+      "findings": [
+        {
+          "code": "motor.accel",
+          "level": "warn",
+          "reason": "the motor's rule set gives no rotor inertia (its maker publishes none), so the acceleration leaves the rotor out; clears when it is measured"
+        },
+        {
+          "code": "motor.holds",
+          "level": "warn",
+          "reason": "the SG90 gives no figure for what holds it unpowered, so the check assumes it can be turned back; the rig is run powered"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/shoulder-pip-drive": {
+      "findings": [
+        {
+          "code": "mesh.centre",
+          "level": "warn",
+          "reason": "the print-in-place shoulder's sun and first planet run with 0.8 mm of backlash, loose enough to knock; left until the one-print shoulder is printed and measured"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/benchmarks/assemblies/shoulder-test": {
+      "findings": []
+    },
+    "bench/benchmarks/assemblies/slot-test": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/benchmarks/card-gear": {
+      "findings": []
+    },
+    "bench/benchmarks/card-gears": {
+      "findings": []
+    },
+    "bench/benchmarks/dial": {
+      "findings": []
+    },
+    "bench/benchmarks/fit-bar": {
+      "findings": []
+    },
+    "bench/benchmarks/fixings-coupon": {
+      "findings": [
+        {
+          "code": "hole.material",
+          "level": "warn",
+          "reason": "the coupon prints the M5 pilot at five sizes to find the one that suits PLA; the pilot figure it starts from was sized in another plastic, which is what the coupon tests"
+        },
+        {
+          "code": "thread.overlap",
+          "level": "warn",
+          "reason": "the coupon prints threads at three gaps to find which grip: the widest gap overlaps a bought mate less than the 50% asked on purpose"
+        },
+        {
+          "code": "thread.printable",
+          "level": "warn",
+          "reason": "the standard thread's flanks overhang past 45° standing up: whether the printer lays them is what the coupon is printed to find"
+        }
+      ]
+    },
+    "bench/benchmarks/gear-card": {
+      "findings": []
+    },
+    "bench/benchmarks/holds-coupon": {
+      "findings": [
+        {
+          "code": "pin.strain",
+          "level": "fail",
+          "reason": "on purpose: the 4 mm pin with the 0.5 mm barb bends 3.72%, past the 3.2% the kit holds a pin to; finding which pins click and which break is what the coupon is printed for (its design says so, MEASURE.md row 40)"
+        },
+        {
+          "code": "hole.depth",
+          "level": "warn",
+          "reason": "the coupon's M8 thread is a 6.8 mm plate's depth, short of the 20 mm a full-strength joint asks: it tests the fit, not the strength"
+        },
+        {
+          "code": "magnet.wall",
+          "level": "warn",
+          "reason": "the tightest of the three magnet press fits stretches its pocket wall near PLA's strength: the coupon is printed to find which press fit splits"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        },
+        {
+          "code": "thread.overlap",
+          "level": "warn",
+          "reason": "the printed thread pair at its widest gap overlaps less than the 50% asked, on purpose: the coupon finds which gap grips"
+        }
+      ]
+    },
+    "bench/benchmarks/input-lever": {
+      "findings": []
+    },
+    "bench/benchmarks/joint-gauge": {
+      "findings": [
+        {
+          "code": "print.island",
+          "level": "warn",
+          "reason": "one point starts in mid-air at z 7.7 mm, the lowest point of a tip hanging down; a single point, which the slicer bridges, not yet slanted off"
+        }
+      ]
+    },
+    "bench/benchmarks/joint-hanger": {
+      "findings": []
+    },
+    "bench/benchmarks/mesh-rig": {
+      "findings": []
+    },
+    "bench/benchmarks/nut-puller": {
+      "findings": []
+    },
+    "bench/benchmarks/pip": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/benchmarks/rig-lever": {
+      "findings": []
+    },
+    "bench/benchmarks/rig-pinion": {
+      "findings": []
+    },
+    "bench/benchmarks/rig-wheel": {
+      "findings": []
+    },
+    "bench/benchmarks/seats-coupon": {
+      "findings": []
+    },
+    "bench/benchmarks/servo-arm": {
+      "findings": []
+    },
+    "bench/benchmarks/servo-stand": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-arm": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-clip": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-housing": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-output": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-pip": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "inplace.support",
+          "level": "fail",
+          "reason": "nine tips start in mid-air at z 8.3 mm, in the stepped planets, and printed in place no support can come out from between the parts: the one-print shoulder is not printable as drawn until those undersides are slanted (a follow-up)"
+        },
+        {
+          "code": "print.island",
+          "level": "warn",
+          "reason": "the same nine tips starting in mid-air at z 8.3 mm, in the stepped planets (see its inplace.support failure)"
+        }
+      ]
+    },
+    "bench/benchmarks/shoulder-pip-housing": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-pip-output": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-pip-planet": {
+      "findings": [
+        {
+          "code": "print.island",
+          "level": "warn",
+          "reason": "twelve tips start in mid-air at z 8.3 mm in the stepped planet, the part the print-in-place shoulder's failure comes from; not yet slanted"
+        }
+      ]
+    },
+    "bench/benchmarks/shoulder-pip-sun": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-planet": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "nine ledges of up to 0.7 mm at z 8, held on one side: they droop a little, small enough to leave"
+        }
+      ]
+    },
+    "bench/benchmarks/shoulder-speck": {
+      "findings": []
+    },
+    "bench/benchmarks/shoulder-sun": {
+      "findings": []
+    },
+    "bench/benchmarks/slot-coupon": {
+      "findings": [
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "7.2 mm² of sliced overhang over the coupon's three short slots: small enough for the printer to bridge, which is what the coupon tests"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/benchmarks/stand": {
+      "findings": []
+    },
+    "bench/benchmarks/test-arm": {
+      "findings": []
+    },
+    "bench/enclosures/assemblies/snap-pot-closed": {
+      "findings": []
+    },
+    "bench/enclosures/assemblies/snap-pot-slotted-closed": {
+      "findings": []
+    },
+    "bench/enclosures/snap-pot": {
+      "findings": []
+    },
+    "bench/fittings/assemblies/kit-2020": {
+      "findings": []
+    },
+    "bench/flexures/assemblies/tray-fit": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (petg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/flexures/block": {
+      "findings": []
+    },
+    "bench/flexures/joints": {
+      "findings": []
+    },
+    "bench/flexures/kirigami": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (petg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/flexures/lattice": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (petg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/flexures/sampler": {
+      "findings": [
+        {
+          "code": "print.first-layer.sprawl",
+          "level": "warn",
+          "reason": "the flexure sampler's specimens spread over 152 mm with little between them, so its first layer has 9 times a plate's edge; print it with a brim"
+        }
+      ]
+    },
+    "bench/flexures/sampler2": {
+      "findings": [
+        {
+          "code": "print.first-layer",
+          "level": "warn",
+          "reason": "two of the second sampler's specimens come 0.7 mm apart on the bed, near the 0.6 mm where the first layer joins them: they print apart, but only just"
+        }
+      ]
+    },
+    "bench/flexures/sampler3": {
+      "findings": [
+        {
+          "code": "print.first-layer.sprawl",
+          "level": "warn",
+          "reason": "the third sampler's specimens spread over 229 mm with little between them, so its first layer has 8 times a plate's edge; print it with a brim"
+        }
+      ]
+    },
+    "bench/flexures/sampler4": {
+      "findings": []
+    },
+    "bench/flexures/spring": {
+      "findings": []
+    },
+    "bench/flexures/tray": {
+      "findings": [
+        {
+          "code": "print.first-layer.sprawl",
+          "level": "warn",
+          "reason": "the tray's flexures give its first layer 14 times a plate's edge over 100 mm; print it with a brim"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (petg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/flexures/tube": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (petg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/gears/assemblies/sampler-mounted": {
+      "findings": [
+        {
+          "code": "joint.running",
+          "level": "warn",
+          "reason": "the rack's pinion runs on its 3 mm pin with 0.16 mm a side printed, under the 0.2 mm running fit: the sampler is printed to find which fits run"
+        }
+      ]
+    },
+    "bench/gears/assemblies/tensioner": {
+      "findings": []
+    },
+    "bench/gears/sampler": {
+      "findings": [
+        {
+          "code": "print.first-layer.sprawl",
+          "level": "warn",
+          "reason": "the gear sampler's frame is a ladder of bars to save material, so its first layer has 9.6 times a plate's edge; the bench README says so and says to print it with a brim"
+        }
+      ]
+    },
+    "bench/gears/sampler-gear": {
+      "findings": []
+    },
+    "bench/gears/sampler-gears": {
+      "findings": []
+    },
+    "bench/gears/sampler-rack": {
+      "findings": []
+    },
+    "bench/gears/sampler-ring": {
+      "findings": []
+    },
+    "bench/gears/tensioner-arm": {
+      "findings": []
+    },
+    "bench/gears/tensioner-crank": {
+      "findings": []
+    },
+    "bench/gears/tensioner-frame": {
+      "findings": []
+    },
+    "bench/gears/tensioner-mid": {
+      "findings": []
+    },
+    "bench/gears/tensioner-out": {
+      "findings": []
+    },
+    "bench/gears/tensioner-pawl": {
+      "findings": []
+    },
+    "bench/launcher/action": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (launcher); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/assemblies/cartridges": {
+      "findings": [
+        {
+          "code": "assembly.loose",
+          "level": "warn",
+          "reason": "nothing in the assembly fastens the barrel to what it sits on: the pinned-cartridge pistol is kept as a record of a failed print (launcher README), not redrawn"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (launcher); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/assemblies/exit": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (launcher); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/assemblies/launcher": {
+      "findings": [
+        {
+          "code": "assembly.loose",
+          "level": "warn",
+          "reason": "nothing in the assembly fastens the action and the barrel to what they sit on: the pinned-cartridge pistol is kept as a record of a failed print (launcher README), not redrawn"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (launcher); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/barrel": {
+      "findings": [
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "3.8 mm² of sliced overhang in the pinned-cartridge barrel: small enough for the printer to bridge; the design is kept as a record"
+        }
+      ]
+    },
+    "bench/launcher/disc": {
+      "findings": []
+    },
+    "bench/launcher/fittest": {
+      "findings": []
+    },
+    "bench/launcher/flat": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "lamina.across",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.body",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.carried",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.fire",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.frame",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.held",
+          "level": "fail",
+          "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
+        },
+        {
+          "code": "lamina.rigid",
+          "level": "warn",
+          "reason": "the frame has an arm under 3 mm tied on at one end; the flat action is kept as a record of a poor print (launcher README), not redrawn"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/frame": {
+      "findings": []
+    },
+    "bench/launcher/inline": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "lamina.across",
+          "level": "fail",
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "lamina.body",
+          "level": "fail",
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "lamina.carried",
+          "level": "fail",
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "lamina.frame",
+          "level": "fail",
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "flexure.lines",
+          "level": "warn",
+          "reason": "the spring arm is 1.306 mm thick, 3.11 nozzle lines, so it prints as 1.26 mm; redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "lamina.rigid",
+          "level": "warn",
+          "reason": "the frame has an arm under 3 mm tied on at one end only, which bends under load; redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "lamina.solver",
+          "level": "warn",
+          "reason": "the beam solver doesn't settle at one of 25 steps from rest to drawn: the in-line springs' shapes are hard on it; redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "print.bridge",
+          "level": "warn",
+          "reason": "the roof over the disc's slot is a 12.7 mm bridge, past the printer's 5 mm; the launcher README says so, and redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "print.first-layer.sprawl",
+          "level": "warn",
+          "reason": "the in-line frame is a web with windows, 39% less material than solid, so its first layer has 11 times a plate's edge; redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "a 2.3 mm ledge at z 8.8, held on one side; redrawing the launcher is issue #436 and later work"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/magazine": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (launcher); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/launcher/pin": {
+      "findings": []
+    },
+    "bench/launcher/sled": {
+      "findings": []
+    },
+    "bench/leg/assemblies/stand": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "fasten.access",
+          "level": "warn",
+          "reason": "one screw on the knee is reached only by a ball-end hex key, tilted: it can be done up, with a little less torque"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/leg/beam": {
+      "findings": [
+        {
+          "code": "hole.side",
+          "level": "warn",
+          "reason": "the beam's M3 pilots lie on their side with a teardrop roof, so the screw has a little less to bite than the upright pilot the figure is for; try it"
+        }
+      ]
+    },
+    "bench/leg/bridge": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/leg/carriage": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/leg/clip": {
+      "findings": []
+    },
+    "bench/leg/collar": {
+      "findings": []
+    },
+    "bench/leg/foot": {
+      "findings": []
+    },
+    "bench/leg/housing": {
+      "findings": []
+    },
+    "bench/leg/output": {
+      "findings": []
+    },
+    "bench/leg/pad": {
+      "findings": []
+    },
+    "bench/leg/planet": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
+        }
+      ]
+    },
+    "bench/leg/scale": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (side, leg); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/leg/shin": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "four ledges, up to 1.2 mm, round holes that open on the bed, at z 4.4: they droop a little, which a hole of that size forgives"
+        }
+      ]
+    },
+    "bench/leg/side": {
+      "findings": []
+    },
+    "bench/leg/speck": {
+      "findings": []
+    },
+    "bench/leg/spindle": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/leg/sun": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "a 0.5 mm ledge at z 3.6, held on one side: it droops a little, small enough to leave"
+        }
+      ]
+    },
+    "bench/leg/thigh": {
+      "findings": []
+    },
+    "bench/leg/tie": {
+      "findings": []
+    },
+    "bench/mechanisms/key": {
+      "findings": [
+        {
+          "code": "lamina.across",
+          "level": "warn",
+          "reason": "pushed 1 N across the plane the key's stem moves 0.56 mm out of it, more than the print gap, as nothing traps it across the plane; the mechanisms README says so, still to put right"
+        },
+        {
+          "code": "lamina.rigid",
+          "level": "warn",
+          "reason": "the key's stem has an arm under 3 mm tied on at one end, which bends under load; the mechanisms README says so, still to put right"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/mechanisms/latch": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "lamina.across",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.beams",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.held",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.peak",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.room",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.stop",
+          "level": "fail",
+          "reason": "the push-push latch doesn't work yet: a heart track needs parts at different heights, which one flat layer can't give (mechanisms README)"
+        },
+        {
+          "code": "lamina.rigid",
+          "level": "warn",
+          "reason": "the latch's frame has an arm under 3 mm tied on at one end; the latch doesn't work yet (mechanisms README)"
+        },
+        {
+          "code": "lamina.solver",
+          "level": "warn",
+          "reason": "the beam solver doesn't settle at one of 25 steps from rest to pressed; the latch doesn't work yet (mechanisms README)"
+        },
+        {
+          "code": "print.pieces",
+          "level": "warn",
+          "reason": "the heart in the middle of the latch's track can't join the frame in one flat layer, so it prints loose: the reason the mechanisms README gives for the latch not working yet"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/mechanisms/wave": {
+      "findings": [
+        {
+          "code": "lamina.across",
+          "level": "fail",
+          "reason": "the wave spring is not trapped across the plane and brushes the frame at its bends; the mechanisms README says so, and the bridge and room it needs are still to draw"
+        },
+        {
+          "code": "lamina.room",
+          "level": "fail",
+          "reason": "the wave spring is not trapped across the plane and brushes the frame at its bends; the mechanisms README says so, and the bridge and room it needs are still to draw"
+        },
+        {
+          "code": "lamina.rigid",
+          "level": "warn",
+          "reason": "the wave spring's frame has an arm under 3 mm tied on at one end; still to put right with the bridge the mechanisms README asks for"
+        },
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/assemblies/key-mx": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (mx); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/assemblies/macropad-front": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (do35); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/assemblies/macropad-rear": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (do35); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/choc-keycap": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/choc-switch": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/display": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (st7789_2in); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/headers": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/keycap": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/macropad": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/module": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "(no code) # plated holes with a # mm ring",
+          "level": "warn",
+          "reason": "the module's plated holes keep a 0.2 mm ring: above JLCPCB's least, under what it recommends, as the board was drawn"
+        },
+        {
+          "code": "(no code) finish, as the source's own routing has them (no room to change without moving other copper)",
+          "level": "warn",
+          "reason": "angled and acute track corners as the source board's own routing has them, with no room to change them without moving other copper"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/mx-switch": {
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads rule values that are still estimates, not measurements (mx); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "thin-picro/thin-picro/socket": {
+      "findings": []
+    },
+    "thin-picro/thin-picro/usb-plug": {
+      "findings": []
+    }
+  }
+}
