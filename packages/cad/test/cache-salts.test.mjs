@@ -416,7 +416,7 @@ const feWith = (fe, edits = {}) =>
 // a module's text with a line added at the top of one of its top-level functions' bodies
 const inFunction = (m, name) => {
   const text = fs.readFileSync(new URL(m, LIB), 'utf8'),
-    out = text.replace(new RegExp(`(\\nexport function ${name}\\([^]*?\\) \\{\\n)`), '$1  const extra = 1;\n');
+    out = text.replace(new RegExp(`(\\nexport function ${name}\\([^]*?\\) \\{\\r?\\n)`), '$1  const extra = 1;\n');
   assert.notEqual(out, text, `${m}'s ${name} is found`);
   return out;
 };
