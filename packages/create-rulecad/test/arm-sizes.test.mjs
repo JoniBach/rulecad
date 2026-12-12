@@ -51,9 +51,9 @@ const rulesOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'rules/arm.js
 // What a part's check says that is not a pass. A fresh arm's figures are estimates until the bench measures them, so
 // rules.estimate warns on every part that reads one (switch_pitch, x1c.press): that is the arm asking to be measured,
 // not a fault in the part, and it is the only warning let through.
-function faults(dir, part) {
+function faults(dir, part, project = 'arm') {
   const r = JSON.parse(
-    execFileSync(process.execPath, [CAD, 'check', `arm/${part}`, '--json'], {
+    execFileSync(process.execPath, [CAD, 'check', `${project}/${part}`, '--json'], {
       cwd: dir,
       encoding: 'utf8',
       maxBuffer: 1 << 26,
@@ -153,5 +153,20 @@ test('--sheet a6 is refused, saying why and what to do instead, and leaves no fo
 test("the parts the sheet or the arm's printing changes print clean at every sheet: sun, planet, forearm, upper arm", () =>
   // the sun and the planet are the same at every sheet: checked once
   checkParts((sheet) => (sheet === 'a5' ? ['sun', 'planet', 'forearm', 'upper'] : ['forearm', 'upper'])));
+
+// The leg's template carries the same sun and planet as the arm (copies, not shared files), and its shin the same four
+// screw-head seats round the same bolt circle as the forearm: they print clean too
+test("the leg's sun, planet and shin print clean, as the arm's do", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'create-arm-sizes-'));
+  try {
+    const dir = path.join(root, 'leg');
+    execFileSync(process.execPath, [CREATE, dir, '--no-install', '--machine', 'leg'], { encoding: 'utf8' });
+    fs.symlinkSync(MODULES, path.join(dir, 'node_modules'), 'junction'); // stands in for npm install
+    const found = ['sun', 'planet', 'shin'].flatMap((part) => faults(dir, part, 'leg'));
+    assert.deepEqual(found, [], 'each prints with no support and no warning');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('every printed part of the arm prints clean at every sheet', SLOW, () => checkParts(() => PRINTED));

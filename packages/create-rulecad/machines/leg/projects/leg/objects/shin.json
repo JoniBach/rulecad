@@ -5,8 +5,12 @@
   "version": "0.1.0",
   "uses": ["x1c", "leg"],
   "engine": "manifold",
-  "orientation": "The bar and the foot flat on the bed, the boss up. The foot's V groove at 45° needs no support",
+  "orientation": "The bar and the foot flat on the bed, the boss up. The foot's V groove at 45° needs no support. A plug in each of the boss's four screw-head seats holds the seat's roof up while it prints: snap them out",
   "description": "From the knee's output flange to a round foot: a bar in one piece with the disc the grip pad snaps round.",
+  "parts": {
+    "body": {"label": "Shin and foot"},
+    "plug": {"role": "support", "label": "Breakaway plugs in the screw-head seats"}
+  },
   "anchors": {
     "b1": {"at": ["bolt", 0, 0], "axis": [0, 0, 1]},
     "b2": {"at": [0, "bolt", 0], "axis": [0, 0, 1]},
@@ -23,7 +27,7 @@
     "wide": {"value": 20, "unit": "mm", "rule": "The bar's width at the knee"},
     "toe": {"value": 16, "unit": "mm", "rule": "Its width at the foot: tapered, as the bending falls to nothing at the foot"},
     "boss": {"value": "leg.boss", "unit": "mm", "rule": "The bar passes under the knee's clips, the boss above reaches the flange"},
-    "boss_d": {"value": 46, "unit": "mm", "rule": "Round the 40 mm bolt circle"},
+    "boss_d": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle, a millimetre of wall outside each screw head's seat"},
     "sink": {"value": 1.5, "unit": "mm", "rule": "Each screw head sits this far into the boss, so an M3x12 engages the whole flange and its tip stops at the flange's far face, clear of the planets"},
     "bolt": {"value": 20, "unit": "mm", "rule": "The output's bolt circle, radius"},
     "bolts": {"value": 4, "rule": "On the bolt circle"},
@@ -35,6 +39,8 @@
     "clip_r": {"value": 37, "unit": "mm", "rule": "The knee's three posts, as far from its axis as the thigh's post_r: the clips' screw heads stand there, and the bar turns over them"},
     "relief_w": {"value": 7, "unit": "mm", "rule": "The groove under the bar for those heads, across: an M3 cap head's 5.5 mm and 0.75 mm each side"},
     "relief": {"value": 3.5, "unit": "mm", "rule": "The groove's depth in the bar's face: each clip's screw head stands 6.3 mm off the flange (0.3 mm gap, the 3 mm clip, a 3 mm head) and the bar's face 3.5 mm (the boss less the bar), so 0.7 mm to spare; 4.5 mm of bar is left over it, about 3 MPa there under the worst stance load (2 MPa where the bar is whole: it bends across its width, so its stress grows as 8 / 4.5, less for the shorter lever)"},
-    "segments": {"value": 64, "rule": "Round enough"}
+    "segments": {"value": 64, "rule": "Round enough"},
+    "support_gap": {"value": "x1c.support_gap", "unit": "mm", "rule": "Between each breakaway plug's top and the seat's roof it holds up: one layer, so it snaps off"},
+    "plug_clear": {"value": "x1c.print_gap + 2 * x1c.foot", "unit": "mm", "rule": "Each plug stands this far in from its counterbore's wall, so the first layer prints them apart"}
   }
 }
