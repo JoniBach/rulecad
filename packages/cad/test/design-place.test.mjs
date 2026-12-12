@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { workspace, object, write, remove } from './helpers.mjs';
 import { designPlace } from '../lib/design-place.mjs';
+import { memoryHost } from '../lib/host.mjs';
 
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
 const JSON_OF = (name) => ({ name, title: name, version: '0.1.0', variables: vars });
@@ -188,4 +189,21 @@ test('design place: designPlace reads <projects>/<project>/objects/<name>.js onl
     'D:\\ws\\projects\\b\\objects\\d.js',
   ])
     assert.equal(win(f), null, f);
+});
+
+test('design place: a workspace held in memory copies and runs only a design in its place, never one directly in projects/<name>/', async () => {
+  const root = path.resolve('/rulecad-memory-place');
+  const h = memoryHost(
+    {
+      'projects/home/objects/private.js': "export const secret = 'HOME-PRIVATE'\n",
+      'projects/b/d.json': JSON.stringify(JSON_OF('d')),
+      'projects/b/d.js': READER(1),
+    },
+    { root },
+  );
+  await assert.rejects(h.runDesign({ d: { js: path.join(root, 'projects', 'b', 'd.js') } }), (e) => {
+    assert.equal(e.code, 'design.place');
+    assert.match(e.message, /a design file belongs in its project's objects folder/);
+    return true;
+  });
 });

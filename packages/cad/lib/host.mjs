@@ -220,9 +220,11 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       // is refused by the build before it gets here, and by the sandbox in the copy, issue #792)
       const place = designPlace(d.js, (f) => f === path.resolve(root, 'projects'));
       if (!place)
-        throw new CadError('design.place', `${d.js} is not in a project's objects folder, so the design isn't run`, {
-          file: d.js,
-        });
+        throw new CadError(
+          'design.place',
+          `${d.js} is not in a project's objects folder, so the design isn't run: a design file belongs in its project's objects folder, as projects/<project>/objects/<name>.js with its .json beside it`,
+          { file: d.js },
+        );
       const project = place.dir;
       const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-design-')));
       try {
