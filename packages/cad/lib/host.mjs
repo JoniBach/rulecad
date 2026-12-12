@@ -22,6 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { CadError } from './errors.mjs';
+import { designPlace } from './design-place.mjs';
 
 /** Node's file system. */
 export const nodeHost = {
@@ -213,9 +214,16 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
     },
     importsOf: async () => [], // (a module loaded from its text can't import a file of its project)
     runDesign: async (request) => {
-      const { d } = request,
-        project = path.resolve(path.dirname(path.dirname(d.js)));
+      const { d } = request;
       if (!inside(d.js)) return nodeHost.runDesign(request); // (a design on disk runs where it is)
+      // (its project, the folder copied: <root>/projects/<project>, from <project>/objects/<name>.js; anywhere else
+      // is refused by the build before it gets here, and by the sandbox in the copy, issue #792)
+      const place = designPlace(d.js, (f) => f === path.resolve(root, 'projects'));
+      if (!place)
+        throw new CadError('design.place', `${d.js} is not in a project's objects folder, so the design isn't run`, {
+          file: d.js,
+        });
+      const project = place.dir;
       const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-design-')));
       try {
         const copy = path.join(tmp, 'projects', path.basename(project));

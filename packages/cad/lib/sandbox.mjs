@@ -25,7 +25,17 @@ import { spawn, execFile } from 'node:child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile, unlistedError } from './workspace.mjs';
+import {
+  WS,
+  TOOL,
+  config,
+  trusted,
+  DESIGN_TIMEOUT,
+  DESIGN_MEMORY,
+  ownFile,
+  unlistedError,
+  designProject,
+} from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
@@ -337,14 +347,19 @@ function linkedError({ link, to, project }, named) {
  * The refusal runSandboxed gives a design reached through a link out of its own project (issue #762), or null: for a
  * kept build, looked at before it is used, so that such a design is stopped whether or not it has a build kept from
  * before (one made by an earlier cad, or while the link was not there). Null where a path can't be followed (the run
- * says why).
+ * says why). A design file that is not where one belongs is given designProject's refusal (issue #792).
  * @param {string} file the design's .js, by the path it is named by
  * @returns {Error | null}
  */
 export function linkedDesign(file) {
+  let named;
   try {
-    const named = path.dirname(path.dirname(path.resolve(file))),
-      linked = linkOnWay(named, file, fs.realpathSync(file), fs.realpathSync(named));
+    named = designProject(file).dir; // (where the design file belongs: anywhere else is this refusal, issue #792)
+  } catch (e) {
+    return e;
+  }
+  try {
+    const linked = linkOnWay(named, file, fs.realpathSync(file), fs.realpathSync(named));
     return linked ? linkedError(linked, named) : null;
   } catch {
     return null;
@@ -372,14 +387,20 @@ const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
  * that a link put in anywhere in the project after the build was kept (a file it imports, its .json, a data file, a
  * folder) is refused as it is when the design runs. A link into the design's own cache folders, which a run lets it
  * read, is refused here too: the kept build is then made again, and the run says. Null where a path can't be followed
- * (the run says why).
+ * (the run says why). A design file that is not where one belongs is given designProject's refusal (issue #792).
  * @param {string} file the design's .js, by the path it is named by
  * @param {{ board?: boolean }} [options] board: a board design (the sandbox reads the board engine's packages too)
  * @returns {Error | null}
  */
 export function projectLinkOut(file, { board = false } = {}) {
+  let named;
   try {
-    const projectDir = fs.realpathSync(path.dirname(path.dirname(path.resolve(file))));
+    named = designProject(file).dir; // (where the design file belongs: anywhere else is this refusal, issue #792)
+  } catch (e) {
+    return e;
+  }
+  try {
+    const projectDir = fs.realpathSync(named);
     const shared = board && process.env.RULECAD_ROUTE_CACHE ? [path.resolve(process.env.RULECAD_ROUTE_CACHE)] : [];
     const leads = linkOut(projectDir, ownReads(projectDir, { board, extra: shared }));
     return leads ? linkOutError(leads) : null;
@@ -946,9 +967,16 @@ export function runSandboxed({
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches.
   // The project is the folder the design is in by its name, <project>/objects/<name>.js, as the tool keys its kept build
   // on (design-reads.mjs projectDigest), not the folder above where its file really is: a project whose objects folder
-  // is a link to the project itself would make that the folder of every project, issue #745)
-  const named = path.dirname(path.dirname(path.resolve(d.js))),
-    projectDir = fs.realpathSync(named),
+  // is a link to the project itself would make that the folder of every project, issue #745. A design file anywhere
+  // else, directly in projects/<name>/ say, whose "project" would be every project, is refused, issue #792; `more` is
+  // a copy of a workspace, whose projects folder counts as the workspace's own)
+  let named;
+  try {
+    named = designProject(d.js, { also: more }).dir;
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  const projectDir = fs.realpathSync(named),
     js = fs.realpathSync(d.js),
     project = pathToFileURL(projectDir + path.sep).href;
   // A design file, or a folder on its way from the workspace, that is a link to anything outside its own project is

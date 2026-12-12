@@ -15,6 +15,8 @@ import path from 'node:path';
 import { host, readJson, guardReads, readOwnText } from './host.mjs';
 import { fileURLToPath } from 'node:url';
 import { plainName } from './names.mjs';
+import { designPlace } from './design-place.mjs';
+import { CadError } from './errors.mjs';
 
 export const TOOL = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -205,6 +207,67 @@ export const paths = {
   exports: (...p) => path.join(WS, 'exports', ...p),
   versions: (...p) => path.join(WS, '.versions', ...p),
 };
+
+// Whether a folder is one a design's project may be directly in: the workspace's projects folder, by the workspace's
+// path or its real one (macOS spells its temporary folders through /var and /private/var), or, with releases, a
+// release's copy of it (.versions/<project>/<name>@<version>/projects, lib/versions.mjs materialise). `also`:
+// copies of a workspace elsewhere, whose projects folders count too (host.mjs's copy of a workspace held in memory).
+// Never a projects folder inside a project, or one by another name: a projects folder is the workspace's own.
+const projectsFolder = ({ also = [], releases = true } = {}) => {
+  const roots = [...new Set([WS, wsReal()])],
+    copies = also.map((r) => path.resolve(r)),
+    folders = [...roots, ...copies].map((r) => path.join(r, 'projects'));
+  return (folder) =>
+    folders.includes(folder) ||
+    (releases &&
+      roots.some((r) => {
+        const rel = path.relative(path.join(r, '.versions'), folder);
+        const steps = rel.split(path.sep);
+        return !path.isAbsolute(rel) && steps.length === 3 && steps[2] === 'projects' && !steps.includes('..');
+      }));
+};
+/**
+ * The project of a design file (issue #792): `{ project, name, dir }`, dir the project's folder, the one folder of the
+ * workspace the sandbox lets the design read. A design file is `projects/<project>/objects/<name>.js`, its .json
+ * beside it, in the workspace's projects folder (or a release's copy of it, under .versions/); anything else is
+ * refused with code design.place, before it runs, saying where a design file belongs. (It used to be "the folder two
+ * above the .js", which for a design file put directly in projects/<name>/ was the whole projects/ folder.) Read from
+ * the path alone: a link on the way is the sandbox's to refuse (sandbox.mjs linkOnWay).
+ * @param {string} file the design's .js (or .json), by the path it is named by
+ * @param {{ also?: string[], releases?: boolean }} [options] also: copies of a workspace elsewhere whose projects
+ *   folders count too; releases: false refuses a release's copy (a design named on the command line)
+ * @returns {{ project: string, name: string, dir: string }}
+ */
+export function designProject(file, options) {
+  const isProjects = projectsFolder(options),
+    at = path.resolve(String(file));
+  // (as it is named, or with the folder that would hold its projects folder read by its real path, as macOS spells a
+  // temporary folder through /var or /private/var: only that folder, so a link below it is still the sandbox's)
+  let place = designPlace(at, isProjects);
+  if (!place) {
+    const up = path.dirname(path.dirname(path.dirname(path.dirname(at))));
+    try {
+      place = designPlace(path.join(fs.realpathSync(up), path.relative(up, at)), isProjects);
+    } catch {
+      // (not on the disk, as in a workspace held in memory: read as it is named)
+    }
+  }
+  if (place) return place;
+  const inside = within(WS, at) || within(wsReal(), at),
+    shown = inside
+      ? path
+          .relative(within(WS, at) ? WS : wsReal(), at)
+          .split(path.sep)
+          .join('/')
+      : at;
+  throw new CadError(
+    'design.place',
+    inside
+      ? `${shown} is not in a project's objects folder, so the design isn't run: a design file belongs in its project's objects folder, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Move the two files into the objects folder of a project in the workspace's projects folder, and name the design as <project>/<name>`
+      : `${shown} is outside this workspace, so the design isn't run: a design file belongs in its project's objects folder in this workspace, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Run cad in that design's own workspace, or copy the design into a project of this one`,
+    { file: at },
+  );
+}
 
 // The printer a project's prints are checked against: project.json's "printer", else cad.config.json's. Either is a
 // rule set's name, which becomes part of a path (rules/<printer>.json, and the kit's), so it must be a plain name.
