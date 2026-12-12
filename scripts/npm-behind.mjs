@@ -44,6 +44,13 @@ export const behindNote = (p) =>
     : `::error::${p.name}@${p.version} is on main and not on npm, so its README on GitHub may describe what the installed version lacks. Open the publish workflow's latest runs in the Actions tab: re-run the one for the release that set this version (git log --first-parent -G'"version"' -- packages/${p.dir}/package.json finds it), or make a new release.`;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // npm unreachable would read as every package missing: say so instead, and fail (the check did not run)
+  try {
+    execFileSync('npm', ['ping'], { stdio: 'ignore', shell: process.platform === 'win32' });
+  } catch {
+    console.log('::error::npm could not be reached, so nothing was checked: run this workflow again later.');
+    process.exit(1);
+  }
   const setAt = (p) => {
     const c = settingCommit(p);
     if (!c) return null;

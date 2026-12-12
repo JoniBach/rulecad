@@ -288,7 +288,7 @@ logged in to npm, with one two-factor approval per package: trusted publishing c
 Its job, "npm has main's versions" (`scripts/npm-behind.mjs`), fails naming each package whose version on `main` npm
 does not have, six hours or more after the commit that set it: a publish run that failed or never came, so the
 README on GitHub may describe functions the installed version lacks. Re-run that release's publish run (above), or
-publish a new package by hand.
+publish a new package by hand. When npm cannot be reached it fails saying so, having checked nothing: run it again later.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the

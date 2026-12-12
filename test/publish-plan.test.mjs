@@ -238,7 +238,7 @@ test('a first publish takes new packages each after the new ones it needs, and r
 // scripts/first-publish.sh --dry-run in a repository of its own, with an origin, and npm stood in for by a script on
 // PATH that knows only the names in FAKE_NPM_HAS: it refuses a dirty tree and a commit not on origin/main, and
 // otherwise names the packages it would test and publish, in order, publishing nothing.
-test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/main, and orders new packages', (t) => {
+test('first-publish.sh refuses a dirty tree, a commit not on origin/main or failing or missing tests, and orders new packages', (t) => {
   if (process.platform === 'win32') return t.skip('a bash script: run on Linux and macOS');
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'first-publish-')),
     dir = path.join(top, 'repo'),
@@ -248,11 +248,19 @@ test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text);
   };
-  const run = () => {
-    const r = spawnSync('bash', ['scripts/first-publish.sh', '--dry-run'], {
+  const calls = path.join(top, 'npm-calls');
+  // without NODE_TEST_CONTEXT, which would make the script's own node --test skip its files as nested in this test
+  const { NODE_TEST_CONTEXT: _nested, ...env } = process.env;
+  const run = (...args) => {
+    const r = spawnSync('bash', ['scripts/first-publish.sh', ...args], {
       cwd: dir,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_NPM_HAS: '@rulecad/fit' },
+      env: {
+        ...env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        FAKE_NPM_HAS: '@rulecad/fit',
+        FAKE_NPM_CALLS: calls,
+      },
     });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
@@ -260,7 +268,7 @@ test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/
     fs.mkdirSync(bin);
     fs.writeFileSync(
       path.join(bin, 'npm'),
-      '#!/bin/sh\n# npm view <name>[@version] <field>: found when the name is in FAKE_NPM_HAS\n[ "$1" = view ] || { echo "fake npm: only view" >&2; exit 2; }\nname="${2%@*}"; [ -n "$name" ] || name="$2"\nfor n in $FAKE_NPM_HAS; do [ "$n" = "$name" ] && { echo "$name"; exit 0; }; done\nexit 1\n',
+      '#!/bin/sh\n# npm view <name>[@version] <field>: found when the name is in FAKE_NPM_HAS\n[ "$1" = view ] || { echo "$*" >> "$FAKE_NPM_CALLS"; echo "fake npm: only view" >&2; exit 2; }\nname="${2%@*}"; [ -n "$name" ] || name="$2"\nfor n in $FAKE_NPM_HAS; do [ "$n" = "$name" ] && { echo "$name"; exit 0; }; done\nexit 1\n',
       { mode: 0o755 },
     );
     fs.mkdirSync(dir);
@@ -277,7 +285,7 @@ test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/
     git('remote', 'add', 'origin', path.join(top, 'origin.git'));
     git('push', '-q', 'origin', 'main');
 
-    const ok = run();
+    const ok = run('--dry-run');
     assert.equal(ok.code, 0, ok.out);
     assert.match(ok.out, /@rulecad\/fit is on npm already: left alone/);
     const lines = ok.out.split('\n').filter((l) => l.startsWith('would'));
@@ -286,15 +294,36 @@ test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/
       'would run the tests of packages/topopt, publish @rulecad/topopt@0.1.0 and trust the workflow for it',
     ]);
 
+    // A real run tests every package before publishing any: a failing test, or a package with none, publishes nothing
+    write(
+      'packages/fea/test.mjs',
+      "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('fails', () => assert.equal(1, 2));\n",
+    );
+    git('add', '.');
+    git('commit', '-q', '-m', 'a failing test');
+    git('push', '-q', 'origin', 'main');
+    const failing = run();
+    assert.equal(failing.code, 1, failing.out);
+    assert.match(failing.out, /== packages\/fea: tests/);
+    assert.match(failing.out, /packages\/fea's tests failed: nothing was published/);
+    assert.equal(fs.existsSync(calls), false, 'npm was asked only to view');
+    write('packages/fea/test.mjs', "import { test } from 'node:test';\ntest('passes', () => {});\n");
+    git('commit', '-q', '-am', 'a passing test');
+    git('push', '-q', 'origin', 'main');
+    const untested = run();
+    assert.equal(untested.code, 1, untested.out);
+    assert.match(untested.out, /packages\/topopt has no tests/);
+    assert.equal(fs.existsSync(calls), false, 'npm was asked only to view');
+
     write('packages/fea/index.mjs', 'export const x = 1;\n');
-    const dirty = run();
+    const dirty = run('--dry-run');
     assert.equal(dirty.code, 1, dirty.out);
     assert.match(dirty.out, /uncommitted or untracked files/);
     assert.doesNotMatch(dirty.out, /would/);
 
     git('add', '.');
     git('commit', '-q', '-m', 'not pushed');
-    const ahead = run();
+    const ahead = run('--dry-run');
     assert.equal(ahead.code, 1, ahead.out);
     assert.match(ahead.out, /is not on origin\/main/);
     assert.doesNotMatch(ahead.out, /would/);
