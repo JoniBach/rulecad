@@ -75,11 +75,16 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
       return keep(f(...a));
     };
   }
-  // Each snap pin drawn, by its figures: recorded once it is drawn (one snapPin refuses is no pin), alike ones counted
+  // Each snap pin drawn, by its figures: recorded once it is drawn (one snapPin refuses is no pin), alike ones counted.
+  // The figures are read once, before it is drawn, and that copy is what is drawn and recorded, so the pin checked is
+  // the pin drawn; a figure left out takes snapPin's default, as snapPin's own defaults do (only when left out)
   const pins = new Map();
   const drawing = (draw) => (p, o) => {
-    const g = draw(p, o),
-      rec = Object.fromEntries(PIN_FIGURES.map((k) => [k, figure(p?.[k] ?? PIN_DEFAULTS[k])])),
+    const q = isOptions(p) ? { ...p } : p,
+      g = draw(q, o),
+      rec = Object.fromEntries(
+        PIN_FIGURES.map((k) => [k, q?.[k] === undefined ? (PIN_DEFAULTS[k] ?? null) : figure(q[k])]),
+      ),
       k = JSON.stringify(rec);
     if (pins.has(k)) pins.get(k).count++;
     else pins.set(k, { ...rec, count: 1 });

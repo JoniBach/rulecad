@@ -88,3 +88,36 @@ test("the sandbox's reply carries the pins drawn, and a reply whose pins are not
   ])
     assert.equal(typeof checkReply({ parts: [], read: [], pins }), 'string', JSON.stringify(pins));
 });
+
+test('the pin recorded is the pin drawn, read once; a figure given as null is not taken for the default; pins alike but for their back are told apart', async () => {
+  const { designFixings } = await import(LIB('fixings.mjs'));
+  const { drawnPins } = await import(LIB('drawn-pins.mjs'));
+  const { fixingsFor } = await import('@rulecad/fixings');
+  let drawn = null;
+  const df = designFixings({}, { snapPin: (p) => (drawn = p.lip) });
+  // a figure that reads differently each time it is read: the copy snapPin draws is the one recorded
+  let reads = 0;
+  df.flexures.snapPin({
+    diameter: 3,
+    length: 4,
+    get lip() {
+      return ++reads === 1 ? 0.2 : 0.8;
+    },
+  });
+  assert.equal(df.pins()[0].lip, drawn, 'the barb recorded is the barb drawn');
+  // lip: null draws no 0.4 mm barb (snapPin's default is for a barb left out), so it is not checked as one
+  const nulled = designFixings({}, { snapPin: () => null });
+  nulled.flexures.snapPin({ diameter: 4, length: 6, lip: null });
+  assert.equal(nulled.pins()[0].lip, null);
+  const [f] = drawnPins(nulled.pins(), { F: fixingsFor({}) });
+  assert.equal(f.level, 'fail');
+  assert.match(f.text, /give each a number above 0 mm/);
+  // two pins alike but for the barb's back: two findings, each saying which
+  const two = designFixings({}, { snapPin: () => null });
+  two.flexures.snapPin({ diameter: 4, length: 6 });
+  two.flexures.snapPin({ diameter: 4, length: 6, back: 90 });
+  const said = drawnPins(two.pins(), { F: fixingsFor({}) }).map((x) => x.text.split(':')[0]);
+  assert.equal(said.length, 2);
+  assert.notEqual(said[0], said[1]);
+  assert.match(said[1], /back 90/);
+});

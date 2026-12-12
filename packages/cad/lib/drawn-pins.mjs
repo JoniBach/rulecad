@@ -24,11 +24,22 @@ export function drawnPins(pins, { F, material }) {
       return {
         level: 'fail',
         code,
-        text: `a snap pin the design draws (snapPin${many}) has a diameter, length or barb (lip) that is not a number above 0 mm, so its halves' strain cannot be checked: give each as a number`,
+        text: `a snap pin the design draws (snapPin${many}) has a diameter, length or barb (lip) that is not a number above 0 mm, so its halves' strain cannot be checked: give each a number above 0 mm`,
         values: { count },
       };
     const name = `snap pin ${mm(p.diameter)}x${mm(p.length)}${p.lip !== 0.4 ? ` barb ${mm(p.lip)}` : ''}`,
-      said = `a snap pin the design draws (snapPin, ${name}${p.slot != null ? ` slot ${mm(p.slot)}` : ''}${many})`;
+      // (its figures past the name that bear on the strain, where they are not snapPin's defaults: two pins drawn
+      // alike but for these are told apart)
+      more = [
+        ['slot', p.slot, null],
+        ['gap', p.gap, 1],
+        ['lead', p.lead, 45],
+        ['back', p.back, 45],
+      ]
+        .filter(([, x, by]) => typeof x === 'number' && x !== by)
+        .map(([k, x]) => ` ${k} ${mm(x)}`)
+        .join(''),
+      said = `a snap pin the design draws (snapPin, ${name}${more}${many})`;
     try {
       const m = F.pinModel(name, {
         material,
