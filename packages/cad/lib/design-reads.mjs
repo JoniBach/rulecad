@@ -58,6 +58,14 @@ const plainFile = (f) => {
     return e.code === 'ENOENT' && host.exists(f) && !host.list(f).length;
   }
 };
+// A path where it really is, or as it is where that can't be told (a workspace kept in memory has no links)
+const realOf = (f) => {
+  try {
+    return fs.realpathSync(f);
+  } catch {
+    return f;
+  }
+};
 const inside = (dir, f) => {
   const rel = path.relative(dir, f);
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
@@ -67,12 +75,18 @@ const inside = (dir, f) => {
  * The files of its project a design's code imports by a path, followed through each such file in turn (absolute
  * paths, sorted; the design's own file not among them). A file of a package kept in the project's node_modules is
  * left out, as the import hooks leave it (it changes with an install), and so is a path that isn't a file there.
+ * Each import is found as Node finds it, from where the file that names it really is: a design file that is a link to
+ * another of its project (objects/tray.js to objects/sub/real.js) imports what is beside that file, not beside the
+ * link (issue #762). The paths are given in the project as named.
  * @param {string} js the design's .js @param {string} project its project's folder
  * @returns {string[]}
  */
 export function importsIn(js, project) {
-  const found = new Set(),
-    todo = [path.resolve(js)];
+  const top = path.resolve(project),
+    realTop = realOf(top),
+    self = realOf(path.resolve(js)),
+    found = new Set(),
+    todo = [self];
   while (todo.length && found.size < FILES_MOST) {
     const file = todo.pop();
     if (!CODE.test(file)) continue; // (data, such as a .json file: it imports nothing, and isn't read here)
@@ -89,15 +103,17 @@ export function importsIn(js, project) {
       } catch {
         continue;
       }
+      if (!host.exists(to)) continue;
+      to = realOf(to); // (a helper that is a link imports from where it really is, as Node has it)
       if (
-        !inside(project, to) ||
+        !inside(realTop, to) ||
         path
-          .relative(project, to)
+          .relative(realTop, to)
           .split(path.sep)
           .some((s) => s.toLowerCase() === 'node_modules')
       )
         continue;
-      if (to === path.resolve(js) || found.has(to) || !host.exists(to)) continue;
+      if (to === self || found.has(to)) continue;
       found.add(to);
       todo.push(to);
     }
@@ -111,6 +127,7 @@ export function importsIn(js, project) {
         return false; // (a folder, or a link out: no file the design imported)
       }
     })
+    .map((f) => path.join(top, path.relative(realTop, f)))
     .sort();
 }
 

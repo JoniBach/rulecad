@@ -1,0 +1,23 @@
+---
+title: A design file or project folder that is a link out of its project is stopped before it runs
+bump: patch
+---
+
+### Fixed
+
+- Security: in the sandbox a design reads, of the workspace, only its own project. A project folder that was itself a
+  link to another project of the workspace (`projects/second` a link to `projects/home`) ran its designs with that
+  other project readable, so a workspace from someone else could read your other projects through it. Such a design
+  is now stopped before it runs, with code `workspace.outside`, naming the link; so is one whose `projects` folder is
+  a link to another folder of the workspace. A design file, or its `objects` folder, that is a link to a file outside
+  its project (another project's design, a file in `projects/`, or one at the top of the workspace, which made the
+  folder holding the workspace readable) is stopped the same way, and the refusal now says what to do.
+- A design file that is a link to another design of the same project (`objects/tray.js` a link to
+  `objects/sub/real.js`) still runs. The files it imports are now found beside the real file, as Node finds them: the
+  raw-number check had read a file of the same name beside the link instead, and failed the design on numbers in a
+  file it never imported, and the build's key and a release's record named that file too.
+- An imported file the raw-number check can't read (gone since the build) is now a plain `lint.numbers` failure that
+  names the file, never the system's own "ENOENT" error.
+
+For someone upgrading: a design whose file, `objects` folder, project folder or `projects` folder is a link to
+something outside its project has to be copied into the project, in the link's place. No printed size moves.

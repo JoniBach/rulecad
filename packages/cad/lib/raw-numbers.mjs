@@ -46,9 +46,10 @@ function headerFault(file, by) {
  * @param {{ js: string }} d the design
  * @param {{ imports?: string[] }} b its build: imports, the files of the workspace it imported (paths inside it, with
  *   forward slashes)
- * @returns {{ file: string, numbers: { line: number, text: string }[], generated?: string, fault?: string }[]}
+ * @returns {{ file: string, numbers: { line: number, text: string }[], generated?: string, fault?: string, unread?: string }[]}
  *   the design's own .js first, then each file it imports: the numbers in it that should be variables, and for a file
- *   that says a script made it, that script (generated) when that holds, else why not (fault)
+ *   that says a script made it, that script (generated) when that holds, else why not (fault); for a file it imports
+ *   that could not be read, why (unread)
  */
 export function rawNumbers(d, b) {
   const own = inside(path.resolve(d.js)),
@@ -56,8 +57,25 @@ export function rawNumbers(d, b) {
   for (const file of b.imports || []) {
     if (file === own || !isWorkspacePath(file)) continue; // (not the workspace's: a package, or the kit's)
     if (!CODE.test(file)) continue; // (data, such as a .json file imported whole: a place numbers may be named)
-    const text = readOwnText(path.resolve(WS, file)),
-      by = generatedBy(text),
+    let text;
+    try {
+      text = readOwnText(path.resolve(WS, file));
+    } catch (e) {
+      // (a file the build listed that can't be read now: gone since, or not a plain file of the workspace. Said as a
+      // finding naming it, never as the system's own error, issue #762)
+      out.push({
+        file,
+        numbers: [],
+        unread:
+          e.code === 'workspace.outside'
+            ? 'it is a link out of the workspace'
+            : e.code === 'ENOENT'
+              ? 'it is not there'
+              : e.message,
+      });
+      continue;
+    }
+    const by = generatedBy(text),
       fault = by ? headerFault(file, by) : null;
     out.push(
       by && !fault
@@ -78,6 +96,14 @@ export function rawFindings(files) {
   const [own, ...imported] = files,
     name = path.posix.basename(own.file),
     lines = (r) => r.numbers.map((n) => `line ${n.line}: ${n.text}`).join(', ');
+  const unread = files
+    .filter((r) => r.unread)
+    .map((r) => ({
+      level: 'fail',
+      text: `${r.file}, which ${name} imports, could not be read (${r.unread}), so its numbers were not checked: run the check again, and if it says so again, look at that file`,
+      code: 'lint.numbers',
+      refs: { file: r.file, unread: r.unread, importedBy: own.file },
+    }));
   const fails = files
     .filter((r) => r.numbers.length)
     .map((r) => ({
@@ -89,7 +115,7 @@ export function rawFindings(files) {
       code: 'lint.numbers',
       refs: { file: r.file, numbers: r.numbers, ...(r === own ? {} : { importedBy: own.file }) },
     }));
-  if (fails.length) return fails;
+  if (fails.length || unread.length) return [...fails, ...unread];
   const made = imported.filter((r) => r.generated),
     howMany = (n) => (n === 1 ? 'the file' : `the ${n} files`),
     also = imported.length
@@ -110,11 +136,15 @@ export function rawFindings(files) {
 }
 
 /**
- * The raw numbers as a release's refusal names them: `raw number 45 on line 3 of objects/box.js`, one for each.
+ * The raw numbers as a release's refusal names them: `raw number 45 on line 3 of objects/box.js`, one for each, and
+ * each imported file that could not be read.
  * @param {ReturnType<typeof rawNumbers>} files
  * @returns {string[]}
  */
 export const rawTexts = (files) =>
-  files.flatMap((r, i) =>
-    r.numbers.map((n) => `raw number ${n.text} on line ${n.line}${i ? ` of ${r.file}, which the design imports` : ''}`),
-  );
+  files.flatMap((r, i) => [
+    ...r.numbers.map(
+      (n) => `raw number ${n.text} on line ${n.line}${i ? ` of ${r.file}, which the design imports` : ''}`,
+    ),
+    ...(r.unread ? [`${r.file}, which the design imports, could not be read (${r.unread})`] : []),
+  ]);
