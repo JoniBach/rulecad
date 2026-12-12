@@ -580,7 +580,7 @@
   },
   "packages/gears/planetary.mjs": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/gears/test.mjs": {

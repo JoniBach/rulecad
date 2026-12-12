@@ -335,7 +335,7 @@ test('the phase puts a tooth in a gap: at every angle the teeth clear; half a pi
 test("what isn't a gear is refused by name, before any maths", () => {
   const rows = [
     [() => gearModel({ module: -1, teeth: 20 }), /gearModel: module is a size above 0 \(got -1\)/],
-    [() => gearModel({ module: NaN, teeth: 20 }), /module is a size above 0 \(got null\)/],
+    [() => gearModel({ module: NaN, teeth: 20 }), /module is a size above 0 \(got NaN\)/],
     [() => gearModel({ module: '1', teeth: 20 }), /module is a size above 0 \(got "1"\)/],
     [() => gearModel({ module: 1, teeth: 4.5 }), /gearModel: teeth is a whole number of 6 or more \(got 4\.5\)/],
     [() => gearModel({ module: 1, teeth: 5 }), /teeth is a whole number of 6 or more/],
@@ -562,9 +562,10 @@ test('planetary: teeth that put together for the ratio asked, nearest first; eve
   const { planetary, planetaryRatio } = await import('@rulecad/gears');
   // known gearboxes
   for (const [spec, teeth, ratio] of [
-    [{ module: 1, ratio: 5 }, [18, 27, 72], 5],
-    [{ module: 1, ratio: 4, planets: 4 }, [17, 17, 51], 4],
-    [{ module: 1, ratio: -3, held: 'carrier', input: 'sun', output: 'ring' }, [18, 18, 54], -3],
+    // (tolerance 0: these exact sets, not the smaller ones within 1.5% that planetary() takes by default)
+    [{ module: 1, ratio: 5, tolerance: 0 }, [18, 27, 72], 5],
+    [{ module: 1, ratio: 4, planets: 4, tolerance: 0 }, [17, 17, 51], 4],
+    [{ module: 1, ratio: -3, held: 'carrier', input: 'sun', output: 'ring', tolerance: 0 }, [18, 18, 54], -3],
   ]) {
     const { best, findings } = planetary(spec);
     assert.deepEqual([best.sun.teeth, best.planet.teeth, best.ring.teeth], teeth, JSON.stringify(spec));
@@ -586,7 +587,10 @@ test('planetary: teeth that put together for the ratio asked, nearest first; eve
   // asked for what doesn't fit: the nearest that does, said
   const small = planetary({ module: 1, ratio: 2.5, size: 80 });
   assert.equal(small.findings[0].level, 'fail');
-  assert.match(small.findings[0].text, /16\.8% from the 2\.5 asked: the nearest that puts together/);
+  assert.match(
+    small.findings[0].text,
+    /16\.76% from the 2\.5 asked: the nearest that puts together \(no set that near fits a rim of 80 mm/,
+  );
   assert.throws(() => planetary({ module: 1, ratio: 5, size: 30 }), /no teeth put together within a rim of 30 mm/);
   assert.throws(() => planetary({ module: 1, ratio: 5, planets: 1 }), /planets is a whole number from 2 to 8/);
   assert.throws(
@@ -836,8 +840,8 @@ test('a compound planetary: every planet takes the tooth of its first step that 
   // printed in place, the planet grown 0.25 mm all round still clear of the ring (0.3 drawn).
   const deg = Math.PI / 180;
   for (const [spec, grow] of [
-    [{ module: 1, ratio: 60, planets: 3, step: -1, most: 80 }, 0],
-    [{ module: 1, ratio: 60, planets: 3, step: -1, most: 80, printInPlace: true }, 0.25],
+    [{ module: 1, ratio: 60, planets: 3, step: -1, most: 80, tolerance: 0 }, 0],
+    [{ module: 1, ratio: 60, planets: 3, step: -1, most: 80, printInPlace: true, tolerance: 0 }, 0.25],
   ]) {
     const { best: b, findings } = compoundPlanetary(spec);
     assert.deepEqual(

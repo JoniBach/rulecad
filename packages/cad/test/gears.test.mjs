@@ -349,7 +349,7 @@ test('a worm and its wheel in an assembly: the wheel follows a tooth a turn, in 
     drive({ mesh: { with: 'turn', module: 'worm.module', teeth: [1, 'wheel.teeth'], worm: true } });
     const checked = cad('check', 'drive/box');
     assert.match(checked, /turn drives wheel: a worm of 1 start, 30 turns of the worm for one of the wheel/, checked);
-    assert.match(checked, /it locks: the lead angle \(5\.71°\) is under the friction angle/);
+    assert.match(checked, /it should lock: the lead angle \(5\.71°\) is under the friction angle/);
     assert.match(
       checked,
       /centre distance 15 mm, as they need/,
