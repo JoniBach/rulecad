@@ -644,7 +644,11 @@ pinModel: dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: i
 
 `snapPin`, `snapSocket` and `snapPinModel` draw and size a snap pin from plain figures (diameter, shaft length, barb,
 slot, gap, lead and back angles, head), as `@rulecad/flexures` drew them before they moved here. Flexures re-exports
-them unchanged, so `v.flexures.snapPin` draws the same pin `pin` does. `snapPinModel` takes the shaft's `length` or the
+them unchanged, so `v.flexures.snapPin` draws the same pin `pin` does. `snapPin` only draws: it checks nothing, so a
+pin whose halves would bend past what the plastic takes is drawn all the same. Check one with `snapPinModel` (its
+`strain(lip)` against the plastic's) or name it with `pinModel`, which holds it to `fixings.snap_pin_brief` (finding
+`pin.strain`). In a rulecad design, `cad check` does that for you: each snap pin drawn with `v.fixings.snapPin` or
+`v.flexures.snapPin` is held to the same limit as a pin named in a fit. `snapPinModel` takes the shaft's `length` or the
 `slot`, since the halves bend from where the slot ends. `parsePin` reads a name and `isPinName`
 says whether a text is one. In an assembly, a fit's `fastener` can name pins (`{ "pin": "snap pin 4x6", "count": 2 }`):
 `cad check` finds their holes, checks them against these figures and the pins' length against the parts, and `cad

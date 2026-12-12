@@ -3,8 +3,10 @@
 // call names no material, the project's is taken for what a thread is in or a head sits on (a hole, engagement,
 // stripping, seating: never a screw's own steel). What each call found is kept, so cad check says what every hole
 // and seat was drawn to. In an object that is not printed (a reference: a bought circuit board, drilled by its maker),
-// a hole is drawn to its rule's figure as it stands, with no hole compensation. No files are read here: the sandbox's
-// runner uses it as the build does.
+// a hole is drawn to its rule's figure as it stands, with no hole compensation. Each snap pin the design draws itself
+// (v.fixings.snapPin, or v.flexures.snapPin, the same function) is recorded by its figures, so cad check holds it to
+// the strain a pin named as a fastener is held to (lib/drawn-pins.mjs; issue #752). No files are read here: the
+// sandbox's runner uses it as the build does, and hands the pins back in its reply.
 import { fixingsFor } from '@rulecad/fixings';
 
 // The functions whose material is the part's (the plastic a pilot is formed in, what a thread or a head bears on)
@@ -12,6 +14,12 @@ const IN_PART = ['hole', 'holeModel', 'engagement', 'stripping', 'seating'];
 // The functions that draw a hole to a figure and add the printer's hole compensation to it, which take printed: false
 const HOLES = ['hole', 'holeModel'];
 const isOptions = (o) => o && typeof o === 'object' && !Array.isArray(o);
+/** A drawn snap pin's figures, as snapPin takes them, with its defaults: what a pin record holds besides its count. */
+export const PIN_FIGURES = ['diameter', 'length', 'lip', 'slot', 'gap', 'lead', 'back', 'head'];
+// snapPin's defaults (@rulecad/fixings pins.mjs): slot and head left null, worked out from the others. A figure that
+// is not a number is kept as null, which cad check says it cannot check
+const PIN_DEFAULTS = { lip: 0.4, slot: null, gap: 1, lead: 45, back: 45, head: null };
+const figure = (x) => (x == null ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 
 /**
  * @rulecad/fixings bound to a design's project, with what its calls found.
@@ -19,10 +27,14 @@ const isOptions = (o) => o && typeof o === 'object' && !Array.isArray(o);
  *   the workspace's rule sets by name (threads, materials); printer: the printer's rule set ({ name, rules }); material:
  *   the project's; ops: v.ops; printed: false for an object that is not printed (a reference), whose holes then get no
  *   hole compensation unless a call says printed itself
- * @returns {{ fixings: Record<string, Function>, found: () => object[], used: () => boolean }} fixings: v.fixings;
- *   found: the findings of every model made, each said once (values.count where it came up again); used: whether the design called any of it
+ * @param {{ snapPin?: Function }} [flexures] @rulecad/flexures, whose snapPin is recorded as v.fixings' is
+ * @returns {{ fixings: Record<string, Function>, flexures: object | undefined, found: () => object[],
+ *   pins: () => object[], used: () => boolean }} fixings: v.fixings; flexures: v.flexures, its snapPin recorded;
+ *   found: the findings of every model made, each said once (values.count where it came up again); pins: each snap pin
+ *   drawn, by its figures (PIN_FIGURES, null where left to snapPin) and how many alike; used: whether the design called
+ *   any of v.fixings
  */
-export function designFixings({ sets, printer, material, ops, printed = true } = {}) {
+export function designFixings({ sets, printer, material, ops, printed = true } = {}, flexures = undefined) {
   const bound = fixingsFor({
     ...(sets && Object.keys(sets).length ? { sets } : {}),
     ...(printer ? { printer } : {}),
@@ -63,5 +75,23 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
       return keep(f(...a));
     };
   }
-  return { fixings, found: () => [...found.values()], used: () => calls > 0 };
+  // Each snap pin drawn, by its figures: recorded once it is drawn (one snapPin refuses is no pin), alike ones counted
+  const pins = new Map();
+  const drawing = (draw) => (p, o) => {
+    const g = draw(p, o),
+      rec = Object.fromEntries(PIN_FIGURES.map((k) => [k, figure(p?.[k] ?? PIN_DEFAULTS[k])])),
+      k = JSON.stringify(rec);
+    if (pins.has(k)) pins.get(k).count++;
+    else pins.set(k, { ...rec, count: 1 });
+    return g;
+  };
+  const snap = fixings.snapPin;
+  fixings.snapPin = drawing(snap);
+  return {
+    fixings,
+    flexures: flexures && { ...flexures, snapPin: drawing(flexures.snapPin) },
+    found: () => [...found.values()],
+    pins: () => [...pins.values()].map((x) => ({ ...x })),
+    used: () => calls > 0,
+  };
 }

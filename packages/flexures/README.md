@@ -968,7 +968,9 @@ which also prints standing with no overhang).
 `snapPinModel` moved to [`@rulecad/fixings`](https://github.com/JoniBach/rulecad/tree/main/packages/fixings), with the
 snap-hook sums they need written there. This package passes the same three functions on, so `v.flexures.snapPin`
 draws the very pin fixings draws: its slot ends 1 mm above the foot unless one is given, so solid plastic joins the
-halves, each half is reckoned from there to the barb, and a slot that would run into the foot is refused. Use fixings for a new design: there a snap
+halves, each half is reckoned from there to the barb, and a slot that would run into the foot is refused. `snapPin` only
+draws it: `snapPinModel` (or fixings' `pinModel`, by name) checks its halves' strain, and in a rulecad design `cad
+check` holds each pin drawn with `v.flexures.snapPin` to the same limit as a named one. Use fixings for a new design: there a snap
 pin is also named (`snap pin 4x6`), its socket takes its clearance from the printer's `snap_clearance`, its mass and
 its push-in and pull-out forces are reported, an assembly's fit can name it, and the holds coupon
 (which `npx cad coupons` adds to your workspace) measures its socket and barb. Everything whose bending is

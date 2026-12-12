@@ -1581,6 +1581,13 @@ async function main() {
         ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
         ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
         ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
+        // each snap pin the design drew itself, held to the strain a named pin is (issue #752)
+        ...(b.pins
+          ? (await import('../lib/drawn-pins.mjs')).drawnPins(
+              b.pins,
+              (await import('../lib/fasten.mjs')).fixingsOf(d.project),
+            )
+          : []),
         ...(await analyses(b, d, tag)),
         // what rests on estimates, as an assembly's check says it (an object's check is where one looks first)
         ...[estimatesFinding([b], { ref: `${d.project}/${d.name}` })]

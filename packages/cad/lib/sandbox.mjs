@@ -360,8 +360,29 @@ const point = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof
 const faceList = (x) => Array.isArray(x) && x.every((f) => Array.isArray(f) && f.every(point));
 const PART = { name: 'string', role: 'string', label: 'string', filament: 'string', mirror: 'boolean' },
   PART_FACES = ['solid', 'polygons', 'triangles'];
-const REPLY = ['parts', 'read', 'imports', 'mechanism', 'fixings', 'seats', 'stages', 'board', 'mounted', 'routes'],
+const REPLY = [
+    'parts',
+    'read',
+    'imports',
+    'mechanism',
+    'fixings',
+    'seats',
+    'pins',
+    'stages',
+    'board',
+    'mounted',
+    'routes',
+  ],
   ERROR = { message: 'string', code: 'string', line: 'number', syntax: 'boolean', resource: 'string' };
+// A snap pin the design drew (lib/fixings.mjs designFixings' pins, whose PIN_FIGURES these are): each figure a number
+// or null, and how many alike, a whole number from 1. Checked here since cad check works the pin's strain from them
+const PIN_FIGURES = ['diameter', 'length', 'lip', 'slot', 'gap', 'lead', 'back', 'head'];
+const pinRecord = (x) =>
+  plain(x) &&
+  Object.keys(x).length === PIN_FIGURES.length + 1 &&
+  PIN_FIGURES.every((k) => k in x && (x[k] === null || (typeof x[k] === 'number' && Number.isFinite(x[k])))) &&
+  Number.isInteger(x.count) &&
+  x.count >= 1;
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
 
 /** The form of a route's key, as @rulecad/pcb's route cache makes it: the 64 hex digits of a SHA-256. */
@@ -391,7 +412,7 @@ function checkBoard(b) {
 
 /**
  * What is wrong with a reply from the sandbox's runner, in a few words, or null when it is one the runner makes:
- * `{ parts, read, imports?, mechanism?, fixings?, stages? }`, a board design's `{ parts: [], read, imports?, board: {
+ * `{ parts, read, imports?, mechanism?, fixings?, seats?, pins?, stages? }`, a board design's `{ parts: [], read, imports?, board: {
  * circuit, matrix?, source? }, mounted?, fixings?, routes? }`, or `{ error }`. Its stages no more than `stagesMost` (STAGES_MOST), its
  * routes no more than ROUTES_MOST.
  * @param {unknown} r the child's stdout, parsed
@@ -426,6 +447,8 @@ export function checkReply(r, stagesMost = STAGES_MOST) {
   if (r.mechanism != null && !plain(r.mechanism)) return 'its mechanism is not an object';
   if (r.fixings != null && !(Array.isArray(r.fixings) && r.fixings.every(plain)))
     return 'its fixings are not a list of findings';
+  if (r.pins != null && !(Array.isArray(r.pins) && r.pins.every(pinRecord)))
+    return "its pins are not a list of snap pins' figures";
   // (what v.shapes' seat helpers drew, lib/designshapes.mjs: never more than an info finding of its one code)
   if (
     r.seats != null &&
@@ -1029,6 +1052,7 @@ export function runSandboxed({
         mechanism: r.mechanism || null,
         fixings: r.fixings || null,
         seats: r.seats || null,
+        pins: r.pins || null,
         ...(board ? { board: r.board, mounted: r.mounted === true } : {}),
       });
     });

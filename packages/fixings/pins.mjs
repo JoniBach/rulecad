@@ -66,7 +66,11 @@ function snapShape(what, { diameter: d, length: L, lip, slot, lead, back }) {
  * chamfer by default, so nothing overhangs past the printer's limit; a square back (back 90) holds for good but
  * overhangs by the lip. The slot stops above the foot, so a solid root joins the halves. The halves are modelled as
  * snap hooks from that root to the barb's widest point, the peg's half-thickness and four fifths of its diameter
- * wide (a half-round's worth), with the lip as the undercut.
+ * wide (a half-round's worth), with the lip as the undercut. It only draws: nothing here checks that the halves bend
+ * within what the plastic takes, so a pin that would break as it goes in is drawn all the same. Check one with
+ * snapPinModel (its strain at the lip, against the plastic's) or pinModel by name, which holds it to
+ * fixings.snap_pin_brief (pin.strain); in a rulecad design, cad check does so for each pin drawn through v.fixings or
+ * v.flexures.
  * @param {{ diameter: number, length: number, lip?: number, slot?: number, gap?: number, lead?: number, back?: number,
  * head?: number }} p
  *   diameter: the peg's; length: the shaft below the barb; lip: the barb's overhang (default 0.4); slot: the split's

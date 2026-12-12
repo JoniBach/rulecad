@@ -1763,6 +1763,8 @@ export function pinJointCheck({ width: w, clearance = 0.2, lift = 0.2 }, printer
 // A snap pin, its socket and its forces: a fixing, so they live in @rulecad/fixings (its pins), which works the two
 // halves' snap-hook sums itself. They are re-exported here unchanged, so a design that calls v.flexures.snapPin draws
 // the same pin fixings does; fixings' pinModel('snap pin 4x6') sizes one by name, its socket from the printer's rules.
+// snapPin only draws: pinModel or snapPinModel checks its halves' strain, and cad check does so for each pin a design
+// draws through v.flexures or v.fixings.
 export { snapPin, snapSocket, snapPinModel } from '@rulecad/fixings';
 
 /**

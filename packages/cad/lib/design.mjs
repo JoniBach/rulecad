@@ -1008,6 +1008,8 @@ export function readTexts(d, reads) {
 //   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
 //   seats: what v.shapes' seat helpers drew (shaftBore, bearingSeat, plainBearing, pulleyBore), as 'seat.drawn' findings
+//   pins: the snap pins it drew itself (v.flexures.snapPin, v.fixings.snapPin), each by its figures and how many alike,
+//   which cad check holds to the strain a named pin is held to (lib/drawn-pins.mjs)
 //   parts: [{ name, role, label, geometry, polygons, triangles }]; polygons and triangles: every part together
 //   imports: the files of the workspace the design imported (its project's helpers), paths inside the workspace with
 //   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
@@ -1149,6 +1151,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       }),
       ...(c.fixings ? { fixings: c.fixings } : {}),
       ...(Array.isArray(c.seats) ? { seats: c.seats } : {}),
+      ...(Array.isArray(c.pins) ? { pins: c.pins } : {}),
       ...(c.mechanism ? { mechanism: c.mechanism } : {}),
       ...(c.circuit ? { circuit: c.circuit, matrix: c.matrix, ...(c.source ? { source: c.source } : {}) } : {}),
     };
@@ -1165,6 +1168,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     project = null, // (a sandboxed design's: the hash of its project's files, as they read before it ran and after)
     fixings = null,
     seats = null, // what v.shapes' seat helpers drew (lib/designshapes.mjs), as findings
+    pins = null, // the snap pins it drew itself (lib/fixings.mjs), by their figures, which cad check holds to their strain
     mounted = false;
   const optional = Object.keys(object.mirror || {}); // inputs only the on-screen copy has: main may ask for them when they aren't there
   // (a sandboxed design's code as the tool reads it, before the run: its stages and routes are kept for that code alone)
@@ -1197,7 +1201,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       .catch((e) => {
         throw syntaxAt(e, d);
       });
-    ({ parts, read, mechanism, fixings, seats } = r);
+    ({ parts, read, mechanism, fixings, seats, pins } = r);
     // What it imported, as the tool finds it: the files its code names by a path, and those the import hooks noted
     // (r.imports: the hooks' notes, not the reply's own list, which sandbox.mjs only checks against them), an import
     // whose path is built as it runs among them. And the build is kept only under its project as a whole, read before
@@ -1236,7 +1240,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     });
     if (typeof mod.main !== 'function') throw new Error(`${path.relative(WS, d.js)} has no exported main(v)`);
     const ops = await shapes.ops(booleans(object)),
-      df = (await import('./fixings.mjs')).designFixings({ ...bound(), ops }), // (loaded when a design is run here: the sandbox's runner has its own)
+      df = (await import('./fixings.mjs')).designFixings({ ...bound(), ops }, flexures), // (loaded when a design is run here: the sandbox's runner has its own)
       ds = designShapes(shapes, { printer: fixed().context.printer });
     // v.pcb.mount('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them too
     const engine = pcb
@@ -1252,7 +1256,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       values,
       {
         shapes: ds.shapes,
-        flexures,
+        flexures: df.flexures, // (its snapPin recorded, as v.fixings' is)
         gears,
         motors,
         frames: designFrames(framed),
@@ -1282,6 +1286,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       }
     if (df.used()) fixings = df.found();
     if (ds.used()) seats = ds.found();
+    if (df.pins().length) pins = df.pins();
     imported = ((await host.importsOf?.(d.js)) || []).map(inWorkspace); // (after main: it may import as it runs)
   }
   for (const e of entries) if (read.has(e.name)) e.used = true;
@@ -1306,6 +1311,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
           ...(fixings || seats || mounted ? { fixed: fixed().hash } : {}),
           ...(fixings ? { fixings } : {}),
           ...(seats ? { seats } : {}),
+          ...(pins ? { pins } : {}),
           ...(read.has(':frames') ? { frames: true } : {}),
         }),
       );
@@ -1337,6 +1343,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     }),
     ...(fixings ? { fixings } : {}),
     ...(seats ? { seats } : {}),
+    ...(pins ? { pins } : {}),
     ...(board || {}),
     ...(mechanism ? { mechanism } : {}),
   };

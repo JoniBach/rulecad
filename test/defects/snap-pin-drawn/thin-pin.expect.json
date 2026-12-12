@@ -1,0 +1,7 @@
+{
+  "check": "snap-pin-drawn",
+  "about": "a design draws a 3 mm snap pin with a 4 mm shaft and the default 0.4 mm barb through v.flexures.snapPin: its halves bend 5.19%, where a split pin in PLA may take 3.2%, as the same pin named 'snap pin 3x4' does, and it went unchecked (issue #752)",
+  "code": "pin.strain",
+  "level": "fail",
+  "text": "(lip: 0.22)"
+}
