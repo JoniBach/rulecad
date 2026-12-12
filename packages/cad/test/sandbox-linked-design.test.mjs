@@ -124,6 +124,27 @@ test("linked design: a project's objects folder, or the project folder itself, t
   }
 });
 
+test('linked design: a build kept from before the link was put in is not used: the design is stopped all the same', () => {
+  const w = setUp();
+  try {
+    // a copy of home, word for word, built and kept; then the copy is swapped for a link to home, whose files read the
+    // same, so the kept build would match (as one kept by an earlier cad would, made through the link)
+    fs.cpSync(w.at('projects/home'), w.at('projects/third'), { recursive: true });
+    assert.match(w.cad('check', 'third/entry'), /10 × 10 × 10 mm/);
+    remove(w.at('projects/third'));
+    folderLink('home', w.at('projects/third'));
+    stopped(w.cad, 'third/entry', 'projects/third');
+    // and a design file swapped for a link into another project the same way
+    fs.cpSync(w.at('projects/home'), w.at('projects/fifth'), { recursive: true });
+    assert.match(w.cad('check', 'fifth/entry'), /10 × 10 × 10 mm/);
+    fs.rmSync(w.at('projects/fifth/objects/entry.js'));
+    if (fileLink('../../home/objects/entry.js', w.at('projects/fifth/objects/entry.js')))
+      stopped(w.cad, 'fifth/entry', 'projects/fifth/objects/entry.js');
+  } finally {
+    w.done();
+  }
+});
+
 test('linked design: a design file that is a link to a file in projects/ or at the top of the workspace is stopped', (t) => {
   const w = setUp();
   try {

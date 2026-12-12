@@ -320,6 +320,23 @@ function linkedError({ link, to, project }, named) {
     { code: 'workspace.outside', file: link },
   );
 }
+/**
+ * The refusal runSandboxed gives a design reached through a link out of its own project (issue #762), or null: for a
+ * kept build, looked at before it is used, so that such a design is stopped whether or not it has a build kept from
+ * before (one made by an earlier cad, or while the link was not there). Null where a path can't be followed (the run
+ * says why).
+ * @param {string} file the design's .js, by the path it is named by
+ * @returns {Error | null}
+ */
+export function linkedDesign(file) {
+  try {
+    const named = path.dirname(path.dirname(path.resolve(file))),
+      linked = linkOnWay(named, file, fs.realpathSync(file), fs.realpathSync(named));
+    return linked ? linkedError(linked, named) : null;
+  } catch {
+    return null;
+  }
+}
 
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
 // slashes), or null where it names one that is not a file of the project. Used for the import hooks' notes (the tool's

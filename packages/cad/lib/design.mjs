@@ -21,7 +21,7 @@ import { located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
-import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits } from './sandbox.mjs';
+import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits, linkedDesign } from './sandbox.mjs';
 import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
 import { ownCacheFile, writeCacheFile, readCacheJson, readCacheText } from './cache-file.mjs';
 import { Worker } from 'node:worker_threads';
@@ -1101,6 +1101,13 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
             .digest('hex')
         : key;
     };
+  // (a design that would be run in the sandbox but is reached through a link out of its project is stopped before its
+  // kept build is looked at, as the sandbox stops it before it runs: a build kept from an earlier cad, or from before
+  // the link was put in, is not its result; issue #762)
+  if (host.name === 'node' && !runsHere(trusted)) {
+    const linked = linkedDesign(d.js);
+    if (linked) throw linked;
+  }
   const kept = (!process.env.CAD_NO_CACHE && readCacheJson(hit)) || null; // (one cut short or spoiled: a miss, made again)
   const keptImports =
     kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
