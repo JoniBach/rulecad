@@ -105,6 +105,12 @@ test("a motor's, a load's, a wire's and the power's figures out of range are ref
         'wires[0].current',
       ],
       ['a power margin of 0', arm({}, { power: { margin: 0 } }), 'power.margin'],
+      // (a fasten at no anchors ended in "no holes found in undefined")
+      [
+        'a fasten at no anchors',
+        arm({}, { fasten: [{ screw: 'M3 cap', through: ['arm'], into: 'm', at: [] }] }),
+        'fasten[0].at',
+      ],
     ];
     for (const [what, a, at] of written) {
       put(a);
