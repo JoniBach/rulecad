@@ -161,7 +161,7 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   );
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
-  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-macos\s*\]/);
+  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-macos,\s*change-notes\s*\]/);
   assert.match(
     all,
     /if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/,
@@ -182,6 +182,9 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   assert.match(all, /PARTS:\s*\$\{\{\s*needs\.test\.result\s*\}\}/);
   assert.match(all, /--macos "\$MACOS"/);
   assert.match(all, /MACOS:\s*\$\{\{\s*needs\.test-macos\.result\s*\}\}/);
+  // the change-note check (scripts/notes-check.mjs) fails the one check too
+  assert.match(all, /--need "change notes=\$NOTES"/);
+  assert.match(all, /NOTES:\s*\$\{\{\s*needs\.change-notes\.result\s*\}\}/);
   assert.doesNotMatch(all, /continue-on-error/, 'the verdict fails the check when it fails');
 });
 

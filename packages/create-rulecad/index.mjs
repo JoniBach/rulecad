@@ -250,9 +250,11 @@ function sized() {
       .replace('"size": "a5"', `"size": "${sheet}"`)
       .replace('"accuracy": 0.3', `"accuracy": ${accuracy}`),
   );
-  // A test drawing that fits the sheet: a square, and a circle in it
+  // A test drawing that fits the sheet: a square, and a circle in it. Written here for each workspace (the package
+  // ships no drawings: one would only be written over)
   const side = Math.round(Math.min(w, h) * 0.675),
     svg = path.join(dir, 'projects/arm/drawings/test.svg');
+  fs.mkdirSync(path.dirname(svg), { recursive: true });
   fs.writeFileSync(
     svg,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"><rect id="square" x="${(w - side) / 2}" y="${(h - side) / 2}" width="${side}" height="${side}" fill="none"/><circle id="circle" cx="${w / 2}" cy="${h / 2}" r="${Math.round(side * 0.35)}" fill="none"/></svg>\n`,

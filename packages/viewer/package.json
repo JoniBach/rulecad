@@ -35,6 +35,11 @@
     "prepack": "node scripts/build.mjs",
     "test": "node --test"
   },
+  "bundles": [
+    "@rulecad/model-link",
+    "@rulecad/printcheck",
+    "@rulecad/robots"
+  ],
   "devDependencies": {
     "@rulecad/model-link": "^0.4.0",
     "@rulecad/printcheck": "^0.6.0",

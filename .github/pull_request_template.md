@@ -11,7 +11,8 @@
       added to the end of an existing one.
 - [ ] Each package changed has a change note, a new file in `packages/<name>/changes/` (`bump: patch` for a fix,
       `minor` for anything new), saying what someone upgrading needs to know and whether any printed size moves.
-      Tests-only and CI-only changes need none.
+      Tests-only and CI-only changes need none. The `change-notes` check fails without one; for a change nobody
+      installing the package would notice (a comment, a typo), label the pull request `no change note` instead.
 - [ ] No `version` in a package.json, no CHANGELOG and no `package-lock.json` is edited (a release pull request does those).
 - [ ] Exported functions carry JSDoc, and `npm run types` passes.
 - [ ] The small packages still run in a browser: nothing from `node:` in what they ship, and no new dependency.

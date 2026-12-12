@@ -1,0 +1,27 @@
+# Whether npm has every package's version as main has it (scripts/npm-behind.mjs). A publish run that failed, was
+# cancelled or never came leaves main ahead of npm, and the READMEs on GitHub then describe functions the installed
+# version lacks: this job fails, naming each package npm is behind on and what to do. A version set in the last six
+# hours is only noted, its release being perhaps still on its way. It runs every morning and by hand
+# (gh workflow run npm-behind.yml); GitHub emails whoever last changed the schedule when it fails.
+name: npm behind main
+on:
+  schedule:
+    - cron: '43 5 * * *' # every morning at 05:43 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  npm-behind-main:
+    name: npm has main's versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          fetch-depth: 0 # the history: when each version on main was set
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: node scripts/npm-behind.mjs

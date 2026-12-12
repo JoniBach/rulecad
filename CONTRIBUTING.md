@@ -187,6 +187,16 @@ outside its `changes` folder, and the release refuses to run while one is there.
 case (`fix.MD` is read too); the release also refuses while a `changes` folder holds any other file (a `.txt`, a
 `.markdown`), since it would leave that out without a word. Hidden files such as `.DS_Store` are left alone.
 
+**The change-note check.** A pull request that changes a file a package ships (any file `npm pack` puts in it: its
+code, its README, its `package.json`) and adds no note to that package's `changes` folder fails the `change-notes` job
+of the tests, and with it the `tests` check: without a note no release carries the change, and it sits on `main`
+unpublished. Tests, the `changes` folder's README and files outside `packages/` need no note, and neither does a release
+pull request or a new package (their versions change). For a change nobody installing the package would notice (a
+comment, a typo in a README), label the pull request `no change note` and re-run the failed jobs: the job reads the
+labels when it runs. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
+release goes out with notes still waiting (a pull request merged after the release branch was made), the publish run
+warns and names them: their changes went out in the release's files, and the next release's CHANGELOG names them.
+
 When a batch of pull requests has merged, a maintainer makes the release on a branch from `main`:
 
 ```sh
@@ -195,8 +205,20 @@ node scripts/release.mjs             # versions, CHANGELOG sections, the notes r
 node scripts/release.mjs --help      # the options; it refuses any other and changes nothing
 ```
 
-and opens it as the release pull request. A package whose dependency's new minor its range no longer covers is
-released too, as following it. Merging it to `main` publishes, in this order (`.github/workflows/publish.yml`):
+and opens it as the release pull request. A package whose dependency's new version its range no longer allows is
+released too, as following it, and so is a package that bundles a released one: the viewer copies printcheck, robots
+and model-link into its site when it is packed, so its `package.json` lists them under `bundles`, and it is released
+with every release of theirs. The release reads ranges as npm does (`^1.2.3`, `^0.2.3` for 0.2 only, `^0.0.3` for
+0.0.3 only, `~0.2.3`, an exact `0.2.3`, `>=` and `<` and the like, and alternatives joined by `||`), and refuses one in
+any other form rather than guess. It raises a released package's caret, tilde and exact ranges on another released
+package to the new version, keeps any other range that allows it, and refuses, writing nothing, one that does not.
+`create-rulecad` keeps cad's range in its code (`const CAD` in `index.mjs`, the cad a new workspace gets): the release
+raises it as it raises a range in `package.json` (the list is `PINS` in `scripts/release.mjs`). Before it plans
+anything, a dry run or a real one asks npm for the versions of every package an internal range names, and refuses
+while a range's lowest version (`0.3.0` in `^0.3.0`) is one npm does not have: such a range promises a version nobody
+can install. Ranges are not raised on every release, only those of packages released together, since raising one
+changes a shipped `package.json` and would release every dependent each time. Merging it to `main` publishes, in this
+order (`.github/workflows/publish.yml`):
 
 1. **The tests, on every platform.** The `test` workflow runs on the merge: Linux with Node 22.13.0 (the floor) and the
    newest 24, macOS, Windows, the browser tests and the fresh install (the packages installed as a stranger installs
@@ -251,6 +273,22 @@ A **new package** has to be published once by hand first: npm only lets the work
 exist. The workflow notices one before publishing anything and prints the commands (publish it, run `npm trust` for
 it, then re-run the same publish run). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
 trusts the publish job only: the workflow file `publish.yml`, in the environment `npm-publish`.
+
+`scripts/first-publish.sh` does both for every package npm has not seen (`--dry-run` says what it would do). It stops,
+publishing nothing, when the checkout has uncommitted or untracked files, when the commit checked out is not on
+`origin/main` (it fetches first), or when a package's own tests (`test.mjs` and `test/*.test.mjs` in its folder) fail
+here. It publishes in the order `scripts/publish-plan.mjs` gives: each package after the new packages it depends on;
+naming a package without a new package it depends on is refused.
+
+**Placeholders.** npm holds a `0.0.0-stage` version of every package, made when they were first set up: it installs an
+empty package. `scripts/deprecate-placeholders.sh` marks each one deprecated (`--dry-run` first). The owner runs it,
+logged in to npm, with one two-factor approval per package: trusted publishing cannot deprecate.
+
+**npm behind `main`.** The workflow `npm-behind.yml` runs every morning (and by hand: `gh workflow run npm-behind.yml`).
+Its job, "npm has main's versions" (`scripts/npm-behind.mjs`), fails naming each package whose version on `main` npm
+does not have, six hours or more after the commit that set it: a publish run that failed or never came, so the
+README on GitHub may describe functions the installed version lacks. Re-run that release's publish run (above), or
+publish a new package by hand. When npm cannot be reached it fails saying so, having checked nothing: run it again later.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
