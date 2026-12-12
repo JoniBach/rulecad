@@ -110,9 +110,9 @@
       "rule": "The push pins' shafts"
     },
     "snap_lip": {
-      "value": 0.3,
+      "value": 0.25,
       "unit": "mm",
-      "rule": "The barb's lip: it clicks over the pawl's root and holds (a square back)"
+      "rule": "The barb's lip: it clicks over the pawl's root and holds (a square back). The deepest that keeps the halves within fixings.snap_pin_brief (pin.strain): 0.3 mm bent them 3.75% in PLA, past the 3.2% the kit's printed pins have taken"
     },
     "snap_length": {
       "value": "x1c.layer * 20",

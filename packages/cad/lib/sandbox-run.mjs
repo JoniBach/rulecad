@@ -106,13 +106,13 @@ try {
   if (typeof mod.main !== 'function')
     throw Object.assign(new Error('the design has no exported main(v)'), { code: 'design.main' });
   const ops = await shapes.ops(engine || 'jscad'),
-    df = designFixings({ ...(context || {}), ops }), // (v.fixings: bound to the project, as the build's own is)
+    df = designFixings({ ...(context || {}), ops }, flexures), // (v.fixings: bound to the project, as the build's own is)
     ds = designShapes(shapes, { printer: context?.printer }); // (v.shapes: its seats said, as the build's own are)
   const { v, read } = watch(
     values,
     {
       shapes: ds.shapes,
-      flexures,
+      flexures: df.flexures, // (its snapPin recorded, as v.fixings' is)
       gears,
       motors,
       frames: designFrames(bound?.frames),
@@ -131,6 +131,7 @@ try {
     ...(mechanism ? { mechanism } : {}),
     ...(df.used() ? { fixings: df.found() } : {}),
     ...(ds.used() ? { seats: ds.found() } : {}),
+    ...(df.pins().length ? { pins: df.pins() } : {}),
     ...(Object.keys(kept).length ? { stages: kept } : {}),
   };
   if (pcb) {

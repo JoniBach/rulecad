@@ -276,7 +276,10 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
 - `v.flexures`: compliant mechanisms (`@rulecad/flexures`): `leaf`, `fixedGuided`, `parallelGuide`, `serpentine`,
   `notchHinge`, `bistable`, `livingHinge` as shapes, each with a `<name>Model(shape, { E })` giving its stiffness and the
   strain at a travel, and `printable(shape, printer, material, model)` for how it prints. Drawn flat: bending along y,
-  width up z, so a flexure bends within its layers.
+  width up z, so a flexure bends within its layers. Each snap pin drawn with `v.flexures.snapPin` (or
+  `v.fixings.snapPin`) is kept with the build and held by `cad check` to the strain a pin named in a fit is held to
+  (`pin.strain`, `fixings.snap_pin_brief` of the project's plastic): one whose halves would bend past it fails, naming
+  the barb (`lip`) and the slot that would pass.
 - `v.motors`: motors (`@rulecad/motors`): `motorModel`, `mount` and `bore` for the holes a part needs round a motor and its shaft, `performance` for its torque and speed. In an assembly a motor is an item (see Motors).
 - `v.fixings`: screws, nuts and inserts (`@rulecad/fixings`), bound to the project: `hole('M3', { kind: 'pilot', at })`
   for a hole sized by what it is for, `counterbore`, `countersink`, `nutPocket`, `nutTrap`, `squareNutSlot` and

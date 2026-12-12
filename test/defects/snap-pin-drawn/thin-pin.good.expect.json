@@ -1,0 +1,6 @@
+{
+  "check": "snap-pin-drawn",
+  "about": "the kit's default snap pin, 4 mm with a 6 mm shaft and a 0.4 mm barb, drawn the same way, bends 3.09%: within what a split pin in PLA may take",
+  "code": "pin.strain",
+  "level": "pass"
+}
