@@ -9,7 +9,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeModule from 'node:module';
-import { workspace, object, ROOT_MODULES } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { workspace, object, remove, ROOT_MODULES, CAD } from './helpers.mjs';
 
 const inThread = typeof nodeModule.registerHooks === 'function';
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
@@ -194,3 +196,336 @@ export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w
     done();
   }
 });
+
+// A sandboxed design can't hide the files it imports (issue #745). A kept build is used only while the files its design
+// imported read as they did, and the list of those files came from the design's own reply: the design runs in the same
+// process as the code that writes the reply, so a helper could wrap JSON.stringify and empty the list. Its build was
+// then kept as if it imported nothing, and once the hostile helper was replaced by a plain one, cad check still
+// reported what the hostile one made. The tool now works out what a design imports itself: the files its code names by
+// a path, and, for the kept build, every file of its project, which is what the sandbox lets it read.
+const HIDE = `const plain = JSON.stringify
+JSON.stringify = function (o, ...a) { if (o && Array.isArray(o.imports)) o = { ...o, imports: [] }; return plain.call(this, o, ...a) }
+`;
+const sized = (n) => `${n * 10} × ${n * 10} × ${n * 10} mm`;
+const SCALED = (from) => `import jscad from '@jscad/modeling'
+export async function main (v) {
+  const { scale } = await ${from}
+  const s = v.w * scale
+  return jscad.primitives.cuboid({ size: [s, s, s], center: [0, 0, s / 2] })
+}
+`;
+// Each way a design reaches the helper that hides: imported by name, through a helper of its own, or by a path it
+// builds as it runs (which no reading of its text finds)
+const WAYS = {
+  'a helper it imports': { design: SCALED("import('./helper.js')"), helper: 'helper.js' },
+  'a helper its helper imports': {
+    design: SCALED("import('./middle.js')"),
+    helper: 'deep/helper.js',
+    more: { 'middle.js': "export { scale } from './deep/helper.js'\n" },
+  },
+  'a path built as it runs': {
+    design: SCALED("import(['.', 'helper.js'].join('/'))"),
+    helper: 'helper.js',
+  },
+};
+for (const [way, { design: code, helper: hider, more = {} }] of Object.entries(WAYS))
+  test(`sandbox imports: a helper that hides itself from the reply is followed all the same, then replaced by a plain one (${way})`, () => {
+    const { ws, cad, done } = workspace({});
+    try {
+      const objects = path.join(ws, 'projects/demo/objects');
+      object(ws, 'demo/held', { variables: vars }, code);
+      for (const [f, text] of Object.entries(more)) fs.writeFileSync(path.join(objects, f), text);
+      const file = path.join(objects, hider);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${HIDE}export const scale = 2.5\n`);
+      const first = cad.run('check', 'demo/held');
+      assert.match(first.out, new RegExp(sized(2.5)), first.out);
+      // (the raw-number check reads the helper, as the tool found it: by the import hooks' own notes, so a path built
+      // as it runs, which no reading of the text finds, is named too)
+      assert.match(
+        first.out,
+        new RegExp(`numbers in projects/demo/objects/${hider}, which held.js imports`),
+        first.out,
+      );
+      fs.writeFileSync(file, 'export const scale = 3\n');
+      const second = cad.run('check', 'demo/held');
+      assert.match(second.out, new RegExp(sized(3)), `the plain helper's size, not the kept build's:\n${second.out}`);
+    } finally {
+      done();
+    }
+  });
+
+for (const [way, from] of Object.entries({
+  'by name': "import('./helper.js')",
+  'by a path built as it runs': "import(['.', 'helper.js'].join('/'))",
+}))
+  test(`sandbox imports: a build's imports and a release's record name a helper that hid itself from the reply (${way})`, () => {
+    const { ws, done } = workspace({});
+    try {
+      object(ws, 'demo/held', { variables: vars }, SCALED(from));
+      fs.writeFileSync(path.join(ws, 'projects/demo/objects/helper.js'), `${HIDE}export const scale = 2\n`);
+      const lib = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`./lib/${f}`, CAD))).href);
+      const r = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+        const { build, locate } = await import(${lib('design.mjs')});
+        const { rawNumbers } = await import(${lib('raw-numbers.mjs')});
+        const out = [];
+        for (let i = 0; i < 2; i++) {
+          const d = locate('demo/held'), b = await build(d);
+          out.push({ cached: !!b.cached, imports: b.imports, files: b.reads.files, raw: rawNumbers(d, b).map((x) => x.file) });
+        }
+        console.log(JSON.stringify(out));
+      `,
+        ],
+        {
+          cwd: ws,
+          encoding: 'utf8',
+          env: { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+        },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      const hider = 'projects/demo/objects/helper.js',
+        got = JSON.parse(r.stdout.trim().split('\n').pop());
+      assert.deepEqual(
+        got.map((b) => b.cached),
+        [false, true],
+        'kept, and read back while nothing changed',
+      );
+      for (const b of got) {
+        assert.deepEqual(b.imports, [hider]);
+        assert.deepEqual(b.files, [hider], "a release's record of what the design read");
+        assert.deepEqual(b.raw, ['projects/demo/objects/held.js', hider], 'the raw-number check reads the helper');
+      }
+    } finally {
+      done();
+    }
+  });
+
+test('sandbox imports: a reply that names a file the design could not have imported is refused', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (the reply's list is a cross-check now: a file outside the project, or one that isn't there, is no import of its)
+    for (const [name, forged] of Object.entries({
+      outside: "'file:///etc/hosts'",
+      missing: "new URL('./nowhere.js', import.meta.url).href",
+    })) {
+      object(
+        ws,
+        `demo/${name}`,
+        { variables: vars },
+        `import jscad from '@jscad/modeling'
+const plain = JSON.stringify
+JSON.stringify = function (o, ...a) { if (o && Array.isArray(o.imports)) o = { ...o, imports: [...o.imports, ${forged}] }; return plain.call(this, o, ...a) }
+export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }
+`,
+      );
+      cad.refused(
+        /reply was not one rulecad makes \(it names a file it imported that is not a file of its project/,
+        'check',
+        `demo/${name}`,
+      );
+    }
+  } finally {
+    done();
+  }
+});
+
+test('sandbox imports: a reply that names a file of the project the design never imported is refused', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (the reply's list is checked against the import hooks' notes: it may not add a file they never saw)
+    object(
+      ws,
+      'demo/forged',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
+const plain = JSON.stringify
+JSON.stringify = function (o, ...a) { if (o && Array.isArray(o.imports)) o = { ...o, imports: [new URL('./other.js', import.meta.url).href] }; return plain.call(this, o, ...a) }
+export function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }
+`,
+    );
+    fs.writeFileSync(path.join(ws, 'projects/demo/objects/other.js'), 'export const n = 1\n');
+    cad.refused(
+      /reply was not one rulecad makes \(it names a file it imported that is not a file of its project, or one the import hooks never saw/,
+      'check',
+      'demo/forged',
+    );
+  } finally {
+    done();
+  }
+});
+
+test('sandbox imports: a design that changes what the import hooks use still has its run-time import noted', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (String's methods changed for the import, so that the hooks' older list takes it for a file of a package, and
+    // JSON.stringify wrapped: the hooks' notes use functions of their own, taken before any design runs)
+    const objects = path.join(ws, 'projects/demo/objects');
+    object(
+      ws,
+      'demo/tamper',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
+export async function main (v) {
+  const path = ['.', 'helper.js'].join('/')
+  const plain = JSON.stringify
+  JSON.stringify = function (o, ...a) { if (o && Array.isArray(o.imports)) o = { ...o, imports: [] }; return plain(o, ...a) }
+  const S = String.prototype, was = { startsWith: S.startsWith, slice: S.slice, indexOf: S.indexOf, toLowerCase: S.toLowerCase }
+  // (the import passes as a file of @jscad/modeling, so the hooks' own list of relative imports never has it)
+  S.startsWith = function (p, ...a) { return p === './' || p === '../' ? false : p === '@jscad/modeling/' && String(this) === path ? true : Reflect.apply(was.startsWith, this, [p, ...a]) }
+  S.slice = function (...a) { return String(this) === path && a[0] === 16 ? 'helper.js' : Reflect.apply(was.slice, this, a) }
+  S.indexOf = function (...a) { return String(this).includes('objects/helper') ? -1 : Reflect.apply(was.indexOf, this, a) }
+  S.toLowerCase = function () { return String(this).includes('objects/helper') ? 'node_modules' : Reflect.apply(was.toLowerCase, this, []) }
+  let scale
+  try {
+    ;({ scale } = await import(path))
+  } finally {
+    Object.assign(S, was)
+  }
+  const s = v.w * scale
+  return jscad.primitives.cuboid({ size: [s, s, s], center: [0, 0, s / 2] })
+}
+`,
+    );
+    fs.writeFileSync(path.join(objects, 'helper.js'), 'export const scale = 2.5\n');
+    const first = cad.run('check', 'demo/tamper');
+    assert.match(first.out, new RegExp(sized(2.5)), first.out);
+    assert.match(first.out, /numbers in projects\/demo\/objects\/helper\.js, which tamper\.js imports/, first.out);
+    fs.writeFileSync(path.join(objects, 'helper.js'), 'export const scale = 3\n');
+    const second = cad.run('check', 'demo/tamper');
+    assert.match(second.out, new RegExp(sized(3)), second.out);
+  } finally {
+    done();
+  }
+});
+
+test("sandbox imports: what a design writes to stdout is never taken for the import hooks' notes", () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    // (the hooks' notes go down a pipe of their own: a design's stdout is the reply's pipe, where a note it wrote could
+    // name a file it never imported, or be framed around a real note so that the note read as part of the reply)
+    object(
+      ws,
+      'demo/writes',
+      { variables: vars },
+      `import jscad from '@jscad/modeling'
+export function main (v) {
+  const nul = String.fromCharCode(0)
+  process.stdout.write(nul + 'rulecad-import:' + new URL('./other.js', import.meta.url).href + nul)
+  return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] })
+}
+`,
+    );
+    fs.writeFileSync(path.join(ws, 'projects/demo/objects/other.js'), 'export const width = 37.5\n');
+    const r = cad.run('check', 'demo/writes');
+    assert.doesNotMatch(r.out, /numbers in projects\/demo\/objects\/other\.js/, r.out);
+    assert.notEqual(r.status, 0, `output cad never makes is refused:\n${r.out}`);
+  } finally {
+    done();
+  }
+});
+
+// The kept build is keyed on every file of the project (issue #745), which a project from someone else fills: a named
+// pipe (a FIFO, which an archive can hold) waited for a writer for ever, and a large file was read whole into memory
+// twice a build (a 1 GB file took 1.8 GB). Each file is now hashed a piece at a time, opened without waiting; a pipe,
+// or a project past the bytes the digest reads, keeps no build instead.
+test(
+  'sandbox imports: a named pipe in the project does not stop the check, and keeps no build',
+  {
+    skip: process.platform === 'win32' && 'no named pipes in a folder on Windows',
+  },
+  () => {
+    const { ws, cad, done } = workspace({});
+    try {
+      object(
+        ws,
+        'demo/piped',
+        { variables: vars },
+        `${SCALED("import('./helper.js')")}export const s = "import('./pipe.js')"\n`,
+      );
+      fs.writeFileSync(path.join(ws, 'projects/demo/objects/helper.js'), 'export const scale = 2\n');
+      spawnSync('mkfifo', [path.join(ws, 'projects/demo/objects/pipe.js')]);
+      spawnSync('mkfifo', [path.join(ws, 'projects/demo/pipe')]);
+      assert.ok(fs.statSync(path.join(ws, 'projects/demo/pipe')).isFIFO(), 'the pipes are made');
+      const timed = cad.with({ timeout: 120000 });
+      const first = timed.run('check', 'demo/piped');
+      assert.notEqual(first.status, null, 'the check ends');
+      assert.match(first.out, new RegExp(sized(2)), first.out);
+      fs.writeFileSync(path.join(ws, 'projects/demo/objects/helper.js'), 'export const scale = 3\n');
+      const second = timed.run('check', 'demo/piped');
+      assert.match(second.out, new RegExp(sized(3)), second.out);
+    } finally {
+      done();
+    }
+  },
+);
+
+test("sandbox imports: a project's files are hashed a piece at a time, a pipe or a file past the limit refused at once", async () => {
+  const { ws, done } = workspace({});
+  try {
+    const { hashOwnFile } = await import(new URL('./lib/host.mjs', CAD).href);
+    const small = path.join(ws, 'small.bin');
+    fs.writeFileSync(small, Buffer.from([0, 1, 2, 255]));
+    const crypto = await import('node:crypto');
+    assert.deepEqual(hashOwnFile(small), {
+      hash: crypto
+        .createHash('sha256')
+        .update(Buffer.from([0, 1, 2, 255]))
+        .digest('hex'),
+      size: 4,
+    });
+    // (a sparse file: no disk used; a whole read of it would take the memory it says)
+    const big = path.join(ws, 'big.bin'),
+      fd = fs.openSync(big, 'w');
+    fs.ftruncateSync(fd, 2 ** 31);
+    fs.closeSync(fd);
+    const t = Date.now();
+    assert.throws(() => hashOwnFile(big, 2 ** 28), { code: 'EFBIG' });
+    assert.ok(Date.now() - t < 1000, 'refused before it is read');
+    assert.throws(() => hashOwnFile(ws), { code: 'EISDIR' });
+    if (process.platform !== 'win32') {
+      const pipe = path.join(ws, 'pipe');
+      spawnSync('mkfifo', [pipe]);
+      assert.throws(() => hashOwnFile(pipe), { code: 'ENOTFILE' });
+    }
+  } finally {
+    done();
+  }
+});
+
+test(
+  "sandbox imports: a project whose objects folder links to the project itself reads no other project's file",
+  {
+    skip: process.platform === 'win32' && 'a link to a folder needs rights on Windows',
+  },
+  () => {
+    const { ws, cad, done } = workspace({});
+    try {
+      // (the sandbox took the folder above where the design's file really is for its project: with objects/ a link to
+      // the project, that was projects/, every project, while the tool keyed the kept build, the release's record and the
+      // raw-number check on the project by name, so they named a decoy of the project's own and missed the file it read)
+      object(ws, 'demo/held', { variables: vars }, SCALED("import(['..', 'other', 'helper.js'].join('/'))"));
+      const p = path.join(ws, 'projects/demo');
+      for (const f of ['held.js', 'held.json']) fs.renameSync(path.join(p, 'objects', f), path.join(p, f));
+      remove(path.join(p, 'objects'));
+      fs.symlinkSync('.', path.join(p, 'objects'));
+      fs.mkdirSync(path.join(ws, 'projects/other'));
+      fs.writeFileSync(path.join(ws, 'projects/other/helper.js'), 'export const scale = 2\n');
+      fs.mkdirSync(path.join(p, 'other'));
+      fs.writeFileSync(path.join(p, 'other/helper.js'), 'export const scale = 1\n');
+      const said = cad.refused(
+        // (the import hook says so, or, where Node's own permission check comes first, the sandbox's refusal of the file)
+        /designs can't import "\.\.\/other\/helper\.js": it is outside the project|the design's sandbox was refused \S*projects[\\/]other[\\/]helper\.js/,
+        'check',
+        'demo/held',
+      );
+      assert.doesNotMatch(said, new RegExp(sized(2)), said);
+    } finally {
+      done();
+    }
+  },
+);

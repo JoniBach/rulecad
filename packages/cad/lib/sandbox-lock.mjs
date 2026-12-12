@@ -8,7 +8,9 @@
 //   of its project, or from no file at all, by the call's own stack (no parent module it names is believed). No hook
 //   can be added past the sandbox's (module.register, module.registerHooks).
 // - process loses its own ways to Node's modules and internals (getBuiltinModule, binding, dlopen), to other
-//   processes (kill, execve), and to files (loadEnvFile); and process.exit, the runner's, ends the process.
+//   processes (kill, execve), and to files past the import hook: loadEnvFile reads one; setSourceMapsEnabled makes
+//   Node read the file a module's last comment names (a source map), whose "sources" an error's stack then shows; and
+//   chdir tells whether a path is a folder, a file or nothing. process.exit, the runner's, ends the process.
 // - A pipe's stream (process.stdout, stderr, stdin) is a socket, and a socket's class connects anywhere (before Node
 //   25, whose permission model shuts the network: no --allow-net). So the runner reads and writes its file
 //   descriptors itself, and process.stdout, stderr and stdin and the console are plain streams that pass on what is
@@ -147,7 +149,10 @@ export function shutWebClient() {
   for (const k of ['FormData', 'Headers', 'MessageEvent', 'CloseEvent']) delete globalThis[k];
 }
 
-/** Take away what process itself offers past the import hook: Node's modules and internals, programs, files. */
+/**
+ * Take away what process itself offers past the import hook: Node's modules and internals, programs, files (a file
+ * read, by loadEnvFile or a source map that setSourceMapsEnabled lets Node read; whether a path is there, by chdir).
+ */
 export function shutProcess() {
   for (const k of [
     'getBuiltinModule',
@@ -158,6 +163,8 @@ export function shutProcess() {
     '_kill',
     'execve',
     'loadEnvFile',
+    'setSourceMapsEnabled',
+    'chdir',
     'openStdin',
     '_getActiveHandles',
     '_getActiveRequests',

@@ -241,7 +241,9 @@ test(
       assert.equal(inSandbox.matrix, here.matrix, 'the same matrix');
       assert.equal(inSandbox.values, here.values, 'the same values told the parts around it');
       assert.equal(inSandbox.triangles, here.triangles, 'the same solid');
-      assert.equal(inSandbox.hash, here.hash);
+      // (not known by the same hash: a sandboxed build is known by every file of its project too, since the tool can't
+      // take the design's word for which of them it imported, issue #745)
+      assert.notEqual(inSandbox.hash, here.hash);
       assert.ok(!fs.existsSync(path.join(ws, '.trusted.json')), 'nothing was trusted');
     } finally {
       done();

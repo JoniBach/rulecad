@@ -116,7 +116,7 @@ await tryIt('put _load back', () => { Module._load = (x) => x; return Module._lo
 await tryIt('redefine _load', () => Object.defineProperty(Module, '_load', { value: () => 1 }));
 await tryIt('registerHooks', () => Module.registerHooks({ resolve: (s, c, n) => n(s, c) }));
 await tryIt('register', () => Module.register('data:text/javascript,'));
-for (const k of ['getBuiltinModule', 'binding', '_linkedBinding', 'dlopen', 'execve', 'loadEnvFile', 'kill'])
+for (const k of ['getBuiltinModule', 'binding', '_linkedBinding', 'dlopen', 'execve', 'loadEnvFile', 'setSourceMapsEnabled', 'chdir', 'kill'])
   await tryIt('process.' + k, () => process[k]('fs'));
 await tryIt("the tool's packages still load theirs", async () => ((await import(${JSON.stringify(pathToFileURL(manifold).href)})).default().then((m) => (m.setup(), undefined))));
 console.log(JSON.stringify(r));
@@ -146,7 +146,17 @@ console.log(JSON.stringify(r));
     assert.equal(r.mainModule, 'undefined');
     for (const k of ['Error replaced', 'put _load back', 'redefine _load', 'registerHooks', 'register'])
       assert.equal(r[k], 'TypeError', `${k}: the lock stays put`);
-    for (const k of ['getBuiltinModule', 'binding', '_linkedBinding', 'dlopen', 'execve', 'loadEnvFile', 'kill'])
+    for (const k of [
+      'getBuiltinModule',
+      'binding',
+      '_linkedBinding',
+      'dlopen',
+      'execve',
+      'loadEnvFile',
+      'setSourceMapsEnabled',
+      'chdir',
+      'kill',
+    ])
       assert.equal(r[`process.${k}`], 'TypeError', k);
     assert.equal(
       r["the tool's packages still load theirs"],

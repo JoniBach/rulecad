@@ -569,7 +569,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
   | starts threads | never | never | never | the permission model (`--allow-worker` only where the hook needs one), and the runner, which shuts Node's modules to the design |
   | reads files | only its project's files and the packages below, by importing them | the same | the same | the import hook, and below it the permission model, which holds a design that finds a way round the hook (through an allowed package's own CommonJS code, say) to the same folders: of the workspace only the design's own project, its `package.json` and the design's own cache folders (never another project; and since the permission model follows a link wherever it leads, a link anywhere in the project, its `node_modules` too, that leads to another project or out of the workspace stops the design before it runs, and a cache folder that holds a link is not read), and the tool, the `node_modules` folders above them and the packages designs use |
-  | imports | the packages below and its project's files: never Node's own modules, and never a CommonJS file (`.cjs`, or `require` and `module.exports`) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
+  | imports | the packages below and its project's files: never Node's own modules, never a CommonJS file (`.cjs`, or `require` and `module.exports`), and never the assembly and plate files cad writes itself (a `.json` file directly in the project's `assemblies/` folder, or a path through one) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
   | sends over the network | no way the tests know of | the same | never | from Node 25 the permission model (no `--allow-net`); before it, rulecad's runner alone (`fetch` and its kin are gone, none of Node's modules that reach the network loads, whoever asks, and the design's standard streams are plain ones with no socket behind them) |
 
   The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
@@ -610,7 +610,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   (`console.log`) comes out on stderr. What comes back is checked before it is used, since the design could have
   written it itself: a reply that is not one rulecad makes stops the build with a `design.sandbox` message, and the
   only files written from a reply are the cache's slow stages, each in the design's own folder of `.cache/stages/`,
-  which no other design reads, under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
+  which no other design reads, nor a later version of this one (the folder is named by the design's code as cad reads
+  it: its file, the files it imports and any `node_modules` folder in its project, so stages a design handed back are read only while those read the same, and
+  a design that imports a file by a path built as it runs keeps none), under a name of the form the cache makes, and at most 40 of them, 256 MB in all, a
   build (a design that makes more is built all the same, the rest made again next time; a reply that hands back more
   is refused). Each design's folder holds at most 512 MB, and `.cache/stages/` 2 GB in all: past a folder's limit its own
   oldest files go, past the whole cache's the oldest of any design's, so many designs, or one built again and again, can't fill the disk either
@@ -2220,11 +2222,42 @@ so they don't start one. The files of its project a design imports (the starter 
 import) are part of what it is made from: a kept build lists them, and is used only while each reads as it did, so an
 edit to a shared helper rebuilds every design that imports it. (A package a design imports, such as
 `@jscad/modeling`, is not followed that way: it changes with an install, and the tool's own packages are in the key.)
+For a design run in the sandbox cad works that list out itself, never from what the design sends back (which a design
+can change): the files its code imports by a path, and those they import in turn, with every file of its project the
+sandbox's import hooks saw it reach as it ran (an import whose path is built as it runs among them). A reply whose own
+list names a file the hooks never saw, or one that is not a file of its project, is refused. And
+its kept build is used only while every file of its project reads as it did:
+an edit to any file of the project builds that project's sandboxed designs again, not only those that import it. What
+cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`, plain
+files only: a folder or a link with such a name is counted by what is in it or where it leads), is counted by its
+name alone, not what it holds, so a plate packed again or an assembly edited does not build every part again;
+a new one, or one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop, and every
+plate is packed again on that run). That is sound only while a design can't read those files. The sandbox takes away
+`process.setSourceMapsEnabled` and `process.chdir`, which make Node read a file (as a source map) or tell whether one
+is there without an import, and a design can't import them (nor any path through one), whether or not the
+file is there, nor by another name a disk may give it (other letters in capitals, or on a Windows disk a short name
+such as `ASSEMB~1/KIT~1.JSO` or a stream such as `kit.json:x`; an ordinary name with a `~` or `:` in it, such as
+`data~v2/`, is not refused). Nor may it name a path that leaves its project's folder, even one that leads back in (the
+folder in other capitals, a link elsewhere in the workspace), or a name with a NUL in it: Node is never asked to look
+for those. Its other files there (a helper, a `node_modules` folder) are its own, and counted. Whether such a file is
+there a design may still find out by a way only Node's own look-up answers (a copy of an allowed package kept in the
+project whose `package.json` names one as its `main`), but as their names are counted, a part made from that answer is
+built again when one appears or goes. One way is known for a design to read what such a file holds: to make a package
+it may import read the file for it (manifold-3d, which `@rulecad/shapes` and `@rulecad/flexures` load, takes the path
+of its own file from an option a design can set on every object; issue #779). Until that issue is fixed, a part made
+from a file read that way stays as it was after the file is changed under the same name; `CAD_NO_CACHE=1` builds it
+again. The same way reads other files the sandbox may read outside the project (the workspace's `package.json`, say),
+which are in no kept build's key, and a file read that way is named neither in a release's record nor by the
+raw-number check.
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)
 takes minutes rather than the twenty a launcher's physics takes; the design's sandbox reads them and hands back what
-it made for the tool to write. The print checks' findings (printcheck's islands, overhangs and the rest, which slice
+it made for the tool to write. A sandboxed design runs in the same process as the code that works them out, so it
+could hand back any text: its stages are kept for its code alone (its file, the files of its project it imports, and any `node_modules` folder in its project),
+and an edit of the design, or of a helper it imports, works them out again (the two versions before are kept too, so
+switching a branch and back finds them). A design run in the tool's own process (a trusted workspace) keeps its
+stages across its edits. The print checks' findings (printcheck's islands, overhangs and the rest, which slice
 the part layer by layer) are kept in `.cache/print/`, by the build, the printer's values and printcheck's version and
 code, so a second `cad check` or a `cad release` of a part that has not changed reads them back (`--json` says
 `"refs": { "print": "print checks: cached" }`); the checks of parts printed in place run every time.

@@ -181,7 +181,16 @@ test('cad plates: a plate file that is a link is refused aloud, not passed over 
     // the plate's file replaced by a link to a file of the user's that cad may not read
     fs.unlinkSync(plate);
     if (!precious(s, plate)) return t.skip(NO_FILE_LINKS);
-    s.cad.refused(refusal('projects/home/assemblies/kit-base-1.json'), 'plates', 'home/kit');
+    // (refused by cad plates, or before that by the sandbox, which runs no design while a link in its project leads
+    // out of the workspace: a link there is no plate of cad's, so the parts' kept builds no longer hold and the design
+    // is run again. Either way it is refused aloud, naming the link, and nothing is written through it)
+    s.cad.refused(
+      new RegExp(
+        `${refusal('projects/home/assemblies/kit-base-1.json').source}|projects[\\\\/]home[\\\\/]assemblies[\\\\/]kit-base-1\\.json is a link to .* outside this workspace`,
+      ),
+      'plates',
+      'home/kit',
+    );
     assert.deepEqual(s.outside(), { 'precious.txt': 'PRECIOUS' }, 'the file the link leads to is unchanged');
     assert.ok(fs.lstatSync(plate).isSymbolicLink(), 'the link is left as it is');
     // a link to a file not there yet
@@ -541,6 +550,12 @@ const PLAIN_WRITES = {
     ["fs.writeFileSync(path.join(tmp, 'package.json')", 'the same'],
     ["fs.unlinkSync(path.join(tmp, 'node_modules'))", 'the same'],
     ['fs.rmSync(tmp,', 'the same'],
+  ],
+  'lib/design.mjs': [
+    [
+      `fs.${'rmdirSync'}(dir)`, // (joined, so the check that no test removes a folder does not take this for one)
+      "a design's own folder of kept stages, once the cache's files in it are removed (it only removes an empty folder, never through a link)",
+    ],
   ],
   'lib/workspace.mjs': [
     ['fs.mkdirSync(path.dirname(TRUSTED())', "the user's own list of trusted workspaces, outside any workspace"],

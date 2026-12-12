@@ -250,8 +250,9 @@ test(
       // anything written now)
       const stagesDir = path.join(w.ws, '.cache', 'stages'),
         hex = (i) => i.toString(16).padStart(64, '0'),
-        folderOf = (rel) => crypto.createHash('sha256').update(`kept 1\n${rel}`).digest('hex').slice(0, 16), // (design.mjs designFolder)
-        own = path.join(stagesDir, folderOf('projects/p/objects/filler.js')),
+        // (design.mjs designFolder: by the design's path, then its code as designCode reads it)
+        folderOf = (rel, code) =>
+          `${crypto.createHash('sha256').update(`kept 2\n${rel}`).digest('hex').slice(0, 16)}-${code.digest.slice(0, 32)}`,
         sparse = (dir, i, bytes, age) => {
           fs.mkdirSync(dir, { recursive: true });
           const f = path.join(dir, `physics-${hex(i)}.json`);
@@ -262,11 +263,23 @@ test(
           return f;
         };
       const others = [1, 2, 3].map((i) =>
-        sparse(path.join(stagesDir, `${i}`.repeat(16)), i, STAGES_HELD.all.bytes / 2 - 1024, 10 - i),
+        sparse(
+          path.join(stagesDir, `${`${i}`.repeat(16)}-${`${i}`.repeat(32)}`),
+          i,
+          STAGES_HELD.all.bytes / 2 - 1024,
+          10 - i,
+        ),
       );
-      const mine = sparse(own, 9, STAGES_HELD.folder.bytes, 1);
       const key = `physics-${'e'.repeat(64)}`;
       object(w.ws, 'p/filler', { variables: { s: n(10) } }, FORGER({ parts: [], read: [], stages: { [key]: '{}' } }));
+      // (design-reads.mjs designCode: the design's file, which imports none, by its path in the project and its hash)
+      const sha = (x) => crypto.createHash('sha256').update(x).digest('hex'),
+        text = fs.readFileSync(path.join(w.ws, 'projects', 'p', 'objects', 'filler.js')),
+        own = path.join(
+          stagesDir,
+          folderOf('projects/p/objects/filler.js', { digest: sha(`objects/filler.js\0${sha(text)}\n`) }),
+        );
+      const mine = sparse(own, 9, STAGES_HELD.folder.bytes, 1);
       w.cad.run('check', 'p/filler');
       assert.ok(fs.existsSync(path.join(own, `${key}.json`)), 'the stage it handed back is kept');
       assert.ok(!fs.existsSync(mine), "its own folder's oldest went first, to keep the folder to what it may hold");
