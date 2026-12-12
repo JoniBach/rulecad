@@ -275,7 +275,59 @@ export function plan(packages, { onNpm, exists, latest }, at) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/**
+ * The packages new to npm that scripts/first-publish.sh publishes by hand, in the order plan() gives: each after the
+ * new packages it depends on. Packages already on npm, and private ones, are left out. Refused when a package asked
+ * for depends on a package that is new to npm too but was not asked for (it would go out needing a version npm lacks).
+ * @param {string[]} dirs folder names under packages/; none for every package
+ * @param {string} [root] the repository
+ * @param {typeof registry} [npm]
+ * @returns {{ order: string[], already: string[] }} order: the folders to publish, in order; already: the names of
+ *   packages asked for that npm has already
+ */
+export function firstPublishOrder(dirs, root = '.', npm = registry) {
+  const all = readPackages(root);
+  for (const d of dirs)
+    if (!fs.existsSync(path.join(root, 'packages', d, 'package.json'))) throw new Error(`no package in packages/${d}`);
+  const asked = dirs.length ? all.filter((p) => dirs.includes(p.dir)) : all;
+  // those asked for and the packages of this repository they depend on, however deep: only these are asked of npm
+  const byName = new Map(all.map((p) => [p.name, p])),
+    wanted = new Set(),
+    add = (p) => {
+      if (wanted.has(p)) return;
+      wanted.add(p);
+      for (const d of Object.keys(p.dependencies || {})) if (byName.has(d)) add(byName.get(d));
+    };
+  asked.forEach(add);
+  const fresh = plan([...wanted], npm, { before: new Map() }).new; // those new to npm, each after what it needs
+  const askedNew = fresh.filter((p) => asked.includes(p));
+  const names = new Set(askedNew.map((p) => p.name));
+  for (const p of askedNew)
+    for (const d of Object.keys(p.dependencies || {})) {
+      const dep = fresh.find((q) => q.name === d);
+      if (dep && !names.has(d))
+        throw new Error(
+          `${p.name} depends on ${d}, which is not on npm either: name ${dep.dir} as well (it is published first), or name no package to publish every new one`,
+        );
+    }
+  return { order: askedNew.map((p) => p.dir), already: asked.filter((p) => !fresh.includes(p)).map((p) => p.name) };
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) &&
+  process.argv[2] === '--first'
+) {
+  // scripts/first-publish.sh: the folders to publish, one a line, in order; what npm has already on stderr
+  try {
+    const { order, already } = firstPublishOrder(process.argv.slice(3));
+    for (const name of already) console.error(`${name} is on npm already: left alone`);
+    for (const dir of order) console.log(dir);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+} else if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = planAt();
   for (const p of result.publish) console.log(`+ ${p.name}@${p.version} is due`);
   for (const p of result.new)

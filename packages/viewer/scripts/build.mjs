@@ -54,4 +54,5 @@ if (process.argv.includes('--three')) {
   });
   fs.copyFileSync(path.join(three, 'LICENSE'), path.join(SITE, 'three.LICENSE'));
 }
-console.log(`site/: ${fs.readdirSync(SITE).join(', ')}`);
+// To stderr: npm runs this before packing (prepack), and `npm pack --json` must print nothing but its JSON on stdout
+console.error(`site/: ${fs.readdirSync(SITE).join(', ')}`);

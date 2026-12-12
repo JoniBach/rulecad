@@ -274,6 +274,22 @@ exist. The workflow notices one before publishing anything and prints the comman
 it, then re-run the same publish run). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
 trusts the publish job only: the workflow file `publish.yml`, in the environment `npm-publish`.
 
+`scripts/first-publish.sh` does both for every package npm has not seen (`--dry-run` says what it would do). It stops,
+publishing nothing, when the checkout has uncommitted or untracked files, when the commit checked out is not on
+`origin/main` (it fetches first), or when a package's own tests (`test.mjs` and `test/*.test.mjs` in its folder) fail
+here. It publishes in the order `scripts/publish-plan.mjs` gives: each package after the new packages it depends on;
+naming a package without a new package it depends on is refused.
+
+**Placeholders.** npm holds a `0.0.0-stage` version of every package, made when they were first set up: it installs an
+empty package. `scripts/deprecate-placeholders.sh` marks each one deprecated (`--dry-run` first). The owner runs it,
+logged in to npm, with one two-factor approval per package: trusted publishing cannot deprecate.
+
+**npm behind `main`.** The workflow `npm-behind.yml` runs every morning (and by hand: `gh workflow run npm-behind.yml`).
+Its job, "npm has main's versions" (`scripts/npm-behind.mjs`), fails naming each package whose version on `main` npm
+does not have, six hours or more after the commit that set it: a publish run that failed or never came, so the
+README on GitHub may describe functions the installed version lacks. Re-run that release's publish run (above), or
+publish a new package by hand.
+
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
 tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner and

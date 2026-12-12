@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { compareVersions, outputs, plan, planAt } from '../scripts/publish-plan.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { compareVersions, firstPublishOrder, outputs, plan, planAt } from '../scripts/publish-plan.mjs';
 
 const pkg = (dir, version, dependencies = {}) => ({
   dir,
@@ -206,5 +206,99 @@ test('a publish run for the release commit publishes its files even when main ha
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a first publish takes new packages each after the new ones it needs, and refuses a missing dependency', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'first-order-'));
+  try {
+    for (const p of release) {
+      fs.mkdirSync(path.join(dir, 'packages', p.dir), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'packages', p.dir, 'package.json'), JSON.stringify(p));
+    }
+    // fea and topopt are new to npm; topopt needs fea
+    assert.deepEqual(firstPublishOrder([], dir, npm), {
+      order: ['fea', 'topopt'],
+      already: release.map((p) => p.name).filter((n) => !['@rulecad/fea', '@rulecad/topopt'].includes(n)),
+    });
+    assert.deepEqual(firstPublishOrder(['topopt', 'fea', 'fit'], dir, npm), {
+      order: ['fea', 'topopt'],
+      already: ['@rulecad/fit'],
+    });
+    assert.throws(
+      () => firstPublishOrder(['topopt'], dir, npm),
+      /@rulecad\/topopt depends on @rulecad\/fea, which is not on npm either: name fea as well/,
+    );
+    assert.throws(() => firstPublishOrder(['nothing'], dir, npm), /no package in packages\/nothing/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// scripts/first-publish.sh --dry-run in a repository of its own, with an origin, and npm stood in for by a script on
+// PATH that knows only the names in FAKE_NPM_HAS: it refuses a dirty tree and a commit not on origin/main, and
+// otherwise names the packages it would test and publish, in order, publishing nothing.
+test('first-publish.sh --dry-run refuses a dirty tree or a commit not on origin/main, and orders new packages', (t) => {
+  if (process.platform === 'win32') return t.skip('a bash script: run on Linux and macOS');
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'first-publish-')),
+    dir = path.join(top, 'repo'),
+    bin = path.join(top, 'bin');
+  const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  const run = () => {
+    const r = spawnSync('bash', ['scripts/first-publish.sh', '--dry-run'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_NPM_HAS: '@rulecad/fit' },
+    });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  try {
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      path.join(bin, 'npm'),
+      '#!/bin/sh\n# npm view <name>[@version] <field>: found when the name is in FAKE_NPM_HAS\n[ "$1" = view ] || { echo "fake npm: only view" >&2; exit 2; }\nname="${2%@*}"; [ -n "$name" ] || name="$2"\nfor n in $FAKE_NPM_HAS; do [ "$n" = "$name" ] && { echo "$name"; exit 0; }; done\nexit 1\n',
+      { mode: 0o755 },
+    );
+    fs.mkdirSync(dir);
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'test');
+    for (const f of ['first-publish.sh', 'publish-plan.mjs'])
+      write(`scripts/${f}`, fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), 'utf8'));
+    for (const p of [pkg('topopt', '0.1.0', { '@rulecad/fea': '^0.1.0' }), pkg('fea', '0.1.0'), pkg('fit', '0.2.1')])
+      write(`packages/${p.dir}/package.json`, JSON.stringify(p, null, 2));
+    git('add', '.');
+    git('commit', '-q', '-m', 'packages');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(top, 'origin.git')]);
+    git('remote', 'add', 'origin', path.join(top, 'origin.git'));
+    git('push', '-q', 'origin', 'main');
+
+    const ok = run();
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /@rulecad\/fit is on npm already: left alone/);
+    const lines = ok.out.split('\n').filter((l) => l.startsWith('would'));
+    assert.deepEqual(lines, [
+      'would run the tests of packages/fea, publish @rulecad/fea@0.1.0 and trust the workflow for it',
+      'would run the tests of packages/topopt, publish @rulecad/topopt@0.1.0 and trust the workflow for it',
+    ]);
+
+    write('packages/fea/index.mjs', 'export const x = 1;\n');
+    const dirty = run();
+    assert.equal(dirty.code, 1, dirty.out);
+    assert.match(dirty.out, /uncommitted or untracked files/);
+    assert.doesNotMatch(dirty.out, /would/);
+
+    git('add', '.');
+    git('commit', '-q', '-m', 'not pushed');
+    const ahead = run();
+    assert.equal(ahead.code, 1, ahead.out);
+    assert.match(ahead.out, /is not on origin\/main/);
+    assert.doesNotMatch(ahead.out, /would/);
+  } finally {
+    fs.rmSync(top, { recursive: true, force: true });
   }
 });
