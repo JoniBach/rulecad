@@ -17,6 +17,7 @@
     "hub": {"value": 12, "unit": "mm", "rule": "A hub above the teeth, inside the planets' second step"},
     "tall": {"value": 16, "unit": "mm", "rule": "Up through both stages, so 12 mm of the shaft's flat is gripped"},
     "tip": {"value": 18.7, "unit": "mm", "rule": "Where the shaft's 24 mm tip is from the sun's underside, 5.3 mm above the mounting face (the elbow's plate is thicker: its sun sets this less)", "interface": true, "tweak": {"min": 10, "max": 24}},
+    "ease": {"value": 0.1, "unit": "mm", "rule": "The 45 degree cone into the shaft's flat starts this far below the flat and this far out past the round, so it meets the round bore cleanly"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }

@@ -13,11 +13,14 @@ npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3
 cd my-arm
 ```
 
-`--sheet` is `a6`, `a5` or `a4`, laid landscape in front of the arm, and `--accuracy` is the worst error you will accept at the
+`--sheet` is `a5` or `a4`, laid landscape in front of the arm, and `--accuracy` is the worst error you will accept at the
 pen, in mm. Given neither, and with no terminal to ask in, it makes the arm for an A5 sheet at 0.3 mm. The link lengths come from
 the sheet: the far corner at 88% of full stretch, and the shortest forearm that still folds to the near edge. It writes them, each
-with its reason, in `rules/arm.json`, and the sheet and the accuracy in the assembly's `task`. Other sheets are outside what this
-arm's links can be printed for on a 256 mm bed.
+with its reason, in `rules/arm.json`, and the sheet and the accuracy in the assembly's `task`. Larger sheets are outside what this
+arm's links can be printed for on a 256 mm bed. An A6 sheet is refused too: its forearm would be 80 mm, too short to hold the
+pen holder clear of the elbow or to carry the flag that trips the elbow's home switch, so draw on A6 with the A5 arm. The
+figures that follow the links are worked out for the sheet as well: what each motor must do (`shoulder_torque`,
+`elbow_torque`) and how far the links bend at the pen (`deflection`), each with its working in its `source`.
 
 What comes with it: the whole arm as an assembly (`projects/arm/assemblies/arm.json`), the bought items and the wires in it, a test
 drawing that fits the sheet (`projects/arm/drawings/test.svg`), and the streamer for an Uno (`projects/arm/firmware/arm/arm.ino` and

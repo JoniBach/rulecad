@@ -27,7 +27,11 @@ const stop = (message) => {
   process.exit(1);
 };
 const MACHINES = ['arm', 'leg', 'frame'];
-const SHEETS = { a6: [148, 105], a5: [210, 148], a4: [297, 210] };
+// The sheets the arm is sized for. A6 is not one: its links would come out at 136 and 80 mm, and an 80 mm forearm is too
+// short to hold the pen holder clear of the elbow's gearbox, or to carry the flag that trips the elbow's home switch (that
+// takes a forearm of about 110 mm, near the A5 arm's 115), so the arm would neither assemble nor print without supports.
+// An A6 sheet fits inside the A5 arm's reach: draw on it with that arm.
+const SHEETS = { a5: [210, 148], a4: [297, 210] };
 // The options, each with what it takes (said when it is refused); --no-install is install: false
 const OPTIONS = {
   machine: { type: 'string', takes: 'arm, leg or frame' },
@@ -122,7 +126,7 @@ const ask = { sheet: values.sheet ?? null, accuracy: values.accuracy ?? null, ro
 if (terminal && (machine === 'arm' || machine === 'leg') && Object.values(ask).every((v) => v === null)) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   if (machine === 'arm') {
-    ask.sheet = (await rl.question('Sheet to draw on (a6, a5, a4) [a5]: ')).trim() || null;
+    ask.sheet = (await rl.question(`Sheet to draw on (${Object.keys(SHEETS).join(', ')}) [a5]: `)).trim() || null;
     ask.accuracy = (await rl.question('Accuracy at the pen, in mm [0.3]: ')).trim() || null;
   } else ask.robot = (await rl.question('Robot this leg is for, in kg [1.5]: ')).trim() || null;
   rl.close();
@@ -131,6 +135,10 @@ const sheet = (ask.sheet || 'a5').toLowerCase(),
   accuracy = ask.accuracy == null ? 0.3 : Number(ask.accuracy),
   robot = ask.robot == null ? 1.5 : Number(ask.robot);
 if (machine === 'arm') {
+  if (sheet === 'a6')
+    stop(
+      "--sheet a6 is too small for this arm: its forearm would be 80 mm, too short to hold the pen holder clear of the elbow and to carry the elbow switch's flag. An A6 sheet fits inside the A5 arm's reach: make that one (--sheet a5) and lay the A6 sheet in the middle of where the A5 would go",
+    );
   if (!SHEETS[sheet])
     stop(
       `--sheet is ${Object.keys(SHEETS).join(', ')} (got "${ask.sheet}"; a larger sheet's links wouldn't fit a 256 mm bed)`,
@@ -208,6 +216,51 @@ function frameSized() {
     `  a box frame round ${inside.join(' x ')} mm inside, in ${profile}: ${why}: projects/frame/assemblies/box.json`,
   );
 }
+// What the arm's motors must do and how far its links bend, worked out from its own links: rule values are numbers, not
+// expressions, so a resized arm's are rewritten here. Each rests on the A5 arm's figures (160 and 115 mm links, in
+// machines/arm/rules/arm.json), scaled to the new links: the pen's drag at the far corner (shoulder) or at the forearm's
+// length (elbow); the links' inertia by their length cubed (a link's mass grows with its length, and it sits further
+// out); the rubber band's bias as it is; and the forearm's sideways bend under the drag, a cantilever's, by its length
+// cubed. The A5 arm's own figures come out as they were written: 0.22 and 0.08 N m, 0.02 mm.
+const A5_ARM = {
+  upper: 160,
+  fore: 115,
+  inertia: 0.024,
+  foreInertia: 0.0006,
+  bias: 0.1,
+  foreBias: 0.04,
+  deflection: 0.02,
+};
+function armFigures({ upper, fore, far, drag, accel }) {
+  const round = (x, d) => +x.toFixed(d),
+    links = (upper + fore) / (A5_ARM.upper + A5_ARM.fore),
+    forearm = fore / A5_ARM.fore;
+  const inertia = A5_ARM.inertia * links ** 3,
+    alpha = accel / far, // rad/s2: the pen's acceleration at the far corner, in mm/s2 over mm
+    shoulder = (drag * far) / 1000 + inertia * alpha + A5_ARM.bias;
+  const foreInertia = A5_ARM.foreInertia * forearm ** 3,
+    foreAlpha = accel / fore,
+    elbow = (drag * fore) / 1000 + foreInertia * foreAlpha + A5_ARM.foreBias;
+  const deflection = round(A5_ARM.deflection * forearm ** 3, 3),
+    mm = Math.round(far),
+    scaled = (x) => (x === 1 ? '' : `: the A5 arm's, times ${round(x, 2)} for these links`);
+  return {
+    shoulder_torque: {
+      value: round(shoulder, 2),
+      rule: `What the shoulder must do at the task's speed and accel: the pen's drag at ${mm} mm, the arm's inertia and the bias`,
+      source: `Drag ${drag} N x ${round(far / 1000, 3)} m = ${round((drag * far) / 1000, 3)} N m + inertia ${round(inertia, 4)} kg m2 (motor.accel's, with the 17HS4401 at the elbow${scaled(links ** 3)}) x ${round(alpha, 2)} rad/s2 (${accel} mm/s2 at ${mm} mm) = ${round(inertia * alpha, 3)} N m + the rubber band's bias ${A5_ARM.bias} N m`,
+    },
+    elbow_torque: {
+      value: round(elbow, 2),
+      rule: `What the elbow must do: the pen's drag at ${fore} mm, the forearm's inertia and the bias`,
+      source: `Drag ${drag} N x ${round(fore / 1000, 3)} m = ${round((drag * fore) / 1000, 3)} N m + inertia ${round(foreInertia, 5)} kg m2 (motor.accel's forearm${scaled(forearm ** 3)}) x ${round(foreAlpha, 2)} rad/s2 (${accel} mm/s2 at ${fore} mm) = ${round(foreInertia * foreAlpha, 3)} N m + the rubber band's bias ${A5_ARM.foreBias} N m, ${round(elbow, 3)} N m: the elbow's motor rides on the upper arm, so the change of motor leaves it`,
+    },
+    deflection: {
+      value: deflection,
+      source: `${drag} N of drag on the forearm and holder as cantilevers${forearm === 1 ? '' : `: the A5 arm's ${A5_ARM.deflection} mm on its ${A5_ARM.fore} mm forearm, times (${fore} / ${A5_ARM.fore}) cubed = ${round(forearm ** 3, 2)} for this one's ${fore} mm`}: bench test 17 measures the whole budget at once`,
+    },
+  };
+}
 function sized() {
   if (machine === 'frame') return frameSized();
   fs.cpSync(fileURLToPath(new URL(`./machines/${machine}/`, import.meta.url)), dir, { recursive: true });
@@ -237,16 +290,20 @@ function sized() {
   const rulesFile = path.join(dir, 'rules/arm.json'),
     set = JSON.parse(fs.readFileSync(rulesFile, 'utf8')),
     label = sheet.toUpperCase();
-  Object.assign(set.rules.sheet_w, { value: w, rule: `A ${label} sheet's long side, across the arm's front` });
-  Object.assign(set.rules.sheet_h, { value: h, rule: `A ${label} sheet's short side, away from the arm` });
+  Object.assign(set.rules.sheet_w, { value: w, rule: `An ${label} sheet's long side, across the arm's front` });
+  Object.assign(set.rules.sheet_h, { value: h, rule: `An ${label} sheet's short side, away from the arm` });
   Object.assign(set.rules.upper, { value: upper });
   Object.assign(set.rules.fore, { value: fore });
+  const file = path.join(dir, 'projects/arm/assemblies/arm.json'),
+    accel = JSON.parse(fs.readFileSync(file, 'utf8')).task.accel;
+  for (const [rule, figure] of Object.entries(armFigures({ upper, fore, far, drag: set.rules.drag.value, accel })))
+    Object.assign(set.rules[rule], figure);
   fs.writeFileSync(rulesFile, `${JSON.stringify(set, null, 2)}\n`);
-  const file = path.join(dir, 'projects/arm/assemblies/arm.json');
   fs.writeFileSync(
     file,
     fs
       .readFileSync(file, 'utf8')
+      .replace('an A5 sheet in front of it', `an ${label} sheet in front of it`)
       .replace('"size": "a5"', `"size": "${sheet}"`)
       .replace('"accuracy": 0.3', `"accuracy": ${accuracy}`),
   );

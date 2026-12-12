@@ -64,6 +64,7 @@ export const MINUTES = {
   'packages/cad/test/guide-own-sets.test.mjs': 1.2, // (an estimate, new with issue #753: two half-minute checks)
   'packages/cad/test/measure.test.mjs': 1.2,
   'packages/cad/test/rules.test.mjs': 1.2,
+  'packages/create-rulecad/test/arm-sizes.test.mjs': 1.2, // (an estimate, new with issue #429: 66 s here, nine part checks)
   'packages/cad/test/board-sandbox.test.mjs': 1.1,
   'packages/cad/test/feet-sideways.test.mjs': 1,
   'packages/cad/test/release-reads.test.mjs': 1,

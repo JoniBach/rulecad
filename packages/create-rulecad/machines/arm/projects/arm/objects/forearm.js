@@ -2,7 +2,7 @@
 // slot, so the heads and nuts of the screws across it sit square.
 // The screws' holes are v.fixings': two M3 clearance holes across the yoke for the holder's screws, each head
 // counterbored into the near cheek (on its side, so a teardrop) so an M3x30 reaches its nut on the far one, and four
-// in the boss with their cap heads' counterbores for the screws into the elbow's output.
+// in the boss with their cap heads' counterbores for the screws into the elbow's output, each with a breakaway plug.
 import jscad from '@jscad/modeling'
 const { cylinder, cuboid, circle, rectangle } = jscad.primitives
 const { translate } = jscad.transforms
@@ -21,5 +21,9 @@ export function main (v) {
   const heads = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: head / 2, height: headDepth + 1, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), (headDepth - 1) / 2], segments: v.segments }))
   const flag = cuboid({ size: [v.flag_wide, v.flag_thick, v.flag_h], center: [v.flag_x, v.flag_y, v.bar + v.flag_h / 2] })
   const band = cylinder({ radius: v.bias_d / 2, height: v.bar + 1, center: [v.bias_at, 0, v.bar / 2], segments: v.segments })
-  return v.ops.subtract(v.ops.union(bar, boss, flag), slot, holes, bolts, heads, band)
+  // Printed bar down, each head's seat is a flat roof over its counterbore, square to the screw so the head bears on
+  // it all round: a breakaway plug under each holds that roof up while it prints, a support gap below it, and stands
+  // clear of the counterbore's wall by what the first layer needs to print apart. Snap them out after printing.
+  const plugs = Array.from({ length: v.bolts }, (_, k) => cylinder({ radius: head / 2 - v.plug_clear, height: headDepth - v.support_gap, center: [v.bolt * Math.cos(k * v.quarter), v.bolt * Math.sin(k * v.quarter), (headDepth - v.support_gap) / 2], segments: v.segments }))
+  return { body: v.ops.subtract(v.ops.union(bar, boss, flag), slot, holes, bolts, heads, band), plug: v.ops.union(...plugs) }
 }
