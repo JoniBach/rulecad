@@ -63,13 +63,51 @@ const round = (v, d = 6) => Number(v.toPrecision(d));
 
 // ---- candidate nodes and members ----
 
+// The most candidate members a layout weighs. Every pair of nodes can be one, so they grow with the square of the
+// nodes: 3,721 nodes in a square with no reach make 4.2 million, which took 580 MB and 11 s to list, and the
+// programme then needs more. Two million, under half that, is refused at once rather than run out of memory.
+const MOST_CANDIDATES = 2_000_000;
+const greatestDivisor = (a, b) => (b ? greatestDivisor(b, a % b) : a);
+
+// How many candidate members a grid of nodes makes (as groundStructure finds them: a member to each node no other lies
+// on the way to, within reach), counted without listing them, and stopping once past `most`. Each step v between two
+// nodes, in whole numbers of spacings with no common divisor (a longer one passes through a node), and within reach,
+// is a member from every node it leaves inside the grid. counts: spacings along each axis; step: each spacing, mm.
+function gridCandidates(counts, step, reach, most) {
+  const d = counts.length,
+    within = counts.map((c, i) => (c && Number.isFinite(reach) ? Math.min(c, Math.floor(reach / step[i] + 1e-9)) : c));
+  let total = 0;
+  const v = new Array(d).fill(0);
+  const walk = (i) => {
+    if (total > most) return;
+    if (i === d) {
+      // one of each pair ±v: the first step that isn't 0 is forward
+      const first = v.find((x) => x !== 0);
+      if (!(first > 0) || v.reduce((a, x) => greatestDivisor(a, Math.abs(x)), 0) !== 1) return;
+      if (Math.hypot(...v.map((x, a) => x * step[a])) > reach * (1 + 1e-9)) return;
+      total += v.reduce((t, x, a) => t * (counts[a] + 1 - Math.abs(x)), 1);
+      return;
+    }
+    for (let x = -within[i]; x <= within[i]; x++) {
+      v[i] = x;
+      walk(i + 1);
+    }
+    v[i] = 0;
+  };
+  walk(0);
+  return total;
+}
+
 /**
  * Candidate nodes every `pitch` mm across a box, both ends included, by name "i,j" (or "i,j,k"): their places along
- * x, y and z.
+ * x, y and z. Refused before any is made when the grid has over 20,000 nodes, or when its nodes would make over two
+ * million candidate members within `reach` (they grow with the square of the nodes, and a finer pitch runs out of
+ * memory): the message gives a coarser pitch that fits.
  * @param {{ from: number[], to: number[], pitch: number }} g
+ * @param {{ reach?: number }} [o] reach: the longest candidate member, mm (no limit)
  * @returns {Record<string, Vec3>}
  */
-export function nodeGrid(g) {
+export function nodeGrid(g, o = {}) {
   if (!g || typeof g !== 'object' || !isPoint(g.from) || !isPoint(g.to) || g.from.length !== g.to.length)
     refuse(
       'input',
@@ -78,12 +116,31 @@ export function nodeGrid(g) {
   if (!(g.pitch > 0) || !Number.isFinite(g.pitch))
     refuse('input', `grid.pitch is the spacing in mm, above 0 (got ${said(g.pitch)})`);
   const d = g.from.length,
-    counts = g.from.map((v, i) => Math.round(Math.abs(g.to[i] - v) / g.pitch));
-  if (counts.reduce((t, c) => t * (c + 1), 1) > 20000)
+    reach = o?.reach ?? Infinity,
+    countsAt = (pitch) => g.from.map((v, i) => Math.round(Math.abs(g.to[i] - v) / pitch)),
+    nodesOf = (counts) => counts.reduce((t, c) => t * (c + 1), 1),
+    candidatesAt = (pitch) => {
+      const counts = countsAt(pitch);
+      if (nodesOf(counts) > 20000) return Infinity;
+      const step = counts.map((c, i) => (c ? Math.abs(g.to[i] - g.from[i]) / c : 0));
+      return gridCandidates(counts, step, reach, MOST_CANDIDATES);
+    };
+  const counts = countsAt(g.pitch);
+  if (nodesOf(counts) > 20000 || candidatesAt(g.pitch) > MOST_CANDIDATES) {
+    // a pitch that fits, in steps of a tenth, rounded up to two figures (a coarser pitch never makes more)
+    let coarser = g.pitch;
+    for (let i = 0; i < 200 && candidatesAt(coarser) > MOST_CANDIDATES; i++) coarser *= 1.1;
+    const unit = 10 ** (Math.floor(Math.log10(coarser)) - 1),
+      suggest = round(Math.ceil(coarser / unit - 1e-9) * unit);
+    const reachText = Number.isFinite(reach) ? `reach ${round(reach)} mm` : 'no reach';
     refuse(
       'input',
-      `grid makes ${counts.reduce((t, c) => t * (c + 1), 1)} nodes: at most 20000 (a coarser pitch, or a smaller box)`,
+      nodesOf(counts) > 20000
+        ? `grid at pitch ${round(g.pitch)} mm makes ${nodesOf(counts)} nodes: at most 20000. Give a coarser pitch (a pitch of ${suggest} mm or more, with ${reachText}), or a smaller box`
+        : `grid at pitch ${round(g.pitch)} mm, with ${reachText}, makes ${nodesOf(counts)} nodes and over 2,000,000 candidate members between them, more than a layout can hold in memory. Give a coarser pitch (a pitch of ${suggest} mm or more), a shorter reach, or a smaller box`,
+      { pitch: g.pitch, reach: Number.isFinite(reach) ? reach : null, suggest },
     );
+  }
   const out = {};
   const walk = (i, at, idx) => {
     if (i === d) {
@@ -147,6 +204,7 @@ export function groundStructure(nodes, o = {}) {
         L = Math.hypot(...d);
       if (!(L > 1e-9 * span))
         refuse('node', `nodes ${said(ids[a])} and ${said(ids[b])} are at the same place`, { nodes: [ids[a], ids[b]] });
+      if (L > reach * (1 + 1e-9)) continue; // (then so is any node further that way: the nearest within reach is kept)
       const key = d.map((v) => Math.round((v / L) * 1e6)).join(',');
       const was = nearest.get(key);
       if (!was || L < was.L) nearest.set(key, { b, L });
@@ -156,6 +214,12 @@ export function groundStructure(nodes, o = {}) {
       const p = [at[3 * a], at[3 * a + 1], at[3 * a + 2]],
         q = [at[3 * b], at[3 * b + 1], at[3 * b + 2]];
       if (avoid.some((v) => crosses(p, q, v.c, v.r))) continue;
+      if (members.length >= MOST_CANDIDATES)
+        refuse(
+          'input',
+          `the ${n} nodes make over 2,000,000 candidate members${Number.isFinite(reach) ? ` within reach ${round(reach)} mm` : ''}, more than a layout can hold in memory: give fewer nodes (a coarser pitch), or a shorter reach`,
+          { nodes: n, reach: Number.isFinite(reach) ? reach : null },
+        );
       members.push({ a, b, length: L });
     }
   }
@@ -525,7 +589,7 @@ export function layout(problem, o = {}) {
     if (inside(p, true)) refuse('node', `node ${said(id)} is inside an avoided region`, { node: id });
   const nodes = /** @type {Record<string, number[]>} */ ({ ...named });
   if (problem.grid) {
-    const g = nodeGrid(problem.grid),
+    const g = nodeGrid(problem.grid, { reach: problem.reach }),
       near = problem.grid.pitch / 100,
       list = Object.values(named);
     for (const [id, p] of Object.entries(g))

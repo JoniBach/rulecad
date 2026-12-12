@@ -54,6 +54,9 @@ export function grid({ nx, ny, nz, h = 1 }) {
     n = dim === 3 ? [nx, ny, nz] : [nx, ny];
   if (!n.every((c) => c >= 1 && Number.isInteger(c)))
     throw new Error(`a grid needs whole numbers of cells (got ${n.join(' × ')})`);
+  // (a side of 0 or below would come out further in as a part "not held still", or a cell's stiffness below 0)
+  if (typeof h !== 'number' || !(h > 0) || !Number.isFinite(h))
+    throw new Error(`a grid's cell side h is in mm, a number above 0 (got ${h})`);
   // Strides: the longest side changes slowest (ties: x slowest, then y)
   const axes = n.map((c, a) => a).sort((a, b) => n[a] - n[b] || b - a),
     stride = new Array(dim);
@@ -486,6 +489,14 @@ export function solve(
   // What's wrong with what was handed in is said here, by name: further in, it comes out as a part "not held still",
   // or as an answer that looks like one
   if (!['direct', 'cg', 'mg'].includes(method)) throw new Error(`no solver "${method}": direct, cg or mg`);
+  // (a tolerance that isn't a number, or 1, ends the iterative solve before its first step: every node at 0, a part
+  // infinitely stiff; the direct solver doesn't use either, but a wrong value is said wherever it is given)
+  if (typeof tol !== 'number' || !(tol > 0 && tol <= 0.1))
+    throw new Error(
+      `tol is how closely the iterative solvers settle, as a share of the load: a number above 0 and at most 0.1, about 1e-9 (got ${tol})`,
+    );
+  if (!Number.isInteger(maxIter) || maxIter < 1)
+    throw new Error(`maxIter is the most steps the iterative solvers take: a whole number, 1 or more (got ${maxIter})`);
   if (scale.length !== g.cells) throw new Error(`scale has ${scale.length} values for ${g.cells} cells`);
   if (fixed.length !== g.dofs)
     throw new Error(`fixed has ${fixed.length} values for ${g.dofs} unknowns (${g.dim} a node)`);
@@ -689,7 +700,7 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
     }
     if (it >= maxIter)
       throw new Error(
-        `the solver didn't settle in ${maxIter} steps: the part may be barely held, or a piece of it loose`,
+        `the solver didn't settle in ${maxIter} steps: the part may be barely held, or a piece of it loose; or the tolerance asked for (tol ${tol}) is closer than it can reach in that many (give a larger tol, or a larger maxIter)`,
       );
     total += it;
     return x;
@@ -1332,13 +1343,17 @@ function coarsePeak(g, density, surface, centre, load, loads) {
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
  * thickness; in 3D thickness is not used.
  * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
- * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: { level: 'warn', text: string, code: string, values: { surface: number, centre: number, cells: number, need: number, load: number }, at: number[], box: { lo: number[], hi: number[] } }[], deflection: { most: number, at: number[] }[] }}
+ * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: { level: 'warn', text: string, code: string, values: { surface: number, centre: number, cells: number, need: number, load: number }, at: number[], box: { lo: number[], hi: number[] } }[], deflection: { most: number, at: number[] }[] }}
  *   compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
  *   (MPa) at its centre, which reads bending stress low by about one cell's share of the member's depth (27% at 4
  *   cells through, 10% at 10). surface: each solid cell's von Mises stress at its surface, the largest of its corners'
  *   (surfaceStress): within 2% of beam theory at 4 cells through; use it for strength. findings: a warning
  *   (fea.coarse-stress) for each load whose peak surface stress is in a member under 8 cells through. deflection: the
- *   largest movement of any node in solid material, and where.
+ *   largest movement of any node in solid material, and where. thin: how much of the part is in members under 4 cells
+ *   thick (thinShare), where a cell's stiffness is a rough figure. adrift: per load, the share of the solid nodes on
+ *   pieces not joined to anything held, or that moved without limit (a loose piece lying beside the part; 0 when it is
+ *   all one). Throws, with code fea.unheld, when over half the part moved without limit or when a load acts on a
+ *   loose piece; penal must be 1 or more.
  */
 export function analyse({
   grid: g,
@@ -1362,6 +1377,11 @@ export function analyse({
   for (let e = 0; e < density.length; e++)
     if (!(density[e] >= 0 && density[e] <= 1))
       throw new Error(`cell ${e}'s density is ${density[e]}: each is a share from 0 (empty) to 1 (solid)`);
+  // (below 1, a cell part full would be stiffer than its share: at -3 a half-full cell is 8 times a solid one)
+  if (typeof penal !== 'number' || !(penal >= 1) || !Number.isFinite(penal))
+    throw new Error(
+      `penal is the power a cell's density is raised to for its stiffness: a number, 1 or more (got ${penal}); 1 for a part, 3 in topology optimisation`,
+    );
   const { E, nu } = material,
     Emin = E * 1e-9,
     ke = cellStiffness(nu, g.dim);
@@ -1374,34 +1394,76 @@ export function analyse({
     if (density[e] >= 0.5) for (let k = 0; k < corners; k++) solidNode[g.edof[e * g.cellDofs + g.dim * k] / g.dim] = 1;
   // A part that can still slide or turn is solved all the same, by a hair's stiffness of rounding: it then "moves"
   // many times its own size. No real part does, so that is said, not handed back as a deflection. (Most of the
-  // part, that is: a loose piece beside a held part, such as a disc lying in a mechanism, is the caller's business.)
-  const span = Math.max(g.nx, g.ny, g.nz || 1) * g.h;
-  for (const x of u) {
+  // part, that is: a loose piece beside a held part, such as a disc lying in a mechanism, is the caller's business, and
+  // its share is handed back as `adrift`. A loose piece that carries a load is not: its movement is nonsense, so that
+  // is said too, naming the load.)
+  const span = Math.max(g.nx, g.ny, g.nz || 1) * g.h,
+    position = positions(g),
+    loose = (x, n) => {
+      for (let d = 0; d < g.dim; d++) if (!(Math.abs(x[g.dim * n + d]) < 1e4 * span)) return true;
+      return false;
+    };
+  // Which nodes are on a piece joined to a held node, through cells stiffer than a millionth of solid. How far a loose
+  // piece moves goes with its load and the material: a light load on a stiff one (10 N on steel) moved it hundreds of
+  // metres, under the size `loose` reads as without limit, so a load is judged by what its piece is joined to as well.
+  const piece = Int32Array.from({ length: g.nodes }, (_, n) => n),
+    root = (n) => {
+      while (piece[n] !== n) n = piece[n] = piece[piece[n]];
+      return n;
+    };
+  for (let e = 0; e < g.cells; e++)
+    if (modulus[e] >= 1e-6 * E) {
+      const a = root(g.edof[e * g.cellDofs] / g.dim);
+      for (let k = 1; k < corners; k++) {
+        const b = root(g.edof[e * g.cellDofs + g.dim * k] / g.dim);
+        if (b !== a) piece[b] = a;
+      }
+    }
+  const heldPiece = new Uint8Array(g.nodes);
+  for (let i = 0; i < g.dofs; i++) if (fixed[i]) heldPiece[root(Math.floor(i / g.dim))] = 1;
+  const unjoined = (n) => !heldPiece[root(n)];
+  const adrift = u.map((x, c) => {
     let solid = 0,
-      adrift = 0;
+      drifting = 0,
+      apart = 0;
     for (let n = 0; n < g.nodes; n++)
       if (solidNode[n]) {
         solid++;
-        for (let d = 0; d < g.dim; d++)
-          if (!(Math.abs(x[g.dim * n + d]) < 1e4 * span)) {
-            adrift++;
-            break;
-          }
+        if (loose(x, n)) drifting++;
+        else if (unjoined(n)) apart++;
       }
-    if (adrift > solid / 2)
+    if (drifting > solid / 2)
       throw Object.assign(
         new Error(
           'the part is not held still (it can slide or turn under this load): fix more of it, in each direction it could move',
         ),
         { code: 'fea.unheld' },
       );
-  }
-  const position = positions(g),
-    centre = u.map((x) => stress(g, x, modulus, nu)),
+    // (a node of the solid part only: a load spread over the nodes near a point can take in some in the empty cells
+    // beside the part, which then move without limit and carry nothing, as a gear tooth's load on its flank does)
+    const f = loads[c];
+    for (let n = 0; n < g.nodes; n++) {
+      if (!solidNode[n]) continue;
+      let loaded = false;
+      for (let d = 0; d < g.dim; d++) if (f[g.dim * n + d] && !fixed[g.dim * n + d]) loaded = true;
+      if (loaded && (loose(x, n) || unjoined(n))) {
+        const at = position[n].map((v) => Math.round(v * 1000) / 1000);
+        throw Object.assign(
+          new Error(
+            `load ${c + 1} acts at (${at.join(', ')}) mm on a piece that is not joined to anything held, so nothing stops it moving: join that piece to the part, or hold it too`,
+          ),
+          { code: 'fea.unheld', load: c, at },
+        );
+      }
+    }
+    return solid ? (drifting + apart) / solid : 0;
+  });
+  const centre = u.map((x) => stress(g, x, modulus, nu)),
     surface = u.map((x, c) => recover(g, x, modulus, nu, density, centre[c]));
   return {
     u,
     thin: thinShare(g, density),
+    adrift,
     compliance: u.map((x, c) => jsBackend.dot(loads[c], x)),
     stress: centre,
     surface: surface.map((s) => s.cells),
