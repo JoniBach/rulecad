@@ -84,7 +84,7 @@ function stopped(cad, ref, link) {
   assert.equal(r.json?.error?.code, 'workspace.outside', r.out);
   assert.equal(r.json.error.file.split(path.sep).join('/'), link, `it names the link (it said ${r.out})`);
   assert.match(r.json.error.message, /isn't run/, r.out);
-  assert.match(r.json.error.message, /[Cc]opy the (design|project)/, `it says what to do (it said ${r.out})`);
+  assert.match(r.json.error.message, /[Cc]opy the (design|project|file)/, `it says what to do (it said ${r.out})`);
   return r.json.error.message;
 }
 
@@ -140,6 +140,62 @@ test('linked design: a build kept from before the link was put in is not used: t
     fs.rmSync(w.at('projects/fifth/objects/entry.js'));
     if (fileLink('../../home/objects/entry.js', w.at('projects/fifth/objects/entry.js')))
       stopped(w.cad, 'fifth/entry', 'projects/fifth/objects/entry.js');
+  } finally {
+    w.done();
+  }
+});
+
+test('linked design: a link elsewhere in the project, put in after a kept build, is stopped all the same', () => {
+  const w = setUp();
+  try {
+    // project a: home's design word for word, with a plain copy of home's private.js beside it, a folder that is a
+    // plain copy of home and a data file that is a plain copy of home's .json; built and kept. Then each is swapped for
+    // a link to home's own (the bytes read the same, so the kept build matches): the run's refusal of a link out of
+    // the project is given before the kept build is used, as it is when the design runs
+    fs.cpSync(w.at('projects/home'), w.at('projects/a'), { recursive: true });
+    fs.cpSync(w.at('projects/home'), w.at('projects/a/notes/copy'), { recursive: true });
+    fs.cpSync(w.at('projects/home/objects/entry.json'), w.at('projects/a/data/x.json'));
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+    remove(w.at('projects/a/notes/copy'));
+    folderLink('../../home', w.at('projects/a/notes/copy'));
+    stopped(w.cad, 'a/entry', 'projects/a/notes/copy');
+    remove(w.at('projects/a/notes'));
+    // (kept again, as it was)
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+    fs.rmSync(w.at('projects/a/data/x.json'));
+    if (!fileLink('../../home/objects/entry.json', w.at('projects/a/data/x.json'))) return;
+    stopped(w.cad, 'a/entry', 'projects/a/data/x.json');
+    const ex = w.cad.run('export', 'a/entry', '--json');
+    assert.equal(ex.status, 1, `export is stopped too:\n${ex.out}`);
+    assert.equal(ex.json?.error?.code, 'workspace.outside', ex.out);
+    fs.rmSync(w.at('projects/a/data/x.json'));
+    fs.cpSync(w.at('projects/home/objects/entry.json'), w.at('projects/a/data/x.json'));
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+    fs.rmSync(w.at('projects/a/objects/private.js'));
+    fileLink('../../home/objects/private.js', w.at('projects/a/objects/private.js'));
+    stopped(w.cad, 'a/entry', 'projects/a/objects/private.js');
+    // a link that stays in the project still runs, from the kept build or not
+    fs.rmSync(w.at('projects/a/objects/private.js'));
+    write(w.ws, 'projects/a/lib/private.js', PRIVATE('HOME-PRIVATE'));
+    fileLink('../lib/private.js', w.at('projects/a/objects/private.js'));
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+  } finally {
+    w.done();
+  }
+});
+
+test('linked design: a build kept by a trusted run is not used by a sandboxed one once the project holds a link out', () => {
+  const w = setUp();
+  try {
+    object(w.ws, 'a/entry', { variables: vars }, ENTRY);
+    write(w.ws, 'projects/a/objects/private.js', PRIVATE('A-OWN'));
+    // kept by a run outside the sandbox (its kept build carries no digest of the project), then used by a sandboxed one
+    assert.match(w.cad.with({ env: { CAD_TRUST: '1' } })('check', 'a/entry'), /10 × 10 × 10 mm/);
+    assert.match(w.cad('check', 'a/entry'), /10 × 10 × 10 mm/);
+    // a link to the whole of another project: refused, though the kept build does not say what the project held
+    folderLink('../../home', w.at('projects/a/data/home'));
+    stopped(w.cad, 'a/entry', 'projects/a/data/home');
   } finally {
     w.done();
   }

@@ -13,7 +13,9 @@ bump: patch
   its project (another project's design, a file in `projects/`, or one at the top of the workspace, which made the
   folder holding the workspace readable) is stopped the same way, and the refusal now says what to do. It is stopped
   even where a build of it is kept from before (made by an earlier cad, or before the link was put in): that build is
-  not used.
+  not used. Likewise a link anywhere else in the project (a file the design imports, its `.json`, a data file, a
+  folder) to what a design may not read, which a run already refused: it is now refused before a kept build is used
+  too, including one kept by a run outside the sandbox (`CAD_TRUST=1`).
 - A design file that is a link to another design of the same project (`objects/tray.js` a link to
   `objects/sub/real.js`) still runs. The files it imports are now found beside the real file, as Node finds them: the
   raw-number check had read a file of the same name beside the link instead, and failed the design on numbers in a

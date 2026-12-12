@@ -338,6 +338,39 @@ export function linkedDesign(file) {
   }
 }
 
+// The refusal for linkOut's link: code workspace.outside, naming the link, with what to do
+const linkOutError = ({ link, to }) =>
+  Object.assign(
+    new Error(
+      `${link} is a link to ${to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
+    ),
+    { code: 'workspace.outside', file: link },
+  );
+// What the sandbox reads, as runSandboxed has it, but for the design's own cache folders (a run hands it those)
+const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
+  readable({ board, extra, own: [projectDir, ...[path.join(WS, 'package.json')].filter((f) => !isLink(f))] });
+/**
+ * The refusal runSandboxed gives a design whose project holds a link to a file or folder it may not read (another
+ * project's, or one out of the workspace), or null: for a kept build, looked at before it is used (issue #762), so
+ * that a link put in anywhere in the project after the build was kept (a file it imports, its .json, a data file, a
+ * folder) is refused as it is when the design runs. A link into the design's own cache folders, which a run lets it
+ * read, is refused here too: the kept build is then made again, and the run says. Null where a path can't be followed
+ * (the run says why).
+ * @param {string} file the design's .js, by the path it is named by
+ * @param {{ board?: boolean }} [options] board: a board design (the sandbox reads the board engine's packages too)
+ * @returns {Error | null}
+ */
+export function projectLinkOut(file, { board = false } = {}) {
+  try {
+    const projectDir = fs.realpathSync(path.dirname(path.dirname(path.resolve(file))));
+    const shared = board && process.env.RULECAD_ROUTE_CACHE ? [path.resolve(process.env.RULECAD_ROUTE_CACHE)] : [];
+    const leads = linkOut(projectDir, ownReads(projectDir, { board, extra: shared }));
+    return leads ? linkOutError(leads) : null;
+  } catch {
+    return null;
+  }
+}
+
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
 // slashes), or null where it names one that is not a file of the project. Used for the import hooks' notes (the tool's
 // own list, issue #745: notesOf) and for the reply's list, which is untrusted and no more than a cross-check: a file
@@ -912,15 +945,7 @@ export function runSandboxed({
       ),
     );
   const leads = linkOut(projectDir, reads);
-  if (leads)
-    return Promise.reject(
-      Object.assign(
-        new Error(
-          `${leads.link} is a link to ${leads.to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
-        ),
-        { code: 'workspace.outside', file: leads.link },
-      ),
-    );
+  if (leads) return Promise.reject(linkOutError(leads));
   const args = [
     flag,
     `--max-old-space-size=${limits.memory}`,
