@@ -2,6 +2,38 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.6.0: A rods guide, its drive, its endstop and a bought fitting read every rule set from given.sets before the kit's; A rods layout's screw carries its pitch diameter and flank angle; seatLimit keeps its own reading of whether a seat takes a full tightening, as fixings' seating() keeps a margin
+
+### Fixed
+
+- `rodsLayout` (and so `rodHolderModel` and `rodCarriageModel`) read the rod, the lead screw's nut, the screw's ball
+  bearing, the coupler and the motor from the kit's sets only, whatever `given.sets` held; `motorPlateModel` read its
+  motor, and its default coupler's figures, from the kit; `endstopMountModel` its switch. Each now reads `given.sets`,
+  then `given.load`, before the kit's, as the linear bearing and the lead screw already did, so a copy of your own,
+  measured and corrected, is the one used.
+- Each of those models, and a bought fitting's (`boughtFittingModel`), now says whose figures it took: `own` lists the
+  sets taken from `given` (a bought fitting's `own` is true or false), and the findings that rest on them name each
+  `(your own set)`, as `two rod-8 (your own set) rods`. A set from the kit reads as before.
+- A set of the wrong part is refused as before, its message now saying that a set of your own of that part will do.
+- Upgrading: nothing changes where `given` holds none of these sets. Where it does, the parts are drawn from its
+  figures, so a printed size moves wherever your set's figures differ from the kit's (a rod's diameter, a nut's
+  flange, a bearing's outside diameter, a coupler's length or diameter, a motor's shaft, a switch's holes).
+
+- `rodsLayout`'s `screw` now carries the screw's `pitch_diameter` (from its set) and `flank`, half its thread's angle in
+  degrees (the set's `flank_angle`, else 15 for a trapezoidal thread named Tr..., else null), beside its outside
+  diameter, lead and friction. `@rulecad/cad` works a lead screw's efficiency from them as the t8-screw set does,
+  tan(a) / tan(a + atan(f / cos 15°)) at the pitch diameter: 66.1% for the T8 with an 8 mm lead at its friction of
+  0.15, where it was given only the outside diameter and worked out 64.7%. Upgrading: nothing to do; the two new fields
+  are added to what `rodsLayout` returns. No printed size moves.
+
+### Changed
+
+- `seatLimit`, which a castor plate and a fitting read for the most to tighten a screw to on the plastic, read
+  `@rulecad/fixings`' `seating()` for whether the bare seat takes a screw tightened fully. `seating()` now holds that to
+  half the strength (issue #751), and `seatLimit` already puts that margin on the torque it names, so it now asks
+  whether what the seat takes at full strength covers a full tightening, as before.
+- Upgrading: nothing moves: the torques it names, and the washer a castor plate is given, are as they were.
+
 ## 0.5.0: The README says feet are judged with the frame's side push, and how bought feet are judged; Guide margins refuse a load that is no load, and rail and rod guides give a rated life; Brackets, joins and section figures are worked out from the right quantities; Guide rods are checked for sag, and lead screws for buckling and whip
 
 ### Changed
