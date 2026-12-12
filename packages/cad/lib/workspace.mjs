@@ -62,6 +62,22 @@ export function outsideError(link, to) {
   );
 }
 /**
+ * The refusal for a folder a design may read that can't be listed (it may be passed through, mode 0111, but what is in
+ * it can't be read): a link in it can't be looked at, so it is refused as a link out would be (issue #762).
+ * @param {string} dir the folder
+ * @returns {Error} code workspace.outside, naming the folder
+ */
+export function unlistedError(dir) {
+  const rel = path.relative(within(WS, dir) ? WS : wsReal(), dir),
+    name = !rel || rel.startsWith('..') || path.isAbsolute(rel) ? dir : rel;
+  return Object.assign(
+    new Error(
+      `${name} is a folder whose files can't be listed (it may be passed through, but what is in it can't be read), so the design isn't run: in the sandbox a design reads only its own project, and a link in a folder that can't be looked through could hand it a file of another project or of yours elsewhere. Let the folder be listed (chmod u+r on it), or take it out of the project`,
+    ),
+    { code: 'workspace.outside', file: dir },
+  );
+}
+/**
  * `file`, when it is not the workspace's (one of the kit's rule sets, a package), or when it really is inside the
  * workspace; else an error (code workspace.outside) naming the link on its way that leads out. A file not there yet is
  * returned as it is: reading it finds nothing, and says so.
@@ -121,8 +137,9 @@ export function noLinksOut(dirs) {
     let entries;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return; // (gone since)
+      throw unlistedError(shown); // (a link in it would go unseen: fail closed)
     }
     for (const e of entries) {
       if (e.name === 'node_modules') continue;

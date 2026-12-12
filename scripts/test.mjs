@@ -85,6 +85,7 @@ export const MINUTES = {
   'packages/gears/test.mjs': 0.6,
   'packages/fixings/test.mjs': 0.6,
   'packages/cad/test/jig-defects.test.mjs': 0.6,
+  'packages/cad/test/sandbox-linked-design.test.mjs': 0.6,
   'packages/cad/test/frame-defects.test.mjs': 0.5,
   'packages/cad/test/cache-trust.test.mjs': 0.5,
   'packages/cad/test/belt-tension-spans.test.mjs': 0.5,

@@ -25,7 +25,7 @@ import { spawn, execFile } from 'node:child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
+import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile, unlistedError } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
@@ -229,7 +229,10 @@ const holdsLink = (dir) => {
   }
 };
 // The first link in a folder (its node_modules included) that leads anywhere but inside the folder itself or a folder
-// the sandbox reads anyway (reads): { link, to }, or null. Each folder is looked through once, by its real path.
+// the sandbox reads anyway (reads): { link, to }, or null. Each folder is looked through once, by its real path. A
+// file with more than one name (a hard link: the same file as one elsewhere, another project's or yours) is such a
+// link too ({ link, names }), and so is a folder that can't be listed ({ link, unlisted: true }), whose links can't be
+// seen: refused rather than taken as holding none (issue #762).
 function linkOut(dir, reads) {
   const inside = (f, d) => {
     const rel = path.relative(d, f);
@@ -250,12 +253,22 @@ function linkOut(dir, reads) {
     let entries;
     try {
       entries = fs.readdirSync(d, { withFileTypes: true });
-    } catch {
-      return null;
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; // (gone since)
+      return { link: d, unlisted: true }; // (a link in it would go unseen: fail closed)
     }
     for (const e of entries) {
       const p = path.join(d, e.name);
-      if (e.isSymbolicLink()) {
+      if (e.isFile()) {
+        // a file with a second name (a hard link) may be another project's, or yours elsewhere, under a name of this one
+        let names = 1;
+        try {
+          names = fs.lstatSync(p).nlink;
+        } catch {
+          continue; // (gone since)
+        }
+        if (names > 1) return { link: p, names };
+      } else if (e.isSymbolicLink()) {
         let to;
         try {
           to = fs.realpathSync(p);
@@ -275,6 +288,104 @@ function linkOut(dir, reads) {
     return null;
   };
   return look(dir);
+}
+
+// The link that would hand a design a project other than its own, or null (issue #762). The project is the folder the
+// design is named in (<project>/objects/<name>.js), read where it really is: so neither that folder nor one on its way
+// down from the workspace may be a link (a project folder that is a link to another project would have the sandbox
+// read that one; above it, a link would move every project), and the design's file must really be in the project (a
+// design file, or its objects folder, that is a link to another project's design, to a file in projects/ or at the top
+// of the workspace, is not). { link, to, project: true } where the link is the project folder or above it; { link, to }
+// where it is the design's file or a folder between the two. Node's lstat reports a Windows junction as a link.
+// (A design named by a path outside the workspace has only its project folder looked at.)
+function linkOnWay(named, file, js, projectDir) {
+  const realOf = (p) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  const steps = (from, to) => {
+    const rel = path.relative(from, to);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+    return rel.split(path.sep).map((_, i, all) => path.join(from, ...all.slice(0, i + 1)));
+  };
+  for (const p of steps(WS, named) || steps(realOf(WS), named) || [named])
+    if (isLink(p)) return { link: p, to: realOf(p), project: true };
+  if (isWithin(js, projectDir) && path.resolve(js) !== projectDir) return null;
+  for (const p of steps(named, path.resolve(file)) || []) {
+    if (!isLink(p)) continue;
+    const to = realOf(p);
+    if (!isWithin(to, projectDir) || to === projectDir) return { link: p, to };
+  }
+  return { link: path.resolve(file), to: js };
+}
+// The refusal for linkOnWay's link: code workspace.outside, naming the link, with what to do
+function linkedError({ link, to, project }, named) {
+  const rel = (p) => path.relative(WS, p).split(path.sep).join('/') || p;
+  return Object.assign(
+    new Error(
+      project
+        ? `${rel(link)} is a link to ${to}, so the design isn't run: in the sandbox a design reads only its own project's folder, and through the link it would read the files of another folder (another project's, or yours elsewhere). Copy the project's folder into the workspace in the link's place, or take the link out`
+        : `${rel(link)} is a link to ${to}, which is not in this design's project (${rel(named)}), so the design isn't run: in the sandbox a design reads only its own project, and through the link it would read the files of another project, or yours elsewhere. Copy the design, and the files it imports, into the project in the link's place, or take the link out`,
+    ),
+    { code: 'workspace.outside', file: link },
+  );
+}
+/**
+ * The refusal runSandboxed gives a design reached through a link out of its own project (issue #762), or null: for a
+ * kept build, looked at before it is used, so that such a design is stopped whether or not it has a build kept from
+ * before (one made by an earlier cad, or while the link was not there). Null where a path can't be followed (the run
+ * says why).
+ * @param {string} file the design's .js, by the path it is named by
+ * @returns {Error | null}
+ */
+export function linkedDesign(file) {
+  try {
+    const named = path.dirname(path.dirname(path.resolve(file))),
+      linked = linkOnWay(named, file, fs.realpathSync(file), fs.realpathSync(named));
+    return linked ? linkedError(linked, named) : null;
+  } catch {
+    return null;
+  }
+}
+
+// The refusal for linkOut's link: code workspace.outside, naming the link, with what to do
+const linkOutError = ({ link, to, names, unlisted }) =>
+  unlisted
+    ? unlistedError(link)
+    : Object.assign(
+        new Error(
+          names
+            ? `${link} has ${names} names, so the design isn't run: it is a hard link, the same file as one elsewhere (another project's, or yours), and in the sandbox a design reads only its own project; through the second name it would read that file, and every later change to it. Copy the file into the project in its place, or take it out`
+            : `${link} is a link to ${to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
+        ),
+        { code: 'workspace.outside', file: link },
+      );
+// What the sandbox reads, as runSandboxed has it, but for the design's own cache folders (a run hands it those)
+const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
+  readable({ board, extra, own: [projectDir, ...[path.join(WS, 'package.json')].filter((f) => !isLink(f))] });
+/**
+ * The refusal runSandboxed gives a design whose project holds a link to a file or folder it may not read (another
+ * project's, or one out of the workspace), or null: for a kept build, looked at before it is used (issue #762), so
+ * that a link put in anywhere in the project after the build was kept (a file it imports, its .json, a data file, a
+ * folder) is refused as it is when the design runs. A link into the design's own cache folders, which a run lets it
+ * read, is refused here too: the kept build is then made again, and the run says. Null where a path can't be followed
+ * (the run says why).
+ * @param {string} file the design's .js, by the path it is named by
+ * @param {{ board?: boolean }} [options] board: a board design (the sandbox reads the board engine's packages too)
+ * @returns {Error | null}
+ */
+export function projectLinkOut(file, { board = false } = {}) {
+  try {
+    const projectDir = fs.realpathSync(path.dirname(path.dirname(path.resolve(file))));
+    const shared = board && process.env.RULECAD_ROUTE_CACHE ? [path.resolve(process.env.RULECAD_ROUTE_CACHE)] : [];
+    const leads = linkOut(projectDir, ownReads(projectDir, { board, extra: shared }));
+    return leads ? linkOutError(leads) : null;
+  } catch {
+    return null;
+  }
 }
 
 // The files a reply says the design imported, each by its path inside the project ('objects/box.js', with forward
@@ -836,18 +947,16 @@ export function runSandboxed({
   // The project is the folder the design is in by its name, <project>/objects/<name>.js, as the tool keys its kept build
   // on (design-reads.mjs projectDigest), not the folder above where its file really is: a project whose objects folder
   // is a link to the project itself would make that the folder of every project, issue #745)
-  const projectDir = fs.realpathSync(path.dirname(path.dirname(path.resolve(d.js)))),
+  const named = path.dirname(path.dirname(path.resolve(d.js))),
+    projectDir = fs.realpathSync(named),
     js = fs.realpathSync(d.js),
     project = pathToFileURL(projectDir + path.sep).href;
-  if (!isWithin(js, projectDir) || path.resolve(js) === projectDir)
-    return Promise.reject(
-      Object.assign(
-        new Error(
-          `${d.js} is really ${js}, which is not a file of its project, ${projectDir}, so the design isn't run: in the sandbox a design reads only its own project. Take the link out`,
-        ),
-        { code: 'workspace.outside', file: d.js },
-      ),
-    );
+  // A design file, or a folder on its way from the workspace, that is a link to anything outside its own project is
+  // stopped here, before it runs (issue #762): the project folder itself a link (to another project: the sandbox would
+  // read that one), or the design file or its objects folder a link out of the project (to another project, to a file
+  // in projects/ or at the top of the workspace: the folder two above where it leads would be read)
+  const linked = linkOnWay(named, d.js, js, projectDir);
+  if (linked) return Promise.reject(linkedError(linked, named));
   // Of the workspace, the sandbox reads only the design's project, the package.json that says its files are ES
   // modules, and the design's own folders of the caches: not the workspace's other projects
   // Node's permission model follows a link wherever it leads, and a design can get Node's fs by way of a package's
@@ -876,15 +985,7 @@ export function runSandboxed({
       ),
     );
   const leads = linkOut(projectDir, reads);
-  if (leads)
-    return Promise.reject(
-      Object.assign(
-        new Error(
-          `${leads.link} is a link to ${leads.to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
-        ),
-        { code: 'workspace.outside', file: leads.link },
-      ),
-    );
+  if (leads) return Promise.reject(linkOutError(leads));
   const args = [
     flag,
     `--max-old-space-size=${limits.memory}`,
