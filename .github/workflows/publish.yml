@@ -12,6 +12,7 @@
 #             are still not on npm when the package's files are unchanged since that commit; never a version below
 #             npm's latest. A version set earlier whose files have changed since is left out, and the publish job
 #             then fails with what to do, so a release whose own run never published it is not lost behind a warning.
+#             When something is due, it also warns of change notes still waiting (scripts/notes-check.mjs --waiting).
 #             The commit must still be in main's history, and, started by hand, the run publishes only from main and
 #             only a commit whose test run passed.
 #   publish   the only job that can publish (id-token: write), in the npm-publish environment: installs with no install
@@ -95,6 +96,10 @@ jobs:
           node-version: 24
       - id: plan
         run: node scripts/publish-plan.mjs
+      # A release going out with change notes still waiting: their changes are in the files it publishes but not in its
+      # CHANGELOG (a pull request merged after the release branch was made). A warning only: the next release names them.
+      - if: steps.plan.outputs.due == 'true'
+        run: node scripts/notes-check.mjs --waiting
   publish:
     needs: plan
     if: needs.plan.outputs.due == 'true' && needs.plan.outputs.allowed == 'true'

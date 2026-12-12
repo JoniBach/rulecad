@@ -97,15 +97,40 @@ jobs:
       - run: npm test -- --shard ${{ matrix.shard }}/3
       - if: matrix.shard == 1
         run: npm run types
+  change-notes:
+    # A pull request that changes what a package ships (any file npm packs into it) adds a change note to that
+    # package's changes folder, or no release carries the change (scripts/notes-check.mjs, CONTRIBUTING.md, Releasing).
+    # The changes are the merge commit's against its first parent, the branch the pull request goes into. A pull request
+    # labelled "no change note" (a comment, a typo nobody installing would notice) passes: the labels are read when the
+    # job runs, so after adding the label, re-run the failed jobs. A push to main has nothing to check and passes at once.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the labels, as they are when the job runs
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')"
+          node scripts/notes-check.mjs --base HEAD^1 --labels "$labels"
   tests:
     # One check that stands for all the tests, for a ruleset to require, so the names of the parts can change without
-    # the ruleset changing. It passes when the quick job and every part on Linux and Windows passed, and every macOS
+    # the ruleset changing. It passes when the quick job, the change-notes job and every part on Linux and Windows
+    # passed, and every macOS
     # part passed or was cancelled by GitHub before any runner took it (no runner, no step: GitHub's API shows which,
     # and scripts/ci-verdict.mjs reads it). Then it says "macOS did not run: GitHub had no runner; Linux and Windows
     # passed" in its log and the run's summary, so nobody reads it as a pass on macOS. A part that ran and failed, or
     # was stopped after it started, fails it on any platform. Rerun the cancelled parts (gh run rerun <id> --failed)
     # when macOS matters to the change.
-    needs: [quick, test, test-macos]
+    needs: [quick, test, test-macos, change-notes]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -121,9 +146,10 @@ jobs:
           QUICK: ${{ needs.quick.result }}
           PARTS: ${{ needs.test.result }}
           MACOS: ${{ needs.test-macos.result }}
+          NOTES: ${{ needs.change-notes.result }}
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[]' > jobs.jsonl
-          node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --macos "$MACOS" < jobs.jsonl
+          node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --need "change notes=$NOTES" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
     # The fixings migration's guards: screw sizes typed by hand held to the recorded count, and the dimension table's own
     # tests (what it measures, what it reports as moved, the order and summary of a run that stops part-way, what it

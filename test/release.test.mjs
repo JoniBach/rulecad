@@ -7,17 +7,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { release, parseNote, groupEntries, nextVersion } from '../scripts/release.mjs';
+import {
+  release,
+  parseNote,
+  groupEntries,
+  nextVersion,
+  satisfies,
+  parseRange,
+  rangeFloors,
+  raiseRange,
+  unpublishedFloors,
+} from '../scripts/release.mjs';
 
 const repo = (pkgs) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-release-'));
-  for (const [name, { version, deps = {}, changelog, notes = {} }] of Object.entries(pkgs)) {
+  for (const [name, { version, deps = {}, changelog, notes = {}, files = {}, ...more }] of Object.entries(pkgs)) {
     const dir = path.join(root, 'packages', name);
     fs.mkdirSync(path.join(dir, 'changes'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'package.json'),
-      `${JSON.stringify({ name: `@rulecad/${name}`, version, dependencies: deps }, null, 2)}\n`,
+      `${JSON.stringify({ name: name === 'create-rulecad' ? name : `@rulecad/${name}`, version, dependencies: deps, ...more }, null, 2)}\n`,
     );
+    for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text);
     if (changelog) fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog);
     for (const [f, text] of Object.entries(notes)) fs.writeFileSync(path.join(dir, 'changes', f), text);
   }
@@ -216,4 +227,217 @@ test('a release refuses while a change note sits outside its changes folder, nam
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// The range reader (issue #459): the old one took every range that was not a plain caret as covering, and ^0.0.3 as
+// allowing 0.0.4, so a dependent pinned by such a range was never released with its dependency
+test('ranges are read as npm reads them: caret (0.x and 0.0.x too), tilde, exact, || and comparisons', () => {
+  const cases = [
+    ['^1.2.3', '1.9.0', true],
+    ['^1.2.3', '2.0.0', false],
+    ['^1.2.3', '1.2.2', false],
+    ['^0.2.3', '0.2.9', true],
+    ['^0.2.3', '0.3.0', false],
+    ['^0.0.3', '0.0.3', true],
+    ['^0.0.3', '0.0.4', false],
+    ['~0.2.3', '0.2.7', true],
+    ['~0.2.3', '0.3.0', false],
+    ['~1.2.3', '1.3.0', false],
+    ['0.2.3', '0.2.3', true],
+    ['0.2.3', '0.2.4', false],
+    ['=0.2.3', '0.2.3', true],
+    ['^0.1.0 || ^0.5.0', '0.5.2', true],
+    ['^0.1.0 || ^0.5.0', '0.3.0', false],
+    ['>=0.2.0 <0.4.0', '0.3.9', true],
+    ['>=0.2.0 <0.4.0', '0.4.0', false],
+    ['*', '9.9.9', true],
+    ['^0.0.0', '0.0.0-stage', false],
+  ];
+  for (const [range, v, ok] of cases)
+    assert.equal(satisfies(v, range), ok, `${range} ${ok ? 'allows' : 'refuses'} ${v}`);
+  for (const bad of ['1.x', '^1.2', 'workspace:*', 'file:../a', '^1.2.3-beta.1'])
+    assert.throws(() => parseRange(bad), /cannot read/, `${bad} is refused, not taken as covering`);
+  assert.deepEqual(rangeFloors('^0.1.0 || ~0.5.2'), ['0.1.0', '0.5.2']);
+  assert.deepEqual(rangeFloors('0.4.1'), ['0.4.1']);
+  assert.deepEqual(rangeFloors('*'), [null]);
+  assert.equal(raiseRange('^0.2.0', '0.3.0'), '^0.3.0');
+  assert.equal(raiseRange('~0.2.0', '0.3.0'), '~0.3.0');
+  assert.equal(raiseRange('0.2.0', '0.2.1'), '0.2.1');
+  assert.equal(raiseRange('^0.2.0 || ^0.3.0', '0.3.1'), '^0.2.0 || ^0.3.0');
+  assert.equal(raiseRange('^0.1.0 || ^0.2.0', '0.3.0'), null);
+});
+
+test('a dependent whose exact, tilde or 0.0.x range no longer allows its dependency is released as following it, its range raised in the same form', () => {
+  const root = repo({
+    a: { version: '0.0.3', notes: { 'x.md': '---\ntitle: fix\n---\n### Fixed\n\n- fix' } },
+    b: { version: '0.2.4', notes: { 'x.md': '---\ntitle: new\nbump: minor\n---\n### Added\n\n- new' } },
+    zero: { version: '1.0.0', deps: { '@rulecad/a': '^0.0.3' } },
+    exact: { version: '1.0.0', deps: { '@rulecad/a': '0.0.3' } },
+    tilde: { version: '1.0.0', deps: { '@rulecad/b': '~0.2.4' } },
+    either: { version: '1.0.0', deps: { '@rulecad/b': '^0.2.0 || ^0.3.0' } },
+  });
+  try {
+    const r = release(root, { write: true });
+    assert.deepEqual(
+      r.released.map((x) => [x.name, x.to, x.title]),
+      [
+        ['@rulecad/a', '0.0.4', 'fix'],
+        ['@rulecad/b', '0.3.0', 'new'],
+        ['@rulecad/exact', '1.0.1', 'follows @rulecad/a 0.0.4'],
+        ['@rulecad/tilde', '1.0.1', 'follows @rulecad/b 0.3.0'],
+        ['@rulecad/zero', '1.0.1', 'follows @rulecad/a 0.0.4'],
+      ],
+      'either, whose || range allows b 0.3.0, is not released',
+    );
+    const dep = (d, n) => JSON.parse(read(root, `packages/${d}/package.json`)).dependencies[`@rulecad/${n}`];
+    assert.equal(dep('zero', 'a'), '^0.0.4');
+    assert.equal(dep('exact', 'a'), '0.0.4');
+    assert.equal(dep('tilde', 'b'), '~0.3.0');
+    assert.equal(dep('either', 'b'), '^0.2.0 || ^0.3.0');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a release refuses, writing nothing, a range it cannot read or cannot raise', () => {
+  for (const range of ['^0.1.0 || ^0.2.0', '0.x']) {
+    const root = repo({
+      a: { version: '0.2.4', notes: { 'x.md': '---\ntitle: new\nbump: minor\n---\n- new' } },
+      b: { version: '1.0.0', deps: { '@rulecad/a': range } },
+    });
+    try {
+      const before = snapshot(root);
+      assert.throws(() => release(root, { write: true }), /@rulecad\/a|cannot read/);
+      assert.deepEqual(snapshot(root), before, `nothing written for ${range}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a package that bundles another (the viewer bundles printcheck) is released whenever that one is, its range raised and published after it', () => {
+  const root = repo({
+    printcheck: { version: '0.6.0', notes: { 'x.md': '---\ntitle: a fix\n---\n### Fixed\n\n- fix' } },
+    robots: { version: '0.3.0' },
+    viewer: {
+      version: '0.4.2',
+      bundles: ['@rulecad/printcheck', '@rulecad/robots'],
+      devDependencies: { '@rulecad/printcheck': '^0.6.0', '@rulecad/robots': '^0.3.0', three: '^0.186.1' },
+    },
+  });
+  try {
+    const r = release(root, { write: true });
+    assert.deepEqual(
+      r.released.map((x) => [x.name, x.to, x.title]),
+      [
+        ['@rulecad/printcheck', '0.6.1', 'a fix'],
+        ['@rulecad/viewer', '0.4.3', 'follows @rulecad/printcheck 0.6.1'],
+      ],
+    );
+    assert.deepEqual(r.order, ['@rulecad/printcheck', '@rulecad/viewer']);
+    assert.deepEqual(JSON.parse(read(root, 'packages/viewer/package.json')).devDependencies, {
+      '@rulecad/printcheck': '^0.6.1',
+      '@rulecad/robots': '^0.3.0',
+      three: '^0.186.1',
+    });
+    assert.match(
+      read(root, 'packages/viewer/CHANGELOG.md'),
+      /## 0\.4\.3: follows @rulecad\/printcheck 0\.6\.1\n\n### Changed\n\n- Bundles @rulecad\/printcheck 0\.6\.1\./,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  const bad = repo({ viewer: { version: '0.4.2', bundles: ['@rulecad/nothing'] } });
+  try {
+    assert.throws(() => release(bad), /"bundles" lists the packages of this repository/);
+  } finally {
+    fs.rmSync(bad, { recursive: true, force: true });
+  }
+});
+
+test("create-rulecad's CAD constant is raised by the release when cad's new minor leaves it behind, and create-rulecad is released with it", () => {
+  const index = "#!/usr/bin/env node\n// the cad a new workspace gets\nconst CAD = '^0.13.0';\nconsole.log(CAD);\n";
+  const make = (bump) =>
+    repo({
+      cad: { version: '0.13.0', notes: { 'x.md': `---\ntitle: cad change\nbump: ${bump}\n---\n- change` } },
+      'create-rulecad': { version: '0.6.2', files: { 'index.mjs': index } },
+    });
+  let root = make('minor');
+  try {
+    const r = release(root, { write: true });
+    assert.deepEqual(
+      r.released.map((x) => [x.name, x.to, x.title]),
+      [
+        ['@rulecad/cad', '0.14.0', 'cad change'],
+        ['create-rulecad', '0.6.3', 'follows @rulecad/cad 0.14.0'],
+      ],
+    );
+    assert.equal(read(root, 'packages/create-rulecad/index.mjs'), index.replace("'^0.13.0'", "'^0.14.0'"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  root = make('patch');
+  try {
+    const r = release(root, { write: true });
+    assert.deepEqual(
+      r.released.map((x) => x.name),
+      ['@rulecad/cad'],
+      'a patch of cad is still allowed by ^0.13.0',
+    );
+    assert.equal(read(root, 'packages/create-rulecad/index.mjs'), index);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  root = repo({
+    cad: { version: '0.13.0' },
+    'create-rulecad': { version: '0.6.2', files: { 'index.mjs': "const CAD = '^0.13.0' + '';\n" } },
+  });
+  try {
+    assert.throws(() => release(root), /no longer holds the range of @rulecad\/cad/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('every internal range floor is checked against the versions npm has, devDependencies and pins too', () => {
+  const root = repo({
+    printcheck: { version: '0.6.0' },
+    fea: { version: '0.5.0' },
+    fit: { version: '0.5.2', deps: { '@rulecad/printcheck': '^0.3.0' } },
+    flexures: { version: '0.10.0', deps: { '@rulecad/fea': '^0.5.0' } },
+    viewer: { version: '0.4.2', devDependencies: { '@rulecad/printcheck': '^0.6.0 || ^0.2.5' } },
+    cad: { version: '0.13.0' },
+    'create-rulecad': { version: '0.6.2', files: { 'index.mjs': "const CAD = '^0.12.9';\n" } },
+  });
+  const npm = {
+    '@rulecad/printcheck': ['0.2.4', '0.4.0', '0.6.0'],
+    '@rulecad/fea': ['0.5.0'],
+    '@rulecad/cad': ['0.12.0', '0.13.0'],
+  };
+  try {
+    assert.deepEqual(
+      unpublishedFloors(root, (n) => npm[n] ?? []),
+      [
+        "packages/create-rulecad's @rulecad/cad pin gives @rulecad/cad the range ^0.12.9, but npm has no @rulecad/cad 0.12.9: raise it to a version npm has",
+        "packages/fit's dependencies gives @rulecad/printcheck the range ^0.3.0, but npm has no @rulecad/printcheck 0.3.0: raise it to a version npm has",
+        "packages/viewer's devDependencies gives @rulecad/printcheck the range ^0.6.0 || ^0.2.5, but npm has no @rulecad/printcheck 0.2.5: raise it to a version npm has",
+      ],
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the viewer's bundles are the packages its build copies into its site", () => {
+  const viewer = new URL('../packages/viewer/', import.meta.url);
+  const build = fs.readFileSync(new URL('scripts/build.mjs', viewer), 'utf8');
+  const copied = [...new Set([...build.matchAll(/require\.resolve\('(@rulecad\/[^']+)'\)/g)].map((m) => m[1]))].sort();
+  const json = JSON.parse(fs.readFileSync(new URL('package.json', viewer), 'utf8'));
+  assert.deepEqual(
+    [...json.bundles].sort(),
+    copied,
+    'packages/viewer/package.json "bundles" lists each package build.mjs copies',
+  );
+  for (const n of copied)
+    assert.ok(json.devDependencies[n], `${n} is a devDependency of the viewer, so it is installed to copy`);
 });

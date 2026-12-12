@@ -29,7 +29,7 @@
 // (.DS_Store and the like) are left alone.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
@@ -175,15 +175,91 @@ export function nextVersion(v, bump) {
   return bump === 'minor' ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`;
 }
 
-// Does a caret range ^x.y.z cover version v? (0.x: same minor; else the same major)
-const covers = (range, v) => {
-  const m = String(range).match(/^\^(\d+)\.(\d+)\.(\d+)$/);
-  if (!m) return true;
-  const [a, b, c] = v.split('.').map(Number),
-    [ra, rb, rc] = m.slice(1).map(Number);
-  if (ra === 0) return a === 0 && b === rb && c >= rc;
-  return a === ra && (b > rb || (b === rb && c >= rc));
-};
+// Version ranges, read without a dependency: only the forms rulecad's package.json files use, and npm's meaning for each.
+// ^1.2.3 is >=1.2.3 <2.0.0; before 1.0 a caret keeps the first number that is not 0, so ^0.2.3 is >=0.2.3 <0.3.0 and
+// ^0.0.3 is 0.0.3 only. ~1.2.3 is >=1.2.3 <1.3.0. 1.2.3 (or =1.2.3) is that version only. >=, >, <= and < take a whole
+// version, and parts joined by spaces must all hold. Alternatives are joined by ||, and * (or an empty range) is any.
+// Anything else (1.x, a partial version, a pre-release, file: or workspace:) is refused by name, never taken as covering:
+// the old reader took every range it could not read as covering, so a dependent pinned by one was never released.
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+/** @param {string} v @returns {number[] | null} */
+const parseVersion = (v) => String(v).match(VERSION)?.slice(1).map(Number) ?? null;
+/** @param {number[]} a @param {number[]} b */
+const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/**
+ * A range read as npm reads it: its alternatives (joined by ||), each a list of comparisons that must all hold. Throws,
+ * naming the range, on a form it does not know. @param {string} range
+ * @returns {[ '>=' | '>' | '<=' | '<' | '=', number[] ][][]}
+ */
+export function parseRange(range) {
+  return String(range)
+    .split('||')
+    .map((alt) => {
+      const out = /** @type {[ '>=' | '>' | '<=' | '<' | '=', number[] ][]} */ ([]);
+      for (const part of alt.trim().split(/\s+/).filter(Boolean)) {
+        if (part === '*') continue;
+        const m = part.match(/^(\^|~|>=|<=|>|<|=)?v?(\d+)\.(\d+)\.(\d+)$/);
+        if (!m)
+          throw new Error(
+            `the version range ${JSON.stringify(range)} has a part the release script cannot read (${part}): write it as ^x.y.z, ~x.y.z, an exact x.y.z, or several of those joined by ||`,
+          );
+        const v = m.slice(2).map(Number),
+          [a, b, c] = v;
+        if (m[1] === '^') out.push(['>=', v], ['<', a > 0 ? [a + 1, 0, 0] : b > 0 ? [0, b + 1, 0] : [0, 0, c + 1]]);
+        else if (m[1] === '~') out.push(['>=', v], ['<', [a, b + 1, 0]]);
+        else out.push([/** @type {'>=' | '>' | '<=' | '<' | '='} */ (m[1] || '='), v]);
+      }
+      return out;
+    });
+}
+
+/**
+ * Does the range allow this version, as npm would? A version that is not plain major.minor.patch (a pre-release such
+ * as 0.0.0-stage) is allowed by none. @param {string} version @param {string} range
+ */
+export function satisfies(version, range) {
+  const v = parseVersion(version);
+  if (!v) return false;
+  return parseRange(range).some((alt) =>
+    alt.every(([op, w]) => {
+      const c = compare(v, w);
+      return op === '>=' ? c >= 0 : op === '>' ? c > 0 : op === '<=' ? c <= 0 : op === '<' ? c < 0 : c === 0;
+    }),
+  );
+}
+
+/**
+ * The lowest version each alternative of a range names (its floor), or null for one that names none (*, <2.0.0, or
+ * >1.2.3, whose lowest version is not written in it). @param {string} range @returns {(string | null)[]}
+ */
+export function rangeFloors(range) {
+  return parseRange(range).map((alt) => {
+    const lows = alt.filter(([op]) => op === '>=' || op === '=').map(([, v]) => v);
+    if (!lows.length || alt.some(([op]) => op === '>')) return null;
+    return lows.sort(compare).at(-1).join('.');
+  });
+}
+
+/**
+ * The range a released package takes on a dependency's new version: a caret, tilde or exact range moves to it in the
+ * same form (^0.2.0 to ^0.3.0); any other is kept when it already allows the new version, and is null when it does not,
+ * since the script cannot tell what it was meant to say. @param {string} range @param {string} to
+ */
+export function raiseRange(range, to) {
+  const m = String(range)
+    .trim()
+    .match(/^(\^|~|=)?(\d+\.\d+\.\d+)$/);
+  if (m) return `${m[1] ?? ''}${to}`;
+  return satisfies(to, range) ? range : null;
+}
+
+// Ranges a package keeps in its code rather than its package.json. create-rulecad writes CAD into each new workspace's
+// package.json as its @rulecad/cad: it is raised and followed as a dependency's range is (it used to be raised by hand
+// at every release of a new cad minor, and a new workspace got the old cad until someone did).
+export const PINS = [
+  { dir: 'create-rulecad', file: 'index.mjs', name: '@rulecad/cad', pattern: /^const CAD = '([^']*)';$/m },
+];
 
 /**
  * A package's change notes waiting in its changes folder, and an old Unreleased section of its CHANGELOG as one more.
@@ -207,12 +283,96 @@ function waitingNotes(d, dir) {
   return notes;
 }
 
+// The sections of package.json whose ranges name other packages of the kit. devDependencies count for the floors and
+// are raised with the rest (the viewer's name the packages it bundles), but a dependent is released as following only
+// for its dependencies, peers, optional dependencies, bundles and pins.
+const SECTIONS = ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies'];
+
+/**
+ * Every package in the repository, by folder, with its package.json (as text and read), its bundles and its pins.
+ * @param {string} root @param {typeof PINS} pins
+ */
+function readPackages(root, pins) {
+  const dirs = fs
+    .readdirSync(path.join(root, 'packages'))
+    .filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json')))
+    .sort();
+  const pkgs = new Map(
+    dirs.map((d) => {
+      const dir = path.join(root, 'packages', d),
+        file = path.join(dir, 'package.json'),
+        text = fs.readFileSync(file, 'utf8');
+      return [d, { dir, file, text, json: JSON.parse(text), pins: /** @type {any[]} */ ([]) }];
+    }),
+  );
+  const names = new Set([...pkgs.values()].map((p) => p.json.name));
+  for (const [d, p] of pkgs) {
+    const bundles = p.json.bundles ?? [];
+    if (!Array.isArray(bundles) || bundles.some((n) => !names.has(n)))
+      throw new Error(
+        `packages/${d}/package.json: "bundles" lists the packages of this repository whose files it copies in, by name (got ${JSON.stringify(bundles)}): nothing was changed`,
+      );
+  }
+  for (const pin of pins) {
+    const p = pkgs.get(pin.dir);
+    if (!p) continue;
+    const file = path.join(p.dir, pin.file),
+      m = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').match(pin.pattern) : null;
+    if (!m)
+      throw new Error(
+        `packages/${pin.dir}/${pin.file} no longer holds the range of ${pin.name} where the release script looks for it (${pin.pattern}): nothing was changed. Put the line back, or move PINS in scripts/release.mjs to where it went.`,
+      );
+    p.pins.push({ ...pin, path: file, range: m[1], line: m[0] });
+  }
+  return pkgs;
+}
+
+/**
+ * Each internal range in a package: its section (a package.json section, "pin" or "bundles"), the package it names
+ * and the range. @param {any} p one of readPackages' @param {Set<string>} names the kit's packages
+ */
+function internalRanges(p, names) {
+  const out = [];
+  for (const section of SECTIONS)
+    for (const [name, range] of Object.entries(p.json[section] ?? {}))
+      if (names.has(name)) out.push({ section, name, range: String(range) });
+  for (const pin of p.pins) out.push({ section: 'pin', name: pin.name, range: pin.range });
+  return out;
+}
+
+/**
+ * Each internal range whose floor is not a version npm has: a floor gives a dependent's lowest version, so one that
+ * names a version never published (or names none) says nothing true about what the package needs. Every range in
+ * dependencies, peerDependencies, optionalDependencies and devDependencies, and the pins, is read.
+ * @param {string} root the repository
+ * @param {(name: string) => string[]} published the versions npm has of a package
+ * @param {{ pins?: typeof PINS }} [o]
+ * @returns {string[]} one plain sentence for each
+ */
+export function unpublishedFloors(root, published, { pins = PINS } = {}) {
+  const pkgs = readPackages(root, pins),
+    names = new Set([...pkgs.values()].map((p) => p.json.name)),
+    out = [];
+  for (const [d, p] of pkgs)
+    for (const r of internalRanges(p, names)) {
+      const where = r.section === 'pin' ? `packages/${d}'s ${r.name} pin` : `packages/${d}'s ${r.section}`;
+      for (const floor of rangeFloors(r.range))
+        if (floor === null)
+          out.push(`${where} gives ${r.name} the range ${r.range}, which names no lowest version: write ^x.y.z`);
+        else if (!published(r.name).includes(floor))
+          out.push(
+            `${where} gives ${r.name} the range ${r.range}, but npm has no ${r.name} ${floor}: raise it to a version npm has`,
+          );
+    }
+  return out;
+}
+
 /**
  * Plan (and with write, make) the release. @param {string} root the repository
- * @param {{ write?: boolean }} [o]
+ * @param {{ write?: boolean, pins?: typeof PINS }} [o] pins: ranges kept in code (PINS, unless given)
  * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
  */
-export function release(root, { write = false } = {}) {
+export function release(root, { write = false, pins = PINS } = {}) {
   const stray = strayNotes(root);
   if (stray.length)
     throw new Error(
@@ -225,110 +385,115 @@ export function release(root, { write = false } = {}) {
     throw new Error(
       `a changes folder holds a file that is neither a change note (a name ending .md) nor its README, so the release would leave it out: nothing was changed. Rename ${odd.join(', ')} to end in .md if it is a note, or remove it, then run the release again.`,
     );
-  const dirs = fs
-    .readdirSync(path.join(root, 'packages'))
-    .filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json')))
-    .sort();
-  const pkgs = new Map(
-    dirs.map((d) => {
-      const file = path.join(root, 'packages', d, 'package.json');
-      return [
-        d,
-        {
-          dir: path.join(root, 'packages', d),
-          file,
-          text: fs.readFileSync(file, 'utf8'),
-          json: JSON.parse(fs.readFileSync(file, 'utf8')),
-        },
-      ];
-    }),
-  );
+  const pkgs = readPackages(root, pins);
   const byName = new Map([...pkgs].map(([d, p]) => [p.json.name, d]));
-  const deps = (p) => ({ ...p.json.dependencies, ...p.json.peerDependencies });
+  const names = new Set(byName.keys());
+  // what a package follows: its dependencies, peers and pins (when the range no longer allows the new version) and its
+  // bundles (always: the files it copies in change with every release of theirs)
+  const follows = (p) => [
+    ...internalRanges(p, names).filter((r) => r.section !== 'devDependencies'),
+    ...(p.json.bundles ?? []).map((name) => ({ section: 'bundles', name, range: '' })),
+  ];
   // each package's notes, and an old Unreleased section as one more
   const plan = new Map();
   for (const [d, p] of pkgs) {
     const notes = waitingNotes(d, p.dir);
     if (notes.length) plan.set(d, { notes, bump: notes.some((n) => n.bump === 'minor') ? 'minor' : 'patch' });
   }
-  // a dependent whose range no longer covers a dependency's new version is released too, following it
+  const next = (dd) => nextVersion(pkgs.get(dd).json.version, plan.get(dd).bump);
+  // a dependent whose range no longer allows a dependency's new version, or that bundles a released package, is released
+  // too, following it
   for (let changed = true; changed;) {
     changed = false;
     for (const [d, p] of pkgs) {
       if (plan.has(d)) continue;
-      for (const [dep, range] of Object.entries(deps(p))) {
-        const dd = byName.get(dep),
-          q = dd && plan.get(dd);
-        if (q && !covers(range, nextVersion(pkgs.get(dd).json.version, q.bump))) {
-          plan.set(d, {
-            notes: [
-              {
-                title: `follows ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}`,
-                bump: 'patch',
-                body: `### Changed\n\n- Takes ${dep} ${nextVersion(pkgs.get(dd).json.version, q.bump)}.`,
-              },
-            ],
-            bump: 'patch',
-          });
-          changed = true;
-          break;
-        }
-      }
+      const r = follows(p).find(
+        (f) =>
+          plan.has(byName.get(f.name)) && (f.section === 'bundles' || !satisfies(next(byName.get(f.name)), f.range)),
+      );
+      if (!r) continue;
+      const v = next(byName.get(r.name)),
+        verb = r.section === 'bundles' ? 'Bundles' : 'Takes';
+      plan.set(d, {
+        notes: [{ title: `follows ${r.name} ${v}`, bump: 'patch', body: `### Changed\n\n- ${verb} ${r.name} ${v}.` }],
+        bump: 'patch',
+      });
+      changed = true;
     }
   }
-  const to = new Map([...plan].map(([d, q]) => [d, nextVersion(pkgs.get(d).json.version, q.bump)]));
-  // publishing order: dependencies first
+  const to = new Map([...plan.keys()].map((d) => [d, next(d)]));
+  // every range a released package has on another released one, raised to its new version; refused, before anything is
+  // written, where the script cannot tell how to raise it
+  const raises = new Map();
+  for (const d of to.keys()) {
+    const p = pkgs.get(d),
+      list = [];
+    for (const r of internalRanges(p, names)) {
+      const dd = byName.get(r.name);
+      if (!to.has(dd)) continue;
+      const range = raiseRange(r.range, to.get(dd));
+      if (range === null)
+        throw new Error(
+          `packages/${d} (${r.section === 'pin' ? `its ${r.name} pin` : r.section}) gives ${r.name} the range ${r.range}, which does not allow its new version ${to.get(dd)}, and the release script raises only ^x.y.z, ~x.y.z and exact ranges: nothing was changed. Write the range as one of those, or widen it by hand, then run the release again.`,
+        );
+      list.push({ ...r, to: range });
+    }
+    raises.set(d, list);
+  }
+  // publishing order: dependencies (and bundled packages) first
   const order = [],
     seen = new Set();
   const visit = (d) => {
     if (seen.has(d)) return;
     seen.add(d);
-    for (const dep of Object.keys(deps(pkgs.get(d)))) {
-      const dd = byName.get(dep);
-      if (dd && to.has(dd)) visit(dd);
-    }
+    for (const r of follows(pkgs.get(d))) if (to.has(byName.get(r.name))) visit(byName.get(r.name));
     order.push(pkgs.get(d).json.name);
   };
   [...to.keys()].forEach(visit);
+  const titleOf = (q) =>
+    q.notes
+      .map((n) => n.title)
+      .filter(Boolean)
+      .join('; ');
   const released = [...plan].map(([d, q]) => ({
     name: pkgs.get(d).json.name,
     from: pkgs.get(d).json.version,
     to: to.get(d),
-    title: q.notes
-      .map((n) => n.title)
-      .filter(Boolean)
-      .join('; '),
+    title: titleOf(q),
     notes: q.notes.filter((n) => n.file).map((n) => path.relative(root, n.file)),
   }));
   if (!write) return { released, order };
-  for (const [d, q] of plan) {
-    const p = pkgs.get(d),
-      v = to.get(d),
-      title = q.notes
-        .map((n) => n.title)
-        .filter(Boolean)
-        .join('; ');
-    // the version, and every released dependency's range raised to its new version
-    let text = p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`);
-    for (const [dd, dv] of to)
-      text = text.replace(
-        new RegExp(`("${pkgs.get(dd).json.name.replace('/', '\\/')}":\\s*")\\^[^"]+"`, 'g'),
-        `$1^${dv}"`,
-      );
-    fs.writeFileSync(p.file, text);
-    // the CHANGELOG: one section for the release, the Unreleased section (if any) folded into it
-    const log = path.join(p.dir, 'CHANGELOG.md');
-    let c = fs.existsSync(log)
-      ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n')
-      : `# Changelog: ${p.json.name}\n\n`;
-    for (const n of q.notes) if (n.unreleased) c = c.replace(n.unreleased, '');
-    const section = `## ${v}${title ? `: ${title}` : ''}\n\n${groupEntries(q.notes.map((n) => n.body))}\n\n`;
-    const at = c.search(/^## /m);
-    c = at < 0 ? `${c.replace(/\n*$/, '\n\n')}${section}` : c.slice(0, at) + section + c.slice(at);
-    fs.writeFileSync(log, c.replace(/\n{3,}/g, '\n\n'));
-    for (const n of q.notes) if (n.file) fs.rmSync(n.file);
-  }
+  for (const [d, q] of plan) writeRelease(pkgs.get(d), to.get(d), titleOf(q), q.notes, raises.get(d));
   return { released, order };
+}
+
+/**
+ * One package's release written: its version, its raised ranges (package.json and pins), one CHANGELOG section with the
+ * Unreleased section (if any) folded in, and its notes removed.
+ * @param {any} p one of readPackages' @param {string} v its new version @param {string} title
+ * @param {any[]} notes @param {{ section: string, name: string, range: string, to: string }[]} raises
+ */
+function writeRelease(p, v, title, notes, raises) {
+  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  let text = p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`);
+  for (const r of raises.filter((x) => x.section !== 'pin'))
+    text = text.replace(new RegExp(`("${quote(r.name)}":\\s*")${quote(r.range)}"`, 'g'), `$1${r.to}"`);
+  fs.writeFileSync(p.file, text);
+  for (const r of raises.filter((x) => x.section === 'pin')) {
+    const pin = p.pins.find((x) => x.name === r.name);
+    fs.writeFileSync(
+      pin.path,
+      fs.readFileSync(pin.path, 'utf8').replace(pin.line, () => pin.line.replace(pin.range, r.to)),
+    );
+  }
+  const log = path.join(p.dir, 'CHANGELOG.md');
+  let c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\r\n/g, '\n') : `# Changelog: ${p.json.name}\n\n`;
+  for (const n of notes) if (n.unreleased) c = c.replace(n.unreleased, '');
+  const section = `## ${v}${title ? `: ${title}` : ''}\n\n${groupEntries(notes.map((n) => n.body))}\n\n`;
+  const at = c.search(/^## /m);
+  c = at < 0 ? `${c.replace(/\n*$/, '\n\n')}${section}` : c.slice(0, at) + section + c.slice(at);
+  fs.writeFileSync(log, c.replace(/\n{3,}/g, '\n\n'));
+  for (const n of notes) if (n.file) fs.rmSync(n.file);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -345,8 +510,30 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   const root = o.root ? path.resolve(o.root) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const dry = o.dryRun;
+  // npm's versions of each package named by an internal range, asked once each
+  const asked = new Map();
+  const published = (name) => {
+    if (!asked.has(name)) {
+      const out = spawnSync('npm', ['view', name, 'versions', '--json'], {
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+      });
+      if (out.status !== 0 && !/E404/.test(out.stderr ?? ''))
+        throw new Error(
+          `could not ask npm which versions of ${name} it has, so nothing was changed (${(out.stderr || '').trim().split('\n')[0]}). Try again when npm can be reached.`,
+        );
+      const v = out.status === 0 && out.stdout.trim() ? JSON.parse(out.stdout) : [];
+      asked.set(name, Array.isArray(v) ? v : [v]);
+    }
+    return asked.get(name);
+  };
   let r;
   try {
+    const floors = unpublishedFloors(root, published);
+    if (floors.length)
+      throw new Error(
+        `a range's lowest version is one npm does not have, so it promises a version nobody can install: nothing was changed.\n${floors.map((f) => `  ${f}`).join('\n')}`,
+      );
     r = release(root, { write: !dry });
   } catch (e) {
     console.error(e.message);
