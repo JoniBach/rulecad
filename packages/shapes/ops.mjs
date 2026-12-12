@@ -9,6 +9,41 @@ import jscad from '@jscad/modeling';
 const { geom3, poly3 } = jscad.geometries;
 const flat = (args) => args.flat(Infinity).filter((g) => g != null);
 
+// manifold-3d's loader (made by Emscripten) asks the object it is given for its options: where its .wasm file is
+// (locateFile), the file's bytes (wasmBinary), how to start it (instantiateWasm), what to print with, and more. Called
+// with nothing, it makes a plain {}, whose missing options fall through to Object.prototype: code that set
+// Object.prototype.locateFile (a design, in the same process) could make it read any file in place of its .wasm, and
+// see the bytes (issue #779). So it is given an object with no prototype, where an option not set is not there. (The
+// loader calls the object's hasOwnProperty, which such an object lacks: it is given its own, taken now.)
+const hasOwn = Object.prototype.hasOwnProperty,
+  apply = Reflect.apply;
+// (the options manifold-3d's loader is given: none set, and nothing inherited)
+function manifoldOptions() {
+  const o = Object.create(null);
+  o.hasOwnProperty = function (k) {
+    return apply(hasOwn, this, [k]);
+  };
+  return o;
+}
+// The loader is run once, and the one Manifold it makes kept for every ops('manifold') after (as @rulecad/flexures
+// keeps its own): its .wasm file is read once, the first time, so a sandbox that loads it before a design runs (cad's
+// does) leaves the design nothing to redirect. A failure is kept too: what failed once fails the same way after.
+let manifold = null;
+const loadManifold = () =>
+  (manifold ??= import('manifold-3d').then(
+    async (mod) => {
+      const w = await mod.default(manifoldOptions());
+      w.setup();
+      return w;
+    },
+    (e) => {
+      throw Object.assign(
+        new Error('the manifold engine needs manifold-3d: npm install manifold-3d (in the workspace)'),
+        { code: 'engine.missing', cause: e },
+      );
+    },
+  ));
+
 /**
  * Booleans for an engine: { engine, union, subtract, intersect, stats: { ops, fallbacks } }.
  * @param {'jscad' | 'manifold'} [engine]
@@ -32,17 +67,7 @@ export async function ops(engine = 'jscad') {
       gap: noGap,
     };
   if (engine !== 'manifold') throw new Error(`no boolean engine "${engine}" (jscad or manifold)`);
-  let wasm;
-  try {
-    wasm = await (await import('manifold-3d')).default();
-  } catch (e) {
-    throw Object.assign(
-      new Error('the manifold engine needs manifold-3d: npm install manifold-3d (in the workspace)'),
-      { code: 'engine.missing', cause: e },
-    );
-  }
-  wasm.setup();
-  const { Manifold, Mesh } = wasm;
+  const { Manifold, Mesh } = await loadManifold();
   // JSCAD → Manifold: the shape's faces as triangles, corners shared where they meet
   const toManifold = (g) => {
     const verts = [],
