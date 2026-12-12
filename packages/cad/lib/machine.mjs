@@ -11,7 +11,7 @@ import {
   gaitBlocks,
 } from '@rulecad/robots';
 import { gaitSequence } from './gait.mjs';
-import { plannedAccel } from './loads.mjs';
+import { plannedAccel, LOAD_CHECK } from './loads.mjs';
 import { beltLoads } from './belts.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { chainOf, accuracyOf, sample, jacobianError } from './task.mjs';
@@ -19,8 +19,19 @@ import { paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
 
 // The acceleration a description carries where the task gives none and its motors give no figure to plan on (a rule
-// set with no rotor inertia), in mm/s²: frame.ramp's default too (lib/framecheck.mjs)
-const DEFAULT_ACCEL = 500;
+// set with no rotor inertia), and the tool's speed where the task gives none: LOAD_CHECK.accel and LOAD_CHECK.speed
+// (lib/loads.mjs), frame.ramp's default too (lib/framecheck.mjs)
+const DEFAULT_ACCEL = LOAD_CHECK.accel.value,
+  DEFAULT_SPEED = LOAD_CHECK.speed.value;
+// Where a machine's acceleration came from: the task's own, planned from the motors, or the default (a kit's table entry
+// names the figure it rests on, as a finding's refs do)
+const accelWhy = (plan) =>
+  plan.given != null ? `the task's "accel"` : plan.accel != null ? 'LOAD_CHECK.planned' : 'LOAD_CHECK.accel';
+// The table entries a plot's time rests on: the acceleration's (where the task gave none) and the speed's
+const plotFigures = (s, m) => [
+  ...(/^LOAD_CHECK\./.test(m.task._why?.accel ?? '') ? [m.task._why.accel] : []),
+  ...(s.task.speed == null ? ['LOAD_CHECK.speed'] : []),
+];
 const num = Number.isFinite,
   r6 = (x) => +Number(x).toFixed(6),
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
@@ -185,6 +196,7 @@ export function machineOf(s) {
       accuracy: s.task.accuracy,
       accel: plan.accel ?? DEFAULT_ACCEL,
       ...(s.task.blockTime ? { blockTime: s.task.blockTime } : {}),
+      _why: { accel: accelWhy(plan) },
     },
     ...(pen ? { pen } : {}),
   };
@@ -396,7 +408,7 @@ export function plot(s, svg, { tolerance, name } = {}) {
     plan = planToolpath(c, ordered, { tolerance: tol, elbow: m.elbow, sheet: s.task.sheet });
   findings.push(...plan.findings);
   if (!plan.ok) return { ok: false, findings, plan };
-  const speed = s.task.speed ?? 50,
+  const speed = s.task.speed ?? DEFAULT_SPEED,
     accel = m.task.accel,
     axes = m.axes.map((a) => ({ name: a.name, stepsPerUnit: a.stepsPerUnit, maxRate: a.maxRate }));
   const steps = stepBlocks(plan, {
@@ -422,6 +434,7 @@ export function plot(s, svg, { tolerance, name } = {}) {
     level: 'info',
     text: `${ordered.strokes?.length ?? ordered.length} strokes, ${n3(plan.length.draw, 0)} mm drawn, ${n3(plan.length.travel, 0)} mm of travel, ${n3(time.time, 1)} s, with tool speed ${speed} mm/s`,
     code: 'plot.time',
+    ...(plotFigures(s, m).length ? { refs: { figures: plotFigures(s, m) } } : {}),
     values: { time: time.time, draw: plan.length.draw, travel: plan.length.travel },
   });
   return { ok: ok(), findings, plan, steps: out, machine: m, time };
@@ -437,7 +450,7 @@ export function animation(s, result) {
       const d = p.map((x, k) => x - f.at[k]);
       return [r6(d[0] * f.u[0] + d[1] * f.u[1] + d[2] * f.u[2]), r6(-(d[0] * f.v[0] + d[1] * f.v[1] + d[2] * f.v[2]))];
     };
-  const speed = s.task.speed ?? 50,
+  const speed = s.task.speed ?? DEFAULT_SPEED,
     frames = [];
   let t = 0;
   for (const m of moves)

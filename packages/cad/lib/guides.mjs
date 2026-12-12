@@ -38,6 +38,7 @@ import { givenFor } from './frames.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { massesCounted } from './carried.mjs';
+import { MOTOR_CHECK } from './motors.mjs';
 import { fittingModel } from './fittings.mjs';
 
 const KEYS = {
@@ -540,11 +541,23 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       const start = xm + pm.anchors.coupler.at[0],
         end = r3(from + length - hA.thickness + (L.support ? L.support.width : hA.thickness)),
         slen = r3(end - start - cl / 2);
-      const friction = sg.friction != null ? sg.friction : (L.screw.friction ?? 0.2);
+      // the screw's figures as its set gives them, for the set's own efficiency formula (lib/motors.mjs
+      // leadScrewEfficiency); what the set leaves out is MOTOR_CHECK's there, and its findings name it
+      const leadscrew = {
+        lead: L.screw.lead,
+        diameter: L.screw.d,
+        ...(L.screw.pitch_diameter != null ? { pitch_diameter: L.screw.pitch_diameter } : {}),
+        ...(L.screw.flank != null ? { flank: L.screw.flank } : {}),
+        ...(sg.friction != null
+          ? { friction: sg.friction }
+          : L.screw.friction != null
+            ? { friction: L.screw.friction }
+            : {}),
+      };
       added.push({ id: plate, fitting: pspec, at: `${bid}.${q.name}@${xm}`, guideOf: sc.id });
       added.push({
         id: mo,
-        motor: { ...sg.motor, drives: jid, leadscrew: { lead: L.screw.lead, diameter: L.screw.d, friction } },
+        motor: { ...sg.motor, drives: jid, leadscrew },
         at: `${plate}.motor`,
         guideOf: sc.id,
       });
@@ -614,7 +627,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         items: { plate, coupler: cp, screw: sw, nut: nt, support: sup },
         length: slen,
         lead: L.screw.lead,
-        friction: num(friction),
+        friction: num(leadscrew.friction ?? MOTOR_CHECK.screw_friction.value),
         frictionKind: sg.friction != null ? 'given' : L.screw.frictionKind,
         layout: L,
         from: xm,

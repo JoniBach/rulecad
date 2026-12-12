@@ -54,6 +54,9 @@ const rule = (value, unit, text, kind, source) => ({
 const short = (n) => String(n).replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
 const fig = (s, k) => s.rules[k]?.value;
+// A lead screw's flank angle, half its thread's included angle, in degrees: the set's own flank_angle, else a
+// trapezoidal thread's (its thread named Tr..., ISO 2904's 30° thread, 15° a flank), else none known
+const flankOf = (screw) => fig(screw, 'flank_angle') ?? (/^Tr\d/i.test(String(fig(screw, 'thread') ?? '')) ? 15 : null);
 
 /** The working figures of rod guides and their drives, each with what it rests on. */
 export const ROD_DEFAULTS = {
@@ -363,6 +366,10 @@ export function rodsLayout(profile, o = {}) {
           d: fig(screw, 'diameter'),
           lead: fig(screw, 'lead'),
           root: fig(screw, 'root_diameter') ?? null,
+          // the figures a screw's efficiency is worked out from, as the set's own efficiency_note does it:
+          // tan(a) / tan(a + atan(f / cos(flank))), a the lead angle at the pitch diameter
+          pitch_diameter: fig(screw, 'pitch_diameter') ?? null,
+          flank: flankOf(screw),
           friction: fig(screw, 'friction_coefficient') ?? null,
           frictionKind: screw.rules.friction_coefficient?.kind ?? null,
         }

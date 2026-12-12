@@ -20,6 +20,9 @@ import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
+// (the slot nuts that go in through a slot's opening, in the order a clip with no "nut" takes them: a bay's beams are
+// shut at both ends by the beams across them, so a nut that slides in from an end cannot reach a clip's place)
+import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 
 const KEYS = ['sheet', 'thickness', 'bay', 'out', 'pitch', 'nut', 'load', 'door'];
@@ -204,18 +207,35 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
     let clipOf = null,
       hm = null,
       edgeIn = {};
+    const clipWith = (e, nut, thread) =>
+      panelClipModel(e.profile, {
+        sheet: T,
+        given: given(e),
+        material,
+        ...(nut ? { nut } : {}),
+        ...(thread ? { thread } : {}),
+        ...(P.load != null ? { load: num(P.load) } : {}),
+      });
+    // a clip's slot nut: the panel's "nut", else the first that goes in through the slot's opening (THROUGH) of the
+    // thread the clip takes, else of another thread, that the kit (or given) has for the slot; where none is made for
+    // it, the clip's own choice, which frame.nut checks
     const clipFor = (e) => {
+      let own;
       try {
-        return panelClipModel(e.profile, {
-          sheet: T,
-          given: given(e),
-          material,
-          ...(P.nut ? { nut: P.nut } : {}),
-          ...(P.load != null ? { load: num(P.load) } : {}),
-        });
+        own = clipWith(e, P.nut);
       } catch (x) {
         throw new Error(`${what}: ${String(x.message).replace(/^\w+: /, '')}`);
       }
+      if (P.nut) return own;
+      for (const thread of [own.thread, null])
+        for (const kind of THROUGH) {
+          try {
+            return clipWith(e, kind, thread);
+          } catch {
+            // (no nut of this kind and thread for the slot: the next is tried)
+          }
+        }
+      return own;
     };
     try {
       panelModel(sheet, T, { size: [1, 1], corner: 0 });
@@ -299,7 +319,12 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
             kind: 'panel-clip',
             profile: e.profile,
             sheet: T,
-            ...(P.nut ? { nut: P.nut } : {}),
+            // (the nut and thread clipFor chose, so the clip is built with the nut its fasten names)
+            ...(P.nut
+              ? { nut: P.nut }
+              : THROUGH.includes(cm.screws[0].nutKind)
+                ? { nut: cm.screws[0].nutKind, thread: cm.thread }
+                : {}),
             ...(P.load != null ? { load: num(P.load) } : {}),
           };
           added.push({

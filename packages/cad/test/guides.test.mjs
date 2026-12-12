@@ -691,7 +691,7 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
   }
 });
 
-test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and endstop all placed by addresses, gives its motor the same drive (15.5 N); a screw drives only rods, and an endstop out of reach is refused with where it would go", () => {
+test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and endstop all placed by addresses, gives its motor the same drive (15.9 N); a screw drives only rods, and an endstop out of reach is refused with where it would go", () => {
   const { ws, cad, done } = workspace();
   try {
     // chapter 13's own Z axis, as EXAMPLES.md writes it: its rules, its frame and carriage, its assembly
@@ -787,14 +787,14 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
     const by = (r, code) => r.findings.filter((x) => x.code === code);
     const ch = probe('arm-z'),
       z = probe('z-rods');
-    // the same drive: 15.5 N from the 28BYJ-48 through the 8 mm lead in both, against the weight each carriage lifts,
+    // the same drive: 15.9 N from the 28BYJ-48 through the 8 mm lead in both, against the weight each carriage lifts,
     // the declared 250 g (lift.z_mass) and the parts it carries as drawn, which differ: the chapter's own carriage,
     // or the guide's (issue #366: the parts' own weight is counted, so the two margins are no longer the same)
     const [t0] = by(ch, 'motor.torque'),
       [t1] = by(z, 'motor.torque');
     assert.equal(t1.level, 'pass');
     for (const t of [t0, t1]) {
-      assert.match(t.text, /15\.5 N there against [\d.]+ N needed/);
+      assert.match(t.text, /15\.9 N there against [\d.]+ N needed/);
       assert.equal(t.values.unit, 'N');
       const kg = t.values.counted.parts + t.values.counted.payload;
       assert.ok(kg > 0.25, `${t.text}: more than the declared 250 g`);

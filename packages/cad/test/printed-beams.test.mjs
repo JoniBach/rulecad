@@ -497,9 +497,10 @@ test("beam.printable with a stalled motor (#302): a printed beam's options take 
       ).find((x) => x.code === 'beam.printable' && x.refs.beam === 'x1');
     };
     // The arm of the #302 test, every beam tried printed in PETG. The NEMA 17 on x1 at 300 mm, stalled against the
-    // press's stop at the tip through its 8 mm lead screw, pushes F = 2 pi x 590 x 0.5748 / 8 = 266.46 N square to the
-    // beam at 600 mm and back at its mount at 300 mm: the moment at the mount is F x 300 = 79,939 N mm. Over the printed
-    // 2020's section modulus about that axis (modulusX, 717.6 mm^3, read from beamModel) that is 111.40 MPa. The beam's
+    // press's stop at the tip through its 8 mm lead screw (efficiency 0.5893, as frame-checks.test.mjs works it out),
+    // pushes F = 2 pi x 590 x 0.5893 / 8 = 273.06 N square to the beam at 600 mm and back at its mount at 300 mm: the
+    // moment at the mount is F x 300 = 81,919 N mm. Over the printed 2020's section modulus about that axis (modulusX,
+    // 717.6 mm^3, read from beamModel) that is 114.16 MPa. The beam's
     // own weight and the motor's add their small share (the bench case: the same motor driving nothing, 2.65 MPa)
     const stalled = probe('stall', {
         model: 'nema17',
@@ -508,7 +509,8 @@ test("beam.printable with a stalled motor (#302): a printed beam's options take 
       }),
       bench = probe('bench', { model: 'nema17' });
     const pm = beamModel('profile-2020-printed', { length: 600, material: 'petg', printed: { pose: 'lying' } });
-    const eta = Math.tan(Math.atan(8 / (Math.PI * 8))) / Math.tan(Math.atan(8 / (Math.PI * 8)) + Math.atan(0.2)),
+    const l = Math.atan(8 / (Math.PI * 7)),
+      eta = Math.tan(l) / Math.tan(l + Math.atan(0.2 / Math.cos((15 * Math.PI) / 180))),
       F = (2 * Math.PI * 590 * eta) / 8,
       hand = (F * 300) / pm.figures.modulusX.value;
     const stressOf = (r) => Number(r.text.match(/on stress \(([\d.]+) MPa against/)[1]);
