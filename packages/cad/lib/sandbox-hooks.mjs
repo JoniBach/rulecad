@@ -164,8 +164,8 @@ const deny = (spec, why) =>
 // The files cad writes in a project's assemblies/ folder itself (assemblies/<name>.json: its assemblies, and the plates
 // it packs) are not a design's to import: a sandboxed design's kept build takes them by name alone, not what they hold
 // (design-reads.mjs projectDigest), so a plate packed again does not make every part's build new, and that holds only
-// while no design can read one. (One way past this hook is known and left open: a design can make manifold-3d read
-// such a file for it, issue #779; projectDigest's note says what that costs.) (Whether one is there is in the key, by
+// while no design can read one. (Nor through a package it imports: the WASM those load, which a design could otherwise
+// lead to another file, is loaded before it runs, sandbox-run.mjs, issue #779.) (Whether one is there is in the key, by
 // its name: so a way to tell that, which only Node's own look-up answers, as a package's main naming such a file,
 // builds the design again when one appears.) So an import whose path in the project is assemblies/<a .json name>, or
 // leads through one, is refused before Node looks for the file (the same whether or not it is there), and again once

@@ -577,7 +577,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   | writes or deletes files | never | never | never | Node's permission model (no `--allow-fs-write`) |
   | starts programs or loads addons | never | never | never | the permission model (no `--allow-child-process` or `--allow-addons`) |
   | starts threads | never | never | never | the permission model (`--allow-worker` only where the hook needs one), and the runner, which shuts Node's modules to the design |
-  | reads files | only its project's files and the packages below, by importing them | the same | the same | the import hook, and below it the permission model, which holds a design that finds a way round the hook (through an allowed package's own CommonJS code, say) to the same folders: of the workspace only the design's own project, its `package.json` and the design's own cache folders (never another project; and since the permission model follows a link wherever it leads, a link anywhere in the project, its `node_modules` too, that leads to another project or out of the workspace stops the design before it runs, and a cache folder that holds a link is not read), and the tool, the `node_modules` folders above them and the packages designs use |
+  | reads files | only its project's files and the packages below, by importing them | the same | the same | the import hook (the WASM the packages load is loaded before the design runs, so no option or global a design changes can lead it to another file), and below it the permission model, which holds a design that finds a way round the hook (through an allowed package's own CommonJS code, say) to the same folders: of the workspace only the design's own project, its `package.json` and the design's own cache folders (never another project; and since the permission model follows a link wherever it leads, a link anywhere in the project, its `node_modules` too, that leads to another project or out of the workspace stops the design before it runs, and a cache folder that holds a link is not read), and the tool, the `node_modules` folders above them and the packages designs use |
   | imports | the packages below and its project's files: never Node's own modules, never a CommonJS file (`.cjs`, or `require` and `module.exports`), and never the assembly and plate files cad writes itself (a `.json` file directly in the project's `assemblies/` folder, or a path through one) | the same | the same | the import hook, and the runner, which shuts Node's own modules to the CommonJS loader before the design loads; those that reach the network, other programs or workers (`net`, `http`, `dns`, `child_process`, `worker_threads`, `vm` and the rest) load for no one at all, the tool's own code included |
   | sends over the network | no way the tests know of | the same | never | from Node 25 the permission model (no `--allow-net`); before it, rulecad's runner alone (`fetch` and its kin are gone, none of Node's modules that reach the network loads, whoever asks, and the design's standard streams are plain ones with no socket behind them) |
 
@@ -2275,13 +2275,11 @@ folder in other capitals, a link elsewhere in the workspace), or a name with a N
 for those. Its other files there (a helper, a `node_modules` folder) are its own, and counted. Whether such a file is
 there a design may still find out by a way only Node's own look-up answers (a copy of an allowed package kept in the
 project whose `package.json` names one as its `main`), but as their names are counted, a part made from that answer is
-built again when one appears or goes. One way is known for a design to read what such a file holds: to make a package
-it may import read the file for it (manifold-3d, which `@rulecad/shapes` and `@rulecad/flexures` load, takes the path
-of its own file from an option a design can set on every object; issue #779). Until that issue is fixed, a part made
-from a file read that way stays as it was after the file is changed under the same name; `CAD_NO_CACHE=1` builds it
-again. The same way reads other files the sandbox may read outside the project (the workspace's `package.json`, say),
-which are in no kept build's key, and a file read that way is named neither in a release's record nor by the
-raw-number check.
+built again when one appears or goes. Nor can a design make a package it may import read a file for it: the WASM those
+packages load (manifold-3d, for `@rulecad/shapes`' `ops('manifold')` and `@rulecad/flexures`' lamina mechanisms, and
+for a board the copper pour solver's), whose loaders find their files by options and globals a design could change
+for everyone (`Object.prototype.locateFile`, `URL`), is loaded before the design runs and kept, never read again
+(issue #779).
 A lamina mechanism's slow stages (its physics, a flooded frame's probe) are kept apart in
 a folder of each design's own in `.cache/stages/`, keyed by their own inputs and by what works them out (the code of
 `@rulecad/flexures` and the packages it calls, and the installed manifold-3d and `@jscad/modeling`), so a build that changes only what comes after them (a strap, a check)

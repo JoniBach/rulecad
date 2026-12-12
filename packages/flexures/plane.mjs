@@ -61,23 +61,44 @@ export const turn = (a, [cx, cy] = [0, 0]) => {
 // Shapes are plain data: lists of closed loops ([[x, y], …]). Booleans, offsets and areas are Clipper2's, through
 // manifold-3d's CrossSection: robust where JSCAD's 2D booleans aren't (a near miss, a sliver, a corner a hair off),
 // which is what clearance checks live on. Each operation makes its WASM objects and frees them before it returns.
-let W = null;
+// manifold-3d's loader (made by Emscripten) asks the object it is given for its options: where its .wasm file is
+// (locateFile), the file's bytes (wasmBinary), how to start it (instantiateWasm), what to print with, and more. Called
+// with nothing, it makes a plain {}, whose missing options fall through to Object.prototype: code that set
+// Object.prototype.locateFile (a design, in the same process) could make it read any file in place of its .wasm, and
+// see the bytes (issue #779). So it is given an object with no prototype, where an option not set is not there. (The
+// loader calls the object's hasOwnProperty, which such an object lacks: it is given its own, taken now.) It is loaded
+// once, its .wasm file read the first time only, so a sandbox that loads it before a design runs (cad's does) leaves
+// the design nothing to redirect; a failure is kept, and fails the same way after.
+const hasOwn = Object.prototype.hasOwnProperty,
+  reflectApply = Reflect.apply;
+function manifoldOptions() {
+  const o = Object.create(null);
+  o.hasOwnProperty = function (k) {
+    return reflectApply(hasOwn, this, [k]);
+  };
+  return o;
+}
+let W = null,
+  loading = null;
+/** manifold-3d, loaded the first time it is asked for and kept: what the plane's geometry is made with. */
 export async function ready() {
-  if (W) return W;
-  let mod;
-  try {
-    mod = await import('manifold-3d');
-  } catch (e) {
-    throw Object.assign(
-      new Error(
-        'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
-      ),
-      { cause: e },
-    );
-  }
-  W = await mod.default();
-  W.setup();
-  return W;
+  loading ??= import('manifold-3d')
+    .then(
+      (mod) => mod.default(manifoldOptions()),
+      (e) => {
+        throw Object.assign(
+          new Error(
+            'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
+          ),
+          { cause: e },
+        );
+      },
+    )
+    .then((w) => {
+      w.setup();
+      return (W = w);
+    });
+  return loading;
 }
 export const empty = (a) => !a || !a.length;
 export function run(fn) {

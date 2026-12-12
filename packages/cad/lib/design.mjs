@@ -49,8 +49,8 @@ import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
 // assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
-// assembly edited does not build every part again (a new one, or one taken away, does). One way to read them past the
-// import hook is known and left open, issue #779 (design-reads.mjs projectDigest says what it costs)
+// assembly edited does not build every part again (a new one, or one taken away, does). (Nor can a design have a
+// package it imports read one for it: the packages' WASM is loaded before it runs, issue #779.)
 const OWN_WRITES = { ownWrites: true };
 
 const require = createRequire(import.meta.url);
@@ -218,8 +218,8 @@ const CACHE = paths.cache('builds'),
 // 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to;
 // 7: each part's meshes packed, packed.mjs, in a file named with the version: an older version's files are removed;
 // 8: a sandboxed design's list is the tool's own, and its build holds only while its whole project reads the same,
-// but for cad's own plain assemblies/*.json files, counted by name, which a design can read through manifold-3d (issue
-// #779), issue #745: a build kept before, from a list the design's reply gave, is made again once)
+// but for cad's own plain assemblies/*.json files, counted by name, issue #745: a build kept before, from a list the
+// design's reply gave, is made again once)
 // The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
 // but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
 if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
@@ -1107,8 +1107,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       ? importHashes(Object.keys(kept.imports))
       : null;
   // (a sandboxed design's build holds only while every file of its project reads the same, design-reads.mjs, except
-  // cad's own plain assemblies/*.json files, counted by name: one a design reads through manifold-3d leaves a part
-  // stale after an edit under the same name; issue #779)
+  // cad's own plain assemblies/*.json files, counted by name, which no design can read)
   const projectDir = path.dirname(path.dirname(path.resolve(d.js)));
   const keptParts =
     kept &&
@@ -1202,7 +1201,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     // (r.imports: the hooks' notes, not the reply's own list, which sandbox.mjs only checks against them), an import
     // whose path is built as it runs among them. And the build is kept only under its project as a whole, read before
     // the run and after: a file it reached that neither list names still makes it again, except cad's own plain
-    // assemblies/*.json files, counted by name alone, which a design can read through manifold-3d (issue #779).
+    // assemblies/*.json files, counted by name alone, which no design can read.
     imported = [...importsIn(d.js, projectDir), ...(r.imports || []).map((f) => path.resolve(projectDir, f))].map(
       inWorkspace,
     );

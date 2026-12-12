@@ -1681,11 +1681,22 @@ function planeVias(out, add, board, copper) {
   return { nets, links };
 }
 
+/**
+ * Load the copper pour solver, which pours the planes, with its geometry (a build of Manifold, WASM), as the first
+ * board with planes would; it is kept, and loaded only the first time. Its loader finds its .wasm file by an option it
+ * looks up on an object that inherits from Object.prototype (the solver gives it none), so cad's sandbox calls this
+ * before a board's design runs, leaving the design nothing to redirect (issue #779). Hands nothing back: the design
+ * gets v.pcb, and no way through it to the solver's own module.
+ * @returns {Promise<void>}
+ */
+export async function planesReady() {
+  await (await import('@tscircuit/copper-pour-solver')).initializeManifoldGeometry();
+}
 // The planes: each net's copper filling its inner layer, clear of every other net's holes and vias (tscircuit's copper
 // pour solver), joined to its own by thermal spokes
 async function pours(out, add, board, nets, netOf) {
-  const { CopperPourPipelineSolver, initializeManifoldGeometry } = await import('@tscircuit/copper-pour-solver');
-  await initializeManifoldGeometry();
+  await planesReady();
+  const { CopperPourPipelineSolver } = await import('@tscircuit/copper-pour-solver');
   const b = out.find((e) => e.type === 'pcb_board'),
     comp = new Map(out.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e.name]));
   const src = new Map(out.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, e]));

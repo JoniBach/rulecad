@@ -36,13 +36,8 @@ bump: patch
   the answer is the same whether or not a file is there. A design may still tell whether such a file is there by a
   way only Node's own look-up answers (a copy of an allowed package kept in the project whose `package.json` names one
   as its `main`), never what it holds; as the names are in the key, a part made from that answer is built again when
-  one appears or goes. One way is known, and not closed here, for a design to read what such a file holds: to make a
-  package it may import read the file for it (manifold-3d, which `@rulecad/shapes` and `@rulecad/flexures` load, takes
-  the path of its own file from an option a design can set on every object). Until issue #779 is fixed, a part made
-  from a file read that way stays as it was after the file is changed under the same name (`CAD_NO_CACHE=1` builds it
-  again); the same way reads files outside the project the sandbox may read, such as the workspace's `package.json`,
-  as it did before this change, and neither a release's record of what the design read nor the raw-number check sees
-  such a read. Each of the project's files is read a piece at a time, never whole into memory,
+  one appears or goes. Nor can a design have a package it may import read such a file for it: issue #779 closed that
+  way (see sandbox-prototype-reads-779.md). Each of the project's files is read a piece at a time, never whole into memory,
   and a named pipe in the project is never waited on: a project holding one, a file of more than 256 MB, or more than
   1 GB in all keeps no build (its designs are built each time) rather than stopping `cad check` or filling the memory.
   The sandbox's project is now the folder the design is in by its name (`<project>/objects/<name>.js`), where it was

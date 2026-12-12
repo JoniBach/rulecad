@@ -73,6 +73,20 @@ if (board) {
       put: routeKeeper.put,
     });
 }
+// The WASM the packages a design may use load, loaded now, before the design runs (issue #779). Each is built by
+// Emscripten, whose loader asks an object for its options (where its .wasm file is, among them), and reads that file
+// with Node's own fs, which no import hook sees: a design that changed what the loader asks (Object.prototype, URL,
+// String.prototype, WebAssembly.instantiate: everything it shares with the packages) before the first load could make
+// it read another file the sandbox may read, and see its bytes. Loaded here, each is kept and never read again, so a
+// design has nothing left to redirect. manifold-3d, for @rulecad/shapes' ops('manifold') and @rulecad/flexures' plane
+// (each its own, through the copy the import hook hands a design: sandbox-hooks.mjs homes); the copper pour solver's,
+// for a board. (Where one isn't installed, the design can't load it either.) The plane is flexures' own module, beside
+// its entry (not public: flexures loads it the first time a mechanism asks), and in the build's key with its code.
+await Promise.allSettled([
+  shapes.ops('manifold'),
+  import(new URL('plane.mjs', import.meta.resolve('@rulecad/flexures')).href).then((plane) => plane.ready()),
+  ...(pcb?.planesReady ? [pcb.planesReady()] : []),
+]);
 const engineFor = () => ({
   ...pcb,
   mount: (thread, x, y, o = {}) => {
