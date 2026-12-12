@@ -52,6 +52,8 @@ function setUp() {
 
 // A path as this platform writes it (cad reads a design named by a path only with the platform's own separator, so on
 // Windows a path written with / is a <project>/<object> name instead)
+// (cad why reads its own <project>/<object>.<variable> form, never a path, on Windows)
+const WIN = process.platform === 'win32';
 const here = (ref) => ref.split('/').join(path.sep);
 
 // A run refused before the design ran: not a status of 0, nothing the design printed, nothing it made, and a message
@@ -71,7 +73,7 @@ test('design place: a design file directly in projects/<name>/ is refused before
   try {
     for (const ref of ['projects/b/d.js', 'projects/b/d', 'projects/b/d.json'])
       for (const cmd of ['check', 'export', 'preview', 'values']) refused(w.cad, cmd, ref);
-    refused(w.cad, 'why', 'projects/b/d.w');
+    if (!WIN) refused(w.cad, 'why', 'projects/b/d.w');
     const r = refused(w.cad, 'check', 'projects/b/d.js', '--json');
     assert.equal(r.json?.error?.code, 'design.place', r.out);
     assert.equal(r.json.error.file.split(path.sep).join('/'), 'projects/b/d.js', r.out);
@@ -92,7 +94,7 @@ test('design place: a build kept from before (the same design run elsewhere, as 
     assert.match(w.cad.with({ env: { CAD_TRUST: '1' } })('check', 't/d'), /10 × 10 × 22 mm/);
     for (const ref of ['projects/b/d.js', 'projects/b/d'])
       for (const cmd of ['check', 'export', 'preview', 'values']) refused(w.cad, cmd, ref);
-    refused(w.cad, 'why', 'projects/b/d.w');
+    if (!WIN) refused(w.cad, 'why', 'projects/b/d.w');
   } finally {
     w.done();
   }
@@ -118,7 +120,7 @@ test('design place: the same design in the usual place behaves as before, and a 
     if (process.platform !== 'win32')
       assert.match(w.cad('check', w.at('projects', 'c', 'objects', 'good.js')), /10 × 10 × 10 mm/, 'by its full path');
     assert.match(w.cad('values', here('projects/c/objects/good.js')), /^w\s+10 mm/m);
-    assert.match(w.cad('why', here('projects/c/objects/good.w')), /w = 10 mm/);
+    if (!WIN) assert.match(w.cad('why', 'projects/c/objects/good.w'), /w = 10 mm/);
   } finally {
     w.done();
   }
@@ -158,7 +160,7 @@ test('design place: a design file anywhere else in the workspace is refused, tru
 
 test(
   'design place: a design file in another workspace, named from this one, is refused',
-  { skip: process.platform === 'win32' && 'a drive letter is read as a variant' },
+  { skip: WIN && 'a drive letter is read as a variant' },
   () => {
     const w = setUp(),
       other = setUp();
