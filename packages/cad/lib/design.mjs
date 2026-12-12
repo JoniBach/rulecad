@@ -226,6 +226,22 @@ if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('
 const source = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 // What every build is made with: this code, the shape helpers and JSCAD's version (an upgrade rebuilds everything);
 // boards also with the board engine (engineId: its code and tscircuit's version), loaded only for boards
+/**
+ * cad's own modules, beside this one, that shape what a build makes, whose code is in every build's key
+ * (buildInputs): a cad upgrade that changes one makes every kept build again. Only these, not every module this one
+ * imports: most of cad's lib/ is reached from here (the workspace, rules, releases, the optimiser), and a key that
+ * moved with each of them, a check's wording included, would make every build again on every cad change.
+ * cache-salts.test.mjs walks what a build runs through and fails on a module that is in neither this list nor its own
+ * list of those left out, each with the reason it may be.
+ */
+export const BUILD_MODULES = Object.freeze([
+  'designshapes.mjs', // v.shapes: the printer-aware helpers, and what their seats are drawn to
+  'fixings.mjs', // v.fixings, bound to the workspace's thread sets, printer and material
+  'frames.mjs', // v.frames, bound to the profile sets
+  'parts.mjs', // how a build's parts are named and handed over (v's binding, the parts' faces and back)
+  'packed.mjs', // how a kept build's meshes are written and read back
+  'sandbox-run.mjs', // the sandbox's runner: a sandboxed design's v, bound by its own copy of the binding code
+]);
 const shapesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/shapes'))),
   flexuresDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/flexures'))),
   gearsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears'))),
@@ -234,12 +250,12 @@ const shapesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/shape
   fixingsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/fixings')));
 // (every module of a helper package but its tests: they change nothing a design builds; nor a dot-file, which is a
 // package's tests writing a scratch module beside its sources, there for a moment and gone mid-read)
-const helperSources = (dir) =>
+const helperSources = (dir, read = source) =>
   fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
     .sort()
-    .map((f) => source(pathToFileURL(path.join(dir, f)).href))
+    .map((f) => read(pathToFileURL(path.join(dir, f)).href))
     .join('');
 const feaDir = path.dirname(
   createRequire(pathToFileURL(path.join(flexuresDir, 'package.json')).href).resolve('@rulecad/fea'),
@@ -259,12 +275,15 @@ function kitFigures(dir) {
   return out;
 }
 /**
- * What every build is made with, besides its own design and rules: cad's code that runs it, the code of the helper
- * packages a design calls (frames, shapes, flexures, gears, motors, fixings, and fea under flexures), the kit's rule
- * sets those packages import their figures from (@rulecad/rules), and JSCAD's version.
+ * What every build is made with, besides its own design and rules: cad's code that runs it (this module and
+ * BUILD_MODULES), the code of the helper packages a design calls (frames, shapes, flexures, gears, motors, fixings, and
+ * fea under flexures), the kit's rule sets those packages import their figures from (@rulecad/rules), and JSCAD's
+ * version.
+ * @param {(file: string) => string} [read] reads a module's text, given its path from this module or its file URL
+ * (tests read an edited copy)
  * @returns {{ sources: string, figures: Record<string, string>, jscad: string }}
  */
-export function buildInputs() {
+export function buildInputs(read = source) {
   const helpers = [framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir];
   // (each file once; where two packages find two copies that read differently, both)
   const figures = {};
@@ -272,7 +291,9 @@ export function buildInputs() {
     if (!figures[spec]?.includes(text)) figures[spec] = (figures[spec] ?? '') + text;
   return {
     sources:
-      source(import.meta.url) + source('./fixings.mjs') + source('./frames.mjs') + helpers.map(helperSources).join(''),
+      read(import.meta.url) +
+      BUILD_MODULES.map((f) => read(`./${f}`)).join('') +
+      helpers.map((dir) => helperSources(dir, read)).join(''),
     figures: Object.fromEntries(
       Object.keys(figures)
         .sort()
@@ -328,7 +349,7 @@ export function stageInputs() {
       fixings,
       nextTo('@rulecad/gears', flexuresDir),
       nextTo('@rulecad/shapes', fixings),
-    ].map(helperSources),
+    ].map((dir) => helperSources(dir)),
     versions: Object.fromEntries(['manifold-3d', '@jscad/modeling'].map((n) => [n, installedVersion(n, flexuresDir)])),
   };
 }
