@@ -21,10 +21,10 @@ export const filaments = (project) => readJson(path.join(paths.project(project),
  * @returns {string | null}
  */
 export function printMaterial(project, own) {
-  if (own) return String(own);
+  const text = (m) => (typeof m === 'string' && m.trim() ? m.trim() : null); // (a material is a name: anything else names none)
+  if (text(own)) return text(own);
   try {
-    const m = readJson(path.join(paths.project(project), 'project.json')).material;
-    return m ? String(m) : null;
+    return text(readJson(path.join(paths.project(project), 'project.json')).material);
   } catch {
     return null; // (no project.json to read: no material named)
   }

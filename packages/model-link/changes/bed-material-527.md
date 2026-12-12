@@ -17,7 +17,7 @@ bump: minor
 - `bambu3mf` options `bed` (the bed's size, 256 mm or `[x, y]`; `centre` defaults to its middle) and `gap` (mm
   between objects laid side by side, 5), and `material`: named in the model's metadata (`rulecad:material`) and as
   each filament slot's type (`filament_type` in `Metadata/project_settings.config`). `threemf(m)` passes a link's
-  `material` on.
+  `material` on. A `bed`, `centre` or `gap` that is not a size in mm is refused, saying so.
 - `stlFile([triangles, …], { name })`: a binary STL of parts given as triangles, the mesh `stl(m)` writes from a link.
 
 ### Changed

@@ -207,3 +207,33 @@ test('objects that cannot fit one bed side by side are refused, in plain words; 
   const [wide] = placed(await threemf([one('wide', [0, 0, 0], [300, 20, 5])]));
   near((wide.lo[0] + wide.hi[0]) / 2, 128, 'the middle across');
 });
+
+test("the bed is the project's printer's: a part is centred on that printer's bed", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    corner(ws, 'home/long');
+    const x1c = JSON.parse(fs.readFileSync(new URL('../../rules/x1c.json', import.meta.url), 'utf8'));
+    x1c.name = 'small';
+    x1c.rules.bed = { ...x1c.rules.bed, value: 220, rule: 'A smaller bed' };
+    write(ws, 'rules/small.json', x1c);
+    write(ws, 'projects/home/project.json', { name: 'home', objects: ['long'], printer: 'small', material: ['PLA'] });
+    cad('export', 'home/long');
+    const files = unzip(fs.readFileSync(path.join(ws, 'exports', 'home', 'long@0.1.0.3mf')));
+    const { lo, hi } = boxOf(read3mf(fs.readFileSync(path.join(ws, 'exports', 'home', 'long@0.1.0.3mf'))));
+    near((lo[0] + hi[0]) / 2, 110, 'the middle across, on a 220 mm bed');
+    near((lo[1] + hi[1]) / 2, 110, 'the middle front to back, on a 220 mm bed');
+    // a material that is not a name (a list here) names none, rather than "[object Object]" or "PLA"
+    assert.equal(files['Metadata/project_settings.config'], undefined);
+    assert.doesNotMatch(files['3D/3dmodel.model'].toString(), /rulecad:material/);
+  } finally {
+    done();
+  }
+});
+
+test('bambu3mf refuses a centre, bed or gap that is not a size, in words', async () => {
+  const box = [one('a', [0, 0, 0], [10, 10, 10])];
+  await assert.rejects(threemf(box, { centre: 128 }), /the centre is \[x, y\] in mm/);
+  await assert.rejects(threemf(box, { bed: 'big' }), /the bed is a size in mm above 0/);
+  await assert.rejects(threemf(box, { gap: Infinity }), /the gap is a distance in mm/);
+  await assert.rejects(threemf(box, { gap: -1 }), /the gap is a distance in mm/);
+});

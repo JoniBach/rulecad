@@ -1860,10 +1860,10 @@ export async function bambu3mf(
   { bed = 256, centre, gap = 5, material, generator = 'rulecad', date, title } = {},
 ) {
   const size = bedOf(bed),
-    mid = centre ? centre.map(Number) : [size[0] / 2, size[1] / 2];
+    mid = centre == null ? [size[0] / 2, size[1] / 2] : Array.isArray(centre) ? centre.map(Number) : [];
   if (mid.length !== 2 || !mid.every(Number.isFinite))
     throw new Error(`bambu3mf: the centre is [x, y] in mm (not ${JSON.stringify(centre)})`);
-  if (!(Number(gap) >= 0))
+  if (!(Number.isFinite(Number(gap)) && Number(gap) >= 0))
     throw new Error(`bambu3mf: the gap is a distance in mm, 0 or more (not ${JSON.stringify(gap)})`);
   const places = bedPlaces(objects, { bed: size, centre: mid, gap: Number(gap) }),
     named = materialText(material);
