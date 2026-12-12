@@ -47,7 +47,9 @@ test('a version set within the grace is waited for, and one whose setting commit
 });
 
 test('the npm-behind workflow runs the check every day, on main with its history, in a job of its own', () => {
-  const yml = fs.readFileSync(new URL('../.github/workflows/npm-behind.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const yml = fs
+    .readFileSync(new URL('../.github/workflows/npm-behind.yml', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
   assert.match(yml, /^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \*'/m, 'every day');
   assert.match(yml, /^ {2}workflow_dispatch:/m, 'and by hand');
   assert.match(yml, /^permissions:\n {2}contents: read$/m, 'read-only');
