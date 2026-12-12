@@ -5,6 +5,31 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.15.0: A design file outside a project's objects folder is refused before it runs
+
+### Fixed
+
+- Security: in the sandbox a design reads, of the workspace, only its own project, and cad took that project to be
+  the folder two above the design's `.js` file. A design file put directly in a project's folder (`projects/b/d.js`,
+  with no `objects` folder), named by its path (`cad check projects/b/d.js`) or as `projects/b/d`, so had the whole
+  `projects` folder as its project: it could import any file of any other project, and `cad check` and `cad preview`
+  ran it with status 0. One function now works out a design file's project, for naming a design, building it, the
+  checks before a kept build is used and the sandbox, and a design file that is not
+  `projects/<project>/objects/<name>.js` (its `.json` beside it) in the workspace's `projects` folder is refused before
+  it runs, with code `design.place` and a message that says where a design file belongs. That covers a file directly
+  in a project's folder, one in a folder below `objects`, a project folder inside another project, a design at the
+  top of the workspace, and one in another workspace named by its full path; it is refused trusted or not, and
+  whether or not a build of it is kept from before. `cad export projects/b/d.js`, which looked for
+  `projects/projects/project.json`, now gives the same refusal.
+- This fixes issue #792, which 0.14.0's notes named as still open. With this release every security issue found by
+  the November 2026 review of the kit, and by the hardening work that followed it, is fixed and released.
+- A design in its place may still be named by its path, from the workspace or by its full path
+  (`cad check projects/keyboard/objects/case.js`), and runs as before; releases are untouched.
+
+For someone upgrading: a design file kept anywhere but a project's `objects` folder has to be moved there, with its
+`.json`, and named as `<project>/<name>`. This release is a new minor version, not a patch, because such a design,
+which ran before, now fails. No printed size moves.
+
 ## 0.14.0: An analysed part predicted to break warns in cad check, with or without min_safety; A kept build or finite-element result is made again when the cad code it was made by changes; cad clone writes each 3D model only to its own file under models/; A declared load's mass is counted in joint.moment, link.deflection and the carriage checks, as in the motor checks; Exports stand centred on the bed and name the design's material, and cad export --stl writes an STL; A screw into a printed thread drawn for a smaller screw fails fasten.end, and no fasten.load passes beside a failed end; Motor, load, wire, power, frame and problem figures are range-checked, and refusals name the file and field; cad keeps torque in N m where @rulecad/fixings now works in N·mm; Guides, drives and bought fittings on a frame read the workspace's own copies of their rule sets; A design file or project folder that is a link out of its project is stopped before it runs; cad machine writes the acceleration cad check plans, and refuses an arm whose motors stall; Motor, load and power checks name the figures they rest on; one lead-screw formula; panel clips take nuts that load; cad optimise judges a stress limit at the part's surface, and warns when the part is still over it; A sandboxed design can no longer hide the files it imports from its kept build, a release or the raw-number check; A sandboxed design can no longer make a package it imports read a file for it; A sandboxed design can no longer hand back forged mechanism stages, or board routes, for a later version of itself; Files are held to every rule their schemas give, and a malformed assembly is refused by file and field; A snap pin a design draws itself is held to the same strain limit as a named one; The object schema takes only plain numbers for a tweak range's ends
 
 ### Fixed

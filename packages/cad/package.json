@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/cad",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "The cad command: JSCAD designs from traceable rules, checked for printing and fit, versioned by what fits, shared as links and exported as Bambu 3MF.",
   "type": "module",
   "bin": {
@@ -58,7 +58,7 @@
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "dependencies": {
-    "@rulecad/variables": "^0.6.0",
+    "@rulecad/variables": "^0.6.1",
     "@rulecad/keyboard-layout": "^0.2.0",
     "@rulecad/printcheck": "^0.6.0",
     "@rulecad/fit": "^0.5.2",
