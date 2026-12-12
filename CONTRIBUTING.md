@@ -138,6 +138,16 @@ or say why it does not.
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
+- **The examples sweep.** Every night, `cad check` runs on every object and assembly in `examples/` and what each says
+  at warn or fail (its codes, not its words or figures) is compared with `examples/expected-findings.json`, which gives
+  the reason for each one (`scripts/examples-sweep.mjs`, run by `test/examples-sweep.test.mjs` among the slow tests; the
+  quadruped's `leg/crawl` and `leg/quadruped` are left to their own tests). It fails when a design gains a warning or a
+  failure the list does not have, or no longer gives one the list has. So a pull request that moves an example's
+  verdict (a new check, a check made stricter or looser, a design changed) updates the list in the same pull request:
+  run `node scripts/examples-sweep.mjs --only <design> --write` for the designs it moves (`--only bench/launcher/`
+  for a project; with no `--only` it checks them all, an hour or more), then write the reason for each new entry. A
+  new example design goes on the list the same way: a quick test, on every pull request, fails until it is there and
+  every entry has its reason. Fix the design instead where the new finding is right and the fix is small.
 - **The dimension diff.** Every pull request's checks include a table of what the change moves in the kit's own
   designs (the `dimensions` job; `scripts/dimension-diff.mjs`, whose top says all it does). Run it yourself with
   `node scripts/dimension-diff.mjs main .` (your working tree against `main`; `--only <text>` for some objects, `--md`

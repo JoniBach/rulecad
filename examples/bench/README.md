@@ -126,10 +126,16 @@ What the predictions say:
   y up, every hole's roof must rise at 45°, so D is closer to a solid web than an open truss.
 - **Overhangs:** C and D have none past 45°. Smoothing the cubes into a surface leaves small faces either side of 45°,
   so a printable result's faces past it are tipped back to it: under 0.1% of its volume moves. B, unfiltered, has
-  about 100 mm² standing up; most printers bridge those.
+  about 100 mm² standing up (220 mm² of layers past 45° once sliced, which its check warns of); most printers
+  bridge those, or print it with supports.
 - **How settled:** D at 45° changes 5.6% between 1 mm and 0.8 mm cells, so its check flags it not settled; read its
   41 N/mm as within about 6%. The brackets' peak stresses (4–5 MPa, 7 to 9 times under PLA's strength) are at the
   bolt holes, where the analysis holds the part rigidly: the real bolts and washers spread that load.
+- **What A's check warns of:** `cad check bench/bracket-web` gives three warnings. Sliced at 0.2 mm, 25 mm² of its
+  layers lie out past 45°: standing on its back plate it is not quite free of supports (a slicer bridges that much,
+  or add supports there). 6.31% of it is in members under 4 cells (3.2 mm) thick, its thin upright web, so its
+  stiffness is rough there, and its peak stress (6.4 MPa) is in a member 7 cells through, where stress reads low:
+  the check asks for it on cells half the size before its stress is taken as more than a guide.
 - **Earlier predictions:** on the optimiser's 2.5 mm cubes, solid only where a cube's centre was inside, a 6 mm plate
   came out 5 mm thick, and the brackets were predicted 15–35% too flexible (A 72.8, B 119 N/mm straight down). The
   check on finer cells caught it; analyses now fill each cube by the share the part takes up.
@@ -149,7 +155,10 @@ numbers rather than estimates (its `DEFAULTS` say which are estimates).
 - **`gears/sampler`**, the frame (180 × 179 mm, a ladder of bars, not a plate): a pair of 3 mm pins on a bar for each
   of three modules (0.8, 1, 1.5; if 1.5 runs, 2 will) at each of three backlashes (0.1, 0.2, 0.3 mm), each pair at its
   centre distance with its label (`M1 B0.2`) on a tab, the bars joined by rails. The front row has a rail for a loose
-  module 1 rack and a lip on a floor for a loose 40-tooth ring, each with a pin for its pinion.
+  module 1 rack and a lip on a floor for a loose 40-tooth ring, each with a pin for its pinion. The ladder saves
+  material but its check warns against it: its first layer's outline is 9.6 times a plain shape's of the same area,
+  and on a part 180 mm across those edges are where a first layer lifts and curls. Print it with a brim, or on a
+  well-cleaned plate, until it is redrawn on a solid, smaller footprint.
 - **`gears/sampler-gears`**, the gears (191 × 146 mm): 17 teeth each, a row a module, a pair at each backlash. One, two
   or three dots on the top face say the backlash (0.1, 0.2, 0.3). Then the rack's and the ring's pinions (module 1, two
   dots), and the loose rack and ring.

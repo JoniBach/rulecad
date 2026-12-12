@@ -713,7 +713,8 @@ export const fmt = (n) =>
 
 // lint(source) -> [{ line, text }]: number literals in a design's code that should be variables. Every measurement
 // belongs in a variable that says where it comes from; only 0, 1 and 2 (and numbers in comments, strings and regex
-// patterns) pass, and not even they when a sum is made of them alone: `(2 + 2) * 2` is an 8 by another name.
+// patterns) pass, and not even they when a sum is made of them alone: `(2 + 2) * 2` is an 8 by another name. A
+// percentage in a message, `${(strain * 100).toFixed(1)}%`, passes: its 100 converts a share, it measures nothing.
 // The code is read as tokens (a small tokeniser, so a // inside a string doesn't hide the rest of the line, code inside
 // a template's ${…} is read as code, a regex's pattern is read as a pattern, and every way of writing a number is seen:
 // 1e3, 0x1F, 1_000, .5), then each operator whose two sides are both small numbers is flagged.
@@ -890,7 +891,7 @@ function codeTokens(source) {
     } else if (c === '}' && depth.length && braces - 1 === depth.at(-1)) {
       braces--;
       depth.pop();
-      push('op', i, '}');
+      push('op', i, '}', { closes: true }); // (the end of a template's ${…})
       i++;
       template();
     } else if (/[\w$]/.test(c) && !/\d/.test(c)) {
@@ -988,15 +989,37 @@ function smallSums(source, list) {
   return found;
 }
 
+// The 100s that turn a share into a percentage in a message: a 100 multiplied (`share * 100`, `100 * share`) inside a
+// template's ${…} that a % follows straight after its closing } (`${(strain * 100).toFixed(1)}%`). A unit conversion
+// in a message, not a measurement. Each is known by its token's start.
+function percents(source, t) {
+  const open = [], // the ${…} being read: each one's 100s that are multiplied
+    out = new Set();
+  t.forEach((x, k) => {
+    if (x.text === '${') open.push([]);
+    else if (x.closes) {
+      const hundreds = open.pop() || [];
+      if (source[x.end] === '%') for (const at of hundreds) out.add(at);
+    } else if (x.type === 'num' && x.value === 100 && open.length && (t[k - 1]?.text === '*' || t[k + 1]?.text === '*'))
+      open.at(-1).push(x.start);
+  });
+  return out;
+}
+
 /**
  * Number literals in a design's code other than 0, 1 and 2 (outside comments, strings and regex patterns), and sums
- * made of 0, 1 and 2 alone (`2 + 2`), each with its line, in the order they come.
+ * made of 0, 1 and 2 alone (`2 + 2`), each with its line, in the order they come. A 100 that turns a share into a
+ * percentage in a message passes: multiplied, inside a template's ${…} with a % straight after it
+ * (`${(strain * 100).toFixed(1)}%`).
  * @param {string} source
  * @returns {{ line: number, text: string }[]}
  */
 export function lint(source) {
   const t = codeTokens(source),
-    numbers = t.filter((x) => x.type === 'num' && !small(x)).map((x) => ({ line: x.line, text: x.text, at: x.start })),
+    percent = percents(source, t),
+    numbers = t
+      .filter((x) => x.type === 'num' && !small(x) && !percent.has(x.start))
+      .map((x) => ({ line: x.line, text: x.text, at: x.start })),
     sums = smallSums(source, t);
   return [...numbers, ...sums].sort((a, b) => a.line - b.line || a.at - b.at).map(({ line, text }) => ({ line, text }));
 }
