@@ -198,10 +198,17 @@ test('cad plates: a plate file that is a link is refused aloud, not passed over 
     fileLink(s.out('plate.json'), plate);
     s.cad.refused(refusal('projects/home/assemblies/kit-base-1.json'), 'plates', 'home/kit');
     assert.deepEqual(s.outside(), { 'precious.txt': 'PRECIOUS' }, 'nothing made outside');
-    // a hard link to the user's file
+    // a hard link to the user's file (refused by cad plates, or before that by the sandbox, which runs no design while
+    // a file of its project has a second name)
     fs.unlinkSync(plate);
     fs.linkSync(s.out('precious.txt'), plate);
-    s.cad.refused(refusal('projects/home/assemblies/kit-base-1.json'), 'plates', 'home/kit');
+    s.cad.refused(
+      new RegExp(
+        `${refusal('projects/home/assemblies/kit-base-1.json').source}|projects[\\\\/]home[\\\\/]assemblies[\\\\/]kit-base-1\\.json has \\d+ names`,
+      ),
+      'plates',
+      'home/kit',
+    );
     assert.deepEqual(s.outside(), { 'precious.txt': 'PRECIOUS' }, 'the file of the hard link is unchanged');
     // with the link gone, written again as before
     fs.unlinkSync(plate);

@@ -25,7 +25,7 @@ import { spawn, execFile } from 'node:child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile } from './workspace.mjs';
+import { WS, TOOL, config, trusted, DESIGN_TIMEOUT, DESIGN_MEMORY, ownFile, unlistedError } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
 import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
@@ -229,7 +229,10 @@ const holdsLink = (dir) => {
   }
 };
 // The first link in a folder (its node_modules included) that leads anywhere but inside the folder itself or a folder
-// the sandbox reads anyway (reads): { link, to }, or null. Each folder is looked through once, by its real path.
+// the sandbox reads anyway (reads): { link, to }, or null. Each folder is looked through once, by its real path. A
+// file with more than one name (a hard link: the same file as one elsewhere, another project's or yours) is such a
+// link too ({ link, names }), and so is a folder that can't be listed ({ link, unlisted: true }), whose links can't be
+// seen: refused rather than taken as holding none (issue #762).
 function linkOut(dir, reads) {
   const inside = (f, d) => {
     const rel = path.relative(d, f);
@@ -250,12 +253,22 @@ function linkOut(dir, reads) {
     let entries;
     try {
       entries = fs.readdirSync(d, { withFileTypes: true });
-    } catch {
-      return null;
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; // (gone since)
+      return { link: d, unlisted: true }; // (a link in it would go unseen: fail closed)
     }
     for (const e of entries) {
       const p = path.join(d, e.name);
-      if (e.isSymbolicLink()) {
+      if (e.isFile()) {
+        // a file with a second name (a hard link) may be another project's, or yours elsewhere, under a name of this one
+        let names = 1;
+        try {
+          names = fs.lstatSync(p).nlink;
+        } catch {
+          continue; // (gone since)
+        }
+        if (names > 1) return { link: p, names };
+      } else if (e.isSymbolicLink()) {
         let to;
         try {
           to = fs.realpathSync(p);
@@ -339,13 +352,17 @@ export function linkedDesign(file) {
 }
 
 // The refusal for linkOut's link: code workspace.outside, naming the link, with what to do
-const linkOutError = ({ link, to }) =>
-  Object.assign(
-    new Error(
-      `${link} is a link to ${to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
-    ),
-    { code: 'workspace.outside', file: link },
-  );
+const linkOutError = ({ link, to, names, unlisted }) =>
+  unlisted
+    ? unlistedError(link)
+    : Object.assign(
+        new Error(
+          names
+            ? `${link} has ${names} names, so the design isn't run: it is a hard link, the same file as one elsewhere (another project's, or yours), and in the sandbox a design reads only its own project; through the second name it would read that file, and every later change to it. Copy the file into the project in its place, or take it out`
+            : `${link} is a link to ${to}, which a design of this project may not read, so the design isn't run: in the sandbox a design reads only its own project and the kit's packages, and a link would hand it a file of another project or of yours elsewhere. Copy the file into the project, or take the link out`,
+        ),
+        { code: 'workspace.outside', file: link },
+      );
 // What the sandbox reads, as runSandboxed has it, but for the design's own cache folders (a run hands it those)
 const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
   readable({ board, extra, own: [projectDir, ...[path.join(WS, 'package.json')].filter((f) => !isLink(f))] });
