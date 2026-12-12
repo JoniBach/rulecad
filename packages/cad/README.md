@@ -672,6 +672,13 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   probably meant, not a shape drawn from `undefined`; errors in a design carry its file and line.
 - **Units:** `cad check` warns where an expression mixes units (millimetres added to degrees, a sine of a length) or
   comes to another unit than its variable says (mm × mm with unit mm). Counts (keys, u, rows) are plain numbers.
+  Every length is in millimetres: a variable in another length unit (`in`, `inch`, `cm`, `m`) fails the check, which
+  says the value in mm to write instead, and a unit one letter off a known one (`mmm`) warns.
+- **Files are read against their schemas first:** an assembly or problem that does not match its schema
+  (`packages/cad/schemas/`: a number out of its range, a list given as one entry, a value of the wrong kind, a key it
+  needs left out) is refused with its file and field before anything is built from it, and an assembly with two
+  items, joints or wires of one id is refused naming both (`assembly.ids`). A key the schema does not list (a
+  misspelling) fails `cad check` beside its other findings.
 - **Progress:** `--progress` shows what a long check or sweep is building; a program passes `progress` to
   `buildAssembly` and `sweep` and gets `{ stage, item | joint, … }` events.
 - **Near an anchor:** a fit can name an item's faces near one of its anchors, `"a": "case@pivot"` (with `"within": 6`,

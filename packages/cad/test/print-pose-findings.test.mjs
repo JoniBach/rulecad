@@ -90,9 +90,9 @@ test("a worm's mesh takes the flanks its object draws: worm.flanks is said of a 
     const low = flanks();
     assert.equal(low[0]?.level, 'warn', JSON.stringify(low));
     assert.match(low[0].text, /laid back to 30°.*under 1\.2 a tooth can let go/);
-    // a flank it does not know is refused by name
+    // a flank it does not know is refused by name (by the schema, read before anything is built: issue #523)
     drive({ flanks: 'flat' });
-    cad.refused(/flanks is 'printed'/, 'check', 'drive/box');
+    cad.refused(/mesh\.worm\.flanks: should be one of "printed", "standard" \(got "flat"\)/, 'check', 'drive/box');
   } finally {
     done();
   }

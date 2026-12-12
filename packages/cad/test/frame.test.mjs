@@ -133,7 +133,7 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
     }, /item x1: its length is 120 mm, and its ends are 100 mm apart/);
     refused((b) => {
       b.items[0].beam.printed = 'yes';
-    }, /item x1: beam.printed is true, false, or how it prints/);
+    }, /frame\.json: items\[0\]\.beam\.printed: should be boolean or object, not string/); // (the schema, before the build: #523)
     refused((b) => {
       b.items[0].beam.colour = 'red';
     }, /item x1: a beam has no "colour": it takes profile, length, printed, material/);
@@ -262,7 +262,7 @@ test('beam operations in an assembly: an end tapped M5 and an access hole by exp
     }, /item x1: profile-tube-al-20x20x2 x 300: ops\[0\] \(tap\): profile-tube-al-20x20x2 has no bore in its ends to tap/);
     refused((b) => {
       b.items[0].beam.ops = [{ op: 'weld', at: 'a' }];
-    }, /no operation "weld": there are cut, mitre, tap/);
+    }, /items\[0\]\.beam\.ops\[0\]\.op: should be one of "cut", "mitre", "tap"/); // (the schema, before the build: #523)
     refused((b) => {
       b.items[0].beam.laid = true;
     }, /item x1: beam.laid draws a printed beam as it prints: true or false, with printed \(got true on a bought beam\)/);
