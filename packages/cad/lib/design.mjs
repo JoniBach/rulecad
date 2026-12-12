@@ -32,7 +32,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, config, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut } from './workspace.mjs';
+import { WS, config, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut, designProject } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
@@ -69,13 +69,18 @@ export function locate(ref) {
   }
   return designAt(base, variant);
 }
+// (a design named by its path is held to where a design file belongs, before anything of it is read: one directly in
+// projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
+// A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`))
     throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
-  const dir = path.dirname(path.dirname(base));
+  const { project, name } = designProject(`${base}.js`, { releases: false }),
+    dir = path.join(paths.projects, project);
+  base = path.join(dir, 'objects', name);
   return {
-    project: path.basename(dir),
-    name: path.basename(base),
+    project,
+    name,
     js: `${base}.js`,
     json: `${base}.json`,
     dir,
@@ -1036,6 +1041,9 @@ export function readTexts(d, reads) {
 //   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
 //   reads: what it read besides its own files, as a release records it (readsOf)
 export async function build(d, set = {}, { mirror = false, trusted = false } = {}) {
+  // (the design's project, from where its file is: one that is not <project>/objects/<name>.js in the workspace's
+  // projects folder, or a release's, is refused here, trusted or not, before it runs or a kept build is read, #792)
+  const projectDir = designProject(d.js).dir;
   const object = readObject(d);
   set = variantSet(d, object, set);
   const refs = await objectSets(d, object, { trusted }); // other objects' numbers, when it reads them
@@ -1131,7 +1139,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   if (host.name === 'node' && !runsHere(trusted)) {
     const linked = linkedDesign(d.js);
     if (linked) throw linked;
-    noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
+    noLinksOut([d.dir, projectDir, RULE_DIRS[0], d.rulesDir]);
     const out = projectLinkOut(d.js, { board: object.engine === 'pcb' });
     if (out) throw out;
   }
@@ -1142,7 +1150,6 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       : null;
   // (a sandboxed design's build holds only while every file of its project reads the same, design-reads.mjs, except
   // cad's own plain assemblies/*.json files, counted by name, which no design can read)
-  const projectDir = path.dirname(path.dirname(path.resolve(d.js)));
   const keptParts =
     kept &&
     sameHashes(keptImports, kept.imports) &&
@@ -1210,7 +1217,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   if (sandboxedRun) {
     // The sandbox may read the whole workspace, and follows a link out of it: so the folders this design may read (its
     // project, the rule sets) are looked through first, once a run, and a link that leads out is refused by its name
-    noLinksOut([d.dir, path.dirname(path.dirname(d.js)), RULE_DIRS[0], d.rulesDir]);
+    noLinksOut([d.dir, projectDir, RULE_DIRS[0], d.rulesDir]);
     const before = projectDigest(projectDir, OWN_WRITES); // (after noLinksOut: no link in the project leads out of it)
     let until; // (the design's time limit, here as in its sandbox, where a limit that isn't a number is refused)
     try {
