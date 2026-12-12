@@ -29,6 +29,7 @@ import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
 import { tipOf, tipCheck, tipsWay } from './frametip.mjs';
 import { baysOf as findBays } from './bays.mjs';
 import { writeOutput, removeOutput } from './own-files.mjs';
+import { positive } from './ranges.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
@@ -49,6 +50,15 @@ const small = (x) => x && Math.abs(x) < 0.1;
 const sagN = (x) => (small(x) ? fig(x) : n3(x)),
   sagR = (x) => (small(x) ? +Number(x).toPrecision(3) : r3(x));
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
+
+// Where a frame option is read: the assembly's file, for a refusal to name
+const frameWhere = (s) => (s.file ? `${s.file}: ` : '');
+// A frame option as a number, an expression read in the assembly's names: one that does not read names its field
+// (frame.limit), not only the expression it could not read (issue #524)
+const frameOption = (s, x, field) => s.num(x, `${frameWhere(s)}${field}`);
+// The assembly's frame.limit, the sag allowed in mm: above 0
+const frameLimit = (s) =>
+  positive(frameOption(s, s.a.frame.limit, 'frame.limit'), `${frameWhere(s)}frame`, 'limit', 'the sag allowed', 'mm');
 
 /** The working figures of the frame checks, each with what it rests on. */
 export const FRAME_CHECK = {
@@ -416,11 +426,13 @@ export function frameModelOf(s, helpers) {
     for (const k of Object.keys(opts.rack))
       if (!['load', 'limit'].includes(k)) throw new Error(`frame.rack has no "${k}": it takes load (N) and limit (mm)`);
     for (const k of ['load', 'limit'])
-      if (opts.rack[k] != null && !(s.num(opts.rack[k]) > 0))
+      if (opts.rack[k] != null && !(frameOption(s, opts.rack[k], `frame.rack.${k}`) > 0))
         throw new Error(
-          `frame.rack.${k} is ${k === 'load' ? 'the side push in N' : 'the sway allowed in mm'}, above 0 (got ${shown(opts.rack[k])})`,
+          `${frameWhere(s)}frame.rack.${k} is ${k === 'load' ? 'the side push in N' : 'the sway allowed in mm'}, above 0 (got ${shown(opts.rack[k])})`,
         );
   }
+  // (the sag allowed, held above 0 beside rack's: a limit of 0 gave "Infinity times over", and -1 a negative margin)
+  if (opts.limit != null) frameLimit(s);
   const byChild = new Map(motion.joints.map((j) => [j.child, j])),
     moving = (j) => !j.at && j.type !== 'fixed';
   const movesWith = (k) => {
@@ -1569,7 +1581,7 @@ export function frameChecks(s, f, helpers) {
   };
   const limitFor = (b, own) => {
     if (own) return { value: own.value, from: `${own.from}` };
-    if (s.a.frame?.limit != null) return { value: s.num(s.a.frame.limit), from: "the assembly's frame.limit" };
+    if (s.a.frame?.limit != null) return { value: frameLimit(s), from: "the assembly's frame.limit" };
     if (s.task?.accuracy != null) return { value: s.task.accuracy, from: "the task's accuracy" };
     return {
       value: b.L / FRAME_CHECK.sag.value,
@@ -1668,7 +1680,7 @@ export function frameChecks(s, f, helpers) {
     if (!w || !Number.isFinite(w.sag)) continue;
     const own =
         s.a.frame?.limit != null
-          ? { value: s.num(s.a.frame.limit), from: "the assembly's frame.limit" }
+          ? { value: frameLimit(s), from: "the assembly's frame.limit" }
           : {
               value: b.L / FRAME_CHECK.sag.value,
               from: `${b.id}'s span, ${n3(b.L, 1)} mm, over ${FRAME_CHECK.sag.value} (frame.sag)`,
@@ -2048,7 +2060,7 @@ const RACK_PANEL = { sheet: 'acrylic', thickness: 3 };
  */
 export function rackOf(s, fm) {
   const opts = s.a.frame?.rack ?? {},
-    F = opts.load != null ? s.num(opts.load) : FRAME_CHECK.push.value,
+    F = opts.load != null ? frameOption(s, opts.load, 'frame.rack.load') : FRAME_CHECK.push.value,
     down = fm.down,
     height = (n) => -dot(fm.nodes[n], down);
   const feet = fm.supports.map((sp) => fm.nodeAt(sp.beam, sp.z)).filter(Boolean);
@@ -2059,7 +2071,7 @@ export function rackOf(s, fm) {
   if (!(H > 1) || !top.length) return null;
   const lim =
     opts.limit != null
-      ? { value: s.num(opts.limit), from: "the assembly's frame.rack.limit" }
+      ? { value: frameOption(s, opts.limit, 'frame.rack.limit'), from: "the assembly's frame.rack.limit" }
       : s.task?.accuracy != null
         ? { value: s.task.accuracy, from: "the task's accuracy" }
         : {

@@ -77,7 +77,10 @@ test("a hand-written lead screw with only its lead takes the T8's figures from M
   const sq = slideOf({ lead: 8, pitch_diameter: 7, flank: 0, friction: 0.15 }),
     a = Math.atan(8 / (Math.PI * 7));
   assert.ok(Math.abs(sq.efficiency - Math.tan(a) / Math.tan(a + Math.atan(0.15))) < 1e-12);
-  assert.throws(() => slideOf({ lead: 8, flank: 90 }), /flank angle is 0° to under 90°/);
+  assert.throws(
+    () => slideOf({ lead: 8, flank: 90 }),
+    /"leadscrew\.flank" is the lead screw.s flank angle, 0° to under 90° \(got 90\)/,
+  );
 });
 
 test("a screw guide's motor drives its carriage at the t8-screw set's efficiency", () => {

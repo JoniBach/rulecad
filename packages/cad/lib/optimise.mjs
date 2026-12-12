@@ -15,6 +15,7 @@ import { refuseMalformed } from './schema.mjs';
 import { plainName } from './names.mjs';
 import { resolve, evaluate, fmt } from './rules.mjs';
 import { located } from './errors.mjs';
+import { positive } from './ranges.mjs';
 import {
   discretise,
   optimise,
@@ -543,6 +544,7 @@ async function readOne(project, ref, link) {
   };
   if (dim === 2 && !(problem.thickness > 0))
     throw new Error(`${path.basename(file)}: a flat (2D) problem needs a thickness`);
+  problemFigures(problem, p, path.relative(WS, file), dim);
   const outline = {
     smooth: p.outline?.smooth ?? 4,
     minArea: p.outline?.min_area != null ? ev(p.outline.min_area) : problem.cell ** 2 * 2,
@@ -611,6 +613,31 @@ async function readOne(project, ref, link) {
     inputs,
     voids: p.voids || 'allowed',
   };
+}
+
+// A problem's figures held to sense once they are read, each refused by its file and field (issue #524): a cell no
+// larger than the space (a 500 mm cell on a 60 mm space gave "cell 0's stiffness is NaN"), a force on each load that
+// pushes some way (a force of [0, 0] gave the same), and a stress or strain limit above 0 (a stress of 0 was taken
+// for no limit, and the problem then asked for a volume it did not need). Expressions come here as numbers
+function problemFigures(problem, p, where, dim) {
+  positive(problem.cell, where, 'cell', "the side of the grid's cells", 'mm');
+  const all = problem.space.map(bounds),
+    sides = [...Array(dim).keys()].map(
+      (a) => Math.max(...all.map((b) => b[dim + a])) - Math.min(...all.map((b) => b[a])),
+    ),
+    least = Math.min(...sides);
+  if (problem.cell > least)
+    throw new Error(
+      `${where}: "cell" is ${problem.cell} mm, more than the space is across (${sides.map((x) => fmt(x)).join(' by ')} mm): the space would be less than a cell. Give a cell a fraction of ${fmt(least)} mm`,
+    );
+  problem.loads.forEach((l, i) => {
+    if (!l.force.every(Number.isFinite) || !l.force.some((c) => c !== 0))
+      throw new Error(
+        `${where}: "loads[${i}].force" is the force on it in N, one figure along each axis, not all naught (got [${l.force.join(', ')}])`,
+      );
+  });
+  if (p.stress != null) positive(problem.stress, where, 'stress', 'the most stress allowed in any cell', 'MPa');
+  if (p.strain != null) positive(problem.strain, where, 'strain', 'the most strain allowed, a share of the length');
 }
 
 /**
