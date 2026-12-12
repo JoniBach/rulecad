@@ -11,6 +11,7 @@ import { JOINS, JOIN_SCALE, joinModel } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { joinFitting, fittedStiffness } from './fittings.mjs';
+import { entryName } from './origin.mjs';
 import { joinDropOf } from './framecheck.mjs';
 
 const KEYS = ['kind', 'a', 'b', 'fitting', 'screw', 'brace', 'load', 'nut', 'face', 'shape', 'note'];
@@ -91,7 +92,7 @@ export function expandJoins(a, num, context = framesContext(), material = 'pla')
     added = [],
     ids = new Set(items.map((it) => it.id));
   list.forEach((j, i) => {
-    const what = `join ${i + 1}`;
+    const what = entryName(j, 'join', i);
     if (!j || typeof j !== 'object' || Array.isArray(j))
       throw new Error(`${what} is { "kind", "a", "b" } (got ${shown(j)})`);
     for (const k of Object.keys(j))
@@ -232,6 +233,7 @@ export function expandJoins(a, num, context = framesContext(), material = 'pla')
     }
     joins.push({
       index: i,
+      name: what,
       kind: j.kind,
       a: j.a,
       b: j.b,
@@ -365,8 +367,8 @@ export function joinChecks(s, f) {
         { code: x.code, refs: { ...refs, ...x.refs } },
       );
     // where it meets: from the bore the screw goes in where there is one, else the end's centre
-    const A = world(`${ai}.${m.a.bores[0] ?? j.end[0]}`, `join ${j.index + 1}`),
-      B = world(`${bi}.${j.address}`, `join ${j.index + 1}`);
+    const A = world(`${ai}.${m.a.bores[0] ?? j.end[0]}`, j.name),
+      B = world(`${bi}.${j.address}`, j.name);
     if (m.b.end == null) {
       const n = B.axis,
         gap = dot(sub(A.at, B.at), n),

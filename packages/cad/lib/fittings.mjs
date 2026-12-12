@@ -19,6 +19,7 @@ import { givenFor } from './frames.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
+import { entryName } from './origin.mjs';
 
 const KEYS = [
   'kind',
@@ -486,7 +487,7 @@ const faceOf = (B, place) => (B.places.filter((q) => q.face === place.face).leng
  * @returns {{ item: object, fasten: object[], model: object, stiffness: object }}
  */
 export function joinFitting(j, i, { ia, ib, A, B, m, ends, place: placeOf }, num, context, material, ids) {
-  const what = `join ${i + 1}`,
+  const what = entryName(j, 'join', i),
     label = j.note || `${j.kind} join of ${j.a} to ${j.b}`,
     bm = m.fitting?.bought ?? null,
     made = bm ? bm.set : `a printed ${j.kind}`;

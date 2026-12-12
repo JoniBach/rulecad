@@ -3,6 +3,7 @@
 // on the bench. "wires": [{ "from": "elbow.connector", "to": "board.Y", "via": ["upper.cable"], "gauge": "awg22" }]
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { positive } from './ranges.mjs';
 
 const n3 = (x, d = 1) => String(Number(x.toFixed(d)));
 const GAUGE = /^awg(\d{1,2})$/i;
@@ -67,10 +68,13 @@ function samples(motion, jointValues) {
 }
 
 // Each wire as a route of point functions, checked by name when the assembly is built
-export function wiresOf(a, placed, joints) {
+export function wiresOf(a, placed, joints, file) {
   return (a.wires || []).map((w, i) => {
     const what = `wire ${w.id || i + 1}`;
     if (!w.from || !w.to) throw new Error(`${what}: give "from" and "to", anchors as <item>.<anchor>`);
+    // (what it carries, held above 0: a current of -5 A passed every gauge, issue #524)
+    if (w.current != null)
+      positive(w.current, `${file ? `${file}: ` : ''}${what}`, 'current', 'the current it carries', 'A');
     const g = GAUGE.exec(String(w.gauge ?? ''));
     if (w.gauge != null && !g)
       throw new Error(`${what}: gauge is awg and a number (awg22), not ${JSON.stringify(w.gauge)}`);

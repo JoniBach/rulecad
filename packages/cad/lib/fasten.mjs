@@ -21,8 +21,9 @@ import { peekRuleSet } from './rules.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { frameBuild, frameStepOf } from './framebuild.mjs';
 import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
-import { framesContext } from './beams.mjs';
+import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
+import { entryName } from './origin.mjs';
 
 const { mat4, vec3 } = jscad.maths;
 const mm = (n) => String(Number(Number(n).toFixed(3))),
@@ -981,7 +982,7 @@ function slotInto(s, n, what) {
     try {
       distance = beamAnchor(b, `${open[0].name}@${m[3]}`).distance;
     } catch (e) {
-      throw new Error(`${what}: ${String(e.message).replace(/^beamAnchor: /, '')}`);
+      throw new Error(`${what}: ${onItem(e, id)}`);
     }
   }
   return {
@@ -1324,7 +1325,7 @@ export function fastenOf(s, worlds, opts = {}) {
     fits = [];
 
   list.forEach((x, k) => {
-    const what = `fasten ${k + 1}`,
+    const what = entryName(x, 'fasten', k),
       through = x.through || [];
     // Refused by name before anything is measured: the screw, the parts, where the screws go
     let fx;

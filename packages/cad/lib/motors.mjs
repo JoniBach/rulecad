@@ -14,8 +14,9 @@ import { threadsBackend } from '@rulecad/fea/threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { paths, printerOf } from './workspace.mjs';
-import { peekRuleSet } from './rules.mjs';
+import { peekRuleSet, resolve } from './rules.mjs';
 import { isPlainName } from './names.mjs';
+import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
 
@@ -225,21 +226,23 @@ export function motorBuilt(spec, num, id) {
 
 // Which joint each motor drives, checked by name; a servo's range and a stepper's step go on the joint. The shaft
 // turns in what it drives, so that pair may overlap: the body is still checked against everything.
-export function motorDrives(a, placed, joints, num) {
+export function motorDrives(a, placed, joints, num, file) {
   const drives = [],
     taken = new Map();
   placed.forEach(([it, c], k) => {
     if (!it.motor) return;
     const what = `item ${c.id}: motor`,
-      id = it.motor.drives;
+      id = it.motor.drives,
+      where = `${file ? `${file}: ` : ''}${what}`,
+      spec = motorFigures(it.motor, where, num);
     if (id == null) {
-      drives.push({ item: k, id: c.id, model: c.src.motor, spec: it.motor, joint: null });
+      drives.push({ item: k, id: c.id, model: c.src.motor, spec, joint: null });
       return;
     } // on the bench, turning nothing
     const j = joints.find((x) => x.id === id);
     if (!j)
       throw new Error(`${what}: drives "${id}", which isn't a joint (${joints.map((x) => x.id).join(', ') || 'none'})`);
-    if (j.type === 'prismatic' && (it.motor.leadscrew || it.motor.belt)) j.slide = slideDrive(it.motor, what, j, num);
+    if (j.type === 'prismatic' && (spec.leadscrew || spec.belt)) j.slide = slideDrive(spec, where, j, num);
     else if (j.type !== 'revolute')
       throw new Error(
         `${what}: a motor turns a revolute (${j.id} is a ${j.type}): drive the gear and let the slide follow it, or give "leadscrew" or "belt"`,
@@ -249,11 +252,11 @@ export function motorDrives(a, placed, joints, num) {
     if (taken.has(id)) throw new Error(`${what}: ${id} is driven by ${taken.get(id)} already: one motor to a joint`);
     taken.set(id, c.id);
     const model = c.src.motor,
-      spec = (a.joints || []).find((x) => x.id === id);
+      written = (a.joints || []).find((x) => x.id === id);
     if (model.range != null) {
       const half = model.range / 2,
         d = j.dofs[0];
-      if (spec.min == null && spec.max == null) {
+      if (written.min == null && written.max == null) {
         d[0] = -half;
         d[1] = half;
         d[2] = Math.min(half, Math.max(-half, d[2]));
@@ -261,9 +264,29 @@ export function motorDrives(a, placed, joints, num) {
         throw new Error(`${what}: a ${model.name} turns ${model.range}°, and ${j.id} asks for ${d[0]}° to ${d[1]}°`);
     }
     if (model.stepAngle) j.step = model.stepAngle;
-    drives.push({ item: k, id: c.id, model, spec: it.motor, joint: id });
+    drives.push({ item: k, id: c.id, model, spec, joint: id });
   });
   return drives;
+}
+
+// A motor item's own figures, each read as the expression the schema types it as and held to its range, so a typo is
+// refused by its file and field (issue #524) rather than carried into the torque, heat and mount findings: the spec
+// as given, with these as numbers. `where` names the file and the item
+function motorFigures(spec, where, num) {
+  const read = (field) => (spec[field] == null ? undefined : num(spec[field], `${where}: ${field}`)),
+    out = { ...spec };
+  const figures = {
+    speed: (v) => positive(v, where, 'speed', 'the speed it works at', 'rpm'),
+    margin: (v) => positive(v, where, 'margin', 'how many times the torque needed it must give'),
+    duty: (v) => within(v, [0, 1], where, 'duty', 'the share of the time it is powered', { above: true }),
+    current: (v) => positive(v, where, 'current', 'the current its driver is set to', 'A'),
+    deflection: (v) => positive(v, where, 'deflection', 'the most its mount may bend under it', 'mm'),
+  };
+  for (const [field, check] of Object.entries(figures)) {
+    const v = read(field);
+    if (v !== undefined) out[field] = check(v);
+  }
+  return out;
 }
 
 // A motor driving a slide directly, through a lead screw or a belt: mm per turn, how much power gets through, and whether
@@ -271,18 +294,29 @@ export function motorDrives(a, placed, joints, num) {
 // the t8-screw rule set's formula (leadScrewEfficiency), at its pitch diameter and flank; what the drive leaves out is
 // MOTOR_CHECK's, and `figures` names those entries for the findings that rest on them
 function slideDrive(spec, what, j, num) {
+  // (each figure as an expression, held to its range by its field: a diameter of 0 is refused, not worked into a
+  // torque of -1e18 N, issue #524)
+  const figure = (on, field, fallback) => (on[field] == null ? fallback : num(on[field], `${what}: ${field}`));
   if (spec.leadscrew) {
     const L = spec.leadscrew,
-      lead = num(L.lead),
-      d = num(L.diameter ?? MOTOR_CHECK.screw_diameter.value),
-      d2 = num(L.pitch_diameter ?? d - 0.5 * MOTOR_CHECK.screw_pitch.value),
-      mu = num(L.friction ?? MOTOR_CHECK.screw_friction.value),
-      flank = num(L.flank ?? MOTOR_CHECK.screw_flank.value);
-    if (!(lead > 0)) throw new Error(`${what}: a lead screw's lead is above 0 mm (got ${lead})`);
-    if (!(d2 > 0)) throw new Error(`${what}: a lead screw's pitch diameter is above 0 mm (got ${d2})`);
-    if (!(mu >= 0)) throw new Error(`${what}: a lead screw's friction is 0 or more (got ${mu})`);
+      lead = positive(figure(L, 'lead'), what, 'leadscrew.lead', "the lead screw's lead, the travel of a turn", 'mm'),
+      d = positive(
+        figure(L, 'diameter', MOTOR_CHECK.screw_diameter.value),
+        what,
+        'leadscrew.diameter',
+        "the lead screw's diameter",
+        'mm',
+      ),
+      d2 = figure(L, 'pitch_diameter', d - 0.5 * MOTOR_CHECK.screw_pitch.value),
+      mu = figure(L, 'friction', MOTOR_CHECK.screw_friction.value),
+      flank = figure(L, 'flank', MOTOR_CHECK.screw_flank.value);
+    if (!(d2 > 0))
+      throw new Error(
+        `${what}: "leadscrew.pitch_diameter" is the lead screw's pitch diameter, above 0 mm (got ${d2}${L.pitch_diameter == null ? `: its ${d} mm diameter less half a ${MOTOR_CHECK.screw_pitch.value} mm pitch` : ''})`,
+      );
+    within(mu, [0, Infinity], what, 'leadscrew.friction', "the friction of the lead screw's nut on its thread");
     if (!(flank >= 0 && flank < 90))
-      throw new Error(`${what}: a lead screw's flank angle is 0° to under 90° (got ${flank})`);
+      throw new Error(`${what}: "leadscrew.flank" is the lead screw's flank angle, 0° to under 90° (got ${flank})`);
     const e = leadScrewEfficiency({ lead, pitch_diameter: d2, friction: mu, flank }),
       figures = [
         ...(L.diameter == null && L.pitch_diameter == null ? [mc('screw_diameter')] : []),
@@ -301,9 +335,12 @@ function slideDrive(spec, what, j, num) {
       figures,
     };
   }
-  const pitch = num(spec.belt.pitch ?? 2),
-    teeth = num(spec.belt.teeth);
-  if (!(teeth > 0)) throw new Error(`${what}: a belt needs its pulley's "teeth"`);
+  const B = spec.belt;
+  if (B.teeth == null) throw new Error(`${what}: a belt needs its pulley's "teeth"`);
+  const pitch = positive(figure(B, 'pitch', 2), what, 'belt.pitch', "the belt's pitch, from tooth to tooth", 'mm'),
+    teeth = positive(figure(B, 'teeth'), what, 'belt.teeth', "the number of teeth on the belt's pulley");
+  const stretch = (field, fallback, meaning, unit) =>
+    positive(figure(B, field, fallback), what, `belt.${field}`, meaning, unit);
   return {
     kind: 'belt',
     mmPerTurn: teeth * pitch,
@@ -312,12 +349,15 @@ function slideDrive(spec, what, j, num) {
     detail: `a ${teeth} T pulley`,
     figures: [mc('belt')],
     stretch:
-      spec.belt.stiffness != null
+      B.stiffness != null
         ? {
-            k: num(spec.belt.stiffness),
-            width: num(spec.belt.width ?? 6),
-            length: num(spec.belt.length ?? 300),
-            load: num(spec.belt.load ?? 5),
+            k: stretch('stiffness', null, "the belt's stiffness"),
+            width: stretch('width', 6, "the belt's width", 'mm'),
+            length: stretch('length', 300, "the belt's length", 'mm'),
+            // (0 or more: a guide's belt gives 0, its load found from the carriage's (belts.mjs))
+            load: within(figure(B, 'load', 5), [0, Infinity], what, 'belt.load', 'the load the stretch is worked at', {
+              unit: 'N',
+            }),
           }
         : null,
   };
@@ -335,13 +375,13 @@ export const shaftFits = (drives, joints, ids) =>
     }));
 
 // "loads": [{ "joint": "elbow", "torque": 0.5 }, { "joint": "slide", "force": 12 }, { "mass": 0.2, "at": "forearm.tip" }]
-export function loadsOf(a, anchor, num, joints) {
+export function loadsOf(a, anchor, num, joints, file) {
   return (a.loads || []).map((l, i) => {
-    const what = `load ${i + 1}`;
+    const what = `load ${i + 1}`,
+      where = `${file ? `${file}: ` : ''}${what}`;
     if (l.mass != null) {
       if (l.at == null) throw new Error(`${what}: a mass needs "at", an anchor on what carries it`);
-      const m = num(l.mass);
-      if (!(m > 0)) throw new Error(`${what}: mass is above 0 kg (got ${m})`);
+      const m = positive(num(l.mass, `${where}: mass`), where, 'mass', 'the mass it carries', 'kg');
       return { mass: m, ...anchor(l.at, what), note: l.note };
     }
     const j = joints.find((x) => x.id === l.joint);
@@ -353,7 +393,12 @@ export function loadsOf(a, anchor, num, joints) {
       throw new Error(
         `${what}: ${j.id} is a ${j.type}, so give its ${j.type === 'prismatic' ? 'force (N)' : 'torque (N m)'}`,
       );
-    return { joint: j.id, value: num(j.type === 'prismatic' ? l.force : l.torque), note: l.note };
+    const field = j.type === 'prismatic' ? 'force' : 'torque',
+      value = num(l[field], `${where}: ${field}`);
+    // (either way along the joint, so any sign: but a number, not an expression that came to NaN or Infinity)
+    if (!Number.isFinite(value))
+      throw new Error(`${where}: "${field}" is a number, ${field === 'force' ? 'in N' : 'in N m'} (got ${value})`);
+    return { joint: j.id, value, note: l.note };
   });
 }
 
@@ -1219,6 +1264,25 @@ export function mountFE({
   return out;
 }
 
+// The printer's fit, resolved, as the limit a motor's mount may bend by: { value } (null where no printer is named, or
+// its rule set is not there, or it gives no fit: MOTOR_CHECK.mount_fit is then the limit), or { broken: why } where the
+// set is there but does not resolve (a bad reference), so the mount is not quietly held to another figure (issue #524)
+function printerFit(project) {
+  let name;
+  try {
+    name = printerOf(project);
+    peekRuleSet(name);
+  } catch {
+    return { value: null }; // (no printer named, or no rule set of that name: said where a print is checked)
+  }
+  try {
+    const fit = resolve({ uses: [name] }).values[name]?.fit;
+    return { value: typeof fit === 'number' ? fit : null };
+  } catch (e) {
+    return { broken: `"${name}" does not resolve (${e.message})` };
+  }
+}
+
 function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worlds, mul }) {
   const m = d.model,
     top = (x) => String(x).split(/[.@]/)[0],
@@ -1284,15 +1348,19 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
       `${d.id}: mount not solved`,
       { code: 'motor.mount', at: S, refs },
     );
+  // The limit: the motor's own deflection (read and held above 0 when the assembly was built, issue #524), else the
+  // printer's fit, else MOTOR_CHECK.mount_fit where the printer has no rule set or no fit
   let limit = MOTOR_CHECK.mount_fit.value,
     fromFit = true;
-  try {
-    const given =
-      d.spec.deflection != null ? s.num(d.spec.deflection) : peekRuleSet(printerOf(s.project)).rules.fit?.value;
-    if (given != null) [limit, fromFit] = [given, false];
-  } catch {
-    // (no printer rule set, or a deflection that doesn't read as a number: MOTOR_CHECK.mount_fit is the limit)
-  }
+  const fit = d.spec.deflection != null ? { value: d.spec.deflection } : printerFit(s.project);
+  if (fit.broken)
+    return f(
+      'fail',
+      `${d.id} on ${other}: the mount's limit is the printer's fit, and its rule set ${fit.broken}: put the set right, or give the motor a "deflection"`,
+      `${d.id}: printer rule set does not resolve`,
+      { code: 'motor.mount', at: S, refs },
+    );
+  if (fit.value != null) [limit, fromFit] = [fit.value, false];
   const bend = limit / Math.max(fe.deflection, 1e-9),
     strong = mat.strength / Math.max(fe.stress, 1e-9),
     margin = Math.min(bend, strong),

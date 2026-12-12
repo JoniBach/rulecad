@@ -37,6 +37,17 @@ const OP_NUMBERS = ['angle', 'depth', 'diameter', 'length', 'radius'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const mm = (x) => String(+Number(x).toFixed(2));
 const strip = (e) => String(e?.message ?? e).replace(/^(beamModel|beamAnchor|profileModel|beam): /, '');
+/**
+ * A refusal of an address on a beam (beamAnchor's), said of the assembly's item: an address past the end named with the
+ * item's id and the item before its profile, "x3.top.1@400" is past the end of x3 (profile-2020-misumi-hfs5 x 300),
+ * rather than the profile alone, which every beam of a frame shares (issue #524).
+ * @param {unknown} e the refusal @param {string} id the beam item's id @returns {string}
+ */
+export const onItem = (e, id) =>
+  strip(e).replace(
+    /^"([^"]*)" is past the end of (.+?): it is/,
+    (_, address, name) => `"${id}.${address}" is past the end of ${id} (${name}): it is`,
+  );
 /** This workspace's frames sets (lib/frames.mjs framesContext over its rules/) */
 export const framesContext = () => contextIn(RULE_DIRS[0]);
 
@@ -293,13 +304,14 @@ export function laidSpec(it, num, length) {
  * An anchor on a beam by its address (a, b, a.1, top, top@120, top@-20, top@50%, top.2@120), as a frame of 12 numbers in
  * the beam's own frame. Past the beam's end, or a name it does not have: refused by name, with its length.
  * @param {object} m the beam's model @param {string} address what follows the item's id @param {string} what who asks
+ * @param {string} [id] the beam item's id, for a refusal to name it
  */
-export function beamAddress(m, address, what) {
+export function beamAddress(m, address, what, id) {
   let a;
   try {
     a = beamAnchor(m, address);
   } catch (e) {
-    throw new Error(`${what}: ${strip(e)}`);
+    throw new Error(`${what}: ${id ? onItem(e, id) : strip(e)}`);
   }
   return frame(a.origin, a.axis, a.ref);
 }

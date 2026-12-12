@@ -121,10 +121,10 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
     };
     refused((b) => {
       b.items[1].at = 'x1.top@120';
-    }, /item plate: at: x1: "top@120" is past the end of profile-2040-misumi-hfs5 x 100: it is 100 mm long/);
+    }, /item plate: at: x1: "x1\.top@120" is past the end of x1 \(profile-2040-misumi-hfs5 x 100\): it is 100 mm long/);
     refused((b) => {
       b.items[1].at = 'x1.top@-101';
-    }, /"top@-101" is past the end of .* it is 100 mm long/);
+    }, /"x1\.top@-101" is past the end of x1 .* it is 100 mm long/);
     refused((b) => {
       b.loops = [{ a: 'plate.centre', b: 'x1.side@20' }];
     }, /x1: profile-2040-misumi-hfs5 x 100 has no "side@20": it has a, b, a\.1/);
@@ -1110,7 +1110,7 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     }, /fasten 1: "nut" is true \(a hexagon nut\) or hex, square, lock \(got "drop-in"\): a drop-in nut goes in a beam's slot, so "into" names the slot \(x1\.top\)/);
     refused((b) => {
       b.fasten[0].into = 'x1.top@400';
-    }, /fasten 1: "top\.1@400" is past the end of/);
+    }, /fasten 1: "x1\.top\.1@400" is past the end of x1 \(/);
     write();
     assert.match(cad('check', 'frame/frame'), /files match their schemas/);
   } finally {

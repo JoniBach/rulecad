@@ -1,6 +1,7 @@
 // Drivers and supplies in an assembly: each stepper's driver is named by the bought item it plugs into, the current it is
 // set to is checked and the trimmer's voltage said, and the supply is held against the whole machine's draw.
 import { driver as driverModel, setting, powerBudget } from '@rulecad/motors';
+import { positive } from './ranges.mjs';
 
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 
@@ -156,7 +157,15 @@ export function powerChecks(s, f) {
   const r = powerBudget([...draws, ...extra], {
     voltage,
     current: I,
-    margin: s.a.power?.margin ?? POWER_CHECK.margin.value,
+    margin:
+      s.a.power?.margin != null
+        ? positive(
+            s.a.power.margin,
+            `${s.file ? `${s.file}: ` : ''}power`,
+            'margin',
+            "how many times the machine's draw the supply must give",
+          )
+        : POWER_CHECK.margin.value,
   });
   for (const x of r.findings)
     f(

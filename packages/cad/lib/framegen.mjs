@@ -7,6 +7,7 @@
 import { frameModel, FRAME_KINDS } from '@rulecad/frames';
 import { beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
+import { ORIGIN } from './origin.mjs';
 
 /** The keys of "frame" that ask for a generated frame; the rest (supports, limit, rack ..) say how it is solved. */
 export const FRAME_GEN_KEYS = [
@@ -132,6 +133,12 @@ export function frameParts(m, a, num) {
   return { items, joins: m.joins.map((j) => ({ ...j })), fasten, joints, poses };
 }
 
+// Entries with where they came from (ORIGIN), each copied so the list as read is left as it is
+const tagged = (list, origin) =>
+  (list || []).map((x, index) =>
+    x && typeof x === 'object' && !Array.isArray(x) ? { ...x, [ORIGIN]: { ...origin, index } } : x,
+  );
+
 /**
  * An assembly with its generated frame expanded: the frame's items before its own, its joins before its own, a
  * gantry's joint and poses, and "frame" left with only how it is solved. Refused by name: an item of the assembly's
@@ -159,8 +166,14 @@ export function expandFrame(a, num, context = framesContext()) {
       "frame: a gantry's moving beam slides on a joint named gantry, and this assembly already has one: rename it",
     );
   const rest = Object.fromEntries(Object.entries(a.frame).filter(([k]) => !FRAME_GEN_KEYS.includes(k)));
-  const out = { ...a, items: [...parts.items, ...(a.items || [])], joins: [...parts.joins, ...(a.joins || [])] };
-  if (parts.fasten.length) out.fasten = [...parts.fasten, ...(a.fasten || [])];
+  // (the frame's joins and fastens first, each entry tagged with where it came from, so a refusal names the user's by
+  // their place in the file: entryName)
+  const out = {
+    ...a,
+    items: [...parts.items, ...(a.items || [])],
+    joins: [...tagged(parts.joins, { frame: true }), ...tagged(a.joins, {})],
+  };
+  if (parts.fasten.length) out.fasten = [...tagged(parts.fasten, { frame: true }), ...tagged(a.fasten, {})];
   if (parts.joints.length) out.joints = [...parts.joints, ...(a.joints || [])];
   if (parts.poses && !a.poses) out.poses = parts.poses;
   if (Object.keys(rest).length) out.frame = rest;

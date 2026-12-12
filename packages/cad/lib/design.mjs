@@ -668,19 +668,40 @@ export function fixingsContext(d) {
       files.push(f);
       return readJson(f);
     };
-  let printer = null;
+  let printer = null,
+    set = null;
+  let broken = null;
   try {
+    set = peek(name);
+  } catch (e) {
     // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
-    const set = peek(name),
+    if (!/^no rule set /.test(e.message)) broken = e;
+  }
+  if (broken)
+    throw new Error(
+      `the printer's rule set "${name}" can't be read (${broken.message}): put it right, or name another printer in project.json or cad.config.json`,
+    );
+  if (set) {
+    // A set that is there but does not resolve (a bad reference) is refused, saying why: dropped, the design was drawn
+    // for no printer, and the print check then said there was none rather than what is wrong with it (issue #524)
+    const where = path.relative(WS, files.at(-1)); // (peek's: the set's file)
+    let values;
+    try {
       values = resolveWith({ uses: [name] }, { load: peek }).values[name];
+    } catch (e) {
+      throw new Error(
+        `the printer's rule set "${name}" (${where}) does not resolve (${e.message}): put it right, or name another printer in project.json or cad.config.json`,
+      );
+    }
     printer = {
       name: set.name ?? name,
       rules: Object.fromEntries(
-        Object.entries(set.rules).map(([k, r]) => [k, typeof values[k] === 'number' ? { ...r, value: values[k] } : r]),
+        Object.entries(set.rules || {}).map(([k, r]) => [
+          k,
+          typeof values?.[k] === 'number' ? { ...r, value: values[k] } : r,
+        ]),
       ),
     };
-  } catch {
-    // (no printer rule set, or one that doesn't resolve: no printer here, and a print check says so)
   }
   let material = null;
   try {

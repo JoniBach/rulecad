@@ -7,7 +7,7 @@
 // through the device) and the device placed on it; each run's clips are added at their places along the slot and the
 // wire routed through them, so its length follows the beam. Units: mm.
 import { beamAnchor, runClips, SERVICE_DEFAULTS } from '@rulecad/frames';
-import { beamOf, framesContext } from './beams.mjs';
+import { beamOf, framesContext, onItem } from './beams.mjs';
 import { fittingModel } from './fittings.mjs';
 import { boughtSets } from './bought.mjs';
 
@@ -105,10 +105,11 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
       throw new Error(
         `${what}: on is a beam's face and a distance along it, as ${bid}.${face}@200 (got ${shown(M.on)})`,
       );
+    let onBeam;
     try {
-      beamAnchor(B, rest);
+      onBeam = beamAnchor(B, rest);
     } catch (e) {
-      throw new Error(`${what}: on: ${String(e.message).replace(/^beamAnchor: /, '')}`);
+      throw new Error(`${what}: on: ${onItem(e, bid)}`);
     }
     const q = slotPlace(what, bid, B, face),
       mid = free(`${it.id}-mount`);
@@ -160,9 +161,10 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
     );
     replaced.set(it.id, { ...it, at: `${mid}.device` });
     // the stretch of the slot its plate covers (either way along, as its outline reaches): a run's clips keep off it
+    // (the place along the beam as beamAnchor reads the address, from end a: mm, from end b when negative, or a share
+    // of the length, rail.front@50%, which num() could not read, issue #524)
     const reachX = Math.max(...m.outline.map((pt) => Math.abs(pt[0]))),
-      d0 = num(dist),
-      at0 = d0 < 0 ? B.length + d0 : d0;
+      at0 = onBeam.distance;
     plates.push({ mount: mid, item: it.id, beam: bid, slot: q.name, lo: r3(at0 - reachX), hi: r3(at0 + reachX) });
     mounts.push({
       id: it.id,

@@ -79,6 +79,7 @@ import { expandGuides, guideBuilt, guideFindings, guideBudgetFindings } from './
 import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
+import { entryName } from './origin.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
 
@@ -523,8 +524,8 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       ids.push(c.id);
     }
   }
-  const motion = motionOf(a, placed, num, ref),
-    wires = wiresOf(a, placed, motion.joints),
+  const motion = motionOf(a, placed, num, ref, file),
+    wires = wiresOf(a, placed, motion.joints, file),
     task = taskOf(a, motion, num),
     gait = gaitOf(a, motion, num);
   // (items printed together in place, which the assembly order never takes apart: each by its id)
@@ -734,6 +735,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     a,
     project,
     name,
+    file,
     items,
     parts,
     objects,
@@ -787,7 +789,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
 const rows = (m) => [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]]; // JSCAD's mat4 is column-major
 const toMat4 = (r) => [r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, r[3], r[7], r[11], 1];
 export const LIMITS = { angle: [-180, 180] };
-function motionOf(a, placed, num, ref) {
+function motionOf(a, placed, num, ref, file) {
   const { translate, rotate } = jscad.transforms,
     deg = Math.PI / 180;
   const index = new Map(placed.map(([, c], k) => [c.id, k]));
@@ -837,7 +839,15 @@ function motionOf(a, placed, num, ref) {
     if (src.beam)
       return {
         item: k,
-        frame: mul(pre, beamAddress(src.beam, bits.slice(i).join('.'), `${what}: ${bits.slice(0, i).join('.')}`)),
+        frame: mul(
+          pre,
+          beamAddress(
+            src.beam,
+            bits.slice(i).join('.'),
+            `${what}: ${bits.slice(0, i).join('.')}`,
+            bits.slice(0, i).join('.'),
+          ),
+        ),
       };
     const name = bits[i];
     const anchors = src.b?.object.anchors || {};
@@ -957,8 +967,8 @@ function motionOf(a, placed, num, ref) {
     ];
   });
   const meshes = [...gearMeshes(joints, items, num), ...planetaries(a.planetary || [], joints, items, num)];
-  const drives = motorDrives(a, placed, joints, num),
-    loads = loadsOf(a, anchor, num, joints);
+  const drives = motorDrives(a, placed, joints, num, file),
+    loads = loadsOf(a, anchor, num, joints, file);
   const poses = Object.fromEntries(
     Object.entries(a.poses || {}).map(([n, set]) => [
       n,
@@ -1001,7 +1011,7 @@ function motionOf(a, placed, num, ref) {
   // Where each screw of a fasten goes, where it says so with anchors: a point on its axis, the anchor's z along it
   const fasten = (a.fasten || []).map((x, i) =>
     (Array.isArray(x.at) ? x.at : []).map((n) => ({
-      ...anchor(n, `fasten ${i + 1}`),
+      ...anchor(n, entryName(x, 'fasten', i)),
       name: typeof n === 'string' ? n : null,
     })),
   );
@@ -1017,9 +1027,21 @@ function motionOf(a, placed, num, ref) {
     drives,
     loads,
     fasten,
-    gravity: (a.gravity || [0, 0, -1]).map(num),
+    gravity: gravityOf(a, num, file),
     address: (n, what = 'address') => anchor(n, what),
   };
+}
+
+// The way gravity pulls, as the assembly gives it (down, -Z, where it gives none): a direction, so all three naught
+// is refused by file and field rather than worked into a tipping moment of NaN N m (issue #524)
+function gravityOf(a, num, file) {
+  if (a.gravity == null) return [0, 0, -1];
+  const g = a.gravity.map((x, i) => num(x, `${file}: gravity[${i}]`));
+  if (!g.every(Number.isFinite) || !(Math.hypot(...g) > 0))
+    throw new Error(
+      `${file}: "gravity" is the way gravity pulls, a direction such as [0, 0, -1] (down), not all naught (got [${g.join(', ')}])`,
+    );
+  return g;
 }
 
 // A pair measured from its drawn teeth (@rulecad/gears contact: backlash, transmission error, interference), kept in
