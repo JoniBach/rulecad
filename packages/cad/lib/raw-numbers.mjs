@@ -71,7 +71,11 @@ export function rawNumbers(d, b) {
             ? 'it is a link out of the workspace'
             : e.code === 'ENOENT'
               ? 'it is not there'
-              : e.message,
+              : e.code === 'EISDIR'
+                ? 'it is a folder'
+                : e.code === 'EACCES' || e.code === 'EPERM'
+                  ? 'you may not read it'
+                  : `it could not be opened: ${e.message}`,
       });
       continue;
     }
