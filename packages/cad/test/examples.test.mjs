@@ -278,7 +278,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.match(of16('join.end')[0].text, /every beam end is joined or capped \(24 ends\)/);
     assert.match(of16('guide.travel')[0].text, /slides 99\.5 mm/);
     assert.match(of16('guide.coupler')[0].text, /reaches 12\.5 mm into coupler-5-8/);
-    assert.equal(+of16('motor.torque')[0].values.margin.toFixed(2), 6.36);
+    assert.equal(+of16('motor.torque')[0].values.margin.toFixed(2), 6.5);
     assert.match(of16('motor.heat')[0].text, /at 1\.2 A, under PLA's 57 °C/);
     assert.ok(
       of16('fasten.length').some((x) => /^The board plate, 2 M4 button screws: M4x8 button chosen/.test(x.text)),

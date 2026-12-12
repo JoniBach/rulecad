@@ -6727,8 +6727,8 @@ What the check says, piece by piece:
   a; M4x8 button chosen, 3.8 mm into its nut and 1 mm short of the slot's floor. `frame.nut`: the drop-in nuts go in
   through the slot's opening, anywhere along it.
 - The axis: the carriage slides 99.5 mm (`guide.travel`); the motor's shaft goes 12.5 mm into the coupler, half of
-  it, so it stops short of the screw coming in from the other end (`guide.coupler`). `motor.torque`: 127.2 N at the
-  carriage against the 20 N asked, 6.36 times over; it moves at 80 mm/s, and holds with the power off on the motor's
+  it, so it stops short of the screw coming in from the other end (`guide.coupler`). `motor.torque`: 130 N at the
+  carriage against the 20 N asked, 6.5 times over; it moves at 80 mm/s, and holds with the power off on the motor's
   detent (0.012 against 0.025 N m). `motor.heat`: the case reaches 53.8 °C at 1.2 A, under PLA's 57 °C.
   `joint.moment`: 556 g carried, the worse bearing takes 2.7 N against an LM8UU's 400 N.
 - `frame.square`: each bay's two diagonals, to measure when building it. The two sides along x have a 260 by 120 mm
