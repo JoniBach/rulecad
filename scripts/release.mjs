@@ -15,8 +15,11 @@
 // This script, for each package with notes (or an old "## Unreleased" section in its CHANGELOG): the next version
 // (minor if any note asks, else patch), one CHANGELOG section headed "## <version>: <titles>" with the notes' entries
 // grouped under their ### headings, the notes deleted, and the range of every released package that depends on another
-// released one raised to it. A package whose range no longer covers a dependency's new minor is released too, as
-// following it. Then the lockfile (npm install), unless --no-install. --dry-run writes nothing and says what it would do.
+// released one raised to it (create-rulecad's CAD too: PINS). A package whose range no longer allows a dependency's new
+// version is released too, as following it, and so is one that bundles a released package (its package.json
+// "bundles"). Before any of that, a dry run or a real one asks npm for the versions of every package an internal range
+// names, and refuses a range whose lowest version npm does not have. Then the lockfile (npm install), unless
+// --no-install. --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]

@@ -124,9 +124,8 @@ jobs:
   tests:
     # One check that stands for all the tests, for a ruleset to require, so the names of the parts can change without
     # the ruleset changing. It passes when the quick job, the change-notes job and every part on Linux and Windows
-    # passed, and every macOS
-    # part passed or was cancelled by GitHub before any runner took it (no runner, no step: GitHub's API shows which,
-    # and scripts/ci-verdict.mjs reads it). Then it says "macOS did not run: GitHub had no runner; Linux and Windows
+    # passed, and every macOS part passed or was cancelled by GitHub before any runner took it (no runner, no step:
+    # GitHub's API shows which, and scripts/ci-verdict.mjs reads it). Then it says "macOS did not run: GitHub had no runner; Linux and Windows
     # passed" in its log and the run's summary, so nobody reads it as a pass on macOS. A part that ran and failed, or
     # was stopped after it started, fails it on any platform. Rerun the cancelled parts (gh run rerun <id> --failed)
     # when macOS matters to the change.

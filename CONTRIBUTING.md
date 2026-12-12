@@ -217,7 +217,8 @@ raises it as it raises a range in `package.json` (the list is `PINS` in `scripts
 anything, a dry run or a real one asks npm for the versions of every package an internal range names, and refuses
 while a range's lowest version (`0.3.0` in `^0.3.0`) is one npm does not have: such a range promises a version nobody
 can install. Ranges are not raised on every release, only those of packages released together, since raising one
-changes a shipped `package.json` and would release every dependent each time. Merging it to `main` publishes, in this order (`.github/workflows/publish.yml`):
+changes a shipped `package.json` and would release every dependent each time. Merging it to `main` publishes, in this
+order (`.github/workflows/publish.yml`):
 
 1. **The tests, on every platform.** The `test` workflow runs on the merge: Linux with Node 22.13.0 (the floor) and the
    newest 24, macOS, Windows, the browser tests and the fresh install (the packages installed as a stranger installs
