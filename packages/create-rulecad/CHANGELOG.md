@@ -5,6 +5,17 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.7.1: follows @rulecad/cad 0.15.0
+
+### Changed
+
+- A new workspace now asks for `@rulecad/cad` 0.15 (`^0.15.0`), which fixes the last open security issue of the
+  sandbox a design runs in (#792: a design file put directly in a project's folder, not in its `objects` folder, could
+  read every other project of the workspace; it is now refused before it runs). Upgrading: a workspace made before
+  keeps the cad it asked for; raise `@rulecad/cad` in its `package.json` to `^0.15.0` and run `npm install`. A design
+  file kept outside a project's `objects` folder then has to be moved there, as cad's changelog says. No printed size
+  moves.
+
 ## 0.7.0: The new workspace's AGENTS.md says what to do when an analysed part is predicted to break; The drawing arm checks clean at every sheet it offers, and its torques and bend follow its links; The new workspace's AGENTS.md shows a panel with its slot nuts; the package no longer ships the arm's test drawing, which every workspace writes for itself; The arm's and leg's streamer stops homing at a dead switch, and the sender ends a job on a lost board or Ctrl-C; new workspaces get cad 0.14
 
 ### Changed
