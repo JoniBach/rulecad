@@ -2233,8 +2233,12 @@ Fit checks find closest gaps through a grid of triangles (nearest cubes first), 
 placed parts in `.cache/overlaps.json`, keyed by each part's build and placement: the staggered keyboards' checks take
 about 10 s, and a re-check after an edit measures only what the edit moved. The build cache keeps builds keyed by
 what a build is made from: the design's code, its values resolved, its parts' names
-and roles, the rule sets and the tool's own code; a rule's words, a label or the version change nothing it builds,
-so they don't start one. The files of its project a design imports (the starter lid's `./box.js`, and whatever those
+and roles, the rule sets and the tool's own code that makes it (cad's modules a build runs through that shape what it
+makes, and the code of the kit's packages a design calls); a rule's words, a label or the version change nothing it
+builds, so they don't start one, and nor does a change to cad's checks. The finite-element results the strength checks
+keep (`.cache/clip`, `.cache/link`, `.cache/mount`) are kept by the part, the loads, the material and the code that
+works them out (`@rulecad/fea`'s, and cad's own that fills, holds and loads the part), so a cad upgrade that changes
+any of that works them out again. The files of its project a design imports (the starter lid's `./box.js`, and whatever those
 import) are part of what it is made from: a kept build lists them, and is used only while each reads as it did, so an
 edit to a shared helper rebuilds every design that imports it. (A package a design imports, such as
 `@jscad/modeling`, is not followed that way: it changes with an install, and the tool's own packages are in the key.)

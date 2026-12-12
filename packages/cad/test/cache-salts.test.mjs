@@ -139,9 +139,17 @@ test("an upgrade of manifold-3d, or an edit to fixings or gears, moves the stage
 // version raised by hand, not by the code of @rulecad/fea that works it out; and a kept build (design.mjs's build key)
 // by the helper packages' code but not by the kit's rule sets they read their figures from (@rulecad/rules).
 
-// feCode with @rulecad/fea's (or its threads') file read as `text`, every other module as it is
+// feCode with @rulecad/fea's (or its threads') file read as `text`, every other module as it is (cad's own, named by
+// their path from lib/, too)
 const feaWith = (fe, name, text) =>
-  fe.feCode((m) => (m === name ? text : fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8')));
+  fe.feCode((m) =>
+    m === name
+      ? text
+      : fs.readFileSync(
+          m.startsWith('./') ? new URL(m, new URL('../lib/', import.meta.url)) : new URL(import.meta.resolve(m)),
+          'utf8',
+        ),
+  );
 
 test("a change to @rulecad/fea's code moves every FE result's key; rewording a comment does not", async () => {
   const fe = await import('../lib/fe-key.mjs'),
@@ -273,4 +281,246 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
         assert.ok(spec in inputs.figures, `${name}/${f} reads ${spec}, which is not in the key`);
   }
   assert.notEqual(design.buildSaltOf(corrected), salt, 'a corrected M3 figure builds again');
+});
+
+// Issue #757. A kept build's key held design.mjs, fixings.mjs and frames.mjs of cad's own code, but a build also runs
+// through designshapes.mjs (v.shapes), parts.mjs (how parts are named, and their faces handed over and read back),
+// packed.mjs (how a kept build's meshes are written and read) and the sandbox's runner (sandbox-run.mjs, which binds v
+// for a sandboxed design with its own copy of the binding): a cad upgrade that changed one of them kept every old build.
+// A kept FE result's key held @rulecad/fea's code but not cad's own share of the sum (loads.mjs, motors.mjs, and
+// optimise.mjs's solidFill), whose versions had to be raised by hand.
+const LIB = new URL('../lib/', import.meta.url);
+const libFile = (f) => new URL(f, LIB).href;
+// buildInputs with some of cad's modules read as edited ({ 'parts.mjs': its new text }), every other as it is
+const buildWith = (edits = {}, seen = []) =>
+  design.buildInputs((f) => {
+    const href = new URL(f, LIB).href,
+      name = href.startsWith(LIB.href) ? href.slice(LIB.href.length) : null;
+    seen.push(href);
+    return name != null && name in edits ? edits[name] : fs.readFileSync(new URL(href), 'utf8');
+  });
+const edited = (f) => `${fs.readFileSync(new URL(f, LIB), 'utf8')}\nexport const x = 1;`;
+
+test('a change to any cad module that shapes a build moves the build key', () => {
+  const seen = [],
+    salt = design.buildSaltOf(buildWith({}, seen));
+  assert.equal(salt, design.buildSaltOf(design.buildInputs()), 'the same as from the files');
+  for (const f of ['designshapes.mjs', 'parts.mjs', 'packed.mjs', 'sandbox-run.mjs', 'fixings.mjs', 'frames.mjs'])
+    assert.ok(design.BUILD_MODULES.includes(f), `${f} is in the list`);
+  for (const f of ['design.mjs', ...design.BUILD_MODULES]) {
+    assert.ok(seen.includes(libFile(f)), `${f} is read through the reader given`);
+    assert.notEqual(design.buildSaltOf(buildWith({ [f]: edited(f) })), salt, `${f} edited`);
+  }
+});
+
+test('a change to a cad module that only checks or reports keeps the build key', () => {
+  const salt = design.buildSaltOf(buildWith());
+  for (const f of ['loads.mjs', 'motors.mjs', 'errors.mjs', 'sandbox.mjs', 'rules.mjs', 'workspace.mjs'])
+    assert.equal(design.buildSaltOf(buildWith({ [f]: edited(f) })), salt, `${f} edited`);
+});
+
+// Each of cad's modules a build reaches that is not in its key, and why it may be left out. A module design.mjs or the
+// runner comes to import, which is in neither list, fails the test below: put it in design.mjs's BUILD_MODULES if it
+// shapes what a build makes, or here with the reason it does not.
+const LEFT_OUT = {
+  'errors.mjs': "a fault's message and line: what a build says when it fails, not what it makes",
+  'host.mjs': 'reads the files a build is made from, which are in its key by their text',
+  'sandbox.mjs':
+    "starts the runner with the request design.mjs made, and hands its reply to parts.mjs; its own code is the sandbox's walls (what a design may read, its time and memory), which decide whether a design runs, not what it makes",
+  'sandbox-hooks.mjs':
+    "which imports a design may make, and notes them; what it imports is in the key (its project's files by their text, the kit's packages by their code, JSCAD by its version)",
+  'sandbox-lock.mjs': "takes away the runner's ways out (the network, other processes, files)",
+  'sandbox-preload.mjs': "puts sandbox-hooks.mjs's hooks in place in the runner",
+  'kept.mjs': 'how much of the stages and routes a run hands back is kept: what is kept, not what is made',
+  'cache-file.mjs': 'where and how a kept file is written and read',
+  'rules.mjs': 'works out the values a design is given, which are in the key by value',
+  'workspace.mjs': "the workspace's folders and settings",
+  'layout.mjs': 'reads the layouts a design is given, which are in the key by value (v.layouts)',
+  'optimise.mjs':
+    "optimises the problems a design is given, which are in the key by their result's hash (itself made from the solver's code and optimise.mjs's own)",
+  'versions.mjs': "releases, and the board engine's name, which is in a board's key itself (engineId)",
+  'design-reads.mjs':
+    'which files a design read, and their digest: the key and a kept build hold those files by their text',
+  'names.mjs': 'which names are allowed',
+  'board-work.mjs': "runs the board engine's solids and checks in a thread: the engine is in a board's key (engineId)",
+};
+// The packages those modules import: the kit's helper packages a design calls are in the key by their code
+// (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why
+const PACKAGES_LEFT_OUT = {
+  '@rulecad/variables': 'works out the printer values v.fixings is bound to, which are in the key by value',
+  '@rulecad/versions': 'which release of another object a design reads, whose files are in the key by their text',
+};
+const PACKAGES_KEYED = ['@jscad/modeling', '@rulecad/pcb'];
+// cad's own modules a module names (imports, and starts by its path), and the packages it imports
+function namedBy(file) {
+  const text = fs.readFileSync(new URL(file, LIB), 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '');
+  const specs = [
+    ...[...text.matchAll(/^(?:import|export)\s+[^;]*?\s+from\s+'([^']+)'/gms)].map((m) => m[1]),
+    ...[...text.matchAll(/^import\s+'([^']+)'/gm)].map((m) => m[1]),
+    ...[...text.matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]),
+    ...[...text.matchAll(/new URL\(\s*'(\.\/[\w-]+\.mjs)'/g)].map((m) => m[1]),
+    ...[...text.matchAll(/path\.join\(\s*here,\s*'([\w-]+\.mjs)'\s*\)/g)].map((m) => `./${m[1]}`),
+  ];
+  return {
+    own: [...new Set(specs.filter((s) => s.startsWith('./')).map((s) => s.slice(2)))],
+    packages: [...new Set(specs.filter((s) => !s.startsWith('.') && !s.startsWith('node:')))],
+  };
+}
+
+test("every cad module a build runs through is in its key, or left out for a reason: a new one can't slip by", () => {
+  const keyed = new Set(['design.mjs', ...design.BUILD_MODULES]);
+  for (const f of keyed) assert.ok(!(f in LEFT_OUT), `${f} is both keyed and left out`);
+  const helpers = design.buildInputs().sources;
+  // (from design.mjs, and from the modules sandbox.mjs starts the runner with)
+  const starts = ['design.mjs', ...namedBy('sandbox.mjs').own.filter((f) => /^sandbox-(?:run|preload)\.mjs$/.test(f))];
+  assert.ok(starts.includes('sandbox-run.mjs') && starts.includes('sandbox-preload.mjs'), 'the runner is found');
+  const seen = new Set(),
+    todo = [...starts],
+    unlisted = [],
+    reached = new Set();
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    if (!keyed.has(f)) {
+      if (!(f in LEFT_OUT)) unlisted.push(f);
+      continue; // (left out: what it imports in turn is its own business)
+    }
+    const { own, packages } = namedBy(f);
+    todo.push(...own);
+    for (const p of packages) {
+      reached.add(p);
+      if (p in PACKAGES_LEFT_OUT || PACKAGES_KEYED.includes(p)) continue;
+      // a kit helper package: its entry's code is in the key
+      assert.ok(helpers.includes(sourceOf(p)), `${f} imports ${p}, whose code is not in the build key`);
+    }
+  }
+  assert.deepEqual(
+    unlisted,
+    [],
+    'a module a build runs through is neither in BUILD_MODULES nor left out with a reason',
+  );
+  for (const f of design.BUILD_MODULES) assert.ok(seen.has(f), `${f} is in the list but no build reaches it`);
+  const stale = Object.keys(LEFT_OUT).filter((f) => !seen.has(f));
+  assert.deepEqual(stale, [], 'left out, but no longer reached (take it off the list)');
+  for (const p of Object.keys(PACKAGES_LEFT_OUT)) assert.ok(reached.has(p), `${p} is no longer imported`);
+});
+
+// feCode with some of cad's modules (or fea's) read as edited, every other as it is
+const feWith = (fe, edits = {}) =>
+  fe.feCode((m) =>
+    m in edits
+      ? edits[m]
+      : fs.readFileSync(m.startsWith('./') ? new URL(m, LIB) : new URL(import.meta.resolve(m)), 'utf8'),
+  );
+// a module's text with a line added at the top of one of its top-level functions' bodies
+const inFunction = (m, name) => {
+  const text = fs.readFileSync(new URL(m, LIB), 'utf8'),
+    out = text.replace(new RegExp(`(\\nexport function ${name}\\([^]*?\\) \\{\\r?\\n)`), '$1  const extra = 1;\n');
+  assert.notEqual(out, text, `${m}'s ${name} is found`);
+  return out;
+};
+
+test("a change to cad's own code that feeds an FE sum moves that result's key; a check's change does not", async () => {
+  const fe = await import('../lib/fe-key.mjs'),
+    inputs = [[[0, 0, 0]], 1, 2],
+    kinds = ['clip', 'link', 'mount'],
+    keys = (edits) => Object.fromEntries(kinds.map((k) => [k, fe.feKey(k, inputs, 24, feWith(fe, edits))])),
+    was = keys({});
+  assert.deepEqual(was, Object.fromEntries(kinds.map((k) => [k, fe.feKey(k, inputs)])), 'the same as from the files');
+  const moves = (edits, which, why) => {
+    const now = keys(edits);
+    for (const k of kinds) (which.includes(k) ? assert.notEqual : assert.equal)(now[k], was[k], `${why}: ${k}`);
+  };
+  moves({ './loads.mjs': inFunction('./loads.mjs', 'clipStress') }, ['clip'], 'clipStress changed');
+  moves({ './loads.mjs': inFunction('./loads.mjs', 'linkFE') }, ['link'], 'linkFE changed');
+  moves({ './motors.mjs': inFunction('./motors.mjs', 'mountFE') }, ['mount'], 'mountFE changed');
+  moves({ './optimise.mjs': inFunction('./optimise.mjs', 'solidFill') }, kinds, 'solidFill changed');
+  // a check, which reads the results but is not part of them
+  moves({ './loads.mjs': inFunction('./loads.mjs', 'loadChecks') }, [], 'loadChecks changed');
+  moves({ './motors.mjs': inFunction('./motors.mjs', 'motorChecks') }, [], 'motorChecks changed');
+  // a comment reworded in the code that is keyed
+  const loads = fs.readFileSync(new URL('./loads.mjs', LIB), 'utf8'),
+    reworded = loads.replace('export function clipStress(', '// a new note\n\nexport function clipStress(');
+  assert.notEqual(reworded, loads);
+  moves({ './loads.mjs': reworded }, [], 'a comment added');
+});
+
+// What a kept FE result's sum may run through outside the code its key holds, and why: where it is kept
+const FE_LEFT_OUT = {
+  './cache-file.mjs': 'where and how the result is written and read',
+  './fe-key.mjs': 'the name it is kept under',
+  './workspace.mjs': 'the folder it is kept in',
+};
+test("every function of cad's own an FE sum runs is in its key, and every module it calls is keyed or left out", async () => {
+  const fe = await import('../lib/fe-key.mjs'),
+    { topLevel: declaredIn } = await import('../lib/code-text.mjs');
+  for (const [kind, modules] of Object.entries(fe.FE_CAD)) {
+    const listed = new Map(Object.entries(modules).map(([m, names]) => [m, new Set(names)])),
+      todo = Object.entries(modules).flatMap(([m, names]) => names.map((n) => [m, n])),
+      done = new Set(),
+      missing = [];
+    while (todo.length) {
+      const [m, n] = todo.pop();
+      if (done.has(`${m} ${n}`)) continue;
+      done.add(`${m} ${n}`);
+      const text = fs.readFileSync(new URL(m, LIB), 'utf8'),
+        all = declaredIn(text),
+        imported = {};
+      for (const i of text.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'([^']+)'/gm))
+        for (const part of i[1].split(',')) {
+          const [a, b] = part.trim().split(/\s+as\s+/);
+          if (a) imported[b ?? a] = { from: i[2], name: a };
+        }
+      // (a name used, not an object's key of that name: { material: … })
+      const body = all
+        .get(n)
+        .replace(/^\s*\/\/.*$/gm, '')
+        .replace(/([{,]\s*)[\w$]+\s*:(?!:)/g, '$1');
+      const uses = (name) => new RegExp(`(?<![.\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(body);
+      for (const name of all.keys())
+        if (name !== n && uses(name)) {
+          // (keyed where the declaration that holds it is: a `const` of several names is one)
+          const held = [...(listed.get(m) ?? [])].some((k) => all.get(k) === all.get(name));
+          if (!held) missing.push(`${m} ${name}, used by ${n}`);
+          todo.push([m, name]);
+        }
+      for (const [name, { from, name: theirs }] of Object.entries(imported))
+        if (uses(name)) {
+          if (FE_LEFT_OUT[from] || from.startsWith('node:')) continue;
+          if (from.startsWith('@rulecad/fea')) {
+            assert.ok(fe.FE_MODULES[kind].includes(from), `${kind}: ${from} is used but not in its key`);
+            continue;
+          }
+          if (!listed.get(from)?.has(theirs)) missing.push(`${from} ${theirs}, used by ${n}`);
+          todo.push([from, theirs]);
+        }
+    }
+    assert.deepEqual(missing, [], `${kind}: cad's code its sum runs, not in its key (fe-key.mjs FE_CAD)`);
+  }
+});
+
+test("a module's top-level declarations are found by each name they declare, and a missing one is refused", async () => {
+  const { topLevel: declaredIn, declarations } = await import('../lib/code-text.mjs');
+  const text = [
+    "import x from 'y';",
+    'const a = 1,',
+    '  b = (p) =>',
+    '    p + 1;',
+    '// a note',
+    'export function f(q) {',
+    '  const inner = 2;',
+    '  return b(q) + inner;',
+    '}',
+    'export async function g() {}',
+  ].join('\n');
+  const all = declaredIn(text);
+  assert.deepEqual([...all.keys()], ['a', 'b', 'f', 'g']);
+  assert.equal(all.get('a'), all.get('b'), 'a `const` of two names is one declaration');
+  assert.ok(!all.has('inner'), "a function's own names are not top-level");
+  assert.equal(
+    declarations(text, ['f', 'b', 'a']),
+    'const a = 1,\n  b = (p) =>\n    p + 1;\nexport function f(q) {\n  const inner = 2;\n  return b(q) + inner;\n}',
+  );
+  assert.throws(() => declarations(text, ['h'], 'm.mjs'), /m\.mjs has no top-level declaration called h/);
 });
