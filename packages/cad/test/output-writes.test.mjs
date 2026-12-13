@@ -15,8 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, object, cadIn, remove, CAD } from './helpers.mjs';
+import { workspace, object, cadIn, remove, CAD, runNode } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 // A link to a folder: a junction on Windows (no extra rights needed), a symbolic link elsewhere
@@ -280,7 +279,7 @@ test('own-files.mjs: a path the user gives that names the workspace another way 
     const alias = path.join(aliases, 'ws');
     folderLink(ws, alias);
     const run = (code) =>
-      execFileSync(process.execPath, ['--input-type=module', '-e', code], {
+      runNode('the outputs written through the linked workspace', ['--input-type=module', '-e', code], {
         cwd: ws,
         env: { ...process.env, CAD_WORKSPACE: alias },
         encoding: 'utf8',

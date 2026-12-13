@@ -75,7 +75,7 @@ test('every corner of every size --machine frame offers stands under frame.push:
       console.log(JSON.stringify(out));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', maxBuffer: 1 << 26 },
+        { cwd: ws, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 8 * 60_000, killSignal: 'SIGKILL' },
       ),
     );
     for (const { name } of names) {

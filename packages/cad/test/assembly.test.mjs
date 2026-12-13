@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, object, BOX, BIN } from './helpers.mjs';
+import { workspace, object, BOX, BIN, runNode } from './helpers.mjs';
 
 test('objects read each other: a frame sized from a plate follows it, versions are checked, and loops are named', () => {
   const { ws, cad, done } = workspace();
@@ -105,8 +104,8 @@ test("a pose that sets an item's variables: the part drawn that way in that pose
     // Its link opens free, and carries the post's pressed shape for the page to swap in when the pose is picked
     write({ free: { slide: 0 }, pressed: { slide: 0, 'post.h': 5 } });
     const lib = path.join(path.dirname(BIN), '../lib/');
-    const out2 = execFileSync(
-      process.execPath,
+    const out2 = runNode(
+      "the pressed pose's link made by the library",
       [
         '--input-type=module',
         '-e',
@@ -218,8 +217,8 @@ test('joints: a lid on a hinge, checked in each pose, swept for collisions, with
     cad.refused(/no pose "wide"/, 'check', 'demo/box', '--pose', 'wide');
     // The library, as a program uses it: progress while it builds and sweeps, and the joints' data for the page
     const lib = path.join(path.dirname(BIN), '../lib/assembly.mjs');
-    const out = execFileSync(
-      process.execPath,
+    const out = runNode(
+      'the assembly built and swept by the library',
       [
         '--input-type=module',
         '-e',
@@ -472,8 +471,8 @@ test("a cylinder at an anchor with a rotate lies along the anchor's turned z, as
       JSON.stringify({ ...base, supports: [{ anchor: 'block.slant', r: 1.6, length: 10 }] }),
     );
     const read = (ref) =>
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the problem read by the library',
         [
           '--input-type=module',
           '-e',

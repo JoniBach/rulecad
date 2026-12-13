@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // cad's cache key (lib/cache-file.mjs), for every run of the command a test starts and every test that loads cad's own
@@ -31,6 +31,64 @@ export const SLOW = {
     : 'one of the slowest tests: it runs nightly and on release pull requests (RULECAD_SLOW_TESTS=1 runs it here)',
 };
 
+/**
+ * The longest one process a test starts may run, in milliseconds, unless the test gives a limit of its own: past it the
+ * process is stopped outright and the test fails, saying which step it was and what the process had printed (runCad,
+ * runNode). Before, a process that never ended held its test file until CI cancelled the whole job (issue #798). The
+ * slowest tests run ten or more commands in five to nine minutes on CI (December 2026), so eight minutes is several
+ * times the longest one command takes; scripts/test.mjs stops a whole file at ten minutes or more. In the nightly run
+ * of the slowest tests (RULECAD_SLOW_TESTS) one command checks the bench quadruped whole, 79 minutes on macOS, so
+ * there it is 150. RULECAD_TEST_PROCESS_MINUTES sets it.
+ */
+export const PROCESS_LIMIT =
+  (Number(process.env.RULECAD_TEST_PROCESS_MINUTES) || (process.env.RULECAD_SLOW_TESTS ? 150 : 8)) * 60_000;
+
+// The last part of what a process printed, for a failure (its end says the most: where it stopped)
+const tail = (text, most = 20_000) =>
+  !text
+    ? '(nothing)'
+    : text.length > most
+      ? `(${text.length - most} characters before this left out)\n${text.slice(-most)}`
+      : text;
+
+/**
+ * A Node script a test runs in a process of its own (node with `args`), which must succeed: what it printed on stdout
+ * (what it printed on stderr is passed on). A run past `timeout` ms (PROCESS_LIMIT unless said) is stopped outright;
+ * that, or any exit but 0, fails the test naming `step`, with the exit and everything the process printed.
+ * @param {string} step what the run is for, as the failure says it
+ * @param {string[]} args node's arguments
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, input?: string }} [options] env is the whole
+ *   environment, as execFileSync takes it
+ * @returns {string}
+ */
+export function runNode(step, args, { cwd, env, timeout = PROCESS_LIMIT, input } = {}) {
+  const r = spawnSync(process.execPath, args, {
+    cwd,
+    env,
+    input,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    timeout,
+    killSignal: 'SIGKILL',
+  });
+  if (r.status === 0) {
+    if (r.stderr) process.stderr.write(r.stderr);
+    return r.stdout;
+  }
+  const how =
+    r.error?.code === 'ETIMEDOUT'
+      ? `ran for more than ${timeout / 1000} s, so it was stopped: it may hang`
+      : r.error
+        ? `could not run: ${r.error.message}`
+        : r.status == null
+          ? `was stopped (${r.signal})`
+          : `exited ${r.status}`;
+  const command = args.map((a) => (a.length > 200 ? `${a.slice(0, 200)}...` : a)).join(' ');
+  return assert.fail(
+    `${step}: node ${command}\n(in ${cwd ?? process.cwd()})\n${how}.\n--- what it printed on stdout ---\n${tail(r.stdout)}\n--- on stderr ---\n${tail(r.stderr)}`,
+  );
+}
+
 // The note cad prints once a run where the network is open to designs (before Node 25), a line of its own on stderr
 const NETWORK_NOTE = /^Note: designs are kept off the network on Node \d+ by rulecad alone[^\n]*\n/gm;
 
@@ -39,7 +97,8 @@ const NETWORK_NOTE = /^Note: designs are kept off the network on Node \d+ by rul
  * `{ status, signal, out, stdout, stderr, notes, json, code }`: out is stdout then stderr; notes is cad's network
  * note, taken out of stderr (a list: once a run before Node 25, else empty); json is stdout read as JSON
  * (undefined when it is not JSON); code is status under its older name. A run that outlasts `timeout` ms is stopped
- * and its status is null (by `killSignal`, SIGTERM unless said). `env` adds to (or, with a value of undefined, removes
+ * and its status is null (by `killSignal`, SIGTERM unless said); with no `timeout` given, PROCESS_LIMIT holds, and the
+ * run is stopped outright (SIGKILL). `env` adds to (or, with a value of undefined, removes
  * from) the environment; `node` is flags for node itself, before the command (`['--import', hooks]`).
  * @param {string} ws the folder to run in
  * @param {string[]} args the command's arguments
@@ -50,8 +109,8 @@ export function runCad(ws, args, { env = {}, timeout, killSignal, input, node = 
     cwd: ws,
     encoding: 'utf8',
     env: { ...process.env, ...env },
-    timeout,
-    ...(killSignal ? { killSignal } : {}),
+    timeout: timeout ?? PROCESS_LIMIT,
+    killSignal: killSignal ?? (timeout == null ? 'SIGKILL' : 'SIGTERM'),
     input,
     maxBuffer: 1 << 28,
   });
@@ -71,7 +130,8 @@ export function runCad(ws, args, { env = {}, timeout, killSignal, input, node = 
     code: r.status,
     args,
     ws,
-    timeout,
+    timeout: timeout ?? PROCESS_LIMIT,
+    timedOut: r.error?.code === 'ETIMEDOUT',
   };
   let json;
   Object.defineProperty(result, 'json', {
@@ -129,7 +189,7 @@ function audit(r) {
 
 /** What a run printed, with the command and its exit status, for a failed assertion. */
 const told = (r) =>
-  `cad ${r.args.join(' ')}\n(in ${r.ws})\nexited ${r.status ?? `on ${r.signal}${r.timeout ? `: it ran past ${r.timeout / 1000} s, so it may hang` : ''}`}\n${r.out}`;
+  `cad ${r.args.join(' ')}\n(in ${r.ws})\nexited ${r.status ?? `on ${r.signal}${r.timedOut ? `: it ran past ${r.timeout / 1000} s, so it may hang` : ''}`}\n${r.out}`;
 
 /**
  * The findings a `--json` run printed, after checking its exit status agrees with them: 1 when a finding fails, 0 when
@@ -390,9 +450,11 @@ export const ok = (ws, a, env = {}) => cadIn(ws, { env })(...a);
 // commands }; the workspace is the caller's, to check further and remove after
 export function replay(doc, ws) {
   const text = fs.readFileSync(doc, 'utf8').replace(/\r\n/g, '\n'); // (a Windows checkout has its own line endings)
-  execFileSync(process.execPath, [fileURLToPath(new URL('../create-rulecad/index.mjs', CAD)), ws, '--no-install'], {
-    encoding: 'utf8',
-  });
+  runNode('the workspace made by npm create rulecad', [
+    fileURLToPath(new URL('../create-rulecad/index.mjs', CAD)),
+    ws,
+    '--no-install',
+  ]);
   fs.symlinkSync(ROOT_MODULES, path.join(ws, 'node_modules'), 'junction'); // stands in for npm install
   let files = 0,
     commands = 0;

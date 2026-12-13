@@ -17,6 +17,8 @@ function create(root, args, env = {}) {
     cwd: root,
     encoding: 'utf8',
     env: { ...clean, RULECAD_LOCAL: '', ...env },
+    timeout: 8 * 60_000,
+    killSignal: 'SIGKILL',
   });
   return { ...r, out: r.stdout + r.stderr };
 }

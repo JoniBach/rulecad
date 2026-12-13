@@ -7,9 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, remove } from './helpers.mjs';
+import { workspace, remove, runNode } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -23,8 +22,8 @@ function targetWorkspace(targets) {
   // What the workspace asks for, and what loading its target does: { asks, code, message } (code null: it loaded)
   const probe = (kind) =>
     JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        "the workspace's target loaded",
         [
           '--input-type=module',
           '-e',

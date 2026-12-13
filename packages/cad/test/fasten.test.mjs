@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, fastened, findingsOf, object, run, BIN, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, fastened, findingsOf, object, run, BIN, ROOT_MODULES, CAD, runNode } from './helpers.mjs';
 
 test('v.fixings: a counterbored hole, a pilot and an insert boss with no number typed, each said in the check with the rule it rests on', () => {
   const { ws, cad, done } = workspace();
@@ -1669,8 +1668,8 @@ export function main (v) {
       );
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the fastenings read by the library',
           [
             '--input-type=module',
             '-e',

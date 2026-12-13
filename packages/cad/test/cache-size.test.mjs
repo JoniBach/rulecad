@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, CAD, remove } from './helpers.mjs';
+import { workspace, object, CAD, remove, PROCESS_LIMIT } from './helpers.mjs';
 import { packMeshes, unpackMeshes } from '../lib/packed.mjs';
 import { pruneCache, cacheBudget, CACHE_SIZE, openKept, sealKept } from '../lib/cache-file.mjs';
 
@@ -66,6 +66,8 @@ function builds(ws, n, env = {}) {
       cwd: ws,
       encoding: 'utf8',
       env: { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json'), CAD_TRUST: '1', ...env },
+      timeout: PROCESS_LIMIT,
+      killSignal: 'SIGKILL',
     },
   );
   assert.equal(r.status, 0, r.stderr);
@@ -274,7 +276,13 @@ test('a cache file read lately is kept before one written later but not read sin
         if (!readCacheJson(${JSON.stringify(read)})) throw new Error('not read');
         pruneCache(${JSON.stringify(path.join(ws, '.cache'))}, 1500);`,
       ],
-      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_WORKSPACE: ws } },
+      {
+        cwd: ws,
+        encoding: 'utf8',
+        env: { ...process.env, CAD_WORKSPACE: ws },
+        timeout: PROCESS_LIMIT,
+        killSignal: 'SIGKILL',
+      },
     );
     assert.equal(r.status, 0, r.stderr);
     assert.ok(fs.existsSync(read), 'the file read lately is kept');

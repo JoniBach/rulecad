@@ -9,9 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, CAD, remove } from './helpers.mjs';
+import { workspace, CAD, remove, runNode } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 const EXAMPLE = fileURLToPath(new URL('../../../examples/thin-picro/', import.meta.url));
@@ -87,8 +86,8 @@ test('an untrusted board workspace builds its board in the sandbox, and cad trus
     assert.equal(
       hole(
         JSON.parse(
-          execFileSync(
-            process.execPath,
+          runNode(
+            "the board built with the workspace's own M2 set",
             [
               '--input-type=module',
               '-e',
@@ -205,8 +204,8 @@ test(
     try {
       for (const f of ['cad.config.json', 'projects', 'rules', 'models'])
         fs.cpSync(path.join(EXAMPLE, f), path.join(ws, f), { recursive: true });
-      const out = execFileSync(
-        process.execPath,
+      const out = runNode(
+        "the thin-picro macropad built in the sandbox, then in the tool's process",
         [
           '--input-type=module',
           '-e',
@@ -255,8 +254,8 @@ test(
 // folder that is removed after; only trusted: true runs one in the tool's own process
 const memoryBuild = (root, tmp, js, options) =>
   JSON.parse(
-    execFileSync(
-      process.execPath,
+    runNode(
+      'the design of a workspace in memory built',
       [
         '--input-type=module',
         '-e',
@@ -380,8 +379,8 @@ test('a forged board reply: routes named to climb out of the cache are refused, 
   try {
     const build = (env = {}) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the board built from its reply',
           [
             '--input-type=module',
             '-e',
@@ -519,8 +518,8 @@ test("a part's model that is a link in the workspace to a file elsewhere is not 
     w.board('b', BARE);
     const run = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the board built with its linked model',
           [
             '--input-type=module',
             '-e',

@@ -109,7 +109,13 @@ test("the times reporter sums each file's top-level tests", () => {
           'two.test.mjs',
         ],
         // (without the test runner's own context, which would send the results to this run instead)
-        { cwd: dir, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+        {
+          cwd: dir,
+          encoding: 'utf8',
+          env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+          timeout: 120_000,
+          killSignal: 'SIGKILL',
+        },
       );
       assert.equal(r.status, 0, r.stderr);
       const seconds = JSON.parse(fs.readFileSync(out, 'utf8'));

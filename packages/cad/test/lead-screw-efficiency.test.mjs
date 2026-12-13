@@ -7,12 +7,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { motorModel } from '@rulecad/motors';
 import { rodsLayout } from '@rulecad/frames';
 import { motorDrives, MOTOR_CHECK } from '../lib/motors.mjs';
-import { workspace, write, BIN } from './helpers.mjs';
+import { workspace, write, BIN, runNode } from './helpers.mjs';
 
 const T8 = JSON.parse(fs.readFileSync(new URL('../../rules/t8-screw.json', import.meta.url), 'utf8'));
 // the set's efficiency_note, at its own friction: lead (mm) to efficiency, and whether it locks
@@ -107,7 +106,7 @@ test("a screw guide's motor drives its carriage at the t8-screw set's efficiency
       process.exit(0);`,
     );
     const r = JSON.parse(
-      execFileSync(process.execPath, [path.join(ws, 'probe.mjs')], {
+      runNode("the lead screw's figures read by the probe", [path.join(ws, 'probe.mjs')], {
         cwd: ws,
         encoding: 'utf8',
         env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },

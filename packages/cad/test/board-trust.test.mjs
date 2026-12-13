@@ -9,9 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, remove } from './helpers.mjs';
+import { workspace, remove, runNode } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 
@@ -74,8 +73,8 @@ test('a workspace asks nothing for its board designs: they run in the sandbox', 
 // tool's own process
 const memoryBuild = (root, mark, options) =>
   JSON.parse(
-    execFileSync(
-      process.execPath,
+    runNode(
+      'the design of a workspace in memory built',
       [
         '--input-type=module',
         '-e',

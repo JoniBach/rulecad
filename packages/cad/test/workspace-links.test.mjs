@@ -9,9 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, BOX, remove } from './helpers.mjs';
+import { workspace, object, BOX, remove, runNode } from './helpers.mjs';
 
 const LINKS = { skip: process.platform === 'win32' && 'links need extra rights on Windows' };
 const VARS = {
@@ -124,8 +123,8 @@ test('a rule set rules/<name>.json that is a link to a file outside the workspac
     assert.match(e.message, /rules[\\/]mine\.json is a link to/);
     assert.doesNotMatch(JSON.stringify(e), /PRIVATE-RULE/);
     // the same through cad's own reader (peekRuleSet: a check that only reads a set)
-    const probe = execFileSync(
-      process.execPath,
+    const probe = runNode(
+      "the linked rule set read by cad's reader",
       [
         '--input-type=module',
         '-e',
@@ -177,8 +176,8 @@ test(
       fs.symlinkSync(outside, path.join(w.ws, 'mine/show.mjs'));
       assert.match(w.cad('trust'), /trusted .* for the show target mine\/show\.mjs/);
       const LIB = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href);
-      const out = execFileSync(
-        process.execPath,
+      const out = runNode(
+        'the linked show target loaded',
         [
           '--input-type=module',
           '-e',
@@ -241,8 +240,8 @@ test("the kit's other readers of rule sets skip or refuse a rules/<name>.json th
     fs.mkdirSync(path.join(w.ws, 'rules'));
     fs.symlinkSync(outside, path.join(w.ws, 'rules/mine.json'));
     const LIB = (f) => JSON.stringify(pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href);
-    const out = execFileSync(
-      process.execPath,
+    const out = runNode(
+      'the linked rule set read',
       [
         '--input-type=module',
         '-e',
@@ -421,8 +420,8 @@ test("the optimiser's kept results in .cache/ that link out are refused before i
     fs.mkdirSync(path.join(w.ws, '.cache/densities'), { recursive: true });
     fs.symlinkSync(outside, path.join(w.ws, '.cache/densities/0123abcd.json'));
     const LIB = JSON.stringify(pathToFileURL(fileURLToPath(new URL('../lib/optimise.mjs', import.meta.url))).href);
-    const out = execFileSync(
-      process.execPath,
+    const out = runNode(
+      'the linked densities read',
       [
         '--input-type=module',
         '-e',

@@ -281,11 +281,20 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
 });
 
 test('the test runner reads --shard i/n, --quick and --slow, and passes the rest to node --test', () => {
-  assert.deepEqual(options(['--shard', '2/3']), { shard: [2, 3], quick: false, slow: false, rest: [] });
-  assert.deepEqual(options(['--shard=1/4', '--test-name-pattern=a yoke']), {
+  assert.deepEqual(options(['--shard', '2/3'], {}), {
+    shard: [2, 3],
+    quick: false,
+    slow: false,
+    fileMinutes: null,
+    root: null,
+    rest: [],
+  });
+  assert.deepEqual(options(['--shard=1/4', '--test-name-pattern=a yoke'], {}), {
     shard: [1, 4],
     quick: false,
     slow: false,
+    fileMinutes: null,
+    root: null,
     rest: ['--test-name-pattern=a yoke'],
   });
   assert.equal(options(['--quick']).quick, true);

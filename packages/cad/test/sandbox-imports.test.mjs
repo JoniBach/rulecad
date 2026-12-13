@@ -11,7 +11,7 @@ import path from 'node:path';
 import * as nodeModule from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, remove, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, object, remove, ROOT_MODULES, CAD, PROCESS_LIMIT } from './helpers.mjs';
 
 const inThread = typeof nodeModule.registerHooks === 'function';
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
@@ -285,6 +285,8 @@ for (const [way, from] of Object.entries({
           cwd: ws,
           encoding: 'utf8',
           env: { ...process.env, CAD_WORKSPACE: ws, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+          timeout: PROCESS_LIMIT,
+          killSignal: 'SIGKILL',
         },
       );
       assert.equal(r.status, 0, r.stderr);
