@@ -12,6 +12,16 @@ import { need, said } from './core.mjs';
 const rad = (d) => (d * Math.PI) / 180;
 const smoothstep = (a) => a * a * (3 - 2 * a);
 
+// A curve's design, checked in the name of what was asked for: an object, with two points or more
+function curveIn(what, p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p))
+    throw new Error(`${what}: a curve is { points, thickness, width, ... } (got ${said(p)})`);
+  if (!(Array.isArray(p.points) && p.points.length >= 2))
+    throw new Error(
+      `${what}: points is ${p.points === undefined ? 'needed, ' : ''}the curve's points [[x, y], ...] in mm, two or more (got ${said(p.points)})`,
+    );
+}
+
 /**
  * The centreline: a centripetal Catmull-Rom spline through the points (it passes through each, and doesn't loop or
  * cusp between them), leaving the first point at `start` degrees and arriving at the last at `end` degrees when given;
@@ -23,8 +33,8 @@ const smoothstep = (a) => a * a * (3 - 2 * a);
  * @returns {{ path: number[][], thickness: number[], at: number[] }} thickness: one per span; at: one per sample
  */
 export function curvePath(p) {
+  curveIn('curvePath', p);
   const { points, thickness, start, end, smooth = 10 } = p;
-  if (!(points?.length >= 2)) throw new Error('a curve needs at least two points');
   points.forEach((q, i) => {
     if (!(Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1])))
       throw new Error(`a curve's point ${i + 1} isn't a place: [x, y] in mm (got ${said(q)})`);
@@ -100,6 +110,7 @@ const mirrored = (path, m) => path.map(([x, y]) => [x, 2 * m - y]);
 
 /** The centrelines of a curve flexure: itself, and its mirror image when it has one */
 export function curveLines(p) {
+  curveIn('curveLines', p);
   const c = curvePath(p);
   return p.mirror != null ? [c, { ...c, path: mirrored(c.path, p.mirror) }] : [c];
 }
@@ -148,6 +159,7 @@ function outline({ path, at }, into, r = 0) {
  *   meets its block in (give it a `lead` at least as long)
  */
 export function curve(p) {
+  curveIn('curve', p);
   const into = p.into ?? Math.max(...[p.thickness].flat()),
     c = curvePath({ ...p, smooth: Math.max(p.smooth ?? 10, p.draw ?? 16) }); // drawn finely, however coarsely it's solved: a polyline's corners are corners
   const loops = [
@@ -168,6 +180,7 @@ export function curve(p) {
  * @param {{ E: number }} m
  */
 export function curveSolver(p, mat) {
+  curveIn('curveSolver', p);
   const { E } = asMaterial(mat),
     lines = curveLines(p),
     tip = lines[0].path.at(-1),
@@ -279,10 +292,7 @@ export function curveModel(p, m) {
     'thickness',
     'width',
   ]);
-  if (!(Array.isArray(p.points) && p.points.length >= 2))
-    throw new Error(
-      `curveModel: points is needed, the curve's points [[x, y], ...] in mm, two or more (got ${said(p.points)})`,
-    );
+  curveIn('curveModel', p);
   const s = curveSolver(p, m),
     cache = new Map(),
     at = (d) => {
@@ -339,6 +349,7 @@ export function curveModel(p, m) {
  * @returns {{ clear: number, at: number[][] } | null} null when no part of it comes back near another
  */
 export function curveClearance(p) {
+  curveIn('curveClearance', p);
   let best = null;
   const lines = curveLines({ ...p, smooth: Math.max(p.smooth ?? 10, 16) });
   for (const c of lines) {

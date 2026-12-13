@@ -247,6 +247,7 @@ export function strainVerdict(strain, limit) {
  */
 export function leaf(p) {
   need('leaf', p, ['length', 'thickness', 'width']);
+  profileSizes('leaf', p);
   if (shaped(p)) return beam(p, 'leaf');
   const { length, thickness, width } = p;
   return block(length / 2, 0, width / 2, [length, thickness, width]);
@@ -254,6 +255,7 @@ export function leaf(p) {
 /** @param {Leaf} p @param {Material} m @returns {Model} */
 export function leafModel(p, m) {
   m = need('leafModel', p, m, ['length', 'thickness', 'width']);
+  profileSizes('leafModel', p);
   if (shaped(p)) return beamModel(p, m, 'leaf');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
@@ -269,6 +271,7 @@ export function leafModel(p, m) {
  */
 export function fixedGuided(p) {
   need('fixedGuided', p, ['length', 'thickness', 'width']);
+  profileSizes('fixedGuided', p);
   if (shaped(p)) return beam(p, 'guided');
   const { length, thickness, width } = p;
   return block(length / 2, 0, width / 2, [length, thickness, width]);
@@ -276,6 +279,7 @@ export function fixedGuided(p) {
 /** @param {Leaf} p @param {Material} m @returns {Model} */
 export function fixedGuidedModel(p, m) {
   m = need('fixedGuidedModel', p, m, ['length', 'thickness', 'width']);
+  profileSizes('fixedGuidedModel', p);
   if (shaped(p)) return beamModel(p, m, 'guided');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
@@ -298,6 +302,22 @@ export function fixedGuidedModel(p, m) {
 
 /** @typedef {Leaf & { taper?: number, fillet?: number, least?: number, tip?: boolean, into?: number }} ShapedLeaf into: how far the shape runs on into the blocks at its held ends, so they join */
 const shaped = (p) => !!(p.taper || p.fillet);
+// A shaped beam's taper, fillet and least, checked where they are given: NaN in any of them drew no shape and answered
+// a stiffness of NaN, which passes every check
+function profileSizes(what, p) {
+  const given = (k) => p[k] !== undefined && p[k] !== null,
+    num = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (given('taper') && !(num(p.taper) && p.taper >= 0 && p.taper <= 1))
+    throw new Error(
+      `${what}: taper is how far the beam follows its moment, from 0 (a bar) to 1 (got ${said(p.taper)})`,
+    );
+  if (given('fillet') && !(num(p.fillet) && p.fillet >= 0))
+    throw new Error(
+      `${what}: fillet is the round where the beam meets its block, 0 mm or more (got ${said(p.fillet)})`,
+    );
+  if (given('least') && !(num(p.least) && p.least > 0))
+    throw new Error(`${what}: least is the thinnest the beam may be, a size in mm above 0 (got ${said(p.least)})`);
+}
 /**
  * A shaped beam's half-thickness along it, rounds included.
  * @param {ShapedLeaf} p @param {'leaf' | 'guided'} ends
@@ -365,6 +385,7 @@ function beamOutline(p, ends) {
  */
 export function beamModel(p, mat, ends = 'leaf') {
   const { E } = need('beamModel', p, mat, ['length', 'thickness', 'width']);
+  profileSizes('beamModel', p);
   return profiled(beamProfile(p, ends), p.length, p.width, E, ends);
 }
 // A beam L long whose half-thickness is half(s) at s from its root, integrated in 600 slices (Euler-Bernoulli): a leaf
@@ -414,6 +435,7 @@ function pairPoint(what, p) {
 export function pivotPair(p) {
   need('pivotPair', p, ['length', 'thickness', 'width']);
   pairPoint('pivotPair', p);
+  profileSizes('pivotPair', p);
   const { angles, near } = p;
   return union(
     ...angles.map((a) => {
@@ -436,6 +458,7 @@ export function pivotPair(p) {
 export function pivotPairModel(p, mat) {
   const { E } = need('pivotPairModel', p, mat, ['length', 'thickness', 'width']);
   pairPoint('pivotPairModel', p);
+  profileSizes('pivotPairModel', p);
   const { length: L, thickness: t, width: w, near: d } = p,
     I = (w * t ** 3) / 12,
     n = p.angles.length;
@@ -462,6 +485,7 @@ export function pivotPairModel(p, mat) {
  */
 export function parallelGuide(p) {
   need('parallelGuide', p, ['length', 'thickness', 'width', 'gap']);
+  profileSizes('parallelGuide', p);
   const { length, thickness, width, gap, shuttle, base } = p;
   const end = Math.max(3, 2 * thickness),
     s = shuttle ?? end,
@@ -740,7 +764,13 @@ const ELASTICA_REACH = 0.85,
  *   shortening: how much nearer the tip is along x; angle: the tip's turn, radians; stiffness: force over travel (secant);
  *   centreline: the bent leaf's middle line, [x, y] along it
  */
-export function elastica(p, mat, { force, travel } = {}) {
+export function elastica(p, mat, load) {
+  // what bends it: a force at the tip, or the travel the tip is pushed to
+  if (!load || typeof load !== 'object' || (load.force == null && load.travel == null))
+    throw new Error(
+      `elastica: give what bends the leaf, { force } in N at its tip or { travel } in mm (got ${said(load)})`,
+    );
+  const { force, travel } = load;
   const { E } = need('elastica', p, mat, ['length', 'thickness', 'width']),
     { length: L, thickness: t, width: w } = p,
     I = (w * t ** 3) / 12,
@@ -828,6 +858,7 @@ export function elastica(p, mat, { force, travel } = {}) {
  * @returns {object} the shape, a JSCAD geom3
  */
 export function leafFlexed(p, m, load) {
+  need('leafFlexed', p, m, ['length', 'thickness', 'width']);
   const { centreline } = elastica(p, m, load),
     half = p.thickness / 2,
     left = [],
@@ -1344,6 +1375,7 @@ function refuseSpiral(what, p, m) {
  * @returns {{ path: number[][], thickness: number[], length: number }}
  */
 export function spiralPath(p) {
+  need('spiralPath', p, ['hub', 'turns', 'pitch', 'thickness']);
   const { hub: r0, turns: n, pitch: pt, thickness: t } = p,
     N = Math.max(96, Math.ceil(n * 144)),
     end = 2 * Math.PI * n,
@@ -1828,10 +1860,9 @@ export function foldedGuideModel(p, m) {
  * @param {'both' | 'pin' | 'ring'} [which] which body to return: both as one shape (default), the pin with its base and
  *   cap, or the ring with its arm (for a design's named parts, so a check knows they're apart on purpose)
  */
-export function pinJoint(
-  { pin: d, width: w, clearance = 0.2, lift = 0.2, lip = 1, ring = 3, arm = 0, base = 2 },
-  which = 'both',
-) {
+export function pinJoint(p, which = 'both') {
+  need('pinJoint', p, ['pin', 'width']);
+  const { pin: d, width: w, clearance = 0.2, lift = 0.2, lip = 1, ring = 3, arm = 0, base = 2 } = p;
   const r = d / 2,
     Ri = r + clearance,
     Ro = Ri + ring,
@@ -1864,7 +1895,13 @@ export function pinJoint(
  * @param {{ fit?: number, support_gap?: number, layer?: number }} printer
  * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
  */
-export function pinJointCheck({ width: w, clearance = 0.2, lift = 0.2 }, printer) {
+export function pinJointCheck(p, printer) {
+  need('pinJointCheck', p, ['width']);
+  if (!printer || typeof printer !== 'object')
+    throw new Error(
+      `pinJointCheck: give the printer's values, { fit: 0.2, support_gap: 0.2 } in mm (got ${said(printer)})`,
+    );
+  const { width: w, clearance = 0.2, lift = 0.2 } = p;
   const out = [],
     f = (level, text, code) => out.push({ level, text, code }),
     fit = printer.fit ?? 0.2,
@@ -1909,6 +1946,9 @@ export { snapPin, snapSocket, snapPinModel } from '@rulecad/fixings';
  *   flexure's ground; at: the travel the stops allow; limit: the travel at the strain limit
  */
 export function travelStop(p, m, { factor = 0.8, post = 3, reach = 0, model, end } = {}) {
+  // its sizes, and its material's strain limit, which sets where the stops stand (the modulus too, for the leaf's model)
+  need('travelStop', p, ['length', 'thickness', 'width']);
+  m = materialOf('travelStop', m, { modulus: !model });
   const limit = (model ?? leafModel(p, m)).travel(m.strainLimit),
     at = factor * limit,
     [ex, ey] = end ?? [p.length, 0];
@@ -1934,7 +1974,18 @@ export function travelStop(p, m, { factor = 0.8, post = 3, reach = 0, model, end
  * @returns {{ shape: object, angle: number, limit: number, travel: number }} angle: the turn the stops allow (radians);
  *   limit: at the strain limit; travel: at the arm's end
  */
-export function angleStop({ width, thickness = 6 }, m, { model, pivot, arm, factor = 0.8, post = 3 }) {
+export function angleStop(p, m, o) {
+  need('angleStop', p, ['width']);
+  m = materialOf('angleStop', m, { modulus: false });
+  if (!o || typeof o !== 'object' || typeof o.model?.angle !== 'function')
+    throw new Error(
+      "angleStop: give the hinge, { model, pivot, arm }: model is the hinge's (notchHingeModel and the like)",
+    );
+  const { model, pivot, arm, factor = 0.8, post = 3 } = o;
+  if (!(Array.isArray(pivot) && pivot.length === 2 && pivot.every(Number.isFinite)))
+    throw new Error(`angleStop: pivot is the hinge's [x, y] in mm (got ${said(pivot)})`);
+  need('angleStop', { arm }, ['arm']);
+  const { width, thickness = 6 } = p;
   const limit = model.angle(m.strainLimit),
     angle = factor * limit,
     travel = arm * Math.sin(angle),

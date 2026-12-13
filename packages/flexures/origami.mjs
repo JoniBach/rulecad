@@ -38,7 +38,7 @@ const unit = (a) => {
 
 function check(what, p) {
   need(what, p, ['a', 'b']);
-  if (!(p.angle > 0 && p.angle < 90))
+  if (!(typeof p.angle === 'number' && p.angle > 0 && p.angle < 90))
     throw refuse(
       'miura.angle',
       `${what}: the facets' angle is between 0 and 90 degrees, not either (got ${said(p.angle)})`,

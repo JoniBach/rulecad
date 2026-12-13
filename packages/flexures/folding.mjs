@@ -311,7 +311,7 @@ function layout(S, what) {
           `${what}: hinge ${g.name}'s joints span ${+along.toFixed(3)} mm along a line ${+len.toFixed(3)} mm long: fewer in parallel, or narrower`,
         );
     } else {
-      need(`${what}: hinge ${g.name}`, g.living);
+      need(`${what}: hinge ${g.name}`, g.living, ['flex', 'thickness']);
       if (!(g.living.thickness < h))
         throw refuse(
           'fold.web',

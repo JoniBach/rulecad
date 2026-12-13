@@ -38,6 +38,7 @@ function splitLayout(p, what) {
     w = size(what, p, 'slit', 'slit', 0.4),
     depth = size(what, p, 'depth', 'depth', 4 * mod),
     pre = size(what, p, 'preload', 'preload', 0.1);
+  if (p.bore != null) size(what, p, 'bore'); // its own name on a bad bore, not the drawing's (spur)
   const mb = p.mateBacklash ?? 0.15;
   if (!(typeof mb === 'number' && mb >= 0))
     throw new Error(`${what}: mateBacklash is the mate's backlash in mm, 0 or more (got ${said(p.mateBacklash)})`);

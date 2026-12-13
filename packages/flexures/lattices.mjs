@@ -166,7 +166,7 @@ function blockOf(what, p) {
   const { l, h, t, s, dx } = cell,
     plate = p.plate ?? 3,
     fillet = p.fillet ?? t / 2;
-  if (!(typeof plate === 'number' && plate > 0))
+  if (!(typeof plate === 'number' && Number.isFinite(plate) && plate > 0))
     refuse('lattice.size', `${what}: plate is each plate's thickness, a size above 0 mm (got ${said(plate)})`);
   if (!(typeof fillet === 'number' && fillet >= 0))
     refuse('lattice.size', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`);

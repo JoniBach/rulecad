@@ -26,6 +26,19 @@ bump: minor
   up to 30 EI / L². A travel of 0.9 of the length took 15 s and answered a force of 10³⁰⁶ N; a force past 32 EI / L²
   answered a travel below 0. Both are refused with the most it takes.
 - `printable` needs a thickness and a width, where it printed "undefined mm thick is NaN lines".
+- A shaped beam's `taper` (0 to 1), `fillet` (0 or more) and `least` (above 0) are checked where they are given, in
+  `leaf`, `fixedGuided`, `beamModel`, `pivotPair`, `parallelGuide` and their models: NaN in one answered a stiffness of
+  NaN. A taper above 1, which the documents never allowed, is refused too.
+- The other shapes and helpers check their sizes by name the same way: `spiralPath`, `pinJoint` (pin and width),
+  `pinJointCheck` (width, and a printer), `leafFlexed`, `travelStop`, `angleStop` (width, the hinge's model, pivot
+  and arm), a folding sheet's living hinge (flex and thickness), and the curves (`curve`, `curvePath`, `curveLines`,
+  `curveSolver`, `curveClearance`: a design that is an object with two points or more). `travelStop` and `angleStop`
+  need a material with a strain limit, where one without put the stops at NaN.
+- `elastica` and `leafFlexed` need what bends the leaf, `{ force }` or `{ travel }`, and say so where it is left out.
+- A beam in `beamSystem` needs its modulus `E`, a number above 0: one left out gave the solve nothing to stand on, and
+  it gave up (converged false) with no word why.
+- `flexureMaterial`'s refusals name it. `miuraModel`'s angle must be a number (a text "60" passed), a split-tooth
+  gear's bore is refused in the gear's own name, and a lattice block's plate must be a finite size.
 - A slip clutch given a friction past 0.6 warns (`clutch.friction`): printed plastic on itself is 0.2 to 0.6, so slip
   torques worked out at more may read high.
 - Every message prints the value it got as it is: NaN as NaN and Infinity as Infinity, where they read "got null", and

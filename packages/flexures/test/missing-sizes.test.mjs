@@ -371,3 +371,105 @@ test("a slip clutch's friction past what printed plastic shows on itself warns, 
     m = f.forceGaugeModel(g, pla);
   assert.ok(m.grams > 0);
 });
+
+test('the other shapes and helpers refuse a size left out or not a number by name, where they drew NaN or crashed', () => {
+  const p = { length: 40, thickness: 1, width: 8 };
+  // a shaped beam's taper, fillet and least: NaN in any of them answered a stiffness of NaN
+  for (const [name, call] of [
+    ['leafModel', (q) => f.leafModel(q, pla)],
+    ['fixedGuidedModel', (q) => f.fixedGuidedModel(q, pla)],
+    ['beamModel', (q) => f.beamModel(q, pla)],
+    ['leaf', (q) => f.leaf(q)],
+  ])
+    for (const [k, v] of [
+      ['taper', NaN],
+      ['taper', -1],
+      ['taper', 2],
+      ['fillet', NaN],
+      ['fillet', -1],
+      ['least', 0],
+    ])
+      assert.throws(() => call({ ...p, [k]: v }), new RegExp(`^Error: ${name}: ${k} is`), `${name} ${k} ${v}`);
+  assert.ok(Number.isFinite(f.beamModel({ ...p, taper: 1, fillet: 1 }, pla).stiffness));
+  // the shapes and stops that fell through to a drawing error, a TypeError or NaN
+  for (const [name, act, field] of [
+    ['spiralPath', () => f.spiralPath({ hub: 4, turns: 3, thickness: 0.84 }), 'pitch'],
+    ['spiralPath', () => f.spiralPath(null), null],
+    ['pinJoint', () => f.pinJoint({ width: 6 }), 'pin'],
+    ['pinJoint', () => f.pinJoint(null), null],
+    ['pinJointCheck', () => f.pinJointCheck({ clearance: 0.2 }, {}), 'width'],
+    ['pinJointCheck', () => f.pinJointCheck({ width: 6 }), 'printer'],
+    ['leafFlexed', () => f.leafFlexed({ length: 40, width: 8 }, pla, { travel: 5 }), 'thickness'],
+    ['travelStop', () => f.travelStop({ length: 40, width: 8 }, pla), 'thickness'],
+    ['travelStop', () => f.travelStop(p, { E: 2680 }), 'strainLimit'],
+    [
+      'angleStop',
+      () => f.angleStop({}, pla, { model: f.notchHingeModel(MODELS.notchHingeModel.p, pla), pivot: [0, 0], arm: 20 }),
+      'width',
+    ],
+    [
+      'angleStop',
+      () => f.angleStop({ width: 8 }, pla, { model: f.notchHingeModel(MODELS.notchHingeModel.p, pla), pivot: [0, 0] }),
+      'arm',
+    ],
+    [
+      'angleStop',
+      () =>
+        f.angleStop(
+          { width: 8 },
+          { E: 2680 },
+          { model: f.notchHingeModel(MODELS.notchHingeModel.p, pla), pivot: [0, 0], arm: 20 },
+        ),
+      'strainLimit',
+    ],
+    [
+      'foldSheetModel',
+      () => f.foldSheetModel({ ...two, hinges: [{ ...two.hinges[0], let: undefined, living: { flex: 4 } }] }, pla),
+      'thickness',
+    ],
+    ['elastica', () => f.elastica(p, pla), 'force'],
+    ['elastica', () => f.elastica(p, pla, null), 'travel'],
+    ['curve', () => f.curve(null), null],
+    ['curvePath', () => f.curvePath({ thickness: 1 }), 'points'],
+    ['curveClearance', () => f.curveClearance(undefined), null],
+    ['flexureMaterial', () => f.flexureMaterial({ modulus: 3500 }), 'strength'],
+    ['miuraModel', () => f.miuraModel({ ...MODELS.miuraModel.p, angle: '60' }), 'angle'],
+    ['splitToothGearModel', () => f.splitToothGearModel({ ...MODELS.splitToothGearModel.p, bore: NaN }, pla), 'bore'],
+    ['latticeBlockModel', () => f.latticeBlockModel({ ...MODELS.latticeBlockModel.p, plate: Infinity }, pla), 'plate'],
+  ]) {
+    let error;
+    try {
+      act();
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error, `${name}: refused, not answered`);
+    assert.ok(!(error instanceof TypeError), `${name}: a message, not a TypeError: ${error.message}`);
+    assert.ok(error.message.includes(name), `${name}: names itself: ${error.message}`);
+    if (field) assert.match(error.message, new RegExp(field), `${name}: names ${field}`);
+  }
+});
+
+test('a beam in the beam solver with no modulus is refused by name, where the solve gave up with no word why', () => {
+  const system = (E) =>
+    f.beamSystem({
+      bodies: { g: { at: [0, 0], fixed: true }, t: { at: [10, 0] } },
+      beams: [
+        {
+          name: 'b',
+          path: [
+            [0, 0],
+            [10, 0],
+          ],
+          thickness: 1,
+          width: 1,
+          from: 'g',
+          to: 't',
+          ...(E === undefined ? {} : { E }),
+        },
+      ],
+    });
+  for (const E of [undefined, 0, NaN, '2680'])
+    assert.throws(() => system(E), /^Error: beam b: E is its material's modulus/, `E ${String(E)}`);
+  assert.ok(system(2680).dofs > 0);
+});
