@@ -748,8 +748,9 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   each blow through every step of it, told apart by where it lands, so a disc squeezed between two walls is a blow on
   each, and a contact that goes on at one place is cut where its push changes in kind (a pusher striking its stop and
   then resting on it is a blow and then a rest), so a sharp blow is never averaged with a light touch before or after
-  it. A blow loads the frame with its fair push: its impulse (how much it changes the striking part's momentum) over
-  how long it lasted, which is about two thirds of its peak for a short blow and the steady push for a long one. Not
+  it; and a slide is cut every 3 mm it goes, so a disc running down a barrel's wall pushes where it is then, not all
+  at the middle of its run. A blow loads the frame with its fair push: its impulse (how much it changes the striking
+  part's momentum) over how long it lasted, which is about two thirds of its peak for a short blow and the steady push for a long one. Not
   the contact's peak: the contact is a stiff spring and the frame is solved as if the push were held, so the peak
   would load it with a force it is not under for long enough to bend to. The frame's own mass, which a blow far
   shorter than its swing has to move first, is not counted, so the check stays on the safe side. Each part's hardest

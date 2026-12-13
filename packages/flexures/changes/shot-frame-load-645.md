@@ -12,7 +12,9 @@ bump: patch
   apart by where it lands, so a disc squeezed between two walls is a blow on each, where its two pushes used to cancel.
   Each part's hardest blow at each place is a moment of its own, wherever it falls between frames. A contact that goes
   on at one place is cut where its push changes in kind, so a pusher striking its stop and then resting on it is a
-  blow and a rest, and the blow is not averaged into the rest.
+  blow and a rest, and the blow is not averaged into the rest. A slide is cut each time it has gone 3 mm, so a disc
+  running down a barrel's wall pushes on the frame where it is then, not all at the middle of its run, and a push that
+  turns round a curve is not netted into a smaller one.
 - A blow loads the frame with its fair push, its impulse over how long it lasted, not the stiff contact's push at one
   instant held as if steady. The finding says so: 'disc pushing 203.74 N (its blow, 4.480 N ms over 0.022 ms: the
   push that passes that in that time; 329.8 N at its peak)'. A short blow's fair push is about two thirds of its peak.

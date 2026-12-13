@@ -142,3 +142,51 @@ test('a blow is not averaged with a light touch before or after it at the same p
   assert.equal(one.length, 1);
   assert.ok(Math.abs(one[0].force[0] / one[0].peak - 2 / Math.PI) < 0.01, `${one[0].force[0]} against ${one[0].peak}`);
 });
+
+// A slide is cut each time it has gone a few millimetres from where it began, so that its push is loaded where it bears
+// then: one blow for a whole slide put a disc running 20 mm down a barrel's wall at the middle of the wall, and a push
+// that turns as it goes round a curve was netted into a smaller one, between the curve's two ends, off the frame
+test('a long slide is loaded where it bears as it goes, not at its middle or netted round a curve', () => {
+  const sys = { body: { ground: { fixed: true }, disc: { fixed: false } } },
+    dt = 1e-6,
+    q = [0, 0, 0];
+  // 20 mm down a straight wall at a steady 10 N
+  let blows = blowsOf(sys);
+  for (let k = 0; k < 2000; k++)
+    blows.step([{ a: 'ground', b: 'disc', at: [0, k * 0.01], force: [10, 0] }], k * dt, dt, q);
+  blows.step([], 2000 * dt, dt, q);
+  const straight = blows.end(dt);
+  assert.ok(straight.length >= 6, `cut as it goes: ${JSON.stringify(straight.map((b) => b.at))}`);
+  assert.ok(
+    straight.every((b) => Math.abs(b.force[0] - 10) < 1e-6 && b.force[1] === 0),
+    'each piece at the steady push',
+  );
+  assert.ok(
+    straight.some((b) => b.at[1] > 17) && straight.some((b) => b.at[1] < 3),
+    'its ends are loaded where they bear',
+  );
+  // Half way round a wall curved at 10 mm, pushed out at a steady 10 N
+  blows = blowsOf(sys);
+  for (let k = 0; k <= 1000; k++) {
+    const a = (Math.PI * k) / 1000;
+    blows.step(
+      [
+        {
+          a: 'ground',
+          b: 'disc',
+          at: [10 * Math.cos(a), 10 * Math.sin(a)],
+          force: [10 * Math.cos(a), 10 * Math.sin(a)],
+        },
+      ],
+      k * dt,
+      dt,
+      q,
+    );
+  }
+  blows.step([], 1001 * dt, dt, q);
+  const curve = blows.end(dt);
+  assert.ok(
+    curve.every((b) => Math.hypot(...b.force) > 9.5 && Math.abs(Math.hypot(...b.at) - 10) < 0.5),
+    `each piece near 10 N, on the wall: ${JSON.stringify(curve.map((b) => [b.at, b.force]))}`,
+  );
+});

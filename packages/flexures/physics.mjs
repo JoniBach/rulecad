@@ -1148,10 +1148,13 @@ export function bend(shape, lines) {
 // A contact that goes on at one place is cut into blows where its push changes in kind, so that a sharp blow is never
 // averaged with a light touch before or after it: where the push, fallen to half its peak or less, stops falling (a
 // pusher strikes its stop, then rests on it), and where it rises from a low to more than twice the peak before that
-// low (a disc resting on a ledge, then struck into it). A squeeze or a slide whose push stays above half its peak is
-// one blow however long it lasts
+// low (a disc resting on a ledge, then struck into it). A squeeze whose push stays above half its peak is one blow
+// however long it lasts; a slide is cut each time it has gone SPAN from where it began, so that its push is loaded
+// where it bears then, not at the middle of the whole slide (a disc running 20 mm down a barrel's wall), and a push
+// that turns as it goes (round a curve) isn't netted into a smaller one between the two ends
 const CLUSTER = 1, // mm
-  FOLLOW = 2; // mm
+  FOLLOW = 2, // mm
+  SPAN = 3; // mm
 export function blowsOf(sys) {
   const fixed = (x) => !!sys.body[x]?.fixed,
     open = [],
@@ -1173,44 +1176,60 @@ export function blowsOf(sys) {
     if (b.peak > 0.05) done.push(b);
   };
   // A new blow at the same place, from time t (the one before is closed)
-  const restart = (b, t) => {
+  const restart = (b, t, at) => {
     close(part(b));
-    Object.assign(b, { start: t, impulse: [0, 0], at: [0, 0], w: 0, steps: 0, peak: 0, fallen: false, low: null });
+    Object.assign(b, {
+      start: t,
+      from: at,
+      impulse: [0, 0],
+      at: [0, 0],
+      w: 0,
+      steps: 0,
+      peak: 0,
+      fallen: false,
+      low: null,
+    });
+  };
+  // One step's contact points put together where they lie within CLUSTER of each other, by what is struck and what
+  // strikes it: each group's push on the fixed body (N), and its centre weighted by the push
+  const groupsOf = (points) => {
+    const groups = [];
+    for (const p of points) {
+      if (fixed(p.a) === fixed(p.b)) continue;
+      const on = fixed(p.a) ? p.a : p.b,
+        by = fixed(p.a) ? p.b : p.a,
+        F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
+        m = Math.hypot(...F);
+      if (m < 1e-9) continue;
+      const near = groups.filter(
+        (gr) =>
+          gr.on === on && gr.by === by && gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
+      );
+      let gr = near[0];
+      if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
+      for (const other of near.slice(1)) {
+        // (a point that joins two groups makes them one)
+        gr.pts.push(...other.pts);
+        gr.force[0] += other.force[0];
+        gr.force[1] += other.force[1];
+        gr.at[0] += other.at[0];
+        gr.at[1] += other.at[1];
+        gr.w += other.w;
+        groups.splice(groups.indexOf(other), 1);
+      }
+      gr.pts.push(p.at);
+      gr.force[0] += F[0];
+      gr.force[1] += F[1];
+      gr.at[0] += p.at[0] * m;
+      gr.at[1] += p.at[1] * m;
+      gr.w += m;
+    }
+    return groups;
   };
   return {
     // One step's contact points (each { a, b, at, force }: the push on a's point, out of b), at time t, with the state q
     step(points, t, dt, q) {
-      const groups = [];
-      for (const p of points) {
-        if (fixed(p.a) === fixed(p.b)) continue;
-        const on = fixed(p.a) ? p.a : p.b,
-          by = fixed(p.a) ? p.b : p.a,
-          F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
-          m = Math.hypot(...F);
-        if (m < 1e-9) continue;
-        const near = groups.filter(
-          (gr) =>
-            gr.on === on && gr.by === by && gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
-        );
-        let gr = near[0];
-        if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
-        for (const other of near.slice(1)) {
-          // (a point that joins two groups makes them one)
-          gr.pts.push(...other.pts);
-          gr.force[0] += other.force[0];
-          gr.force[1] += other.force[1];
-          gr.at[0] += other.at[0];
-          gr.at[1] += other.at[1];
-          gr.w += other.w;
-          groups.splice(groups.indexOf(other), 1);
-        }
-        gr.pts.push(p.at);
-        gr.force[0] += F[0];
-        gr.force[1] += F[1];
-        gr.at[0] += p.at[0] * m;
-        gr.at[1] += p.at[1] * m;
-        gr.w += m;
-      }
+      const groups = groupsOf(points);
       const going = new Set();
       for (const gr of groups.sort((x, y) => Math.hypot(...y.force) - Math.hypot(...x.force))) {
         const at = [gr.at[0] / gr.w, gr.at[1] / gr.w],
@@ -1224,10 +1243,23 @@ export function blowsOf(sys) {
         b = b?.x;
         if (!b)
           open.push(
-            (b = { on: gr.on, by: gr.by, start: t, impulse: [0, 0], at: [0, 0], w: 0, steps: 0, peak: 0, low: null }),
+            (b = {
+              on: gr.on,
+              by: gr.by,
+              start: t,
+              from: at,
+              impulse: [0, 0],
+              at: [0, 0],
+              w: 0,
+              steps: 0,
+              peak: 0,
+              low: null,
+            }),
           );
+        else if (Math.hypot(at[0] - b.from[0], at[1] - b.from[1]) > SPAN)
+          restart(b, t, at); // (gone SPAN from where it began: what follows is loaded where it bears then)
         else if (b.fallen && F >= b.prev)
-          restart(b, t); // (fallen to half its peak or less, and no longer falling: what follows is a blow of its own)
+          restart(b, t, at); // (fallen to half its peak or less, and no longer falling: what follows is a blow of its own)
         else if (F > b.prev && b.low && F > 2 * b.low.peak) {
           // (risen from a low to more than twice what came before it: what came before is a blow of its own)
           const was = b.low;
@@ -1237,6 +1269,7 @@ export function blowsOf(sys) {
           b.w -= was.w;
           b.steps -= was.steps;
           b.start = was.end + dt;
+          b.from = at;
           b.low = null;
         }
         going.add(b);
