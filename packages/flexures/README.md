@@ -773,7 +773,10 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   straps over and under it) is left out: neither what pushes on it nor a spring rooted on it loads the plate, and the
   finding names such springs (`untied`), as does the warning that the frame is not held. A spring rooted, or a push
   landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
-  (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess. The
+  (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess. A
+  spring rooted in its flexure's own base block (a guide's), where that block sits on the frame, bears on the frame
+  through the block and is not counted as moved; nor is a flexure's push, which the physics measures at the middle of
+  its beam, by more than half the beam's thickness. The
   `lamina.frame` finding says when (the step, and how far through it, or how long into the shot) and what loaded the
   frame then, and how hard: for a blow, its impulse, how long it lasted and its peak. `check.frame: false` turns it
   off.

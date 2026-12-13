@@ -371,10 +371,63 @@ export async function checksStage({
                     }
                 return best ? best.p : p;
               };
-              // (a load on the frame's face, in a cell the frame only touches, is where it is: one off the frame was moved)
-              const movedBy = (p, P) => {
-                const { i, j } = cellAt(p);
-                return fill[j * nx + i] > 1e-6 ? 0 : Math.hypot(P[0] - p[0], P[1] - p[1]);
+              // (a load on the frame's face, in a cell the frame only touches, is where it is: one off the frame was moved.
+              // Two are where the frame bears though they are off it: a spring rooted in its own base block, and a
+              // flexure's push, measured at its beam's middle)
+              const movedBy = (L, P) => {
+                const p = L.at,
+                  { i, j } = cellAt(p);
+                if (fill[j * nx + i] > 1e-6 || (L.kind === 'spring' && inOwnBlock(L.by, p))) return 0;
+                const d = Math.hypot(P[0] - p[0], P[1] - p[1]);
+                return L.kind === 'contact' && halfOf[L.by] ? Math.max(0, d - halfOf[L.by]) : d;
+              };
+              // Each flexure's half thickness, its thickest beam's: where it touches something, the physics measures the
+              // push at the beam's middle, this far from the face it pushes on
+              const halfOf = {};
+              for (const e of sim.sys?.elements || []) {
+                const n = sim.beamOf[e.beam];
+                halfOf[n] = Math.max(halfOf[n] ?? 0, e.t / 2);
+              }
+              // A flexure's own blocks (a guide's base, a hinge's ends): its shape where it is thicker than its beams, the
+              // beams opened out of it (shrunk by a little over half their thickness, then grown back). A spring rooted in
+              // its own base block, where that block stands on the frame, bears on the frame through the block, which is as
+              // stiff as the frame: the root is on the frame, not moved. The block is followed cell by cell from the root to
+              // the frame, so a block standing in the air, with no frame under it, still leaves its root off the frame
+              const blocks = new Map();
+              const inOwnBlock = (n, p) => {
+                if (!blocks.has(n)) {
+                  const F = parts[n]?.shape,
+                    r = (halfOf[n] ?? 0) * 1.1;
+                  const B = F && r > 0 ? grow(shrink(F, r), r) : null;
+                  blocks.set(n, B && !empty(B) ? coverage(grow(B, side / 2), g, x0, y0) : null);
+                }
+                const cov = blocks.get(n);
+                if (!cov) return false;
+                const { i, j } = cellAt(p),
+                  start = j * nx + i;
+                if (!(cov[start] > 1e-6)) return false;
+                const seen = new Uint8Array(g.cells),
+                  queue = [start];
+                seen[start] = 1;
+                while (queue.length) {
+                  const e = queue.pop();
+                  if (fill[e] >= 0.5) return true;
+                  const a = e % nx,
+                    b = (e - a) / nx;
+                  for (const [c, d] of [
+                    [a + 1, b],
+                    [a - 1, b],
+                    [a, b + 1],
+                    [a, b - 1],
+                  ]) {
+                    const k = d * nx + c;
+                    if (c >= 0 && d >= 0 && c < nx && d < ny && !seen[k] && cov[k] > 1e-6) {
+                      seen[k] = 1;
+                      queue.push(k);
+                    }
+                  }
+                }
+                return false;
               };
               const cornersOf = ({ i, j, s, t }) => [
                 [g.node(i, j), (1 - s) * (1 - t), [i, j]],
@@ -498,7 +551,7 @@ export async function checksStage({
                 // Each load to the corners of its cell: the force shared as the point's place in the cell, the moment as a couple
                 for (const L of loads) {
                   const P = solidAt(L.at),
-                    away = movedBy(L.at, P),
+                    away = movedBy(L, P),
                     c = cellAt(P),
                     cs = cornersOf(c),
                     r = cs.map(([, , [i, j]]) => [x0 + i * side - P[0], y0 + j * side - P[1]]),

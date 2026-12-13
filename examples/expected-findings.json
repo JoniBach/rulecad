@@ -906,6 +906,11 @@
           "reason": "the flat action is kept as a record of a poor print, not redrawn: its check finds what the print found (launcher README)"
         },
         {
+          "code": "lamina.frame",
+          "level": "warn",
+          "reason": "the pusher strikes the barrel's roof, which is another layer's part and not in this print, so the frame check puts that push (636 N, 8 ms into the shot) on the nearest part of the frame, 4.70 mm below it, and how the frame bends there is a guess; the flat action is kept as a record of a poor print (launcher README), not redrawn"
+        },
+        {
           "code": "lamina.rigid",
           "level": "warn",
           "reason": "the frame has an arm under 3 mm tied on at one end; the flat action is kept as a record of a poor print (launcher README), not redrawn"

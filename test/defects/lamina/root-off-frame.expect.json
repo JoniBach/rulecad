@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a guide's base block stands in the air beside the frame: its leaves are rooted where there is no frame",
+  "code": "lamina.frame",
+  "level": "warn",
+  "text": "root lands where there is no frame"
+}

@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same guide with its base block on the frame: its roots bear on the frame through the block",
+  "code": "lamina.frame",
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}
