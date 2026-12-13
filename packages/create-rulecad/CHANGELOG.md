@@ -5,6 +5,16 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.7.2: new workspaces get cad 0.16
+
+### Changed
+
+- A new workspace now asks for `@rulecad/cad` 0.16 (`^0.16.0`), with @rulecad/flexures 0.12 and @rulecad/pcb 0.11,
+  whose checks refuse a flexure model given a size left out, check the frame of a firing design with every blow, and
+  check the copper ring round every plated hole. Upgrading: a workspace made before keeps the cad it asked for; raise
+  `@rulecad/cad` in its `package.json` to `^0.16.0` and run `npm install`. A design that passed may then be refused or
+  fail where cad's changelog says. No printed size moves.
+
 ## 0.7.1: follows @rulecad/cad 0.15.0
 
 ### Changed

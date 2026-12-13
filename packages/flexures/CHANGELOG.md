@@ -4,6 +4,119 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.12.0: flexure models refuse a missing size, a safety factor under 1 and impossible geometry by name, where they gave NaN; the frame check counts a flexure's own base block as frame for its roots, and measures a flexure's push from its face; a lamina's frame check loads the shot with every blow, at a fair push, and says where it moved a load
+
+### Changed
+
+- A flexure model given a size left out or misspelt now stops with a message naming the model and the size, where it
+  gave NaN: `leafModel({ length: 40, thick: 1, width: 8 }, pla)` says "leafModel: thickness is needed, a size in mm
+  above 0 (got nothing)". NaN compares false with every limit, so a check on a NaN stiffness or strain passed. This holds
+  for every model the package exports, and for the shapes too, which fell through to a drawing error ("center must be
+  an array" or "wrong number of arguments"). A design that is not an object (`null`, say) and a model given no material
+  are refused by name the same way, where several crashed with a TypeError: `butterflyPivot(null)`, `rollingJoint(null)`,
+  `miuraModel(null)`, `letArray(null)` among them. A serpentine or wave spring with 0 turns, which gave an infinite
+  stiffness, is refused.
+  **Upgrading:** a design that passed a size under another name, or left one out, now stops: give the size the message
+  names. Designs that gave every size answer as before; no printed size moves.
+- `flexureMaterial(rules, { safety })` refuses a safety factor under 1. A factor of 0 made the strain limit infinite,
+  which passed every strain check (`lamina.strain`, `lamina.stop`, `lamina.peak`, `lamina.beams` among them), and one
+  below 0 made a limit no flexure could meet.
+- Geometry that cannot be is refused: `contactLeafModel` with its stop at or past the leaf's tip (it answered a second
+  rate from an overhang below 0), and `notchHingeModel` with a neck as thick as its two notches together (twice the
+  radius) or thicker.
+- `elastica` checks its leaf and material like the models, refuses a force below 0 or not a number (it answered a
+  travel below 0), and follows a leaf only as far as its sums hold: a travel of up to 0.85 of the length and a force of
+  up to 30 EI / L². A travel of 0.9 of the length took 15 s and answered a force of 10³⁰⁶ N; a force past 32 EI / L²
+  answered a travel below 0. Both are refused with the most it takes.
+- `printable` needs a thickness and a width, where it printed "undefined mm thick is NaN lines".
+- A shaped beam's `taper` (0 to 1), `fillet` (0 or more) and `least` (above 0) are checked where they are given, in
+  `leaf`, `fixedGuided`, `beamModel`, `pivotPair`, `parallelGuide` and their models: NaN in one answered a stiffness of
+  NaN. A taper above 1, which the documents never allowed, is refused too.
+- The other shapes and helpers check their sizes by name the same way: `spiralPath`, `pinJoint` (pin and width),
+  `pinJointCheck` (width, and a printer), `leafFlexed`, `travelStop`, `angleStop` (width, the hinge's model, pivot
+  and arm), a folding sheet's living hinge (flex and thickness), and the curves (`curve`, `curvePath`, `curveLines`,
+  `curveSolver`, `curveClearance`: a design that is an object with two points or more). `travelStop` and `angleStop`
+  need a material with a strain limit, where one without put the stops at NaN.
+- `elastica` and `leafFlexed` need what bends the leaf, `{ force }` or `{ travel }`, and say so where it is left out.
+- A beam in `beamSystem` needs its modulus `E`, a number above 0: one left out gave the solve nothing to stand on, and
+  it gave up (converged false) with no word why.
+- `flexureMaterial`'s refusals name it. `miuraModel`'s angle must be a number (a text "60" passed), a split-tooth
+  gear's bore is refused in the gear's own name, and a lattice block's plate must be a finite size.
+- A slip clutch given a friction past 0.6 warns (`clutch.friction`): printed plastic on itself is 0.2 to 0.6, so slip
+  torques worked out at more may read high.
+- Every message prints the value it got as it is: NaN as NaN and Infinity as Infinity, where they read "got null", and
+  a value left out as "got nothing", where it read "got undefined". `said(value)` is that, for a message of your own.
+- A refusal names the model asked for: `xyThetaStageModel` named `xyStageModel`, `letArrayModel` named `letJointModel`,
+  `balancedCellModel` named `curvedCellModel`, `kreslingTubeModel` named `kreslingModel` and `splitToothGearModel`
+  named `gearModel`.
+
+### Added
+
+- `need(what, sizes, material, required)` takes the list of sizes a model cannot do without, and refuses a missing
+  material where the model reads one; `need(what, sizes, required)` checks sizes alone. `said(value)` shows a value as
+  the messages do.
+
+### Fixed
+
+- `forceGaugeModel` given a density drew its gauge for the grams by working out the gauge's sums a second time, which
+  doubled its run time (2.7 s to 5.4 s): it now draws it from the sums it has.
+
+- `lamina.frame` warned that a spring was rooted "where there is no frame" when the spring was rooted in its own base
+  block and that block stood out of the frame it sits on: a parallel guide whose frame reaches only a little way into
+  its base, as the kit's key and latch and the flat launcher are drawn (2.16 to 3.61 mm out). The block is part of the
+  flexure's drawing, not the frame's, so the check took the roots for loads off the frame. A root in the flexure's own
+  block (its shape where it is thicker than its beams), followed through the block to the frame, now counts as on the
+  frame. A block standing in the air, with no frame under it, still leaves its roots off the frame and warns.
+- `lamina.frame` warned that a flexure's push on the frame landed "where there is no frame" when the push was on the
+  frame's face: the physics measures where a flexure touches at the middle of its beam, half the beam's thickness off
+  the face (the kit's wave spring, 0.53 mm). The distance it was moved is now taken less that half thickness.
+  **Upgrading:** a design that had this warning only for these reasons no longer has it; the frame is loaded where it
+  was before, so how far the frame bends, and every pass or fail, are unchanged. No printed size moves.
+
+- `lamina.frame` now loads the frame in the shot with every blow on it. Before, it loaded the frame only at the frames
+  the shot keeps, 0.3 ms apart, so a blow between two of them was never put on the frame: a disc striking a stop for
+  0.02 ms passed, though the stop bent into the next disc waiting on it. The physics now follows each blow on the
+  frame through every step (`fire.blows`: what strikes it, where, its impulse, how long it lasted and its peak), told
+  apart by where it lands, so a disc squeezed between two walls is a blow on each, where its two pushes used to cancel,
+  and so is a part pressed into a pocket it fills, on each wall. Each part's hardest blow at each place, each way it
+  pushes, is a moment of its own, wherever it falls between frames. A contact that goes
+  on at one place is cut where its push changes in kind, so a pusher striking its stop and then resting on it is a
+  blow and a rest, and the blow is not averaged into the rest; so is a part pressed ever harder on its stop and then
+  struck into it. A slide is cut each time it has gone 3 mm, so a disc
+  running down a barrel's wall pushes on the frame where it is then, not all at the middle of its run, and a push that
+  turns round a curve is not netted into a smaller one.
+- A blow loads the frame with its fair push, its impulse over how long it lasted, not the stiff contact's push at one
+  instant held as if steady. The finding says so: 'disc pushing 203.74 N (its blow, 4.480 N ms over 0.022 ms: the
+  push that passes that in that time; 329.8 N at its peak)'. A short blow's fair push is about two thirds of its peak.
+- A spring rooted, or a push landing, where there is no frame used to be put on the nearest frame, up to 12 cells
+  away, with nothing said. The finding now names each one moved and how far (`moved`), and one moved further than two
+  of the plate's cells warns. The warning that the frame is not held now names the springs left out as well.
+- The frame's plate is worked out once for all its moments, and they are solved a few at a time, so the check is
+  quicker with more moments than before and its memory does not grow with them.
+
+For someone upgrading: a design that fires may now fail or warn `lamina.frame` for a blow between frames it passed
+before, or pass where a contact's peak, held, failed it; a flexure rooted off the frame now warns. No printed size
+moves. The frame check is worked out again once (its kept results are not reused).
+
+The kit's launchers (`examples/bench`, `cad check launcher/flat`, `launcher/inline` and `launcher/action`), checked
+before and after this change. No pass or fail changes, and `launcher/flat` gains a warning; what moves:
+
+- `launcher/flat`: `lamina.frame` still fails at the same moment, 9.9 ms into the shot, closing 0.27 mm onto the disc.
+  The most the frame bends goes from 2.53 mm to 3633.72 mm, at 8.0 ms, where the pusher strikes forward into the
+  barrel for 0.054 ms, between two frames: before, that blow was never put on the frame. It lands as two blows, on the
+  lower rail (568.4 N, 27.85 N ms over 0.049 ms, 915.7 N at its peak) and on the barrel's roof (635.7 N, 34.32 N ms over
+  0.054 ms, 1019.0 N at its peak), and the rail stands far from where the frame is held, on a post down to the guard.
+  The figure is the plate's straight-line answer: read it as "this breaks", not as a bend. A new `lamina.frame`
+  warning names two loads moved onto the frame: the roof's push, 4.70 mm (the roof is another layer's, only in the
+  physics, so its push is put on the rail under it), and the spring's root, 3.61 mm (through the guide's own base
+  block, which stands between the leaves and the frame).
+- `launcher/inline`: `lamina.frame` still fails at the same moment, returned to pulled, closing 0.60 mm onto the sear.
+  The most the frame bends goes from 13.30 mm to 43.66 mm, at 4.0 ms into the shot, where the shuttle strikes the frame
+  for 0.046 ms, between two frames (232.3 N, 10.69 N ms, 474.9 N at its peak); before, the most was at 8.1 ms, a kept
+  frame's 122.0 N contact. The finding now says the slide's push was moved 0.61 mm onto the frame (under two cells: no
+  warning).
+- `launcher/action`: no `lamina.frame` finding before or after (it isn't fired), and nothing else moves.
+
 ## 0.11.0: A lamina's geometry can no longer be led to read another file by an option set on every object; The README says snapPin only draws, and where its check is; Torques in N·mm in every model, a buckling check on the slider-crank's joints, and rules materials read as they are
 
 ### Fixed

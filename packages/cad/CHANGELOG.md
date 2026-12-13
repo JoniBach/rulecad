@@ -5,6 +5,19 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.16.0: carries @rulecad/flexures 0.12 and @rulecad/pcb 0.11, whose checks now refuse or fail some designs that passed
+
+### Changed
+
+- cad now asks for `@rulecad/flexures` 0.12 and `@rulecad/pcb` 0.11. Through them, `cad check` may now stop or fail a
+  design that passed: a flexure model given a size left out or misspelt, or a safety factor under 1, is refused with a
+  message naming the size; `lamina.frame` loads a firing design's frame with every blow, so may fail or warn where it
+  passed; and a board with a thin copper ring round a slotted plated hole, or round a hole in a rectangular or oval
+  pad, now fails the ring check. Their changelogs say what moved and why.
+  **Upgrading:** this is a new minor version, not a patch, so that a workspace asking for `^0.15.0` is not moved onto
+  these stricter checks without asking. Raise `@rulecad/cad` to `^0.16.0` and run `npm install`; then give any size a
+  refusal names, and widen a pad the ring check names. No printed size moves.
+
 ## 0.15.0: A design file outside a project's objects folder is refused before it runs
 
 ### Fixed
