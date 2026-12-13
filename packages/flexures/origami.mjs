@@ -13,7 +13,7 @@
 // stops when the panels either side meet (its pinch). Units: mm, N, MPa; angles in degrees, as a pose's.
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
-import { need, materialOf, strainVerdict } from './core.mjs';
+import { need, materialOf, strainVerdict, said } from './core.mjs';
 
 const { polygon, polyhedron } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -37,21 +37,21 @@ const unit = (a) => {
  *   it and thickness thick (t, under h) */
 
 function check(what, p) {
-  need(what, { length: p?.a, width: p?.b });
-  if (!(p.angle > 0 && p.angle < 90))
+  need(what, p, ['a', 'b']);
+  if (!(typeof p.angle === 'number' && p.angle > 0 && p.angle < 90))
     throw refuse(
       'miura.angle',
-      `${what}: the facets' angle is between 0 and 90 degrees, not either (got ${JSON.stringify(p.angle)})`,
+      `${what}: the facets' angle is between 0 and 90 degrees, not either (got ${said(p.angle)})`,
     );
   for (const k of ['rows', 'columns'])
     if (!(Number.isInteger(p[k]) && p[k] >= 1))
-      throw refuse('miura.count', `${what}: ${k} is a whole number of facets, 1 or more (got ${JSON.stringify(p[k])})`);
+      throw refuse('miura.count', `${what}: ${k} is a whole number of facets, 1 or more (got ${said(p[k])})`);
   if (p.hinge !== undefined) {
-    need(`${what}: hinge`, { flex: p.hinge?.flex, thickness: p.hinge?.thickness });
+    need(`${what}: hinge`, p.hinge, ['flex', 'thickness']);
     if (!(p.thickness > p.hinge.thickness))
       throw refuse(
         'miura.web',
-        `${what}: the web (${p.hinge.thickness} mm) is thinner than the panels (thickness ${JSON.stringify(p.thickness)} mm)`,
+        `${what}: the web (${p.hinge.thickness} mm) is thinner than the panels (thickness ${said(p.thickness)} mm)`,
       );
   }
 }
@@ -115,7 +115,7 @@ export function miuraModel(p, m) {
     if (!(fold >= 0 && fold < 90))
       throw refuse(
         'miura.fold',
-        `miuraModel: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (folded flat) (got ${JSON.stringify(fold)})`,
+        `miuraModel: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (folded flat) (got ${said(fold)})`,
       );
     const v = vertsAt(p, rad(fold)),
       c = cell(p, rad(fold)),
@@ -232,7 +232,7 @@ export function miura(p, fold = 0) {
   if (!(fold >= 0 && fold < 90))
     throw refuse(
       'miura.fold',
-      `miura: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (got ${JSON.stringify(fold)})`,
+      `miura: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (got ${said(fold)})`,
     );
   const v = vertsAt(p, rad(fold)),
     h = p.thickness,
@@ -306,6 +306,22 @@ function foldsK(n, R, h, phi) {
   return { side: turn(upper(((i) => (i + n - 1) % n)(0)), lower(0)), diagonal: turn(lower(0), upper(0)) };
 }
 
+// A Kresling cell's sides, radius, height and twist, refused in the name of what was asked for (the cell, or a tube)
+function checkCell(what, p) {
+  if (!p || typeof p !== 'object')
+    throw refuse('kresling.input', `${what}: a Kresling cell is { sides, radius, height, twist } (got ${said(p)})`);
+  const n = p.sides;
+  if (!(Number.isInteger(n) && n >= 3 && n <= 12))
+    throw refuse('kresling.sides', `${what}: sides is a whole number from 3 to 12 (got ${said(n)})`);
+  need(what, p, ['radius', 'height']);
+  const al = (2 * Math.PI) / n,
+    phi0 = rad(p.twist);
+  if (!(typeof p.twist === 'number' && phi0 > al / 2 && phi0 < Math.PI / 2 + al / 2))
+    throw refuse(
+      'kresling.twist',
+      `${what}: twist is the top's turn, between ${(deg(al) / 2).toFixed(1)} and ${(90 + deg(al) / 2).toFixed(1)} degrees for ${n} sides (half a side's turn to a quarter turn past it; got ${said(p.twist)})`,
+    );
+}
 /**
  * The Kresling fold: a tube of 2n triangles between two n-sided polygons, the top turned against the bottom. Its
  * triangles' sides are fixed by one stable state (height, twist), and with the same sides it stands again at a
@@ -331,24 +347,12 @@ function foldsK(n, R, h, phi) {
  *   material's limit
  */
 export function kreslingModel(p, m) {
-  if (!p || typeof p !== 'object')
-    throw refuse(
-      'kresling.input',
-      `kreslingModel: a Kresling cell is { sides, radius, height, twist } (got ${JSON.stringify(p)})`,
-    );
-  const n = p.sides;
-  if (!(Number.isInteger(n) && n >= 3 && n <= 12))
-    throw refuse('kresling.sides', `kreslingModel: sides is a whole number from 3 to 12 (got ${JSON.stringify(n)})`);
-  need('kreslingModel', { radius: p.radius, length: p.height });
-  const R = p.radius,
+  checkCell('kreslingModel', p);
+  const n = p.sides,
+    R = p.radius,
     h0 = p.height,
     al = (2 * Math.PI) / n,
     phi0 = rad(p.twist);
-  if (!(typeof p.twist === 'number' && phi0 > al / 2 && phi0 < Math.PI / 2 + al / 2))
-    throw refuse(
-      'kresling.twist',
-      `kreslingModel: twist is the top's turn, between ${(deg(al) / 2).toFixed(1)} and ${(90 + deg(al) / 2).toFixed(1)} degrees for ${n} sides (half a side's turn to a quarter turn past it; got ${JSON.stringify(p.twist)})`,
-    );
   const a2 = h0 * h0 + 2 * R * R * (1 - Math.cos(phi0)),
     b2 = h0 * h0 + 2 * R * R * (1 - Math.cos(phi0 - al)),
     s = 2 * R * Math.sin(al / 2);
@@ -371,7 +375,7 @@ export function kreslingModel(p, m) {
     m = materialOf('kreslingModel', m, { optional: true });
   }
   if (m && p.panel) {
-    need('kreslingModel: panel', { thickness: p.panel.thickness });
+    need('kreslingModel: panel', p.panel, ['thickness']);
     // a bar's stiffness: E × panel thickness × its triangle's height to that side / the side's length (an estimate)
     const area = 0.5 * s * y0,
       ka = (m.E * p.panel.thickness * ((2 * area) / Math.sqrt(a2))) / Math.sqrt(a2),
@@ -409,7 +413,7 @@ export function kreslingModel(p, m) {
     };
     out.at = (h) => {
       if (!(typeof h === 'number' && h > 0))
-        throw refuse('kresling.height', `kreslingModel: a height is above 0 mm (got ${JSON.stringify(h)})`);
+        throw refuse('kresling.height', `kreslingModel: a height is above 0 mm (got ${said(h)})`);
       const phi = best(h),
         e = 1e-5 * h0,
         energy = U(h, phi),
@@ -434,7 +438,7 @@ export function kreslingModel(p, m) {
     }
   }
   if (p.hinge) {
-    need('kreslingModel: hinge', { flex: p.hinge.flex, thickness: p.hinge.thickness });
+    need('kreslingModel: hinge', p.hinge, ['flex', 'thickness']);
     out.web = states.map((st) => {
       const fold = Math.max(st.folds.side, st.folds.diagonal),
         strain = (p.hinge.thickness * rad(fold)) / (2 * p.hinge.flex);
@@ -456,14 +460,14 @@ function checkW(what, p) {
   if (!p || typeof p !== 'object')
     throw refuse(
       'waterbomb.input',
-      `${what}: a waterbomb is { sides, radius, thickness, hinge: { flex, thickness } } (got ${JSON.stringify(p)})`,
+      `${what}: a waterbomb is { sides, radius, thickness, hinge: { flex, thickness } } (got ${said(p)})`,
     );
   if (!(Number.isInteger(p.sides) && p.sides >= 3 && p.sides <= 8))
-    throw refuse('waterbomb.sides', `${what}: sides is a whole number from 3 to 8 (got ${JSON.stringify(p.sides)})`);
-  need(what, { radius: p.radius, thickness: p.thickness });
+    throw refuse('waterbomb.sides', `${what}: sides is a whole number from 3 to 8 (got ${said(p.sides)})`);
+  need(what, p, ['radius', 'thickness']);
   if (!p.hinge || typeof p.hinge !== 'object')
     throw refuse('waterbomb.web', `${what}: give its creases a hinge: { flex, thickness } (the web under each crease)`);
-  need(`${what}: hinge`, { flex: p.hinge.flex, thickness: p.hinge.thickness });
+  need(`${what}: hinge`, p.hinge, ['flex', 'thickness']);
   if (!(p.thickness > p.hinge.thickness))
     throw refuse(
       'waterbomb.web',
@@ -536,7 +540,7 @@ export function waterbombModel(p, m, o = {}) {
     if (!(typeof fold === 'number' && fold >= 0 && fold <= end + 1e-9))
       throw refuse(
         'waterbomb.fold',
-        `waterbombModel: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (the side creases hanging straight down) (got ${JSON.stringify(fold)})`,
+        `waterbombModel: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (the side creases hanging straight down) (got ${said(fold)})`,
       );
     const { em, c, m: s } = waterbombAt(n, rad(Math.min(fold, end))),
       nrm = (a, b) => unit(cross(a, b)),
@@ -649,7 +653,7 @@ export function waterbomb(p, fold = 0) {
   if (!(typeof fold === 'number' && fold >= 0 && fold <= end + 1e-9))
     throw refuse(
       'waterbomb.fold',
-      `waterbomb: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (got ${JSON.stringify(fold)})`,
+      `waterbomb: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (got ${said(fold)})`,
     );
   const { c, m: s } = waterbombAt(n, rad(Math.min(fold, end))),
     parts = [];
@@ -711,16 +715,17 @@ function checkKT(what, p) {
   if (!p || typeof p !== 'object')
     throw refuse(
       'kresling.input',
-      `${what}: a Kresling tube is { sides, radius, height, twist, wall, panel: { thickness }, hinge: { flex } } (got ${JSON.stringify(p)})`,
+      `${what}: a Kresling tube is { sides, radius, height, twist, wall, panel: { thickness }, hinge: { flex } } (got ${said(p)})`,
     );
-  need(what, { thickness: p.wall });
+  checkCell(what, p);
+  need(what, p, ['radius', 'height', 'wall']);
   if (!p.panel || !p.hinge)
     throw refuse(
       'kresling.web',
       `${what}: give the panels' thickness (panel: { thickness }) and each crease's web (hinge: { flex })`,
     );
-  need(`${what}: panel`, { thickness: p.panel.thickness });
-  need(`${what}: hinge`, { flex: p.hinge.flex });
+  need(`${what}: panel`, p.panel, ['thickness']);
+  need(`${what}: hinge`, p.hinge, ['flex']);
   if (!(p.panel.thickness > p.wall))
     throw refuse(
       'kresling.web',

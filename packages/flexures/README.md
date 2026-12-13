@@ -40,6 +40,13 @@ given by mistake.
 Every model judges a strain the same way: it passes with the strain at half the limit or less (a margin of 2: a print is
 often weaker than its data sheet), warns from there to the limit, and fails over it.
 
+A size left out, misspelt or not a number is refused by name, where it would give NaN (which compares false with
+every limit, so a check would pass it): `leafModel({ length: 40, thick: 1, width: 8 }, pla)` stops with "leafModel:
+thickness is needed, a size in mm above 0 (got nothing)". So does a design that is not an object, a model given no
+material, and geometry that cannot be (a contact leaf's stop at or past its tip, a notch hinge's neck as thick as its
+two notches). A value shown in a message is shown as it is: NaN as NaN, not null. `need(what, sizes, material,
+required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do.
+
 ## The flexures
 
 | | Shape | Stiffness | Strain at travel δ |
@@ -122,7 +129,10 @@ along x, and it stiffens. `elastica(leaf, material, { force })` or `{ travel }` 
 with its exact curvature along the leaf (Bisshopp and Drucker 1945), and gives the tip's travel, how much it has
 shortened and turned, the strain at the root, and the secant stiffness. `leafFlexed(leaf, material, load)` draws the
 leaf bent, for a picture of the spring at work or a fit check at full travel. Checked against the published values:
-tip travel 0.3017 and 0.4935 of the length at load parameters PL²/EI of 1 and 2.
+tip travel 0.3017 and 0.4935 of the length at load parameters PL²/EI of 1 and 2. It follows the leaf until its tip has
+turned nearly square to the push: a travel of up to 0.85 of the length, a force of up to 30 EI / L². Past that, and a
+force below 0, are refused by name (past it the sums ran away: a travel of 0.9 of the length took 15 s to answer a
+force of 10³⁰⁶ N).
 
 ```js
 elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 }); // the PLA above
@@ -479,7 +489,8 @@ its weaker way's slip torque, under the twice `clutch.torque` asks.
   it takes forward. On a steep flank or a long arm the push along the bore can hold the arms out faster than it
   pushes them in: turned that way the clutch never slips, its torque that way is `Infinity`, and `clutch.lock` fails
   (on the clutch above, flanks of 55° lock forward; arms of 50° in place of 75° slip again). Friction between printed plastics is 0.2 to 0.6, so `torque` (what it must carry) passes only at
-  twice that under the smaller slip torque. A flank at or past atan(1 / μ) never slips, and is refused by name.
+  twice that under the smaller slip torque. A flank at or past atan(1 / μ) never slips, and is refused by name. A
+  friction past 0.6 warns (`clutch.friction`): the slip torques are worked out at it, but a print seldom has it.
 
 | Formula | Where it is used | Source |
 |---|---|---|
@@ -621,7 +632,8 @@ size.forTravel('parallelGuide', { travel: 12, energy: 50, width: 14, material: p
 
 `flexureMaterial(rules)` makes the material from its rule set's `modulus` and `strength`: the strain it may see is its
 strength over its modulus (where it starts to yield) over a safety factor (1.5). That ratio is the figure of merit for
-flexures: PLA's is about 1.5%, PETG's 1.9%, nylon's higher. A flexure sized at a strain past it bends for good.
+flexures: PLA's is about 1.5%, PETG's 1.9%, nylon's higher. A flexure sized at a strain past it bends for good. A safety
+factor under 1 is refused: it would allow more than the yield strain (and 0 would allow any strain at all).
 
 ## Lamina mechanisms
 

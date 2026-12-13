@@ -10,7 +10,7 @@
 // strain(θ) take radians, as the package's other hinges do. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
-import { letJointModel, need, materialOf } from './core.mjs';
+import { letJointModel, need, materialOf, said } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 
 const { cuboid, cylinder, polygon } = jscad.primitives;
@@ -31,15 +31,24 @@ const TOUCH = 1e-3; // mm³: an overlap smaller than this is rounding, not a cla
  *   each series joint `land` apart (the rigid strip between two joints; default twice the bar, at least 2 mm) */
 
 function letCheck(what, p) {
+  if (!p || typeof p !== 'object')
+    throw refuse(
+      'let.input',
+      `${what}: a LET array is { width, thickness, bar, slot, bridge, series?, parallel? } in mm (got ${said(p)})`,
+    );
   // its own sizes first, so they are refused as let.size; need() then checks the rest (it names slot too, without a code)
   for (const k of ['slot', 'bridge'])
-    if (!(p[k] > 0)) throw refuse('let.size', `${what}: ${k} is a size above 0 (got ${JSON.stringify(p[k])})`);
-  need(what, p);
+    if (!(p[k] > 0))
+      throw refuse(
+        'let.size',
+        `${what}: ${k} is ${p[k] === undefined ? 'needed, ' : ''}a size above 0 (got ${said(p[k])})`,
+      );
+  need(what, p, ['width', 'thickness', 'bar']);
   for (const k of ['series', 'parallel'])
     if (p[k] !== undefined && !(Number.isInteger(p[k]) && p[k] >= 1))
-      throw refuse('let.count', `${what}: ${k} is a whole number of joints, 1 or more (got ${JSON.stringify(p[k])})`);
+      throw refuse('let.count', `${what}: ${k} is a whole number of joints, 1 or more (got ${said(p[k])})`);
   if (p.land !== undefined && !(p.land > 0))
-    throw refuse('let.size', `${what}: land is a size above 0 (got ${JSON.stringify(p.land)})`);
+    throw refuse('let.size', `${what}: land is a size above 0 (got ${said(p.land)})`);
   if (!(p.width > 3 * p.bridge))
     throw refuse(
       'let.bridge',
@@ -241,11 +250,10 @@ const overlaps = (A, B) =>
 
 // The sheet worked out: each hinge's frame and pins, the bodies (panels, and an array's lands), the tree
 function layout(S, what) {
-  if (!(S && S.thickness > 0))
-    throw refuse(
-      'fold.thickness',
-      `${what}: the sheet needs a thickness above 0 mm (got ${JSON.stringify(S?.thickness)})`,
-    );
+  if (!S || typeof S !== 'object')
+    throw refuse('fold.input', `${what}: a sheet is { thickness, panels, hinges } (got ${said(S)})`);
+  if (!(S.thickness > 0))
+    throw refuse('fold.thickness', `${what}: the sheet needs a thickness above 0 mm (got ${said(S?.thickness)})`);
   const names = Object.keys(S.panels || {});
   if (!names.length) throw refuse('fold.panels', `${what}: a sheet needs panels: { name: [[x, y], ...] }`);
   for (const n of names)
@@ -263,13 +271,13 @@ function layout(S, what) {
     seen = new Set();
   for (const g of S.hinges || []) {
     if (!g || typeof g.name !== 'string' || seen.has(g.name))
-      throw refuse('fold.hinge', `${what}: every hinge needs a name of its own (got ${JSON.stringify(g?.name)})`);
+      throw refuse('fold.hinge', `${what}: every hinge needs a name of its own (got ${said(g?.name)})`);
     seen.add(g.name);
     for (const k of ['from', 'to'])
       if (!names.includes(g[k]))
         throw refuse(
           'fold.hinge',
-          `${what}: hinge ${g.name}'s ${k} panel ${JSON.stringify(g[k])} is not one of the panels (${names.join(', ')})`,
+          `${what}: hinge ${g.name}'s ${k} panel ${said(g[k])} is not one of the panels (${names.join(', ')})`,
         );
     if (!(Array.isArray(g.at) && g.at.length === 2 && g.at.every((q) => q.length === 2 && q.every(Number.isFinite))))
       throw refuse('fold.hinge', `${what}: hinge ${g.name} needs its line, at: [[x0, y0], [x1, y1]]`);
@@ -303,7 +311,7 @@ function layout(S, what) {
           `${what}: hinge ${g.name}'s joints span ${+along.toFixed(3)} mm along a line ${+len.toFixed(3)} mm long: fewer in parallel, or narrower`,
         );
     } else {
-      need(`${what}: hinge ${g.name}`, g.living);
+      need(`${what}: hinge ${g.name}`, g.living, ['flex', 'thickness']);
       if (!(g.living.thickness < h))
         throw refuse(
           'fold.web',
@@ -367,7 +375,7 @@ function layout(S, what) {
   if (lost.length)
     throw refuse(
       'fold.tree',
-      `${what}: ${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} joined to the root ${root} by no hinge`,
+      `${what}: ${S.hinges === undefined ? 'hinges is needed, the list of hinges between its panels: ' : ''}${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} joined to the root ${root} by no hinge`,
     );
   return { h, root, names, hinges, parent, order };
 }
@@ -383,7 +391,7 @@ function bodiesAt(Lo, folds, what) {
     const g = Lo.parent[n],
       a = folds?.[g.name] ?? 0;
     if (!Number.isFinite(a))
-      throw refuse('fold.pose', `${what}: hinge ${g.name}'s fold is a number of degrees (got ${JSON.stringify(a)})`);
+      throw refuse('fold.pose', `${what}: hinge ${g.name}'s fold is a number of degrees (got ${said(a)})`);
     let t = T[g.from];
     g.at.forEach((q, k) => {
       t = compose(t, about(q, g.u, (g.sign * rad(a)) / g.at.length));
@@ -618,12 +626,9 @@ export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}
   if (!poses || typeof poses !== 'object' || !Object.keys(poses).length)
     throw refuse('fold.pose', 'foldCheck: give the poses to check, { name: { hinge: degrees } }');
   if (!(clearance >= 0))
-    throw refuse(
-      'fold.clearance',
-      `foldCheck: the clearance is a gap of 0 mm or more (got ${JSON.stringify(clearance)})`,
-    );
+    throw refuse('fold.clearance', `foldCheck: the clearance is a gap of 0 mm or more (got ${said(clearance)})`);
   if (!(Number.isInteger(steps) && steps >= 1))
-    throw refuse('fold.steps', `foldCheck: steps is a whole number, 1 or more (got ${JSON.stringify(steps)})`);
+    throw refuse('fold.steps', `foldCheck: steps is a whole number, 1 or more (got ${said(steps)})`);
   const model = foldSheetModel(S, m),
     W = await ready(),
     h = Lo.h,

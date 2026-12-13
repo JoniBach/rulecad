@@ -845,7 +845,7 @@ export async function lamina(spec) {
     for (const [k, q] of Object.entries(v || {}))
       if (typeof q !== 'number' || !Number.isFinite(q))
         throw new Error(
-          `state ${s}: ${k} is ${JSON.stringify(q)}, not a number (how far the joint moves, mm or degrees)`,
+          `state ${s}: ${k} is ${flexures.said(q)}, not a number (how far the joint moves, mm or degrees)`,
         );
   const states = { rest: {}, ...(spec.states || {}) },
     state = (s) => {
@@ -2034,16 +2034,25 @@ export async function lamina(spec) {
  * @param {{ safety?: number }} [o] (default 1.5)
  */
 export function flexureMaterial(rules, { safety = 1.5 } = {}) {
+  // a safety factor divides the strain a material yields at: under 1 it allows more than that (0 allows any strain at
+  // all, and an infinite limit passes every strain check), below 0 it makes a limit no flexure can meet
+  if (!(typeof safety === 'number' && Number.isFinite(safety) && safety >= 1))
+    throw new Error(
+      `flexureMaterial: safety is a factor of 1 or more, the strain it yields at over the strain a flexure may see (got ${flexures.said(safety)}): 1.5 is the default`,
+    );
   const { modulus, strength, name, density, flex_strain } = asMaterial(rules) ?? {};
-  if (!(modulus > 0) || !(strength > 0)) throw new Error('a flexure material needs its modulus and strength (MPa)');
+  if (!(modulus > 0) || !(strength > 0))
+    throw new Error(
+      `flexureMaterial: a flexure material needs its modulus and strength in MPa, as a rule set gives them (got ${flexures.said(modulus)} and ${flexures.said(strength)})`,
+    );
   if (flex_strain !== undefined && !(flex_strain > 0 && flex_strain < flexures.STRAIN_CAP))
     throw new Error(
-      `a flexure material's flex_strain is the strain a flexure in it is sized to, a fraction above 0 and under ${flexures.STRAIN_CAP}: 0.25 for 25% (got ${JSON.stringify(flex_strain)})`,
+      `flexureMaterial: a flexure material's flex_strain is the strain a flexure in it is sized to, a fraction above 0 and under ${flexures.STRAIN_CAP}: 0.25 for 25% (got ${flexures.said(flex_strain)})`,
     );
   const yieldStrain = strength / modulus;
   if (flex_strain === undefined && yieldStrain > flexures.STRAIN_CAP)
     throw new Error(
-      `a flexure material with a strength over its modulus of ${yieldStrain.toFixed(2)} is a rubber, whose stiffness does not hold that far: give its flex_strain (the rule set's), the strain a flexure in it is sized to`,
+      `flexureMaterial: a flexure material with a strength over its modulus of ${yieldStrain.toFixed(2)} is a rubber, whose stiffness does not hold that far: give its flex_strain (the rule set's), the strain a flexure in it is sized to`,
     );
   return {
     E: modulus,

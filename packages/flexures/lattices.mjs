@@ -14,7 +14,7 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { frame, subdivide } from '@rulecad/fea/frame';
-import { materialOf, printerOf } from './core.mjs';
+import { materialOf, printerOf, said } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -24,7 +24,6 @@ const { extrudeLinear } = jscad.extrusions;
 const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
-const said = (v) => JSON.stringify(v) ?? String(v);
 const positive = (what, p, keys) => {
   for (const k of keys)
     if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
@@ -167,7 +166,7 @@ function blockOf(what, p) {
   const { l, h, t, s, dx } = cell,
     plate = p.plate ?? 3,
     fillet = p.fillet ?? t / 2;
-  if (!(typeof plate === 'number' && plate > 0))
+  if (!(typeof plate === 'number' && Number.isFinite(plate) && plate > 0))
     refuse('lattice.size', `${what}: plate is each plate's thickness, a size above 0 mm (got ${said(plate)})`);
   if (!(typeof fillet === 'number' && fillet >= 0))
     refuse('lattice.size', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`);

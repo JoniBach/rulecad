@@ -7,7 +7,7 @@
 // The modules that build on this one import it; it imports only core.mjs and beams.mjs, so there is no loop (#278).
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
-import { beamProfile } from './core.mjs';
+import { beamProfile, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 
 const { circle, polygon } = jscad.primitives;
@@ -56,7 +56,7 @@ export const TORQUE_LEAST = 0.5;
 export function torqueNmm(what, says, v) {
   const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code: 'flexure.torque' });
   if (!(typeof v === 'number' && Number.isFinite(v) && v > 0))
-    throw refuse(`torque is ${says} in N·mm, above 0 (got ${JSON.stringify(v)})`);
+    throw refuse(`torque is ${says} in N·mm, above 0 (got ${said(v)})`);
   if (v < TORQUE_LEAST)
     throw refuse(
       `torque is ${says} in N·mm (newton millimetres): ${v} N·mm shows as 0 N·m, too little to drive ` +
@@ -72,7 +72,7 @@ export function torqueNmm(what, says, v) {
 export function size(what, o, k, label = k, d) {
   const v = o?.[k] ?? d;
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0)
-    throw new Error(`${what}: ${label} is a size above 0 (got ${JSON.stringify(o?.[k])})`);
+    throw new Error(`${what}: ${label} is a size above 0 (got ${said(o?.[k])})`);
   return v;
 }
 
@@ -91,7 +91,7 @@ export function flexOf(what, flex, knuckle) {
     r = flex.fillet ?? 1;
   if (!(typeof r === 'number' && r >= 0))
     throw new Error(
-      `${what}: flex.fillet is the round where a joint's flexure meets its knuckle, 0 or more (got ${JSON.stringify(flex.fillet)})`,
+      `${what}: flex.fillet is the round where a joint's flexure meets its knuckle, 0 or more (got ${said(flex.fillet)})`,
     );
   if (2 * r >= l)
     throw new Error(

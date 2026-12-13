@@ -19,7 +19,7 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { grid, analyse } from '@rulecad/fea';
-import { materialOf, printerOf } from './core.mjs';
+import { materialOf, printerOf, said } from './core.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -29,7 +29,6 @@ const { extrudeLinear } = jscad.extrusions;
 const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
-const said = (v) => JSON.stringify(v) ?? String(v);
 const DEG = Math.PI / 180;
 const size = (what, p, k, text) => {
   if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))

@@ -253,7 +253,8 @@ const MORE = {
     f.kirigamiFindings({ ...sheet, stretch: 0.4 }, printer, m, f.rotatingSquaresModel(sheet, petg)),
   latticeFindings: (m) => f.latticeFindings({ ...block, travel: 1 }, printer, m, f.latticeBlockModel(block, petg)),
   tubeFourBarFindings: (m) => f.tubeFourBarFindings({ ...tube, turn: 5 }, printer, m, f.tubeFourBarModel(tube, petg)),
-  printable: (m) => f.printable({ thickness: 0.84, width: 6, travel: 1 }, printer, m, f.leafModel(flex, petg)),
+  printable: (m) =>
+    f.printable({ thickness: 0.84, width: 6, travel: 1 }, printer, m, f.leafModel({ ...flex, width: 6 }, petg)),
 };
 
 test('the sheet, cell, lattice and developable models, their findings and printable refuse the same wrong units', () => {

@@ -61,6 +61,11 @@ export function beamSystem({ bodies, beams, pins = [], segments = 16 }) {
       inertia: b.inertia ?? 0,
     };
   for (const bm of beams) {
+    // its modulus: one left out gave every element no stiffness, and the solve gave up with no word why
+    if (!(typeof bm.E === 'number' && Number.isFinite(bm.E) && bm.E > 0))
+      throw new Error(
+        `beam ${bm.name}: E is its material's modulus, a number above 0 in MPa (got ${bm.E === undefined ? 'nothing' : String(bm.E)})`,
+      );
     // The path, cut into elements: at least `segments` along the whole, each span in proportion to its length
     const spans = bm.path.length - 1,
       lengths = bm.path.slice(1).map((p, i) => Math.hypot(p[0] - bm.path[i][0], p[1] - bm.path[i][1])),

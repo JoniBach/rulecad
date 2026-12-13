@@ -19,7 +19,7 @@
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { pinModel, holeModel } from '@rulecad/fixings';
-import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
@@ -95,10 +95,10 @@ function youngLayout(p, what) {
   ])
     if (!(typeof v === 'number' && v > 0 && v < 180))
       throw new Error(
-        `${what}: ${k} is the arm's direction at rest in degrees, above 0 and under 180 (got ${JSON.stringify(p[k])}): both arms stand on the same side of the pins' line`,
+        `${what}: ${k} is the arm's direction at rest in degrees, above 0 and under 180 (got ${said(p[k])}): both arms stand on the same side of the pins' line`,
       );
   if (!(typeof r === 'number' && r >= 0))
-    throw new Error(`${what}: fillet is the arms' rounds, 0 or more (got ${JSON.stringify(p.fillet)})`);
+    throw new Error(`${what}: fillet is the arms' rounds, 0 or more (got ${said(p.fillet)})`);
   const pw = t + 2 * r + 2; // a pad's width across an arm
   if (rh < pw / 2)
     throw new Error(`${what}: hub ${rh} is narrower than an arm's pad (${n2(pw / 2)} mm round): ${n2(pw / 2)} or more`);
@@ -241,7 +241,7 @@ function youngGround(k) {
 export function youngBistable(p, { part = 'all' } = {}) {
   const k = youngLayout(p, 'youngBistable');
   if (!['all', 'mover', 'ground'].includes(part))
-    throw new Error(`youngBistable: part is all, mover or ground (got ${JSON.stringify(part)})`);
+    throw new Error(`youngBistable: part is all, mover or ground (got ${said(part)})`);
   const f = youngFlat(k),
     mover = extrudeLinear({ height: k.W }, union(...f.hubs, ...f.arms, f.coupler)),
     ground = youngGround(k);
@@ -329,10 +329,10 @@ export function youngBistableModel(p, m, o = {}) {
   const steps = o.steps ?? 80,
     to = o.to ?? 80;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
   if (!(typeof to === 'number' && to > 0 && to <= 180))
     throw new Error(
-      `${what}: to is how far the coupler is turned, degrees above 0 and at most 180 (got ${JSON.stringify(o.to)})`,
+      `${what}: to is how far the coupler is turned, degrees above 0 and at most 180 (got ${said(o.to)})`,
     );
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -603,11 +603,11 @@ function tensuralLayout(p, what) {
   const al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al <= 15))
     throw new Error(
-      `${what}: angle is the thin segments' tilt from square to the travel, degrees above 0 and at most 15 (got ${JSON.stringify(p.angle)}): steeper, they bend more than they stretch`,
+      `${what}: angle is the thin segments' tilt from square to the travel, degrees above 0 and at most 15 (got ${said(p.angle)}): steeper, they bend more than they stretch`,
     );
   if (!(typeof r === 'number' && r >= 0 && 2 * r < a))
     throw new Error(
-      `${what}: fillet is the thin segments' rounds, 0 or more and under half a segment (got ${JSON.stringify(p.fillet)})`,
+      `${what}: fillet is the thin segments' rounds, 0 or more and under half a segment (got ${said(p.fillet)})`,
     );
   const pw = t + 2 * r + 2,
     g0 = 1.5; // a pad's width across the line; half the air between the base's and the shuttle's anchors
@@ -758,7 +758,7 @@ function tensuralFlat(k) {
 export function tensuralBistable(p, { part = 'all' } = {}) {
   const k = tensuralLayout(p, 'tensuralBistable');
   if (!['all', 'base', 'shuttle'].includes(part))
-    throw new Error(`tensuralBistable: part is all, base or shuttle (got ${JSON.stringify(part)})`);
+    throw new Error(`tensuralBistable: part is all, base or shuttle (got ${said(part)})`);
   const f = tensuralFlat(k);
   return extrudeLinear({ height: k.W }, part === 'all' ? union(f.base, f.shuttle, ...f.slabs, ...f.thin) : f[part]);
 }
@@ -788,7 +788,7 @@ export function tensuralBistableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,
