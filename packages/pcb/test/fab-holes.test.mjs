@@ -169,3 +169,20 @@ test('an off-centre hole in a part turned a quarter is measured on its thin side
     assert.match(ringFail(f)?.text ?? said(f), /^1 plated holes with a 0\.1 mm ring/, `turned ${rotation}°`);
   }
 });
+
+test("a pad turned on its part (a clone's pad at 45 or 30 degrees) is measured in its own turn", async () => {
+  // (a turned pad is Circuit JSON's rotated_pill_hole_with_rect_pad: its rectangle and its hole turned together)
+  for (const [what, pad, ring] of [
+    ['an off-centre round hole at 45°', { hole: 1, rect: { w: 2, h: 2, corner: 0, offset: [0.4, 0], turn: 45 } }, 0.1],
+    ['a slot at 30°', { hole: 0.6, rect: { w: 0.8, h: 4.6, corner: 0, slot: [0.6, 4], turn: 30 } }, 0.1],
+  ]) {
+    const json = await board(pad);
+    assert.equal(json.find((x) => x.type === 'pcb_plated_hole').shape, 'rotated_pill_hole_with_rect_pad', what);
+    const f = await checks(json, { jlcpcb });
+    assert.match(ringFail(f)?.text ?? said(f), new RegExp(`^1 plated holes with a ${ring} mm ring`), what);
+  }
+  const ok = await checks(await board({ hole: 0.6, rect: { w: 1.2, h: 4.6, corner: 0, slot: [0.6, 4], turn: 30 } }), {
+    jlcpcb,
+  });
+  assert.match(ringPass(ok)?.text ?? said(ok), /and 1 plated holes \(0\.3 mm or more\)/);
+});
