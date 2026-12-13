@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same launcher with a stop 10 mm deep: the disc's blow bends it less than the gap to the next disc",
+  "code": "lamina.frame",
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}

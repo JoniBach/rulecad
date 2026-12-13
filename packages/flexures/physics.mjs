@@ -450,9 +450,16 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
   const fric = { mu: friction, anchors: null, record: null, slip: 0.01 };
   // The forces where things touch, for a picture of them: each pair's total on the first (the part whose point it is,
   // pushed out of the other), where it acts (weighted by the push), and how much of it is friction
+  // (and, in the shot, each point's own push, in points: the blows on the frame are told apart by where they land)
   const meter = {
     pairs: null,
+    points: null,
+    get on() {
+      return !!(this.pairs || this.points);
+    },
     add(A, B, w, nx, ny, tx, ty) {
+      if (this.points) this.points.push({ a: A, b: B, at: [w[0], w[1]], force: [nx + tx, ny + ty] });
+      if (!this.pairs) return;
       const key = `${A}|${B}`,
         p = (this.pairs[key] ??= { a: A, b: B, n: [0, 0], f: [0, 0], at: [0, 0], w: 0 }),
         m = Math.hypot(nx + tx, ny + ty);
@@ -501,7 +508,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       const J = jac(dlx, dly);
       U += 0.5 * k * pen * pen;
       pushes += (k * pen) ** 2;
-      if (meter.pairs) {
+      if (meter.on) {
         const fx = -(cs * dlx - sn * dly) * k * pen,
           fy = -(sn * dlx + cs * dly) * k * pen;
         meter.add(A, B, w, fx, fy, 0, 0);
@@ -525,7 +532,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         c1 = (Ft * s) / root,
         c2 = (Ft * s0 * s0) / root ** 3;
       for (const [d, v] of Jt) g[d] += c1 * v;
-      if (meter.pairs) meter.add(A, B, w, 0, 0, -(cs * a.tx - sn * a.ty) * c1, -(sn * a.tx + cs * a.ty) * c1); // friction, along the face
+      if (meter.on) meter.add(A, B, w, 0, 0, -(cs * a.tx - sn * a.ty) * c1, -(sn * a.tx + cs * a.ty) * c1); // friction, along the face
       if (H) for (const [a2, va] of Jt) for (const [b, vb] of Jt) H[a2 * n + b] += c2 * va * vb;
     };
     for (const A of names) {
@@ -628,7 +635,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           pushes += (k * pen) ** 2;
           for (const [di, v] of J) g[di] += k * pen * v;
           if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
-          if (meter.pairs) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
+          if (meter.on) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
         }
       }
     }
@@ -993,6 +1000,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       extra: both(extra, handTerm(tripped.grips)),
       touching: extra,
       measure: (q) => measure(q, tripped.grips),
+      meter,
       centre,
       outline,
       loose,
@@ -1049,6 +1057,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       sys,
       extra: grips.length ? both(extra, handTerm(grips)) : extra,
       measure: (q) => measure(q, grips),
+      meter,
       centre,
       outline,
       loose,
@@ -1130,6 +1139,239 @@ export function bend(shape, lines) {
 }
 
 // ---------- firing ----------
+// The blows on what's fixed (the frame) in the shot, each followed through every step of the physics, not only at the
+// frames kept: what strikes it, where (the push's own centre), and for how long. A contact's points are put together
+// where they lie within CLUSTER of each other and push the same way (within TURN), so a part squeezed between two faces
+// of the frame, or into a pocket it fills, is a blow on each face, though they all but cancel on the part; each step's groups go on the blows of the step before that were
+// within FOLLOW of them (a disc sliding along a wall is one blow), and a blow ends at the first step nothing touches
+// there. Each blow's impulse (N s), how long it lasted (s) and its push's peak are kept, with the step of its peak (q).
+// A contact that goes on at one place is cut into blows where its push changes in kind, so that a sharp blow is never
+// averaged with a light touch before or after it: where the push, fallen to half its peak or less, stops falling (a
+// pusher strikes its stop, then rests on it), and where it rises from a low to more than twice the peak before that
+// low (a disc resting on a ledge, then struck into it); and, when it's over, where it rose to more than twice what it
+// was and bore more than three times as hard after as before, a long while before (a part pressed ever harder on its
+// stop, then struck into it: a rise with no low in it). A squeeze whose push stays above half its peak is one blow
+// however long it lasts; a slide is cut each time it has gone SPAN from where it began, so that its push is loaded
+// where it bears then, not at the middle of the whole slide (a disc running 20 mm down a barrel's wall), and a push
+// that turns as it goes (round a curve) isn't netted into a smaller one between the two ends
+const CLUSTER = 1, // mm
+  FOLLOW = 2, // mm
+  SPAN = 3, // mm
+  TURN = Math.PI / 4;
+export function blowsOf(sys) {
+  const fixed = (x) => !!sys.body[x]?.fixed,
+    open = [],
+    done = [];
+  const part = (b) => ({
+    on: b.on,
+    by: b.by,
+    start: b.start,
+    end: b.end,
+    impulse: [...b.impulse],
+    at: [...b.at],
+    w: b.w,
+    steps: b.steps,
+    peak: b.peak,
+    t: b.t,
+    q: b.q,
+    rises: b.rises,
+  });
+  // A blow kept, once it's over: cut first where a sharp blow came after a long light touch that rose into it, too slowly
+  // to be told by the push's lows (a part pressed ever harder on its stop, then struck into it). Each time the push rose
+  // to more than twice what it had been, the blow so far was kept (b.rises); it is cut at the first of those where what
+  // followed bore more than three times as hard, on average, as what came before, and what came before lasted more than
+  // half as long (a blow's own rising edge is short beside it, so a lone blow is never cut); and again in what is left
+  let step = 0; // (the physics' step, s: a blow's piece starts a step after the one before it ends)
+  const fair = (b) => Math.hypot(...b.impulse) / b.steps;
+  // A blow but for its first part, r (the blow as it was some steps before): its peak is after r, as it rose past it
+  const less = (b, r) => ({
+    ...b,
+    start: r.end + step,
+    impulse: [b.impulse[0] - r.impulse[0], b.impulse[1] - r.impulse[1]],
+    at: [b.at[0] - r.at[0], b.at[1] - r.at[1]],
+    w: b.w - r.w,
+    steps: b.steps - r.steps,
+  });
+  const keep = (b) => {
+    if (b.peak > 0.05) done.push({ ...b, rises: undefined });
+  };
+  const close = (b) => {
+    let from = null;
+    for (const r of b.rises || []) {
+      const before = from ? less(r, from) : r,
+        after = less(b, r);
+      if (after.steps > 0 && before.steps > after.steps / 2 && fair(after) > 3 * fair(before)) {
+        keep(before);
+        from = r;
+      }
+    }
+    keep(from ? less(b, from) : b);
+  };
+  // A new blow at the same place, from time t (the one before is closed)
+  const restart = (b, t, at) => {
+    close(part(b));
+    Object.assign(b, {
+      start: t,
+      from: at,
+      impulse: [0, 0],
+      at: [0, 0],
+      w: 0,
+      steps: 0,
+      peak: 0,
+      fallen: false,
+      low: null,
+      rises: null,
+    });
+  };
+  // One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
+  // struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push
+  const groupsOf = (points) => {
+    const groups = [];
+    for (const p of points) {
+      if (fixed(p.a) === fixed(p.b)) continue;
+      const on = fixed(p.a) ? p.a : p.b,
+        by = fixed(p.a) ? p.b : p.a,
+        F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
+        m = Math.hypot(...F);
+      if (m < 1e-9) continue;
+      // (and pushing the same way, within TURN of the group's push so far: a part squeezed into a pocket that it fills, or
+      // into a notch, touches all along both walls and the bottom, one run of points, but bears on each wall on its own,
+      // pushing them apart; summed, the two walls' pushes would all but cancel)
+      const near = groups.filter(
+        (gr) =>
+          gr.on === on &&
+          gr.by === by &&
+          F[0] * gr.force[0] + F[1] * gr.force[1] >= Math.cos(TURN) * m * Math.hypot(...gr.force) &&
+          gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
+      );
+      let gr = near[0];
+      if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
+      for (const other of near.slice(1)) {
+        // (a point that joins two groups makes them one)
+        gr.pts.push(...other.pts);
+        gr.force[0] += other.force[0];
+        gr.force[1] += other.force[1];
+        gr.at[0] += other.at[0];
+        gr.at[1] += other.at[1];
+        gr.w += other.w;
+        groups.splice(groups.indexOf(other), 1);
+      }
+      gr.pts.push(p.at);
+      gr.force[0] += F[0];
+      gr.force[1] += F[1];
+      gr.at[0] += p.at[0] * m;
+      gr.at[1] += p.at[1] * m;
+      gr.w += m;
+    }
+    return groups;
+  };
+  return {
+    // One step's contact points (each { a, b, at, force }: the push on a's point, out of b), at time t, with the state q
+    step(points, t, dt, q) {
+      step = dt;
+      const groups = groupsOf(points);
+      const going = new Set();
+      for (const gr of groups.sort((x, y) => Math.hypot(...y.force) - Math.hypot(...x.force))) {
+        const at = [gr.at[0] / gr.w, gr.at[1] / gr.w],
+          F = Math.hypot(...gr.force);
+        let b = null;
+        for (const x of open)
+          if (!going.has(x) && x.on === gr.on && x.by === gr.by) {
+            const d = Math.hypot(x.last[0] - at[0], x.last[1] - at[1]);
+            if (d <= FOLLOW && (!b || d < b.d)) b = { x, d };
+          }
+        b = b?.x;
+        if (!b)
+          open.push(
+            (b = {
+              on: gr.on,
+              by: gr.by,
+              start: t,
+              from: at,
+              impulse: [0, 0],
+              at: [0, 0],
+              w: 0,
+              steps: 0,
+              peak: 0,
+              low: null,
+            }),
+          );
+        else if (Math.hypot(at[0] - b.from[0], at[1] - b.from[1]) > SPAN)
+          restart(b, t, at); // (gone SPAN from where it began: what follows is loaded where it bears then)
+        else if (b.fallen && F >= b.prev)
+          restart(b, t, at); // (fallen to half its peak or less, and no longer falling: what follows is a blow of its own)
+        else if (F > b.prev && b.low && F > 2 * b.low.peak) {
+          // (risen from a low to more than twice what came before it: what came before is a blow of its own)
+          const was = b.low;
+          close(was);
+          b.impulse = [b.impulse[0] - was.impulse[0], b.impulse[1] - was.impulse[1]];
+          b.at = [b.at[0] - was.at[0], b.at[1] - was.at[1]];
+          b.w -= was.w;
+          b.steps -= was.steps;
+          b.start = was.end + dt;
+          b.from = at;
+          b.low = null;
+          b.rises = null;
+          b.base = F;
+        }
+        // (risen to more than twice what it was: the blow so far is kept, to be cut at when it's over, if it was a touch)
+        if (!b.steps) b.base = F;
+        else if (F > 2 * b.base) {
+          (b.rises ??= []).push({ ...part(b), rises: null });
+          b.base = F;
+        }
+        going.add(b);
+        b.impulse[0] += gr.force[0] * dt;
+        b.impulse[1] += gr.force[1] * dt;
+        b.at[0] += at[0] * F * dt;
+        b.at[1] += at[1] * F * dt;
+        b.w += F * dt;
+        b.steps++;
+        b.end = t;
+        b.last = at;
+        if (F > b.peak) {
+          b.peak = F;
+          b.t = t;
+          b.q = Array.from(q);
+          b.fallen = false;
+        } else if (F <= b.peak / 2) b.fallen = true;
+        if (b.steps > 1 && F <= b.prev) b.low = part(b); // (the blow so far, up to a step its push didn't rise at)
+        b.prev = F;
+      }
+      for (let i = open.length - 1; i >= 0; i--)
+        if (!going.has(open[i])) {
+          close(part(open[i]));
+          open.splice(i, 1);
+        }
+    },
+    // The blows, those still on at the end too (marked open): each with its fair load, the push that, held for as long
+    // as the blow lasted, passes the same impulse (its mean; a short blow's is about two thirds of its peak, a long
+    // squeeze's is its steady push)
+    end(dt) {
+      for (const b of open) close({ ...part(b), open: true });
+      const r = (x, d) => +x.toPrecision(d);
+      return done
+        .sort((x, y) => x.start - y.start)
+        .map((b) => {
+          const duration = b.steps * dt;
+          return {
+            on: b.on,
+            by: b.by,
+            at: [r(b.at[0] / b.w, 6), r(b.at[1] / b.w, 6)],
+            force: b.impulse.map((x) => r(x / duration, 6)),
+            impulse: b.impulse.map((x) => r(x, 6)),
+            duration: r(duration, 6),
+            peak: r(b.peak, 6),
+            start: b.start,
+            end: b.end + dt,
+            t: b.t,
+            q: b.q,
+            ...(b.open ? { open: true } : {}),
+          };
+        });
+    },
+  };
+}
 // Polygon area and its second moment about the centroid, for a body's mass and turning inertia
 function massOf(loops, h, rho) {
   let A = 0,
@@ -1177,6 +1419,7 @@ function fire({
   disc,
   every,
   seat,
+  meter,
 }) {
   if (!start) return null;
   const rho = (material.density ?? 1.25) * 1e-6,
@@ -1290,6 +1533,7 @@ function fire({
       (peaks[name] ??= []).push({ t: x.t, q: x.q, ...measure(Float64Array.from(x.q)) });
     for (const name of Object.keys(span)) delete span[name];
   };
+  const blows = blowsOf(sys);
   const tStart = Date.now();
   if (DEBUG)
     console.error(
@@ -1324,7 +1568,12 @@ function fire({
         mass[at].toExponential(2),
       );
     }
+    if (meter) meter.points = [];
     const r = energyOf(sys, q, { hessian: false, extra });
+    if (meter) {
+      blows.step(meter.points, (k - 1) * dt, dt, q);
+      meter.points = null;
+    }
     if (measure)
       for (const [name, b] of moving) {
         const F = Math.hypot(r.grad[b.dof], r.grad[b.dof + 1]);
@@ -1380,5 +1629,14 @@ function fire({
     if (exit && k * dt > exit.t + 0.004) break; // (4 ms clear of everything: gone)
   }
   keepPeaks(); // (the last span, when the shot ends between frames)
-  return { frames, peaks, speeds, exit, stored, pressed, scaled: real > 0 ? added / real : 0 };
+  return {
+    frames,
+    peaks,
+    blows: meter ? blows.end(dt) : [],
+    speeds,
+    exit,
+    stored,
+    pressed,
+    scaled: real > 0 ? added / real : 0,
+  };
 }

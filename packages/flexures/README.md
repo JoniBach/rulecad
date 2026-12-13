@@ -741,14 +741,30 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   frame is loaded twice: at the step's end, and at the moment the most bears on it away from where it is held (a
   catch is pushed hardest part-way, as something rides over it). Each time, every gap to what moves, where it is at
   that moment, is checked again on the frame as it bends (loose parts too, a disc in its channel, carried along as the
-  frame round it moves, so what counts is its channel closing on it). With a `fire`, the shot is loaded the same way,
-  at its moment of most force on the frame and at its end (a disc pressing open the barrel it flies down), the disc
-  where the shot has it then. A frame that closes onto what moves, prongs either side of a channel pulled together or
-  a catch's arm pushed onto what passes it, fails. A piece of the frame the plate does not join to where it is held (a
-  post standing apart, held by straps over and under it) is left out: neither what pushes on it nor a spring rooted on
-  it loads the plate, and the finding names such springs (`untied`). The `lamina.frame` finding says when (the step,
-  and how far through it, or how long into the shot) and what loaded the frame then, and how hard. `check.frame:
-  false` turns it off.
+  frame round it moves, so what counts is its channel closing on it). With a `fire`, the shot is loaded too, the disc
+  where the shot has it then: at each blow on the frame (a disc pressing open the barrel it flies down, a pusher
+  striking its stop), at its strongest, wherever that falls between the frames the shot keeps 0.3 ms apart (a blow
+  can last a tenth of that), and at the shot's moment of most force on the frame and at its end. The physics follows
+  each blow through every step of it, told apart by where it lands, so a disc squeezed between two walls is a blow on
+  each, as is a part pressed into a pocket it fills, on each wall, and a contact that goes on at one place is cut
+  where its push changes in kind (a pusher striking its stop and then resting on it is a blow and then a rest, and a
+  part pressed ever harder on its stop and then struck into it a touch and then a blow), so a sharp blow is never
+  averaged with a light touch before or after it; and a slide is cut every 3 mm it goes, so a disc running down a barrel's wall pushes where it is then, not all
+  at the middle of its run. A blow loads the frame with its fair push: its impulse (how much it changes the striking
+  part's momentum) over how long it lasted, which is about two thirds of its peak for a short blow and the steady push for a long one. Not
+  the contact's peak: the contact is a stiff spring and the frame is solved as if the push were held, so the peak
+  would load it with a force it is not under for long enough to bend to. The frame's own mass, which a blow far
+  shorter than its swing has to move first, is not counted, so the check stays on the safe side. Each part's hardest
+  blow at each place, each way it pushes (to a quarter turn), is a moment of its own; the others bear with whatever moment they are in progress at. A frame
+  that closes onto what moves, prongs either side of a channel pulled together or a catch's arm pushed onto what
+  passes it, fails. A piece of the frame the plate does not join to where it is held (a post standing apart, held by
+  straps over and under it) is left out: neither what pushes on it nor a spring rooted on it loads the plate, and the
+  finding names such springs (`untied`), as does the warning that the frame is not held. A spring rooted, or a push
+  landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
+  (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess. The
+  `lamina.frame` finding says when (the step, and how far through it, or how long into the shot) and what loaded the
+  frame then, and how hard: for a blow, its impulse, how long it lasted and its peak. `check.frame: false` turns it
+  off.
 - Every moving body is pushed across the plane, at its farthest point from what holds it, by the hand's pull 15° off
   the plane (`check.side` to set it). A lamina's flexures are stiff bending across the plane but soft twisting, so a
   body on long thin arms tips out of it. The body or the flexures holding it, whichever moves further: over the print

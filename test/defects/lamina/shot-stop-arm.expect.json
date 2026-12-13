@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a disc strikes a thin stop on the frame between two of the shot's frames, and the stop bends into the next disc waiting on it, though no frame the shot keeps falls during the blow",
+  "code": "lamina.frame",
+  "level": ["fail", "warn"],
+  "text": "its blow"
+}

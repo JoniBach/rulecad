@@ -1810,6 +1810,43 @@ export async function lamina(spec) {
           }),
         ),
       }));
+    // Where everything is at a step of the shot (a state q): each body moved, each flexure bent, the loose parts flying
+    const firedParts = (q) => ({
+      ...Object.fromEntries(
+        Object.entries(parts).map(([n, p]) => {
+          if (p.kind !== 'flexure') return [n, round3(moved(poseT(n, q), p.shape))];
+          const j = joints[n],
+            sh = shapeOf(sim.sys, Float64Array.from(q)),
+            lines = Object.keys(sim.beamOf)
+              .filter((b) => sim.beamOf[b] === n)
+              .map((b) => ({
+                rest: still.lines[b],
+                now: sh.lines[b],
+                turn: sh.turns[b],
+                from: poseT(j.from, q),
+                to: poseT(j.to, q),
+              }));
+          return [n, round3(bend(p.shape, lines))];
+        }),
+      ),
+      ...Object.fromEntries(
+        Object.keys(spec.free || {}).map((n) => {
+          const d = sim.sys.body[n].dof,
+            c = sim.centre[n],
+            cs = Math.cos(q[d + 2]),
+            sn = Math.sin(q[d + 2]);
+          return [
+            n,
+            round3(
+              moved(
+                [cs, -sn, c[0] + q[d] - cs * c[0] + sn * c[1], sn, cs, c[1] + q[d + 1] - sn * c[0] - cs * c[1]],
+                all(spec.free[n].shape),
+              ),
+            ),
+          ];
+        }),
+      ),
+    });
     if (sim.fire)
       for (const fr of sim.fire.frames)
         physical.push({
@@ -1821,43 +1858,7 @@ export async function lamina(spec) {
           energy: fr.energy,
           strain: fr.strain,
           speeds: sim.fire.speeds,
-          parts: {
-            ...Object.fromEntries(
-              Object.entries(parts).map(([n, p]) => {
-                if (p.kind !== 'flexure') return [n, round3(moved(poseT(n, fr.q), p.shape))];
-                const j = joints[n],
-                  sh = shapeOf(sim.sys, Float64Array.from(fr.q)),
-                  lines = Object.keys(sim.beamOf)
-                    .filter((b) => sim.beamOf[b] === n)
-                    .map((b) => ({
-                      rest: still.lines[b],
-                      now: sh.lines[b],
-                      turn: sh.turns[b],
-                      from: poseT(j.from, fr.q),
-                      to: poseT(j.to, fr.q),
-                    }));
-                return [n, round3(bend(p.shape, lines))];
-              }),
-            ),
-            ...Object.fromEntries(
-              Object.keys(spec.free || {}).map((n) => {
-                const d = sim.sys.body[n].dof,
-                  c = sim.centre[n],
-                  q = fr.q,
-                  cs = Math.cos(q[d + 2]),
-                  sn = Math.sin(q[d + 2]);
-                return [
-                  n,
-                  round3(
-                    moved(
-                      [cs, -sn, c[0] + q[d] - cs * c[0] + sn * c[1], sn, cs, c[1] + q[d + 1] - sn * c[0] - cs * c[1]],
-                      all(spec.free[n].shape),
-                    ),
-                  ),
-                ];
-              }),
-            ),
-          },
+          parts: firedParts(fr.q),
         });
     // The kinematic frames' flexures as they really bend: every body held where it's meant to be, the beams solved
     // between them (the kinematic model only smears each flexure from its root to its tip: a folded spring isn't bent
@@ -1956,6 +1957,7 @@ export async function lamina(spec) {
       physicsInputs,
       pinsOf,
       planned,
+      shotParts: firedParts,
       sim,
       spec,
       what,
