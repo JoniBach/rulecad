@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lamina } from '@rulecad/flexures';
 import { blowsOf } from '../physics.mjs';
+import { shotBlows } from '../checks.mjs';
 import { shotStopArm } from './shot-stop-arm.mjs';
 
 test("a disc's blow on a stop between two of the shot's frames fails lamina.frame, loaded with its impulse over its time", async () => {
@@ -188,5 +189,83 @@ test('a long slide is loaded where it bears as it goes, not at its middle or net
   assert.ok(
     curve.every((b) => Math.hypot(...b.force) > 9.5 && Math.abs(Math.hypot(...b.at) - 10) < 0.5),
     `each piece near 10 N, on the wall: ${JSON.stringify(curve.map((b) => [b.at, b.force]))}`,
+  );
+});
+
+// Ways round the cuts above, closed: a touch that rises into a blow with no low in it (a part pressed ever harder on its
+// stop, then struck into it), or rises in steps each under twice the last, was one blow, its strike averaged over the
+// whole touch; a part pressed into a pocket it fills touches all along both walls and the bottom, one run of points, and
+// its push on the two walls was summed to all but nothing; and of a part's blows at one place only the hardest was a
+// moment, so one from the side, less hard but bending an arm more, was never loaded
+test('a strike is not averaged with a rising touch, a squeeze into a pocket is not netted, and each way at a place is loaded', () => {
+  const sys = { body: { ground: { fixed: true }, pusher: { fixed: false } } },
+    dt = 1e-6,
+    q = [0, 0, 0];
+  const run = (steps) => {
+    const blows = blowsOf(sys);
+    steps.forEach((pts, k) => blows.step(pts, k * dt, dt, q));
+    blows.step([], steps.length * dt, dt, q);
+    return blows.end(dt);
+  };
+  const one = (F) => [{ a: 'ground', b: 'pusher', at: [0, 0], force: [F, 0] }],
+    strike = (k) => 300 * Math.sin((Math.PI * (k + 0.5)) / 20),
+    hardest = (all) => all.reduce((x, y) => (Math.hypot(...y.force) > Math.hypot(...x.force) ? y : x)),
+    show = (all) => JSON.stringify(all.map((b) => [b.force[0], b.duration, b.peak]));
+  // A touch rising from 2 N to 2.2 N over 2 ms, never falling, then the strike
+  let all = run([
+    ...Array.from({ length: 2000 }, (_, k) => one(2 + k * 1e-4)),
+    ...Array.from({ length: 20 }, (_, k) => one(Math.max(strike(k), 2.2))),
+  ]);
+  assert.ok(Math.hypot(...hardest(all).force) > 150 && hardest(all).duration < 30 * dt, `rising touch: ${show(all)}`);
+  assert.ok(Math.abs(all.reduce((a, b) => a + b.impulse[0], 0) - (2.1 * 2000 + 20 * 191.18) * dt) < 0.05 * 8000 * dt);
+  // A touch at 10 N, then strikes each under twice the one before, with a dip after each
+  const steps = Array.from({ length: 2000 }, () => one(10));
+  for (let i = 0, F = 10; i < 5; i++) steps.push(one((F *= 1.9)), one(F * 0.99));
+  all = run(steps);
+  assert.ok(Math.hypot(...hardest(all).force) > 150, `strikes in steps: ${show(all)}`);
+  // A lone blow, a long squeeze and a slow ramp are still one blow each
+  for (const pushes of [
+    Array.from({ length: 20 }, (_, k) => strike(k)),
+    Array.from({ length: 500 }, (_, k) => 10 + 3 * Math.sin(k / 7)),
+    Array.from({ length: 20 }, (_, k) => k + 1),
+  ])
+    assert.equal(run(pushes.map(one)).length, 1, JSON.stringify(pushes));
+  // A part pressed into a pocket 2 mm wide that it fills: 100 N on each point of each wall (11 a wall), 1 N on the bottom
+  const pocket = [];
+  for (let k = 0; k <= 10; k++) {
+    pocket.push({ a: 'pusher', b: 'ground', at: [0, 2 - k * 0.2], force: [100, 0] });
+    pocket.push({ a: 'pusher', b: 'ground', at: [2, k * 0.2], force: [-100, 0] });
+  }
+  for (let k = 1; k < 10; k++) pocket.push({ a: 'pusher', b: 'ground', at: [k * 0.2, 0], force: [0, 1] });
+  all = run(Array.from({ length: 20 }, () => pocket));
+  const walls = all.filter((b) => Math.abs(b.force[0]) > 1000);
+  assert.equal(walls.length, 2, `a blow on each wall, 1100 N: ${JSON.stringify(all.map((b) => [b.at, b.force]))}`);
+  assert.ok(walls[0].force[0] * walls[1].force[0] < 0, 'pushing them apart');
+  // Two blows by a disc at one place, between the shot's frames: end on at 100 N, then from the side at 80 N. Each is a
+  // moment of its own
+  const blow = (t, force) => ({
+    on: 'ground',
+    by: 'disc',
+    at: [10, 5],
+    force,
+    impulse: force.map((x) => x * 2e-5),
+    duration: 2e-5,
+    peak: Math.hypot(...force) * 1.5,
+    start: t - 1e-5,
+    end: t + 1e-5,
+    t,
+    q: [t],
+  });
+  const { moments } = shotBlows({
+    frames: [
+      { t: 0, q: [0] },
+      { t: 3e-4, q: [1] },
+    ],
+    blows: [blow(1e-4, [100, 0]), blow(2e-4, [0, 80])],
+  });
+  assert.deepEqual(
+    moments.map((m) => m.t).sort(),
+    [1e-4, 2e-4],
+    `a moment for each way: ${JSON.stringify(moments.map((m) => m.t))}`,
   );
 });

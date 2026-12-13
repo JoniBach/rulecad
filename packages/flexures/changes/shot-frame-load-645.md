@@ -9,10 +9,12 @@ bump: patch
   the shot keeps, 0.3 ms apart, so a blow between two of them was never put on the frame: a disc striking a stop for
   0.02 ms passed, though the stop bent into the next disc waiting on it. The physics now follows each blow on the
   frame through every step (`fire.blows`: what strikes it, where, its impulse, how long it lasted and its peak), told
-  apart by where it lands, so a disc squeezed between two walls is a blow on each, where its two pushes used to cancel.
-  Each part's hardest blow at each place is a moment of its own, wherever it falls between frames. A contact that goes
+  apart by where it lands, so a disc squeezed between two walls is a blow on each, where its two pushes used to cancel,
+  and so is a part pressed into a pocket it fills, on each wall. Each part's hardest blow at each place, each way it
+  pushes, is a moment of its own, wherever it falls between frames. A contact that goes
   on at one place is cut where its push changes in kind, so a pusher striking its stop and then resting on it is a
-  blow and a rest, and the blow is not averaged into the rest. A slide is cut each time it has gone 3 mm, so a disc
+  blow and a rest, and the blow is not averaged into the rest; so is a part pressed ever harder on its stop and then
+  struck into it. A slide is cut each time it has gone 3 mm, so a disc
   running down a barrel's wall pushes on the frame where it is then, not all at the middle of its run, and a push that
   turns round a curve is not netted into a smaller one.
 - A blow loads the frame with its fair push, its impulse over how long it lasted, not the stiff contact's push at one

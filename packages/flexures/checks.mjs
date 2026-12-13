@@ -163,14 +163,17 @@ function sharesOf(loads) {
  * @param {{ frames: { t: number, q: number[], forces?: object[] }[], blows?: { on: string, by: string, at: number[], force: number[], impulse: number[], duration: number, peak: number, start: number, end: number, t: number, q: number[] }[] }} fire
  * @returns {{ steps: object[], moments: object[], blows: number }}
  */
-function shotBlows(fire) {
+export function shotBlows(fire) {
   const blows = (fire.blows || []).filter((b) => b.on === 'ground'),
     during = (t) => blows.filter((b) => b.start <= t + 1e-12 && t < b.end - 1e-12);
   // (a part chattering on one place can strike it a hundred times in a shot: the hardest blow by each part at each place,
-  // PLACE square, is the moment kept, and the rest are in the loads of whatever moment they are in progress at)
+  // PLACE square, and each way, a quarter turn, is the moment kept, and the rest are in the loads of whatever moment they
+  // are in progress at. Each way: a part that strikes the tip of an arm end on, hard, and from the side, less hard, bends
+  // it most by the second, which isn't loaded if the first stands for it)
   const hardest = new Map();
   for (const b of blows) {
-    const k = `${b.by}|${Math.round(b.at[0] / PLACE)}|${Math.round(b.at[1] / PLACE)}`,
+    const way = Math.round(Math.atan2(b.force[1], b.force[0]) / (Math.PI / 2)) & 3,
+      k = `${b.by}|${Math.round(b.at[0] / PLACE)}|${Math.round(b.at[1] / PLACE)}|${way}`,
       was = hardest.get(k);
     if (!was || Math.hypot(...b.force) > Math.hypot(...was.force)) hardest.set(k, b);
   }

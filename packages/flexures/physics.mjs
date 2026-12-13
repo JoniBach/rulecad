@@ -1141,20 +1141,23 @@ export function bend(shape, lines) {
 // ---------- firing ----------
 // The blows on what's fixed (the frame) in the shot, each followed through every step of the physics, not only at the
 // frames kept: what strikes it, where (the push's own centre), and for how long. A contact's points are put together
-// where they lie within CLUSTER of each other, so a part squeezed between two faces of the frame is two blows, one on
-// each face, though they all but cancel on the part; each step's groups go on the blows of the step before that were
+// where they lie within CLUSTER of each other and push the same way (within TURN), so a part squeezed between two faces
+// of the frame, or into a pocket it fills, is a blow on each face, though they all but cancel on the part; each step's groups go on the blows of the step before that were
 // within FOLLOW of them (a disc sliding along a wall is one blow), and a blow ends at the first step nothing touches
 // there. Each blow's impulse (N s), how long it lasted (s) and its push's peak are kept, with the step of its peak (q).
 // A contact that goes on at one place is cut into blows where its push changes in kind, so that a sharp blow is never
 // averaged with a light touch before or after it: where the push, fallen to half its peak or less, stops falling (a
 // pusher strikes its stop, then rests on it), and where it rises from a low to more than twice the peak before that
-// low (a disc resting on a ledge, then struck into it). A squeeze whose push stays above half its peak is one blow
+// low (a disc resting on a ledge, then struck into it); and, when it's over, where it rose to more than twice what it
+// was and bore more than three times as hard after as before, a long while before (a part pressed ever harder on its
+// stop, then struck into it: a rise with no low in it). A squeeze whose push stays above half its peak is one blow
 // however long it lasts; a slide is cut each time it has gone SPAN from where it began, so that its push is loaded
 // where it bears then, not at the middle of the whole slide (a disc running 20 mm down a barrel's wall), and a push
 // that turns as it goes (round a curve) isn't netted into a smaller one between the two ends
 const CLUSTER = 1, // mm
   FOLLOW = 2, // mm
-  SPAN = 3; // mm
+  SPAN = 3, // mm
+  TURN = Math.PI / 4;
 export function blowsOf(sys) {
   const fixed = (x) => !!sys.body[x]?.fixed,
     open = [],
@@ -1171,9 +1174,38 @@ export function blowsOf(sys) {
     peak: b.peak,
     t: b.t,
     q: b.q,
+    rises: b.rises,
   });
+  // A blow kept, once it's over: cut first where a sharp blow came after a long light touch that rose into it, too slowly
+  // to be told by the push's lows (a part pressed ever harder on its stop, then struck into it). Each time the push rose
+  // to more than twice what it had been, the blow so far was kept (b.rises); it is cut at the first of those where what
+  // followed bore more than three times as hard, on average, as what came before, and what came before lasted more than
+  // half as long (a blow's own rising edge is short beside it, so a lone blow is never cut); and again in what is left
+  let step = 0; // (the physics' step, s: a blow's piece starts a step after the one before it ends)
+  const fair = (b) => Math.hypot(...b.impulse) / b.steps;
+  // A blow but for its first part, r (the blow as it was some steps before): its peak is after r, as it rose past it
+  const less = (b, r) => ({
+    ...b,
+    start: r.end + step,
+    impulse: [b.impulse[0] - r.impulse[0], b.impulse[1] - r.impulse[1]],
+    at: [b.at[0] - r.at[0], b.at[1] - r.at[1]],
+    w: b.w - r.w,
+    steps: b.steps - r.steps,
+  });
+  const keep = (b) => {
+    if (b.peak > 0.05) done.push({ ...b, rises: undefined });
+  };
   const close = (b) => {
-    if (b.peak > 0.05) done.push(b);
+    let from = null;
+    for (const r of b.rises || []) {
+      const before = from ? less(r, from) : r,
+        after = less(b, r);
+      if (after.steps > 0 && before.steps > after.steps / 2 && fair(after) > 3 * fair(before)) {
+        keep(before);
+        from = r;
+      }
+    }
+    keep(from ? less(b, from) : b);
   };
   // A new blow at the same place, from time t (the one before is closed)
   const restart = (b, t, at) => {
@@ -1188,10 +1220,11 @@ export function blowsOf(sys) {
       peak: 0,
       fallen: false,
       low: null,
+      rises: null,
     });
   };
-  // One step's contact points put together where they lie within CLUSTER of each other, by what is struck and what
-  // strikes it: each group's push on the fixed body (N), and its centre weighted by the push
+  // One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
+  // struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push
   const groupsOf = (points) => {
     const groups = [];
     for (const p of points) {
@@ -1201,9 +1234,15 @@ export function blowsOf(sys) {
         F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
         m = Math.hypot(...F);
       if (m < 1e-9) continue;
+      // (and pushing the same way, within TURN of the group's push so far: a part squeezed into a pocket that it fills, or
+      // into a notch, touches all along both walls and the bottom, one run of points, but bears on each wall on its own,
+      // pushing them apart; summed, the two walls' pushes would all but cancel)
       const near = groups.filter(
         (gr) =>
-          gr.on === on && gr.by === by && gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
+          gr.on === on &&
+          gr.by === by &&
+          F[0] * gr.force[0] + F[1] * gr.force[1] >= Math.cos(TURN) * m * Math.hypot(...gr.force) &&
+          gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
       );
       let gr = near[0];
       if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
@@ -1229,6 +1268,7 @@ export function blowsOf(sys) {
   return {
     // One step's contact points (each { a, b, at, force }: the push on a's point, out of b), at time t, with the state q
     step(points, t, dt, q) {
+      step = dt;
       const groups = groupsOf(points);
       const going = new Set();
       for (const gr of groups.sort((x, y) => Math.hypot(...y.force) - Math.hypot(...x.force))) {
@@ -1271,6 +1311,14 @@ export function blowsOf(sys) {
           b.start = was.end + dt;
           b.from = at;
           b.low = null;
+          b.rises = null;
+          b.base = F;
+        }
+        // (risen to more than twice what it was: the blow so far is kept, to be cut at when it's over, if it was a touch)
+        if (!b.steps) b.base = F;
+        else if (F > 2 * b.base) {
+          (b.rises ??= []).push({ ...part(b), rises: null });
+          b.base = F;
         }
         going.add(b);
         b.impulse[0] += gr.force[0] * dt;
