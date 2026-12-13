@@ -209,7 +209,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 ```
 
 - The checks are tscircuit's design rules and JLCPCB's limits measured from the board itself: track widths, holes (vias
-  too), each via's and plated hole's ring (under `annular_min` fails, under the recommended `annular` warns), the
+  too; a hole with no size fails), each via's and plated hole's ring where it is thinnest (a slot on its narrow side, a
+  hole set off its pad's centre on its near side; under `annular_min` fails, under the recommended `annular` warns), the
   silkscreen's line widths and text heights, castellated holes, the board's size, and the matrix. A board says what
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.

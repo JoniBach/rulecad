@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same slot with a 0.3 mm ring all round passes, and is counted with the plated holes",
+  "code": "pcb.check",
+  "level": "pass",
+  "text": "and 1 plated holes (0.3 mm or more)",
+  "must_not": [{ "code": "pcb.check", "level": "fail", "text": "mm ring" }]
+}
