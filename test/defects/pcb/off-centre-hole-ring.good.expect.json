@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same hole less far off a larger pad's centre: a 0.5 mm ring on its thin side passes and is counted",
+  "code": "pcb.check",
+  "level": "pass",
+  "text": "and 1 plated holes (0.5 mm or more)",
+  "must_not": [{ "code": "pcb.check", "level": "fail", "text": "mm ring" }]
+}

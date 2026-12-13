@@ -96,7 +96,9 @@ route is cached once found: about 5 minutes after that), and it reports:
 - KiCad 10's design-rule check: no errors
 
 Two warnings stay:
-- the 34 half holes' copper ring is 0.2 mm, Sea-Picro's, over JLCPCB's least and under the 0.25 mm it recommends;
+- 38 plated holes have a 0.2 mm copper ring, over JLCPCB's least and under the 0.25 mm it recommends: the 34 half
+  holes, Sea-Picro's, and the USB-C socket's 4 slotted legs, its footprint's, on their narrow sides (measured since
+  `@rulecad/pcb` checks the ring of slotted holes too);
 - the finish, as Sea-Picro's own routing has them: 8 tracks leave an SMD pad at an angle and 1 acute corner, round
   the RP2040, with no room to change without moving other copper.
 
