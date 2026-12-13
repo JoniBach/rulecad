@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { workspace, object, remove, CAD, BOX } from './helpers.mjs';
+import { workspace, object, remove, CAD, BOX, PROCESS_LIMIT } from './helpers.mjs';
 import { canSandbox } from '../lib/sandbox.mjs';
 
 const skip = canSandbox() ? false : "this Node has no permission model, so designs don't run sandboxed";
@@ -75,9 +75,14 @@ function running() {
             '-Command',
             'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }',
           ],
-          { encoding: 'utf8', maxBuffer: 1 << 26 },
+          { encoding: 'utf8', maxBuffer: 1 << 26, timeout: PROCESS_LIMIT, killSignal: 'SIGKILL' },
         )
-      : execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      : execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,args='], {
+          encoding: 'utf8',
+          maxBuffer: 1 << 26,
+          timeout: PROCESS_LIMIT,
+          killSignal: 'SIGKILL',
+        });
   return new Map(
     text
       .split(/\r?\n/)

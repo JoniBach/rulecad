@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { workspace, object, CAD, BIN } from './helpers.mjs';
+import { workspace, object, CAD, BIN, PROCESS_LIMIT } from './helpers.mjs';
 import { canSandbox } from '../lib/sandbox.mjs';
 import { nodeTooOld, nodeFloor } from '../lib/node-version.mjs';
 
@@ -27,9 +27,14 @@ function sandboxesOf(tag) {
             '-Command',
             'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }',
           ],
-          { encoding: 'utf8', maxBuffer: 1 << 26 },
+          { encoding: 'utf8', maxBuffer: 1 << 26, timeout: PROCESS_LIMIT, killSignal: 'SIGKILL' },
         )
-      : execFileSync('ps', ['-A', '-ww', '-o', 'pid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      : execFileSync('ps', ['-A', '-ww', '-o', 'pid=,args='], {
+          encoding: 'utf8',
+          maxBuffer: 1 << 26,
+          timeout: PROCESS_LIMIT,
+          killSignal: 'SIGKILL',
+        });
   return lines
     .split(/\r?\n/)
     .filter((l) => l.includes(tag) && l.includes('sandbox-run.mjs'))

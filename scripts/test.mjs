@@ -225,6 +225,16 @@ export function killTree(pid) {
   for (const p of all) signal(p, 'SIGKILL');
 }
 
+/** Whether a process is still running. @param {number} pid */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return /** @type {NodeJS.ErrnoException} */ (e).code === 'EPERM';
+  }
+}
+
 /**
  * Watch the test files' processes as scripts/test-running.mjs notes them in `dir`, and stop each that runs past its
  * limit (killTree), calling over() with it first. Gives back a function that stops watching.
@@ -252,6 +262,9 @@ export function watchFiles(dir, limitOf, over, every = 5000) {
       const minutes = limitOf(note.file);
       if (!(Date.now() - note.start > minutes * 60_000)) continue;
       fs.rmSync(path.join(dir, n), { force: true });
+      // (a file's process stopped from outside, the system's out-of-memory killer say, can't take its note away: it is
+      // not named as one that ran too long, and its number, which may be another process's by now, is left alone)
+      if (!alive(note.pid)) continue;
       over({ file: note.file, minutes, waiting: note.waiting });
       killTree(note.pid);
     }

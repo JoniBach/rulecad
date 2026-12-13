@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileLimit, descendants, options, MINUTES } from '../scripts/test.mjs';
+import { fileLimit, descendants, options, watchFiles, MINUTES } from '../scripts/test.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -148,4 +148,25 @@ test('the processes under one are found through their parents, however deep', ()
   ]);
   assert.deepEqual(descendants(10, table).sort(), [11, 12, 13]);
   assert.deepEqual(descendants(12, table), []);
+});
+
+test('a file whose process was stopped from outside, its note left behind, is not named as too slow nor its number stopped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-file-limit-')),
+    gone = spawnSync(process.execPath, ['-e', '']).pid;
+  try {
+    fs.writeFileSync(path.join(dir, `${gone}.json`), JSON.stringify({ file: 'gone.test.mjs', pid: gone, start: 0 }));
+    const named = [];
+    const unwatch = watchFiles(
+      dir,
+      () => 0.001,
+      (o) => named.push(o.file),
+      20,
+    );
+    await new Promise((done) => setTimeout(done, 300));
+    unwatch();
+    assert.deepEqual(named, []);
+    assert.deepEqual(fs.readdirSync(dir), [], 'its note is taken away');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
