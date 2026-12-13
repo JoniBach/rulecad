@@ -2344,7 +2344,7 @@ test("models, sizers and lamina states refuse what isn't a size or a number, by 
     () => size.leaf({ travel: 5, force: 0, width: 5, material: pla }, fdm),
     /size\.leaf: force is a size above 0/,
   );
-  assert.throws(() => notchHingeModel({ radius: 2, neck: NaN, width: 5 }, pla), /neck is a size above 0 \(got null\)/);
+  assert.throws(() => notchHingeModel({ radius: 2, neck: NaN, width: 5 }, pla), /neck is a size above 0 \(got NaN\)/);
   await assert.rejects(
     lamina({
       height: 6,
@@ -2356,7 +2356,7 @@ test("models, sizers and lamina states refuse what isn't a size or a number, by 
       states: { bent: { leaf: NaN } },
       sequence: ['rest', 'bent'],
     }),
-    /state bent: leaf is null, not a number/,
+    /state bent: leaf is NaN, not a number/,
   );
 });
 

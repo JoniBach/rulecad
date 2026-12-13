@@ -12,7 +12,7 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
-import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 
@@ -182,12 +182,10 @@ function tiltedLayout(p, what) {
   const al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al <= 30))
     throw new Error(
-      `${what}: angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${JSON.stringify(p.angle)}): steeper leaves bend more than they squeeze, and won't stay over`,
+      `${what}: angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${said(p.angle)}): steeper leaves bend more than they squeeze, and won't stay over`,
     );
   if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
-    throw new Error(
-      `${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${JSON.stringify(p.fillet)})`,
-    );
+    throw new Error(`${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`);
   const a = al * rad,
     h = L * Math.sin(a),
     run = L * Math.cos(a),
@@ -228,7 +226,7 @@ function tiltedLayout(p, what) {
 export function tiltedBistable(p, { part = 'all' } = {}) {
   const k = tiltedLayout(p, 'tiltedBistable');
   if (!['all', 'frame', 'shuttle'].includes(part))
-    throw new Error(`tiltedBistable: part is all, frame or shuttle (got ${JSON.stringify(part)})`);
+    throw new Error(`tiltedBistable: part is all, frame or shuttle (got ${said(part)})`);
   const shuttle = [rect(-k.s / 2, k.s / 2, k.h - k.sh / 2, k.h + k.sh / 2)],
     frame = [],
     leaves = [];
@@ -270,7 +268,7 @@ export function tiltedBistableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });
   const A = k.W * k.t,
@@ -441,11 +439,11 @@ function switchLayout(p, what) {
     hb = size(what, p, 'base', 'base', 10),
     gap = size(what, p, 'gap', 'gap', 0.3);
   if (!(Array.isArray(tab) && tab.length === 2 && tab.every((x) => typeof x === 'number' && x > 0)))
-    throw new Error(`${what}: tab is [along x, across y] in mm, both above 0 (got ${JSON.stringify(p.tab)})`);
+    throw new Error(`${what}: tab is [along x, across y] in mm, both above 0 (got ${said(p.tab)})`);
   if (!(typeof fit === 'number' && fit >= 0))
-    throw new Error(`${what}: fit is the tab's play in its pocket per side, 0 or more (got ${JSON.stringify(p.fit)})`);
+    throw new Error(`${what}: fit is the tab's play in its pocket per side, 0 or more (got ${said(p.fit)})`);
   if (!(typeof r === 'number' && r >= 0))
-    throw new Error(`${what}: fillet is the strip's rounds, 0 or more (got ${JSON.stringify(p.fillet)})`);
+    throw new Error(`${what}: fillet is the strip's rounds, 0 or more (got ${said(p.fillet)})`);
   if (pl < STEM + 2)
     throw new Error(`${what}: pad ${pl} is narrower than the knob's stem and its shoulders: ${STEM + 2} mm or more`);
   const lb = (L - pl) / 2; // each half beam, tab to pad
@@ -480,7 +478,7 @@ function switchLayout(p, what) {
 export function buckledSwitch(p, { part = 'all' } = {}) {
   const k = switchLayout(p, 'buckledSwitch');
   if (!['all', 'strip', 'frame'].includes(part))
-    throw new Error(`buckledSwitch: part is all, strip or frame (got ${JSON.stringify(part)})`);
+    throw new Error(`buckledSwitch: part is all, strip or frame (got ${said(part)})`);
   const g = geometry(k);
   const strip = extrudeLinear({ height: k.W }, g.strip),
     frame = extrudeLinear({ height: k.W }, g.frame);
@@ -574,7 +572,7 @@ export function buckledSwitchModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit;
@@ -789,16 +787,12 @@ function springOf(k, sp, kpos, reach, m, what) {
   const c = Math.cbrt((2 * m.E * k.W) / kpos),
     t = sp.thickness ?? Math.max(2, Math.ceil((6 * reach) / (c * c * m.strainLimit) / LINE - 1e-9)) * LINE;
   if (!(typeof t === 'number' && t > 0))
-    throw new Error(
-      `${what}: spring.thickness is the leaves' thickness, above 0 mm (got ${JSON.stringify(sp.thickness)})`,
-    );
+    throw new Error(`${what}: spring.thickness is the leaves' thickness, above 0 mm (got ${said(sp.thickness)})`);
   const gap = size(what, sp, 'gap', 'spring.gap', 6),
     post = size(what, sp, 'post', 'spring.post', 6),
     l = sp.length ?? t * c;
   if (!(typeof l === 'number' && l > 6 * t))
-    throw new Error(
-      `${what}: spring.length is each leaf's, over six times its thickness (got ${JSON.stringify(sp.length)})`,
-    );
+    throw new Error(`${what}: spring.length is each leaf's, over six times its thickness (got ${said(sp.length)})`);
   if (gap < t + 2)
     throw new Error(`${what}: spring.gap ${gap} leaves the two leaves less than 2 mm of air: ${n2(t + 2)} or more`);
   const r = Math.min(1, l / 6);
@@ -1042,7 +1036,7 @@ function cellSpring(p, m, what) {
   const sp = p.spring ?? {},
     kpos = sp.stiffness ?? -1.1 * negative;
   if (!(typeof kpos === 'number' && kpos > 0))
-    throw new Error(`${what}: spring.stiffness is the spring's, above 0 N/mm (got ${JSON.stringify(sp.stiffness)})`);
+    throw new Error(`${what}: spring.stiffness is the spring's, above 0 N/mm (got ${said(sp.stiffness)})`);
   let s = springOf(k, sp, kpos, sw.rise, m, what),
     leaves = null;
   for (let it = 0; it < 6; it++) {
@@ -1072,7 +1066,7 @@ function cellSpring(p, m, what) {
 export function balancedStrip(p, m, { part = 'all' } = {}) {
   const what = 'balancedStrip';
   if (!['all', 'strip', 'frame'].includes(part))
-    throw new Error(`${what}: part is all, strip or frame (got ${JSON.stringify(part)})`);
+    throw new Error(`${what}: part is all, strip or frame (got ${said(part)})`);
   const b = cellSpring(p, m, what),
     g = cellGeometry(b.k, b.spring);
   const strip = extrudeLinear({ height: b.k.W }, g.strip),
@@ -1104,12 +1098,10 @@ export function balancedStripModel(p, m, o = {}) {
     g = cellGeometry(k, s),
     within = p.within ?? 0.1;
   if (!(typeof within === 'number' && within > 0 && within < 1))
-    throw new Error(
-      `${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${JSON.stringify(p.within)})`,
-    );
+    throw new Error(`${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(p.within)})`);
   const steps = o.steps ?? 40;
   if (!(Number.isInteger(steps) && steps >= 10 && steps % 2 === 0))
-    throw new Error(`${what}: steps is an even whole number, 10 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is an even whole number, 10 or more (got ${said(o.steps)})`);
   const sq = b.sq,
     S = cellSystem(k, m, s, g),
     base = squeezeMiddle(S, sq),
@@ -1252,12 +1244,10 @@ function tristableLayout(p, what) {
       tk = size(what, p[k], 'thickness', `${k}.thickness`, t),
       al = p[k].angle;
     if (typeof al !== 'number' || !(al > 0 && al <= 30))
-      throw new Error(
-        `${what}: ${k}.angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${JSON.stringify(al)})`,
-      );
+      throw new Error(`${what}: ${k}.angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${said(al)})`);
     if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
       throw new Error(
-        `${what}: fillet is the leaves' rounds, 0 or more and under half the ${k} leaves (got ${JSON.stringify(p.fillet)})`,
+        `${what}: fillet is the leaves' rounds, 0 or more and under half the ${k} leaves (got ${said(p.fillet)})`,
       );
     const a = al * rad;
     return {
@@ -1299,7 +1289,7 @@ const shift = (pt, dy) => [pt[0], pt[1] + dy];
 export function tiltedTristable(p, { part = 'all' } = {}) {
   const k = tristableLayout(p, 'tiltedTristable');
   if (!['all', 'frame', 'stage', 'shuttle'].includes(part))
-    throw new Error(`tiltedTristable: part is all, frame, stage or shuttle (got ${JSON.stringify(part)})`);
+    throw new Error(`tiltedTristable: part is all, frame, stage or shuttle (got ${said(part)})`);
   const { A, B } = k,
     up = k.lift;
   const shuttle = [rect(-k.s / 2, k.s / 2, up + B.h - B.sh / 2, up + B.h + B.sh / 2)],
@@ -1369,7 +1359,7 @@ export function tiltedTristableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 120;
   if (!(Number.isInteger(steps) && steps >= 20))
-    throw new Error(`${what}: steps is a whole number, 20 or more (got ${JSON.stringify(o.steps)})`);
+    throw new Error(`${what}: steps is a whole number, 20 or more (got ${said(o.steps)})`);
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,

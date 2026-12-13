@@ -5,7 +5,7 @@
 // snap-throughs and all), from the best of a scatter of starting shapes.
 import { curvePath, curveSolver } from './curves.mjs';
 import { shapeOf } from './beams.mjs';
-import { materialOf } from './core.mjs';
+import { materialOf, said } from './core.mjs';
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 
@@ -162,8 +162,7 @@ function crowding(path, at, gap) {
 const refuseJob = (text) => {
   throw Object.assign(new Error(`curve.job: shapeCurve: ${text}`), { code: 'curve.job' });
 };
-const said = (v) => JSON.stringify(v) ?? String(v),
-  num = (v) => typeof v === 'number' && Number.isFinite(v),
+const num = (v) => typeof v === 'number' && Number.isFinite(v),
   point = (v) => Array.isArray(v) && v.length === 2 && v.every(num),
   pair = (v) => Array.isArray(v) && v.length === 2 && v.every(num) && v[0] > 0 && v[0] <= v[1];
 

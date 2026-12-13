@@ -7,7 +7,7 @@
 // from z = 0 up to the width. Units: mm, N, MPa, degrees in parameters, radians in sums.
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
-import { printable, parallelGuideModel, beamProfile, need, materialOf, strainVerdict } from './core.mjs';
+import { printable, parallelGuideModel, beamProfile, need, materialOf, strainVerdict, said } from './core.mjs';
 import {
   KNUCKLE,
   flexOf,
@@ -56,7 +56,7 @@ function common(p, what) {
 const angleOf = (what, p, k, d) => {
   const v = p[k] ?? d;
   if (typeof v !== 'number' || !Number.isFinite(v))
-    throw new Error(`${what}: ${k} is an angle in degrees (got ${JSON.stringify(p[k])})`);
+    throw new Error(`${what}: ${k} is an angle in degrees (got ${said(p[k])})`);
   return v * rad;
 };
 
@@ -65,9 +65,7 @@ function options(what, o = {}) {
   if (typeof o !== 'object' || o === null)
     throw new Error(`${what}: the options are an object { travel?, torque?, printer? }`);
   if (o.travel != null && !(typeof o.travel === 'number' && o.travel > 0))
-    throw new Error(
-      `${what}: travel is the input's swing each way in degrees, above 0 (got ${JSON.stringify(o.travel)})`,
-    );
+    throw new Error(`${what}: travel is the input's swing each way in degrees, above 0 (got ${said(o.travel)})`);
   if (o.torque != null) torqueNmm(what, "the input's torque", o.torque);
   return o;
 }
@@ -144,9 +142,7 @@ function fourBarLayout(p, what) {
       `${what}: base ${base} is wider than the knuckles (${2 * c.fx.rk}) the ground's flexures end in: a base up to ${2 * c.fx.rk}, or larger knuckles`,
     );
   if (branch !== 1 && branch !== -1)
-    throw new Error(
-      `${what}: branch is 1 or -1, which way the coupler and rocker close (got ${JSON.stringify(p.branch)})`,
-    );
+    throw new Error(`${what}: branch is 1 or -1, which way the coupler and rocker close (got ${said(p.branch)})`);
   const A = [0, 0],
     D = [d, 0];
   const pose = (th) => {
@@ -398,7 +394,7 @@ function sliderLayout(p, what) {
     e = p.offset ?? 0,
     th0 = angleOf(what, p, 'angle');
   if (typeof e !== 'number' || !Number.isFinite(e))
-    throw new Error(`${what}: offset is the slider line's y in mm (got ${JSON.stringify(p.offset)})`);
+    throw new Error(`${what}: offset is the slider line's y in mm (got ${said(p.offset)})`);
   if (!p.guide || typeof p.guide !== 'object')
     throw new Error(`${what}: guide is an object { length, thickness, apart? }: the slider's parallel guide`);
   const Lg = size(what, p.guide, 'length', 'guide.length'),
@@ -407,7 +403,7 @@ function sliderLayout(p, what) {
     gf = p.guide.fillet ?? 1;
   if (!(gf >= 0) || 2 * gf >= Lg)
     throw new Error(
-      `${what}: guide.fillet is 0 or more and under half the guide's length (got ${JSON.stringify(p.guide.fillet)})`,
+      `${what}: guide.fillet is 0 or more and under half the guide's length (got ${said(p.guide.fillet)})`,
     );
   const hb = size(what, p, 'base', 'base', c.bw);
   const xAt = (th) => {

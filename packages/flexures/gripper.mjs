@@ -14,7 +14,7 @@
 // plane (a design cuts the room it sweeps from its ground, as the bench gripper does). Units: mm, N, MPa, degrees.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
-import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict } from './core.mjs';
+import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { torqueNmm } from './pivots.mjs';
 
 const { rectangle, roundedRectangle, circle, polygon } = jscad.primitives;
@@ -79,7 +79,7 @@ function layout(p, what) {
   const pos = (o, k, label = k, d) => {
     const v = o[k] ?? d;
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0)
-      throw new Error(`${what}: ${label} is a size above 0 (got ${JSON.stringify(o[k])})`);
+      throw new Error(`${what}: ${label} is a size above 0 (got ${said(o[k])})`);
     return v;
   };
   const W = pos(p, 'width'),
@@ -98,7 +98,7 @@ function layout(p, what) {
     round = p.round ?? 1.5,
     base = pos(p, 'base', 'base', 6);
   if (!(typeof round === 'number' && round >= 0))
-    throw new Error(`${what}: round is the inside corners' radius, 0 or more (got ${JSON.stringify(p.round)})`);
+    throw new Error(`${what}: round is the inside corners' radius, 0 or more (got ${said(p.round)})`);
   const aOpen = p.horn.open;
   if (inner - rt <= 0)
     throw new Error(`${what}: bar.inner ${inner} is inside the horn's tip (${rt}): the tip must reach out to the bar`);
@@ -109,7 +109,7 @@ function layout(p, what) {
   const aRest = Math.asin((inner - rt) / r) / rad;
   if (typeof aOpen !== 'number' || !(aOpen > aRest && aOpen < 90))
     throw new Error(
-      `${what}: horn.open is the arm's angle with the jaws open, between its rest angle ${n2(aRest, 1)}° (the tip on the bar) and 90° (got ${JSON.stringify(aOpen)})`,
+      `${what}: horn.open is the arm's angle with the jaws open, between its rest angle ${n2(aRest, 1)}° (the tip on the bar) and 90° (got ${said(aOpen)})`,
     );
   const stroke = r * Math.sin(aOpen * rad) - (inner - rt);
   const jf = p.jaws.from,
@@ -142,8 +142,7 @@ function layout(p, what) {
     ['stop.wall', wall],
     ['stop.tongue', tw],
   ])
-    if (!(typeof v === 'number' && v > 0))
-      throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
+    if (!(typeof v === 'number' && v > 0)) throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
   // the tongue between the leaves keeps clear of each as it bends toward it: the inner leaf comes up by the opening
   // stop, the outer one down by the closing stop. At the fork that leaves apart - t - 2 gap - both stops for the pin
   const least = t + 2 * gap + so + sc + 2 * rp;
@@ -284,7 +283,7 @@ function halves(k) {
 export function gripperJaws(p, { part = 'all' } = {}) {
   const k = layout(p, 'gripperJaws');
   if (!['all', 'ground', 'upper', 'lower'].includes(part))
-    throw new Error(`gripperJaws: part is all, ground, upper or lower (got ${JSON.stringify(part)})`);
+    throw new Error(`gripperJaws: part is all, ground, upper or lower (got ${said(part)})`);
   // all in the plane, then one extrusion: the whole print is the same outline from the bed up (JSCAD's 3D unions of
   // parts side by side lose volume; its 2D ones of overlapping outlines don't)
   const { ground, moving } = halves(k),
@@ -349,7 +348,7 @@ export function gripperJawsModel(p, m, o) {
   const num = (key, d, ok, says) => {
     const v = o[key] ?? d;
     if (typeof v !== 'number' || !Number.isFinite(v) || !ok(v))
-      throw new Error(`gripperJawsModel: ${key} ${says} (got ${JSON.stringify(o[key])})`);
+      throw new Error(`gripperJawsModel: ${key} ${says} (got ${said(o[key])})`);
     return v;
   };
   const torque = torqueNmm('gripperJawsModel', "the servo's stall torque", o.torque);

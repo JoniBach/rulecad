@@ -57,7 +57,7 @@ test('every printable check in flexures refuses a printer figure that is not a n
     );
     assert.throws(
       () => run({}),
-      (e) => e.code === code && /line is a number in mm \(got undefined\)/.test(e.message),
+      (e) => e.code === code && /line is a number in mm \(got nothing\)/.test(e.message),
       `${name}: an empty printer`,
     );
     assert.throws(

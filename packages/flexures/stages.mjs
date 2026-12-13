@@ -9,6 +9,7 @@ import { union, subtract } from './booleans.mjs';
 import {
   beamProfile,
   need,
+  said,
   materialOf,
   strainVerdict,
   xyStage,
@@ -87,7 +88,7 @@ function beamOutline(a, b, half, L, t, into, r = 0) {
  *   clearance hole, ISO 273 medium)
  */
 function butterflyLayout(p, what) {
-  need(what, p);
+  need(what, p, ['length', 'thickness', 'width']);
   const L = p.length,
     t = p.thickness,
     g1 = (p.narrow ?? 20) * rad,
@@ -115,8 +116,8 @@ function butterflyLayout(p, what) {
     ['hole', hole],
   ])
     if (!(typeof v === 'number' && v > 0 && Number.isFinite(v)))
-      throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
-  if (!(r >= 0)) throw new Error(`${what}: fillet is 0 or more (got ${JSON.stringify(p.fillet)})`);
+      throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
+  if (!(r >= 0)) throw new Error(`${what}: fillet is 0 or more (got ${said(p.fillet)})`);
   if (!(turn > 0 && turn < Math.PI / 2))
     throw new Error(
       `${what}: turn is the most the output turns either way, above 0 and under 90 degrees (got ${p.turn})`,
@@ -412,18 +413,17 @@ export function butterflyPivotModel(p, m) {
  *   thickness defaults to the leaves', width is the stage's)
  */
 function xyThetaLayout(p, what) {
-  need(what, p);
-  if (!(p.gap > 0)) throw new Error(`${what}: gap is a size above 0 (got ${JSON.stringify(p.gap)})`);
+  need(what, p, ['length', 'thickness', 'width', 'gap']);
   if (!p.pivot || typeof p.pivot !== 'object')
     throw new Error(
-      `${what}: pivot is the cartwheel on the stage, { spoke, thickness?, hub?, rim?, arm?, opening? } (got ${JSON.stringify(p.pivot)})`,
+      `${what}: pivot is the cartwheel on the stage, { spoke, thickness?, hub?, rim?, arm?, opening? } (got ${said(p.pivot)})`,
     );
   const cw = { ...p.pivot, thickness: p.pivot.thickness ?? p.thickness, width: p.width };
   need(`${what} pivot`, cw);
   for (const key of ['spoke', 'hub', 'rim', 'arm'])
     if (cw[key] !== undefined && !(typeof cw[key] === 'number' && cw[key] > 0 && Number.isFinite(cw[key])))
-      throw new Error(`${what} pivot: ${key} is a size above 0 (got ${JSON.stringify(cw[key])})`);
-  if (cw.spoke === undefined) throw new Error(`${what} pivot: spoke is a size above 0 (got undefined)`);
+      throw new Error(`${what} pivot: ${key} is a size above 0 (got ${said(cw[key])})`);
+  if (cw.spoke === undefined) throw new Error(`${what} pivot: spoke is needed, a size in mm above 0 (got nothing)`);
   const t = p.thickness,
     end = Math.max(3, 2 * t),
     across = p.gap + 2 * t + 2 * (p.fillet || 0),
@@ -501,7 +501,7 @@ export function xyThetaStageModel(p, m, o = {}) {
     !(Array.isArray(tv) && tv.length === 3 && tv.every((x) => typeof x === 'number' && Number.isFinite(x)))
   )
     throw new Error(
-      `${what}: travel is how far the hub goes, [x, y, turn]: mm along x and y and degrees about z (got ${JSON.stringify(tv)})`,
+      `${what}: travel is how far the hub goes, [x, y, turn]: mm along x and y and degrees about z (got ${said(tv)})`,
     );
   const xy = xyStageModel(p, m),
     pivot = cartwheelModel(k.cw, m),
@@ -573,7 +573,7 @@ export function xyThetaStageModel(p, m, o = {}) {
  *   than its path each band is printed, so it goes on tight (default 0)
  */
 function rollingLayout(p, what) {
-  need(what, { radius: p?.radius, width: p?.width });
+  need(what, p, ['radius', 'width']);
   const R = p.radius,
     H = p.width,
     t = p.thickness ?? 0.4,
@@ -595,8 +595,8 @@ function rollingLayout(p, what) {
     ['wall', wall],
   ])
     if (!(typeof v === 'number' && v > 0 && Number.isFinite(v)))
-      throw new Error(`${what}: ${k} is a size above 0 (got ${JSON.stringify(v)})`);
-  if (!(stretch >= 0)) throw new Error(`${what}: stretch is 0 or more (got ${JSON.stringify(p.stretch)})`);
+      throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
+  if (!(stretch >= 0)) throw new Error(`${what}: stretch is 0 or more (got ${said(p.stretch)})`);
   if (!(beta >= 30 * rad && beta <= 120 * rad))
     throw new Error(`${what}: wrap is 30 to 120 degrees round each roller (got ${p.wrap})`);
   if (!(d > t + 2 * c + 0.4))
@@ -758,7 +758,7 @@ const innerStrips = (k) => [[k.wq + k.g, k.H - k.f - k.wq - k.g]];
 export function rollingJoint(p, { part = 'all' } = {}) {
   const k = rollingLayout(p, 'rollingJoint');
   if (!['all', 'roller', 'outer', 'inner', 'bands'].includes(part))
-    throw new Error(`rollingJoint: part is all, roller, outer, inner or bands (got ${JSON.stringify(part)})`);
+    throw new Error(`rollingJoint: part is all, roller, outer, inner or bands (got ${said(part)})`);
   const plan = rollerPlan(k),
     roller = subtract(
       extrudeLinear({ height: k.H }, plan.outline),

@@ -14,7 +14,7 @@ import { subtract } from './booleans.mjs';
 import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, torqueNmm } from './pivots.mjs';
-import { materialOf, printerOf, strainVerdict } from './core.mjs';
+import { materialOf, printerOf, strainVerdict, said } from './core.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -40,9 +40,7 @@ function splitLayout(p, what) {
     pre = size(what, p, 'preload', 'preload', 0.1);
   const mb = p.mateBacklash ?? 0.15;
   if (!(typeof mb === 'number' && mb >= 0))
-    throw new Error(
-      `${what}: mateBacklash is the mate's backlash in mm, 0 or more (got ${JSON.stringify(p.mateBacklash)})`,
-    );
+    throw new Error(`${what}: mateBacklash is the mate's backlash in mm, 0 or more (got ${said(p.mateBacklash)})`);
   const spec = {
     module: mod,
     teeth: p.teeth,
@@ -50,8 +48,17 @@ function splitLayout(p, what) {
     backlash: 0,
     ...(p.bore != null ? { bore: p.bore } : {}),
   };
-  const g = gearModel(spec),
-    al = g.pressureAngle * rad,
+  // the gear's own refusals ("teeth is a whole number of 6 or more") said as this model's, so the message names it
+  let g;
+  try {
+    g = gearModel(spec);
+  } catch (e) {
+    throw Object.assign(new Error(`${what}: ${String(e.message).replace(/^gearModel: /, '')}`), {
+      cause: e,
+      ...(e.code ? { code: e.code } : {}),
+    });
+  }
+  const al = g.pressureAngle * rad,
     r = g.pitch / 2,
     rb = g.base / 2,
     ra = g.tip / 2,

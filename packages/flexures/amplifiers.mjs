@@ -11,7 +11,7 @@
 // flexures for the ratio they give. Drawn flat; the plan in x and y, the print from z = 0 up. Units: mm, N, MPa,
 // degrees in parameters.
 import jscad from '@jscad/modeling';
-import { printable, need, materialOf, strainVerdict } from './core.mjs';
+import { printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { flexOf, pivotModel, draw, clearance, beamsOf, stepTo, size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 import { equilibrium } from './beams.mjs';
 
@@ -59,7 +59,7 @@ function bridgeLayout(p, what, rhombus) {
     al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al < 90))
     throw new Error(
-      `${what}: angle is the links' angle to the push in degrees, above 0 and under 90 (got ${JSON.stringify(p.angle)})`,
+      `${what}: angle is the links' angle to the push in degrees, above 0 and under 90 (got ${said(p.angle)})`,
     );
   const a = al * rad,
     ca = Math.cos(a),
@@ -152,7 +152,7 @@ export function bridgeAmplifierModel(p, m, o = {}) {
     k = bridgeLayout(p, what, !!o.rhombus);
   m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
-    throw new Error(`${what}: input is the actuator's stroke in mm, above 0 (got ${JSON.stringify(o.input)})`);
+    throw new Error(`${what}: input is the actuator's stroke in mm, above 0 (got ${said(o.input)})`);
   const piv = pivotModel(k.fx, k.W, m.E),
     out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -348,7 +348,7 @@ export function leverAmplifierModel(p, m, o = {}) {
     k = leverLayout(p, what);
   m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
-    throw new Error(`${what}: input is the stroke at the input in mm, above 0 (got ${JSON.stringify(o.input)})`);
+    throw new Error(`${what}: input is the stroke at the input in mm, above 0 (got ${said(o.input)})`);
   const piv = pivotModel(k.fx, k.W, m.E),
     out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });

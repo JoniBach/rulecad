@@ -442,6 +442,7 @@ export const size = {
   notchHinge({ angle, torque, width, material, margin = 0.8, radii = [1.5, 2, 3, 4, 5, 6] }, printer) {
     for (const t of lines(printer))
       for (const R of radii) {
+        if (!(t < 2 * R)) continue; // a neck as thick as both notches is no hinge (notchHingeModel refuses it)
         const m = notchHingeModel({ radius: R, neck: t, width }, material);
         if (m.strain(angle) <= margin * material.strainLimit && (torque == null || m.stiffness * angle <= torque))
           return { radius: R, neck: t, width, stiffness: m.stiffness, strain: m.strain(angle) };

@@ -12,7 +12,7 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
-import { beamProfile, printable, need, materialOf, strainVerdict } from './core.mjs';
+import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf } from './bistables.mjs';
 import { size, n2, rad, cornerRound, torqueNmm } from './pivots.mjs';
@@ -56,9 +56,7 @@ function gaugeLayout(p, what) {
     gap = size(what, p, 'gap', 'gap', 0.3),
     r = p.fillet ?? 1;
   if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
-    throw new Error(
-      `${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${JSON.stringify(p.fillet)})`,
-    );
+    throw new Error(`${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`);
   if (step > range)
     throw new Error(`${what}: step ${step} N is more than the range ${range} N: the scale would have no tick but 0`);
   if (range / step > 200)
@@ -246,8 +244,11 @@ export function forceGauge(p, m, { part = 'all' } = {}) {
     k = gaugeLayout(p, what);
   m = need(what, {}, m);
   if (!['all', 'frame', 'platform'].includes(part))
-    throw new Error(`${what}: part is all, frame or platform (got ${JSON.stringify(part)})`);
-  const s = gaugeSums(k, m);
+    throw new Error(`${what}: part is all, frame or platform (got ${said(part)})`);
+  return gaugeShape(what, k, gaugeSums(k, m), part);
+}
+// The gauge drawn from its sums, which the model has worked out already (the beam solver's run is most of the time)
+function gaugeShape(what, k, s, part) {
   if (s.spacing < 2 * k.tick)
     throw new Error(
       `${what}: ticks every ${k.step} N lie ${n2(s.spacing)} mm apart, under two ${k.tick} mm slots: a larger step, softer leaves, or a narrower tick`,
@@ -281,7 +282,7 @@ export function forceGaugeModel(p, m, o = {}) {
   const cal = o.calibration;
   if (cal !== undefined && !(cal && cal.load > 0 && cal.reading > 0))
     throw new Error(
-      `${what}: calibration is { load, reading }: a known load in newtons and what the scale read under it, both above 0 (got ${JSON.stringify(cal)})`,
+      `${what}: calibration is { load, reading }: a known load in newtons and what the scale read under it, both above 0 (got ${said(cal)})`,
     );
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -333,7 +334,7 @@ export function forceGaugeModel(p, m, o = {}) {
   if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
   let grams = null;
   if (m.density > 0 && drawn) {
-    grams = (measureVolume(forceGauge(p, m)) / 1000) * m.density;
+    grams = (measureVolume(gaugeShape(what, k, s, 'all')) / 1000) * m.density;
     f('pass', `${n2(grams, 1)} g printed${m.name ? ` in ${m.name}` : ''}, one piece`, 'gauge.mass', {
       values: { grams },
     });
@@ -372,6 +373,8 @@ export function forceGaugeModel(p, m, o = {}) {
  *   arms); bore: the hub's hole (default 5); wall: the ring beyond its notches (default 4); lug: an arm's root, along
  *   the arc (default 3); gap: the least air (default 0.3)
  */
+// The most friction printed plastic shows on itself (0.2 to 0.6): a slip clutch given more warns
+const FRICTION_MOST = 0.6;
 function clutchLayout(p, what) {
   if (!p || typeof p !== 'object')
     throw new Error(`${what}: give the clutch's parameters (radius, thickness, width, depth)`);
@@ -388,10 +391,10 @@ function clutchLayout(p, what) {
     gap = size(what, p, 'gap', 'gap', 0.3),
     m = p.notches ?? 4 * n;
   if (!(Number.isInteger(n) && n >= 1))
-    throw new Error(`${what}: arms is a whole number, 1 or more (got ${JSON.stringify(p.arms)})`);
+    throw new Error(`${what}: arms is a whole number, 1 or more (got ${said(p.arms)})`);
   if (!(Number.isInteger(m) && m >= n && m % n === 0))
     throw new Error(
-      `${what}: notches is a whole number of times the ${n} arms, so every bump finds a notch at once (got ${JSON.stringify(p.notches)})`,
+      `${what}: notches is a whole number of times the ${n} arms, so every bump finds a notch at once (got ${said(p.notches)})`,
     );
   if (al >= 75)
     throw new Error(`${what}: angle ${al}° is a flank too steep to ride up: under 75° (at atan(1 / μ) it locks)`);
@@ -542,7 +545,7 @@ function clutchOutline(k) {
 export function slipClutch(p, { part = 'all' } = {}) {
   const k = clutchLayout(p, 'slipClutch');
   if (!['all', 'hub', 'ring'].includes(part))
-    throw new Error(`slipClutch: part is all, hub or ring (got ${JSON.stringify(part)})`);
+    throw new Error(`slipClutch: part is all, hub or ring (got ${said(part)})`);
   const g = clutchOutline(k);
   return part === 'all' ? union(g.hub, g.ring) : g[part];
 }
@@ -554,14 +557,16 @@ function torqueText(carry, torque) {
     other = weak === 'back' ? 'forward' : 'back',
     least = torque[weak];
   if (!Number.isFinite(least)) return `it must carry ${carry} N·mm: it never slips either way (clutch.lock)`;
-  const said = Number.isFinite(torque[other]) ? `${n2(torque[other], 1)} N·mm the other way` : 'it locks the other way',
+  const otherWay = Number.isFinite(torque[other])
+      ? `${n2(torque[other], 1)} N·mm the other way`
+      : 'it locks the other way',
     tail =
       least >= 2 * carry
         ? ''
         : least >= carry
           ? ', under twice: friction varies (0.2 to 0.6 printed), so it may slip early. Thicker arms, a deeper notch or a steeper flank'
           : ': it slips under the load. Thicker arms, a deeper notch or a steeper flank';
-  return `it must carry ${carry} N·mm: turned ${weak}, the weaker way, it slips at ${n2(least, 1)} N·mm, ${n2(least / carry, 2)}x (${said})${tail}`;
+  return `it must carry ${carry} N·mm: turned ${weak}, the weaker way, it slips at ${n2(least, 1)} N·mm, ${n2(least / carry, 2)}x (${otherWay})${tail}`;
 }
 
 /**
@@ -596,7 +601,7 @@ export function slipClutchModel(p, m, o = {}) {
   m = materialOf(what, m);
   const mu = m.friction ?? 0.3;
   if (!(typeof mu === 'number' && mu >= 0 && mu < 1))
-    throw new Error(`${what}: friction is μ, 0 or more and under 1 (got ${JSON.stringify(m.friction)})`);
+    throw new Error(`${what}: friction is μ, 0 or more and under 1 (got ${said(m.friction)})`);
   if (o.torque !== undefined) torqueNmm(what, 'the most it must carry', o.torque);
   const tan = Math.tan(k.al * rad);
   if (mu * tan >= 1)
@@ -606,6 +611,15 @@ export function slipClutchModel(p, m, o = {}) {
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit;
+  // printed plastic on itself slides at 0.2 to 0.6: past that the slip torques are worked out at a friction a print
+  // seldom has, so they read high
+  if (mu > FRICTION_MOST)
+    f(
+      'warn',
+      `friction μ ${mu} is past the ${FRICTION_MOST} printed plastic reaches on itself (0.2 to 0.6): the slip torques are worked out at it, so they may read high. Measure it on the print, or give ${FRICTION_MOST} at most`,
+      'clutch.friction',
+      { values: { friction: mu, most: FRICTION_MOST } },
+    );
   // An arm in the solver: its arc from the root (fixed) to the tip, turned so the tip is at the top (radial is y), the
   // tip a body pushed in along -y by the depth, free to slide along the arc and to turn
   const phi = k.sweep * rad,

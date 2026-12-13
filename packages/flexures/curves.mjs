@@ -7,6 +7,7 @@ import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
 import { material as asMaterial } from '@rulecad/fea';
 import { beamSystem, equilibrium } from './beams.mjs';
+import { need, said } from './core.mjs';
 
 const rad = (d) => (d * Math.PI) / 180;
 const smoothstep = (a) => a * a * (3 - 2 * a);
@@ -26,10 +27,10 @@ export function curvePath(p) {
   if (!(points?.length >= 2)) throw new Error('a curve needs at least two points');
   points.forEach((q, i) => {
     if (!(Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1])))
-      throw new Error(`a curve's point ${i + 1} isn't a place: [x, y] in mm (got ${JSON.stringify(q)})`);
+      throw new Error(`a curve's point ${i + 1} isn't a place: [x, y] in mm (got ${said(q)})`);
     if (i && q[0] === points[i - 1][0] && q[1] === points[i - 1][1])
       throw new Error(
-        `a curve's points ${i} and ${i + 1} are the same place (${JSON.stringify(q)}): give each bend its own point`,
+        `a curve's points ${i} and ${i + 1} are the same place (${said(q)}): give each bend its own point`,
       );
   });
   // An end given a direction leads off along it for a little (one and a half thicknesses, or `lead` if that's more,
@@ -273,6 +274,15 @@ export function curveSolver(p, mat) {
  * @returns {{ stiffness: number, strain: (d: number) => number, travel: (e: number) => number, stress: (d: number) => number, energy: (d: number) => number, least: number }}
  */
 export function curveModel(p, m) {
+  // its thickness and width checked as sizes (its other fields are words: moves, across)
+  m = need('curveModel', p && typeof p === 'object' ? { thickness: p.thickness, width: p.width } : p, m, [
+    'thickness',
+    'width',
+  ]);
+  if (!(Array.isArray(p.points) && p.points.length >= 2))
+    throw new Error(
+      `curveModel: points is needed, the curve's points [[x, y], ...] in mm, two or more (got ${said(p.points)})`,
+    );
   const s = curveSolver(p, m),
     cache = new Map(),
     at = (d) => {

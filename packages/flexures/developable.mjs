@@ -10,7 +10,7 @@
 // spring EI / l at its web's middle. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
-import { livingHingeModel, materialOf, printerOf } from './core.mjs';
+import { livingHingeModel, materialOf, printerOf, said } from './core.mjs';
 
 const { circle, polygon, rectangle } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -20,7 +20,6 @@ const { rotateZ, translate } = jscad.transforms;
 const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
-const said = (v) => JSON.stringify(v) ?? String(v);
 const DEG = Math.PI / 180;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const size = (what, p, k, text) => {

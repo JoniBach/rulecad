@@ -9,13 +9,12 @@
 // free. Units: mm, N, MPa.
 import { beamSystem, equilibrium } from './beams.mjs';
 import { snapCurve } from './bistables.mjs';
-import { materialOf, strainVerdict } from './core.mjs';
+import { materialOf, strainVerdict, said } from './core.mjs';
 
 /** @returns {never} */
 const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
-const said = (v) => JSON.stringify(v) ?? String(v);
 const size = (what, p, k, text) => {
   if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
     refuse('cell.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
@@ -174,8 +173,11 @@ export function curvedCellModel(p, m, o = {}) {
  *   the force there (at its middle); leaves: each leaf's length, how many, and each one's stiffness
  */
 export function balancedCellModel(p, m, o = {}) {
-  const what = 'balancedCellModel',
-    cell = curvedCellModel(p, m, { steps: o.steps ?? 80 });
+  const what = 'balancedCellModel';
+  archOf(what, p); // its sizes and material refused in its own name before the cell is worked out
+  if (!(m && m.E > 0))
+    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+  const cell = curvedCellModel(p, m, { steps: o.steps ?? 80 });
   if (!cell.negative)
     refuse(
       'cell.negative',
