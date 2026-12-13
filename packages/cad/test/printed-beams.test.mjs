@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN } from './helpers.mjs';
+import { workspace, BIN, runNode } from './helpers.mjs';
 
 test('a printed beam in an assembly: a printed part weighed by its walls and infill, off the cut list, laid on a plate as it prints, its tapped end an insert', () => {
   const { ws, cad, done } = workspace();
@@ -195,8 +194,8 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
     const write = (name, x) => fs.writeFileSync(at(`assemblies/${name}.json`), JSON.stringify(x));
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the printed beams read by the library',
           [
             '--input-type=module',
             '-e',
@@ -481,8 +480,8 @@ test("beam.printable with a stalled motor (#302): a printed beam's options take 
         }),
       );
       return JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the printed frame read by the library',
           [
             '--input-type=module',
             '-e',
@@ -539,8 +538,8 @@ function printedProbe(ws, name, x) {
   fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
   fs.writeFileSync(at(`assemblies/${name}.json`), JSON.stringify(x));
   return JSON.parse(
-    execFileSync(
-      process.execPath,
+    runNode(
+      'the frame read by the library',
       [
         '--input-type=module',
         '-e',

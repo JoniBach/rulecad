@@ -55,6 +55,8 @@ jobs:
     # parts took 13 to 31 minutes on main in December 2026 before the catapult's tests were split in two (one file of
     # 20 minutes held part 1 up), about 17 to 27 after. A file's tests run one after another, so no part is shorter
     # than its slowest file: CONTRIBUTING.md says to split one that takes more than about ten minutes.
+    # A file that hangs is not left to this limit: scripts/test.mjs stops any one file past its own (five times its time
+    # in the table, ten minutes at least), with every process it started, and the part fails naming it (issue #798).
     name: test (${{ matrix.platform.os }}, ${{ matrix.platform.node }}, part ${{ matrix.shard }} of 3)
     strategy:
       fail-fast: false

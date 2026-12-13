@@ -431,10 +431,11 @@ test("the README's example runs as written and prints what the README says", asy
   fs.writeFileSync(file, js);
   try {
     assert.equal(
-      execFileSync(process.execPath, [(await import('node:url')).fileURLToPath(file)], { encoding: 'utf8' }).replace(
-        /\r\n/g,
-        '\n',
-      ),
+      execFileSync(process.execPath, [(await import('node:url')).fileURLToPath(file)], {
+        encoding: 'utf8',
+        timeout: 8 * 60_000,
+        killSignal: 'SIGKILL',
+      }).replace(/\r\n/g, '\n'),
       expected,
     );
   } finally {

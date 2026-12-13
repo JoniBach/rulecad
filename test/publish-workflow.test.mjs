@@ -193,6 +193,8 @@ test('the releases step refuses to guess which commit to tag', () => {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { PATH: process.env.PATH, ...env },
+      timeout: 8 * 60_000,
+      killSignal: 'SIGKILL',
     });
   assert.throws(
     () => run({ RELEASES: '@rulecad/fit@0.2.1', GITHUB_SHA: 'a'.repeat(40) }),

@@ -127,6 +127,17 @@ or say why it does not.
   in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
   which still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could
   behave differently on macOS; the nightly slow tests are the backstop.
+- **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
+  limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
+  #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
+  A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
+  the slowest tests; a file stopped while it waited on a process it had started says which command and from which line
+  of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
+  `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
+  cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
+  a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
+  fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
+  the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
   `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,

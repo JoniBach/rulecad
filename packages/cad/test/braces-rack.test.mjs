@@ -6,8 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { workspace, CAD } from './helpers.mjs';
+import { workspace, CAD, runNode } from './helpers.mjs';
 
 test("braces: the default box braced on any side racks no more than the plain box, passes frame.rack stiffer when braced all round, and lists both joins' hardware", () => {
   const { ws, done } = workspace();
@@ -28,8 +27,8 @@ test("braces: the default box braced on any side racks no more than the plain bo
     // nuts by kind, the holes drilled across its uprights, and anything else that warns or fails (frame.tip aside: an
     // empty box standing free tips under the push, braced or not)
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the four boxes built and checked',
         [
           '--input-type=module',
           '-e',

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, object, CAD, remove } from './helpers.mjs';
+import { workspace, object, CAD, remove, PROCESS_LIMIT } from './helpers.mjs';
 
 const vars = { w: { value: 10, unit: 'mm', rule: 'Width' } };
 const design = (body) =>
@@ -123,7 +123,12 @@ console.log(JSON.stringify(r));
 `;
     const file = path.join(project, 'attack.mjs');
     fs.writeFileSync(file, script);
-    const p = spawnSync(process.execPath, [file], { cwd: fileURLToPath(CAD), encoding: 'utf8' });
+    const p = spawnSync(process.execPath, [file], {
+      cwd: fileURLToPath(CAD),
+      encoding: 'utf8',
+      timeout: PROCESS_LIMIT,
+      killSignal: 'SIGKILL',
+    });
     assert.equal(p.status, 0, p.stderr);
     const r = JSON.parse(p.stdout);
     for (const k of [

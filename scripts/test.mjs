@@ -17,10 +17,19 @@
 // warns of a quick file grown slow.
 // The slowest tests themselves are marked in their files with an option named SLOW, which skips them unless
 // RULECAD_SLOW_TESTS is set (packages/cad/test/helpers.mjs); --slow finds the files that use it.
+//
+// Each test file has a time limit (fileLimit below): a file still running past it is stopped, with every process it
+// started, and the run fails, naming the file. Before, a file that hung (one waiting for ever on a process it had
+// started, issue #798) held its part until CI cancelled the whole job 50 minutes in, and the log said nothing of which
+// file it was. node --test's own --test-timeout can't do this: it never stops a file whose process is blocked (in
+// execFileSync, say), so this script watches each file's process itself (scripts/test-running.mjs notes each one).
+//   node scripts/test.mjs --file-minutes 20     one limit for every file, in minutes (0: none), in place of the
+//                                               table's; RULECAD_TEST_FILE_MINUTES says the same
+//   node scripts/test.mjs --root <folder>       the test files of another folder (this script's own tests)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,6 +138,144 @@ export const MINUTES = {
 const QUICK = 0.2; // the minutes a file not in the table counts for
 const WARN = 0.5; // the minutes past which a quick file is named in a warning: add it to the table
 
+/**
+ * The time limit of a test file, in minutes: LIMIT_TIMES its minutes in MINUTES, and never under LEAST. Chosen from
+ * the parts of three runs on main that passed (49054488046, 49069395496 and 49117753210, 2026-12-13, every platform):
+ * the slowest file took 16 minutes (sandbox-stages-forged.test.mjs, on Linux, 6.3 in the table), the most any file in
+ * the table took was 2.5 times its time there (the same file), and the slowest file not in the table took 1.6
+ * minutes. So a file in the table may take twice the most seen before it is stopped, and a quick one six times. A file
+ * that hangs early in its part (packages/cad/test/board-sandbox.test.mjs, 1.1 in the table, hung 75 to 95 seconds into
+ * its part five times in December 2026) is stopped ten minutes in, where the job's own limit stopped it at 50.
+ * The nightly run of the slowest tests (--slow) gives every file SLOW_LIMIT: its slowest files took 79 minutes each
+ * on macOS (run 49130806610, the bench quadruped's two), and that job's own limit is 180.
+ */
+const LIMIT_TIMES = 5,
+  LEAST = 10,
+  SLOW_LIMIT = 160;
+
+/**
+ * How long a test file may run before it is stopped, in minutes: one limit for every file where `flat` is given (0 for
+ * none: Infinity), SLOW_LIMIT in a run of the slowest tests, else LIMIT_TIMES its minutes in the table, at least LEAST.
+ * @param {string} file from the repository's root, forward slashes
+ * @param {{ flat?: number | null, slow?: boolean }} [o] @param {Record<string, number>} [minutes]
+ * @returns {number}
+ */
+export function fileLimit(file, { flat = null, slow = false } = {}, minutes = MINUTES) {
+  if (flat != null) return flat > 0 ? flat : Infinity;
+  if (slow) return SLOW_LIMIT;
+  return Math.max(LEAST, LIMIT_TIMES * (minutes[file] ?? QUICK));
+}
+
+/**
+ * Every process under `pid` (its children, theirs, and so on), from a list of [pid, parent] pairs.
+ * @param {number} pid @param {[number, number][]} table @returns {number[]}
+ */
+export function descendants(pid, table) {
+  const out = [],
+    seen = new Set([pid]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [p, parent] of table)
+      if (seen.has(parent) && !seen.has(p)) {
+        seen.add(p);
+        out.push(p);
+        grew = true;
+      }
+  }
+  return out;
+}
+
+// Every running process as [pid, parent] pairs, from ps (macOS and Linux)
+function processTable() {
+  const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8', timeout: 30_000 });
+  return (r.stdout || '')
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number))
+    .filter((p) => p.length === 2 && p.every(Number.isInteger));
+}
+
+/**
+ * Stop a process and every process under it, outright. Ending a process doesn't end the ones it started (on Windows
+ * never; elsewhere not those it started itself), and one left running can hold the output of the test run open, so
+ * node --test would wait for it all the same. On Windows taskkill /T ends the whole tree; elsewhere each process is
+ * found by its parent (ps), first held still (SIGSTOP), so that none starts another while they are gathered, then
+ * stopped (SIGKILL: a process blocked in execFileSync can't answer anything gentler).
+ * @param {number} pid
+ */
+export function killTree(pid) {
+  if (process.platform === 'win32') {
+    const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    spawnSync(taskkill, ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 60_000 });
+    return;
+  }
+  const signal = (p, s) => {
+    try {
+      process.kill(p, s);
+    } catch {
+      // (it has ended already)
+    }
+  };
+  const all = new Set([pid]);
+  for (let i = 0; i < 3; i++) {
+    const found = descendants(pid, processTable()).filter((p) => !all.has(p));
+    for (const p of [pid, ...found]) signal(p, 'SIGSTOP');
+    for (const p of found) all.add(p);
+    if (!found.length && i) break;
+  }
+  for (const p of all) signal(p, 'SIGKILL');
+}
+
+/** Whether a process is still running. @param {number} pid */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return /** @type {NodeJS.ErrnoException} */ (e).code === 'EPERM';
+  }
+}
+
+/**
+ * Watch the test files' processes as scripts/test-running.mjs notes them in `dir`, and stop each that runs past its
+ * limit (killTree), calling over() with it first. Gives back a function that stops watching.
+ * @param {string} dir @param {(file: string) => number} limitOf minutes, from a file's absolute path
+ * @param {(o: { file: string, minutes: number, waiting?: { call: string, command: string, since: number, from: string[] } }) => void} over
+ *   given the file, its limit, and what it was waiting on, where it was blocked in a process it had started
+ * @param {number} [every] how often to look, in milliseconds
+ * @returns {() => void}
+ */
+export function watchFiles(dir, limitOf, over, every = 5000) {
+  const look = () => {
+    let names = [];
+    try {
+      names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      let note;
+      try {
+        note = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+      } catch {
+        continue; // (being written, or just taken away as its file ended)
+      }
+      const minutes = limitOf(note.file);
+      if (!(Date.now() - note.start > minutes * 60_000)) continue;
+      fs.rmSync(path.join(dir, n), { force: true });
+      // (a file's process stopped from outside, the system's out-of-memory killer say, can't take its note away: it is
+      // not named as one that ran too long, and its number, which may be another process's by now, is left alone)
+      if (!alive(note.pid)) continue;
+      over({ file: note.file, minutes, waiting: note.waiting });
+      killTree(note.pid);
+    }
+  };
+  const timer = setInterval(look, every);
+  return () => clearInterval(timer);
+}
+
+/** A number of minutes as it is said: "10 minutes", "3 seconds". @param {number} m */
+const said = (m) => (m >= 1 ? `${+m.toFixed(1)} minutes` : `${+(m * 60).toFixed(1)} seconds`);
+
 /** Every test file, as paths from the repository's root with forward slashes, sorted. @param {string} [root] @returns {string[]} */
 export function testFiles(root = ROOT) {
   const out = [];
@@ -213,26 +360,53 @@ export function timesReport(seconds, o = {}, minutes = MINUTES) {
   return { warnings, summary };
 }
 
-/** What a command line asks for: `{ shard: [i, n] | null, quick, slow, rest }`. @param {string[]} argv */
-export function options(argv) {
+/**
+ * What a command line asks for: `{ shard: [i, n] | null, quick, slow, fileMinutes, root, rest }`. fileMinutes is one
+ * time limit for every file (--file-minutes, else RULECAD_TEST_FILE_MINUTES; null: each file's own, fileLimit), root
+ * the folder whose test files run (--root; null: this repository).
+ * @param {string[]} argv @param {Record<string, string | undefined>} [env]
+ */
+export function options(argv, env = process.env) {
   const o = {
     shard: /** @type {[number, number] | null} */ (null),
     quick: false,
     slow: false,
+    fileMinutes: /** @type {number | null} */ (null),
+    root: /** @type {string | null} */ (null),
     rest: /** @type {string[]} */ ([]),
   };
+  const value = (a, i, name) => (a === name ? argv[i + 1] : a.slice(name.length + 1));
+  const minutes = (v, from) => {
+    const n = Number(v);
+    if (v == null || v === '' || !Number.isFinite(n) || n < 0)
+      throw new Error(
+        `${from} is how many minutes one test file may run, as 20 (0 for no limit) (got ${v == null ? 'nothing' : JSON.stringify(v)})`,
+      );
+    return n;
+  };
+  if (env.RULECAD_TEST_FILE_MINUTES != null && env.RULECAD_TEST_FILE_MINUTES !== '')
+    o.fileMinutes = minutes(env.RULECAD_TEST_FILE_MINUTES, 'RULECAD_TEST_FILE_MINUTES');
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--quick') o.quick = true;
     else if (a === '--slow') o.slow = true;
     else if (a === '--shard' || a.startsWith('--shard=')) {
-      const v = a === '--shard' ? argv[++i] : a.slice('--shard='.length),
+      const v = value(a, i, '--shard'),
         m = /^(\d+)\/(\d+)$/.exec(v || '');
+      if (a === '--shard') i++;
       if (!m)
         throw new Error(
           `--shard is a part and how many parts, as 2/3 (got ${v === undefined ? 'nothing' : JSON.stringify(v)})`,
         );
       o.shard = [Number(m[1]), Number(m[2])];
+    } else if (a === '--file-minutes' || a.startsWith('--file-minutes=')) {
+      o.fileMinutes = minutes(value(a, i, '--file-minutes'), '--file-minutes');
+      if (a === '--file-minutes') i++;
+    } else if (a === '--root' || a.startsWith('--root=')) {
+      const v = value(a, i, '--root');
+      if (a === '--root') i++;
+      if (!v) throw new Error('--root is the folder whose test files run (got nothing)');
+      o.root = path.resolve(v);
     } else o.rest.push(a);
   }
   if ([o.quick, o.slow, !!o.shard].filter(Boolean).length > 1)
@@ -248,18 +422,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.error(/** @type {Error} */ (e).message);
     process.exit(2);
   }
-  const all = testFiles();
-  const files = o.shard ? shard(all, ...o.shard) : o.quick ? quick(all) : o.slow ? slow(all) : all;
+  const root = o.root ?? ROOT;
+  const all = testFiles(root);
+  const files = o.shard ? shard(all, ...o.shard) : o.quick ? quick(all) : o.slow ? slow(all, root) : all;
   // (node --test given no files looks for tests everywhere, node_modules' own among them)
   if (!files.length) {
     console.log('no test files in this part');
     process.exit(0);
   }
+  // Where each file's process notes itself as running (scripts/test-running.mjs), for the time limit
+  const running = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-test-running-'));
   // (cad's cache key, packages/cad/lib/cache-file.mjs: the tests' own, in the system's temporary folder, never the
   // user's in ~/.config/rulecad)
   const env = {
     ...process.env,
     CAD_CACHE_KEY: process.env.CAD_CACHE_KEY || path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key'),
+    RULECAD_TEST_RUNNING: running,
     ...(o.slow ? { RULECAD_SLOW_TESTS: '1' } : {}),
   };
   console.log(
@@ -277,17 +455,61 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         `--test-reporter-destination=${timesFile}`,
       ]
     : [];
-  const r = spawnSync(process.execPath, ['--test', ...reporters, ...o.rest, ...files], {
-    cwd: ROOT,
-    stdio: 'inherit',
-    env,
+  // A file's path as the tests name it, from the repository's root (or --root) with forward slashes (node --test
+  // gives each file's process its path from where it runs, which may be the real path of a linked folder)
+  const realRoot = fs.realpathSync(root);
+  const named = (abs) => {
+    const rel = [root, realRoot].map((r) => path.relative(r, abs)).find((r) => !r.startsWith('..')) ?? abs;
+    return rel.split(path.sep).join('/');
+  };
+  const limits = { flat: o.fileMinutes, slow: o.slow },
+    limitOf = (abs) => fileLimit(named(abs), limits);
+  const stopped = /** @type {string[]} */ ([]);
+  const least = Math.min(...files.map((f) => fileLimit(f, limits)));
+  const unwatch = Number.isFinite(least)
+    ? watchFiles(
+        running,
+        limitOf,
+        ({ file, minutes, waiting }) => {
+          const f = named(file),
+            line = `${f} ran for more than ${said(minutes)}, the most one test file may run (scripts/test.mjs), so it was stopped, with every process it had started: it may hang. ${
+              waiting
+                ? `It had been waiting ${said((Date.now() - waiting.since) / 60_000)} on a process it started (${waiting.call}: ${waiting.command}), from ${waiting.from.join(' ')}.`
+                : 'It was not waiting on a process it had started: the test it was in is the one node --test lists for it as not finished.'
+            } What it printed is above.`;
+          stopped.push(f);
+          // (on stdout, where GitHub reads its workflow commands: the annotation is shown on the run's page)
+          if (process.env.GITHUB_ACTIONS)
+            console.log(`::error title=A test file was stopped at its time limit::${line}`);
+          console.error(`\n${line}\n`);
+        },
+        Math.max(100, Math.min(5000, (least * 60_000) / 4)),
+      )
+    : () => {};
+  const runner = spawn(
+    process.execPath,
+    [
+      '--import',
+      pathToFileURL(path.join(ROOT, 'scripts', 'test-running.mjs')).href,
+      '--test',
+      ...reporters,
+      ...o.rest,
+      ...files,
+    ],
+    { cwd: root, stdio: 'inherit', env },
+  );
+  const status = await new Promise((resolve) => {
+    runner.on('error', (e) => {
+      console.error(`node --test could not start: ${e.message}`);
+      resolve(1);
+    });
+    runner.on('exit', (code) => resolve(code ?? 1));
   });
+  unwatch();
+  fs.rmSync(running, { recursive: true, force: true });
   if (timed && fs.existsSync(timesFile)) {
     const seconds = Object.fromEntries(
-      Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [
-        path.relative(ROOT, f).split(path.sep).join('/'),
-        s,
-      ]),
+      Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [named(f), s]),
     );
     const { warnings, summary } = timesReport(seconds, o);
     for (const w of warnings)
@@ -299,5 +521,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       );
   }
   fs.rmSync(path.dirname(timesFile), { recursive: true, force: true });
-  process.exit(r.status ?? 1);
+  // (said again at the end, where it is read first: the run's own report may have buried it)
+  if (stopped.length) {
+    const line = `Stopped at the time limit for one test file, so this run fails: ${stopped.join(', ')}. See issue #798 and "How CI runs the tests" in CONTRIBUTING.md.`;
+    console.error(`\n${line}`);
+    if (process.env.GITHUB_STEP_SUMMARY)
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Stopped at the time limit\n\n${line}\n\n`);
+  }
+  process.exit(stopped.length ? 1 : status);
 }

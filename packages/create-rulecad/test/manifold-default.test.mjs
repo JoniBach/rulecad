@@ -29,6 +29,8 @@ test('a new workspace lists manifold-3d, asks for the Manifold engine, and build
   try {
     execFileSync(process.execPath, [CREATE, dir, '--no-install'], {
       encoding: 'utf8',
+      timeout: 8 * 60_000,
+      killSignal: 'SIGKILL',
       env: { ...process.env, RULECAD_LOCAL: '' },
     });
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
@@ -87,6 +89,8 @@ export function main (v) {
       spawnSync(process.execPath, [...node, CAD, 'check', 'winder/drive', '--json'], {
         cwd: dir,
         encoding: 'utf8',
+        timeout: 8 * 60_000,
+        killSignal: 'SIGKILL',
         env: { ...process.env, CAD_ENGINE: '', CAD_WORKSPACE: '', CAD_TRUSTED: path.join(root, 'trusted.json') },
       });
     const overlap = (r) => {
