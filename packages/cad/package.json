@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/cad",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "The cad command: JSCAD designs from traceable rules, checked for printing and fit, versioned by what fits, shared as links and exported as Bambu 3MF.",
   "type": "module",
   "bin": {
@@ -70,7 +70,7 @@
     "three": "^0.186.1",
     "@rulecad/fea": "^0.6.0",
     "@rulecad/topopt": "^0.6.0",
-    "@rulecad/flexures": "^0.11.0",
+    "@rulecad/flexures": "^0.12.0",
     "@rulecad/gears": "^0.6.0",
     "@rulecad/motors": "^0.4.0",
     "@rulecad/fixings": "^0.5.0",
@@ -78,7 +78,7 @@
     "@rulecad/frames": "^0.6.0"
   },
   "peerDependencies": {
-    "@rulecad/pcb": "^0.10.0"
+    "@rulecad/pcb": "^0.11.0"
   },
   "peerDependenciesMeta": {
     "@rulecad/pcb": {
