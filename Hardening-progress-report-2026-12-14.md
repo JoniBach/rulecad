@@ -295,6 +295,8 @@ allowance, all work at 80%.
 ## Sources
 
 - Tracking issue: [#336](https://github.com/JoniBach/rulecad/issues/336)
+- The review the work began from: [In-depth review of 27 November 2026](In-depth-review-2026-11-27) and its
+  [code quality note](Code-quality-note-2026-11-28), both on this wiki
 - Releases: [the releases page](https://github.com/JoniBach/rulecad/releases)
 - Packages: [@rulecad/cad](https://www.npmjs.com/package/@rulecad/cad),
   [create-rulecad](https://www.npmjs.com/package/create-rulecad),
