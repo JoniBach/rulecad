@@ -221,7 +221,8 @@ and at each step turns the driven gear each way until its outline meets the driv
 It tests every edge where the teeth can meet: inside both tip circles, which for outer gears is close round the pitch
 point and for a pinion in a ring can be much of the way round.
 
-`a` and `b` are the parameters the models take; `b.kind` is `'internal'` for a ring or `'rack'` for a rack. For 18
+`a` and `b` are the parameters the models take; `b.kind` is `'internal'` for a ring or `'rack'` for a rack, and left
+out (or `'external'`) for an outer gear; any other kind is refused, as `diagram` refuses it. For 18
 teeth on 30 at module 1 it measures 0.150 to 0.152 mm of play against the 0.15 mm drawn, and 1 µm of transmission
 error; with the axes 0.2 mm apart, 0.30 mm (2 Δa tan α more). `cad check` measures every mesh in an assembly this way.
 

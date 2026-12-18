@@ -18,9 +18,9 @@ import {
   r3,
   a,
   ENGAGEMENT,
-  engagementOf,
 } from './model.mjs';
 import { along, bore, OUT, DIRECTIONS } from './draw.mjs';
+import { materialClass } from './util.mjs';
 import { threadedHoleModel, threadedHole } from './threads.mjs';
 
 /**
@@ -121,8 +121,10 @@ export const said = (into) => HOW[into];
  *   how deep, or the thickness passed through; through: out of the far face (the default for the clearances);
  *   thickness: the part's, along the hole: a hole through it is that deep, and a blind one deeper than it is refused;
  *   printer: the printer's rule set, or its values (default the kit's X1C); material: the plastic, for a pilot ('PLA',
- *   'PETG'), or what a tapped hole is in ('aluminium'); axis: z for a hole standing up, x or y for one on its side (or
- *   into, a direction: '+x', '-z'); lead: the lead-in chamfer; sets: the workspace's rule sets, where m is a name;
+ *   'PETG'), or what a tapped hole or a printed thread is in (plastic unless told): a class ('aluminium'), a material
+ *   set ('al6061') or another name of one ('6061-T6'), as materialClass reads it, a name it does not know refused;
+ *   axis: z for a hole standing up, x or y for one on its side (or into, a direction: '+x', '-z'); lead: the lead-in
+ *   chamfer; sets: the workspace's rule sets, where m is a name (and where its material is);
  *   printed: false for a part that is not printed (a reference, such as a bought circuit board): the hole is the rule's
  *   figure as it stands, with no hole compensation
  * @returns {Hole}
@@ -244,7 +246,7 @@ export function holeModel(m, o = {}) {
   if (kind === 'insert') need = depthFrom(through ? 'insert_length' : 'insert_depth');
   else if (kind === 'pilot' && fx.figures.pilot_depth) need = depthFrom('pilot_depth');
   else if (kind === 'pilot' || kind === 'tap') {
-    const e = engagementOf(kind === 'pilot' ? 'plastic' : o.material);
+    const e = kind === 'pilot' ? 'plastic' : materialClass(what, o.material ?? 'plastic', o.sets).cls;
     rests.push(rest(`engagement.${e}`, ENGAGEMENT[e]));
     need = r3(ENGAGEMENT[e].value * fx.major);
   }

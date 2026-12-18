@@ -263,8 +263,10 @@ there gets no flat roof over it. Its finding (`hole.printable`) says which.
 
 Depth: a clearance hole needs the thickness it passes through (`depth`, or `thickness`, the part's there). A pilot defaults to the thread's `pilot_depth`, or 2.5
 diameters where it has none; an insert hole to `insert_depth` (the insert and 1 mm), or `insert_length` when it goes
-through; a tapped hole to the engagement rule for its `material` (1 diameter in steel, 2 in aluminium, 2.5 in plastic).
-With `thickness`, a blind hole deeper than the part is refused.
+through; a tapped hole, and a thread drawn to print, to the engagement rule for its `material` (1 diameter in steel, 2 in
+aluminium, 2.5 in plastic, the default). The material is read as `engagement` reads it (below): a class by name, a
+material set of the kit's or the workspace's, told by its stiffness, or another name of one (`'6061-T6'`, `'stainless'`);
+a name none of these is refused. With `thickness`, a blind hole deeper than the part is refused.
 
 ```js
 import jscad from '@jscad/modeling';
@@ -473,7 +475,11 @@ would shear, which is what `printedBoltModel` reads.
 
 First sums for a joint, each returning its numbers, what they rest on and findings. `material` is a material of the
 kit's rule sets (`pla`, `petg`, `abs`, `asa`, `pa_cf`, `al6061`, `al7075`, `s275`, `ss304`), the workspace's own set of that name (`sets`),
-or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium or steel) is told from its stiffness.
+or a rule set with a `strength` and a `modulus`. Its class (plastic, aluminium or steel) is told from its stiffness:
+under 20 GPa a plastic, under 100 GPa an aluminium, else a steel. Where only the class matters (`engagement`, a tapped
+hole) it may be given by name (`'aluminium'`), and a few other names are read as the set or class they mean: `aluminum`,
+`stainless`, `stainless steel`, `mild steel`, `6061`, `6061-T6`, `7075`, `7075-T6`, `304`, `S275JR`. Any other name is
+refused, never taken for a plastic.
 
 | Function | Gives |
 |---|---|

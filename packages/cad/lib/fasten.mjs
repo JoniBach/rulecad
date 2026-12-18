@@ -11,6 +11,7 @@
 // as reference parts (hardware, below): faint, checked for overlap, and carried into previews and links.
 import crypto from 'node:crypto';
 import { fixingsFor, DEFAULTS, screwGroup, parseName, threads } from '@rulecad/fixings';
+import { classOfStock } from '@rulecad/fixings/internal';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
 import { mountTorque } from './motors.mjs';
@@ -1558,12 +1559,7 @@ export function fastenOf(s, worlds, opts = {}) {
       const p = m.parts[0],
         bm = s.objects.find((o) => o.id === p.leaf)?.beam;
       if (bm) {
-        const E = bm.material?.modulus;
-        return {
-          name: bm.material?.name ?? null,
-          cls: E == null ? 'aluminium' : E < 20000 ? 'plastic' : E < 100000 ? 'aluminium' : 'steel',
-          known: false,
-        };
+        return { name: bm.material?.name ?? null, cls: classOfStock(bm.material), known: false };
       } // (a beam: its alloy, by the class of its modulus)
       const own = s.objects.find((o) => o.id === p.leaf)?.built?.object?.material;
       const name = own ? String(own).trim().toLowerCase().split(/\s/)[0] : p.role === 'reference' ? null : material;

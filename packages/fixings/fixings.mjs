@@ -49,7 +49,7 @@ import {
   tubeRing,
 } from './snaps.mjs';
 
-export { fixingModel, parseName, threads, GRAMMAR, HEADS, NUTS, DEFAULTS } from './model.mjs';
+export { fixingModel, parseName, threads, GRAMMAR, HEADS, HEAD_KEYS, NUTS, DEFAULTS } from './model.mjs';
 export { holeModel, hole, HOLE_KINDS } from './holes.mjs';
 export {
   counterboreModel,
