@@ -20,6 +20,7 @@ import {
 import { RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { schema, validate } from './schema.mjs';
+import { distance, near } from './errors.mjs';
 
 const vocabularyFile = fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json'));
 const readSet = (f) => readJson(f); // (a set linked in from outside the workspace is refused: host.mjs)
@@ -40,8 +41,120 @@ function allSets() {
 function fileOf(name) {
   const all = allSets(),
     file = all.get(name);
-  if (!file) throw new Error(`no rule set "${name}" (there are: ${[...all.keys()].join(', ')})`);
+  if (!file) throw new Error(unknownSet(name, [...all.keys()]));
   return file;
+}
+
+/**
+ * The names most like one that is no set's, at most `most`, the likeliest first: those that hold it ("2020-misumi-hfs5"
+ * is in "profile-2020-misumi-hfs5") or that it holds, then those a few letters from it, then those that share at least
+ * half of its parts between hyphens (profile-2040-misumi-hfs5 shares misumi and hfs5).
+ * @param {string} word @param {string[]} names @param {number} [most] @returns {string[]}
+ */
+export function closeNames(word, names, most = 10) {
+  const w = String(word).toLowerCase(),
+    far = Math.max(2, Math.floor(w.length / 3)),
+    parts = w.split(/[-_\s]+/).filter(Boolean);
+  const score = (n) => {
+    const l = n.toLowerCase();
+    if (l.includes(w) || (w.includes(l) && l.length > 2)) return 0;
+    const d = distance(w, l);
+    if (d <= far) return 1 + d / 100;
+    const own = new Set(l.split(/[-_]+/)),
+      shared = parts.filter((p) => own.has(p)).length / parts.length;
+    return parts.length > 1 && shared >= 0.5 ? 3 - shared : Infinity;
+  };
+  return names
+    .map((n) => [n, score(n)])
+    .filter(([, d]) => d < Infinity)
+    .sort((a, b) => a[1] - b[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))
+    .slice(0, most)
+    .map(([n]) => n);
+}
+// What a name that is no set's is told: the one it most likely meant and a few others close to it, never the whole
+// kit (over 300 names, issue #528); cad rules list finds the rest
+function unknownSet(name, names) {
+  const close = closeNames(name, names),
+    guess = near(name, names) ?? close[0],
+    others = close.filter((n) => n !== guess).slice(0, 9);
+  return (
+    `no rule set "${name}"${guess ? ` (did you mean "${guess}"?)` : ''}` +
+    (others.length ? `; others close to it: ${others.join(', ')}` : '') +
+    `. cad rules list lists every set, cad rules find <word> those with the word in their name or what they are`
+  );
+}
+
+// What a set says it is: the first sentence of its _doc (to a full stop and a space, but not after e.g., i.e. and the
+// like; a sentence after it may start in small letters: "kind as in x1c.json", "item names no single alloy")
+const firstSentence = (doc) =>
+  String(doc ?? '')
+    .trim()
+    .split(/(?<!\b(?:e\.g|i\.e|approx|etc|vs|No|cf))(?<=[.!?])\s+/)[0] ?? '';
+/**
+ * The rule sets there are, a workspace's own (in its rules/) before the kit's, each read from its file: its name, its
+ * part, what it is (its _doc's first sentence), how many rules it has and of which kinds, and whether it is the
+ * workspace's own. A word keeps those with it in their name, part or what they are (any case); a part, those of that
+ * part. Read by cad rules list and find, and by scripts/rules-table.mjs for the README's table.
+ * @param {{ word?: string, part?: string, kit?: boolean }} [options] kit: the kit's sets alone, not the workspace's
+ * @returns {{ name: string, part: string | null, what: string, rules: number, kinds: Record<string, number>, own: boolean }[]}
+ */
+export function listSets({ word, part, kit = false } = {}) {
+  const kitDir = RULE_DIRS.at(-1),
+    found = kit
+      ? new Map([...allSets()].map(([n]) => [n, path.join(kitDir, `${n}.json`)]).filter(([, f]) => fs.existsSync(f)))
+      : allSets(),
+    sets = [...found].map(([name, file]) => {
+      const set = readSet(file),
+        rules = set.rules && typeof set.rules === 'object' ? Object.values(set.rules) : [],
+        kinds = {};
+      for (const r of rules) {
+        const k = typeof r?.kind === 'string' ? r.kind : 'no kind';
+        kinds[k] = (kinds[k] ?? 0) + 1;
+      }
+      return {
+        name,
+        part: typeof set.part === 'string' ? set.part : null,
+        what: firstSentence(set._doc),
+        rules: rules.length,
+        kinds,
+        own: path.dirname(file) !== kitDir,
+      };
+    });
+  if (part != null && !sets.some((s) => s.part === part)) {
+    const parts = [...new Set(sets.map((s) => s.part).filter(Boolean))].sort(),
+      guess = near(part, parts);
+    throw new Error(
+      `no rule set is of part "${part}"${guess ? ` (did you mean "${guess}"?)` : ''}: the parts are ${parts.join(', ')}`,
+    );
+  }
+  const w = word == null ? null : String(word).toLowerCase(),
+    out = sets
+      .filter((s) => part == null || s.part === part)
+      .filter((s) => w == null || [s.name, s.part ?? '', s.what].some((t) => t.toLowerCase().includes(w)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  if (!out.length && w != null) {
+    const names = sets.filter((s) => part == null || s.part === part).map((s) => s.name),
+      close = closeNames(word, names),
+      guess = near(w, names) ?? close[0],
+      others = close.filter((n) => n !== guess).slice(0, 9);
+    throw new Error(
+      `no rule set matches "${word}"${part != null ? ` of part ${part}` : ''}${guess ? ` (did you mean "${guess}"?)` : ''}${others.length ? `; others close to it: ${others.join(', ')}` : ''}`,
+    );
+  }
+  return out;
+}
+
+/** The README's table of the kit's rule sets, from listSets: one row a set, by part, then by name. @returns {string} */
+export function setTable() {
+  const cell = (t) => String(t).replace(/\|/g, '\\|'),
+    sets = listSets({ kit: true }).sort(
+      (a, b) => (a.part ?? '').localeCompare(b.part ?? '') || a.name.localeCompare(b.name),
+    );
+  return [
+    '| Set | Part | What | Rules |',
+    '|---|---|---|---|',
+    ...sets.map((s) => `| \`${s.name}\` | ${s.part ?? ''} | ${cell(s.what)} | ${s.rules} |`),
+  ].join('\n');
 }
 
 // A workspace's copy of a kit set beside the kit's own, rule by rule. cad copies a kit set into rules/ the first time
@@ -1234,8 +1347,72 @@ export function drawing(set, vocab, g = { load: () => undefined, problems: [] })
 }
 
 // ---------- a draft from a datasheet's text ----------
-const UNITS =
-  /(-?\d+(?:\.\d+)?)\s*(mm|N\s?m|N\.m|Ncm|N\.cm|kg\s?cm|kgf?\.?cm|V|A|mH|Ω|ohm|rpm|RPM|Hz|g|kg|°)(?![a-zA-Z])/g;
+// A figure and its unit, as a sheet prints it: "5 mm", "0.59 N m", "160 °C", "2680 ± 130 MPa". A unit with a slash
+// is read whole (mm/s, g/cm³, kJ/m²); one the list has no whole for ("g/10 min", "mm/" at a line's end) is no figure,
+// never the unit before the slash: "300 mm/s" is a speed, not a length (issue #528). The longer spellings come first,
+// so °C is a temperature and only a bare ° an angle. Written as the sheet spells it, but a power spelled as a plain
+// digit (g/cm3) is written as the kit's sets write it (g/cm³). Suited to the text of a part's sheet (a motor, a
+// bearing, a profile) and a plastic's (strengths, moduli, temperatures, density); a sheet that is a picture of its
+// tables has no text to read.
+const UNIT_NAMES = [
+  'g/cm³',
+  'g/cm3',
+  'kg/m³',
+  'kg/m3',
+  'mm/s',
+  'kJ/m²',
+  'kJ/m2',
+  'MPa',
+  'GPa',
+  'kPa',
+  '°C',
+  'mm',
+  'N\\s?m',
+  'N\\.m',
+  'Ncm',
+  'N\\.cm',
+  'kg\\s?cm',
+  'kgf?\\.?cm',
+  'V',
+  'A',
+  'mH',
+  'Ω',
+  'ohm',
+  'rpm',
+  'RPM',
+  'Hz',
+  'kg',
+  'g',
+  '°',
+];
+const UNITS = new RegExp(
+  String.raw`(?<![\d.])(-?\d+(?:\.\d+)?)(?:\s*±\s*(\d+(?:\.\d+)?))?\s*(?:(%)(?!\/)|(${UNIT_NAMES.join('|')})(?![\p{L}\d\/²³]))`,
+  'gu',
+);
+const SPELLED = { 'g/cm3': 'g/cm³', 'kg/m3': 'kg/m³', 'kJ/m2': 'kJ/m²' };
+/**
+ * Every figure in lines of text, with its unit; low and high where the sheet gives a spread (± 130), to the figure's
+ * own places (12.2 ± 0.4 is 11.8 to 12.6, not 11.799999999999999).
+ * @param {string[]} lines @returns {{ value: number, unit: string, low?: number, high?: number, line: string }[]}
+ */
+export function figuresIn(lines) {
+  const out = [];
+  for (const line of lines)
+    for (const m of line.matchAll(UNITS)) {
+      const unit = m[3] ?? m[4],
+        value = Number(m[1]),
+        x = { value, unit: SPELLED[unit] ?? unit, line };
+      if (m[2] != null) {
+        const places = Math.max(...[m[1], m[2]].map((t) => (t.split('.')[1] ?? '').length)),
+          at = (n) => Number(n.toFixed(places));
+        x.low = at(value - Number(m[2]));
+        x.high = at(value + Number(m[2]));
+      }
+      out.push(x);
+    }
+  return out;
+}
+
 // Text drawn in a PDF: its streams unpacked, then the strings shown with Tj and TJ. A datasheet that is a picture has none.
 export function pdfText(file) {
   const raw = fs.readFileSync(file),
@@ -1307,18 +1484,18 @@ export function draftSet(name, file) {
     stamp = new Date().toISOString().slice(0, 10),
     source = path.basename(file);
   let i = 0;
-  for (const line of lines)
-    for (const m of line.matchAll(UNITS)) {
-      i += 1;
-      rules[`figure_${String(i).padStart(3, '0')}`] = {
-        value: Number(m[1]),
-        unit: m[2],
-        rule: `DRAFT: name and check me. From: "${line.slice(0, 120)}"`,
-        kind: 'estimate',
-        source,
-        checked: stamp,
-      };
-    }
+  for (const { value, unit, low, high, line } of figuresIn(lines)) {
+    i += 1;
+    rules[`figure_${String(i).padStart(3, '0')}`] = {
+      value,
+      unit,
+      ...(low != null ? { low, high } : {}),
+      rule: `DRAFT: name and check me. From: "${line.slice(0, 120)}"`,
+      kind: 'estimate',
+      source,
+      checked: stamp,
+    };
+  }
   return {
     set: {
       _doc: `A draft from ${source}: rename each figure from vocabulary.json, delete the ones you don't want, and only then change its kind to spec.`,
