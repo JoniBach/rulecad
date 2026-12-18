@@ -129,6 +129,12 @@ export const MATERIAL_SETS = Object.freeze({ pla, petg, abs, asa, pa_cf, al6061,
 /** The class of a material by its stiffness, MPa: under 20 GPa a plastic, under 100 GPa an aluminium, else a steel. */
 export const classOfModulus = (/** @type {number} */ E) => (E < 20000 ? 'plastic' : E < 100000 ? 'aluminium' : 'steel');
 /**
+ * The class of a frame's stock from its material's modulus, MPa, as frames' joins and machining read it: aluminium
+ * where no modulus is given (an extrusion is aluminium unless told).
+ * @param {{ modulus?: number } | null | undefined} mat @returns {string}
+ */
+export const classOfStock = (mat) => (mat?.modulus == null ? 'aluminium' : classOfModulus(mat.modulus));
+/**
  * @typedef {{ value: number, name: string, kind?: string, source?: string }} MaterialFigure
  * @typedef {{ name: string, cls: string | null, strength: MaterialFigure, across: MaterialFigure | null,
  *   modulus: MaterialFigure | null, density: MaterialFigure | null, poisson: MaterialFigure | null,
@@ -142,16 +148,17 @@ export const classOfModulus = (/** @type {number} */ E) => (E < 20000 ? 'plastic
  * @param {string} what the function asking, for its messages
  * @param {any} material
  * @param {object[] | Record<string, object>} [sets] the workspace's own sets, by name or as a list
- * @param {{ kit?: Record<string, object>, modulus?: boolean, needs?: string[] }} [o] kit: the sets a name is read
- *   among (all the kit's materials unless told); modulus: whether a modulus is needed (yes unless told); needs: other
- *   figures that must be there (frames' fittings weigh themselves, so need a density)
+ * @param {{ kit?: Record<string, object>, modulus?: boolean, needs?: string[], workspace?: boolean }} [o] kit: the
+ *   sets a name is read among (all the kit's materials unless told); modulus: whether a modulus is needed (yes unless
+ *   told); needs: other figures that must be there (frames' fittings weigh themselves, so need a density); workspace:
+ *   whether the caller takes the workspace's sets, so a message may suggest them (yes unless told)
  * @returns {Material}
  */
 export function materialOf(
   what,
   material,
   sets,
-  { kit = MATERIAL_SETS, modulus: needModulus = true, needs = [] } = {},
+  { kit = MATERIAL_SETS, modulus: needModulus = true, needs = [], workspace = true } = {},
 ) {
   const names = Object.keys(kit),
     wanted = ['strength', ...(needModulus ? ['modulus'] : []), ...needs].join(', ');
@@ -165,12 +172,19 @@ export function materialOf(
   else if (typeof material === 'string') {
     const key = material.trim().toLowerCase(),
       own =
-        sets && typeof sets === 'object' ? (Array.isArray(sets) ? sets.find((s) => s?.name === key) : sets[key]) : null;
-    set = own?.rules ? { name: key, ...own } : (kit[key] ?? null);
+        sets && typeof sets === 'object'
+          ? Array.isArray(sets)
+            ? sets.find((s) => s?.name === key)
+            : Object.hasOwn(sets, key)
+              ? sets[key]
+              : null
+          : null;
+    // (a set's own names only: "constructor" is no material)
+    set = own?.rules ? { name: key, ...own } : Object.hasOwn(kit, key) ? kit[key] : null;
     if (!set)
       throw new Error(
         `${what}: no material "${material}". There are: ${names.join(', ')}. For another, hand in its ` +
-          `rule set ({ name, rules: { ${wanted} } }), or the workspace's sets with it in`,
+          `rule set ({ name, rules: { ${wanted} } })${workspace ? ", or the workspace's sets with it in" : ''}`,
       );
   } else
     throw new Error(

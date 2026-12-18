@@ -26,6 +26,7 @@ import {
   printerSet,
   MATERIAL_SETS,
   classOfModulus,
+  classOfStock,
   materialOf,
 } from '@rulecad/fixings/internal';
 import * as model from '../model.mjs';
@@ -162,6 +163,11 @@ test('a material’s class is told by its modulus', () => {
   assert.equal(classOfModulus(3500), 'plastic');
   assert.equal(classOfModulus(69000), 'aluminium');
   assert.equal(classOfModulus(200000), 'steel');
+  // a frame's stock: aluminium where no modulus is given
+  assert.equal(classOfStock(null), 'aluminium');
+  assert.equal(classOfStock({}), 'aluminium');
+  assert.equal(classOfStock({ modulus: 2300 }), 'plastic');
+  assert.equal(classOfStock({ modulus: 210000 }), 'steel');
 });
 
 test('materialOf, as fixings reads it: every kit material, a modulus needed, figures above 0', () => {
@@ -186,6 +192,10 @@ test('materialOf, as fixings reads it: every kit material, a modulus needed, fig
     () => materialOf('t', 'wood'),
     /^Error: t: no material "wood"\. There are: pla, .*rules: \{ strength, modulus \}/,
   );
+  // a name an object has of its own kind is no material: refused by name, not a crash
+  for (const name of ['constructor', '__proto__', 'hasOwnProperty'])
+    assert.throws(() => materialOf('t', name), new RegExp(`^Error: t: no material "${name}"\\. There are: pla`));
+  assert.throws(() => materialOf('t', 'constructor', {}), /no material "constructor"/);
   assert.throws(() => materialOf('t', 7), /^Error: t: material is a material's name .* not 7$/);
   assert.throws(() => materialOf('t', { name: 'x', rules: {} }), /x has no strength in its rule set/);
   assert.throws(
@@ -204,7 +214,12 @@ test('materialOf, as frames reads it: pla or petg, a modulus as asked, a density
   assert.equal(materialOf('bracket', 'PETG', null, frames).set, petg);
   assert.throws(
     () => materialOf('bracket', 'abs', null, frames),
-    /no material "abs"\. There are: pla, petg\. .*rules: \{ strength, modulus, density \}/,
+    /no material "abs"\. There are: pla, petg\. .*rules: \{ strength, modulus, density \} \}\), or the workspace's/,
+  );
+  // frames takes no workspace sets, so its message does not suggest them
+  assert.throws(
+    () => materialOf('bracket', 'abs', null, { ...frames, workspace: false }),
+    /^Error: bracket: no material "abs"\. There are: pla, petg\. .*rules: \{ strength, modulus, density \} \}\)$/,
   );
   // a carrier needs no modulus: a set without one is taken, with no class
   const carrier = { name: 'c', rules: { strength: { value: 40 }, density: { value: 1.2 } } };

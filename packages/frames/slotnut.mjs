@@ -484,7 +484,7 @@ const printerFigure = (pr, k) => {
 // a carrier's plastic, pla or petg by name or a rule set of its own: its strength and density (a carrier is sized by
 // its strength alone, so it needs no modulus)
 const materialOf = (what, m) =>
-  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: false, needs: ['density'] }).set;
+  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: false, needs: ['density'], workspace: false }).set;
 
 // The slot's cavity as a closed loop [u across, v down from the face], clockwise as v grows down, and its inward offset
 // by c: lines moved in and met where the cavity's corner is convex, a round of radius c about the corner where it is

@@ -166,7 +166,7 @@ export const pfig = (pr, k) => (isNum(pr.rules?.[k]?.value) ? pr.rules[k].value 
  * density (fixings' materialOf, read among pla and petg). @param {string} what @param {any} m @returns {any}
  */
 export const materialOf = (what, m) =>
-  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: true, needs: ['density'] }).set;
+  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: true, needs: ['density'], workspace: false }).set;
 /** @internal Options refused by name. @param {string} what @param {any} o @param {string[]} keys */
 export const options = (what, o, keys) => {
   if (o == null || typeof o !== 'object' || Array.isArray(o))

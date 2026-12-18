@@ -11,6 +11,11 @@ bump: minor
   release: a design should not import it. Frames and motors take it from here instead of the twenty copies they each
   kept, some of which had drifted apart.
 
+### Fixed
+
+- A material named "constructor" (or another name every object has, such as "__proto__") is refused by name, "no
+  material ... There are: ...", where it stopped with "Cannot read properties of undefined".
+
 ### Changed
 
 - A value given as NaN or Infinity is said as itself in a message, where fixings said `null` (what JSON writes for
