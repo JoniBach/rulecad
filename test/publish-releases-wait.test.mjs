@@ -4,8 +4,14 @@
 // stand-in registry, GitHub and clock, so nothing sleeps and nothing is asked of npm or GitHub.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { releases } from '../scripts/publish.mjs';
 
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SHA = 'a'.repeat(40);
 const packages = [
   { dir: 'cad', name: '@rulecad/cad', version: '0.16.0' },
@@ -67,4 +73,20 @@ test('a version listed at once is not waited for, and the wait left goes to the 
   assert.equal(r.waited, 60_000, 'two waits of thirty seconds, for fit alone');
   assert.match(r.out, /@rulecad\/cad@0\.16\.0 is on npm$/m);
   assert.match(r.out, /@rulecad\/fit@0\.4\.2 is on npm, listed after 1 min$/m);
+});
+
+test('the step still runs when started through a linked folder, rather than quietly doing nothing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'releases-link-'));
+  try {
+    const link = path.join(dir, 'repo');
+    fs.symlinkSync(ROOT, link, 'junction'); // a junction on Windows needs no extra rights; elsewhere a plain link
+    const out = execFileSync(process.execPath, [path.join(link, 'scripts', 'publish.mjs'), '--releases-only'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, RELEASE_SHA: SHA, RELEASES: '' },
+    });
+    assert.match(out, /no releases to make/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

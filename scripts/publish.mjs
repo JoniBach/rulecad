@@ -14,12 +14,20 @@
 // and has no release yet gets one, so running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
-import path from 'node:path';
+import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { behindNote, caughtUpNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
 
-// Run as a script, not when a test imports releases()
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+// Run as a script, not when a test imports releases(). Node gives this module's address with links followed, so the
+// path it was started by is followed too: started through a linked folder, it must still publish, not quietly do nothing
+const started = (() => {
+  try {
+    return !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch {
+    return false; // argv[1] is not a file (node -e, a REPL): imported, not started
+  }
+})();
+if (started) {
   if (process.argv.includes('--releases-only')) {
     if (releases().missing.length) process.exitCode = 1;
   } else publishAll(process.argv.includes('--dry-run'));
@@ -172,7 +180,7 @@ export function releases({
   log(made.length ? `made ${made.length} release${made.length > 1 ? 's' : ''}` : 'no new releases');
   if (missing.length)
     warn(
-      `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, open this run in the Actions tab and choose "Re-run all jobs": it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
+      `not on npm, so no release made: ${missing.join(', ')}. If the publish job went through, npm is still listing them: once it does (npm view <name>@<version>), open this run in the Actions tab and choose "Re-run failed jobs", which makes only the missing releases. If the publish job stopped part way, choose "Re-run all jobs" instead: it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
     );
   return { made, missing };
 }
