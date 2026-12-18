@@ -44,7 +44,9 @@
 //            a source's own routing, kept (moveGroup's keep): laid as it is; its pins count as joined. An island marked
 //            after: true is laid once the rest is routed, unseen by the router
 //   pads may be castellated ({ castellated: true }: a half hole on the edge, joined at its inner edge) or a rounded
-//            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: an oval pad, a hole
+//            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: rect sets the pad's
+//            copper, and outer is optional beside it (where given, outer is what the part's box measures); a plated
+//            pad needs one of the two, or is refused, and a castellated pad needs outer. An oval pad, a hole
 //            off-centre (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole;
 //            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval; turn: degrees,
 //            counter-clockwise, the pad turned on its part, its hole and slot with it: w, h, offset and slot before
@@ -166,6 +168,27 @@ function checkBoard(board) {
     for (const [k, n] of Object.entries(at))
       if (!isPlace(n)) throw new Error(`${what}: ${k} is ${shownNumber(n)}, and it must be a number, in mm`);
   };
+  // a plated pad's copper: a round pad's outer, or a rectangle or oval (rect: { w, h }), or both; with neither, or one
+  // not a size, the part's place on the board would be NaN (issue #805)
+  const size = (n) => isPlace(n) && n > 0;
+  const copperSize = (what, p) => {
+    if (p.rect == null && p.outer == null)
+      throw new Error(
+        `${what}: a plated pad needs the size of its copper: outer (a round pad's diameter, in mm) or rect: { w, h } (a rectangular or oval pad)`,
+      );
+    if (p.castellated && p.outer == null)
+      throw new Error(
+        `${what}: a castellated pad (a half hole on the board's edge) needs outer, its round copper's diameter in mm, which says where tracks join it`,
+      );
+    if (p.outer != null && !size(p.outer))
+      throw new Error(`${what}: its outer is ${shownNumber(p.outer)}, and it must be a number above 0, in mm`);
+    if (p.rect != null)
+      for (const k of ['w', 'h'])
+        if (!size(p.rect?.[k]))
+          throw new Error(
+            `${what}: its rect's ${k} is ${shownNumber(p.rect?.[k])}, and it must be a number above 0, in mm (rect: { w, h } is the pad's copper)`,
+          );
+  };
   if (board.outline) {
     if (!Array.isArray(board.outline)) throw new Error('the board outline is a list of points ({ x, y }, in mm)');
     board.outline.forEach((q, i) => place(`the board outline's point ${i + 1}`, { x: q?.x, y: q?.y }));
@@ -182,7 +205,10 @@ function checkBoard(board) {
   for (const part of board.parts || []) {
     const who = `part ${part?.name ?? '(no name)'}`;
     place(who, { x: part?.x, y: part?.y });
-    (part.pads || []).forEach((p, i) => place(`${who}, pad ${p?.pin ?? i + 1}`, { x: p?.x, y: p?.y }));
+    (part.pads || []).forEach((p, i) => {
+      place(`${who}, pad ${p?.pin ?? i + 1}`, { x: p?.x, y: p?.y });
+      if (p && !p.smd && !p.points) copperSize(`${who}, pad ${p?.pin ?? i + 1}`, p);
+    });
     (part.holes || []).forEach((h, i) => place(`${who}, hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
   }
   (board.holes || []).forEach((h, i) => place(`the board's hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
@@ -216,6 +242,22 @@ function turnedPad(p, part, at, mirror) {
     hole_offset_x: Math.round((o1.x - o0.x) * 1e6) / 1e6,
     hole_offset_y: Math.round((o1.y - o0.y) * 1e6) / 1e6,
   };
+}
+
+// A plated pad's copper as a box square to the board, for its part's box: its round outer where it gives one, else its
+// rectangle (turned with the pad and its part, as turnedPad turns it; a quarter turn of the part swaps its sides).
+// Issue #805: a rect pad with no outer made the part's place NaN. Where a pad gives both and its rectangle is the
+// larger (a USB-C socket's slotted legs, the macropad's long module pads), outer still sets the box: measuring the
+// rectangle there moves those parts' places, and with them the thin module's routed copper, so it waits for a re-route
+// of the module. at, mirror and size: the part's (circuitJson's)
+function platedBox(p, part, at, mirror, size) {
+  const r =
+    p.outer != null
+      ? { w: p.outer, h: p.outer }
+      : turnOf(p.rect.turn ?? 0)
+        ? holeSize(turnedPad(p, part, at, mirror))
+        : size(p.rect.w, p.rect.h);
+  return [p.x - r.w / 2, p.y - r.h / 2, p.x + r.w / 2, p.y + r.h / 2];
 }
 
 export async function circuitJson(board, { route = defaultRouter } = {}) {
@@ -371,7 +413,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
           ? [p.cx - p.w / 2, p.cy - p.h / 2, p.cx + p.w / 2, p.cy + p.h / 2]
           : p.smd
             ? [p.x - p.w / 2, p.y - p.h / 2, p.x + p.w / 2, p.y + p.h / 2]
-            : [p.x - p.outer / 2, p.y - p.outer / 2, p.x + p.outer / 2, p.y + p.outer / 2],
+            : platedBox(p, part, at, mirror, size),
       ),
       ...(part.holes || []).map((h) => {
         const q = at(h.x, h.y);
