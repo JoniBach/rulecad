@@ -1553,7 +1553,7 @@ function fire({
   const pressed = (touching ?? extra) ? contactOf(q) / 1000 : 0; // J (the contacts only: not a finger's grip)
   let exit = null,
     touched = false,
-    damped = 0; // J: what the damping has taken until the disc leaves
+    damped = 0; // J: what the damping has taken so far (the exit keeps what it was as the disc leaves)
   const free = new Uint8Array(n);
   for (const name of Object.keys(loose || {})) {
     const b = sys.body[name];
@@ -1621,7 +1621,7 @@ function fire({
       if (!mass[i]) continue;
       const pushed = v[i] + (dt * 1000 * -r.grad[i]) / mass[i];
       v[i] = pushed - (free[i] ? 0 : dt * damping * v[i]);
-      if (!exit) damped += (0.5 * mass[i] * (pushed * pushed - v[i] * v[i])) / 1e6; // J: what the damping took this step
+      damped += (0.5 * mass[i] * (pushed * pushed - v[i] * v[i])) / 1e6; // J: this step's (kept on after an exit, which a later touch can undo)
     } // (a loose part flies undamped)
     for (let i = 0; i < n; i++) q[i] += dt * v[i];
     for (const [name, b] of Object.entries(sys.body))
