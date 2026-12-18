@@ -11,6 +11,17 @@ the design checks, and the Gerber, KiCad and drawing exporters. React, which tsc
 is never loaded. Two of those libraries list tscircuit among their dependencies, so React may be installed alongside
 them, unused; rulecad's tests fail if it's ever loaded.
 
+**A large install.** Installing @rulecad/pcb into an empty folder brings 363 packages and takes about 850 MB of disk
+(measured with 0.11.0 in December 2026: about 40 seconds on a fast connection). Nearly all of it is tscircuit's
+libraries and what they in turn install (React among them, nine copies), of which a board loads only a few.
+`npm audit` lists security advisories in that tree (24 in December 2026, most of them in libraries a board never
+loads); their fixes need newer major versions than tscircuit's libraries accept so far, and rulecad's repository has
+Dependabot watch for them. One of those packages, `@tscircuit/pcb-trace-linter`, which the autorouter lists but
+never loads, is not on npm: npm fetches it from
+[its repository on GitHub](https://github.com/tscircuit/pcb-trace-linter) at a fixed commit, so installing a board
+needs to reach GitHub as well as npm, and that one package comes without npm's record of where it was built.
+`@rulecad/cad` alone installs none of this: pcb is an optional add-on to it.
+
 **Any board.** Place parts from rule sets or any standard footprint, turn them in quarter turns, join their pins with
 nets, and let the autorouter draw the tracks:
 

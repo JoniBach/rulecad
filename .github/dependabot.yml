@@ -1,0 +1,41 @@
+# Dependabot (issue #455): once a week it looks for newer versions of what rulecad installs and of the GitHub Actions
+# the workflows use, and opens a pull request for them, which CI tests like any other. Most of the security
+# advisories npm reports come from @rulecad/pcb's tscircuit libraries; this is how a fix for one reaches us.
+# test/dependabot.test.mjs holds this file to npm and Actions, weekly and grouped.
+#
+# Alerts and security updates (a pull request as soon as an advisory has a fix, not at the weekly run) are switched
+# on in the repository's settings, not here: Settings, Code security, Dependabot alerts and Dependabot security
+# updates.
+#
+# A pull request that moves a package's own dependencies (packages/<name>/package.json) changes what that package
+# ships, so CI's change-notes job holds it until someone adds a note to packages/<name>/changes/ (a patch, naming
+# what moved and why); one that moves only package-lock.json or the workflows needs none.
+version: 2
+updates:
+  # Every workspace package is installed from the root's package.json and its one package-lock.json
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates in one pull request a week; a major version comes on its own, as it may need work
+      npm-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  # The actions are pinned to a commit with the version in a comment (`uses: actions/checkout@<commit> # v5.1.0`):
+  # Dependabot moves the commit and rewrites the comment to the new version together
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - '*'
