@@ -94,7 +94,7 @@ test('a pin resting on the housing floor, and one in the corner of the hollow, t
   }
 });
 
-test('answers kept: touching, wholly inside, a crossing edge, sunk a little, and apart', () => {
+test('answers kept: touching, wholly inside (corners on the surface too), a crossing edge, sunk a little, and apart', () => {
   const H = housing(8);
   // a pin wholly inside the housing wall: no surfaces cross, one solid holds the other
   const buried = block(3, [4, 4, 4], [2, 2, 10]);
@@ -105,6 +105,31 @@ test('answers kept: touching, wholly inside, a crossing edge, sunk a little, and
   const cube = box([0, 0, 0], [10, 10, 10]);
   assert.ok(overlapAt(box([2, 2, 2], [8, 8, 8]), cube), 'a cube inside a cube');
   assert.ok(overlapAt(cube, box([2, 2, 2], [8, 8, 8])), 'a cube holding a cube');
+  // solids wholly inside another with every corner on its surface still overlap: a corner on a surface says nothing,
+  // and the points just inside their faces are inside the other (an octahedron with its corners at a cube's face
+  // middles, a square prism turned 45 degrees with its edges on the cube's walls)
+  const big = box([-10, -10, -10], [10, 10, 10]);
+  const octahedron = [];
+  for (const sx of [1, -1])
+    for (const sy of [1, -1])
+      for (const sz of [1, -1]) {
+        const a = [10 * sx, 0, 0],
+          b = [0, 10 * sy, 0],
+          c = [0, 0, 10 * sz];
+        octahedron.push(sx * sy * sz > 0 ? [a, b, c] : [a, c, b]);
+      }
+  const r = 10 / Math.SQRT2,
+    prism = box([-r, -r, -5], [r, r, 5]).map((t) =>
+      t.map(([x, y, z]) => [(x - y) / Math.SQRT2, (x + y) / Math.SQRT2, z]),
+    );
+  for (const [why, inner] of [
+    ['an octahedron in a cube', octahedron],
+    ['a turned prism in a cube', prism],
+  ]) {
+    assert.ok(overlapAt(inner, big), why);
+    assert.ok(overlapAt(big, inner), `${why}, the other way round`);
+    assert.equal(closestAt(inner, big).overlap, true, why);
+  }
   // a pin through the housing wall: its edges cross the wall's faces
   const through = block(4, [30, 10, 10], [80, 40, 10]);
   assert.ok(overlapAt(through, H), 'a pin through the wall');

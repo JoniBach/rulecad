@@ -1,0 +1,9 @@
+{
+  "check": "fit",
+  "about": "a block exactly the size of the hollow it fills touches the walls and does not overlap them",
+  "finding": "performance-1",
+  "code": "fit.clear",
+  "level": "pass",
+  "text": "gap 0 mm",
+  "must_not": ["fit.overlap"]
+}

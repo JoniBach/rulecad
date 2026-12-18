@@ -1,0 +1,7 @@
+{
+  "check": "fit",
+  "about": "a block 1 mm taller than the hollow it sits in runs into the housing's roof",
+  "finding": "performance-1",
+  "code": "fit.overlap",
+  "level": "fail"
+}
