@@ -21,13 +21,8 @@ import { nutFor } from './slotnut.mjs';
 import { fixingModel } from '@rulecad/fixings';
 import { beamModel } from './beam.mjs';
 import { blindKeyBlocked } from './keyreach.mjs';
-
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const r3 = (x) => +x.toFixed(3);
-const mm = (x) => String(r3(x));
+// (generate's messages say three decimals, fixings' mm, where the rest of frames says two)
+import { shown, r3, mm } from '@rulecad/fixings/internal';
 
 /**
  * The kinds of frame there are, each with the size it takes (inside and outside: [width, depth, height], or a

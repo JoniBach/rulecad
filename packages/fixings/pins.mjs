@@ -13,13 +13,12 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
+import { n1, n2 } from './util.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
 const block = (x, y, z, size) => cuboid({ center: [x, y, z], size });
-const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2),
-  n4 = (x) => +x.toFixed(4);
+const n4 = (x) => +x.toFixed(4);
 const PINS = pinSet.rules;
 
 // ---------- a snap pin from plain figures (as @rulecad/flexures drew it) ----------

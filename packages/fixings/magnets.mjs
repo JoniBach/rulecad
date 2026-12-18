@@ -12,13 +12,12 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, teardrop, UP, OUT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf } from './strength.mjs';
+import { n1, n2 } from './util.mjs';
 
 const { cuboid, cylinder } = jscad.primitives,
   { union, subtract } = jscad.booleans,
   { translate } = jscad.transforms;
 const MAGNETS = magnetSet.rules;
-const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2);
 const mrest = (k) => rest(`magnets.${k}`, MAGNETS[k]);
 
 /** The grades of NdFeB magnet there is a remanence for, weakest first. */

@@ -9,20 +9,13 @@
 import jscad from '@jscad/modeling';
 import { fixingModel, holeModel, counterboreModel, engagement } from '@rulecad/fixings';
 import { outline } from './profile.mjs';
+import { isNum, shown, mm2 as mm, r3, OUT } from '@rulecad/fixings/internal';
 
 const { cylinder, cuboid, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
 const { transform, rotateX, translate } = jscad.transforms,
   { union } = jscad.booleans,
   { geom2 } = jscad.geometries;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const OUT = 0.1; // how far a cutter starts outside the face it enters by, so no faces lie on each other
 const SEGMENTS = 32;
 const FACES = ['top', 'bottom', 'front', 'back'];
 const CHECKED = '2026-11-15';

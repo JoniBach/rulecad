@@ -1,22 +1,11 @@
+import { isNum, shown, ruleAt } from '@rulecad/fixings/internal';
 // A guide's loads, as the margins of rails (carriageMargin), rods (rodMargin) and wheels (wheelMargin) read them: the
 // load on a carriage refused by name where it is not three numbers of force and three of moment, a ratio that comes out
 // as no number (a rating missing or zero) refused rather than passed, and a ball guide's rated life from its dynamic
 // rating C, held to a duty in km of travel where one is given. Units: N, N m, km.
 
 const CHECKED = '2026-12-06';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const sig = (x) => String(+Number(x).toPrecision(3));
 
 /** The working figures of a guide's rated life, each with what it rests on. */

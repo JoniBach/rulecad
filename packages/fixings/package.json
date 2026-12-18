@@ -7,6 +7,10 @@
     ".": {
       "types": "./fixings.d.mts",
       "default": "./fixings.mjs"
+    },
+    "./internal": {
+      "types": "./util.d.mts",
+      "default": "./util.mjs"
     }
   },
   "types": "./fixings.d.mts",

@@ -25,6 +25,7 @@ import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf, seatLimit,
 import { partSetup, loadOk, weigh, closingFindings, bendMargin, marginFinding } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
 import { section } from './profile.mjs';
+import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -33,24 +34,8 @@ const { polygon, cylinder } = jscad.primitives,
 const { translate, transform } = jscad.transforms,
   { offset } = jscad.expansions;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
 const an = (t) => `${/^(M|[aeiou8])/i.test(String(t)) ? 'an' : 'a'} ${t}`; // (an M5, a 6-32)
-const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 const short = (p) => p.name.replace(/^profile-/, '');
 

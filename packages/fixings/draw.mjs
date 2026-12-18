@@ -2,11 +2,12 @@
 // as @rulecad/shapes' features do, and solids of revolution made face by face so a reference screw is a few dozen
 // triangles. Nothing here knows a thread: sizes come in as plain numbers.
 import jscad from '@jscad/modeling';
+import { OUT } from './util.mjs';
 
 const { translate, rotateX, rotateY } = jscad.transforms,
   { geom3, poly3 } = jscad.geometries;
 
-export const OUT = 0.1; // how far a cutter starts outside the face it enters by, so no faces lie on each other
+export { OUT }; // how far a cutter starts outside the face it enters by, so no faces lie on each other
 export const SEGMENTS = 48; // round cutters
 export const LIGHT = 12; // round reference hardware: an M3x12 cap screw in 96 triangles
 /** The directions a cutter can go, as @rulecad/shapes names them. */

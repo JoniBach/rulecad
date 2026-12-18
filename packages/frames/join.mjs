@@ -7,12 +7,9 @@
 import { parseName, engagement, fixingModel, DEFAULTS as FIX } from '@rulecad/fixings';
 import { beamAnchor } from './beam.mjs';
 import { boughtFittings, boughtFittingModel } from './bought.mjs';
+import { shown } from '@rulecad/fixings/internal';
 
 const CHECKED = '2026-11-16';
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
 const SIDES = {
   face: 'a face with a distance (back@120, top@50%)',
   end: 'an end, a or b',

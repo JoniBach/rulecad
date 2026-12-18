@@ -1,3 +1,4 @@
+import { isNum, shown, mm2 as mm } from '@rulecad/fixings/internal';
 // The cut list: a frame's beams by profile and length, each kind of beam with its mark, and the bars to buy. Beams that
 // are the same (one profile, one material, one length and the same operations at the same places) share a mark, A, B,
 // C and on, and one cut-and-drill sheet. Each profile's beams in each material are packed into the lengths it is sold in
@@ -14,12 +15,6 @@
 // fewest bars, of every way the pieces can go on bars (the search is capped, so a list that packs badly keeps the best
 // found). Units: mm, grams.
 
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
 const d1 = (x) => Number(x).toFixed(1);
 const EPS = 1e-9;
 const CHECKED = '2026-11-15';

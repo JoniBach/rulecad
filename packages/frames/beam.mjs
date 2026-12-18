@@ -9,16 +9,11 @@ import jscad from '@jscad/modeling';
 import { profileModel, section, beamFigures, outline, DEFAULTS } from './profile.mjs';
 import { opsOf, opCutters } from './ops.mjs';
 import { printOptions, printedOf } from './printing.mjs';
+import { isNum, shown, mm2 as mm } from '@rulecad/fixings/internal';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { subtract } = jscad.booleans;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
 const FACES = ['top', 'bottom', 'front', 'back'];
 const END_KINDS = ['cut', 'tapped'],
   PRINTED_ENDS = ['cut', 'tapped', 'insert', 'nut'];

@@ -13,19 +13,13 @@ import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import { fixingModel } from '@rulecad/fixings';
 import { SETS } from './catalogue.mjs';
 import { outline, section } from './profile.mjs';
+import { isNum, shown, mm2 as mm, r3, up as stepUp, finding } from '@rulecad/fixings/internal';
 
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
 const RAD = Math.PI / 180,
   COS30 = Math.cos(30 * RAD);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 /** The date the rules this module adds were worked out. */
 export const PRINTED_CHECKED = '2026-11-17';
+// (not fixings' ruleAt: a printed beam's derived rules keep an empty unit, '', as the rule sets they are written into do)
 const rule = (value, unit, text, kind, source) => ({
   value,
   ...(unit != null ? { unit } : {}),
@@ -296,7 +290,7 @@ export function printedProfile(series, o = {}) {
     overhang = P.n('overhang');
   const lipAngle = 90 - overhang,
     tan = Math.tan(lipAngle * RAD),
-    up = (x, step) => r3(Math.ceil(x / step - 1e-9) * step);
+    up = (x, step) => r3(stepUp(x, step));
   // the opening: the family's, or the widest tongue and a fit, widened by what a printed gap loses
   const opening = r3(Math.max(v(S, 'opening'), tongueW + fit) + comp);
   // the cavity: the widest nut and a fit, the walls beside it whole lines (the thickest that leave that room); a hex nut
@@ -378,7 +372,11 @@ export function printedProfile(series, o = {}) {
       lip_thickness: d(
         lip,
         'mm',
-        `${family}'s lip in whole layers, thicker where a nut's pull of ${F} N needs it: its lips and side walls hold ${mm(hold)} N in ${material}, ${mm(held)} times that pull, the ${st.governs === 'wall' ? 'side walls' : 'lips'} the weaker: the lips lie in the layers and bend along them at ${strength} MPa, the walls stand through the layers and bend across them at ${strengthZ} MPa (an estimate: one lip's spread each side of the nut)`,
+        `${family}'s lip in whole layers, thicker where a nut's pull of ${F} N needs it: its lips and side walls ` +
+          `hold ${mm(hold)} N in ${material}, ${mm(held)} times that pull, the ` +
+          `${st.governs === 'wall' ? 'side walls' : 'lips'} the weaker: the lips lie in the layers and bend along ` +
+          `them at ${strength} MPa, the walls stand through the layers and bend across them at ${strengthZ} MPa ` +
+          "(an estimate: one lip's spread each side of the nut)",
         `${S.name}.lip_thickness, ${pr('layer')}, ${material}.strength, ${acrossSaid} and PRINTED_DEFAULTS pull, spread and margin`,
       ),
       lip_angle: d(
@@ -830,10 +828,23 @@ export function printedOf(b, pr, ends) {
     ),
   };
   const design = r3(((S / PRINTED_DEFAULTS.margin.value) * sec.inertiaX) / sec.reach[0]);
+  // the finding's parts: the plastic laid, how it bends, and what that rests on (the beam coupon, measured, or estimates)
+  const laidSaid =
+      `${mm(sec.plastic)} mm² of plastic laid: ${mm(sec.shell)} mm² of ${pr.walls} walls, ` +
+      `${mm(sec.inner)} mm² inside at ${Math.round(pr.infill * 100)}% infill`,
+    bendsSaid =
+      `it bends like ${mm(sec.inertiaX)} mm⁴ of solid plastic (${Math.round(share * 100)}% of the solid section's) ` +
+      `at ${E} MPa ${lying ? 'along' : 'across'} its layers`,
+    couponSaid = coupon.modulus
+      ? ` (${coupon.names.modulus}, ${coupon.modulus.kind}, from the beam coupon: the walls and infill as it was printed)`
+      : '',
+    restsSaid = coupon.modulus
+      ? 'Its stiffness rests on the beam coupon; the plastic laid is still worked out from its walls and infill'
+      : 'All estimates until the beam coupon is measured (cad measured, MEASURE.md)';
   out.push(
     finding(
       'info',
-      `${said}: ${mm(grams)} g of ${mat.name} (${mm(sec.plastic)} mm² of plastic laid: ${mm(sec.shell)} mm² of ${pr.walls} walls, ${mm(sec.inner)} mm² inside at ${Math.round(pr.infill * 100)}% infill); it bends like ${mm(sec.inertiaX)} mm⁴ of solid plastic (${Math.round(share * 100)}% of the solid section's) at ${E} MPa ${lying ? 'along' : 'across'} its layers${coupon.modulus ? ` (${coupon.names.modulus}, ${coupon.modulus.kind}, from the beam coupon: the walls and infill as it was printed)` : ''}. ${coupon.modulus ? 'Its stiffness rests on the beam coupon; the plastic laid is still worked out from its walls and infill' : 'All estimates until the beam coupon is measured (cad measured, MEASURE.md)'}`,
+      `${said}: ${mm(grams)} g of ${mat.name} (${laidSaid}); ${bendsSaid}${couponSaid}. ${restsSaid}`,
       'beam.mass',
       {
         values: { grams, plastic: sec.plastic, shell: sec.shell, inner: sec.inner, inertia: sec.inertiaX, modulus: E },
@@ -888,10 +899,25 @@ export function printedOf(b, pr, ends) {
           h = slotHold(st, pr.pull, sLip, sWall),
           { hold, margin } = h;
         slots.push({ face, slot: s.name, nut: nut.name, hold, margin, governs: h.governs });
+        // the finding's parts: the margin against what a printed part is sized for, how the lips bend, which way the
+        // plastic's strength was read in each
+        const sizedFor = PRINTED_DEFAULTS.margin.value,
+          underSaid = margin < sizedFor ? `, under the ${sizedFor} times a printed part is sized for` : '',
+          weaker = h.governs === 'wall' ? 'walls' : 'lips',
+          slopedSaid = s.lipAngle > 0 ? ", and the nut's corners push the side walls apart on the sloped lips" : '',
+          lyingWay = flat
+            ? 'along its layers in the lips, across them in the walls'
+            : 'across its layers in the lips, along them in the walls',
+          waySaid = lying
+            ? `the plastic's strength ${lyingWay}`
+            : 'along its layers, standing up: the section is the layer';
         out.push(
           finding(
-            margin >= PRINTED_DEFAULTS.margin.value - 1e-9 ? 'pass' : 'warn',
-            `${said}: its ${face} slot's lips and walls hold ${mm(hold)} N on ${nut.name} (${mm(margin)} times a ${pr.pull} N pull${margin < PRINTED_DEFAULTS.margin.value ? `, under the ${PRINTED_DEFAULTS.margin.value} times a printed part is sized for` : ''}), the ${h.governs === 'wall' ? 'walls' : 'lips'} the weaker: the lips bend at their roots${s.lipAngle > 0 ? ", and the nut's corners push the side walls apart on the sloped lips" : ''}. An estimate, from ${sLip} MPa in the lips and ${sWall} MPa in the walls (${lying ? `the plastic's strength ${flat ? 'along its layers in the lips, across them in the walls' : 'across its layers in the lips, along them in the walls'}` : 'along its layers, standing up: the section is the layer'}) and the pull spread one lip's thickness beyond the nut`,
+            margin >= sizedFor - 1e-9 ? 'pass' : 'warn',
+            `${said}: its ${face} slot's lips and walls hold ${mm(hold)} N on ${nut.name} (${mm(margin)} times a ` +
+              `${pr.pull} N pull${underSaid}), the ${weaker} the weaker: the lips bend at their roots${slopedSaid}. ` +
+              `An estimate, from ${sLip} MPa in the lips and ${sWall} MPa in the walls (${waySaid}) and the pull ` +
+              `spread one lip's thickness beyond the nut`,
             'beam.slot',
             {
               values: { hold, margin, pull: pr.pull, stress: r3(st.stress), lip: sLip, wall: sWall },
@@ -1077,7 +1103,24 @@ export function beamCreep(b, o = {}) {
   const long = o.sag != null ? r3(o.sag / c.modulus) : null,
     over = long != null && long > o.limit + 1e-9,
     level = margin < 1 || over ? 'fail' : 'pass';
-  const text = `${b.name}: a sustained ${mm(stress)} MPa against the ${mm(c.limit)} MPa it may hold for months (${c.share} of its ${p.strength} MPa ${lying ? 'along' : 'across'} its layers, PRINTED_DEFAULTS.creep, an estimate): ${margin === Infinity ? 'no stress at all' : margin < 1 ? `${mm(stress / c.limit)} times over it, so it creeps on toward breaking: a deeper section, a shorter span, or aluminium` : `${mm(margin)} times under it`}${long != null ? `; its ${mm(o.sag)} mm sag creeps to about ${mm(long)} mm (its modulus taken at ${c.modulus} of the short-term figure, an estimate), ${over ? `${mm(long / o.limit)} times over` : 'within'} the ${mm(o.limit)} mm allowed` : ''}`;
+  // the finding's parts: the stress against the limit, and the sag it creeps to where one is given
+  const limitSaid =
+      `the ${mm(c.limit)} MPa it may hold for months (${c.share} of its ${p.strength} MPa ` +
+      `${lying ? 'along' : 'across'} its layers, PRINTED_DEFAULTS.creep, an estimate)`,
+    stressSaid =
+      margin === Infinity
+        ? 'no stress at all'
+        : margin < 1
+          ? `${mm(stress / c.limit)} times over it, so it creeps on toward breaking: a deeper section, a shorter span, ` +
+            'or aluminium'
+          : `${mm(margin)} times under it`,
+    sagSaid =
+      long == null
+        ? ''
+        : `; its ${mm(o.sag)} mm sag creeps to about ${mm(long)} mm (its modulus taken at ${c.modulus} of the ` +
+          `short-term figure, an estimate), ${over ? `${mm(long / o.limit)} times over` : 'within'} the ` +
+          `${mm(o.limit)} mm allowed`;
+  const text = `${b.name}: a sustained ${mm(stress)} MPa against ${limitSaid}: ${stressSaid}${sagSaid}`;
   return {
     level,
     code: 'beam.creep',

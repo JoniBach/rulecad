@@ -31,12 +31,15 @@ for (const p of packages)
     for (const d of Object.keys(pj.dependencies || {})) assert.match(d, /^@rulecad\//, `${p} depends on ${d}`);
     for (const d of Object.keys(pj.peerDependencies || {})) assert.ok(PEERS.includes(d), `${p} needs ${d}`);
     // Every module the package ships, not only its main entry. The exception is a Node-only extra offered under its
-    // own path (fea's ./threads): the main entry must not import it.
+    // own path (fea's ./threads): the main entry must not import it. An extra that runs anywhere (fixings' ./internal,
+    // the helpers frames and motors share with it) is a module like any other, held to the same.
+    const reachesNode = (src) => /\brequire\(|\bprocess\.|['"`]node:/.test(src.replaceAll('globalThis.process?.', ''));
     const extras =
       typeof pj.exports === 'object' && pj.exports['.']
         ? Object.entries(pj.exports)
             .filter(([k]) => k !== '.')
             .map(([, v]) => path.normalize(v.default || v))
+            .filter((f) => reachesNode(fs.readFileSync(path.join(root, 'packages', p, f), 'utf8')))
         : [];
     const modules = shippedModules(path.join(root, 'packages', p)).filter((f) => !extras.includes(path.normalize(f)));
     assert.ok(modules.length, `${p} ships no module`);
@@ -64,9 +67,6 @@ for (const p of packages)
           `${p}/${f} loads ${from} as it runs`,
         );
       // node: as a module name, not a property; asking whether there is a process at all (globalThis.process?.) is safe anywhere
-      assert.ok(
-        !/\brequire\(|\bprocess\.|['"`]node:/.test(src.replaceAll('globalThis.process?.', '')),
-        `${p}/${f} reaches for Node`,
-      );
+      assert.ok(!reachesNode(src), `${p}/${f} reaches for Node`);
     }
   });

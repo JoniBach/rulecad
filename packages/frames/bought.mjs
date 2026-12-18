@@ -14,20 +14,13 @@
 import jscad from '@jscad/modeling';
 import { SETS } from './catalogue.mjs';
 import { profileModel } from './profile.mjs';
+import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 
 const { cuboid, cylinder, cylinderElliptic, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { union, subtract } = jscad.booleans;
 const { translate, rotateX, rotateY } = jscad.transforms;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 const find = (given) => (name) => given?.sets?.[name] ?? given?.load?.(name) ?? SETS[name];
 const pairs = (flat) =>
   Array.isArray(flat)

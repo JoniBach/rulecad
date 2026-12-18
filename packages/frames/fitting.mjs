@@ -17,6 +17,16 @@ import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import { profileModel } from './profile.mjs';
 import { nutFor, NUT_KINDS } from './slotnut.mjs';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  printerSet,
+  materialOf as sharedMaterialOf,
+} from '@rulecad/fixings/internal';
 
 const { grid: feGrid, analyse, surfaceStress } = fea;
 const { polygon, cuboid } = jscad.primitives,
@@ -26,15 +36,6 @@ const { translate, transform } = jscad.transforms,
   { generalize } = jscad.modifiers,
   { measureVolume } = jscad.measurements;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 
 /**
  * The rules the fittings add, each with what it rests on.
@@ -156,38 +157,16 @@ export const FITTINGS = {
 const SHAPES = ['L', 'T', 'cross'];
 
 // ---------- shared ----------
-/** @internal A printer's rule set from what is given (x1c where nothing is). @param {string} what @param {any} p @returns {any} */
-export const printerOf = (what, p) => {
-  if (p == null) return x1c;
-  if (typeof p !== 'object' || Array.isArray(p))
-    throw new Error(
-      `${what}: printer is a rule set ({ name, rules }) or its values ({ fit: 0.2, layer: 0.2 }), not ${shown(p)}`,
-    );
-  return p.rules
-    ? p
-    : {
-        name: p.name ?? 'the printer',
-        rules: Object.fromEntries(
-          Object.entries(p)
-            .filter(([, v]) => isNum(v))
-            .map(([k, v]) => [k, { value: v, kind: 'given', source: 'given as a number' }]),
-        ),
-      };
-};
+/** @internal A printer's rule set from what is given (x1c where nothing is): fixings' printerSet. */
+export const printerOf = printerSet;
 /** @internal A printer's figure, x1c's where it has none. @param {any} pr @param {string} k @returns {number} */
 export const pfig = (pr, k) => (isNum(pr.rules?.[k]?.value) ? pr.rules[k].value : x1c.rules[k].value);
-const MATERIALS = { pla, petg };
-/** @internal A plastic's rule set, pla or petg by name. @param {string} what @param {any} m @returns {any} */
-export const materialOf = (what, m) => {
-  const set = typeof m === 'string' ? MATERIALS[m.toLowerCase()] : m?.rules ? m : null;
-  if (!set)
-    throw new Error(
-      `${what}: material is pla, petg or a material's rule set with strength, modulus and density (got ${shown(m)})`,
-    );
-  for (const k of ['strength', 'modulus', 'density'])
-    if (!isNum(set.rules[k]?.value)) throw new Error(`${what}: ${set.name} has no ${k}`);
-  return set;
-};
+/**
+ * @internal A plastic's rule set, pla or petg by name or a rule set of its own, with a strength, a modulus and a
+ * density (fixings' materialOf, read among pla and petg). @param {string} what @param {any} m @returns {any}
+ */
+export const materialOf = (what, m) =>
+  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: true, needs: ['density'] }).set;
 /** @internal Options refused by name. @param {string} what @param {any} o @param {string[]} keys */
 export const options = (what, o, keys) => {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
