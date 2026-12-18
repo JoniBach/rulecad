@@ -258,7 +258,11 @@ order (`.github/workflows/publish.yml`):
    what it can, for a package new to npm (below) and for a version left out because its files have changed since its
    release: a red run, not a warning in a green one, so no release is lost unnoticed.
 4. **The GitHub Releases.** A last job, which can write to the repository but cannot publish, makes a release for each
-   version that went out, tagged at the tested commit: the one that was published.
+   version that went out, tagged at the tested commit: the one that was published. npm can take several minutes to
+   list a version it has just accepted, so the job asks again every half minute, for up to ten minutes over the whole
+   run, and says in its log how long each version took to appear. A version still not listed by then gets no release
+   and the job fails, naming it; once npm lists it, choose "Re-run failed jobs" on the run to make the missing
+   releases (only those are made).
 
 **While a release is being published** (from its merge until its publish run has finished, about an hour), other
 pull requests may merge as usual: the release's run publishes the release commit's own files, so nothing merged after
