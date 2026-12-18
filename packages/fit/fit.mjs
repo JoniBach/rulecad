@@ -80,9 +80,13 @@ export const distanceToFace = (p, face) => Math.min(...tris([face]).map((t) => t
 
 // Triangles in a grid of cubes (cell mm), each in every cube its bounding box touches; nearest(x, y, z, best) searches
 // ring by ring outward from the point's cube and stops once no unsearched cube can hold anything nearer than best.
+// A triangle that would fill more than WIDE cubes (a plate's big face beside a keycap's small ones) is kept in a plain
+// list that every search also tests, rather than filed in thousands of cubes
+const WIDE = 512;
 function grid(T, cell) {
   const key = (i, j, k) => `${i},${j},${k}`,
     cells = new Map(),
+    wide = [],
     f = (v) => Math.floor(v / cell);
   let lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
@@ -92,6 +96,10 @@ function grid(T, cell) {
     for (let k = 0; k < 3; k++) {
       lo[k] = Math.min(lo[k], a[k]);
       hi[k] = Math.max(hi[k], b[k]);
+    }
+    if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > WIDE) {
+      wide.push(n);
+      return;
     }
     for (let i = a[0]; i <= b[0]; i++)
       for (let j = a[1]; j <= b[1]; j++)
@@ -103,12 +111,13 @@ function grid(T, cell) {
   });
   const seen = new Uint32Array(T.length);
   let stamp = 0;
-  // The triangles in every cube a box touches (each once)
+  // The triangles in every cube a box touches (each once), and the wide ones (only the cubes the grid has are visited,
+  // so a big box costs no more than the grid)
   const within = (blo, bhi) => {
     stamp++;
-    const out = [],
-      a = [0, 1, 2].map((k) => f(blo[k])),
-      b = [0, 1, 2].map((k) => f(bhi[k]));
+    const out = [...wide],
+      a = [0, 1, 2].map((k) => Math.max(lo[k], f(blo[k]))),
+      b = [0, 1, 2].map((k) => Math.min(hi[k], f(bhi[k])));
     for (let i = a[0]; i <= b[0]; i++)
       for (let j = a[1]; j <= b[1]; j++)
         for (let k = a[2]; k <= b[2]; k++)
@@ -122,6 +131,7 @@ function grid(T, cell) {
   };
   const nearest = (x, y, z, best) => {
     stamp++;
+    for (const n of wide) best = Math.min(best, toTriangle(x, y, z, T[n]));
     const ci = f(x),
       cj = f(y),
       ck = f(z);
@@ -282,7 +292,8 @@ function segments(a, b, c, d) {
 /**
  * Do two closed solids run into each other? Their surfaces cross (an edge of one passes through a face of the
  * other), a corner of one lies inside the other, or a point just inside a face of one lies inside the other (solids
- * that share face planes: side by side on one plane, or one placed twice). Faces that only touch are not an overlap.
+ * that share face planes: side by side on one plane, or one placed twice). Faces that only touch are not an overlap,
+ * and neither is a corner lying on the other's surface (a lid exactly the size of its cavity).
  * Where, or null.
  * @param {Face[]} polysA @param {Face[]} polysB
  * @returns {Point | null}
@@ -291,11 +302,22 @@ export function overlapAt(polysA, polysB) {
   return overlap(tris(polysA), tris(polysB));
 }
 const boxesMeet = (p, q) => [0, 1, 2].every((k) => p.lo[k] <= q.hi[k] && q.lo[k] <= p.hi[k]);
+// Each solid is cut into triangles once, and its grid of cubes, ray grid and box are made once, when first needed
+const solid = (T) => {
+  let g, r;
+  return { T, bx: bounds(T), grid: () => (g ||= grid(T, cellFor(T))), ray: () => (r ||= rays(T)) };
+};
+// A corner nearer the other solid's surface than this (mm) lies on it: neither inside nor outside, so it says nothing
+// (a lid exactly the size of its cavity has every corner on the cavity's walls)
+const ON = 1e-6;
 function overlap(A, B) {
   if (!A.length || !B.length) return null;
-  const crossing = (P, T) => {
-    // an edge of P through a face of T
-    const g = grid(T, 2);
+  const sA = solid(A),
+    sB = solid(B);
+  const crossing = (P, S) => {
+    // an edge of P through a face of S (filed in cubes sized to S's triangles, as probe() does)
+    const T = S.T,
+      g = S.grid();
     for (const t of P) {
       const lo = [0, 1, 2].map((k) => Math.min(t[0][k], t[1][k], t[2][k])),
         hi = [0, 1, 2].map((k) => Math.max(t[0][k], t[1][k], t[2][k]));
@@ -313,13 +335,24 @@ function overlap(A, B) {
     }
     return null;
   };
-  const within = (P, T) => {
-    // a corner of P inside T (one is enough: every corner, for a solid wholly inside)
-    const bx = bounds(T);
-    for (const t of P) for (const v of t) if (v.every((c, k) => c > bx.lo[k] && c < bx.hi[k]) && inside(v, T)) return v;
+  const within = (P, S) => {
+    // a corner of P inside S and clear of S's surface (one is enough: every corner, for a solid wholly inside). Each
+    // corner is tested once, by the ray grid; a corner the ray puts inside is then measured to S's faces, and one lying
+    // on them is passed over, as it is neither in nor out. With no surfaces crossing, any clear corner settles it; all
+    // of them are tried, which costs little and keeps the answer where a crossing lies exactly on a triangle's edge
+    const { lo, hi } = S.bx,
+      seen = new Set();
+    for (const t of P)
+      for (const v of t) {
+        if (!v.every((c, k) => c > lo[k] && c < hi[k])) continue;
+        const key = v.join();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (S.ray()(v) && S.grid()(v[0], v[1], v[2], ON) >= ON) return v;
+      }
     return null;
   };
-  return crossing(A, B) || crossing(B, A) || within(A, B) || within(B, A) || flush(A, B) || flush(B, A);
+  return crossing(A, sB) || crossing(B, sA) || within(A, sB) || within(B, sA) || flush(A, sB) || flush(B, sA);
 }
 // Solids that share face planes can overlap with neither test firing: two cubes side by side on one plane, half into
 // each other, or a part placed twice. Their edges lie in each other's faces (not through them) and their corners on
@@ -327,15 +360,15 @@ function overlap(A, B) {
 // outward normal, is tested against T: inside T means the two share volume there. The hair is a tenth of the face's
 // inner radius, at most 0.001 mm and at least 0.000001 mm, so it stays inside P even where P is thin, and an overlap
 // thinner than it (rounding in a mesh) is still a touch. Faces that only meet have their points outside the other.
-function flush(P, T) {
+function flush(P, S) {
   // Which way is out: the corners say counter-clockwise from outside, but a mesh turned inside out is read as it is
   // (its signed volume says which way it winds); an open surface, which has no inside, is left to the other tests
   let vol = 0;
   for (const [a, b, c] of P) vol += dot(a, cross(b, c));
   if (!(Math.abs(vol) > 1e-12)) return null;
   const out = Math.sign(vol),
-    bx = bounds(T);
-  let ray = null; // (made when first needed: most faces of two touching parts are nowhere near the other)
+    bx = S.bx;
+  // (the ray grid is made when first needed: most faces of two touching parts are nowhere near the other)
   for (const [a, b, c] of P) {
     const n = cross(sub(b, a), sub(c, a)),
       twice = Math.hypot(n[0], n[1], n[2]); // twice the face's area
@@ -343,7 +376,7 @@ function flush(P, T) {
     const rim = Math.hypot(...sub(b, a)) + Math.hypot(...sub(c, b)) + Math.hypot(...sub(a, c));
     const hair = (Math.min(1e-3, Math.max(1e-6, (0.1 * twice) / rim)) * out) / twice; // (twice / rim is the inner radius)
     const p = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3 - n[k] * hair);
-    if (p.every((x, k) => x > bx.lo[k] && x < bx.hi[k]) && (ray ||= rays(T))(p)) return p;
+    if (p.every((x, k) => x > bx.lo[k] && x < bx.hi[k]) && S.ray()(p)) return p;
   }
   return null;
 }

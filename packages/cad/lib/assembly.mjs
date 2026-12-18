@@ -1987,8 +1987,9 @@ function recalled(pa, pb, words, good, measure) {
 }
 // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
 // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
-// rough, and its volume as what the faces found enclose, films left out, with #411)
-const MEASURED = 'flush+crossing+tracks+films';
+// rough, and its volume as what the faces found enclose, films left out, with #411; a corner lying on the other part's
+// surface, which fit once read as inside, with #516)
+const MEASURED = 'flush+crossing+tracks+films+on-surface';
 // pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
 function pairOverlap(pa, pb) {
   const { volume, seam, rough } = recalled(
