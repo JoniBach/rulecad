@@ -41,8 +41,16 @@ test('a figure at the start of a sum is counted', () => {
 });
 
 test('a thread written with its length, M3x8, is named', () => {
-  const w = workspace({ variables: { hole: { value: 3.4, unit: 'mm', rule: 'Hole for an M3x8 cap screw' } } });
-  assert.deepEqual(counted(w), [['named', 'hole']]);
+  const w = workspace({
+    variables: {
+      hole: { value: 3.4, unit: 'mm', rule: 'Hole for an M3x8 cap screw' },
+      fit: { value: 3.3, unit: 'mm', rule: 'Fits an M3X8' },
+    },
+  });
+  assert.deepEqual(counted(w), [
+    ['named', 'hole'],
+    ['named', 'fit'],
+  ]);
 });
 
 test("a radius typed in an object's code is counted, and one in a comment or a string is not", () => {
@@ -60,6 +68,15 @@ test("a radius typed in an object's code is counted, and one in a comment or a s
     [['code', `${OBJ}/box.js`, 'radius: 1.25']],
   );
   assert.equal(r.places['projects/home'].code, 1);
+  // a quote inside a regular expression after return hides nothing that follows it on the line
+  const after = BOX_JS.replace(
+    'return v.ops.subtract(',
+    "const q = (s) => { if (s) return /'/.test(s); return jscad.primitives.cylinder({ radius: 1.25, height: 4 }) }\n  return v.ops.subtract(",
+  );
+  assert.deepEqual(
+    inventory(workspace({ js: after })).items.map((x) => [x.kind, x.name]),
+    [['code', 'radius: 1.25']],
+  );
 });
 
 test('a variable beside a comment naming v.fixings is counted: only what is passed into a v.fixings call is moved', () => {
@@ -81,8 +98,12 @@ test('a variable beside a comment naming v.fixings is counted: only what is pass
     "const f = v.fixings, d = v.pilot_d\n  f.hole('M3', { depth: d })",
   ])
     assert.deepEqual(counted({ ...w, read: (f) => (f.endsWith('box.js') ? `${js}\n${pass}\n` : w.read(f)) }), []);
-  // and named only in a comment or a string, it is not
-  for (const said of ['// v.fixings.hole(v.pilot_d)', "const s = 'v.fixings.hole(v.pilot_d)'"])
+  // and named only in a comment or a string, or an object's key in a v.fixings call that shares a local's name, it is not
+  for (const said of [
+    '// v.fixings.hole(v.pilot_d)',
+    "const s = 'v.fixings.hole(v.pilot_d)'",
+    "const d = v.pilot_d\n  v.fixings.hole('M3', { d: 3 })",
+  ])
     assert.deepEqual(counted({ ...w, read: (f) => (f.endsWith('box.js') ? `${js}\n${said}\n` : w.read(f)) }), [
       ['typed', 'pilot_d'],
     ]);

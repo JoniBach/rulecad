@@ -36,7 +36,7 @@ export const KINDS = ['named', 'reads', 'typed', 'code', 'table'];
 // A thread named in words: metric M1.6 to M12 (alone, or with a length: M3x8, M3 × 10), and the inch sizes the kit has
 // sets for
 export const THREAD =
-  /\bM(?:1\.6|2\.5|[2-8]|10|12)(?:\b|(?=[x×]\d))|(?:^|[^\w/.-])(?:4-40|6-32|8-32|10-24|10-32|1\/4-20|5\/16-18|3\/8-16)\b/;
+  /\bM(?:1\.6|2\.5|[2-8]|10|12)(?:\b|(?=[xX×]\d))|(?:^|[^\w/.-])(?:4-40|6-32|8-32|10-24|10-32|1\/4-20|5\/16-18|3\/8-16)\b/;
 // A thread set read in an expression: m3.clearance, unc_6_32.head
 export const SET_READ = /\b(?:m1_6|m2_5|m[2-68]|m1[02]|un[cf]_\w+?|pt_k\d+)\.[a-z_]/;
 const SET_FILE = /^(?:m1_6|m2_5|m[2-68]|m1[02]|un[cf]_\w+|pt_k\d+)$/;
@@ -91,6 +91,23 @@ function isTypedHole(value, unit, rule) {
   return HOLE_WORDS.test(rule) || SCREW_HOLE.test(rule);
 }
 
+// Words after which a / starts a regular expression, not a division: return /'/.test(s)
+const BEFORE_REGEX = new Set([
+  'return',
+  'typeof',
+  'case',
+  'in',
+  'of',
+  'void',
+  'delete',
+  'throw',
+  'new',
+  'else',
+  'do',
+  'yield',
+  'await',
+]);
+
 /**
  * A design's code with its comments, strings and regular expressions blanked to spaces (lines and columns kept), so
  * what is matched in it is code: a mention of v.fixings in a comment moves nothing. A template string's ${...} parts
@@ -103,7 +120,8 @@ export function codeOnly(js) {
     out = [],
     templates = []; // for each template string open around the code here, how many braces deep the code is
   let i = 0,
-    last = ''; // the last character of code, to tell a regular expression from a division
+    last = '', // the last character of code, to tell a regular expression from a division
+    word = ''; // the last word of code, for a regular expression after return, typeof and the like
   const quoted = (q) => {
     let j = i + 1;
     while (j < n && js[j] !== q && js[j] !== '\n') j += js[j] === '\\' ? 2 : 1;
@@ -134,6 +152,7 @@ export function codeOnly(js) {
     i = r.end;
     if (r.open) templates.push(0);
     last = r.open ? '{' : '`';
+    word = '';
   };
   while (i < n) {
     const c = js[i],
@@ -142,10 +161,11 @@ export function codeOnly(js) {
     if (c === '/' && d === '/') end = js.indexOf('\n', i) < 0 ? n : js.indexOf('\n', i);
     else if (c === '/' && d === '*') end = js.indexOf('*/', i + 2) < 0 ? n : js.indexOf('*/', i + 2) + 2;
     else if (c === "'" || c === '"') end = quoted(c);
-    else if (c === '/' && (last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(last))) end = regexEnd();
+    else if (c === '/' && (last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(last) || BEFORE_REGEX.has(word)))
+      end = regexEnd();
     if (end >= 0) {
       out.push(blank(js.slice(i, end)));
-      if (c === "'" || c === '"' || (c === '/' && d !== '/' && d !== '*')) last = 'x';
+      if (c === "'" || c === '"' || (c === '/' && d !== '/' && d !== '*')) [last, word] = ['x', ''];
       i = end;
       continue;
     }
@@ -167,7 +187,10 @@ export function codeOnly(js) {
       templates[templates.length - 1]--;
     }
     out.push(c);
-    if (!/\s/.test(c)) last = c;
+    if (!/\s/.test(c)) {
+      word = /[\w$]/.test(c) && /[\w$]/.test(last) ? word + c : /[\w$]/.test(c) ? c : '';
+      last = c;
+    }
     i++;
   }
   return out.join('');
@@ -204,7 +227,8 @@ export function fixingsInputs(js) {
   for (const m of code.matchAll(call)) {
     const args = bracketed(code, m.index + m[0].length - 1);
     for (const x of args.matchAll(/(?<![\w.])v\.(\w+)/g)) if (x[1] !== 'fixings') out.add(x[1]);
-    for (const x of args.matchAll(/(?<![\w.])([A-Za-z_]\w*)/g))
+    // (a name read in the arguments, not an object's key: { d: 3 } passes no local named d)
+    for (const x of args.matchAll(/(?<![\w.$])([A-Za-z_$][\w$]*)(?![\w$])(?!\s*:)/g))
       for (const name of locals.get(x[1]) || []) out.add(name);
   }
   return out;
