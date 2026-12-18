@@ -83,3 +83,12 @@ test('a plated pad with neither outer nor rect is refused by name', async () => 
     /part J1, pad 1: its outer is/,
   );
 });
+
+// A castellated pad's tracks join it part-way across its round copper (outer): with a rect and no outer, that join
+// was not-a-number, so the pad's port had no place
+test('a castellated pad with a rect and no outer is refused by name', async () => {
+  await assert.rejects(
+    board([{ pin: '1', x: 7.5, y: 0, hole: 0.6, castellated: true, rect: { w: 1.2, h: 2.4 } }]),
+    /part J1, pad 1: a castellated pad \(a half hole on the board's edge\) needs outer/,
+  );
+});

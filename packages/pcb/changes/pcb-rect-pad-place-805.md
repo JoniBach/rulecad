@@ -11,7 +11,9 @@ bump: patch
   now measured by its rectangle as it is drawn (turned with the pad and with the part), so the part gets a real place.
   A pad that gives `outer` is measured by `outer`, as before.
 - A plated pad with neither `outer` nor `rect`, or with an `outer` or a `rect` side that is not a size, is now refused,
-  naming the part and the pad, instead of letting NaN into the files.
+  naming the part and the pad, instead of letting NaN into the files. So is a castellated pad (a half hole on the
+  board's edge) with a `rect` and no `outer`: tracks join it part-way across its round copper, and without `outer`
+  that join had no place.
 
 Upgrading: nothing printed or made moves, and a board whose plated pads all give `outer` comes out exactly as before
 (the thin module and the macropad are byte for byte the same). A design that gave a plated pad no copper size, which

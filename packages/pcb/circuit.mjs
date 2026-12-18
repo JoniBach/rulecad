@@ -46,7 +46,7 @@
 //   pads may be castellated ({ castellated: true }: a half hole on the edge, joined at its inner edge) or a rounded
 //            rectangle round their hole ({ rect: { w, h, offset: [x, y], slot: [w, h], corner } }: rect sets the pad's
 //            copper, and outer is optional beside it (where given, outer is what the part's box measures); a plated
-//            pad needs one of the two, or is refused. An oval pad, a hole
+//            pad needs one of the two, or is refused, and a castellated pad needs outer. An oval pad, a hole
 //            off-centre (offset: from the copper's centre to the hole; none, the hole at the centre), a slotted hole;
 //            corner: its corners' radius, 0 for a square pad; unset, rounded all the way, an oval; turn: degrees,
 //            counter-clockwise, the pad turned on its part, its hole and slot with it: w, h, offset and slot before
@@ -175,6 +175,10 @@ function checkBoard(board) {
     if (p.rect == null && p.outer == null)
       throw new Error(
         `${what}: a plated pad needs the size of its copper: outer (a round pad's diameter, in mm) or rect: { w, h } (a rectangular or oval pad)`,
+      );
+    if (p.castellated && p.outer == null)
+      throw new Error(
+        `${what}: a castellated pad (a half hole on the board's edge) needs outer, its round copper's diameter in mm, which says where tracks join it`,
       );
     if (p.outer != null && !size(p.outer))
       throw new Error(`${what}: its outer is ${shownNumber(p.outer)}, and it must be a number above 0, in mm`);
