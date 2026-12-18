@@ -14,10 +14,16 @@
 // and has no release yet gets one, so running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { behindNote, caughtUpNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
 
-if (process.argv.includes('--releases-only')) releases();
-else publishAll(process.argv.includes('--dry-run'));
+// Run as a script, not when a test imports releases()
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (process.argv.includes('--releases-only')) {
+    if (releases().missing.length) process.exitCode = 1;
+  } else publishAll(process.argv.includes('--dry-run'));
+}
 
 function publishAll(dry) {
   execFileSync(process.execPath, ['scripts/types.mjs'], { stdio: 'inherit' }); // declarations for editors, from the JSDoc
@@ -60,45 +66,80 @@ Publish ${brandNew.length > 1 ? 'them' : 'it'} once from a terminal, which also 
   }
 }
 
-// A GitHub Release for each published version that has none yet: what changed in this package since its last release,
-// in its commits' words
-function releases() {
-  const sha = process.env.RELEASE_SHA;
+/** A wait in words, to the second: "45 s", "2 min 30 s". */
+const took = (ms) => {
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+};
+
+/**
+ * A GitHub Release for each published version that has none yet: what changed in this package since its last
+ * release, in its commits' words. Everything it asks of npm, GitHub, git and the clock can be given, so a test can run
+ * it with stand-ins and without sleeping.
+ * @param {{ env?: Record<string, string | undefined>, packages?: { dir: string, name: string, version: string }[],
+ *   onNpm?: (name: string, version: string) => boolean, gh?: (args: string[], quiet?: boolean) => void,
+ *   git?: (...args: string[]) => string, sleep?: (ms: number) => void, now?: () => number,
+ *   waitEvery?: number, waitBudget?: number, log?: (line: string) => void, warn?: (line: string) => void }} [o]
+ *   onNpm: whether npm lists the version; gh: runs the GitHub command line (printing nothing when quiet), throwing when it fails; waitEvery and
+ *   waitBudget: how long between asks of npm, and how long in all the run may wait for npm to list its versions (ms)
+ * @returns {{ made: string[], missing: string[] }} the releases made, and the versions npm never listed (the step
+ *   fails for those)
+ */
+export function releases({
+  env = process.env,
+  packages,
+  onNpm = registry.onNpm,
+  gh = (args, quiet) => execFileSync('gh', args, { stdio: quiet ? 'ignore' : 'inherit' }),
+  git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim(),
+  sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  now = Date.now,
+  waitEvery = 30_000,
+  waitBudget = 10 * 60_000,
+  log = console.log,
+  warn = console.error,
+} = {}) {
+  const sha = env.RELEASE_SHA;
   // Not GITHUB_SHA: in a run started by the test workflow that is main's latest commit, which may not be the one tested
   if (!sha || !/^[0-9a-f]{40}$/.test(sha))
     throw new Error(
       "RELEASE_SHA must be the full commit the tests passed on (the plan job's sha): the releases are tagged there",
     );
-  const wanted = (process.env.RELEASES || '').split(/\s+/).filter(Boolean);
+  const wanted = (env.RELEASES || '').split(/\s+/).filter(Boolean);
   if (!wanted.length) {
-    console.log('no releases to make');
-    return;
+    log('no releases to make');
+    return { made: [], missing: [] };
   }
-  const dirs = new Map(readPackages().map((p) => [`${p.name}@${p.version}`, p.dir]));
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+  const dirs = new Map((packages || readPackages()).map((p) => [`${p.name}@${p.version}`, p.dir]));
   const hasRelease = (tag) => {
     try {
-      execFileSync('gh', ['release', 'view', tag], { stdio: 'ignore' });
+      gh(['release', 'view', tag], true);
       return true;
     } catch {
       return false;
     }
   };
-  // npm can take a little while to show a version just published: ask again before deciding it didn't go out. The
-  // waits add up to two minutes at most over the whole run, so with many versions missing the job still says which
-  // before its time limit
-  let waitLeft = 120000;
-  const published = (name, version) => {
-    for (let i = 0; i < 4; i++) {
-      if (registry.onNpm(name, version)) return true;
-      const wait = Math.min(15000, waitLeft); // fifteen seconds, while the run's two minutes last
-      if (i === 3 || !wait) return false;
-      waitLeft -= wait;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+  // npm can take several minutes to list a version it has just accepted (it answers "being processed" meanwhile): ask
+  // again every half minute before deciding it didn't go out. The waits share one budget of ten minutes for the whole
+  // run, well inside the job's 15-minute limit (.github/workflows/publish.yml), so with many versions missing the job
+  // still says which before it is stopped; once the budget is spent each version is asked once more, without a wait.
+  // Two minutes in all, as before #813, was too short: the first try failed in nine of nine releases.
+  const deadline = now() + waitBudget;
+  const published = (tag, name, version) => {
+    const start = now();
+    for (;;) {
+      if (onNpm(name, version)) {
+        log(`  ${tag} is on npm${now() > start ? `, listed after ${took(now() - start)}` : ''}`);
+        return true;
+      }
+      const wait = Math.min(waitEvery, deadline - now());
+      if (wait <= 0) {
+        log(`  ${tag} is not listed on npm after ${took(now() - start)}`);
+        return false;
+      }
+      sleep(wait);
     }
-    return false;
   };
-  let made = 0;
+  const made = [];
   const missing = [];
   for (const tag of wanted) {
     const at = tag.lastIndexOf('@'),
@@ -107,10 +148,10 @@ function releases() {
       dir = dirs.get(tag);
     if (!dir) throw new Error(`${tag} isn't a package version at ${sha}`);
     if (hasRelease(tag)) {
-      console.log(`  ${tag} has a release already`);
+      log(`  ${tag} has a release already`);
       continue;
     }
-    if (!published(name, version)) {
+    if (!published(tag, name, version)) {
       missing.push(tag);
       continue;
     }
@@ -125,16 +166,13 @@ function releases() {
       `packages/${dir}`,
     );
     const notes = `${commits || '- Packaging only'}\n\n[${name} on npm](https://www.npmjs.com/package/${name}/v/${version})${previous ? `, changes since ${previous}` : ''}\n`;
-    execFileSync('gh', ['release', 'create', tag, '--target', sha, '--title', tag, '--notes', notes], {
-      stdio: 'inherit',
-    });
-    made++;
+    gh(['release', 'create', tag, '--target', sha, '--title', tag, '--notes', notes]);
+    made.push(tag);
   }
-  console.log(made ? `made ${made} release${made > 1 ? 's' : ''}` : 'no new releases');
-  if (missing.length) {
-    console.error(
+  log(made.length ? `made ${made.length} release${made.length > 1 ? 's' : ''}` : 'no new releases');
+  if (missing.length)
+    warn(
       `not on npm, so no release made: ${missing.join(', ')}. If the publish job stopped part way, open this run in the Actions tab and choose "Re-run all jobs": it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
     );
-    process.exitCode = 1;
-  }
+  return { made, missing };
 }

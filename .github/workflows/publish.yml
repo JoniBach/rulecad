@@ -19,7 +19,8 @@
 #             scripts (a dependency's script could otherwise ask for the token) and runs no tests (they ran already).
 #             It fails, after publishing what it can, for a package new to npm or a version left out as above.
 #   releases  a GitHub Release for each version published, tagged at the tested commit (the one that was published):
-#             may write to the repository, cannot publish, installs nothing.
+#             may write to the repository, cannot publish, installs nothing. It waits up to ten minutes in all for npm
+#             to list the versions just published (scripts/publish.mjs, releases()), inside its 15-minute limit.
 # Runs share one queue (concurrency: publish), so two never publish at once. GitHub keeps one run waiting behind the one
 # running and cancels a waiting run when another arrives: the next run publishes a release commit's versions cancelled
 # so when their packages are unchanged since; otherwise it fails, and the release commit's run is re-run by hand from
