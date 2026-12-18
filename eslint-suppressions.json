@@ -729,11 +729,6 @@
       "count": 3
     }
   },
-  "scripts/fixings-inventory.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "scripts/publish-plan.mjs": {
     "no-shadow": {
       "count": 1
