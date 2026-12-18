@@ -18,7 +18,7 @@ test("an optimisation's densities are kept by everything that makes them: the pr
   assert.equal(densitiesKey(problem), key, 'the code read is the code that runs');
   assert.match(code.cad, /^function holdEmpty\(spec\)/);
   // the call that hands the problem to the solver, with its settings, is in it too: a setting added there (tol, move) optimises again
-  assert.match(code.cad, /optimise\(spec, \{ backend: threadsBackend/);
+  assert.match(code.cad, /optimise\(spec, \{\s*backend: backendFor\(spec\.grid\)/);
   assert.doesNotMatch(code.solver, /shapes from results/);
   // (the code without its comment lines and blank lines: rewording a comment keeps the densities, cache-salts.test.mjs)
   const { codeOnly } = await import('../lib/code-text.mjs');
@@ -1572,9 +1572,11 @@ test("cad's share of the densities key is pinned, so a change to holdEmpty or op
   // Line ends normalised: Windows checks the source out with \r\n, which the pin does not mean to catch. (Moved on
   // purpose by the formatter's run of #466, which laid the two functions out afresh, and by #419, which strips comment
   // lines: cad's change notes say so; and by #633, which reads and writes the kept results through cache-file.mjs, so a
-  // file cut short is a miss and none is written through a link: its change note says so.)
+  // file cut short is a miss and none is written through a link: its change note says so; and by #519, which picks the
+  // solver's backend by the grid's size: the threads backend's code changed there too, so every kept result is worked
+  // out again either way, and cad's change note says so.)
   assert.equal(
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
-    '0f2f2e320e365da541c7646b25778bf5e7d06c38a962e5e266bf653e513a1e3a',
+    '908e8d47ae01effb6c930a437c6a9499435fd7ac79e6bbd100b0c683ec8e52c8',
   );
 });

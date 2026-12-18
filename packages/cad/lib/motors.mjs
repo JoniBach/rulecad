@@ -10,7 +10,7 @@ import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
-import { threadsBackend } from '@rulecad/fea/threads';
+import { backendFor } from '@rulecad/fea/threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
@@ -1202,8 +1202,11 @@ export function mountFE({
   for (const id of hold) for (let k = 0; k < 3; k++) fixed[3 * id + k] = 1;
   let a;
   try {
-    a = analyse({ grid: g, density, material: { E, nu }, fixed, loads, backend: threadsBackend });
+    a = analyse({ grid: g, density, material: { E, nu }, fixed, loads, backend: backendFor(g) });
   } catch (e) {
+    // (a worker thread that stopped is no fault of the mount's, and running again may pass: said as it is, not as a
+    // mount to fasten)
+    if (e.code === 'fea.thread') throw e;
     return { missing: e.code === 'fea.unheld' ? `it isn't held still ${heldBy}` : e.message, cell };
   }
   // The motor moves as a rigid body with the clamped plate: the best fit of a shift and a small turn, at the shaft's tip
