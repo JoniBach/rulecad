@@ -34,23 +34,63 @@ const DEG = Math.PI / 180;
 const FNS = {
   min: Math.min,
   max: Math.max,
-  round: (x, step = 1) => Math.round(x / step) * step,
+  round: (x, step = 1) => {
+    if (step === 0) throw new Error(`round(${x}, 0): the step to round to is 0: give a step above 0, such as 0.5`);
+    return Math.round(x / step) * step;
+  },
   sind: (d) => Math.sin(d * DEG),
   cosd: (d) => Math.cos(d * DEG),
   tand: (d) => Math.tan(d * DEG),
 }; // angles in degrees
+// How many values each function takes, fewest and most, and how to say it
+const ARITY = {
+  min: [1, Infinity, 'one value or more'],
+  max: [1, Infinity, 'one value or more'],
+  round: [1, 2, 'one or two values (a number, and the step to round it to)'],
+  sind: [1, 1, 'one value'],
+  cosd: [1, 1, 'one value'],
+  tand: [1, 1, 'one value'],
+};
+// The longest expression read, and how deep its brackets, signs and functions may nest: past either it is refused
+// (var.too-long) rather than overflowing the stack as it is read or worked out
+const LONGEST = 10000,
+  DEEPEST = 200;
+// An expression as an error message shows it: whole when short, else its start
+const shortly = (src) => {
+  if (typeof src === 'string') return JSON.stringify(src.length > 60 ? `${src.slice(0, 60)}…` : src);
+  const j = JSON.stringify(src); // (a list)
+  return j.length > 60 ? `${j.slice(0, 60)}…` : j;
+};
+const tooLong = (message) => fail('var.too-long', message);
 
 // ---------- expressions ----------
-function tokens(src) {
+// A name is letters, digits and _, starting with a letter or _ (stem_arm, x1c.line), its parts joined by dots. A rule
+// set named otherwise (pla-prusament, with hyphens, or 28byj48, which starts with a digit) is read as written when the
+// caller names it in sets: so in "pla-prusament.strength_z" the - is part of the name, and to subtract, write spaces
+// round the minus ("pla - prusament.strength_z"). Such a name is only taken before a dot and a rule's name.
+const PLAIN = /^[a-z_]\w*$/i;
+function tokens(src, sets = []) {
   const out = [],
-    re = /\s*(?:(\d+(?:\.\d+)?|\.\d+)|([a-z_][\w]*(?:\.[a-z_][\w]*)*)|([-+*/(),]))/giy;
+    re = /\s*(?:(\d+(?:\.\d+)?|\.\d+)|([a-z_][\w]*(?:\.[a-z_][\w]*)*)|([-+*/(),]))/giy,
+    space = /\s*/y,
+    rest = /[a-z_][\w]*(?:\.[a-z_][\w]*)*/iy;
   let m,
     at = 0;
   while (at < src.length) {
+    space.lastIndex = at;
+    space.exec(src);
+    const from = space.lastIndex,
+      set = sets.find((n) => src.startsWith(`${n}.`, from) && /[a-z_]/i.test(src[from + n.length + 1] || ''));
+    if (set) {
+      rest.lastIndex = from + set.length + 1;
+      out.push({ id: `${set}.${rest.exec(src)[0]}` });
+      at = rest.lastIndex;
+      continue;
+    }
     re.lastIndex = at;
     if (!(m = re.exec(src))) {
       if (/^\s*$/.test(src.slice(at))) break;
-      throw new Error(`can't read "${src.slice(at).trim()}"`);
+      throw new Error(`can't read ${shortly(src.slice(at).trim())}`);
     }
     out.push(m[1] ? { n: Number(m[1]) } : m[2] ? { id: m[2] } : { op: m[3] });
     at = re.lastIndex;
@@ -62,22 +102,40 @@ function tokens(src) {
 // { id } a name, { op: '+' | '-' | '*' | '/', a, b }, { neg: a } (or { pos: a }), { fn, args }.
 //   expr = term (('+' | '-') term)* · term = unary (('*' | '/') unary)* · unary = ('-' | '+') unary | atom
 //   atom = number | name | name '(' expr (',' expr)* ')' (a function of FNS) | '(' expr ')'
+// sets: the rule sets' names that are not plain names, read as written (tokens).
 const trees = new Map(); // (a design reads the same expressions over and over: each is parsed once)
-function parse(src) {
-  const key = String(src);
+function parse(src, sets = []) {
+  const text = String(src),
+    key = sets.length ? `${sets.join('\n')}\n\n${text}` : text;
   if (trees.has(key)) return trees.get(key);
-  const t = tokens(key);
-  let i = 0;
+  if (text.length > LONGEST)
+    throw tooLong(
+      `is ${text.length.toLocaleString('en-GB')} characters long: an expression is at most ${LONGEST.toLocaleString('en-GB')} (work it out in steps, a variable for each)`,
+    );
+  const t = tokens(text, sets);
+  let i = 0,
+    depth = 0;
+  // Each bracket, sign and function call goes a level deeper: past DEEPEST the expression is refused
+  const deeper = (read) => {
+    if (++depth > DEEPEST)
+      throw tooLong(
+        `nests brackets, signs or functions more than ${DEEPEST} deep: write it in steps, a variable for each`,
+      );
+    const v = read();
+    depth--;
+    return v;
+  };
   const peek = () => t[i],
     take = (op) => (t[i]?.op === op ? (i++, true) : false);
-  const expr = () => {
-    let v = term();
-    for (;;) {
-      if (take('+')) v = { op: '+', a: v, b: term() };
-      else if (take('-')) v = { op: '-', a: v, b: term() };
-      else return v;
-    }
-  };
+  const expr = () =>
+    deeper(() => {
+      let v = term();
+      for (;;) {
+        if (take('+')) v = { op: '+', a: v, b: term() };
+        else if (take('-')) v = { op: '-', a: v, b: term() };
+        else return v;
+      }
+    });
   const term = () => {
     let v = unary();
     for (;;) {
@@ -86,7 +144,7 @@ function parse(src) {
       else return v;
     }
   };
-  const unary = () => (take('-') ? { neg: unary() } : take('+') ? { pos: unary() } : atom());
+  const unary = () => (take('-') ? { neg: deeper(unary) } : take('+') ? { pos: deeper(unary) } : atom());
   const atom = () => {
     const k = t[i++];
     if (!k) throw new Error('ends too soon');
@@ -97,9 +155,13 @@ function parse(src) {
       return v;
     }
     if (k.id && Object.hasOwn(FNS, k.id) && take('(')) {
-      const args = [expr()];
-      while (take(',')) args.push(expr());
+      const args = peek()?.op === ')' ? [] : [expr()]; // (none: refused below, by how many it takes)
+      while (args.length && take(',')) args.push(expr());
       if (!take(')')) throw new Error('missing )');
+      const [fewest, most, says] = ARITY[k.id];
+      // (marked, so a rule with no unit that calls a function wrongly is refused rather than kept as text)
+      if (args.length < fewest || args.length > most)
+        throw Object.assign(new Error(`${k.id} takes ${says}, not ${args.length}`), { arity: true });
       return { fn: k.id, args };
     }
     if (k.id) return { id: k.id };
@@ -115,8 +177,12 @@ function parse(src) {
 // evaluate("line * 3", lookup) -> number. lookup(name) gives a name's value.
 /**
  * One expression: + - * / and brackets, min, max, round, sind, cosd, tand, over numbers and names. Never runs code.
+ * An expression over 10,000 characters, or nested more than 200 deep, is refused (code var.too-long); a name whose
+ * value is text is refused by name (code var.text).
  * @param {string | number} src
  * @param {(name: string) => number} lookup the value of a name
+ * @param {{ sets?: string[] }} [options] sets: rule sets' names to read as written though they are not plain names
+ * (pla-prusament, 28byj48), so "pla-prusament.strength_z" is one name
  * @returns {number}
  */
 export function evaluate(
@@ -124,6 +190,7 @@ export function evaluate(
   lookup = (name) => {
     throw new Error(`no value for "${name}"`);
   },
+  { sets = [] } = {},
 ) {
   if (typeof src === 'number') {
     if (!Number.isFinite(src)) throw new Error('is not a finite number');
@@ -136,6 +203,8 @@ export function evaluate(
       const v = lookup(x.id);
       if (Array.isArray(v) && !list)
         throw new Error(`"${x.id}" is a list: take min(${x.id}) or max(${x.id}), or read it in the design`);
+      if (typeof v === 'string')
+        throw fail('var.text', `"${x.id}" is text (${shortly(v)}), not a number, so it can't be worked out with`);
       return v;
     }
     if (x.neg) return -walk(x.neg);
@@ -148,16 +217,24 @@ export function evaluate(
       b = walk(x.b);
     return x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? a * b : a / b;
   };
-  const v = walk(parse(src));
+  const v = walk(parse(src, setNames(sets)));
   if (!Number.isFinite(v)) throw new Error('is not a finite number');
   return v;
 }
+// The names of sets an expression must read as written (not plain names), longest first, so of pla-prusament-hf and
+// pla-prusament the longer is read when both are in use
+const setNames = (sets) => sets.filter((n) => !PLAIN.test(n)).sort((a, b) => b.length - a.length);
 
 // ---------- units ----------
 // A unit as powers of its parts: "mm" {mm: 1}, "mm²" {mm: 2}, "deg" {deg: 1}. Numbers and names with no unit are
 // unknown (null), which matches anything: only units that are both known and different are a problem.
-const SUP = { '²': 2, '³': 3 },
-  ALIAS = { '°': 'deg', degrees: 'deg', degree: 'deg' };
+// A unit of several parts is read part by part: "N m" (or N·m) is newtons times metres, "N/mm" newtons per millimetre,
+// "mm4" (mm⁴, mm^4) millimetres to the fourth. A unit with any part that is not physical (rpm, teeth, EUR) is unknown.
+const SUP = { '²': 2, '³': 3, '⁴': 4 },
+  ALIAS = { '°': 'deg', degrees: 'deg', degree: 'deg' },
+  // Units that are others combined: a megapascal is a newton per square millimetre, so a force over an area is a stress
+  DERIVED = { MPa: { N: 1, mm: -2 } },
+  NAMED = [['MPa', DERIVED.MPa]]; // (and shown by its name when a sum comes to it)
 // Physical units only: counts (keys, u, rows, %) are plain numbers, so 12 keys × 19.05 mm is a length
 const PHYSICAL = new Set([
   'mm',
@@ -178,22 +255,43 @@ const PHYSICAL = new Set([
   'mAh',
   'Wh',
 ]);
+// One part of a unit, with its power: mm, mm², mm4, mm^4, MPa; null when it is not a physical unit
+function unitPart(part, sign) {
+  const m = /^([a-zA-Z°]+)(?:([²³⁴])|\^?(-?\d+))?$/.exec(part);
+  if (!m) return null;
+  const base = ALIAS[m[1]] || m[1],
+    power = sign * (m[2] ? SUP[m[2]] : m[3] ? Number(m[3]) : 1);
+  if (DERIVED[base]) return Object.fromEntries(Object.entries(DERIVED[base]).map(([k, n]) => [k, n * power]));
+  return PHYSICAL.has(base) && power ? { [base]: power } : null;
+}
 function parseUnit(u) {
   if (u == null || u === '') return null;
-  const base = /^([a-zA-Z°]+)/.exec(String(u).trim())?.[1];
-  if (!PHYSICAL.has(ALIAS[base] || base)) return null;
-  const m = /^([a-zA-Z°]+)([²³])?$/.exec(String(u).trim());
-  if (!m) return { [String(u)]: 1 };
-  return { [ALIAS[m[1]] || m[1]]: m[2] ? SUP[m[2]] : 1 };
+  // the parts before the first / multiply, each part after a / divides: "N mm/rad", "g/cm³", "N/strain/mm"
+  const [top, ...under] = String(u).trim().split('/'),
+    lead = /^([a-zA-Z°]+)/.exec(top)?.[1];
+  let out = {};
+  for (const [text, sign] of [[top, 1], ...under.map((x) => [x, -1])]) {
+    const parts = text.split(/[\s·*]+/).filter(Boolean);
+    if (!parts.length) return null; // (1/K: a number per kelvin; not one of these)
+    for (const part of parts) {
+      const p = unitPart(part, sign);
+      // (a part that isn't physical: unknown, unless the unit starts with one, mm/min or W/mK, which is then held
+      // whole, as one unit of its own, so it still differs from mm or W)
+      if (!p) return PHYSICAL.has(ALIAS[lead] || lead) ? { [String(u).trim()]: 1 } : null;
+      out = combine(out, p, 1);
+    }
+  }
+  return out;
 }
 const showUnit = (x) =>
   x == null
     ? 'a number'
-    : Object.keys(x).length
-      ? Object.entries(x)
-          .map(([k, n]) => (n === 1 ? k : n === 2 ? `${k}²` : n === 3 ? `${k}³` : `${k}^${n}`))
-          .join('·')
-      : 'a plain number';
+    : (NAMED.find(([, u]) => sameUnit(u, x) && Object.keys(x).length)?.[0] ??
+      (Object.keys(x).length
+        ? Object.entries(x)
+            .map(([k, n]) => (n === 1 ? k : n === 2 ? `${k}²` : n === 3 ? `${k}³` : `${k}^${n}`))
+            .join('·')
+        : 'a plain number'));
 const sameUnit = (a, b) =>
   a == null ||
   b == null ||
@@ -212,14 +310,16 @@ const combine = (a, b, sign) => {
 
 /**
  * The unit an expression comes to, and any mixing of units on the way (mm added to degrees, a sine of millimetres).
+ * Units of several parts are read part by part ("N m", "N/mm", "mm⁴"), and MPa is a newton per square millimetre.
  * @param {string | number} src @param {(name: string) => string | undefined} unitOf a name's unit
+ * @param {{ sets?: string[] }} [options] sets: rule sets' names read as written, as evaluate's
  * @returns {{ unit: string | null, problems: string[] }}
  */
-export function unitsOf(src, unitOf) {
+export function unitsOf(src, unitOf, { sets = [] } = {}) {
   if (typeof src === 'number') return { unit: null, problems: [] };
   let tree;
   try {
-    tree = parse(src);
+    tree = parse(src, setNames(sets));
   } catch {
     return { unit: null, problems: [] };
   } // (an expression that doesn't parse: evaluate says so)
@@ -252,6 +352,106 @@ export function unitsOf(src, unitOf) {
   return { unit: v == null ? null : showUnit(v), problems, value: v };
 }
 
+// A value set from outside (--set h=12.5): a finite number, or a number written in decimals (spaces round it allowed,
+// and an exponent: 1e3). Anything else, an empty value, true, 0x5 or 12mm, is NaN, which a range refuses; Number()
+// alone would read '' as 0, true as 1 and ' 0x5 ' as 5.
+const decimal = (v) =>
+  typeof v === 'number'
+    ? v
+    : typeof v === 'string' && /^\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?\s*$/i.test(v)
+      ? Number(v)
+      : NaN;
+// Names that every object in JavaScript carries: as a variable's or a rule's name they would be lost from values, or
+// change what it inherits, so they are refused
+const RESERVED = ['__proto__', 'constructor', 'prototype'];
+// The variables' and rules' names, and the rule sets' names in use, checked before anything is worked out: none is
+// one of RESERVED, and no two rule sets read as one name in an expression (pa-cf and pa_cf: pa_cf.k would read either)
+function sameNames(ruleSets, vars) {
+  for (const s of Object.keys(ruleSets))
+    if (RESERVED.includes(s))
+      throw fail(
+        'var.name',
+        `"${s}" can't be the name of a rule set: every object carries a ${s} of its own, so its rules would be lost. Rename the file`,
+        'uses',
+      );
+  const where = [
+    ...Object.keys(vars).map((k) => [k, `variables.${k}`]),
+    ...Object.entries(ruleSets).flatMap(([s, rs]) => Object.keys(rs.rules).map((r) => [r, `rules.${s}.${r}`])),
+  ];
+  for (const [name, path] of where)
+    if (RESERVED.includes(name))
+      throw fail(
+        'var.name',
+        `"${name}" can't be the name of a variable or a rule: every object carries a ${name} of its own, so the value would be lost. Give it another name`,
+        path,
+      );
+  const seen = new Map();
+  for (const s of Object.keys(ruleSets)) {
+    const key = s.replace(/_/g, '-');
+    if (seen.has(key))
+      throw fail(
+        'rules.clash',
+        `the rule sets "${seen.get(key)}" and "${s}" read as one name in an expression (a _ reads as a -), so ${s.replace(/-/g, '_')}.<rule> could mean either: use one of them, or rename one file`,
+        'uses',
+      );
+    seen.set(key, s);
+  }
+}
+// The name in list nearest to name, when it is near enough to be a typo of it (a letter or two different): or null
+function nearest(name, list) {
+  let best = null,
+    bestCost = name.length <= 3 ? 2 : 3; // (one letter off in a short name, two in a longer one)
+  for (const c of list) {
+    const cost = distance(name, c);
+    if (cost < bestCost) [best, bestCost] = [c, cost]; // (the first of the nearest wins a tie)
+  }
+  return best;
+}
+// How many letters to add, remove, change or swap round to make b of a
+function distance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+const meant = (name, list) => {
+  const n = nearest(name, list);
+  return n ? ` (did you mean "${n}"?)` : '';
+};
+// Words a rule holds with no unit: one word of letters, digits and _, or several joined by hyphens (radial, t-slot,
+// A2-70, slot-6-8020). Such a value that names nothing is text; any other that reads as an expression must work out.
+const WORD = /^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i;
+const UNKNOWN = ['var.unknown', 'var.unknown-rule', 'var.unknown-set'];
+// Whether text reads as an expression (whatever its names hold). A function given the wrong number of values
+// (sind(30, 99)) is an expression written wrongly; one too long or deep to read is judged by its words alone (couldBe)
+const reads = (src, sets) => {
+  try {
+    parse(src, setNames(sets));
+    return true;
+  } catch (e) {
+    if (e.code === 'var.too-long') return couldBe(src, sets);
+    return !!e.arity; // (else it doesn't: it is text)
+  }
+};
+// Whether text could be an expression, read without working it out: every character is one an expression has, and no
+// two names or numbers stand side by side (as words in a sentence do)
+const couldBe = (src, sets) => {
+  let t;
+  try {
+    t = tokens(String(src), setNames(sets));
+  } catch {
+    return false;
+  }
+  const operand = (k) => k.n != null || k.id != null;
+  return !t.some((k, i) => i > 0 && operand(k) && operand(t[i - 1]));
+};
+
 // resolve(object, { sets, set }) -> { values, entries }
 //   values:  { stem_arm: 1.27, x1c: { line: 0.42, … }, mx: { … } } for the design's main()
 //   entries: every variable and every rule in the sets used, with its resolved value, for checks and the rules
@@ -274,8 +474,8 @@ export function unitsOf(src, unitOf) {
  * @returns {{ values: Record<string, any>, entries: Entry[], deps: Record<string, string[]> }} deps: each name with the names its own expression reads
  */
 export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}) {
-  // Names are looked up as an object's own, never inherited: a variable called constructor is a variable, and a
-  // name nobody defined (toString) is unknown, not whatever every object happens to carry
+  // Names are looked up as an object's own, never inherited: a name nobody defined (toString) is unknown, not
+  // whatever every object happens to carry (and __proto__, constructor and prototype are refused as names: sameNames)
   const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
   const ruleSets = Object.fromEntries(
     (object.uses || []).map((u) => {
@@ -293,6 +493,7 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
     }),
   );
   const vars = object.variables || {};
+  sameNames(ruleSets, vars);
   for (const name of Object.keys(ruleSets))
     if (own(vars, name) || own(vars, name.replace(/-/g, '_')))
       throw fail(
@@ -333,9 +534,13 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
         `"${k}" is fixed by its rule; only variables with a tweak range can be set`,
         `variables.${k}.tweak`,
       );
-    const n = Number(v);
+    const n = decimal(v);
     if (!Number.isFinite(n) || n < d.tweak.min || n > d.tweak.max)
-      throw fail('set.range', `${k} must be a number from ${d.tweak.min} to ${d.tweak.max}`, `variables.${k}.tweak`);
+      throw fail(
+        'set.range',
+        `${k} must be a number from ${d.tweak.min} to ${d.tweak.max}${Number.isFinite(n) ? '' : ` (got ${typeof v === 'string' ? JSON.stringify(v) : String(v)}: write the number in figures, such as 12.5)`}`,
+        `variables.${k}.tweak`,
+      );
   }
 
   // deps: each name's own references (what its expression reads), for explaining a value; stack: whose expression is being read
@@ -344,6 +549,7 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
     deps = new Map(),
     stack = [];
   const pathOf = (name) => (name.includes('.') ? `rules.${name}.value` : `variables.${name}.value`);
+  const names = Object.keys(ruleSets); // (read as written in an expression: pla-prusament.strength_z, 28byj48.shaft_diameter)
   const ruleOf = (name) => {
     let [t, r] = name.split('.');
     if (!own(ruleSets, t)) t = t.replace(/_/g, '-');
@@ -366,9 +572,10 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
       if (!own(ruleSets, s))
         throw fail(
           'var.unknown-set',
-          `"${name}": rule set "${s}" isn't in uses (${Object.keys(ruleSets).join(', ') || 'none'})`,
+          `"${name}": rule set "${s}" isn't in uses (${names.join(', ') || 'none'})${meant(s, names)}`,
         );
-      if (!own(ruleSets[s].rules, r)) throw fail('var.unknown-rule', `"${name}": no rule "${r}" in ${s}`);
+      if (!own(ruleSets[s].rules, r))
+        throw fail('var.unknown-rule', `"${name}": no rule "${r}" in ${s}${meant(r, Object.keys(ruleSets[s].rules))}`);
       // An end of the range a value is found in (pa_cf.strength.low): a number beside the value, in the same unit
       if (end !== undefined) {
         const d = ruleSets[s].rules[r],
@@ -390,7 +597,7 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
       where = (n) => (n.includes('.') ? n : `${s}.${n}`); // a rule's names are its own set's
     } else {
       const d = own(vars, name);
-      if (!d) throw fail('var.unknown', `no variable "${name}"`);
+      if (!d) throw fail('var.unknown', `no variable "${name}"${meant(name, Object.keys(vars))}`);
       const shown = Object.hasOwn(display, name),
         given = Object.hasOwn(set, name);
       if (isName(d)) {
@@ -416,25 +623,35 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
     const each = (x) => {
       if (typeof x !== 'number' && typeof x !== 'string')
         throw new Error('each entry of a list is a number or an expression');
-      const n = evaluate(x, (k) => lookup(where(k)));
+      const n = evaluate(x, (k) => lookup(where(k)), { sets: names });
       if (Array.isArray(n)) throw new Error('holds a list inside a list');
       return n;
     };
     try {
-      v = Array.isArray(src) ? src.map(each) : evaluate(src, (n) => lookup(where(n)));
+      v = Array.isArray(src) ? src.map(each) : evaluate(src, (n) => lookup(where(n)), { sets: names });
       if (Array.isArray(v) && !v.length) throw new Error('is an empty list');
     } catch (e) {
       busy.delete(name);
       stack.pop();
-      // A rule with words for a value and no unit (a bearing's "radial", a pinout) is text, read as it is
+      // A rule with words for a value and no unit (a bearing's "radial", a pinout) is text, read as it is: one word,
+      // or words that don't read as an expression. One that does, and names something that isn't there, is a typo
+      // ("lnie * 3"): refused by name, rather than handed to the design as text
       if (name.includes('.') && typeof src === 'string' && !ruleOf(name)?.unit) {
-        done.set(name, src);
-        return src;
+        if (WORD.test(src.trim()) || !reads(src, names)) {
+          done.set(name, src);
+          return src;
+        }
+        if (UNKNOWN.includes(e.code) && !e.path)
+          throw fail(
+            'var.unknown',
+            `"${name}" = ${shortly(src)}: ${e.message.replace(/^"[^"]*": /, '')}. A rule with no unit is kept as text only when it is one word (radial, t-slot) or doesn't read as an expression: correct the name`,
+            pathOf(name),
+          );
       }
       const out =
         e.message.startsWith('"') || e.message.startsWith('no ')
           ? e
-          : fail(e.code || 'var.expression', `"${name}" = ${JSON.stringify(src)}: ${e.message}`);
+          : fail(e.code || 'var.expression', `"${name}" = ${shortly(src)}: ${e.message}`);
       if (!out.path) out.path = pathOf(name); // the first expression that reads the bad name: where to fix it
       throw out;
     }
@@ -465,7 +682,7 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
   const units = [];
   for (const [name, d] of Object.entries(vars)) {
     if (typeof d.value !== 'string' || isName(d)) continue;
-    const r = unitsOf(d.value, unitOf),
+    const r = unitsOf(d.value, unitOf, { sets: names }),
       said = parseUnit(d.unit);
     for (const p of r.problems)
       units.push({ name, path: `variables.${name}.value`, message: `"${name}" = ${d.value}: ${p}` });

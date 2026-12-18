@@ -4,6 +4,5 @@
   "finding": "foundations-5",
   "code": "var.unknown",
   "level": "fail",
-  "text": "lnie",
-  "todo": "#539 Hardening 9.17: expressions flag typos, read any rule-set name, and refuse loose values"
+  "text": "lnie"
 }
