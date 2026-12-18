@@ -34,6 +34,15 @@ test("a blow on a fixture 2 mm from the frame is left out of the frame's loads, 
   assert.match(named.text, /left out: disc's push on a fixture/);
 });
 
+test("the same blow on a stop that is printed as frame is still the frame's load, and nothing is named as on a fixture", async () => {
+  const frame = frameOf(await lamina(fixtureStop({ fixture: false })));
+  assert.ok(
+    loadsOf(frame).some((l) => l.kind === 'contact' && l.by === 'disc' && l.force > 10),
+    `the disc's blow on the printed stop loads the frame: ${show(frame)}`,
+  );
+  assert.ok(!frame.some((f) => f.fixtures || /on a fixture/.test(f.text)), show(frame));
+});
+
 test('a part wedged between two faces of the frame in a step loads each face, where it bears', async () => {
   const frame = frameOf(await lamina(wedged()));
   // (it was one push of 25 N, the two summed, put on a prong 1.92 mm from the middle of the slot where it was measured)
@@ -44,6 +53,8 @@ test('a part wedged between two faces of the frame in a step loads each face, wh
   );
   assert.equal(pushes.length, 2, `a push on each prong: ${show(frame)}`);
   for (const l of pushes) assert.ok(l.force > 10, `each prong pushed hard: ${JSON.stringify(pushes)}`);
+  // (and the finding's words say the two pushes are on two faces, not the same push twice)
+  assert.match(show(frame), /wedge pushing [\d.]+ N on one face of the frame, wedge pushing [\d.]+ N on one face/);
 });
 
 test("a tapered flexure's push is measured off the frame by the touching beam's own half thickness", async () => {

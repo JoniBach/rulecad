@@ -142,7 +142,7 @@ function sharesOf(loads) {
     const k =
         L.blow ??
         `${L.kind}|${L.by}${L.face ? `|${Math.round(Math.atan2(L.force[1], L.force[0]) / (Math.PI / 2)) & 3}` : ''}`,
-      s = by.get(k) ?? { kind: L.kind, by: L.by, force: [0, 0], blow: L.blow };
+      s = by.get(k) ?? { kind: L.kind, by: L.by, force: [0, 0], blow: L.blow, face: L.face };
     by.set(k, s);
     s.force[0] += L.force[0];
     s.force[1] += L.force[1];
@@ -152,6 +152,7 @@ function sharesOf(loads) {
       kind: s.kind,
       by: s.by,
       force: +Math.hypot(...s.force).toFixed(3),
+      ...(s.face ? { face: true } : {}),
       ...(s.blow
         ? {
             blow: {
@@ -335,6 +336,9 @@ export async function checksStage({
               physics: physicsInputs,
               bridges: bridges.filter((x) => x.owner === 'ground').map((x) => x.shape),
               grip: spec.grip,
+              // (the physics sees the fixtures only joined to the ground: what the frame check leaves out is read from
+              // their own outline)
+              fixtures,
             },
             async () => {
               const G = parts.ground.shape,
@@ -820,7 +824,7 @@ export async function checksStage({
                   .slice(0, 3)
                   .map(
                     (s) =>
-                      `${what(s.by)} ${s.kind === 'spring' ? 'pulling' : 'pushing'} ${s.force.toFixed(2)} N${s.blow ? ` (its blow, ${s.blow.impulse.toFixed(3)} N ms over ${s.blow.duration.toFixed(3)} ms: the push that passes that in that time; ${s.blow.peak.toFixed(1)} N at its peak)` : ''}`,
+                      `${what(s.by)} ${s.kind === 'spring' ? 'pulling' : 'pushing'} ${s.force.toFixed(2)} N${s.face ? ' on one face of the frame' : ''}${s.blow ? ` (its blow, ${s.blow.impulse.toFixed(3)} N ms over ${s.blow.duration.toFixed(3)} ms: the push that passes that in that time; ${s.blow.peak.toFixed(1)} N at its peak)` : ''}`,
                   )
                   .join(
                     ', ',

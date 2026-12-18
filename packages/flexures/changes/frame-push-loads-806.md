@@ -12,7 +12,8 @@ bump: patch
 - `lamina.frame` loaded a part that touches the frame in two places at once, in a step (a wedge pressed between two
   faces), with the two pushes summed at their push-weighted middle: the sum all but cancels, and the middle can fall
   between the faces, where there is no frame. Each face is now loaded on its own, where it bears, as the shot's blows
-  already were; the finding lists each face's push.
+  already were; the finding lists each face's push ("wedge pushing 24.05 N on one face of the frame, wedge pushing
+  20.83 N on one face of the frame").
 - `lamina.frame` measured a flexure's push off the face it bears on less half its thickest beam, not half the beam
   that touches, so a tapered flexure's push that was off the frame could read as on it. It now takes the touching
   beam's own half thickness.
