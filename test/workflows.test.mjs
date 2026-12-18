@@ -309,7 +309,10 @@ test('the dimension table: its own tests run by name, a run that does not finish
   const t = read('test.yml');
   const guards = block(t, 'dimension-guards', 2);
   const ROOT = path.join(DIR, '..', '..');
-  for (const f of fs.readdirSync(path.join(ROOT, 'test')).filter((x) => /^dimension-diff.*\.test\.mjs$/.test(x)))
+  // (and the fixings inventory's: the count, and each way of typing a screw's size seeded)
+  for (const f of fs
+    .readdirSync(path.join(ROOT, 'test'))
+    .filter((x) => /^(?:dimension-diff|fixings-inventory).*\.test\.mjs$/.test(x)))
     assert.ok(guards.includes(`test/${f}`), `the dimension-guards job runs test/${f}`);
   const job = block(t, 'dimensions', 2);
   assert.match(job, /id: diff/);

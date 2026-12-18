@@ -152,8 +152,8 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[]' > jobs.jsonl
           node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --need "change notes=$NOTES" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
-    # The fixings migration's guards: screw sizes typed by hand held to the recorded count, and the dimension table's own
-    # tests (what it measures, what it reports as moved, the order and summary of a run that stops part-way, what it
+    # The fixings migration's guards: screw sizes typed by hand held to the recorded count (and each way of typing one
+    # seeded, to be counted), and the dimension table's own tests (what it measures, what it reports as moved, the order and summary of a run that stops part-way, what it
     # lists as not compared and the dependencies it builds with, and the command run on a real two-commit diff). These
     # fail the run when they fail.
     runs-on: ubuntu-latest
@@ -165,8 +165,9 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: >-
-          node --test test/fixings-inventory.test.mjs test/dimension-diff.test.mjs test/dimension-diff-moves.test.mjs
-          test/dimension-diff-order.test.mjs test/dimension-diff-skips.test.mjs test/dimension-diff-cli.test.mjs
+          node --test test/fixings-inventory.test.mjs test/fixings-inventory-seeds.test.mjs test/dimension-diff.test.mjs
+          test/dimension-diff-moves.test.mjs test/dimension-diff-order.test.mjs test/dimension-diff-skips.test.mjs
+          test/dimension-diff-cli.test.mjs
   firmware:
     # The Arduino sketches (every folder with a .ino of its own name) compiled for an Uno, and the streamer for a Mega 2560
     # too: a compile error fails the run. Then the streamer runs on a simulated Uno (avr8js, installed for this job only), homed and fed the worked arm's

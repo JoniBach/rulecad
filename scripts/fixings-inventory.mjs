@@ -2,14 +2,23 @@
 // moves onto @rulecad/fixings. Each migration step lowers the count, and test/fixings-inventory.test.mjs fails if it
 // rises, so a new design can't quietly type a screw's hole again.
 //
-// What counts, in a design's variables (an object's .json in a workspace's projects/, or a block of JSON in a document):
-//   named  a variable whose rule names a thread ("M3 clearance", "the 6-32 screw's head"): the measure of 2026-11-14
+// What counts, in a design's variables and rules (an object's .json in a workspace's projects/, its variables and its
+// own rules; a workspace's rule sets, rules/*.json; or a block of JSON in a document):
+//   named  a variable whose rule names a thread ("M3 clearance", "an M3x8 cap screw", "the 6-32 screw's head"): the
+//          measure of 2026-11-14
 //   reads  a variable whose rule names none, but whose value reads a thread set by hand (m3.head + 2 * x1c.fit)
-//   typed  a variable that names neither, holding a typed figure from 1.4 to 13 mm, whose rule says it is a pilot, a
-//          clearance, an insert's or a nut's hole, a counterbore or a countersink (a typed 2.9 "self-tapping pilot")
-// and in a package's own code:
+//   typed  a variable that names neither, holding a typed figure from 1.4 to 13 mm (on its own, or at the start of a
+//          sum: 2.4 + x1c.hole_comp), whose rule says it is a pilot, a clearance, an insert's or a nut's hole, a
+//          counterbore or a countersink, or speaks of a hole or bore and a screw or bolt together (a typed 2.9
+//          "self-tapping pilot", "the hole the lid's screw cuts its thread in")
+// and in code (a workspace project's .js and .mjs, and every package's but rules' and fixings', where screw sizes live):
+//   code   a size from 1.4 to 13 mm across typed as a radius or a diameter (cylinder({ radius: 1.25 })), comments and
+//          text left out
 //   table  a thread set imported by a package other than rules and fixings: a private screw table
-// An object whose design reads v.fixings is counted as moved, as is a document's block for one.
+// A variable an object's design passes into a v.fixings call (v.fixings.hole('M3', { depth: v.pilot_depth })) is
+// counted as moved, judged one by one: a mention of v.fixings elsewhere in the design, a comment included, moves no
+// other variable. A document's JSON block for an object whose design, in the same section, reads v.fixings is passed
+// over whole (a document's design is an illustration, read in its section).
 //
 //   node scripts/fixings-inventory.mjs            the count by place, then the total
 //   node scripts/fixings-inventory.mjs --list     every variable counted, by place
@@ -22,34 +31,224 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const RECORD = path.join(ROOT, 'test', 'fixings-inventory.json');
-export const KINDS = ['named', 'reads', 'typed', 'table'];
+export const KINDS = ['named', 'reads', 'typed', 'code', 'table'];
 
-// A thread named in words: metric M1.6 to M12, and the inch sizes the kit has sets for
+// A thread named in words: metric M1.6 to M12 (alone, or with a length: M3x8, M3 × 10), and the inch sizes the kit has
+// sets for
 export const THREAD =
-  /\bM(?:1\.6|2\.5|[2-8]|10|12)\b|(?:^|[^\w/.-])(?:4-40|6-32|8-32|10-24|10-32|1\/4-20|5\/16-18|3\/8-16)\b/;
+  /\bM(?:1\.6|2\.5|[2-8]|10|12)(?:\b|(?=[x×]\d))|(?:^|[^\w/.-])(?:4-40|6-32|8-32|10-24|10-32|1\/4-20|5\/16-18|3\/8-16)\b/;
 // A thread set read in an expression: m3.clearance, unc_6_32.head
 export const SET_READ = /\b(?:m1_6|m2_5|m[2-68]|m1[02]|un[cf]_\w+?|pt_k\d+)\.[a-z_]/;
 const SET_FILE = /^(?:m1_6|m2_5|m[2-68]|m1[02]|un[cf]_\w+|pt_k\d+)$/;
 const HOLE_WORDS = /pilot|self-tap|clearance|insert|\bnut\b|tapped|screw hole|counterbore|countersink/i;
+// A rule that speaks of a hole and of the screw or bolt in it, in either order: "the hole the lid's screw cuts its
+// thread in", "the bolt's hole"
+const SCREW_HOLE =
+  /\b(?:hole|bore)s?\b.*\b(?:screw|bolt)(?:s|'s|s')?\b|\b(?:screw|bolt)(?:s|'s|s')?\b.*\b(?:hole|bore)s?\b/i;
+// A hole's depth, not its size across: a variable named for a depth or a length (pilot_depth, pilot_len) whose rule
+// says so too ("deep enough for the bridge's screw"). How deep a pilot goes is the design's to choose from the screw's
+// length; its width is what v.fixings gives.
+const DEPTH_NAME = /(?:^|_)(?:depth|len|length)$/,
+  DEPTH_RULE = /\b(?:depth|deep)\b/i;
+// A screw's size, 1.4 to 13 mm: the smallest pilot to the largest clearance the kit's sets hold
+const inRange = (n) => n >= 1.4 && n <= 13;
+
+/**
+ * The figure a value starts with: the value when it is a number, or the number a written expression starts with when
+ * a sum follows it ('2.4 + x1c.hole_comp' gives 2.4). A number times something ('2 * x1c.layer') is a multiple, not
+ * a size, and gives null.
+ * @param {unknown} value @returns {number | null}
+ */
+export function leadingFigure(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return null;
+  const m = value.match(/^\s*\(?\s*(\d+(?:\.\d+)?|\.\d+)(?![\w.])\s*(?:$|[+\-)])/);
+  return m ? Number(m[1]) : null;
+}
 
 /**
  * Which kind of hand-typed screw dimension a variable is, if it is one.
- * @param {{ value?: unknown, rule?: string }} v a variable or a rule, as written in its .json
+ * @param {{ value?: unknown, unit?: string, rule?: string }} v a variable or a rule, as written in its .json
+ * @param {string} [name] the variable's name: one named for a depth, whose rule speaks of one, is no typed size
  * @returns {'named' | 'reads' | 'typed' | null}
  */
-export function kindOf(v) {
+export function kindOf(v, name = '') {
   if (!v || typeof v !== 'object') return null;
   const rule = typeof v.rule === 'string' ? v.rule : '',
     value = v.value;
   if (THREAD.test(rule)) return 'named';
   if (typeof value === 'string' && SET_READ.test(value)) return 'reads';
-  if (typeof value === 'number' && value >= 1.4 && value <= 13 && HOLE_WORDS.test(rule)) return 'typed';
+  if (isTypedHole(value, v.unit, rule) && !(DEPTH_NAME.test(name) && DEPTH_RULE.test(rule))) return 'typed';
   return null;
 }
 
+// A typed figure in a screw's range, in millimetres (or with no unit given), under a rule that says it is a hole for
+// a screw
+function isTypedHole(value, unit, rule) {
+  const n = leadingFigure(value);
+  if (n == null || !inRange(n)) return false;
+  if (typeof unit === 'string' && unit !== '' && unit !== 'mm') return false;
+  return HOLE_WORDS.test(rule) || SCREW_HOLE.test(rule);
+}
+
+/**
+ * A design's code with its comments, strings and regular expressions blanked to spaces (lines and columns kept), so
+ * what is matched in it is code: a mention of v.fixings in a comment moves nothing. A template string's ${...} parts
+ * are code and kept.
+ * @param {string} js @returns {string}
+ */
+export function codeOnly(js) {
+  const n = js.length,
+    blank = (s) => s.replace(/[^\n]/g, ' '),
+    out = [],
+    templates = []; // for each template string open around the code here, how many braces deep the code is
+  let i = 0,
+    last = ''; // the last character of code, to tell a regular expression from a division
+  const quoted = (q) => {
+    let j = i + 1;
+    while (j < n && js[j] !== q && js[j] !== '\n') j += js[j] === '\\' ? 2 : 1;
+    return Math.min(j + 1, n);
+  };
+  const regexEnd = () => {
+    let j = i + 1,
+      inClass = false;
+    while (j < n && js[j] !== '\n' && (inClass || js[j] !== '/')) {
+      if (js[j] === '\\') j++;
+      else if (js[j] === '[') inClass = true;
+      else if (js[j] === ']') inClass = false;
+      j++;
+    }
+    while (j + 1 < n && /\w/.test(js[j + 1])) j++; // its flags
+    return Math.min(j + 1, n);
+  };
+  // the rest of a template string from i (just past a ` or a }), up to its end or its next ${
+  const templateRun = () => {
+    let j = i;
+    while (j < n && js[j] !== '`' && !(js[j] === '$' && js[j + 1] === '{')) j += js[j] === '\\' ? 2 : 1;
+    if (j >= n) return { end: n, open: false };
+    return js[j] === '`' ? { end: j + 1, open: false } : { end: j + 2, open: true };
+  };
+  const template = () => {
+    const r = templateRun();
+    out.push(blank(js.slice(i, r.end)));
+    i = r.end;
+    if (r.open) templates.push(0);
+    last = r.open ? '{' : '`';
+  };
+  while (i < n) {
+    const c = js[i],
+      d = js[i + 1];
+    let end = -1;
+    if (c === '/' && d === '/') end = js.indexOf('\n', i) < 0 ? n : js.indexOf('\n', i);
+    else if (c === '/' && d === '*') end = js.indexOf('*/', i + 2) < 0 ? n : js.indexOf('*/', i + 2) + 2;
+    else if (c === "'" || c === '"') end = quoted(c);
+    else if (c === '/' && (last === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(last))) end = regexEnd();
+    if (end >= 0) {
+      out.push(blank(js.slice(i, end)));
+      if (c === "'" || c === '"' || (c === '/' && d !== '/' && d !== '*')) last = 'x';
+      i = end;
+      continue;
+    }
+    if (c === '`') {
+      out.push(' ');
+      i++;
+      template();
+      continue;
+    }
+    if (templates.length && c === '{') templates[templates.length - 1]++;
+    if (templates.length && c === '}') {
+      if (templates[templates.length - 1] === 0) {
+        templates.pop();
+        out.push(' ');
+        i++;
+        template();
+        continue;
+      }
+      templates[templates.length - 1]--;
+    }
+    out.push(c);
+    if (!/\s/.test(c)) last = c;
+    i++;
+  }
+  return out.join('');
+}
+
+// The text inside the brackets that open at i (js[i] is '('), as far as their match
+function bracketed(code, i) {
+  let depth = 0;
+  for (let j = i; j < code.length; j++) {
+    if (code[j] === '(') depth++;
+    else if (code[j] === ')' && --depth === 0) return code.slice(i + 1, j);
+  }
+  return code.slice(i + 1);
+}
+
+/**
+ * The variables a design passes into a v.fixings call: each v.<name> written in its arguments, directly or through a
+ * name the design gave it (const t = v.thick, then v.fixings.hole('M3', { depth: t })). A name bound to v.fixings
+ * (const f = v.fixings) calls it too. Comments and strings are left out.
+ * @param {string} js an object's design (.js) @returns {Set<string>} the variables' names
+ */
+export function fixingsInputs(js) {
+  const code = codeOnly(js),
+    callers = ['v\\.fixings'],
+    locals = new Map(),
+    out = new Set();
+  for (const m of code.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*v\.fixings\b(?!\s*\.)/g)) callers.push(m[1]);
+  for (const m of code.matchAll(/(?:\b(?:const|let|var)\s+|,\s*)(\w+)\s*=(?![=>])([^,;\n]*)/g))
+    locals.set(
+      m[1],
+      [...m[2].matchAll(/\bv\.(\w+)/g)].map((x) => x[1]),
+    );
+  const call = new RegExp(`(?<![\\w.])(?:${callers.join('|')})(?:\\s*\\.\\s*\\w+)+\\s*\\(`, 'g');
+  for (const m of code.matchAll(call)) {
+    const args = bracketed(code, m.index + m[0].length - 1);
+    for (const x of args.matchAll(/(?<![\w.])v\.(\w+)/g)) if (x[1] !== 'fixings') out.add(x[1]);
+    for (const x of args.matchAll(/(?<![\w.])([A-Za-z_]\w*)/g))
+      for (const name of locals.get(x[1]) || []) out.add(name);
+  }
+  return out;
+}
+
+// A hole from 1.4 to 13 mm across typed as a radius or a diameter, in code: radius: 1.25 (2.5 across), diameter: 3 + gap,
+// or a diameter halved, radius: 2.9 / 2 (a figure times or over anything else is worked out, not typed)
+const CODE_SIZE =
+  /(?<![\w.$])(radius|diameter)\s*:\s*(\d+(?:\.\d+)?|\.\d+)(?![\w.])(\s*\/\s*2(?![\w.]))?(?=\s*(?:[,})\]\n+-]|$))/g;
+
+/**
+ * The screw-sized figures a piece of code types as a radius or a diameter, comments and text left out.
+ * @param {string} js @returns {{ name: string, value: number, line: number }[]} name: as written (radius: 1.25)
+ */
+export function codeSizes(js) {
+  const code = codeOnly(js),
+    out = [];
+  for (const m of code.matchAll(CODE_SIZE)) {
+    const value = Number(m[2]),
+      across = m[1] === 'radius' && !m[3] ? 2 * value : value; // (the hole's size across: radius: 1.25 is a 2.5 mm hole)
+    if (inRange(across))
+      out.push({
+        name: `${m[1]}: ${m[2]}${m[3] ? ' / 2' : ''}`,
+        value,
+        line: code.slice(0, m.index).split('\n').length,
+      });
+  }
+  return out;
+}
+
+const ARM = 'examples/bench/projects/arm/objects/',
+  LEG = 'examples/bench/projects/leg/objects/',
+  BENCH = 'examples/bench/projects/bench/objects/',
+  BENCHMARKS = 'examples/bench/projects/benchmarks/objects/',
+  MACHINES = 'packages/create-rulecad/machines/',
+  EXAMPLES = 'packages/cad/EXAMPLES.md';
+// One reason for the same variable in several files: each a path, or [a document, its JSON block's path]
+const keep = (name, why, ...where) =>
+  where.map((w) => (Array.isArray(w) ? { file: w[0], block: w[1], name, why } : { file: w, name, why }));
+
 // Screw sizes that stay typed on purpose, each with its reason (Fixings 3.9, #239). The inventory counts none of them
-// (--list shows them apart), and test/fixings-inventory.test.mjs holds each to a variable still in its file, so a
-// reason can't outlive what it was given for.
+// (--list shows them apart), and test/fixings-inventory.test.mjs holds each to a variable (or, in code, a figure as
+// written) still in its file, so a reason can't outlive what it was given for. An entry for code keeps one figure
+// so written in its file (count: more), so a second one added is counted.
 export const DELIBERATE = [
   {
     file: 'examples/thin-picro/projects/thin-picro/objects/module.json',
@@ -77,6 +276,143 @@ export const DELIBERATE = [
     name: 'middle',
     why: "Room over the horn's middle for its screw's head and a driver, not a hole the screw passes: the horn screw goes into the servo's spline, and sg90.horn_screw names it",
   },
+  // Found when the inventory began reading every variable of an object that reads v.fixings, workspace rule sets and
+  // code (Hardening 5.9, #454). Each is a depth, a position, a count, a part's size round a hole, or no screw's hole at
+  // all; none is a hole's size a design could take from v.fixings. Kept as they are so that no printed size moves.
+  ...keep(
+    'sink',
+    "How far a screw's head sits into the boss, chosen so an M3x12 engages the whole flange and stops short of the planets: a seat's depth set by the screw's length, not a hole's size; the counterbore itself comes from v.fixings",
+    `${ARM}forearm.json`,
+    `${LEG}shin.json`,
+    `${MACHINES}arm/projects/arm/objects/forearm.json`,
+    `${MACHINES}leg/projects/leg/objects/shin.json`,
+    [EXAMPLES, 'projects/arm/objects/forearm.json'],
+    [EXAMPLES, 'projects/leg/objects/shin.json'],
+  ),
+  ...keep(
+    'pilot_depth',
+    "How deep the pilot goes, chosen from the length of the screw that joins the next part: a depth, not a size across. The pilot's width comes from v.fixings by the thread (holeModel('M3', { kind: 'pilot' }))",
+    `${ARM}spindle.json`,
+    `${LEG}spindle.json`,
+    `${MACHINES}arm/projects/arm/objects/spindle.json`,
+    `${MACHINES}leg/projects/leg/objects/spindle.json`,
+    [EXAMPLES, 'projects/arm/objects/spindle.json'],
+    [EXAMPLES, 'projects/leg/objects/spindle.json'],
+    `${BENCHMARKS}fit-bar.json`,
+    `${BENCHMARKS}mesh-rig.json`,
+    `${BENCHMARKS}shoulder-housing.json`,
+  ),
+  ...keep(
+    'relief_w',
+    "The width of a groove the cap heads sit in, the head's 5.5 mm with 0.75 mm either side: a part's size round the heads, not a hole a screw passes, written in the leg's three copies alike",
+    `${LEG}shin.json`,
+    `${MACHINES}leg/projects/leg/objects/shin.json`,
+    [EXAMPLES, 'projects/leg/objects/shin.json'],
+  ),
+  ...keep(
+    'screw_y',
+    "Where the screws sit along the beam, matching the side plate's beam_y: a position, not a hole's size; the holes themselves come from v.fixings",
+    `${LEG}beam.json`,
+    [EXAMPLES, 'projects/leg/objects/beam.json'],
+  ),
+  ...keep(
+    'hub',
+    'The size of a plate or hub over a motor\'s screws ("square, over the four M3 holes", "round the N20\'s face"): a part\'s size, with the holes in it from v.fixings or the motor\'s own rule set',
+    `${BENCHMARKS}dial.json`,
+    [EXAMPLES, 'projects/home/objects/winder-base.json'],
+  ),
+  ...keep(
+    'rows',
+    'A count of rows on the fit bar (plain holes, D-bores, pilots), not a size: its rule names pilots only to say what the rows hold',
+    `${BENCHMARKS}fit-bar.json`,
+  ),
+  ...keep(
+    'pilots',
+    "A count of pilots on the coupon for each thread, the kit's figure and two steps either side, not a size: every pilot's width comes from v.fixings",
+    `${BENCHMARKS}fixings-coupon.json`,
+  ),
+  ...keep(
+    'pinch',
+    "Where the clamp's M4 screw crosses the slit, past the bore and its plastic: a position worked out from the bore, not a hole's size",
+    `${BENCHMARKS}joint-gauge.json`,
+  ),
+  ...keep(
+    'shank',
+    "The M4 screw's shank, used only in the sum for how hard it bears on the plate (pressure = pull / (shank × thick)): a figure in a strength check, never a hole cut in a part",
+    `${BENCHMARKS}nut-puller.json`,
+  ),
+  ...keep(
+    'plate',
+    "The thickness of each post's top under the motor, one and a half of its screws' diameters as v.motors' mountModel asks: a thickness, not a hole",
+    `${BENCHMARKS}pip.json`,
+  ),
+  ...keep(
+    'post_r',
+    "The size of each post along its window, the screw's hole with two lines of wall either side: a part's size round the hole, which itself comes from v.fixings",
+    `${BENCHMARKS}pip.json`,
+  ),
+  ...keep(
+    'bore',
+    "The bore for the plate's 3 mm pin with a line's clearance so a gear turns on it: a plain pin, no screw, so no thread set has a figure for it",
+    'examples/bench/projects/gears/objects/sampler-gear.json',
+    'examples/bench/projects/gears/objects/sampler-gears.json',
+  ),
+  ...keep(
+    'gauge_y',
+    "Where the dial gauge's tip rests, over the middle of the load bolt's head: a position, worked out in the object's variables from the M4 set's head height (a variable's sum reads rule sets and can't call v.fixings)",
+    `${BENCH}gauge-arm.json`,
+  ),
+  ...keep(
+    'gauge_x',
+    "Where the dial gauge's tip rests, over the middle of the load bolt's head beside the boss: a position, worked out from the M4 set's head height (a variable's sum reads rule sets and can't call v.fixings)",
+    `${BENCH}reach-arm.json`,
+  ),
+  ...keep(
+    'height',
+    "The rig wall's height, so the gauge arm on top clears the load bolt's head: a part's size, worked out from the M4 set's head (a variable's sum reads rule sets and can't call v.fixings)",
+    `${BENCH}rig.json`,
+  ),
+  ...keep(
+    'boss5',
+    "The radius of the solid boss round each fixing bolt's hole, in the bench's rule set: the plastic round the hole, not the hole, which comes from v.fixings",
+    'examples/bench/rules/bench.json',
+  ),
+  ...keep(
+    'boss4',
+    "The radius of the solid boss round the load bolt's hole, in the bench's rule set: the plastic round the hole, not the hole, which comes from v.fixings",
+    'examples/bench/rules/bench.json',
+  ),
+  // figures in a package's code, by the figure as written
+  ...keep(
+    'radius: 3',
+    "The rounded end of the click mechanism's shuttle tab, as wide as the tab: a shape, not a hole. The base's screw hole beside it is an M3 clearance from @rulecad/fixings",
+    'packages/flexures/clicks.mjs',
+  ),
+  ...keep(
+    'radius: 1.5',
+    "The hole in the force gauge's tab for a string or a hook to pull it by: no screw goes in it, so no thread set has a figure for it",
+    'packages/flexures/elements.mjs',
+  ),
+  ...keep(
+    'radius: 1',
+    "A cylinder of radius 1 that ellipticalHinge stretches into the notch's ellipse (scale([a, b, 1])): a unit shape, never a hole",
+    'packages/flexures/core.mjs',
+  ),
+  ...keep(
+    'radius: 2',
+    "A picture of a bought anchor fitting's post, drawn for the frame's view: never a hole a printed part gets",
+    'packages/frames/bought.mjs',
+  ),
+  ...keep(
+    'radius: 5.7',
+    "A picture of a bought levelling foot's nut, drawn for the frame's view: never a hole a printed part gets",
+    'packages/frames/bought.mjs',
+  ),
+  ...keep(
+    'radius: 3',
+    "A picture of a bought levelling foot's threaded stem, drawn for the frame's view: never a hole a printed part gets",
+    'packages/frames/bought.mjs',
+  ),
 ];
 
 // Files that import thread sets by name and are no screw table: a generated catalogue of every rule set a package
@@ -120,18 +456,29 @@ export const SWEPT = [
     why: "The T8 nut's flange holes read t8_nut.mount_hole_diameter, the bought nut's own rule set, through shapes' nutTrap: no thread typed by hand",
   },
 ];
+// The entry in DELIBERATE for a variable (by its file, its name and, in a document, its JSON block's path), or for a
+// figure in code (by its file and the figure as written, radius: 3)
 const deliberate = (file, name, block) =>
-  DELIBERATE.find((d) => d.file === file && d.name === name && (d.block || '') === (block || '')); // (block: a document's JSON block, by its path)
+  DELIBERATE.find((d) => d.file === file && d.name === name && (d.block || '') === (block || ''));
 
-const usesFixings = (js) => /\bv\.fixings\b/.test(js);
 const variablesOf = (o) => ({
   ...(o && typeof o.variables === 'object' ? o.variables : {}),
   ...(o && typeof o.rules === 'object' ? o.rules : {}),
 });
 
+// The counted variables of an object or a rule set: each kept on purpose, or passed into v.fixings, left out
+function variableItems(o, where, inputs = new Set()) {
+  const out = [];
+  for (const [name, v] of Object.entries(variablesOf(o))) {
+    const kind = kindOf(v, name);
+    if (kind && !inputs.has(name)) out.push({ ...where, name, kind, value: v.value, rule: v.rule });
+  }
+  return out;
+}
+
 // The variables a document's JSON blocks hold. A block that doesn't parse (a fragment, an edit) is read by its rule
-// strings alone, so only its named ones count. A block for an object whose design, in the same section, reads
-// v.fixings is passed over.
+// strings alone, so only its named ones count. A block for an object whose design, in the same section, passes a
+// variable into v.fixings has that variable passed over.
 function documentItems(file, text) {
   const out = [];
   for (const section of text.replace(/\r\n/g, '\n').split(/^(?=## )/m)) {
@@ -140,28 +487,119 @@ function documentItems(file, text) {
       path: m[2],
       body: m[3],
     }));
-    const moved = new Set(
-      blocks.filter((b) => /\.js$/.test(b.path) && usesFixings(b.body)).map((b) => b.path.replace(/\.js$/, '')),
+    const designs = new Map(
+      blocks.filter((b) => /\.js$/.test(b.path)).map((b) => [b.path.replace(/\.js$/, ''), fixingsInputs(b.body)]),
     );
-    for (const b of blocks) {
-      if (b.lang !== 'json' || moved.has(b.path.replace(/\.json$/, ''))) continue;
-      let o = null;
-      try {
-        o = JSON.parse(b.body);
-      } catch {
-        // (a block that isn't JSON: its thread names are read from the text below)
-      }
-      if (o) {
-        for (const [name, v] of Object.entries(variablesOf(o))) {
-          const kind = kindOf(v);
-          if (kind) out.push({ file, block: b.path, name, kind, value: v.value, rule: v.rule });
-        }
-      } else
-        for (const m of b.body.matchAll(/"(\w+)":\s*\{[^{}]*?"rule":\s*"([^"]*)"/g))
-          if (THREAD.test(m[2])) out.push({ file, block: b.path, name: m[1], kind: 'named', rule: m[2] });
-    }
+    for (const b of blocks) if (b.lang === 'json') out.push(...documentBlockItems(file, b, designs));
   }
   return out;
+}
+
+function documentBlockItems(file, b, designs) {
+  let o = null;
+  try {
+    o = JSON.parse(b.body);
+  } catch {
+    // (a block that isn't JSON: its thread names are read from the text below)
+  }
+  const where = { file, block: b.path };
+  if (o) return variableItems(o, where, designs.get(b.path.replace(/\.json$/, '')));
+  const out = [];
+  for (const m of b.body.matchAll(/"(\w+)":\s*\{[^{}]*?"rule":\s*"([^"]*)"/g))
+    if (THREAD.test(m[2])) out.push({ ...where, name: m[1], kind: 'named', rule: m[2] });
+  return out;
+}
+
+// An object's variables and its own rules, less those its design (the .js beside it) passes into v.fixings
+function objectItems(f, place, read, have) {
+  const design = f.replace(/\.json$/, '.js'),
+    js = have.has(design) ? read(design) : null;
+  let o;
+  try {
+    o = JSON.parse(read(f));
+  } catch {
+    return []; // (a broken .json is cad check's to name)
+  }
+  return variableItems(o, { place, file: f }, js ? fixingsInputs(js) : undefined);
+}
+
+// A workspace's rule set: its rules, which any design in the workspace may read
+function ruleSetItems(f, place, read) {
+  let o;
+  try {
+    o = JSON.parse(read(f));
+  } catch {
+    return [];
+  }
+  return variableItems({ rules: o?.rules }, { place, file: f });
+}
+
+// A package's or a project's code: the screw-sized figures it types as a radius or a diameter
+function codeItems(f, place, read) {
+  return codeSizes(read(f) || '').map((x) => ({ place, file: f, kind: 'code', ...x }));
+}
+
+// A package's private screw tables: the thread sets it imports by name
+function tableItems(f, place, read) {
+  const text = read(f) || '',
+    out = [];
+  for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.json'/gm))
+    if (SET_FILE.test(s[1])) out.push({ place, file: f, name: s[1], kind: 'table' });
+  return out;
+}
+
+const isTest = (f) => /(^|\/)test\/|(^|\/)test[^/]*\.mjs$|\.test\.mjs$/.test(f);
+// The kit's own size tables: rules' thread sets, the fixings package that reads them, and the generated catalogues
+const isSizeTable = (f) => /^packages\/(?:rules|fixings)\//.test(f) || CATALOGUES.some((c) => c.file === f);
+
+/**
+ * What a file is to the inventory, and so how it is read: an object, a rule set, a document, or code.
+ * @param {string} f a path relative to the root @returns {{ read: string, place: string } | null} read: object,
+ *   rules, document, code or package (code and its thread-set imports); place: where it is counted
+ */
+export function placeOf(f) {
+  let m;
+  if ((m = f.match(/^((?:.*\/)?projects\/[^/]+)\/objects\/[^/]+\.json$/))) return { read: 'object', place: m[1] };
+  if (!f.startsWith('packages/rules/') && (m = f.match(/^((?:.*\/)?rules)\/[^/]+\.json$/)))
+    return { read: 'rules', place: m[1] };
+  if (/\.md$/.test(f)) return { read: 'document', place: f };
+  if (!/\.m?js$/.test(f) || isTest(f) || isSizeTable(f)) return null;
+  if ((m = f.match(/^packages\/([^/]+)\//)))
+    return { read: /\.mjs$/.test(f) ? 'package' : 'code', place: `packages/${m[1]}` };
+  if ((m = f.match(/^((?:.*\/)?projects\/[^/]+)\//))) return { read: 'code', place: m[1] };
+  return null;
+}
+
+// Every counted item a file holds, by how placeOf says it is read
+function itemsOf(f, read, have) {
+  const p = placeOf(f);
+  if (!p) return [];
+  if (p.read === 'object') return objectItems(f, p.place, read, have);
+  if (p.read === 'rules') return ruleSetItems(f, p.place, read);
+  if (p.read === 'document') {
+    const text = read(f);
+    return text ? documentItems(f, text).map((x) => ({ place: f, ...x })) : [];
+  }
+  const code = codeItems(f, p.place, read);
+  return p.read === 'package' ? [...code, ...tableItems(f, p.place, read)] : code;
+}
+
+// The items DELIBERATE keeps, each with its reason, apart from those counted. An entry for a figure in code keeps as
+// many of it in that file as its count says (one when it gives none), so a second one added is counted.
+function sortOut(all) {
+  const items = [],
+    kept = [],
+    used = new Map();
+  for (const x of all) {
+    const d = deliberate(x.file, x.name, x.block),
+      n = used.get(d) || 0,
+      most = x.kind === 'code' ? (d?.count ?? 1) : Infinity;
+    if (d && n < most) {
+      used.set(d, n + 1);
+      kept.push({ ...x, why: d.why });
+    } else items.push(x);
+  }
+  return { items, kept };
 }
 
 /**
@@ -183,9 +621,9 @@ export function filesOf(root = ROOT) {
  * @param {{ root?: string, files?: string[], read?: (file: string) => string | null }} [o] files: relative paths (git's,
  *   by default); read: a file's text (null when gone)
  * @returns {{ places: Record<string, Record<string, number>>, objects: Record<string, number>, total: Record<string, number>, named: number, items: object[], deliberate: object[] }}
- *   places: each kind's count by place (a workspace's project, a document, a package); objects: the objects or blocks
- *   counted in each place; total: each kind over every place; named: the objects and blocks with a named one;
- *   deliberate: the ones DELIBERATE keeps, each with its reason (why), counted nowhere
+ *   places: each kind's count by place (a workspace's project or rules, a document, a package); objects: the objects,
+ *   blocks, rule sets or code files counted in each place; total: each kind over every place; named: the objects and
+ *   blocks with a named one; deliberate: the ones DELIBERATE keeps, each with its reason (why), counted nowhere
  */
 export function inventory({ root = ROOT, files = filesOf(root), read } = {}) {
   read ||= (f) => {
@@ -195,51 +633,8 @@ export function inventory({ root = ROOT, files = filesOf(root), read } = {}) {
       return null;
     }
   };
-  const have = new Set(files),
-    items = [],
-    kept = [];
-  for (const f of files) {
-    let m;
-    if ((m = f.match(/^(.*\/projects\/[^/]+)\/objects\/([^/]+)\.json$/))) {
-      const js = have.has(f.replace(/\.json$/, '.js')) ? read(f.replace(/\.json$/, '.js')) : null;
-      if (js && usesFixings(js)) continue;
-      let o;
-      try {
-        o = JSON.parse(read(f));
-      } catch {
-        continue;
-      } // (a broken .json is cad check's to name)
-      for (const [name, v] of Object.entries(variablesOf({ variables: o?.variables }))) {
-        const kind = kindOf(v),
-          d = kind && deliberate(f, name);
-        if (kind)
-          (d ? kept : items).push({
-            place: m[1],
-            file: f,
-            name,
-            kind,
-            value: v.value,
-            rule: v.rule,
-            ...(d ? { why: d.why } : {}),
-          });
-      }
-    } else if (/\.md$/.test(f)) {
-      const text = read(f);
-      if (text)
-        for (const x of documentItems(f, text)) {
-          const d = deliberate(f, x.name, x.block);
-          (d ? kept : items).push({ place: f, ...x, ...(d ? { why: d.why } : {}) });
-        }
-    } else if (
-      (m = f.match(/^packages\/([^/]+)\/(?:.*\/)?[^/]+\.mjs$/)) &&
-      !['rules', 'fixings'].includes(m[1]) &&
-      !/(^|\/)test[^/]*\.mjs$|\.test\.mjs$/.test(f)
-    ) {
-      const text = CATALOGUES.some((c) => c.file === f) ? '' : read(f) || '';
-      for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.json'/gm))
-        if (SET_FILE.test(s[1])) items.push({ place: `packages/${m[1]}`, file: f, name: s[1], kind: 'table' });
-    }
-  }
+  const have = new Set(files);
+  const { items, kept } = sortOut(files.flatMap((f) => itemsOf(f, read, have)));
   const places = {},
     objects = {},
     seen = {},

@@ -68,7 +68,8 @@ test('npm create rulecad: no screw size is typed, and the example assembly screw
   try {
     execFileSync(process.execPath, [CREATE, dir, '--no-install'], { encoding: 'utf8' });
     fs.symlinkSync(MODULES, path.join(dir, 'node_modules'), 'junction'); // stands in for npm install
-    // the inventory of screw sizes typed by hand finds none, even counting the objects that read v.fixings, which it passes over
+    // the inventory of screw sizes typed by hand finds none: in the objects' variables (each judged on its own, those
+    // passed into v.fixings moved), their code, and the workspace's rule sets
     const { inventory, kindOf } = await import(
       pathToFileURL(fileURLToPath(new URL('../../scripts/fixings-inventory.mjs', import.meta.url))).href
     );
@@ -83,7 +84,7 @@ test('npm create rulecad: no screw size is typed, and the example assembly screw
               : [path.posix.join(d, e.name)],
         );
     const files = walk('.').map((f) => f.replace(/^\.\//, ''));
-    assert.deepEqual(inventory({ root: dir, files }).total, { named: 0, reads: 0, typed: 0, table: 0 });
+    assert.deepEqual(inventory({ root: dir, files }).total, { named: 0, reads: 0, typed: 0, code: 0, table: 0 });
     const objects = files.filter((f) => /^projects\/[^/]+\/objects\/[^/]+\.json$/.test(f));
     assert.deepEqual(objects.sort(), [
       'projects/home/objects/box.json',
@@ -92,7 +93,7 @@ test('npm create rulecad: no screw size is typed, and the example assembly screw
     ]);
     for (const f of objects)
       for (const [name, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).variables))
-        assert.equal(kindOf(v), null, `${f}: ${name}`);
+        assert.equal(kindOf(v, name), null, `${f}: ${name}`);
     for (const f of ['box', 'lid'])
       assert.match(
         fs.readFileSync(path.join(dir, `projects/home/objects/${f}.js`), 'utf8'),
