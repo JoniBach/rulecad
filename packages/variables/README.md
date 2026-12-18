@@ -27,7 +27,26 @@ entries               // every variable and rule with its value, source and whet
 ```
 
 - **Expressions:** `+ - * /`, brackets, `min`, `max`, `round(x, step)`, and `sind`/`cosd`/`tand` in degrees, over
-  numbers and names. `evaluate(src, lookup)` runs one on its own.
+  numbers and names. `evaluate(src, lookup)` runs one on its own. Each function takes its own number of values
+  (`sind(30, 99)` is refused), and `round(x, 0)` is refused for its step of 0. An expression is at most 10,000
+  characters, and nests brackets, signs and functions at most 200 deep: past either it is refused (`var.too-long`);
+  write it in steps, a variable for each.
+- **Names:** a variable is read by its name (`stem_arm`), a rule as `<set>.<rule>` (`x1c.line`), with the set's name
+  as its file has it: `pla-prusament.strength_z`, `28byj48.shaft_diameter`. The older way, with `_` for each `-`
+  (`pla_prusament.strength_z`), still reads. A `-` inside a rule set's name in use is part of the name, so to subtract,
+  put spaces round the minus. Two rule sets whose names differ only by `-` and `_` (`pa-cf` and `pa_cf`) can't both be
+  in `uses` (`rules.clash`). `__proto__`, `constructor` and `prototype` can't name a variable or a rule (`var.name`),
+  as every object in JavaScript carries them. A name that isn't there is refused with the nearest one that is
+  (`no rule "lnie" in printer (did you mean "line"?)`).
+- **Text:** a rule with no unit may hold words, which a design reads as they are (`"radial"`, `"t-slot"`, a pinout).
+  Such a value is text when it is one word (letters, digits and `_`, joined by `-`) or doesn't read as an expression
+  (`"Bambu Lab"`). Any other, such as `"lnie * 3"`, is an expression, and one that names something that isn't there
+  is refused (`var.unknown`, with the rule's path), rather than handed to the design as text. An expression that reads
+  a rule holding text is refused too: `"printer.kind" is text ("radial"), not a number` (`var.text`).
+- **Units:** an expression's names are held to their units: mixing millimetres and degrees, or a value that comes to
+  another unit than it says, is listed. A unit of several parts is read part by part (`N m`, `N/mm`, `g/cm³`), a power
+  as `mm²`, `mm4` or `mm^4`, and `MPa` is a newton per square millimetre, so a force over an area is a stress and a
+  stress plus a length is listed. A unit with a part that isn't physical (`rpm`, `teeth`, `EUR`) is not checked.
 - **Lists:** a rule may hold a list, `"value": [5, 6, 8, 10]` with one `unit` for all of it (the lengths a screw is
   sold in). Each entry is a number or an expression. A design reads it as an array; in an expression only `min()` and
   `max()` take a list, and anything else refuses it by name.
@@ -37,7 +56,9 @@ entries               // every variable and rule with its value, source and whet
   that do give one.
 - **Rule sets** are handed in through `sets`, or fetched by name with `load: (name) => …` (from files, a URL, anywhere).
 - **Tweaks:** only variables with a `tweak` range can be set, and only within it. The range's ends
-  are plain numbers: an end written as an expression is refused. Errors say which variable and why.
+  are plain numbers: an end written as an expression is refused. A value set is a number, or a number written in
+  figures (`"12.5"`, `"-2"`, `"1e3"`): an empty value, `true` or `"0x5"` is refused rather than read as 0, 1 or 5.
+  Errors say which variable and why.
 - **Names, not numbers:** `choice: [...]`, `type: 'text'` or `type: 'anchor'` (one of `ANCHORS`: tl tc tr / ml mc
   mr / bl bc br) hold names, and they're checked too.
 - **display:** values for a lighter on-screen copy (fewer segments, no fine detail). They aren't checked and they

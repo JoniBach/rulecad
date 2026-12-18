@@ -145,10 +145,11 @@ test("names are an object's own: nothing inherited is a function, a variable or 
   // only the listed functions can be called: every object carries constructor and hasOwnProperty, and they aren't among them
   for (const src of ['constructor(5) * 2', 'hasOwnProperty(1) + 1', '__proto__(1)', 'toString(2)'])
     assert.throws(() => evaluate(src), /unexpected "\("|no value for/, src);
-  assert.equal(
-    resolve({ variables: { constructor: { value: 5 }, twice: { value: 'constructor * 2' } } }).values.twice,
-    10,
-    'a variable may have any name',
+  // (a variable called constructor is refused, as __proto__ and prototype are: issue #539,
+  // test/expressions-and-names.test.mjs)
+  assert.throws(
+    () => resolve({ variables: { constructor: { value: 5 }, twice: { value: 'constructor * 2' } } }),
+    /"constructor" can't be the name of a variable/,
   );
   assert.throws(() => resolve({ variables: { a: { value: 'toString + 1' } } }), /no variable "toString"/);
   assert.throws(() => resolve({ uses: ['constructor'], variables: {} }), /no rule set "constructor"/);
