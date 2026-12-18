@@ -43,7 +43,7 @@ export async function drawing(model, motion, { turn, tilt, camera, renderer, mid
   };
   const geo = (list) => {
     const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(list.flatMap(toView), 3));
+    g.setAttribute('position', new Float32BufferAttribute(list.flatMap(inView), 3));
     return g;
   };
   const layer = new Group();
@@ -283,6 +283,8 @@ export async function drawing(model, motion, { turn, tilt, camera, renderer, mid
       return [((p.x + 1) / 2) * rect.width + rect.left, ((1 - p.y) / 2) * rect.height + rect.top];
     },
     pen: () => planeXY(tipAt),
+    // every point drawn on the sheet (its outline, the pen, the reach, the trail and the played line), as numbers
+    shapes: () => layer.children.map((o) => [...(o.geometry.getAttribute('position')?.array ?? [])]),
     ended: () => player.ended(),
   });
   return {

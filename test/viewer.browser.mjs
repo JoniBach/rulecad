@@ -682,6 +682,12 @@ test(
         await until(`Number(document.getElementById('tool').dataset.reach) > 100`),
         'the reachable region arrives from its worker',
       );
+      // The sheet's outline, the pen and the reach are drawn where the sheet is: every point a number
+      const shapes = await run(`window.rulecadTool.shapes()`);
+      assert.equal(shapes[0].length, 24, "the sheet's outline: four sides");
+      assert.ok(shapes.length >= 4, `the outline, the pen, the trail and the reach are drawn: ${shapes.length}`);
+      const notAt = shapes.flat().filter((x) => typeof x !== 'number' || !Number.isFinite(x));
+      assert.deepEqual(notAt.slice(0, 3), [], `${notAt.length} of the sheet's points are not places on the page`);
       const chips = await run(`[...document.querySelectorAll('#strip .chip')].map((c) => c.textContent).join(' | ')`);
       assert.match(chips, /Torque .*Reach .*Accuracy .*Heat/, chips);
       assert.match(
