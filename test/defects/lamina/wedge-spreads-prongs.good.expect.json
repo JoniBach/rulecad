@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same wedge between prongs twice as wide: they spread short of the block beside them",
+  "code": "lamina.frame",
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}

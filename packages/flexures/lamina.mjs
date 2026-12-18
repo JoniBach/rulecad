@@ -1363,14 +1363,17 @@ export async function lamina(spec) {
   // catch holds when let go of, the strain all the way, and the shapes as they bend ----
   let sim = null,
     physicsInputs = null;
+  // The fixtures' outline, kept apart from the printed frame's: the physics sees the two as one ground, so a push on a
+  // fixture comes back from it as a push on the ground; the frame check tells the two apart by this outline
+  const fixtures = spec.fixtures ? all(spec.fixtures) : null;
   const handMost = (typeof spec.physics === 'object' && spec.physics.force) || 50; // N: the most a hand pulls or pushes
   if (spec.physics !== false && seq.length) {
     const o = typeof spec.physics === 'object' ? spec.physics : {};
     const loose = Object.fromEntries(
       Object.entries(spec.free || {}).map(([n, l]) => [n, { shape: all(l.shape), mass: l.mass }]),
     );
-    const seen = spec.fixtures
-      ? { ...parts, ground: { ...parts.ground, shape: union([parts.ground.shape, all(spec.fixtures)]) } }
+    const seen = fixtures
+      ? { ...parts, ground: { ...parts.ground, shape: union([parts.ground.shape, fixtures]) } }
       : parts; // fixtures: fixed, in the physics, not in the print
     const m = {
       parts: seen,
@@ -1944,6 +1947,7 @@ export async function lamina(spec) {
       cuts,
       f,
       findings,
+      fixtures,
       frames,
       gap,
       guidesHeld,

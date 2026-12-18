@@ -27,6 +27,23 @@ const centroid = (a) => {
   return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
 };
 
+// How far a point is from a shape (its loops, holes in them as the loops say by even and odd): 0 inside it
+function distanceTo(shape, [x, y]) {
+  let inside = false,
+    d = Infinity;
+  for (const l of shape)
+    for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const [ax, ay] = l[j],
+        [bx, by] = l[i];
+      if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inside = !inside;
+      const ex = bx - ax,
+        ey = by - ay,
+        u = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+      d = Math.min(d, Math.hypot(ax + u * ex - x, ay + u * ey - y));
+    }
+  return inside ? 0 : d;
+}
+
 // The room check's measure: in each frame, what moves (a flexure, a body, a loose part) and runs into the frame deeper
 // than half the gap, a flexure where it grows from the frame aside; for each part, its worst frame ({ a: mm², fr, at })
 function roomHits({ parts, joints, gap, spec, frames, only = null }) {
@@ -120,7 +137,11 @@ const FRAME_BATCH = 16; // the frame's moments solved at a time
 function sharesOf(loads) {
   const by = new Map();
   for (const L of loads) {
-    const k = L.blow ?? `${L.kind}|${L.by}`,
+    // (a part's push on each face of the frame it bears on is its own, told apart by the way it pushes, to a quarter
+    // turn: summed, a part wedged between two faces would show as pushing next to nothing)
+    const k =
+        L.blow ??
+        `${L.kind}|${L.by}${L.face ? `|${Math.round(Math.atan2(L.force[1], L.force[0]) / (Math.PI / 2)) & 3}` : ''}`,
       s = by.get(k) ?? { kind: L.kind, by: L.by, force: [0, 0], blow: L.blow };
     by.set(k, s);
     s.force[0] += L.force[0];
@@ -196,6 +217,7 @@ export async function checksStage({
   cuts,
   f,
   findings,
+  fixtures,
   frames,
   gap,
   guidesHeld,
@@ -308,7 +330,7 @@ export async function checksStage({
             'frame',
             {
               loads:
-                'worst step and end, and of the shot with each blow on the frame at its fair push; springs and contacts on the frame tied to the grip',
+                'worst step and end, and of the shot with each blow on the frame at its fair push; springs and contacts on the frame tied to the grip; each face a contact bears on apart; pushes on fixtures left out; a flexure push less its touching beam',
               spec: kinematicSpec,
               physics: physicsInputs,
               bridges: bridges.filter((x) => x.owner === 'ground').map((x) => x.shape),
@@ -373,21 +395,37 @@ export async function checksStage({
               };
               // (a load on the frame's face, in a cell the frame only touches, is where it is: one off the frame was moved.
               // Two are where the frame bears though they are off it: a spring rooted in its own base block, and a
-              // flexure's push, measured at its beam's middle)
+              // flexure's push, measured at its beam's middle, half the touching beam's thickness off the face, L.half)
               const movedBy = (L, P) => {
                 const p = L.at,
                   { i, j } = cellAt(p);
                 if (fill[j * nx + i] > 1e-6 || (L.kind === 'spring' && inOwnBlock(L.by, p))) return 0;
                 const d = Math.hypot(P[0] - p[0], P[1] - p[1]);
-                return L.kind === 'contact' && halfOf[L.by] ? Math.max(0, d - halfOf[L.by]) : d;
+                return L.kind === 'contact' && L.half ? Math.max(0, d - L.half) : d;
               };
-              // Each flexure's half thickness, its thickest beam's: where it touches something, the physics measures the
-              // push at the beam's middle, this far from the face it pushes on
+              // Each flexure's half thickness, its thickest beam's (how far its own blocks stand out of its beams, below)
               const halfOf = {};
               for (const e of sim.sys?.elements || []) {
                 const n = sim.beamOf[e.beam];
                 halfOf[n] = Math.max(halfOf[n] ?? 0, e.t / 2);
               }
+              // Where a flexure touches something, the physics measures the push at the middle of its beam, at the node
+              // that touches, as far from the face it pushes on as half that node's beam (the thicker of the two elements
+              // either side of it, as the physics takes it). A tapered flexure's touching beam can be far thinner than its
+              // thickest, at its ends: its node nearest the push, where the flexure was then (q), is the one taken
+              const nodeHalf = new Map();
+              for (const e of sim.sys?.elements || [])
+                for (const end of [e.a, e.b])
+                  if (end.dof != null) nodeHalf.set(end, Math.max(nodeHalf.get(end) ?? 0, e.t / 2));
+              const halfNear = (n, p, q) => {
+                let best = null;
+                for (const [nd, h] of nodeHalf) {
+                  if (sim.beamOf[nd.beam] !== n) continue;
+                  const d = Math.hypot(nd.at[0] + (q?.[nd.dof] ?? 0) - p[0], nd.at[1] + (q?.[nd.dof + 1] ?? 0) - p[1]);
+                  if (!best || d < best.d) best = { d, h };
+                }
+                return best ? best.h : halfOf[n];
+              };
               // A flexure's own blocks (a guide's base, a hinge's ends): its shape where it is thicker than its beams, the
               // beams opened out of it (shrunk by a little over half their thickness, then grown back). A spring rooted in
               // its own base block, where that block stands on the frame, bears on the frame through the block, which is as
@@ -473,39 +511,69 @@ export async function checksStage({
                 const { i, j } = cellAt(solidAt(p));
                 return !!tied[j * nx + i];
               };
+              // A push on a fixture (another layer's wall, which the physics sees as part of the ground but the print leaves
+              // out) is on no frame of this print: a contact whose point lies nearer a fixture's outline than the printed
+              // frame's is left out, and named in the finding (the push measured at a flexure's beam's middle is as far
+              // from either as the beam is thick, so it is told the same way)
+              const fixtureAt = new Map();
+              const onFixture = (p) => {
+                if (empty(fixtures)) return false;
+                const k = `${p[0]},${p[1]}`;
+                if (!fixtureAt.has(k)) fixtureAt.set(k, distanceTo(fixtures, p) < distanceTo(G, p));
+                return fixtureAt.get(k);
+              };
+              const onFixtures = new Set();
+              const bears = (L) => {
+                if (onFixture(L.at)) {
+                  onFixtures.add(L.by);
+                  return false;
+                }
+                return onTied(L.at);
+              };
               // (and so is a spring rooted on such a piece: what it pulls with goes into that piece, not the plate. Each one
               // left out is named in the finding)
               const untied = new Set();
-              const loadsAt = (step) => [
-                ...fixedLoads(sim.sys, Float64Array.from(step.q))
-                  .filter((L) => {
-                    if (onTied(L.at)) return true;
-                    untied.add(sim.beamOf[L.beam]);
-                    return false;
-                  })
-                  .map((L) => ({
-                    kind: 'spring',
-                    by: sim.beamOf[L.beam],
-                    at: L.at,
-                    force: L.force,
-                    moment: L.moment,
-                  })),
-                ...(step.blows
-                  ? step.blows
-                      .filter((b) => onTied(b.at))
-                      .map((b) => ({ kind: 'contact', by: b.by, at: b.at, force: b.force, moment: 0, blow: b }))
-                  : (step.forces || [])
-                      .filter(
-                        (x) => x.kind === 'contact' && (x.on === 'ground') !== (x.by === 'ground') && onTied(x.at),
-                      )
-                      .map((x) => ({
+              const loadsAt = (step) =>
+                [
+                  ...fixedLoads(sim.sys, Float64Array.from(step.q))
+                    .filter((L) => {
+                      if (onTied(L.at)) return true;
+                      untied.add(sim.beamOf[L.beam]);
+                      return false;
+                    })
+                    .map((L) => ({
+                      kind: 'spring',
+                      by: sim.beamOf[L.beam],
+                      at: L.at,
+                      force: L.force,
+                      moment: L.moment,
+                    })),
+                  ...(step.blows
+                    ? step.blows.map((b) => ({
                         kind: 'contact',
-                        by: x.on === 'ground' ? x.by : x.on,
-                        at: x.at,
-                        force: x.on === 'ground' ? x.force : [-x.force[0], -x.force[1]],
+                        by: b.by,
+                        at: b.at,
+                        force: b.force,
                         moment: 0,
-                      }))),
-              ];
+                        blow: b,
+                      }))
+                    : (step.forces || [])
+                        .filter((x) => x.kind === 'contact' && (x.on === 'ground') !== (x.by === 'ground'))
+                        // (each face of a contact that bears on the frame in more than one place or way, on its own)
+                        .flatMap((x) =>
+                          (x.faces || [x]).map((c) => ({
+                            kind: 'contact',
+                            by: x.on === 'ground' ? x.by : x.on,
+                            at: c.at,
+                            force: x.on === 'ground' ? c.force : [-c.force[0], -c.force[1]],
+                            moment: 0,
+                            ...(x.faces ? { face: true } : {}),
+                          })),
+                        )
+                  ).filter(bears),
+                ].map((L) =>
+                  L.kind === 'contact' && L.by in halfOf ? { ...L, half: halfNear(L.by, L.at, step.q) } : L,
+                );
               // How hard what bears on it can bend it: its loads but those where it's held (a spring rooted in the grip bends
               // nothing, however hard it pulls)
               const onHeld = (p) => {
@@ -693,11 +761,20 @@ export async function checksStage({
                 );
               }
               // The springs left out, rooted on a piece of frame the plate doesn't join to where it's held
+              // and the pushes on fixtures, which the print leaves out
               const apart = [...untied],
-                leftOut = apart.length
-                  ? ` (left out: ${apart.map(what).join(', ')}, rooted on a piece of the frame that doesn't join the rest where it is held, so ${apart.length > 1 ? 'they pull' : 'it pulls'} on that piece alone)`
-                  : '',
-                untiedValues = apart.length ? { untied: apart } : {};
+                onFixed = [...onFixtures],
+                leftOut =
+                  (apart.length
+                    ? ` (left out: ${apart.map(what).join(', ')}, rooted on a piece of the frame that doesn't join the rest where it is held, so ${apart.length > 1 ? 'they pull' : 'it pulls'} on that piece alone)`
+                    : '') +
+                  (onFixed.length
+                    ? ` (left out: ${onFixed.map((n) => `${what(n)}'s push`).join(', ')} on a fixture, another layer's part that this print leaves out, so ${onFixed.length > 1 ? 'they bear' : 'it bears'} on that part, not on this frame)`
+                    : ''),
+                untiedValues = {
+                  ...(apart.length ? { untied: apart } : {}),
+                  ...(onFixed.length ? { fixtures: onFixed } : {}),
+                };
               // The loads that landed where there is no frame, put on the nearest of it: each named, with how far it was moved
               const shifted = Object.values(movedLoads).sort((a, b) => b.distance - a.distance),
                 movedNote = shifted.length
@@ -713,11 +790,21 @@ export async function checksStage({
                 );
               // A load moved further than two of the plate's cells is far from where it really bears: how the frame bends
               // there is a guess
-              const far = shifted.filter((m) => m.distance > 2 * side);
+              // (what to do is said for each kind: a flexure rooted off the frame is rooted in it; a push where there is no
+              // frame has the frame drawn out to it, unless what it bears on is another layer's part, a fixture)
+              const far = shifted.filter((m) => m.distance > 2 * side),
+                advice = [
+                  ...(far.some((m) => m.kind === 'spring') ? ['root the flexure in the frame'] : []),
+                  ...(far.some((m) => m.kind !== 'spring')
+                    ? [
+                        "draw the frame out to where the push bears, or, if it bears on another layer's part, give that part as a fixture",
+                      ]
+                    : []),
+                ].join('; and ');
               if (far.length)
                 f(
                   'warn',
-                  `${far.map((m) => `${what(m.by)}'s ${m.kind === 'spring' ? 'root' : 'push'}`).join(', ')} ${far.length > 1 ? 'land' : 'lands'} where there is no frame, up to ${far[0].distance.toFixed(2)} mm from it, so the frame check put ${far.length > 1 ? 'them' : 'it'} on the nearest frame and how the frame bends there is a guess: root the flexure in the frame, or draw the frame out to where it bears`,
+                  `${far.map((m) => `${what(m.by)}'s ${m.kind === 'spring' ? 'root' : 'push'}`).join(', ')} ${far.length > 1 ? 'land' : 'lands'} where there is no frame, up to ${far[0].distance.toFixed(2)} mm from it, so the frame check put ${far.length > 1 ? 'them' : 'it'} on the nearest frame and how the frame bends there is a guess: ${advice}`,
                   'lamina.frame',
                   { moved: far, cell: side },
                 );
@@ -753,7 +840,7 @@ export async function checksStage({
                   'lamina.frame',
                   { most, ...(w || {}), shown, ...untiedValues, ...movedValues },
                 );
-              } else if (apart.length && !unheld)
+              } else if ((apart.length || onFixed.length) && !unheld)
                 f('pass', `the frame isn't bent by what loads it${leftOut}`, 'lamina.frame', {
                   most: 0,
                   ...untiedValues,
