@@ -1303,7 +1303,9 @@ function ruleSheets(what, names) {
     const svg = drawSet(name),
       to = opt('out') ? path.resolve(opt('out')) : paths.preview('rules', `${plainName(name, 'rule set name')}.svg`);
     writeOutput(to, svg); // (in the workspace never through a link: own-files.mjs)
-    return console.log(`drew ${path.relative(process.cwd(), to)}: compare it with the datasheet`);
+    return console.log(
+      `drew ${path.relative(process.cwd(), to).split(path.sep).join('/')}: compare it with the datasheet`,
+    );
   }
   const save = (as, set) => {
     const to = insideWorkspace(
