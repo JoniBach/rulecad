@@ -4,6 +4,5 @@
   "finding": "foundations-12",
   "code": "fit.overlap",
   "level": "fail",
-  "within_ms": 2000,
-  "todo": "#516 Hardening 8.5: fit's overlap test stays fast for nested parts and long flat panels"
+  "within_ms": 2000
 }
