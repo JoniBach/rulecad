@@ -13,101 +13,321 @@ A value that varies, as a printed plastic's does with the printer and the spool,
 printed plastics' ranges are their data sheets' spread either side. Expressions read the value as `pla.strength` and
 either end as `pla.strength.low` or `pla.strength.high`, so a part can be sized to the weak end of the range.
 
-| Set | What | Values |
-|---|---|---|
-| `wire` | Hook-up wire by gauge: current density, service loop | 4 |
-| `x1c` | Bambu Lab X1 Carbon: bed, line width, layer, overhang, bridges, fits, the gap parts printed in place need (and how far the first layer spreads), hole compensation, the gap a printed screw thread leaves its mate (`thread_gap`, an estimate), the fits of pins (`snap_clearance` round a snap pin's peg, measured on the launcher's fit test plate; `pin_press` and `pin_slip` for a plain pin, estimates until the holds coupon measures them), the fits of magnets in their pockets (`magnet_press`, `magnet_glue`, and `magnet_crush` for crush ribs, estimates too), the measured gap a loose printed part slides along a printed channel in (`slide_gap`), and the measured pilot for an M3 screw in PLA (`pilot_m3`) | 25 |
-| `mx` | Cherry MX switches: plate cut-out, stem, housing, travel, key pitch | 29 |
-| `choc` | Kailh Choc v1 (PG1350) switches: the PCB footprint (pins, centre post, pegs), housing, height | 13 |
-| `oem` | OEM keycap profile: heights and top tilt per row (from KeyV2) | 12 |
-| `pico` | Raspberry Pi Pico: outline, headers, the GPIO on each pin | 18 |
-| `promicro` | Pro Micro controller | 9 |
-| `do35` | DO-35 axial diodes (1N4148): lead pitch, pads and drill, body size, for through-hole keyboard matrices | 7 |
-| `sod123` | SOD-123 diode footprint | 3 |
-| `xiao` | Seeed Studio XIAO modules: outline, headers, the pin on each pad | 8 |
-| `qwiic` | Qwiic / STEMMA QT sockets (JST SH, 4 pins): land pattern and pinout | 10 |
-| `jstph` | JST PH (2.0 mm) battery connector | 3 |
-| `usb-c`, `usb-a`, `micro-usb`, `barrel-jack-5-5` | A cable's plug and the socket it goes into, for a case's port: the plug's shell, its overmould (the moulded grip) at the largest the rules allow, and the socket's mouth and outside. USB-C's plug, overmould and mouth from the USB-IF's compliance document; the others community or estimates until measured. `@rulecad/shapes` `plug()` draws each as a reference part to fit a port against | 10, 10, 10, 7 |
-| `jlcpcb` | JLCPCB's limits for two-layer boards | 14 |
-| `wiring` | Room for hand wiring | 1 |
-| `nema17`, `nema14` | NEMA 17 (48 mm body, StepperOnline's drawing) and NEMA 14 steppers: frame, boss, D shaft, holes, torque, current, inductance. For the 40 mm NEMA 17 ask for its variant, `17HS4401` | 27, 25 |
-| `28byj48` | The 28BYJ-48 5 V geared stepper: can, ears, the offset double-flat shaft, ratio, torque at the output and the step rate it is measured at | 30 |
-| `n20` | An N20 gear motor (Pololu's 100:1 HP 6 V drawing and figures): section, D shaft, M1.6 holes, stall and free-running output | 23 |
-| `sg90`, `mg90s` | 9 g and 13 g servos: case, tabs, holes, output, stall torque, speed and range | 24, 24 |
-| `bldc2204` | A 2204 brushless gimbal motor, 260 KV: bell, hub, KV, current (its bolt pattern changes from maker to maker: measure yours), and an estimated winding resistance | 20 |
-| `m1_6`, `m2`, `m2_5`, `m3`, `m4`, `m5`, `m6`, `m8`, `m10`, `m12` | ISO metric threads M1.6 to M12, one set each, with everything that hangs off the thread: pitch, tap drill, the three ISO 273 clearance holes, socket cap, button, countersunk and hexagon heads, hexagon, square and lock nuts, washer, set screw, the lengths sold, strength, a heat-set insert (M2 to M5) and a starting pilot in plastic | 30 to 46 each |
-| `unc_4_40`, `unc_6_32`, `unc_8_32`, `unc_10_24`, `unf_10_32`, `unc_1_4_20`, `unc_5_16_18`, `unc_3_8_16` | Unified inch threads 4-40 to 3/8-16 to the same names, in millimetres, each rule's text giving its inch figure: ASME B1.1 threads, ASME B18.3 socket screws, with holes, nuts, washers and lengths | 39 to 49 each |
-| `pt_k22`, `pt_k25`, `pt_k30`, `pt_k35`, `pt_k40`, `pt_k50` | Thread-forming screws for plastic (the PT type, WN 1412), 2.2 to 5 mm: thread, pan head with a Torx variant, and the maker's pilot, depth and boss for ABS. Community until measured in printed plastic | 11 each |
-| `engagement` | How much thread a screw needs in what it screws into, in screw diameters: steel, aluminium, plastic | 3 |
-| `magnets` | Disc and block neodymium magnets: six common discs (6 x 2 to 12 x 3 mm) and two blocks, each with its seller's pull straight off thick steel and its grade, the remanence of each grade from N35 to N52 to scale a pull between them, the size tolerance, the density, and the formula a pull across a gap is estimated by | 28 |
-| `pins` | Plain pins for joining printed parts: the diameters and lengths an ISO 8734 steel dowel is sold in, its m6 tolerance, the shear strength a steel pin is taken to have (an estimate), and 1.75 mm filament as a pin with its tolerance | 6 |
-| `hexkey` | Hex keys (ISO 2936): sizes, width across corners, long and short arms, how far a ball end tilts, and a socket's wall: what a key needs to reach a screw's head | 6 |
-| `packs` | How small fixings are bought: the pack a shopping list rounds a count up to (an estimate) | 1 |
-| `rp2040` | The RP2040 microcontroller: which package pins carry which GPIO | 2 |
-| `dial-indicator` | A dial indicator with a plunger, for measuring small movements | 2 |
-| `pla`, `petg` | Bambu Lab PLA Basic and PETG HF, printed, for analysis: stiffness and strength along the layers and across them, and what a kilogram costs (its EU store's price with VAT) | 7, 8 |
-| `abs`, `asa`, `pa_cf` | Polymaker PolyLite ABS, Bambu Lab ASA and Bambu Lab PAHT-CF (carbon-filled nylon, dry and annealed), printed, for analysis: stiffness and strength along the layers and across them, each with the data sheet's range (`low`, `high`) | 6 or 7 each |
-| `tpu` | Bambu Lab TPU 95A, printed, for analysis: a rubber for hinges and folds. Stiffness and strength each way with the data sheet's range, strain at break, a second maker's stress at 100% strain, and `flex_strain`, the strain a flexure in it is sized to (25%, an estimate: neither sheet gives a fatigue limit) | 10 |
-| `pla-prusament`, `petg-polylite`, `asa-polylite` | A second maker's sheet beside `pla`, `petg` and `asa`: Prusament PLA (version 1.0, 2018), Polymaker PolyLite PETG and PolyLite ASA (V5.4), printed, for analysis, in the same rules with the sheets' ranges. A design reads either maker (`pla_prusament.strength_z.low`) or sets its material to one. ABS and PA-CF have one maker's sheet each for now | 7 each |
-| `bearing-608`, `bearing-625`, `bearing-6800`, `bearing-f623`, `bearing-51104` | Ball bearings from NTN's figures: 608, 625, 6800, the flanged F623 and the 51104 thrust bearing: bore, outer diameter, width, chamfer, ratings, radial play class | 9, 9, 9, 10, 10 |
-| `bearing-mr105` | MR105 miniature bearing, 5 x 10 mm (4 wide shielded, 3 open), distributor figures: community until measured | 8 |
-| `endstop-10t85` | The lever microswitch endstop marked 10T85: body, holes, force. Community until measured, and its lever travel is not published anywhere found | 12 |
-| `as5600` | AS5600 magnetic encoder board and its 6 mm diametric magnet: resolution, air gap, field, board size | 15 |
-| `a4988`, `drv8825`, `tmc2209` | Stepper driver modules on the StepStick footprint: voltages, current with and without cooling, sense resistor, Vref formula, gain and ceiling, whether the trimmer sets the peak or the RMS, microsteps, header spacing, pinout. The TMC2209's module figures are community until measured | 20, 20, 21 |
-| `cnc-shield-v3` | Arduino CNC shield V3: step, direction, enable and limit pins on the Uno, the Z limit quirk between revisions, A axis jumpers, microstep jumpers. Community until measured | 19 |
-| `arduino-mega-2560` | Arduino Mega 2560 as the streamer drives eight stepper axes with it: each axis's STEP, DIR and home switch pin (ports A, C and K), the shared enable, the clock, its outline. Pins are the streamer's choice; outline community until measured | 31 |
-| `driver-breakout` | A stepper driver expansion board for one A4988 or DRV8825: its size, motor supply range, signal header and microstep switches. Community until measured | 10 |
-| `supply-12v`, `supply-24v` | Enclosed 12 V and 24 V switching supplies by current (Mean Well's LRS series as variants): current, power, case size. Community until measured | 7, 8 |
-| `t8-screw` | T8 trapezoidal lead screw, 8 mm, 2 mm pitch: 8 mm lead (Tr8x8(P2)), with variants for 2 and 4 mm leads; helix, an efficiency note and an assumed friction. Community until measured | 10 |
-| `t8-nut` | Flanged nut for a T8 screw: brass drawing (flange, body, hole circle), POM variant by material only. Community until measured | 12 |
-| `rod-8` | 8 mm hardened ground linear shaft: diameter, tolerance, hardness. Community until measured | 5 |
-| `lm8uu`, `lm8luu` | Linear ball bushings 8 x 15 x 24 and 8 x 15 x 45: bore, outer diameter, length, ratings (Samick's figures from distributors). Community until measured | 6, 6 |
-| `coupler-5-8` | 5 mm to 8 mm flexible coupler: bores, length, outer diameter. Community until measured | 5 |
-| `gt2-belt-6` | GT2 (2MGT) belt, 6 mm wide: pitch, pitch line offset, width, stiffness per unit strain and per width, rated tension, smallest idlers (Gates's figures; unbranded belt community until measured) | 11 |
-| `pulley-gt2-16`, `pulley-gt2-20` | GT2 16 and 20 tooth pulleys for 6 mm belt with a 5 mm bore: teeth, pitch and tooth diameters (Gates's), bore, rim, width. Community until measured, Gates's own sprockets as variants | 8, 8 |
-| `idler-gt2-toothed-20`, `idler-gt2-smooth-20` | GT2 idlers with bearings for 6 mm belt, 5 mm bore, toothed and smooth. Community until measured | 6, 5 |
-| `mill-3axis`, `mould-injection`, `dmls` | How parts are made other than by an FDM printer, for optimisation problems (topopt's mill, cast and overhang with voids): 3-axis milling's walls, inside corners, pocket depth and holes; injection moulding's draft; metal powder bed printing's overhang, bridge, holes, features and powder escape holes. Each from a service's design guide, community until your shop's figures replace them | 7, 5, 6 |
-| `al6061`, `al7075`, `s275`, `ss304`, `ti64` | Aluminium 6061-T6 and 7075-T6, structural steel S275, stainless 304, titanium Ti-6Al-4V, for analysis | 4 or 5 each |
-| `al6063-t5`, `al6063-t6`, `al6063-t66`, `al6060-t66`, `al6005a-t6` | The extrusion alloys framing profiles are made of, each in its temper: modulus, shear modulus, the least proof stress and tensile strength EN 755-2 allows, density (Hydro's alloy data sheets) | 6 each |
-| `al6n01-t5`, `al6060-rexroth` | The same for two makers' own material figures: MISUMI's JIS A6N01SS-T5 and Bosch Rexroth's EN AW-6060 | 5 each |
-| `slot-6-misumi`, `slot-8-misumi`, `slot-10-misumi`, `slot-10-misumi-45` | The T-slots of MISUMI's 5, 6, 8 and 8-45 series extrusions (20, 30, 40 and 45 mm): opening, lip, cavity width and depth from the catalogue, the floor and flanks scaled off its drawing | 7 each |
-| `slot-6-bosch`, `slot-8-bosch`, `slot-10-bosch` | Bosch Rexroth's 6, 8 and 10 mm slots (20, 30 and 40 mm strut profiles), from the MGE 14.0 catalogue | 7 each |
-| `slot-6-motedis`, `slot-10-motedis` | The slots of Motedis' B-type profiles: opening and depth from Motedis, the rest Rexroth's figures and marked community | 7 each |
-| `slot-6`, `slot-8`, `slot-8-i` | Generic slots for unbranded stock: the 20 and 30 mm series' B-type slots and the 40 mm series' I-type slot 8, from named sellers' outlines. Community until measured | 7 each |
-| `profile-2020-misumi-hfs5`, `profile-2040-misumi-hfs5`, `profile-3030-misumi-hfs6`, `profile-3060-misumi-hfs6`, `profile-4040-misumi-hfs8`, `profile-4080-misumi-hfs8`, `profile-4545-misumi-hfs8`, `profile-4590-misumi-hfs8` | MISUMI HFS aluminium extrusions, 20 to 45 mm, one and two cells: section dimensions, bores and the thread each taps to, area, second moments, mass, alloy, lengths and tolerances, from the catalogue's pages | 22 to 27 |
-| `profile-2020-bosch`, `profile-2040-bosch`, `profile-3030-bosch`, `profile-4040-bosch-l` | Bosch Rexroth strut profiles 20x20, 20x40, 30x30 and 40x40L, with the catalogue's torsion constants | 26 to 30 |
-| `profile-2020-motedis-b6`, `profile-4040-motedis-b10` | Motedis B-type profiles 20x20 (slot 6) and 40x40 (slot 10): Motedis' own section figures, with what it does not print taken from Rexroth's and marked community | 20 to 23 |
-| `profile-2020-generic`, `profile-2040-generic`, `profile-3030-generic`, `profile-4040-generic` | Stand-ins for unbranded 2020, 2040, 3030 and 4040 stock, from two named sellers. Community until measured: unbranded stock is sold in more than one section under each name | 22 to 25 |
-| `al6000-item` | The aluminium of item's profiles (an EN AW-6000 series AlMgSi alloy): item's own modulus, shear modulus, least proof stress and tensile strength, density | 6 |
-| `slot-5-item`, `slot-6-item`, `slot-6-item-light`, `slot-8-item`, `slot-8-item-light` | The grooves of item's Lines 5, 6 and 8 (20, 30 and 40 mm), standard and light: opening, lip, width and depth from item's table of groove dimensions, the floor and flanks scaled off its drawings. A light groove takes the standard groove's nuts | 7 each |
-| `profile-2020-item-5`, `profile-2040-item-5`, `profile-3030-item-6`, `profile-3060-item-6`, `profile-3030-item-6l`, `profile-3060-item-6l`, `profile-4040-item-8`, `profile-4080-item-8`, `profile-4040-item-8l`, `profile-4080-item-8l` | item profiles of Lines 5, 6 and 8, one and two cells, standard and light (`l`): dimensions and every section figure (torsion included) from item's product data sheets, tolerances from its technical data | 26 to 30 |
-| `slot-10-bosch-45l` | Bosch Rexroth's 10 mm slot as its 45 mm light sections have it: 14.5 deep where the 40 mm series is 12.5. It takes the same nuts | 7 |
-| `profile-3060-bosch`, `profile-4080-bosch-l`, `profile-4545-bosch-l` | Bosch Rexroth strut profiles 30x60, 40x80L and 45x45L, with the catalogue's torsion constants | 28 to 30 |
-| `profile-2060-misumi-hfs5`, `profile-2080-misumi-hfs5` | MISUMI HFS5-2060 and HFS5-2080: three and four cells of the 5 series in a row | 23 each |
-| `slot-5-motedis`, `slot-6-motedis-i`, `slot-8-motedis-i` | The slots of Motedis' I-type profiles (made to match item's Lines 5, 6 and 8): what Motedis prints, the rest item's figures and marked community | 7 each |
-| `profile-2020-motedis-i5`, `profile-2040-motedis-i5`, `profile-3030-motedis-i6`, `profile-4040-motedis-i8`, `profile-4080-motedis-i8` | Motedis I-type profiles 20x20 and 20x40 (slot 5), 30x30L (slot 6), 40x40L and 40x80L (slot 8): Motedis' own section figures, with what it does not print taken from item's and marked community | 21 to 25 |
-| `slot-10` | A generic 10 mm slot for unbranded B-type stock of the 40 and 45 mm series: the opening from a named seller, the rest Rexroth's figures. Community until measured | 7 |
-| `profile-tube`, `profile-round-tube`, `profile-angle`, `profile-channel`, `profile-bar`, `profile-round-bar` | Plain sections as families: square and rectangular tube, round tube, angle, channel, flat and round bar. Each holds a starting size and material; any other is given by size, wall and material, and its section figures are worked out from its outline | 4 to 6 |
-| `profile-tube-al-20x20x2`, `profile-tube-al-25x25x2`, `profile-tube-al-40x20x2`, `profile-tube-steel-25x25x2`, `profile-tube-steel-40x40x2`, `profile-round-tube-al-25x2`, `profile-round-tube-steel-25x2`, `profile-angle-al-25x25x3`, `profile-angle-steel-30x30x3`, `profile-channel-al-30x20x2`, `profile-bar-al-25x5`, `profile-bar-steel-30x5`, `profile-round-bar-al-10`, `profile-round-bar-steel-10` | Ready sizes of the plain families in aluminium (6063-T5) and steel (S275), named `profile-<family>-<al or steel>-<size>`: nominal sizes, to measure against the bar in hand | 4 to 6 |
-| `profile-custom` | The custom family: any closed outline, with its section figures worked out from it. The kit's own example is a T section, its outline in `outlines/profile-custom.json` | 4 |
-| `slot-6-openbuilds` | The slot of OpenBuilds V-Slot rail: a T-slot with a V mouth for wheels. Opening, lip, width and height under the lips and the V track (`track_width`, `track_angle`) from OpenBuilds' drawing; the floor and flanks scaled off it | 9 |
-| `profile-2020-openbuilds`, `profile-2040-openbuilds`, `profile-2060-openbuilds`, `profile-2080-openbuilds`, `profile-4080-openbuilds-cbeam` | OpenBuilds V-Slot 20x20, 20x40, 20x60, 20x80 and C-Beam (six cells in a C, with slots inside it): sizes, bores and lengths from OpenBuilds' pages. It publishes no section figures, so they are worked out from the outline | 13 to 16 |
-| `al6005a-8020` | The aluminium of 80/20's profiles ("6005A-T61 or comparable"): 80/20's own modulus, yield and tensile strength, the density worked out from its weight and area | 5 |
-| `slot-6-8020`, `slot-8-8020` | The T-slots of 80/20's 10 series (1 in) and 15 series (1.5 in), in mm with the inch figure in each rule: opening, lip, width, depth and the 2 degree drop lock from the catalogue's drawings | 8 each |
-| `profile-1010-8020`, `profile-1020-8020`, `profile-1515-8020`, `profile-1530-8020` | 80/20 inch T-slot profiles 1010, 1020, 1515 and 1530: dimensions and section figures from its Product Catalog 24 in mm, each rule giving the inch figure; bores tapped 1/4-20 (`unc_1_4_20`) and 5/16-18 (`unc_5_16_18`) | 20 or 21 |
-| `slot-3-makerbeam`, `slot-3-makerbeam-xl`, `slot-3-openbeam` | The slots of the small beams, and what each takes: MakerBeam's a square headed M3 bolt, MakerBeamXL's and OpenBeam's a plain M3 nut (DIN 934). From MakerBeam B.V.'s drawings and OpenBeam's dimensioned section | 7 to 9 |
-| `profile-1010-makerbeam`, `profile-1515-makerbeam-xl`, `profile-1515-openbeam` | MakerBeam (10 mm), MakerBeamXL and OpenBeam (15 mm): dimensions, the M3 core hole, area, second moments and weight from MakerBeam B.V.'s drawings and overview of specifications | 16 to 21 |
-| `profile-1515-printed`, `profile-2020-printed`, `profile-3030-printed`, `profile-4040-printed`, `slot-3-printed-1515`, `slot-6-printed-2020`, `slot-8-printed-3030`, `slot-8-printed-4040` | Beams to print lying down with no support: one slot on top, its lips sloped underneath at the printer's overhang angle, taking OpenBeam's M3 nut (15) or MISUMI's 6 mm (20) and 8 mm (30, 40) slot nuts; solid below, with a heat-set insert or a captive nut in each end. Worked out by `@rulecad/frames` `printedProfile` from the nuts' sizes and the X1C's rules, so every figure is derived | 8 or 12 |
-| `slot-nut-3-openbeam-m3-hex` | A plain M3 hex nut (ISO 4032) in OpenBeam's slot, which is made to capture one | 9 |
-| `slot-nut-6-misumi-m3-drop-in`, `slot-nut-6-misumi-m3-roll-in`, `slot-nut-6-misumi-m3-slide-in`, `slot-nut-6-misumi-m3-square`, `slot-nut-6-misumi-m4-drop-in`, `slot-nut-6-misumi-m4-roll-in`, `slot-nut-6-misumi-m4-slide-in`, `slot-nut-6-misumi-m4-square`, `slot-nut-6-misumi-m5-roll-in`, `slot-nut-6-misumi-m5-slide-in`, `slot-nut-6-misumi-m5-square`, `slot-nut-8-misumi-m3-drop-in`, `slot-nut-8-misumi-m3-roll-in`, `slot-nut-8-misumi-m3-slide-in`, `slot-nut-8-misumi-m4-drop-in`, `slot-nut-8-misumi-m4-roll-in`, `slot-nut-8-misumi-m4-slide-in`, `slot-nut-8-misumi-m4-square`, `slot-nut-8-misumi-m5-drop-in`, `slot-nut-8-misumi-m5-roll-in`, `slot-nut-8-misumi-m5-slide-in`, `slot-nut-8-misumi-m5-square`, `slot-nut-8-misumi-m6-drop-in`, `slot-nut-8-misumi-m6-roll-in`, `slot-nut-8-misumi-m6-slide-in`, `slot-nut-8-misumi-m6-square` | MISUMI's nuts for its 5 series (6 mm slot) and 6 series (8 mm slot): HNTT slide-in, HNTF drop-in (M3 and M4 only in the 6 mm slot), HNTP roll-in with a sprung ball, HNKK square plate. Sizes, heights and tongues from the 2014 catalogue's drawings; MISUMI gives a tightening torque, so each hold is an estimate | 10 to 11 each |
-| `slot-nut-10-misumi-m4-drop-in`, `slot-nut-10-misumi-m4-slide-in`, `slot-nut-10-misumi-m5-drop-in`, `slot-nut-10-misumi-m5-slide-in`, `slot-nut-10-misumi-m6-drop-in`, `slot-nut-10-misumi-m6-slide-in`, `slot-nut-10-misumi-m8-drop-in`, `slot-nut-10-misumi-m8-slide-in` | MISUMI's nuts for its 8 series (10 mm slot): HNTT8 slide-in and HNTF8 drop-in, M4 to M8, sizes, heights and tongues from the 2014 catalogue's pages 2-669 to 2-672. MISUMI gives a tightening torque, so each hold is an estimate (Rexroth's 8 mm slot figures, on the safe side) | 11 each |
-| `slot-nut-6-bosch-m3-roll-in`, `slot-nut-6-bosch-m4-drop-in`, `slot-nut-6-bosch-m4-roll-in`, `slot-nut-6-bosch-m4-slide-in`, `slot-nut-6-bosch-m5-roll-in`, `slot-nut-6-bosch-m5-slide-in`, `slot-nut-8-bosch-m4-drop-in`, `slot-nut-8-bosch-m4-roll-in`, `slot-nut-8-bosch-m4-slide-in`, `slot-nut-8-bosch-m5-drop-in`, `slot-nut-8-bosch-m5-roll-in`, `slot-nut-8-bosch-m5-slide-in`, `slot-nut-8-bosch-m6-drop-in`, `slot-nut-8-bosch-m6-roll-in`, `slot-nut-8-bosch-m6-slide-in`, `slot-nut-8-bosch-m6-t-bolt`, `slot-nut-8-bosch-m8-roll-in`, `slot-nut-8-bosch-m8-slide-in` | Bosch Rexroth's nuts for its 6 and 8 mm slots: the T-nut (drop-in), sliding block (slide-in), swivel-in block (roll-in) and the M6x20 T-bolt, from MGE 14.0, with Rexroth's Fmax where it gives one; a width it does not dimension is an estimate | 10 to 11 each |
-| `slot-nut-6-motedis-m4-hammer`, `slot-nut-6-motedis-m5-hammer`, `slot-nut-6-motedis-m5-slide-in`, `slot-nut-6-motedis-m5-square`, `slot-nut-8-i-motedis-m4-hammer`, `slot-nut-8-i-motedis-m4-roll-in`, `slot-nut-8-i-motedis-m5-hammer`, `slot-nut-8-i-motedis-m5-roll-in`, `slot-nut-8-i-motedis-m6-hammer`, `slot-nut-8-i-motedis-m6-roll-in`, `slot-nut-8-i-motedis-m8-roll-in`, `slot-nut-8-motedis-m4-hammer`, `slot-nut-8-motedis-m4-roll-in`, `slot-nut-8-motedis-m5-hammer`, `slot-nut-8-motedis-m5-roll-in`, `slot-nut-8-motedis-m6-hammer`, `slot-nut-8-motedis-m6-roll-in`, `slot-nut-8-motedis-m8-roll-in`, `slot-nut-10-motedis-m4-roll-in`, `slot-nut-10-motedis-m5-roll-in`, `slot-nut-10-motedis-m6-roll-in`, `slot-nut-10-motedis-m8-roll-in` | Motedis' hammer nuts, heavy slide-in nut, threaded plate and sprung roll-in nuts for its B-type 6, 8 and 10 mm and I-type 8 mm slots, from Motedis' drawings (where one size is drawn the other threads take its body, and say so; each 10 mm nut has its own drawing) | 10 to 11 each |
-| `slot-nut-6-openbuilds-m5-drop-in` | OpenBuilds' drop-in tee nut for V-Slot, M5: its overall "6 x 10.3 x 4.4mm", the step under it taken from the same nut drawn by Motedis | 11 |
-| `fitting-motedis-bracket-20-b6`, `fitting-motedis-plate-t-20`, `fitting-motedis-inner-20-b6`, `fitting-misumi-hmj5`, `fitting-motedis-hinge-20`, `fitting-motedis-end-cap-20-b6`, `fitting-motedis-foot-m6-d19` | Bought fittings for 20 mm frames (part `fitting`), from the makers' drawings and shop pages: Motedis' cast corner bracket, T joining plate, inner connector, light hinge, end cap and levelling foot, and MISUMI's centre joint (an anchor connector in a hole drilled across the beam). Each says what it mounts by (its screws, nuts and holes on each beam), its price where the seller lists one, and its stiffness, an estimate until the joint rig measures it | 7 to 18 each |
-| `rail-mgn7`, `rail-mgn9`, `rail-mgn12`, `rail-mgn15` | Miniature linear guides (part `rail`) from HIWIN's MG Series catalogue: the rail's size, hole pitch and end distance, its counterbored holes and screw, its mass per metre and its running parallelism; the standard carriage in the rules and the long one as a variant (`MGN12C`, `MGN12H`), each with its length, holes, mass, load ratings C and C0, moment ratings MR, MP and MY, play and stiffness | 30 each |
-| `v-wheel-solid`, `v-wheel-mini` | OpenBuilds' Delrin V-wheels for V-Slot (part `wheel`), read off OpenBuilds' drawings: the rim's diameter, width and flat, its 90 degree V, its bearing seats and the bearings it runs on (`bearing-625`, `bearing-mr105`), the eccentric spacer made for it, the plain spacer under a fixed wheel, and where OpenBuilds' own plate puts the wheels across a 20 mm rail. The plastic's modulus and allowed contact pressure are Delrin 150's (`community`: the grade is not named), Poisson's ratio an `estimate` | 19 each |
-| `eccentric-6-openbuilds`, `eccentric-mini-6-openbuilds` | OpenBuilds' eccentric spacers (part `eccentric`) that set a wheel's preload: the bore's 0.79 mm offset, the cam height, the rim that turns in the plate's 7.2 mm hole and the spanner across the hex | 8 each |
+Every set in the kit, by part (a set with none, such as a printer's or a material's, first), with what its file says
+it is and how many rules it holds. `npx cad rules list` prints the same from the files, with a workspace's own sets
+beside them, and `npx cad rules find <word>` searches it (`cad rules find nema --part motor`).
+
+<!-- sets: written by node scripts/rules-table.mjs from the set files; do not edit by hand -->
+| Set | Part | What | Rules |
+|---|---|---|---|
+| `abs` |  | Polymaker PolyLite ABS, printed, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 8 |
+| `al6000-item` |  | The aluminium of item's profiles, for analysis. | 7 |
+| `al6005a-8020` |  | The aluminium of 80/20's T-slot profiles, for analysis: "6005A-T61 (or comparable)" in its Product Catalog 24, with 80/20's own strength and modulus (its T-Slot Profile Specifications, given in both inch and metric units). | 6 |
+| `al6005a-t6` |  | Aluminium alloy EN AW-6005A T6, extruded, for analysis: what framing profiles are made of. | 7 |
+| `al6060-rexroth` |  | Aluminium alloy EN AW-6060 as Bosch Rexroth supplies its strut profiles, for analysis. | 6 |
+| `al6060-t66` |  | Aluminium alloy EN AW-6060 T66, extruded, for analysis: what framing profiles are made of. | 7 |
+| `al6061` |  | Aluminium alloy 6061-T6, for analysis. | 6 |
+| `al6063-t5` |  | Aluminium alloy EN AW-6063 T5, extruded, for analysis: what framing profiles are made of. | 7 |
+| `al6063-t6` |  | Aluminium alloy EN AW-6063 T6, extruded, for analysis: what framing profiles are made of. | 7 |
+| `al6063-t66` |  | Aluminium alloy EN AW-6063 T66, extruded, for analysis: what framing profiles are made of. | 7 |
+| `al6n01-t5` |  | Aluminium alloy JIS A6N01SS-T5, extruded, for analysis: what MISUMI's HFS series profiles are made of. | 6 |
+| `al7075` |  | Aluminium alloy 7075-T6, for analysis. | 6 |
+| `asa` |  | Bambu Lab ASA, printed, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 8 |
+| `asa-polylite` |  | Polymaker PolyLite ASA, printed, for analysis: a second maker's figures beside asa (Bambu Lab ASA), so a design can be checked against either or see the spread between makers. | 8 |
+| `barrel-jack-5-5` |  | The 5.5 x 2.1 mm DC barrel plug (the usual 12 V supply's) and the jack it goes into, for sizing a case's port and checking it with @rulecad/shapes' plug(). | 7 |
+| `choc` |  | Kailh Choc v1 (PG1350) low-profile switches: the PCB footprint. | 13 |
+| `dial-indicator` |  | A dial indicator (dial test gauge) with a plunger, for measuring small movements. | 2 |
+| `dmls` |  | Metal printing in a powder bed (direct metal laser sintering, DMLS, or laser powder bed fusion), from a printing service's design guide: a part optimised for it has the problem's overhang ('+z') and no enclosed voids, since powder left inside can't be got out (topopt voids finds them). | 6 |
+| `do35` |  | DO-35 axial diodes (the 1N4148, a keyboard's matrix diode, through-hole), lying flat on the board with their leads bent down at 0.3 in. | 7 |
+| `engagement` |  | How much thread a screw needs in the part it screws into, in multiples of the screw's major diameter, by what the part is made of: m3.major_diameter * engagement.plastic. | 3 |
+| `hexkey` |  | Hexagon socket screw keys (L-shaped hex keys) and the tools that turn a fixing: what a key needs to reach a screw's head. | 6 |
+| `jlcpcb` |  | JLCPCB's limits for standard two-layer FR-4 boards (1 oz copper). | 17 |
+| `jstph` |  | JST PH (2.0 mm), the usual connector on battery packs and LiPo cells. | 3 |
+| `magnets` |  | Disc and block neodymium (NdFeB) magnets for printed parts: the sizes held, each with its seller's pull straight off thick steel and its grade, the remanence of each grade (to scale a pull to another grade), the size tolerance, the density, and the formula a pull across a gap is taken from. | 28 |
+| `micro-usb` |  | USB Micro-B (micro-USB): a cable's plug and the socket it goes into, for sizing a case's port and checking it with @rulecad/shapes' plug(). | 10 |
+| `mill-3axis` |  | Milling on a 3-axis machine, from a machining service's design guide: the tool comes in along one axis, so a part optimised for it has no undercuts from that side (the problem's mill, '+z' for a tool from above). | 7 |
+| `mould-injection` |  | Injection moulding (and, as far as these go, casting in a two-part mould): the mould's halves are drawn off along one axis from a parting plane, so a part optimised for it has no undercuts from either side (the problem's cast: { draw, parting }). | 5 |
+| `mx` |  | Cherry MX switches and keycaps. | 29 |
+| `oem` |  | OEM keycap profile: the sculpted profile on most prebuilt keyboards. | 12 |
+| `pa_cf` |  | Bambu Lab PAHT-CF (carbon-filled nylon), printed, annealed and dry, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 8 |
+| `packs` |  | How small fixings are bought: in packs, so a shopping list rounds a count up to whole packs and says how many are spare. | 1 |
+| `petg` |  | Bambu Lab PETG HF, printed, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 9 |
+| `petg-polylite` |  | Polymaker PolyLite PETG, printed, for analysis: a second maker's figures beside petg (Bambu Lab PETG HF), so a design can be checked against either or see the spread between makers. | 8 |
+| `pico` |  | Raspberry Pi Pico (the base model: RP2040, micro-USB), and the cable that plugs into it. | 18 |
+| `pins` |  | Plain pins for joining printed parts: bought steel dowels (ISO 8734, hardened and ground; ISO 2338, unhardened) and a length of 1.75 mm filament. | 6 |
+| `pla` |  | Bambu Lab PLA Basic, printed, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 9 |
+| `pla-prusament` |  | Prusament PLA (Prusa Polymers), printed, for analysis: a second maker's figures beside pla (Bambu Lab PLA Basic), so a design can be checked against either or see the spread between makers. | 8 |
+| `promicro` |  | Pro Micro footprint controllers with USB-C (SparkFun Pro Micro RP2040 and the clones that copy it), and the cable that plugs into them. | 9 |
+| `qwiic` |  | Qwiic / STEMMA QT: a 4-pin JST SH (1.0 mm) I2C connector used by SparkFun, Adafruit and others, so sensors from any of them plug in with one cable. | 10 |
+| `rp2040` |  | The Raspberry Pi RP2040 microcontroller: which of its package pins carry which GPIO. | 2 |
+| `s275` |  | Structural steel S275 (EN 10025-2), for analysis. | 5 |
+| `sod123` |  | SOD-123 diodes (such as the 1N4148W), the surface-mount package for a keyboard's matrix diodes: easy to hand-solder, and JLCPCB can place them. | 3 |
+| `ss304` |  | Stainless steel 304, annealed, for analysis. | 5 |
+| `ti64` |  | Titanium Ti-6Al-4V (grade 5), annealed, for analysis. | 6 |
+| `tpu` |  | Bambu Lab TPU 95A, printed, for analysis: a rubber (Shore 95A) for hinges, folds and soft springs. | 11 |
+| `usb-a` |  | USB Standard-A (the full-size flat plug): a cable's plug and the socket it goes into, for sizing a case's port and checking it with @rulecad/shapes' plug(). | 10 |
+| `usb-c` |  | USB Type-C: a cable's plug and the socket it goes into, for sizing a case's port and checking it with @rulecad/shapes' plug(). | 10 |
+| `wire` |  | Hook-up wire by American Wire Gauge: the copper's area from the gauge's definition, and how much current a wire in a machine should be asked to carry. | 4 |
+| `wiring` |  | Handwiring: a 1N4148 diode on each switch and bare wires along the rows and columns, soldered to the switch pins. | 1 |
+| `x1c` |  | Bambu Lab X1 Carbon with the stock 0.4 mm nozzle and Bambu Studio defaults. | 25 |
+| `xiao` |  | Seeed Studio XIAO modules (ESP32-C3/C6/S3, nRF52840, RP2040, RP2350, SAMD21 ...): one size and pinout across the family, so a board can take any of them. | 8 |
+| `bearing-51104` | bearing | A 51104 single-direction thrust ball bearing, 20 x 35 x 10, from NTN's figures. | 10 |
+| `bearing-608` | bearing | A 608 deep groove ball bearing, 8 x 22 x 7, open, from NTN's figures. | 9 |
+| `bearing-625` | bearing | A 625 deep groove ball bearing, 5 x 16 x 5, open, from NTN's figures. | 9 |
+| `bearing-6800` | bearing | A 6800 thin-section deep groove ball bearing, 10 x 19 x 5, open, from NTN's figures (SKF calls the same size 61800). | 9 |
+| `bearing-f623` | bearing | An F623 flanged miniature ball bearing, 3 x 10 x 4 with an 11.5 mm flange, open, from NTN's figures for its FL623. | 10 |
+| `bearing-mr105` | bearing | An MR105 miniature ball bearing, 5 x 10 mm. | 8 |
+| `gt2-belt-6` | belt | A GT2 (2MGT) timing belt, 6 mm wide, from Gates's figures for its PowerGrip GT3 2MGT belt, which runs in GT2 sprockets. | 11 |
+| `arduino-mega-2560` | board | The Arduino Mega 2560 Rev3 (ATmega2560, 16 MHz) as the kit's streamer uses it to drive up to eight stepper axes, each on an external driver: the pins are the streamer's choice, read against the core's pin table. | 31 |
+| `cnc-shield-v3` | board | The Arduino CNC shield V3, Protoneer's design, mostly sold as clones. | 22 |
+| `driver-breakout` | board | A stepper driver expansion board: one StepStick driver (A4988 or DRV8825) on a small board with screw terminals for the motor and its supply, a header for EN, STEP, DIR and GND, and DIP switches for the microsteps. | 10 |
+| `coupler-5-8` | coupler | A 5 mm to 8 mm flexible shaft coupler, the spiral-cut set-screw hobby part, from Adafruit's listing: community until measured. | 5 |
+| `a4988` | driver | An A4988 stepper driver module on the StepStick footprint, as made by Pololu (its 2017 and later boards, Rs = 0.068 ohm). | 20 |
+| `drv8825` | driver | A DRV8825 stepper driver module on the StepStick footprint, as made by Pololu (Rs = 0.100 ohm). | 20 |
+| `tmc2209` | driver | A TMC2209 stepper driver module on the StepStick footprint (BigTreeTech and FYSETC boards, Rsense = 0.11 ohm), a hobby module whose figures are community until measured. | 21 |
+| `eccentric-6-openbuilds` | eccentric | OpenBuilds' Eccentric Spacer 6mm (part 226): turned in its plate's hole, it moves a wheel toward or away from its track to set the preload. | 8 |
+| `eccentric-mini-6-openbuilds` | eccentric | OpenBuilds' Mini Eccentric Spacer 6mm (part 706), for the Mini V Wheel: a smaller hex on a 10 mm flange. | 8 |
+| `as5600` | encoder | A hobby AS5600 magnetic encoder board and its 6 mm magnet. | 15 |
+| `fitting-misumi-hmj5` | fitting | MISUMI's Center Joint HMJ5 for its 5 series (20 mm, 6 mm slot): a centre post whose head lies in b's slot and whose shank goes into a's centre bore, held by a joint guide in an M hole drilled across a 10 mm from its end and tightened by an M4x8 set screw. | 15 |
+| `fitting-motedis-bracket-20-b6` | fitting | Motedis' Winkel 20 B-Typ Nut 6 (S6BBR20): a closed cast corner bracket for 20 mm B-type profiles (Bosch Rexroth's 6 mm slot), 18 mm each way, fixed with an M4 hammer nut and an M4x8 low-head cap screw on each leg. | 18 |
+| `fitting-motedis-end-cap-20-b6` | fitting | Motedis' end cap for 20 mm B-type profiles (PTS6B20x20): a black plastic plate 20 x 20 mm with a cross that presses into the centre bore and a lug into a slot. | 7 |
+| `fitting-motedis-foot-m6-d19` | fitting | Motedis' levelling foot D19 M6x40 (LFM6*40B19): a 19 mm base 10 mm high on an M6 stem 40 mm long, with a nut on the base and a lock nut along the stem. | 9 |
+| `fitting-motedis-hinge-20` | fitting | Motedis' light hinge for 20 mm profiles (H-20x20-L): two black polyamide leaves, 39 x 30 mm open, on a 3 mm pin, each fixed by two M4 screws through 4.5 mm holes 14 mm apart. | 16 |
+| `fitting-motedis-inner-20-b6` | fitting | Motedis' Innenwinkel 20 B-Typ Nut 6 M5 (S6BIBM5): a zinc die-cast inner connector that lies hidden in the slots of two 20 mm B-type profiles where they meet, clamped by an M5x6 grub screw in each leg. | 17 |
+| `fitting-motedis-plate-t-20` | fitting | Motedis' laser-cut aluminium T plate for 20 mm profiles, 58 x 58 x 3 mm with five 5.5 mm holes on a 20 mm pitch: three along the bar (b) and two up the stem (a). | 19 |
+| `idler-gt2-smooth-20` | idler | A smooth (toothless) GT2 idler, sold as "20 tooth size", with ball bearings for 6 mm belt and a 5 mm bore: community until measured. | 5 |
+| `idler-gt2-toothed-20` | idler | A 20 tooth GT2 idler with ball bearings for 6 mm belt and a 5 mm bore, the unbranded hobby part: community until measured. | 6 |
+| `t8-screw` | leadscrew | A T8 trapezoidal lead screw, 8 mm outside, 2 mm thread pitch, the unbranded hobby part: community until measured. | 10 |
+| `lm8luu` | linear_bearing | An LM8LUU long linear ball bushing, 8 x 15 x 45, sealed at both ends. | 6 |
+| `lm8uu` | linear_bearing | An LM8UU linear ball bushing, 8 x 15 x 24, sealed at both ends. | 6 |
+| `28byj48` | motor | The 28BYJ-48 geared stepper, 5 V. | 30 |
+| `bldc2204` | motor | A 2204 brushless gimbal motor, 260 KV. | 20 |
+| `mg90s` | motor | An MG90S 13 g metal-geared servo. | 24 |
+| `n20` | motor | An N20 gear motor, as Pololu's 100:1 HP 6 V Micro Metal Gearmotor. | 24 |
+| `nema14` | motor | A NEMA 14 stepper, 34 mm body (14HS13-0804S). | 25 |
+| `nema17` | motor | A NEMA 17 stepper, 48 mm body (17HS19-2004S1). | 27 |
+| `sg90` | motor | A TowerPro SG90 9 g servo. | 24 |
+| `t8-nut` | nut | A flanged nut for a T8 lead screw, the unbranded hobby part in brass: community until measured, from the Handson Technology drawing of the common round-flange Tr8x8(P2) nut. | 12 |
+| `profile-1010-8020` | profile | 80/20 1010: a 1.00 x 1.00 in (25.4 x 25.4 mm) T-slot profile of the 10 series, four open T-slots, clear anodised. | 19 |
+| `profile-1010-makerbeam` | profile | MakerBeam: a 10 x 10 mm aluminium beam with a T-slot in each face and a core hole threaded M3 at both ends, for small frames. | 17 |
+| `profile-1020-8020` | profile | 80/20 1020: a 1.00 x 2.00 in (25.4 x 50.8 mm) T-slot profile of the 10 series, six open T-slots, clear anodised. | 20 |
+| `profile-1515-8020` | profile | 80/20 1515: a 1.50 x 1.50 in (38.1 x 38.1 mm) T-slot profile of the 15 series, four open T-slots, clear anodised. | 19 |
+| `profile-1515-makerbeam-xl` | profile | MakerBeamXL: a 15 x 15 mm aluminium beam with a T-slot in each face that a plain M3 nut slides into, a core hole threaded M3 at both ends, and a small hole in each corner. | 20 |
+| `profile-1515-openbeam` | profile | OpenBeam: the open source 15 x 15 mm aluminium beam, with a slot in each face that captures a plain M3 nut and a core hole sized for an M3 tap (its ends are not threaded as sold). | 16 |
+| `profile-1515-printed` | profile | The kit's printed 15 x 15 mm beam, to print lying down with no support: one slot, in its top face (slot-3-printed-1515), taking slot-3-openbeam's nuts; the other faces closed, since a slot in a side face hangs its upper lip in mid-air when it lies down; solid under the slot, with a heat-set insert or a captive nut (M3) in place of a tapped end. | 12 |
+| `profile-1530-8020` | profile | 80/20 1530: a 1.50 x 3.00 in (38.1 x 76.2 mm) T-slot profile of the 15 series, six open T-slots, clear anodised. | 20 |
+| `profile-2020-bosch` | profile | Bosch Rexroth strut profile 20x20: 20 x 20 mm with the 6 mm slot, anodised. | 24 |
+| `profile-2020-generic` | profile | A 20 x 20 mm slotted aluminium profile as sold unbranded ("2020, 20x20 slot 6, B-type"): a stand-in until the bar in hand is measured (cad measure, or a caliper and cad rules draft profile). | 20 |
+| `profile-2020-item-5` | profile | item Profile 5 20x20 (0.0.370.03): 20 x 20 mm, Line 5, natural anodised. | 25 |
+| `profile-2020-misumi-hfs5` | profile | MISUMI HFS5-2020: a 20 x 20 mm aluminium extrusion of its 5 series, clear anodised (HFSB5-2020 is the same section in black). | 22 |
+| `profile-2020-motedis-b6` | profile | Motedis Aluprofil 20x20 B-Typ Nut 6: a 20 mm aluminium profile made to match Bosch Rexroth's 6 mm slot. | 21 |
+| `profile-2020-motedis-i5` | profile | Motedis Aluprofil 20x20 I-Typ Nut 5: a 20 mm aluminium profile made to match item's Line 5 (profile-2020-item-5). | 20 |
+| `profile-2020-openbuilds` | profile | OpenBuilds V-Slot 20x20 Linear Rail: a 20 x 20 mm rail with a V-Slot in each face, in 6063 T-5 aluminium, anodised clear or black. | 13 |
+| `profile-2020-printed` | profile | The kit's printed 20 x 20 mm beam, to print lying down with no support: one slot, in its top face (slot-6-printed-2020), taking slot-6-misumi's nuts; the other faces closed, since a slot in a side face hangs its upper lip in mid-air when it lies down; solid under the slot, with a heat-set insert or a captive nut (M4) in place of a tapped end. | 12 |
+| `profile-2040-bosch` | profile | Bosch Rexroth strut profile 20x40: 40 x 20 mm with the 6 mm slot, anodised. | 26 |
+| `profile-2040-generic` | profile | A 40 x 20 mm slotted aluminium profile as sold unbranded ("2040, 20x40 slot 6, B-type"): a stand-in until the bar in hand is measured (cad measure, or a caliper and cad rules draft profile). | 22 |
+| `profile-2040-item-5` | profile | item Profile 5 40x20 (0.0.370.04): 40 x 20 mm, Line 5, natural anodised. | 27 |
+| `profile-2040-misumi-hfs5` | profile | MISUMI HFS5-2040: a 40 x 20 mm aluminium extrusion of its 5 series, clear anodised (HFSB5-2040 is the same section in black). | 23 |
+| `profile-2040-motedis-i5` | profile | Motedis Aluprofil 20x40 I-Typ Nut 5: a 20 mm aluminium profile made to match item's Line 5 (profile-2040-item-5). | 21 |
+| `profile-2040-openbuilds` | profile | OpenBuilds V-Slot 20x40 Linear Rail: a 40 x 20 mm rail, two cells, with 6 V-Slots, in 6063 T-5 aluminium, anodised clear or black. | 15 |
+| `profile-2060-misumi-hfs5` | profile | MISUMI HFS5-2060: a 60 x 20 mm aluminium extrusion of its 5 series, clear anodised (HFSB5-2060 is the same section in black). | 23 |
+| `profile-2060-openbuilds` | profile | OpenBuilds V-Slot 20x60 Linear Rail: a 60 x 20 mm rail, three cells, with 8 V-Slots, in 6063 T-5 aluminium, anodised clear or black. | 15 |
+| `profile-2080-misumi-hfs5` | profile | MISUMI HFS5-2080: a 80 x 20 mm aluminium extrusion of its 5 series, clear anodised (HFSB5-2080 is the same section in black). | 23 |
+| `profile-2080-openbuilds` | profile | OpenBuilds V-Slot 20x80 Linear Rail: an 80 x 20 mm rail, four cells, with 10 V-Slots, in 6063 T-5 aluminium, anodised clear or black. | 15 |
+| `profile-3030-bosch` | profile | Bosch Rexroth strut profile 30x30: 30 x 30 mm with the 8 mm slot, anodised. | 26 |
+| `profile-3030-generic` | profile | A 30 x 30 mm slotted aluminium profile as sold unbranded ("3030, 30x30 slot 8, B-type"): a stand-in until the bar in hand is measured (cad measure, or a caliper and cad rules draft profile). | 22 |
+| `profile-3030-item-6` | profile | item Profile 6 30x30 (0.0.419.01): 30 x 30 mm, Line 6, natural anodised. | 25 |
+| `profile-3030-item-6l` | profile | item Profile 6 30x30 light (0.0.419.06): 30 x 30 mm, Line 6, the light shape, natural anodised. | 27 |
+| `profile-3030-misumi-hfs6` | profile | MISUMI HFS6-3030: a 30 x 30 mm aluminium extrusion of its 6 series, clear anodised (HFSB6-3030 is the same section in black). | 24 |
+| `profile-3030-motedis-i6` | profile | Motedis Aluprofil 30x30L I-Typ Nut 6: a 30 mm aluminium profile, light, made to match item's Line 6 (profile-3030-item-6l). | 22 |
+| `profile-3030-printed` | profile | The kit's printed 30 x 30 mm beam, to print lying down with no support: one slot, in its top face (slot-8-printed-3030), taking slot-8-misumi's nuts; the other faces closed, since a slot in a side face hangs its upper lip in mid-air when it lies down; solid under the slot, with a heat-set insert or a captive nut (M6) in place of a tapped end. | 12 |
+| `profile-3060-bosch` | profile | Bosch Rexroth strut profile 30x60: 60 x 30 mm with the 8 mm slot, anodised. | 29 |
+| `profile-3060-item-6` | profile | item Profile 6 60x30 (0.0.419.02): 60 x 30 mm, Line 6, natural anodised. | 27 |
+| `profile-3060-item-6l` | profile | item Profile 6 60x30 light (0.0.419.07): 60 x 30 mm, Line 6, the light shape, natural anodised. | 29 |
+| `profile-3060-misumi-hfs6` | profile | MISUMI HFS6-3060: a 60 x 30 mm aluminium extrusion of its 6 series, clear anodised (HFSB6-3060 is the same section in black). | 26 |
+| `profile-4040-bosch-l` | profile | Bosch Rexroth strut profile 40x40L: 40 x 40 mm with the 10 mm slot, anodised. | 26 |
+| `profile-4040-generic` | profile | A 40 x 40 mm slotted aluminium profile as sold unbranded ("4040, 40x40 slot 8, I-type light"): a stand-in until the bar in hand is measured (cad measure, or a caliper and cad rules draft profile). | 22 |
+| `profile-4040-item-8` | profile | item Profile 8 40x40 (0.0.026.03): 40 x 40 mm, Line 8, natural anodised. | 25 |
+| `profile-4040-item-8l` | profile | item Profile 8 40x40 light (0.0.026.33): 40 x 40 mm, Line 8, the light shape, natural anodised. | 27 |
+| `profile-4040-misumi-hfs8` | profile | MISUMI HFS8-4040: a 40 x 40 mm aluminium extrusion of its 8 series, clear anodised (HFSB8-4040 is the same section in black). | 24 |
+| `profile-4040-motedis-b10` | profile | Motedis Aluprofil 40x40 B-Typ Nut 10: a 40 mm aluminium profile made to match Bosch Rexroth's 10 mm slot. | 22 |
+| `profile-4040-motedis-i8` | profile | Motedis Aluprofil 40x40L I-Typ Nut 8: a 40 mm aluminium profile, light, made to match item's Line 8 (profile-4040-item-8l). | 22 |
+| `profile-4040-printed` | profile | The kit's printed 40 x 40 mm beam, to print lying down with no support: one slot, in its top face (slot-8-printed-4040), taking slot-8-misumi's nuts; the other faces closed, since a slot in a side face hangs its upper lip in mid-air when it lies down; solid under the slot, with a heat-set insert or a captive nut (M8) in place of a tapped end. | 12 |
+| `profile-4080-bosch-l` | profile | Bosch Rexroth strut profile 40x80L: 80 x 40 mm with the 10 mm slot, anodised. | 28 |
+| `profile-4080-item-8` | profile | item Profile 8 80x40 (0.0.026.04): 80 x 40 mm, Line 8, natural anodised. | 27 |
+| `profile-4080-item-8l` | profile | item Profile 8 80x40 light (0.0.026.34): 80 x 40 mm, Line 8, the light shape, natural anodised. | 29 |
+| `profile-4080-misumi-hfs8` | profile | MISUMI HFS8-4080: a 80 x 40 mm aluminium extrusion of its 8 series, clear anodised (HFSB8-4080 is the same section in black). | 26 |
+| `profile-4080-motedis-i8` | profile | Motedis Aluprofil 40x80L I-Typ Nut 8: a 40 mm aluminium profile, light, made to match item's Line 8 (profile-4080-item-8l). | 24 |
+| `profile-4080-openbuilds-cbeam` | profile | OpenBuilds C-Beam 40x80 Linear Rail: an 80 x 40 mm C, six cells of 20 mm, with a channel 40 wide and 20 deep between its arms for a lead screw and a gantry, in 6063 T-5 aluminium, anodised clear or black. | 16 |
+| `profile-4545-bosch-l` | profile | Bosch Rexroth strut profile 45x45L: 45 x 45 mm with the 10 mm slot, anodised. | 26 |
+| `profile-4545-misumi-hfs8` | profile | MISUMI HFS8-4545: a 45 x 45 mm aluminium extrusion of its 8-45 series, clear anodised (HFSB8-4545 is the same section in black). | 23 |
+| `profile-4590-misumi-hfs8` | profile | MISUMI HFS8-4590: a 90 x 45 mm aluminium extrusion of its 8-45 series, clear anodised (HFSB8-4590 is the same section in black). | 24 |
+| `profile-angle` | profile | The angle family of plain sections, with a starting size (25 x 25 x 3 mm, al6063-t5): an angle (an l): two legs meeting at the lower left corner. | 5 |
+| `profile-angle-al-25x25x3` | profile | A 25 x 25 x 3 mm aluminium angle, as a ready size of the angle family (profile-angle holds the family and how to give any other size). | 5 |
+| `profile-angle-steel-30x30x3` | profile | A 30 x 30 x 3 mm steel angle, as a ready size of the angle family (profile-angle holds the family and how to give any other size). | 5 |
+| `profile-bar` | profile | The bar family of plain sections, with a starting size (25 x 5 mm, al6063-t5): a flat or square bar: a solid rectangle. | 4 |
+| `profile-bar-al-25x5` | profile | A 25 x 5 mm aluminium bar, as a ready size of the bar family (profile-bar holds the family and how to give any other size). | 4 |
+| `profile-bar-steel-30x5` | profile | A 30 x 5 mm steel bar, as a ready size of the bar family (profile-bar holds the family and how to give any other size). | 4 |
+| `profile-channel` | profile | The channel family of plain sections, with a starting size (30 x 20 x 2 mm, al6063-t5): a channel (a u): a web along the bottom and a flange up each side. | 5 |
+| `profile-channel-al-30x20x2` | profile | A 30 x 20 x 2 mm aluminium channel, as a ready size of the channel family (profile-channel holds the family and how to give any other size). | 5 |
+| `profile-custom` | profile | The custom family: any section given as a closed outline, with its area, second moments, torsion constant and mass worked out from that outline. | 4 |
+| `profile-round-bar` | profile | The round bar family of plain sections, with a starting size (Ø10 mm, al6063-t5): a round bar: a solid circle. | 4 |
+| `profile-round-bar-al-10` | profile | A Ø10 mm aluminium round bar, as a ready size of the round bar family (profile-round-bar holds the family and how to give any other size). | 4 |
+| `profile-round-bar-steel-10` | profile | A Ø10 mm steel round bar, as a ready size of the round bar family (profile-round-bar holds the family and how to give any other size). | 4 |
+| `profile-round-tube` | profile | The round tube family of plain sections, with a starting size (Ø25 x 2 mm, al6063-t5): a round tube. | 5 |
+| `profile-round-tube-al-25x2` | profile | A Ø25 x 2 mm aluminium round tube, as a ready size of the round tube family (profile-round-tube holds the family and how to give any other size). | 5 |
+| `profile-round-tube-steel-25x2` | profile | A Ø25 x 2 mm steel round tube, as a ready size of the round tube family (profile-round-tube holds the family and how to give any other size). | 5 |
+| `profile-tube` | profile | The tube family of plain sections, with a starting size (25 x 25 x 2 mm, al6063-t5): a square or rectangular tube. | 6 |
+| `profile-tube-al-20x20x2` | profile | A 20 x 20 x 2 mm aluminium tube, as a ready size of the tube family (profile-tube holds the family and how to give any other size). | 6 |
+| `profile-tube-al-25x25x2` | profile | A 25 x 25 x 2 mm aluminium tube, as a ready size of the tube family (profile-tube holds the family and how to give any other size). | 6 |
+| `profile-tube-al-40x20x2` | profile | A 40 x 20 x 2 mm aluminium tube, as a ready size of the tube family (profile-tube holds the family and how to give any other size). | 6 |
+| `profile-tube-steel-25x25x2` | profile | A 25 x 25 x 2 mm steel tube, as a ready size of the tube family (profile-tube holds the family and how to give any other size). | 6 |
+| `profile-tube-steel-40x40x2` | profile | A 40 x 40 x 2 mm steel tube, as a ready size of the tube family (profile-tube holds the family and how to give any other size). | 6 |
+| `pulley-gt2-16` | pulley | A 16 tooth GT2 pulley for 6 mm belt with a 5 mm bore, the hobby part: community until measured (listings give 12.5 to 14 mm rims and 14 to 16 mm width). | 8 |
+| `pulley-gt2-20` | pulley | A 20 tooth GT2 pulley for 6 mm belt with a 5 mm bore, the hobby part as Adafruit lists it: community until measured. | 8 |
+| `rail-mgn12` | rail | HIWIN MGN12 miniature linear guide: the rail, and its standard carriage (MGN12C) in the rules, its long carriage (MGN12H) as a variant. | 30 |
+| `rail-mgn15` | rail | HIWIN MGN15 miniature linear guide: the rail, and its standard carriage (MGN15C) in the rules, its long carriage (MGN15H) as a variant. | 30 |
+| `rail-mgn7` | rail | HIWIN MGN7 miniature linear guide: the rail, and its standard carriage (MGN7C) in the rules, its long carriage (MGN7H) as a variant. | 30 |
+| `rail-mgn9` | rail | HIWIN MGN9 miniature linear guide: the rail, and its standard carriage (MGN9C) in the rules, its long carriage (MGN9H) as a variant. | 30 |
+| `rod-8` | rod | An 8 mm hardened ground linear shaft from a distributor's listing: community until measured. | 6 |
+| `slot-10` | slot | The 10 mm slot of the 40 and 45 mm series as European sellers stock it ("B-type", made to match Bosch Rexroth's), for unbranded stock. | 7 |
+| `slot-10-bosch` | slot | Bosch Rexroth's 10 mm slot, as its 40 mm strut profiles have it. | 7 |
+| `slot-10-bosch-45l` | slot | Bosch Rexroth's 10 mm slot as its 45 mm light (L) and super light (SL) strut profiles have it. | 7 |
+| `slot-10-misumi` | slot | The T-slot of MISUMI's 8 series (40 mm) aluminium extrusions (HFS and its sister types). | 7 |
+| `slot-10-misumi-45` | slot | The T-slot of MISUMI's 8-45 series (45 mm) aluminium extrusions (HFS and its sister types). | 7 |
+| `slot-10-motedis` | slot | The 10 mm slot of Motedis' B-type profiles (40 mm series). | 7 |
+| `slot-3-makerbeam` | slot | The slot of MakerBeam, the 10 x 10 mm beam: 3 mm between lips 1 mm thick, and 3 mm deep to a 4 mm square core. | 7 |
+| `slot-3-makerbeam-xl` | slot | The slot of MakerBeamXL, the 15 x 15 mm beam: 3 mm between lips 1 mm thick, a cavity 5.5 mm wide and 2.5 mm high under them with straight walls (so no floor_width is given), and a groove 3 mm wide down the middle of its floor to 5 mm from the face. | 7 |
+| `slot-3-openbeam` | slot | The slot of OpenBeam, the open source 15 x 15 mm beam: made to capture a plain M3 nut, so no special T-nut is needed ("Each of the 4 slots are designed to capture a regular DIN934 M3 nut"), and to take a 1/8 in (3 mm) sheet in its mouth. | 7 |
+| `slot-3-printed-1515` | slot | The slot of the kit's printed 15 x 15 mm beam (profile-1515-printed): the slot-3-openbeam family's hex nuts (slot-nut-3-openbeam-m3-hex) go in it, and it prints lying down facing up with no support. | 8 |
+| `slot-5-item` | slot | The groove of item's Line 5 profiles (20 mm modular dimension). | 7 |
+| `slot-5-motedis` | slot | The 5 mm slot of Motedis' I-type profiles (20 mm series). | 7 |
+| `slot-6` | slot | The 6 mm slot of the 20 mm series as European sellers stock it ("B-type", made to match Bosch Rexroth's), for unbranded stock: the figures one named seller's CAD outline gives (KJN), agreeing with a second seller's drawing where that prints one (Dold Mechatronik). | 7 |
+| `slot-6-8020` | slot | The T-slot of 80/20's 10 series (1 inch) profiles, in mm with each inch figure in its rule. | 8 |
+| `slot-6-bosch` | slot | Bosch Rexroth's 6 mm slot, as its 20 mm strut profiles have it. | 7 |
+| `slot-6-item` | slot | The groove of item's Line 6 profiles (30 mm modular dimension). | 7 |
+| `slot-6-item-light` | slot | The groove of item's Line 6 profiles (30 mm modular dimension) in the "light" shape. | 7 |
+| `slot-6-misumi` | slot | The T-slot of MISUMI's 5 series (20 mm) aluminium extrusions (HFS and its sister types). | 7 |
+| `slot-6-motedis` | slot | The 6 mm slot of Motedis' B-type profiles (20 mm series). | 7 |
+| `slot-6-motedis-i` | slot | The 6 mm slot of Motedis' I-type profiles (30 mm series). | 7 |
+| `slot-6-openbuilds` | slot | The slot of OpenBuilds V-Slot linear rail: a T-slot whose mouth is a V, so that a wheel with a V rim runs in it. | 9 |
+| `slot-6-printed-2020` | slot | The slot of the kit's printed 20 x 20 mm beam (profile-2020-printed): the slot-6-misumi family's drop-in nuts (slot-nut-6-misumi-m3-drop-in, slot-nut-6-misumi-m4-drop-in) go in it, and it prints lying down facing up with no support. | 8 |
+| `slot-8` | slot | The 8 mm slot of the 30 mm series as European sellers stock it ("B-type", made to match Bosch Rexroth's), for unbranded stock: the figures one named seller's CAD outline gives (KJN), agreeing with a second seller's drawing where that prints one (Dold Mechatronik). | 7 |
+| `slot-8-8020` | slot | The T-slot of 80/20's 15 series (1.5 inch) profiles, in mm with each inch figure in its rule. | 8 |
+| `slot-8-bosch` | slot | Bosch Rexroth's 8 mm slot, as its 30 mm strut profiles have it. | 7 |
+| `slot-8-i` | slot | The 8 mm slot of the 40 mm series as European sellers stock it ("I-type", made to match item's Line 8), for unbranded stock: the figures one named seller's CAD outline gives (KJN), agreeing with a second seller's drawing where that prints one (Dold Mechatronik). | 7 |
+| `slot-8-item` | slot | The groove of item's Line 8 profiles (40 mm modular dimension). | 7 |
+| `slot-8-item-light` | slot | The groove of item's Line 8 profiles (40 mm modular dimension) in the "light" shape. | 7 |
+| `slot-8-misumi` | slot | The T-slot of MISUMI's 6 series (30 mm) aluminium extrusions (HFS and its sister types). | 7 |
+| `slot-8-motedis-i` | slot | The 8 mm slot of Motedis' I-type profiles (40 mm series). | 7 |
+| `slot-8-printed-3030` | slot | The slot of the kit's printed 30 x 30 mm beam (profile-3030-printed): the slot-8-misumi family's drop-in nuts (slot-nut-8-misumi-m3-drop-in, slot-nut-8-misumi-m4-drop-in, slot-nut-8-misumi-m5-drop-in, slot-nut-8-misumi-m6-drop-in) go in it, and it prints lying down facing up with no support. | 8 |
+| `slot-8-printed-4040` | slot | The slot of the kit's printed 40 x 40 mm beam (profile-4040-printed): the slot-8-misumi family's drop-in nuts (slot-nut-8-misumi-m3-drop-in, slot-nut-8-misumi-m4-drop-in, slot-nut-8-misumi-m5-drop-in, slot-nut-8-misumi-m6-drop-in) go in it, and it prints lying down facing up with no support. | 8 |
+| `slot-nut-10-misumi-m4-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF8) for its 8 series, 10 mm slot, M4. | 11 |
+| `slot-nut-10-misumi-m4-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT8) for its 8 series, 10 mm slot, M4. | 11 |
+| `slot-nut-10-misumi-m5-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF8) for its 8 series, 10 mm slot, M5. | 11 |
+| `slot-nut-10-misumi-m5-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT8) for its 8 series, 10 mm slot, M5. | 11 |
+| `slot-nut-10-misumi-m6-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF8) for its 8 series, 10 mm slot, M6. | 11 |
+| `slot-nut-10-misumi-m6-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT8) for its 8 series, 10 mm slot, M6. | 11 |
+| `slot-nut-10-misumi-m8-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF8) for its 8 series, 10 mm slot, M8. | 11 |
+| `slot-nut-10-misumi-m8-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT8) for its 8 series, 10 mm slot, M8. | 11 |
+| `slot-nut-10-motedis-m4-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 10 mm slot, M4. | 11 |
+| `slot-nut-10-motedis-m5-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 10 mm slot, M5. | 11 |
+| `slot-nut-10-motedis-m6-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 10 mm slot, M6. | 11 |
+| `slot-nut-10-motedis-m8-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 10 mm slot, M8. | 11 |
+| `slot-nut-3-openbeam-m3-hex` | slot_nut | A plain M3 hex nut (ISO 4032, as DIN 934) in the slot of OpenBeam, which is made to capture one, so no special T-nut is needed. | 9 |
+| `slot-nut-6-bosch-m3-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block for its 6 mm slot, M3 (3 842 547 826). | 10 |
+| `slot-nut-6-bosch-m4-drop-in` | slot_nut | Bosch Rexroth's T-nut for its 6 mm slot, M4 (3 842 523 135). | 10 |
+| `slot-nut-6-bosch-m4-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block for its 6 mm slot, M4 (3 842 536 669). | 10 |
+| `slot-nut-6-bosch-m4-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 6 mm slot, M4 (3 842 542 692). | 10 |
+| `slot-nut-6-bosch-m5-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block for its 6 mm slot, M5 (3 842 547 825). | 10 |
+| `slot-nut-6-bosch-m5-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 6 mm slot, M5 (3 842 542 693). | 10 |
+| `slot-nut-6-misumi-m3-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF5) for its 5 series, 6 mm slot, M3. | 11 |
+| `slot-nut-6-misumi-m3-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP5) for its 5 series, 6 mm slot, M3. | 11 |
+| `slot-nut-6-misumi-m3-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT5) for its 5 series, 6 mm slot, M3. | 11 |
+| `slot-nut-6-misumi-m3-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK5) for its 5 series, 6 mm slot, M3. | 9 |
+| `slot-nut-6-misumi-m4-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF5) for its 5 series, 6 mm slot, M4. | 11 |
+| `slot-nut-6-misumi-m4-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP5) for its 5 series, 6 mm slot, M4. | 11 |
+| `slot-nut-6-misumi-m4-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT5) for its 5 series, 6 mm slot, M4. | 11 |
+| `slot-nut-6-misumi-m4-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK5) for its 5 series, 6 mm slot, M4. | 9 |
+| `slot-nut-6-misumi-m5-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP5) for its 5 series, 6 mm slot, M5. | 12 |
+| `slot-nut-6-misumi-m5-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT5) for its 5 series, 6 mm slot, M5. | 12 |
+| `slot-nut-6-misumi-m5-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK5) for its 5 series, 6 mm slot, M5. | 9 |
+| `slot-nut-6-motedis-m4-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its B-type 6 mm slot, M4. | 11 |
+| `slot-nut-6-motedis-m5-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its B-type 6 mm slot, M5. | 11 |
+| `slot-nut-6-motedis-m5-slide-in` | slot_nut | Motedis' heavy slot nut (Nutenstein schwer) for its B-type 6 mm slot, M5. | 11 |
+| `slot-nut-6-motedis-m5-square` | slot_nut | Motedis' threaded plate (Gewindeplatte) for its B-type 6 mm slot, M5. | 9 |
+| `slot-nut-6-openbuilds-m5-drop-in` | slot_nut | OpenBuilds' drop-in tee nut for V-Slot, M5: "6 x 10.3 x 4.4mm", carbon steel. | 10 |
+| `slot-nut-8-bosch-m4-drop-in` | slot_nut | Bosch Rexroth's T-nut for its 8 mm slot, M4 (3 842 501 751). | 10 |
+| `slot-nut-8-bosch-m4-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block with spring for its 8 mm slot, M4 (3 842 529 294). | 10 |
+| `slot-nut-8-bosch-m4-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 8 mm slot, M4 (3 842 514 928). | 10 |
+| `slot-nut-8-bosch-m5-drop-in` | slot_nut | Bosch Rexroth's T-nut for its 8 mm slot, M5 (3 842 501 752). | 10 |
+| `slot-nut-8-bosch-m5-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block with spring for its 8 mm slot, M5 (3 842 529 295). | 10 |
+| `slot-nut-8-bosch-m5-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 8 mm slot, M5 (3 842 514 929). | 10 |
+| `slot-nut-8-bosch-m6-drop-in` | slot_nut | Bosch Rexroth's T-nut for its 8 mm slot, M6 (3 842 501 753). | 10 |
+| `slot-nut-8-bosch-m6-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block with spring for its 8 mm slot, M6 (3 842 529 296). | 10 |
+| `slot-nut-8-bosch-m6-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 8 mm slot, M6 (3 842 514 930). | 10 |
+| `slot-nut-8-bosch-m6-t-bolt` | slot_nut | Bosch Rexroth's T-bolt M6x20 for its 8 mm slot, M6 (3 842 523 921). | 11 |
+| `slot-nut-8-bosch-m8-roll-in` | slot_nut | Bosch Rexroth's swivel-in sliding block with spring for its 8 mm slot, M8 (3 842 529 297). | 10 |
+| `slot-nut-8-bosch-m8-slide-in` | slot_nut | Bosch Rexroth's sliding block for its 8 mm slot, M8 (3 842 514 931). | 10 |
+| `slot-nut-8-i-motedis-m4-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its I-type 8 mm slot, M4. | 11 |
+| `slot-nut-8-i-motedis-m4-roll-in` | slot_nut | Motedis' slot nut with a ball (Nutenstein mit Steg) for its I-type 8 mm slot, M4. | 11 |
+| `slot-nut-8-i-motedis-m5-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its I-type 8 mm slot, M5. | 11 |
+| `slot-nut-8-i-motedis-m5-roll-in` | slot_nut | Motedis' slot nut with a ball (Nutenstein mit Steg) for its I-type 8 mm slot, M5. | 11 |
+| `slot-nut-8-i-motedis-m6-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its I-type 8 mm slot, M6. | 11 |
+| `slot-nut-8-i-motedis-m6-roll-in` | slot_nut | Motedis' slot nut with a ball (Nutenstein mit Steg) for its I-type 8 mm slot, M6. | 11 |
+| `slot-nut-8-i-motedis-m8-roll-in` | slot_nut | Motedis' slot nut with a ball (Nutenstein mit Steg) for its I-type 8 mm slot, M8. | 11 |
+| `slot-nut-8-misumi-m3-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF6) for its 6 series, 8 mm slot, M3. | 11 |
+| `slot-nut-8-misumi-m3-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP6) for its 6 series, 8 mm slot, M3. | 11 |
+| `slot-nut-8-misumi-m3-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT6) for its 6 series, 8 mm slot, M3. | 11 |
+| `slot-nut-8-misumi-m4-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF6) for its 6 series, 8 mm slot, M4. | 11 |
+| `slot-nut-8-misumi-m4-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP6) for its 6 series, 8 mm slot, M4. | 11 |
+| `slot-nut-8-misumi-m4-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT6) for its 6 series, 8 mm slot, M4. | 11 |
+| `slot-nut-8-misumi-m4-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK6) for its 6 series, 8 mm slot, M4. | 9 |
+| `slot-nut-8-misumi-m5-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF6) for its 6 series, 8 mm slot, M5. | 11 |
+| `slot-nut-8-misumi-m5-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP6) for its 6 series, 8 mm slot, M5. | 11 |
+| `slot-nut-8-misumi-m5-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT6) for its 6 series, 8 mm slot, M5. | 11 |
+| `slot-nut-8-misumi-m5-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK6) for its 6 series, 8 mm slot, M5. | 9 |
+| `slot-nut-8-misumi-m6-drop-in` | slot_nut | MISUMI's post-assembly insertion nut (HNTF6) for its 6 series, 8 mm slot, M6. | 12 |
+| `slot-nut-8-misumi-m6-roll-in` | slot_nut | MISUMI's post-assembly insertion spring nut (HNTP6) for its 6 series, 8 mm slot, M6. | 12 |
+| `slot-nut-8-misumi-m6-slide-in` | slot_nut | MISUMI's pre-assembly insertion nut (HNTT6) for its 6 series, 8 mm slot, M6. | 12 |
+| `slot-nut-8-misumi-m6-square` | slot_nut | MISUMI's pre-assembly insertion square nut (HNKK6) for its 6 series, 8 mm slot, M6. | 9 |
+| `slot-nut-8-motedis-m4-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its B-type 8 mm slot, M4. | 11 |
+| `slot-nut-8-motedis-m4-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 8 mm slot, M4. | 11 |
+| `slot-nut-8-motedis-m5-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its B-type 8 mm slot, M5. | 11 |
+| `slot-nut-8-motedis-m5-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 8 mm slot, M5. | 11 |
+| `slot-nut-8-motedis-m6-hammer` | slot_nut | Motedis' hammer nut (Hammermutter) for its B-type 8 mm slot, M6. | 11 |
+| `slot-nut-8-motedis-m6-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 8 mm slot, M6. | 11 |
+| `slot-nut-8-motedis-m8-roll-in` | slot_nut | Motedis' slot nut with a spring (Nutenstein mit Feder) for its B-type 8 mm slot, M8. | 11 |
+| `supply-12v` | supply | 12 V enclosed switching supplies, by current: Mean Well's LRS series. | 7 |
+| `supply-24v` | supply | 24 V enclosed switching supplies, by current: Mean Well's LRS series. | 11 |
+| `endstop-10t85` | switch | The common lever microswitch endstop marked 10T85, body about 20 x 10 x 6 mm (KW12-3 and its twins: an unbranded part with no maker's drawing). | 12 |
+| `m1_6` | thread | M1.6: the ISO metric coarse thread and what hangs off it, for N20 gearboxes and other small parts. | 30 |
+| `m10` | thread | M10: the ISO metric coarse thread and what hangs off it, for heavy frames. | 46 |
+| `m12` | thread | M12: the ISO metric coarse thread and what hangs off it, for heavy frames. | 39 |
+| `m2` | thread | M2: the ISO metric coarse thread and what hangs off it, for small printed parts and circuit boards. | 40 |
+| `m2_5` | thread | M2.5: the ISO metric coarse thread and what hangs off it, for circuit boards and single-board computers. | 40 |
+| `m3` | thread | M3: the ISO metric coarse thread and what hangs off it, for motor faces and most printed parts. | 46 |
+| `m4` | thread | M4: the ISO metric coarse thread and what hangs off it, for brackets and frames. | 46 |
+| `m5` | thread | M5: the ISO metric coarse thread and what hangs off it, for frames and aluminium profiles. | 45 |
+| `m6` | thread | M6: the ISO metric coarse thread and what hangs off it, for frames and aluminium profiles. | 45 |
+| `m8` | thread | M8: the ISO metric coarse thread and what hangs off it, for frames and aluminium profiles. | 46 |
+| `pt_k22` | thread | PT K22: a 2.2 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `pt_k25` | thread | PT K25: a 2.5 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `pt_k30` | thread | PT K30: a 3 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `pt_k35` | thread | PT K35: a 3.5 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `pt_k40` | thread | PT K40: a 4 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `pt_k50` | thread | PT K50: a 5 mm thread-forming screw for thermoplastics (the PT type, works standard WN 1412), which forms its own thread in a plain hole: its own set, since its pilot follows its maker's rule and not a machine screw's. | 11 |
+| `unc_1_4_20` | thread | 1/4-20 UNC: a unified inch thread and what hangs off it, for inch T-slot profile and camera mounts. | 41 |
+| `unc_10_24` | thread | 10-24 UNC: a unified inch thread and what hangs off it, for general inch hardware. | 39 |
+| `unc_3_8_16` | thread | 3/8-16 UNC: a unified inch thread and what hangs off it, for heavy inch frames and tripods. | 36 |
+| `unc_4_40` | thread | 4-40 UNC: a unified inch thread and what hangs off it, for small electronics and D-sub jackscrews. | 39 |
+| `unc_5_16_18` | thread | 5/16-18 UNC: a unified inch thread and what hangs off it, for inch T-slot profile. | 36 |
+| `unc_6_32` | thread | 6-32 UNC: a unified inch thread and what hangs off it, the screw a PC case uses beside M3. | 39 |
+| `unc_8_32` | thread | 8-32 UNC: a unified inch thread and what hangs off it, for electrical boxes and small machinery. | 39 |
+| `unf_10_32` | thread | 10-32 UNF: a unified inch thread and what hangs off it, for rack rails and inch machinery. | 38 |
+| `v-wheel-mini` | wheel | OpenBuilds' Mini V Wheel in Delrin (part 165): a smaller wheel for V-Slot's track, on two MR105 bearings, with the mini eccentric spacer that sets its preload. | 19 |
+| `v-wheel-solid` | wheel | OpenBuilds' Solid V Wheel in Delrin (part 45), the wheel that rolls in V-Slot's track: its rim, its bearing seats and the two 625 bearings it runs on, the eccentric spacer that sets its preload and the plain spacer under a fixed wheel. | 19 |
+<!-- /sets -->
 
 **How far to trust a value.** `kind` says how far to trust a value. Every rule has one of six, and each is given by this rule:
 

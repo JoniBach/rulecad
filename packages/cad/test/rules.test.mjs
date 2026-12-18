@@ -90,7 +90,7 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
     fs.rmSync(path.join(ws, 'rules/m3.json'));
     // drawn from its figures; a set that says nothing of its shape is refused, not drawn wrong
     cad('rules', 'draw', 'nema17');
-    const svg = fs.readFileSync(path.join(ws, 'nema17.svg'), 'utf8');
+    const svg = fs.readFileSync(path.join(ws, '.preview/rules/nema17.svg'), 'utf8');
     for (const t of ['42.3', 'holes 31', 'boss Ø22', 'shaft 24', 'flat 15', '4 × M3, 4.5 deep'])
       assert.ok(svg.includes(t), `the drawing shows ${t}`);
     assert.equal(cad.run('rules', 'draw', 'x1c').status, 1);
@@ -112,7 +112,7 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
     // a thread set: held to the thread vocabulary and to sense, and drawn as the screw in each head form it has, its nuts and its holes
     assert.match(cad('rules', 'check', 'm1_6', 'm3', 'm12', 'unc_6_32', 'unc_1_4_20'), /5 of 5 rule sets pass/);
     cad('rules', 'draw', 'm3');
-    const m3 = fs.readFileSync(path.join(ws, 'm3.svg'), 'utf8');
+    const m3 = fs.readFileSync(path.join(ws, '.preview/rules/m3.svg'), 'utf8');
     for (const t of [
       'socket cap',
       'Ø5.5',
@@ -142,13 +142,13 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
       assert.ok(m3.includes(`>${t}`), `the M3 drawing shows ${t}`);
     cad('rules', 'draw', 'm1_6');
     assert.ok(
-      !fs.readFileSync(path.join(ws, 'm1_6.svg'), 'utf8').includes('>button'),
+      !fs.readFileSync(path.join(ws, '.preview/rules/m1_6.svg'), 'utf8').includes('>button'),
       'a head form a size is not made in is not drawn',
     );
     cad('rules', 'draw', 'unc_6_32');
     for (const t of ['6-32 UNC, unified', 'countersunk 82°', 'Ø5.74'])
       assert.ok(
-        fs.readFileSync(path.join(ws, 'unc_6_32.svg'), 'utf8').includes(`>${t}`),
+        fs.readFileSync(path.join(ws, '.preview/rules/unc_6_32.svg'), 'utf8').includes(`>${t}`),
         `the 6-32 drawing shows ${t}`,
       );
     const thin = JSON.parse(fs.readFileSync(new URL('../rules/m3.json', CAD), 'utf8'));
@@ -215,14 +215,14 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
       /^4 of 4 rule sets pass\n$/,
     );
     cad('rules', 'draw', 'profile-tube-al-25x25x2');
-    const tubeSvg = fs.readFileSync(path.join(ws, 'profile-tube-al-25x25x2.svg'), 'utf8');
+    const tubeSvg = fs.readFileSync(path.join(ws, '.preview/rules/profile-tube-al-25x25x2.svg'), 'utf8');
     assert.match(tubeSvg, />wall 2</);
     assert.match(tubeSvg, />tube, al6063-t5</);
     assert.match(tubeSvg, />not given</);
     assert.match(tubeSvg, />184</, 'its area, worked out: 25² less 21²');
     cad('rules', 'draw', 'profile-custom');
     assert.match(
-      fs.readFileSync(path.join(ws, 'profile-custom.svg'), 'utf8'),
+      fs.readFileSync(path.join(ws, '.preview/rules/profile-custom.svg'), 'utf8'),
       />drawn from its outline: drawn for the kit: a 30 x 30 x 3 mm T section</,
     );
     // a custom profile of your own: a set with family custom and its outline beside it; without the outline it is refused by name
@@ -285,7 +285,11 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     });
     assert.match(cad('rules', 'check', 'profile-hat'), /^1 of 1 rule sets pass\n$/);
     cad('rules', 'draw', 'profile-hat');
-    assert.match(fs.readFileSync(path.join(ws, 'profile-hat.svg'), 'utf8'), />152</, "the hat's area from its outline");
+    assert.match(
+      fs.readFileSync(path.join(ws, '.preview/rules/profile-hat.svg'), 'utf8'),
+      />152</,
+      "the hat's area from its outline",
+    );
     remove(path.join(ws, 'rules/outlines'));
     fs.rmSync(path.join(ws, 'rules/profile-hat.json'));
     // a draft: every field of the vocabulary, each an estimate, and it checks and draws as it stands
@@ -361,9 +365,14 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     assert.match(cad.refused('rules.draft', 'rules', 'check', 'my-slot', 'my-nut'), /0 of 2 rule sets pass/);
     cad('rules', 'draw', 'my-slot');
     for (const t of ['>6<', '>12<', '>2<', 'track 9', 'floor 6'])
-      assert.ok(fs.readFileSync(path.join(ws, 'my-slot.svg'), 'utf8').includes(t), `the slot's drawing shows ${t}`);
+      assert.ok(
+        fs.readFileSync(path.join(ws, '.preview/rules/my-slot.svg'), 'utf8').includes(t),
+        `the slot's drawing shows ${t}`,
+      );
     cad('rules', 'draw', 'my-nut');
-    assert.ok(fs.readFileSync(path.join(ws, 'my-nut.svg'), 'utf8').includes('slide-in nut, M5, for slot-6'));
+    assert.ok(
+      fs.readFileSync(path.join(ws, '.preview/rules/my-nut.svg'), 'utf8').includes('slide-in nut, M5, for slot-6'),
+    );
     // a person fills the drafts from MISUMI's page for HFS5-2020: the figures the sheet has, its page as the source, the rest deleted
     const sheet = published('profile-2020-misumi-hfs5').rules,
       slotSheet = published('slot-6-misumi').rules,
@@ -382,7 +391,7 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     write('rules/my-2020.json', fill(draft, sheet, { slot: { ...sheet.slot, value: 'my-slot' } }));
     assert.match(cad('rules', 'check', 'my-2020', 'my-slot'), /^2 of 2 rule sets pass\n$/);
     cad('rules', 'draw', 'my-2020');
-    const svg = fs.readFileSync(path.join(ws, 'my-2020.svg'), 'utf8');
+    const svg = fs.readFileSync(path.join(ws, '.preview/rules/my-2020.svg'), 'utf8');
     for (const t of [
       '>20<',
       '>6<',
@@ -499,7 +508,7 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     cad('rules', 'draw', 'my-2020');
     assert.ok(
       fs
-        .readFileSync(path.join(ws, 'my-2020.svg'), 'utf8')
+        .readFileSync(path.join(ws, '.preview/rules/my-2020.svg'), 'utf8')
         .includes('drawn from its outline: a bar from the shelf, traced'),
     );
     write('rules/outlines/my-2020.json', {

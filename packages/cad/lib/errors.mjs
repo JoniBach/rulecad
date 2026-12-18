@@ -31,17 +31,25 @@ export const errorData = (e) => ({
   ...(e?.refs ? { refs: e.refs } : {}),
 });
 
+/**
+ * How many slips turn one word into the other: a letter added, dropped or changed, or two side by side swapped
+ * ("nema71" is one slip from "nema17"). @param {string} a @param {string} b @returns {number}
+ */
+export function distance(a, b) {
+  const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        m[i][j] = Math.min(m[i][j], m[i - 2][j - 2] + 1);
+    }
+  return m[a.length][b.length];
+}
+
 /** The closest name to a typo, one or two letters out, or null. @param {string} word @param {string[]} names */
 export function near(word, names) {
-  const d = (a, b) => {
-    const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-    for (let j = 1; j <= b.length; j++) m[0][j] = j;
-    for (let i = 1; i <= a.length; i++)
-      for (let j = 1; j <= b.length; j++)
-        m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    return m[a.length][b.length];
-  };
-  const best = names.map((n) => [n, d(word, n)]).sort((x, y) => x[1] - y[1])[0];
+  const best = names.map((n) => [n, distance(word, n)]).sort((x, y) => x[1] - y[1])[0];
   return best && best[1] <= 2 ? best[0] : null;
 }
 

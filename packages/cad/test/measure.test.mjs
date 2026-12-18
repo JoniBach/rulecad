@@ -224,7 +224,7 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
     assert.match(cad('rules', 'check', 'profile-2020-measured'), /^1 of 1 rule sets pass\n$/);
     cad('rules', 'draw', 'profile-2020-measured');
     assert.match(
-      fs.readFileSync(path.join(ws, 'profile-2020-measured.svg'), 'utf8'),
+      fs.readFileSync(path.join(ws, '.preview/rules/profile-2020-measured.svg'), 'utf8'),
       />drawn from its outline: https:\/\/example\.com\/hfs5-2020\.step</,
     );
     cad.refused(

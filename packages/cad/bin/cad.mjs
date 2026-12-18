@@ -98,7 +98,7 @@ import {
 import { setAt } from '../lib/jsonedit.mjs';
 import { threemf, stlFile, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
-import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet } from '../lib/sheet.mjs';
+import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet, listSets } from '../lib/sheet.mjs';
 import {
   filaments,
   printMaterial,
@@ -174,8 +174,15 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     has newer, and a copy that is the kit's word for word
   cad rules update <set>            your copy in rules/ brought up to the kit's: its newer figures and new rules, keeping
                                     your measured figures, those you checked since, and rules of your own [--dry-run] [--json]
-  cad rules draw <set>              a dimension drawing of what a set says a part mounts by, <set>.svg, to compare with its datasheet [--out file]
-  cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and check (all kind estimate)
+  cad rules list [word]             the rule sets there are, yours in rules/ and the kit's: name, part, what each is, its rules
+                                    by kind; a word keeps those with it in their name, part or description [--part motor] [--json]
+  cad rules find <word>             the same, for a word: cad rules find nema --part motor
+  cad rules draw <set>              a dimension drawing of what a set says a part mounts by, .preview/rules/<set>.svg, to
+                                    compare with its datasheet [--out file]
+  cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and
+                                    check (all kind estimate). For a PDF with text in it: a part's sheet (a motor, a bearing, a
+                                    profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread gets that range).
+                                    A scanned sheet has no text to read
   cad rules draft profile|slot|slot_nut <name>   every field a beam's profile, a slot family or a slot nut has, to fill from its sheet
   cad values <project>/<object> [names…]   the object's variables, resolved [--json]
   cad set <project>/<object> name=value …   change variables, keeping the file's layout [--unit, --rule, --label, --new to add one] [--dry-run]
@@ -1224,7 +1231,28 @@ function updateRules(name) {
   for (const l of lines) console.log(l);
 }
 
-// cad rules check / draw / draft: rule sets themselves, not a design's use of them
+// cad rules list [word] [--part motor], cad rules find <word>: the sets there are, read from their files (issue #528)
+function listRules(what, word) {
+  if (what === 'find' && word == null) throw new Error('usage: cad rules find <word> [--part <part>] [--json]');
+  const part = typeof opt('part') === 'string' ? opt('part') : undefined,
+    found = listSets({ word, part });
+  if (opt('json')) return console.log(JSON.stringify(found, null, 2));
+  const order = ['measured', 'spec', 'community', 'default', 'derived', 'estimate'],
+    rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length);
+  for (const x of found) {
+    const kinds = Object.entries(x.kinds)
+      .sort((a, b) => rank(a[0]) - rank(b[0]))
+      .map(([k, n]) => `${n} ${k}`)
+      .join(', ');
+    console.log(
+      `${x.name}  ${x.part ?? '(no part)'}  ${x.what}  ${x.rules} rule${x.rules === 1 ? '' : 's'}${kinds ? `: ${kinds}` : ''}${x.own ? '  (yours, in rules/)' : ''}`,
+    );
+  }
+  const total = word == null && part == null ? found.length : listSets().length;
+  return console.log(word == null && part == null ? `${total} rule sets` : `${found.length} of ${total} rule sets`);
+}
+
+// cad rules check / draw / draft / list / find: rule sets themselves, not a design's use of them
 function ruleSheets(what, names) {
   if (what === 'check') {
     // a set fails on a finding of level fail; a warning or a note is said and the set still passes
@@ -1263,6 +1291,7 @@ function ruleSheets(what, names) {
     process.exitCode = bad.length ? 1 : 0;
     return;
   }
+  if (what === 'list' || what === 'find') return listRules(what, names[0]);
   const name = names[0];
   if (!name)
     throw new Error(
@@ -1270,9 +1299,13 @@ function ruleSheets(what, names) {
     );
   if (what === 'update') return updateRules(name);
   if (what === 'draw') {
-    const to = opt('out') || `${name}.svg`;
-    writeOutput(path.resolve(to), drawSet(name)); // (in the workspace never through a link: own-files.mjs)
-    return console.log(`drew ${to}: compare it with the datasheet`);
+    // into .preview/rules/, where the other commands put their pictures (issue #528), unless --out says where
+    const svg = drawSet(name),
+      to = opt('out') ? path.resolve(opt('out')) : paths.preview('rules', `${plainName(name, 'rule set name')}.svg`);
+    writeOutput(to, svg); // (in the workspace never through a link: own-files.mjs)
+    return console.log(
+      `drew ${path.relative(process.cwd(), to).split(path.sep).join('/')}: compare it with the datasheet`,
+    );
   }
   const save = (as, set) => {
     const to = insideWorkspace(
@@ -1337,7 +1370,8 @@ async function main() {
     return edited(r, 'new', {}, `${r.dryRun ? 'would make' : 'made'} projects/${project}/objects/${name}.{js,json}`);
   }
 
-  if (cmd === 'rules' && ['check', 'draw', 'draft', 'update'].includes(ref)) return ruleSheets(ref, pos.slice(2));
+  if (cmd === 'rules' && ['check', 'draw', 'draft', 'update', 'list', 'find'].includes(ref))
+    return ruleSheets(ref, pos.slice(2));
 
   if (cmd === 'trust') {
     // this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)

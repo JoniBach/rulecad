@@ -161,6 +161,18 @@ else the current folder:
   part from it.
 - Designs are code: run only designs you trust. Links and rule files are data and never run.
 
+### Finding a rule set
+
+`cad rules list` prints every rule set there is, the workspace's own (in `rules/`) and the kit's, by name, one line each:
+its name, its part (motor, profile, slot_nut, or none for a printer or a material), what its file says it is, and how
+many rules it has of each kind (`27 rules: 23 spec, 1 community, 3 estimate`); a set of the workspace's own, or its copy
+of the kit's, says `(yours, in rules/)`. A word keeps the sets with it in their name, part or description, and
+`--part` those of one part: `cad rules list nema --part motor` prints `nema14` and `nema17`. `cad rules find <word>` is
+the same with the word required. `--json` gives `[{ name, part, what, rules, kinds, own }]`. A word nothing matches, a
+part no set has, or a set named in `cad rules check`, `draw` or `update` that does not exist is answered with the name
+it most likely meant and at most nine others close to it (`2020-misumi-hfs5`: did you mean `profile-2020-misumi-hfs5`?),
+never the whole list. The table of sets in [@rulecad/rules' README](https://www.npmjs.com/package/@rulecad/rules) is written from the same list.
+
 ### Your copies of the kit's rule sets
 
 The first time a design uses one of the kit's rule sets (`x1c`, `m3`, `pla`), cad copies it into `rules/` and from
@@ -524,7 +536,7 @@ family's, and warns where the sheet's area, second moments or mass per metre dif
 than 5% (`profile.section.*`: check the typed figure first; if it is right the drawing lacks a shape, such as corner
 hollows, and the frame checks use the sheet's figures anyway); while any field's source is still the draft's it warns
 `rules.draft`, naming each, and while every field the part needs is still the draft's it fails (exit 1).
-`cad rules draw <name>` writes `<name>.svg`, the section to scale with each slot and bore dimensioned, to hold against
+`cad rules draw <name>` writes `.preview/rules/<name>.svg` (`--out` to choose), the section to scale with each slot and bore dimensioned, to hold against
 the sheet's drawing. [The frames guide](https://jonibach.github.io/rulecad/docs/building-frames/) walks one from a
 sheet to a checked box.
 

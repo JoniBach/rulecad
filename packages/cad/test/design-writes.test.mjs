@@ -409,12 +409,13 @@ test('cad coupons: the coupons project is never copied through a link', () => {
 test('cad rules draw: a drawing in the workspace is never written through a link', (t) => {
   const s = setUp();
   try {
-    if (!fileLink(s.out('nema17.svg'), s.at('nema17.svg'))) return t.skip(NO_FILE_LINKS);
+    fs.mkdirSync(s.at('.preview', 'rules'), { recursive: true }); // (where it draws, issue #528)
+    if (!fileLink(s.out('nema17.svg'), s.at('.preview', 'rules', 'nema17.svg'))) return t.skip(NO_FILE_LINKS);
     s.cad.refused(/nema17\.svg is a link/, 'rules', 'draw', 'nema17');
     assert.deepEqual(s.outside(), {}, 'nothing made outside');
-    fs.unlinkSync(s.at('nema17.svg'));
+    fs.unlinkSync(s.at('.preview', 'rules', 'nema17.svg'));
     s.cad('rules', 'draw', 'nema17');
-    assert.match(fs.readFileSync(s.at('nema17.svg'), 'utf8'), /^<svg/);
+    assert.match(fs.readFileSync(s.at('.preview', 'rules', 'nema17.svg'), 'utf8'), /^<svg/);
   } finally {
     s.done();
   }
