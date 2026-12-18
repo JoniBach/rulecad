@@ -1,0 +1,16 @@
+{
+  "$schema": "https://jonibach.github.io/rulecad/schemas/assembly.schema.json",
+  "title": "Box with a USB-C cable plugged in",
+  "kind": "fit",
+  "uses": [
+    "x1c"
+  ],
+  "description": "The kit's USB-C plug pushed home in a socket whose mouth is flush with the box's front wall inside: its overmould must pass through the port with at least the printer's fit all round. A port placed low (its at on the bottom edge rather than the centre) hits the overmould and fails.",
+  "items": [
+    { "id": "box", "object": "usb-box" },
+    { "id": "cable", "object": "usbc-plug", "at": [0, "box.mouth_y", "box.port_z"] }
+  ],
+  "fits": [
+    { "a": "cable", "b": "box", "min": "x1c.fit", "note": "The cable's overmould through the port: clear by at least the printer's fit all round" }
+  ]
+}

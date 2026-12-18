@@ -27,6 +27,7 @@ either end as `pla.strength.low` or `pla.strength.high`, so a part can be sized 
 | `xiao` | Seeed Studio XIAO modules: outline, headers, the pin on each pad | 8 |
 | `qwiic` | Qwiic / STEMMA QT sockets (JST SH, 4 pins): land pattern and pinout | 10 |
 | `jstph` | JST PH (2.0 mm) battery connector | 3 |
+| `usb-c`, `usb-a`, `micro-usb`, `barrel-jack-5-5` | A cable's plug and the socket it goes into, for a case's port: the plug's shell, its overmould (the moulded grip) at the largest the rules allow, and the socket's mouth and outside. USB-C's plug, overmould and mouth from the USB-IF's compliance document; the others community or estimates until measured. `@rulecad/shapes` `plug()` draws each as a reference part to fit a port against | 10, 10, 10, 7 |
 | `jlcpcb` | JLCPCB's limits for two-layer boards | 14 |
 | `wiring` | Room for hand wiring | 1 |
 | `nema17`, `nema14` | NEMA 17 (48 mm body, StepperOnline's drawing) and NEMA 14 steppers: frame, boss, D shaft, holes, torque, current, inductance. For the 40 mm NEMA 17 ask for its variant, `17HS4401` | 27, 25 |

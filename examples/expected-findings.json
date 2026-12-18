@@ -665,7 +665,16 @@
     "bench/enclosures/assemblies/snap-pot-slotted-closed": {
       "findings": []
     },
+    "bench/enclosures/assemblies/usb-box-plug": {
+      "findings": []
+    },
     "bench/enclosures/snap-pot": {
+      "findings": []
+    },
+    "bench/enclosures/usb-box": {
+      "findings": []
+    },
+    "bench/enclosures/usbc-plug": {
       "findings": []
     },
     "bench/fittings/assemblies/kit-2020": {

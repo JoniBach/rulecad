@@ -1,0 +1,27 @@
+{
+  "$schema": "https://jonibach.github.io/rulecad/schemas/object.schema.json",
+  "name": "usb-box",
+  "title": "Box with a USB-C port",
+  "version": "0.1.0",
+  "uses": [
+    "x1c",
+    "usb-c"
+  ],
+  "engine": "manifold",
+  "orientation": "Standing on its floor, open at the top: the port's roof rises at 45° to a flat the printer bridges",
+  "description": "A small open box for a board with a USB-C socket at its front edge, and the port in the box's front wall that the cable's plug goes through. The port is the plug's overmould (the moulded grip, at the largest the USB-IF allows) and the printer's fit each side, centred on the socket's mouth, which sits flush with the wall's inside face. Its assembly, usb-box-plug, fits the kit's USB-C plug through the port, so a port placed wrong fails cad check. The board and how it is held are left out: the board's height in the box is a figure here.",
+  "variables": {
+    "width": { "value": 50, "unit": "mm", "rule": "The box outside, across: room for a small board", "interface": true },
+    "length": { "value": 36, "unit": "mm", "rule": "The box outside, front to back", "interface": true },
+    "height": { "value": 24, "unit": "mm", "rule": "The box's height: the port's roof and a margin under the rim", "interface": true },
+    "wall": { "value": "x1c.line * 5", "unit": "mm", "rule": "The walls: five print lines", "interface": true },
+    "floor": { "value": "x1c.layer * 8", "unit": "mm", "rule": "The floor: eight layers" },
+    "round": { "value": 3, "unit": "mm", "rule": "The box's corners, rounded upright" },
+    "standoff": { "value": 5, "unit": "mm", "rule": "The board's underside above the floor: room for what is soldered under it" },
+    "board": { "value": 1.6, "unit": "mm", "rule": "The board's thickness, the usual" },
+    "port_z": { "value": "floor + standoff + board + usb_c.receptacle_height / 2", "unit": "mm", "rule": "The middle of the socket's mouth above the bed, and so of the port: the socket on the board, its mouth half its height above it", "interface": true },
+    "mouth_y": { "value": "-length / 2 + wall", "unit": "mm", "rule": "The socket's mouth, flush with the front wall's inside face", "interface": true },
+    "port_width": { "value": "usb_c.overmould_width + 2 * x1c.fit", "unit": "mm", "rule": "The port across: the plug's overmould and the printer's fit each side" },
+    "port_height": { "value": "usb_c.overmould_height + 2 * x1c.fit", "unit": "mm", "rule": "The port's square part, up: the overmould and the fit each side. Its roof rises above this at 45° to a flat the printer bridges" }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://jonibach.github.io/rulecad/schemas/object.schema.json",
+  "name": "usbc-plug",
+  "title": "USB-C plug, pushed home (reference)",
+  "version": "0.1.0",
+  "role": "reference",
+  "uses": [
+    "usb-c"
+  ],
+  "orientation": "Not printed: a cable's USB-C plug pushed home in its socket, going in along +y. The socket's mouth is the origin; the overmould runs back out along -y.",
+  "description": "The kit's USB-C plug from @rulecad/shapes' plug(): its shell and its overmould at the largest the USB-IF allows, 12.35 x 6.5 mm, to fit a case's port against.",
+  "parts": {
+    "plug": {
+      "label": "Plug and overmould"
+    }
+  },
+  "variables": {
+    "reach": {
+      "value": 20,
+      "unit": "mm",
+      "rule": "How much of the overmould and cable to show past the socket's mouth: enough to pass through the box's wall"
+    }
+  }
+}
