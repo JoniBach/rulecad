@@ -159,7 +159,9 @@ function parse(src, sets = []) {
       while (args.length && take(',')) args.push(expr());
       if (!take(')')) throw new Error('missing )');
       const [fewest, most, says] = ARITY[k.id];
-      if (args.length < fewest || args.length > most) throw new Error(`${k.id} takes ${says}, not ${args.length}`);
+      // (marked, so a rule with no unit that calls a function wrongly is refused rather than kept as text)
+      if (args.length < fewest || args.length > most)
+        throw Object.assign(new Error(`${k.id} takes ${says}, not ${args.length}`), { arity: true });
       return { fn: k.id, args };
     }
     if (k.id) return { id: k.id };
@@ -265,14 +267,17 @@ function unitPart(part, sign) {
 function parseUnit(u) {
   if (u == null || u === '') return null;
   // the parts before the first / multiply, each part after a / divides: "N mm/rad", "g/cm³", "N/strain/mm"
-  const [top, ...under] = String(u).trim().split('/');
+  const [top, ...under] = String(u).trim().split('/'),
+    lead = /^([a-zA-Z°]+)/.exec(top)?.[1];
   let out = {};
   for (const [text, sign] of [[top, 1], ...under.map((x) => [x, -1])]) {
     const parts = text.split(/[\s·*]+/).filter(Boolean);
     if (!parts.length) return null; // (1/K: a number per kelvin; not one of these)
     for (const part of parts) {
       const p = unitPart(part, sign);
-      if (!p) return null;
+      // (a part that isn't physical: unknown, unless the unit starts with one, mm/min or W/mK, which is then held
+      // whole, as one unit of its own, so it still differs from mm or W)
+      if (!p) return PHYSICAL.has(ALIAS[lead] || lead) ? { [String(u).trim()]: 1 } : null;
       out = combine(out, p, 1);
     }
   }
@@ -362,6 +367,13 @@ const RESERVED = ['__proto__', 'constructor', 'prototype'];
 // The variables' and rules' names, and the rule sets' names in use, checked before anything is worked out: none is
 // one of RESERVED, and no two rule sets read as one name in an expression (pa-cf and pa_cf: pa_cf.k would read either)
 function sameNames(ruleSets, vars) {
+  for (const s of Object.keys(ruleSets))
+    if (RESERVED.includes(s))
+      throw fail(
+        'var.name',
+        `"${s}" can't be the name of a rule set: every object carries a ${s} of its own, so its rules would be lost. Rename the file`,
+        'uses',
+      );
   const where = [
     ...Object.keys(vars).map((k) => [k, `variables.${k}`]),
     ...Object.entries(ruleSets).flatMap(([s, rs]) => Object.keys(rs.rules).map((r) => [r, `rules.${s}.${r}`])),
@@ -416,14 +428,28 @@ const meant = (name, list) => {
 // A2-70, slot-6-8020). Such a value that names nothing is text; any other that reads as an expression must work out.
 const WORD = /^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i;
 const UNKNOWN = ['var.unknown', 'var.unknown-rule', 'var.unknown-set'];
-// Whether text reads as an expression (whatever its names hold)
+// Whether text reads as an expression (whatever its names hold). A function given the wrong number of values
+// (sind(30, 99)) is an expression written wrongly; one too long or deep to read is judged by its words alone (couldBe)
 const reads = (src, sets) => {
   try {
     parse(src, setNames(sets));
     return true;
-  } catch {
-    return false; // (it doesn't: it is text)
+  } catch (e) {
+    if (e.code === 'var.too-long') return couldBe(src, sets);
+    return !!e.arity; // (else it doesn't: it is text)
   }
+};
+// Whether text could be an expression, read without working it out: every character is one an expression has, and no
+// two names or numbers stand side by side (as words in a sentence do)
+const couldBe = (src, sets) => {
+  let t;
+  try {
+    t = tokens(String(src), setNames(sets));
+  } catch {
+    return false;
+  }
+  const operand = (k) => k.n != null || k.id != null;
+  return !t.some((k, i) => i > 0 && operand(k) && operand(t[i - 1]));
 };
 
 // resolve(object, { sets, set }) -> { values, entries }
@@ -610,7 +636,7 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}
       // A rule with words for a value and no unit (a bearing's "radial", a pinout) is text, read as it is: one word,
       // or words that don't read as an expression. One that does, and names something that isn't there, is a typo
       // ("lnie * 3"): refused by name, rather than handed to the design as text
-      if (name.includes('.') && typeof src === 'string' && !ruleOf(name)?.unit && e.code !== 'var.too-long') {
+      if (name.includes('.') && typeof src === 'string' && !ruleOf(name)?.unit) {
         if (WORD.test(src.trim()) || !reads(src, names)) {
           done.set(name, src);
           return src;

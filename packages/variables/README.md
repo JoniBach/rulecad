@@ -40,13 +40,16 @@ entries               // every variable and rule with its value, source and whet
   (`no rule "lnie" in printer (did you mean "line"?)`).
 - **Text:** a rule with no unit may hold words, which a design reads as they are (`"radial"`, `"t-slot"`, a pinout).
   Such a value is text when it is one word (letters, digits and `_`, joined by `-`) or doesn't read as an expression
-  (`"Bambu Lab"`). Any other, such as `"lnie * 3"`, is an expression, and one that names something that isn't there
-  is refused (`var.unknown`, with the rule's path), rather than handed to the design as text. An expression that reads
+  (`"Bambu Lab"`, or a note of any length). Any other, such as `"lnie * 3"`, is an expression, and one that names
+  something that isn't there, or calls a function with the wrong number of values (`"sind(30, 99)"`), is refused
+  (with the rule's path), rather than handed to the design as text. An expression that reads
   a rule holding text is refused too: `"printer.kind" is text ("radial"), not a number` (`var.text`).
 - **Units:** an expression's names are held to their units: mixing millimetres and degrees, or a value that comes to
   another unit than it says, is listed. A unit of several parts is read part by part (`N m`, `N/mm`, `g/cm³`), a power
   as `mm²`, `mm4` or `mm^4`, and `MPa` is a newton per square millimetre, so a force over an area is a stress and a
-  stress plus a length is listed. A unit with a part that isn't physical (`rpm`, `teeth`, `EUR`) is not checked.
+  stress plus a length is listed. A unit that starts with a part that isn't physical (`rpm`, `teeth`, `EUR`) is not
+  checked; one that starts with a physical unit but has another part the check doesn't know (`mm/min`, `W/mK`) is held
+  whole, as a unit of its own.
 - **Lists:** a rule may hold a list, `"value": [5, 6, 8, 10]` with one `unit` for all of it (the lengths a screw is
   sold in). Each entry is a number or an expression. A design reads it as an array; in an expression only `min()` and
   `max()` take a list, and anything else refuses it by name.

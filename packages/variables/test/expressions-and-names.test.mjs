@@ -172,3 +172,37 @@ test('MPa, N m and mm⁴ are units: stress plus length is flagged', () => {
   assert.equal(found.length, 1);
   assert.match(found[0].message, /adds mm to MPa/);
 });
+
+test('a rule with no unit: long text stays text, and a function given the wrong number of values is refused', () => {
+  const one = (value) =>
+    resolve({ uses: ['p'], variables: {} }, { sets: { p: { name: 'p', rules: { a: { value } } } } });
+  // a note over 10,000 characters is words, not an expression too long to read
+  const note = 'The lead nut sits in the carriage, (flange down) and clear of the belt. '.repeat(160);
+  assert.equal(one(note).values.p.a, note);
+  assert.equal(one('word '.repeat(3000)).values.p.a, 'word '.repeat(3000));
+  // one that is an expression, too long or too deep, is still refused as such
+  assert.equal(err(() => one('1+'.repeat(6000) + '1')).code, 'var.too-long');
+  assert.equal(err(() => one('('.repeat(300) + '1' + ')'.repeat(300))).code, 'var.too-long');
+  for (const src of ['sind(30, 99)', 'cosd()', 'round(1, 2, 3)']) {
+    const e = err(() => one(src));
+    assert.equal(e.path, 'rules.p.a.value', src);
+    assert.match(e.message, /takes/, src);
+  }
+});
+
+test('a unit with a part the check does not know is held whole, as it was, so it still differs from its first part', () => {
+  const units = { v: 'mm/min', l: 'mm', k: 'W/mK', w: 'W', r: 'rpm' };
+  const of = (n) => units[n];
+  assert.deepEqual(unitsOf('v + l', of).problems, ['adds mm to mm/min']);
+  assert.deepEqual(unitsOf('k + w', of).problems, ['adds W to W/mK']);
+  assert.deepEqual(unitsOf('r + l', of).problems, [], 'a unit that starts with no physical one is not checked');
+});
+
+test('__proto__, constructor and prototype are refused as rule sets in use', () => {
+  for (const name of ['__proto__', 'constructor', 'prototype']) {
+    const sets = JSON.parse(`{ "${name}": { "rules": { "a": { "value": 1 } } } }`);
+    const e = err(() => resolve({ uses: [name], variables: {} }, { sets }));
+    assert.equal(e.code, 'var.name', name);
+    assert.equal(e.path, 'uses');
+  }
+});
