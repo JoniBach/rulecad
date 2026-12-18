@@ -261,9 +261,17 @@ web's strain t ψ / 2l there (t the wall, a little more than the web's true thic
 strain is not understated), the panels' stretch and the push over the barrier (the panels as bars, an estimate), the
 steepest underside of the drawn solid, and the grams. Printed, it is stress-free in its first state; pushed down and
 turned, it snaps to the second. In PETG the same webs see 11.4% against a limit of 1.25% and it fails by name
-(`flexure.strain`). The kit's slicer check (`@rulecad/printcheck`) passes the floor and the ring but warns of specks of
-0.3 mm², its smallest region, at the panels' sloped edges from 9 to 23 mm up: look at those in a slicer's preview
-before printing.
+(`flexure.strain`). The kit's slicer check (`@rulecad/printcheck`, 0.2 mm layers, 45°) passes the floor, the ring and
+one piece, and finds no face leaning past 45° (the steepest underside is the model's 37.19°). Sliced, it warns of two
+things, both on the wall and its panels between 9 and 24 mm up:
+
+- `print.overhang.sliced`: 34.6 mm² of layers lie out past what the layer below holds, "needs supports or another
+  orientation". It is spread thinly over those layers, about half a square millimetre each, not one ledge. Supports
+  inside a 40 mm tube would be hard to take out: look at the wall in your slicer's preview, and add supports only
+  where the preview shows an edge hanging in the air.
+- `print.islands`: 24 islands of 0.3 to 0.4 mm², from 8.9 to 23.1 mm up, each a speck under a line wide that starts
+  on nothing. The printer lays each on air: look for them in the preview too, and clean off any loose strand after
+  printing.
 
 **The waterbomb base.** `waterbomb(p, fold)` draws a waterbomb base (Hanna and others): a regular polygon of `sides`
 corners on `radius`, its 2n creases from the middle to the corners and to the sides' middles, each sector a triangle
@@ -388,20 +396,25 @@ const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 
 m.kind;          // 'crank-rocker'
 m.swing;         // [5.5, 5.7] degrees down and up before a joint reaches PLA's 0.97%
 m.torque(10);    // 75.6 N·mm at the crank, 10° on (the beam solver: 75.5)
+const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 10 mm
 ```
 
-The figures for that four-bar, and for one of each of the others, all in PLA, 6 mm wide, joints 6 mm by 0.84 mm:
+The figures for that four-bar, and for one of each of the others, all in PLA, 6 mm wide, joints 6 mm by 0.84 mm, each
+part at its defaults (the switch as called above):
 
 | Part | What the model says | Grams |
 |---|---|---|
 | `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
 | `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
 | `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.62% | 10.6 (strip and frame) |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.39% | 9.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
-they snap through at 1.6%, past what PLA keeps. They show how each part works; to print one that lasts, give it
-thinner or longer leaves, or a tougher material, and check it again.
+they snap through at 1.6% and 1.4%, past what PLA keeps. They show how each part works; to print one that lasts, give
+it thinner or longer leaves, or a tougher material, and check it again. The switch also warns `switch.frame`: its
+frame's default 10 mm bar gives 0.120 mm, over a quarter of the 0.4 mm squeeze, so the frame's stiffness counts as
+much as the strip's. A deeper bar holds it harder: with `base: 12` the frame gives 0.082 mm, the strip bows 2.19 mm
+and 7.00 N switches it, at 1.62% and 10.6 g.
 
 - **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work, T in
   N·mm). The push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel
@@ -674,7 +687,7 @@ The findings, each pass or fail with its code:
 | `lamina.coils` | A spiral spring's coils close up as it winds: a warning with their gap at rest, since the stop sweeps the bodies and not the coils. Stop it before they touch, and check a wide turn with the beam solver |
 | `lamina.stop` | Something hard stops each flexure before its strain limit, scaled by its finite-element peak (swept from rest, so a stop that is jumped over doesn't count) |
 | `lamina.energy` | What each state stores, and the forces |
-| `lamina.force` | The force a hand needs along each driven step, from the physics: a force curve. Over a hand's 50 N, it jams |
+| `lamina.force` | The force a hand needs along each driven step, from the physics: a force curve. The travel is the joint's own, as the state sets it (mm along a slide, mm of a leaf's tip, degrees for a turn), with how far the hand moved along its straight line beside it. Over a hand's 50 N, it jams |
 | `lamina.release` | Where a body is let go of on the way (a latch letting go), and how far the hand had moved, with what force |
 | `lamina.held` | Let go of in a state a catch holds, the body stays, and the force the catch takes (the physics, with `physics.friction` or frictionless, so cautious) |
 | `lamina.bite` | Which way the held load pushes the catch: from the physics' contact forces, normal only, against how each contact point moves as the catch lets go. Under `check.bite` (5°) into the catch, it holds by friction or its own spring alone, and a printed catch slips |
@@ -684,7 +697,7 @@ The findings, each pass or fail with its code:
 | `lamina.home` | At the end of the sequence, everything is back where it started |
 | `lamina.beams` | Each flexure's strain all the way through, bending as far as it bends |
 | `lamina.requires` | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end |
-| `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails, saying where the rest is as it leaves |
+| `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails. Each shot says where all of what was stored is as the disc leaves (the disc, the other parts, the springs, the flexures' own motion, the simulation's damping, and the rest, lost in its steps and contacts) and how much mass the simulation added to keep its steps stable; more than a tenth warns, since the speeds then read low |
 | `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate |
 | `lamina.solver` | A step of the physics the beam solver didn't settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails |
 | `lamina.body` | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel (below) |
@@ -1321,9 +1334,9 @@ to 0.001°).
 ## What the models are good for
 
 Beam theory and the pseudo-rigid-body model, good while a flexure's travel is a few times its thickness; past that,
-the elastica above for a leaf (the other flexures' large-deflection models are on the roadmap). The material's strain limit
-is yours to set: PLA is brittle and creeps when held bent; PETG and nylon last far longer; living hinges want TPU or
-polypropylene. Measured limits, with their sources, belong in the material's rule set. A rubber's strength over its
+the elastica above for a leaf, and the large-deflection beam solver, which the catalogue's models and a lamina's
+physics run on the flexures as drawn. The material's strain limit is yours to set: PLA is brittle and creeps when
+held bent; PETG and nylon last far longer; living hinges want TPU or polypropylene. Measured limits, with their sources, belong in the material's rule set. A rubber's strength over its
 modulus (3.2 for TPU 95A) is no limit at all, so `flexureMaterial` takes the rule set's `flex_strain` for it (25% for
 the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and refuses a rubber without one.
 
