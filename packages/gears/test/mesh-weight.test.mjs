@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
-import { spur, helical, internal, rack, bevel, spurProfile, gearModel } from '@rulecad/gears';
+import { spur, helical, internal, rack, bevel, wormWheel, spurProfile, gearModel } from '@rulecad/gears';
 
 const polys = (g) => jscad.geometries.geom3.toPolygons(g);
 const inv = (a) => Math.tan(a) - a;
@@ -154,4 +154,10 @@ test('racks, herringbones and bevels still build whole, every slice with the sam
   solid(rack({ module: 1, teeth: 8, width: 5, helix: 20 }));
   solid(spur({ module: 1, teeth: 20, width: 8, helix: 25, herringbone: true }));
   solid(bevel({ module: 1, teeth: 20, mate: 30 }));
+});
+
+test("a worm's wheel takes the tolerance too, as the helical gear it is", () => {
+  const n = (tolerance) => polys(wormWheel({ module: 1 }, { teeth: 30, width: 6, tolerance })).length;
+  assert.ok(n(0.002) > n(undefined), `${n(0.002)} polygons at 0.002 mm, ${n(undefined)} at the default`);
+  assert.throws(() => n(0.5), /tolerance is a number from 0\.001 to 0\.1 mm/);
 });

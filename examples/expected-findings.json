@@ -245,13 +245,7 @@
       "findings": []
     },
     "bench/arm/planet": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/arm/speck": {
       "findings": []
@@ -1065,13 +1059,7 @@
       "findings": []
     },
     "bench/leg/planet": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/leg/scale": {
       "findings": [

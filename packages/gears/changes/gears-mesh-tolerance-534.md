@@ -15,8 +15,9 @@ bump: minor
 
 ### Added
 
-- `tolerance` on every gear solid and on `spurProfile`, `internalProfile` and `rackProfile`: how far (mm, 0.001 to
-  0.1, default 0.01 for a solid) the drawn faces may stray from the true teeth. A tolerance outside that is refused by
+- `tolerance` on every gear solid (the worm's wheel too; the worm itself is drawn as before) and on `spurProfile`,
+  `internalProfile` and `rackProfile`: how far (mm, 0.001 to 0.1, default 0.01 for a solid) the drawn faces may stray
+  from the true teeth. A tolerance outside that is refused by
   name. The 2D outlines keep their fine drawing (30 points a half tooth) unless given one, because `contact()`
   measures backlash on them to a hundredth of a millimetre and `toothStress()` grids them.
 
@@ -29,5 +30,6 @@ backlash, tip clearance, interference) give the verdicts they did: they measure 
 before. The steepest facet of a gear's bed chamfer, at its tip round, leans 46.2° (a spur gear) to 47.0° (a helical)
 where it was 46.9°: under the 47.5° held before. The print check's ledge measure samples each underside at a few points
 a triangle, so its verdict on a narrow underside can change with the triangles: the stepped planets of the bench's arm
-and leg (their 0.5 mm ledges at z 8) are no longer warned of until that measure is made exact. Kept builds of designs
+and leg (their 0.5 mm ledges at z 8) are no longer warned of until that measure is made exact, and the examples'
+list of expected findings no longer has those two warnings. Kept builds of designs
 with gears are built again once, as after any change to this package.
