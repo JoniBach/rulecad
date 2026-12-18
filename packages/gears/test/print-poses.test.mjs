@@ -128,7 +128,10 @@ test('a worm laid back for printing still meshes: the flank that drives gives a 
 
 test("a 30° helical gear's bed chamfer leans no more than a spur gear's, and slices clean", () => {
   // a spur gear's chamfer is 45° on its flanks; its steepest facet, at the tip's round, leans a little more (about 47°)
-  const flat = steepest(spur({ module: 1.5, teeth: 20, width: 8 }));
+  assert.ok(steepest(spur({ module: 1.5, teeth: 20, width: 8 })) < 47.5);
+  // how much more hangs on how finely the round is drawn: a twisted gear's outline is drawn to half the tolerance (the
+  // twist takes the other half, issue #534), so it is held to a spur gear drawn as finely
+  const flat = steepest(spur({ module: 1.5, teeth: 20, width: 8, tolerance: 0.005 }));
   assert.ok(flat < 47.5, `the spur gear's steepest facet leans ${flat.toFixed(1)}°`);
   const g = helical({ module: 1.5, teeth: 20, width: 8, helix: 30 });
   assert.ok(steepest(g) <= flat + 0.1, `a facet leans ${steepest(g).toFixed(1)}° from upright`);
