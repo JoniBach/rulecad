@@ -40,7 +40,7 @@ import { islands } from '@rulecad/printcheck';
 import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
 import { section, loops, slabLevels } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
-import { threadsBackend } from '@rulecad/fea/threads'; // the solver's products shared over the machine's cores
+import { backendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay
 import { grid as makeGrid, analyse, positions, besideHolds } from '@rulecad/fea';
 
 const VERSION = 2,
@@ -786,7 +786,10 @@ export async function optimised(project, ref, { onStep, onRun, fresh = false } =
   else if (fresh) onRun?.('asked to run afresh');
   const o = densitiesKept
     ? (({ density, ...x }) => ({ ...x, density: Float64Array.from(density) }))(densitiesKept)
-    : optimise(spec, { backend: threadsBackend, onStep: onStep && ((st) => onStep({ ...st, grid: spec.grid })) });
+    : optimise(spec, {
+        backend: backendFor(spec.grid),
+        onStep: onStep && ((st) => onStep({ ...st, grid: spec.grid })),
+      });
   if (!host.exists(densities)) writeCacheFile(densities, JSON.stringify({ ...o, density: Array.from(o.density) }));
   if (!host.exists(seen)) writeCacheFile(seen, '');
   // Regions as data: a part's triangles are named, not copied
@@ -1119,7 +1122,7 @@ function analyseSolid(triangles, r, cell) {
     material: problem.material,
     fixed: spec.fixed,
     loads: spec.loads.map((l) => l.force),
-    backend: threadsBackend,
+    backend: backendFor(g),
   });
   const cases = spec.loads.map((l, c) =>
     measures(l.name, l.size, l.moment, a, c, density, spec.grid, spec.origin, besideHolds(g, spec.fixed, l.force)),

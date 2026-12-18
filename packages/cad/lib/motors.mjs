@@ -10,7 +10,7 @@ import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
-import { threadsBackend } from '@rulecad/fea/threads';
+import { backendFor } from '@rulecad/fea/threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
@@ -1202,7 +1202,7 @@ export function mountFE({
   for (const id of hold) for (let k = 0; k < 3; k++) fixed[3 * id + k] = 1;
   let a;
   try {
-    a = analyse({ grid: g, density, material: { E, nu }, fixed, loads, backend: threadsBackend });
+    a = analyse({ grid: g, density, material: { E, nu }, fixed, loads, backend: backendFor(g) });
   } catch (e) {
     return { missing: e.code === 'fea.unheld' ? `it isn't held still ${heldBy}` : e.message, cell };
   }

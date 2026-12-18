@@ -82,13 +82,43 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   interface. `jsBackend`, plain JavaScript in 64-bit floats, is the reference; a WebGPU or TensorFlow.js backend
   implements the same and passes `backend-suite.mjs` in this repository. The matrix is assembled in blocks (a node's
   rows: a 3 × 3 block for each node it shares a cell with), so a product is a plain sweep, and multigrid's sweeps are
-  symmetric Gauss-Seidel through those blocks.
-- **Threads:** `import { threadsBackend } from '@rulecad/fea/threads'` (Node only) shares each product over the
-  machine's cores (`FEA_THREADS` to say how many), the rest as `jsBackend`. On a 134,000-unknown grid a product takes
-  6.8 ms on seven threads against 19 ms on one, and an optimisation step about a third of the time. On Node 20, below
-  the kit's floor, a product now and then came out wrong when the workers let go of an old operator's shared memory
-  (a few solves in sixty, more with more threads, none on Node 22 or 24), so there it is plain JavaScript under
-  another name (its `name` says so).
+  symmetric Gauss-Seidel through those blocks. A backend's operator may also have `smooth(scale, fixed, r, x)`: one
+  symmetric sweep on `K x = r`, in place, fixed unknowns left as they are. Multigrid smooths with it where it is there,
+  and with damped Jacobi sweeps (more iterations) where it isn't; it must be symmetric, since multigrid preconditions
+  conjugate gradients, and `backend-suite.mjs` checks that and the iterations. `blockInverses` gives the nodes'
+  diagonal blocks inverted, for a backend's own sweep.
+- **Threads:** `import { threadsBackend, backendFor } from '@rulecad/fea/threads'` (Node only) shares each product,
+  and multigrid's sweep, over the machine's cores (`FEA_THREADS` to say how many), the rest as `jsBackend`. Its sweep
+  is the same symmetric Gauss-Seidel in colours: the nodes in 8 sets by whether each coordinate is odd or even (4 in
+  2D), no two of a set sharing a cell, each set shared over the threads, from the all-odd set down and back. It takes
+  no more than one multigrid iteration over `jsBackend`'s. A grid under 4,096 nodes is worked on the calling thread
+  (the same sums, so the same answer), where handing it over costs more than the work.
+- **Which to use:** `backendFor(grid)` gives the threads backend from 8,000 cells in 3D and 50,000 in 2D, and
+  `jsBackend` below, by size alone (the two smooth in different orders, so their answers differ in the last digits:
+  by size, a grid gets the same answer on every machine). cad uses it. Measured on an 8-core laptop at a load of 2 to
+  3 (other work running), a cantilever held at one end solved with `mg`, seven threads; first solve (starting the
+  threads) and the best of three after:
+
+  | grid | cells | `jsBackend` | threads, first | threads, after | most memory, js against threads |
+  |---|---|---|---|---|---|
+  | 32 × 16 × 16 | 8,192 | 0.44 s, 10 iterations | 0.73 s | 0.34 s, 10 iterations | 170 against 279 MB |
+  | 40 × 20 × 20 | 16,000 | 0.84 s, 9 | 1.10 s | 0.60 s, 10 | 277 against 370 MB |
+  | 64 × 32 × 32 | 65,536 | 3.60 s, 10 | 2.80 s | 2.05 s, 10 | 633 against 903 MB |
+  | 256 × 128 (2D) | 32,768 | 0.38 s, 9 | 0.74 s | 0.36 s, 9 | |
+  | 512 × 256 (2D) | 131,072 | 1.54 s, 9 | 1.78 s | 1.07 s, 9 | |
+
+  An optimisation solves many times, so the after column is what counts there: 15 steps of a 3D bracket in
+  @rulecad/topopt, 16 × 16 × 40 cells, took 22.0 s and 233 MB with `jsBackend`, 12.6 s and 381 MB with threads; at
+  16 × 16 × 28 cells 9.4 s against 7.3 s; at 12 × 12 × 24 4.2 s against 3.8 s. The sizes chosen are where threads pay
+  in an optimisation; a single solve just above them pays a few tenths of a second, once, to start the threads. A quiet machine may move them: time it there
+  with nothing else running.
+- **A worker that stops:** a worker thread that fails, exits, or stops answering for 10 seconds (the system stopping
+  it, out of memory say, leaves no word) stops the solve with an `Error` with code `fea.thread`, naming the worker and
+  what happened; the next solve starts new workers. The workers keep the arrays of the last four grids they were
+  handed (three past a sixteenth of the machine's memory) and let the rest go. On Node 20, below the kit's floor, a
+  product now and then came out wrong when the workers let go of an old operator's shared memory (a few solves in
+  sixty, more with more threads, none on Node 22 or 24), so there it is plain JavaScript under another name (its
+  `name` says so).
 
 Tested against beam theory with shear (Timoshenko's, `F L³ / 3 E I + F L / κ G A`): a cantilever's tip moves within
 1% of it in 2D at 10 cells through, and within 3% in 3D at 8, never more. The surface stress of a cantilever 4, 8 or

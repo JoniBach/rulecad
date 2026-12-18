@@ -172,13 +172,83 @@ export function cellStiffness(nu, dim = 2) {
 }
 
 /**
+ * Each node's diagonal block of an assembled matrix, inverted, with fixed dofs left out (their rows and columns zero,
+ * so they don't move); a node with nothing round it (no stiffness) doesn't move either. A block made singular by a
+ * fixed dof (a roller, a symmetry edge) has its free dofs inverted one by one. What a Gauss-Seidel sweep through the
+ * blocks multiplies by; a backend with a smoother of its own (the threads backend) uses it too.
+ * @param {Grid} g @param {ReturnType<typeof pattern>} pat @param {Float64Array} values assemble()'s
+ * @param {Uint8Array} fixed @param {Float64Array} [into] nodes × dim × dim, written over (else a new array)
+ * @returns {Float64Array}
+ */
+export function blockInverses(g, pat, values, fixed, into) {
+  const { dim } = g,
+    bb = dim * dim,
+    inv = into || new Float64Array(g.nodes * bb);
+  if (into) inv.fill(0);
+  const { rows, self } = pat,
+    n = g.nodes;
+  const D = new Float64Array(bb);
+  for (let i = 0; i < n; i++) {
+    const o = (rows[i] + self[i]) * bb,
+      b = i * bb;
+    for (let q = 0; q < bb; q++) D[q] = values[o + q];
+    for (let q = 0; q < dim; q++)
+      if (fixed[dim * i + q]) {
+        for (let f = 0; f < dim; f++) {
+          D[q * dim + f] = 0;
+          D[f * dim + q] = 0;
+        }
+      }
+    if (dim === 2) {
+      const det = D[0] * D[3] - D[1] * D[2];
+      if (!(Math.abs(det) > 0)) {
+        // One dof fixed (a roller, a symmetry edge): the block is singular, so invert the free dof on its own,
+        // as the 3D branch does. (Skipped, the node was never smoothed, and multigrid never converged)
+        for (let q = 0; q < dim; q++)
+          if (!fixed[dim * i + q] && D[q * dim + q] > 0) inv[b + q * dim + q] = 1 / D[q * dim + q];
+        continue;
+      }
+      inv[b] = D[3] / det;
+      inv[b + 1] = -D[1] / det;
+      inv[b + 2] = -D[2] / det;
+      inv[b + 3] = D[0] / det;
+    } else {
+      const c0 = D[4] * D[8] - D[5] * D[7],
+        c1 = D[5] * D[6] - D[3] * D[8],
+        c2 = D[3] * D[7] - D[4] * D[6],
+        det = D[0] * c0 + D[1] * c1 + D[2] * c2;
+      if (!(Math.abs(det) > 0)) {
+        // Some dofs fixed: invert what's left, dof by dof where the block is diagonal there
+        for (let q = 0; q < dim; q++)
+          if (!fixed[dim * i + q] && D[q * dim + q] > 0) inv[b + q * dim + q] = 1 / D[q * dim + q];
+        continue;
+      }
+      inv[b] = c0 / det;
+      inv[b + 1] = (D[2] * D[7] - D[1] * D[8]) / det;
+      inv[b + 2] = (D[1] * D[5] - D[2] * D[4]) / det;
+      inv[b + 3] = c1 / det;
+      inv[b + 4] = (D[0] * D[8] - D[2] * D[6]) / det;
+      inv[b + 5] = (D[2] * D[3] - D[0] * D[5]) / det;
+      inv[b + 6] = c2 / det;
+      inv[b + 7] = (D[1] * D[6] - D[0] * D[7]) / det;
+      inv[b + 8] = (D[0] * D[4] - D[1] * D[3]) / det;
+    }
+  }
+  return inv;
+}
+
+/**
  * The plain JavaScript backend: the operations the iterative solvers repeat, on Float64Arrays. Another backend
  * (WebGPU, TensorFlow.js) provides the same and is tested against this one (backend-suite.mjs).
  * operator(g, ke): every cell's stiffness is ke (a cell matrix, shared) times scale[cell]; or with cellMatrices, each
  * cell has its own matrix (cells × m × m), as multigrid's coarser grids do. The matrix is assembled, in blocks (a
  * node's rows: a dim × dim block for each node it shares a cell with), once for each scale array it is given (so one
  * changed in place needs a new operator), or once from the cells' own matrices; each product is then a plain sweep.
- * @type {{ name: string, precision: number, operator: (g: Grid, ke: Float64Array | null, cellMatrices?: Float64Array) => { multiply: (scale: Float64Array | null, x: Float64Array, y: Float64Array) => void, diagonal: (scale: Float64Array | null, d: Float64Array) => void }, dot: (a: Float64Array, b: Float64Array) => number, axpy: (a: number, x: Float64Array, y: Float64Array) => void }}
+ * An operator may also have smooth(scale, fixed, r, x): one symmetric sweep on K x = r, in place, fixed dofs left as
+ * they are (here: symmetric Gauss-Seidel through the nodes' blocks). Multigrid smooths with it where it is there, and
+ * with damped Jacobi sweeps (more iterations) where it isn't; it must be symmetric, as multigrid preconditions
+ * conjugate gradients. backend-suite.mjs checks it.
+ * @type {{ name: string, precision: number, operator: (g: Grid, ke: Float64Array | null, cellMatrices?: Float64Array) => { multiply: (scale: Float64Array | null, x: Float64Array, y: Float64Array) => void, diagonal: (scale: Float64Array | null, d: Float64Array) => void, smooth?: (scale: Float64Array | null, fixed: Uint8Array, r: Float64Array, x: Float64Array) => void }, dot: (a: Float64Array, b: Float64Array) => number, axpy: (a: number, x: Float64Array, y: Float64Array) => void }}
  */
 export const jsBackend = {
   name: 'js',
@@ -195,65 +265,17 @@ export const jsBackend = {
         assembledFor = scale;
       }
     };
-    // Each node's diagonal block, inverted, with fixed dofs left out (their rows and columns zero, so they don't move);
-    // a node with nothing round it (no stiffness) doesn't move either. Kept until the values or the fixed dofs change.
+    // Each node's diagonal block, inverted (blockInverses), kept until the values or the fixed dofs change. (By the
+    // scale they were assembled for: values reassembled for another scale are the same array, so its identity said
+    // nothing)
     let invFor = null,
-      invValues = null,
+      invScale = null,
       inv = null;
     function inverses(fixed) {
-      if (inv && invFor === fixed && invValues === values) return inv;
-      const { rows, self } = pat,
-        n = g.nodes;
-      inv = new Float64Array(n * bb);
+      if (inv && invFor === fixed && invScale === assembledFor) return inv;
+      inv = blockInverses(g, pat, values, fixed);
       invFor = fixed;
-      invValues = values;
-      const D = new Float64Array(bb);
-      for (let i = 0; i < n; i++) {
-        const o = (rows[i] + self[i]) * bb,
-          b = i * bb;
-        for (let q = 0; q < bb; q++) D[q] = values[o + q];
-        for (let q = 0; q < dim; q++)
-          if (fixed[dim * i + q]) {
-            for (let f = 0; f < dim; f++) {
-              D[q * dim + f] = 0;
-              D[f * dim + q] = 0;
-            }
-          }
-        if (dim === 2) {
-          const det = D[0] * D[3] - D[1] * D[2];
-          if (!(Math.abs(det) > 0)) {
-            // One dof fixed (a roller, a symmetry edge): the block is singular, so invert the free dof on its own,
-            // as the 3D branch does. (Skipped, the node was never smoothed, and multigrid never converged)
-            for (let q = 0; q < dim; q++)
-              if (!fixed[dim * i + q] && D[q * dim + q] > 0) inv[b + q * dim + q] = 1 / D[q * dim + q];
-            continue;
-          }
-          inv[b] = D[3] / det;
-          inv[b + 1] = -D[1] / det;
-          inv[b + 2] = -D[2] / det;
-          inv[b + 3] = D[0] / det;
-        } else {
-          const c0 = D[4] * D[8] - D[5] * D[7],
-            c1 = D[5] * D[6] - D[3] * D[8],
-            c2 = D[3] * D[7] - D[4] * D[6],
-            det = D[0] * c0 + D[1] * c1 + D[2] * c2;
-          if (!(Math.abs(det) > 0)) {
-            // Some dofs fixed: invert what's left, dof by dof where the block is diagonal there
-            for (let q = 0; q < dim; q++)
-              if (!fixed[dim * i + q] && D[q * dim + q] > 0) inv[b + q * dim + q] = 1 / D[q * dim + q];
-            continue;
-          }
-          inv[b] = c0 / det;
-          inv[b + 1] = (D[2] * D[7] - D[1] * D[8]) / det;
-          inv[b + 2] = (D[1] * D[5] - D[2] * D[4]) / det;
-          inv[b + 3] = c1 / det;
-          inv[b + 4] = (D[0] * D[8] - D[2] * D[6]) / det;
-          inv[b + 5] = (D[2] * D[3] - D[0] * D[5]) / det;
-          inv[b + 6] = c2 / det;
-          inv[b + 7] = (D[1] * D[6] - D[0] * D[7]) / det;
-          inv[b + 8] = (D[0] * D[4] - D[1] * D[3]) / det;
-        }
-      }
+      invScale = assembledFor;
       return inv;
     }
     return {
