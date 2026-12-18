@@ -13,6 +13,7 @@ import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { threadsBackend } from '@rulecad/fea/threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
+import { slowSolve } from './fe-note.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet, resolve } from './rules.mjs';
 import { isPlainName } from './names.mjs';
@@ -1101,7 +1102,8 @@ function solveSmall(A, b) {
  * The FE itself, in the motor's frame (the mounting face at z = 0, the shaft along z). tris: the part; holes: the screws'
  * [x, y]; hole: their diameter; held: boxes ({ lo, hi }) and balls ({ at, r }) where the part is held, or null for its
  * lowest face along `down`; weight: N at `centre`, along `down`; torque: N mm about z; tip: the shaft's tip.
- * @returns {{ deflection: number, stress: number, atHoles: boolean, cell: number, across: number, held: string } | { missing: string }}
+ * @returns {{ deflection: number, stress: number, atHoles: boolean, cell: number, across: number, held: string, slow?: string } | { missing: string }}
+ *   slow: the FE solver's warning, where it took the slow way
  */
 export function mountFE({
   tris,
@@ -1259,7 +1261,17 @@ export function mountFE({
       stress = st[e];
       atHoles = holes.some(([x, y]) => Math.hypot(p[0] - x, p[1] - y) <= grip + cell);
     }
-  const out = { deflection, relative: !!base, stress, atHoles, cell, across, held: heldBy, cells: g.cells };
+  const out = {
+    deflection,
+    relative: !!base,
+    stress,
+    atHoles,
+    cell,
+    across,
+    held: heldBy,
+    cells: g.cells,
+    ...(a.warning ? { slow: a.warning } : {}),
+  };
   writeCacheFile(file, JSON.stringify(out));
   return out;
 }
@@ -1348,6 +1360,7 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
       `${d.id}: mount not solved`,
       { code: 'motor.mount', at: S, refs },
     );
+  slowSolve(f, `${d.id} on ${other}: the mount`, fe.slow, null, refs);
   // The limit: the motor's own deflection (read and held above 0 when the assembly was built, issue #524), else the
   // printer's fit, else MOTOR_CHECK.mount_fit where the printer has no rule set or no fit
   let limit = MOTOR_CHECK.mount_fit.value,

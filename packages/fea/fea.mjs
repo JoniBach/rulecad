@@ -479,8 +479,10 @@ export function assemble(g, pat, cellMatrices, ke, scale, into) {
  * @param {{ scale: Float64Array, ke: Float64Array, fixed: Uint8Array, loads: Float64Array[], springs?: Float64Array, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, maxIter?: number, start?: Float64Array[] }} o
  *   springs: a stiffness added on each dof (N/mm), as a mechanism's input and output springs
  *   start: a first guess for the iterative solvers (the last solution, when solving again after a small change)
- * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], warning?: string }} warning: multigrid on a grid it couldn't halve far (slow); again: more
- *   loads on the same matrix (an adjoint), reusing its factor or preconditioner
+ * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number, warning?: string }} warning: multigrid on a grid it couldn't halve far (slow); again: more
+ *   loads on the same matrix (an adjoint), reusing its factor or preconditioner; levels: multigrid's grids, the given
+ *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves (see
+ *   padFor); the answer is for the grid given, the padding dropped.
  */
 export function solve(
   g,
@@ -519,6 +521,15 @@ export function solve(
       if (!Number.isFinite(l[i])) throw new Error(`load ${c + 1} has a force that isn't a number`);
   });
   if (!fixed.some((f) => f)) throw new Error('nothing is held: fix at least one support, or the part just moves');
+  if (method === 'mg') {
+    const pad = padFor(g);
+    if (pad) return solvePadded(g, pad, { scale, ke, fixed, loads, springs, backend, tol, maxIter, start });
+  }
+  return iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, maxIter, start });
+}
+
+// The solve itself, on what solve() has checked (or on a padded grid, whose empty cells have no stiffness at all)
+function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, maxIter, start }) {
   const held = (ls) =>
     ls.map((l) => {
       const c = Float64Array.from(l);
@@ -559,8 +570,74 @@ export function solve(
   return {
     ...conjugateGradients(g, { scale, fixed, loads: held(loads), backend, tol, maxIter, start, precondition, op }),
     again,
+    ...(method === 'mg' ? { levels: hierarchy(g).grids.length } : {}),
     ...(warning ? { warning } : {}),
   };
+}
+
+// Multigrid on a grid with an odd side: the side can't be halved, so the hierarchy stopped there and its coarsest grid,
+// solved directly, was nearly all the work (41 × 21 × 21 cells took 164 s and 850 MB, 40 × 20 × 20 one second). Such a
+// grid is padded on its far sides with empty cells (no stiffness, no loads, every node they alone touch held), so each
+// side is a multiple of 2, 4 or 8: the fewest halvings that bring the grid down to a direct solve's size (COARSEST
+// unknowns), and at most three, a multiple of 8. The cells of the grid given are the same cells, so the answer is the
+// same to the solver's tolerance; it is handed back on the grid given. A grid whose sides are all even is left as it
+// is, so its answers don't move at all. The padded grid, and where each node lands on it, are kept for the grid.
+const pads = new WeakMap();
+function padFor(g) {
+  if (pads.has(g)) return pads.get(g);
+  const sides = g.dim === 3 ? [g.nx, g.ny, g.nz] : [g.nx, g.ny];
+  let out = null;
+  if (g.dofs > COARSEST && sides.some((s) => s % 2)) {
+    const unknowns = (q) => g.dim * sides.reduce((t, s) => t * (Math.ceil(s / q) + 1), 1);
+    let q = 2;
+    while (q < 8 && unknowns(q) > COARSEST) q *= 2;
+    const [nx, ny, nz] = sides.map((s) => Math.ceil(s / q) * q),
+      G = grid({ nx, ny, ...(g.dim === 3 ? { nz } : {}), h: g.h }),
+      nk = g.dim === 3 ? g.nz : 0,
+      node = new Int32Array(g.nodes),
+      cell = new Int32Array(g.cells);
+    for (let k = 0; k <= nk; k++)
+      for (let j = 0; j <= g.ny; j++)
+        for (let i = 0; i <= g.nx; i++)
+          node[g.dim === 3 ? g.node(i, j, k) : g.node(i, j)] = g.dim === 3 ? G.node(i, j, k) : G.node(i, j);
+    for (let e = 0; e < g.cells; e++) {
+      const i = e % g.nx,
+        j = Math.floor(e / g.nx) % g.ny,
+        k = Math.floor(e / (g.nx * g.ny));
+      cell[e] = (k * G.ny + j) * G.nx + i;
+    }
+    out = { G, node, cell };
+  }
+  pads.set(g, out);
+  return out;
+}
+
+function solvePadded(g, { G, node, cell }, { scale, fixed, loads, springs, start, ...o }) {
+  const dim = g.dim,
+    into = (x) => {
+      const y = new Float64Array(G.dofs);
+      for (let n = 0; n < g.nodes; n++) for (let d = 0; d < dim; d++) y[dim * node[n] + d] = x[dim * n + d];
+      return y;
+    },
+    back = (y) => {
+      const x = new Float64Array(g.dofs);
+      for (let n = 0; n < g.nodes; n++) for (let d = 0; d < dim; d++) x[dim * n + d] = y[dim * node[n] + d];
+      return x;
+    };
+  const Scale = new Float64Array(G.cells), // the padding: 0, no stiffness
+    Fixed = new Uint8Array(G.dofs).fill(1); // a node only the padding touches is held: otherwise free, with nothing to stiffen it
+  for (let e = 0; e < g.cells; e++) Scale[cell[e]] = scale[e];
+  for (let n = 0; n < g.nodes; n++) for (let d = 0; d < dim; d++) Fixed[dim * node[n] + d] = fixed[dim * n + d];
+  const r = iterate(G, {
+    ...o,
+    method: 'mg',
+    scale: Scale,
+    fixed: Fixed,
+    loads: loads.map(into),
+    springs: springs && into(springs),
+    start: start && start.map((x) => x && into(x)),
+  });
+  return { ...r, u: r.u.map(back), again: (ls) => r.again(ls.map(into)).map(back) };
 }
 
 // The banded Cholesky factor of K (cells' matrices: ke × scale, or each its own), fixed dofs as identity rows. Lenient
@@ -1343,8 +1420,8 @@ function coarsePeak(g, density, surface, centre, load, loads) {
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
  * thickness; in 3D thickness is not used.
  * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
- * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: { level: 'warn', text: string, code: string, values: { surface: number, centre: number, cells: number, need: number, load: number }, at: number[], box: { lo: number[], hi: number[] } }[], deflection: { most: number, at: number[] }[] }}
- *   compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
+ * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: { level: 'warn', text: string, code: string, values: { surface: number, centre: number, cells: number, need: number, load: number }, at: number[], box: { lo: number[], hi: number[] } }[], deflection: { most: number, at: number[] }[], warning?: string }}
+ *   warning: the solver's (solve()), handed on: multigrid on a grid it couldn't halve far, so slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
  *   (MPa) at its centre, which reads bending stress low by about one cell's share of the member's depth (27% at 4
  *   cells through, 10% at 10). surface: each solid cell's von Mises stress at its surface, the largest of its corners'
  *   (surfaceStress): within 2% of beam theory at 4 cells through; use it for strength. findings: a warning
@@ -1387,7 +1464,7 @@ export function analyse({
     ke = cellStiffness(nu, g.dim);
   const modulus = Float64Array.from(density, (x) => Emin + Math.pow(x, penal) * (E - Emin));
   const scale = modulus.map((mod) => mod * (g.dim === 3 ? g.h : thickness));
-  const { u } = solve(g, { scale, ke, fixed, loads, method, backend });
+  const { u, warning } = solve(g, { scale, ke, fixed, loads, method, backend });
   const solidNode = new Uint8Array(g.nodes),
     corners = CORNERS[g.dim].length;
   for (let e = 0; e < density.length; e++)
@@ -1482,6 +1559,7 @@ export function analyse({
         }
       return { most, at };
     }),
+    ...(warning ? { warning } : {}),
   };
 }
 

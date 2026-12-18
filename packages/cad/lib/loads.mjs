@@ -8,6 +8,7 @@ import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
+import { slowSolve } from './fe-note.mjs';
 import { paths } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
@@ -156,7 +157,8 @@ function bearingMargin(rows, loads) {
  * @param {number} modulus its material's stiffness, MPa
  * @param {number} nu its material's Poisson's ratio
  * @param {number} cell the FE cells' size, mm
- * @returns {{ stress: number, deflection?: number, thin?: boolean }}
+ * @returns {{ stress: number, deflection?: number, thin?: boolean, slow?: string }} slow: the FE solver's warning, where
+ *   it took the slow way
  */
 export function clipStress(tris, force, modulus, nu, cell) {
   const file = paths.cache('clip', feKey('clip', [tris, force, modulus, nu, cell])),
@@ -189,7 +191,7 @@ export function clipStress(tris, force, modulus, nu, cell) {
   // clip 10 to 30% low on cells this size
   let most = 0;
   for (let e = 0; e < density.length; e++) if (density[e] >= 0.5 && a.surface[0][e] > most) most = a.surface[0][e];
-  const out = { stress: most, deflection: a.deflection[0].most };
+  const out = { stress: most, deflection: a.deflection[0].most, ...(a.warning ? { slow: a.warning } : {}) };
   writeCacheFile(file, JSON.stringify(out));
   return out;
 }
@@ -274,6 +276,10 @@ export function momentChecks(s, f, helpers, masses) {
         const tris = parts.flatMap((x) => x.triangles),
           r = clipStress(tris, scale(L.Z, -share), mat?.modulus ?? 2500, mat?.poisson ?? 0.36, cell);
         if (!worstClip || r.stress > worstClip.stress) worstClip = { id, ...r };
+        slowSolve(f, `${j.id}: clip ${id}`, r.slow, `"cell" on the joint's support (${cell} mm)`, {
+          ...refs,
+          clip: id,
+        });
       }
       const strength = mat?.strength ?? 30,
         margin = strength / worstClip.stress,
@@ -311,7 +317,8 @@ export function momentChecks(s, f, helpers, masses) {
  * @param {number} E its material's stiffness, MPa
  * @param {number} nu its material's Poisson's ratio
  * @param {number} cell the FE cells' size, mm
- * @returns {{ deflection: number, stress?: number, cell: number, missing?: boolean }}
+ * @returns {{ deflection: number, stress?: number, cell: number, missing?: boolean, slow?: string }} slow: the FE
+ *   solver's warning, where it took the slow way
  */
 export function linkFE(tris, O, far, force, E, nu, cell) {
   const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell])),
@@ -348,6 +355,7 @@ export function linkFE(tris, O, far, force, E, nu, cell) {
       // its peak stress at the surface (fea's analyse().surface), not at the cells' centres, which read it low
       stress: Array.from(a.surface[0]).reduce((m, x, e) => (density[e] >= 0.5 && x > m ? x : m), 0),
       cell,
+      ...(a.warning ? { slow: a.warning } : {}),
     };
   writeCacheFile(file, JSON.stringify(out));
   return out;
@@ -393,6 +401,7 @@ export function deflectionChecks(s, f, helpers, masses) {
   const far = reached.reduce((a, b) => (lever(b) > lever(a) ? b : a)),
     near = reached.reduce((a, b) => (lever(b) < lever(a) ? b : a));
   const links = motion.joints.filter((j) => c.names.includes(j.id));
+  const slowSaid = new Set(); // links whose FE solver said it took the slow way, said once each
   const at = (x, label) => {
     const v = jointValues(motion, chainSet(motion, c.names, x.q)),
       W = placeItems(motion, v),
@@ -450,6 +459,12 @@ export function deflectionChecks(s, f, helpers, masses) {
         beyondLength = norm(sub(tool, end)),
         drop = fe.deflection + (1.5 * fe.deflection * beyondLength) / L;
       total += drop;
+      if (fe.slow && !slowSaid.has(j.id)) {
+        slowSaid.add(j.id); // (once a link, though it is bent at full stretch and folded)
+        slowSolve(f, `link ${ids[j.child]}`, fe.slow, `"linkCell" on ${j.id}'s support (${n3(fe.cell, 2)} mm)`, {
+          joint: j.id,
+        });
+      }
       if (m > carried) [carried, counted] = [m, massesCounted(on)]; // (the first link's: it carries all the rest)
       rows.push({ link: ids[j.child], deflection: fe.deflection, at_tool: drop, cell: fe.cell, stress: fe.stress });
     });
