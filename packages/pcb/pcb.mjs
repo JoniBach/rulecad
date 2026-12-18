@@ -3874,7 +3874,7 @@ export async function fabFiles(json, name, { source } = {}) {
     stringifyGerberCommandLayers,
     convertSoupToExcellonDrillCommands,
     stringifyExcellonDrill,
-  } = await import('circuit-json-to-gerber');
+  } = await import('./vendor/circuit-json-to-gerber/dist/index.js'); // (tscircuit's writer, copied as published: vendor/README.md)
   const { convertCircuitJsonToPickAndPlaceCsv } = await import('circuit-json-to-pnp-csv');
   const out = {};
   for (const [layer, text] of Object.entries(stringifyGerberCommandLayers(convertSoupToGerberCommands(json)))) {

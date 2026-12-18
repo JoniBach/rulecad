@@ -2236,7 +2236,9 @@ The analysis is a design aid, not engineering sign-off: anything that could hurt
 
 A circuit board is an object whose .json says `"engine": "pcb"`. Its `main(v)` returns a
 [tscircuit](https://github.com/tscircuit/tscircuit) board (circuits as code, from npm) built with `v.pcb`
-(`@rulecad/pcb`: `npm install @rulecad/pcb` in the workspace); the build runs it into Circuit JSON, and the bare board, drilled, becomes a part, so
+(`@rulecad/pcb`: `npm install @rulecad/pcb` in the workspace, and for a board that leaves connections to the
+autorouter, `npm install @tscircuit/capacity-autorouter@0.0.982` beside it, as pcb's README says); the build runs it into
+Circuit JSON, and the bare board, drilled, becomes a part, so
 previews, links, `cad show` and fit assemblies work as for printed parts. The copper (tracks, pads, vias) is drawn in the
 2D views, not in 3D.
 

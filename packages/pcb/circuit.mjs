@@ -2723,6 +2723,57 @@ function solve(solver, work, until) {
   }
 }
 
+// The autorouter is installed on its own, beside pcb (an optional peer in pcb's package.json): it brings a large tree of
+// packages, one fetched from GitHub, and only a board with connections the rules don't draw loads it. Missing, a board
+// that needs it says so, with the exact install line (the version pcb is tested with, which its peer range names).
+// Another version, installed in its place, is refused rather than used: npm only warns about it, and the tracks it
+// draws are not the ones pcb's tests and the route cache's boards were checked with.
+export const ROUTER = '@tscircuit/capacity-autorouter';
+/**
+ * The version of the autorouter installed where pcb finds it, or null when its package.json can't be read.
+ * @returns {Promise<string | null>}
+ */
+async function installedRouterVersion() {
+  const { createRequire } = await import('node:module');
+  try {
+    return createRequire(import.meta.url)(`${ROUTER}/package.json`).version ?? null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * The autorouter's module, or an error that says how to install it when it isn't installed, or is installed at another
+ * version than the one pcb names as its peer.
+ * @param {() => Promise<any>} [load] how to load it (a test passes its own)
+ * @param {() => Promise<string | null>} [installed] the installed router's version (a test passes its own)
+ * @returns {Promise<any>}
+ */
+export async function loadRouter(
+  load = () => import('@tscircuit/capacity-autorouter'),
+  installed = installedRouterVersion,
+) {
+  const { default: pj } = await import('./package.json', { with: { type: 'json' } }),
+    want = pj.peerDependencies[ROUTER],
+    line = `npm install ${ROUTER}@${want}  in the same folder you installed @rulecad/pcb, and build again`;
+  let router;
+  try {
+    router = await load();
+  } catch (e) {
+    // (only the router itself missing: a router that is there but fails to load says why, as it is)
+    if (e?.code !== 'ERR_MODULE_NOT_FOUND' || !String(e.message).includes(`'${ROUTER}'`)) throw e;
+    throw new Error(
+      `this board has connections left for the autorouter to draw, and the autorouter isn't installed (it comes separately from @rulecad/pcb): run  ${line}`,
+      { cause: e },
+    );
+  }
+  const have = await installed();
+  if (have !== want)
+    throw new Error(
+      `this board has connections left for the autorouter to draw, and the autorouter installed is ${have ? `version ${have}` : 'of a version that cannot be read'}, where @rulecad/pcb draws with version ${want}, the one its boards are checked with: run  ${line}`,
+    );
+  return router;
+}
+
 // work: a repair's count of the router's steps, { steps }, shared by every pipeline it tries, bounded by repairLimits;
 // a first route has none, and runs as long as the router does
 async function routeOnce(json, toRoute, board, work = null) {
@@ -2733,7 +2784,7 @@ async function routeOnce(json, toRoute, board, work = null) {
     throw new Error(
       `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
     );
-  const router = await import('@tscircuit/capacity-autorouter');
+  const router = await loadRouter();
   const srj = await routeInput(json, toRoute, board);
   // The router's own pipeline first. If it gives up, one of its later stages throws (its via clean-up can, on a crowded
   // two-sided board: "a layer transition without a via"), or what it hands back fails here (a pad left without a

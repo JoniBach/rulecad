@@ -392,8 +392,24 @@ const ENGINE_LIBS = [
   '@tscircuit/checks',
   'schematic-symbols',
 ];
+// (the autorouter is installed on its own, beside pcb, and only boards with connections left to route need it: one that
+// isn't installed is named as such, and a board that needs it says so when it is built)
+/**
+ * A board library's version as the engine records it, or 'not installed'.
+ * @param {string} name the package's name
+ * @param {string} from where to look from (a file URL)
+ * @returns {string}
+ */
+export function engineLibVersion(name, from) {
+  try {
+    return packageVersion(name, from);
+  } catch (e) {
+    if (e?.code === 'MODULE_NOT_FOUND' || e?.code === 'ERR_MODULE_NOT_FOUND') return 'not installed';
+    throw e;
+  }
+}
 const engineLibs = () =>
-  ENGINE_LIBS.map((n) => `${n}@${packageVersion(n, import.meta.resolve('@rulecad/pcb'))}`).join(' ');
+  ENGINE_LIBS.map((n) => `${n}@${engineLibVersion(n, import.meta.resolve('@rulecad/pcb'))}`).join(' ');
 const engineHash = (code) =>
   crypto.createHash('sha256').update(`${code.trimEnd()}\n${engineLibs()}`).digest('hex').slice(0, 16);
 // The board engine's code: @rulecad/pcb's modules, and @rulecad/smooth's, which a board's build runs too (smoothing its
