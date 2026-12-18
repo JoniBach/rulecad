@@ -96,6 +96,13 @@ add('crushRibs that cross', () =>
     protrude: 0.3,
   }),
 );
+// A cable's plug and overmould (plug(): a reference solid, one closed piece), flat and round, every way in
+const usbc = { plug_width: 8.25, plug_height: 2.4, plug_length: 6.65, overmould_width: 12.35, overmould_height: 6.5 },
+  barrel = { plug_diameter: 5.5, plug_length: 9.5, overmould_diameter: 10, overmould_length: 20 };
+for (const into of DIRECTIONS) {
+  add(`plug usb-c ${into}`, () => S.plug(usbc, { into, length: 20, at: [1, 2, 3] }));
+  add(`plug barrel ${into}`, () => S.plug(barrel, { into }));
+}
 add('nutTrap T8', () => S.nutTrap(t8nut, { printer }));
 add('nutTrap T8, shallow, screws given', () => S.nutTrap(t8nut, { printer, hole: 3.2, depth: 8, at: [1, 2, 20] }));
 add('nutTrap, six screws', () => S.nutTrap({ ...t8nut, hole_count: 6, hole_circle: 17 }, { printer }));

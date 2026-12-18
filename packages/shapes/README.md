@@ -146,7 +146,11 @@ wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y
 - A nut pocket going up from the bed gets a 45° hexagonal roof to the hole; across a part, a flat top as long as the
   hexagon's side, and given `bridge`, a longer one rises at 45° from each end to a flat that wide (`@rulecad/fixings`
   gives 0.8 of the printer's bridge, for a margin).
-- An opening wider than the printer's `bridge` rises at 45° each side to a flat that wide.
+- A wall opening is centred on `at`: `at` is the middle of the opening's square part on the face it enters by, so the
+  opening runs `height / 2` below `at` and `height / 2` above it. Wider than the printer's `bridge`, its roof then rises
+  at 45° each side to a flat that wide, a further `(width - bridge) / 2` above. The opening above, 12.75 wide and 6.9
+  tall with a 5 mm bridge, reaches from 3.45 below `at` to 3.45 + 3.875 = 7.325 above it. Put `at` on the centre of
+  what passes through (a plug's), never on the opening's bottom edge: there it sits 3.45 mm low.
 - A crush rib's centre sits `radius - protrude` behind the wall, so `protrude` is at most `radius`: further out, the
   rib would float clear of the wall. `z` runs low to high. A countersink's head is wider than its hole, and a nut
   pocket's hole narrower than its flats; anything else is refused by name.
@@ -154,6 +158,27 @@ wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y
 - Every solid here is closed: each edge of each face has exactly one edge running back along it, so Manifold reads it
   and slicers need not repair it. A cutter with steps (a countersink, a bearing's seat, an LM8UU's pocket) is one
   outline, turned about its axis or with a teardrop section along it, not a union of overlapping pieces.
+
+## Cable plugs: checking a port
+
+A port is only right if the cable's plug goes through it, so check it by fitting the plug. `plug(set, { at, into })`
+draws a cable's plug pushed home in its socket, as a reference solid (never printed), from a connector's rule set in
+`@rulecad/rules`: `usb-c`, `usb-a`, `micro-usb` or `barrel-jack-5-5`. `at` is the centre of the socket's mouth and
+`into` the way the plug goes in: its metal shell runs on into the socket and its overmould (the moulded grip, at the
+largest size the connector's rules allow) back out of the mouth, `length` long (the set's `overmould_length` unless
+given). A flat plug lies flat whichever way it goes in. The overmould's front face is drawn at the mouth, a little
+deeper than a real plug goes, so a recessed port passes only with room to spare.
+
+```js
+// a USB-C port, centred on the socket's mouth, the overmould and the printer's fit each side (uses: ['usb-c', 'x1c'])
+const c = v['usb-c'], at = [x, 0, z]
+wallOpening({ width: c.overmould_width + 2 * v.x1c.fit, height: c.overmould_height + 2 * v.x1c.fit, depth: v.wall, at, into: '+y', bridge: v.x1c.bridge })
+plug(c, { at: [x, v.wall, z], into: '+y' }) // in a reference object, fitted against the case with min the printer's fit
+```
+
+The example enclosure `usb-box` (examples/bench, project enclosures) does this: its assembly fits the plug through the
+box's port, so `cad check` fails a port placed wrong. The USB-C figures are the USB-IF's; the others are community
+figures or estimates until measured, so measure your own cables.
 
 ## Booleans: JSCAD or Manifold
 

@@ -118,6 +118,10 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 - To check how parts go together, make a `fit` assembly with the thing it fits as a `reference` object, and `fits`
   with ranges from rules. An overlap or gap outside its range is a finding: report it with the numbers, and never
   widen a range to make it pass without saying why.
+- Check every opening by fitting what passes through it: a port's plug, a switch's cap, a cable. For a cable, draw its
+  plug as a `reference` object with `v.shapes.plug(v['usb-c'], { at, into })` (sets `usb-c`, `usb-a`, `micro-usb`,
+  `barrel-jack-5-5`; `at` the socket's mouth) and fit it against the case with `min` the printer's fit. `wallOpening`'s
+  `at` is the opening's centre, not its bottom edge.
 - Build bigger things from checked assemblies used as items, rather than placing their objects again.
 - Things that move are one assembly with joints and poses, not a copy per position: give the objects anchors, join
   them with joints, name the positions in `poses`, and run `cad check --sweep` to find where parts collide on the way.

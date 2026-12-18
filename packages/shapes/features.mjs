@@ -15,7 +15,12 @@
 //     a point on the wall (at: [[x, y], …]) facing into the pocket (into: [[nx, ny], …], unit vectors), from z[0] to z[1]
 //   wallOpening({ width, height, depth, at, into })   a square-cornered opening through an upright wall (into ±x or ±y),
 //     from the point at on its face (centred), depth into it. Its top is a bridge as wide as the opening: given the
-//     printer's bridge, a wider one rises at 45° each side to a flat that wide (height is the square part)
+//     printer's bridge, a wider one rises at 45° each side to a flat that wide (height is the square part): its top is
+//     height / 2 + (width - bridge) / 2 above at, its bottom height / 2 below it
+//   plug(set, { at, into, length })   a cable's plug pushed home in its socket, from a connector's rule set (usb-c,
+//     usb-a, micro-usb, barrel-jack-5-5): not a cutter but a reference solid, to fit a case's port against. at is the
+//     centre of the socket's mouth, into the way the plug goes in: its metal shell runs on into the socket, its
+//     overmould (the moulded grip) back out from the mouth, `length` long
 import jscad from '@jscad/modeling';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
@@ -157,7 +162,11 @@ export function crushRibs({ at, into, z, radius, protrude }) {
   );
 }
 
-/** A square-cornered opening through an upright wall, centred on at (a cable's plug, a switch). */
+/**
+ * A square-cornered opening through an upright wall (a cable's plug, a switch), centred on at: at is the middle of the
+ * opening's square part on the face it enters by, so its bottom is height / 2 below at. Wider than the printer's bridge,
+ * its roof rises a further (width - bridge) / 2 above height / 2.
+ */
 export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y', bridge }) {
   sizes('wallOpening', { width, height, depth, ...(bridge != null ? { bridge } : {}) });
   if (!across(into)) throw new Error('wallOpening goes through an upright wall: into ±x or ±y');
@@ -181,4 +190,58 @@ export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y',
     at.map((a, k) => a + off[k]),
     hull(box, top),
   );
+}
+
+// The overmould's front face sits at the socket's mouth: a real plug stops a little short of it (USB-C's about 0.45 mm),
+// so a plug drawn home this far reaches deeper into a recessed port than a real one, which is on the safe side
+/**
+ * A cable's plug pushed home in its socket, as a reference solid (never printed) for a fit against a case's port: its
+ * metal shell and, behind it, its overmould, the moulded grip a port must clear. The sizes come from a connector's
+ * rule set as a design reads it (`v['usb-c']`, `v['usb-a']`, `v['micro-usb']`, `v['barrel-jack-5-5']`): a flat plug
+ * gives plug_width and plug_height, a round one plug_diameter; the overmould is overmould_width and overmould_height,
+ * or overmould_diameter. Flat ones are drawn square-cornered and round ones round, each its full size all along: on the
+ * safe side of a real plug's rounded corners. A flat plug lies flat, its width across and its height up (z), whichever
+ * way it goes in; going in up or down (±z) its width is along x.
+ * @param {{ plug_width?: number, plug_height?: number, plug_diameter?: number, plug_length: number, overmould_width?: number, overmould_height?: number, overmould_diameter?: number, overmould_length?: number }} set
+ * @param {{ at?: number[], into?: '+x' | '-x' | '+y' | '-y' | '+z' | '-z', length?: number }} [o]
+ *   at: the centre of the socket's mouth (default the origin); into: the way the plug goes in (default +y); length:
+ *   how far the overmould runs back out of the mouth (default the set's overmould_length)
+ * @returns {object} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
+ *   .shell [width, height] as drawn
+ */
+export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
+  const what = 'plug';
+  if (!set || typeof set !== 'object')
+    throw new Error(`plug: give it a connector's rule set as the design reads it (v['usb-c']), not ${String(set)}`);
+  const round = set.plug_diameter != null,
+    roundGrip = set.overmould_diameter != null;
+  const shell = round ? [set.plug_diameter, set.plug_diameter] : [set.plug_width, set.plug_height],
+    grip = roundGrip ? [set.overmould_diameter, set.overmould_diameter] : [set.overmould_width, set.overmould_height],
+    reach = length ?? set.overmould_length;
+  sizes(what, {
+    ...(round ? { plug_diameter: shell[0] } : { plug_width: shell[0], plug_height: shell[1] }),
+    plug_length: set.plug_length,
+    ...(roundGrip ? { overmould_diameter: grip[0] } : { overmould_width: grip[0], overmould_height: grip[1] }),
+    [length != null ? 'length' : 'overmould_length']: reach,
+  });
+  if (shell[0] > grip[0] || shell[1] > grip[1])
+    throw new Error(
+      `plug: a ${shell[0]} x ${shell[1]} mm plug is bigger than its ${grip[0]} x ${grip[1]} mm overmould: check the rule set`,
+    );
+  if (!['+x', '-x', '+y', '-y', '+z', '-z'].includes(into))
+    throw new Error(`plug: into must be +x, -x, +y, -y, +z or -z (got ${into})`);
+  // Drawn going down from z = 0 (into the socket) and turned by along(): turned to ±x, the drawing's x is up, so a flat
+  // plug's height is drawn along x there; else along y
+  const flip = into.endsWith('x'),
+    sec = ([w, h]) => (flip ? [h, w] : [w, h]);
+  const L = set.plug_length,
+    // (the shell runs a little into the overmould, so the two are one solid once their seams are joined)
+    inGrip = Math.min(1, reach / 2);
+  const body = round
+    ? translate([0, 0, (inGrip - L) / 2], cylinder({ radius: shell[0] / 2, height: L + inGrip, segments: 48 }))
+    : translate([0, 0, (inGrip - L) / 2], cuboid({ size: [...sec(shell), L + inGrip] }));
+  const back = roundGrip
+    ? translate([0, 0, reach / 2], cylinder({ radius: grip[0] / 2, height: reach, segments: 48 }))
+    : translate([0, 0, reach / 2], cuboid({ size: [...sec(grip), reach] }));
+  return Object.assign(along(seal(union(body, back)), into, at), { overmould: grip, shell });
 }

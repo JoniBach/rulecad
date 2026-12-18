@@ -162,7 +162,7 @@ export const size = (g) => {
 };
 export { scale };
 export { outline, slab, shell, lid, dovetail, gabled, diamond, vents } from './enclosure.mjs';
-export { countersink, teardropHole, nutPocket, crushRibs, wallOpening } from './features.mjs';
+export { countersink, teardropHole, nutPocket, crushRibs, wallOpening, plug } from './features.mjs';
 export {
   seatSize,
   bearingSeat,
