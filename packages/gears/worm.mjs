@@ -214,7 +214,7 @@ function wheelGiven(what, p, form) {
 
 /**
  * The wheel a worm drives: a helical gear at the worm's lead angle, of the worm's hand, its transverse module the
- * worm's axial module. @param {object} wormSpec the worm's parameters @param {{ teeth: number, width: number, bore?: number, shift?: number }} p
+ * worm's axial module. @param {object} wormSpec the worm's parameters @param {{ teeth: number, width: number, bore?: number, shift?: number, chamfer?: number, tolerance?: number }} p (tolerance: as a helical gear's, mm)
  */
 export function wormWheel(wormSpec, p) {
   const w = wormModel(wormSpec);
@@ -230,6 +230,7 @@ export function wormWheel(wormSpec, p) {
     helix: w.leadAngle,
     hand: w.hand,
     chamfer: p.chamfer,
+    tolerance: p.tolerance,
   });
 }
 

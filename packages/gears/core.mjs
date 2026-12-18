@@ -285,9 +285,28 @@ export function rackModel(p) {
 
 // ---------- the outline ----------
 
-// How many points each piece of a tooth gets. The same for every tooth and every slice of a solid, so slices loft
-// point to point.
-const N = { root: 3, fillet: 6, flank: 14, round: 4, tip: 3 };
+// How many points each piece of a tooth gets. A solid's: as few as keep every straight edge between them within the
+// tolerance of the true curve (0.01 mm unless the gear's `tolerance` says otherwise), counted once for a gear and then
+// the same for every tooth and every slice, so slices loft point to point. (They were once FINE's, whatever the gear's
+// size: 7,196 polygons for a 20-tooth spur of module 1, and slicing, fit, booleans and the build cache paid for them.)
+// An outline in 2D (spurProfile and the others) keeps FINE's unless given a tolerance: contact() measures backlash on
+// it to a hundredth of a millimetre, toothStress() grids it, and the diagrams draw it, all finer than a print needs.
+const TOLERANCE = 0.01;
+const FINE = { root: 3, fillet: 6, flank: 14, round: 4, tip: 3 };
+// The tolerance a gear's parameters ask for: mm, from 0.001 (finer than any printer) to 0.1 (coarser shows on the
+// teeth); or, given none, the default (a solid's) or null (FINE's counts: an outline's). Checked here, not with the
+// shared parameters: planetary() takes a `tolerance` of its own, a ratio's.
+function toleranceOf(what, p, otherwise = TOLERANCE) {
+  if (p?.tolerance == null) return otherwise;
+  return between(
+    what,
+    'tolerance',
+    p.tolerance,
+    0.001,
+    0.1,
+    ' mm (how far the drawn teeth may stray from their true curves)',
+  );
+}
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // The nearest point of the flank to c: a scan, then a golden-section search round the best
@@ -326,9 +345,11 @@ function arc(c, a, b, n) {
     return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)];
   });
 }
-// n points along a curve from q0 to q1, evenly spaced along its length, q0 included and q1 not
-function along(curve, q0, q1, n) {
-  const fine = Array.from({ length: 121 }, (_, i) => curve(q0 + ((q1 - q0) * i) / 120)),
+// The parameters of n points along a curve from q0 to q1, evenly spaced along its length, q0 included and q1 not
+// (each found on the curve itself, so every point lies on it)
+function alongAt(curve, q0, q1, n) {
+  const qs = Array.from({ length: 121 }, (_, i) => q0 + ((q1 - q0) * i) / 120),
+    fine = qs.map(curve),
     at = [0];
   for (let i = 1; i < fine.length; i++) at.push(at[i - 1] + dist(fine[i], fine[i - 1]));
   const total = at.at(-1),
@@ -337,16 +358,52 @@ function along(curve, q0, q1, n) {
     const want = (total * k) / n;
     while (j < fine.length - 2 && at[j + 1] < want) j++;
     const f = (want - at[j]) / (at[j + 1] - at[j] || 1);
-    out.push([fine[j][0] + f * (fine[j + 1][0] - fine[j][0]), fine[j][1] + f * (fine[j + 1][1] - fine[j][1])]);
+    out.push(qs[j] + f * (qs[j + 1] - qs[j]));
   }
   return out;
+}
+// n points along a curve from q0 to q1, evenly spaced along its length, q0 included and q1 not
+const along = (curve, q0, q1, n) => alongAt(curve, q0, q1, n).map(curve);
+// How far a point is from the straight edge a to b
+function offEdge(p, a, b) {
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1],
+    l2 = dx * dx + dy * dy,
+    t = l2 > 0 ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+// The fewest points (1 or more) that draw a curve from q0 to q1 within tol: at(n) gives their parameters, q0 included
+// and q1 not, and each edge between them is held to the curve at 16 places along it
+function enough(curve, q0, q1, tol, at = (n) => Array.from({ length: n }, (_, i) => q0 + ((q1 - q0) * i) / n)) {
+  for (let n = 1; n < 400; n++) {
+    const qs = [...at(n), q1];
+    let worst = 0;
+    for (let i = 0; i + 1 < qs.length && worst <= tol; i++) {
+      const a = curve(qs[i]),
+        b = curve(qs[i + 1]);
+      for (let k = 1; k < 16; k++)
+        worst = Math.max(worst, offEdge(curve(qs[i] + ((qs[i + 1] - qs[i]) * k) / 16), a, b));
+    }
+    if (worst <= tol) return n;
+  }
+  return 400;
+}
+// A circle's arc about c from a to b (the short way), as a curve over 0 to 1
+function arcCurve(c, a, b) {
+  const r = dist(a, c),
+    a0 = Math.atan2(a[1] - c[1], a[0] - c[0]);
+  let d = Math.atan2(b[1] - c[1], b[0] - c[0]) - a0;
+  while (d > Math.PI) d -= TAU;
+  while (d < -Math.PI) d += TAU;
+  return (t) => [c[0] + r * Math.cos(a0 + d * t), c[1] + r * Math.sin(a0 + d * t)];
 }
 
 // Half a tooth, from the middle of the space before it to the middle of its tip: the root, the fillet, the flank, the
 // tip's round and the tip. The same for a gear (t an angle, levels radii) and a rack (t along x, levels heights).
 // The fillet and the round are each a circle touching the flank and the root (or tip) circle; one that doesn't fit is
-// made smaller until it does, and its size is reported.
-function half(g) {
+// made smaller until it does, and its size is reported. Each piece gets as many points as keep it within tol, unless
+// counts (from the same gear drawn before, at another grow) say how many; with no tol, FINE's.
+function half(g, tol = null, counts = null) {
   const fit = (want, base, sign, tMid, tooth) => {
     // the circle's centre runs along a level ρ off the base circle (sign: outward from the root, inward from the tip)
     for (let rho = want, tries = 0; ; rho *= 0.8, tries++) {
@@ -377,8 +434,23 @@ function half(g) {
   const rootFoot = root ? root.foot : g.flank(g.q0);
   const rootT = root ? root.t : g.flankT(g.rootLevel),
     tipT = tip ? tip.t : g.flankT(g.tipLevel);
+  const rootCurve = (t) => g.point(t, g.rootLevel),
+    tipCurve = (t) => g.point(t, g.tipLevel),
+    filletCurve = root ? arcCurve(root.c, root.foot, root.touch) : null,
+    roundCurve = tip ? arcCurve(tip.c, tip.touch, tip.foot) : null;
+  const N =
+    counts ??
+    (tol == null
+      ? FINE
+      : {
+          root: enough(rootCurve, g.t0, rootT, tol),
+          fillet: root ? enough(filletCurve, 0, 1, tol) : 1,
+          flank: enough(g.flank, rootQ, tipQ, tol, (n) => alongAt(g.flank, rootQ, tipQ, n)),
+          round: tip ? enough(roundCurve, 0, 1, tol) : enough(g.flank, tipQ, g.q1, tol),
+          tip: enough(tipCurve, tipT, 0, tol),
+        });
   const pts = [
-    ...Array.from({ length: N.root }, (_, i) => g.point(g.t0 + ((rootT - g.t0) * i) / N.root, g.rootLevel)),
+    ...Array.from({ length: N.root }, (_, i) => rootCurve(g.t0 + ((rootT - g.t0) * i) / N.root)),
     ...(root
       ? arc(root.c, root.foot, root.touch, N.fillet)
       : Array(N.fillet)
@@ -388,14 +460,22 @@ function half(g) {
     ...(tip
       ? arc(tip.c, tip.touch, tip.foot, N.round)
       : Array.from({ length: N.round }, (_, i) => g.flank(tipQ + ((g.q1 - tipQ) * i) / N.round))),
-    ...Array.from({ length: N.tip }, (_, i) => g.point(tipT + ((0 - tipT) * i) / N.tip, g.tipLevel)),
+    ...Array.from({ length: N.tip }, (_, i) => tipCurve(tipT + ((0 - tipT) * i) / N.tip)),
   ];
-  return { pts, fillet: root ? root.rho : 0, round: tip ? tip.rho : 0, wantFillet: g.fillet, wantRound: g.round };
+  return {
+    pts,
+    counts: N,
+    fillet: root ? root.rho : 0,
+    round: tip ? tip.rho : 0,
+    wantFillet: g.fillet,
+    wantRound: g.round,
+  };
 }
 
 // A gear's (or an internal gear's spaces') outline: one loop, counter-clockwise, tooth 0 on +x. grow moves it outwards
-// by that much along its normal (an involute's offset is the same involute, thinner by grow / rb each side).
-function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0 }) {
+// by that much along its normal (an involute's offset is the same involute, thinner by grow / rb each side). tol and
+// counts: as half() takes them.
+function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0, tol = null, counts = null }) {
   s += (2 * grow * r) / rb;
   ra += grow;
   rf += grow;
@@ -408,18 +488,22 @@ function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0 }
     const h = hAt(rho);
     return [rho * Math.cos(h), -rho * Math.sin(h)];
   };
-  const h = half({
-    t0: -Math.PI / z,
-    rootLevel: rf,
-    tipLevel: ra,
-    q0: rLow,
-    q1: rHigh,
-    flank,
-    fillet,
-    round,
-    flankT: (rho) => -hAt(rho),
-    point: (t, rho) => [rho * Math.cos(t), rho * Math.sin(t)],
-  });
+  const h = half(
+    {
+      t0: -Math.PI / z,
+      rootLevel: rf,
+      tipLevel: ra,
+      q0: rLow,
+      q1: rHigh,
+      flank,
+      fillet,
+      round,
+      flankT: (rho) => -hAt(rho),
+      point: (t, rho) => [rho * Math.cos(t), rho * Math.sin(t)],
+    },
+    tol,
+    counts,
+  );
   const tooth = [
     ...h.pts,
     [ra, 0],
@@ -428,14 +512,14 @@ function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0 }
       .reverse()
       .map(([x, y]) => [x, -y]),
   ];
-  if (!Number.isInteger(z)) return { tooth, fillet: h.fillet, round: h.round };
+  if (!Number.isInteger(z)) return { tooth, counts: h.counts, fillet: h.fillet, round: h.round };
   const out = [];
   for (let k = 0; k < z; k++) {
     const c = Math.cos((TAU * k) / z),
       sn = Math.sin((TAU * k) / z);
     for (const [x, y] of tooth) out.push([x * c - y * sn, x * sn + y * c]);
   }
-  return { points: out, fillet: h.fillet, round: h.round };
+  return { points: out, counts: h.counts, fillet: h.fillet, round: h.round };
 }
 
 const circle = (d, n, grow = 0) =>
@@ -454,15 +538,24 @@ const reversed = (pts) => [...pts].reverse();
 
 /**
  * A spur gear's outline in 2D, as loops of [x, y] points (the first the outside, counter-clockwise; then holes,
- * clockwise), and the fillet and round it was drawn with (smaller than asked where the asked one didn't fit).
- * @param {GearSpec & { bore?: number, flat?: number }} p
+ * clockwise), and the fillet and round it was drawn with (smaller than asked where the asked one didn't fit). Drawn
+ * finely (30 points a half tooth) for measuring, or, given a `tolerance` (mm), with as few as keep within it of the
+ * true curves, as the solids are (0.01 mm theirs unless told).
+ * @param {GearSpec & { bore?: number, flat?: number, tolerance?: number }} p
  * @param {number} [grow] outwards along the outline's normal, mm (negative: inwards)
  */
 export function spurProfile(p, grow = 0) {
+  const { counts, ...out } = spurOutline(p, grow, toleranceOf('spurProfile', p, null));
+  return out;
+}
+// A spur gear's outline drawn within tol, or with the counts of points an earlier drawing of it had (a solid's slices)
+function spurOutline(p, grow, tol, counts = null) {
   const g = gearModel(p),
     r = g.pitch / 2,
     m = g.module;
   const l = loop({
+    tol,
+    counts,
     teeth: g.teeth,
     thickness: g.thickness,
     r,
@@ -484,11 +577,19 @@ export function spurProfile(p, grow = 0) {
       throw new Error(`spur: flat is how deep the bore's flat cuts, under half the bore (got ${p.flat})`);
     loops.push(reversed(bore(p.bore, p.flat, -grow)));
   }
-  return { loops, fillet: l.fillet, round: l.round, model: g };
+  return { loops, counts: l.counts, fillet: l.fillet, round: l.round, model: g };
 }
 
-/** An internal gear's outline: the rim (counter-clockwise), then the teeth's inner outline (clockwise). */
+/**
+ * An internal gear's outline: the rim (counter-clockwise), then the teeth's inner outline (clockwise); drawn finely,
+ * or within a `tolerance` (mm) given, as spurProfile.
+ * @param {GearSpec & { rim?: number, tolerance?: number }} p @param {number} [grow]
+ */
 export function internalProfile(p, grow = 0) {
+  const { counts, ...out } = internalOutline(p, grow, toleranceOf('internalProfile', p, null));
+  return out;
+}
+function internalOutline(p, grow, tol, counts = null) {
   const g = internalModel(p),
     r = g.pitch / 2,
     m = g.module;
@@ -504,16 +605,32 @@ export function internalProfile(p, grow = 0) {
     fillet: g.rack.tipRound * m,
     round: g.rack.rootFillet * m,
     grow: -grow,
+    tol,
+    counts,
   });
   // the ring's tooth 0 on +x: the spaces' loop has a space on +x, so turn it half a pitch
   const c = Math.cos(Math.PI / g.teeth),
     s = Math.sin(Math.PI / g.teeth),
     turned = l.points.map(([x, y]) => [x * c - y * s, x * s + y * c]);
-  return { loops: [circle(g.rim, 96, grow), reversed(turned)], fillet: l.round, round: l.fillet, model: g };
+  return {
+    loops: [circle(g.rim, 96, grow), reversed(turned)],
+    counts: l.counts,
+    fillet: l.round,
+    round: l.fillet,
+    model: g,
+  };
 }
 
-/** A rack's outline: one loop, counter-clockwise, its pitch line on y = 0, teeth up +y from x = 0. */
+/**
+ * A rack's outline: one loop, counter-clockwise, its pitch line on y = 0, teeth up +y from x = 0; drawn finely, or
+ * within a `tolerance` (mm) given, as spurProfile.
+ * @param {GearSpec & { height?: number, tolerance?: number }} p @param {number} [grow]
+ */
 export function rackProfile(p, grow = 0) {
+  const { counts, ...out } = rackOutline(p, grow, toleranceOf('rackProfile', p, null));
+  return out;
+}
+function rackOutline(p, grow, tol, counts = null) {
   const g = rackModel(p),
     m = g.module,
     a = g.pressureAngle * DEG,
@@ -523,18 +640,22 @@ export function rackProfile(p, grow = 0) {
     yr = g.rootLine + grow;
   const w = (y) => s / 2 - y * Math.tan(a); // half the tooth's width at height y
   const flank = (y) => [-w(y), y];
-  const h = half({
-    t0: -pitch / 2,
-    rootLevel: yr,
-    tipLevel: yt,
-    q0: yr,
-    q1: yt,
-    flank,
-    fillet: Math.max(1e-3, g.rack.rootFillet * m - grow),
-    round: Math.max(1e-3, g.rack.tipRound * m + grow),
-    flankT: (y) => -w(y),
-    point: (t, y) => [t, y],
-  });
+  const h = half(
+    {
+      t0: -pitch / 2,
+      rootLevel: yr,
+      tipLevel: yt,
+      q0: yr,
+      q1: yt,
+      flank,
+      fillet: Math.max(1e-3, g.rack.rootFillet * m - grow),
+      round: Math.max(1e-3, g.rack.tipRound * m + grow),
+      flankT: (y) => -w(y),
+      point: (t, y) => [t, y],
+    },
+    tol,
+    counts,
+  );
   const tooth = [
     ...h.pts,
     [0, yt],
@@ -547,24 +668,33 @@ export function rackProfile(p, grow = 0) {
   for (let k = 0; k < g.teeth; k++) for (const [x, y] of tooth) top.push([x + (k + 0.5) * pitch, y]);
   top.push([g.length, yr]);
   const bottom = yr - g.height - grow;
-  return { loops: [[[0, bottom], [g.length, bottom], ...reversed(top)]], fillet: h.fillet, round: h.round, model: g };
+  return {
+    loops: [[[0, bottom], [g.length, bottom], ...reversed(top)]],
+    counts: h.counts,
+    fillet: h.fillet,
+    round: h.round,
+    model: g,
+  };
 }
 
 // ---------- solids ----------
 
 // A solid from loops at heights: each slice is the loops at a height, grown (a chamfer: drawn smaller there) and turned
 // (a helix), all with the same points, so the walls join point to point. Caps are triangulated with their holes.
-function loft(profile, width, { chamfer, twist, slide, scale }) {
+// A twist is cut into slices few enough that each turns its outermost point no more than tol off the true helix
+// between them (the straight edge from slice to slice cuts the corner by r (1 − cos ½θ)).
+function loft(profile, width, { chamfer, twist, slide, scale, tol = TOLERANCE }) {
   const [bottom, top] = Array.isArray(chamfer) ? chamfer : [chamfer, 0];
   if (bottom + top >= width)
     throw new Error(`the chamfers (${bottom} and ${top} mm) are as tall as the gear (${width} mm)`);
-  // heights: the chamfers' ends, and for a twist enough between that no slice turns more than a degree or so
+  // heights: the chamfers' ends, and for a twist enough between that each slice keeps within tol
   const zs = [0, ...(bottom > 0 ? [bottom] : []), ...(top > 0 ? [width - top] : []), width];
   if (twist) {
-    const most = Math.max(...[0, 0.25, 0.5, 0.75, 1].map((f) => Math.abs(twist(width * f)))),
-      n = Math.ceil(most / (1.5 * DEG));
+    const reach = Math.max(...profile(0, 0).flatMap((pts) => pts.map((q) => Math.hypot(q[0], q[1])))),
+      step = 2 * Math.acos(1 - tol / reach),
+      turns = Math.abs(twist(width / 2) - twist(0)) + Math.abs(twist(width) - twist(width / 2)), // (a herringbone turns there and back)
+      n = 2 * Math.ceil(turns / step / 2); // even, so a slice falls at a herringbone's apex
     for (let i = 1; i < n; i++) zs.push((width * i) / n);
-    zs.push(width / 2); // (a herringbone's apex)
   }
   if (slide) {
     const n = Math.ceil(width / 0.5);
@@ -592,7 +722,7 @@ function loft(profile, width, { chamfer, twist, slide, scale }) {
   return extrudeFromSlices({ numberOfSlices: slices.length, repair: false, callback: (t, i) => slices[i] }, slices[0]);
 }
 
-/** @typedef {{ width: number, chamfer?: number | [number, number], bore?: number, flat?: number }} Solid width up z; chamfer at the bed face (and the top); bore and flat for a shaft */
+/** @typedef {{ width: number, chamfer?: number | [number, number], bore?: number, flat?: number, tolerance?: number }} Solid width up z; chamfer at the bed face (and the top); bore and flat for a shaft; tolerance: how far (mm, default 0.01) the drawn faces may stray from the true teeth, a twisted gear's shared between its outline and its twist */
 
 /**
  * A spur gear: the profile extruded up z, its first tooth on +x, the bed face chamfered.
@@ -602,8 +732,10 @@ function loft(profile, width, { chamfer, twist, slide, scale }) {
 export function spur(p) {
   const width = size('spur', 'width', p?.width),
     chamfer = chamfers('spur', p, width);
-  const { model: g } = spurProfile(p); // (refuses here, before any slicing)
-  return loft((grow) => spurProfile(p, grow).loops, width, { chamfer, twist: twistOf(g, width) });
+  // (refuses here, before any slicing). A twisted gear's slices share the tolerance with its twist: half each way
+  const tol = toleranceOf('spur', p) / (p.helix ? 2 : 1),
+    { model: g, counts } = spurOutline(p, 0, tol);
+  return loft((grow) => spurOutline(p, grow, tol, counts).loops, width, { chamfer, twist: twistOf(g, width), tol });
 }
 
 // How far a helical gear's profile has turned at height z: z tan β / r, the right hand turning anticlockwise up z; a
@@ -631,18 +763,23 @@ export function herringbone(p) {
 export function internal(p) {
   const width = size('internal', 'width', p?.width),
     chamfer = chamfers('internal', p, width);
-  const { model: g } = internalProfile(p);
-  return loft((grow) => internalProfile(p, grow).loops, width, { chamfer, twist: twistOf(g, width) });
+  const tol = toleranceOf('internal', p) / (p.helix ? 2 : 1),
+    { model: g, counts } = internalOutline(p, 0, tol);
+  return loft((grow) => internalOutline(p, grow, tol, counts).loops, width, {
+    chamfer,
+    twist: twistOf(g, width),
+    tol,
+  });
 }
 
 /** A rack along x, its teeth up +y, its width up z. @param {GearSpec & Solid & { height?: number }} p */
 export function rack(p) {
   const width = size('rack', 'width', p?.width),
     chamfer = chamfers('rack', p, width);
-  const { model: g } = rackProfile(p);
+  const { model: g, counts } = rackOutline(p, 0, toleranceOf('rack', p));
   // a helical rack's teeth slide along it with height as its pinion's turn: z tan β, the same hand as the pinion
   const k = g.helix ? (g.hand === 'left' ? -1 : 1) * Math.tan(g.helix * DEG) : 0;
-  return loft((grow) => rackProfile(p, grow).loops, width, {
+  return loft((grow) => rackOutline(p, grow, toleranceOf('rack', p), counts).loops, width, {
     chamfer,
     ...(k ? { slide: g.herringbone ? (z) => k * Math.min(z, width - z) : (z) => k * z } : {}),
   });
@@ -1392,19 +1529,21 @@ export function bevelModel(p) {
  * A straight bevel gear: its back (large) end on the bed at z = 0, its axis up z toward the cone's apex, the spur
  * profile of its back end scaled toward the apex up the face width, so every tooth runs straight to the apex and the
  * pitch surface is the cone. (A printable approximation to the octoidal profile: close for teeth of 12 or more.)
- * @param {{ module: number, teeth: number, mate: number, shaftAngle?: number, width?: number, bore?: number, chamfer?: number }} p
+ * @param {{ module: number, teeth: number, mate: number, shaftAngle?: number, width?: number, bore?: number, chamfer?: number, tolerance?: number }} p
  */
 export function bevel(p) {
   const g = bevelModel(p),
     h = g.height,
     H = g.coneDistance * Math.cos(g.pitchAngle * DEG),
     scale = (z) => 1 - z / H;
-  const chamfer = chamfers('bevel', { ...p, chamfer: p.chamfer ?? 0 }, h);
+  const chamfer = chamfers('bevel', { ...p, chamfer: p.chamfer ?? 0 }, h),
+    tol = toleranceOf('bevel', p),
+    { counts } = bevelSection(g, 0, tol); // (every slice with the points of the first)
   if (p.bore != null && !(size('bevel', 'bore', p.bore) < g.root * g.smallEnd - 4 * g.module * g.smallEnd))
     throw new Error(`bevel: a bore of ${p.bore} mm leaves under two modules of web under the small end's teeth`);
   return loft(
     (grow, z) => [
-      bevelSection(g, grow),
+      bevelSection(g, grow, tol, counts).points,
       ...(p.bore != null ? [reversed(bore(p.bore, p.flat, -grow)).map(([x, y]) => [x / scale(z), y / scale(z)])] : []),
     ],
     h,
@@ -1415,8 +1554,8 @@ export function bevel(p) {
 // A bevel gear's section across its axis at its back end, by Tredgold's construction: the tooth drawn on the back
 // cone, developed flat as a spur gear of z / cos δ teeth; wrapped back onto the back cone (heights along its slant,
 // angles × 1 / cos δ); then seen from the apex onto the plane of the back end's pitch circle. Every section nearer the
-// apex is this one scaled toward the axis, the teeth running straight to the apex.
-function bevelSection(g, grow = 0) {
+// apex is this one scaled toward the axis, the teeth running straight to the apex. tol and counts: as half() takes them.
+function bevelSection(g, grow = 0, tol = null, counts = null) {
   const d = g.pitchAngle * DEG,
     m = g.module,
     zv = g.virtualTeeth,
@@ -1424,7 +1563,9 @@ function bevelSection(g, grow = 0) {
   const rv = (m * zv) / 2,
     r = g.pitch / 2,
     H = r / Math.tan(d); // the developed pitch radius; the apex over the pitch circle
-  const { tooth } = loop({
+  const l = loop({
+    tol,
+    counts,
     teeth: zv,
     thickness: g.thickness,
     r: rv,
@@ -1435,7 +1576,7 @@ function bevelSection(g, grow = 0) {
     round: g.rack.tipRound * m,
     grow,
   });
-  const mapped = tooth.map(([x, y]) => {
+  const mapped = l.tooth.map(([x, y]) => {
     const rho = Math.hypot(x, y),
       phi = Math.atan2(y, x) / Math.cos(d); // along the back cone's slant from its apex; round the axis
     const q = rho * Math.cos(d),
@@ -1449,7 +1590,7 @@ function bevelSection(g, grow = 0) {
       s = Math.sin((TAU * i) / g.teeth);
     for (const [x, y] of mapped) out.push([x * c - y * s, x * s + y * c]);
   }
-  return out;
+  return { points: out, counts: l.counts };
 }
 
 /**
