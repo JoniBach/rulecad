@@ -118,6 +118,7 @@ function workers() {
       beats[w] = Atomics.load(ctl, BEAT + w);
       heard[w] = start;
     }
+    let last = start;
     for (;;) {
       const dead = Atomics.load(ctl, DEAD);
       if (dead) {
@@ -129,6 +130,10 @@ function workers() {
       if (now >= target) return;
       Atomics.wait(ctl, slot, now, 50);
       const t = performance.now();
+      // This thread stopped too (the process paused with Ctrl-Z, the machine asleep): the workers' silence then says
+      // nothing, so the count starts again
+      if (t - last > 1000) heard.fill(t);
+      last = t;
       for (let w = 0; w < THREADS; w++) {
         const b = Atomics.load(ctl, BEAT + w);
         if (b !== beats[w]) {
@@ -398,7 +403,7 @@ export const threadsBackend = !SHARED_OK
  * The backend for a grid of this size: the threads backend from 8,000 cells in 3D and 50,000 in 2D, where sharing the
  * work pays for the handoffs and the workers' memory, else plain JavaScript. By size alone, not by the machine's
  * threads, so a grid gets the same answer on every machine (to the last digits: the two smooth in different orders).
- * @param {{ nx: number, ny: number, nz?: number }} size a grid, or its size in cells
+ * @param {{ nx: number, ny: number, nz?: number }} size a grid, or its cells along each side (no nz: 2D)
  * @returns {typeof jsBackend}
  */
 export function backendFor({ nx, ny, nz }) {

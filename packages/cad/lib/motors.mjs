@@ -1204,6 +1204,9 @@ export function mountFE({
   try {
     a = analyse({ grid: g, density, material: { E, nu }, fixed, loads, backend: backendFor(g) });
   } catch (e) {
+    // (a worker thread that stopped is no fault of the mount's, and running again may pass: said as it is, not as a
+    // mount to fasten)
+    if (e.code === 'fea.thread') throw e;
     return { missing: e.code === 'fea.unheld' ? `it isn't held still ${heldBy}` : e.message, cell };
   }
   // The motor moves as a rigid body with the clamped plate: the best fit of a shift and a small turn, at the shaft's tip
