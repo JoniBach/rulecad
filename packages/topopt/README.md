@@ -24,6 +24,9 @@ result.cases;      // [{ name: 'down', deflection (mm along the load), stiffness
 const loops = outlines(spec.grid, result.density, spec.origin);   // closed loops, solid on the left
 ```
 
+**Time and memory.** This one is a grid of 140 × 40 cells: about 200 steps, half a minute, and 130 MB (measured on a
+laptop, in Node).
+
 The material is `{ E, nu }` in MPa, or one from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the
 rule set itself, read through `@rulecad/fea`'s `material()`.
 
@@ -54,6 +57,12 @@ const spec = discretise({
 const result = optimise(spec);                       // multigrid solves each step
 const { vertices, faces } = surface(spec.grid, result.density, spec.origin, { overhang: { up: '+z', angle: 45 } });
 ```
+
+**Time and memory.** This one is a grid of 16 × 16 × 40 cubes: about 1.6 s a step, so a run of 100 to 250 steps takes
+3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node). Its
+`surface` takes half a second. Watch `onStep` to tell a slow run from a stuck one. Halve a solid's cell and there are
+eight times as many cells to solve each step. A grid of more than ten million cells is refused by name: it would take
+hours a step and more memory than most computers have.
 
 ## How it works
 
@@ -144,15 +153,29 @@ sides to the last digit.
 | Virtual temperature | k = kₛ + (1 − kₛ)(1 − ρ)³, heat 1 − ρ, faces at 0; p-mean of T, p = 8 | Liu and others (2015) |
 
 Several load cases are optimised together by weight. A case weighted 0 is solved only at the end, for its figures.
-`model(spec)` exposes the analysis and its gradient, for other update methods.
+`model(spec)` exposes the analysis and its gradient, for other update methods: `evaluate(x, beta)` gives the
+`compliance` and `dc`, the gradient of what the optimiser minimises, which is the compliance plus `penalty`. With a
+build direction and keep regions, `penalty` is what the kept material nothing holds up costs (10 times the compliance
+times `unsupported`), and `dpenalty` its gradient with that weight held at its value at x; `dcompliance` is the
+compliance's own gradient. Otherwise `penalty` is 0 and `dc` is `dcompliance`.
+
+A slip in one number is refused by name before any maths, saying what to give: a filter, thickness (2D), modulus `E`,
+stress limit or bridge that is not a number above 0, `steps` under 1, a load with no force, a case's weight below 0 (or
+every case weighted 0), a `cases` entry naming no load case, a `bridge` without `overhang`, or a cell so small the grid
+would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printable`, `despike`,
+`voids`, `refine`) refuse a grid that is not whole numbers of cells, densities that are not one number a cell, and a
+build direction that is not a sign and an axis (`'+z'`); `mma` refuses a value or gradient that is not a number.
 
 `outlines` traces a 2D result's edges at density 0.5 (marching squares), smooths them (Taubin, which keeps the size),
 and drops holes and islands smaller than `minArea`.
 
 `surface` does the same for a 3D result: a closed triangle mesh at density 0.5, by marching tetrahedra. Every cube
 is split along the same diagonal, so neighbouring cubes cut their shared faces the same way and the surface has no
-gaps. Then it's smoothed. With `overhang`, the smoothed surface is made printable: tips left hanging in mid-air (the
-lowest point of a dip under an edge, which a printer has nothing to lay down on) are lifted level with their neighbours,
+gaps. Then it's smoothed. Where the surface meets the grid's faces its corners are pinned to them, and a strip of it
+along a face's edge can end up on the edge's line: triangles with no area, which slicers warn about. Each is taken out
+by flipping its long edge (no corner moves), so the surface has none. With `overhang`, the smoothed surface is made
+printable: tips left hanging in mid-air (the lowest point of a dip under an edge, which a printer has nothing to lay
+down on) are lifted level with their neighbours,
 so nothing starts in mid-air when it is sliced. Faces left steeper than the limit stay as they are by default: on the 3D
 example above (40 steps), 2.5% of the surface's area overhangs past 45°, against 0.04% with `tip`. With `tip: true` in
 `overhang`, those faces are tipped back to the limit as well, the two in turn until neither finds any; it is off by
@@ -173,6 +196,8 @@ triangles to 21,124, the volume from 27.808 to 27.806 cm³, with no islands befo
 ```js
 const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { up: '+z', angle: 45 } }); // lo, hi: the grid's corners
 ```
+
+On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
 
 | Figure | Formula | Source |
 |---|---|---|
@@ -198,6 +223,9 @@ const result = optimise(spec);
 result.stress;     // { peak, limit, held, within, runs, drawn: { peak, surface, at, beside, away, judged }, copies }: MPa
 result.grey;       // the share of design cells neither empty nor solid: under 0.1 is a clear part
 ```
+
+**Time and memory.** On the first example's problem (140 × 40 cells) at 13 MPa: about 1,500 steps over two runs,
+three and a half minutes, 135 MB (measured on a laptop, in Node).
 
 `peak` is the largest stress in the cells at least half solid, analysed as the optimiser sees the design, grey cells
 and all. `drawn` analyses the part an outline drawn at half density gives (each cell solid or empty): `drawn.peak` at
@@ -323,6 +351,8 @@ result.mechanism;  // { travel (mm, the output along its direction), input (mm, 
                    //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false) }
 ```
 
+**Time and memory.** 40 × 20 cells: about 230 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
+
 That one is the force inverter, the classic test: a block pushed at its left edge whose right edge moves the other
 way. The springs matter: the output's stands for what the mechanism works against, the input's for what pushes it;
 softer springs give more travel and a smaller advantage. The travel's gradient (an adjoint solve with the output's
@@ -377,6 +407,8 @@ modulus), and once optimised it is checked against it at its input force:
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
 result.stress; // { peak, limit, strain, strainLimit, force, travel }
 ```
+
+**Time and memory.** The inverter above with its strength checked: about 230 steps, 8 seconds, 75 MB.
 
 `peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
 `force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
