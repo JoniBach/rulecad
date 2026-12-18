@@ -37,3 +37,50 @@ test('surface: grey densities reaching every face of the grid draw no face witho
     }
   }
 });
+
+// Two ways the clean-up once opened a closed surface (review of #538): a pocket made of slivers alone, pressed flat onto
+// a grid edge and touching the rest at a corner, was folded down to one triangle with open edges; and where the surface
+// touches itself along an edge (two faces taking it the same way round), flips met the wrong face across. The pocket
+// now goes whole, and faces on such an edge are left as they are, so the surface stays closed
+test('surface: the clean-up never opens a surface, and leaves a sliver only where the surface touches itself', () => {
+  const cases = [];
+  {
+    // the pocket: grey densities on a 12 × 9 × 8 grid, the third of a seeded run
+    let seed = 12345;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let s = 0; s < 3; s++) {
+      const size = { nx: 10 + s, ny: 9, nz: 8, h: 1.5 };
+      cases.push([size, Float64Array.from({ length: size.nx * size.ny * size.nz }, random)]);
+    }
+  }
+  for (const s of [2, 3, 6]) {
+    // solid or empty cells, and grey ones, on grids that touch themselves along edges
+    let seed = s * 7907;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+      size = { nx: 5 + (s % 7), ny: 5 + (s % 5), nz: 4 + (s % 6), h: [1, 1.5, 2, 0.8][s % 4] };
+    cases.push([
+      size,
+      Float64Array.from({ length: size.nx * size.ny * size.nz }, () => (s % 3 ? random() : random() > 0.5 ? 1 : 0)),
+    ]);
+  }
+  for (const [size, density] of cases) {
+    const s = surface(size, density, [0, 0, 0]),
+      edges = new Map();
+    for (const f of s.faces)
+      for (let i = 0; i < 3; i++) {
+        const k = `${f[i]}>${f[(i + 1) % 3]}`;
+        edges.set(k, (edges.get(k) || 0) + 1);
+      }
+    for (const k of edges.keys()) {
+      const [a, b] = k.split('>');
+      assert.ok(edges.has(`${b}>${a}`), `edge ${k} is open (${size.nx} × ${size.ny} × ${size.nz})`);
+    }
+    const touching = new Set([...edges].filter(([, count]) => count > 1).flatMap(([k]) => k.split('>').map(Number)));
+    for (const f of s.faces)
+      if (area2(s.vertices, f) < 1e-9 * size.h * size.h)
+        assert.ok(
+          f.some((v) => touching.has(v)),
+          `face ${f} has no area and no corner on a doubled edge (${size.nx} × ${size.ny} × ${size.nz})`,
+        );
+  }
+});

@@ -93,6 +93,8 @@ test('a spec built by hand: model refuses a filter, E or thickness that would gi
   refused('filter 0', () => model({ ...spec, filter: 0 }), /filter/);
   refused('E 0', () => model({ ...spec, material: { E: 0, nu: 0.3 } }), /\bE\b/);
   refused('thickness missing', () => model({ ...spec, thickness: undefined }), /thickness/);
+  // (an overhang without its sign, 'y', was taken as '+y')
+  refused('overhang "y"', () => model(discretise({ ...base, overhang: 'y' })), /overhang/, /\+y/);
 });
 
 test('the drawing and checking helpers refuse a malformed grid, densities or build direction by name', () => {

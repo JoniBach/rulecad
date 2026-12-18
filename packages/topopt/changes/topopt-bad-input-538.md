@@ -19,9 +19,13 @@ bump: minor
   or a flat one to `surface`, and a build direction that is not a sign and an axis (`'z'` was taken as `'+z'`, and none
   at all was a raw JavaScript error). `refine`'s factor must be a whole number from 1 (0 or -3 used 1, 2.5 was rounded).
   `mma` refuses a value or gradient that is not a number, leaving x as it was (a NaN moved it somewhere meaningless).
+- A problem's `overhang` must be a sign and an axis too: `'z'` (or `'y'` in 2D) was taken as `'+z'` (`'+y'`), with the
+  grid's padding split round the part rather than the bed side kept flush; it is now refused by name. Write `'+z'`.
 - `surface` takes out the triangles with no area it left where the surface meets the grid's faces (69 of 17,894 on the
-  README's 3D example; 32 were still there after `reduce`): each is flipped away, no corner moving, and two corners a
-  few millionths of a cell apart are joined. A surface without them is drawn exactly as before. No printed size moves:
+  README's 3D example; 32 were still there after `reduce`): each is flipped away, no corner moving, two corners a
+  few millionths of a cell apart are joined, and a pocket made of them alone (it encloses nothing) goes whole. The
+  surface stays closed. Where the surface touches itself along an edge (two faces taking it the same way round), the
+  faces there are left as they are, so a few slivers can remain beside such an edge. A surface without them is drawn exactly as before. No printed size moves:
   the faces taken out had no area, and the volume enclosed is unchanged.
 
 ### Added

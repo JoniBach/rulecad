@@ -3486,7 +3486,7 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
 // a, b, d (or b, c, d) and that corner goes, which changes neither the surface's shape nor what it encloses. A needle
 // (two corners all but in one place, a millionth of a cell or so apart, too far for the weld) with no area to speak
 // of has its short edge collapsed (needle), the one place a corner moves, by under a hundred-thousandth of a cell.
-// Any other sliver is left. Edits the faces in place; returns how many slivers it took out
+// A piece made of slivers alone goes whole first (flatPieces). Any other sliver is left. Edits the faces in place; returns how many slivers it took out
 function unsliver({ vertices: pts, faces }, h) {
   const d2 = (a, b) => {
     const p = pts[a],
@@ -3516,6 +3516,7 @@ function unsliver({ vertices: pts, faces }, h) {
   const N = pts.length,
     key = (a, b) => a * N + b,
     edge = new Map();
+  let out = flatPieces(faces, sliver, N);
   let at = null; // each corner's faces, made when a needle is first met
   const join = (i) => {
       for (let q = 0; q < 3; q++) {
@@ -3530,7 +3531,18 @@ function unsliver({ vertices: pts, faces }, h) {
       }
       faces[i] = null;
     };
-  faces.forEach((_, i) => join(i));
+  faces.forEach((f, i) => f && join(i));
+  // Edges two faces take the same way round, where the surface touches itself along an edge (the weld can leave it
+  // so): the map above holds one face an edge, so a face with one is left as it is, sliver or not, rather than opened
+  const seen = new Set(),
+    twice = new Set();
+  for (const f of faces)
+    for (let q = 0; f && q < 3; q++) {
+      const k = key(f[q], f[(q + 1) % 3]);
+      if (seen.has(k)) twice.add(k);
+      else seen.add(k);
+    }
+  const stuck = (n) => n >= 0 && faces[n].some((v, q) => twice.has(key(v, faces[n][(q + 1) % 3])));
   // A needle's short edge a, b collapsed onto a, if the surface stays a surface there (a and b share only the two
   // corners across their edge: the link condition, as reduce() keeps it); the faces with both go
   const collapse = (f) => {
@@ -3544,7 +3556,7 @@ function unsliver({ vertices: pts, faces }, h) {
     const ring = (v) => new Set([...at[v]].flatMap((n) => faces[n].filter((x) => x !== v)));
     const ra = ring(a),
       shared = [...ring(b)].filter((x) => x !== a && ra.has(x));
-    if (shared.length !== 2) return 0;
+    if (shared.length !== 2 || [...at[a], ...at[b]].some(stuck)) return 0;
     for (const n of [...at[b]]) {
       const g = faces[n];
       drop(n);
@@ -3572,7 +3584,7 @@ function unsliver({ vertices: pts, faces }, h) {
     if (d === undefined || d === b) return 0;
     const joined = edge.has(key(b, d)) || edge.has(key(d, b));
     const lone = joined ? [face(b, d, c), face(d, b, a)] : [-1, -1];
-    if (joined && lone[0] < 0 && lone[1] < 0) return 0;
+    if ((joined && lone[0] < 0 && lone[1] < 0) || [i, j, ...lone].some(stuck)) return 0;
     drop(i);
     drop(j);
     if (lone[0] >= 0)
@@ -3588,7 +3600,6 @@ function unsliver({ vertices: pts, faces }, h) {
     }
     return 1;
   };
-  let out = 0;
   for (let i = 0; i < faces.length; i++) {
     const kind = faces[i] ? sliver(faces[i]) : '';
     if (kind === 'needle') out += collapse(faces[i]);
@@ -3597,6 +3608,41 @@ function unsliver({ vertices: pts, faces }, h) {
   let n = 0;
   for (const f of faces) if (f) faces[n++] = f;
   faces.length = n;
+  return out;
+}
+
+// A piece of the surface made of slivers alone: a pocket pressed flat onto a grid edge, closed on itself and touching
+// the rest at a corner at most (pieces here are faces joined by their edges). It encloses nothing, so it goes whole:
+// flipped and folded like the rest, it shrank to one triangle with open edges. Sets its faces to null; returns how
+// many it took out
+function flatPieces(faces, sliver, N) {
+  const owner = Int32Array.from(faces.keys()),
+    root = (i) => {
+      while (owner[i] !== i) i = owner[i] = owner[owner[i]];
+      return i;
+    },
+    first = new Map();
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const a = f[q],
+        b = f[(q + 1) % 3],
+        k = Math.min(a, b) * N + Math.max(a, b),
+        j = first.get(k);
+      if (j === undefined) first.set(k, i);
+      else owner[root(i)] = root(j);
+    }
+  });
+  const real = new Set();
+  faces.forEach((f, i) => {
+    if (!sliver(f)) real.add(root(i));
+  });
+  let out = 0;
+  faces.forEach((_, i) => {
+    if (!real.has(root(i))) {
+      faces[i] = null;
+      out++;
+    }
+  });
   return out;
 }
 

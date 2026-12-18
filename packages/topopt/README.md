@@ -173,7 +173,7 @@ and drops holes and islands smaller than `minArea`.
 is split along the same diagonal, so neighbouring cubes cut their shared faces the same way and the surface has no
 gaps. Then it's smoothed. Where the surface meets the grid's faces its corners are pinned to them, and a strip of it
 along a face's edge can end up on the edge's line: triangles with no area, which slicers warn about. Each is taken out
-by flipping its long edge (no corner moves), so the surface has none. With `overhang`, the smoothed surface is made
+by flipping its long edge (no corner moves), and a pocket made of them alone, which encloses nothing, goes whole, so the surface has none (but beside an edge where the surface touches itself, which is left as it is). With `overhang`, the smoothed surface is made
 printable: tips left hanging in mid-air (the lowest point of a dip under an edge, which a printer has nothing to lay
 down on) are lifted level with their neighbours,
 so nothing starts in mid-air when it is sliced. Faces left steeper than the limit stay as they are by default: on the 3D
