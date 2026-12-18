@@ -20,6 +20,9 @@ import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' }
 import vocabulary from '@rulecad/rules/vocabulary.json' with { type: 'json' };
 import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } from '@rulecad/fixings';
 import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
+// the small helpers shared with fixings and frames; OUT: how far fixings' cutters start outside the face they enter by,
+// so a cut drawn from over the face starts where the motor's own cutters always have
+import { r3, isNum, shown, near, mm, fixed, OUT as LIP } from '@rulecad/fixings/internal';
 
 export { driver, setting, powerBudget, DRIVER_EFFICIENCY } from './drivers.mjs';
 
@@ -76,20 +79,6 @@ export const DEFAULTS = {
 };
 const D = (k) => DEFAULTS[k].value;
 
-const r3 = (x) => +x.toFixed(3);
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-// what came, as a message shows it: NaN and Infinity as themselves (JSON writes them as null)
-const shown = (v) =>
-  v === undefined ? 'nothing' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v);
-const near = (a, b) => {
-  // edits between two names, to suggest the nearest
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-};
 function positive(what, k, v) {
   if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0 (got ${shown(v)})`);
   return v;
@@ -494,9 +483,6 @@ function screwOf(what, m, said) {
 // The engagement rule a screw in a motor's tapped hole is held to: the least any metal is given, as the motor's own
 // thread is metal and its depth is the maker's
 const LEAST = engagementSet.rules.steel;
-// fixings' cutters start this far outside the face they enter by (its draw.mjs OUT), so a cut drawn from over the
-// face starts where the motor's own cutters always have
-const LIP = 0.1;
 
 // How the mount prints (mount.printable): the pose it is drawn for, and whether anything in it needs supports there.
 // sunk: the screw heads are counterbored; pocket: the boss's pocket, where the motor has a boss; seat: outer face
@@ -923,7 +909,6 @@ export function printable(m) {
 }
 
 // ---------- what it does ----------
-const fig = (x, d = 3) => String(+x.toFixed(d));
 // A figure's value, and note how far it is trusted
 function used(m, names, rests) {
   return names.map((n) => {
@@ -973,8 +958,8 @@ export function performance(m, p = {}) {
     if (hz > tested) rests.add('estimate');
     how =
       tested < rate
-        ? `pull-in torque, as measured at ${fig(tested, 0)} Hz (${fig((tested / steps) * 60, 2)} rpm), then falling in a straight line to nothing at ${fig(rate, 0)} Hz (${fig(limit, 2)} rpm), an estimate`
-        : `pull-in torque, to its ${fig(limit, 2)} rpm`;
+        ? `pull-in torque, as measured at ${fixed(tested, 0)} Hz (${fixed((tested / steps) * 60, 2)} rpm), then falling in a straight line to nothing at ${fixed(rate, 0)} Hz (${fixed(limit, 2)} rpm), an estimate`
+        : `pull-in torque, to its ${fixed(limit, 2)} rpm`;
   } else if (m.type === 'stepper') {
     const [hold, L, I] = used(m, ['holding_torque', 'inductance', 'rated_current'], rests),
       [step] = used(m, ['step_angle'], rests),
@@ -987,17 +972,17 @@ export function performance(m, p = {}) {
       T0 = hold * D('running');
     limit = 5 * corner;
     torque = n <= corner ? T0 : (T0 * corner) / n;
-    how = `${fig(D('running'), 2)} of holding torque, flat to ${fig(corner, 0)} rpm at ${V} V, then falling as 1/speed (no curve for this motor: measure yours)`;
+    how = `${fixed(D('running'), 2)} of holding torque, flat to ${fixed(corner, 0)} rpm at ${V} V, then falling as 1/speed (no curve for this motor: measure yours)`;
   } else if (m.type === 'dc') {
     const [stall, free] = used(m, ['stall_torque', 'no_load_speed'], rests);
     limit = free;
     torque = Math.max(0, stall * (1 - n / free));
-    how = `the straight line from ${fig(stall)} N m stalled to ${fig(free, 0)} rpm free`;
+    how = `the straight line from ${mm(stall)} N m stalled to ${fixed(free, 0)} rpm free`;
   } else if (m.type === 'servo') {
     const [stall, s60, range] = used(m, ['stall_torque', 'speed_60', 'range'], rests);
     limit = 60 / s60 / 6;
     torque = stall; // deg per second to rpm
-    how = `rated stall torque, within its ${range}° at up to ${fig(limit, 0)} rpm`;
+    how = `rated stall torque, within its ${range}° at up to ${fixed(limit, 0)} rpm`;
   } else {
     // A brushless motor: the back voltage rises with speed, so the current the supply can push through the winding,
     // and the torque with it, falls in a straight line to nothing at its no-load speed, Kv V. Up to where that line
@@ -1008,17 +993,17 @@ export function performance(m, p = {}) {
     if (m.figures.resistance) {
       const [R] = used(m, ['resistance'], rests);
       torque = Math.max(0, Math.min(kt * I, (kt * (V - n / kv)) / R));
-      how = `torque constant ${fig(kt, 4)} N m/A (60 / 2π Kv) at up to ${I} A, the current falling with speed through its ${fig(R, 2)} ohm winding resistance: T = Kt (V − n / Kv) / R, to nothing at ${fig(limit, 0)} rpm`;
+      how = `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at up to ${I} A, the current falling with speed through its ${fixed(R, 2)} ohm winding resistance: T = Kt (V − n / Kv) / R, to nothing at ${fixed(limit, 0)} rpm`;
     } else {
       rests.add('estimate');
       torque = Math.max(0, kt * I * (1 - n / limit));
-      how = `torque constant ${fig(kt, 4)} N m/A (60 / 2π Kv) at ${I} A standing, falling in a straight line to nothing at ${fig(limit, 0)} rpm: an estimate, as it has no winding resistance (give resistance to motorModel)`;
+      how = `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at ${I} A standing, falling in a straight line to nothing at ${fixed(limit, 0)} rpm: an estimate, as it has no winding resistance (give resistance to motorModel)`;
     }
   }
   if (n > limit)
     f(
       'fail',
-      `${fig(speed, 2)} rpm at the output is ${fig(n, 1)} rpm at the motor, past its ${fig(limit, 1)} rpm: more ratio makes it worse, less helps`,
+      `${fixed(speed, 2)} rpm at the output is ${fixed(n, 1)} rpm at the motor, past its ${fixed(limit, 1)} rpm: more ratio makes it worse, less helps`,
       'motor.speed',
     );
   const motorTorque = n > limit ? 0 : torque;

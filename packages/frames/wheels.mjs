@@ -15,6 +15,7 @@ import { SETS } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios } from './guide-loads.mjs';
+import { isNum, shown, mm2 as mm, r3, finding, fig, ruleAt } from '@rulecad/fixings/internal';
 
 const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear, extrudeRotate } = jscad.extrusions,
@@ -22,22 +23,7 @@ const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
 const { translate, transform, mirrorZ, rotateZ } = jscad.transforms;
 const CHECKED = '2026-11-17',
   RAD = Math.PI / 180;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const box = (lo, hi) => cuboid({ size: hi.map((h, k) => h - lo[k]), center: hi.map((h, k) => (h + lo[k]) / 2) });
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 const short = (n) => String(n).replace(/^profile-/, '');
@@ -179,7 +165,6 @@ const setOf = (what, part, set, given = {}, list) => {
     throw new Error(`${what}: ${part} is a ${part}'s rule set or its name: ${list().join(', ')} (got ${shown(set)})`);
   return s;
 };
-const fig = (s, k) => s.rules[k]?.value;
 const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rules;
 
 // a beam face by name, and the two faces either side of it whose slots wheels run in: of each, the slot nearest the face
@@ -570,10 +555,21 @@ export function wheelsModel(profile, o = {}) {
       kinds = ['track_width', 'track_angle']
         .map((x) => `${x} ${g.sides[0].slot.figures?.[x]?.kind ?? 'as given'}`)
         .concat(['wheel_diameter', 'wheel_flat'].map((x) => `${x} ${w.rules[x]?.kind ?? 'as given'}`));
+    // the finding's parts: the difference and who takes it up, then whether the eccentrics' range covers it
+    const differenceSaid =
+        `${mm(Math.abs(diff))} mm ${diff > 0 ? 'wider' : 'closer'}, all of it taken up by the eccentrics on the ` +
+        `${g.sides[1].name} side, the fixed wheels being fixed`,
+      cannot = diff > 0 ? 'bring their wheels in to the track' : 'take their wheels out far enough',
+      rangeSaid = within
+        ? `That is within the eccentric's ${mm(e)} mm either way from mid-turn`
+        : `That is more than the eccentric's ${mm(e)} mm either way from mid-turn: if the maker's plate is right, on ` +
+          `a plate drawn to this seat the eccentrics cannot ${cannot}, so measure the track and the wheel across its ` +
+          'rim before printing it';
     m.findings.push(
       finding(
         within ? 'info' : 'warn',
-        `across a 20 mm rail this seat puts the axles ${mm(mine)} mm apart and OpenBuilds' own plate ${mm(maker)} mm: ${mm(Math.abs(diff))} mm ${diff > 0 ? 'wider' : 'closer'}, all of it taken up by the eccentrics on the ${g.sides[1].name} side, the fixed wheels being fixed. ${within ? `That is within the eccentric's ${mm(e)} mm either way from mid-turn` : `That is more than the eccentric's ${mm(e)} mm either way from mid-turn: if the maker's plate is right, on a plate drawn to this seat the eccentrics cannot ${diff > 0 ? 'bring their wheels in to the track' : 'take their wheels out far enough'}, so measure the track and the wheel across its rim before printing it`}. The seat rests on the slot's and the wheel's figures (${kinds.join(', ')})`,
+        `across a 20 mm rail this seat puts the axles ${mm(mine)} mm apart and OpenBuilds' own plate ${mm(maker)} mm: ` +
+          `${differenceSaid}. ${rangeSaid}. The seat rests on the slot's and the wheel's figures (${kinds.join(', ')})`,
         'guide.seat',
         { values: { mine, maker, difference: diff, eccentric: e } },
       ),

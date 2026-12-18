@@ -80,7 +80,8 @@ test('an idler off square fails belt.line and a cut the tensioner cannot take up
 test('a rail or carriage missing a figure, or no layout at all, is refused naming the field', () => {
   assert.throws(() => beltLayout(P, null), /beltLayout: beam is the beam's length, mm, above 0/);
   assert.throws(() => layout({ rail: {} }), /beltLayout: rail\.from is .*mm/);
-  assert.throws(() => layout({ rail: { ...rail, length: NaN } }), /beltLayout: rail\.length is .*above 0 \(got null\)/);
+  // (NaN is said as itself, not as the null JSON writes for it: the shared shown, issue #478)
+  assert.throws(() => layout({ rail: { ...rail, length: NaN } }), /beltLayout: rail\.length is .*above 0 \(got NaN\)/);
   assert.throws(() => layout({ carriage: { ...carriage, travel: -5 } }), /beltLayout: carriage\.travel is .*0 or more/);
   assert.throws(() => layout({ carriage: { ...carriage, thread: 3 } }), /beltLayout: carriage\.thread is/);
   assert.throws(() => layout({ carriage: { ...carriage, holes: 'x' } }), /beltLayout: carriage\.holes are/);

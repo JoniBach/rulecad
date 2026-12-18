@@ -7,12 +7,9 @@
 import { parseName, engagement, fixingModel, DEFAULTS as FIX } from '@rulecad/fixings';
 import { beamAnchor } from './beam.mjs';
 import { boughtFittings, boughtFittingModel } from './bought.mjs';
+import { shown, classOfStock } from '@rulecad/fixings/internal';
 
 const CHECKED = '2026-11-16';
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
 const SIDES = {
   face: 'a face with a distance (back@120, top@50%)',
   end: 'an end, a or b',
@@ -276,10 +273,6 @@ export const JOIN_TAP = {
   source: "A working figure of @rulecad/frames, from the steps in the m5 set's sold lengths (20, 25, 30, 35 mm)",
   checked: CHECKED,
 };
-const classOf = (mat) => {
-  const E = mat?.modulus;
-  return E == null ? 'aluminium' : E < 20000 ? 'plastic' : E < 100000 ? 'aluminium' : 'steel';
-};
 
 /**
  * How deep a blind or end-tap join taps the end of a beam of this material for this thread (JOIN_TAP): the engagement
@@ -289,7 +282,7 @@ const classOf = (mat) => {
  * @returns {number} mm
  */
 export function joinTapDepth(thread, material = null) {
-  const need = engagement(thread, { depth: 1, material: classOf(material) }).need;
+  const need = engagement(thread, { depth: 1, material: classOfStock(material) }).need;
   return +(need + FIX.tip_room.value + JOIN_TAP.value * fixingModel(thread).major).toFixed(2);
 }
 

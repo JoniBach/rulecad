@@ -17,6 +17,7 @@ import { outline } from './profile.mjs';
 import { workOrder } from './beam.mjs';
 import { profileOf, options, roundConcave, ccw, combine, tongueLoop, pfig, FITTING_DEFAULTS } from './fitting.mjs';
 import { partSetup, weigh, closingFindings } from './panel.mjs';
+import { isNum, shown, mm2 as mm, r3, up as stepUp, finding, ruleAt } from '@rulecad/fixings/internal';
 
 const { polygon, cylinder, cylinderElliptic, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -24,23 +25,9 @@ const { subtract, union, intersect } = jscad.booleans,
   { translate, transform } = jscad.transforms,
   { hull } = jscad.hulls;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const up = (x, step) => r3(Math.ceil(x / step - 1e-9) * step);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+// a step rounded up to, to a thousandth (a sum of 0.1 mm steps says 2.3, not 2.3000000000000003)
+const up = (x, step) => r3(stepUp(x, step));
+const rule = ruleAt(CHECKED);
 const short = (name) => String(name).replace(/^profile-/, '');
 const deg = (r) => (r * 180) / Math.PI;
 

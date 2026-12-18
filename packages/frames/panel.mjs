@@ -26,6 +26,7 @@ import {
   sold,
   screwOf,
 } from './fitting.mjs';
+import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
 
 const { polygon, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -33,24 +34,8 @@ const { polygon, cuboid } = jscad.primitives,
 const { translate, transform } = jscad.transforms,
   { measureVolume } = jscad.measurements;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
 const an = (t) => `${/^(M|[aeiou8])/i.test(String(t)) ? 'an' : 'a'} ${t}`; // (an M5, a 6-32)
-const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 
 /**
  * The sheets a panel is cut from, each with its density (from the maker's data sheet) and the thicknesses stockists

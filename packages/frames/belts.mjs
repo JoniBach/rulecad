@@ -14,31 +14,15 @@ import { hole, holeModel, fixingModel, counterbore, washerModel, engagement } fr
 import { SETS } from './catalogue.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
+import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { translate, rotateY } = jscad.transforms;
 const CHECKED = '2026-11-21';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const short = (n) => String(n).replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
-const fig = (s, k) => s.rules[k]?.value;
 const KIT = 'A working figure of @rulecad/frames';
 
 /** The working figures of a belt drive, each with what it rests on. */
@@ -244,11 +228,6 @@ function roundedRect(x0, y0, x1, y1, r, steps = 8) {
     }
   return out;
 }
-// the printer a part was drawn for, kept with its model (not a figure of it), and its fit
-const keep = (m, k) => {
-  Object.defineProperty(m, 'pr', { value: k.pr, enumerable: false });
-  m.fit = k.fit;
-};
 // Each span's tension, refused before any part is sized when it is past the belt's breaking strength (a slip of units
 // would otherwise size a clamp of thousands of teeth). Past the rated tension it is drawn, and beltLayout warns.
 function tensionOf(what, T, belt) {
@@ -1065,10 +1044,18 @@ export function beltLayout(profile, o = {}) {
     insert = holeModel('M5', { kind: 'insert', printer: k.pr }).depth,
     byIdler = r3(insert + 2 + BELT_DEFAULTS.boss.value + S.idler.body / 2),
     lowest = Math.max(byClamp, byIdler);
-  if (o.height != null && !(isNum(o.height) && o.height >= lowest - 1e-9))
+  if (o.height != null && !(isNum(o.height) && o.height >= lowest - 1e-9)) {
+    const lowestBy =
+      byClamp >= byIdler
+        ? `the carriage's ${mm(c.top)} mm top, the clamp's 2 mm floor and half the belt's ${mm(B.width)} mm width ` +
+          'with 0.25 mm'
+        : `the idler's block: its ${mm(insert)} mm M5 insert and 2 mm floor, its ${mm(BELT_DEFAULTS.boss.value)} mm ` +
+          `ring and half ${S.idler.set}'s ${mm(S.idler.body)} mm body`;
     throw new Error(
-      `${what}: height is the belt's middle over the face, mm, at least ${mm(lowest)} (${byClamp >= byIdler ? `the carriage's ${mm(c.top)} mm top, the clamp's 2 mm floor and half the belt's ${mm(B.width)} mm width with 0.25 mm` : `the idler's block: its ${mm(insert)} mm M5 insert and 2 mm floor, its ${mm(BELT_DEFAULTS.boss.value)} mm ring and half ${S.idler.set}'s ${mm(S.idler.body)} mm body`}) (got ${shown(o.height)})`,
+      `${what}: height is the belt's middle over the face, mm, at least ${mm(lowest)} (${lowestBy}) ` +
+        `(got ${shown(o.height)})`,
     );
+  }
   // (a belt higher than that: the plate as thick as for the least, the pulley further up its shaft)
   const least = lowest,
     plateWith = (lift) =>
@@ -1270,9 +1257,15 @@ function layoutFindings(L, given) {
     room = d >= 0 ? L.idler.room.b : L.idler.room.a,
     way = d >= 0 ? "toward the beam's end b" : 'toward the rail',
     fits = Math.abs(d) <= room + 1e-9;
+  // what is left of the tensioner's travel, or, where it is used up, how much shorter or longer to cut the belt
+  const travelSaid = fits
+    ? `: ${mm(room - Math.abs(d))} mm of the tensioner's travel left`
+    : `: the tensioner's travel is used up; cut the belt ${mm(up(2 * (Math.abs(d) - room), B.pitch))} mm ` +
+      `${d >= 0 ? 'shorter' : 'longer'}, or move the block`;
   const tensioner = finding(
     fits ? 'pass' : 'fail',
-    `cut ${mm(L.cut)} mm, the belt sets its tension with the idler's block ${mm(Math.abs(d))} mm ${way} from where it is drawn, along the slot, which leaves it ${mm(room)} mm that way${fits ? `: ${mm(room - Math.abs(d))} mm of the tensioner's travel left` : `: the tensioner's travel is used up; cut the belt ${mm(up(2 * (Math.abs(d) - room), B.pitch))} mm ${d >= 0 ? 'shorter' : 'longer'}, or move the block`}`,
+    `cut ${mm(L.cut)} mm, the belt sets its tension with the idler's block ${mm(Math.abs(d))} mm ${way} from where ` +
+      `it is drawn, along the slot, which leaves it ${mm(room)} mm that way${travelSaid}`,
     'belt.tensioner',
     { values: { offset: d, room: L.idler.room, left: r3(room - Math.abs(d)) } },
   );

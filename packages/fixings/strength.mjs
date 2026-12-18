@@ -4,15 +4,6 @@
 // sets (pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304), or one handed in. These are first sums for a printed
 // joint, with their estimates named: a joint that matters is tested. Units: mm, N, N·mm (torque, as in every design
 // library of the kit; the findings give N·m beside it), MPa.
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
-import abs from '@rulecad/rules/abs.json' with { type: 'json' };
-import asa from '@rulecad/rules/asa.json' with { type: 'json' };
-import pa_cf from '@rulecad/rules/pa_cf.json' with { type: 'json' };
-import al6061 from '@rulecad/rules/al6061.json' with { type: 'json' };
-import al7075 from '@rulecad/rules/al7075.json' with { type: 'json' };
-import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
-import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
 import {
   DEFAULTS,
   ENGAGEMENT,
@@ -35,20 +26,18 @@ import {
   a,
 } from './model.mjs';
 import { holeModel, HOLE_KINDS } from './holes.mjs';
+import { materialOf, MATERIAL_SETS, n1, n2 } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
  */
 
-const KIT = { pla, petg, abs, asa, pa_cf, al6061, al7075, s275, ss304 };
 /** The materials there are rule sets for in the kit, by name. */
-export const MATERIALS = Object.keys(KIT);
+export const MATERIALS = Object.keys(MATERIAL_SETS);
 /** The classes of material the engagement rules know. */
 export const MATERIAL_CLASSES = ['plastic', 'aluminium', 'steel'];
-const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2),
-  // a torque to the whole N·mm (the thousandth of a N·m it was rounded to when it was given in N·m)
-  n0 = (x) => +x.toFixed(0);
+// a torque to the whole N·mm (the thousandth of a N·m it was rounded to when it was given in N·m)
+const n0 = (x) => +x.toFixed(0);
 // A tightening torque as the findings say it: in N·mm, the unit of every torque in the kit's design libraries (issue
 // #493), with N·m beside it, the unit on a torque wrench's scale
 const saysTorque = (T) => `${mm(n0(T))} N·mm (${mm(r3(T / 1000))} N·m)`,
@@ -84,57 +73,9 @@ const options = (what, o, example) => {
   return o;
 };
 
-// A material from what a function was handed: a kit set's name ('PLA'), the workspace's set of that name (sets), or a
-// rule set itself. Its class is told by its stiffness: under 20 GPa a plastic, under 100 GPa an aluminium, else a
-// steel.
-export function materialOf(what, material, sets) {
-  if (material == null)
-    throw new Error(
-      `${what}: give a material, what the thread is in or the head sits on: ${MATERIALS.join(', ')}, or a ` +
-        `rule set with a strength ({ name, rules })`,
-    );
-  let set = null;
-  if (typeof material === 'object' && material.rules && typeof material.rules === 'object') set = material;
-  else if (typeof material === 'string') {
-    const key = material.trim().toLowerCase(),
-      own =
-        sets && typeof sets === 'object' ? (Array.isArray(sets) ? sets.find((s) => s?.name === key) : sets[key]) : null;
-    set = own?.rules ? { name: key, ...own } : (KIT[key] ?? null);
-    if (!set)
-      throw new Error(
-        `${what}: no material "${material}". There are: ${MATERIALS.join(', ')}. For another, hand in its ` +
-          `rule set ({ name, rules: { strength, modulus } }), or the workspace's sets with it in`,
-      );
-  } else
-    throw new Error(
-      `${what}: material is a material's name (${MATERIALS.join(', ')}) or its rule set ({ name, rules }), ` +
-        `not ${shown(material)}`,
-    );
-  const name = set.name ?? 'the material',
-    num = (k) => {
-      const f = set.rules[k];
-      if (f && !(isNum(f.value) && f.value > 0))
-        throw new Error(`${what}: ${name}.${k} is a number above 0 (got ${shown(f.value)})`);
-      return f ? { ...f, name: `${name}.${k}` } : null;
-    };
-  const strength = num('strength'),
-    across = num('strength_z'),
-    modulus = num('modulus'),
-    density = num('density'),
-    poisson = num('poisson');
-  if (!strength)
-    throw new Error(`${what}: ${name} has no strength in its rule set: a tensile or yield strength in MPa is needed`);
-  if (!modulus) throw new Error(`${what}: ${name} has no modulus in its rule set, which tells a plastic from a metal`);
-  return {
-    name,
-    cls: modulus.value < 20000 ? 'plastic' : modulus.value < 100000 ? 'aluminium' : 'steel',
-    strength,
-    across,
-    modulus,
-    density,
-    poisson,
-  };
-}
+// A material from what a function was handed (materialOf, in util.mjs, which frames shares with its own kit and
+// figures): here read among the kit's every material, and with a modulus, which tells a plastic from a metal
+export { materialOf };
 // The class of material an engagement rule is read by: a class by name, or a material's
 function classOf(what, material, sets) {
   if (typeof material === 'string' && MATERIAL_CLASSES.includes(material.trim().toLowerCase()))

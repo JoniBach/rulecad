@@ -15,28 +15,14 @@ import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { nutFor, NUT_KINDS, carrierModel } from './slotnut.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
+import { isNum, shown, mm2 as mm, r3, finding, ruleAt } from '@rulecad/fixings/internal';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { subtract } = jscad.booleans;
 const { translate, transform } = jscad.transforms;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const box = (lo, hi) => cuboid({ size: hi.map((h, k) => h - lo[k]), center: hi.map((h, k) => (h + lo[k]) / 2) });
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 

@@ -9,20 +9,13 @@
 import jscad from '@jscad/modeling';
 import { fixingModel, holeModel, counterboreModel, engagement } from '@rulecad/fixings';
 import { outline } from './profile.mjs';
+import { isNum, shown, mm2 as mm, r3, OUT, classOfStock } from '@rulecad/fixings/internal';
 
 const { cylinder, cuboid, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
 const { transform, rotateX, translate } = jscad.transforms,
   { union } = jscad.booleans,
   { geom2 } = jscad.geometries;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const OUT = 0.1; // how far a cutter starts outside the face it enters by, so no faces lie on each other
 const SEGMENTS = 32;
 const FACES = ['top', 'bottom', 'front', 'back'];
 const CHECKED = '2026-11-15';
@@ -98,10 +91,6 @@ export const OP_DEFAULTS = {
 
 // How a machine sizes a hole: the thread's figure as drawn, with no printer's compensation
 const MACHINED = { name: 'machining', hole_comp: 0, fit: OP_DEFAULTS.seat.value, layer: 0.01, chamfer: 0 };
-const classOf = (mat) => {
-  const E = mat?.modulus;
-  return E == null ? 'aluminium' : E < 20000 ? 'plastic' : E < 100000 ? 'aluminium' : 'steel';
-};
 
 // A frame as a 4x4 matrix (JSCAD's, by columns): x along ref, z along axis, from origin
 function frameOf({ origin, axis, ref }) {
@@ -156,7 +145,7 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
       `${what}: ${p.name} is a printed profile: a beam of it is printed ({ printed: true }), and its operations are features of the print`,
     );
   const loops = outline(p).loops,
-    cls = classOf(b.material);
+    cls = classOfStock(b.material);
   const cuts = []; // what each hole, pocket and notch takes out, in its face's frame, for the checks once every op is known: [index, op, shape]
   list.forEach((o, i) => {
     const w = `${what}[${i}]`;

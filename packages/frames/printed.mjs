@@ -22,19 +22,12 @@ import {
 } from '@rulecad/fixings';
 import { beamModel, beam } from './beam.mjs';
 import { PRINTED_DEFAULTS, printerFigures, printedSection } from './printing.mjs';
+import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 
 const { cuboid } = jscad.primitives,
   { subtract, union, intersect } = jscad.booleans;
 const { translate, rotateX, rotateZ } = jscad.transforms,
   { measureVolume } = jscad.measurements;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 
 const printedModel = (what, m, o) => {
   const b = m?.kind === 'beam' ? m : m?.model?.kind === 'beam' ? m.model : beamModel(m, o);

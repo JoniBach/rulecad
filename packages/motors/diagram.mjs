@@ -1,8 +1,8 @@
 // A motor's curve as a drawing: torque against speed, what it does at each speed, and where an assembly works it.
 import { performance } from './motors.mjs';
+import { mm2 as mm } from '@rulecad/fixings/internal';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const fig = (x) => String(+Number(x).toFixed(2));
 
 /**
  * Torque against speed, as an SVG: the curve performance() gives, with the working point marked and what it rests on.
@@ -31,20 +31,20 @@ export function curve(m, o = {}) {
     Y = (t) => B - ((B - T) * t) / yMax,
     out = [];
   out.push(
-    `<rect width="100%" height="100%" fill="#fff"/><text x="${L}" y="24" font-size="15" font-family="system-ui, sans-serif" fill="#1a1a1a">${esc(m.name)}${ratio !== 1 ? `, through ${fig(ratio)}:1` : ''}: torque against speed</text>`,
+    `<rect width="100%" height="100%" fill="#fff"/><text x="${L}" y="24" font-size="15" font-family="system-ui, sans-serif" fill="#1a1a1a">${esc(m.name)}${ratio !== 1 ? `, through ${mm(ratio)}:1` : ''}: torque against speed</text>`,
   );
   for (let i = 0; i <= 4; i++) {
     const t = (yMax * i) / 4,
       s = (limit * i) / 4;
     out.push(
-      `<line x1="${L}" x2="${R}" y1="${fig(Y(t))}" y2="${fig(Y(t))}" stroke="#e4e4e4"/><text x="${L - 8}" y="${fig(Y(t) + 4)}" text-anchor="end" font-size="11" font-family="system-ui, sans-serif" fill="#555">${fig(t)}</text>`,
+      `<line x1="${L}" x2="${R}" y1="${mm(Y(t))}" y2="${mm(Y(t))}" stroke="#e4e4e4"/><text x="${L - 8}" y="${mm(Y(t) + 4)}" text-anchor="end" font-size="11" font-family="system-ui, sans-serif" fill="#555">${mm(t)}</text>`,
     );
     out.push(
-      `<line x1="${fig(X(s))}" x2="${fig(X(s))}" y1="${T}" y2="${B}" stroke="#e4e4e4"/><text x="${fig(X(s))}" y="${B + 16}" text-anchor="middle" font-size="11" font-family="system-ui, sans-serif" fill="#555">${fig(s)}</text>`,
+      `<line x1="${mm(X(s))}" x2="${mm(X(s))}" y1="${T}" y2="${B}" stroke="#e4e4e4"/><text x="${mm(X(s))}" y="${B + 16}" text-anchor="middle" font-size="11" font-family="system-ui, sans-serif" fill="#555">${mm(s)}</text>`,
     );
   }
   out.push(
-    `<polyline fill="none" stroke="#2266cc" stroke-width="2.2" points="${pts.map(([s, t]) => `${fig(X(s))},${fig(Y(t))}`).join(' ')}"/>`,
+    `<polyline fill="none" stroke="#2266cc" stroke-width="2.2" points="${pts.map(([s, t]) => `${mm(X(s))},${mm(Y(t))}`).join(' ')}"/>`,
   );
   out.push(
     `<text x="${(L + R) / 2}" y="${height - 22}" text-anchor="middle" font-size="12" font-family="system-ui, sans-serif" fill="#333">output speed, rpm</text><text transform="translate(18 ${(T + B) / 2}) rotate(-90)" text-anchor="middle" font-size="12" font-family="system-ui, sans-serif" fill="#333">output torque, N m</text>`,
@@ -53,11 +53,11 @@ export function curve(m, o = {}) {
     const here = ask(at.speed).output.torque,
       x = X(at.speed);
     out.push(
-      `<circle cx="${fig(x)}" cy="${fig(Y(here))}" r="5" fill="#2266cc"/><text x="${fig(x + 9)}" y="${fig(Y(here) - 8)}" font-size="12" font-family="system-ui, sans-serif" fill="#1a1a1a">${fig(here)} N m at ${fig(at.speed)} rpm</text>`,
+      `<circle cx="${mm(x)}" cy="${mm(Y(here))}" r="5" fill="#2266cc"/><text x="${mm(x + 9)}" y="${mm(Y(here) - 8)}" font-size="12" font-family="system-ui, sans-serif" fill="#1a1a1a">${mm(here)} N m at ${mm(at.speed)} rpm</text>`,
     );
     if (at.load != null)
       out.push(
-        `<line x1="${L}" x2="${R}" y1="${fig(Y(at.load))}" y2="${fig(Y(at.load))}" stroke="#cc3322" stroke-dasharray="6 4" stroke-width="1.4"/><text x="${R}" y="${fig(Y(at.load) - 6)}" text-anchor="end" font-size="12" font-family="system-ui, sans-serif" fill="#cc3322">the load, ${fig(at.load)} N m</text>`,
+        `<line x1="${L}" x2="${R}" y1="${mm(Y(at.load))}" y2="${mm(Y(at.load))}" stroke="#cc3322" stroke-dasharray="6 4" stroke-width="1.4"/><text x="${R}" y="${mm(Y(at.load) - 6)}" text-anchor="end" font-size="12" font-family="system-ui, sans-serif" fill="#cc3322">the load, ${mm(at.load)} N m</text>`,
       );
   }
   out.push(

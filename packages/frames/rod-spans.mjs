@@ -5,22 +5,11 @@
 // Units: mm, N, N m, rpm.
 import { SETS } from './catalogue.mjs';
 import { guideLoad } from './guide-loads.mjs';
+import { isNum, shown, ruleAt } from '@rulecad/fixings/internal';
 
 const CHECKED = '2026-12-06';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
 const sig = (x) => String(+Number(x).toPrecision(3));
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const ROARK =
   "Roark's Formulas for Stress and Strain (Young and Budynas, 7th edition), table 8.1, case 1e (a point load on a beam whose ends are simply supported, at the middle: y = P L³ / 48 E I) and case 1d (both ends fixed: y = P L³ / 192 E I)";
 

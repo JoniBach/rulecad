@@ -13,20 +13,21 @@ import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import { SETS, FIELDS } from './catalogue.mjs';
 import { profileModel, slotModel, slotPath, slotNuts } from './profile.mjs';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  finding,
+  printerSet as printerOf,
+  materialOf as sharedMaterialOf,
+} from '@rulecad/fixings/internal';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { subtract, union, intersect } = jscad.booleans;
 const { translate, transform, rotateX, rotateZ } = jscad.transforms,
   { measureVolume } = jscad.measurements;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 const KINDS = FIELDS.nut_kind.choice,
   TURNED = ['drop-in', 'hammer', 't-bolt'];
 /** The kinds of slot nut, as a fasten's "nut" names them (slide-in, drop-in, roll-in, hammer, square, t-bolt). */
@@ -480,34 +481,10 @@ const printerFigure = (pr, k) => {
   const v = isNum(r?.value) ? r.value : k === 'wall_min' ? 2 * x1c.rules.line.value : null;
   return { value: v, name: `${pr.rules?.[k] ? pr.name : 'x1c'}.${k}`, kind: r?.kind, source: r?.source };
 };
-const printerOf = (what, p) => {
-  if (p == null) return x1c;
-  if (typeof p !== 'object' || Array.isArray(p))
-    throw new Error(
-      `${what}: printer is a rule set ({ name, rules }) or its values ({ fit: 0.2, layer: 0.2 }), not ${shown(p)}`,
-    );
-  return p.rules
-    ? p
-    : {
-        name: p.name ?? 'the printer',
-        rules: Object.fromEntries(
-          Object.entries(p)
-            .filter(([, v]) => isNum(v))
-            .map(([k, v]) => [k, { value: v, kind: 'given', source: 'given as a number' }]),
-        ),
-      };
-};
-const MATERIALS = { pla, petg };
-const materialOf = (what, m) => {
-  const set = typeof m === 'string' ? MATERIALS[m.toLowerCase()] : m?.rules ? m : null;
-  if (!set)
-    throw new Error(
-      `${what}: material is pla, petg or a material's rule set with strength and density (got ${shown(m)})`,
-    );
-  for (const k of ['strength', 'density'])
-    if (!isNum(set.rules[k]?.value)) throw new Error(`${what}: ${set.name} has no ${k}`);
-  return set;
-};
+// a carrier's plastic, pla or petg by name or a rule set of its own: its strength and density (a carrier is sized by
+// its strength alone, so it needs no modulus)
+const materialOf = (what, m) =>
+  sharedMaterialOf(what, m, null, { kit: { pla, petg }, modulus: false, needs: ['density'], workspace: false }).set;
 
 // The slot's cavity as a closed loop [u across, v down from the face], clockwise as v grows down, and its inward offset
 // by c: lines moved in and met where the cavity's corner is convex, a round of radius c about the corner where it is

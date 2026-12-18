@@ -7,6 +7,7 @@
 // origin; the beam runs along z. Its faces are top (+y), bottom (-y), front (-x) and back (+x). Units: mm, degrees.
 import { SETS, FIELDS, OUTLINES } from './catalogue.mjs';
 import { polygonSection, torsionConstant, signedArea, gap, inside } from './section.mjs';
+import { isNum, shown, near, mm2 } from '@rulecad/fixings/internal';
 
 export { polygonSection, torsionConstant, signedArea } from './section.mjs';
 
@@ -73,18 +74,7 @@ const FAMILIES = [
 ];
 const FACES = ['top', 'bottom', 'front', 'back'];
 const RAD = Math.PI / 180;
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const r4 = (x) => +x.toFixed(4);
-const near = (a, b) => {
-  // edits between two names, to suggest the nearest
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-};
 const guess = (name, among) => {
   const g = among.map((a) => [near(String(name), a), a]).sort((a, b) => a[0] - b[0])[0];
   return g && g[0] <= 3 ? ` (did you mean ${g[1]}?)` : '';
@@ -654,8 +644,7 @@ export function profileModel(which, change = {}, given = {}) {
       `${what}: ${name}: a custom profile is its outline, and none came with it: hand one in ({ outline: { source, licence, loops } }), or keep it beside the set as rules/outlines/${name}.json`,
     );
   const measured = drawn ? readOutline(drawn) : null;
-  const fig = (x) => String(+x.toFixed(2)),
-    size = round ? `Ø${fig(width)}` : `${fig(width)} x ${fig(height)}`,
+  const size = round ? `Ø${mm2(width)}` : `${mm2(width)} x ${mm2(height)}`,
     plain = {
       tube: 'tube',
       'round-tube': 'round tube',
@@ -665,7 +654,7 @@ export function profileModel(which, change = {}, given = {}) {
       'round-bar': 'round bar',
     }[family];
   const title = plain
-    ? `${size}${wall ? ` x ${fig(wall)}` : ''} ${plain}${figures.material ? `, ${v('material')}` : ''}`
+    ? `${size}${wall ? ` x ${mm2(wall)}` : ''} ${plain}${figures.material ? `, ${v('material')}` : ''}`
     : `${size} ${family} (${name})`;
   const kinds = new Set(
     [...Object.values(figures), ...Object.values(slotsUsed).flatMap((s) => Object.values(s.figures))].map(

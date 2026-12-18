@@ -27,6 +27,7 @@ import pt_k35 from '@rulecad/rules/pt_k35.json' with { type: 'json' };
 import pt_k40 from '@rulecad/rules/pt_k40.json' with { type: 'json' };
 import pt_k50 from '@rulecad/rules/pt_k50.json' with { type: 'json' };
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import { r3, mm, isNum, shown, near, finding } from './util.mjs';
 import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
 import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
 import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
@@ -416,22 +417,8 @@ export const DEFAULTS = {
 };
 
 // ---------- small things every module here uses ----------
-export const r3 = (x) => +x.toFixed(3);
-export const mm = (x) => String(+Number(x).toFixed(3));
-export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-export const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-}; // (a whole rule set handed in by mistake is not printed back)
-export const near = (a, b) => {
-  // edits between two names, to suggest the nearest
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-};
+// (r3, mm, isNum, shown, near and finding are shared with frames and motors: util.mjs)
+export { r3, mm, isNum, shown, near, finding };
 export function positive(what, k, v) {
   if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0, in mm (got ${shown(v)})`);
   return v;
@@ -441,8 +428,6 @@ export function oneOf(what, k, v, list) {
     throw new Error(`${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`);
   return v;
 }
-/** A finding in the kit's one shape. */
-export const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 /** What a result rests on: a figure's name, value, kind and source, without its whole rule. */
 export const rest = (name, f) => ({
   name,

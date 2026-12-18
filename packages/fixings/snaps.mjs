@@ -13,14 +13,13 @@ import jscad from '@jscad/modeling';
 import { lathe, OUT } from './draw.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf } from './strength.mjs';
+import { n1, n2 } from './util.mjs';
 
 const { polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
   { translate, rotateY, rotateZ } = jscad.transforms,
   { geom3 } = jscad.geometries;
-const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2),
-  n4 = (x) => +x.toFixed(4),
+const n4 = (x) => +x.toFixed(4),
   pc = (x) => `${mm(n2(x * 100))}%`;
 const tan = (deg) => Math.tan((deg * Math.PI) / 180);
 /** The uses an annular snap is sized for: opened often (a lid, the guide's 60% of the brief-snap strain) or snapped

@@ -5,8 +5,8 @@
 import { outline } from './profile.mjs';
 import { CUT_DEFAULTS } from './cutlist.mjs';
 import { workOrder } from './beam.mjs';
+import { mm2 as mm } from '@rulecad/fixings/internal';
 
-const mm = (x) => String(+Number(x).toFixed(2));
 const d1 = (x) => Number(x).toFixed(1);
 const f = (x) => String(+Number(x).toFixed(3));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

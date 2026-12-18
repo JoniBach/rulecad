@@ -29,31 +29,15 @@ import {
 } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendT, bendMargin } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife } from './guide-loads.mjs';
+import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
 const { translate, transform } = jscad.transforms;
 const CHECKED = '2026-11-17';
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r3 = (x) => +x.toFixed(3);
-const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
-const rule = (value, unit, text, kind, source) => ({
-  value,
-  ...(unit ? { unit } : {}),
-  rule: text,
-  kind,
-  source,
-  checked: CHECKED,
-});
+const rule = ruleAt(CHECKED);
 const short = (n) => String(n).replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
-const fig = (s, k) => s.rules[k]?.value;
 // A lead screw's flank angle, half its thread's included angle, in degrees: the set's own flank_angle, else a
 // trapezoidal thread's (its thread named Tr..., ISO 2904's 30° thread, 15° a flank), else none known
 const flankOf = (screw) => fig(screw, 'flank_angle') ?? (/^Tr\d/i.test(String(fig(screw, 'thread') ?? '')) ? 15 : null);
@@ -920,10 +904,18 @@ export function motorPlateModel(profile, o = {}) {
   keep(m, k);
   weigh(m, motorPlate(m), k.density);
   m.findings.push(screwFinding(ls, 'leg, two a leg,'));
+  // the finding's parts: the screws' holes, and the shaft's way into the coupler where there is one
+  const holesSaid =
+      `${mo.holes.length} ${mo.thread} clearance holes (${mm(clear)} mm` +
+      `${mo.tapped ? ", into the motor's own thread" : ', through its ears to a nut'}) through ${mm(t)} mm`,
+    recessSaid = recess ? `, which sits ${mm(recess.depth)} mm into a ${mm(recess.d)} mm recess in the inner face` : '',
+    couplerSaid = cs ? ` and ${mm(engaged)} mm into the coupler${recessSaid}` : '';
   m.findings.push(
     finding(
       'info',
-      `${whose(mo.set, m.own)} on its mounting face at the plate's outer face, from its own rules: ${mo.holes.length} ${mo.thread} clearance holes (${mm(clear)} mm${mo.tapped ? ", into the motor's own thread" : ', through its ears to a nut'}) through ${mm(t)} mm, its ${mm(mo.boss.d)} mm boss in a ${mm(pocketDepth)} mm pocket, its shaft through a ${mm(shaftHole)} mm hole${cs ? ` and ${mm(engaged)} mm into the coupler${recess ? `, which sits ${mm(recess.depth)} mm into a ${mm(recess.d)} mm recess in the inner face` : ''}` : ''}`,
+      `${whose(mo.set, m.own)} on its mounting face at the plate's outer face, from its own rules: ${holesSaid}, ` +
+        `its ${mm(mo.boss.d)} mm boss in a ${mm(pocketDepth)} mm pocket, its shaft through a ${mm(shaftHole)} mm ` +
+        `hole${couplerSaid}`,
       'fitting.motor',
       {
         values: {
@@ -1500,11 +1492,6 @@ export function endstopMount(m, o = {}) {
   return Object.assign(g, { model: m });
 }
 
-// the printer a part was drawn for, kept with its model (not a figure of it), and its fit
-const keep = (m, k) => {
-  Object.defineProperty(m, 'pr', { value: k.pr, enumerable: false });
-  m.fit = k.fit;
-};
 // a load in N, the default where none is given; refused by name
 function loadOf(what, F, dflt) {
   if (F == null) return dflt;

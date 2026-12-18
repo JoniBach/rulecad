@@ -104,6 +104,8 @@ const importMap = {
   imports: {
     '@jscad/modeling': '../assets/jscad.mjs',
     '@rulecad/rules/': '../assets/data/rules/',
+    // the internal helpers fixings shares with frames and motors (a subpath of the package, not a module of its own)
+    '@rulecad/fixings/internal': '../assets/lib/fixings/util.mjs',
     ...Object.fromEntries(
       Object.entries(browser).map(([dir, [f]]) => [
         `@rulecad/${dir}`,

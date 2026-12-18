@@ -8,6 +8,7 @@ import jscad from '@jscad/modeling';
 import { DEFAULTS, fixingOf, nutOf, cite, rest, finding, positive, oneOf, mm, r3, a } from './model.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
+import { n1, n2 } from './util.mjs';
 import { threadModel } from './threads.mjs';
 import { screwModel, screw } from './hardware.mjs';
 
@@ -15,8 +16,6 @@ const { translate, rotateX } = jscad.transforms;
 
 // (a plain word's article: model's a() is for thread names)
 const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
-const n1 = (x) => +x.toFixed(1),
-  n2 = (x) => +x.toFixed(2);
 /** What a printed bolt can go in: a printed nut or a thread printed in the part (half the gap each), or a standard
  * thread, 'steel': a bought nut, a heat-set insert or a tapped hole (the bolt takes the whole gap). */
 export const BOLT_NUTS = ['printed', 'steel'];

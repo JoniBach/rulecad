@@ -12,16 +12,9 @@
 // s × span / d. The terms stack as an arm's error budget stacks its joints: summed for the worst case, and root-sum-square.
 // Units: mm, degrees.
 import { CUT_DEFAULTS } from './cutlist.mjs';
+import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 
-const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const shown = (v) => {
-  const s = v === undefined ? 'nothing' : (JSON.stringify(v) ?? String(v));
-  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-};
-const mm = (x) => String(+Number(x).toFixed(2));
-const r2 = (x) => +x.toFixed(2),
-  r3 = (x) => +x.toFixed(3);
-const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
+const r2 = (x) => +x.toFixed(2);
 
 /**
  * The diagonals of a rectangular bay, inside corner to inside corner, and the difference between them to accept: what
