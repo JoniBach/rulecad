@@ -29,8 +29,8 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   cylindrical, ball, path), named poses, and which item each part moves with. `jointValues(motion, pose)` gives every
   joint's values, followers included, and `placeItems(motion, values)` gives where each item is. The page uses these
   for its sliders, and `cad` uses the same functions to place an assembly, so both agree. The format is described at
-  the top of the motion section in `model-link.mjs`.
-- **A machine's link:** a model can carry `task` (the tool's anchor and the plane it moves on, with what the margins read), `steps` (a step file cut down by `compactSteps(file)`, small enough for a link), `wires` (routes drawn faint, never parts) and `build` (the build page's text and numbers). All of it is checked as data when a link is decoded, and a page never runs any of it. The formats are in the comment at the top of the "a machine's link" section in `model-link.mjs`.
+  the top of `motion.mjs`.
+- **A machine's link:** a model can carry `task` (the tool's anchor and the plane it moves on, with what the margins read), `steps` (a step file cut down by `compactSteps(file)`, small enough for a link), `wires` (routes drawn faint, never parts) and `build` (the build page's text and numbers). All of it is checked as data when a link is decoded, and a page never runs any of it. The formats are in the comment at the top of the "a machine's link" section in `fields-machine.mjs`.
 - **Safety:** links are data, never code. `decode()` checks the format and sizes (`LIMITS`), refuses damaged links,
   and refuses links from a newer format version. A part's filament slot must be a whole number from 1 to 16, and a
   board's fab file must be a zip holding only a board's files (Gerbers, drill files, parts list, placement and notes,
@@ -40,7 +40,7 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   in the link, is held to `LIMITS.text` (a flat view's drawing and a fab file's bytes have limits of their own).
   `encode()` makes the same checks and throws an error saying what is wrong, so a link the page would turn away is
   refused when it is made, not when someone opens it.
-- **One table of fields:** every field a link may hold is described once, in a table in `model-link.mjs` (`FIELDS`
+- **One table of fields:** every field a link may hold is described once, in a table in `fields.mjs` (`FIELDS`
   lists their names), and every check reads it. A refusal names the field that is wrong by its path and says what it
   should be: "broken motion: motion.joints[3].dofs must be 1 [least, most, value] for a revolute joint, not 2".
   `check(model)` gives the same as findings, `{ level, text, code: 'link.data', values: { path } }`. A field the table

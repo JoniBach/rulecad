@@ -1,5 +1,5 @@
-// A link's fields are described once, in model-link.mjs's table (LINK, and PLACED for the placed-shapes form), and the
-// checks, their messages and the header's field list all come from it. These tests hold:
+// A link's fields are described once, in fields.mjs's table (LINK, and PLACED for the placed-shapes form), and the
+// checks, their messages and the header's field list (in model-link.mjs) all come from it. These tests hold:
 // - every saved link (test/links: links from the public archive and from the kit's own examples, sources.json says
 //   which) to opening as it did, nothing left out and nothing warned about;
 // - every refusal to naming the field's path, as values.path and in its words ('motion.joints[3].dofs');

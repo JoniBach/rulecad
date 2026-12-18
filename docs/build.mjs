@@ -67,7 +67,6 @@ const browser = {
   fit: ['fit.mjs'],
   printcheck: ['printcheck.mjs'],
   'keyboard-layout': ['keyboard-layout.mjs'],
-  'model-link': ['model-link.mjs'],
   versions: ['versions.mjs'],
   fea: ['fea.mjs', 'material.mjs'],
 }; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs)
@@ -93,9 +92,15 @@ const modules = (dir) => [
     .filter((f) => f.endsWith('.mjs') && ![`${dir}.mjs`, 'test.mjs'].includes(f))
     .sort(),
 ];
-// fixings, frames and flexures: every module of the package (its main one first, the one the import map points at), so
-// a module it gains loads too (flexures.mjs only gathers its others: core.mjs, compose.mjs, lamina.mjs and the rest)
-const nested = { fixings: modules('fixings'), frames: modules('frames'), flexures: modules('flexures') };
+// fixings, frames, flexures and model-link: every module of the package (its main one first, the one the import map
+// points at), so a module it gains loads too (flexures.mjs and model-link.mjs only gather their others: core.mjs,
+// compose.mjs, lamina.mjs and the rest; codec.mjs, read.mjs, bambu3mf.mjs and the rest)
+const nested = {
+  fixings: modules('fixings'),
+  frames: modules('frames'),
+  flexures: modules('flexures'),
+  'model-link': modules('model-link'),
+};
 for (const [dir, files] of Object.entries(nested)) {
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
   browser[dir] = files;

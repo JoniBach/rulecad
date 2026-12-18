@@ -1,6 +1,6 @@
 node_modules
 .DS_Store
-packages/viewer/site/model-link.mjs
+packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs
 packages/viewer/site/robots/
 test/viewer.png

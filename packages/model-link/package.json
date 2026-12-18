@@ -8,10 +8,11 @@
     "default": "./model-link.mjs"
   },
   "files": [
-    "model-link.mjs",
-    "model-link.d.mts",
+    "*.mjs",
+    "*.d.mts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!test.mjs"
   ],
   "license": "MIT",
   "keywords": [
