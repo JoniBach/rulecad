@@ -13,14 +13,16 @@ bump: minor
   threaded hole's depth, where none is given, moves:
   - in `al6061` or `al7075` (and `6061`, `6061-T6`, `7075`, `7075-T6`): 2 diameters, from 2.5 (an M5 10 mm, from 12.5;
     an M8 16 mm, from 20);
-  - in `ss304` or `s275` (and `stainless steel`, `mild steel`, `304`, `S275JR`): 1 diameter, from 2.5 (an M5 5 mm,
-    from 12.5; an M8 8 mm, from 20).
+  - in `ss304` or `s275` (and `304`, `S275JR`): 1 diameter, from 2.5 (an M5 5 mm, from 12.5; an M8 8 mm, from 20).
   A hole given its own depth is warned of as short against these figures in the same way. `aluminium`, `aluminum`,
-  `steel`, `stainless` and the kit's plastics read as they did. The holes were deeper than needed, never too shallow.
+  `steel`, `stainless`, `stainless steel`, `mild steel` and the kit's plastics read as they did. The holes were deeper
+  than needed, never too shallow.
 - A material the kit does not know is refused by name in a tapped or threaded hole, as `engagement()` already refused
-  it, where it was taken for a plastic: `brass`, `nylon`, `cast iron`, `galvanised steel`, `aluminium 6061`, `PLA+`.
-  The message lists the materials there are and says to give the class instead (`material: 'aluminium'`). A pilot hole
-  is formed in plastic whatever its material names, as before.
+  it, where the name was guessed at. Some were taken for a plastic (`brass`, `nylon`, `PLA+`); some named a metal and
+  were read as one, and are refused now too: `aluminium 6061` (was aluminium), `cast iron` and `galvanised steel` (were
+  steel). The message lists the materials there are and says to give the class instead (`material: 'aluminium'`). A
+  pilot hole is formed in plastic whatever its material names, as before.
+- `engagement()` reads the other names as well (`6061-T6`, `stainless`, `mild steel` ...), where it refused them.
 - A tapped or threaded hole reads the workspace's own material sets (`sets`), as `engagement()` does.
 
 ### Added
@@ -37,5 +39,6 @@ bump: minor
   refused by name rather than drawn as a cap. Every head is drawn and weighed as before.
 
 **Upgrading:** a tapped or threaded hole in a metal set, with no depth given, is drawn shallower (above), so a printed
-size moves only where such a hole was given a metal material; the kit's own designs give none and do not change. Give
-a material the kit does not know as its class (`'plastic'`, `'aluminium'`, `'steel'`), or hand in its rule set.
+size moves only where such a hole was given a metal material; the kit's own designs give none and do not change. A
+design that names a material the kit does not know in a tapped or threaded hole now stops with a message: give it as
+its class (`'plastic'`, `'aluminium'`, `'steel'`), or hand in its rule set.

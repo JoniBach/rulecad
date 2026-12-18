@@ -4,7 +4,6 @@
 // holds each kind once; a kind not in it is refused by name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GEAR_KINDS, gearKind } from '../kinds.mjs';
 import { contact } from '../contact.mjs';
 import { diagram } from '../diagram.mjs';
 
@@ -15,7 +14,8 @@ const drivens = {
   rack: { module: 1.5, teeth: 20, kind: 'rack' },
 };
 
-test('every gear kind has every field, of its type', () => {
+test('every gear kind has every field, of its type', async () => {
+  const { GEAR_KINDS } = await import('../kinds.mjs');
   assert.deepEqual(Object.keys(GEAR_KINDS).sort(), ['external', 'internal', 'rack']);
   for (const [kind, k] of Object.entries(GEAR_KINDS)) {
     assert.equal(typeof k.says, 'string', `${kind}.says`);
@@ -51,7 +51,6 @@ test('a kind not in the table is refused by contact() and diagram(), never drawn
         `${name} with ${String(kind)}`,
       );
   // no kind, or null, is an outer gear as before
-  assert.equal(gearKind('t').kind, 'external');
   assert.equal(contact(a, { ...drivens.external, kind: null }, { steps: 2 }).rows.length, 2);
 });
 

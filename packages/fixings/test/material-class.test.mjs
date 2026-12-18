@@ -6,13 +6,8 @@
 // in util.mjs, is the one way, and every route reads it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  MATERIAL_SETS,
-  MATERIAL_CLASSES,
-  MATERIAL_NAMES,
-  classOfModulus,
-  materialClass,
-} from '@rulecad/fixings/internal';
+// (by the module, not by name: a test of what the fault did still runs where these are missing)
+import * as internal from '@rulecad/fixings/internal';
 import { holeModel, engagement, fixingModel } from '../fixings.mjs';
 import { ENGAGEMENT } from '../model.mjs';
 import { threadedHoleModel } from '../threads.mjs';
@@ -30,6 +25,8 @@ const MADE_OF = {
   ss304: 'steel',
 };
 const down = { into: '-z', axis: 'z', across: false };
+const { MATERIAL_SETS, MATERIAL_CLASSES, MATERIAL_NAMES, classOfModulus } = internal;
+const materialClass = (...a) => internal.materialClass(...a);
 
 test("every kit material's class by its name agrees with its modulus, and with what it is made of", () => {
   assert.deepEqual(Object.keys(MADE_OF).sort(), Object.keys(MATERIAL_SETS).sort(), 'a class for every kit set');

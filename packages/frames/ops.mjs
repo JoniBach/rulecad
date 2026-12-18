@@ -404,9 +404,14 @@ function onFace(b, op, anchorOf, loops) {
   return { place, z, runs, wall, sideOf, thru, c0, c1 };
 }
 
-// The holes across a beam, each sized its own way from what was asked (size: its diameter, and what that rests on) and
-// said its own way on the sheet (line). beam: what through: 'beam' does, for a message; seated: a counterbore, whose
-// seat is in the face's wall, so it takes no through and is as deep as the wall or its seat
+/**
+ * The holes across a beam (the access, drill and counterbore operations), each sized its own way from what was asked
+ * (size: its diameter, and what that rests on) and said its own way on the sheet (line). beam: what through: 'beam'
+ * does, for a message; seated: a counterbore, whose seat is in the face's wall, so it takes no through and is as deep
+ * as the wall or its seat.
+ * @type {Readonly<Record<string, { beam: string | null, seated: boolean, size: (o: object, c: object) => object,
+ *   line: (t: object) => string }>>}
+ */
 export const HOLE_OPS = Object.freeze({
   drill: {
     beam: 'right through',

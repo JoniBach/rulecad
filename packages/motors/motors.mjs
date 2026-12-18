@@ -921,10 +921,11 @@ function used(m, names, rests) {
   });
 }
 
-// Each type of motor's torque at a motor speed n (rpm), the fastest it goes (limit, rpm), and how that was found (how),
-// noting in rests how far each figure it used is trusted. One entry per type (MOTOR_TYPES), so a type with none is
-// refused rather than read as another's; c holds what performance() was asked (p) and its name for messages (what).
-/** @type {Readonly<Record<string, (m: Motor, n: number, c: { what: string, p: object, rests: Set<string> }) => { torque: number, limit: number, how: string }>>} */
+/**
+ * Each type of motor's torque at a motor speed n (rpm), the fastest it goes (limit, rpm), and how that was found (how),
+ * noting in rests how far each figure it used is trusted. One entry per type (MOTOR_TYPES), so a type with none is
+ * refused rather than read as another's; c holds what performance() was asked (p) and its name for messages (what).
+ * @type {Readonly<Record<string, (m: Motor, n: number, c: { what: string, p: object, rests: Set<string> }) => { torque: number, limit: number, how: string }>>} */
 export const TORQUE_CURVES = Object.freeze({
   stepper: (m, n, c) => (m.figures.pull_in_torque ? pullInCurve(m, n, c) : steppingCurve(m, n, c)),
   dc: (m, n, { rests }) => {
@@ -1028,7 +1029,7 @@ export function performance(m, p = {}) {
   const curve = Object.hasOwn(TORQUE_CURVES, m.type) ? TORQUE_CURVES[m.type] : null;
   if (!curve)
     throw new Error(
-      `${what}: ${m.name} is a ${shown(m.type)} motor, and there is no torque curve for one: there are ${typesSaid}`,
+      `${what}: ${m.name} is a ${shown(m.type)} motor, and there is no torque curve for one: give its type as ${typesSaid}`,
     );
   const { torque, limit, how } = curve(m, n, { what, p, rests });
   if (n > limit)

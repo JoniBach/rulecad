@@ -89,6 +89,13 @@ const plainHead = ({ r, R, k, L }) => [
   [R, k],
   [0, k],
 ];
+/**
+ * Each head form's outline, one entry per form in HEADS: profile, the outline turned about z from the tip up (given the
+ * thread's radius r, the head's radius R, its height k, the length L and a countersunk head's sink); flush, whether its
+ * top is the seat; volume, the head's own, mm³. screwModel refuses a form with no entry.
+ * @type {Readonly<Record<string, { profile: (g: { r: number, R: number, k: number, L: number, sink: number,
+ *   flats?: number }) => number[][], flush: boolean, volume: (g: object, profile?: number[][]) => number }>>}
+ */
 export const HEAD_OUTLINES = Object.freeze({
   cap: { profile: plainHead, flush: false, volume: turnedHead },
   button: {

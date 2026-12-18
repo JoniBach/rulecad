@@ -4,9 +4,13 @@
 // The access hole's heads are read from fixings' HEAD_KEYS, where they had been copied out by hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HEAD_KEYS } from '@rulecad/fixings';
+import * as fixings from '@rulecad/fixings';
 import { beamModel, OPS } from '../frames.mjs';
-import { HOLE_OPS } from '../ops.mjs';
+import * as opsModule from '../ops.mjs';
+
+// (by the module, not by name: a test of what the fault did still runs where these are missing)
+const { HEAD_KEYS } = fixings,
+  { HOLE_OPS } = opsModule;
 
 const beam = (ops) => beamModel('2040-misumi-hfs5', { length: 300, ops });
 

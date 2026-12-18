@@ -4,7 +4,10 @@
 // MOTOR_TYPES, and a type with none is refused by name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MOTOR_TYPES, TORQUE_CURVES, motorModel, performance } from '../motors.mjs';
+import * as motors from '../motors.mjs';
+
+// (by the module, not by name: a test of what the fault did still runs where these are missing)
+const { MOTOR_TYPES, TORQUE_CURVES, motorModel, performance } = motors;
 
 const KIT = ['nema17', 'nema14', '28byj48', 'n20', 'sg90', 'mg90s', 'bldc2204'];
 
@@ -29,7 +32,7 @@ test('a motor of a type with no curve is refused by name, not read as a brushles
   const m = { ...motorModel('n20'), type: 'linear' };
   assert.throws(
     () => performance(m, { speed: 10 }),
-    /^Error: performance: n20 is a "linear" motor, and there is no torque curve for one: there are stepper, dc, servo or brushless$/,
+    /^Error: performance: n20 is a "linear" motor, and there is no torque curve for one: give its type as stepper, dc, servo or brushless$/,
   );
   assert.throws(() => performance({ ...m, type: 'constructor' }, {}), /no torque curve/);
 });

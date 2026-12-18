@@ -5,7 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HEADS, screwModel } from '../fixings.mjs';
-import { HEAD_OUTLINES } from '../hardware.mjs';
+import * as hardware from '../hardware.mjs';
+
+const { HEAD_OUTLINES } = hardware;
 
 test('every head form has an outline, and every outline a head form', () => {
   assert.deepEqual(Object.keys(HEAD_OUTLINES).sort(), [...HEADS].sort());
