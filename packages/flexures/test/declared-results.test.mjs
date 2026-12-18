@@ -78,7 +78,7 @@ test('the across-the-plane solve returns what it declares, and is internal: not 
   assert.ok(r.most() > 0 && r.most() <= Math.abs(r.lift('tip', [40, 0])));
   assert.equal(index.outOfPlane, undefined);
   assert.match(
-    fs.readFileSync(new URL('../outofplane.mjs', import.meta.url), 'utf8'),
+    fs.readFileSync(new URL('../outofplane.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
     /@internal\n \*\/\nexport function outOfPlane/,
   );
 });
