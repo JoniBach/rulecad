@@ -106,3 +106,23 @@ test('cad rules draft --from: the units it read before read as before', () => {
     done();
   }
 });
+
+test('a spread spelled +/- or +- is a range too, and a spread or a figure with a comma in it is never a figure of its own', async () => {
+  const { figuresIn } = await import('../lib/sheet.mjs');
+  const read = (line) => figuresIn([line]).map((f) => [f.value, f.unit, f.low, f.high]);
+  assert.deepEqual(read('2680 +/- 130 MPa'), [[2680, 'MPa', 2550, 2810]]);
+  assert.deepEqual(read('2680 +-130 MPa'), [[2680, 'MPa', 2550, 2810]]);
+  // a comma is a thousands mark on one sheet and a decimal point on another: no figure, never the part after it
+  assert.deepEqual(read('2,680 MPa'), []);
+  assert.deepEqual(read('1,24 g/cm³'), []);
+  assert.deepEqual(read('2,680 ± 130 MPa'), [], 'not 130 MPa');
+  assert.deepEqual(read('2,680 +/-130 MPa'), [], 'not 130 MPa, nor -130 MPa');
+  // what follows a slash is no figure either ("3.5 GPa/1.2 GPa" is no 1.2 GPa alone)
+  assert.deepEqual(read('3.5 GPa/1.2 GPa'), []);
+  // a list's comma and space still part figures, and a sign stays a sign
+  assert.deepEqual(read('1.5 A, 2.8 mH'), [
+    [1.5, 'A', undefined, undefined],
+    [2.8, 'mH', undefined, undefined],
+  ]);
+  assert.deepEqual(read('-20 °C'), [[-20, '°C', undefined, undefined]]);
+});

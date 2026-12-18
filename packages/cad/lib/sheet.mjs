@@ -1385,8 +1385,12 @@ const UNIT_NAMES = [
   'g',
   '°',
 ];
+// A spread is "± 130", "+/- 130" or "+- 130". A figure is never the spread of one ("2,680 ± 130 MPa" is not 130 MPa),
+// nor what follows a slash or a comma: "2,680 MPa" and "1,24 g/cm³" are read as nothing, never as 680 MPa or 24
+// g/cm³ (a comma in a figure is a thousands mark on one sheet and a decimal point on another).
+const SPREAD = String.raw`(?:±|\+\/-|\+-)`;
 const UNITS = new RegExp(
-  String.raw`(?<![\d.])(-?\d+(?:\.\d+)?)(?:\s*±\s*(\d+(?:\.\d+)?))?\s*(?:(%)(?!\/)|(${UNIT_NAMES.join('|')})(?![\p{L}\d\/²³]))`,
+  String.raw`(?<![\d.,]|[±\/]-?\s*|\+-\s*|\+(?=-))(-?\d+(?:\.\d+)?)(?![\d,]\d)(?:\s*${SPREAD}\s*(\d+(?:\.\d+)?))?\s*(?:(%)(?!\/)|(${UNIT_NAMES.join('|')})(?![\p{L}\d\/²³]))`,
   'gu',
 );
 const SPELLED = { 'g/cm3': 'g/cm³', 'kg/m3': 'kg/m³', 'kJ/m2': 'kJ/m²' };

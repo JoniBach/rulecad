@@ -163,7 +163,7 @@ else the current folder:
 
 ### Finding a rule set
 
-`cad rules list` prints every rule set there is, the workspace's own (in `rules/`) and then the kit's, one line each:
+`cad rules list` prints every rule set there is, the workspace's own (in `rules/`) and the kit's, by name, one line each:
 its name, its part (motor, profile, slot_nut, or none for a printer or a material), what its file says it is, and how
 many rules it has of each kind (`27 rules: 23 spec, 1 community, 3 estimate`); a set of the workspace's own, or its copy
 of the kit's, says `(yours, in rules/)`. A word keeps the sets with it in their name, part or description, and
