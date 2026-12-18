@@ -166,14 +166,16 @@ draws a cable's plug pushed home in its socket, as a reference solid (never prin
 `@rulecad/rules`: `usb-c`, `usb-a`, `micro-usb` or `barrel-jack-5-5`. `at` is the centre of the socket's mouth and
 `into` the way the plug goes in: its metal shell runs on into the socket and its overmould (the moulded grip, at the
 largest size the connector's rules allow) back out of the mouth, `length` long (the set's `overmould_length` unless
-given). A flat plug lies flat whichever way it goes in. The overmould's front face is drawn at the mouth, a little
-deeper than a real plug goes, so a recessed port passes only with room to spare.
+given): make it reach out past the wall's outside face, so the fit tests the whole port. `overmould_length` is an
+estimate, so `cad check` warns that the design rests on it until you measure your cable or give `length` yourself, as
+the example below does. A flat plug lies flat whichever way it goes in. The overmould's front face is drawn at the
+mouth, a little deeper than a real plug goes, so a recessed port passes only with room to spare.
 
 ```js
 // a USB-C port, centred on the socket's mouth, the overmould and the printer's fit each side (uses: ['usb-c', 'x1c'])
 const c = v['usb-c'], at = [x, 0, z]
 wallOpening({ width: c.overmould_width + 2 * v.x1c.fit, height: c.overmould_height + 2 * v.x1c.fit, depth: v.wall, at, into: '+y', bridge: v.x1c.bridge })
-plug(c, { at: [x, v.wall, z], into: '+y' }) // in a reference object, fitted against the case with min the printer's fit
+plug(c, { at: [x, v.wall, z], into: '+y', length: 20 }) // in a reference object, fitted against the case with min the printer's fit
 ```
 
 The example enclosure `usb-box` (examples/bench, project enclosures) does this: its assembly fits the plug through the
