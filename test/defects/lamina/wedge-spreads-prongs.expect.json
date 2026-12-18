@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a wedge pressed between two thin prongs of the frame pushes them apart, and one onto the loose block beside it",
+  "code": "lamina.frame",
+  "level": ["fail", "warn"],
+  "text": "towards block"
+}

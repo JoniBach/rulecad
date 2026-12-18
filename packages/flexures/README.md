@@ -716,7 +716,8 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
 - `kinematic: false` leaves how it moves to the physics alone, for contact that pushes a part either way (a cam).
 - `requires: [{ step: 'rest>pressed', joint, peak: [least, most], click, end }]` checks a force curve: a key's feel.
 - `free: { disc: { shape, mass } }` adds parts that aren't printed or joined (a disc): the physics only.
-- `fixtures` are fixed shapes the physics sees but the print leaves out (another layer's walls).
+- `fixtures` are fixed shapes the physics sees but the print leaves out (another layer's walls). The frame check
+  leaves out what pushes on them: they bear it, not this print's frame.
 - `flood: { outline, keep, clear, least }` floods the frame: everything inside `outline` is solid except the room
   the moving parts sweep through the sequence (grown by `clear`, the print gap, or a sliding fit by part's name), and
   the spaces `keep` holds open. The bodies sweep where the kinematic model puts them; each flexure sweeps its real
@@ -771,12 +772,18 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   that closes onto what moves, prongs either side of a channel pulled together or a catch's arm pushed onto what
   passes it, fails. A piece of the frame the plate does not join to where it is held (a post standing apart, held by
   straps over and under it) is left out: neither what pushes on it nor a spring rooted on it loads the plate, and the
-  finding names such springs (`untied`), as does the warning that the frame is not held. A spring rooted, or a push
+  finding names such springs (`untied`), as does the warning that the frame is not held. So is a push on a fixture
+  (nearer a fixture's outline than the printed frame's), however near the frame it is, and the finding names what
+  pushes there (`fixtures`). A part that touches the frame in more than one place, or pushes on it more than one way
+  (a wedge pressed between two faces), in a step as in the shot, pushes on each face where it bears there, not with the
+  sum of them, which all but cancels, at their middle, which can fall between the faces. A spring rooted, or a push
   landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
-  (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess. A
+  (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess (root
+  the flexure in the frame; draw the frame out to where the push bears, or give the part it bears on as a fixture). A
   spring rooted in its flexure's own base block (a guide's), where that block sits on the frame, bears on the frame
   through the block and is not counted as moved; nor is a flexure's push, which the physics measures at the middle of
-  its beam, by more than half the beam's thickness. The
+  its beam, by more than half the touching beam's thickness (a tapered flexure's beam is thinner there than at its
+  ends). The
   `lamina.frame` finding says when (the step, and how far through it, or how long into the shot) and what loaded the
   frame then, and how hard: for a blow, its impulse, how long it lasted and its peak. `check.frame: false` turns it
   off.

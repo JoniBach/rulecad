@@ -458,7 +458,15 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       return !!(this.pairs || this.points);
     },
     add(A, B, w, nx, ny, tx, ty) {
-      if (this.points) this.points.push({ a: A, b: B, at: [w[0], w[1]], force: [nx + tx, ny + ty] });
+      if (this.points) {
+        // (a point's friction, added just after its push, is the same point's: one force, so the faces it is split
+        // into by the way they push see the push and its friction together)
+        const last = this.points.at(-1);
+        if (last && last.a === A && last.b === B && last.at[0] === w[0] && last.at[1] === w[1]) {
+          last.force[0] += nx + tx;
+          last.force[1] += ny + ty;
+        } else this.points.push({ a: A, b: B, at: [w[0], w[1]], force: [nx + tx, ny + ty] });
+      }
       if (!this.pairs) return;
       const key = `${A}|${B}`,
         p = (this.pairs[key] ??= { a: A, b: B, n: [0, 0], f: [0, 0], at: [0, 0], w: 0 }),
@@ -712,16 +720,36 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     fric.record = null;
   };
   // What acts where, at q: each contact pair's force (and its friction), the hand's on what it holds, what each flexure
-  // pulls on the frame with, and each flexure's energy (mJ) and strain. N, mm; a force on the first part named
+  // pulls on the frame with, and each flexure's energy (mJ) and strain. N, mm; a force on the first part named.
+  // A pair against something fixed (the frame) that bears on it in more than one place, or more than one way (a part
+  // wedged between two of the frame's faces), has each face's push and where it bears too (faces), put together as
+  // the blows in the shot are (groupsOf): the pair's own force is their sum, which can all but cancel, and its place
+  // their push-weighted middle, which can fall between the faces, where there is no frame
   const measure = (q, grips = []) => {
     meter.pairs = {};
+    meter.points = [];
     extra(q, new Float64Array(sys.dofs), null);
-    const pairs = meter.pairs;
-    meter.pairs = null;
+    const pairs = meter.pairs,
+      points = meter.points;
+    meter.pairs = meter.points = null;
     const r3 = (x) => +x.toFixed(3),
-      forces = [];
+      forces = [],
+      fixed = (x) => !!bodies[x]?.fixed;
+    const facesOf = (p) => {
+      if (fixed(p.a) === fixed(p.b)) return null;
+      const groups = groupsOf(
+        points.filter((x) => x.a === p.a && x.b === p.b),
+        fixed,
+      );
+      if (groups.length < 2) return null;
+      const s = fixed(p.a) ? 1 : -1; // (a group's push is on the fixed one: turned round onto the pair's first)
+      return groups
+        .filter((gr) => gr.w > 1e-6)
+        .map((gr) => ({ at: [r3(gr.at[0] / gr.w), r3(gr.at[1] / gr.w)], force: gr.force.map((x) => r3(s * x)) }));
+    };
     for (const p of Object.values(pairs))
-      if (p.w > 1e-6)
+      if (p.w > 1e-6) {
+        const faces = facesOf(p);
         forces.push({
           kind: 'contact',
           on: p.a,
@@ -729,7 +757,9 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           at: [r3(p.at[0] / p.w), r3(p.at[1] / p.w)],
           force: [r3(p.n[0] + p.f[0]), r3(p.n[1] + p.f[1])],
           friction: [r3(p.f[0]), r3(p.f[1])],
+          ...(faces ? { faces } : {}),
         });
+      }
     const hands = {};
     for (const gr of grips) {
       if (!gr.stiff) continue;
@@ -1158,6 +1188,51 @@ const CLUSTER = 1, // mm
   FOLLOW = 2, // mm
   SPAN = 3, // mm
   TURN = Math.PI / 4;
+// One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
+// struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push. `fixed`
+// says which bodies are fixed; a point between two that both move, or both don't, is in no group. (Shared by the blows
+// in the shot and by measure, which splits each step's contact on the frame into its faces the same way)
+function groupsOf(points, fixed) {
+  const groups = [];
+  for (const p of points) {
+    if (fixed(p.a) === fixed(p.b)) continue;
+    const on = fixed(p.a) ? p.a : p.b,
+      by = fixed(p.a) ? p.b : p.a,
+      F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
+      m = Math.hypot(...F);
+    if (m < 1e-9) continue;
+    // (and pushing the same way, within TURN of the group's push so far: a part squeezed into a pocket that it fills, or
+    // into a notch, touches all along both walls and the bottom, one run of points, but bears on each wall on its own,
+    // pushing them apart; summed, the two walls' pushes would all but cancel)
+    const near = groups.filter(
+      (gr) =>
+        gr.on === on &&
+        gr.by === by &&
+        F[0] * gr.force[0] + F[1] * gr.force[1] >= Math.cos(TURN) * m * Math.hypot(...gr.force) &&
+        gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
+    );
+    let gr = near[0];
+    if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
+    for (const other of near.slice(1)) {
+      // (a point that joins two groups makes them one)
+      gr.pts.push(...other.pts);
+      gr.force[0] += other.force[0];
+      gr.force[1] += other.force[1];
+      gr.at[0] += other.at[0];
+      gr.at[1] += other.at[1];
+      gr.w += other.w;
+      groups.splice(groups.indexOf(other), 1);
+    }
+    gr.pts.push(p.at);
+    gr.force[0] += F[0];
+    gr.force[1] += F[1];
+    gr.at[0] += p.at[0] * m;
+    gr.at[1] += p.at[1] * m;
+    gr.w += m;
+  }
+  return groups;
+}
+
 export function blowsOf(sys) {
   const fixed = (x) => !!sys.body[x]?.fixed,
     open = [],
@@ -1223,53 +1298,11 @@ export function blowsOf(sys) {
       rises: null,
     });
   };
-  // One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
-  // struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push
-  const groupsOf = (points) => {
-    const groups = [];
-    for (const p of points) {
-      if (fixed(p.a) === fixed(p.b)) continue;
-      const on = fixed(p.a) ? p.a : p.b,
-        by = fixed(p.a) ? p.b : p.a,
-        F = fixed(p.a) ? p.force : [-p.force[0], -p.force[1]],
-        m = Math.hypot(...F);
-      if (m < 1e-9) continue;
-      // (and pushing the same way, within TURN of the group's push so far: a part squeezed into a pocket that it fills, or
-      // into a notch, touches all along both walls and the bottom, one run of points, but bears on each wall on its own,
-      // pushing them apart; summed, the two walls' pushes would all but cancel)
-      const near = groups.filter(
-        (gr) =>
-          gr.on === on &&
-          gr.by === by &&
-          F[0] * gr.force[0] + F[1] * gr.force[1] >= Math.cos(TURN) * m * Math.hypot(...gr.force) &&
-          gr.pts.some((x) => Math.hypot(x[0] - p.at[0], x[1] - p.at[1]) <= CLUSTER),
-      );
-      let gr = near[0];
-      if (!gr) groups.push((gr = { on, by, pts: [], force: [0, 0], at: [0, 0], w: 0 }));
-      for (const other of near.slice(1)) {
-        // (a point that joins two groups makes them one)
-        gr.pts.push(...other.pts);
-        gr.force[0] += other.force[0];
-        gr.force[1] += other.force[1];
-        gr.at[0] += other.at[0];
-        gr.at[1] += other.at[1];
-        gr.w += other.w;
-        groups.splice(groups.indexOf(other), 1);
-      }
-      gr.pts.push(p.at);
-      gr.force[0] += F[0];
-      gr.force[1] += F[1];
-      gr.at[0] += p.at[0] * m;
-      gr.at[1] += p.at[1] * m;
-      gr.w += m;
-    }
-    return groups;
-  };
   return {
     // One step's contact points (each { a, b, at, force }: the push on a's point, out of b), at time t, with the state q
     step(points, t, dt, q) {
       step = dt;
-      const groups = groupsOf(points);
+      const groups = groupsOf(points, fixed);
       const going = new Set();
       for (const gr of groups.sort((x, y) => Math.hypot(...y.force) - Math.hypot(...x.force))) {
         const at = [gr.at[0] / gr.w, gr.at[1] / gr.w],
