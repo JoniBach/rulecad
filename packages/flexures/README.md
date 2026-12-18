@@ -407,7 +407,7 @@ part at its defaults (the switch as called above):
 | `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
 | `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
 | `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.39% | 9.6 (strip and frame) |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.4% | 9.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
 they snap through at 1.6% and 1.4%, past what PLA keeps. They show how each part works; to print one that lasts, give

@@ -24,7 +24,7 @@ bump: patch
   from `@rulecad/flexures`, and stays so.
 - README: the buckled-switch row of the linkages table was worked out with a 12 mm frame base the README never showed.
   It now gives the documented call, at the default 10 mm base: the frame gives 0.120 mm, 15.8 N, bows 2.03 mm, 5.70 N
-  switches it, 1.39%, 9.6 g, and it warns `switch.frame`; the 12 mm base's figures are given beside it. The sentence
+  switches it, 1.4%, 9.6 g, and it warns `switch.frame`; the 12 mm base's figures are given beside it. The sentence
   that put the other flexures' large-deflection models "on the roadmap" now says the beam solver runs on them. The
   Kresling tube's print-check paragraph quotes what `@rulecad/printcheck` now says of it, the sliced overhang and the
   islands both, with what to do about each.

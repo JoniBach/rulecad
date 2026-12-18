@@ -51,7 +51,7 @@ test("the README's linkages, amplifiers and bistables table is the code's, each 
   assert.deepEqual(p, { length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, 'no base: the default');
   const s = f.buckledSwitchModel(p, pla);
   has(
-    `the frame gives ${s.give.toFixed(3)} mm; the strip pushes its pockets with ${x1(s.load)} N and bows ${x2(s.rise)} mm; ${x2(s.snap.force)} N switches it either way; ${x2(s.strain * 100)}% | ${x1(s.grams)} (strip and frame) |`,
+    `the frame gives ${s.give.toFixed(3)} mm; the strip pushes its pockets with ${x1(s.load)} N and bows ${x2(s.rise)} mm; ${x2(s.snap.force)} N switches it either way; ${x1(s.strain * 100)}% | ${x1(s.grams)} (strip and frame) |`,
   );
   // what the paragraph under the table says of the two bistables and the switch's frame, and of a 12 mm base
   for (const x of [t, s]) assert.equal(x.findings.find((y) => y.code === 'flexure.strain').level, 'fail');
