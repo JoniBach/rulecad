@@ -154,6 +154,72 @@ function offGrid(r, dim) {
   return '';
 }
 
+// The most cells a grid may have: about 115 times the largest the kit's own designs optimise (the showcase's guitar
+// hanger, 48 × 56 × 32 = 86,016) and 28 times its largest check of a part on fine cells (the bench bracket on 0.8 mm
+// cubes, 56 × 56 × 112 = 351,232). A 3D grid of ten thousand cells takes about 1.6 s a step (README); ten million
+// would take hours a step and more memory than most computers have. A slip in the cell size (1e-3 for 1) is caught
+// here by name, before the grid is made
+const MOST_CELLS = 10e6;
+
+// A value as a message gives it back: "none given" for a missing one
+const got = (v) => (v === undefined || v === null ? 'none given' : typeof v === 'string' ? `"${v}"` : String(v));
+
+// The numbers a problem gives, each checked by name before any maths: a slip in one (a filter of 0, a missing
+// thickness or E) would otherwise surface deep in the solver as a cell with no stiffness, naming none of them
+function checkNumbers(p, dim) {
+  const above = (v) => typeof v === 'number' && v > 0 && Number.isFinite(v);
+  if (p.filter != null && !above(p.filter))
+    throw new Error(
+      `filter: the filter's radius is a distance above 0 mm, about the thinnest member (got ${got(p.filter)}): ` +
+        'leave it out for a cell and a half',
+    );
+  if (dim === 2 && !above(p.thickness))
+    throw new Error(
+      `thickness: a flat (2D) problem needs the plate's thickness, in mm above 0 (got ${got(p.thickness)})`,
+    );
+  checkMaterial(asMaterial(p.material));
+  if (p.stress != null && !above(p.stress))
+    throw new Error(
+      `stress: the limit is a von Mises stress in MPa, above 0 (got ${got(p.stress)}); for the stiffest layout ` +
+        'of a share of the space, give volume instead',
+    );
+  if (p.steps != null && !(Number.isInteger(p.steps) && p.steps >= 1))
+    throw new Error(`steps: the most steps to take, a whole number, 1 or more (got ${got(p.steps)})`);
+  if (p.bridge != null) {
+    if (!p.overhang)
+      throw new Error(
+        'bridge is the widest gap the printer spans, for a part printed one way up: give overhang too ' +
+          "('+z', …), or leave bridge out",
+      );
+    if (!(typeof p.bridge === 'number' && p.bridge >= 0 && Number.isFinite(p.bridge)))
+      throw new Error(`bridge: the widest gap the printer spans, in mm, 0 or more (got ${got(p.bridge)})`);
+  }
+}
+
+// A material's E and nu, by name (a rule set's modulus and poisson are read as these)
+function checkMaterial(mat) {
+  if (!(typeof mat?.E === 'number' && mat.E > 0 && Number.isFinite(mat.E)))
+    throw new Error(`material: E, the Young's modulus, is in MPa above 0 (got ${got(mat?.E)})`);
+  if (!(typeof mat.nu === 'number' && Number.isFinite(mat.nu)))
+    throw new Error(`material: nu, the Poisson's ratio, is a number such as 0.35 (got ${got(mat.nu)})`);
+}
+
+// The load cases' weights: each a case's name, 0 or more, and at least one above 0 (a case weighted 0 is only solved
+// at the end, for its figures; with none above 0 there is nothing to optimise for)
+function checkCases(cases, names) {
+  const list = names.map((n) => `"${n}"`).join(', ');
+  for (const [name, w] of Object.entries(cases || {})) {
+    if (!names.includes(name))
+      throw new Error(
+        `cases: "${name}" is not a load case's name; the load cases are ${list} (a load's case, default "load")`,
+      );
+    if (!(typeof w === 'number' && w >= 0 && Number.isFinite(w)))
+      throw new Error(`cases: the weight of "${name}" is a number, 0 or more (got ${got(w)})`);
+  }
+  if (!names.some((n) => (cases?.[n] ?? 1) > 0))
+    throw new Error(`cases: every load case is weighted 0 (${list}): give at least one a weight above 0`);
+}
+
 /**
  * A problem described in shapes, on a grid: each cell inside the space (or a keep region) is free, kept or avoided;
  * supports and loads go on the nodes in or near them that touch material that may be solid. A 3D grid's sides are
@@ -166,7 +232,9 @@ export function discretise(p) {
     keep = p.keep || [],
     avoid = p.avoid || [],
     dim = dimension(space[0]);
-  if (!(p.cell > 0)) throw new Error('the cell size must be more than 0 mm');
+  if (!(p.cell > 0 && Number.isFinite(p.cell)))
+    throw new Error(`cell: the grid's cell size is a distance above 0 mm (got ${got(p.cell)})`);
+  checkNumbers(p, dim);
   // One process at a time: printed (overhang), milled or cast
   if (p.voids != null && !['allowed', 'prevented'].includes(p.voids))
     throw new Error(
@@ -207,6 +275,12 @@ export function discretise(p) {
       lo[a] -= build && 'xyz'.indexOf(build[2]) === a ? (build[1] === '-' ? pad : 0) : pad / 2;
     }
   }
+  const count = n.reduce((t, c) => t * c, 1);
+  if (count > MOST_CELLS)
+    throw new Error(
+      `cell: ${p.cell} mm cells give a grid of ${n.join(' × ')}, ${fmt(count / 1e6)} million cells, more than ` +
+        `the ${MOST_CELLS / 1e6} million this can solve: give a larger cell (the README gives the time and memory a grid takes)`,
+    );
   const size = dim === 3 ? { nx: n[0], ny: n[1], nz: n[2], h: p.cell } : { nx: n[0], ny: n[1], h: p.cell };
   const g = makeGrid(size),
     origin = lo,
@@ -284,8 +358,11 @@ export function discretise(p) {
       for (let a = 0; a < dim; a++) total[a] += l.force[a];
     }
     const { size, moment } = resultant(mine);
+    if (!f.some((v) => v !== 0))
+      throw new Error(`the load "${name}" has a force of 0: give it a force in N (${axes}), or leave it out`);
     return { name, force: f, weight: p.cases?.[name] ?? 1, size, ...(moment ? { moment } : {}) };
   });
+  checkCases(p.cases, names);
   // A mechanism: the first load is its input, which may push against a spring; the output is a region that should
   // move along a direction (one axis), against its own spring. Both springs sit on the dofs along those axes.
   let output = null,
@@ -448,6 +525,16 @@ function castOn(c, lo, n, h, space) {
   return { draw: c.draw, parting: layer, at: lo[ax] + layer * h };
 }
 
+// A build direction ('+z', '-y', …) on a dim-D grid, as its axis and sign, or refused by name
+function buildAxis(what, up, dim) {
+  const ok = typeof up === 'string' && /^[+-][xyz]$/.test(up) && 'xyz'.indexOf(up[1]) < dim;
+  if (!ok)
+    throw new Error(
+      `${what}: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${got(up)})`,
+    );
+  return { ax: 'xyz'.indexOf(up[1]), sign: up[0] === '-' ? -1 : 1 };
+}
+
 /**
  * The density filter: each cell's filtered density is the weighted average of the cells within radius (weights
  * falling linearly to 0 at the radius). apply filters densities; adjoint carries sensitivities back through it.
@@ -525,12 +612,7 @@ export function densityFilter({ nx, ny, nz = 1 }, radius, { pad = false } = {}) 
 export function overhangFilter({ nx, ny, nz = 1 }, up, reach = 0) {
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
-    ax = 'xyz'.indexOf(up.at(-1)),
-    sign = up[0] === '-' ? -1 : 1;
-  if (ax < 0 || ax >= dim)
-    throw new Error(
-      `overhang: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`,
-    );
+    { ax, sign } = buildAxis('overhang', up, dim);
   const cells = n.reduce((p, c) => p * c, 1),
     stride = [1, nx, nx * ny];
   const P = 40,
@@ -1405,15 +1487,29 @@ const CORRECT = 2;
 /**
  * The problem as a function of the design densities x (one per cell, 0 to 1), at projection sharpness beta:
  * physical(x, beta) gives the densities the part is made of (filtered, printable, projected, kept and avoided cells
- * set); evaluate(x, beta) analyses it and gives the compliance (summed over the load cases by weight, N·mm) and its
- * gradient with respect to x (dc), with the gradient of the material used (dv). Cases weighted 0 are only solved with
- * evaluate(x, beta, { all: true }).
+ * set); evaluate(x, beta) analyses it and gives the compliance (summed over the load cases by weight, N·mm), the
+ * gradient of the material used (dv), and dc, the gradient with respect to x of what the optimiser minimises: the
+ * compliance plus penalty. With a build direction (overhang) and keep regions, penalty is what kept material nothing
+ * holds up costs: SUPPORT (10) times the compliance times unsupported (the share of the kept material left hanging,
+ * 0 to 1); its gradient, dpenalty, holds its weight (SUPPORT times the compliance) at its value at x, as the optimiser
+ * renews it each step. dcompliance is the compliance's own gradient (dc less dpenalty). Without both, penalty is 0 and
+ * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }).
  * @param {ReturnType<typeof discretise>} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
 export function model(spec, { method, backend = jsBackend } = {}) {
   clash(spec);
   spec = { ...spec, material: asMaterial(spec.material) }; // (a spec built by hand may give a rule set's spelling)
+  // (a spec built by hand is checked as discretise checks a problem: these three would give cells no stiffness)
+  if (!(spec.filter > 0 && Number.isFinite(spec.filter)))
+    throw new Error(
+      `filter: the filter's radius is a distance above 0 mm, about the thinnest member (got ${got(spec.filter)})`,
+    );
+  checkMaterial(spec.material);
+  if (!spec.grid?.nz && !(spec.thickness > 0 && Number.isFinite(spec.thickness)))
+    throw new Error(
+      `thickness: a flat (2D) spec needs the plate's thickness, in mm above 0 (got ${got(spec.thickness)})`,
+    );
   const g = makeGrid(spec.grid),
     dim = g.dim,
     cells = g.cells,
@@ -1563,12 +1659,17 @@ export function model(spec, { method, backend = jsBackend } = {}) {
       dc[e] *= s;
       dv[e] = s;
     }
-    if (print && keptCells.length) {
-      const w = (SUPPORT * Math.max(compliance, 1e-12)) / keptCells.length;
-      for (const e of keptCells) dc[e] = -w * slope(made[e], beta);
-    }
+    // The kept regions' support penalty, SUPPORT · compliance · unsupported, and its gradient with its weight (SUPPORT
+    // times the compliance here) held fixed: on the kept cells, back through the overhang filter to what holds them up
+    // (dc is carried back with the penalty in it, as the optimiser has always taken it; the penalty's own share is
+    // carried back beside it, so dcompliance, dc less it, is the compliance's alone)
+    const dpenalty = new Float64Array(cells),
+      weight = print && keptCells.length ? SUPPORT * Math.max(compliance, 1e-12) : 0;
+    if (weight) for (const e of keptCells) dc[e] = dpenalty[e] = (-weight / keptCells.length) * slope(made[e], beta);
     toDesign(dc);
     toDesign(dv);
+    if (weight) toDesign(dpenalty);
+    const dcompliance = weight ? Float64Array.from(dc, (d, e) => d - dpenalty[e]) : Float64Array.from(dc);
     const stress =
       Ss && (!spec.output || all || limits)
         ? stressLimits(
@@ -1634,6 +1735,9 @@ export function model(spec, { method, backend = jsBackend } = {}) {
       u,
       cases,
       unsupported: lack,
+      penalty: weight * lack,
+      dcompliance,
+      dpenalty,
       ...(stress ? { stress } : {}),
       ...(mechanism ? { mechanism } : {}),
       ...(hot ? { heat: hot } : {}),
@@ -1837,6 +1941,7 @@ export function mma({ n, m, xmin, xmax, move = 0.5 }) {
   };
   let steps = 0;
   return (x, f0, df0, f, df, limit = move) => {
+    checkStep({ n, m }, x, f0, df0, f, df);
     steps++;
     moveAsymptotes(sub, x, span, steps <= 2 ? null : { last, lastButOne });
     for (let j = 0; j < n; j++) {
@@ -1854,6 +1959,25 @@ export function mma({ n, m, xmin, xmax, move = 0.5 }) {
     x.set(sub.x);
     return x;
   };
+}
+
+// A step's inputs, checked before anything moves: a value that is not a number (a NaN from a solve gone wrong) would
+// otherwise move x somewhere meaningless without a word
+function checkStep({ n, m }, x, f0, df0, f, df) {
+  const each = (what, v, length) => {
+    if (!v || v.length !== length)
+      throw new Error(`mma: ${what} has ${length} values, one a variable (got ${v ? v.length : 'none'})`);
+    for (let j = 0; j < length; j++)
+      if (!Number.isFinite(v[j])) throw new Error(`mma: ${what} at variable ${j} is not a number (${got(v[j])})`);
+  };
+  each('x', x, n);
+  if (!Number.isFinite(f0)) throw new Error(`mma: the objective is not a number (${got(f0)})`);
+  each("the objective's gradient", df0, n);
+  if (!f || f.length !== m) throw new Error(`mma: there are ${m} limits, a value each (got ${f ? f.length : 'none'})`);
+  for (let i = 0; i < m; i++) {
+    if (!Number.isFinite(f[i])) throw new Error(`mma: limit ${i + 1}'s value is not a number (${got(f[i])})`);
+    each(`limit ${i + 1}'s gradient`, df?.[i], n);
+  }
 }
 
 // The asymptotes for a step from x (the notes' 3.11 to 3.14): half the range either side for the first two steps; then
@@ -2930,6 +3054,38 @@ const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
 // Everything above decides the densities; everything below only draws them. cad keeps an optimisation's densities by
 // the code above this line (its densityCode), so whatever the solver calls must stay above it.
 
+// One guard for the helpers that draw and check a result, so a malformed grid or densities are refused by name rather
+// than drawn as nothing or met as JavaScript's own error: whole numbers of cells along each side, a cell size where one
+// is needed (h, mm), a solid grid (nz) for what draws solids and a flat one for what draws flat parts, and one density
+// a cell, each a number
+function checkGrid(what, { nx, ny, nz, h }, density, { h: needsH = false, dim } = {}) {
+  const solid = nz != null && nz !== 1;
+  if (dim === 3 && nz == null)
+    throw new Error(
+      `${what} draws a solid (3D) result, and this grid has no nz (cells along z): for a flat (2D) result use outlines`,
+    );
+  if (dim === 2 && solid)
+    throw new Error(
+      `${what} draws a flat (2D) result, and this grid has ${got(nz)} cells along z: for a solid (3D) result use surface`,
+    );
+  for (const [name, n] of [['nx', nx], ['ny', ny], ...(nz != null ? [['nz', nz]] : [])])
+    if (!(Number.isInteger(n) && n >= 1))
+      throw new Error(`${what}: the grid's ${name} is a whole number of cells, 1 or more (got ${got(n)})`);
+  if (needsH && !(typeof h === 'number' && h > 0 && Number.isFinite(h)))
+    throw new Error(`${what}: the grid's h, its cell size, is in mm above 0 (got ${got(h)})`);
+  const cells = nx * ny * (nz ?? 1),
+    across = [nx, ny, ...(nz != null ? [nz] : [])].join(' × ');
+  if (!density || density.length !== cells)
+    throw new Error(
+      `${what}: the densities are one a cell, ${cells} for a ${across} grid (got ${density ? density.length : 'none'})`,
+    );
+  for (let e = 0; e < cells; e++)
+    if (!Number.isFinite(density[e]))
+      throw new Error(
+        `${what}: cell ${e}'s density is not a number (${got(density[e])}): give each cell a density from 0 to 1`,
+      );
+}
+
 /**
  * Where a result has undercuts: empty cells (below iso) with a solid one between them and the tool's side, along the
  * line to it (or, with parting, to their half's side). What drawFilter prevents, measured on densities as made. From
@@ -2983,6 +3139,7 @@ export function grey(density, passive) {
  * @returns {{ cells: number[], volume: number, at: number[] }[]}
  */
 export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}) {
+  checkGrid('voids', { nx, ny, nz, h }, density, { h: true });
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
     cells = density.length,
@@ -3031,11 +3188,12 @@ export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}
  * @returns {[number, number][][]}
  */
 export function outlines(
-  { nx, ny, h },
+  { nx, ny, nz, h },
   density,
   origin = [0, 0],
   { smooth = 4, minArea = 0, tolerance = h * 0.05 } = {},
 ) {
+  checkGrid('outlines', { nx, ny, nz, h }, density, { h: true, dim: 2 });
   // Corner values, with a ring of empty corners round the outside so every loop closes
   const W = nx + 3,
     H = ny + 3,
@@ -3179,6 +3337,7 @@ function simplify(loop, tolerance) {
  * @returns {{ vertices: number[][], faces: number[][] }}
  */
 export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth = 4, iso = 0.5, overhang } = {}) {
+  checkGrid('surface', { nx, ny, nz, h }, density, { h: true, dim: 3 });
   const W = nx + 3,
     H = ny + 3,
     D = nz + 3,
@@ -3310,7 +3469,181 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
   // Printable: faces past the limit tipped back, and downward bumps filled, in turn until neither finds any (each can
   // make work for the other: a filled bump leaves a face sloping more, a tipped face can leave a corner lowest)
   if (overhang) settle({ vertices: pts, faces }, { overhang, lo, hi, held });
-  return weld(pts, faces, h * 1e-7);
+  // Welded, then rid of the slivers left where a strip of the surface was pressed flat onto a grid face or edge
+  let mesh = weld(pts, faces, h * 1e-7);
+  for (let round = 0; round < 8 && unsliver(mesh, h); round++) mesh = weld(mesh.vertices, mesh.faces, h * 1e-7);
+  return mesh;
+}
+
+// Slivers: triangles with three distinct corners on one line, so no area. Where the surface reaches the grid's faces,
+// its crossings are pressed onto them, and a strip of it along a face's edge can end up on that edge's line (a few
+// per thousand faces). Each is taken out by flipping its long edge: a sliver a, b, c with b on the line between a and
+// c, and the triangle a, c, d across that edge, become a, b, d and b, c, d, which cover what a, c, d covered, facing
+// the same way. No corner moves, so a surface without slivers is left exactly as it was. Where the triangle across is
+// a sliver too (a strip pressed flat from both sides), b and d are the same point, and the weld after joins them and
+// drops both. Where b and d are joined already, by the triangle b, d, c (or d, b, a), c (or a) is a corner of just the
+// three triangles round it, all in one plane with the sliver on a line through it: the three become the one triangle
+// a, b, d (or b, c, d) and that corner goes, which changes neither the surface's shape nor what it encloses. A needle
+// (two corners all but in one place, a millionth of a cell or so apart, too far for the weld) with no area to speak
+// of has its short edge collapsed (needle), the one place a corner moves, by under a hundred-thousandth of a cell.
+// A piece made of slivers alone goes whole first (flatPieces). Any other sliver is left. Edits the faces in place; returns how many slivers it took out
+function unsliver({ vertices: pts, faces }, h) {
+  const d2 = (a, b) => {
+    const p = pts[a],
+      q = pts[b];
+    return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+  };
+  // Twice a face's area, its edges' lengths squared (opposite each corner), and what kind of sliver it is, if any:
+  // 'flat', twice its area under a billionth of its longest edge squared (an angle of a billionth of a radian); or
+  // 'needle', twice its area under a hundred-millionth of a cell squared and its shortest edge under a thousandth of
+  // its longest (so that edge is under about three millionths of a cell)
+  const sliver = (f) => {
+    const [p, q, r] = [pts[f[0]], pts[f[1]], pts[f[2]]],
+      u0 = q[0] - p[0],
+      u1 = q[1] - p[1],
+      u2 = q[2] - p[2],
+      w0 = r[0] - p[0],
+      w1 = r[1] - p[1],
+      w2 = r[2] - p[2],
+      area2 = Math.hypot(u1 * w2 - u2 * w1, u2 * w0 - u0 * w2, u0 * w1 - u1 * w0),
+      e = [d2(f[1], f[2]), d2(f[2], f[0]), d2(f[0], f[1])],
+      long = Math.max(...e),
+      short = Math.min(...e);
+    if (area2 <= 1e-8 * h * h && short > 0 && short <= 1e-6 * long) return 'needle';
+    return long > 0 && area2 <= 1e-9 * long ? 'flat' : '';
+  };
+  if (!faces.some(sliver)) return 0; // (a surface without slivers: nothing to do)
+  const N = pts.length,
+    key = (a, b) => a * N + b,
+    edge = new Map();
+  let out = flatPieces(faces, sliver, N);
+  let at = null; // each corner's faces, made when a needle is first met
+  const join = (i) => {
+      for (let q = 0; q < 3; q++) {
+        edge.set(key(faces[i][q], faces[i][(q + 1) % 3]), i);
+        at?.[faces[i][q]].add(i);
+      }
+    },
+    drop = (i) => {
+      for (let q = 0; q < 3; q++) {
+        edge.delete(key(faces[i][q], faces[i][(q + 1) % 3]));
+        at?.[faces[i][q]].delete(i);
+      }
+      faces[i] = null;
+    };
+  faces.forEach((f, i) => f && join(i));
+  // Edges two faces take the same way round, where the surface touches itself along an edge (the weld can leave it
+  // so): the map above holds one face an edge, so a face with one is left as it is, sliver or not, rather than opened
+  const seen = new Set(),
+    twice = new Set();
+  for (const f of faces)
+    for (let q = 0; f && q < 3; q++) {
+      const k = key(f[q], f[(q + 1) % 3]);
+      if (seen.has(k)) twice.add(k);
+      else seen.add(k);
+    }
+  const stuck = (n) => n >= 0 && faces[n].some((v, q) => twice.has(key(v, faces[n][(q + 1) % 3])));
+  // A needle's short edge a, b collapsed onto a, if the surface stays a surface there (a and b share only the two
+  // corners across their edge: the link condition, as reduce() keeps it); the faces with both go
+  const collapse = (f) => {
+    if (!at) {
+      at = pts.map(() => new Set());
+      faces.forEach((g, n) => g && g.forEach((v) => at[v].add(n)));
+    }
+    const e = [d2(f[0], f[1]), d2(f[1], f[2]), d2(f[2], f[0])],
+      k = e.indexOf(Math.min(...e)),
+      [a, b] = [f[k], f[(k + 1) % 3]].sort((x, y) => x - y);
+    const ring = (v) => new Set([...at[v]].flatMap((n) => faces[n].filter((x) => x !== v)));
+    const ra = ring(a),
+      shared = [...ring(b)].filter((x) => x !== a && ra.has(x));
+    if (shared.length !== 2 || [...at[a], ...at[b]].some(stuck)) return 0;
+    for (const n of [...at[b]]) {
+      const g = faces[n];
+      drop(n);
+      if (!g.includes(a)) {
+        faces[n] = g.map((x) => (x === b ? a : x));
+        join(n);
+      }
+    }
+    return 1;
+  };
+  // The face joining x to y to z, going that way round, if there is one
+  const face = (x, y, z) => {
+    const n = edge.get(key(x, y));
+    return n !== undefined && faces[n].includes(z) ? n : -1;
+  };
+  // A flat sliver a, b, c (b on the line between a and c) flipped with the face across a, c, as above
+  const flip = (i) => {
+    const f = faces[i],
+      across = [d2(f[1], f[2]), d2(f[2], f[0]), d2(f[0], f[1])],
+      k = across.indexOf(Math.max(...across)),
+      [a, b, c] = [f[(k + 2) % 3], f[k], f[(k + 1) % 3]];
+    const j = edge.get(key(a, c));
+    if (j === undefined || j === i) return 0;
+    const d = faces[j].find((v) => v !== a && v !== c);
+    if (d === undefined || d === b) return 0;
+    const joined = edge.has(key(b, d)) || edge.has(key(d, b));
+    const lone = joined ? [face(b, d, c), face(d, b, a)] : [-1, -1];
+    if ((joined && lone[0] < 0 && lone[1] < 0) || [i, j, ...lone].some(stuck)) return 0;
+    drop(i);
+    drop(j);
+    if (lone[0] >= 0)
+      drop(lone[0]); // c goes
+    else if (lone[1] >= 0) drop(lone[1]); // a goes
+    if (lone[0] < 0) {
+      faces[j] = [b, c, d];
+      join(j);
+    }
+    if (lone[1] < 0) {
+      faces[i] = [a, b, d];
+      join(i);
+    }
+    return 1;
+  };
+  for (let i = 0; i < faces.length; i++) {
+    const kind = faces[i] ? sliver(faces[i]) : '';
+    if (kind === 'needle') out += collapse(faces[i]);
+    else if (kind === 'flat') out += flip(i);
+  }
+  let n = 0;
+  for (const f of faces) if (f) faces[n++] = f;
+  faces.length = n;
+  return out;
+}
+
+// A piece of the surface made of slivers alone: a pocket pressed flat onto a grid edge, closed on itself and touching
+// the rest at a corner at most (pieces here are faces joined by their edges). It encloses nothing, so it goes whole:
+// flipped and folded like the rest, it shrank to one triangle with open edges. Sets its faces to null; returns how
+// many it took out
+function flatPieces(faces, sliver, N) {
+  const owner = Int32Array.from(faces.keys()),
+    root = (i) => {
+      while (owner[i] !== i) i = owner[i] = owner[owner[i]];
+      return i;
+    },
+    first = new Map();
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const a = f[q],
+        b = f[(q + 1) % 3],
+        k = Math.min(a, b) * N + Math.max(a, b),
+        j = first.get(k);
+      if (j === undefined) first.set(k, i);
+      else owner[root(i)] = root(j);
+    }
+  });
+  const real = new Set();
+  faces.forEach((f, i) => {
+    if (!sliver(f)) real.add(root(i));
+  });
+  let out = 0;
+  faces.forEach((_, i) => {
+    if (!real.has(root(i))) {
+      faces[i] = null;
+      out++;
+    }
+  });
+  return out;
 }
 
 // Corners that ended up in one place (crossings at a grid face, clamped to its corners, then smoothed) merged where a
@@ -3502,7 +3835,12 @@ function fill(pts, faces, held, { up }, lo) {
  * @returns {{ grid: { nx: number, ny: number, nz?: number, h: number }, density: Float64Array, keep?: Uint8Array }}
  */
 export function refine({ nx, ny, nz = 1, h }, density, factor, { keep, method = 'linear', smooth = 0 } = {}) {
-  const f = Math.max(1, Math.round(factor)),
+  checkGrid('refine', { nx, ny, nz, h }, density, { h: true });
+  if (!(Number.isInteger(factor) && factor >= 1))
+    throw new Error(
+      `refine: the factor is a whole number of fine cells along each coarse cell, 1 or more (got ${got(factor)})`,
+    );
+  const f = factor,
     dim = nz > 1 ? 3 : 2,
     n = [nx, ny, nz],
     m = n.map((c, a) => (a < dim ? c * f : c)),
@@ -3589,10 +3927,10 @@ export function refine({ nx, ny, nz = 1, h }, density, factor, { keep, method = 
  * @returns {{ density: Float64Array, emptied: number }}
  */
 export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin }) {
+  checkGrid('despike', { nx, ny, nz }, density);
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
-    ax = 'xyz'.indexOf(up.at(-1)),
-    sign = up[0] === '-' ? -1 : 1,
+    { ax, sign } = buildAxis('despike (up)', up, dim),
     least = thin ?? (dim === 3 ? 3 : 1);
   const stride = [1, nx, nx * ny],
     other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
@@ -3654,14 +3992,10 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
  * @returns {{ density: Float64Array, emptied: number }} the densities, and how many cells were emptied
  */
 export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
+  checkGrid('printable', { nx, ny, nz }, density);
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
-    ax = 'xyz'.indexOf(up.at(-1)),
-    sign = up[0] === '-' ? -1 : 1;
-  if (ax < 0 || ax >= dim)
-    throw new Error(
-      `printable: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${up})`,
-    );
+    { ax, sign } = buildAxis('printable (up)', up, dim);
   const stride = [1, nx, nx * ny],
     other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
     cells = n.reduce((p, c) => p * c, 1);

@@ -317,7 +317,7 @@ test('the live view: serves its page, streams each step, and its stop button set
       compliance: 12.5,
       change: 0.1,
       beta: 1,
-      grid: { nx: 2, ny: 2, nz: 2 },
+      grid: { nx: 2, ny: 2, nz: 2, h: 1 }, // (as a run's grid: its surface needs the cell size, #538)
       density: Float64Array.from([0, 1, 0, 0, 0, 0, 0.5, 0]),
     });
     const events = await fetch(new URL('events', view.url)),

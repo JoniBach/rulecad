@@ -915,6 +915,8 @@ test('a 2D grid covers its space: a 40 × 10 mm space on 3 mm cells is 14 × 4 c
     space: { at: [20, 5], size: [40, 10] },
     cell: 3,
     volume: 0.5,
+    material: { E: 1, nu: 0.3 }, // (#538: a missing E or thickness is refused by name)
+    thickness: 1,
     supports: [{ at: [0, 5], r: 1 }],
     loads: [{ at: [40, 5], r: 1, force: [0, -1] }],
   });
@@ -940,7 +942,7 @@ test('surface: no faces of zero area where corners meet at a grid face, and stil
     return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
   };
   const zero = s.faces.filter((f) => area(f) < 1e-9).length;
-  assert.ok(zero < s.faces.length * 0.02, `${zero} of ${s.faces.length} faces have no area`);
+  assert.equal(zero, 0, `${zero} of ${s.faces.length} faces have no area`); // (#538: slivers flipped away, none left)
   const edges = new Map();
   for (const f of s.faces)
     for (let i = 0; i < 3; i++) {
