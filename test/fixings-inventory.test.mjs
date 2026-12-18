@@ -4,7 +4,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { inventory, against, kindOf, filesOf, RECORD, ROOT, DELIBERATE, SWEPT } from '../scripts/fixings-inventory.mjs';
+import {
+  inventory,
+  against,
+  kindOf,
+  codeSizes,
+  filesOf,
+  RECORD,
+  ROOT,
+  DELIBERATE,
+  SWEPT,
+} from '../scripts/fixings-inventory.mjs';
 
 const record = JSON.parse(fs.readFileSync(RECORD, 'utf8'));
 
@@ -22,18 +32,12 @@ test('the screw dimensions typed by hand are as many as recorded, place by place
   assert.deepEqual(said, []);
 });
 
-test('the inventory counts what 2026-11-14 counted: 116 named in 54 objects, 66 in the worked examples, and the motors table', () => {
-  const r = inventory(),
-    named = r.items.filter((x) => x.kind === 'named');
-  // (the counts of the day the plan was written, less nothing yet migrated; a later migration step lowers these with the record)
-  assert.ok(named.filter((x) => !x.place.endsWith('.md')).length <= 116);
-  assert.ok(new Set(named.filter((x) => !x.place.endsWith('.md')).map((x) => x.file)).size <= 54);
-  assert.ok(named.filter((x) => x.place === 'packages/cad/EXAMPLES.md').length <= 66);
-  assert.ok(r.places['packages/motors'] == null || r.places['packages/motors'].table <= 4);
-  // chapter 15 reads v.fixings: its plate names M4 countersinks, and is not a typed screw
+// (The counts of 2026-11-14 were asserted here as ceilings; the record has since fallen to zero and the test above fails
+// on any rise, so they are gone. The ways a size can be typed are seeded in fixings-inventory-seeds.test.mjs.)
+test('chapter 15 reads v.fixings: its plate names M4 countersinks through it, and is not a typed screw', () => {
   assert.ok(
-    !r.items.some((x) => x.block === 'projects/fix/objects/plate.json'),
-    'a design that reads v.fixings is moved',
+    !inventory().items.some((x) => x.block === 'projects/fix/objects/plate.json'),
+    'a design that passes its variables into v.fixings is moved',
   );
 });
 
@@ -75,9 +79,20 @@ test('a typed 2.9 is caught: as a named pilot, a thread set read by hand, or a b
 });
 
 test('a screw size kept on purpose has its reason, names a variable still in its file, and is counted nowhere', () => {
+  const r = inventory(),
+    keeps = (d) =>
+      r.deliberate.some((x) => x.file === d.file && x.name === d.name && (x.block || '') === (d.block || ''));
   for (const d of DELIBERATE) {
     assert.ok(typeof d.why === 'string' && d.why.length > 40, `${d.file} ${d.name}: give the reason it stays typed`);
     const text = fs.readFileSync(`${ROOT}/${d.file}`, 'utf8').replace(/\r\n/g, '\n');
+    // (a figure in code, as written: still there)
+    if (/\.m?js$/.test(d.file)) {
+      assert.ok(
+        codeSizes(text).filter((x) => x.name === d.name).length >= (d.count ?? 1),
+        `${d.file} has no ${d.name}: take it out of DELIBERATE`,
+      );
+      continue;
+    }
     // (a document's JSON block, by its path: the block is still there and holds the value as a rule or a variable)
     const o = d.block
       ? JSON.parse(
@@ -86,9 +101,12 @@ test('a screw size kept on purpose has its reason, names a variable still in its
           )?.[1] ?? 'null',
         )
       : JSON.parse(text);
+    const v = o?.variables?.[d.name] || o?.rules?.[d.name];
+    assert.ok(v, `${d.file}${d.block ? ` ${d.block}` : ''} has no ${d.name}: take it out of DELIBERATE`);
+    // (an entry keeps its variable, or names one the inventory would not count anyway, kept in case its rule changes)
     assert.ok(
-      o?.variables?.[d.name] || o?.rules?.[d.name],
-      `${d.file}${d.block ? ` ${d.block}` : ''} has no ${d.name}: take it out of DELIBERATE`,
+      keeps(d) || kindOf(v, d.name) === null,
+      `${d.file} ${d.name}: the entry keeps nothing the inventory counts`,
     );
   }
   for (const s of SWEPT)
@@ -96,12 +114,10 @@ test('a screw size kept on purpose has its reason, names a variable still in its
       fs.existsSync(`${ROOT}/${s.place}`) && s.why.length > 40,
       `${s.place}: a place swept, with what was found there`,
     );
-  const r = inventory();
-  assert.deepEqual(r.deliberate.map((x) => x.name).sort(), ['hole_d', 'hole_keepout', 'mount_hole_diameter']);
   // a bought board's own hole size in a document's rule set (chapter 17's rules/rpi4.json) is kept by its block: the
   // same name in another block of the same document is counted
   assert.deepEqual(
-    r.deliberate.filter((x) => x.block).map((x) => [x.place, x.block, x.value]),
+    r.deliberate.filter((x) => x.name === 'mount_hole_diameter').map((x) => [x.place, x.block, x.value]),
     [['packages/cad/EXAMPLES.md', 'rules/rpi4.json', 2.7]],
   );
   const doc = 'packages/cad/EXAMPLES.md',
