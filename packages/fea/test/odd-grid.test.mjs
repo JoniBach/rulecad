@@ -1,7 +1,8 @@
 // Multigrid on a grid with an odd side (issue #518; the review's finding performance-6). Multigrid halves the grid at
 // each level and stopped at the first odd side: a 41 × 21 × 21 cantilever then fell to a direct solve of 61,000
 // unknowns, 164 s and 850 MB against one second at 40 × 20 × 20. solve() now pads such a grid with empty cells, held,
-// to sides that halve, and hands the answer back on the grid given.
+// to sides that halve, and hands the answer back on the grid given; a thin grid, whose direct solve is quick, is left
+// as it is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { grid, cellStiffness, solve, analyse } from '@rulecad/fea';
@@ -34,8 +35,8 @@ function apart(a, b) {
 }
 
 for (const size of [
-  { nx: 9, ny: 5, nz: 5 },
-  { nx: 41, ny: 21 },
+  { nx: 17, ny: 9, nz: 9 },
+  { nx: 101, ny: 101 },
 ]) {
   const name = [size.nx, size.ny, size.nz].filter(Boolean).join(' × ');
   test(`a ${name} cantilever: multigrid builds coarser grids and matches the direct solve`, () => {
@@ -60,9 +61,9 @@ for (const size of [
 }
 
 test('springs and a first guess are carried onto the padded grid and back', () => {
-  const { g, ke, scale, fixed, f } = cantilever({ nx: 9, ny: 5, nz: 5 }),
+  const { g, ke, scale, fixed, f } = cantilever({ nx: 17, ny: 9, nz: 9 }),
     springs = new Float64Array(g.dofs);
-  springs[3 * g.node(9, 5, 5) + 1] = 50; // a spring on the far corner, along y
+  springs[3 * g.node(17, 9, 9) + 1] = 50; // a spring on the far corner, along y
   const direct = solve(g, { scale, ke, fixed, loads: [f], springs, method: 'direct' }),
     mg = solve(g, { scale, ke, fixed, loads: [f], springs, method: 'mg', tol: 1e-10 });
   assert.ok(apart(mg.u[0], direct.u[0]) < 1e-6);
@@ -79,7 +80,7 @@ test('a grid with every side even is not padded: it keeps the hierarchy, and so 
 });
 
 test("analyse on an odd grid: stress, compliance and deflection are the grid's own, and agree with the direct solve", () => {
-  const { g, fixed, f } = cantilever({ nx: 9, ny: 5, nz: 5 }),
+  const { g, fixed, f } = cantilever({ nx: 17, ny: 9, nz: 9 }),
     density = new Float64Array(g.cells).fill(1);
   for (let e = 0; e < g.cells; e += 7) density[e] = 0; // some empty cells inside, as a real part has
   const o = { grid: g, density, material: { E: 2000, nu: 0.3 }, fixed, loads: [f] },
@@ -90,6 +91,19 @@ test("analyse on an odd grid: stress, compliance and deflection are the grid's o
   assert.ok(Math.abs(mg.compliance[0] / direct.compliance[0] - 1) < 1e-6);
   assert.ok(Math.abs(mg.deflection[0].most / direct.deflection[0].most - 1) < 1e-6);
   assert.ok(apart(mg.surface[0], direct.surface[0]) < 1e-5);
+});
+
+test('a thin bar with odd sides (400 × 3 × 3) is not padded: solved directly, quickly, as it always was', () => {
+  // padding it to 8 cells through would put seven empty cells around each solid one, and took 14 times as long
+  const { g, ke, scale, fixed, f } = cantilever({ nx: 400, ny: 3, nz: 3 }),
+    t0 = performance.now(),
+    mg = solve(g, { scale, ke, fixed, loads: [f], method: 'mg' }),
+    seconds = (performance.now() - t0) / 1000,
+    direct = solve(g, { scale, ke, fixed, loads: [f], method: 'direct' });
+  assert.equal(mg.levels, 1, 'one grid: the given one, solved directly');
+  assert.equal(mg.warning, undefined, 'quick: nothing said');
+  assert.ok(seconds < 2, `took ${seconds.toFixed(1)} s`);
+  assert.ok(apart(mg.u[0], direct.u[0]) < 1e-6);
 });
 
 test('a 41 × 21 × 21 cantilever solves by multigrid in seconds, as 40 × 20 × 20 does (it took minutes)', () => {

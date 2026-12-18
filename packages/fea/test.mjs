@@ -288,9 +288,11 @@ test("multigrid says when it can't halve a grid far; a kept again() still works 
   };
   assert.equal(run(16, 8, 8).r.warning, undefined, 'halves down to its coarsest: nothing said');
   // an odd side is padded (issue #518), so 33 × 17 × 17 halves down too; a grid whose sides halve only once still
-  // stops early, and says so
+  // stops early, and says so where the grid it stops at is costly to solve directly (13 × 13 × 13: seconds)
   assert.equal(run(33, 17, 17).r.warning, undefined, 'padded: nothing said');
-  assert.match(run(398, 10, 6).r.warning, /multigrid stopped at 199 × 5 × 3 cells .* multiple of 8/);
+  assert.match(run(26, 26, 26).r.warning, /multigrid stopped at 13 × 13 × 13 cells .* multiple of 8/);
+  // a thin grid stopped as early is quick to solve directly (its band is narrow): nothing said
+  assert.equal(run(398, 10, 6).r.warning, undefined, '199 × 5 × 3 is quick: nothing said');
   // a solve's again(), kept while ten more solves come and go (the workers keep the last few operators)
   const first = run(16, 8, 8),
     u0 = first.r.u[0];

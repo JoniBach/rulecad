@@ -481,8 +481,8 @@ export function assemble(g, pat, cellMatrices, ke, scale, into) {
  *   start: a first guess for the iterative solvers (the last solution, when solving again after a small change)
  * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number, warning?: string }} warning: multigrid on a grid it couldn't halve far (slow); again: more
  *   loads on the same matrix (an adjoint), reusing its factor or preconditioner; levels: multigrid's grids, the given
- *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves (see
- *   padFor); the answer is for the grid given, the padding dropped.
+ *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves, unless
+ *   it is thin enough to solve directly as quickly (see padFor); the answer is for the grid given, the padding dropped.
  */
 export function solve(
   g,
@@ -559,9 +559,11 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
   const precondition =
     method === 'mg' ? multigrid(g, { scale, ke, fixed, backend, op }) : jacobi(g, { scale, fixed, op });
   // Multigrid halves each side while it can: a grid with an odd side stops early, and its coarsest grid, solved
-  // directly, can be most of the work (33 × 17 × 17 cells took 80 times 32 × 16 × 16). Said, with the sides to give
+  // directly, can be most of the work (33 × 17 × 17 cells took 80 times 32 × 16 × 16). Said, with the sides to give,
+  // where that direct solve is costly (a thin grid's is cheap however many unknowns it has: its band is narrow)
   const coarse = method === 'mg' ? hierarchy(g).grids.at(-1) : null,
-    slow = coarse && coarse.dofs > 20 * COARSEST;
+    slow =
+      coarse && directWork(coarse.dim === 3 ? [coarse.nx, coarse.ny, coarse.nz] : [coarse.nx, coarse.ny]) > SLOW_WORK;
   const warning = slow
     ? `multigrid stopped at ${[coarse.nx, coarse.ny, coarse.nz].filter(Boolean).join(' × ')} cells (${coarse.dofs} unknowns, solved directly): a side that can't be halved again; give each side a multiple of 8 cells for a fast solve`
     : null;
@@ -578,19 +580,50 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
 // Multigrid on a grid with an odd side: the side can't be halved, so the hierarchy stopped there and its coarsest grid,
 // solved directly, was nearly all the work (41 × 21 × 21 cells took 164 s and 850 MB, 40 × 20 × 20 one second). Such a
 // grid is padded on its far sides with empty cells (no stiffness, no loads, every node they alone touch held), so each
-// side is a multiple of 2, 4 or 8: the fewest halvings that bring the grid down to a direct solve's size (COARSEST
-// unknowns), and at most three, a multiple of 8. The cells of the grid given are the same cells, so the answer is the
-// same to the solver's tolerance; it is handed back on the grid given. A grid whose sides are all even is left as it
-// is, so its answers don't move at all. The padded grid, and where each node lands on it, are kept for the grid.
+// side is a multiple of 2, 4 or 8, whichever is estimated quickest (padFor): more padding is more cells to iterate
+// on, less leaves a larger coarsest grid to solve directly. A thin grid (a bar or plate a few cells through) has a
+// narrow band, so its direct solve is cheap, and padding it, three cells through to eight, would only slow it: it is
+// left as it is. The cells of the grid given are the same cells, so the answer is the same to the solver's tolerance;
+// it is handed back on the grid given. A grid whose sides are all even is left as it is, so its answers don't move at
+// all. The padded grid, and where each node lands on it, are kept for the grid.
+//
+// The estimates are in units of about one multiply-add (some 8e8 a second here): the banded direct solve of a grid
+// costs its unknowns × its band², and a multigrid solve about MG_WORK a fine unknown (calibrated on cantilevers).
+const MG_WORK = 2e4,
+  SLOW_WORK = 2e9; // a coarsest grid whose direct solve is estimated above this (2 to 3 s) is said to be slow
+
+// The banded direct solve's work on a grid of these sides (factor(): its band is the widest span of a cell's unknowns,
+// the shorter sides' nodes, as the longest side's index changes slowest)
+function directWork(sides) {
+  const dim = sides.length,
+    [a, b] = [...sides].sort((x, y) => x - y),
+    unknowns = dim * sides.reduce((t, s) => t * (s + 1), 1),
+    band = dim * (dim === 3 ? (a + 1) * (b + 1) + a + 2 : a + 2);
+  return unknowns * band * band;
+}
+
+// The sides of the coarsest grid multigrid's hierarchy reaches from these (as hierarchy() halves them)
+function coarsestSides(sides) {
+  for (let s = sides; ; s = s.map((x) => x / 2))
+    if (sides.length * s.reduce((t, x) => t * (x + 1), 1) <= COARSEST || s.some((x) => x % 2)) return s;
+}
+
 const pads = new WeakMap();
 function padFor(g) {
   if (pads.has(g)) return pads.get(g);
   const sides = g.dim === 3 ? [g.nx, g.ny, g.nz] : [g.nx, g.ny];
   let out = null;
   if (g.dofs > COARSEST && sides.some((s) => s % 2)) {
-    const unknowns = (q) => g.dim * sides.reduce((t, s) => t * (Math.ceil(s / q) + 1), 1);
-    let q = 2;
-    while (q < 8 && unknowns(q) > COARSEST) q *= 2;
+    // each choice of multiple, 1 (no padding) to 8: the work to iterate on the padded grid and to solve its coarsest
+    const work = (q) => {
+      const padded = sides.map((s) => Math.ceil(s / q) * q);
+      return MG_WORK * g.dim * padded.reduce((t, s) => t * (s + 1), 1) + directWork(coarsestSides(padded));
+    };
+    const q = [2, 4, 8].reduce((best, c) => (work(c) < work(best) ? c : best), 1);
+    if (q === 1) {
+      pads.set(g, null);
+      return null;
+    }
     const [nx, ny, nz] = sides.map((s) => Math.ceil(s / q) * q),
       G = grid({ nx, ny, ...(g.dim === 3 ? { nz } : {}), h: g.h }),
       nk = g.dim === 3 ? g.nz : 0,

@@ -45,12 +45,14 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
     iterations, where plain `cg` takes 371. A side that can't be halved ends the coarser grids there, and a coarsest
     grid that is still large, solved directly, is nearly all the work: a 41 × 21 × 21 cantilever took 164 s and
     850 MB, against one second at 40 × 20 × 20. So a grid with an odd side is padded on its far sides with empty cells
-    (no stiffness, no loads, every node only they touch held) to sides of a multiple of 2, 4 or 8, the fewest
-    halvings that reach a small coarsest grid; the answer, and everything `analyse` reads from it, is handed back on
-    the grid given, the same to the solver's tolerance. That 41 × 21 × 21 cantilever now takes under two seconds. A
-    grid whose sides are all even is left as it is, so its answers don't move. Where the coarser grids still stop
-    early (an even side that halves only once, such as 50), `solve` and `analyse` give a `warning` naming the grid it
-    stopped at; a multiple of 8 cells a side keeps every grid quick. `solve` also gives `levels`, the number of grids.
+    (no stiffness, no loads, every node only they touch held) to sides of a multiple of 2, 4 or 8, whichever is
+    estimated quickest; the answer, and everything `analyse` reads from it, is handed back on the grid given, the same
+    to the solver's tolerance. That 41 × 21 × 21 cantilever now takes under two seconds. A thin grid (a bar or plate a
+    few cells through) is quick to solve directly however long it is, so it is not padded; nor is a grid whose sides
+    are all even, so its answers don't move. Where the coarser grids still stop early at a grid that is costly to
+    solve directly (an even side that halves only once: 26 × 26 × 26 stops at 13 × 13 × 13), `solve` and `analyse`
+    give a `warning` naming the grid it stopped at; a multiple of 8 cells a side keeps every grid quick. `solve` also
+    gives `levels`, the number of grids.
 - **Solving again:** `solve(...)` returns `again(loads)`, which solves more right-hand sides on the same matrix,
   reusing its factorisation or preconditioner: an adjoint, for a gradient.
 - **What is refused:** each input that is wrong is said by name before anything is solved: a cell side `h` that is

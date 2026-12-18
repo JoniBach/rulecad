@@ -48,10 +48,12 @@ test('a clip whose size gives an odd count of cells (41 × 21 × 21) is solved i
 });
 
 test("where the FE still takes the slow way, the solver's warning is handed on, and said as a note", () => {
-  // 199 × 5 × 3 mm at 0.5 mm cells: 398 × 10 × 6, all even, so not padded; halved once it is 199 × 5 × 3, which
-  // can't be halved again, and is solved directly (quickly here, as it is thin)
-  const r = loads.clipStress(block(199, 5, 3), [0.5, 0, -2], 2500, 0.36, 0.5);
-  assert.match(r.slow, /multigrid stopped at 199 × 5 × 3 cells/);
+  // 13 mm a side at 0.5 mm cells: 26 × 26 × 26, all even, so not padded; halved once it is 13 × 13 × 13, which can't
+  // be halved again, and is solved directly, which takes seconds
+  const r = loads.clipStress(block(13, 13, 13), [0.5, 0, -2], 2500, 0.36, 0.5);
+  assert.match(r.slow, /multigrid stopped at 13 × 13 × 13 cells/);
+  // a thin clip stopped as early (398 × 10 × 6 halves to 199 × 5 × 3) is quick to solve directly: nothing said
+  assert.equal(loads.clipStress(block(199, 5, 3), [0.5, 0, -2], 2500, 0.36, 0.5).slow, undefined);
   const said = [];
   slowSolve((level, text, short, extra) => said.push({ level, text, short, ...extra }), 'j1: clip c1', r.slow);
   assert.deepEqual(
