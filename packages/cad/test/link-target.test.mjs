@@ -27,6 +27,13 @@ test('a link too long for a browser is refused for the address and made for a Gi
   await assert.rejects(linkTo(m, { target: 'address' }), /longer than a browser can open/);
   const url = await linkTo(m, { target: 'gist' });
   assert.ok(url.split('#m=')[1].length > 2e6);
+  // a workspace with no shorten target is told how to set one up: cad link --short alone makes the same long link
+  await assert.rejects(linkTo(m, { shortenable: false }), (e) => {
+    assert.match(e.message, /longer than a browser can open/);
+    assert.match(e.message, /add "shorten": "gist" to "targets" in cad\.config\.json/);
+    return true;
+  });
+  await assert.rejects(linkTo(m), (e) => !/cad\.config\.json/.test(e.message));
 });
 
 test("a Gist's link still refuses a model over 400,000 triangles", async () => {

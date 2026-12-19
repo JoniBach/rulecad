@@ -61,16 +61,22 @@ export function viewNote(view = VIEW) {
 /**
  * A link to the model page; one the page would turn away is an error here, not when someone opens it.
  * @param {any} model
- * @param {{ target?: 'address' | 'gist' }} [options] target: where the data will go, 'address' (the link itself, which a
- * browser opens only up to about 2,000,000 characters) or 'gist' (a short link's Gist, which holds the largest model)
+ * @param {{ target?: 'address' | 'gist', shortenable?: boolean }} [options] target: where the data will go, 'address' (the link itself, which a
+ * browser opens only up to about 2,000,000 characters) or 'gist' (a short link's Gist, which holds the largest model);
+ * shortenable: false when the workspace names no shorten target, so a link too long for a browser says how to set one
+ * up (cad link --short alone would make the same long link again)
  * @returns {Promise<string>}
  */
-export async function linkTo(model, { target = 'address' } = {}) {
+export async function linkTo(model, { target = 'address', shortenable = true } = {}) {
   let token;
   try {
     token = await encode(model, { target }); // (encode() checks the model as the page will)
   } catch (e) {
-    throw new Error(`no link: ${e.message}`);
+    const setUp =
+      !shortenable && /longer than a browser can open/.test(e.message)
+        ? `. Short links need a place to keep the data: add "shorten": "gist" to "targets" in cad.config.json (it uses the gh command, signed in to GitHub), then run cad link --short`
+        : '';
+    throw new Error(`no link: ${e.message}${setUp}`);
   }
   return `${VIEW}#m=${token}`;
 }

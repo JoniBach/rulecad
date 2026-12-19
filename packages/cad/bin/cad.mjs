@@ -2440,7 +2440,7 @@ async function assembly(cmd, ref) {
       say(
         `carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`,
       );
-    const url = await linkTo(model, { target: linkTarget() });
+    const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
     return {
       view: url,
       stl: `${url}&get=stl`,
@@ -2511,7 +2511,7 @@ async function links(d, b, set) {
     filaments: fil,
     noRules: !!opt('no-rules'),
   });
-  const url = await linkTo(model, { target: linkTarget() });
+  const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
   return {
     view: url,
     stl: `${url}&get=stl`,

@@ -1300,7 +1300,9 @@ test(
       await new Promise((r) => setTimeout(r, 2000)); // (the model drawn, its first frames past)
       const saved = run(
         `new Promise((done) => {
-          HTMLAnchorElement.prototype.click = function () { rulecadBlob(this.href).arrayBuffer().then((b) => done({ name: this.download, size: b.byteLength, longest, saw })); };
+          const made = [], Made = window.Worker;
+          window.Worker = function (url, options) { made.push(String(url)); return new Made(url, options); };
+          HTMLAnchorElement.prototype.click = function () { rulecadBlob(this.href).arrayBuffer().then((b) => done({ name: this.download, size: b.byteLength, longest, saw, made })); };
           let last = performance.now(); window.longest = 0; window.saw = '';
           const tick = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 50);
           new MutationObserver(() => { saw += document.getElementById('status').textContent + ' / '; }).observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true });
@@ -1311,6 +1313,12 @@ test(
       const got = await saved;
       assert.match(got.name, /^mid.*\.stl$/);
       assert.equal(got.size, 84 + 50 * n320, 'every triangle written');
+      // (made in the page's download worker, not only after an await: a quick machine could make it on the page's
+      // thread inside the bound below)
+      assert.ok(
+        got.made.some((u) => /\/make-file\.mjs$/.test(u)),
+        `workers started: ${got.made.join(', ')}`,
+      );
       assert.match(got.saw, /^Making STL… \/ Downloaded mid\.stl/, `the status said: ${got.saw}`);
       assert.ok(
         got.longest < 2000,
