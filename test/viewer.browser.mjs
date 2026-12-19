@@ -1065,15 +1065,21 @@ test(
         return false;
       };
       // a key pressed and let go, as the keyboard sends it
-      const KEYS = { Tab: 9, Enter: 13, ArrowLeft: 37, ArrowDown: 40 };
+      const KEYS = { Tab: 9, Enter: 13, ' ': 32, ArrowLeft: 37, ArrowDown: 40 },
+        TEXT = { Enter: '\r', ' ': ' ' };
       const press = async (key) => {
-        const code = KEYS[key];
+        const code = KEYS[key],
+          name = key === ' ' ? 'Space' : key;
         await send(
           'Input.dispatchKeyEvent',
-          { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code, ...(key === 'Enter' ? { text: '\r' } : {}) },
+          { type: 'keyDown', key, code: name, windowsVirtualKeyCode: code, ...(TEXT[key] ? { text: TEXT[key] } : {}) },
           sessionId,
         );
-        await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }, sessionId);
+        await send(
+          'Input.dispatchKeyEvent',
+          { type: 'keyUp', key, code: name, windowsVirtualKeyCode: code },
+          sessionId,
+        );
       };
       // where the keyboard is: a part list control by its place (data-focus), else its id or its tag
       const where = `(() => { const a = document.activeElement; return a?.dataset?.focus || a?.id || a?.tagName; })()`;
@@ -1122,6 +1128,16 @@ test(
         'Enter on the eye hides the copy',
       );
       assert.equal(await run(where), `${kind}.0:eye`, 'and the keyboard stays on the eye');
+      // Space on a download tick takes the copy out of the download, and the keyboard stays on the tick
+      await run(`document.querySelector('[data-focus="${kind}.0:tick"]').focus(), true`);
+      await press(' ');
+      assert.equal(
+        await run(`document.querySelector('[data-focus="${kind}.0:tick"]').checked`),
+        false,
+        'Space unticks',
+      );
+      assert.match(await run(`document.getElementById('picked').textContent`), /^Download: 3 of 4 parts/);
+      assert.equal(await run(where), `${kind}.0:tick`, 'and the keyboard stays on the tick');
       // Enter on a part's name picks it: its size on the status line
       await run(`document.querySelector('[data-focus="${kind}.1:name"]').focus(), true`);
       await press('Enter');
