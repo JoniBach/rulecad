@@ -2,7 +2,7 @@
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
-import { RULE_DIRS, WS, readOwnText, printerOf } from './workspace.mjs';
+import { RULE_DIRS, WS, readOwnText, ruleSetOf } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { checkDesign, inWorkspace, writeDesign } from './own-files.mjs';
 import { CadError } from './errors.mjs';
@@ -70,5 +70,5 @@ export const resolve = (object, { project, ...opts } = {}) =>
   resolveWith(object, {
     load: loadRuleSet,
     ...opts,
-    printer: opts.printer ?? ((object?.uses || []).includes('printer') ? printerOf(project) : undefined),
+    printer: opts.printer ?? ((object?.uses || []).includes('printer') ? ruleSetOf('printer', project) : undefined),
   });

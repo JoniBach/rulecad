@@ -134,3 +134,49 @@ test('cad measured printer.<rule> writes into the printer the workspace names', 
     done();
   }
 });
+
+test("a rule set of the workspace called printer, made before printer named the project's, is still the one read", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    cad('new', 'other', '--printer', 'mk4');
+    cad('new', 'other/part');
+    const old = { ...kit('x1c'), name: 'printer' };
+    old.rules = { ...old.rules, bed: { ...old.rules.bed, value: 123 } };
+    fs.mkdirSync(path.join(ws, 'rules'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'rules', 'printer.json'), JSON.stringify(old, null, 2));
+    addVariable(ws, 'other/part', 'room', { value: 'printer.bed - 10', unit: 'mm', rule: 'The bed, less 10' });
+    assert.equal(valueOf(cad, 'other/part', 'room'), 113, "its own printer.json's bed, as before");
+  } finally {
+    done();
+  }
+});
+
+test('no command writes a rule set called printer', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    cad.refused(/"printer" names whichever printer/, 'rules', 'draft', 'printer', '--from', 'no-such-sheet.pdf');
+    cad.refused(/"printer" names whichever printer/, 'rules', 'draft', 'profile', 'printer');
+    assert.equal(fs.existsSync(path.join(ws, 'rules', 'printer.json')), false);
+  } finally {
+    done();
+  }
+});
+
+test("cad check reads the project's printer set against its schema, as it reads any set a design names", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    cad('new', 'other', '--printer', 'mk4');
+    cad('new', 'other/part');
+    cad.findings('check', 'other/part', '--json'); // (copies rules/mk4.json into the workspace)
+    const set = own(ws, 'mk4');
+    set.rules.fit.kind = 'a guess';
+    fs.writeFileSync(path.join(ws, 'rules', 'mk4.json'), JSON.stringify(set, null, 2));
+    const findings = cad.findings('check', 'other/part', '--json');
+    assert.ok(
+      findings.some((x) => x.code === 'schema' && /rules\/mk4\.json/.test(x.text)),
+      findings.map((x) => `${x.level} ${x.code} ${x.text}`).join('\n'),
+    );
+  } finally {
+    done();
+  }
+});

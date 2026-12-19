@@ -285,8 +285,27 @@ export const printerOf = (project, dir = project && paths.project(project)) => {
   return plainName(name, '"printer" field', where);
 };
 // The rule set a name in a design's "uses" reads: its own, or for "printer" the project's printer (printer.line reads
-// the line of whichever printer the project names; @rulecad/variables resolve's printer option)
-export const ruleSetOf = (u, project, dir) => (u === 'printer' ? printerOf(project, dir) : u);
+// the line of whichever printer the project names; @rulecad/variables resolve's printer option). A workspace that
+// has a rule set of its own called printer (rules/printer.json, made before "printer" named the project's printer)
+// keeps reading it, as @rulecad/variables reads a set handed in as sets.printer: its designs draw what they drew.
+// dir: the project's folder as a release has it, whose rules/ is two folders up (lib/versions.mjs materialise).
+const PRINTER = 'printer';
+export const ruleSetOf = (u, project, dir) => {
+  if (u !== PRINTER) return u;
+  if (host.exists(path.join(dir ? path.join(dir, '..', '..', 'rules') : RULE_DIRS[0], `${PRINTER}.json`)))
+    return PRINTER;
+  return printerOf(project, dir);
+};
+// "printer" as the name of a new rule set: refused, since the workspace's own rules/printer.json would then stand for
+// the printer of every project (ruleSetOf, above).
+/** Refuse "printer" as a new rule set's name. @param {string} name @param {string} [what] what it would name, for the message */
+export function refusePrinterAsSetName(name, what = 'a rule set') {
+  if (name === PRINTER)
+    throw new CadError(
+      'rules.name',
+      `"printer" names whichever printer a project prints on, so it can't name ${what}: give it a name of its own, as mk3s (for a printer: cad rules draft printer mk3s)`,
+    );
+}
 
 // Trust: a workspace that turns the design sandbox off ("sandbox": false) or runs code of its own as a target (any
 // name but one of the kit's own, below) runs that code outside the sandbox. (Board designs run in the sandbox, as

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError, near } from './errors.mjs';
-import { paths, printerOf, ruleSetOf } from './workspace.mjs';
+import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
 import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
@@ -1469,6 +1469,25 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 // A new file laid out as cad's edits lay one out: two spaces, short lists of numbers on one line
 const laidOut = (json) => Object.entries(json).reduce((t, [k, v]) => setAt(t, [k], v), '{}\n');
 const projectFile = (project) => path.join(paths.project(project), 'project.json');
+// The kit's printers: its rule sets that give a bed, a nozzle and a line (x1c, mk4, …), read from the kit's folder so a
+// printer added there is named without a list kept here
+function kitPrinters() {
+  const dir = RULE_DIRS.at(-1),
+    out = [];
+  for (const f of fs
+    .readdirSync(dir)
+    .filter((n) => n.endsWith('.json'))
+    .sort()) {
+    try {
+      const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).rules;
+      if (['bed', 'nozzle', 'line'].every((k) => typeof r?.[k]?.value === 'number'))
+        out.push(f.slice(0, -'.json'.length));
+    } catch {
+      // (a file that is no rule set names no printer)
+    }
+  }
+  return out;
+}
 // A project's own fields checked beyond the schema: its printer must be a rule set, and its material a plastic printed
 // fittings can be sized from (pla, petg, or a rule set with strength, modulus and density), as its schema says: every
 // frame command reads it (lib/fittings.mjs's plasticOf) as it builds the assembly's joins, guides and panels
@@ -1484,7 +1503,7 @@ function projectFindings(json, project) {
     if (!set)
       throw new CadError(
         'project.printer',
-        `project ${project}: there is no printer rule set "${json.printer}" (rules/${json.printer}.json, or the kit's: x1c, p1s, mk4, ender3-v3). For a printer of your own, cad rules draft printer ${json.printer} writes one to edit, then measure its figures (docs/guides/your-printer.md)`,
+        `project ${project}: there is no printer rule set "${json.printer}" (rules/${json.printer}.json, or the kit's: ${kitPrinters().join(', ')}). For a printer of your own, cad rules draft printer ${json.printer} writes one to edit, then measure its figures (docs/guides/your-printer.md)`,
         { path: 'printer' },
       );
     out.push({ level: 'pass', text: `prints are checked against ${json.printer}`, code: 'project.printer' });

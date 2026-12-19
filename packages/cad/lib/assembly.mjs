@@ -222,7 +222,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   if (a.kind === 'plate' && !(a.uses || []).includes(printer)) a.uses = [...(a.uses || []), printer]; // a plate is checked as a print
   const values = Object.fromEntries(
     (a.uses || []).map((u) => {
-      const s = loadRuleSet(u === 'printer' ? printer : u); // ("printer": the project's, read as printer.<rule>)
+      const s = loadRuleSet(ruleSetOf(u, project)); // ("printer": the project's, read as printer.<rule>)
       return [u, Object.fromEntries(Object.entries(s.rules).map(([k, r]) => [k, r.value]))];
     }),
   );

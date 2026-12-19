@@ -28,6 +28,11 @@ bump: minor
 - A project naming a printer the kit and the workspace have no set for is refused saying the kit's printers and that
   `cad rules draft printer <name>` writes one to edit. `"printer": "printer"` in `project.json` or `cad.config.json` is
   refused: it names no printer.
+- A workspace that already has a rule set of its own called `printer` (`rules/printer.json`) keeps reading it for
+  `printer.<rule>`, as before, rather than its project's printer. No command now writes a new set by that name
+  (`cad rules draft`, `cad clone`, `cad measure --rules` refuse it), since it would stand for every project's printer.
+- `cad check` reads the project's printer's own set against its schema where a design names `printer`, as it does any
+  set a design names; a machine's task names `printer.<rule>` with the kind of the project's printer's rule.
 - `cad coupons` says which set a result is written into, and no longer says the coupons are drawn from the X1C's
   rules on another printer.
 

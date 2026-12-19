@@ -7,7 +7,18 @@ import path from 'node:path';
 import { runProgram } from '../lib/programs.mjs';
 import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
 import { estimatesFinding } from '../lib/estimates.mjs';
-import { WS, TOOL, paths, configError, printerOf, asks, trust, RULE_DIRS } from '../lib/workspace.mjs';
+import {
+  WS,
+  TOOL,
+  paths,
+  configError,
+  printerOf,
+  ruleSetOf,
+  refusePrinterAsSetName,
+  asks,
+  trust,
+  RULE_DIRS,
+} from '../lib/workspace.mjs';
 import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
@@ -1325,6 +1336,7 @@ function ruleSheets(what, names) {
     );
   }
   const save = (as, set) => {
+    refusePrinterAsSetName(as); // (rules/printer.json would stand for every project's printer: workspace.mjs ruleSetOf)
     const to = insideWorkspace(
       path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`),
     ); // (from the command line: never ../, nor through a link out of rules/)
@@ -1361,6 +1373,7 @@ function ruleSheets(what, names) {
     throw new Error(
       `usage: cad rules draft <name> --from <file.pdf>, or cad rules draft ${[...draftParts(), 'printer'].join('|')} <name>`,
     );
+  refusePrinterAsSetName(name); // (before the sheet is read: rules/printer.json would stand for every project's printer)
   const { set, found } = draftSet(name, opt('from'));
   if (!found)
     return console.log(
@@ -3236,13 +3249,23 @@ async function platesCommand(what, ref) {
 }
 
 // The files a check of an object reads against their schemas: the object's JSON, the workspace's own rule sets it uses
-// and the problems it reads (rules: false leaves the rule sets out, for the check made before the build)
+// (for "printer", the project's printer's) and the problems it reads (rules: false leaves the rule sets out, for the
+// check made before the build)
 function fileFindings(d, object, { rules = true } = {}) {
   const own = (f) => path.relative(WS, f),
     names = (list) => (Array.isArray(list) ? list : []),
+    setOf = (u) => {
+      try {
+        return ruleSetOf(u, d.project);
+      } catch {
+        return null; // (a printer that can't be named: the build says why)
+      }
+    },
     ruleFiles = rules
       ? names(object.uses)
           .filter((u) => typeof u === 'string' && !u.includes('/'))
+          .map(setOf)
+          .filter(Boolean)
           .map((u) => path.join(WS, 'rules', `${u}.json`))
           .filter((f) => fs.existsSync(f))
       : [];
