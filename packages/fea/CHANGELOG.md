@@ -2,6 +2,73 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.7.0: odd grids padded for multigrid, so it no longer drops to the slow direct solve; frame sizing cut into named stages, and pattern and assemble typed and documented; threads backend smooths and fails cleanly
+
+### Fixed
+
+- Multigrid (`method: 'mg'`, the default in 3D) halves the grid at each level, and stopped at the first side it could
+  not halve: a grid with an odd side was then solved directly as a whole, which was nearly all the work. A
+  41 × 21 × 21 cantilever took 168.6 s and 854 MB, against 1.1 s and 155 MB at 40 × 20 × 20. `solve` now pads such a
+  grid on its far sides with empty cells (no stiffness, no loads, every node only they touch held) to sides of a
+  multiple of 2, 4 or 8, whichever is estimated quickest, and hands the answer back on the grid given: the same cells,
+  so the same answer to the solver's tolerance. That cantilever now takes 1.7 s and 224 MB. `again()`, `springs` and
+  `start` are carried onto the padded grid and back, so `analyse`'s stress, compliance and deflection are the grid's
+  own, as before. A thin grid (a bar or plate a few cells through, 400 × 3 × 3) is quick to solve directly, so it is
+  left as it was: padding it would make it many times slower.
+
+- Multigrid with the threads backend (`@rulecad/fea/threads`) took more iterations than without it, and was slower on
+  mid-size grids: the backend had no smoothing sweep, so multigrid fell back to damped Jacobi sweeps (12 iterations
+  against 8 on a 20 × 10 × 10 cantilever, 13 against 9 at 40 × 20 × 20). It now has its own: symmetric Gauss-Seidel
+  in colours, each colour shared over the threads, within one iteration of the plain backend's.
+- A worker thread that stopped (out of memory, say) left the solve waiting for ever. A worker that fails, exits, or
+  stops answering for 10 seconds now stops the solve with an `Error` with code `fea.thread`, naming the worker and
+  what happened; the next solve starts new workers.
+- Starting the threads took over a second (each worker read its first grid only after a second's wait): now about a
+  fifth of one. Under `node -e`, the workers ran the command's script in place of their own and never answered: they
+  are now started without the process's options.
+- The workers kept the memory of the grids they had let go of, since a worker hardly ever collects its garbage: a 3D
+  optimisation of 16 × 16 × 40 cells used 600 MB with threads against 233 MB without, and cad's bench bracket
+  peaked at 2.8 GB. They now collect when they let one go (381 MB, and 317 MB for the bracket), and keep four grids,
+  or three past a sixteenth of the machine's memory.
+
+### Added
+
+- `solve` gives `levels` with `mg`: how many grids its multigrid has, the given one first.
+- `analyse` hands on the solver's `warning`: where multigrid still stops early, on a grid whose sides are all even but
+  halve only once or twice (26 cells halves to 13), it names the grid it stopped at.
+
+- `backendFor(grid)`, from `@rulecad/fea/threads`: the threads backend from 8,000 cells in 3D and 50,000 in 2D, plain
+  JavaScript below, by size alone; the README gives the timings it was chosen from.
+- A backend's operator may have `smooth(scale, fixed, r, x)`, a symmetric sweep multigrid smooths with: now in the
+  documented backend type and the README, and checked by `backend-suite.mjs` (fixed unknowns left alone, symmetric,
+  no more than one multigrid iteration over the reference). `blockInverses` gives the nodes' diagonal blocks inverted,
+  for a backend's own sweep.
+
+**Upgrading:** answers solved with the threads backend move in their last digits (within the solver's tolerance), as
+its sweep is new; plain JavaScript's do not move. A grid under 4,096 nodes is now worked on the calling thread with
+the threads backend too. No printed size moves.
+
+### Changed
+
+- The `warning` is given where the grid multigrid stops at is costly to solve directly (estimated at more than 2 or 3
+  seconds), not wherever it has more than 12,000 unknowns: a thin grid with many unknowns but a narrow band, such as
+  199 × 5 × 3, is solved directly in a fraction of a second and is no longer called slow.
+
+**Upgrading:** a grid whose sides are all even is not padded, so its answers do not move at all. A grid with an odd
+side solved with `mg` gives the same answer to the solver's tolerance (1e-9 of the load by default), much sooner, and
+no longer gives the warning, unless it is thin, when it is solved as before. No printed size moves.
+
+- `sizing` (from `@rulecad/fea/frame`) was one long function. It is now a short pipeline of named stages: reading the
+  request, solving a design, the two searches (every design, or steps) and the explanation of the result. What each
+  search passes over, and why, is written beside it. The answers are the same: every sizing case in
+  the package's own tests, and a set of ties (choices of one weight, groups that help as much), give the same choices,
+  totals, designs tried, governing limits and checks as before, which a test now holds them to.
+- `pattern` and `assemble` (from `@rulecad/fea`), which build a grid's stiffness matrix in blocks for a backend of
+  one's own, now have their types (a `MatrixPattern`, not `any`) and a place in the README, under Backends. They stay
+  exported, as before.
+
+**Upgrading:** nothing to change. Sizing chooses the same sections as before, so no printed size moves.
+
 ## 0.6.0: besideHolds, the cells beside a support or load, is exported; fea refuses bad tolerances, loose loaded pieces, zero cells and oversize layouts; material() reads a material in either spelling, and every model takes a rules material as it is
 
 ### Added

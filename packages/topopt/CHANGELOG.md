@@ -2,6 +2,82 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.7.0: bad input refused by name, evaluate gives its penalty, surfaces without slivers; the code split into modules by concern, every result unchanged; each optimise strategy is its own step over one loop, every result unchanged
+
+### Changed
+
+- `discretise` refuses a slip in one number by name, saying what to give, before any maths. Before, most of these
+  ended in "cell 0's stiffness is NaN", which points at the densities, or were taken silently: a filter, stress limit or
+  bridge that is not a number above 0; a flat (2D) problem without a thickness; a material without a modulus `E` above
+  0 or a Poisson's ratio `nu`; `steps` that are not a whole number from 1; a load case whose force is 0; a case weight
+  below 0, or every case weighted 0; a `cases` entry naming no load case (a misspelling); a `bridge` without an
+  `overhang`; and a cell so small the grid would pass ten million cells (once a raw "Invalid array length"). Ten
+  million is about 115 times the largest grid the kit's own designs optimise (the showcase's guitar hanger, 86,016
+  cells) and 28 times its largest check of a part on fine cells (the bench bracket on 0.8 mm cubes, 351,232). A
+  design that gave any of these now stops with the message instead of optimising: fix the number it names.
+- `model()` refuses a hand-built spec's filter, `E` or 2D thickness the same way.
+- `outlines`, `surface`, `printable`, `despike`, `voids` and `refine` refuse a grid that is not whole numbers of cells,
+  a missing cell size where one is needed, densities that are not one number a cell, a solid grid given to `outlines`
+  or a flat one to `surface`, and a build direction that is not a sign and an axis (`'z'` was taken as `'+z'`, and none
+  at all was a raw JavaScript error). `refine`'s factor must be a whole number from 1 (0 or -3 used 1, 2.5 was rounded).
+  `mma` refuses a value or gradient that is not a number, leaving x as it was (a NaN moved it somewhere meaningless).
+- A problem's `overhang` must be a sign and an axis too: `'z'` (or `'y'` in 2D) was taken as `'+z'` (`'+y'`), with the
+  grid's padding split round the part rather than the bed side kept flush; it is now refused by name. Write `'+z'`.
+- `surface` takes out the triangles with no area it left where the surface meets the grid's faces (69 of 17,894 on the
+  README's 3D example; 32 were still there after `reduce`): each is flipped away, no corner moving, two corners a
+  few millionths of a cell apart are joined, and a pocket made of them alone (it encloses nothing) goes whole. The
+  surface stays closed. Where the surface touches itself along an edge (two faces taking it the same way round), the
+  faces there are left as they are, so a few slivers can remain beside such an edge. A surface without them is drawn exactly as before. No printed size moves:
+  the faces taken out had no area, and the volume enclosed is unchanged.
+
+- `topopt.mjs` was one file of over 4,000 lines. It is now a short main module that gathers seven others by concern:
+  `regions.mjs` (problems in shapes and `discretise`), `filters.mjs` (the density, overhang, tie, draw, tool and feature
+  filters), `model.mjs` (the part analysed, with its gradients, and the virtual temperature), `mma.mjs` (the method of
+  moving asymptotes), `optimise.mjs` (the optimisation, and `grey`, which it uses to pick a sharpened result),
+  `draw.mjs` (outlines, surfaces and the checks of a result) and `words.mjs` (how messages write values). The package
+  exports the same names as before, and imports of `@rulecad/topopt` need no change.
+- No number moves: three small problems (the stiffest part, a mechanism, voids prevented) are held to the bit, every
+  step of their history, by a new test, and the README's examples and every problem in the tests gave the same results,
+  to the bit, before and after. No printed size moves.
+- A comment on robust stress-limited runs said the dilated copy's material is what is made least; it is the design as
+  made's, as the code always did. The comment now says so.
+
+For someone upgrading: nothing to do. A copy that reads `topopt.mjs` as a file of its own (rather than through
+`import`) must now take every module of the package.
+
+- `optimise` ran its five strategies (the lightest layout under a stress limit, a mechanism, the worst of a robust
+  mechanism's three copies, voids prevented, and the optimality criteria) as branches of one long loop that shared
+  about fifteen variables. Each is now a step function of its own, keeping its own state, and `optimise` is one loop
+  that calls the chosen one's step, counts, tells `onStep` and stops. The README's new section "Adding a strategy"
+  says how to add one.
+- No number moves: every step's figures and densities, and the result, of nineteen problems across the five
+  strategies (the README's, the tests', with overhang, milling, a feature, a mirror, 3D and robust variants) were
+  compared to the bit before and after, and `test/history.test.mjs` now holds one problem of each strategy. No printed
+  size moves.
+
+### Added
+
+- `model().evaluate()` returns `penalty` (what kept material nothing holds up costs, with a build direction and keep
+  regions; 0 otherwise), its gradient `dpenalty`, and `dcompliance`, the compliance's own gradient. `dc` is documented
+  as what it always was: the gradient of the compliance plus the penalty, the penalty's weight held at its value at x.
+  An optimiser of your own that took `dc` for the compliance's gradient can use `dcompliance`. `dc` itself is unchanged.
+- The README gives each example's time and memory (the 3D one: about 1.6 s a step, 3 to 7 minutes).
+
+For someone upgrading through `cad`: the change to the solver's code makes cad optimise each kept result again once
+(cad keeps densities by topopt's code), and the change to `surface` redraws kept shapes once. The densities found are
+the same.
+
+### Fixed
+
+- The densities `onStep` is given at each step, and those `model().physical()` gives, were the model's own array,
+  which the next call overwrote: a caller that kept them without copying saw every step as the last. Every array the
+  model gives is now the caller's to keep (no later call changes it), as are the temperatures
+  `virtualTemperature().evaluate()` gives.
+
+For someone upgrading: nothing to do. A copy of the densities taken in `onStep` is no longer needed, but does no harm.
+A run can take a little more memory for a moment, as each call works on arrays of its own. As cad's key for kept
+results reads these modules, `cad` optimises each kept result once more, to the same densities.
+
 ## 0.6.0: A rules material goes in as it is; A stress-limited layout is judged at its surface, optimised again when it reads over, and says when it still does
 
 ### Added

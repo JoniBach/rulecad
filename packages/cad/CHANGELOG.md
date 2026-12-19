@@ -5,6 +5,221 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.17.0: AGENTS.md says to check every opening by fitting what passes through it; cad rules list and find, a short answer for a misspelt set, and drafts that read a plastic's sheet; kept optimisation results follow every module of topopt's solver; the edit commands refuse what the next cad check would refuse, cad new --assembly uses the printer, and two small commands; edits accept the names of the parts a build makes, read from the parts of cad that make them; An assembly named like an object is refused by both names; cad rules lists what a design reads; the tutorial and worked examples leave the new workspace's designs as they were; clip, link and motor-mount checks no longer take minutes on a part whose size gives an odd count of cells; optimisations and motor-mount checks use threads only on grids where they pay; parts meeting at a corner on a surface are no longer measured as overlapping; fastening checks tell a material's class the one way the kit does; designs name the printer as printer, cad rules draft printer, and three more printers; cad link refuses a long link no browser can open, and keeps the largest models for short links
+
+### Changed
+
+- The guide for coding agents (AGENTS.md, Fits) now says to check a case's openings by fitting what passes through
+  them, a cable's plug drawn with `v.shapes.plug(v['usb-c'], …)`, and that `wallOpening`'s `at` is the opening's
+  centre. Nothing else changes.
+
+- `cad rules draw <set>` writes its drawing to `.preview/rules/<set>.svg`, where the other commands put their
+  pictures, and no longer into the folder it is run from. `--out <file>` still chooses the place. If a script of
+  yours reads `<set>.svg`, read it from `.preview/rules/` or pass `--out <set>.svg`.
+- A suggestion for a misspelt command, option or set counts two letters swapped as one slip, so `nema71` suggests
+  `nema17`.
+
+No printed size moves: nothing here changes a design's figures.
+
+- `cad optimise` keeps an optimisation's densities by the code that decides them. That was topopt's file down to a
+  comment line marking where drawing a result began, so a moved comment could change what was kept, and `grey`, which
+  helps pick a stress-limited result, sat below the line, where a change to it kept the old densities. topopt is now in
+  modules, and the key reads each module that decides the densities by name: `regions.mjs`, `optimise.mjs` and every
+  module they import; `draw.mjs`, which only draws a result, is left out, so a change to how a shape is drawn redraws
+  it without optimising again. The keys of a drawn shape and of a solid part's analysis read every module of topopt.
+
+For someone upgrading: every kept optimisation result (`.cache/densities`, `.cache/optimise`, `.cache/analysis`) is
+worked out again once, the first time each problem is optimised or analysed after the upgrade. No printed size moves.
+
+- `cad set` and `cad add` now refuse an edit to an assembly that the next `cad check` would refuse, naming the file and
+  the place in it, and write nothing. Before, they checked the schema and the names, printed their ticks and wrote the
+  file, and the check stopped one command later. Now refused as well:
+  - a number written as an expression that names no item and no rule set in the assembly's `uses` (`loads.0.mass=abc`,
+    or `--max x1c.fit` where `uses` leaves out x1c), a rule its set does not have (`x1c has no rule "lift"`, with the
+    rule meant where one is a letter or two out), or a value that works out outside its field's bounds (a mass of
+    `0 - x1c.layer`); taking a set out of `uses` that an entry reads is refused the same way (`edit.rule`);
+  - an item whose object, variant or assembly the project does not have, with the name meant (`edit.object`);
+  - what the build's own first steps refuse, as they expand the frame, its joins, panels, mounts, wire runs and guides
+    (a guide's rail running past its beam's end; a bracket join given a screw of its own) (`edit.build`).
+  What was wrong before an edit is left to `cad check`, so an edit that mends one thing is never refused for another;
+  a second copy of it that the edit writes is refused. A plate's numbers read its printer's rules as `cad check` reads
+  them, with or without `uses`, and the variant of a pinned release (`base@1.0.0:tall`) is left to `cad check`, which
+  reads that release.
+- `cad new <project>/<assembly> --assembly` writes the project's printer in the new assembly's `uses`
+  (`"uses": ["x1c"]`), as the template's assemblies have it, so a fit's range can read the printer's rules.
+- `cad check`'s `fit.missing` lists the item's parts where the item is there and only the part is not
+  (`no such a.lid (a's parts: a.body)`).
+- The README's block of edit commands now ends in assemblies that pass `cad check`: the box is bolted down by
+  `frame.supports`, its rail sits on drop-in nuts, its load is on the back beam, and the printed fitting a blind join
+  cannot take is gone. A test replays the block.
+
+- `cad rules <design>` lists the design's own variables and the rules it reads: those its values rest on, those its
+  code reads (`v.x1c.layer`), those a hole or seat it drew with `v.fixings` rests on, and the rules those rest on in
+  turn. A last line says how many rules of its sets are left out and that `--all` lists them. The soap tray of a new
+  workspace now lists its 10 variables and 3 rules, where it listed 35 lines. `--json` still gives every rule, each with `read: true` or `false`.
+- EXAMPLES.md chapter 3's box on a hinge is now `hinge-base`, `hinge-lid` and `hinged-box` (and chapter 4 measures
+  `hinge-base`): followed in the workspace `npm create rulecad` makes, it wrote its own `lid.json` and `lid.js` over the
+  workspace's lid, which broke the lidded box, and added an assembly `box` beside the object `box`. Chapter 1 names its
+  second filament with `cad set home filaments.base.slot=1 filaments.legend.slot=2`, where it replaced the project's
+  file and lost its material and list of objects. If you followed the chapters before, your `home/lid` may be chapter
+  3's: `npm create rulecad` in a new folder gives the workspace's own back.
+- TUTORIAL.md says the workspace comes with two designs and shows everything `cad check home/soap-tray` prints. The
+  wall hook places its screw with a variable of its own, `screw_x`, where it wrote `v.plate / 2 / 2`, a way round the
+  rule that a design's `.js` types no numbers; the hook on its screw reads `hook.screw_x`.
+
+No printed size moves: the hook's hole is where it was, and nothing else changes a design's figures.
+
+- `cad new <project>` objects and `cad new <project>/<assembly> --assembly` write `"uses": ["printer"]` and
+  `printer.` expressions (`printer.layer * 50`, `printer.fit`) in place of `x1c`, as do the workspace `npm create
+  rulecad` makes (the soap tray, the box, the lid and the lidded box) and the coupons `cad coupons` adds, which are now
+  drawn from the printer `cad.config.json` names rather than always the X1C. The tutorial, the worked examples, the
+  README and AGENTS.md write `printer.` too.
+- A project naming a printer the kit and the workspace have no set for is refused saying the kit's printers and that
+  `cad rules draft printer <name>` writes one to edit. `"printer": "printer"` in `project.json` or `cad.config.json` is
+  refused: it names no printer.
+- A workspace that already has a rule set of its own called `printer` (`rules/printer.json`) keeps reading it for
+  `printer.<rule>`, as before, rather than its project's printer. No command now writes a new set by that name
+  (`cad rules draft`, `cad clone`, `cad measure --rules` refuse it), since it would stand for every project's printer.
+- `cad check` reads the project's printer's own set against its schema where a design names `printer`, as it does any
+  set a design names; a machine's task names `printer.<rule>` with the kind of the project's printer's rule.
+- `cad coupons` says which set a result is written into, and no longer says the coupons are drawn from the X1C's
+  rules on another printer.
+
+Upgrading: a design that names `x1c` reads the X1C as before, whatever its project prints on, and its kept build is
+unchanged. A design written as the documents now show (`printer.line`) on a workspace that prints on the X1C draws the
+same sizes as before; on another printer, its sizes follow that printer's figures. A new object from `cad new` reads
+`printer.layer` and `printer.chamfer`, so a printer set of your own written by hand needs those two (`cad rules draft
+printer` writes every rule the X1C has). A script that reads the `uses` of
+an assembly `cad new --assembly` made finds `printer` where it found the printer's name. No printed size moves for a
+workspace on the X1C.
+
+### Added
+
+- `cad rules list [word] [--part <part>] [--json]` prints the rule sets there are, the workspace's own and the kit's,
+  by name: each set's name, part, what its file says it is and how many rules it has of each kind. A word keeps the sets
+  with it in their name, part or description: `cad rules list nema --part motor` prints `nema14` and `nema17`.
+  `cad rules find <word>` is the same with the word required. The table of sets in @rulecad/rules' README is now
+  written from the same list (`node scripts/rules-table.mjs`), and a test fails when it falls behind the files.
+
+- `cad add pose <project>/<assembly> id=open hinge=90`: a pose's name as `id=`, as other entries take theirs, beside
+  `--name open`.
+- `cad remove <project>/<object> <variable>` takes a variable out of an object, refused (`var.referenced`) while
+  another variable, a variant, the shape's `v.<name>` or an item of the project's assemblies reads it, listing each.
+
+**Upgrading:** some edits that wrote a file before are now refused with a reason: fix what the refusal names, as the
+next `cad check` would have asked. A new assembly's file gains a `uses` entry. No design that passed `cad check`
+changes, and no printed size moves.
+
+- An assembly and an object of one project under one name (`projects/home/assemblies/box.json` beside
+  `projects/home/objects/box.json`) are now refused by both files, with the code `name.clash`: by any command given
+  the name (`cad check home/box`, `cad values home/box` and the rest), by `cad new` making either, and by `cad add`,
+  `set`, `move` and `remove` editing the assembly. Before, the assembly hid the object without a word, and `cad values
+  home/box` answered that it "doesn't work on an assembly". If a workspace of yours has such a pair, rename one of
+  them: an object's two files and the `name` in its `.json`, with the items and `uses` that name it, or the
+  assembly's file.
+- `cad rules <design> --all` lists every rule of the sets the design uses, as `cad rules <design>` did before.
+
+- Where the FE solve still takes the slow way (a part whose cells along a side halve only once or twice), the check
+  says so in a note, code `fea.slow`, at info: which part, the grid the solver stopped at, and what sets the cells (a
+  joint support's `"cell"` for clips, `"linkCell"` for links).
+
+**Upgrading:** figures from these checks on a part with an odd count of cells may move in their last digits (the
+solver's tolerance); every pass, warn and fail is as before. No printed size moves. The FE results kept in `.cache`
+are worked out once more, as the solver's code has changed.
+
+- `"uses": ["printer"]` reads the rule set of the printer the project prints on (`project.json`'s `printer`, else
+  `cad.config.json`'s) as `printer.<rule>`, and `v.printer` in a design's code. One design now prints on any printer:
+  `cad set <project> printer=mk4` and it is drawn and checked with the MK4's figures. It works in objects, assemblies,
+  problems, releases, `cad set` and `cad add` (an edit's expressions are checked against the project's printer), and
+  `cad measured printer.<rule>=<figure>` (and `--strike <date> printer.<rule>`) writes into the printer's own set and
+  ledger rows. `cad measured --table` lists such a rule once, by the printer's own name.
+- `cad rules draft printer <name>`: a printer of your own in `rules/<name>.json`, every rule the X1C has, each figure
+  the X1C's marked `estimate` with a source that starts DRAFT, so `cad rules check` names each until it is set. A
+  name the kit has a set for is refused without `--force`, and `printer` itself is refused as a printer's name.
+- The kit's printers now include `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and `ender3-v3` (Creality
+  Ender-3 V3) (@rulecad/rules), so `cad new <project> --printer mk4` makes a project that checks.
+- A guide, "Your printer" (docs/guides/your-printer.md, on the docs site): pick a printer, draft one, print the
+  coupons and write back what you measure.
+
+### Fixed
+
+- `cad rules draft <name> --from <sheet.pdf>` read "300 mm/s" as 300 mm, "1.24 g/cm³" as 1.24 g and "160 °C" as an
+  angle, and missed every MPa and GPa figure. It now reads MPa, GPa, kPa, °C, g/cm³, kg/m³, mm/s, kJ/m² and %, never
+  takes a unit followed by a slash for the bare unit ("g/10 min" is no figure in grams), and writes a figure given with
+  a spread ("2680 ± 130 MPa", "+/- 130", "+- 130") as its value with the spread as its range (`low`, `high`). A
+  spread is never drafted as a figure of its own, and a figure with a comma in it ("2,680 MPa", "1,24 g/cm³") is not
+  drafted at all, where it was read as 680 MPa or 24 g/cm³: a comma is a thousands mark on one sheet and a decimal
+  point on another, so type such a figure in yourself. On Bambu Lab's PLA Basic
+  data sheet it now drafts 36 figures, among them both moduli and all four strengths, where it drafted 13. `cad help`
+  says which sheets it suits.
+- A rule set named in `cad rules check`, `draw` or `update` that does not exist was answered with the name of every
+  set there is (over 300). It is now answered with the name it most likely meant and at most nine others close to it.
+
+- An edit (`cad add`, `cad set`) may name a part the build makes that the file does not hold, as a guide's
+  `g1-carriage-1`, a door's `door-hinge`, a supply's mount `psu-mount` or a join's bracket `y1-x1-bracket`. The edit
+  commands kept their own list of those names, apart from the parts of cad that make them, and it had fallen behind:
+  a fit or fasten naming a rail guide's rail (the guide's own id, `g1`) or the printed strip of nuts under it
+  (`g1-nuts`) was refused, though `cad check` builds both. The edit commands now read the names from the parts of cad
+  that make them, so the two cannot drift apart again.
+- A guide's names are now its own kind's: a part only another kind of guide makes (`g1-belt` on a rail guide) is
+  refused at the edit, as `cad check` would refuse it, where before any guide's part names were let through. The same
+  goes for a guide's sliding joint: a lead screw or belt guide makes none of its own, so `g2-1` on one is now refused.
+- A join's fitting is now named only by the fittings a join makes (`anchor`, `bracket`, `hidden`, `gusset`, `splice`):
+  `y1-x1-plate` is refused at the edit, where before any word after the two beams' ids was let through.
+
+**Upgrading:** nothing to do. An edit that names a part a build makes is accepted; one that names a part no build
+makes is refused, with the same message as before. No printed size moves.
+
+- The FE (finite-element) checks on a part, a joint's printed clips (`joint.moment`), a link's bend (`link.deflection`)
+  and a motor's mount (`motor.mount`), size their grid from the part: its extent over the cell, rounded up. A part
+  whose size gave an odd count of cells along a side fell to a slow direct solve in @rulecad/fea: a clip 41 × 21 × 21
+  cells took about three minutes and 850 MB, where 40 × 20 × 20 took a second. fea now pads such a grid, and the check
+  takes seconds.
+
+- `cad optimise` and the FE checks of an optimised part and a motor's mount (`motor.mount`) handed every solve to
+  @rulecad/fea's threads backend, which smoothed poorly, used several times the memory and was slower than plain
+  JavaScript on mid-size grids. They now use threads from 8,000 cells in 3D (50,000 in 2D) and plain JavaScript below,
+  and the threads backend smooths as the plain one does. cad's bench bracket (16 × 16 × 40 cells) optimises in the
+  same time as before with 317 MB at most, against 2.8 GB; its result is the same to every figure cad prints.
+- A worker thread that stops during a solve now stops it with an error naming the worker (code `fea.thread`), where
+  the command waited for ever. In a motor's mount check (`motor.mount`) that error stops `cad check` with its own
+  message (run it again), rather than being reported as a mount it couldn't solve.
+
+**Upgrading:** every kept optimisation and FE result in `.cache` is worked out once more, as the solver's code has
+changed. Results of 3D optimisations and motor-mount checks may move in their last digits (the solver's tolerance);
+no printed size of the kit's own designs is expected to move.
+
+- `cad check` asks @rulecad/fit whether two placed parts run into each other, and fit counted a corner lying exactly
+  on the other part's surface as inside it: a lid the exact size of its cavity, or a pin resting on the floor of a
+  hollow, could be measured as an overlap of 0 mm³. Fit now calls that a touch, and the overlaps `cad check` remembers
+  between runs (`.cache/overlaps.json`) are measured afresh once, so no answer from before is kept. Assembly checks with
+  nested parts or long flat panels are also much quicker. Where such a pair was a fit with a range, its gap and
+  verdict stay the same but the point it is shown at can move (in the kit's arm example, the elbow motor in its plate's
+  pocket).
+
+Upgrading: nothing to change. The first check after upgrading measures each pair's overlap again; no printed size
+moves.
+
+- The fastening checks (`fasten`) told a beam's class by its stiffness with their own copy of the 20 GPa and 100 GPa
+  steps; they now use @rulecad/fixings' own, so the two cannot drift apart. A part's material is read as
+  @rulecad/fixings reads it, which now knows a few other names for the kit's metals: a part made of `6061-T6`,
+  `7075-T6`, `stainless` (or `stainless steel`: the fastening checks read a material's first word), `304` or `S275JR`
+  is read as the aluminium or steel it is (the engagement rule for that class), where it was taken for an unknown
+  plastic. That can change the thread a
+  fastening asks of such a part (2 diameters in aluminium and 1 in steel, where 2.5 were asked).
+
+**Upgrading:** nothing to do for a design whose parts are printed or name a kit material; the kit's own designs do not
+change.
+
+- `cad link` made long links of any length up to 400,000 triangles, but browsers open links only up to about 2,000,000
+  characters (near 300,000 triangles): larger links failed to open. A long link past that is now refused with a
+  message giving its length and saying to make a short link (`cad link --short`, its data in a secret GitHub Gist).
+  A short link still holds up to 400,000 triangles. In a workspace with no short links set up, the message also says
+  how to set them up, since `--short` alone would make the same long link again.
+
+**Upgrading:** for a model whose link is refused, add `"shorten": "gist"` to `"targets"` in `cad.config.json` and use
+`--short` or `--md`. No printed size moves.
+
 ## 0.16.0: carries @rulecad/flexures 0.12 and @rulecad/pcb 0.11, whose checks now refuse or fail some designs that passed
 
 ### Changed

@@ -3,6 +3,34 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.8.0: The README's table of rule sets is written from the set files; Rule sets for cable plugs and their sockets; three more printers, the Bambu Lab P1S, the Original Prusa MK4 and the Creality Ender-3 V3
+
+### Changed
+
+- The README's table of rule sets has one row a set, by part: its name, its part, what its file says it is and how many
+  rules it holds, written from the files by `node scripts/rules-table.mjs` (the list `cad rules list` prints), so it no
+  longer falls behind them. It replaces the hand-written table, which grouped the sets by family; what each set is
+  stays in its file's `_doc`. No figure changes.
+
+### Added
+
+- `usb-c`, `usb-a`, `micro-usb` and `barrel-jack-5-5`: a cable's plug (its metal shell and its overmould, the moulded
+  grip round it) and the socket it goes into, for sizing a case's port and checking it against the plug with
+  `@rulecad/shapes` `plug()`. USB-C's plug, overmould and socket mouth are the USB-IF's own figures (the compliance
+  document, revision 1.2, figures B-1 and B-5), the overmould at the largest allowed, 12.35 x 6.5 mm. The others are
+  community figures or estimates until measured: measure your own cables and sockets and put the figures in your
+  workspace's copy. Nothing that exists changes, and no printed size moves.
+
+- `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4 and MK4S) and `ender3-v3` (Creality Ender-3 V3), each with the
+  stock 0.4 mm nozzle and the same 25 rules as `x1c`. Only published figures are `spec`: the build volume (`bed`, the
+  shortest side) and, where the maker's page gives it, the nozzle, each naming the page it was read on. Every other
+  figure is an `estimate`, most of them the X1C's, and none is `measured`: print the coupons on your printer and write
+  what you measure (`cad measured printer.<rule>=<figure>`). The MK4's line width (0.45 mm) and elephant's foot
+  (0.2 mm) are guesses at PrusaSlicer's settings; check them in your slicer.
+
+Upgrading: nothing changes for a design on `x1c`. A project that names one of the new printers is drawn and checked
+with its figures, so printed sizes there follow its `line`, `hole_comp` and the rest.
+
 ## 0.7.0: Two profile drawings show the torsion constant worked out the corrected way; The vocabulary holds bearings, motors, drivers and materials to sense, and every variant says when it was checked
 
 ### Fixed

@@ -2,6 +2,38 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.7.0: each beam operation is one table entry, and an access hole serves a set screw's key; frames takes its small helpers from @rulecad/fixings, so they no longer drift apart
+
+### Changed
+
+- Each of a beam's operations (`OPS`) now carries its work, the function that sizes it, writes its line on the cut
+  sheet and its findings, so a new operation is one entry, and the holes across a beam (access, drill, counterbore) are
+  sized from one table. An operation named as one of an object's own names (`op: 'constructor'`) is refused by name,
+  "no operation", where it stopped with a JavaScript error. Every operation gives the sizes, lines and findings it did.
+  `OPS` is frozen: a design that added an operation to it by hand now gets an error (none in the kit does).
+- An access hole's head is read from @rulecad/fixings' `HEAD_KEYS`, where frames kept its own copy of the list, so a
+  set screw (`head: 'set'`, sized for its `set_screw_key`) is now taken as well as cap, button and countersunk; the
+  message refusing another head lists set with them.
+
+**Upgrading:** nothing to do. No check's verdict and no cut or printed size moves.
+
+- Frames' modules each kept their own copies of the small helpers (how a number or a value is said in a message, a
+  finding, a rule, a step rounded up to, the printer's and a material's rule set): about ninety, some drifted apart. They
+  now come from one module in @rulecad/fixings, which motors shares. Numbers are still said to two decimals (three in a
+  frame generator's messages, as before), and no check's verdict or printed size moves. The longest messages in the rod,
+  belt, printed-beam and wheel modules are put together from named parts, saying the same words.
+- A value given as NaN or Infinity is said as itself in a message, where frames said `null` (what JSON writes for it):
+  `beltLayout` given a rail length of NaN now ends "(got NaN)". A value over 80 characters is cut short with "..." in a
+  profile's messages too, as everywhere else in frames, so a whole rule set handed in by mistake is not printed back.
+- A fitting's, a panel's or a slot-nut carrier's material is read as fixings reads one: a name with spaces round it
+  (`' PETG '`) is taken; a name frames does not know is refused by name, listing pla and petg and the figures a set of
+  your own needs ("no material "abs". There are: pla, petg. For another, hand in its rule set ({ name, rules: {
+  strength, modulus, density } })"), where it said "material is pla, petg or a material's rule set with ..."; and a set
+  of your own whose figures are not all numbers above 0 (a strength of 0, a negative density) is refused, naming the
+  figure, where it was used.
+  **Upgrading:** nothing to do with the kit's materials. A rule set of your own with a figure of 0 or below now stops:
+  give it its real value.
+
 ## 0.6.0: A rods guide, its drive, its endstop and a bought fitting read every rule set from given.sets before the kit's; A rods layout's screw carries its pitch diameter and flank angle; seatLimit keeps its own reading of whether a seat takes a full tightening, as fixings' seating() keeps a margin
 
 ### Fixed

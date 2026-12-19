@@ -5,6 +5,37 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.8.0: The new workspace's AGENTS.md says what the edit commands check; The new workspace's AGENTS.md says to check every opening by fitting what passes through it; the starter designs name the printer as printer, so they follow whichever printer the workspace names; The new workspace's README links the tutorial and the worked examples; new workspaces get cad 0.17
+
+### Changed
+
+- A new workspace now asks for `@rulecad/cad` 0.17 (`^0.17.0`), whose edit commands refuse what `cad check` would
+  refuse, whose rules command lists and searches the rule sets, and whose designs can name their printer as `printer`;
+  with it come @rulecad/variables 0.7, which refuses an expression naming something that is not there, and
+  @rulecad/topopt 0.7, which refuses bad input by name. Upgrading: a workspace made before keeps the cad it asked for;
+  raise `@rulecad/cad` in its `package.json` to `^0.17.0` and run `npm install`. A design that passed may then be
+  refused or warned about where cad's changelog says. No printed size moves.
+
+- A new workspace's AGENTS.md (a copy of cad's) now says the edit commands refuse what the next `cad check` would
+  refuse (a name, a number it cannot read, what the build's first steps refuse) and that the checks of the built parts
+  are still `cad check`'s; that a pose takes `id=` for its name; that `cad remove <project>/<object> <variable>` takes a
+  variable out; and that `cad new <project>/<assembly> --assembly` puts the printer in `uses`. Nothing else changes.
+
+- A new workspace's AGENTS.md (a copy of cad's) now says, under Fits, to check a case's openings by fitting what
+  passes through them, a cable's plug drawn with `v.shapes.plug(v['usb-c'], …)`. Nothing else changes.
+
+- The soap tray, the box, the lid and the lidded box read `printer.line`, `printer.layer`, `printer.hole_comp` and
+  `printer.fit` (`"uses": ["printer"]`) in place of `x1c.`: change `"printer"` in `cad.config.json` (the kit has `x1c`,
+  `p1s`, `mk4` and `ender3-v3`) and they are drawn and checked for that printer. The README says how, and that
+  `npx cad rules draft printer <name>` writes a set for any other printer; AGENTS.md writes `printer.` too.
+
+Upgrading: a workspace made before keeps its designs as they are. On the X1C, the new starter designs print the same
+sizes as before.
+
+- The README of a new workspace now links cad's tutorial (TUTORIAL.md) and its worked examples (EXAMPLES.md), which
+  start in the workspace it describes, and says where the same pages are once `npm install` has run. Nothing else
+  changes.
+
 ## 0.7.2: new workspaces get cad 0.16
 
 ### Changed
