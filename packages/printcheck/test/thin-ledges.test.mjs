@@ -42,3 +42,33 @@ test('a ledge narrower than a print line is still left to the perimeter, however
     assert.equal(found.filter((x) => x.code === 'print.ledge').length, 0, `fine ${fine}:\n${said(found)}`);
   }
 });
+
+test('an underside wholly over a support top reads at once, however many sides the top has', () => {
+  // (the finer reading halves a piece while a wider circle could hide in it; a piece wholly over a top holds none, so
+  // it is not halved: halved, it went on to the reading's whole budget, seconds against a top of 256 sides)
+  const ring = Array.from({ length: 256 }, (_, i) => [
+    10 + 15 * Math.cos((2 * Math.PI * i) / 256),
+    10 + 15 * Math.sin((2 * Math.PI * i) / 256),
+  ]);
+  const face = [
+    [0, 0],
+    [20, 0],
+    [20, 20],
+    [0, 20],
+  ];
+  const started = performance.now();
+  assert.equal(
+    widest([face], () => false, [ring]),
+    0,
+  );
+  const took = performance.now() - started;
+  assert.ok(took < 1500, `took ${Math.round(took)} ms`);
+  // (a top under part of it: the widest circle is in the corners left uncovered, reaching to the top's corner)
+  const top = [
+    [5, 5],
+    [15, 5],
+    [15, 15],
+    [5, 15],
+  ];
+  assert.ok(Math.abs(widest([face], () => false, [top]) - 2 * Math.hypot(5, 5)) <= 0.01);
+});

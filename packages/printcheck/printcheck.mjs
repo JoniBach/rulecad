@@ -1153,10 +1153,12 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
     const [a, b, c] = /** @type {number[][]} */ (cells.pop()),
       g = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3],
       reach = Math.max(...[a, b, c].map((v) => Math.hypot(v[0] - g[0], v[1] - g[1]))),
-      d = farFrom(g);
-    if (d > best && !onTop(g)) best = d;
-    // (no room here for a circle wider than the best by more than the tolerance)
-    if (d + reach <= best + tol || reach <= tol / 2) continue;
+      d = farFrom(g),
+      over = onTop(g);
+    if (d > best && !over) best = d;
+    // (no room here for a circle wider than the best by more than the tolerance; or the whole piece is over one
+    // support's top: its middle is, and no edge of a top comes within reach of it)
+    if (d + reach <= best + tol || reach <= tol / 2 || (over && d >= reach)) continue;
     // (halved across its longest side: the halves of a long thin triangle grow less thin, and the bound tighter)
     const [p, q, r] = [
         [a, b, c],
