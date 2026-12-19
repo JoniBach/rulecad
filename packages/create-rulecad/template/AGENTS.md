@@ -294,6 +294,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   is the thread's clearance hole from its rule set, as the fab drills it (`{ fit: 'close' }` or `'loose'` for the others).
 - Join pins with `nets` (`GND: ['U1.GND', 'J1.GND']`) and let the autorouter draw them; `cad check` runs the fab's
   design rules. Look at the copper preview: connectors should face the edge their plug comes from.
+- The autorouter is installed on its own, beside @rulecad/pcb, at the version pcb names: a board that leaves
+  connections to it stops, when built without it, with the `npm install` line to run in the workspace;
+  run it and build again.
 
 ## Optimised parts
 - For a flat part that carries load (a lever, a bracket, a pedal arm), describe it as a problem in `problems/`: the

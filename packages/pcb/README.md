@@ -7,20 +7,31 @@ and KiCad files.
 
 **No framework.** The board is written directly as [Circuit JSON](https://github.com/tscircuit/circuit-json), an open
 data format, and the work is done by tscircuit's framework-free libraries: footprints (footprinter), the autorouter,
-the design checks, and the Gerber, KiCad and drawing exporters. React, which tscircuit's own board-building layer uses,
-is never loaded. Two of those libraries list tscircuit among their dependencies, so React may be installed alongside
-them, unused; rulecad's tests fail if it's ever loaded.
+the design checks, and the KiCad and drawing exporters. The Gerber and drill writer is tscircuit's too, copied into pcb
+as it was published ([vendor/README.md](vendor/README.md)), as its package asks for the whole of tscircuit to be
+installed beside it. React, which tscircuit's own board-building layer uses, is never loaded, and tscircuit itself is
+never installed; rulecad's tests fail if either changes.
 
-**A large install.** Installing @rulecad/pcb into an empty folder brings 363 packages and takes about 850 MB of disk
-(measured with 0.11.0 in December 2026: about 40 seconds on a fast connection). Nearly all of it is tscircuit's
-libraries and what they in turn install (React among them, nine copies), of which a board loads only a few.
-`npm audit` lists security advisories in that tree (24 in December 2026, most of them in libraries a board never
-loads); their fixes need newer major versions than tscircuit's libraries accept so far, and rulecad's repository has
-Dependabot watch for them. One of those packages, `@tscircuit/pcb-trace-linter`, which the autorouter lists but
-never loads, is not on npm: npm fetches it from
-[its repository on GitHub](https://github.com/tscircuit/pcb-trace-linter) at a fixed commit, so installing a board
-needs to reach GitHub as well as npm, and that one package comes without npm's record of where it was built.
+**The install.** Installing @rulecad/pcb into an empty folder brings 90 packages and takes about 110 MB of disk
+(measured in December 2026, for the version after 0.12.0: about 12 seconds on a fast connection; 0.12.0 and earlier,
+which installed tscircuit, brought 363 packages and about 850 MB). Every package comes from npm, and none runs a script as it installs. Two copies of React
+are among them, unused: tscircuit's design checks import a small library for the drawings they make when debugging,
+whose own dependencies are built on React. `npm audit` lists security advisories in what is installed (8 in December
+2026, in the `zod` checker tscircuit's libraries are built on and in that drawing library's page router); their fixes
+need newer major versions than those libraries accept so far, and rulecad's repository has Dependabot watch for them.
 `@rulecad/cad` alone installs none of this: pcb is an optional add-on to it.
+
+**The autorouter is installed on its own.** Most boards are drawn whole by rule. A board that leaves connections to
+the autorouter (a Pico under a keyboard, or `autoroute: true`) needs tscircuit's capacity autorouter, which brings
+about 50 more packages and 160 MB, tscircuit's core and React among them, and one library npm fetches from
+[its repository on GitHub](https://github.com/tscircuit/pcb-trace-linter) rather than from npm, so installing it needs
+to reach GitHub as well as npm. Install it beside pcb, at the version pcb is tested with:
+
+```sh
+npm install @tscircuit/capacity-autorouter@0.0.982
+```
+
+A board that needs it, built without it, stops and gives that line.
 
 **Any board.** Place parts from rule sets or any standard footprint, turn them in quarter turns, join their pins with
 nets, and let the autorouter draw the tracks:
@@ -214,6 +225,7 @@ pcb needs Node 24 or later: two of the libraries it draws with, `circuit-to-svg`
 
 ```sh
 npm install @rulecad/pcb
+npm install @tscircuit/capacity-autorouter@0.0.982   # only for boards the autorouter finishes
 npx cad check macropad/board      # tscircuit's checks, JLCPCB's limits, the matrix
 npx cad preview macropad/board    # copper from above, the schematic, and the board in 3D
 npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the matrix for your firmware
@@ -231,13 +243,13 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 - A Pico under the board has its connections autorouted. That takes minutes; then the build cache keeps it.
   Everything else is drawn by rule.
 - The autorouter and footprint versions are pinned, so a board builds the same until rulecad moves them on; each move is
-  checked against boards built before it (same tracks, same checks, same fab files). Nothing to add to your
-  package.json. tscircuit itself is pinned too: the Gerber writer lists it as a peer, so npm would otherwise install
-  the newest, and since its 0.0.3032 that has pulled in an old circuit-json that the design checks can't load
-  (tscircuit/circuit-json-to-gerber#200).
+  checked against boards built before it (same tracks, same checks, same fab files). The autorouter's is the version
+  pcb names as its peer: npm warns if another is installed beside it, and a board that needs routing stops, with the
+  line that installs the right one, rather than route with it.
 - Ordering is your click: `cad export` makes the fab zip and never places an order.
 
 ## Licence
 
-MIT (see [LICENSE](LICENSE)). `fixedTraces` in circuit.mjs follows tscircuit's MIT-licensed `withFixedTraces`: its
-copyright notice is in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.
+MIT (see [LICENSE](LICENSE)). `fixedTraces` in circuit.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and
+the Gerber and drill writer in `vendor/` is tscircuit's MIT-licensed `circuit-json-to-gerber`: their copyright notices
+are in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.
