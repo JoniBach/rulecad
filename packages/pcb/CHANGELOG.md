@@ -3,6 +3,50 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.12.0: The board checks run as an ordered list of small checks, each of which can be run alone; The README says how large a board install is, and that one library comes from GitHub; A board part with rectangular or oval plated pads gets a real place, never NaN
+
+### Changed
+
+- `checks()` now runs its checks one after another from a list, each a small function that reads one shared,
+  read-only account of the board (its pads and holes, the half holes on its edge, what a clone's source has too) and
+  returns its findings. What it says is unchanged: every finding of every board in pcb's own tests comes back in the
+  same order, with the same level and words (a test holds them all, with KiCad's check left out, as it differs from
+  one computer to another).
+
+- The README now says, where boards are introduced, what installing @rulecad/pcb brings: 363 packages and about
+  850 MB, nearly all of it tscircuit's libraries and what they install; that `npm audit` lists advisories in that
+  tree, whose fixes need newer major versions than those libraries accept so far; and that one of them,
+  `@tscircuit/pcb-trace-linter`, is fetched from GitHub rather than npm, so a board install needs to reach GitHub.
+
+Upgrading: nothing in the package's code changes, and nothing printed or made moves.
+
+### Added
+
+- New, for anyone who wants to run or test one check on its own: `BOARD_CHECKS` (the checks, in the order `checks()`
+  runs them) and `boardContext(json, values, matrix, source, options)` (the account the checks read; `options.kicadDrc`
+  runs another KiCad check in place of KiCad's, so that a test can run without KiCad). These are new public names of
+  the package. `BOARD_CHECKS` is frozen, as `checks()` runs it for everything that imports pcb.
+
+Upgrading: nothing to change. No finding, and no printed size, moves.
+
+### Fixed
+
+- A part drawn with a plated hole in a rectangular or oval pad (`rect: { w, h }`) and no round `outer` size had its
+  middle and size worked out as not-a-number. The KiCad board then said `(at NaN NaN 0)` for the part and all its
+  pads, so KiCad could not open it, and the placement file (pick-and-place) gave the part no position. Such a pad is
+  now measured by its rectangle as it is drawn (turned with the pad and with the part), so the part gets a real place.
+  A pad that gives `outer` is measured by `outer`, as before.
+- A plated pad with neither `outer` nor `rect`, or with an `outer` or a `rect` side that is not a size, is now refused,
+  naming the part and the pad, instead of letting NaN into the files. So is a castellated pad (a half hole on the
+  board's edge) with a `rect` and no `outer`: tracks join it part-way across its round copper, and without `outer`
+  that join had no place.
+
+Upgrading: nothing printed or made moves, and a board whose plated pads all give `outer` comes out exactly as before
+(the thin module and the macropad are byte for byte the same). A design that gave a plated pad no copper size, which
+used to export NaN, now stops with a message saying which pad to size. Where a pad gives both and its rectangle is
+larger than `outer`, the part's box is still measured by `outer`, a little small; measuring the rectangle there would
+move the thin module's routed copper, so it waits for the module's next re-route.
+
 ## 0.11.0: The ring check measures every plated hole, and a hole with no size fails the drill check
 
 ### Fixed

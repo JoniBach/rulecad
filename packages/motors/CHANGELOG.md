@@ -4,6 +4,28 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.5.0: each type of motor's torque curve is one table entry; motors takes its small helpers from @rulecad/fixings, as frames does
+
+### Added
+
+- `MOTOR_TYPES` (stepper, dc, servo, brushless) and `TORQUE_CURVES`, each type's torque at a speed, as `performance()`
+  reads it.
+
+### Fixed
+
+- `performance()` read a motor of a type it had no curve for as a brushless motor, and refused it for having no kv.
+  It now says the type has no torque curve and lists the types there are.
+
+**Upgrading:** nothing to do. Every kit motor's torque, limit and working are the same.
+
+### Changed
+
+- Motors kept its own copies of the small helpers fixings and frames also use (how a number or a value is said in a
+  message, the edits between two names, how far a cutter starts outside a face). They now come from one module in
+  @rulecad/fixings. Messages say the same, but that a value over 80 characters is cut short with "...", as in fixings
+  and frames, so a whole rule set handed in by mistake is not printed back.
+  **Upgrading:** nothing to do. No check's verdict and no printed size moves.
+
 ## 0.4.0: powerBudget says what duty does, and setting() and refusals name what is wrong; performance() gives torque in N·mm beside N·m
 
 ### Fixed

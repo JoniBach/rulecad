@@ -1,5 +1,44 @@
 # Changelog: @rulecad/model-link
 
+## 0.6.0: links longer than a browser can open are refused, STL files of any size can be read, and closed parts are written much faster; the package's code is split into modules, one for each part of the format; the names it gives are the same
+
+### Added
+
+- `encode(model, { target })`: `'address'` (the default) is a link that holds the model itself, and a token longer
+  than a browser can open (`LIMITS.address`, 2,000,000 characters) is now refused, with a message giving the link's
+  length and what to do (a short link, or a lighter model). `'gist'` is a short link's Gist, which holds any length,
+  so only the model's own limits apply (400,000 triangles, 200,000 corners).
+- `fromSTL(bytes, { limit })`: how many triangles to read. By default it still refuses more than a link holds
+  (`LIMITS.triangles`), with the same message; a page that only shows and checks a model can read more
+  (`Infinity` for any). A limit that is not a number of triangles (`NaN`, a negative number, text) is refused, rather
+  than taken as no limit. A text (ASCII) STL is read in far less memory: one of 99 MB in short lines (2.5 million
+  triangles) took 2.4 GB to turn away, enough to stop a browser tab, and now takes under a third of that.
+- `LIMITS.address`, 2,000,000: the most characters in a link's token.
+
+### Changed
+
+- `mesh()`, which every file writer here runs on each part (`stl`, `threemf`, `stlFile`, `bambu3mf`), is about four
+  times quicker on a closed part: a 320,000-triangle part took 10 s and takes about 2. It looked up the 27 cells
+  around every corner by their names as text; it now looks them up by number, and a part with no open edge is written
+  as soon as its corners are merged. A file of many separate small triangles is about twice as quick. The files
+  written are the same as before, byte for byte.
+
+**Upgrading:** a model whose link is over 2,000,000 characters (about 300,000 triangles) no longer makes a link with
+`encode(model)`: such links never opened in Chrome. Use `encode(model, { target: 'gist' })` when the token goes in a
+short link's Gist. No printed size moves.
+
+- `model-link.mjs` was one file of over 2,000 lines. It is now a module that gathers the package's others, each for one
+  part of the format or of what is made from it: `model.mjs` (a model's corners, triangles and parts), `codec.mjs` (a
+  model as a link and back), `nodes.mjs`, `fields.mjs` and `fields-machine.mjs` (the table of a link's fields),
+  `read.mjs` (a link read against the table), `fab-zip.mjs` (a board's fab zip), `motion.mjs` (joints),
+  `files.mjs` (file names, STL and the 3MF of the parts picked), `mesh.mjs` (a part mended for a slicer),
+  `bambu3mf.mjs` (Bambu Studio's 3MF) and `zip.mjs`. Every name `@rulecad/model-link` gave it still gives, doing the
+  same; a new test holds the list. The package still runs in a browser, with nothing from Node.
+
+**Upgrading:** nothing to change when you import `@rulecad/model-link`. If you copied `model-link.mjs` alone into a
+site of your own, copy every `.mjs` file of the package beside it now (the viewer's build does). No printed size
+moves.
+
 ## 0.5.0: 3MF objects stand centred on the bed and name the material; stlFile writes an STL from triangles
 
 ### Fixed

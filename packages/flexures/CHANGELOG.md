@@ -4,6 +4,142 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.13.0: the beam solver's steps are solved as a band, with the moving bodies set apart; flexures exports a stated list of names and keeps its own helpers inside; flexures keeps every flexure kind in one registry that every stage reads; lamina() is a pipeline of named stages over one mechanism object, with no change to what it finds; flexures reports travel and firing energy fully, and its README figures match the defaults; the flat-mechanism frame check loads the frame only where a push truly bears on the print
+
+### Changed
+
+- `equilibrium` (the beam solver under `simulate`, `lamina`'s physics and every large-deflection model) solved each
+  Newton step as a banded matrix, but a moving body's unknowns couple to the ends of every beam fixed to it, wherever
+  they fall in the numbering, so the band was nearly the whole matrix: a shuttle on eight leaves (939 unknowns) had a
+  band of 937, a dense solve at every step. The bodies' unknowns, and any node's that a contact ties to another far
+  along, are now solved apart from the rest (a bordered solve: the nodes as a band 5 wide, the few set apart as a
+  small dense system); each answer is checked against the matrix, and solved whole as before if it falls short. The
+  unknowns keep their numbers. That shuttle now takes 0.4 s rather than 1.3 s.
+- `energyOf`'s `hessian` keeps only its entries that aren't zero, not a dense n × n array (7 MB a call at 939
+  unknowns): `hessian.get(i, j)`, `hessian.add(i, j, v)`, `hessian.dense()` for the whole array. `hessian[i * n + j]`
+  still reads, and `+=` still adds to, an entry, so an `extra` term written for the dense array works unchanged.
+- `equilibrium`'s result has `band` and `border`: the widest band its steps solved and the most unknowns set apart.
+
+**Upgrading:** results agree with the old solver's to within its own tolerance (the in-line launcher's rest states to
+4 × 10⁻¹⁰ mm, its shot's speeds to 10⁻¹⁰ of themselves; a force in its findings may move in the last figure, 495.89
+to 495.90 N). A cold in-line launcher build's physics fell from 1131 s to 1050 s on the machine measured: the rest of
+its time is the contacts, mostly in the shot. Kept stages are made again once, as after any change to this library.
+Code that read `energyOf(...).hessian` as a Float64Array (its `length`, or by index) still works; code that passed it
+to something wanting a real typed array should call `hessian.dense()`. No printed size moves.
+
+- The package's entry used to pass on everything `core.mjs` exports, so six helpers the flexures are built from were
+  reachable from `@rulecad/flexures`. Earlier change notes named some of them (`spiralPath` in 0.5.7, `materialOf` and
+  `strainVerdict` in 0.7.0), but no README, example, template or other package of the kit uses any of the six. The
+  entry now names what it exports, and a test holds it to that list, so a name added or taken away is a deliberate
+  change. No longer exported:
+  - `beamProfile`, a beam's thickness along its length;
+  - `waveSpringPath` and `spiralPath`, the centre lines of a wave spring and a spiral spring;
+  - `materialOf`, the material check every model runs (a model still refuses a wrong material by name);
+  - `strainVerdict`, the one margin rule every model judges a strain by (pass at half the limit or less);
+  - `STRAIN_CAP`, the highest strain limit a material may give (0.5).
+- Every flexure and its model, the composing, curve, beam-solver and lamina functions, `elastica` and `leafFlexed`,
+  and the three checks for work of your own (`need`, `said`, `printerOf`) stay exported. The README has a section,
+  "What the package exports", that says so.
+
+**Upgrading:** a design or a script that imported one of the six names above from `@rulecad/flexures` (or read it as
+`v.flexures.<name>` in a cad design) stops working: draw the spring with `waveSpring` or `spiralSpring`, and judge a
+strain with the flexure's own model, which runs the same checks. Nothing else changes: every shape, model and finding
+is as it was, and the kit's bench designs export the same meshes, byte for byte. No printed size moves.
+
+- Each flexure kind (leaf, notch hinge, parallel guide, serpentine and the rest) is now one entry in a registry,
+  `kinds.mjs`: the generator that draws it, its model, its ports, its centre lines (or none, for a notch or a
+  cartwheel), whether it has blocks of its own at its ends, whether it draws its own rounds where it meets its bodies,
+  and whether it moves as one leaf. `ports`, `models`, the physics and the lamina (flooded frames too) all read it.
+  It replaces five lists kept by hand in different files, two of them the same list typed twice, where a kind left
+  off one silently got another kind's rounds, blocks or legs. A test holds every entry to having every slot.
+
+- `lamina()` was one function of about two thousand lines, its stages closures over a dozen shared names, so a check
+  could not be changed without the whole function in mind, and no stage could be run or tested alone. It is now a
+  short pipeline of named stages, each a function of one mechanism object that the stages hand on and add to:
+  `readSpec` (mechanism.mjs), `layOut` (layout.mjs: the parts at rest, the pins and the seats), `moves` (motion.mjs:
+  every place and shape for a set of travels, the followers, a step walked), `rigidCheck`, `seatCheck` and `freeCheck`
+  (rest.mjs), `statesOf`, `kinematics` and `energyCheck` (kinematics.mjs), `strainAndStops` (strain.mjs),
+  `solvePhysics` and `readPhysics` (behaviour.mjs), `printStage` (print3d.mjs), `planFrames`, `beamFrames` and
+  `roomCheck` (frames.mjs), the bodies' strength (bodies.mjs) and `resultOf`. The print, frame and body stages,
+  which took a long list of the closure's names, now take the mechanism itself. `lamina.mjs` exports the stages for an
+  editor that shows each step; they are internal to the package, not names a design may rely on (`@rulecad/flexures`
+  does not export them). A test runs each stage alone, and holds five mechanisms (a latch, a pin, a shot, a flooded
+  frame and one moved by the physics alone) to a snapshot of every finding and the print's mesh made before the split.
+
+**Upgrading:** nothing to change. Every finding (its level, code, words and figures), every frame and every mesh is as
+it was: the kit's bench mechanisms (the key, the wave, the latch and both launchers) give the same findings and
+export the same STL files, byte for byte, and every lamina the package's own tests and the seeded defects build gives
+the same result. No printed size moves. Two small things differ: `LAMINA_TIMES=1` no longer prints a `followers` line
+(it came straight after `set up`, with nothing timed between them), and a workspace's kept lamina stages are worked out
+once more on the first build after upgrading, as after any change to this package.
+
+### Fixed
+
+- A kind with no entry is now refused by name everywhere, with the code `flexure.kind` and a list of the kinds there
+  are: `ports` and `lamina` refused it already, without the code or the list; the package's own centre-line lookup
+  used to answer an unknown kind as it answers a notch (no centre lines), so a new kind left out of it was solved
+  wrongly without a word.
+- A lamina joint drawn by its own shape (`shape` with an `axis` or a `pivot`, no `kind`) stopped the lamina with
+  "Cannot read properties of null (reading 'taper')" in the free check. It is now checked as a flexure meeting each
+  body once.
+
+**Upgrading:** nothing to change in a design: every kind's ports, centre lines, rounds and blocks are as they were,
+and the kit's bench designs export the same meshes, byte for byte. `ports` for an unknown kind now says "no ports for
+<kind>: give a generator's name (curve, waveSpring, …)", listing them all, and `lamina` says "joint <name>: no flexure
+"<kind>": give one of …". No printed size moves.
+
+- `lamina.force` gave the travel of the hand's straight line, so a leaf whose state sets 11 mm of tip travel read
+  "driving leaf 12.83 mm" (the body's centre swings further than the tip). It now gives the joint's own travel as the
+  state sets it, in the joint's units (mm along a slide's axis, mm of a leaf's tip travel, degrees for a turn), with
+  the hand's line beside it: "driving leaf 11 mm (its tip; the hand moved 12.83 mm along its line) takes up to
+  0.70 N". Where the physics took the joint more than 5% short of or past the set travel, the line says how far it
+  went. The finding's values gain `travel`, `unit`, `reached` (read back through the joint's motion) and `line`.
+- `lamina.fire` now says where all of the stored energy is as the disc leaves: in the disc, in the other moving parts,
+  still in the springs, in the flexures' own motion, taken by the simulation's damping, and the rest, lost in its steps
+  and contacts. It also says how much mass the simulation added to keep its time steps stable, and warns
+  (`lamina.fire`, `warn`) when that is more than a tenth of the moving mass, since the speeds then read low. The
+  finding's values gain `added`, `damped`, `nodes` and `unaccounted`; `fire: { dt }`, the time step, is documented.
+- `rollingJointModel`: `strain(angle)` past the joint's range used to return Infinity; it now refuses the turn by name.
+  `angle(strain)` is documented as what it is, the turn the lugs bound (the whole range when the bands' strain is
+  within the one given, since it does not grow with the turn, else none); `travel`, `contact` and a null `tension`
+  are declared in its types.
+- `outOfPlane` (outofplane.mjs) declares the `nodes` and `most` it returns, and is marked internal: it is not exported
+  from `@rulecad/flexures`, and stays so.
+- README: the buckled-switch row of the linkages table was worked out with a 12 mm frame base the README never showed.
+  It now gives the documented call, at the default 10 mm base: the frame gives 0.120 mm, 15.8 N, bows 2.03 mm, 5.70 N
+  switches it, 1.4%, 9.6 g, and it warns `switch.frame`; the 12 mm base's figures are given beside it. The sentence
+  that put the other flexures' large-deflection models "on the roadmap" now says the beam solver runs on them. The
+  Kresling tube's print-check paragraph quotes what `@rulecad/printcheck` now says of it, the sliced overhang and the
+  islands both, with what to do about each.
+
+**Upgrading:** `lamina.force` lines read different millimetres (or degrees, for a turning joint), and `lamina.fire`
+lines are longer; a design whose shot needs more than a tenth more mass gains a `lamina.fire` warning.
+`rollingJointModel(...).strain` throws past the range rather than returning Infinity. No printed size moves.
+
+- `lamina.frame` put a push on a fixture (another layer's wall, which the physics sees but the print leaves out) on
+  the nearest printed frame when that lay within 12 of the plate's cells, so the frame was loaded with a push it never
+  takes, and the warning that followed advised rooting a flexure that was not there. A push nearer a fixture's
+  outline than the printed frame's is now left out, and the finding names what pushes there (`fixtures`).
+- `lamina.frame` loaded a part that touches the frame in two places at once, in a step (a wedge pressed between two
+  faces), with the two pushes summed at their push-weighted middle: the sum all but cancels, and the middle can fall
+  between the faces, where there is no frame. Each face is now loaded on its own, where it bears, as the shot's blows
+  already were; the finding lists each face's push ("wedge pushing 24.05 N on one face of the frame, wedge pushing
+  20.83 N on one face of the frame").
+- `lamina.frame` measured a flexure's push off the face it bears on less half its thickest beam, not half the beam
+  that touches, so a tapered flexure's push that was off the frame could read as on it. It now takes the touching
+  beam's own half thickness.
+- The warning for a load moved onto the nearest frame now says what to do by kind: root a flexure in the frame; draw
+  the frame out to where a push bears, or give the part it bears on as a fixture.
+
+**Upgrading:** frame findings may change: a design with fixtures near its frame loses pushes that were put on the
+frame, and a part wedged between two faces now pushes each, so its frame may bend more (and close a gap it did not
+before). No printed size moves. In the kit's own examples, the flat launcher's 636 N blow of the pusher on the
+barrel's roof (a fixture) is no longer put on the rail 4.70 mm below it: its warning that the push lands where
+there is no frame is gone (taken off `examples/expected-findings.json`), the frame finding names the pusher's push
+on a fixture as left out, and the most the frame bends falls from 3633 mm to 1697 mm (the rail's own 568 N blow
+stays). Its frame still fails as before (it closes 0.27 mm onto the disc 9.9 ms into the shot). The other launchers
+and flat designs (inline, key, latch, wave, tray, action) give the findings they did.
+
 ## 0.12.0: flexure models refuse a missing size, a safety factor under 1 and impossible geometry by name, where they gave NaN; the frame check counts a flexure's own base block as frame for its roots, and measures a flexure's push from its face; a lamina's frame check loads the shot with every blow, at a fair push, and says where it moved a load
 
 ### Changed

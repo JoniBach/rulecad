@@ -2,6 +2,56 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.5.0: the model page can be used by keyboard and screen reader, and its muted text is easier to read; the page shows dropped STLs past a link's size, makes downloads beside the page, and says how long a link is; the page's code is split into modules, one for each part of the page; the page works as before
+
+### Added
+
+- Every part in the parts panel can be reached with Tab: each row's name is a button, and Enter or Space picks the
+  part, or opens a kind of part to its copies. The show toggle (the dot), the download tick and the style button of
+  each row are named for the part, and the show toggle says whether the part is shown, so a screen reader announces
+  them. After a toggle is used, the keyboard stays on it.
+- The model can be turned by keyboard: Tab reaches it, the arrow keys turn and tilt it, and plus and minus zoom in and
+  out. Reset view puts the zoom back too.
+- On a phone, Tab reaches the grip between the model and the info pane: the arrow keys move it, Home and End take it
+  to either end, and Enter puts it back half and half.
+
+### Changed
+
+- The muted text colour (the notes, the panel headings, the counts in the parts list) is lighter, `#8a8a8a` for
+  `#5c5c5c`: 6.1 to 1 on the black ground, where it was 3.1 to 1, under the 4.5 to 1 asked of text this size. Faint
+  parts (supports, references) are drawn in the same lighter grey, and buttons' outlines are lighter too.
+- Rows of the parts panel show a ring when the keyboard is on them.
+
+**Upgrading:** nothing to do; if you host the page, copy the whole `site/` folder as before. No printed size moves.
+
+- A dropped STL of more than 400,000 triangles (up to 2,000,000) is now shown and checked. It used to replace the
+  whole page with "more than a link can hold", with reloading the only way back. Past a link's limits the page makes
+  no link and says what still works: viewing, checking and downloading here, and a short link (`cad link --short`)
+  for up to 400,000 triangles.
+- A link longer than a browser can open (over about 2,000,000 characters, near 300,000 triangles) is no longer made:
+  the page says so, with its length. Such links failed to open.
+- The dropped file's list gives its link's length, and warns past about 8,000 characters that chat apps and email cut
+  such links short; Copy link says the same.
+- A file the page can't read (not an STL, damaged, over 2,000,000 triangles or over 100 MB) is said in the drop box, which takes
+  another file, rather than in place of the page.
+- STL and 3MF downloads are made in a worker (`site/make-file.mjs`), as the slicing is: on a large model "Making STL…"
+  now shows and the page goes on turning and answering. A 320,000-triangle STL froze the page for about 10 seconds.
+
+**Upgrading:** if you host the page, copy the whole `site/` folder as before: it holds one more file,
+`make-file.mjs`. No printed size moves.
+
+- `site/view.mjs` was one file of over 2,600 lines. It now opens the page, and each part of the page is a module of its
+  own in `site/`: `project.mjs` (the model, its parts panel and controls, with `scene.mjs` and `parts-list.mjs`),
+  `slicing.mjs`, `motion.mjs`, `wires.mjs`, `drawing.mjs` (a machine's pen, with `strip.mjs` and `playback.mjs`),
+  `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.mjs`. The helpers they share (an element made, a
+  file saved, a point of the model placed on the page) are written once, in `common.mjs`.
+- A machine's pen and playback (`drawing.mjs`) load only for a link that has a machine, as `@rulecad/robots` already
+  did.
+- The build copies `@rulecad/model-link`, now several modules, into `site/model-link/` (it was `site/model-link.mjs`).
+
+**Upgrading:** nothing changes on the page. If you host the page, copy the whole `site/` folder, as before: it holds a
+few more files. No printed size moves.
+
 ## 0.4.3: released with every release of the packages it bundles; The model page says why a 3MF can't be made; npm pack --json reads cleanly while the viewer builds its site
 
 ### Changed
