@@ -21,10 +21,10 @@
   },
   "devDependencies": {
     "@jscad/modeling": "^2.13.0",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "eslint": "10.17.0",
     "manifold-3d": "^3.5.4",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "sharp": "^0.35.5",
     "typescript": "^5.9.3"
   },
