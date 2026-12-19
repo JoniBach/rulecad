@@ -8,6 +8,24 @@ cartridges that pin into a frame.
 `npx cad check launcher/launcher` checks the whole thing at rest, as assembled, with every pin's press fit;
 `npx cad export` each object for the printer.
 
+**In progress (December 2026).** The launcher is not finished, and no version of it prints well yet. Its current
+direction, the in-line action (`inline`, below), carries two springs past the strain they are meant to keep under:
+
+- the sear's hinge (`inline-hinge`, shaped by `shape-hinge.mjs`) reaches **1.13%** peak strain at the trigger's full
+  pull, over its 1.00%;
+- the slide's spring (`inline-slide`, shaped by `shape-slide.mjs`), which brings the pull ring home, reaches
+  **1.13%** at its full travel, over its 1.00%, and it also leaves its room and bends tighter than 2.5 times its
+  thickness.
+
+The 1.00% is 80% of PETG's 1.25% strain limit, the margin every spring here is shaped to. Both stay under the limit
+itself, so a print should not break them at once, but they have less margin than the rest and may tire or set sooner.
+Shaped again on 19 December 2026, with the kit as it is now, neither found a shape within 1.00% in its room (the
+hinge 1.13% again, the slide's spring 1.12% after 21 minutes and 19998 tries), so the shapes shipped are left as
+they were: the hinge must also hold the spring's 40 N pull with less than 0.1 mm of give, and the slide's spring must
+travel 19.5 mm in a room 62 by 28 mm. A bigger room for each is the next version's work. `cad check launcher/inline`
+also fails the newer lamina checks (the in-line section says which), and `examples/expected-findings.json` lists what
+it gives.
+
 ## The flat action: the direction from here
 
 The pinned-cartridge pistol below printed as a total failure. Its moving parts fused to the trays they stood on, the

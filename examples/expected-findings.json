@@ -929,52 +929,52 @@
         {
           "code": "lamina.across",
           "level": "fail",
-          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it; the launcher is marked in progress (launcher README), and redrawing it is the next version's work"
         },
         {
           "code": "lamina.body",
           "level": "fail",
-          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it; the launcher is marked in progress (launcher README), and redrawing it is the next version's work"
         },
         {
           "code": "lamina.carried",
           "level": "fail",
-          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it; the launcher is marked in progress (launcher README), and redrawing it is the next version's work"
         },
         {
           "code": "lamina.frame",
           "level": "fail",
-          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it, as the launcher README says, and redrawing the launcher is issue #436 and later work"
+          "reason": "the in-line launcher passed its checks when it was drawn; the stricter lamina checks of December 2026 fail it; the launcher is marked in progress (launcher README), and redrawing it is the next version's work"
         },
         {
           "code": "flexure.lines",
           "level": "warn",
-          "reason": "the spring arm is 1.306 mm thick, 3.11 nozzle lines, so it prints as 1.26 mm; redrawing the launcher is issue #436 and later work"
+          "reason": "the spring arm is 1.306 mm thick, 3.11 nozzle lines, so it prints as 1.26 mm; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "lamina.rigid",
           "level": "warn",
-          "reason": "the frame has an arm under 3 mm tied on at one end only, which bends under load; redrawing the launcher is issue #436 and later work"
+          "reason": "the frame has an arm under 3 mm tied on at one end only, which bends under load; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "lamina.solver",
           "level": "warn",
-          "reason": "the beam solver doesn't settle at one of 25 steps from rest to drawn: the in-line springs' shapes are hard on it; redrawing the launcher is issue #436 and later work"
+          "reason": "the beam solver doesn't settle at one of 25 steps from rest to drawn: the in-line springs' shapes are hard on it; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "print.bridge",
           "level": "warn",
-          "reason": "the roof over the disc's slot is a 12.7 mm bridge, past the printer's 5 mm; the launcher README says so, and redrawing the launcher is issue #436 and later work"
+          "reason": "the roof over the disc's slot is a 12.7 mm bridge, past the printer's 5 mm; the launcher README says so, and the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "print.first-layer.sprawl",
           "level": "warn",
-          "reason": "the in-line frame is a web with windows, 39% less material than solid, so its first layer has 11 times a plate's edge; redrawing the launcher is issue #436 and later work"
+          "reason": "the in-line frame is a web with windows, 39% less material than solid, so its first layer has 11 times a plate's edge; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "print.ledge",
           "level": "warn",
-          "reason": "a 2.3 mm ledge at z 8.8, held on one side; redrawing the launcher is issue #436 and later work"
+          "reason": "a 2.3 mm ledge at z 8.8, held on one side; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "rules.estimate",
