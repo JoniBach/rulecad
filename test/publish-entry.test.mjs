@@ -35,7 +35,7 @@ esac
 `;
 // gh release view: no release yet; gh release create: noted in FAKE_CALLS. Anything else fails.
 const GH = `#!/bin/sh
-[ "$1" = release ] || exit 2
+[ "$1" = release ] || { echo "fake gh: only release" >&2; exit 2; }
 case "$2" in
   view) exit 1 ;;
   create) echo "gh $*" >> "$FAKE_CALLS"; exit 0 ;;
@@ -59,6 +59,16 @@ function workspace() {
   fs.writeFileSync(path.join(bin, 'npm'), NPM, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'gh'), GH, { mode: 0o755 });
   fs.writeFileSync(calls, '');
+  const PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+  // The stand-ins must be what the script finds: one that could not be run (a temporary folder that runs nothing)
+  // would leave the real npm and gh next on PATH
+  for (const cmd of ['npm', 'gh']) {
+    const r = spawnSync(cmd, ['which'], { env: { PATH }, encoding: 'utf8' });
+    if (!new RegExp(`^fake ${cmd}:`).test(r.stderr || '')) {
+      fs.rmSync(top, { recursive: true, force: true });
+      throw new Error(`the stand-in ${cmd} in ${bin} is not the one found on PATH: nothing is run`);
+    }
+  }
   fs.mkdirSync(dir);
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.com');
@@ -80,7 +90,7 @@ function workspace() {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: dir,
       encoding: 'utf8',
-      env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_CALLS: calls, ...env },
+      env: { PATH, FAKE_CALLS: calls, ...env },
       timeout: 5 * 60_000,
       killSignal: 'SIGKILL',
     });
