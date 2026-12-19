@@ -1,15 +1,18 @@
 // Three small problems optimised step by step, their whole histories held to the bit (issue #494): the stiffest part
 // that fills a volume, a mechanism, and a solid part whose voids are kept open to the outside. Each history (every
 // step's figures and densities, then the result's densities, compliance and figures) is kept as a digest, so a change
-// that moves any number, however little, fails here. They were recorded with the default backend, in one thread,
-// before topopt.mjs was split into modules; a change meant to move the numbers records them again (RECORD=1 prints
-// the new digests) and says why in its change note.
+// that moves any number fails here. The numbers are held to 6 significant figures: the last bits of a result differ
+// between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a digest of the
+// bits failed on the first CI run. At the split itself the results were compared to the bit, before and after, on the
+// machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs was split
+// into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and says why
+// in its change note.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { discretise, optimise } from '@rulecad/topopt';
 
-// A digest of a value: numbers by their 64 bits, typed arrays by their bytes, objects key by key in order of name.
+// A digest of a value: numbers to 6 significant figures, typed arrays of floats the same, other typed arrays by their bytes, objects key by key in order of name.
 // How long the run took (seconds) is left out, as it differs from run to run
 function digest(value) {
   const hash = crypto.createHash('sha256'),
@@ -17,12 +20,13 @@ function digest(value) {
   const add = (v) => {
     if (v === null || v === undefined) hash.update(String(v));
     else if (typeof v === 'number') {
-      bits.writeDoubleLE(v);
+      bits.writeDoubleLE(Number(v.toPrecision(6)));
       hash.update(bits);
     } else if (typeof v === 'string' || typeof v === 'boolean') hash.update(`${typeof v}:${v}`);
     else if (ArrayBuffer.isView(v)) {
       hash.update(v.constructor.name);
-      hash.update(Buffer.from(v.buffer, v.byteOffset, v.byteLength));
+      if (v instanceof Float64Array || v instanceof Float32Array) for (const x of v) add(x);
+      else hash.update(Buffer.from(v.buffer, v.byteOffset, v.byteLength));
     } else if (Array.isArray(v)) {
       hash.update('[');
       v.forEach(add);
@@ -47,9 +51,9 @@ function history(problem) {
 }
 
 const RECORDED = {
-  compliance: 'e6efb552c243e351ad84c4333eb5cebb0fdbb58efa9525a55d2f4f03d3d31d06',
-  mechanism: '4db3bf1d4bcdec97f054fc82adeda4ad6d296f4de33f445a04506ec221b112de',
-  vent: '63d8e28d731e09e679e1d523428a2f3da54bba2252d51e489c92bf7a6402cba3',
+  compliance: '3b68de7aae5be0f46e5be3f606a52466efb9b56cbd6672535ebb7b48f211e03b',
+  mechanism: 'c6b91cccf9dac9dd34fa9ac86673c6200f4aeefa2bf1c13acd0b2553dd187451',
+  vent: '7136d8a4f65f2a3c02ab97b4c2a7bdbcfbad2e714583dd54133cd3c7bfc2d48f',
 };
 
 const PROBLEMS = {
