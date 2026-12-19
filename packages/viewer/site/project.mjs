@@ -4,7 +4,7 @@
 // sheet and a machine's pen each come from their own module.
 import { WebGLRenderer, PerspectiveCamera, LineSegments, WireframeGeometry, Raycaster, Vector2 } from './three.min.js';
 import { $, DRAWER, status } from './common.mjs';
-import { modelParts, INK } from './scene.mjs';
+import { modelParts, INK, stageKey } from './scene.mjs';
 import { partsList } from './parts-list.mjs';
 import { slicing } from './slicing.mjs';
 import { moving } from './motion.mjs';
@@ -148,6 +148,8 @@ export function show(model) {
     document.querySelectorAll('ol.steps button.on').forEach((x) => x.classList.remove('on'));
     turn.rotation.y = 0;
     tilt.rotation.x = 0.45;
+    zoom = 1;
+    size();
     status('');
     motion?.reset();
     if ($('slice').checked) {
@@ -186,16 +188,34 @@ export function show(model) {
     apply();
   });
   const camera = new PerspectiveCamera(30, 1, r / 100, r * 30);
+  let zoom = 1; // the camera's distance, as a share of the distance that fits the model (the + and - keys)
   const size = () => {
     const w = stage.clientWidth,
       h = stage.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.set(0, 0, (r * 1.15) / Math.tan((Math.PI / 180) * 15) / Math.min(1, camera.aspect));
+    camera.position.set(0, 0, (zoom * (r * 1.15)) / Math.tan((Math.PI / 180) * 15) / Math.min(1, camera.aspect));
     camera.updateProjectionMatrix();
   };
   new ResizeObserver(size).observe(stage);
   size();
+  // By keyboard (issue #540): Tab reaches the model, the arrow keys turn and tilt it, plus and minus zoom (stageKey)
+  const canvas = renderer.domElement;
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute(
+    'aria-label',
+    `The model, ${model.title || 'untitled'}: the arrow keys turn and tilt it, plus and minus zoom in and out`,
+  );
+  canvas.addEventListener('keydown', (e) => {
+    const move = !e.altKey && !e.ctrlKey && !e.metaKey && stageKey(e.key);
+    if (!move) return;
+    e.preventDefault(); // (the arrows would scroll the page)
+    turn.rotation.y += move.turn;
+    tilt.rotation.x = Math.max(-1.4, Math.min(1.4, tilt.rotation.x + move.tilt));
+    zoom = Math.max(0.3, Math.min(4, zoom * move.zoom));
+    if (move.zoom !== 1) size();
+  });
   if (model.build)
     buildPage(model, {
       apply,

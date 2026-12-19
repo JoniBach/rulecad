@@ -1,6 +1,9 @@
 /* The model page's look (index.html links it: the page's content policy allows no inline styles) */
 /* Glass inks on Glass ground (github.com/JoniBach/glass), sized for a desk, not a mirror across the room */
-:root { --ground: #000; --ink-1: #fff; --ink-2: #b4b4b4; --ink-3: #5c5c5c; --line: #2a2a2a; --gap: 24px; }
+/* --ink-3, the muted ink, is #8a8a8a: 6.1 to 1 on the black ground, over the 4.5 to 1 WCAG asks of text this size
+   (#5c5c5c was 3.1 to 1, issue #540). scene.mjs's INK draws the model in the same inks: change both together.
+   packages/viewer/test/a11y.test.mjs checks every text colour here. */
+:root { --ground: #000; --ink-1: #fff; --ink-2: #b4b4b4; --ink-3: #8a8a8a; --line: #2a2a2a; --gap: 24px; }
 html, body { margin: 0; height: 100%; background: var(--ground); color: var(--ink-1); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif; }
 body { display: grid; grid-template-rows: 1fr auto; grid-template-columns: 1fr auto auto; }
 #stage { position: relative; min-height: 0; cursor: grab; touch-action: none; }
@@ -85,6 +88,11 @@ input[type=checkbox] { accent-color: var(--ink-1); }
 .tree { list-style: none; margin: 0; padding: 6px 0 18px; }
 .group > .line, .copy { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 14px 5px 18px; cursor: pointer; }
 .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A row's name is a button, so the keyboard reaches it (issue #540), drawn as the plain text it was */
+.tree button.name { display: block; min-width: 0; width: 100%; border: 0; border-radius: 3px; padding: 0; background: none; color: inherit; font-size: inherit; text-align: left; }
+/* Where the keyboard is: a ring on the control, the model, or the grip */
+.tree button:focus-visible, .tick:focus-visible, #grip:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 1px; }
+#stage canvas:focus-visible { outline: 2px solid var(--ink-1); outline-offset: -2px; }
 .tail { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .caret { color: var(--ink-3); font-size: 11px; }
 .group > .line:hover, .copy:hover { background: #111; }
