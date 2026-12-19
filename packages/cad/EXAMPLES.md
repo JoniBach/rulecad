@@ -57,18 +57,11 @@ export function main (v) {
 }
 ```
 
-The second filament is named in the project: a slot in the AMS.
-
-```json projects/home/project.json
-{
-  "name": "home",
-  "title": "Things for the house",
-  "printer": "x1c",
-  "filaments": { "base": { "slot": 1 }, "legend": { "slot": 2 } }
-}
-```
+The second filament is named in the project, a slot in the AMS. `cad set` writes the slots into
+`projects/home/project.json` and keeps what the file already says (its material, its list of objects):
 
 ```sh
+npx cad set home filaments.base.slot=1 filaments.legend.slot=2
 npx cad check home/tag
 npx cad export home/tag
 ```
@@ -126,12 +119,14 @@ npx cad release home/tag -m "First tag" --dry-run
 ## 3. Joints and poses: a lid on a hinge
 
 A box with a lid is one assembly, with the lid on a revolute joint between two anchors. The base and the lid name
-their anchors in their `.json`; the poses say where the joint stands.
+their anchors in their `.json`; the poses say where the joint stands. The workspace already has a `box` and a `lid` of
+its own (the lidded box it came with), so these are named `hinge-base`, `hinge-lid` and `hinged-box`: a file written
+under a name that is there replaces it, and `cad` refuses an assembly named like an object of the same project.
 
-```json projects/home/objects/base.json
+```json projects/home/objects/hinge-base.json
 {
   "$schema": "https://jonibach.github.io/rulecad/schemas/object.schema.json",
-  "name": "base",
+  "name": "hinge-base",
   "title": "Box base",
   "version": "0.1.0",
   "uses": ["x1c"],
@@ -145,7 +140,7 @@ their anchors in their `.json`; the poses say where the joint stands.
 }
 ```
 
-```js projects/home/objects/base.js
+```js projects/home/objects/hinge-base.js
 // An open box: a tray with walls, the hinge along the middle of its back edge.
 import jscad from '@jscad/modeling'
 const { cuboid } = jscad.primitives
@@ -158,10 +153,10 @@ export function main (v) {
 }
 ```
 
-```json projects/home/objects/lid.json
+```json projects/home/objects/hinge-lid.json
 {
   "$schema": "https://jonibach.github.io/rulecad/schemas/object.schema.json",
-  "name": "lid",
+  "name": "hinge-lid",
   "title": "Box lid",
   "version": "0.1.0",
   "uses": ["x1c"],
@@ -174,7 +169,7 @@ export function main (v) {
 }
 ```
 
-```js projects/home/objects/lid.js
+```js projects/home/objects/hinge-lid.js
 // A flat lid, hinged along its back edge.
 import jscad from '@jscad/modeling'
 
@@ -186,13 +181,13 @@ export function main (v) {
 The assembly: the lid's hinge anchor sits on the base's, and the joint turns it from there. Angle 0 is shut; the lid
 opens by turning back over the hinge, so the open pose is negative.
 
-```json projects/home/assemblies/box.json
+```json projects/home/assemblies/hinged-box.json
 {
   "title": "Box with its lid",
   "kind": "fit",
   "items": [
-    { "id": "base", "object": "base" },
-    { "id": "lid", "object": "lid" }
+    { "id": "base", "object": "hinge-base" },
+    { "id": "lid", "object": "hinge-lid" }
   ],
   "joints": [
     { "id": "hinge", "type": "revolute", "parent": "base.hinge", "child": "lid.hinge", "min": -120, "max": 0, "label": "Lid" }
@@ -202,13 +197,13 @@ opens by turning back over the hinge, so the open pose is negative.
 ```
 
 ```sh
-npx cad check home/box
-npx cad check home/box --pose open
-npx cad check home/box --sweep --steps 12
+npx cad check home/hinged-box
+npx cad check home/hinged-box --pose open
+npx cad check home/hinged-box --sweep --steps 12
 ```
 
 Every pose is checked for parts overlapping; the sweep turns the hinge through its range and names where anything
-collides on the way. The link carries the joint as a slider: `npx cad link home/box --md`.
+collides on the way. The link carries the joint as a slider: `npx cad link home/hinged-box --md`.
 
 ## 4. A model from elsewhere: measured into rules, and matched
 
@@ -217,9 +212,9 @@ box base exported as a 3MF, standing in for a file from a model site: `cad measu
 rule set, and `cad match` lays the model over a design and reports how far apart their surfaces are.
 
 ```sh
-npx cad export home/base
-npx cad measure exports/home/base@0.1.0.3mf --rules basemodel --source "exports/home/base@0.1.0.3mf" --licence "CC0" --no-pictures
-npx cad match home/base exports/home/base@0.1.0.3mf --no-pictures --samples 3000
+npx cad export home/hinge-base
+npx cad measure exports/home/hinge-base@0.1.0.3mf --rules basemodel --source "exports/home/hinge-base@0.1.0.3mf" --licence "CC0" --no-pictures
+npx cad match home/hinge-base exports/home/hinge-base@0.1.0.3mf --no-pictures --samples 3000
 ```
 
 The rule set `rules/basemodel.json` has every value as `kind: estimate` with the source it came from (`--rules` needs

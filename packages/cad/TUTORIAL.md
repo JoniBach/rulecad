@@ -19,20 +19,28 @@ cd my-designs
 npx cad check home/soap-tray
 ```
 
-The workspace comes with one design, a soap tray, and `check` builds it and tests it for printing:
+The workspace comes with two designs: a soap tray, and a box with its lid screwed on (`home/lidded-box`, an assembly
+of the objects `box` and `lid`; its README says more). `check` builds the soap tray and tests it for printing:
 
 ```
+copied the x1c rule set into rules/x1c.json: yours to keep and edit
 Soap tray 0.1.0
   ✓ files match their schemas
   ✓ every measurement is a variable
   ✓ 110 × 75 × 12 mm, fits the bed
   ✓ 6955.8 mm² flat on the bed
   ✓ no sloped overhangs past 45°; flat undersides are checked on their own
+  ✓ one piece
+  ✓ nothing starts in mid-air
+  ✓ on the first layer, nothing printed in place stands within 0.6 mm of another part (the first layer spreads 0.15 mm each side)
+  ✓ every layer lies within 45° and a line of the one below (sliced at 0.2 mm; flat undersides are checked on their own)
+  ✓ no islands in 60 layers of 0.2 mm
   ✓ closed solid
+  orientation: Flat side down on the bed. Walls are straight up, so it prints without supports.
 ```
 
-The first check also copies the printer's rule set into `rules/x1c.json`. It is yours now: when you measure your own
-printer, correct the values there and every design follows.
+The first check also copies the printer's rule set into `rules/x1c.json`, as its first line says. It is yours now:
+when you measure your own printer, correct the values there and every design follows.
 
 ## 2. See where a number comes from
 
@@ -50,7 +58,8 @@ npx cad why home/soap-tray.wall
 npx cad rules home/soap-tray
 ```
 
-`why` follows one value down to the rules and their sources; `rules` lists every variable and rule the design uses.
+`why` follows one value down to the rules and their sources; `rules` lists every variable of the design and each
+rule it reads, and says how many more the printer's set has (`--all` lists those too).
 
 ## 3. Change it
 
@@ -88,7 +97,8 @@ variables. The screw's hole comes from the shape below, which asks `v.fixings` f
     "width": { "value": 20, "unit": "mm", "rule": "Wide enough for a coat's loop", "label": "Width", "show": true, "tweak": { "min": 10, "max": 60 } },
     "plate": { "value": 50, "unit": "mm", "rule": "The back plate: room for a screw above the arm", "label": "Plate", "show": true },
     "reach": { "value": 30, "unit": "mm", "rule": "How far the arm stands out from the wall", "label": "Reach", "show": true, "tweak": { "min": 15, "max": 60 } },
-    "thick": { "value": "x1c.line * 10", "unit": "mm", "rule": "Ten print lines: stiff enough for a coat" }
+    "thick": { "value": "x1c.line * 10", "unit": "mm", "rule": "Ten print lines: stiff enough for a coat" },
+    "screw_x": { "value": "plate / 4", "unit": "mm", "rule": "The screw halfway from the plate's middle to its free end, clear of the arm" }
   }
 }
 ```
@@ -100,6 +110,8 @@ part the way it will print.
 `v.fixings.hole('M4', ...)` is a clearance hole for an M4 screw, sized from the `m4` rule set: 4.5 mm, the normal
 clearance ISO 273 gives, plus the printer's `x1c.hole_comp` (0.1 mm), since a printed hole comes out small. Lying on
 its side, it is drawn as a teardrop, so its roof needs no support. The check says what it was drawn to.
+Where the hole goes along the plate is a variable too, `screw_x`, with its rule: a quarter of the plate written as
+`v.plate / 4` in the `.js` would be a number the check refuses (section 5), and `v.plate / 2 / 2` would only hide it.
 
 ```js projects/home/objects/hook.js
 // A wall hook: a back plate with a hole for an M4 screw, and an arm. It lies on its side to print (z is its width).
@@ -111,7 +123,7 @@ export function main (v) {
   const arm = cuboid({ size: [v.thick, v.reach, v.width], center: [(v.thick - v.plate) / 2, v.thick + v.reach / 2, v.width / 2] })
   // the screw's hole across the part as it prints, from the plate's face out through its back: v.fixings sizes it
   // from the thread's rule set and draws it as a teardrop, so its roof needs no support
-  const screw = v.fixings.hole('M4', { depth: v.thick, at: [v.plate / 2 / 2, v.thick, v.width / 2], into: '-y' })
+  const screw = v.fixings.hole('M4', { depth: v.thick, at: [v.screw_x, v.thick, v.width / 2], into: '-y' })
   return v.ops.subtract(v.ops.union(plate, arm), screw)
 }
 ```
@@ -178,7 +190,7 @@ export function main (v) {
 ```
 
 An assembly places objects together. Positions are expressions over the items' own variables, so the screw stays in
-the hole when the hook changes:
+the hole when the hook changes (`hook.screw_x` is where the hook's `.js` put its hole):
 
 ```json projects/home/assemblies/hook-on-screw.json
 {
@@ -187,7 +199,7 @@ the hole when the hook changes:
   "uses": ["x1c"],
   "items": [
     { "id": "hook", "object": "hook" },
-    { "id": "screw", "object": "screw", "at": ["hook.plate / 4", "hook.thick - screw.length / 2", "hook.width / 2"] }
+    { "id": "screw", "object": "screw", "at": ["hook.screw_x", "hook.thick - screw.length / 2", "hook.width / 2"] }
   ]
 }
 ```

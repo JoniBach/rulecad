@@ -57,6 +57,7 @@ import {
 } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData, near } from '../lib/errors.mjs';
+import { nameClash } from '../lib/name-clash.mjs';
 import { schemaFindings, ruleSetSchemaFindings, stopsBuild } from '../lib/schema.mjs';
 import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
@@ -168,7 +169,8 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
   cad clone <board.kicad_pcb | GitHub link> <name>   a published circuit board into rules/<name>.json, to redraw by rules [--source, --licence]
   cad agents                        AGENTS.md: how an AI agent should design in this workspace
   cad trust                         allow what this workspace's cad.config.json asks (no sandbox, its own targets)
-  cad rules <project>/<object>      every variable: value, the rule behind it, its source
+  cad rules <project>/<object>      every variable and each rule it reads: value, the rule behind it, its source
+                                    [--all: every rule of the sets it uses too]
   cad rules check [set …]           rule sets held to what makes them traceable (exit 1 on a failure) [--json]; notes,
                                     never failures: an alias in "interface", what the kit's set has that your copy lacks or
                                     has newer, and a copy that is the kit's word for word
@@ -1482,6 +1484,10 @@ async function main() {
   if (cmd === 'measured' && !ref) return measuredCommand(null);
   if (cmd === 'history' && !ref) return history(null);
   if (!ref || (cmd === 'add' && !pos[2])) throw new Error(`usage: cad ${cmd} ${USAGE[cmd] || '<project>/<object>'}`);
+  // A name that is both an assembly and an object of its project is refused by both files, whatever the command: either
+  // would be read in place of the other (issue #428)
+  const clash = nameClash(ref);
+  if (clash) throw clash;
   if (cmd === 'release')
     return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
   if (cmd === 'variants') return variants(locate(ref));
@@ -1558,11 +1564,13 @@ async function main() {
   }
 
   if (cmd === 'rules') {
+    const read = readByDesign(b);
     if (opt('json'))
       return console.log(
         JSON.stringify(
           {
             object: `${d.project}/${d.name}`,
+            // every variable and rule of its sets, each with whether the design reads it
             variables: b.entries.map((e) => ({
               name: e.name,
               value: e.value,
@@ -1570,16 +1578,28 @@ async function main() {
               expr: e.expr || null,
               rule: e.rule || null,
               ...(e.source ? { source: e.source, kind: e.kind || null } : {}),
+              read: read.has(e.name),
             })),
           },
           null,
           2,
         ),
       );
-    for (const e of b.entries)
+    // the design's own variables and the rules it reads; the rest of its sets only with --all (issue #428)
+    const all = !!opt('all'),
+      shown = b.entries.filter((e) => all || read.has(e.name)),
+      left = b.entries.length - shown.length;
+    for (const e of shown)
       console.log(
         `${e.name.padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
       );
+    if (left) {
+      const from = [...new Set(b.entries.filter((e) => !read.has(e.name)).map((e) => e.name.split('.')[0]))];
+      const named = from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0];
+      console.log(
+        `(${left} more rule${left === 1 ? '' : 's'} of ${named} that ${d.name} doesn't read: npx cad rules ${ref} --all lists every one. The checks read some of them, such as the printer's bed)`,
+      );
+    }
     return;
   }
 
@@ -2453,6 +2473,24 @@ async function assembly(cmd, ref) {
     return await printLinks(await link());
   }
   throw new Error(`cad ${cmd} doesn't work on an assembly (check, preview, export, show, link do)`);
+}
+
+// The names a design reads (cad rules): its own variables, the rules their values rest on, the ones its code read
+// (v.x1c.line) and the ones a hole or seat it drew rests on (v.fixings's pilot on x1c.pilot_m3), and the rules those
+// rest on in turn (x1c.wall_min = line * 2). Not the rules a check reads on its own, such as the printer's bed: those
+// are the printer's, whatever the design
+function readByDesign(b) {
+  const own = new Set(Object.keys(b.object.variables || {})),
+    drawn = [...(b.fixings || []), ...(b.seats || [])].map((f) => f.refs?.rule).filter(Boolean),
+    read = new Set(),
+    next = [...b.entries.filter((e) => own.has(e.name) || e.used).map((e) => e.name), ...drawn];
+  while (next.length) {
+    const n = next.pop();
+    if (read.has(n)) continue;
+    read.add(n);
+    next.push(...(b.deps?.[n] || []));
+  }
+  return read;
 }
 
 // The model as a link: full print precision (triangles), the rules card, and exactly which version it is.

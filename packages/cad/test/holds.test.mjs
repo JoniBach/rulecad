@@ -230,7 +230,7 @@ export function main (v) {
       path.join(ws, 'projects/mag/project.json'),
       JSON.stringify({ name: 'mag', material: 'PLA', objects: ['box', 'lid'] }),
     );
-    const file = path.join(ws, 'projects/mag/assemblies/lid.json');
+    const file = path.join(ws, 'projects/mag/assemblies/shut.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const write = (fastener, box = {}) =>
       fs.writeFileSync(
@@ -245,7 +245,7 @@ export function main (v) {
           fits: [{ a: 'lid', b: 'box', min: 0, note: 'The lid, held by magnets', fastener }],
         }),
       );
-    const check = () => cad.findings('check', 'mag/lid', '--json');
+    const check = () => cad.findings('check', 'mag/shut', '--json');
     const of = (all, code) => all.filter((x) => x.code === code);
     // Two N35 discs 8 x 3 mm. By hand: the seller's 8 x 3 disc is N45 and pulls 14.7 N (magnets.disc_8x3_pull, supermagnete
     // S-08-03-N); as N35, by the square of the middles of the grades' remanence (magnets.remanence_*): N35 (1.17 + 1.21) / 2
@@ -269,10 +269,10 @@ export function main (v) {
     assert.match(load.text, /2 × disc magnet 8x3 N35 pull 23\.01 N together: a pull of 10 N is held 2\.3 times over/);
     assert.ok(Math.abs(load.values.total - 2 * 14.7 * (1.19 / 1.345) ** 2) < 0.01, 'the pull worked by hand');
     // listed by name, as bought magnets with their grams (8 × 8 × π/4 × 3 = 150.8 mm³ at magnets.density 7.5: 1.131 g), and named in the build step
-    const l = JSON.parse(cad('list', 'mag/lid', '--json')).fasteners.find((x) => x.fastener === 'disc magnet 8x3 N35');
+    const l = JSON.parse(cad('list', 'mag/shut', '--json')).fasteners.find((x) => x.fastener === 'disc magnet 8x3 N35');
     assert.deepEqual([l.qty, l.kind, l.made, l.grams], [2, 'magnet', 'bought', 1.131], JSON.stringify(l));
     assert.ok(
-      JSON.parse(cad('order', 'mag/lid', '--json')).steps.some((st) =>
+      JSON.parse(cad('order', 'mag/shut', '--json')).steps.some((st) =>
         /The lid, held by magnets \(2 × disc magnet 8x3 N35\)/.test(st.text),
       ),
     );
@@ -319,14 +319,14 @@ export function main (v) {
     );
     // refused by name before anything is measured: a stray key, a size with no seller's pull
     write({ magnet: 'disc magnet 8x3', count: 2, strength: 4 });
-    let r = cad.run('check', 'mag/lid');
+    let r = cad.run('check', 'mag/shut');
     assert.notEqual(r.status, 0);
     assert.match(
       r.stdout + r.stderr,
       /magnets have no "strength": a fastener naming magnets takes magnet, count, fit, load, gap/,
     );
     write({ magnet: 'disc magnet 7x3', count: 2 });
-    r = cad.run('check', 'mag/lid');
+    r = cad.run('check', 'mag/shut');
     assert.notEqual(r.status, 0);
     assert.match(r.stdout + r.stderr, /there is no seller's pull for a disc magnet 7x3/);
   } finally {
