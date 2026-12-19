@@ -13,86 +13,25 @@
 //   everything else moves only as the springs and the contacts make it
 // Letting go is gradual: the hand's spring softens to nothing over the step, so the mechanism finds where it rests.
 import { beamSystem, equilibrium, shapeOf, energyOf, fixedLoads } from './beams.mjs';
-import { beamProfile, waveSpringPath } from './core.mjs';
-import { curveLines } from './curves.mjs';
+import { kindOf } from './kinds.mjs';
 
 // PHYS_DEBUG=1 (in Node): the solver's steps on stderr. Asked of globalThis, so a browser, which has no process, runs the same
 const DEBUG = !!globalThis.process?.env?.PHYS_DEBUG;
 
 const HAND = 1000; // N/mm: a hand's grip on a part it holds or drives (stiff beside any spring here)
-const SPANS = 24; // spans a shaped beam's profile is sampled in
 const LEAP = 1; // mm: a free body jumping further than this in one step has been let go of (a latch released)
 
 // ---------- centrelines ----------
-// A flexure's centreline in its own frame (root at the origin, along x), with the thickness of each span; null when
-// there isn't one beam theory can follow (a notch, a cartwheel, a shape of your own)
+/**
+ * A flexure's centre lines in its own frame (root at the origin, along x), with the thickness of each span: its entry
+ * in the registry (kinds.mjs) draws them. Null when there isn't one beam theory can follow (a notch, a cartwheel);
+ * a kind with no entry is refused (code `flexure.kind`).
+ * @param {string} kind @param {object} p the generator's parameters
+ * @returns {{ path: number[][], thickness: number[] }[] | null}
+ */
 export function centrelines(kind, p) {
-  const shaped = !!(p.taper || p.fillet),
-    L = p.length,
-    t = p.thickness;
-  const line = (ends, y = 0) => {
-    if (!shaped)
-      return {
-        path: [
-          [0, y],
-          [L, y],
-        ],
-        thickness: [t],
-      };
-    const half = beamProfile(p, ends),
-      xs = Array.from({ length: SPANS + 1 }, (_, i) => (L * i) / SPANS);
-    return { path: xs.map((x) => [x, y]), thickness: xs.slice(1).map((x, i) => 2 * half((x + xs[i]) / 2)) };
-  };
-  switch (kind) {
-    case 'leaf':
-    case 'contactLeaf':
-    case 'snapHook':
-      return [line('leaf')];
-    case 'fixedGuided':
-      return [line('guided')];
-    case 'parallelGuide': {
-      const y = (p.gap + t) / 2;
-      return [line('guided', y), line('guided', -y)];
-    }
-    case 'pivotPair':
-      return p.angles.map((a) => {
-        // each leaf from its root, out along its line, in towards the point
-        const r = (a * Math.PI) / 180,
-          c = Math.cos(r),
-          s = Math.sin(r),
-          one = line('guided');
-        return {
-          path: one.path.map(([x]) => {
-            const d = p.near + L - x;
-            return [c * d, s * d];
-          }),
-          thickness: one.thickness,
-        };
-      });
-    case 'waveSpring':
-      return [waveSpringPath(p)];
-    case 'curve':
-      return curveLines(p);
-    case 'serpentine': {
-      const step = p.pitch ?? 3 * t,
-        joint = Math.max(1.5 * t, 1),
-        path = [[0, 0]],
-        th = [];
-      for (let i = 0; i < p.turns; i++) {
-        const end = i % 2 ? joint / 2 : L - joint / 2,
-          last = i === p.turns - 1;
-        path.push([last ? (i % 2 ? 0 : L) : end, i * step]);
-        th.push(t);
-        if (!last) {
-          path.push([end, (i + 1) * step]);
-          th.push(joint);
-        }
-      }
-      return [{ path, thickness: th }];
-    }
-    default:
-      return null;
-  }
+  const k = kindOf(kind, 'no centre lines for');
+  return k.centrelines ? k.centrelines(p) : null;
 }
 
 // ---------- contact ----------

@@ -20,8 +20,9 @@
 
 import { material as asMaterial } from '@rulecad/fea';
 import * as flexures from './core.mjs';
-import { curve, curveClearance } from './curves.mjs';
+import { curveClearance } from './curves.mjs';
 import { ports, models } from './compose.mjs';
+import { KINDS } from './kinds.mjs';
 import { simulate, systemOf, bend, centrelines } from './physics.mjs';
 import { stage, timer } from './cache.mjs';
 import { shapeOf, equilibrium } from './beams.mjs';
@@ -35,7 +36,6 @@ import {
   REFINE,
   FRAMES,
   GAMMA,
-  LEAFLIKE,
   FE_CELLS,
   SHARP_TURN,
   rad,
@@ -71,7 +71,6 @@ import { bridgesStage, guidesStage, pinsStage } from './print3d.mjs';
 import { checksStage, kinematicRoom } from './checks.mjs';
 import { bodyStage } from './bodies.mjs';
 export { timer }; // (kept here too, for anything that took it from this module)
-const gens = { ...flexures, curve }; // every flexure's shape by its kind: core.mjs's, and the curve (curves.mjs)
 const SLENDER = 2; // a thin piece reaching out more than this many times its width is an arm (the rigid check)
 
 // How far a piece reaches out of a shape: the furthest of its corners from the shape's edges (mm)
@@ -231,15 +230,15 @@ export async function lamina(spec) {
       leafy = false,
       kind = j.kind;
     if (kind) {
-      if (!gens[kind] || !models[kind]) throw new Error(`joint ${n}: no flexure "${kind}"`);
+      if (!Object.hasOwn(KINDS, kind)) throw new Error(`joint ${n}: no flexure "${kind}"`); // (only a kind in the registry: kinds.mjs)
       params = { ...j.params, width: j.params?.width ?? height };
-      shape = moved(place, flat(gens[kind](params)));
+      shape = moved(place, flat(KINDS[kind].shape(params)));
       // A flexure given rounds has every inside corner rounded to that radius, wherever its parts meet (a round meeting
       // a tapered beam, a beam meeting a block): grown by it, then shrunk
       if (params.fillet > 0 && kind !== 'curve') shape = shrink(grow(shape, params.fillet), params.fillet, 'Round'); // (a curve has no corners of its own, and rounding it whole would close the gaps between its loops)
       model = models[kind](params, material);
       const p = ports(kind, params);
-      leafy = LEAFLIKE.has(kind);
+      leafy = KINDS[kind].leafLike;
       const gam = params.gamma ?? GAMMA; // (a leaf turned by a moment at its tip, not pushed, bends round evenly: about its middle, γ ½)
       motion = leafy
         ? { pivot: apply(place, [(1 - gam) * params.length, 0]), leaf: gam * params.length }
@@ -311,26 +310,9 @@ export async function lamina(spec) {
   // flexure and a band of each body, outside the body, is added to the flexure
   // (only round where it meets them: within two radii of where they touch, so a gap beside the flexure stays open;
   // flexures with blocks of their own, guides and serpentines, round into those already)
-  const OWN_BLOCKS = new Set([
-    'parallelGuide',
-    'compoundGuide',
-    'foldedGuide',
-    'serpentine',
-    'snapHook',
-    'notchHinge',
-    'ellipticalHinge',
-    'filletHinge',
-    'hyperbolicHinge',
-    'spiralSpring',
-    'pinnedLeaf',
-    'livingHinge',
-    'cartwheel',
-    'letJoint',
-    'bistable',
-  ]);
   for (const [n, j] of Object.entries(joints)) {
     const r = j.params?.fillet;
-    if (!(r > 0) || OWN_BLOCKS.has(j.kind) || j.kind === 'curve') continue; // (a curve draws its own rounds, as true quarter circles)
+    if (!(r > 0) || !j.kind || KINDS[j.kind].ownRounds) continue; // (a curve draws its own rounds, as true quarter circles)
     let F = parts[n].shape;
     for (const b of [j.from, j.to]) {
       if (b === 'ground' && spec.groundRounded) continue; // (a flooded frame draws its own rounds at each root: rounding into it here would close the room beside the flexure)
@@ -809,7 +791,8 @@ export async function lamina(spec) {
       continue;
     }
     // Overlapping it in two places is fused (touching along a line, flush, is one material)
-    const legs = OWN_BLOCKS.has(joints[fx].kind) ? 1 : (centrelines(joints[fx].kind, joints[fx].params)?.length ?? 1); // a flexure of several leaves meets each body once a leaf
+    const k = joints[fx].kind && KINDS[joints[fx].kind],
+      legs = !k || k.ownBlocks ? 1 : (centrelines(joints[fx].kind, joints[fx].params)?.length ?? 1); // a flexure of several leaves meets each body once a leaf (one drawn by its shape, once)
     if (pieces(intersect(F, Bd)) > legs) {
       free = false;
       f(
@@ -1006,7 +989,7 @@ export async function lamina(spec) {
         limit = limitOf(n),
         most = Math.abs(u?.most || 0);
       if (printer)
-        for (const x of gens.printable(
+        for (const x of flexures.printable(
           { thickness: Math.min(...[j.params.thickness ?? j.params.neck].flat()), width: j.params.width },
           printer,
           material,

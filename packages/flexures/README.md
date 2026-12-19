@@ -588,7 +588,9 @@ arithmetic:
 
 - **`ports(kind, params)`** says where a flexure attaches: its `root` and its moving `end` as points and facing
   directions in the shape's own frame, what `moves` there (`'x'`, `'y'` or `'turn'`), and the pivot or shuttle where
-  there is one. A design puts the sear's hook at `ports('constantForce', trigger).end.at`.
+  there is one. A design puts the sear's hook at `ports('constantForce', trigger).end.at`. Every kind a mechanism can
+  name has one entry in `kinds.mjs`, which `ports`, `models`, the physics and `lamina` all read; a name with no entry
+  there is refused with the code `flexure.kind` and a list of the names there are.
 - **`size.<kind>(job, printer)`** is the model the other way round: give the travel, the force (or the angle) and
   the material, get the thinnest whole-line thickness and the length that do it with the strain under the limit times
   a margin, or `null` when no thickness up to eight lines can (then widen it, or allow a longer part). For the leaf,

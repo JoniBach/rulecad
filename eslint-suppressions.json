@@ -369,14 +369,6 @@
       "count": 1
     }
   },
-  "packages/flexures/compose.mjs": {
-    "complexity": {
-      "count": 1
-    },
-    "no-shadow": {
-      "count": 1
-    }
-  },
   "packages/flexures/core.mjs": {
     "no-shadow": {
       "count": 3

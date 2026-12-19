@@ -2,11 +2,11 @@
 // builds), the frame is what's left of the outline round the room the moving parts need, and the mechanism is
 // solved again on it (lamina.mjs). Split from lamina.mjs.
 import { ports } from './compose.mjs';
+import { kindOf } from './kinds.mjs';
 import { stage, timer } from './cache.mjs';
 import {
   AREA,
   TOUCH,
-  OWN_ROUNDS,
   rad,
   mul,
   apply,
@@ -110,7 +110,7 @@ export async function flooded(spec, lamina) {
   }
   // Each flexure's root: a block behind the face it grows from (its root port, facing back into the frame), `pad` deep
   // and as wide again either side, clear of every other moving part, so it grows from solid however the flood falls
-  const kind = (j) => j.kind === 'curve' || OWN_ROUNDS.has(j.kind); // (these draw their own rounds)
+  const kind = (j) => kindOf(j.kind).ownRounds; // (these draw their own rounds)
   const roots = Object.entries(spec.joints || {})
     .filter(([, j]) => j.from === 'ground' && j.kind)
     .map(([n, j]) => {

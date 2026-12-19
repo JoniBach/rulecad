@@ -1,288 +1,42 @@
 // Composing flexures into mechanisms: where each one attaches (ports), how big one must be for a job (sizing), and one
-// report for a mechanism's worth of them (report). Units: mm, N, MPa, radians.
-import { curvePath, curveModel } from './curves.mjs';
+// report for a mechanism's worth of them (report). Units: mm, N, MPa, radians. Each kind's ports and model are its
+// entry in the registry, kinds.mjs.
 import {
-  waveSpringModel,
-  waveSpringPath,
-  pivotPairModel,
   leafModel,
   fixedGuidedModel,
-  parallelGuideModel,
   compoundGuideModel,
-  foldedGuideModel,
   serpentineModel,
   notchHingeModel,
-  ellipticalHingeModel,
-  filletHingeModel,
-  hyperbolicHingeModel,
-  spiralSpringModel,
-  pinnedLeafModel,
-  cartwheelModel,
   livingHingeModel,
-  letJointModel,
-  bistableModel,
   constantForceModel,
-  contactLeafModel,
-  parallelogramModel,
-  tweezersModel,
-  snapHookModel,
   printable,
   need,
 } from './core.mjs';
+import { KINDS, kindOf } from './kinds.mjs';
 
 /** @typedef {{ at: number[], dir: number[] }} Port a point on a flexure and the direction a mating part faces from it */
 
-const X = [1, 0, 0],
-  Y = [0, 1, 0],
-  mX = [-1, 0, 0],
-  mY = [0, -1, 0];
 /**
  * Where a flexure attaches: its root (the ground side) and its moving end, as points in the shape's own frame (root
  * at the origin, length along x, bending along y, width up z) with the direction a mating part faces from each, plus
  * what moves there (`moves`: the axis the end travels along, or 'turn' about z). A design places the shape and its
- * mates by these instead of by arithmetic.
+ * mates by these instead of by arithmetic. A kind the registry (kinds.mjs) has no entry for is refused, with the code
+ * `flexure.kind`.
  * @param {string} kind the generator's name (leaf, fixedGuided, parallelGuide, compoundGuide, foldedGuide, serpentine,
  *   notchHinge, ellipticalHinge, filletHinge, hyperbolicHinge, cartwheel, livingHinge, letJoint, bistable, constantForce, contactLeaf,
- *   spiralSpring, pinnedLeaf,
+ *   spiralSpring, pinnedLeaf, waveSpring, pivotPair, curve,
  *   parallelogram, tweezers, snapHook)
  * @param {object} p the generator's parameters
  * @returns {{ root: Port, end: Port, moves: 'x' | 'y' | 'turn', [name: string]: any }}
  */
 export function ports(kind, p) {
-  const w = p.width ?? 0,
-    z = w / 2;
-  switch (kind) {
-    case 'leaf':
-    case 'fixedGuided':
-    case 'snapHook':
-    case 'contactLeaf':
-      return { root: { at: [0, 0, z], dir: mX }, end: { at: [p.length, 0, z], dir: X }, moves: 'y' };
-    case 'serpentine': {
-      const step = p.pitch ?? 3 * p.thickness,
-        last = (p.turns - 1) * step;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [p.turns % 2 ? p.length : 0, last, z], dir: p.turns % 2 ? X : mX },
-        moves: 'y',
-      };
-    }
-    case 'parallelGuide': {
-      const end = Math.max(3, 2 * p.thickness),
-        s = p.shuttle ?? end,
-        b = p.base ?? end;
-      return { root: { at: [-b, 0, z], dir: mX }, end: { at: [p.length + s, 0, z], dir: X }, moves: 'y' };
-    }
-    case 'compoundGuide': {
-      const end = Math.max(3, 2 * p.thickness),
-        s = p.shuttle ?? end,
-        b = p.base ?? end,
-        c = p.clearance ?? p.gap / 2;
-      return {
-        root: { at: [-s - c - b, 0, z], dir: mX },
-        end: { at: [-s, 0, z], dir: mX },
-        moves: 'y',
-        shuttle: { at: [-s, 0, z], dir: mX },
-      };
-    }
-    case 'foldedGuide': {
-      const e = p.end ?? Math.max(3, 2 * p.thickness),
-        c = p.clearance ?? p.gap / 2,
-        y2 = -(p.gap / 2 + p.thickness / 2);
-      return {
-        root: { at: [0, y2 - p.thickness / 2 - c - e, z], dir: mY },
-        end: { at: [0, p.gap / 2 + p.thickness, z], dir: Y },
-        moves: 'y',
-      };
-    }
-    case 'waveSpring': {
-      const w = waveSpringPath(p),
-        end = w.path.at(-1);
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [end[0], end[1], z], dir: p.turns % 2 ? X : mX },
-        moves: 'y',
-      };
-    } // squashed along its stack
-    case 'curve': {
-      const c = curvePath(p),
-        a = c.path[0],
-        b = c.path.at(-1),
-        d = (i, j) => {
-          const u = [c.path[j][0] - c.path[i][0], c.path[j][1] - c.path[i][1]],
-            l = Math.hypot(...u) || 1;
-          return [u[0] / l, u[1] / l, 0];
-        };
-      return {
-        root: { at: [a[0], a[1], z], dir: d(1, 0) },
-        end: { at: [b[0], b[1], z], dir: d(c.path.length - 2, c.path.length - 1) },
-        moves: p.moves ?? 'y',
-        ...(p.moves === 'turn' ? { pivot: { at: [p.about[0], p.about[1], z], dir: [0, 0, 1] } } : {}),
-      };
-    } // drawn where it is: its ends where its points start and stop
-    case 'pivotPair':
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [0, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [0, 0, z], dir: [0, 0, 1] },
-      }; // the leaves meet at the origin: the pivot
-    case 'notchHinge': {
-      const a = p.arms ?? 4 * p.radius;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [2 * a + 2 * p.radius, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [a + p.radius, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'ellipticalHinge': {
-      const a = p.arms ?? 4 * p.along;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [2 * a + 2 * p.along, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [a + p.along, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'livingHinge': {
-      const a = p.arms ?? 10;
-      return {
-        root: { at: [-a, 0, z], dir: mX },
-        end: { at: [p.flex + a, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [p.flex / 2, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'filletHinge': {
-      const a = p.arms ?? Math.max(3, 4 * p.radius),
-        n = p.flex + 2 * p.radius;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [2 * a + n, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [a + n / 2, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'hyperbolicHinge': {
-      const a = p.arms ?? 4 * p.along;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [2 * a + 2 * p.along, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [a + p.along, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'spiralSpring': {
-      const f = 2 * Math.PI * p.turns,
-        ro = p.hub + p.pitch * p.turns,
-        c = Math.cos(f),
-        s = Math.sin(f),
-        Rb = p.anchor ?? Math.max(2, 2 * p.thickness),
-        o = ro + Rb - p.thickness;
-      return {
-        root: { at: [o * c, o * s, z], dir: [c, s, 0] },
-        end: { at: [0, 0, z], dir: [0, 0, 1] },
-        moves: 'turn',
-        pivot: { at: [0, 0, z], dir: [0, 0, 1] },
-      };
-    } // the boss's centre, the hub's
-    case 'pinnedLeaf': {
-      const T = p.link ?? Math.max(2, 3 * p.thickness),
-        e = p.ends ?? Math.max(3, 2 * p.thickness),
-        n = 2 * (p.flex + T - p.thickness) + p.length;
-      return { root: { at: [0, 0, z], dir: mX }, end: { at: [2 * e + n, 0, z], dir: X }, moves: 'y' };
-    }
-    case 'cartwheel': {
-      const r = p.hub ?? Math.max(2, 2 * p.thickness),
-        Ro = r + p.spoke + (p.rim ?? 3),
-        reach = p.arm ?? 2 * p.spoke;
-      return {
-        root: { at: [0, -Ro, z], dir: mY },
-        end: { at: [Ro + reach, 0, z], dir: X },
-        moves: 'turn',
-        pivot: { at: [0, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'letJoint': {
-      const a = p.panel ?? p.width,
-        c = p.slot / 2 + p.bar + p.slot,
-        h = p.thickness;
-      return {
-        root: { at: [-(a + c), 0, h / 2], dir: mX },
-        end: { at: [a + c, 0, h / 2], dir: X },
-        moves: 'turn',
-        pivot: { at: [0, 0, h / 2], dir: Y },
-      };
-    }
-    case 'bistable': {
-      const e = p.ends ?? Math.max(3, 3 * p.thickness);
-      return {
-        root: { at: [-e, 0, z], dir: mX },
-        end: { at: [p.length / 2, p.rise, z], dir: Y },
-        moves: 'y',
-        far: { at: [p.length + e, 0, z], dir: X },
-      };
-    }
-    case 'constantForce': {
-      const s = p.slider ?? Math.max(3, 2 * p.thickness);
-      return {
-        root: { at: [-s, 0, z], dir: mX },
-        end: { at: [p.leaf, 0, z], dir: X },
-        moves: 'x',
-        pin: { at: [p.leaf, 0, z], dir: [0, 0, 1] },
-      };
-    }
-    case 'parallelogram': {
-      const R = p.radius,
-        bar = p.bar ?? 6,
-        top = bar / 2 + R + p.link + R + bar / 2;
-      return { root: { at: [p.apart / 2, 0, z], dir: mY }, end: { at: [p.apart / 2, top, z], dir: Y }, moves: 'x' };
-    }
-    case 'tweezers': {
-      const bar = p.bar ?? 4,
-        jaw = p.jaw ?? 6;
-      return {
-        root: { at: [0, 0, z], dir: mX },
-        end: { at: [bar + p.arm + jaw, 0, z], dir: X },
-        moves: 'y',
-        jaws: [
-          { at: [bar + p.arm + jaw, p.open / 2, z], dir: mY },
-          { at: [bar + p.arm + jaw, -p.open / 2, z], dir: Y },
-        ],
-      };
-    }
-    default:
-      throw new Error(`no ports for ${kind}: give a generator's name (leaf, notchHinge, compoundGuide, …)`);
-  }
+  const k = kindOf(kind, 'no ports for'),
+    w = p.width ?? 0;
+  return k.ports(p, w / 2);
 }
 
-/** The model for a kind, by name */
-export const models = {
-  curve: curveModel,
-  waveSpring: waveSpringModel,
-  pivotPair: pivotPairModel,
-  leaf: leafModel,
-  fixedGuided: fixedGuidedModel,
-  parallelGuide: parallelGuideModel,
-  compoundGuide: compoundGuideModel,
-  foldedGuide: foldedGuideModel,
-  serpentine: serpentineModel,
-  notchHinge: notchHingeModel,
-  ellipticalHinge: ellipticalHingeModel,
-  filletHinge: filletHingeModel,
-  hyperbolicHinge: hyperbolicHingeModel,
-  spiralSpring: spiralSpringModel,
-  pinnedLeaf: pinnedLeafModel,
-  cartwheel: cartwheelModel,
-  livingHinge: livingHingeModel,
-  letJoint: letJointModel,
-  bistable: bistableModel,
-  constantForce: constantForceModel,
-  contactLeaf: contactLeafModel,
-  parallelogram: parallelogramModel,
-  tweezers: tweezersModel,
-  snapHook: snapHookModel,
-};
+/** The model for a kind, by name: each kind's from the registry (kinds.mjs) */
+export const models = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [kind, k.model]));
 
 const lines = (printer, from = 2, to = 8) =>
   Array.from({ length: to - from + 1 }, (_, i) => +((from + i) * printer.line).toFixed(4));
@@ -491,7 +245,7 @@ export function report(parts, printer, material) {
   const findings = [];
   let worst = null;
   for (const part of parts) {
-    if (!models[part.kind]) {
+    if (!Object.hasOwn(models, part.kind)) {
       findings.push({
         level: 'fail',
         text: `${part.name}: no model for ${part.kind} (kinds: ${Object.keys(models).join(', ')})`,
