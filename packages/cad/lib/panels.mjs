@@ -24,6 +24,26 @@ import { referenceBuilt } from './bought.mjs';
 // shut at both ends by the beams across them, so a nut that slides in from an end cannot reach a clip's place)
 import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
+import { madeName } from './made-names.mjs';
+
+/**
+ * The names a panel's build gives the items and joints it makes: each an ending after the panel item's id
+ * (lib/made-names.mjs), as front-clip, door-hinge-1 and the door's joint door-hinge. An item name already taken gets the
+ * next free -2, -3 (front-clip-2). Every such name below is made from this table, and edit validation (lib/edit.mjs
+ * madeBy) reads it to know them.
+ */
+export const PANEL_NAMES = {
+  items: {
+    clip: 'clip',
+    hinge: 'hinge-#',
+    leaf: 'leaf-#',
+    handle: 'handle',
+    latch: 'latch',
+    catch: 'catch',
+  },
+  joints: { hinge: 'hinge', bay: 'bay' },
+  renumbered: true,
+};
 
 const KEYS = ['sheet', 'thickness', 'bay', 'out', 'pitch', 'nut', 'load', 'door'];
 const DOOR_KEYS = ['hinge', 'open', 'handle', 'catch', 'latch', 'load'];
@@ -314,7 +334,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
         for (let k = 0; k < n; k++) {
           const s = n === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * k) / (n - 1),
             place = onBeam(e, pointOn(e, s)),
-            id = free(`${it.id}-clip`);
+            id = free(madeName(it.id, PANEL_NAMES.items.clip));
           const spec = {
             kind: 'panel-clip',
             profile: e.profile,
@@ -360,13 +380,13 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
         throw new Error(
           `${what}: ${H.id} is too short for two ${mm(hm.length)} mm hinges between the beams across its ends`,
         );
-      const jid = `${it.id}-hinge`,
+      const jid = madeName(it.id, PANEL_NAMES.joints.hinge),
         mid = (lo + hi) / 2;
       [lo, hi].forEach((s, k) => {
         const P0 = pointOn(H, s),
           place = onBeam(H, P0),
-          fid = free(`${it.id}-hinge-${k + 1}`),
-          did = free(`${it.id}-leaf-${k + 1}`);
+          fid = free(madeName(it.id, PANEL_NAMES.items.hinge, k + 1)),
+          did = free(madeName(it.id, PANEL_NAMES.items.leaf, k + 1));
         added.push({
           id: fid,
           fitting: {
@@ -449,7 +469,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
       // the handle on the door's outer face, in from the latch side; screwed from inside into its feet
       if (door.handle) {
         const hd = handleModel({ sheet: T, material }),
-          hid = free(`${it.id}-handle`),
+          hid = free(madeName(it.id, PANEL_NAMES.items.handle)),
           inward = L.ax.map((c) => c * L.in),
           at = add(add(pointOn(L, mid), inward, edgeIn[L.id] + 20), out, lift + T),
           p = toPanel(at);
@@ -478,7 +498,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
         [door.latch, 'latch'],
       ]) {
         if (!want) continue;
-        const cid = free(`${it.id}-${kind === 'latch' ? 'latch' : 'catch'}`),
+        const cid = free(madeName(it.id, PANEL_NAMES.items[kind === 'latch' ? 'latch' : 'catch'])),
           place = onBeam(L, pointOn(L, kind === 'latch' ? mid + 40 : mid));
         const spec = {
           kind,
@@ -518,7 +538,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
     const placed = { ...it, panel: { ...P }, _panel: { model: pm, anchors, frame: F } };
     if (!door)
       joints.push({
-        id: `${it.id}-bay`,
+        id: madeName(it.id, PANEL_NAMES.joints.bay),
         type: 'fixed',
         parent: { at: O.map(r3), axis: out, ref: u },
         child: { item: it.id, at: [0, 0, 0], axis: [0, 0, 1], ref: [1, 0, 0] },

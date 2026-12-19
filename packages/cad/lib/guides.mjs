@@ -40,6 +40,7 @@ import { referenceBuilt } from './bought.mjs';
 import { massesCounted } from './carried.mjs';
 import { MOTOR_CHECK } from './motors.mjs';
 import { fittingModel } from './fittings.mjs';
+import { madeName } from './made-names.mjs';
 
 const KEYS = {
   rail: ['id', 'kind', 'rail', 'carriage', 'on', 'from', 'length', 'carriages', 'nut', 'note'],
@@ -95,6 +96,51 @@ const strip = (e) =>
     '',
   );
 const G = 9.80665;
+
+/**
+ * The names a guide's build gives the items and joints it makes, by the guide's kind: each an ending after the guide's
+ * id (lib/made-names.mjs), as g1-carriage-1 and the sliding joint g1-1. A rail guide's rail is the guide's own id. Every
+ * such name below is made from this table, and edit validation (lib/edit.mjs madeBy) reads it to know them.
+ */
+export const GUIDE_NAMES = {
+  rail: { items: { rail: '', carriage: 'carriage-#', nuts: 'nuts' }, joints: { slide: '#' } },
+  wheels: { items: { carriage: 'carriage-#', wheel: 'wheel-#' }, joints: { slide: '#' } },
+  slider: { items: { carriage: 'carriage-#' }, joints: { slide: '#' } },
+  rods: {
+    items: {
+      holderA: 'holder-a',
+      holderB: 'holder-b',
+      carriage: 'carriage-#',
+      rod: 'rod-#',
+      bearing: 'bearing-#',
+      endstopMount: 'endstop-mount',
+      endstop: 'endstop',
+    },
+    joints: { slide: '#' },
+  },
+  screw: {
+    items: {
+      plate: 'plate',
+      motor: 'motor',
+      coupler: 'coupler',
+      screw: 'screw',
+      nut: 'nut',
+      supportA: 'support-a',
+      supportB: 'support-b',
+    },
+  },
+  belt: {
+    items: {
+      plate: 'plate',
+      motor: 'motor',
+      pulley: 'pulley',
+      clamp: 'clamp',
+      idlerBlock: 'idler-block',
+      idler: 'idler',
+      belt: 'belt',
+    },
+  },
+};
 const SETS_OF = (m) => ({ diameter: r3(2 * (m.seat.axle + m.seat.depth)) });
 // a set's name as a finding says it: marked where its figures are the workspace's own copy's (rules/<name>.json), not
 // the kit's; own is the names frames read from the sets it was given (a layout's or a model's own)
@@ -170,8 +216,9 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       throw new Error(
         `${what}: its ${wheels ? 'carriage' : 'slider'} is ${mm(own)} mm long${wheels ? ' over its wheels' : ''}, so a ${mm(length)} mm stretch leaves it no travel: make length more than ${mm(own)} mm`,
       );
-    const cid = `${id}-carriage-1`,
-      jid = `${id}-1`;
+    const N = GUIDE_NAMES[g.kind],
+      cid = madeName(id, N.items.carriage, 1),
+      jid = madeName(id, N.joints.slide, 1);
     for (const x of [cid, jid])
       if (ids.has(x)) throw new Error(`${what}: ${x} is an item already: give the guide another id`);
     ids.add(cid);
@@ -206,7 +253,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     };
     if (wheels)
       m.wheels.forEach((w, k) => {
-        const wid = `${id}-wheel-${k + 1}`;
+        const wid = madeName(id, N.items.wheel, k + 1);
         if (ids.has(wid)) throw new Error(`${what}: ${wid} is an item already: give the guide another id`);
         ids.add(wid);
         record.wheels.push(wid);
@@ -327,10 +374,11 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         ids.add(x);
         return x;
       };
-    const ha = ids_(`${id}-holder-a`),
-      hb = ids_(`${id}-holder-b`),
-      cid = ids_(`${id}-carriage-1`),
-      jid = `${id}-1`,
+    const N = GUIDE_NAMES.rods,
+      ha = ids_(madeName(id, N.items.holderA)),
+      hb = ids_(madeName(id, N.items.holderB)),
+      cid = ids_(madeName(id, N.items.carriage, 1)),
+      jid = madeName(id, N.joints.slide, 1),
       gap = ROD_DEFAULTS.gap.value;
     const n = q.normal,
       yd = [n[1], -n[0]],
@@ -376,8 +424,8 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         at: e.at,
         distance: r3(dd),
         side: side.name,
-        mount: ids_(`${id}-endstop-mount`),
-        sw: ids_(`${id}-endstop`),
+        mount: ids_(madeName(id, N.items.endstopMount)),
+        sw: ids_(madeName(id, N.items.endstop)),
         set: em.switch,
       };
     }
@@ -429,7 +477,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       guideOf: id,
     });
     const rods = [1, 2].map((k) => {
-      const rid = ids_(`${id}-rod-${k}`);
+      const rid = ids_(madeName(id, N.items.rod, k));
       added.push({ id: rid, bought: L.rod.set, set: { length: r3(length) }, at: `${ha}.r${k}`, guideOf: id });
       return rid;
     });
@@ -444,7 +492,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       guideOf: id,
     });
     const lms = [1, 2].map((k) => {
-      const lid = ids_(`${id}-bearing-${k}`);
+      const lid = ids_(madeName(id, N.items.bearing, k));
       added.push({ id: lid, bought: L.bearing.set, at: `${cid}.lm${k}`, guideOf: id });
       return lid;
     });
@@ -533,11 +581,12 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         throw new Error(
           `${sc.what}: the motor plate and ${L.coupler.set} take ${mm(before)} mm before the stretch, and it starts ${mm(from)} mm along ${bid}: give the rods guide a "from" of at least ${mm(before)}`,
         );
-      const plate = ids_(`${sc.id}-plate`),
-        mo = ids_(`${sc.id}-motor`),
-        cp = ids_(`${sc.id}-coupler`),
-        sw = ids_(`${sc.id}-screw`),
-        nt = ids_(`${sc.id}-nut`);
+      const S = GUIDE_NAMES.screw.items,
+        plate = ids_(madeName(sc.id, S.plate)),
+        mo = ids_(madeName(sc.id, S.motor)),
+        cp = ids_(madeName(sc.id, S.coupler)),
+        sw = ids_(madeName(sc.id, S.screw)),
+        nt = ids_(madeName(sc.id, S.nut));
       const start = xm + pm.anchors.coupler.at[0],
         end = r3(from + length - hA.thickness + (L.support ? L.support.width : hA.thickness)),
         slen = r3(end - start - cl / 2);
@@ -590,7 +639,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       });
       const sup = L.support
         ? ['a', 'b'].map((e) => {
-            const x = ids_(`${sc.id}-support-${e}`);
+            const x = ids_(madeName(sc.id, e === 'a' ? S.supportA : S.supportB));
             added.push({ id: x, bought: L.support.set, at: `${e === 'a' ? ha : hb}.s1`, guideOf: sc.id });
             return x;
           })
@@ -753,7 +802,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       ...(g.nut ? { nut: g.nut } : {}),
       given: givenFor(context, B.profile.name),
     });
-    const rid = id,
+    const rid = madeName(id, GUIDE_NAMES.rail.items.rail),
       record = {
         id,
         kind: 'rail',
@@ -778,7 +827,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     // its screws into the slot, at its holes: only where a nut is made for them (else guide.fit says why); or, with
     // "nut": "printed", into hex nuts in a printed carrier strip in the slot under the rail, a nut under each hole
     if (fit.carrier) {
-      const nid = `${id}-nuts`,
+      const nid = madeName(id, GUIDE_NAMES.rail.items.nuts),
         c = fit.carrier;
       if (ids.has(nid)) throw new Error(`${what}: ${nid} is an item already: give the guide another id`);
       ids.add(nid);
@@ -831,8 +880,8 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         }
       })();
     m.lanes.forEach((ln, k) => {
-      const cid = `${id}-carriage-${k + 1}`,
-        jid = `${id}-${k + 1}`;
+      const cid = madeName(id, GUIDE_NAMES.rail.items.carriage, k + 1),
+        jid = madeName(id, GUIDE_NAMES.rail.joints.slide, k + 1);
       if (ids.has(cid) || ids.has(jid))
         throw new Error(`${what}: ${ids.has(cid) ? cid : jid} is an item already: give the guide another id`);
       ids.add(cid);
@@ -944,13 +993,14 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       ids.add(x);
       return x;
     };
-    const plate = own(`${id}-plate`),
-      mo = own(`${id}-motor`),
-      pu = own(`${id}-pulley`),
-      cl = own(`${id}-clamp`),
-      blk = own(`${id}-idler-block`),
-      il = own(`${id}-idler`),
-      bt = own(`${id}-belt`);
+    const N = GUIDE_NAMES.belt.items,
+      plate = own(madeName(id, N.plate)),
+      mo = own(madeName(id, N.motor)),
+      pu = own(madeName(id, N.pulley)),
+      cl = own(madeName(id, N.clamp)),
+      blk = own(madeName(id, N.idlerBlock)),
+      il = own(madeName(id, N.idler)),
+      bt = own(madeName(id, N.belt));
     const cid = target.carriages[0],
       jid = target.joints[0],
       S = L.sets,

@@ -233,6 +233,7 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
           $schema: 'https://jonibach.github.io/rulecad/schemas/assembly.schema.json',
           title: 'Nothing yet',
           kind: 'fit',
+          uses: ['x1c'], // (the project's printer, so a range can read its rules: #529)
           items: [],
         },
       ],
@@ -629,6 +630,7 @@ test("workspace edits: an edit that leaves another entry naming what is gone is 
     assert.equal(read('frm/assemblies/gd.json'), gd, 'refused: nothing written');
     // a joint's parent and child, and a pose's joints, are names in the assembly too
     cad('new', 'frm/odd', '--assembly');
+    cad('new', 'frm/nothing'); // (an item's object must be the project's: #529)
     cad('add', 'item', 'frm/odd', '--id', 'b', '--object', 'nothing');
     cad.refused(
       /joint ghostj parent: no item "nope" in frm\/odd \(items: b\)/,
@@ -685,10 +687,22 @@ test("workspace edits: an edit that leaves another entry naming what is gone is 
     );
     // (a bracket join with no fitting is built by its estimate only, and --estimate asks for that: #400)
     assert.deepEqual(
-      JSON.parse(
-        cad('new', 'frm/f7', ...box, '--join', 'bracket', '--screw', 'M5', '--estimate', '--dry-run', '--json'),
-      ).changes.at(-1).after.frame.join,
-      { kind: 'bracket', screw: 'M5', estimate: true },
+      JSON.parse(cad('new', 'frm/f7', ...box, '--join', 'bracket', '--estimate', '--dry-run', '--json')).changes.at(-1)
+        .after.frame.join,
+      { kind: 'bracket', estimate: true },
+    );
+    // and a screw given with it goes into the join, where the build's own step refuses it, as cad check would (#529)
+    cad.refused(
+      /"edit\.build"[\s\S]*a bracket join's screws come with its fitting/,
+      'new',
+      'frm/f7',
+      ...box,
+      '--join',
+      'bracket',
+      '--screw',
+      'M5',
+      '--estimate',
+      '--json',
     );
     cad.refused(
       /--inside is a frame option: give --frame box\|portal\|table\|gantry\|shelf with it/,
@@ -770,6 +784,7 @@ test("workspace edits: a wire's ends and route, a loop's anchors, a load's joint
     );
     assert.equal(read('q/assemblies/m.json'), w, 'refused: nothing written');
     // a repeated item's copies (key-0, key-1) are names a fit can give, as a guide's own parts are
+    cad('new', 'q/nothing'); // (an item's object must be the project's: #529)
     cad('add', 'item', 'q/m', '--id', 'key', '--object', 'nothing', 'repeat.x.count=2', 'repeat.x.step=20');
     assert.match(
       cad('add', 'fit', 'q/m', '--a', 'key-1', '--b', 'a1', '--min', '0'),

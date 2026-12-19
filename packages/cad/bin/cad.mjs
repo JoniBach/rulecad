@@ -94,6 +94,7 @@ import {
   newObject,
   setInAssembly,
   removeFromAssembly,
+  removeVariable,
   moveInAssembly,
 } from '../lib/edit.mjs';
 import { setAt } from '../lib/jsonedit.mjs';
@@ -193,11 +194,13 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     a value is JSON, a [list, of, names] or text
   cad set <project> field=value …   change a project's own fields: title, description, material, printer, filaments.<name>.slot
   cad add fit|joint|item|beam|loop|pose|guide|load|wire <project>/<assembly> --a … --b … --min … [field=value …]
-                                    add to an assembly, keeping its layout; any field as field=value (motor.model=nema17)
+                                    add to an assembly, keeping its layout; any field as field=value (motor.model=nema17);
+                                    a pose by its name, --name open or id=open, then its joints' values (hinge=90)
   cad move <project>/<assembly> <id> --at x,y,z | --to x1.top@50% [--rotate 0,0,90]   move an item (a beam by its ends
                                     moves both) or a guide (--to x3.top, --at 100 along it)
   cad remove <project>/<assembly> <id | list.n | id.field>   take an entry or a field out; refused, naming them, while other
                                     entries name it, unless --with-refs takes them out too
+  cad remove <project>/<object> <variable>   take a variable out of an object; refused, naming them, while anything reads it
   Every edit (new, set, add, move, remove): checked against the schema and what it could break before it is written,
   refused by name with nothing written; --dry-run shows it without writing (also add fasten --from-fits, frame --expand and
   frame --size --write; any other command refuses --dry-run); --json says what changed, and the checks
@@ -476,7 +479,8 @@ const USAGE = {
   add: 'fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]',
   why: '<project>/<object>.<variable>',
   set: '<project>/<object> name=value …, <project>/<assembly> <address>=<value> …, or <project> field=value …',
-  remove: '<project>/<assembly> <id | list.n | id.field> [--with-refs] [--dry-run]',
+  remove:
+    '<project>/<assembly> <id | list.n | id.field> [--with-refs] [--dry-run], or <project>/<object> <variable> [--dry-run]',
   move: '<project>/<assembly> <id> --at x,y,z | --to <address> [--rotate x,y,z] [--dry-run]',
   optimise: '<project>/<problem>',
   optimize: '<project>/<problem>',
@@ -1916,11 +1920,21 @@ async function editAssembly(what, ref) {
     };
   } else if (what === 'join') entry = text(['kind', 'a', 'b', 'fitting', 'screw', 'note']);
   else if (what === 'pose') {
-    const pairs = positional().slice(3);
-    if (typeof opt('name') !== 'string' || !pairs.length)
-      throw new Error('usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …]');
+    // its name by --name, or by id= as other entries take theirs (a joint is never called id)
+    const all = positional().slice(3),
+      ids = all.filter((p) => /^id=/.test(p)),
+      pairs = all.filter((p) => !/^id=/.test(p));
+    if (ids.length + (typeof opt('name') === 'string' ? 1 : 0) > 1)
+      throw new Error(
+        `give the pose's name once: --name open or id=open (got ${[typeof opt('name') === 'string' ? `--name ${opt('name')}` : null, ...ids].filter(Boolean).join(' and ')})`,
+      );
+    const poseName = typeof opt('name') === 'string' ? opt('name') : ids.length ? ids[0].slice('id='.length) : '';
+    if (!poseName || !pairs.length)
+      throw new Error(
+        'usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …] (or id=open for --name)',
+      );
     entry = {
-      name: opt('name'),
+      name: poseName,
       values: Object.fromEntries(
         pairs.map((p) => {
           const [k, v] = p.split('=');
@@ -2096,11 +2110,22 @@ function editProject(project) {
   if (!pairs.length) throw new Error(`usage: cad set ${project} material=PETG printer=x1c title="…"`);
   edited(setProject(project, Object.fromEntries(pairs), { dryRun: !!opt('dry-run') }), 'set');
 }
-// cad remove <project>/<assembly> <address> [--with-refs], cad move <project>/<assembly> <id> --at | --to [--rotate]
-function removeOrMove(cmd, ref, what) {
+// Whether <project>/<object> names an object of the workspace (its .json and .js), as locate finds it
+const objectThere = (ref) => {
+  try {
+    return !!locate(ref);
+  } catch {
+    return false;
+  }
+};
+// cad remove <project>/<assembly> <address> [--with-refs], cad remove <project>/<object> <variable>, cad move <project>/<assembly> <id> --at | --to [--rotate]
+async function removeOrMove(cmd, ref, what) {
+  // a variable of an object: cad remove <project>/<object> <variable>
+  if (cmd === 'remove' && what && ref?.includes('/') && !isAssembly(ref) && objectThere(ref))
+    return edited(await removeVariable(ref, what, { dryRun: !!opt('dry-run') }), 'remove');
   if (!what || !isAssembly(ref))
     throw new Error(
-      `usage: cad ${cmd} ${USAGE[cmd]}${ref && !isAssembly(ref) ? ` (there is no assembly ${ref})` : ''}`,
+      `usage: cad ${cmd} ${USAGE[cmd]}${ref && !isAssembly(ref) ? ` (there is no ${cmd === 'remove' ? 'assembly or object' : 'assembly'} ${ref})` : ''}`,
     );
   if (cmd === 'remove')
     return edited(removeFromAssembly(ref, what, { withRefs: !!opt('with-refs'), dryRun: !!opt('dry-run') }), 'remove');

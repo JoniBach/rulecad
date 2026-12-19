@@ -20,6 +20,22 @@ import { peekRuleSet } from './rules.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
 import { entryName } from './origin.mjs';
+import { madeName } from './made-names.mjs';
+
+/**
+ * The name a printed levelling foot's pad gets beside its body: an ending after the foot item's id
+ * (lib/made-names.mjs), foot-z1-pad. Edit validation (lib/edit.mjs madeBy) reads it to know the name.
+ */
+export const FOOT_NAMES = { items: { pad: 'pad' } };
+/**
+ * The names a join's fitting gets, by the join's kind (a bought bracket or inner connector by its own kind, a printed
+ * one as a bracket): an ending after its beams' ids, "<a>-<b>" (lib/made-names.mjs), as y1-x1-bracket, or
+ * y1-x1-bracket-2 where that is taken. Edit validation (lib/edit.mjs madeBy) reads it to know them.
+ */
+export const JOIN_NAMES = {
+  items: { anchor: 'anchor', bracket: 'bracket', hidden: 'hidden', gusset: 'gusset', splice: 'splice' },
+  renumbered: true,
+};
 
 const KEYS = [
   'kind',
@@ -216,7 +232,12 @@ export function companions(s) {
     )
       continue;
     const { pose, ...spec } = it.fitting;
-    out.push({ id: `${o.id}-pad`, of: o.id, fitting: { ...spec, part: 'pad' }, grams: o.fitting.padGrams });
+    out.push({
+      id: madeName(o.id, FOOT_NAMES.items.pad),
+      of: o.id,
+      fitting: { ...spec, part: 'pad' },
+      grams: o.fitting.padGrams,
+    });
   }
   return out;
 }
@@ -506,7 +527,7 @@ export function joinFitting(j, i, { ia, ib, A, B, m, ends, place: placeOf }, num
   };
   // a bought anchor connector: its post along a's axis from b's face, at the place on b the join names
   if (bm && j.kind === 'anchor') {
-    const id = free(`${ia.id}-${ib.id}-${j.kind}`);
+    const id = free(madeName(`${ia.id}-${ib.id}`, JOIN_NAMES.items.anchor));
     return {
       item: { id, bought: bm.set, at: `${ib.id}.${m.b.place}@${r3(m.b.distance)}`, join: i },
       fasten: [],
@@ -567,7 +588,7 @@ export function joinFitting(j, i, { ia, ib, A, B, m, ends, place: placeOf }, num
       );
     if (aRoom < (fm.legA ?? fm.leg) - 1e-6)
       throw new Error(`${what}: ${said} ${mm(fm.legA ?? fm.leg)} mm leg is longer than ${ia.id} (${mm(aRoom)} mm)`);
-    const id = free(`${ia.id}-${ib.id}-${bm ? j.kind : 'bracket'}`);
+    const id = free(madeName(`${ia.id}-${ib.id}`, JOIN_NAMES.items[bm ? j.kind : 'bracket']));
     if (bm) {
       const item = {
         id,
@@ -705,7 +726,7 @@ export function joinFitting(j, i, { ia, ib, A, B, m, ends, place: placeOf }, num
       throw new Error(
         `${what}: ${bm.set} is a T, ${mm(2 * reach)} mm along ${ib.id}, and there is ${mm(Math.min(room.a, room.b))} mm on one side of ${ia.id}: an L or a bracket will do`,
       );
-    const id = free(`${ia.id}-${ib.id}-${splice ? 'splice' : 'gusset'}`),
+    const id = free(madeName(`${ia.id}-${ib.id}`, JOIN_NAMES.items[splice ? 'splice' : 'gusset'])),
       along = dot(x, ub) > 0;
     const item = {
       id,
@@ -757,7 +778,7 @@ export function joinFitting(j, i, { ia, ib, A, B, m, ends, place: placeOf }, num
     throw new Error(
       `${what}: a printed plate is drawn for one profile's slots, and ${ia.id} (${A.profile.name}) and ${ib.id} (${B.profile.name}) differ: a bracket takes two`,
     );
-  const id = free(`${ia.id}-${ib.id}-${splice ? 'splice' : 'gusset'}`),
+  const id = free(madeName(`${ia.id}-${ib.id}`, JOIN_NAMES.items[splice ? 'splice' : 'gusset'])),
     along = dot(x, ub) > 0;
   const spec = { ...spec0, ...(splice ? {} : { shape }) };
   // (at b's face's anchor the item's x runs along b and its z out of the face; turned over, its x runs along a: a

@@ -80,8 +80,16 @@ import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
 import { entryName } from './origin.mjs';
+import { madeName } from './made-names.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
+
+/**
+ * The names a repeated item's copies get: an ending after the item's id (lib/made-names.mjs), its place along x
+ * (key-0, key-1), or along x and y (key-0-3), or a layout's row and column (key-0-3). Edit validation (lib/edit.mjs
+ * madeBy) reads it to know them.
+ */
+export const REPEAT_NAMES = { items: { copy: '#', grid: '#-#' } };
 
 export const assemblyPath = (ref) => {
   const [project, name] = String(ref).split('/');
@@ -462,7 +470,12 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
             );
           (extra[item] ||= {})[name] = val;
         }
-        copies.push({ id: `${it.id}-${k.index}-${k.col}`, offset: [k.x * step, k.y * step], extra, label: k.label });
+        copies.push({
+          id: madeName(it.id, REPEAT_NAMES.items.grid, k.index, k.col),
+          offset: [k.x * step, k.y * step],
+          extra,
+          label: k.label,
+        });
       }
     } else {
       const count = (r, axis) => {
@@ -478,7 +491,11 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           copies.push({
-            id: it.repeat ? `${it.id}-${i}${ry ? `-${j}` : ''}` : it.id,
+            id: !it.repeat
+              ? it.id
+              : ry
+                ? madeName(it.id, REPEAT_NAMES.items.grid, i, j)
+                : madeName(it.id, REPEAT_NAMES.items.copy, i),
             offset: [
               rx ? i * num(rx.step, `item ${it.id}: repeat.x.step`) : 0,
               ry ? j * num(ry.step, `item ${it.id}: repeat.y.step`) : 0,
@@ -2302,10 +2319,19 @@ export function checkAssembly(s) {
       B = B.filter((p) => [0, 1, 2].every((k) => bx(p).lo[k] <= hi3[k] + reach && lo3[k] <= bx(p).hi[k] + reach));
     }
     if (!A.length || (!B.length && !Array.isArray(x.b))) {
-      f('fail', `fit ${x.a} / ${x.b}: no such ${A.length ? x.b : x.a}`, null, {
-        code: 'fit.missing',
-        refs: { a: x.a, b: x.b, missing: A.length ? x.b : x.a },
-      });
+      // the item's parts, where it is there and only the part is not
+      const missing = A.length ? x.b : x.a,
+        item = String(missing).split('@')[0].split('.')[0],
+        own = [...new Set(s.parts.filter((p) => p.item === item).map((p) => p.name))];
+      f(
+        'fail',
+        `fit ${x.a} / ${x.b}: no such ${missing}${own.length ? ` (${item}'s parts: ${own.join(', ')})` : ''}`,
+        null,
+        {
+          code: 'fit.missing',
+          refs: { a: x.a, b: x.b, missing: A.length ? x.b : x.a },
+        },
+      );
       continue;
     }
     // the pairs that run into each other, each as the overlap check measures it

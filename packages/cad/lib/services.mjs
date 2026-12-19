@@ -10,6 +10,14 @@ import { beamAnchor, runClips, SERVICE_DEFAULTS } from '@rulecad/frames';
 import { beamOf, framesContext, onItem } from './beams.mjs';
 import { fittingModel } from './fittings.mjs';
 import { boughtSets } from './bought.mjs';
+import { madeName } from './made-names.mjs';
+import { WIRE_NAMES, wireId } from './wires.mjs';
+
+/**
+ * The name a mounted board's or supply's build gives its printed mount: an ending after the item's id
+ * (lib/made-names.mjs), psu-mount, or psu-mount-2 where that is taken. Edit validation (lib/edit.mjs madeBy) reads it.
+ */
+export const MOUNT_NAMES = { items: { mount: 'mount' }, renumbered: true };
 
 const MOUNT_KEYS = ['on', 'turn', 'offset', 'standoff', 'load', 'nut', 'head', 'screw'];
 const RUN_KEYS = ['along', 'from', 'to', 'pitch', 'cable'];
@@ -112,7 +120,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
       throw new Error(`${what}: on: ${onItem(e, bid)}`);
     }
     const q = slotPlace(what, bid, B, face),
-      mid = free(`${it.id}-mount`);
+      mid = free(madeName(it.id, MOUNT_NAMES.items.mount));
     const spec = {
       kind: 'device-mount',
       profile: B.profile.name,
@@ -254,12 +262,12 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
           );
       }
       for (const d of ds) {
-        const cid = free(`${w.id || `w${wi + 1}`}-clip`);
+        const cid = free(madeName(wireId(w, wi), WIRE_NAMES.items.clip));
         added.push({
           id: cid,
           fitting: { kind: 'cable-clip', profile: B.profile.name, face: faceOf(B, q), cable },
           at: `${bid}.${q.name}@${d}`,
-          runOf: w.id || `w${wi + 1}`,
+          runOf: wireId(w, wi),
         });
         fits.push({
           a: cid,
@@ -271,7 +279,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
         list.push(cid);
       }
       runs.push({
-        wire: w.id || `w${wi + 1}`,
+        wire: wireId(w, wi),
         along: `${bid}.${q.name}`,
         from,
         to,

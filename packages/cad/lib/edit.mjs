@@ -1,19 +1,28 @@
 // Model edits: change a design's JSON by what the change means (set a variable, add a fit, a joint, an item, a pose),
 // keeping the file's layout (lib/jsonedit.mjs), and refusing an edit that leaves the file broken: it must still match
-// its schema, and an object's variables must still resolve. Used by cad set and cad add; a program can call them too.
+// its schema, an object's variables must still resolve, and an assembly must still read as the next cad check reads
+// it (its names, its numbers and the build's own first steps: issue #529). Used by cad set, cad add and cad remove; a
+// program can call them too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
-import { CadError } from './errors.mjs';
-import { paths } from './workspace.mjs';
+import { CadError, near } from './errors.mjs';
+import { paths, printerOf } from './workspace.mjs';
 import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
-import { plasticNamed } from './fittings.mjs';
+import { plasticNamed, plasticOf, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
+import { madeMatcher } from './made-names.mjs';
+import { REPEAT_NAMES } from './assembly.mjs';
+import { expandJoins } from './joins.mjs';
+import { MOUNT_NAMES, expandServices } from './services.mjs';
+import { PANEL_NAMES, expandPanels } from './panels.mjs';
+import { GUIDE_NAMES, expandGuides } from './guides.mjs';
+import { WIRE_NAMES, wireId } from './wires.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { nameClash, newNameClash } from './name-clash.mjs';
 
@@ -120,6 +129,108 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
   return { file: d.json, changed: Object.keys(changes), written, ...(dryRun ? { dryRun: true } : {}) };
 }
 
+// Whether an expression names a variable: as a word of its own, never after a dot (x1c.lip is the rule set's)
+const escaped = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const readsName = (x, name) => typeof x === 'string' && new RegExp(`(^|[^\\w.$])${escaped(name)}(?![\\w$])`).test(x);
+
+// What in an object reads one of its variables: another variable's value, a variant, the shape's v.<name> in the .js
+function readersInObject(d, object, name) {
+  const readers = [],
+    vars = object.variables || {};
+  for (const [k, v] of Object.entries(vars))
+    if (k !== name && v && typeof v === 'object' && !isName(v) && readsName(v.value, name))
+      readers.push(`${k} reads ${name}`);
+  for (const [k, set] of Object.entries(object.variants || {}))
+    if (
+      set &&
+      typeof set === 'object' &&
+      (Object.hasOwn(set, name) || Object.values(set).some((x) => readsName(x, name)))
+    )
+      readers.push(`its variant ${k} ${Object.hasOwn(set, name) ? 'sets' : 'reads'} ${name}`);
+  // the shape: v.<name> or v['<name>'] on a line of the .js
+  const shape = readOwnText(d.js).split('\n'),
+    inShape = new RegExp(
+      `\\bv\\s*(?:\\?\\.|\\.)\\s*${escaped(name)}\\b|\\bv\\s*\\[\\s*['"\`]${escaped(name)}['"\`]\\s*\\]`,
+    );
+  const lines = shape.flatMap((l, i) => (inShape.test(l) ? [i + 1] : []));
+  if (lines.length)
+    readers.push(
+      `${path.basename(d.js)} reads v.${name} on line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 5).join(', ')}`,
+    );
+  return readers;
+}
+
+// The items of a project's assemblies that set one of an object's variables
+function readersInAssemblies(d, name) {
+  const readers = [];
+  for (const asm of ownNames(d.project, 'assemblies')) {
+    let a;
+    try {
+      a = JSON.parse(readOwnText(path.join(paths.project(d.project), 'assemblies', `${asm}.json`)));
+    } catch {
+      continue; // (an assembly that doesn't read: cad check names it)
+    }
+    for (const it of Array.isArray(a.items) ? a.items : [])
+      if (
+        it &&
+        typeof it.object === 'string' &&
+        it.object.split(/[:@]/)[0] === d.name &&
+        it.set &&
+        Object.hasOwn(it.set, name)
+      )
+        readers.push(`item ${it.id} of ${d.project}/${asm} sets ${name}`);
+  }
+  return readers;
+}
+
+/**
+ * Take a variable out of an object: refused by name while anything reads it (another variable's value, a variant, the
+ * shape's v.<name> in the .js, an item of one of the project's assemblies that sets it), listing each, and where the
+ * variables left no longer resolve. dryRun checks it all and writes nothing.
+ * @param {string} ref project/object @param {string} name @param {{ dryRun?: boolean }} [options]
+ * @returns {Promise<{ file: string, written: boolean, dryRun?: true, changes: object[], findings: object[] }>}
+ */
+export async function removeVariable(ref, name, { dryRun = false } = {}) {
+  const d = locate(ref),
+    before = readOwnText(d.json),
+    object = JSON.parse(before),
+    vars = object.variables || {};
+  if (!Object.hasOwn(vars, name)) {
+    const m = near(String(name), Object.keys(vars));
+    throw new CadError(
+      'var.unknown',
+      `${ref} has no variable "${name}"${m ? ` (did you mean "${m}"?)` : ''} (variables: ${Object.keys(vars).join(', ') || 'none'})`,
+      { file: d.json, path: `variables.${name}` },
+    );
+  }
+  const readers = [...readersInObject(d, object, name), ...readersInAssemblies(d, name)];
+  if (readers.length)
+    throw Object.assign(
+      new CadError(
+        'var.referenced',
+        `not changed: ${readers.join('; ')}: change ${readers.length === 1 ? 'it' : 'them'} first, then remove ${name}`,
+        { file: d.json, path: `variables.${name}` },
+      ),
+      { refs: readers },
+    );
+  const text = removeAt(before, ['variables', name]),
+    json = checked(d.json, text, 'object');
+  try {
+    resolve(json, { sets: (await objectSets(d, readObject(d))).sets }); // (what is left must still resolve)
+  } catch (e) {
+    throw Object.assign(e, { file: d.json, path: `variables.${name}`, message: `not changed: ${e.message}` });
+  }
+  const written = !dryRun;
+  if (written) writeDesign(d.json, text); // (whole, never through a link: own-files.mjs)
+  return {
+    file: d.json,
+    written,
+    ...(dryRun ? { dryRun: true } : {}),
+    changes: [{ op: 'remove', path: `variables.${name}`, before: vars[name] }],
+    findings: [{ level: 'pass', text: 'matches the object schema', code: 'schema' }],
+  };
+}
+
 const assemblyFile = (ref) => {
   const [project, name] = ref.split('/'),
     file = path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`); // (from the command line: never ../, nor ..\ on Windows)
@@ -159,7 +270,13 @@ export function addToAssembly(ref, what, entry, { dryRun = false } = {}) {
         `${ref}'s generated frame already names a part "${entry.id}": give the item another id`,
         { file },
       );
-    entryProblems(what, entry, { ref, file, known, self: idOf(list, entry, (json[list] || []).length) });
+    entryProblems(what, entry, {
+      ref,
+      file,
+      known,
+      self: idOf(list, entry, (json[list] || []).length),
+      at: `${list}.${(json[list] || []).length}`,
+    });
     text = appendAt(text, [list], entry);
     at = `${list}.${(json[list] || []).length}`;
   }
@@ -265,9 +382,9 @@ function numFor(a) {
 
 /**
  * What an assembly names, its generated frame expanded: its items (with the frame's beams, ends and panels), the beams
- * among them, the ids the generator gives, its guides' ids, and the frame's model (or why it did not expand).
+ * among them, the ids the generator gives, its guides' ids and kinds, and the frame's model (or why it did not expand).
  * @param {object} a the assembly as read
- * @returns {{ items: object[], beams: string[], generated: string[], guides: string[], joints: string[], joins: object[], wires: string[], frame: object | null, refused: Error | null }}
+ * @returns {{ items: object[], beams: string[], generated: string[], guides: string[], guideKinds: Record<string, unknown>, joints: string[], joins: object[], wires: string[], frame: object | null, refused: Error | null }}
  */
 export function knownOf(a) {
   let items = a.items || [],
@@ -293,58 +410,136 @@ export function knownOf(a) {
     beams: items.filter((x) => x?.beam).map((x) => x.id),
     generated,
     guides: (a.guides || []).map((g, i) => idOf('guides', g, i)),
+    guideKinds: Object.fromEntries((a.guides || []).map((g, i) => [idOf('guides', g, i), g?.kind])),
     joints: joints.map((j) => j?.id).filter(Boolean),
     joins: Array.isArray(joins) ? joins : [],
-    wires: (Array.isArray(a.wires) ? a.wires : []).map((w, i) => w?.id ?? `w${i + 1}`),
+    wires: (Array.isArray(a.wires) ? a.wires : []).map((w, i) => wireId(w, i)),
     frame,
     refused,
   };
 }
 
-// The names an assembly's build makes that are not in its file, each by the exact pattern its maker uses (lib/assembly,
-// fittings, panels, services, guides): a repeated item's copies (key-0-3: <id>-<i>, <id>-<i>-<j>), a mounted item's
-// mount (psu-mount), a panel's clips, hinges, leaves, handle and catch, a levelling foot's pad, a join's fitting
-// (y1-x1-bracket), a wire's clips (w1-clip), a guide's carriages, wheels, holders, rods, bearings and drive parts
-// (g1-carriage-1, g1-belt); and the joints the build makes, a guide's sliding joints (g1-1) and a panel's hinge or bay
-// (door-hinge). A name that only starts with an item's id and a dash (rail-3, where rail is one beam) is none of them.
-const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const GUIDE_PART =
-  /^(carriage-\d+|wheel-\d+|holder-[ab]|endstop|endstop-mount|rod-\d+|bearing-\d+|plate|motor|coupler|screw|nut|support-[ab]|pulley|clamp|idler|idler-block|belt)$/;
-const PANEL_PART = /^(clip|hinge-\d+|leaf-\d+|handle|latch|catch)(-\d+)?$/;
+// The names an assembly's build makes that are not in its file, read from the tables of the modules that make them
+// (lib/made-names.mjs): a repeated item's copies (key-0-3; assembly.mjs REPEAT_NAMES), a mounted item's mount
+// (psu-mount; services.mjs MOUNT_NAMES), a panel's clips, hinges, leaves, handle and catch (panels.mjs PANEL_NAMES), a
+// levelling foot's pad and a join's fitting (y1-x1-bracket; fittings.mjs FOOT_NAMES, JOIN_NAMES), a wire's clips
+// (w1-clip; wires.mjs WIRE_NAMES), and a guide's rail, carriages, wheels, holders, rods, bearings and drive parts by its
+// kind (g1-carriage-1, g1-belt; guides.mjs GUIDE_NAMES); and the joints the build makes, a guide's sliding joints (g1-1)
+// and a panel's hinge or bay (door-hinge). A name that only starts with an item's id and a dash (rail-3, where rail is
+// one beam) is none of them. A guide whose kind is not known (none, or one not built) may make any guide's names.
+const MADE = {
+  repeat: madeMatcher(REPEAT_NAMES),
+  mount: madeMatcher(MOUNT_NAMES),
+  panel: madeMatcher(PANEL_NAMES),
+  panelJoint: madeMatcher(PANEL_NAMES, 'joints'),
+  pad: madeMatcher(FOOT_NAMES),
+  join: madeMatcher(JOIN_NAMES),
+  wire: madeMatcher(WIRE_NAMES),
+  guide: Object.fromEntries(Object.entries(GUIDE_NAMES).map(([k, t]) => [k, madeMatcher(t)])),
+  guideJoint: Object.fromEntries(Object.entries(GUIDE_NAMES).map(([k, t]) => [k, madeMatcher(t, 'joints')])),
+};
 /**
  * The items and joints an assembly's build makes from its entries, by name. @param {ReturnType<typeof knownOf>} known
  * @returns {{ item: (n: string) => boolean, joint: (n: string) => boolean }}
  */
 export function madeBy(known) {
-  const one = (n, id, re) => {
-    const s = String(n),
-      head = `${id}-`;
-    return s.startsWith(head) && re.test(s.slice(head.length));
-  };
   const joins = (known.joins || [])
     .filter((j) => j && typeof j.a === 'string' && typeof j.b === 'string')
-    .map((j) => new RegExp(`^${esc(rootOf(j.a))}-${esc(rootOf(j.b))}-[a-z]+(-\\d+)?$`));
+    .map((j) => `${rootOf(j.a)}-${rootOf(j.b)}`);
   const items = known.items.filter((it) => it?.id != null);
+  // a guide's tables: its kind's, or every kind's where its kind is not known
+  const byKind = (g, of) => {
+    const kind = known.guideKinds?.[g];
+    return Object.hasOwn(of, kind) ? [of[kind]] : Object.values(of);
+  };
   const item = (n) =>
     items.some(
       (it) =>
-        (it.repeat != null && one(n, it.id, /^\d+(-\d+)?$/)) ||
-        (it.mount != null && one(n, it.id, /^mount(-\d+)?$/)) ||
-        (it.panel != null && one(n, it.id, PANEL_PART)) ||
-        (it.fitting?.kind === 'levelling-foot' && one(n, it.id, /^pad$/)),
+        (it.repeat != null && MADE.repeat(n, it.id)) ||
+        (it.mount != null && MADE.mount(n, it.id)) ||
+        (it.panel != null && MADE.panel(n, it.id)) ||
+        (it.fitting?.kind === 'levelling-foot' && MADE.pad(n, it.id)),
     ) ||
-    known.guides.some((g) => one(n, g, GUIDE_PART)) ||
-    (known.wires || []).some((w) => one(n, w, /^clip(-\d+)?$/)) ||
-    joins.some((re) => re.test(String(n)));
+    known.guides.some((g) => byKind(g, MADE.guide).some((m) => m(n, g))) ||
+    (known.wires || []).some((w) => MADE.wire(n, w)) ||
+    joins.some((ab) => MADE.join(n, ab));
   const joint = (n) =>
-    known.guides.some((g) => one(n, g, /^\d+$/)) ||
-    items.some((it) => it.panel != null && one(n, it.id, /^(hinge|bay)$/));
+    known.guides.some((g) => byKind(g, MADE.guideJoint).some((m) => m(n, g))) ||
+    items.some((it) => it.panel != null && MADE.panelJoint(n, it.id));
   return { item, joint };
 }
 
+// The names of a project's own files of a kind, sorted: its objects (a .json with its .js beside it) or its assemblies
+function ownNames(project, kind) {
+  const dir = path.join(paths.project(project), kind);
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  } catch {
+    // (no such folder: the project has none of them)
+  }
+  return names
+    .map((f) => f.slice(0, -'.json'.length))
+    .filter((n) => kind !== 'objects' || fs.existsSync(path.join(dir, `${n}.js`)))
+    .sort();
+}
+
+// An item's object (with its variant) or its assembly must be one of the project's, as the build finds it
+// (lib/assembly.mjs: locateIn, variantSet): refused by name, with the name meant where one is a letter or two out.
+// A released version (keycap@0.4.0) is read from git by cad check, and not here: its variants are that release's, so
+// they are not held to the working copy's
+function sourceProblems(entry, { ref, file, at }) {
+  const [project] = ref.split('/'),
+    item = entry.id != null ? `item ${entry.id}` : 'item',
+    where = (k) => (at ? `${at}.${k}` : k),
+    meant = (n, names) => {
+      const m = near(n, names);
+      return m ? ` (did you mean "${m}"?)` : '';
+    };
+  if (typeof entry.object === 'string') {
+    const [own, named] = entry.object.split(':'),
+      [name, pin] = own.split('@'),
+      variant = named || entry.variant,
+      objects = ownNames(project, 'objects');
+    if (!objects.includes(name))
+      throw new CadError(
+        'edit.object',
+        `${item}: no object "${name}" in ${project}${meant(name, objects)} (objects: ${objects.join(', ') || 'none'})`,
+        { file, path: where('object') },
+      );
+    if (variant != null && !pin) {
+      let variants = null;
+      try {
+        variants = Object.keys(
+          JSON.parse(readOwnText(path.join(paths.project(project), 'objects', `${name}.json`))).variants || {},
+        );
+      } catch {
+        // (an object file that doesn't read: cad check names it)
+      }
+      if (variants && !variants.includes(String(variant)))
+        throw new CadError(
+          'edit.object',
+          `${item}: ${name} has no variant "${variant}"${meant(String(variant), variants)} (variants: ${variants.join(', ') || 'none'})`,
+          { file, path: where(named != null ? 'object' : 'variant') },
+        );
+    }
+  }
+  if (typeof entry.assembly === 'string') {
+    const assemblies = ownNames(project, 'assemblies');
+    if (!assemblies.includes(entry.assembly))
+      throw new CadError(
+        'edit.object',
+        `${item}: no assembly "${entry.assembly}" in ${project}${meant(entry.assembly, assemblies)} (assemblies: ${assemblies.join(', ') || 'none'})`,
+        { file, path: where('assembly') },
+      );
+  }
+}
+
 // The names an entry gives must be there: a fit's parts, a fasten's, a join's beams, a guide's beam and the guide it
-// drives, a joint's parent and child items and the joint it follows, a pose's joints. self is the entry's own id.
-function entryProblems(what, entry, { ref, file, known, self }) {
+// drives, a joint's parent and child items and the joint it follows, a pose's joints, an item's object. self is the
+// entry's own id, at its place in the file (items.2), where it has one.
+function entryProblems(what, entry, { ref, file, known, self, at }) {
+  if (what === 'item') sourceProblems(entry, { ref, file, at });
   const items = known.items,
     ids = items.map((x) => x?.id),
     list = (xs) => xs.join(', ') || 'none';
@@ -527,7 +722,7 @@ function namesProblems(json, known, { ref, file }) {
   const out = [],
     one = (at, what, entry, self) => {
       try {
-        entryProblems(what, entry, { ref, file, known, self });
+        entryProblems(what, entry, { ref, file, known, self, at });
       } catch (e) {
         out.push({
           at,
@@ -545,8 +740,219 @@ function namesProblems(json, known, { ref, file }) {
   return out;
 }
 
+// ---------- numbers, read as the build reads them ----------
+// An expression in an assembly (a fit's min, a load's mass, a guide's length) names rules of the sets in its "uses"
+// (x1c.fit) or values of its items (a.width), and the build stops on any other name, or on a rule its set does not have
+// (lib/assembly.mjs's lookup). So each expression the schema says is one is read here the same way: a rule's value is
+// worked out from its set, an item's is the build's to know and is left to cad check, and where the whole of it can be
+// worked out it is held to the bounds the schema gives the field (a mass above 0).
+const EXPR = '#/$defs/expr';
+const kindOfValue = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+const derefIn = (root, n) => {
+  for (let k = 0; n?.$ref && k < 8; k++)
+    n = n.$ref
+      .split('/')
+      .slice(1)
+      .reduce((o, s) => o?.[s], root);
+  return n;
+};
+// whether one branch of a schema's anyOf or oneOf takes a value, by its type alone
+function branchTakes(root, node, v) {
+  if (node?.$ref === EXPR) return typeof v === 'string' || typeof v === 'number';
+  const n = derefIn(root, node) || {};
+  if (n.enum) return n.enum.includes(v);
+  const types = [n.type].flat().filter(Boolean);
+  if (!types.length) return n.properties ? kindOfValue(v) === 'object' : true;
+  return types.some((t) => t === kindOfValue(v) || (t === 'integer' && Number.isInteger(v)));
+}
+// The expressions written as text in a value, by the schema that reads it: [{ at, x, node }]
+function exprsIn(root, node, v, at, out = new Map()) {
+  if (!node) return out;
+  if (node.$ref === EXPR) {
+    if (typeof v === 'string') out.set(at, { at, x: v, node });
+    return out;
+  }
+  const n = derefIn(root, node);
+  if (!n) return out;
+  const branch = [...(n.anyOf || []), ...(n.oneOf || [])].find((b) => branchTakes(root, b, v));
+  if (branch) exprsIn(root, branch, v, at, out);
+  if (Array.isArray(v) && n.items) v.forEach((x, i) => exprsIn(root, n.items, x, `${at}.${i}`, out));
+  else if (v && typeof v === 'object' && !Array.isArray(v) && n.properties)
+    for (const [k, x] of Object.entries(v)) if (n.properties[k]) exprsIn(root, n.properties[k], x, `${at}.${k}`, out);
+  return out;
+}
+// What is wrong with one expression, as the build would say it, or null
+function exprProblem({ x, node }, { uses, isItem, sets }) {
+  let fromItem = false;
+  const rulesOf = (u) => {
+    if (!Object.hasOwn(sets, u)) {
+      try {
+        sets[u] = peekRuleSet(u).rules || {};
+      } catch {
+        sets[u] = null;
+      }
+    }
+    return sets[u];
+  };
+  const lookup = (n) => {
+    const p = n.split('.');
+    if (isItem(p[0])) {
+      fromItem = true;
+      return 1; // (an item's value: the build's to read)
+    }
+    if (!uses.includes(p[0])) {
+      const there = isPlainName(p[0]) && rulesOf(p[0]);
+      throw new Error(
+        `"${n}": no item or rule set "${p[0]}" (uses: ${uses.join(', ') || 'none'})${there ? `: add the set to the assembly's uses, as uses=[${[...uses, p[0]].join(', ')}]` : ''}`,
+      );
+    }
+    const rules = rulesOf(p[0]);
+    if (!rules) throw new Error(`"${n}": there is no rule set "${p[0]}" (rules/${p[0]}.json, or the kit's)`);
+    if (!Object.hasOwn(rules, p[1] ?? '')) {
+      const m = near(p[1] ?? '', Object.keys(rules));
+      throw new Error(`"${n}": ${p[0]} has no rule "${p[1] ?? ''}"${m ? ` (did you mean "${m}"?)` : ''}`);
+    }
+    let v = rules[p[1]]?.value;
+    for (const k of p.slice(2)) v = v?.[k];
+    if (typeof v === 'string') v = evaluate(v, (k) => lookup(k.includes('.') ? k : `${p[0]}.${k}`));
+    if (typeof v !== 'number') throw new Error(`"${n}" isn't a number`);
+    return v;
+  };
+  let v;
+  try {
+    v = evaluate(x, lookup);
+  } catch (e) {
+    return e.message;
+  }
+  if (fromItem || typeof v !== 'number') return null;
+  const b = node,
+    out = (said) => `${x} works out to ${+v.toFixed(6)}, and it should be ${said}`;
+  if (typeof b.exclusiveMinimum === 'number' && !(v > b.exclusiveMinimum))
+    return out(`more than ${b.exclusiveMinimum}`);
+  if (typeof b.minimum === 'number' && v < b.minimum) return out(`at least ${b.minimum}`);
+  if (typeof b.exclusiveMaximum === 'number' && !(v < b.exclusiveMaximum))
+    return out(`less than ${b.exclusiveMaximum}`);
+  if (typeof b.maximum === 'number' && v > b.maximum) return out(`at most ${b.maximum}`);
+  return null;
+}
+// The rule sets an assembly's expressions read, as the build reads them: its uses, and a plate's printer with them
+// (lib/assembly.mjs: a plate is checked as a print)
+function usesOf(json, project) {
+  const uses = Array.isArray(json.uses) ? json.uses.map(String) : [];
+  if (json.kind !== 'plate') return uses;
+  let printer = null;
+  try {
+    printer = printerOf(project);
+  } catch {
+    // (a printer that can't be read: cad check names it)
+  }
+  return printer && !uses.includes(printer) ? [...uses, printer] : uses;
+}
+// Every expression's problem in an assembly's entries and its frame: [{ at, key, message }], key the same for the
+// same expression with the same problem before and after an edit
+function exprProblems(json, known, project) {
+  const root = schema('assembly'),
+    uses = usesOf(json, project),
+    ids = new Set(known.items.map((x) => x?.id).filter((x) => x != null)),
+    { item: made } = madeBy(known),
+    isItem = (n) => ids.has(n) || made(n),
+    sets = {},
+    out = [];
+  const read = (at, node, v) => {
+    for (const e of exprsIn(root, node, v, at).values()) {
+      const message = exprProblem(e, { uses, isItem, sets });
+      if (message) out.push({ at: e.at, key: `${e.x}|${message}`, message: `${e.at}: ${message}` });
+    }
+  };
+  for (const list of LISTS)
+    if (Array.isArray(json[list])) json[list].forEach((e, i) => read(`${list}.${i}`, root.properties[list]?.items, e));
+  if (json.frame && typeof json.frame === 'object') read('frame', root.properties.frame, json.frame);
+  return out;
+}
+
+// The build's own first steps on an assembly, taken as buildAssembly takes them before anything is drawn
+// (lib/assembly.mjs): its generated frame, then its joins, its panels, its mounts and wire runs, and its guides, each
+// expanded into the items, fastens and joints it makes. Each refuses what it cannot build (a guide's stretch past its
+// beam's end, a join its profile cannot take), and the edit that leads to one is refused here, not at the next cad
+// check. A number only the build knows (an item's value) is not read here, and the step that needs one is left to cad
+// check. Returns the refusal, or null.
+function buildRefusal(json, project) {
+  let a = structuredClone(json);
+  const num = numFor({ ...a, uses: usesOf(a, project) });
+  try {
+    const plastic = plasticOf(project);
+    if (a.frame && typeof a.frame === 'object' && !Array.isArray(a.frame))
+      ({ a } = expandFrame(a, num, framesContext()));
+    if (a.joins != null) ({ a } = expandJoins(a, num, undefined, plastic));
+    if ((a.items || []).some((it) => it?.panel)) ({ a } = expandPanels(a, num, undefined, plastic));
+    if (
+      (a.items || []).some((it) => it?.mount != null) ||
+      (a.wires || []).some((w) => (w?.via ?? []).some((v) => v && typeof v === 'object'))
+    )
+      ({ a } = expandServices(a, num, undefined, plastic));
+    if (a.guides != null) ({ a } = expandGuides(a, num, undefined, plastic));
+    return null;
+  } catch (e) {
+    return e?.code === 'edit.unread' || /is not a rule this check can read/.test(String(e?.message)) ? null : e;
+  }
+}
+
+// An edit's new problems of a kind: those found after it that were not there before it (what was already wrong is left
+// to cad check, so an edit that mends one thing is never refused for another)
+// (counted, so a second copy of a problem that was there once is new: the copy in a place the edit changed, where
+// one is, as edited(at) says)
+function newProblems(find, json, known, before, edited = () => false) {
+  let was = [];
+  if (before) {
+    try {
+      const b = JSON.parse(before),
+        bk = knownOf(b);
+      if (!bk.refused) was = find(b, bk);
+    } catch {
+      // (what was there before doesn't read: every problem found now counts as new)
+    }
+  }
+  const old = new Map();
+  for (const p of was) old.set(p.key, (old.get(p.key) ?? 0) + 1);
+  const now = find(json, known),
+    fresh = new Set();
+  // (the places the edit left alone are matched with what was there first)
+  for (const p of [...now.filter((q) => !edited(q.at)), ...now.filter((q) => edited(q.at))]) {
+    const n = old.get(p.key) ?? 0;
+    if (n) old.set(p.key, n - 1);
+    else fresh.add(p);
+  }
+  return now.filter((p) => fresh.has(p));
+}
+
+// A changed assembly's numbers and build, checked after its names: an expression the build cannot read, or a step of
+// the build that refuses it, is a broken edit, named with the file and the place in it
+function buildFindings(json, { ref, file, known, before, touched, changed }) {
+  const [project] = ref.split('/'),
+    places = [...touched.map(([list, i]) => `${list}.${i}`), ...changed],
+    edited = (at) => places.some((p) => at === p || at.startsWith(`${p}.`) || p.startsWith(`${at}.`)),
+    bad = newProblems((j, k) => exprProblems(j, k, project), json, known, before, edited);
+  if (bad.length)
+    throw Object.assign(new CadError('edit.rule', `not changed: ${bad[0].message}`, { file, path: bad[0].at }), {
+      refs: bad.map((p) => p.at),
+    });
+  const now = buildRefusal(json, project);
+  if (!now) return [];
+  let was = null;
+  if (before) {
+    try {
+      was = buildRefusal(JSON.parse(before), project);
+    } catch {
+      // (what was there before doesn't read: the refusal counts as new)
+    }
+  }
+  if (was && was.message === now.message) return [];
+  const at = touched.length ? `${touched[0][0]}.${touched[0][1]}` : (changed[0] ?? (json.frame ? 'frame' : undefined));
+  throw new CadError('edit.build', `not changed: ${now.message}`, { file, ...(at ? { path: at } : {}) });
+}
+
 // A changed assembly, checked: its schema, its generated frame still expanding, and the names in each entry it touched
-function assemblyFindings(json, { ref, file, touched = [], before = '' }) {
+function assemblyFindings(json, { ref, file, touched = [], before = '', changed = [] }) {
   const problems = validate(json, schema('assembly'));
   if (problems.length)
     throw new CadError('schema', `not changed: ${path.basename(file)}: ${problems[0].path}: ${problems[0].message}`, {
@@ -582,7 +988,13 @@ function assemblyFindings(json, { ref, file, touched = [], before = '' }) {
   const kinds = Object.fromEntries(Object.entries(LIST_OF).map(([k, v]) => [v, k]));
   for (const [list, i] of touched)
     if (kinds[list] && json[list]?.[i])
-      entryProblems(kinds[list], json[list][i], { ref, file, known, self: idOf(list, json[list][i], i) });
+      entryProblems(kinds[list], json[list][i], {
+        ref,
+        file,
+        known,
+        self: idOf(list, json[list][i], i),
+        at: `${list}.${i}`,
+      });
   // and every other entry: a name it gave that was there before the edit must still be there (a beam renamed or
   // removed, a frame changed or taken out, a guide renumbered). What was already missing is left to cad check
   if (!known.refused) {
@@ -607,6 +1019,9 @@ function assemblyFindings(json, { ref, file, touched = [], before = '' }) {
         ),
         { refs: fresh.map((p) => p.at) },
       );
+    // and the numbers, and the build's own first steps, as cad check takes them (no line of its own when they pass:
+    // the edit's other checks say what it is)
+    buildFindings(json, { ref, file, known, before, touched, changed });
   }
   if (touched.length)
     out.push({
@@ -635,6 +1050,7 @@ function finish({ ref, file, before, text, kind, changes, dryRun, touched, findi
           file,
           before,
           touched: touched ?? changes.map((c) => entryAt(c.path)).filter(Boolean),
+          changed: changes.filter((c) => c.op !== 'make' && typeof c.path === 'string').map((c) => c.path),
         })
       : [];
   if (kind !== 'assembly') {
@@ -1291,9 +1707,13 @@ export function newObject(ref, { dryRun = false } = {}) {
   };
 }
 
+// The printer an assembly made in a project prints on: the one given for the project, or the project's (cad.config.json's
+// where it gives none, or is not there yet)
+const printerFor = (project, given) => given.printer ?? printerOf(project);
+
 /**
- * Make an assembly: projects/<project>/assemblies/<name>.json, empty (items: []) or a generated frame, checked as it
- * is made; its project is made first where there is none, with the material and printer given for it (checked as cad new
+ * Make an assembly: projects/<project>/assemblies/<name>.json, empty (items: []) or a generated frame, using the rules
+ * of the project's printer (uses: ["x1c"]), checked as it is made; its project is made first where there is none, with the material and printer given for it (checked as cad new
  * <project> checks them). Refused by name: an assembly already there, a kind that is not fit, a frame the generator
  * refuses, a material or printer for a project that is already there with another (cad set <project> changes those).
  * @param {string} ref project/assembly
@@ -1328,11 +1748,15 @@ export function newAssembly(
       `an assembly's kind is fit (got ${JSON.stringify(kind)}): a mechanism is a fit with joints (cad add joint), a machine a fit with a task, and a plate is written by cad plates`,
       { file },
     );
+  // the printer the project prints on, in uses, as the template's assemblies have it: a fit's range can then read its
+  // rules (x1c.fit) as cad check reads them
+  const printer = printerFor(project, projectFields);
   const json = {
     $schema: 'https://jonibach.github.io/rulecad/schemas/assembly.schema.json',
     title: title ?? name,
     kind,
     ...(description ? { description } : {}),
+    uses: [printer],
     ...(frame ? { frame } : { items: [] }),
   };
   // its other fields as cad set takes them, before it is checked: a portal's supports, its loads

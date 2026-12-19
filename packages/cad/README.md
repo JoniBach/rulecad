@@ -80,11 +80,12 @@ written by hand, and a program (or a graphical front end) can drive the same edi
 npx cad new bench --title "A bench rig" --material PETG --printer x1c       # projects/bench/project.json
 npx cad set bench material=PLA "filaments.legend.slot=2"                    # its own fields
 npx cad new bench/rig --assembly --title "The rig"                          # an empty assembly that checks
-npx cad new bench/box --assembly --frame box --inside 300,300,350 --profile 2020-misumi-hfs5 --join blind --feet levelling
+npx cad new bench/box --assembly --frame box --inside 300,300,350 --profile 2020-misumi-hfs5 --join blind
+npx cad set bench/box 'frame.supports={"z1.a":"fixed","z2.a":"fixed","z3.a":"fixed","z4.a":"fixed"}'   # bolted down
 npx cad add beam bench/rig --id x1 --profile 2020-misumi-hfs5 --from 0,10,10 --to 300,10,10
-npx cad add guide bench/box --kind rail rail=rail-mgn12 carriage=MGN12H on=x3.top from=25 length=250
-npx cad add load bench/box --mass 5 --at x3.top@50%
-npx cad set bench/box frame.join.fitting=printed "frame.inside=[300,300,400]" loads.0.mass=8
+npx cad add guide bench/box --kind rail rail=rail-mgn12 carriage=MGN12H on=x3.top from=25 length=250 nut=drop-in
+npx cad add load bench/box --mass 5 --at x4.top@50%
+npx cad set bench/box "frame.join.screw=M5 button" "frame.inside=[300,300,400]" loads.0.mass=8
 npx cad move bench/rig x1 --at 0,10,40                                       # a beam by its ends: both move
 npx cad remove bench/rig x1 --with-refs                                      # and the joins that name it
 ```
@@ -93,22 +94,26 @@ npx cad remove bench/rig x1 --with-refs                                      # a
 |---|---|
 | `cad new <project> [--title] [--description] [--material] [--printer]` | `project.json`, PLA unless told; refused if it is there, or the printer has no rule set |
 | `cad set <project> field=value …` | A project's title, description, material, printer or `filaments.<name>.slot`; its objects are kept by `cad new <project>/<object>` |
-| `cad new <project>/<assembly> --assembly [--title] [--frame <kind> --inside x,y,z --profile <set> --join … --fitting … --feet … --caps …] [field=value …]` | An assembly, empty or a generated frame, expanded and checked before it is written; its project too, where there is none. A kind other than fit is refused (a mechanism is a fit with joints, a plate is written by `cad plates`) |
-| `cad add fit\|joint\|item\|beam\|loop\|pose\|fasten\|join\|guide\|load\|wire <project>/<assembly> --option … [field=value …]` | An entry, any field as `field=value` (`motor.model=nema17` nests); every name it gives checked against the assembly's items, a generated frame's beams included |
+| `cad new <project>/<assembly> --assembly [--title] [--frame <kind> --inside x,y,z --profile <set> --join … --fitting … --feet … --caps …] [field=value …]` | An assembly, empty or a generated frame, expanded and checked before it is written, with the project's printer in its `uses` (`"uses": ["x1c"]`), so a range can read the printer's rules (`--max x1c.fit`); its project too, where there is none. A kind other than fit is refused (a mechanism is a fit with joints, a plate is written by `cad plates`) |
+| `cad add fit\|joint\|item\|beam\|loop\|pose\|fasten\|join\|guide\|load\|wire <project>/<assembly> --option … [field=value …]` | An entry, any field as `field=value` (`motor.model=nema17` nests); every name it gives checked against the assembly's items, a generated frame's beams included, and an item's object against the project's. A pose takes its name as `--name open` or `id=open`, then its joints' values (`hinge=90`) |
 | `cad set <project>/<assembly> <address>=<value> …` | A field. An address is an entry's id and a field (`x1.at`, `hinge.max`), an entry by its place (`joins.3.kind`, `fits.0.min`), or a field of the assembly's own (`title`, `frame.join`, `task.speed`); a key with a dot in it goes in brackets and quotes (`frame.supports["z1.a"]`) |
 | `cad move <project>/<assembly> <id> --at x,y,z \| --to <address> [--rotate x,y,z]` | An item to a point or an address (a beam placed by its ends moves both ends, as one), or a guide to another face (`--to x4.top`) or along its own (`--at 40`) |
 | `cad remove <project>/<assembly> <id \| list.n \| id.field> [--with-refs]` | An entry or a field; refused while other entries name it, listing them, unless `--with-refs` removes them too |
+| `cad remove <project>/<object> <variable>` | A variable of an object; refused while anything reads it (another variable, a variant, the shape's `v.<name>`, an item of the project's assemblies that sets it), listing each |
 
 A value is JSON where it is JSON (`8`, `true`, `[300, 300, 400]`, `{"kind": "bracket"}`), a list in brackets
 without quotes (`[1515-openbeam, 2020-misumi-hfs5]`), and otherwise text; quote one with brackets or spaces for the
 shell. A text standing where an object is asked for is its kind: `"join": "blind"` is `{ "kind": "blind" }`, so
-`frame.join.fitting=printed` keeps the blind.
+`"frame.join.screw=M5 button"` keeps the blind.
 
 Each command keeps the file's layout, checks the edit against the schema and against what it could break (a
 generated frame must still expand; a join's beams, a fit's parts, a fasten's items, a guide's beam, a joint's parent
 and child, a pose's joints, a wire's ends and route (its anchors, path joints and runs along a beam's slot), a loop's
-anchors, a load's joint and anchor, and a placed or mounted item's address must be there, in the entry changed and in every other entry
-that had them before), and refuses a bad one by name with nothing written: `--json` gives the refusal as `{ "error": {
+anchors, a load's joint and anchor, a placed or mounted item's address, and an item's object and variant must be there, in the entry
+changed and in every other entry that had them before), against what the build reads (each number written as an
+expression must name rules of a set in the assembly's `uses` or an item's values, as cad check reads it, and keep
+within the field's bounds once worked out; and the build's own first steps, which expand the frame, its joins, panels,
+mounts, wire runs and guides, must not refuse it), and refuses a bad one by name with nothing written: `--json` gives the refusal as `{ "error": {
 "code", "message", "file", "path", "refs" } }`. `--dry-run` does it all and writes nothing. Done, it prints each change
 (`set frame.feet: "levelling" → "foot"`) and the checks; `--json` gives `{ "command", "file", "written", "dryRun",
 "changes": [{ "op", "path", "before", "after" }], "findings" }`, the findings in the kit's one shape. A generated
@@ -123,6 +128,10 @@ frame's own fields, or write it out with `cad frame <ref> --expand` first.
 | `edit.kind` | An assembly kind other than `fit` |
 | `frame.refused` | A generated frame the generator refuses (a portal with nothing holding its feet, an end-tap join its profile cannot take) |
 | `edit.address`, `edit.ambiguous`, `edit.generated` | An address nothing has, an id two lists share, a generated frame's part |
+| `edit.object` | An item's object, variant or assembly the project does not have (`no object "bsae" in boardbox (did you mean "base"?)`) |
+| `edit.rule` | A number cad check could not read: a name that is no item and no rule set in `uses` (`"abc"`, or `x1c.fit` where `uses` leaves out x1c), a rule its set does not have (`x1c has no rule "lift"`), or a value outside the field's bounds once worked out (a mass of `0 - x1c.layer`). Taking a set out of `uses` that an entry reads is refused the same way |
+| `edit.build` | What the build's own first steps refuse, as cad check would: a guide's stretch past its beam's end, a join of a kind there is none of. A step that needs a number only the build knows (an item's value) is left to cad check |
+| `var.unknown`, `var.referenced` | `cad remove <project>/<object> <variable>` of a variable that is not there, or one something reads (each listed in `refs`) |
 | `edit.part`, `edit.incomplete`, `edit.duplicate` | A name that is not in the assembly, an entry missing what it needs, an id already taken. A name the build makes counts as there only where an entry makes it, by its exact pattern: a repeated item's copies (`key-0`, `key-0-3`), a mounted item's mount (`psu-mount`), a panel's clips, hinges, leaves, handle and catch, a levelling foot's pad, a join's fitting (`y1-x1-bracket`), a wire's clips, a guide's parts (`g1-carriage-1`) and joints (`g1-1`, `door-hinge`). So `rail-3` is no name where `rail` is one beam |
 | `edit.referenced` | `cad remove` of what other entries name (each listed in `refs`) |
 | `edit.renumber` | `cad remove` of a guide while guides after it have no id of their own: they are named g1, g2 .. by place, so they would be renamed |
