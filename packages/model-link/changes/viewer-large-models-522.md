@@ -11,7 +11,9 @@ bump: minor
   so only the model's own limits apply (400,000 triangles, 200,000 corners).
 - `fromSTL(bytes, { limit })`: how many triangles to read. By default it still refuses more than a link holds
   (`LIMITS.triangles`), with the same message; a page that only shows and checks a model can read more
-  (`Infinity` for any).
+  (`Infinity` for any). A limit that is not a number of triangles (`NaN`, a negative number, text) is refused, rather
+  than taken as no limit. A text (ASCII) STL is read in far less memory: one of 99 MB in short lines (2.5 million
+  triangles) took 2.4 GB to turn away, enough to stop a browser tab, and now takes under a third of that.
 - `LIMITS.address`, 2,000,000: the most characters in a link's token.
 
 ### Changed
