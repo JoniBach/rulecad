@@ -425,7 +425,11 @@ test('guides: a belt X axis on a 2020 built by the edit commands, an MGN12H carr
     // gives the example CRLF line endings; the commands write LF, as every file the kit writes)
     const benchFile = path.join(path.dirname(ROOT_MODULES), 'examples/bench/projects/axes/assemblies/x-belt.json'),
       lf = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
-    assert.equal(lf(path.join(ws, 'projects/axes/assemblies/x-belt.json')), lf(benchFile));
+    // (a new assembly names the project's printer as "printer"; the bench example keeps its x1c, which works as before)
+    assert.equal(
+      lf(path.join(ws, 'projects/axes/assemblies/x-belt.json')).replace('"uses": ["printer"]', '"uses": ["x1c"]'),
+      lf(benchFile),
+    );
     // the same axis with its idler moved 12 mm across, and with its belt cut 22 mm long
     const dir = path.join(ws, 'projects/axes/assemblies');
     for (const n of ['x-moved', 'x-long']) fs.copyFileSync(path.join(dir, 'x-belt.json'), path.join(dir, `${n}.json`));

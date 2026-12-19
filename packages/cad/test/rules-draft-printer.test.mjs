@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { workspace } from './helpers.mjs';
+import { refusePrinterAsSetName } from '../lib/workspace.mjs';
 
 const kit = (name) => JSON.parse(fs.readFileSync(new URL(`../../rules/${name}.json`, import.meta.url), 'utf8'));
 const own = (ws, name) => JSON.parse(fs.readFileSync(path.join(ws, 'rules', `${name}.json`), 'utf8'));
@@ -24,7 +25,7 @@ test('cad rules draft printer writes the X1C shape, every figure an estimate to 
   const { ws, cad, done } = workspace();
   try {
     const said = cad('rules', 'draft', 'printer', 'mk3s');
-    assert.match(said, /rules\/mk3s\.json/);
+    assert.match(said, /rules[\\/]mk3s\.json/);
     assert.match(said, /cad set <project> printer=mk3s/);
     const set = own(ws, 'mk3s'),
       x1c = kit('x1c');
@@ -173,10 +174,15 @@ test("cad check reads the project's printer set against its schema, as it reads 
     fs.writeFileSync(path.join(ws, 'rules', 'mk4.json'), JSON.stringify(set, null, 2));
     const findings = cad.findings('check', 'other/part', '--json');
     assert.ok(
-      findings.some((x) => x.code === 'schema' && /rules\/mk4\.json/.test(x.text)),
+      findings.some((x) => x.code === 'schema' && /rules[\\/]mk4\.json/.test(x.text)),
       findings.map((x) => `${x.level} ${x.code} ${x.text}`).join('\n'),
     );
   } finally {
     done();
   }
+});
+
+test('refusePrinterAsSetName refuses "printer" as a rule set name with the code rules.name, and lets any other name by', () => {
+  assert.throws(() => refusePrinterAsSetName('printer'), { code: 'rules.name' });
+  assert.doesNotThrow(() => refusePrinterAsSetName('mk3s'));
 });
