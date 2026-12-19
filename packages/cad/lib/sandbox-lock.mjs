@@ -27,6 +27,9 @@ import { Console } from 'node:console';
 
 const deny = (what, why) => Object.assign(new Error(`designs can't ${what}: ${why}`), { code: 'design.sandbox' });
 
+// SIGKILL's number, the same everywhere Node runs, Windows too (libuv's own); node:os, which says so, is not loaded here
+const SIGKILL = 9;
+
 const shut = (o, k, value) => Object.defineProperty(o, k, { value, writable: false, configurable: false });
 
 // The code that asks the CommonJS loader for a module: the first frame of the call's stack that is none of Node's own
@@ -154,6 +157,10 @@ export function shutWebClient() {
  * read, by loadEnvFile or a source map that setSourceMapsEnabled lets Node read; whether a path is there, by chdir).
  */
 export function shutProcess() {
+  const kill = process._kill, // (process.kill's own: process.kill calls it by name, and it is taken away below)
+    reallyExit = process.reallyExit,
+    own = process,
+    pid = process.pid; // (each taken now: what the design sets later can't point the stop at another process)
   for (const k of [
     'getBuiltinModule',
     'binding',
@@ -173,8 +180,21 @@ export function shutProcess() {
   ]) {
     if (k in process) shut(process, k, undefined);
   }
-  // and process.exit ends the process however the design changes process: it calls reallyExit, kept as it is
-  shut(process, 'reallyExit', process.reallyExit);
+  // and process.exit ends the process however the design changes process: it calls reallyExit, kept here. It stops the
+  // process outright, without Node's own ending: on Node 24 that ending can wait for ever on V8's helper threads, a
+  // compile running on one when the process exits (nodejs/node#64274), and it came most often just here, a process
+  // that loaded the WASM the sandbox loads and ended a moment after (issue #798). The command then waited the design's
+  // whole time limit, an hour, for a process that had sent its reply. What this process sends goes by file descriptor
+  // and is written in full before it returns (writeAll), so nothing is lost; the command reads the reply whatever the
+  // end (sandbox.mjs). (Where the stop is refused, Node's own exit, as before.)
+  shut(process, 'reallyExit', function stopNow(code) {
+    try {
+      call(kill, own, [pid, SIGKILL]);
+    } catch {
+      // (Node's own ending, below)
+    }
+    return call(reallyExit, own, [code]);
+  });
 }
 
 // A wait of a millisecond, where a write would block for long (a pipe Node has made non-blocking: older Node makes

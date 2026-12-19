@@ -119,6 +119,7 @@ export const MINUTES = {
   'packages/flexures/test/material-and-margin.test.mjs': 0.4,
   'packages/cad/test/assembly-fits-defects.test.mjs': 0.4,
   'packages/cad/test/overlap-seams.test.mjs': 0.4,
+  'packages/cad/test/exit-hang.test.mjs': 0.4, // (an estimate, new with issue #798: 23 s on a laptop)
   'packages/cad/test/sandbox-reply.test.mjs': 0.3,
   'packages/cad/test/sandbox.test.mjs': 0.3,
   'packages/cad/test/blind-join-key.test.mjs': 0.3,
@@ -147,6 +148,8 @@ const WARN = 0.5; // the minutes past which a quick file is named in a warning: 
  * minutes. So a file in the table may take twice the most seen before it is stopped, and a quick one six times. A file
  * that hangs early in its part (packages/cad/test/board-sandbox.test.mjs, 1.1 in the table, hung 75 to 95 seconds into
  * its part five times in December 2026) is stopped ten minutes in, where the job's own limit stopped it at 50.
+ * (Its cause, found with the limits' help: on Node 24 a process that ends by process.exit can wait for ever on V8's
+ * helper threads, nodejs/node#64274; cad and its sandbox no longer end that way, packages/cad/test/exit-hang.test.mjs.)
  * The nightly run of the slowest tests (--slow) gives every file SLOW_LIMIT: its slowest files took 79 minutes each
  * on macOS (run 49130806610, the bench quadruped's two), and that job's own limit is 180.
  */

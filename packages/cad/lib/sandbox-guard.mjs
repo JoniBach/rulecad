@@ -36,7 +36,13 @@ const end = () => {
       // (it has ended already)
     }
   }
-  process.exit(0);
+  // and stops itself outright, not by process.exit, which on Node 24 can wait for ever on V8's helper threads
+  // (nodejs/node#64274, issue #798): nobody reads how it ended, only that it has
+  try {
+    process.kill(process.pid, 'SIGKILL');
+  } catch {
+    process.exit(0);
+  }
 };
 process.stdin.on('end', end);
 process.stdin.on('close', end);

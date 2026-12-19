@@ -100,6 +100,39 @@ const done = (o) => {
   writeAll(1, JSON.stringify(o));
   exit(0);
 };
+// A design that failed: its error, as the reply (or, where what it threw can't even be read, that it failed)
+const failed = (e) => {
+  let error;
+  try {
+    error = errorOf(e);
+  } catch {
+    error = {
+      message: 'the design failed with something that is not an error and could not be read',
+      code: 'design.run',
+    };
+  }
+  done({ error });
+};
+const errorOf = (e) => {
+  const line = lineOf(e, js);
+  return {
+    message: String(e?.message || String(e)), // (a string, whatever the design made its message)
+    ...(line ? { line } : {}),
+    ...(e?.name === 'SyntaxError' ? { syntax: true } : {}),
+    code:
+      e?.code && typeof e.code === 'string' && !/^ERR_/.test(e.code)
+        ? e.code
+        : e?.code === 'ERR_ACCESS_DENIED'
+          ? 'design.sandbox'
+          : 'design.run',
+    ...(e?.code === 'ERR_ACCESS_DENIED' && e.resource ? { resource: String(e.resource) } : {}),
+  };
+};
+// An error the design throws where main doesn't return it (from a timer, or a promise it didn't wait for) is its error
+// too, replied and ended by process.exit, which shutProcess keeps. Left to Node, the process would end by Node's own
+// ending for an uncaught error, which can wait for ever just as process.exit's can (nodejs/node#64274, issue #798), and
+// the command would wait the design's whole time limit for a process that had nothing more to say
+process.on('uncaughtException', failed);
 try {
   shutLoader(process.env.CAD_SANDBOX_PROJECT); // (the CommonJS loader: no design reaches Node's own modules by it)
   const mod = await import(js);
@@ -147,19 +180,5 @@ try {
     });
   } else done({ parts: named(made, meta).map(({ geometry, ...p }) => ({ ...p, solid: faces(geometry) })), ...found });
 } catch (e) {
-  const line = lineOf(e, js);
-  done({
-    error: {
-      message: e?.message || String(e),
-      ...(line ? { line } : {}),
-      ...(e?.name === 'SyntaxError' ? { syntax: true } : {}),
-      code:
-        e?.code && typeof e.code === 'string' && !/^ERR_/.test(e.code)
-          ? e.code
-          : e?.code === 'ERR_ACCESS_DENIED'
-            ? 'design.sandbox'
-            : 'design.run',
-      ...(e?.code === 'ERR_ACCESS_DENIED' && e.resource ? { resource: e.resource } : {}),
-    },
-  });
+  failed(e);
 }
