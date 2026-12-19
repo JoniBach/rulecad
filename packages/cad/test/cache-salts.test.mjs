@@ -1,8 +1,10 @@
-// What cad's slow caches are keyed by (issue #419).
-// - An optimisation's densities (.cache/densities) are kept by the solver's code: topopt's file down to its
-//   '// ---------- shapes from results ----------' line. The virtual temperature, which decides every result with
+// What cad's slow caches are keyed by (issues #419 and #494).
+// - An optimisation's densities (.cache/densities) are kept by the solver's code. That was topopt's file down to its
+//   '// ---------- shapes from results ----------' line: the virtual temperature, which decides every result with
 //   voids: 'prevented', sat below that line, so a change to it kept the old densities; and the code was hashed with its
-//   comments, so rewording one threw away minutes of solving.
+//   comments, so rewording one threw away minutes of solving. Since topopt is in modules (#494), it is the modules that
+//   decide the densities, by file name: regions.mjs and optimise.mjs and every module they import; draw.mjs, which only
+//   draws a result, is not among them.
 // - A lamina's slow stages (.cache/stages) were keyed by flexures' and fea's code only, so an upgrade of manifold-3d
 //   or JSCAD, or a change to fixings or gears (which flexures calls), read results the old code had made.
 // Run here, in this process, on a workspace of its own.
@@ -12,10 +14,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { remove } from './helpers.mjs';
 
-const MARK = '// ---------- shapes from results ----------';
-let ws, optimise, design, topoptText, require;
+let ws, optimise, design, topoptDir, require;
 before(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-cache-salts-'));
   fs.writeFileSync(path.join(ws, 'cad.config.json'), '{}');
@@ -23,81 +25,93 @@ before(async () => {
   process.env.CAD_WORKSPACE = ws;
   optimise = await import('../lib/optimise.mjs');
   design = await import('../lib/design.mjs');
-  topoptText = fs.readFileSync(new URL(import.meta.resolve('@rulecad/topopt')), 'utf8');
+  topoptDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/topopt')));
   require = createRequire(import.meta.url);
 });
 after(() => remove(ws));
 
-// topopt's top-level functions, each with its text (down to the next top-level declaration or comment)
-function topLevel(text) {
-  const out = new Map(),
-    lines = text.split('\n');
-  let name = null,
-    body = [];
-  const close = () => name && out.set(name, body.join('\n'));
-  for (const line of lines) {
-    const m = /^(?:export )?(?:async )?(?:function\*? ?|const |let )([A-Za-z_$][\w$]*)/.exec(line);
-    if (m || /^(?:\/\/|\/\*\*|import )/.test(line)) {
-      close();
-      name = m ? m[1] : null;
-      body = [];
-    }
-    if (name) body.push(line);
-  }
-  close();
-  return out;
-}
-
-test("every function topopt's model() calls, and those they call, is in the code the densities are kept by", () => {
-  const fns = topLevel(topoptText),
-    solver = optimise.densityCode().solver;
-  assert.ok(fns.has('model') && fns.has('virtualTemperature'), 'the file is read as functions');
-  const reached = new Set(['model']),
-    todo = ['model'];
-  while (todo.length) {
-    // (calls only, outside comments: `spec.voids` and a comment that names a function are not calls)
-    const body = fns.get(todo.pop()).replace(/\/\/.*$/gm, '');
-    for (const name of fns.keys())
-      if (!reached.has(name) && new RegExp(`(?<![.\\w$])${name.replace(/\$/g, '\\$')}\\s*\\(`).test(body)) {
-        reached.add(name);
-        todo.push(name);
-      }
-  }
-  assert.ok(reached.has('virtualTemperature'), 'model() calls virtualTemperature');
-  const missing = [...reached].filter((name) => !new RegExp(`(?:function\\*? ?|const |let )${name}\\b`).test(solver));
-  assert.deepEqual(missing, [], `called by model() but below the ${MARK} line`);
-});
-
-// densityCode with topopt's file read as `text`, and every other module as it is
-const codeWith = (text, seen = []) =>
+// One of topopt's modules as it is, by its file name
+const topoptFile = (file) => fs.readFileSync(new URL(file, import.meta.resolve('@rulecad/topopt')), 'utf8');
+// densityCode with some of topopt's modules read as edited (file name: text), every other module as it is; seen
+// gathers the names of the modules read
+const codeWith = (edited = {}, seen = []) =>
   optimise.densityCode((m) => {
     seen.push(m);
-    return m === '@rulecad/topopt' ? text : fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8');
+    const file = /^@rulecad\/topopt\/(.+)$/.exec(m)?.[1];
+    return file in edited ? edited[file] : optimise.moduleSource(m);
   });
+// a module with one piece of its text replaced, failing if the piece is not found
+const edit = (file, was, now) => {
+  const text = topoptFile(file);
+  assert.ok(text.includes(was), `${file} holds ${JSON.stringify(was)}`);
+  return { [file]: text.replace(was, now) };
+};
+
+test("the densities are kept by every module of topopt's that decides them, and by none that only draws a result", () => {
+  const seen = [];
+  codeWith({}, seen);
+  const read = seen.filter((m) => m.startsWith('@rulecad/topopt/')).map((m) => m.slice('@rulecad/topopt/'.length));
+  // discretise and optimise, and what they call: the model (and the virtual temperature in it), the filters, the
+  // method of moving asymptotes and how messages write values
+  for (const file of ['regions.mjs', 'optimise.mjs', 'model.mjs', 'filters.mjs', 'mma.mjs', 'words.mjs'])
+    assert.ok(read.includes(file), `${file} is in the densities key`);
+  assert.ok(!read.includes('draw.mjs'), 'draw.mjs, which only draws a result, is not');
+  // every module of the package is one or the other: a module added to topopt is read by one key or the other
+  const modules = fs
+    .readdirSync(topoptDir)
+    .filter((f) => f.endsWith('.mjs') && !['test.mjs', 'topopt.mjs'].includes(f));
+  assert.deepEqual(modules.filter((f) => !read.includes(f)).sort(), ['draw.mjs']);
+  // and the key reads them as they run: the same as from the files
+  const problem = { size: [40, 20], volume: 0.4 };
+  assert.equal(optimise.densitiesKey(problem, codeWith()), optimise.densitiesKey(problem));
+});
 
 test('rewording comments in the solver, or adding blank lines, keeps the densities key', () => {
   const problem = { size: [40, 20], volume: 0.4 },
-    seen = [],
-    was = optimise.densitiesKey(problem, codeWith(topoptText, seen));
-  assert.ok(seen.includes('@rulecad/topopt'), "the solver's code is read through the reader given");
-  assert.equal(was, optimise.densitiesKey(problem), 'the same as from the file');
-  const reworded = topoptText
+    was = optimise.densitiesKey(problem, codeWith());
+  const model = topoptFile('model.mjs');
+  const reworded = model
     .replace('export function model(', '// a new note on the model\n\nexport function model(')
     .replace(' * The virtual temperature (', ' * The virtual temperature, reworded (')
     .replace(/\n(\s*)\/\/ ([^\n]*)/, '\n$1// reworded: $2');
-  assert.notEqual(reworded, topoptText);
-  assert.equal(optimise.densitiesKey(problem, codeWith(reworded)), was);
+  assert.notEqual(reworded, model);
+  assert.equal(optimise.densitiesKey(problem, codeWith({ 'model.mjs': reworded })), was);
 });
 
-test('a change to the virtual temperature, or to model(), moves the densities key', () => {
+test('a change to the virtual temperature, to model(), or to any module the solver imports moves the densities key', () => {
   const problem = { size: [40, 20], volume: 0.4 },
-    was = optimise.densitiesKey(problem, codeWith(topoptText));
-  const vt = topoptText.replace('{ ks = 1e-4, p = 8 } = {}', '{ ks = 2e-4, p = 8 } = {}');
-  assert.notEqual(vt, topoptText, 'the virtual temperature is found');
-  assert.notEqual(optimise.densitiesKey(problem, codeWith(vt)), was);
-  const m = topoptText.replace('export function model(spec, {', 'export function model(spec, { extra, ');
-  assert.notEqual(m, topoptText, 'model() is found');
-  assert.notEqual(optimise.densitiesKey(problem, codeWith(m)), was);
+    was = optimise.densitiesKey(problem, codeWith());
+  const changed = [
+    edit('model.mjs', '{ ks = 1e-4, p = 8 } = {}', '{ ks = 2e-4, p = 8 } = {}'),
+    edit('model.mjs', 'export function model(spec, {', 'export function model(spec, { extra, '),
+    edit('regions.mjs', 'export function discretise(p) {', 'export function discretise(p, extra) {'),
+    edit(
+      'mma.mjs',
+      'export function mma({ n, m, xmin, xmax, move = 0.5 }) {',
+      'export function mma({ n, m, xmin, xmax, move = 0.4 }) {',
+    ),
+    edit(
+      'words.mjs',
+      'export const fmt = (n) => String(Number(n.toFixed(2)));',
+      'export const fmt = (n) => String(Number(n.toFixed(3)));',
+    ),
+  ];
+  for (const c of changed) assert.notEqual(optimise.densitiesKey(problem, codeWith(c)), was, Object.keys(c)[0]);
+});
+
+test('a change to draw.mjs, which only draws a result, keeps the densities key, but not the key of the shape drawn', () => {
+  const problem = { size: [40, 20], volume: 0.4 },
+    was = optimise.densitiesKey(problem, codeWith());
+  const drawn = edit(
+    'draw.mjs',
+    '{ smooth = 4, iso = 0.5, overhang } = {}',
+    '{ smooth = 5, iso = 0.5, overhang } = {}',
+  );
+  assert.equal(optimise.densitiesKey(problem, codeWith(drawn)), was);
+  // the shape's key (and a part's analysis's) reads topopt whole: every module, draw.mjs among them
+  const whole = optimise.moduleSource('@rulecad/topopt');
+  for (const file of fs.readdirSync(topoptDir).filter((f) => f.endsWith('.mjs') && f !== 'test.mjs'))
+    assert.ok(whole.includes(topoptFile(file)), `${file} is in the shape's key`);
 });
 
 // a package's installed version, wherever npm put it

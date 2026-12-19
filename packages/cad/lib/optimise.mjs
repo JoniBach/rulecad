@@ -43,8 +43,46 @@ import { codeOnly } from './code-text.mjs';
 import { backendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay
 import { grid as makeGrid, analyse, positions, besideHolds } from '@rulecad/fea';
 
-const VERSION = 2,
-  source = (m) => fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8'); // the solver's code: a change remakes results
+const VERSION = 2;
+// A module's text by its name, for the keys of the slow results below (a change to the code makes them again): a
+// package's main module ('@rulecad/fea'), one of its exported paths ('@rulecad/fea/threads'), or one of topopt's
+// modules by its file name ('@rulecad/topopt/model.mjs', read from beside its main module, as it is not exported).
+// topopt by its name alone is every one of its modules, each file's name with its text: its main module only gathers
+// the others, so its own text would not change with theirs
+const source = (m) => {
+  if (m === '@rulecad/topopt')
+    return topoptModules(['topopt.mjs'])
+      .map(([file, text]) => `${file}\n${text}`)
+      .join('\n');
+  const beside = /^(@rulecad\/topopt)\/([\w-]+\.mjs)$/.exec(m);
+  return fs.readFileSync(
+    beside ? new URL(beside[2], import.meta.resolve(beside[1])) : new URL(import.meta.resolve(m)),
+    'utf8',
+  );
+};
+// topopt's modules reached from the given ones through their imports of each other (from './x.mjs'), each file's name
+// with its text, in order of name
+const IMPORTS_BESIDE = /^(?:import|export)\b[^;]*?\bfrom '\.\/([\w-]+\.mjs)'/gm;
+function topoptModules(roots, read = source) {
+  const found = new Map(),
+    todo = [...roots];
+  while (todo.length) {
+    const file = todo.shift();
+    if (found.has(file)) continue;
+    const text = read(`@rulecad/topopt/${file}`);
+    found.set(file, text);
+    for (const [, next] of text.matchAll(IMPORTS_BESIDE)) todo.push(next);
+  }
+  return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+// The modules that decide an optimisation's densities: discretise's (regions.mjs) and optimise's (optimise.mjs), and
+// every module they import. topopt's draw.mjs, which only draws a result, is imported by none of them
+const SOLVER = ['regions.mjs', 'optimise.mjs'];
+/**
+ * A module's text as the keys of cad's slow results read it: '@rulecad/topopt' is every one of topopt's modules.
+ * @param {string} m a module's name ('@rulecad/fea', '@rulecad/topopt', '@rulecad/topopt/draw.mjs') @returns {string}
+ */
+export const moduleSource = (m) => source(m);
 export const problemFile = (project, name) =>
   path.join(paths.project(project), 'problems', `${plainName(name, 'problem name')}.json`); // (a name from a design's file: never ../)
 export const hasProblem = (project, ref) => host.exists(problemFile(project, String(ref).split(':')[0]));
@@ -727,21 +765,22 @@ const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).dige
  * optimised(), as its own text is part of the densities key (densityCode).
  */
 export const ownResults = () => noLinksOut([paths.cache('optimise'), paths.cache('densities')]);
-// The solver's share of topopt's file: the code above this line, which decides the densities (all model() calls, the
-// virtual temperature among them: cache-salts.test.mjs holds it so); below it, only how a shape is drawn from them
-const SHAPES_FROM_RESULTS = '// ---------- shapes from results ----------';
 /**
- * The code an optimisation's densities are made by, each piece by name: this file's VERSION, topopt's solver (its file
- * up to its shapes from results), the FE's code and its threads backend (the solver's products), and cad's own code
+ * The code an optimisation's densities are made by, each piece by name: this file's VERSION, topopt's solver (each of
+ * its modules that decide the densities, by file name: regions.mjs and optimise.mjs and every module they import,
+ * cache-salts.test.mjs holds it so), the FE's code and its threads backend (the solver's products), and cad's own code
  * that readies the problem for the solver (holdEmpty, and optimised, which calls it). Drawing a shape from the
- * densities is not in it. Each is the code without its comment lines and blank lines (codeOnly), so rewording a
- * comment keeps the densities, and any change to the code optimises again.
- * @param {(module: string) => string} [read] reads a module's text by its name (tests read an edited copy)
+ * densities (topopt's draw.mjs) is not in it. Each is the code without its comment lines and blank lines (codeOnly),
+ * so rewording a comment keeps the densities, and any change to the code optimises again.
+ * @param {(module: string) => string} [read] reads a module's text by its name, as '@rulecad/fea' or
+ *   '@rulecad/topopt/model.mjs' (tests read an edited copy)
  * @returns {{ version: number, solver: string, fea: string, threads: string, cad: string }}
  */
 export const densityCode = (read = source) => ({
   version: VERSION,
-  solver: codeOnly(read('@rulecad/topopt').split(SHAPES_FROM_RESULTS)[0]),
+  solver: topoptModules(SOLVER, read)
+    .map(([file, text]) => `${file}\n${codeOnly(text)}`)
+    .join('\n'),
   fea: codeOnly(read('@rulecad/fea')),
   threads: codeOnly(read('@rulecad/fea/threads')),
   cad: codeOnly(`${holdEmpty.toString()}\n${optimised.toString()}`),

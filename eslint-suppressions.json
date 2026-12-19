@@ -685,17 +685,40 @@
       "count": 3
     }
   },
+  "packages/topopt/draw.mjs": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "packages/topopt/filters.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/topopt/model.mjs": {
+    "complexity": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "packages/topopt/optimise.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/topopt/regions.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    }
+  },
   "packages/topopt/test.mjs": {
     "no-shadow": {
       "count": 9
-    }
-  },
-  "packages/topopt/topopt.mjs": {
-    "complexity": {
-      "count": 8
-    },
-    "no-shadow": {
-      "count": 4
     }
   },
   "packages/variables/test.mjs": {

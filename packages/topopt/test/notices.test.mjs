@@ -19,6 +19,13 @@ test('topopt ships under MIT alone: no GPL note, and nothing it packs says part 
     }),
   )[0].files.map((f) => f.path.replace(/\\/g, '/'));
   assert.ok(packed.includes('topopt.mjs'), 'topopt.mjs is packed');
+  // and every module it gathers (it only re-exports them, since issue #494), but not the tests
+  const gathered = [
+    ...fs.readFileSync(new URL('../topopt.mjs', import.meta.url), 'utf8').matchAll(/from '\.\/([\w-]+\.mjs)'/g),
+  ];
+  assert.ok(gathered.length >= 6, 'topopt.mjs gathers its modules');
+  for (const [, file] of gathered) assert.ok(packed.includes(file), `${file} is packed`);
+  assert.ok(!packed.includes('test.mjs'), 'the tests are not packed');
   assert.ok(!packed.includes('THIRD-PARTY.md'), 'no THIRD-PARTY.md: nothing in the package is anyone else’s code');
   assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).license, 'MIT');
   // (the CHANGELOG and the README's Licence section keep the history: which earlier versions carried the translation)

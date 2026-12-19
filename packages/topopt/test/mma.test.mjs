@@ -183,12 +183,17 @@ test('the step after a limit was let go: its multiplier comes down from past the
   assert.ok(Math.abs(x[0] - 0.05) > 1e-3 || Math.abs(x[1] - 0.95) > 1e-3, 'the limit holds the step back');
 });
 
-test("topopt.mjs carries none of the working names of Svanberg's MATLAB subproblem solver", () => {
+test("topopt's modules carry none of the working names of Svanberg's MATLAB subproblem solver", () => {
   // The names below are those of subsolv.m, which the old code followed line for line; the rewrite, from the papers,
-  // has its own
-  const code = fs.readFileSync(new URL('../topopt.mjs', import.meta.url), 'utf8');
-  const names = ['zzz', 'plam', 'qlam', 'gvec', 'GG', 'delx', 'dellam', 'diagx', 'diaglamyi', 'steg', 'resinew'];
-  const found = names.filter((w) => new RegExp(`\\b${w}\\b`).test(code));
-  assert.deepEqual(found, [], `topopt.mjs still holds ${found.join(', ')}`);
-  assert.doesNotMatch(code, /mmasub|subsolv/, 'topopt.mjs names the MATLAB code it no longer follows');
+  // has its own. (Every module of the package: mma.mjs holds the method since topopt.mjs was split, issue #494)
+  const dir = new URL('../', import.meta.url),
+    modules = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'test.mjs');
+  assert.ok(modules.includes('mma.mjs'), 'the method of moving asymptotes is in mma.mjs');
+  for (const file of modules) {
+    const code = fs.readFileSync(new URL(file, dir), 'utf8');
+    const names = ['zzz', 'plam', 'qlam', 'gvec', 'GG', 'delx', 'dellam', 'diagx', 'diaglamyi', 'steg', 'resinew'];
+    const found = names.filter((w) => new RegExp(`\\b${w}\\b`).test(code));
+    assert.deepEqual(found, [], `${file} still holds ${found.join(', ')}`);
+    assert.doesNotMatch(code, /mmasub|subsolv/, `${file} names the MATLAB code it no longer follows`);
+  }
 });

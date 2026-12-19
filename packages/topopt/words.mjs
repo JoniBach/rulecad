@@ -1,0 +1,10 @@
+// How topopt writes the values and figures its refusals and warnings give, shared by its modules.
+// A value as a message gives it back: "none given" for a missing one
+export const got = (v) => (v === undefined || v === null ? 'none given' : typeof v === 'string' ? `"${v}"` : String(v));
+
+export const fmt = (n) => String(Number(n.toFixed(2)));
+// (a travel to two significant figures: a mechanism that barely moves may move a hundredth of a millimetre)
+export const fmtTravel = (n) => String(Number(n.toPrecision(2)));
+// To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
+export const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
+  down2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
