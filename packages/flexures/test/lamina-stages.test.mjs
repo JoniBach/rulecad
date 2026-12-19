@@ -324,21 +324,25 @@ test("resultOf: lamina()'s result made from the mechanism", async () => {
 
 // ---------- the whole pipeline against the snapshot made before the split ----------
 const SNAPSHOT = new URL('./lamina-stages.snapshot.json', import.meta.url);
-const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
+// Numbers are rounded to 5 decimals first: the last bits of a float differ between processors and systems, and this
+// snapshot has to hold on every one CI runs on. A change the split could make is far larger than that.
+const round = (_k, v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1e5) / 1e5 || 0 : v);
+const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x, round)).digest('hex');
 const sorted = (o) =>
   Object.fromEntries(
     Object.entries(o)
       .filter(([k]) => !['level', 'code', 'text'].includes(k))
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
+const rounded = (x) => JSON.parse(JSON.stringify(x, round));
 async function snapshotOf(spec) {
   const r = await lamina(spec);
   return {
     findings: r.findings.map((x) => ({ level: x.level, code: x.code, text: x.text, values: digest(sorted(x)) })),
-    volume: measureVolume(r.parts.body),
-    box: measureBoundingBox(r.parts.body),
+    volume: rounded(measureVolume(r.parts.body)),
+    box: rounded(measureBoundingBox(r.parts.body)),
     mesh: digest(r.parts.body.polygons.map((p) => p.vertices)),
-    energy: r.energy,
+    energy: rounded(r.energy),
     frames: digest(r.frames),
     planned: digest(r.planned),
     mechanism: digest(r.mechanism),
