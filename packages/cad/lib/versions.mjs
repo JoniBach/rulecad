@@ -392,24 +392,20 @@ const ENGINE_LIBS = [
   '@tscircuit/checks',
   'schematic-symbols',
 ];
-// (the autorouter is installed on its own, beside pcb, and only boards with connections left to route need it: one that
-// isn't installed is named as such, and a board that needs it says so when it is built)
 /**
- * A board library's version as the engine records it, or 'not installed'.
- * @param {string} name the package's name
- * @param {string} from where to look from (a file URL)
+ * The libraries that route, place and check a board, each with its version, as the engine's identity records them. A
+ * library pcb names as a peer (the autorouter, installed on its own beside pcb, and only for boards that leave
+ * connections to it) is recorded at the version pcb names: pcb routes with that version and no other (its loadRouter
+ * refuses another), so the identity, and with it every cached board and the engine a release records, is the same
+ * whether the autorouter is installed or not. The others are pcb's own dependencies, recorded as installed.
+ * @param {string} [pcb] where @rulecad/pcb's entry point is (a file URL)
+ * @param {(name: string, from: string) => string} [version] a library's installed version (a test passes its own)
  * @returns {string}
  */
-export function engineLibVersion(name, from) {
-  try {
-    return packageVersion(name, from);
-  } catch (e) {
-    if (e?.code === 'MODULE_NOT_FOUND' || e?.code === 'ERR_MODULE_NOT_FOUND') return 'not installed';
-    throw e;
-  }
+export function engineLibs(pcb = import.meta.resolve('@rulecad/pcb'), version = packageVersion) {
+  const peers = JSON.parse(fs.readFileSync(new URL('package.json', pcb), 'utf8')).peerDependencies || {};
+  return ENGINE_LIBS.map((n) => `${n}@${peers[n] ?? version(n, pcb)}`).join(' ');
 }
-const engineLibs = () =>
-  ENGINE_LIBS.map((n) => `${n}@${engineLibVersion(n, import.meta.resolve('@rulecad/pcb'))}`).join(' ');
 const engineHash = (code) =>
   crypto.createHash('sha256').update(`${code.trimEnd()}\n${engineLibs()}`).digest('hex').slice(0, 16);
 // The board engine's code: @rulecad/pcb's modules, and @rulecad/smooth's, which a board's build runs too (smoothing its
