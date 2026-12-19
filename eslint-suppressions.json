@@ -630,10 +630,10 @@
   },
   "packages/pcb/pcb.mjs": {
     "complexity": {
-      "count": 5
+      "count": 4
     },
     "no-shadow": {
-      "count": 20
+      "count": 18
     }
   },
   "packages/pcb/test.mjs": {
@@ -643,10 +643,10 @@
   },
   "packages/printcheck/printcheck.mjs": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "no-shadow": {
-      "count": 6
+      "count": 2
     }
   },
   "packages/printcheck/test.mjs": {

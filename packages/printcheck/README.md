@@ -102,3 +102,8 @@ Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
 (`{ gaps, tjunctions, hairlines, flipped }`), `flipped(triangles)` (the faces turned inside out, by their places),
 `shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement) and
 `ledges(polys, held, under)` (how far an underside reaches past its last support).
+
+To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()` runs them), `PART_CHECKS`
+(those run on each part printed), `printContext(model, printer, options)` (what the checks read; it refuses a printer
+it can't read, as `check()` does) and `notedTicks(findings)` (the last step, which turns a tick another finding
+contradicts into a note).
