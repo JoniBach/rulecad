@@ -703,11 +703,6 @@
       "count": 1
     }
   },
-  "packages/topopt/optimise.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/topopt/regions.mjs": {
     "complexity": {
       "count": 1

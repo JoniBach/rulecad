@@ -467,6 +467,36 @@ the problems the comments in `test.mjs` give. Both papers are listed under Refer
 
 Its gradients agree with finite differences through the filter and the projection.
 
+## Adding a strategy
+
+`optimise` is one loop over a strategy's steps, in `optimise.mjs`. There are five strategies, one for each kind of
+problem: the lightest layout under a stress limit (`lightestLayout`), a mechanism (`mechanismTravel`), the worst of a
+robust mechanism's three copies (`worstOfThree`), the stiffest part with its voids prevented (`ventedStiffest`) and
+the stiffest part that fills a volume, by the optimality criteria (`optimalityCriteria`). The loop counts the steps,
+tells `onStep`, and stops when the strategy says to; the strategy analyses the design and moves it.
+
+A strategy is a function of the run's context (the problem, the model, its cells and free cells, the volume to fill)
+that keeps its own state (its optimiser, multipliers, scales and arrays) and gives:
+
+- `initial`: the density the free cells start at;
+- `step(state)`: one step. It reads the loop's state (the design `x`, which it must not change, the sharpness `beta`,
+  the step, the steps since the sharpness changed, and the figures so far in `history`) and gives the step's record:
+  `figure` (the number kept in `history` for the step), `compliance`, `report` (more for `onStep`) and `x`, the next
+  design as a new array (none when the step does not move it), with `converged`, `stop` or a new `beta` when the step
+  decides one;
+- `running(state)` and `steps(state)`: whether to take another step, and the step count `onStep` reports;
+- `next(state, change, record)`: after a step that moved the design, a new `beta`, or `stop`; most strategies use the
+  shared `settles` (sharpen when the design settles, stop when it stops changing);
+- optionally `finish()`, an earlier design to keep in place of the last, and `firstTravel()`, a mechanism's first
+  travel.
+
+Add it to `STRATEGIES` and choose it by its kind in `problemOf`. Every array the model gives (`physical`, `evaluate`,
+`volumeGradient`, `drawn`) is a new one, so a strategy can analyse as many copies of the design as it needs, in any
+order, and keep what it is given. The one thing carried between the model's calls is the solver's start (it starts
+from the last answer, which can move an iterative solve's last figures), so analyse the copies in the same order each
+step. `test/history.test.mjs` holds one problem of each strategy, every step, to 6 significant figures: a change that
+should not move any number must leave them all as recorded.
+
 ## Glossary
 
 - **Compliance:** the load times how far it moves (N·mm); the inverse of stiffness.

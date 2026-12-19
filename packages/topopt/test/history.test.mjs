@@ -1,5 +1,7 @@
-// Three small problems optimised step by step, their whole histories held to the bit (issue #494): the stiffest part
-// that fills a volume, a mechanism, and a solid part whose voids are kept open to the outside. Each history (every
+// Five small problems optimised step by step, their whole histories held to the bit, one for each of optimise's
+// strategies: the stiffest part that fills a volume (by the optimality criteria), a mechanism, a solid part whose voids
+// are kept open to the outside (issue #494), the lightest part under a stress limit and the worst of a robust
+// mechanism's three copies under a strain limit (issue #495, recorded before each strategy became a step of its own). Each history (every
 // step's figures and densities, then the result's densities, compliance and figures) is kept as a digest, so a change
 // that moves any number fails here. The numbers are held to 6 significant figures: the last bits of a result differ
 // between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a digest of the
@@ -54,6 +56,8 @@ const RECORDED = {
   compliance: '3b68de7aae5be0f46e5be3f606a52466efb9b56cbd6672535ebb7b48f211e03b',
   mechanism: 'dd6d5cbfbcd2d5cc31efd146bad2439f97e8aed20e4320b47dd779001444b62f',
   vent: '7136d8a4f65f2a3c02ab97b4c2a7bdbcfbad2e714583dd54133cd3c7bfc2d48f',
+  lightest: 'e9a75c6adb3818e25637e0b9924e0846164b0d6e211d870fb347001563f4b9e9',
+  worst: 'feac6822196b34ac6ce9c96deabf19019ac4d3044d1524f41169d9035355689c',
 };
 
 const PROBLEMS = {
@@ -113,6 +117,38 @@ const PROBLEMS = {
     volume: 0.45,
     voids: 'prevented',
     steps: 30,
+  },
+  // The tests' cantilever under a stress limit of 20 MPa, its first 40 steps (long before it settles)
+  lightest: {
+    space: { at: [30, 10], size: [60, 20] },
+    supports: [{ at: [0, 10], size: [0.1, 20] }],
+    loads: [{ at: [60, 10], r: 2, force: [0, -50] }],
+    keep: [{ at: [58, 10], size: [4, 4] }],
+    material: { E: 2680, nu: 0.36 },
+    thickness: 2,
+    cell: 2,
+    stress: 20,
+    filter: 4.5,
+    steps: 40,
+  },
+  // The force inverter above in PLA, robust under a strain limit of 0.15%: its first ten steps, as the mechanism's
+  worst: {
+    space: { at: [20, 10], size: [40, 20] },
+    cell: 2,
+    volume: 0.3,
+    filter: 3,
+    material: { E: 2680, nu: 0.36 },
+    thickness: 4,
+    supports: [
+      { at: [1, 1], size: [2, 2] },
+      { at: [1, 19], size: [2, 2] },
+    ],
+    loads: [{ at: [1, 10], size: [2, 4], force: [10, 0] }],
+    input_spring: 0.268,
+    output: { at: [39, 10], size: [2, 4], direction: [-1, 0], spring: 0.268 },
+    robust: true,
+    strain: 0.0015,
+    steps: 10,
   },
 };
 
