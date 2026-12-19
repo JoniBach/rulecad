@@ -60,9 +60,16 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 2. Change, then check, preview and look, as for a new part. Change values with `npx cad set <project>/<object>
    name=value` and assemblies with `npx cad add fit|joint|item|beam|pose|fasten|join|guide|load …`, `npx cad set
    <project>/<assembly> x1.at=… joins.0.kind=…`, `npx cad move` and `npx cad remove`: they keep the file's layout and
-   refuse an edit that breaks it, naming why and writing nothing. Make a project with `npx cad new <project>` and an
-   assembly with `npx cad new <project>/<assembly> --assembly` (`--frame box --inside … --profile …` for a frame), and
-   change a project's own fields with `npx cad set <project> material=PETG`. Write project and assembly files with
+   refuse an edit that the next `cad check` would refuse, naming why, with the file and the place in it, and writing
+   nothing: a name that is not there (an item, a part, a beam, a joint, the project's object or variant), a number the
+   check cannot read (a rule its set does not have, or a set the assembly's `uses` leaves out), a value outside its
+   field's bounds, and what the build's own first steps refuse (a guide's stretch past its beam's end). The checks that
+   need the parts built (overlaps, gaps, screws) are still `cad check`'s: run it after. A pose takes its name as
+   `--name open` or `id=open`; `npx cad remove <project>/<object> <variable>` takes a variable out, refused while
+   anything reads it. Make a project with `npx cad new <project>` and an assembly with `npx cad new
+   <project>/<assembly> --assembly` (`--frame box --inside … --profile …` for a frame), which puts the project's printer
+   in its `uses` so ranges can read its rules (`x1c.fit`), and change a project's own fields with `npx cad set <project>
+   material=PETG`. Write project and assembly files with
    these commands, not by hand: each checks its edit first, `--dry-run` shows it, and `--json` gives what changed and
    the checks. `cad remove` refuses to take out what other entries name and lists them; add `--with-refs` only once
    the person agrees those go too. `npx cad values` lists an object's numbers; `npx cad why <project>/<object>.<name>` shows what a

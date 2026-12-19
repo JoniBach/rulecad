@@ -2319,10 +2319,19 @@ export function checkAssembly(s) {
       B = B.filter((p) => [0, 1, 2].every((k) => bx(p).lo[k] <= hi3[k] + reach && lo3[k] <= bx(p).hi[k] + reach));
     }
     if (!A.length || (!B.length && !Array.isArray(x.b))) {
-      f('fail', `fit ${x.a} / ${x.b}: no such ${A.length ? x.b : x.a}`, null, {
-        code: 'fit.missing',
-        refs: { a: x.a, b: x.b, missing: A.length ? x.b : x.a },
-      });
+      // the item's parts, where it is there and only the part is not
+      const missing = A.length ? x.b : x.a,
+        item = String(missing).split('@')[0].split('.')[0],
+        own = [...new Set(s.parts.filter((p) => p.item === item).map((p) => p.name))];
+      f(
+        'fail',
+        `fit ${x.a} / ${x.b}: no such ${missing}${own.length ? ` (${item}'s parts: ${own.join(', ')})` : ''}`,
+        null,
+        {
+          code: 'fit.missing',
+          refs: { a: x.a, b: x.b, missing: A.length ? x.b : x.a },
+        },
+      );
       continue;
     }
     // the pairs that run into each other, each as the overlap check measures it

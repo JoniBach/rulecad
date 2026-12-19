@@ -2,6 +2,7 @@
   "$schema": "https://jonibach.github.io/rulecad/schemas/assembly.schema.json",
   "title": "A belt X axis on a 2020",
   "kind": "fit",
+  "uses": ["x1c"],
   "items": [
     {
       "id": "x1",
