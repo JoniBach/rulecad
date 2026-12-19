@@ -3631,33 +3631,7 @@ test('linkages, amplifiers and bistables refuse what is not a size, by name, bef
   );
 });
 
-test("the README's linkages, amplifiers and bistables are the code's figures", async () => {
-  const f = await import('@rulecad/flexures'),
-    fs = await import('node:fs');
-  const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
-    has = (s) => assert.ok(readme.includes(s), `the README should read: ${s}`);
-  const flex = { length: 6, thickness: 0.84 },
-    x1 = (v) => v.toFixed(1),
-    x2 = (v) => v.toFixed(2);
-  const m = f.fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, plaR);
-  has(`m.swing;         // [${m.swing.map(x1).join(', ')}] degrees`);
-  has(`m.torque(10);    // ${x1(m.torque(10))} N·mm at the crank, 10° on (the beam solver: ${x1(m.solve(10).torque)})`);
-  has(
-    `each joint ${x1(m.K)} N·mm a radian; swung ±${x1(m.travel)}° (to half the limit) the rocker turns ${x1(m.rocker(m.travel))}° | ${x1(m.grams)} |`,
-  );
-  const b = f.bridgeAmplifierModel({ link: 20, angle: 10, width: 6, flex }, plaR, { input: 0.1 });
-  has(
-    `cot 10° = ${x2(b.ratio)}; over 0.1 mm the rigid links give ${x2(b.output(0.1) / 0.1)} and the drawn flexures ${x2(b.solved)}; the strain limit stops the input at ${b.limit.toFixed(3)} mm (the links would lie flat at ${(40 * (1 - Math.cos(Math.PI / 18))).toFixed(3)}) | ${x1(b.grams)} |`,
-  );
-  const t = f.tiltedBistableModel({ length: 30, angle: 8, thickness: 0.84, width: 6 }, plaR);
-  has(
-    `rises ${x2(t.rise)} mm; ${x2(t.snap.force)} N switches it, ${x2(t.snap.push)} mm in; it rests again ${x2(t.second)} mm down, and ${x2(-t.back.force)} N brings it back (${x2(-t.rigid.back.force)} N on a rigid frame); ${x2(t.strain * 100)}% on the way | ${x1(t.grams)} |`,
-  );
-  const s = f.buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4, base: 12 }, plaR);
-  has(
-    `the frame gives ${s.give.toFixed(3)} mm; the strip pushes its pockets with ${x1(s.load)} N and bows ${x2(s.rise)} mm; ${x2(s.snap.force)} N switches it either way; ${x2(s.strain * 100)}% | ${x1(s.grams)} (strip and frame) |`,
-  );
-});
+// (the README's linkages, amplifiers and bistables table: test/readme-figures.test.mjs)
 
 test("a tilted-leaf bistable's frame bends in the solver: a shallow bar loses the snap, the default keeps most of it", async () => {
   const { tiltedBistableModel } = await import('@rulecad/flexures');
@@ -5786,7 +5760,11 @@ test("a rolling-contact joint: the bands bend to the rollers' radius and no furt
   // A band 0.4 thick wrapped at ρ = 12 + 0.2 = 12.2: (0.4 / 2) / 12.2 = 0.016393, at every angle in the range
   near(m.bend, 0.016393, 1e-6, 'the bend');
   near(m.strain(0), m.strain(m.range), 0, 'the same at rest and at the end of the range');
-  assert.equal(m.strain(m.range + 0.1), Infinity, 'past the range it cannot go');
+  assert.throws(
+    () => m.strain(m.range + 0.1),
+    /past the joint's range of \d+(\.\d)?° either way/,
+    'past the range it cannot go',
+  );
   assert.equal(m.stiffness, 0);
   // The range: the rollers turn twice as far as the contact moves; the contact stops short of the bands' ends (90°)
   assert.ok(

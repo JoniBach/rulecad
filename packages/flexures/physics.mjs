@@ -1434,7 +1434,11 @@ function massOf(loops, h, rho) {
  * damping. Units: mm, N, kg, s (so an acceleration is 1000 F / m in mm/s²). A frame is kept every 0.3 ms; a part
  * striking its stop can be on it for less than that, so for each moving body the step of each 0.3 ms where most acts
  * on it (all of it, springs and contacts) is kept as well, in peaks: what the body check loads it with in the shot.
- * @returns {{ frames: { t: number, q: number[] }[], peaks: Record<string, { t: number, q: number[] }[]>, speeds: Record<string, number>, exit: { body: string, speed: number, energy: number } | null, stored: number }}
+ * Where the stored energy has gone when the disc leaves is in `exit` (J): the disc's (`energy`), the other bodies'
+ * (`kinetic`), still in the springs (`spring`), the flexures' own nodes still moving (`nodes`) and taken by the damping
+ * on the way (`damped`); what is left is lost in the steps and the contacts. `scaled` is the mass the stability scaling
+ * added, a share of the real moving mass.
+ * @returns {{ frames: { t: number, q: number[] }[], peaks: Record<string, { t: number, q: number[] }[]>, speeds: Record<string, number>, exit: { body: string, speed: number, energy: number, t: number, kinetic: Record<string, number>, spring: number, nodes: number, damped: number } | null, stored: number, pressed: number, scaled: number }}
  */
 function fire({
   sys,
@@ -1548,7 +1552,8 @@ function fire({
   if (seat) frames[0] = { t: 0, q: Array.from(q), ...(measure ? measure(q) : {}) }; // (the first frame where it's seated)
   const pressed = (touching ?? extra) ? contactOf(q) / 1000 : 0; // J (the contacts only: not a finger's grip)
   let exit = null,
-    touched = false;
+    touched = false,
+    damped = 0; // J: what the damping has taken so far (the exit keeps what it was as the disc leaves)
   const free = new Uint8Array(n);
   for (const name of Object.keys(loose || {})) {
     const b = sys.body[name];
@@ -1614,7 +1619,9 @@ function fire({
       }
     for (let i = 0; i < n; i++) {
       if (!mass[i]) continue;
-      v[i] += (dt * 1000 * -r.grad[i]) / mass[i] - (free[i] ? 0 : dt * damping * v[i]);
+      const pushed = v[i] + (dt * 1000 * -r.grad[i]) / mass[i];
+      v[i] = pushed - (free[i] ? 0 : dt * damping * v[i]);
+      damped += (0.5 * mass[i] * (pushed * pushed - v[i] * v[i])) / 1e6; // J: this step's (kept on after an exit, which a later touch can undo)
     } // (a loose part flies undamped)
     for (let i = 0; i < n; i++) q[i] += dt * v[i];
     for (const [name, b] of Object.entries(sys.body))
@@ -1651,6 +1658,18 @@ function fire({
             t: k * dt,
             kinetic,
             spring: energyOf(sys, q, { hessian: false }).energy / 1000,
+            // the flexures' own nodes still moving, and what the damping took on the way (J)
+            nodes: sys.nodes.reduce(
+              (a, nd) =>
+                a +
+                (0.5 *
+                  (mass[nd.dof] * v[nd.dof] ** 2 +
+                    mass[nd.dof + 1] * v[nd.dof + 1] ** 2 +
+                    mass[nd.dof + 2] * v[nd.dof + 2] ** 2)) /
+                  1e6,
+              0,
+            ),
+            damped,
           };
         }
       }

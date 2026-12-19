@@ -805,10 +805,17 @@ export function rollingJoint(p, { part = 'all' } = {}) {
  * adds along it, E ε. The joint has no stiffness about its axis (each band's bending energy is the same wherever it
  * lies); what holds it in a place is the mechanism it is in.
  * @param {Rolling} p @param {{ E: number, strainLimit?: number, density?: number, name?: string }} m
- * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, range: number,
- *   bend: number, stretch: number, tension: number, grams: number | null, parts: object, findings: object[], rests: string[] }}
- *   range: the most it turns either way from rest, radians; bend: the bending strain; stretch: the strain the stretch
- *   gives; tension: the most pull the outer band takes before it reaches the strain limit, N (needs strainLimit)
+ * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number,
+ *   travel: (strain: number) => number, range: number, contact: number, bend: number, stretch: number,
+ *   tension: number | null, grams: number | null, parts: object, findings: object[], rests: string[] }}
+ *   range: the most it turns either way from rest, radians; contact: how far the contact moves round a roller as it
+ *   does, radians (half the range); strain(angle): the bands' strain at a turn (radians), the same at every turn
+ *   within the range, and refused past it, where a roller meets the other's lug; angle(strain): the most it turns
+ *   either way with the bands within that strain, bounded by the lugs: the whole range when the bands' strain is
+ *   within it, since it does not grow with the turn, and none when it is not, since then no turn is within it;
+ *   travel: the same as angle, under the name the lamina reads; bend: the bending strain; stretch: the strain the
+ *   stretch gives; tension: the most pull the outer band takes before it reaches the strain limit, N (needs
+ *   strainLimit, else null)
  */
 export function rollingJointModel(p, m) {
   const what = 'rollingJointModel',
@@ -850,8 +857,14 @@ export function rollingJointModel(p, m) {
     alpha = a;
   }
   const range = 2 * alpha,
-    strain = (th) => (Math.abs(th) <= range + 1e-12 ? each : Infinity),
-    angle = (e) => (e >= each ? range : 0);
+    strain = (th) => {
+      if (!(Math.abs(th) <= range + 1e-12))
+        throw new Error(
+          `${what}: a turn of ${Number.isFinite(th) ? `${n2(th / rad, 1)}°` : said(th)} is past the joint's range of ${n2(range / rad, 1)}° either way, where a roller meets the other's lug: it can't turn that far`,
+        );
+      return each;
+    },
+    angle = (e) => (e >= each ? range : 0); // (bounded by the lugs; none at all when the bands are over e at rest)
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });
   f(

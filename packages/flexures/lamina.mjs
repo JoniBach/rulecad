@@ -137,9 +137,11 @@ function reachOutOf(piece, shape) {
  *   with it (a disc): in the physics only, held still while a hand works the mechanism, mass in grams
  * @param {Record<string, number[]>} [spec.grips] where a hand takes a joint's body to drive it, at rest (a trigger's
  *   blade, where the finger pulls): its force curve is then the finger's. Default: the body's centre
- * @param {{ from: string, disc: string, hold?: Record<string, number>, duration?: number, most?: number, least?: number, seat?: number[] }} [spec.fire] let go
+ * @param {{ from: string, disc: string, hold?: Record<string, number>, duration?: number, dt?: number, most?: number, least?: number, seat?: number[] }} [spec.fire] let go
  *   from a state and step through time, a hand keeping the joints in `hold` at those travels (a finger on the trigger):
- *   the bodies' speeds and the disc's exit speed and energy (J), against `most`
+ *   the bodies' speeds and the disc's exit speed and energy (J), against `most`; where the rest of what the springs
+ *   stored has gone as it leaves, and the mass added to keep the steps stable (warned past a tenth). `dt`: the time
+ *   step, s (default from the flexures' shortest element, at most 3 µs)
  * @param {{ slack?: number, steps?: number, cell?: number, friction?: number | { pass?: number, hold?: number }, step?: number, bite?: number, side?: number, body?: boolean }} [spec.check]
  *   how deep a touch may be (default a tenth of the gap); the fewest steps between states (8), and the most any body
  *   moves in one (`step`, a quarter of a mm); the grid flexures are bent on (a quarter of the thinnest); friction at
@@ -1406,15 +1408,64 @@ export async function lamina(spec) {
     }
   }
   if (sim) {
-    for (const tr of sim.transitions) {
+    // A joint's own value at q, in the units its states are set in (mm along a slide's axis, mm of a leaf's tip
+    // travel, degrees about a pivot): the body it moves as seen from the body it starts on, converted back through the
+    // joint's motion. The hand drives a body's centre (or its grip) along a straight line, which is not the joint's
+    // own travel: a leaf's tip swings on an arc, so its centre goes further than the tip travel the state sets (#532)
+    const ownValue = (j, q) => {
+      const pose = (b) => {
+        const B = sim.sys.body[b];
+        return !B || B.fixed ? [0, 0, 0] : [q[B.dof], q[B.dof + 1], q[B.dof + 2]];
+      };
+      const [fx, fy, ff] = pose(j.from),
+        [tx, ty, tf] = pose(j.to),
+        m = j.motion;
+      // where the moved body's centre is, in the drawing's frame of the body it starts on
+      const cf = sim.centre[j.from] ?? [0, 0],
+        ct = sim.centre[j.to],
+        rx = ct[0] + tx - cf[0] - fx,
+        ry = ct[1] + ty - cf[1] - fy,
+        c = Math.cos(ff),
+        s = Math.sin(ff),
+        p = [cf[0] + c * rx + s * ry, cf[1] - s * rx + c * ry];
+      if (m.axis) return (p[0] - ct[0]) * m.axis[0] + (p[1] - ct[1]) * m.axis[1];
+      // about a pivot: the turn of the centre about it, which is where the hand takes it (a leaf's body turns further
+      // than its pseudo-rigid-body angle as the beam bends, so its own turn would overstate the tip travel); a body
+      // centred on its pivot, by its own turn
+      const a = [ct[0] - m.pivot[0], ct[1] - m.pivot[1]],
+        b = [p[0] - m.pivot[0], p[1] - m.pivot[1]],
+        th = Math.hypot(...a) > 1 ? Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) : tf - ff;
+      return j.leafy ? Math.sin(th) * m.leaf : deg(th);
+    };
+    for (const [i, tr] of sim.transitions.entries()) {
+      // (where it set out from: the step before's end, or the first step's first frame)
+      const before = i ? sim.transitions[i - 1].end : sim.frames.find((x) => x.from === tr.from && x.to === tr.to)?.q;
       for (const c of tr.curve) {
-        const peak = Math.max(...c.points.map(([, F]) => Math.abs(F))),
-          travel = Math.abs(c.points.at(-1)[0]);
+        // the travel as the states set it, in the joint's own units; how far the physics took it, read back through
+        // the motion; and how far the hand's point went along its straight line (the force curve's millimetres)
+        const j = joints[c.joint],
+          peak = Math.max(...c.points.map(([, F]) => Math.abs(F))),
+          line = Math.abs(c.points.at(-1)[0]),
+          travel = Math.abs((state(tr.to)[c.joint] ?? 0) - (state(tr.from)[c.joint] ?? 0)),
+          went = before ? Math.abs(ownValue(j, tr.end) - ownValue(j, before)) : null,
+          unit = j.turning ? '°' : ' mm',
+          short = went != null && Math.abs(went - travel) > Math.max(0.05 * travel, j.turning ? 0.5 : gap),
+          own = j.leafy ? 'its tip' : j.turning ? 'its turn' : 'along its axis';
         f(
           peak <= handMost ? 'info' : 'fail',
-          `${tr.from} to ${tr.to}: driving ${c.joint} ${+travel.toFixed(2)} mm takes up to ${peak.toFixed(2)} N${peak <= handMost ? '' : `, more than a hand's ${handMost} N: it jams`}`,
+          `${tr.from} to ${tr.to}: driving ${c.joint} ${+travel.toFixed(2)}${unit} (${own}${short ? `, though the physics took it ${+went.toFixed(2)}${unit}` : ''}; the hand moved ${+line.toFixed(2)} mm along its line) takes up to ${peak.toFixed(2)} N${peak <= handMost ? '' : `, more than a hand's ${handMost} N: it jams`}`,
           'lamina.force',
-          { from: tr.from, to: tr.to, joint: c.joint, peak, curve: c.points },
+          {
+            from: tr.from,
+            to: tr.to,
+            joint: c.joint,
+            peak,
+            travel,
+            reached: went,
+            unit: unit.trim(),
+            line,
+            curve: c.points,
+          },
         );
       }
       const seen = new Set();
@@ -1607,16 +1658,42 @@ export async function lamina(spec) {
                 .sort((a, b) => b[1] - a[1])
                 .map(([b, e]) => `${b} still moving with ${(e * 1000).toFixed(1)} mJ`)
             : [];
+        // Where the stored energy is when the disc leaves, as shares of it: the disc, the other bodies, the springs, the
+        // flexures' own nodes, the damping (a fixed 10 a second, to settle the steps), and the rest, lost in the steps and
+        // the contacts. And how much mass the stability scaling added to the moving parts, which slows the shot (#532)
+        const pc = (x) => Math.round((x / fr.stored) * 100),
+          bodies = ex ? Object.values(ex.kinetic || {}).reduce((a, x) => a + x, 0) : 0,
+          unaccounted = ex
+            ? fr.stored - ex.energy - bodies - (ex.spring ?? 0) - (ex.nodes ?? 0) - (ex.damped ?? 0)
+            : null,
+          added = fr.scaled ?? 0,
+          ledger =
+            ex && fr.stored > 0 && ex.damped != null
+              ? `. Of what was stored, as it leaves: ${pc(ex.energy)}% in ${spec.fire.disc}, ${pc(bodies)}% in the other parts moving, ${pc(ex.spring)}% still in the springs, ${pc(ex.nodes)}% in the flexures' own motion, ${pc(ex.damped)}% taken by the simulation's damping, and ${pc(unaccounted)}% lost in its steps and contacts; to keep its steps stable it added ${(added * 100).toFixed(1)}% to the moving mass`
+              : '';
         f(
           ex ? (spec.fire.most != null && ex.energy > spec.fire.most ? 'fail' : weak ? 'fail' : 'info') : 'fail',
-          ex && weak
+          (ex && weak
             ? `fired from ${spec.fire.from}: ${spec.fire.disc} leaves at ${ex.speed.toFixed(1)} m/s with ${(ex.energy * 1000).toFixed(1)} mJ, ${Math.round(share * 100)}% of the ${(fr.stored * 1000).toFixed(1)} mJ stored, under the ${Math.round(least * 100)}% it should get. As it leaves, ${[...rest, ex.spring > 0.01 * fr.stored ? `${(ex.spring * 1000).toFixed(1)} mJ still in the springs` : null].filter(Boolean).join(', ') || 'the rest has gone into what the pusher hit'}: lighten what moves with the disc, let the springs bring it to rest rather than a stop, keep the disc on the nose to the end of the stroke`
             : ex
               ? `fired from ${spec.fire.from}${sim.trip ? ' (from the moment the trigger lets go)' : ''}: ${quick ? `${quick[0]} reaches ${quick[1].toFixed(1)} m/s; ` : ''}${spec.fire.disc} leaves at ${ex.speed.toFixed(1)} m/s after ${(ex.t * 1000).toFixed(1)} ms, with ${(ex.energy * 1000).toFixed(1)} mJ: ${Math.round(share * 100)}% of the ${(fr.stored * 1000).toFixed(1)} mJ stored${spec.fire.most != null ? (ex.energy > spec.fire.most ? `, over the ${spec.fire.most * 1000} mJ allowed` : `, within the ${spec.fire.most * 1000} mJ allowed`) : ''}`
-              : `fired from ${spec.fire.from}: ${spec.fire.disc} never leaves`,
+              : `fired from ${spec.fire.from}: ${spec.fire.disc} never leaves`) + ledger,
           'lamina.fire',
-          { speeds: fr.speeds, exit: ex, stored: fr.stored },
+          {
+            speeds: fr.speeds,
+            exit: ex,
+            stored: fr.stored,
+            added,
+            ...(ex ? { damped: ex.damped ?? null, nodes: ex.nodes ?? null, unaccounted } : {}),
+          },
         );
+        if (added > 0.1)
+          f(
+            'warn',
+            `fire: to keep its steps stable the simulation added ${(added * 100).toFixed(0)}% to the moving mass (on the flexures' lightest points), more than a tenth: the speeds it gives read low. A shorter time step (fire: { dt }, in seconds; by default it is worked out from the flexures' shortest element, at most 3 µs) needs less`,
+            'lamina.fire',
+            { added },
+          );
       }
     }
     for (const [jn, e] of Object.entries(sim.strain))

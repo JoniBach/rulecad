@@ -43,8 +43,12 @@ const luDense = (A, b, n) => {
  * @param {{ nu?: number, loads: { body: string, at: number[], force: number }[], springs?: { body: string, at: number[], k: number, gap?: number, to?: string }[] }} o
  *   loads: a force across the plane (N, +z) at a point of a body; springs: a body held across the plane at a point
  *   (N/mm), a guide or a bridge, which with a `gap` only holds once the body has moved that far either way (its play); with `to`, held to that body, not the frame
- * @returns {{ lift: (body: string, p: number[]) => number, bodies: Record<string, number[]> }} lift: how far a point of
- *   a body moves across the plane (mm); bodies: each body's [lift, tip about x, tip about y] at its reference point
+ * @returns {{ lift: (body: string, p: number[]) => number, bodies: Record<string, number[]>, nodes: Record<number, number>, most: (beam?: string) => number }}
+ *   lift: how far a point of a body moves across the plane (mm); bodies: each body's [lift, tip about x, tip about y] at
+ *   its reference point; nodes: each flexure node's lift (mm), by the node's first unknown in the plane (`dof`); most:
+ *   the most any node of a beam lifts (mm), or of every beam with none named. Internal: the lamina's across check
+ *   (checks.mjs) uses it, and it is not exported from `@rulecad/flexures`
+ * @internal
  */
 export function outOfPlane(sys, { nu = 0.38, loads = [], springs = [] }) {
   // The unknowns: [w, rx, ry] for each moving body, then each node inside a flexure
