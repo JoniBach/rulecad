@@ -208,3 +208,56 @@ test("the README's block of edit commands, replayed, ends in assemblies that pas
     done();
   }
 });
+
+// What was wrong before an edit is left to cad check, but a second copy of it is the edit's own; a plate reads its
+// printer's rules without a uses of its own (as the build reads it); and a released object's variants are its
+// release's, not the working copy's (review of #529)
+test("an edit's second copy of a problem already there is refused, a plate reads its printer's rules, and a pinned release's variant is left to cad check", () => {
+  const { ws, cad, done } = workspace();
+  const file = (f) => path.join(ws, 'projects/bench/assemblies', f);
+  try {
+    cad('new', 'bench', '--printer', 'x1c');
+    cad('new', 'bench/base');
+    cad('new', 'bench/a', '--assembly');
+    cad('add', 'item', 'bench/a', '--id', 'b', '--object', 'base');
+    // a load's mass written by hand that names nothing: an edit elsewhere is not refused for it, a second one is
+    const a = JSON.parse(fs.readFileSync(file('a.json'), 'utf8'));
+    a.loads = [{ mass: 'abc', at: 'b.body' }];
+    fs.writeFileSync(file('a.json'), JSON.stringify(a, null, 2));
+    assert.match(cad('set', 'bench/a', 'title=A', '--dry-run'), /would be set title/);
+    let e = refused(cad.run('add', 'load', 'bench/a', '--mass', 'abc', '--at', 'b.body', '--json'), 'edit.rule');
+    assert.equal(e.path, 'loads.1.mass');
+    assert.match(e.message, /"abc": no item or rule set "abc"/);
+    // (and the one the edit wrote is the one named, where the same problem is in an entry it left alone)
+    cad('set', 'bench/a', 'loads.0.mass=3');
+    fs.writeFileSync(
+      file('a.json'),
+      JSON.stringify(
+        {
+          ...JSON.parse(fs.readFileSync(file('a.json'), 'utf8')),
+          loads: [
+            { mass: 3, at: 'b.body' },
+            { mass: 'abc', at: 'b.body' },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    e = refused(cad.run('set', 'bench/a', 'loads.0.mass=abc', '--json'), 'edit.rule');
+    assert.equal(e.path, 'loads.0.mass');
+    // a plate is checked as a print on the project's printer: its rules read without a uses
+    fs.writeFileSync(
+      file('p.json'),
+      JSON.stringify({ title: 'p', kind: 'plate', items: [{ id: 'b', object: 'base', at: [0, 0, 0] }] }, null, 2),
+    );
+    assert.match(cad('set', 'bench/p', 'b.at=[0,0,"x1c.layer * 2"]', '--dry-run'), /would be set/);
+    e = refused(cad.run('set', 'bench/p', 'b.at=[0,0,"x1c.lyer * 2"]', '--json'), 'edit.rule');
+    assert.match(e.message, /x1c has no rule "lyer"/);
+    // a variant of a pinned release is that release's: not held to the working copy's variants (none here)
+    assert.match(cad('add', 'item', 'bench/a', '--id', 'c', '--object', 'base@1.0.0:tall', '--dry-run'), /would add/);
+    refused(cad.run('add', 'item', 'bench/a', '--id', 'c', '--object', 'base:tall', '--json'), 'edit.object');
+  } finally {
+    done();
+  }
+});

@@ -486,7 +486,8 @@ function ownNames(project, kind) {
 
 // An item's object (with its variant) or its assembly must be one of the project's, as the build finds it
 // (lib/assembly.mjs: locateIn, variantSet): refused by name, with the name meant where one is a letter or two out.
-// A released version (keycap@0.4.0) is read from git by cad check, and not here
+// A released version (keycap@0.4.0) is read from git by cad check, and not here: its variants are that release's, so
+// they are not held to the working copy's
 function sourceProblems(entry, { ref, file, at }) {
   const [project] = ref.split('/'),
     item = entry.id != null ? `item ${entry.id}` : 'item',
@@ -497,8 +498,8 @@ function sourceProblems(entry, { ref, file, at }) {
     };
   if (typeof entry.object === 'string') {
     const [own, named] = entry.object.split(':'),
-      name = own.split('@')[0],
-      variant = named ?? entry.variant,
+      [name, pin] = own.split('@'),
+      variant = named || entry.variant,
       objects = ownNames(project, 'objects');
     if (!objects.includes(name))
       throw new CadError(
@@ -506,7 +507,7 @@ function sourceProblems(entry, { ref, file, at }) {
         `${item}: no object "${name}" in ${project}${meant(name, objects)} (objects: ${objects.join(', ') || 'none'})`,
         { file, path: where('object') },
       );
-    if (variant != null) {
+    if (variant != null && !pin) {
       let variants = null;
       try {
         variants = Object.keys(
@@ -834,11 +835,24 @@ function exprProblem({ x, node }, { uses, isItem, sets }) {
   if (typeof b.maximum === 'number' && v > b.maximum) return out(`at most ${b.maximum}`);
   return null;
 }
+// The rule sets an assembly's expressions read, as the build reads them: its uses, and a plate's printer with them
+// (lib/assembly.mjs: a plate is checked as a print)
+function usesOf(json, project) {
+  const uses = Array.isArray(json.uses) ? json.uses.map(String) : [];
+  if (json.kind !== 'plate') return uses;
+  let printer = null;
+  try {
+    printer = printerOf(project);
+  } catch {
+    // (a printer that can't be read: cad check names it)
+  }
+  return printer && !uses.includes(printer) ? [...uses, printer] : uses;
+}
 // Every expression's problem in an assembly's entries and its frame: [{ at, key, message }], key the same for the
 // same expression with the same problem before and after an edit
-function exprProblems(json, known) {
+function exprProblems(json, known, project) {
   const root = schema('assembly'),
-    uses = Array.isArray(json.uses) ? json.uses.map(String) : [],
+    uses = usesOf(json, project),
     ids = new Set(known.items.map((x) => x?.id).filter((x) => x != null)),
     { item: made } = madeBy(known),
     isItem = (n) => ids.has(n) || made(n),
@@ -864,7 +878,7 @@ function exprProblems(json, known) {
 // check. Returns the refusal, or null.
 function buildRefusal(json, project) {
   let a = structuredClone(json);
-  const num = numFor(a);
+  const num = numFor({ ...a, uses: usesOf(a, project) });
   try {
     const plastic = plasticOf(project);
     if (a.frame && typeof a.frame === 'object' && !Array.isArray(a.frame))
@@ -885,7 +899,9 @@ function buildRefusal(json, project) {
 
 // An edit's new problems of a kind: those found after it that were not there before it (what was already wrong is left
 // to cad check, so an edit that mends one thing is never refused for another)
-function newProblems(find, json, known, before) {
+// (counted, so a second copy of a problem that was there once is new: the copy in a place the edit changed, where
+// one is, as edited(at) says)
+function newProblems(find, json, known, before, edited = () => false) {
   let was = [];
   if (before) {
     try {
@@ -896,20 +912,31 @@ function newProblems(find, json, known, before) {
       // (what was there before doesn't read: every problem found now counts as new)
     }
   }
-  const old = new Set(was.map((p) => p.key));
-  return find(json, known).filter((p) => !old.has(p.key));
+  const old = new Map();
+  for (const p of was) old.set(p.key, (old.get(p.key) ?? 0) + 1);
+  const now = find(json, known),
+    fresh = new Set();
+  // (the places the edit left alone are matched with what was there first)
+  for (const p of [...now.filter((q) => !edited(q.at)), ...now.filter((q) => edited(q.at))]) {
+    const n = old.get(p.key) ?? 0;
+    if (n) old.set(p.key, n - 1);
+    else fresh.add(p);
+  }
+  return now.filter((p) => fresh.has(p));
 }
 
 // A changed assembly's numbers and build, checked after its names: an expression the build cannot read, or a step of
 // the build that refuses it, is a broken edit, named with the file and the place in it
 function buildFindings(json, { ref, file, known, before, touched, changed }) {
-  const bad = newProblems(exprProblems, json, known, before);
+  const [project] = ref.split('/'),
+    places = [...touched.map(([list, i]) => `${list}.${i}`), ...changed],
+    edited = (at) => places.some((p) => at === p || at.startsWith(`${p}.`) || p.startsWith(`${at}.`)),
+    bad = newProblems((j, k) => exprProblems(j, k, project), json, known, before, edited);
   if (bad.length)
     throw Object.assign(new CadError('edit.rule', `not changed: ${bad[0].message}`, { file, path: bad[0].at }), {
       refs: bad.map((p) => p.at),
     });
-  const [project] = ref.split('/'),
-    now = buildRefusal(json, project);
+  const now = buildRefusal(json, project);
   if (!now) return [];
   let was = null;
   if (before) {

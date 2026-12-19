@@ -15,7 +15,10 @@ bump: minor
   - an item whose object, variant or assembly the project does not have, with the name meant (`edit.object`);
   - what the build's own first steps refuse, as they expand the frame, its joins, panels, mounts, wire runs and guides
     (a guide's rail running past its beam's end; a bracket join given a screw of its own) (`edit.build`).
-  What was wrong before an edit is left to `cad check`, so an edit that mends one thing is never refused for another.
+  What was wrong before an edit is left to `cad check`, so an edit that mends one thing is never refused for another;
+  a second copy of it that the edit writes is refused. A plate's numbers read its printer's rules as `cad check` reads
+  them, with or without `uses`, and the variant of a pinned release (`base@1.0.0:tall`) is left to `cad check`, which
+  reads that release.
 - `cad new <project>/<assembly> --assembly` writes the project's printer in the new assembly's `uses`
   (`"uses": ["x1c"]`), as the template's assemblies have it, so a fit's range can read the printer's rules.
 - `cad check`'s `fit.missing` lists the item's parts where the item is there and only the part is not
