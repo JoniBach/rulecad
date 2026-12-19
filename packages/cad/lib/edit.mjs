@@ -15,6 +15,7 @@ import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed } from './fittings.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
+import { nameClash, newNameClash } from './name-clash.mjs';
 
 // A value from the command line: a number if it is one, otherwise an expression (or a name) as text
 export const parseValue = (s) =>
@@ -624,6 +625,9 @@ function finish({ ref, file, before, text, kind, changes, dryRun, touched, findi
   } catch (e) {
     throw new CadError('edit.broken', `the edit would break ${file}'s JSON: ${e.message}`, { file });
   }
+  // (an assembly that hides an object of its name is not edited, but refused by both names: issue #428)
+  const clash = kind === 'assembly' ? nameClash(ref) : null;
+  if (clash) throw clash;
   const findings =
     kind === 'assembly'
       ? assemblyFindings(json, {
@@ -1223,6 +1227,8 @@ export function newObject(ref, { dryRun = false } = {}) {
       'edit.name',
       `an object is <project>/<name>, each lower case with dashes (got ${JSON.stringify(ref)})`,
     );
+  const clash = newNameClash(project, name, 'object'); // (an object an assembly of its name would hide, issue #428)
+  if (clash) throw clash;
   const objects = path.join(paths.project(project), 'objects'),
     pj = projectFile(project);
   const files = ['js', 'json'].map((ext) => path.join(objects, `${name}.${ext}`));
@@ -1304,6 +1310,8 @@ export function newAssembly(
       `an assembly is <project>/<name>, each lower case with dashes (got ${JSON.stringify(ref)})`,
     );
   const file = path.join(paths.project(project), 'assemblies', `${name}.json`);
+  const clash = newNameClash(project, name, 'assembly'); // (one that would hide an object of its name, issue #428)
+  if (clash) throw clash;
   if (fs.existsSync(file))
     throw new CadError(
       'assembly.exists',

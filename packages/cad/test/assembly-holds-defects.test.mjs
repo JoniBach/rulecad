@@ -77,7 +77,7 @@ export function main (v) {
     object(ws, 'mag/lid', { variables: { w: mm('Width', 30), d: mm('Depth', 20), h: mm('Height', 2) } }, BOX);
     // two N35 discs pull about 23 N together (holds.test.mjs works it by hand)
     const lid = (load) =>
-      write(ws, 'projects/mag/assemblies/lid.json', {
+      write(ws, 'projects/mag/assemblies/shut.json', {
         title: 'A lid on its box',
         kind: 'fit',
         items: [
@@ -95,10 +95,10 @@ export function main (v) {
         ],
       });
     lid(30);
-    const weak = check(cad, 'mag/lid', 'fit.magnet.load');
+    const weak = check(cad, 'mag/shut', 'fit.magnet.load');
     assert.deepEqual(levels(weak), ['fail'], JSON.stringify(weak));
     lid(10);
-    assert.deepEqual(levels(check(cad, 'mag/lid', 'fit.magnet.load')), ['pass']);
+    assert.deepEqual(levels(check(cad, 'mag/shut', 'fit.magnet.load')), ['pass']);
   } finally {
     done();
   }

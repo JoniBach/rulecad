@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { run, ok, replay, CAD, SLOW, remove } from './helpers.mjs';
+import { run, ok, replay, templateDesignsClean, CAD, SLOW, remove } from './helpers.mjs';
 
 test('the tutorial: every file and command in TUTORIAL.md works as written, in a workspace npm create rulecad makes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tutorial-')),
@@ -15,11 +15,12 @@ test('the tutorial: every file and command in TUTORIAL.md works as written, in a
     const { text, files, commands } = replay(fileURLToPath(new URL('./TUTORIAL.md', CAD)), ws);
     assert.ok(files >= 5 && commands >= 10, `${files} files, ${commands} commands`);
     assert.match(ok(ws, ['check', 'home/hook-on-screw']), /The screw in its hole: closest gap 0\.\d+ mm/);
+    templateDesignsClean(ws, 'the tutorial'); // the workspace's own designs, as they were (issue #428)
     // and the mistakes it lists are reported in the words it gives
     const js = path.join(ws, 'projects/home/objects/hook.js'),
       good = fs.readFileSync(js, 'utf8');
     for (const [from, to, said] of [
-      ['v.plate / 2 / 2', 'v.plate / 4', 'numbers in hook.js that should be variables: line 10: 4'],
+      ['v.screw_x', 'v.plate / 4', 'numbers in hook.js that should be variables: line 10: 4'],
       ['v.thick / 2', 'v.thik / 2', 'v.thik: the design has no variable "thik" (did you mean "thick"?)'],
       ['return v.ops', 'v.ops', 'main() returned no shape: return a JSCAD solid, or named parts'],
     ]) {
@@ -40,12 +41,15 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
   const trustedBefore = process.env.CAD_TRUSTED;
   process.env.CAD_TRUSTED = path.join(root, '.trusted.json'); // (any cad trust a chapter runs goes in a list of the test's own, not the user's)
   try {
-    const { files, commands } = replay(fileURLToPath(new URL('./EXAMPLES.md', CAD)), ws);
+    // the workspace's own designs rechecked after each chapter: none may lose them (issue #428)
+    const { files, commands } = replay(fileURLToPath(new URL('./EXAMPLES.md', CAD)), ws, {
+      after: (chapter) => templateDesignsClean(ws, `chapter ${chapter}`),
+    });
     assert.ok(files >= 14 && commands >= 16, `${files} files, ${commands} commands`);
     // What each example promises
     assert.ok(fs.existsSync(path.join(ws, 'exports/home/tag@0.1.0.3mf')), 'the tag exported with its parts');
     assert.match(ok(ws, ['check', 'home/tag:long']), /88 × 28 × [\d.]+ mm/, 'the long variant: 80 mm with its brim');
-    assert.match(ok(ws, ['check', 'home/box']), /2 poses checked: shut, open/);
+    assert.match(ok(ws, ['check', 'home/hinged-box']), /2 poses checked: shut, open/);
     const rules = JSON.parse(fs.readFileSync(path.join(ws, 'rules/basemodel.json'), 'utf8')).rules;
     assert.equal(rules.size_x?.kind, 'estimate', 'the measured model became draft rules');
     assert.match(ok(ws, ['check', 'home/arm']), /arm down: moves [\d.]+ mm under 10 N/);

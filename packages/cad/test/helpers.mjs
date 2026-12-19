@@ -446,24 +446,63 @@ export const ok = (ws, a, env = {}) => cadIn(ws, { env })(...a);
 
 /** A document replayed in a workspace npm create rulecad makes: each file it names written, each `npx cad` command run to pass. */
 // Its fenced blocks in turn: a block named for a file is written there; a sh block's cad commands are run (previews
-// need Chrome, so they're passed over), each to pass with no failing or warning finding. Returns { text, files,
-// commands }; the workspace is the caller's, to check further and remove after
-export function replay(doc, ws) {
+// need Chrome, so they're passed over), each to pass with no failing or warning finding; a bare block after them (```
+// with nothing after it) is output shown: each of its lines must be among those the last command printed, and each
+// check line that printed (✓, ✗ or !) must be among those shown. A file the document writes must not be one the
+// workspace came with: a reader following it would lose that design (issue #428). `after(chapter)` is called at the
+// end of each chapter (a "## " heading) that wrote a file or ran a command, with the heading's words, to check the
+// workspace there. Returns { text, files, commands }; the workspace is the caller's, to check further and remove after
+export function replay(doc, ws, { after } = {}) {
   const text = fs.readFileSync(doc, 'utf8').replace(/\r\n/g, '\n'); // (a Windows checkout has its own line endings)
   runNode('the workspace made by npm create rulecad', [
     fileURLToPath(new URL('../create-rulecad/index.mjs', CAD)),
     ws,
     '--no-install',
   ]);
+  const shipped = new Set(filesIn(ws));
   fs.symlinkSync(ROOT_MODULES, path.join(ws, 'node_modules'), 'junction'); // stands in for npm install
+  const headings = [...text.matchAll(/^## (.*)$/gm)].map((m) => ({ at: m.index, title: m[1] }));
+  const chapterAt = (i) => headings.findLast((h) => h.at < i)?.title ?? null;
   let files = 0,
-    commands = 0;
-  for (const [, info, body] of text.matchAll(/^```(\S*(?: \S+)?)\n([\s\S]*?)^```$/gm)) {
+    commands = 0,
+    last = null, // what the last command printed: { line, out }
+    chapter = null,
+    busy = false;
+  for (const m of text.matchAll(/^```(\S*(?: \S+)?)\n([\s\S]*?)^```$/gm)) {
+    const [, info, body] = m;
+    if (chapterAt(m.index) !== chapter) {
+      if (busy && after) after(chapter);
+      chapter = chapterAt(m.index);
+      busy = false;
+    }
     const [lang, file] = info.split(' ');
     if (file) {
+      assert.ok(
+        !shipped.has(path.normalize(file)),
+        `${path.basename(doc)} writes ${file}, which the workspace came with: following it would replace that design`,
+      );
       fs.mkdirSync(path.dirname(path.join(ws, file)), { recursive: true });
       fs.writeFileSync(path.join(ws, file), body);
       files++;
+      busy = true;
+      continue;
+    }
+    if (!info && last) {
+      // output shown: every line of it as printed, and every check line printed shown (a page that showed 6 of the
+      // 11 a check prints read as if the rest were missing: issue #428)
+      const lines = (t) => t.split('\n').map((l) => l.trimEnd()),
+        printed = new Set(lines(last.out)),
+        shown = new Set(lines(body));
+      for (const l of body.split('\n').filter((x) => x.trim()))
+        assert.ok(
+          printed.has(l.trimEnd()),
+          `${path.basename(doc)} shows "${l}" after ${last.line}, which printed:\n${last.out}`,
+        );
+      for (const l of lines(last.out).filter((x) => /^\s+[✓✗!] /.test(x)))
+        assert.ok(
+          shown.has(l),
+          `${path.basename(doc)} leaves out "${l.trim()}", which ${last.line} printed:\n${last.out}`,
+        );
       continue;
     }
     if (lang !== 'sh') continue;
@@ -472,12 +511,37 @@ export function replay(doc, ws) {
       .split('\n')
       .map((l) => ({ line: l.replace(/\s+#.*$/, '').trim(), warns: /#\s*warns\b/.test(l) }))
       .filter(({ line: l }) => l.startsWith('npx cad ') && !l.startsWith('npx cad preview'))) {
-      const a = [...line.slice('npx cad '.length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+      const a = [...line.slice('npx cad '.length).matchAll(/"([^"]*)"|(\S+)/g)].map((x) => x[1] ?? x[2]);
       const r = run(ws, a);
       assert.equal(r.code, 0, `${line}\n${r.out}`);
       assert.doesNotMatch(r.out, warns ? /^\s+✗ /m : /^\s+[✗!] /m, `${line}\n${r.out}`);
+      last = { line, out: r.out };
       commands++;
+      busy = true;
     }
   }
+  if (busy && after) after(chapter);
   return { text, files, commands };
+}
+
+// Every file in a folder, as paths from it (node_modules and dot folders left out)
+function filesIn(dir, at = '') {
+  return fs
+    .readdirSync(path.join(dir, at), { withFileTypes: true })
+    .filter((e) => e.name !== 'node_modules' && !e.name.startsWith('.'))
+    .flatMap((e) => (e.isDirectory() ? filesIn(dir, path.join(at, e.name)) : [path.join(at, e.name)]));
+}
+
+/**
+ * The designs a workspace npm create rulecad makes comes with, each checked with no failing or warning finding: the
+ * soap tray and the lidded box. A document followed in the workspace must leave them as they were (issue #428).
+ * @param {string} ws the workspace
+ * @param {string} [after] what was done before, for the failure
+ */
+export function templateDesignsClean(ws, after = '') {
+  for (const ref of ['home/soap-tray', 'home/lidded-box']) {
+    const r = run(ws, ['check', ref]);
+    assert.equal(r.code, 0, `${after ? `after ${after}: ` : ''}cad check ${ref}\n${r.out}`);
+    assert.doesNotMatch(r.out, /^\s+[✗!] /m, `${after ? `after ${after}: ` : ''}cad check ${ref}\n${r.out}`);
+  }
 }

@@ -39,7 +39,7 @@ exports/ .preview/ .versions/ .cache/   generated (ignore them in git); .cache/b
 ```
 
 ```sh
-npx cad rules bathroom/soap-tray                 # every variable, its rule and source
+npx cad rules bathroom/soap-tray                 # every variable and rule it reads, with its source
 npx cad check bathroom/soap-tray --set width=60   # change variables that have a tweak range
 npx cad check bathroom/tray-on-shelf --set tray.width=60   # in an assembly: <item>.<variable>
 npx cad variants keyboard/keycap                 # named sets of inputs: keyboard/keycap:legend-f
