@@ -4011,7 +4011,8 @@ test('corner-filleted and hyperbolic hinges: the fillet hinge is a strip EI / l 
 });
 
 test("a spiral spring: the model is the beam solver's within 1% held at its hub's centre or floating, thickened ends, one piece flat with its coils apart", async () => {
-  const { spiralSpring, spiralSpringModel, spiralPath, beamSystem, equilibrium } = await import('@rulecad/flexures');
+  const { spiralSpring, spiralSpringModel, beamSystem, equilibrium } = await import('@rulecad/flexures'),
+    { spiralPath } = await import('./core.mjs'); // (internal: the spiral's centre line)
   for (const p of [
     { hub: 4, turns: 3, pitch: 2.5, thickness: 0.84, width: 6 },
     { hub: 3, turns: 2, pitch: 2, thickness: 0.84, width: 6 },
@@ -4244,7 +4245,8 @@ test('the new flexures have ports and models by name, so a report checks them an
 });
 
 test("a spiral spring's coils never overlap: under 1.25 turns its thickened ends lie side by side and it is refused; the model's gap is the outline's; a lamina turns its hub in place", async () => {
-  const { spiralSpring, spiralSpringModel, spiralPath, lamina } = await import('@rulecad/flexures');
+  const { spiralSpring, spiralSpringModel, lamina } = await import('@rulecad/flexures'),
+    { spiralPath } = await import('./core.mjs'); // (internal: the spiral's centre line)
   // Each end is 2t thick, thinning to t over a quarter turn. At 1 to 1.25 turns the two thickened ends lie a coil apart
   // side by side, so the coils there need the pitch to be over 2t, not 1.5t: 1 turn of 1 mm at a 1.6 mm pitch overlaps
   // by 1.6 - 2 × 1 = -0.4 mm, and 1.2 turns by 0.046 mm. Both pass a pitch over 1.5t, so the turns are refused

@@ -1342,6 +1342,16 @@ held bent; PETG and nylon last far longer; living hinges want TPU or polypropyle
 modulus (3.2 for TPU 95A) is no limit at all, so `flexureMaterial` takes the rule set's `flex_strain` for it (25% for
 the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and refuses a rubber without one.
 
+## What the package exports
+
+A stated list of names: each flexure and its model (the model is the flexure's name with `Model` after it), the
+composing, curve, beam-solver and lamina functions on this page, and the three checks for work of your own (`need`,
+`said`, `printerOf`). The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
+a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
+change without breaking a design. Since 0.13 the list is stated in `flexures.mjs` and held by a test; `beamProfile`,
+`materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
+accident, are no longer exported.
+
 ## Sources
 
 - Howell, L. L., *Compliant Mechanisms*, Wiley, 2001: the pseudo-rigid-body model, the fixed-guided beam, the
