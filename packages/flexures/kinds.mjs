@@ -2,7 +2,8 @@
 // model), where it attaches (its ports), the beams the physics bends (its centre lines), and how the lamina treats it
 // where it meets its bodies. compose.mjs (ports, models), physics.mjs (centrelines), the lamina's stages (layout.mjs,
 // rest.mjs) and flooded.mjs all read this registry, so adding a kind is one entry here, and a kind with no entry is
-// refused by name rather than given another kind's rounds, blocks and legs. test/kinds-registry.test.mjs holds every entry to having every slot.
+// refused by name rather than given another kind's rounds, blocks and legs.
+// test/kinds-registry.test.mjs holds every entry to having every slot.
 //
 // An entry's slots:
 //   shape        the generator: params -> the flexure's JSCAD shape, drawn flat (core.mjs, curves.mjs)
