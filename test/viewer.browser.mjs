@@ -996,6 +996,190 @@ test(
   },
 );
 
+// The page by keyboard alone (issue #540): Tab reaches every part row, show toggle and download tick, the model and,
+// on a phone, the grip; Enter on a toggle flips it and the keyboard stays on it; the arrow keys turn the model and move
+// the grip. Keys are pressed as a person does, through Chrome's input, not by calling the page's handlers.
+test(
+  'by keyboard alone: Tab reaches every part row, toggle, the model and the grip',
+  { skip: !CHROME && 'no Chrome', timeout: 180000 },
+  async () => {
+    const { cuboid } = jscad.primitives,
+      { translate } = jscad.transforms;
+    execFileSync(process.execPath, [BUILD], { stdio: 'ignore' });
+    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+      at = (x) => [1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0];
+    const cap = tri(translate([0, 0, 2], cuboid({ size: [4, 4, 4] }))),
+      base = tri(translate([0, 0, -1], cuboid({ size: [30, 8, 2] })));
+    const link = await encode({
+      title: 'pad',
+      ...fromShapes([
+        { shape: 'base', label: 'base', role: 'part', triangles: base, matrix: I, name: 'base' },
+        ...[1, 2, 3].map((k) => ({
+          shape: 'cap',
+          label: 'keycap',
+          role: 'part',
+          triangles: cap,
+          matrix: at(k * 8 - 16),
+          name: `key-${k}.cap`,
+        })),
+      ]),
+    });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-kb-'));
+    const server = http
+      .createServer((q, r) => {
+        const f = path.join(
+          SITE,
+          decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'),
+        );
+        if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+          r.writeHead(404);
+          return r.end();
+        }
+        r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+        fs.createReadStream(f).pipe(r);
+      })
+      .listen(0);
+    const port = server.address().port,
+      errors = [];
+    let chrome;
+    try {
+      chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
+      const {
+        send,
+        sessionId,
+        value: run,
+        close,
+      } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page'],
+        errors,
+        ignore: /favicon|Failed to load resource/,
+        onEvent: (m) => {
+          if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
+            errors.push(`content policy: ${m.params.payload}`);
+        },
+      });
+      await watchPolicy(send, sessionId);
+      const until = async (expr, ms = 45000) => {
+        for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 150)))
+          if (await run(expr).catch(() => false)) return true;
+        return false;
+      };
+      // a key pressed and let go, as the keyboard sends it
+      const KEYS = { Tab: 9, Enter: 13, ' ': 32, ArrowLeft: 37, ArrowDown: 40 },
+        TEXT = { Enter: '\r', ' ': ' ' };
+      const press = async (key) => {
+        const code = KEYS[key],
+          name = key === ' ' ? 'Space' : key;
+        await send(
+          'Input.dispatchKeyEvent',
+          { type: 'keyDown', key, code: name, windowsVirtualKeyCode: code, ...(TEXT[key] ? { text: TEXT[key] } : {}) },
+          sessionId,
+        );
+        await send(
+          'Input.dispatchKeyEvent',
+          { type: 'keyUp', key, code: name, windowsVirtualKeyCode: code },
+          sessionId,
+        );
+      };
+      // where the keyboard is: a part list control by its place (data-focus), else its id or its tag
+      const where = `(() => { const a = document.activeElement; return a?.dataset?.focus || a?.id || a?.tagName; })()`;
+      await send('Page.navigate', { url: `http://localhost:${port}/#m=${link}` }, sessionId);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'pad'`), 'the link opens');
+      // every row on show, and its toggles (the keycap kind's copies are folded away until it is opened, below)
+      const reached = new Set();
+      for (let i = 0; i < 80; i++) {
+        await press('Tab');
+        reached.add(await run(where));
+      }
+      const want = await run(
+        `[...document.querySelectorAll('#tree [data-focus]')].filter((e) => !e.closest('[hidden]')).map((e) => e.dataset.focus)`,
+      );
+      assert.ok(want.length >= 2 * 4, `the list has its rows and toggles: ${want.join(' ')}`);
+      for (const f of want) assert.ok(reached.has(f), `Tab reaches ${f}: ${[...reached].join(' ')}`);
+      assert.ok(reached.has('CANVAS'), 'Tab reaches the model');
+      // every row's name, eye and tick is named for its part, and the eye says whether it is shown
+      const unnamed = await run(
+        `[...document.querySelectorAll('#tree .name, #tree .eye, #tree .tick')].filter((e) => !(e.getAttribute('aria-label') || e.textContent.trim())).length`,
+      );
+      assert.equal(unnamed, 0, 'every control in the list has a name');
+      // Enter on the keycap kind's name opens it, and its copies are reached by Tab in their turn
+      const kind = await run(
+        `[...document.querySelectorAll('#tree .group')].findIndex((g) => g.querySelector('.name').textContent === 'keycap')`,
+      );
+      await run(`document.querySelector('[data-focus="${kind}:name"]').focus(), true`);
+      await press('Enter');
+      assert.equal(
+        await run(`document.querySelector('[data-focus="${kind}:name"]').getAttribute('aria-expanded')`),
+        'true',
+        'Enter opens the kind',
+      );
+      assert.equal(await run(where), `${kind}:name`, 'and the keyboard stays on it');
+      await press('Tab');
+      await press('Tab');
+      await press('Tab');
+      await press('Tab');
+      assert.equal(await run(where), `${kind}.0:name`, "Tab goes on past the kind's toggles to its first copy");
+      // Enter on an eye hides the part, the eye says so, and the keyboard stays on it
+      await run(`document.querySelector('[data-focus="${kind}.0:eye"]').focus(), true`);
+      await press('Enter');
+      assert.equal(
+        await run(`document.querySelector('[data-focus="${kind}.0:eye"]').getAttribute('aria-pressed')`),
+        'false',
+        'Enter on the eye hides the copy',
+      );
+      assert.equal(await run(where), `${kind}.0:eye`, 'and the keyboard stays on the eye');
+      // Space on a download tick takes the copy out of the download, and the keyboard stays on the tick
+      await run(`document.querySelector('[data-focus="${kind}.0:tick"]').focus(), true`);
+      await press(' ');
+      assert.equal(
+        await run(`document.querySelector('[data-focus="${kind}.0:tick"]').checked`),
+        false,
+        'Space unticks',
+      );
+      assert.match(await run(`document.getElementById('picked').textContent`), /^Download: 3 of 4 parts/);
+      assert.equal(await run(where), `${kind}.0:tick`, 'and the keyboard stays on the tick');
+      // Enter on a part's name picks it: its size on the status line
+      await run(`document.querySelector('[data-focus="${kind}.1:name"]').focus(), true`);
+      await press('Enter');
+      assert.match(await run(`document.getElementById('status').textContent`), /^key-2: keycap, /);
+      // the arrow keys on the model turn it (the page takes the key, so it doesn't scroll)
+      await run(
+        `addEventListener('keydown', (e) => { window.lastKeyTaken = e.defaultPrevented; }), document.querySelector('#stage canvas').focus(), true`,
+      );
+      await press('ArrowLeft');
+      assert.equal(await run('window.lastKeyTaken'), true, 'the model takes the arrow keys');
+      // On a phone: the grip is reached and moves by keys
+      await send(
+        'Emulation.setDeviceMetricsOverride',
+        { width: 400, height: 800, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      );
+      assert.ok(await until(`getComputedStyle(document.getElementById('grip')).display !== 'none'`), 'the grip shows');
+      await run(`document.querySelector('#stage canvas').focus(), true`);
+      let grip = false;
+      for (let i = 0; i < 40 && !grip; i++) {
+        await press('Tab');
+        grip = (await run(where)) === 'grip';
+      }
+      assert.ok(grip, 'Tab reaches the grip');
+      await press('Enter');
+      await press('ArrowDown');
+      assert.equal(await run(`document.body.style.getPropertyValue('--split')`), '55%', 'the arrow moves the grip');
+      assert.equal(await run(`document.getElementById('grip').getAttribute('aria-valuenow')`), '55');
+      assert.deepEqual(errors, []);
+      close();
+    } finally {
+      server.close();
+      await chrome?.stop();
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // (a temp folder: the system clears it anyway)
+      }
+    }
+  },
+);
+
 // Links the page can't show, from an older or newer cad, edited by hand or made to do harm: each says what is wrong, in
 // words, and never leaves an empty stage. Those the link's checks refuse say so in place of the page; a build page one
 // part of which the page can't read says so in that part, and shows the rest.

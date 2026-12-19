@@ -2,6 +2,11 @@
 // style, and the toggles you can paint by dragging. parts and view are the project's; apply() redraws the model (and
 // this list with it). Gives renderTree(), select(list), picked() (the parts ticked, and a name for them) and
 // instanceOf(part).
+// By keyboard and screen reader (issue #540): each row's name is a button (Tab reaches it, Enter or Space picks the
+// part or opens the kind), and each toggle is named for its part and says its state (aria-pressed on the eye, checked
+// on the tick). The list is drawn afresh on every change, so the control the keyboard was on is found again in the new
+// list by its place (data-focus) and focused. A part's name comes from the link, which anyone can make: it is set as
+// text and as an attribute's value, never as markup.
 import { Vector3, Box3 } from './three.min.js';
 import { thingOf } from './model-link/model-link.mjs';
 import { $, status, el } from './common.mjs';
@@ -29,6 +34,7 @@ export function partsList(parts, view, apply) {
   };
   const button = (cls, text, title, fn) => {
     const b = el('button', cls, text);
+    b.type = 'button';
     b.title = title;
     b.onclick = (e) => {
       e.stopPropagation();
@@ -36,7 +42,9 @@ export function partsList(parts, view, apply) {
     };
     return b;
   };
-  function controls(list) {
+  // The row's download tick, eye and style, for the parts in list; name: the row's, for a screen reader; at: the row's
+  // place in the list, to find the control again once the list is drawn afresh
+  function controls(list, name, at) {
     const shown = list.some((p) => p.visible),
       ticked = list.filter((p) => p.ticked).length;
     const box = Object.assign(el('input', 'tick'), {
@@ -45,6 +53,8 @@ export function partsList(parts, view, apply) {
       indeterminate: ticked > 0 && ticked < list.length,
       title: 'In the download: click, or drag up or down over several',
     });
+    box.setAttribute('aria-label', `In the download: ${name}`);
+    box.dataset.focus = `${at}:tick`;
     box.flag = 'ticked';
     box.parts = list; // painted by a drag (below), which handles mouse and touch alike
     box.onclick = (e) => {
@@ -58,6 +68,9 @@ export function partsList(parts, view, apply) {
       shown ? 'Shown: click to hide, or drag over several' : 'Hidden: click to show, or drag over several',
       () => {},
     );
+    eye.setAttribute('aria-label', `Show ${name}`);
+    eye.setAttribute('aria-pressed', String(shown));
+    eye.dataset.focus = `${at}:eye`;
     eye.flag = 'visible';
     eye.parts = list;
     eye.onclick = (e) => {
@@ -66,18 +79,29 @@ export function partsList(parts, view, apply) {
       if (!e.detail) setFlag('visible', list, !shown);
     };
 
-    return [
-      box,
-      eye,
-      button('style', styleOf(list), 'Style: auto, solid, wire, x-ray or faint', () => {
-        const next = STYLES[(STYLES.indexOf(styleOf(list)) + 1) % STYLES.length] || 'auto';
-        list.forEach((p) => {
-          p.style = next;
-        });
-        apply();
-      }),
-    ];
+    const style = button('style', styleOf(list), 'Style: auto, solid, wire, x-ray or faint', () => {
+      const next = STYLES[(STYLES.indexOf(styleOf(list)) + 1) % STYLES.length] || 'auto';
+      list.forEach((p) => {
+        p.style = next;
+      });
+      apply();
+    });
+    style.setAttribute('aria-label', `Style of ${name}: ${styleOf(list)}`);
+    style.dataset.focus = `${at}:style`;
+    return [box, eye, style];
   }
+  // A row's name: a button, so the keyboard reaches it; a click on it is the row's (the row's own click picks or opens)
+  const nameButton = (text, at) => {
+    const b = el('button', 'name', text);
+    b.type = 'button';
+    b.dataset.focus = `${at}:name`;
+    return b;
+  };
+  const caret = (text) => {
+    const c = el('span', 'caret', text);
+    c.setAttribute('aria-hidden', 'true');
+    return c;
+  };
   const isSelected = (list) => list.length && list.every((p) => view.selected.has(p));
   function renderTree() {
     const n = parts.filter((p) => p.ticked).length,
@@ -87,11 +111,13 @@ export function partsList(parts, view, apply) {
       : n === printed && parts.every((p) => p.ticked || p.role === 'reference')
         ? `Download: every printed part (${n})`
         : `Download: ${n} of ${parts.length} parts`;
+    const focused = document.activeElement?.dataset?.focus; // the control the keyboard is on, if it is in this list
     $('tree').replaceChildren(
-      ...groups.map((g) => {
+      ...groups.map((g, gi) => {
         const li = el('li', 'group'),
           line = el('div', 'line'),
-          single = g.copies.length === 1;
+          single = g.copies.length === 1,
+          name = nameButton(g.label, gi);
         const tail = el('span', 'tail');
         tail.append(
           el(
@@ -99,10 +125,12 @@ export function partsList(parts, view, apply) {
             'role',
             `${g.role !== 'part' ? g.role : ''}${single ? '' : `${g.role !== 'part' ? ' ' : ''}×${g.copies.length}`}`,
           ),
-          ...controls(all(g)),
+          ...controls(all(g), g.label, gi),
         );
-        line.append(el('span', 'caret', single ? '' : g.open ? '▾' : '▸'), el('span', 'name', g.label), tail);
+        line.append(caret(single ? '' : g.open ? '▾' : '▸'), name, tail);
         if (single && isSelected(all(g))) line.classList.add('selected');
+        if (single) name.setAttribute('aria-pressed', String(Boolean(isSelected(all(g)))));
+        else name.setAttribute('aria-expanded', String(g.open));
         line.onclick = () => {
           if (single) select(all(g));
           else {
@@ -114,20 +142,24 @@ export function partsList(parts, view, apply) {
         if (!single) {
           const ul = el('ul', 'copies');
           ul.hidden = !g.open;
-          for (const c of g.copies) {
+          g.copies.forEach((c, ci) => {
             const row = el('li', `copy${isSelected(c.parts) ? ' selected' : ''}`),
-              t = el('span', 'tail');
-            t.append(...controls(c.parts));
-            row.append(el('span', 'caret'), el('span', 'name', c.id.split('.')[0]), t);
+              t = el('span', 'tail'),
+              label = c.id.split('.')[0],
+              copy = nameButton(label, `${gi}.${ci}`);
+            copy.setAttribute('aria-pressed', String(Boolean(isSelected(c.parts))));
+            t.append(...controls(c.parts, label, `${gi}.${ci}`));
+            row.append(caret(''), copy, t);
             row.title = c.parts.map((p) => p.name).join(', ');
             row.onclick = () => select(c.parts);
             ul.append(row);
-          }
+          });
           li.append(ul);
         }
         return li;
       }),
     );
+    if (focused) [...$('tree').querySelectorAll('button, input')].find((b) => b.dataset.focus === focused)?.focus();
   }
   // Select a copy (all its parts): it lights up in the model and in the list, and its size shows below
   function select(list) {

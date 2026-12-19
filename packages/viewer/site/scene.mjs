@@ -65,8 +65,27 @@ export function creases(g, deg) {
 // Each part is drawn three ways (faces, crease lines, every triangle's edges); its style picks which show:
 //   solid (faces + creases), wire (every edge), xray (see-through faces + creases), faint (creases in ink-3), hidden.
 // A part's style is "auto" until set: supports and references are faint, real parts follow the view mode.
-export const INK = { 1: 0xffffff, 2: 0xb4b4b4, 3: 0x5c5c5c },
+// The inks are view.css's --ink-1 to --ink-3: change them together (test/a11y.test.mjs holds them the same).
+export const INK = { 1: 0xffffff, 2: 0xb4b4b4, 3: 0x8a8a8a },
   STYLES = ['auto', 'solid', 'wire', 'xray', 'faint'];
+
+// What a key does to the model on show, with the keyboard on the canvas (issue #540): { turn, tilt, zoom }, the turn
+// and the tilt to add, in radians, and the factor to move the camera's distance by (under 1 comes closer); null for a
+// key it leaves to the page. Left and right turn it, up and down tilt it, plus and minus zoom in and out.
+const STEP = Math.PI / 24; // 7.5° a press
+export function stageKey(key) {
+  const move = {
+    ArrowLeft: { turn: -STEP },
+    ArrowRight: { turn: STEP },
+    ArrowUp: { tilt: -STEP },
+    ArrowDown: { tilt: STEP },
+    '+': { zoom: 1 / 1.2 },
+    '=': { zoom: 1 / 1.2 }, // (+ without shift, on most keyboards)
+    '-': { zoom: 1.2 },
+    _: { zoom: 1.2 },
+  }[key];
+  return move ? { turn: 0, tilt: 0, zoom: 1, ...move } : null;
+}
 
 // The model's parts, drawn: { parts, box, mid, r, turn, tilt, scene, alts }. Each part ({ k, name, role, label, g, ... })
 // with its faces, creases and the groups that turn and move it; box, mid and r: the whole model's box, its middle and

@@ -47,6 +47,22 @@ A model page you can host anywhere, as plain static files: no server code, no bu
   `gist.githubusercontent.com`, and runs no script or style written into the page, so a slip in showing a link's text
   can run nothing. Serve `view.css` as `text/css`, as any web host does.
 
+## By keyboard and screen reader
+
+Everything on the page can be reached with Tab, and used without a mouse:
+
+- **The parts panel:** each part's row is a button; Enter or Space picks the part (its size shows on the status line)
+  or opens a kind of part to its copies. Each row's download tick, show toggle (the dot) and style button come after
+  it, named for the part: Space ticks or unticks, Enter shows or hides, and a screen reader says whether the part is
+  shown. The keyboard stays where it was as the list redraws.
+- **The model:** Tab to it, then the left and right arrows turn it, up and down tilt it, and plus and minus zoom in
+  and out. Reset view in the panel puts it back as it opened.
+- **On a phone:** the grip between the model and the info pane is reached by Tab too: the arrow keys move it, Home and
+  End take it to either end, and Enter puts it back half and half.
+
+The muted text is `#8a8a8a` on black, 6.1 to 1; every text colour in `site/view.css` is at least 4.5 to 1
+(`test/a11y.test.mjs` checks them).
+
 ## Host your own
 
 The page is the `site/` folder. Copy it anywhere that serves files:
@@ -72,6 +88,7 @@ that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.
 `make-file.mjs` (a download's STL or 3MF). `node scripts/build.mjs` copies the link format (into `site/model-link/`), the print check and
 `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to
 its list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
-and saves screenshots.
+and saves screenshots, and walks the page with Tab. `node --test packages/viewer/test/a11y.test.mjs` checks the text
+colours and the parts list's buttons and names without a browser.
 
 three.js (MIT, `site/three.LICENSE`) draws the model.
