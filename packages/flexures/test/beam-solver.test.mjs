@@ -117,6 +117,59 @@ test('the same spring written with H.add: the very same answer', () => {
   same(b, tied, 'tied, written with add');
 });
 
+// Two leaves tied node to node in all three of their unknowns: every node of the second leaf couples to one far back,
+// so more than half the unknowns would go to the border, and the step is solved whole as it always was. The answer
+// must still be the old solver's
+test('two leaves tied all along: the step is solved whole, and the rest is as before', () => {
+  const two = beamSystem({
+      bodies: { ground: { at: [0, 0], fixed: true }, shuttle: { at: [40, 0] } },
+      beams: [0, 1].map((i) => ({
+        name: `leaf ${i + 1}`,
+        path: [
+          [0, i * 3],
+          [40, i * 3],
+        ],
+        thickness: 0.84,
+        width: 6,
+        E: 2100,
+        from: 'ground',
+        to: 'shuttle',
+      })),
+      segments: 30,
+    }),
+    m = two.dofs,
+    per = two.nodes.length / 2,
+    s = two.body.shuttle.dof;
+  const ties = (q, g, H) => {
+    let U = 0;
+    for (let i = 0; i < per; i++)
+      for (let c = 0; c < 3; c++) {
+        const a = two.nodes[i].dof + c,
+          b = two.nodes[per + i].dof + c,
+          x = q[a] - q[b];
+        g[a] += 2 * x;
+        g[b] -= 2 * x;
+        U += x * x;
+        if (H) {
+          H[a * m + a] += 2;
+          H[b * m + b] += 2;
+          H[a * m + b] -= 2;
+          H[b * m + a] -= 2;
+        }
+      }
+    return U;
+  };
+  const r = equilibrium(two, { extra: ties, loads: new Map([[s + 1, 2]]) });
+  assert.equal(r.border, 0, 'solved whole');
+  assert.ok(r.band > m / 2, `band ${r.band}: the whole matrix's`);
+  assert.equal(r.converged, true);
+  [-1.17779314522385, 9.103760748534777, 0.039077739547989924].forEach((v, i) =>
+    near(r.q[s + i], v, `shuttle unknown ${i}`),
+  );
+  near(r.q[two.nodes[14].dof + 1], 4.367095535012132, 'middle of leaf 1');
+  near(r.q[two.nodes[per + 14].dof + 1], 4.343357298207709, 'middle of leaf 2');
+});
+
 test("energyOf's stiffness keeps its entries, read three ways alike, and the dense array is all of them", () => {
   const q = equilibrium(sys, { held: new Map([[d + 1, 3]]) }).q,
     H = energyOf(sys, q).hessian,
