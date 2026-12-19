@@ -6,7 +6,7 @@ docs/_site/
 # made by scripts, not written by hand
 packages/*/*.d.mts
 packages/viewer/site/three.min.js
-packages/viewer/site/model-link.mjs
+packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs
 packages/viewer/site/robots/
 # designs copied into people's workspaces, written in the designs' own style (no semicolons): they stay as people get

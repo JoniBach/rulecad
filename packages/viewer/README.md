@@ -53,9 +53,14 @@ npm pack @rulecad/viewer && tar xzf rulecad-viewer-*.tgz   # package/site/ is th
 
 ## Working on it
 
-`site/view.mjs` is the page, `site/index.html` its layout (and its content policy) and `site/view.css` its styles; `site/boot.js` says so when the page's script fails to load. `node scripts/build.mjs` copies the link
-format, the print check and `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to its
-list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
+`site/view.mjs` opens the page, `site/index.html` is its layout (and its content policy) and `site/view.css` its
+styles; `site/boot.js` says so when the page's script fails to load. Each part of the page is a module of its own in
+`site/`: `project.mjs` (the model, its parts panel and controls, with `scene.mjs` and `parts-list.mjs`), `slicing.mjs`,
+`motion.mjs`, `wires.mjs`, `drawing.mjs` (a machine's pen, with `strip.mjs` and `playback.mjs`, loaded only for a link
+that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.mjs`, sharing the helpers in
+`common.mjs`. `node scripts/build.mjs` copies the link format (into `site/model-link/`), the print check and
+`@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to
+its list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
 and saves screenshots.
 
 three.js (MIT, `site/three.LICENSE`) draws the model.

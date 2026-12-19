@@ -207,6 +207,10 @@ test('the documents name the floor, not another number', () => {
       if (m[1] !== want) wrong.push(`${doc}: "${m[0].replace(/\s+/g, ' ')}" (the floor is ${want})`);
   }
   assert.ok(docs.includes('README.md') && docs.includes('packages/pcb/README.md'), 'the documents were found');
-  assert.ok(headers.includes('packages/model-link/model-link.mjs'), "the modules' opening comments were found");
+  // (model-link.mjs gathers the package's modules: each of theirs is read too)
+  assert.ok(
+    ['model-link.mjs', 'codec.mjs', 'bambu3mf.mjs'].every((f) => headers.includes(`packages/model-link/${f}`)),
+    "the modules' opening comments were found",
+  );
   assert.deepEqual(wrong, []);
 });

@@ -595,12 +595,14 @@
       "count": 1
     }
   },
-  "packages/model-link/model-link.mjs": {
+  "packages/model-link/fab-zip.mjs": {
     "complexity": {
-      "count": 2
-    },
-    "no-shadow": {
-      "count": 2
+      "count": 1
+    }
+  },
+  "packages/model-link/mesh.mjs": {
+    "complexity": {
+      "count": 1
     }
   },
   "packages/model-link/test.mjs": {
@@ -725,11 +727,6 @@
     },
     "no-shadow": {
       "count": 3
-    }
-  },
-  "packages/viewer/site/view.mjs": {
-    "no-shadow": {
-      "count": 11
     }
   },
   "scripts/publish-plan.mjs": {

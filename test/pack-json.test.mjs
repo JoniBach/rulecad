@@ -20,7 +20,7 @@ test("npm pack --dry-run --json parses for every package, the viewer's build inc
   const viewer = packed.find((p) => p.name === '@rulecad/viewer');
   assert.ok(viewer, 'the viewer was packed');
   assert.ok(
-    viewer.files.some((f) => f.path.replace(/\\/g, '/') === 'site/model-link.mjs'),
-    'its prepack ran: site/model-link.mjs is in it',
+    viewer.files.some((f) => f.path.replace(/\\/g, '/') === 'site/model-link/model-link.mjs'),
+    'its prepack ran: site/model-link/model-link.mjs is in it',
   );
 });
