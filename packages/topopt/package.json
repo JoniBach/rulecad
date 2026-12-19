@@ -8,8 +8,9 @@
     "default": "./topopt.mjs"
   },
   "files": [
-    "topopt.mjs",
-    "topopt.d.mts",
+    "*.mjs",
+    "*.d.mts",
+    "!test.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

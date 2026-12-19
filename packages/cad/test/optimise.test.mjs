@@ -19,7 +19,9 @@ test("an optimisation's densities are kept by everything that makes them: the pr
   assert.match(code.cad, /^function holdEmpty\(spec\)/);
   // the call that hands the problem to the solver, with its settings, is in it too: a setting added there (tol, move) optimises again
   assert.match(code.cad, /optimise\(spec, \{\s*backend: backendFor\(spec\.grid\)/);
-  assert.doesNotMatch(code.solver, /shapes from results/);
+  // (topopt's modules that decide the densities, each by its name; not draw.mjs, which only draws them: cache-salts.test.mjs)
+  assert.match(code.solver, /^model\.mjs$/m);
+  assert.doesNotMatch(code.solver, /^draw\.mjs$/m);
   // (the code without its comment lines and blank lines: rewording a comment keeps the densities, cache-salts.test.mjs)
   const { codeOnly } = await import('../lib/code-text.mjs');
   assert.equal(

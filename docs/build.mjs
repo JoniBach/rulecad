@@ -72,16 +72,6 @@ const browser = {
 }; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs)
 for (const [dir, files] of Object.entries(browser))
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', f));
-// topopt runs in a worker on its page, and a worker cannot use the page's import map: its import of @rulecad/fea points
-// at the copy beside it instead
-const topopt = fs.readFileSync(path.join(ROOT, 'packages/topopt/topopt.mjs'), 'utf8'),
-  fromFea = "from '@rulecad/fea';";
-if (topopt.split(fromFea).length !== 2)
-  throw new Error(
-    'docs: topopt.mjs no longer imports @rulecad/fea in one place: change how its copy is pointed at fea.mjs',
-  );
-write(path.join(ASSETS, 'lib', 'topopt.mjs'), topopt.replace(fromFea, "from './fea.mjs';"));
-browser.topopt = ['topopt.mjs'];
 // A package whose modules share names with another's (fixings has a seats.mjs, as shapes has) goes in a folder of its own.
 // fixings reads its figures from the published rule sets as JSON modules (import … with { type: 'json' }): the import
 // map points @rulecad/rules/ at the copies made below, so the page runs on the same data the package ships with.
@@ -105,6 +95,21 @@ for (const [dir, files] of Object.entries(nested)) {
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
   browser[dir] = files;
 }
+// topopt, every module of it, in a folder of its own too. It runs in a worker on its page, and a worker cannot use the
+// page's import map: its modules' imports of @rulecad/fea point at the copy in the folder above instead
+const fromFea = "from '@rulecad/fea';",
+  topopt = modules('topopt');
+let feaImports = 0;
+for (const f of topopt) {
+  const text = fs.readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8');
+  feaImports += text.split(fromFea).length - 1;
+  write(path.join(ASSETS, 'lib', 'topopt', f), text.replaceAll(fromFea, "from '../fea.mjs';"));
+}
+if (!feaImports)
+  throw new Error(
+    'docs: no module of topopt imports @rulecad/fea as before: change how its copies are pointed at fea.mjs',
+  );
+nested.topopt = browser.topopt = topopt;
 const importMap = {
   imports: {
     '@jscad/modeling': '../assets/jscad.mjs',
