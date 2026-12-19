@@ -22,7 +22,7 @@
   "devDependencies": {
     "@jscad/modeling": "^2.13.0",
     "esbuild": "^0.25.12",
-    "eslint": "9.39.5",
+    "eslint": "10.17.0",
     "manifold-3d": "^3.5.4",
     "prettier": "3.10.1",
     "sharp": "^0.35.5",
