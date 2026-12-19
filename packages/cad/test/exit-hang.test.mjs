@@ -132,14 +132,17 @@ test(
       );
       const env = { CAD_TRUST: undefined };
       for (const [ref, said] of [
-        ['p/late', /thrown from a timer \(projects\/p\/objects\/late\.js:2\)/],
-        ['p/stray', /a promise nobody waited for \(projects\/p\/objects\/stray\.js:2\)/],
+        ['p/late', /thrown from a timer \(projects[\\/]p[\\/]objects[\\/]late\.js:2\)/],
+        ['p/stray', /a promise nobody waited for \(projects[\\/]p[\\/]objects[\\/]stray\.js:2\)/],
         ['p/odd', /the design failed with something that is not an error/],
       ]) {
         const r = runCad(ws, ['check', ref], { env });
         assert.equal(r.status, 1, r.out);
         assert.match(r.stderr, said);
         assert.doesNotMatch(r.stderr, /sandbox stopped/, 'the runner replied, rather than leave the end to Node');
+        const j = runCad(ws, ['check', ref, '--json'], { env });
+        assert.equal(j.status, 1, j.out);
+        assert.equal(JSON.parse(j.stdout).error.code, 'design.run', 'refused as the design failing');
       }
     } finally {
       done();
