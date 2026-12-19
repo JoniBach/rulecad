@@ -5,6 +5,20 @@ import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { positive } from './ranges.mjs';
 
+/**
+ * A wire's id: its own, or w1, w2 .. by its place in the list (`i` from 0), as the build and edit validation both name it.
+ * @param {{ id?: string } | null | undefined} w @param {number} i
+ * @returns {string}
+ */
+export const wireId = (w, i) => w?.id || `w${i + 1}`;
+
+/**
+ * The names a wire's run along a slot gives the cable clips it adds: an ending after the wire's id (lib/made-names.mjs),
+ * w1-clip, then w1-clip-2 and on, as each name is taken (lib/services.mjs makes them). Edit validation (lib/edit.mjs
+ * madeBy) reads it to know them.
+ */
+export const WIRE_NAMES = { items: { clip: 'clip' }, renumbered: true };
+
 const n3 = (x, d = 1) => String(Number(x.toFixed(d)));
 const GAUGE = /^awg(\d{1,2})$/i;
 const areaOf = (gauge, base) => {
@@ -81,7 +95,7 @@ export function wiresOf(a, placed, joints, file) {
     for (const v of w.via ?? [])
       if (typeof v === 'string' && !v.includes('.') && !joints.some((j) => j.id === v && j.type === 'path'))
         throw new Error(`${what}: via "${v}" is neither an anchor (<item>.<anchor>) nor a path joint`);
-    return { ...w, id: w.id || `w${i + 1}` };
+    return { ...w, id: wireId(w, i) };
   });
 }
 

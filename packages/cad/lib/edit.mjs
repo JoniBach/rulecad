@@ -13,7 +13,13 @@ import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
-import { plasticNamed } from './fittings.mjs';
+import { plasticNamed, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
+import { madeMatcher } from './made-names.mjs';
+import { REPEAT_NAMES } from './assembly.mjs';
+import { MOUNT_NAMES } from './services.mjs';
+import { PANEL_NAMES } from './panels.mjs';
+import { GUIDE_NAMES } from './guides.mjs';
+import { WIRE_NAMES, wireId } from './wires.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { nameClash, newNameClash } from './name-clash.mjs';
 
@@ -265,9 +271,9 @@ function numFor(a) {
 
 /**
  * What an assembly names, its generated frame expanded: its items (with the frame's beams, ends and panels), the beams
- * among them, the ids the generator gives, its guides' ids, and the frame's model (or why it did not expand).
+ * among them, the ids the generator gives, its guides' ids and kinds, and the frame's model (or why it did not expand).
  * @param {object} a the assembly as read
- * @returns {{ items: object[], beams: string[], generated: string[], guides: string[], joints: string[], joins: object[], wires: string[], frame: object | null, refused: Error | null }}
+ * @returns {{ items: object[], beams: string[], generated: string[], guides: string[], guideKinds: Record<string, unknown>, joints: string[], joins: object[], wires: string[], frame: object | null, refused: Error | null }}
  */
 export function knownOf(a) {
   let items = a.items || [],
@@ -293,52 +299,62 @@ export function knownOf(a) {
     beams: items.filter((x) => x?.beam).map((x) => x.id),
     generated,
     guides: (a.guides || []).map((g, i) => idOf('guides', g, i)),
+    guideKinds: Object.fromEntries((a.guides || []).map((g, i) => [idOf('guides', g, i), g?.kind])),
     joints: joints.map((j) => j?.id).filter(Boolean),
     joins: Array.isArray(joins) ? joins : [],
-    wires: (Array.isArray(a.wires) ? a.wires : []).map((w, i) => w?.id ?? `w${i + 1}`),
+    wires: (Array.isArray(a.wires) ? a.wires : []).map((w, i) => wireId(w, i)),
     frame,
     refused,
   };
 }
 
-// The names an assembly's build makes that are not in its file, each by the exact pattern its maker uses (lib/assembly,
-// fittings, panels, services, guides): a repeated item's copies (key-0-3: <id>-<i>, <id>-<i>-<j>), a mounted item's
-// mount (psu-mount), a panel's clips, hinges, leaves, handle and catch, a levelling foot's pad, a join's fitting
-// (y1-x1-bracket), a wire's clips (w1-clip), a guide's carriages, wheels, holders, rods, bearings and drive parts
-// (g1-carriage-1, g1-belt); and the joints the build makes, a guide's sliding joints (g1-1) and a panel's hinge or bay
-// (door-hinge). A name that only starts with an item's id and a dash (rail-3, where rail is one beam) is none of them.
-const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const GUIDE_PART =
-  /^(carriage-\d+|wheel-\d+|holder-[ab]|endstop|endstop-mount|rod-\d+|bearing-\d+|plate|motor|coupler|screw|nut|support-[ab]|pulley|clamp|idler|idler-block|belt)$/;
-const PANEL_PART = /^(clip|hinge-\d+|leaf-\d+|handle|latch|catch)(-\d+)?$/;
+// The names an assembly's build makes that are not in its file, read from the tables of the modules that make them
+// (lib/made-names.mjs): a repeated item's copies (key-0-3; assembly.mjs REPEAT_NAMES), a mounted item's mount
+// (psu-mount; services.mjs MOUNT_NAMES), a panel's clips, hinges, leaves, handle and catch (panels.mjs PANEL_NAMES), a
+// levelling foot's pad and a join's fitting (y1-x1-bracket; fittings.mjs FOOT_NAMES, JOIN_NAMES), a wire's clips
+// (w1-clip; wires.mjs WIRE_NAMES), and a guide's rail, carriages, wheels, holders, rods, bearings and drive parts by its
+// kind (g1-carriage-1, g1-belt; guides.mjs GUIDE_NAMES); and the joints the build makes, a guide's sliding joints (g1-1)
+// and a panel's hinge or bay (door-hinge). A name that only starts with an item's id and a dash (rail-3, where rail is
+// one beam) is none of them. A guide whose kind is not known (none, or one not built) may make any guide's names.
+const MADE = {
+  repeat: madeMatcher(REPEAT_NAMES),
+  mount: madeMatcher(MOUNT_NAMES),
+  panel: madeMatcher(PANEL_NAMES),
+  panelJoint: madeMatcher(PANEL_NAMES, 'joints'),
+  pad: madeMatcher(FOOT_NAMES),
+  join: madeMatcher(JOIN_NAMES),
+  wire: madeMatcher(WIRE_NAMES),
+  guide: Object.fromEntries(Object.entries(GUIDE_NAMES).map(([k, t]) => [k, madeMatcher(t)])),
+  guideJoint: Object.fromEntries(Object.entries(GUIDE_NAMES).map(([k, t]) => [k, madeMatcher(t, 'joints')])),
+};
 /**
  * The items and joints an assembly's build makes from its entries, by name. @param {ReturnType<typeof knownOf>} known
  * @returns {{ item: (n: string) => boolean, joint: (n: string) => boolean }}
  */
 export function madeBy(known) {
-  const one = (n, id, re) => {
-    const s = String(n),
-      head = `${id}-`;
-    return s.startsWith(head) && re.test(s.slice(head.length));
-  };
   const joins = (known.joins || [])
     .filter((j) => j && typeof j.a === 'string' && typeof j.b === 'string')
-    .map((j) => new RegExp(`^${esc(rootOf(j.a))}-${esc(rootOf(j.b))}-[a-z]+(-\\d+)?$`));
+    .map((j) => `${rootOf(j.a)}-${rootOf(j.b)}`);
   const items = known.items.filter((it) => it?.id != null);
+  // a guide's tables: its kind's, or every kind's where its kind is not known
+  const byKind = (g, of) => {
+    const kind = known.guideKinds?.[g];
+    return Object.hasOwn(of, kind) ? [of[kind]] : Object.values(of);
+  };
   const item = (n) =>
     items.some(
       (it) =>
-        (it.repeat != null && one(n, it.id, /^\d+(-\d+)?$/)) ||
-        (it.mount != null && one(n, it.id, /^mount(-\d+)?$/)) ||
-        (it.panel != null && one(n, it.id, PANEL_PART)) ||
-        (it.fitting?.kind === 'levelling-foot' && one(n, it.id, /^pad$/)),
+        (it.repeat != null && MADE.repeat(n, it.id)) ||
+        (it.mount != null && MADE.mount(n, it.id)) ||
+        (it.panel != null && MADE.panel(n, it.id)) ||
+        (it.fitting?.kind === 'levelling-foot' && MADE.pad(n, it.id)),
     ) ||
-    known.guides.some((g) => one(n, g, GUIDE_PART)) ||
-    (known.wires || []).some((w) => one(n, w, /^clip(-\d+)?$/)) ||
-    joins.some((re) => re.test(String(n)));
+    known.guides.some((g) => byKind(g, MADE.guide).some((m) => m(n, g))) ||
+    (known.wires || []).some((w) => MADE.wire(n, w)) ||
+    joins.some((ab) => MADE.join(n, ab));
   const joint = (n) =>
-    known.guides.some((g) => one(n, g, /^\d+$/)) ||
-    items.some((it) => it.panel != null && one(n, it.id, /^(hinge|bay)$/));
+    known.guides.some((g) => byKind(g, MADE.guideJoint).some((m) => m(n, g))) ||
+    items.some((it) => it.panel != null && MADE.panelJoint(n, it.id));
   return { item, joint };
 }
 

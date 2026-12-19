@@ -80,8 +80,16 @@ import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
 import { entryName } from './origin.mjs';
+import { madeName } from './made-names.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
+
+/**
+ * The names a repeated item's copies get: an ending after the item's id (lib/made-names.mjs), its place along x
+ * (key-0, key-1), or along x and y (key-0-3), or a layout's row and column (key-0-3). Edit validation (lib/edit.mjs
+ * madeBy) reads it to know them.
+ */
+export const REPEAT_NAMES = { items: { copy: '#', grid: '#-#' } };
 
 export const assemblyPath = (ref) => {
   const [project, name] = String(ref).split('/');
@@ -462,7 +470,12 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
             );
           (extra[item] ||= {})[name] = val;
         }
-        copies.push({ id: `${it.id}-${k.index}-${k.col}`, offset: [k.x * step, k.y * step], extra, label: k.label });
+        copies.push({
+          id: madeName(it.id, REPEAT_NAMES.items.grid, k.index, k.col),
+          offset: [k.x * step, k.y * step],
+          extra,
+          label: k.label,
+        });
       }
     } else {
       const count = (r, axis) => {
@@ -478,7 +491,11 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           copies.push({
-            id: it.repeat ? `${it.id}-${i}${ry ? `-${j}` : ''}` : it.id,
+            id: !it.repeat
+              ? it.id
+              : ry
+                ? madeName(it.id, REPEAT_NAMES.items.grid, i, j)
+                : madeName(it.id, REPEAT_NAMES.items.copy, i),
             offset: [
               rx ? i * num(rx.step, `item ${it.id}: repeat.x.step`) : 0,
               ry ? j * num(ry.step, `item ${it.id}: repeat.y.step`) : 0,
