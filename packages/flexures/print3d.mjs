@@ -19,6 +19,8 @@ import {
   box,
   moved,
   all,
+  solidOf,
+  solidWith,
 } from './plane.mjs';
 
 // Bridges and straps: the frame (or a body) printed over or under what moves, and what passes them cut back. (From lamina(): it reads the mechanism as solved; what it declares goes back)
@@ -349,4 +351,45 @@ export function pinsStage({
   }
 
   return { pinWork };
+}
+
+/**
+ * The print: the bridges and straps, the guides and the pins (the stages above, each handed the mechanism), then the
+ * solid, every part at rest extruded the mechanism's height with what they declare cut and added, and the spec's
+ * `finish` on it. Adds to the mechanism what those stages declare (layer, bridges, arches, guidesHeld, cuts, layers,
+ * pinWork), `solid` and `extrude` (shapes in the plane as a solid). @internal: a stage of lamina() (mechanism.mjs), not
+ * part of the package's public names.
+ * @param {object} mech the mechanism, its kinematics and physics done
+ * @returns {object} the same mechanism
+ */
+export function printStage(mech) {
+  const { spec, parts, height, mark } = mech;
+  const { layer, bridges, arches, guidesHeld, cuts } = bridgesStage(mech);
+  Object.assign(mech, { layer, bridges, arches, guidesHeld, cuts });
+  mark('bridges');
+  mech.layers = guidesStage(mech).layers;
+  mark('guides');
+  mech.pinWork = pinsStage(mech).pinWork;
+  mark('pins');
+  // ---- the print, everything at rest ----
+  const { layers, pinWork } = mech;
+  const extrude = (shapes) => solidOf(union(Object.values(shapes)), height);
+  let solid =
+    bridges.length || layers.length || pinWork.length
+      ? solidWith(
+          union(Object.values(parts).map((p) => p.shape)),
+          height,
+          cuts,
+          bridges.map((b) =>
+            b.bottom
+              ? { shape: b.shape, from: 0, to: b.depth }
+              : { shape: b.shape, from: height - b.depth, to: height },
+          ),
+          arches,
+          layers,
+          pinWork,
+        )
+      : extrude(Object.fromEntries(Object.entries(parts).map(([n, p]) => [n, p.shape])));
+  if (spec.finish) solid = spec.finish(solid);
+  return Object.assign(mech, { solid, extrude });
 }

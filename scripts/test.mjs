@@ -83,6 +83,7 @@ export const MINUTES = {
   'packages/cad/test/braces-rack.test.mjs': 0.8,
   'packages/cad/test/mechanisms.test.mjs': 0.8,
   'packages/cad/test/sandbox-limits.test.mjs': 0.8,
+  'packages/flexures/test/lamina-stages.test.mjs': 0.8, // (new with issue #485: 46 s on a laptop, not yet timed on CI)
   'packages/flexures/test/lamina-body-shot.test.mjs': 0.7,
   'packages/pcb/test.mjs': 0.7,
   'packages/cad/test/motors.test.mjs': 0.7,

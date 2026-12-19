@@ -1,0 +1,634 @@
+{
+ "latch": {
+  "findings": [
+   {
+    "level": "info",
+    "code": "lamina.limit",
+    "text": "the strain limit (1.25% for PETG) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print",
+    "values": "cc441442061a69d8eb87127d4b20289501e3c21b2a4e54f087c2389784297d10"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
+    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (8.5, 20.1): it bends under load. Fill it in, or tie its other end back",
+    "values": "ea4b9b65412fcddc9d3d86ca7a49c0971eb94f1ac9bc8015c81db5452bef7420"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
+    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (-14.8, 23.6): it bends under load. Fill it in, or tie its other end back",
+    "values": "e5699347ec965f38887d5f22b5b7d441d7d90b93031fb4481f4211288a925452"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
+    "text": "pusher has an arm narrower than 3 mm tied on at one end only, near (34.2, 44.7): it bends under load. Fill it in, or tie its other end back",
+    "values": "4389d281d0b3dcd06f22e013d9de6528dba71be1e70e52ccba5ef844ba6b493a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.free",
+    "text": "everything clears what it isn't joined to by 0.3 mm, and each flexure touches only its two bodies: it prints free",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "rest to drawn: clear all the way",
+    "values": "bb1945dc389e4cf9d29283c4dfb52391304f35b8def05e6bf0003984a83b0f2f"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "drawn to cocked: settles on hook at 6.04 mm (spring)",
+    "values": "09a56b8299afedc3f6479c83f6da4a2bc4f52087a8edee7de684fff66c875af8"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "cocked to released: clear all the way",
+    "values": "216a14a2a88a5ef825d53c42df0d0a71d3c4e7fd56694403c9bbdc37a4165a26"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "released to fired: clear all the way",
+    "values": "a5bc2f1e9e4df404dfddae51daa3dcd1fcc940ef5c1921e7f9180f7905bb1094"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "fired to rest: clear all the way",
+    "values": "564a1e5d4bd933351dd906030206c3e858cfbe8cae970a11dbbdb4fa2e4aefd6"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "drawn: nothing runs into anything",
+    "values": "d4d277b7e811fc59b3115690949d047992a070d6a9ae2c8480cdcbe18ac97e05"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "cocked: nothing runs into anything (spring pushed 0.04 mm by what it meets)",
+    "values": "75bb466af52d3843f0729d8c7d6e0d0b1b2f812dea56b787968488f05a41617a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "released: nothing runs into anything (spring pushed 0.04 mm by what it meets)",
+    "values": "8455fe6c4950d7eec4cff6177324ea9b75b4deb67331d3cadebd5b67b0fb69a7"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "fired: nothing runs into anything",
+    "values": "0353c82801e59bae97db7caff3d77c76d77f362e3735d4753564b07a67cdfc49"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.holds",
+    "text": "cocked: hook holds pusher against the spring flexure at any friction over 0 (checked at 0.1), and lets go once latch moves 2.24 mm",
+    "values": "bb21e39fed0c511cc3b722cb9ffc673492fa5bed1bb51b341251c506d8ccde54"
+   },
+   {
+    "level": "pass",
+    "code": "flexure.lines",
+    "text": "spring: 0.84 mm thick: 2 lines of 0.42 mm",
+    "values": "d2b9a1fbca92bb6d3f9b9a0e35145f832322f6db19166478b2343a3472251381"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.strain",
+    "text": "spring: at its most (6.6 mm) it sees 0.83% strain, within the limit of 1.25% (10 mm)",
+    "values": "14f6772013d0e8242bc8153f7ab59267120d04ca447e32e338b302c75e076477"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.peak",
+    "text": "spring: finite elements give a peak of 0.98% at (-4.0, 44.4) (1.19 × beam theory), within the limit of 1.25%",
+    "values": "303d0b864434f71170319779b08bf6621d2252a50f92e17e1dbc0cce69ddff3f"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.stop",
+    "text": "spring: stopped by the ground at 7.19 mm, before its limit of 8.41 mm (by its finite-element peak)",
+    "values": "4940d0711d41d7f988a53dd13cc281fc9a0d7c3368e9bfdd38dee066022e4604"
+   },
+   {
+    "level": "pass",
+    "code": "flexure.lines",
+    "text": "latch: 0.84 mm thick: 2 lines of 0.42 mm",
+    "values": "a8160b2d014a24f50bbb5f26146b64b70d8b2c64de0f5457e30fe9d1affaa6d9"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.strain",
+    "text": "latch: at its most (2.6 mm) it sees 0.69% strain, within the limit of 1.25% (4.7 mm)",
+    "values": "2c807660513bf10296daad75b4aafe77e12e322533f6a6ff75f8890dad23d428"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.peak",
+    "text": "latch: finite elements give a peak of 0.83% at (10.9, 39.5) (1.20 × beam theory), within the limit of 1.25%",
+    "values": "414c6e469bf9db4a9d37cc2afb74759d4098c96a657b0953af2a47be9d749474"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.stop",
+    "text": "latch: stopped by the ground at 2.87 mm, before its limit of 3.9 mm (by its finite-element peak)",
+    "values": "4318ca058047c243b7b07e0ded4880f2d7ade19b4afe1c737d27c4f929a804f3"
+   },
+   {
+    "level": "info",
+    "code": "lamina.energy",
+    "text": "the most stored is 3.3 mJ, in released; at their most: spring 0.98 N at 6.6 mm, latch 0.42 N at 2.6 mm",
+    "values": "e319c849a51b2caf9842b66c965a3b2f362e32b007f177b01b96e0f472776597"
+   },
+   {
+    "level": "info",
+    "code": "lamina.room",
+    "text": "without the physics, each flexure was checked against the frame bent as the kinematic model draws it (smeared from its root to its tip), and runs into nothing: a folded or curved spring bends otherwise, so check its room with physics on",
+    "values": "673573874d695c264b43723fe173f3d8726d5201d527d9c295a0f95f6995c11c"
+   },
+   {
+    "level": "info",
+    "code": "lamina.body",
+    "text": "pusher: the physics didn't run, so nothing worked out what pushes on it, and its strength isn't checked",
+    "values": "d0cf6318d17d3111dde27e07dc4651c31e80d07fbe21d452767a38dab8a46185"
+   },
+   {
+    "level": "info",
+    "code": "lamina.body",
+    "text": "hook: the physics didn't run, so nothing worked out what pushes on it, and its strength isn't checked",
+    "values": "3a7c245b3fc76afda66baac7301f0d700933c38c9d8e455bf3effa34682ea04e"
+   }
+  ],
+  "volume": 7415.04612,
+  "box": [
+   [
+    -20,
+    -6,
+    0
+   ],
+   [
+    40,
+    52,
+    6
+   ]
+  ],
+  "mesh": "9a305c904737c6929c37c50de6be7f41e3eeb0f7db7ad8f0c8bc23225ea4b9ca",
+  "energy": {
+   "rest": 0,
+   "drawn": 0.00324,
+   "cocked": 0.00271,
+   "released": 0.00326,
+   "fired": 0.00055
+  },
+  "frames": "7b6fb7eb29194f700c48e4999bbbcb8f8afa6c629567fca446cdb224e5207741",
+  "planned": "7b6fb7eb29194f700c48e4999bbbcb8f8afa6c629567fca446cdb224e5207741",
+  "mechanism": "6637c7e8d2bf15536e5dcfee9ea19d3c02185905c06614e08c02d3e092d16fb2"
+ },
+ "pin": {
+  "findings": [
+   {
+    "level": "info",
+    "code": "lamina.limit",
+    "text": "the strain limit (1.25% for PETG) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print",
+    "values": "cc441442061a69d8eb87127d4b20289501e3c21b2a4e54f087c2389784297d10"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
+    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (32.0, 0.0): it bends under load. Fill it in, or tie its other end back",
+    "values": "df29e7a3ef4d8b154e0d720aacfe5ed2a9d0e71a1b19ce6bf4ba1a9909a7e6a2"
+   },
+   {
+    "level": "info",
+    "code": "lamina.seat",
+    "text": "the b flexure's end at (20.0, 0.0) is seated on pawl by a block standing 0.0 mm² out of it, rounded into it",
+    "values": "cf07b283e4406e423aa27260c9476c43a972e4396930efcd725a7bc22925d34d"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.seat",
+    "text": "every curve's ends are in their bodies (1 on a seat)",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.free",
+    "text": "everything clears what it isn't joined to by 0.3 mm, and each flexure touches only its two bodies: it prints free",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "rest to up: clear all the way",
+    "values": "9b276148fbf4655c4be98504ef7120a6c86b0c6b380fb0b9868ef512bfc4facf"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "up to rest: clear all the way",
+    "values": "d7c0a0af5226444200a5b228fbd5f6ba01e06cbd27a6c4d1d02f356d97aed1c0"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "up: nothing runs into anything",
+    "values": "00ae4c3ec490439546e17aa95eebf2e9c98719a96dc8f592b13efe49ec2c8db3"
+   },
+   {
+    "level": "info",
+    "code": "lamina.model",
+    "text": "b: turns on a pin, its flexure only springs it: its strain comes from the physics",
+    "values": "78d176587efe0c6781185af6f4ea165aaefb2aa7edba6ae237d3be59bb83a4e2"
+   },
+   {
+    "level": "info",
+    "code": "lamina.force",
+    "text": "rest to up: driving b 4° (its turn; the hand moved 0.97 mm along its line) takes up to 3.30 N",
+    "values": "cba72988868c47089248030fbe93b2d9cdcc27278b7206dbe621825caa24596f"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.home",
+    "text": "back at rest, everything is where it started",
+    "values": "bec2779069d7ef968bad7da067024172924f42c3985a8ccd8b6029679743ccc9"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.beams",
+    "text": "b: bending as far as it bends through the sequence, it sees up to 1.16% strain (large-deflection beams), within the limit of 1.25%",
+    "values": "459b91d0b7b99a31bc9eae14fbbfee9adc28a81fde7a17fcf5f601c25a8864aa"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.pin",
+    "text": "b: its pin (3.0 mm, 0.30 mm round it) stands on a floor 1.20 mm thick that joins it to ground under pawl",
+    "values": "78d176587efe0c6781185af6f4ea165aaefb2aa7edba6ae237d3be59bb83a4e2"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.pin",
+    "text": "b: pawl turns on it 5.40 mm tall (the floor and the cap take the rest)",
+    "values": "2d6a715b9aa9bef18b36430d89c800ab0cdd98ccd19d13dd86c9032a1de3c09b"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.room",
+    "text": "in all 52 frames, planned and as the physics moved them, nothing runs into the frame",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.across",
+    "text": "pawl: pushed 1.0 N across the plane at (46.0, -4.0) (the hand's pull 15° off the plane), it moves 0.31 mm out of the plane, its guides' play included: it flexes out of the plane, more than the print gap. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
+    "values": "3e940f62423dbffc6bea7081a9db80e08762447389776e71f8bb0bb3f57426cd"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.body",
+    "text": "pawl: going from up to rest, 0% of the way, with the hand pushing 3.29 N, it sees 0.02% strain at its worst, near (34.76, 1.99), within the limit of 1.25%; it bends 0.004 mm, 1% as much as the spring that drives it moves (0.80 mm)",
+    "values": "30da092295b56be72ae098fae5d0890331721033c016d363799f40bd67be236e"
+   }
+  ],
+  "volume": 10170.37834,
+  "box": [
+   [
+    -8,
+    -22,
+    0
+   ],
+   [
+    60,
+    10,
+    8
+   ]
+  ],
+  "mesh": "3d2186d19a43c80b0bee48446e78766191e9b079fcfd84dde518a6e0aeebc8bf",
+  "energy": {
+   "rest": 0,
+   "up": 0
+  },
+  "frames": "c9e4c263e69685ed7d209dddbec30f9735b5bc36c5b5f5b45da5e6e7f0512da1",
+  "planned": "30416322a220421c416353b87f828a2207bffedb8a71178f18bd8513d111e7ec",
+  "mechanism": "99831184aa3de003879bfc11f37e7c74d8c73da0c576f9595900c6c763dbddae"
+ },
+ "shot": {
+  "findings": [
+   {
+    "level": "info",
+    "code": "lamina.limit",
+    "text": "the strain limit (1.25% for PETG) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print",
+    "values": "cc441442061a69d8eb87127d4b20289501e3c21b2a4e54f087c2389784297d10"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
+    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (13.7, 16.0): it bends under load. Fill it in, or tie its other end back",
+    "values": "c72114dd1e8213c7a4f4d5e36379077b6c88ee2247dc42abb30d0ced73c90478"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.free",
+    "text": "everything clears what it isn't joined to by 0.3 mm, and each flexure touches only its two bodies: it prints free",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "rest to drawn: clear all the way",
+    "values": "bb1945dc389e4cf9d29283c4dfb52391304f35b8def05e6bf0003984a83b0f2f"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "drawn: nothing runs into anything",
+    "values": "d4d277b7e811fc59b3115690949d047992a070d6a9ae2c8480cdcbe18ac97e05"
+   },
+   {
+    "level": "pass",
+    "code": "flexure.lines",
+    "text": "spring: 0.84 mm thick: 2 lines of 0.42 mm",
+    "values": "d2b9a1fbca92bb6d3f9b9a0e35145f832322f6db19166478b2343a3472251381"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.strain",
+    "text": "spring: at its most (5 mm) it sees 1.45% strain, over the limit of 1.25% (4.32 mm)",
+    "values": "437b759074084dca013e9310c8949c24fd9fd9fce7782a58323391d8691663bc"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.stop",
+    "text": "spring: nothing stops it before 4.32 mm, where it breaks: add a hard stop (a post or a wall it meets)",
+    "values": "06154059b6e6e7a7080f2c52a3bc6bb3a714285c22cfae5e8d1b46784f5e08eb"
+   },
+   {
+    "level": "info",
+    "code": "lamina.energy",
+    "text": "the most stored is 6.6 mJ, in drawn; at their most: spring 2.65 N at 5 mm",
+    "values": "992119e6a2cfda69f0c85086fd2ed44c66143daead1a8b540115e9acccfeac21"
+   },
+   {
+    "level": "info",
+    "code": "lamina.force",
+    "text": "rest to drawn: driving spring 5 mm (along its axis; the hand moved 5.02 mm along its line) takes up to 2.55 N",
+    "values": "b54510e86a732d07d1b8da3c9ac0f11aec8edfcd7f77ad112ead27fee9ae8363"
+   },
+   {
+    "level": "info",
+    "code": "lamina.fire",
+    "text": "fired from drawn: pusher reaches 3.5 m/s; disc leaves at 2.6 m/s after 2.4 ms, with 1.7 mJ: 26% of the 6.4 mJ stored. Of what was stored, as it leaves: 26% in disc, 37% in the other parts moving, 3% still in the springs, 11% in the flexures' own motion, 2% taken by the simulation's damping, and 21% lost in its steps and contacts; to keep its steps stable it added 0.5% to the moving mass",
+    "values": "aa54ed6fc41210e9f6e3fe98ecac2226eb6c29f3f40ed750ab77fa713f288cc7"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.beams",
+    "text": "spring: bending as far as it bends through the sequence, it sees up to 1.59% strain (large-deflection beams), over the limit of 1.25%",
+    "values": "f9be8bc1c13bdd4511b11e24b972959b4692ff19ef1271b4c0b7032250f2e5ab"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.room",
+    "text": "in all 47 frames, planned and as the physics moved them, nothing runs into the frame",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.carried",
+    "text": "disc isn't held from above where it is loaded, at (35.0, 16.1): nothing over its middle, so it falls out of the plane. Bridge over its way, from where it's loaded to where it leaves",
+    "values": "9ef890654f18c65725c222cd804017d75fb376df5ca706aa5d01c541325ecc9a"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.carried",
+    "text": "disc isn't held from below where it is loaded, at (35.0, 16.1): nothing under its middle, so it falls out of the plane. Floor under its way, from where it's loaded to where it leaves",
+    "values": "40611bf47c9ea5d3d8b8e9051d08ebeed3f0f95f383da388d503bb7adb5730a8"
+   }
+  ],
+  "volume": 4299.96482,
+  "box": [
+   [
+    -8,
+    -14,
+    0
+   ],
+   [
+    43,
+    25.84,
+    6
+   ]
+  ],
+  "mesh": "5426edbdc0fca91bee50cc81f6d011dc77c6fb0e6d05c216bd1e03a1fe8a44fd",
+  "energy": {
+   "rest": 0,
+   "drawn": 0.00661
+  },
+  "frames": "c6a952ba7c7fb8e3be9f764cd8d754a1d53330ddc7670b4eee196aaa6fd26252",
+  "planned": "048a39c6f720ac5369c0313496a585234143eaa58cc2ec1196bcc89f7c71d738",
+  "mechanism": "e068cf87f0d7fb5c5c0d4f2c6ab86e4325d37f7518dfe90ce062db165e6d0ccc"
+ },
+ "flooded": {
+  "findings": [
+   {
+    "level": "info",
+    "code": "lamina.flood",
+    "text": "the frame is flooded: 1153 mm² solid, all but the room the moving parts sweep (0 loose bits left out)",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "info",
+    "code": "lamina.limit",
+    "text": "the strain limit (1.25% for PETG) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print",
+    "values": "cc441442061a69d8eb87127d4b20289501e3c21b2a4e54f087c2389784297d10"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.free",
+    "text": "everything clears what it isn't joined to by 0.3 mm, and each flexure touches only its two bodies: it prints free",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "rest to bent: clear all the way",
+    "values": "40e31527ed731b378320d4616eb4a716a568a9889a816c978d18c32e68a05b94"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.sequence",
+    "text": "bent to rest: clear all the way",
+    "values": "8b7a0b721d4727898a47a671f87fc517f95c71c2321601a2c53957867fe29295"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.collide",
+    "text": "bent: nothing runs into anything",
+    "values": "7fc6778f4bacfaf8c6571b33a3916e1de6d9e4f51c1c054d813df618ef83c6f6"
+   },
+   {
+    "level": "pass",
+    "code": "flexure.lines",
+    "text": "leaf: 0.84 mm thick: 2 lines of 0.42 mm",
+    "values": "a3673a4b168d3ff10a344bfdfec38da7354a6cac1258388dbcaaa5e8477f98d8"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.strain",
+    "text": "leaf: at its most (2 mm) it sees 0.28% strain, within the limit of 1.25% (8.79 mm)",
+    "values": "4147dc910bc5dca39ca3f1071fb1c1735c3fb40cc2c6b7944c40990441214a02"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.stop",
+    "text": "leaf: stopped by the ground at 2.3 mm, before its limit of 8.79 mm",
+    "values": "5d4fcdbb40e3d38768397a4326ee06dcc78f0c82d4084015374a068ad1dc66cf"
+   },
+   {
+    "level": "info",
+    "code": "lamina.energy",
+    "text": "the most stored is 0.1 mJ, in bent; at their most: leaf 0.13 N at 2 mm",
+    "values": "76c771801219582b0a361ffce6cfeaaa3f36227cf57d2b59bcaee74052676361"
+   },
+   {
+    "level": "info",
+    "code": "lamina.room",
+    "text": "without the physics, each flexure was checked against the frame bent as the kinematic model draws it (smeared from its root to its tip), and runs into nothing: a folded or curved spring bends otherwise, so check its room with physics on",
+    "values": "673573874d695c264b43723fe173f3d8726d5201d527d9c295a0f95f6995c11c"
+   },
+   {
+    "level": "info",
+    "code": "lamina.body",
+    "text": "tip: the physics didn't run, so nothing worked out what pushes on it, and its strength isn't checked",
+    "values": "b44984a8d36380bf51cfbb6ca36712433e374a54ac12ae14d723aeffdb4f79a6"
+   }
+  ],
+  "volume": 7241.5044,
+  "box": [
+   [
+    -8,
+    -12,
+    0
+   ],
+   [
+    45,
+    12,
+    6
+   ]
+  ],
+  "mesh": "b126fe34c38d7cd3bc73543337e98bed1cf329c9ce700bf01a2be64e5cdbd000",
+  "energy": {
+   "rest": 0,
+   "bent": 0.00013
+  },
+  "frames": "daac537c3585d4597bdb11981bc6c6475a74873c2cb77684d82a492183de4d6b",
+  "planned": "daac537c3585d4597bdb11981bc6c6475a74873c2cb77684d82a492183de4d6b",
+  "mechanism": "8c020f716554dbee682f14bf24afea9cfa57254de07c31335ce1b66ad9ae07ad"
+ },
+ "moved": {
+  "findings": [
+   {
+    "level": "info",
+    "code": "lamina.limit",
+    "text": "the strain limit (1.25% for PETG) is for a flexure bent and held: no fatigue over many cycles and no creep under a steady load are modelled, so a part that flexes thousands of times or stays loaded wants a lower one, or a test print",
+    "values": "cc441442061a69d8eb87127d4b20289501e3c21b2a4e54f087c2389784297d10"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.free",
+    "text": "everything clears what it isn't joined to by 0.3 mm, and each flexure touches only its two bodies: it prints free",
+    "values": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   },
+   {
+    "level": "info",
+    "code": "lamina.energy",
+    "text": "the most stored is 0.1 mJ, in bent",
+    "values": "76c771801219582b0a361ffce6cfeaaa3f36227cf57d2b59bcaee74052676361"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.force",
+    "text": "rest to bent: driving leaf 2 mm (its tip; the hand moved 2.27 mm along its line) takes up to 495.76 N, more than a hand's 50 N: it jams",
+    "values": "6ddb6f5c63ca05bab59f6b0ff79b900afc4fccd4bc3e9eb035a22af5851a2aee"
+   },
+   {
+    "level": "info",
+    "code": "lamina.release",
+    "text": "bent to rest: tip is let go 83% of the way, and jumps 1.1 mm",
+    "values": "c256d10efd8999f11f3825b878a86d7e267f68497c85f170647c6a46f0801198"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.home",
+    "text": "back at rest, everything is where it started",
+    "values": "bec2779069d7ef968bad7da067024172924f42c3985a8ccd8b6029679743ccc9"
+   },
+   {
+    "level": "pass",
+    "code": "flexure.lines",
+    "text": "leaf: 0.84 mm thick: 2 lines of 0.42 mm",
+    "values": "a3673a4b168d3ff10a344bfdfec38da7354a6cac1258388dbcaaa5e8477f98d8"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.strain",
+    "text": "leaf: at its most (18.61 mm) it sees 2.65% strain, over the limit of 1.25% (8.79 mm)",
+    "values": "d658d93d2bdde791b40b30b83359ef9919797235c66aa4674153a1f03d31d3f9"
+   },
+   {
+    "level": "pass",
+    "code": "lamina.stop",
+    "text": "leaf: stopped by the ground at 0.42 mm one way, before its limit of 8.79 mm",
+    "values": "b40c50028de020fca75de358bd653b7b8372efd25004e136a7c0c5ca2c357a15"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.stop",
+    "text": "leaf: nothing stops it the other way before 8.79 mm, where it breaks: add a hard stop (a post or a wall it meets)",
+    "values": "84b3c76db9486e47c3c9d39eb97ae956b3d8aa4783702db616d08d9daff1a618"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.beams",
+    "text": "leaf: bending as far as it bends through the sequence, it sees up to 4.72% strain (large-deflection beams), over the limit of 1.25%",
+    "values": "ad94f64c450cb853d72980960dbb649e1c8279f2704b27c79d30ab4fc17cdc06"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.room",
+    "text": "tip runs into the frame going from bent to rest, 10.2 mm² of it at worst, near (34.2, 3.5): the frame is in its room, so it can't move there",
+    "values": "27733fea8045be27986870d679111cad4ee4614bcde6fd315925d96954cddfb5"
+   },
+   {
+    "level": "fail",
+    "code": "lamina.across",
+    "text": "tip: pushed 128.3 N across the plane at (37.0, 2.0) (the hand's pull 15° off the plane), it moves 98.48 mm out of the plane, its guides' play included: it flexes out of the plane, far. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
+    "values": "91a1ce462617545403e5d23a3032ba5a086e0b62f14d7d6c94ff89416e6991d3"
+   }
+  ],
+  "volume": 1211.68361,
+  "box": [
+   [
+    -8,
+    -8,
+    0
+   ],
+   [
+    37,
+    8,
+    6
+   ]
+  ],
+  "mesh": "fc03115c554cbd3b38e278c85cd1350adf329d5776e769a88b3a523a3b5997bd",
+  "energy": {
+   "rest": 0,
+   "bent": 0.00013
+  },
+  "frames": "09d24806c81f3be6c3c1dfca5d4aa74e6f28fb00658f58a3a250f760b9d755e2",
+  "planned": "5b359dd4628c0ede307a8e3adb2996982c98cf4a53ff73b416e26b175085c64e",
+  "mechanism": "be2052ee6d04449824d15bad9497f6aac8c7d9f42eee457b076cdabcc52f398d"
+ }
+}
