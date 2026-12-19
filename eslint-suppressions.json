@@ -400,14 +400,6 @@
       "count": 2
     }
   },
-  "packages/flexures/lamina.mjs": {
-    "complexity": {
-      "count": 3
-    },
-    "no-shadow": {
-      "count": 7
-    }
-  },
   "packages/flexures/origami.mjs": {
     "no-shadow": {
       "count": 2

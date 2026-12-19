@@ -18,8 +18,10 @@ const rect = (x0, y0, x1, y1) =>
   });
 // A pusher on a two-leaf spring standing up (it moves back, -x, as the spring's travel grows), caught when cocked by a
 // hook on a leaf latch: the pusher's tooth rides down the hook's ramp and the hook springs up behind it. A state lowers
-// the latch to let it go. Options break it one way at a time.
-export function catapult({
+// the latch to let it go. Options break it one way at a time. catapultSpec is its spec, for lamina() or its stages
+// (lamina-stages.test.mjs); catapult builds it.
+export const catapult = (o = {}) => lamina(catapultSpec(o));
+export function catapultSpec({
   lead = 30,
   engage = 1.5,
   release = 2.6,
@@ -48,7 +50,7 @@ export function catapult({
   const top = L + 0.5,
     bottom = L - (engage + g + drop(7)),
     face = (y) => xc + stroke - (y - drop(stroke) - (under - hook)) * lean;
-  return lamina({
+  return {
     height: 6,
     gap: g,
     material: petg,
@@ -112,7 +114,7 @@ export function catapult({
     },
     sequence: ['rest', 'drawn', ...(set ? ['set'] : []), 'cocked', 'released', 'fired', 'rest'], // (set: the hand brings it on to the hook first, and holds it there)
     holds: { cocked: [['spring', 'hook']] },
-  });
+  };
 }
 /** The findings at fail, of one code or of any. @param {any} m @param {string} [code] */
 export const fails = (m, code) => m.findings.filter((f) => f.level === 'fail' && (!code || f.code === code));

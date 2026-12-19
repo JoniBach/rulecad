@@ -224,11 +224,14 @@ const readsRules = (spec) => typeof spec === 'string' && spec.startsWith('@rulec
 
 test("no module a lamina's kept stages run imports a figure from @rulecad/rules, so the stages' salt needs none", () => {
   const flexures = path.dirname(require2.resolve('@rulecad/flexures'));
-  // the modules whose code runs a stage (cache.mjs stage()): lamina.mjs, and those it hands a stage to
-  const start = ['lamina.mjs', 'checks.mjs', 'bodies.mjs', 'flooded.mjs'].map((f) => path.join(flexures, f));
+  // the modules whose code runs a stage (cache.mjs stage()): lamina.mjs's kinematics and physics stages, and the
+  // frame, body and flood stages it hands on to; and lamina.mjs itself, the pipeline, for every module it imports
+  const start = ['kinematics.mjs', 'behaviour.mjs', 'checks.mjs', 'bodies.mjs', 'flooded.mjs'].map((f) =>
+    path.join(flexures, f),
+  );
   for (const f of start) assert.match(fs.readFileSync(f, 'utf8'), /await stage\(/, `${f} runs a stage`);
   const seen = new Set(),
-    todo = [...start],
+    todo = [...start, path.join(flexures, 'lamina.mjs')],
     rules = [],
     skipped = [];
   while (todo.length) {

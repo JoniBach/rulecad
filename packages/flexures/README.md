@@ -885,7 +885,9 @@ nothing of the straps, guides or finish, and for the kinematics nothing of the p
 this library's own code, so a change to a strap, a check after them or a rule's words finds them at once, and any
 change to what they were made from runs them again. What a stage keeps is JSON (its findings, and what the later
 stages read of it, typed arrays as arrays), and a build gets the same copy whether it came from the store or was
-just made. `LAMINA_TIMES=1` prints each stage's time.
+just made. `LAMINA_TIMES=1` prints each stage's time. Inside, `lamina()` is a pipeline of named stages, each a
+function of one mechanism object that the stages hand on and add to (`mechanism.mjs` lists them and the module each
+lives in); they are the package's own, not names a design may rely on.
 
 The beam solver stands on its own too: `beamSystem({ bodies, beams })`, `equilibrium(sys, { held, loads })`
 (Newton's method on the energy; a held unknown reports the force to hold it). It agrees with beam theory at small
