@@ -53,7 +53,8 @@ What it checks:
   Each underside is taken on its own (the faces at a height joined where they touch), and an edge is held wherever
   it lies along the top edge of a wall below (booleans leave T-junctions; they don't matter). An underside no wider
   than a print line (`line`, 0.42 mm unless given) anywhere is a step of a slope printed in layers, or a sliver the
-  slicer lays nothing on, and is not counted.
+  slicer lays nothing on, and is not counted. That width is read to within 0.01 mm however the underside is cut into
+  triangles, so a ledge half a millimetre wide is reported whether its faces are few and long or many and small.
 - **The first layer**: two parts printed in place must stand `print_gap` plus twice `foot` apart on the bed (`foot`
   is how far the first layer spreads each side as it is squashed on: elephant's foot); nearer, they print as one.
   Checked when the printer gives both; lifting one part a layer off the bed takes it out of the check.
@@ -100,7 +101,7 @@ its own. A part with `role: 'support'` is printed and then removed.
 
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
 (`{ gaps, tjunctions, hairlines, flipped }`), `flipped(triangles)` (the faces turned inside out, by their places),
-`shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement) and
+`shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
 `ledges(polys, held, under)` (how far an underside reaches past its last support).
 
 To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()` runs them), `PART_CHECKS`

@@ -368,7 +368,9 @@ function levelsOf(ctx) {
     for (const group of regionsOf(level, eps)) {
       const at = boxOf(group);
       if (Math.min(at.hi[0] - at.lo[0], at.hi[1] - at.lo[1]) < line - eps) continue; // a sliver narrower than a print line: the slicer lays nothing there
-      if (widest(group) < line - eps) continue; // no wider than a line anywhere (a step of a slope cut in layers, a chamfer's tread): one layer's overhang, which the perimeter takes in its stride
+      // (read to within WIDEST_TOLERANCE, however the underside is cut into triangles: #856)
+      const wide = spans(group, () => true, [], bridgeMax, [], Infinity, { enough: line })?.span ?? 0;
+      if (wide < line - eps) continue; // no wider than a line anywhere (a step of a slope cut in layers, a chamfer's tread): one layer's overhang, which the perimeter takes in its stride
       found.judged.push(...group);
       const held = (a, b) => walls.some(([c, d]) => alongEdge(a, b, c, d, eps));
       const under = flatUp.filter((u) => z - u.z > eps && z - u.z <= nearBed + eps).map((u) => u.p); // breakaway supports' tops, and what a part printed in place rests on
@@ -1123,7 +1125,50 @@ const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 
  * @returns {number} mm
  */
 export function widest(polys, held = () => true, under = [], bridge = 5) {
-  return spans(polys, held, under, bridge)?.span ?? null;
+  return spans(polys, held, under, bridge, [], 0, { enough: Infinity })?.span ?? null;
+}
+
+// How close to the truth widest() reads, and check() reads an underside's width to tell a ledge from a step no wider
+// than a print line (#856): mm across
+const WIDEST_TOLERANCE = 0.008;
+// (how many pieces of faces finer() may measure for one underside before it settles for what it has found: a gear's
+// ring of a ledge takes a few thousand)
+const FINER_BUDGET = 200000;
+
+// The widest circle in faces read closer than the points spread over them do (#856). Those points are a few to a side
+// of each triangle, so the circle's middle can fall between them, up to a sixth of a side away, and on a long thin
+// triangle that is most of a half-millimetre ledge's width: it read 0.417 mm, under a print line, and was left out. A
+// point's distance to the nearest support changes by no more than the point moves, so no point of a triangle is
+// further from one than its middle is, plus the middle's distance to its furthest corner. Each triangle is measured at
+// its middle, and halved where that bound leaves room for a wider circle than the best found, until none does to
+// within WIDEST_TOLERANCE, or the best is `enough` (half the diameters throughout: best is a radius). Returns the best.
+function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
+  const tol = WIDEST_TOLERANCE / 2,
+    goal = enough / 2;
+  /** @type {number[][][]} */
+  const cells = [];
+  for (const p of polys) for (let i = 1; i < p.length - 1; i++) cells.push([p[0], p[i], p[i + 1]]);
+  let left = FINER_BUDGET;
+  while (cells.length && best < goal && left-- > 0) {
+    const [a, b, c] = /** @type {number[][]} */ (cells.pop()),
+      g = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3],
+      reach = Math.max(...[a, b, c].map((v) => Math.hypot(v[0] - g[0], v[1] - g[1]))),
+      d = farFrom(g);
+    if (d > best && !onTop(g)) best = d;
+    // (no room here for a circle wider than the best by more than the tolerance)
+    if (d + reach <= best + tol || reach <= tol / 2) continue;
+    // (halved across its longest side: the halves of a long thin triangle grow less thin, and the bound tighter)
+    const [p, q, r] = [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ].reduce((x, y) =>
+        Math.hypot(y[1][0] - y[0][0], y[1][1] - y[0][1]) > Math.hypot(x[1][0] - x[0][0], x[1][1] - x[0][1]) ? y : x,
+      ),
+      m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    cells.push([p, m, r], [m, q, r]);
+  }
+  return best;
 }
 /**
  * How far an underside reaches out past its last support, held on one side only (a ledge in the air): mm, 0 if it is
@@ -1140,7 +1185,9 @@ export function ledges(polys, held = () => true, under = [], bridge = 5) {
 // tops, as convex pieces. Each is measured at points of its own as well, spaced to its size, since the six steps
 // across a big face can straddle a gap between two supports and never land in it. least: a ledge reaching no further
 // than this is of no interest to the caller (check() reports one past a print line), so it is not looked for.
-function spans(polys, held, under, bridge = 5, bare = [], least = 0) {
+// fit ({ enough }, optional): the widest circle read to within WIDEST_TOLERANCE of the truth (finer, above), or until
+// it is found to be at least `enough` mm across; without it, the points spread over the faces are all it is read at.
+function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null) {
   const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`,
     count = new Map(),
     edges = [];
@@ -1237,6 +1284,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0) {
     across(p, (a, b, c) => Math.min(N, Math.max(1, Math.ceil(Math.max(side(a, b), side(b, c), side(c, a))))));
     measure([0, 1].map((k) => p.reduce((sum, v) => sum + v[k], 0) / p.length));
   }
+  if (fit) best = finer(polys, best, farFrom, onTop, fit);
   // A hole in the underside whose edge nothing holds (a counterbore opening on the bed: the ring round the screw's hole
   // is held at its outside only). From a point on that edge the held edges lie all round, so it passes the test above
   // as a bridge, measured across the hole; but no line is laid across a hole. Taken whole, hole and all, the seat is

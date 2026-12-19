@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a ledge 0.5 mm wide whose underside is one long thin triangle needs support, and is reported",
+  "code": "print.ledge",
+  "level": "warn",
+  "text": "0.5 mm"
+}
