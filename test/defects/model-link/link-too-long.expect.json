@@ -1,0 +1,8 @@
+{
+  "check": "model-link",
+  "about": "a link longer than a browser can open (over 2,000,000 characters) must be refused when it is made",
+  "finding": "viewer-links-5",
+  "code": "link.refused",
+  "level": "fail",
+  "text": "longer than a browser can open"
+}

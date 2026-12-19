@@ -2440,7 +2440,7 @@ async function assembly(cmd, ref) {
       say(
         `carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`,
       );
-    const url = await linkTo(model);
+    const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
     return {
       view: url,
       stl: `${url}&get=stl`,
@@ -2511,7 +2511,7 @@ async function links(d, b, set) {
     filaments: fil,
     noRules: !!opt('no-rules'),
   });
-  const url = await linkTo(model);
+  const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
   return {
     view: url,
     stl: `${url}&get=stl`,
@@ -2522,6 +2522,11 @@ async function links(d, b, set) {
     version,
   };
 }
+
+// Where a link's data goes: a short link's Gist when one will be made (printLinks), else the link itself, which encode()
+// holds to what a browser can open
+const shortened = () => hasTarget('shorten') && ((opt('md') && !opt('long')) || opt('short'));
+const linkTarget = () => (shortened() ? 'gist' : 'address');
 
 // Short links: the model's data stored by the shorten target (a secret Gist), and a link that carries only its ID. The
 // same model reuses its ID (.cache/links.json, by the data's hash). Without a shorten target, links stay long.
@@ -2544,7 +2549,7 @@ async function shorten(l) {
 // Short (a Gist) unless --long; plain output is long (nothing uploaded) unless --short.
 const TOO_LONG = 8000; // characters: past this, chat apps and email cut a link short or refuse it
 async function printLinks(l) {
-  if ((opt('md') && !opt('long')) || opt('short')) l = await shorten(l);
+  if (shortened()) l = await shorten(l);
   // (on stderr, so that --md still prints one line to paste)
   if (viewNote()) console.error(viewNote());
   if (!l.short && l.view.length > TOO_LONG)

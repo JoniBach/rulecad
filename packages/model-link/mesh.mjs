@@ -18,19 +18,49 @@ export function mesh(tris, work) {
     verts = [],
     index = new Map(),
     out = [];
-  const key = (v) => v.map((c) => Math.round(c / MERGE)).join(',');
+  // The corners are filed in cells MERGE across, each cell's corners under a number made from the cell, mixed with
+  // numbers picked afresh for each call: numbers are found far quicker than text (looking up 27 cells as text for every
+  // corner was most of the time a large closed part took, 10 s at 320,000 triangles), and an STL made so that many cells
+  // share a number can't be made without knowing the mix. Cells sharing a number are told apart by the cell kept with
+  // each corner. A cell further out than a whole number can hold exactly (a corner over 2 km away) is filed under its
+  // text, as all were before.
+  const cellOf = [],
+    [s1, s2, s3] = [0, 0, 0].map(() => (Math.random() * 2 ** 32) | 0),
+    mix = (h) => {
+      h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+      return h ^ (h >>> 16);
+    },
+    INT = 2 ** 31;
+  const cellKey = (x, y, z) =>
+    Math.abs(x) < INT && Math.abs(y) < INT && Math.abs(z) < INT
+      ? mix(mix(mix(x ^ s1) ^ (y + s2)) ^ (z + s3))
+      : `${x},${y},${z}`;
   const at = (v) => {
-    // the same corner as one already seen within MERGE (it may sit across a rounding boundary)
-    const g = v.map((c) => Math.round(c / MERGE));
+    // the same corner as one already seen within MERGE (it may sit across a rounding boundary): the first found, the
+    // cells looked in from the lowest (x, then y, then z), each in the order its corners came
+    const g = [Math.round(v[0] / MERGE), Math.round(v[1] / MERGE), Math.round(v[2] / MERGE)];
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++)
         for (let dz = -1; dz <= 1; dz++) {
-          for (const i of index.get(`${g[0] + dx},${g[1] + dy},${g[2] + dz}`) || [])
-            if (Math.hypot(verts[i][0] - v[0], verts[i][1] - v[1], verts[i][2] - v[2]) < MERGE) return i;
+          const x = g[0] + dx,
+            y = g[1] + dy,
+            z = g[2] + dz;
+          for (const i of index.get(cellKey(x, y, z)) || []) {
+            const c = cellOf[i];
+            if (
+              c[0] === x &&
+              c[1] === y &&
+              c[2] === z &&
+              Math.hypot(verts[i][0] - v[0], verts[i][1] - v[1], verts[i][2] - v[2]) < MERGE
+            )
+              return i;
+          }
         }
-    const k = key(v);
-    if (!index.has(k)) index.set(k, []);
-    index.get(k).push(verts.length);
+    const h = cellKey(g[0], g[1], g[2]);
+    if (!index.has(h)) index.set(h, []);
+    index.get(h).push(verts.length);
+    cellOf.push(g);
     verts.push(v);
     return verts.length - 1;
   };
@@ -61,10 +91,22 @@ export function mesh(tris, work) {
     CELL = 1,
     cell = (x) => Math.floor(x / CELL);
   let budget = work ? work.budget : 2e6 + 100 * out.length; // cells and corners looked at, across all passes
+  // An edge a -> b as one number (the corners are all made by now): a set of numbers is far quicker than one of text.
+  // The corners are numbered for it in an order picked afresh for each call (as the cells are mixed above), so a file
+  // can't be made whose edges all share a few of the set's slots and slow every look-up.
+  const N = verts.length,
+    order = Array.from({ length: N }, (_, i) => i);
+  for (let i = N - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const back = new Array(N);
+  order.forEach((o, i) => (back[o] = i));
+  const edge = (a, b) => order[a] * N + order[b];
   for (let pass = 0; pass < 50; pass++) {
     const edges = new Set();
-    for (const [a, b, c] of out) edges.add(`${a},${b}`).add(`${b},${c}`).add(`${c},${a}`);
-    const isOpen = (a, b) => !edges.has(`${b},${a}`),
+    for (const [a, b, c] of out) edges.add(edge(a, b)).add(edge(b, c)).add(edge(c, a));
+    const isOpen = (a, b) => !edges.has(edge(b, a)),
       loose = new Set();
     for (const [a, b, c] of out)
       for (const [x, y] of [
@@ -73,7 +115,12 @@ export function mesh(tris, work) {
         [c, a],
       ])
         if (isOpen(x, y)) loose.add(x).add(y);
-    if (!loose.size) break;
+    if (!loose.size) {
+      // Closed: nothing to split, and no pinhole to close. A part with no open edge at the first look (most parts, and
+      // every closed STL) is written as merged, with no more work.
+      if (!pass) return { verts, tris: out };
+      break;
+    }
     const grid = new Map(),
       rank = new Map(),
       looseList = [...loose];
@@ -201,11 +248,12 @@ export function mesh(tris, work) {
   // Close each with a fan.
   const kept = out.filter((ids) => area2(ids) > 1e-9),
     edges = new Set();
-  for (const [a, b, c] of kept) edges.add(`${a},${b}`).add(`${b},${c}`).add(`${c},${a}`);
+  for (const [a, b, c] of kept) edges.add(edge(a, b)).add(edge(b, c)).add(edge(c, a));
   const next = new Map();
   for (const k of edges) {
-    const [a, b] = k.split(',').map(Number);
-    if (!edges.has(`${b},${a}`)) next.set(a, b);
+    const a = back[Math.floor(k / N)],
+      b = back[k % N];
+    if (!edges.has(edge(b, a))) next.set(a, b);
   }
   const PINHOLE = 1;
   for (const start of [...next.keys()]) {

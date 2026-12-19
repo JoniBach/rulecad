@@ -29,7 +29,17 @@ A model page you can host anywhere, as plain static files: no server code, no bu
 - **Or drop an STL file on it**: the page draws it, checks it for printing (bed, flat base, overhangs, bridges,
   closed solid; `@rulecad/printcheck`), and turns the address into a link that holds the model, ready to share. The
   checks run beside the page, not in it, so a large or open mesh leaves the model turning and the page answering: the
-  list says "checking…" until the quick checks come, then "slicing it" until the whole check is in.
+  list says "checking…" until the quick checks come, then "slicing it" until the whole check is in. A file up to
+  2,000,000 triangles (100 MB as a binary STL) is shown and checked; a file the page can't read is said in the drop box, which takes another.
+- **How long a link can be:** a link holds the whole model, about 6 characters a triangle. Chat apps and email cut
+  links over about 8,000 characters short, so the dropped file's list gives its link's length and warns past that,
+  and so does Copy link: send the STL itself instead, or a short link. Browsers open links only up to about 2 million
+  characters (Chrome opened 2.03 million and failed on 3 million), near 300,000 triangles: past that, and past a
+  link's 400,000 triangles or 200,000 corners, the page makes no link and says so, and the model can still be viewed,
+  checked and downloaded. A short link (`cad link --short`, `#s=<id>`) keeps the model in a GitHub Gist, so its length
+  doesn't matter: it holds up to 400,000 triangles.
+- **Downloads are made beside the page:** an STL or 3MF is made in a worker, as the slicing is, so on a large model
+  the page says "Making STL…" and goes on turning and answering until the file is saved.
 - **Nothing is uploaded.** The model lives in the link's `#fragment`, which browsers never send to the web host, so a
   public page can open private designs. Links are read as data, never run as code. (Short links, `#s=<id>`, fetch
   their data from a GitHub Gist.) The page sets a content policy (a `Content-Security-Policy` in `index.html`): it
@@ -58,7 +68,8 @@ styles; `site/boot.js` says so when the page's script fails to load. Each part o
 `site/`: `project.mjs` (the model, its parts panel and controls, with `scene.mjs` and `parts-list.mjs`), `slicing.mjs`,
 `motion.mjs`, `wires.mjs`, `drawing.mjs` (a machine's pen, with `strip.mjs` and `playback.mjs`, loaded only for a link
 that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.mjs`, sharing the helpers in
-`common.mjs`. `node scripts/build.mjs` copies the link format (into `site/model-link/`), the print check and
+`common.mjs`. The page's workers are `check.mjs` (a dropped STL's print check), `slice.mjs`, `reach.mjs` and
+`make-file.mjs` (a download's STL or 3MF). `node scripts/build.mjs` copies the link format (into `site/model-link/`), the print check and
 `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to
 its list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
 and saves screenshots.
