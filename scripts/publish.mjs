@@ -27,11 +27,6 @@ const started = (() => {
     return false; // argv[1] is not a file (node -e, a REPL): imported, not started
   }
 })();
-if (started) {
-  if (process.argv.includes('--releases-only')) {
-    if (releases().missing.length) process.exitCode = 1;
-  } else publishAll(process.argv.includes('--dry-run'));
-}
 
 function publishAll(dry) {
   execFileSync(process.execPath, ['scripts/types.mjs'], { stdio: 'inherit' }); // declarations for editors, from the JSDoc
@@ -183,4 +178,12 @@ export function releases({
       `not on npm, so no release made: ${missing.join(', ')}. If the publish job went through, npm is still listing them: once it does (npm view <name>@<version>), open this run in the Actions tab and choose "Re-run failed jobs", which makes only the missing releases. If the publish job stopped part way, choose "Re-run all jobs" instead: it publishes this same commit, whatever has merged since (CONTRIBUTING.md, Releasing).`,
     );
   return { made, missing };
+}
+
+// Started last, once every const above is set: run any earlier, a function that reads one stops with "Cannot access
+// '<name>' before initialization" (took, in release 10's releases job; test/publish-entry.test.mjs runs both ways in)
+if (started) {
+  if (process.argv.includes('--releases-only')) {
+    if (releases().missing.length) process.exitCode = 1;
+  } else publishAll(process.argv.includes('--dry-run'));
 }
