@@ -1,0 +1,7 @@
+{
+  "check": "fasten",
+  "about": "a base said to be made of unobtainium, which no rule set names: the screw check judges its thread as plastic and must say it does not know the material (before, it said nothing)",
+  "code": "fasten.material",
+  "level": "warn",
+  "text": "said to be made of \"unobtainium\""
+}

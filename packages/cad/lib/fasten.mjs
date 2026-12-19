@@ -10,7 +10,7 @@
 // workspace's rule sets and the project's printer, as v.fixings is. The screws, nuts, washers and inserts are placed
 // as reference parts (hardware, below): faint, checked for overlap, and carried into previews and links.
 import crypto from 'node:crypto';
-import { fixingsFor, DEFAULTS, screwGroup, parseName, threads } from '@rulecad/fixings';
+import { fixingsFor, DEFAULTS, screwGroup, parseName, threads, MATERIALS, MATERIAL_CLASSES } from '@rulecad/fixings';
 import { classOfStock } from '@rulecad/fixings/internal';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
@@ -1295,6 +1295,28 @@ function printedEnd(s, B, O, D) {
   return null;
 }
 
+// What a part's material name is read as by the screw check, or null where nothing in it is known (issue #857). The
+// whole name first ('mild steel', '6061-T6'), as fixings reads it; then each word in it on its own ('aluminium 6061',
+// 'PLA+'), a word that names a material's set ahead of one that names only a class. Words that read as different
+// classes ('aluminium on steel') are not guessed between: null. name: what fixings is handed for it after
+const materialRead = (F, fx, said) => {
+  const read = (m) => {
+    try {
+      const e = F.engagement(fx, { depth: 1, material: m });
+      return { name: e.material ?? m, cls: e.class, set: e.material != null };
+    } catch {
+      return null;
+    }
+  };
+  const whole = read(said);
+  if (whole) return { name: said, cls: whole.cls };
+  const words = [...new Set(said.split(/[\s,;/()]+/).flatMap((w) => [w, w.replace(/[^a-z0-9]/g, '')]))].filter(Boolean),
+    got = words.map(read).filter(Boolean);
+  if (!got.length || new Set(got.map((g) => g.cls)).size > 1) return null;
+  const best = got.find((g) => g.set) ?? got[0];
+  return { name: best.name, cls: best.cls };
+};
+
 /**
  * An assembly's fasten relations, worked out from its parts as they stand: each screw followed along its axis, what
  * was measured, what was found, and the hardware to place.
@@ -1562,15 +1584,23 @@ export function fastenOf(s, worlds, opts = {}) {
         return { name: bm.material?.name ?? null, cls: classOfStock(bm.material), known: false };
       } // (a beam: its alloy, by the class of its modulus)
       const own = s.objects.find((o) => o.id === p.leaf)?.built?.object?.material;
-      const name = own ? String(own).trim().toLowerCase().split(/\s/)[0] : p.role === 'reference' ? null : material;
+      const name = own ? String(own).trim().toLowerCase() : p.role === 'reference' ? null : material;
       if (!name) return { name: null, cls: null, known: false };
-      try {
-        const e = F.engagement(fx, { depth: 1, material: name });
-        return { name, cls: e.class, known: true };
-      } catch {
-        return { name, cls: p.role === 'reference' ? null : 'plastic', known: false };
+      const got = materialRead(F, fx, name);
+      if (got) return { ...got, known: true };
+      // (a name nobody can read: a printed part is taken for plastic, a reference for nothing, and an own name is
+      // said in the relation's findings, once for each part, rather than judged as plastic without a word)
+      if (own && !unread.has(m.name)) {
+        unread.add(m.name);
+        rel.general.push({
+          code: 'fasten.material',
+          level: 'warn',
+          text: `${m.name} is said to be made of "${own}", which is no material the screw check knows, so ${p.role === 'reference' ? 'its thread and seat are not judged' : 'its thread and seat are judged as plastic'}: name a material the kit has (${MATERIALS.join(', ')}), its class (${MATERIAL_CLASSES.join(', ')}), or a rule set of the workspace's`,
+        });
       }
+      return { name, cls: p.role === 'reference' ? null : 'plastic', known: false };
     };
+    const unread = new Set(); // (the members whose own material name was said unknown)
     const drawn = (kind) => {
       try {
         return F.holeModel(fx, { kind });
