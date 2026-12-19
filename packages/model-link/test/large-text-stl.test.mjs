@@ -6,10 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { fromSTL } from '@rulecad/model-link';
 
-const lib = fileURLToPath(new URL('../model-link.mjs', import.meta.url));
+const lib = new URL('../model-link.mjs', import.meta.url).href;
 
 test('a text STL of short lines past the limit is turned away in little memory', () => {
   // 3,000,000 corners in 39 MB (1,000,000 triangles), read with a limit of 100,000 in a heap of 256 MB: the old reading
