@@ -134,6 +134,69 @@ export const classOfModulus = (/** @type {number} */ E) => (E < 20000 ? 'plastic
  * @param {{ modulus?: number } | null | undefined} mat @returns {string}
  */
 export const classOfStock = (mat) => (mat?.modulus == null ? 'aluminium' : classOfModulus(mat.modulus));
+/** The classes of material the kit's rules are read by (engagement.json has a rule for each). */
+export const MATERIAL_CLASSES = Object.freeze(['plastic', 'aluminium', 'steel']);
+/**
+ * Other names a material is known by, each with what it is read as: one of the kit's material sets, or a class. Looked
+ * up in lower case with anything but letters and digits left out, so '6061-T6' is '6061t6'. A name in none of these,
+ * the classes or the sets is refused, never guessed at.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const MATERIAL_NAMES = Object.freeze({
+  aluminum: 'aluminium', // (the American spelling)
+  stainless: 'steel',
+  stainlesssteel: 'steel',
+  mildsteel: 'steel',
+  6061: 'al6061',
+  '6061t6': 'al6061',
+  '6061t651': 'al6061',
+  7075: 'al7075',
+  '7075t6': 'al7075',
+  '7075t651': 'al7075',
+  304: 'ss304',
+  s275jr: 's275',
+});
+/**
+ * The class of material a rule is read by (plastic, aluminium or steel), the one way the kit tells it. A material is
+ * a class by name ('aluminium'), a set's name among the kit's or the workspace's ('al6061', 'PETG'), a rule set itself
+ * ({ name, rules }), or another of its names (MATERIAL_NAMES: '6061-T6', 'stainless'); a set's class is told by its
+ * modulus (classOfModulus), so the name and the stiffness never disagree. Anything else is refused by name.
+ * @param {string} what the function asking, for its messages
+ * @param {any} material
+ * @param {object[] | Record<string, object>} [sets] the workspace's own sets, by name or as a list
+ * @returns {{ cls: string, name: string | null }} name: the set read, null for a class given by name
+ */
+export function materialClass(what, material, sets) {
+  const read = (m) => {
+    const got = materialOf(what, m, sets);
+    return { cls: got.cls, name: got.name };
+  };
+  if (typeof material === 'string') {
+    const said = material.trim().toLowerCase(),
+      key = said.replace(/[^a-z0-9]/g, ''),
+      other = Object.hasOwn(MATERIAL_NAMES, key) ? MATERIAL_NAMES[key] : null;
+    if (MATERIAL_CLASSES.includes(said)) return { cls: said, name: null };
+    // (a set of the workspace's or the kit's by the name given first, then the name's other)
+    try {
+      return read(said);
+    } catch (e) {
+      if (!String(e.message).startsWith(`${what}: no material `)) throw e;
+      if (!other)
+        throw new Error(
+          `${e.message}. Or give its class, if it is none of these: ${MATERIAL_CLASSES.join(', ')} ` +
+            `(material: 'aluminium')`,
+          { cause: e },
+        );
+    }
+    return MATERIAL_CLASSES.includes(other) ? { cls: other, name: null } : read(other);
+  }
+  if (material == null)
+    throw new Error(
+      `${what}: give a material: a class (${MATERIAL_CLASSES.join(', ')}) or a material ` +
+        `(${Object.keys(MATERIAL_SETS).join(', ')})`,
+    );
+  return read(material);
+}
 /**
  * @typedef {{ value: number, name: string, kind?: string, source?: string }} MaterialFigure
  * @typedef {{ name: string, cls: string | null, strength: MaterialFigure, across: MaterialFigure | null,

@@ -5,17 +5,8 @@
 // either way and meets nothing has lost contact. Plain 2D geometry: the outlines' edges where the teeth can meet (the
 // lens where each gear's teeth reach inside the other's tip circle: by the pitch point for outer gears, round much of
 // the ring for a pinion close in a ring), tested for crossing.
-import {
-  spurProfile,
-  internalProfile,
-  rackProfile,
-  gearModel,
-  internalModel,
-  rackModel,
-  mesh,
-  phase,
-  rackPhase,
-} from './core.mjs';
+import { spurProfile, gearModel, mesh, phase, rackPhase } from './core.mjs';
+import { gearKind } from './kinds.mjs';
 
 const DEG = Math.PI / 180;
 const fmt = (x, d = 3) => String(+x.toFixed(d));
@@ -74,51 +65,43 @@ const edgesWhere = (pts, by) => {
 
 /**
  * The mesh of a pair as drawn: backlash, transmission error and interference across one pitch of the driver.
- * a: the driver's parameters (as gearModel takes them); b: the driven's (kind 'internal' for a ring, 'rack' for a rack).
+ * a: the driver's parameters (as gearModel takes them); b: the driven's (kind 'internal' for a ring, 'rack' for a rack;
+ * any kind not in GEAR_KINDS is refused).
  * @param {object} a @param {object & { kind?: 'external' | 'internal' | 'rack' }} b
  * @param {{ centre?: number, steps?: number }} [o] centre: the axes' distance (default: what they need)
  */
 export function contact(a, b, { centre, steps = 24 } = {}) {
-  const kind = b.kind ?? 'external';
+  const K = gearKind('contact', b.kind ?? 'external'),
+    rack = K.rack;
   const ga = gearModel(a),
-    gb = kind === 'internal' ? internalModel(b) : kind === 'rack' ? rackModel(b) : gearModel(b);
+    gb = K.model(b);
   const m = mesh(ga, gb, centre === undefined ? {} : { centre }),
     c = centre ?? m.centre,
     mod = ga.module;
   const A = spurProfile(a).loops[0];
-  const B =
-    kind === 'internal'
-      ? internalProfile(b).loops[1]
-      : kind === 'rack'
-        ? rackProfile(b).loops[0]
-        : spurProfile(b).loops[0];
+  const B = K.mating(b);
   // where the driven sits, and how it moves: an angle (degrees) about its centre, or along the rack (mm)
-  const per = kind === 'rack' ? (Math.PI * ga.pitch) / 360 : m.ratio,
-    r2 = kind === 'rack' ? null : gb.pitch / 2;
-  const base = kind === 'rack' ? rackPhase(ga, 0) : phase(ga, gb, kind === 'internal' ? 180 : 0);
-  const O2 = kind === 'internal' ? [-c, 0] : kind === 'rack' ? null : [c, 0];
+  const per = rack ? (Math.PI * ga.pitch) / 360 : m.ratio,
+    r2 = rack ? null : gb.pitch / 2;
+  const base = rack ? rackPhase(ga, 0) : phase(ga, gb, K.side < 0 ? 180 : 0);
+  const O2 = rack ? null : [K.side * c, 0];
   // Where the teeth can meet: the driver's edges inside the driven's tip circle (outside it, for a ring; under the
   // rack's tip line), the driven's inside the driver's tip circle, each with a little to spare for the edges' length.
   // (It was once a circle of 3.5 modules round the pitch point, which missed a pinion fouling its ring further round.)
-  const O1 = kind === 'rack' ? [0, c] : [0, 0],
+  const O1 = rack ? [0, c] : [0, 0],
     spare = 0.25 * mod,
     ra1 = ga.tip / 2 + spare;
   const d2 = ([x, y], [px, py]) => (x - px) ** 2 + (y - py) ** 2;
-  const inDriven =
-    kind === 'rack'
-      ? ([, y]) => y < gb.tipLine + spare
-      : kind === 'internal'
-        ? (p) => d2(p, O2) > (gb.tip / 2 - spare) ** 2
-        : (p) => d2(p, O2) < (gb.tip / 2 + spare) ** 2;
+  const inDriven = K.reaches(gb, O2, spare);
   const inDriver = (p) => d2(p, O1) < ra1 * ra1,
     cell = 0.5 * mod;
   const drivenAt = (deg, nudge) =>
-    kind === 'rack'
+    rack
       ? B.map(([x, y]) => [x + per * deg + base + nudge - Math.PI * mod * Math.round(gb.teeth / 2), y]) // the rack under the pinion, its middle under the pitch point
       : turn(B, (m.ratio * deg + base + nudge) * DEG, O2);
   const driverAt = (deg) => turn(A, deg * DEG, O1);
   // the turn (degrees, or mm for a rack) each way from the ratio's place to where the outlines first meet
-  const span = kind === 'rack' ? (Math.PI * mod) / 2 : 180 / gb.teeth;
+  const span = rack ? (Math.PI * mod) / 2 : 180 / gb.teeth;
   const meet = (deg, dir) => {
     const D = filed(edgesWhere(driverAt(deg), inDriven), cell),
       hits = (x) => D(edgesWhere(drivenAt(deg, dir * x), inDriver));
@@ -149,7 +132,7 @@ export function contact(a, b, { centre, steps = 24 } = {}) {
       rows.push({ angle: deg, apart: true });
       continue;
     }
-    const toMm = (x) => (kind === 'rack' ? x : x * DEG * r2);
+    const toMm = (x) => (rack ? x : x * DEG * r2);
     rows.push({ angle: deg, backlash: toMm(ahead + behind), error: toMm(behind) });
   }
   const out = [],

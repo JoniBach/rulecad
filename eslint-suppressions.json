@@ -565,11 +565,6 @@
       "count": 1
     }
   },
-  "packages/gears/contact.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/gears/core.mjs": {
     "complexity": {
       "count": 1

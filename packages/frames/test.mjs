@@ -2131,7 +2131,7 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
   );
   assert.throws(
     () => beamModel(B.profile, { length: 300, ops: [{ op: 'access', at: 'front@120', thread: 'M5', head: 'pan' }] }),
-    /head is the screw's head the key turns, cap, button, countersunk \(got "pan"\)/,
+    /head is the screw's head the key turns, cap, button, countersunk, set \(got "pan"\)/,
   );
   assert.equal(
     beamModel(A.profile, { length: 200, ops: j.a.ops }).ops.find((x) => x.op === 'tap').engagement.enough,

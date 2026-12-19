@@ -78,6 +78,9 @@ export const DEFAULTS = {
   },
 };
 const D = (k) => DEFAULTS[k].value;
+/** The types of motor the kit models, each with its torque curve in TORQUE_CURVES. */
+export const MOTOR_TYPES = Object.freeze(['stepper', 'dc', 'servo', 'brushless']);
+const typesSaid = `${MOTOR_TYPES.slice(0, -1).join(', ')} or ${MOTOR_TYPES.at(-1)}`;
 
 function positive(what, k, v) {
   if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0 (got ${shown(v)})`);
@@ -191,8 +194,7 @@ export function motorModel(which, change = {}) {
   }
   const v = (n, fallback) => figures[n]?.value ?? fallback;
   const type = v('type');
-  if (!['stepper', 'dc', 'servo', 'brushless'].includes(type))
-    throw new Error(`${what}: ${set.name}: type is stepper, dc, servo or brushless (got ${shown(type)})`);
+  if (!MOTOR_TYPES.includes(type)) throw new Error(`${what}: ${set.name}: type is ${typesSaid} (got ${shown(type)})`);
   const shape = v('body_shape'),
     round = shape === 'round',
     width = round ? v('body_diameter') : v('body_width'),
@@ -920,6 +922,85 @@ function used(m, names, rests) {
 }
 
 /**
+ * Each type of motor's torque at a motor speed n (rpm), the fastest it goes (limit, rpm), and how that was found (how),
+ * noting in rests how far each figure it used is trusted. One entry per type (MOTOR_TYPES), so a type with none is
+ * refused rather than read as another's; c holds what performance() was asked (p) and its name for messages (what).
+ * @type {Readonly<Record<string, (m: Motor, n: number, c: { what: string, p: object, rests: Set<string> }) => { torque: number, limit: number, how: string }>>} */
+export const TORQUE_CURVES = Object.freeze({
+  stepper: (m, n, c) => (m.figures.pull_in_torque ? pullInCurve(m, n, c) : steppingCurve(m, n, c)),
+  dc: (m, n, { rests }) => {
+    const [stall, free] = used(m, ['stall_torque', 'no_load_speed'], rests);
+    return {
+      limit: free,
+      torque: Math.max(0, stall * (1 - n / free)),
+      how: `the straight line from ${mm(stall)} N m stalled to ${fixed(free, 0)} rpm free`,
+    };
+  },
+  servo: (m, n, { rests }) => {
+    const [stall, s60, range] = used(m, ['stall_torque', 'speed_60', 'range'], rests);
+    const limit = 60 / s60 / 6; // deg per second to rpm
+    return { limit, torque: stall, how: `rated stall torque, within its ${range}° at up to ${fixed(limit, 0)} rpm` };
+  },
+  // A brushless motor: the back voltage rises with speed, so the current the supply can push through the winding,
+  // and the torque with it, falls in a straight line to nothing at its no-load speed, Kv V. Up to where that line
+  // meets the rated current, the rated current caps it
+  brushless: (m, n, { rests }) => {
+    const [kv, I, V] = used(m, ['kv', 'rated_current', 'rated_voltage'], rests);
+    const kt = 60 / (2 * Math.PI * kv),
+      limit = kv * V;
+    if (m.figures.resistance) {
+      const [R] = used(m, ['resistance'], rests);
+      return {
+        limit,
+        torque: Math.max(0, Math.min(kt * I, (kt * (V - n / kv)) / R)),
+        how: `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at up to ${I} A, the current falling with speed through its ${fixed(R, 2)} ohm winding resistance: T = Kt (V − n / Kv) / R, to nothing at ${fixed(limit, 0)} rpm`,
+      };
+    }
+    rests.add('estimate');
+    return {
+      limit,
+      torque: Math.max(0, kt * I * (1 - n / limit)),
+      how: `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at ${I} A standing, falling in a straight line to nothing at ${fixed(limit, 0)} rpm: an estimate, as it has no winding resistance (give resistance to motorModel)`,
+    };
+  },
+});
+// A geared stepper: its pull-in torque, measured at one step rate (pull_in_rate), then taken to fall in a straight
+// line to nothing at the fastest it starts unloaded (step_rate); figures are at its own output
+function pullInCurve(m, n, { rests }) {
+  const [T, rate, step, gear] = used(m, ['pull_in_torque', 'step_rate', 'step_angle', 'ratio'], rests);
+  const steps = (360 / step) * gear,
+    tested = m.figures.pull_in_rate ? used(m, ['pull_in_rate'], rests)[0] : rate,
+    hz = (n / 60) * steps,
+    limit = (rate / steps) * 60;
+  if (hz > tested) rests.add('estimate');
+  return {
+    limit,
+    torque: hz <= tested ? T : T * Math.max(0, (rate - hz) / (rate - tested)),
+    how:
+      tested < rate
+        ? `pull-in torque, as measured at ${fixed(tested, 0)} Hz (${fixed((tested / steps) * 60, 2)} rpm), then falling in a straight line to nothing at ${fixed(rate, 0)} Hz (${fixed(limit, 2)} rpm), an estimate`
+        : `pull-in torque, to its ${fixed(limit, 2)} rpm`,
+  };
+}
+// A stepper with no curve: flat until the windings can no longer reach full current in a step (corner speed), then
+// constant power
+function steppingCurve(m, n, { what, p, rests }) {
+  const [hold, L, I] = used(m, ['holding_torque', 'inductance', 'rated_current'], rests),
+    [step] = used(m, ['step_angle'], rests),
+    V = p.supply ?? p.volts ?? D('supply');
+  positive(what, 'supply', V);
+  rests.add(DEFAULTS.running.kind);
+  const fullSteps = 360 / step,
+    corner = (60 * V) / (2 * (L / 1000) * I * fullSteps),
+    T0 = hold * D('running');
+  return {
+    limit: 5 * corner,
+    torque: n <= corner ? T0 : (T0 * corner) / n,
+    how: `${fixed(D('running'), 2)} of holding torque, flat to ${fixed(corner, 0)} rpm at ${V} V, then falling as 1/speed (no curve for this motor: measure yours)`,
+  };
+}
+
+/**
  * The torque and speed at the output, at a speed, through a ratio: what an assembly asks of its motor.
  * @param {Motor} m
  * @param {{ speed?: number, ratio?: number, efficiency?: number, supply?: number, volts?: number }} [p] speed: the output's, rpm (default 0, standing still);
@@ -945,61 +1026,12 @@ export function performance(m, p = {}) {
     rests = new Set(),
     out = [],
     f = (level, text, code) => out.push({ level, text, code });
-  let torque, limit, how;
-  if (m.type === 'stepper' && m.figures.pull_in_torque) {
-    // A geared stepper: its pull-in torque, measured at one step rate (pull_in_rate), then taken to fall in a straight
-    // line to nothing at the fastest it starts unloaded (step_rate); figures are at its own output
-    const [T, rate, step, gear] = used(m, ['pull_in_torque', 'step_rate', 'step_angle', 'ratio'], rests);
-    const steps = (360 / step) * gear,
-      tested = m.figures.pull_in_rate ? used(m, ['pull_in_rate'], rests)[0] : rate,
-      hz = (n / 60) * steps;
-    limit = (rate / steps) * 60;
-    torque = hz <= tested ? T : T * Math.max(0, (rate - hz) / (rate - tested));
-    if (hz > tested) rests.add('estimate');
-    how =
-      tested < rate
-        ? `pull-in torque, as measured at ${fixed(tested, 0)} Hz (${fixed((tested / steps) * 60, 2)} rpm), then falling in a straight line to nothing at ${fixed(rate, 0)} Hz (${fixed(limit, 2)} rpm), an estimate`
-        : `pull-in torque, to its ${fixed(limit, 2)} rpm`;
-  } else if (m.type === 'stepper') {
-    const [hold, L, I] = used(m, ['holding_torque', 'inductance', 'rated_current'], rests),
-      [step] = used(m, ['step_angle'], rests),
-      V = p.supply ?? p.volts ?? D('supply');
-    positive(what, 'supply', V);
-    rests.add(DEFAULTS.running.kind);
-    // Flat until the windings can no longer reach full current in a step (corner speed), then constant power
-    const fullSteps = 360 / step,
-      corner = (60 * V) / (2 * (L / 1000) * I * fullSteps),
-      T0 = hold * D('running');
-    limit = 5 * corner;
-    torque = n <= corner ? T0 : (T0 * corner) / n;
-    how = `${fixed(D('running'), 2)} of holding torque, flat to ${fixed(corner, 0)} rpm at ${V} V, then falling as 1/speed (no curve for this motor: measure yours)`;
-  } else if (m.type === 'dc') {
-    const [stall, free] = used(m, ['stall_torque', 'no_load_speed'], rests);
-    limit = free;
-    torque = Math.max(0, stall * (1 - n / free));
-    how = `the straight line from ${mm(stall)} N m stalled to ${fixed(free, 0)} rpm free`;
-  } else if (m.type === 'servo') {
-    const [stall, s60, range] = used(m, ['stall_torque', 'speed_60', 'range'], rests);
-    limit = 60 / s60 / 6;
-    torque = stall; // deg per second to rpm
-    how = `rated stall torque, within its ${range}° at up to ${fixed(limit, 0)} rpm`;
-  } else {
-    // A brushless motor: the back voltage rises with speed, so the current the supply can push through the winding,
-    // and the torque with it, falls in a straight line to nothing at its no-load speed, Kv V. Up to where that line
-    // meets the rated current, the rated current caps it
-    const [kv, I, V] = used(m, ['kv', 'rated_current', 'rated_voltage'], rests);
-    const kt = 60 / (2 * Math.PI * kv);
-    limit = kv * V;
-    if (m.figures.resistance) {
-      const [R] = used(m, ['resistance'], rests);
-      torque = Math.max(0, Math.min(kt * I, (kt * (V - n / kv)) / R));
-      how = `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at up to ${I} A, the current falling with speed through its ${fixed(R, 2)} ohm winding resistance: T = Kt (V − n / Kv) / R, to nothing at ${fixed(limit, 0)} rpm`;
-    } else {
-      rests.add('estimate');
-      torque = Math.max(0, kt * I * (1 - n / limit));
-      how = `torque constant ${fixed(kt, 4)} N m/A (60 / 2π Kv) at ${I} A standing, falling in a straight line to nothing at ${fixed(limit, 0)} rpm: an estimate, as it has no winding resistance (give resistance to motorModel)`;
-    }
-  }
+  const curve = Object.hasOwn(TORQUE_CURVES, m.type) ? TORQUE_CURVES[m.type] : null;
+  if (!curve)
+    throw new Error(
+      `${what}: ${m.name} is a ${shown(m.type)} motor, and there is no torque curve for one: give its type as ${typesSaid}`,
+    );
+  const { torque, limit, how } = curve(m, n, { what, p, rests });
   if (n > limit)
     f(
       'fail',

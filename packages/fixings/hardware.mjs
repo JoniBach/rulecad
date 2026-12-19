@@ -75,6 +75,74 @@ function drawnThread(what, fx, o, extra) {
     ...extra,
   });
 }
+// Each head form's outline, turned about z, from the thread's radius r, the head's radius R (over a hexagon's corners)
+// and height k, the length L and a countersunk head's sink: profile, from the tip up the thread, out under the head and
+// over it; flush: its top is the seat (a countersunk head, a set screw), not the head's height above it; volume: the
+// head's, mm³. One entry per head form (HEADS), so a form with none is refused rather than drawn as another's
+const turnedHead = (g, profile) =>
+  turnedVolume(profile.filter(([, z]) => z >= 0).map((p, i) => (i === 0 ? [0, 0] : p)));
+const plainHead = ({ r, R, k, L }) => [
+  [0, -L],
+  [r, -L],
+  [r, 0],
+  [R, 0],
+  [R, k],
+  [0, k],
+];
+/**
+ * Each head form's outline, one entry per form in HEADS: profile, the outline turned about z from the tip up (given the
+ * thread's radius r, the head's radius R, its height k, the length L and a countersunk head's sink); flush, whether its
+ * top is the seat; volume, the head's own, mm³. screwModel refuses a form with no entry.
+ * @type {Readonly<Record<string, { profile: (g: { r: number, R: number, k: number, L: number, sink: number,
+ *   flats?: number }) => number[][], flush: boolean, volume: (g: object, profile?: number[][]) => number }>>}
+ */
+export const HEAD_OUTLINES = Object.freeze({
+  cap: { profile: plainHead, flush: false, volume: turnedHead },
+  button: {
+    profile: ({ r, R, k, L }) => [
+      [0, -L],
+      [r, -L],
+      [r, 0],
+      [R, 0],
+      [R, 0.3 * k],
+      [0.55 * R, k],
+      [0, k],
+    ],
+    flush: false,
+    volume: turnedHead,
+  },
+  countersunk: {
+    profile: ({ r, R, L, sink }) => [
+      [0, -L],
+      [r, -L],
+      [r, -sink],
+      [R, 0],
+      [0, 0],
+    ],
+    flush: true,
+    volume: ({ r, R, sink }) =>
+      turnedVolume([
+        [0, -sink],
+        [r, -sink],
+        [R, 0],
+        [0, 0],
+      ]),
+  },
+  // (a hexagon head's outline is its corners: the solid has six of them, and weighs as a hexagonal prism)
+  hex: { profile: plainHead, flush: false, volume: ({ k, flats }) => (Math.sqrt(3) / 2) * flats ** 2 * k },
+  set: {
+    profile: ({ r, L }) => [
+      [0, -L],
+      [r, -L],
+      [r, 0],
+      [0, 0],
+    ],
+    flush: true,
+    volume: () => 0,
+  },
+  pan: { profile: plainHead, flush: false, volume: turnedHead },
+});
+const HEADS_DRAWN = Object.keys(HEAD_OUTLINES).join(', ');
 const weighed = (name, mass, material, how) =>
   finding('info', `${name}: ${mm(mass)} g of ${material}, an estimate from its outline (${how})`, 'fixing.mass', {
     values: { mass },
@@ -129,56 +197,16 @@ export function screwModel(m, o = {}) {
     R = head.across / 2,
     k = head.height,
     L = length;
-  // The outline, turned about z: from the tip up the thread, out under the head and over it
+  // The outline, turned about z: from the tip up the thread, out under the head and over it (HEAD_OUTLINES)
+  const outline = Object.hasOwn(HEAD_OUTLINES, form) ? HEAD_OUTLINES[form] : null;
+  if (!outline) throw new Error(`${what}: no outline is drawn for a ${form} head: there are ${HEADS_DRAWN}`);
   const sink =
-    form === 'countersunk' ? Math.min(r3((R - r) / Math.tan((((head.angle ?? 90) / 2) * Math.PI) / 180)), L) : 0;
-  const profile =
-    form === 'set'
-      ? [
-          [0, -L],
-          [r, -L],
-          [r, 0],
-          [0, 0],
-        ]
-      : form === 'countersunk'
-        ? [
-            [0, -L],
-            [r, -L],
-            [r, -sink],
-            [R, 0],
-            [0, 0],
-          ]
-        : form === 'button'
-          ? [
-              [0, -L],
-              [r, -L],
-              [r, 0],
-              [R, 0],
-              [R, 0.3 * k],
-              [0.55 * R, k],
-              [0, k],
-            ]
-          : [
-              [0, -L],
-              [r, -L],
-              [r, 0],
-              [R, 0],
-              [R, k],
-              [0, k],
-            ]; // (a hexagon head's is its corners: the solid has six of them)
-  const top = form === 'set' || form === 'countersunk' ? 0 : k,
-    shank = L - sink;
-  const headProfile =
-    form === 'countersunk'
-      ? [
-          [0, -sink],
-          [r, -sink],
-          [R, 0],
-          [0, 0],
-        ]
-      : profile.filter(([, z]) => z >= 0).map((p, i) => (i === 0 ? [0, 0] : p));
-  const headVolume =
-    form === 'set' ? 0 : form === 'hex' ? (Math.sqrt(3) / 2) * head.flats ** 2 * k : turnedVolume(headProfile);
+      form === 'countersunk' ? Math.min(r3((R - r) / Math.tan((((head.angle ?? 90) / 2) * Math.PI) / 180)), L) : 0,
+    g = { r, R, k, L, sink, flats: head.flats },
+    profile = outline.profile(g),
+    top = outline.flush ? 0 : k,
+    shank = L - sink,
+    headVolume = outline.volume(g, profile);
   // a printed bolt ('M8x20 hex printed') is named as printed and weighed in its plastic (PLA unless material names
   // another): its strength is printedBoltModel's
   const volume = threadArea(what, fx) * shank + headVolume,

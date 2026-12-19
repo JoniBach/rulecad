@@ -24,9 +24,9 @@ import {
   r3,
   a,
   ENGAGEMENT,
-  engagementOf,
 } from './model.mjs';
 import { along, lathe, OUT, SEGMENTS, UP } from './draw.mjs';
+import { materialClass } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -935,7 +935,7 @@ function cutter(t, o) {
  */
 export function threadedHoleModel(what, fx, o, dir) {
   const pr = printerOf(what, o.printer),
-    e = engagementOf(o.material),
+    e = materialClass(what, o.material ?? 'plastic', o.sets).cls,
     need = r3(ENGAGEMENT[e].value * fx.major),
     through = o.through ?? false;
   if (typeof through !== 'boolean') throw new Error(`${what}: through is true or false (got ${shown(o.through)})`);

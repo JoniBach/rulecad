@@ -628,6 +628,19 @@ const HEAD_FIGURES = {
   set: { key: 'set_screw_key', point: 'set_screw_point' },
   pan: { diameter: 'pan_head', height: 'pan_head_height', drive: 'pan_head_drive' },
 };
+/**
+ * The figure naming the hex key that turns each head form, for the forms a key turns (a cap screw's head_key, a button
+ * head's button_key, a size smaller from M4 up, a countersunk head's countersunk_key, a set screw's set_screw_key):
+ * read from the head forms' figures, so a head given a key there is listed here.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const HEAD_KEYS = Object.freeze(
+  Object.fromEntries(
+    Object.entries(HEAD_FIGURES)
+      .filter(([, f]) => f.key)
+      .map(([h, f]) => [h, f.key]),
+  ),
+);
 // The flat face under each head that bears on the part (its bearing diameter, dw, at least), where the rule set
 // gives it: narrower than the head's outline, as a hexagon head's corners are chamfered off underneath and a socket
 // head's rim is rounded. A countersunk head bears on its cone, so it has none; nor has a set screw.
@@ -1045,11 +1058,6 @@ export function printerOf(what, p) {
 
 /** How much thread a screw needs in a material, in diameters: the engagement rule set's figures. */
 export const ENGAGEMENT = engagementSet.rules;
-/** Which engagement rule a material reads: steel, aluminium or plastic (anything not named a metal). */
-export const engagementOf = (material) => {
-  const k = String(material ?? 'plastic').toLowerCase();
-  return /steel|stainless|iron/.test(k) ? 'steel' : /^alu/.test(k) ? 'aluminium' : 'plastic';
-};
 
 /** A height rounded up to whole layers. */
 export const layers = (h, layer) => r3(Math.ceil(h / layer - 1e-6) * layer);

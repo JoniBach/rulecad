@@ -26,7 +26,7 @@ import {
   a,
 } from './model.mjs';
 import { holeModel, HOLE_KINDS } from './holes.mjs';
-import { materialOf, MATERIAL_SETS, n1, n2 } from './util.mjs';
+import { materialOf, materialClass, MATERIAL_SETS, MATERIAL_CLASSES, n1, n2 } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -35,7 +35,7 @@ import { materialOf, MATERIAL_SETS, n1, n2 } from './util.mjs';
 /** The materials there are rule sets for in the kit, by name. */
 export const MATERIALS = Object.keys(MATERIAL_SETS);
 /** The classes of material the engagement rules know. */
-export const MATERIAL_CLASSES = ['plastic', 'aluminium', 'steel'];
+export { MATERIAL_CLASSES };
 // a torque to the whole N·mm (the thousandth of a N·m it was rounded to when it was given in N·m)
 const n0 = (x) => +x.toFixed(0);
 // A tightening torque as the findings say it: in N·mm, the unit of every torque in the kit's design libraries (issue
@@ -76,16 +76,6 @@ const options = (what, o, example) => {
 // A material from what a function was handed (materialOf, in util.mjs, which frames shares with its own kit and
 // figures): here read among the kit's every material, and with a modulus, which tells a plastic from a metal
 export { materialOf };
-// The class of material an engagement rule is read by: a class by name, or a material's
-function classOf(what, material, sets) {
-  if (typeof material === 'string' && MATERIAL_CLASSES.includes(material.trim().toLowerCase()))
-    return { cls: material.trim().toLowerCase(), name: null };
-  if (material == null)
-    throw new Error(
-      `${what}: give a material: a class (${MATERIAL_CLASSES.join(', ')}) or a material (${MATERIALS.join(', ')})`,
-    );
-  return materialOf(what, material, sets);
-}
 // The weaker of a printed material's two strengths, with what it says about itself. Every kit plastic gives its
 // strength across the layers (strength_z; @rulecad/rules' printed-plastics test holds them to it): the note on the
 // strength along them is for a set of the user's own, or a workspace's copy of pla.json from before it had one
@@ -164,7 +154,7 @@ export function engagement(m, o = {}) {
   options(what, o, "{ depth: 6, material: 'pla' }");
   const fx = fixingOf(what, m, o),
     depth = positive(what, 'depth', o.depth),
-    mat = classOf(what, o.material, o.sets),
+    mat = materialClass(what, o.material, o.sets),
     rule = ENGAGEMENT[mat.cls];
   const need = r3(rule.value * fx.major),
     turns = n1(depth / fx.pitch),
@@ -716,7 +706,7 @@ function endOf(what, fx, into, o) {
   let need;
   if (kind === 'pilot' && fx.figures.pilot_depth) need = use(fx, 'pilot_depth');
   else {
-    const cls = kind === 'pilot' ? 'plastic' : classOf(what, e.material ?? 'plastic', o.sets).cls;
+    const cls = kind === 'pilot' ? 'plastic' : materialClass(what, e.material ?? 'plastic', o.sets).cls;
     rests.push(rest(`engagement.${cls}`, ENGAGEMENT[cls]));
     need = r3(ENGAGEMENT[cls].value * fx.major);
   }

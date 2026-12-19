@@ -2,17 +2,8 @@
 // the geometry its numbers come from: the pitch circles rolling on each other at the pitch point, the base circles the
 // flanks unwind from, the line of action tangent to both, and the stretch of it where the teeth touch (the path of
 // contact, whose length over the base pitch is the contact ratio).
-import {
-  gearModel,
-  internalModel,
-  rackModel,
-  spurProfile,
-  internalProfile,
-  rackProfile,
-  mesh,
-  phase,
-  rackPhase,
-} from './core.mjs';
+import { gearModel, spurProfile, mesh, phase, rackPhase } from './core.mjs';
+import { gearKind } from './kinds.mjs';
 
 const DEG = Math.PI / 180;
 const C = {
@@ -53,24 +44,22 @@ function cross(p, d, centre, r) {
 /**
  * The pair as an SVG drawing: a (an outer gear, the driver) and b (an outer gear, a ring or a rack), meshing in phase,
  * with the construction close up and the numbers. a and b are the parameters given to gearModel, internalModel or
- * rackModel; b's `kind` says which ('external' by default).
+ * rackModel; b's `kind` says which ('external' by default; any kind not in GEAR_KINDS is refused).
  * @param {object} a @param {object & { kind?: 'external' | 'internal' | 'rack' }} b @param {{ title?: string }} [o]
  * @returns {string} SVG
  */
 export function diagram(a, b, { title } = {}) {
-  const kind = b.kind ?? 'external',
+  const K = gearKind('diagram', b.kind ?? 'external'),
+    rack = K.rack,
     ga = gearModel(a),
-    gb = kind === 'internal' ? internalModel(b) : kind === 'rack' ? rackModel(b) : gearModel(b);
+    gb = K.model(b);
   const m = mesh(ga, gb),
     al = m.pressureAngle * DEG,
     mod = ga.module;
   const A = spurProfile(a).loops,
     rb1 = ga.base / 2,
     ra1 = ga.tip / 2,
-    rw1 =
-      kind === 'rack'
-        ? ga.pitch / 2
-        : (m.centre * ga.teeth) / Math.abs(gb.teeth + (kind === 'internal' ? -ga.teeth : ga.teeth));
+    rw1 = rack ? ga.pitch / 2 : (m.centre * ga.teeth) / Math.abs(gb.teeth + K.side * ga.teeth);
   let O1,
     O2 = null,
     B,
@@ -81,13 +70,13 @@ export function diagram(a, b, { title } = {}) {
     ra2,
     rw2,
     aAngle = 0;
-  if (kind === 'rack') {
+  if (rack) {
     // the rack along x under the pinion, its pitch line on y = 0; the pinion above, turned so a tooth points down
     O1 = [0, m.centre];
     aAngle = -Math.PI / 2;
     const s0 = rackPhase(ga, 0) + ((Math.PI * ga.pitch) / 360) * -90,
       shift = s0 - Math.PI * mod * Math.round(gb.teeth / 2);
-    B = rackProfile(b).loops.map((l) => l.map(([x, y]) => [x + shift, y]));
+    B = K.loops(b).map((l) => l.map(([x, y]) => [x + shift, y]));
     P = [0, m.centre - ga.pitch / 2];
     d = [Math.cos(al), -Math.sin(al)];
     T1 = [O1[0] - rb1 * Math.sin(al), O1[1] - rb1 * Math.cos(al)];
@@ -96,16 +85,16 @@ export function diagram(a, b, { title } = {}) {
     O2 = [m.centre, 0];
     rb2 = gb.base / 2;
     ra2 = gb.tip / 2;
-    rw2 = (m.centre * gb.teeth) / Math.abs(gb.teeth + (kind === 'internal' ? -ga.teeth : ga.teeth));
+    rw2 = (m.centre * gb.teeth) / Math.abs(gb.teeth + K.side * ga.teeth);
     // b turned to its phase (a at angle 0); a ring drawn round a pinion sits the other way: its centre on −x of the pinion's
-    if (kind === 'internal') {
+    if (K.side < 0) {
       O2 = [-m.centre, 0];
-      B = internalProfile(b).loops.map((l) => turn(l, phase(ga, gb, 180) * DEG, O2));
+      B = K.loops(b).map((l) => turn(l, phase(ga, gb, 180) * DEG, O2));
       P = [rw1, 0];
       d = [Math.sin(al), Math.cos(al)];
       T1 = [rb1 * Math.cos(al), -rb1 * Math.sin(al)];
     } else {
-      B = spurProfile(b).loops.map((l) => turn(l, phase(ga, gb, 0) * DEG, O2));
+      B = K.loops(b).map((l) => turn(l, phase(ga, gb, 0) * DEG, O2));
       P = [rw1, 0];
       d = [Math.sin(al), -Math.cos(al)];
       T1 = [rb1 * Math.cos(al), rb1 * Math.sin(al)];
@@ -114,14 +103,13 @@ export function diagram(a, b, { title } = {}) {
   const Aplaced = A.map((l) => turn(l, aAngle, O1));
   // the path of contact: the line of action between the two tip circles (or the rack's tip line)
   const endA = cross(P, d, O1, ra1);
-  const endB =
-    kind === 'rack'
-      ? (() => {
-          const y = gb.tipLine,
-            t = (y - P[1]) / d[1];
-          return [P[0] + t * d[0], P[1] + t * d[1]];
-        })()
-      : cross(P, d, O2, kind === 'internal' ? Math.max(ra2, rb2) : ra2);
+  const endB = rack
+    ? (() => {
+        const y = gb.tipLine,
+          t = (y - P[1]) / d[1];
+        return [P[0] + t * d[0], P[1] + t * d[1]];
+      })()
+    : cross(P, d, O2, K.side < 0 ? Math.max(ra2, rb2) : ra2);
   const pathLength = endA && endB ? Math.hypot(endA[0] - endB[0], endA[1] - endB[1]) : 0;
 
   // ---- the pair, whole (left) ----
@@ -187,10 +175,9 @@ export function diagram(a, b, { title } = {}) {
   ].join('');
 
   const lines = [
-    title ??
-      `${ga.teeth} teeth on ${kind === 'rack' ? `a rack of ${gb.teeth}` : `${gb.teeth}${kind === 'internal' ? ' (a ring)' : ''}`}, module ${fmt(mod)}`,
+    title ?? `${ga.teeth} teeth on ${K.called(gb)}, module ${fmt(mod)}`,
     `pitch circles (dashed) roll on each other at the pitch point; each flank is the involute of its base circle (dotted), drawn by the end of a string unwound from it`,
-    `centre distance ${fmt(m.centre)} mm${kind === 'rack' ? ' (to the pitch line)' : ''} · ${m.text} · pressure angle ${fmt(m.pressureAngle)}°`,
+    `centre distance ${fmt(m.centre)} mm${rack ? ' (to the pitch line)' : ''} · ${m.text} · pressure angle ${fmt(m.pressureAngle)}°`,
     `contact ratio ${fmt(m.contact)}: the path of contact (${fmt(pathLength)} mm, red) over the base pitch (${fmt(ga.basePitch)} mm), how many pairs of teeth share the load · backlash ${fmt(m.backlash)} mm`,
   ];
   const W = 1200,
