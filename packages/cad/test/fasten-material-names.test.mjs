@@ -66,6 +66,7 @@ test("fasten: a part's whole material name is read, so mild steel is judged as s
       ['mild steel', 'steel', /in mild steel \(a steel\)/],
       ['aluminium 6061', 'aluminium', /in al6061 \(an aluminium\)/],
       ['Stainless steel 304', 'steel', /in ss304 \(a steel\)/],
+      ['aluminium-6061', 'aluminium', /in al6061 \(an aluminium\)/],
     ]) {
       const { engagement, material: unknown } = joint(ws, cad, material);
       assert.equal(unknown.length, 0, `${material}: ${unknown.map((x) => x.text).join('; ')}`);

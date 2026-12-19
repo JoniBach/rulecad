@@ -1297,8 +1297,9 @@ function printedEnd(s, B, O, D) {
 
 // What a part's material name is read as by the screw check, or null where nothing in it is known (issue #857). The
 // whole name first ('mild steel', '6061-T6'), as fixings reads it; then each word in it on its own ('aluminium 6061',
-// 'PLA+'), a word that names a material's set ahead of one that names only a class. Words that read as different
-// classes ('aluminium on steel') are not guessed between: null. name: what fixings is handed for it after
+// 'PLA+', and each side of a hyphen: 'aluminium-6061'), a word that names a material's set ahead of one that names
+// only a class. Words that read as different classes ('aluminium on steel') are not guessed between: null. Gives
+// { name, cls }: name is what fixings is handed for it after (the whole name, or the set or class a word read as)
 const materialRead = (F, fx, said) => {
   const read = (m) => {
     try {
@@ -1310,7 +1311,9 @@ const materialRead = (F, fx, said) => {
   };
   const whole = read(said);
   if (whole) return { name: said, cls: whole.cls };
-  const words = [...new Set(said.split(/[\s,;/()]+/).flatMap((w) => [w, w.replace(/[^a-z0-9]/g, '')]))].filter(Boolean),
+  const words = [
+      ...new Set(said.split(/[\s,;/()]+/).flatMap((w) => [w, w.replace(/[^a-z0-9]/g, ''), ...w.split('-')])),
+    ].filter(Boolean),
     got = words.map(read).filter(Boolean);
   if (!got.length || new Set(got.map((g) => g.cls)).size > 1) return null;
   const best = got.find((g) => g.set) ?? got[0];

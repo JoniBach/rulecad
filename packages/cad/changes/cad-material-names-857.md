@@ -8,8 +8,8 @@ bump: patch
 - `cad check`'s screw check (`fasten`) read only the first word of a part's own material name: a base of
   "mild steel" was read as "mild", which is no material, and was then judged as plastic without a word, so its tapped
   thread was held to 2.5 diameters of engagement and its seat to a plastic's strength. It now reads the whole name
-  ("mild steel" is steel), then any word in it ("aluminium 6061" is al6061, "Stainless steel 304" is ss304), a word
-  that names a material ahead of one that names only a class.
+  ("mild steel" is steel), then any word in it ("aluminium 6061" and "aluminium-6061" are al6061, "Stainless steel
+  304" is ss304), a word that names a material ahead of one that names only a class.
 
 ### Added
 
