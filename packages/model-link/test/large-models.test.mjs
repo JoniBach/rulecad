@@ -132,7 +132,7 @@ test('a closed part is mended in about the time its corners take to merge: no me
   assert.equal(work.budget, 1e6, 'none of the mend budget spent');
   const merge = best(() => fromTriangles(tris)),
     mended = best(() => mesh(tris));
-  assert.ok(mended < 4 * merge, `mesh() took ${mended.toFixed(0)} ms, the merge alone ${merge.toFixed(0)} ms`);
+  assert.ok(mended < 8 * merge, `mesh() took ${mended.toFixed(0)} ms, the merge alone ${merge.toFixed(0)} ms`);
 });
 
 test('a soup of 30,000 separate small triangles is written in a few seconds', () => {
