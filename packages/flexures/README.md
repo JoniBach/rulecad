@@ -588,7 +588,9 @@ arithmetic:
 
 - **`ports(kind, params)`** says where a flexure attaches: its `root` and its moving `end` as points and facing
   directions in the shape's own frame, what `moves` there (`'x'`, `'y'` or `'turn'`), and the pivot or shuttle where
-  there is one. A design puts the sear's hook at `ports('constantForce', trigger).end.at`.
+  there is one. A design puts the sear's hook at `ports('constantForce', trigger).end.at`. Every kind a mechanism can
+  name has one entry in `kinds.mjs`, which `ports`, `models`, the physics and `lamina` all read; a name with no entry
+  there is refused with the code `flexure.kind` and a list of the names there are.
 - **`size.<kind>(job, printer)`** is the model the other way round: give the travel, the force (or the angle) and
   the material, get the thinnest whole-line thickness and the length that do it with the strain under the limit times
   a margin, or `null` when no thickness up to eight lines can (then widen it, or allow a longer part). For the leaf,
@@ -1339,6 +1341,16 @@ physics run on the flexures as drawn. The material's strain limit is yours to se
 held bent; PETG and nylon last far longer; living hinges want TPU or polypropylene. Measured limits, with their sources, belong in the material's rule set. A rubber's strength over its
 modulus (3.2 for TPU 95A) is no limit at all, so `flexureMaterial` takes the rule set's `flex_strain` for it (25% for
 the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and refuses a rubber without one.
+
+## What the package exports
+
+A stated list of names: each flexure and its model (the model is the flexure's name with `Model` after it), the
+composing, curve, beam-solver and lamina functions on this page, and the three checks for work of your own (`need`,
+`said`, `printerOf`). The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
+a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
+change without breaking a design. The list is stated in `flexures.mjs` and held by a test; `beamProfile`,
+`materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
+accident, are no longer exported.
 
 ## Sources
 

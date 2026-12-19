@@ -14,24 +14,6 @@ export const FINE = 0.005; // mm: a give this small is the solver's precision, n
 export const REFINE = 10; // a step that pushes a follower, looked at again in this many parts
 export const FRAMES = 12; // frames from one state to the next, for an animation
 export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius (Howell): its tip turns about 0.15 L from the root
-export const LEAFLIKE = new Set(['leaf', 'snapHook', 'contactLeaf']);
-export const OWN_ROUNDS = new Set([
-  'parallelGuide',
-  'compoundGuide',
-  'foldedGuide',
-  'serpentine',
-  'snapHook',
-  'notchHinge',
-  'ellipticalHinge',
-  'filletHinge',
-  'hyperbolicHinge',
-  'spiralSpring',
-  'pinnedLeaf',
-  'livingHinge',
-  'cartwheel',
-  'letJoint',
-  'bistable',
-]); // flexures with blocks of their own, rounded into them already
 export const ROUND = 16; // segments to a full circle where an outline is grown
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)

@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as f from '@rulecad/flexures';
+import * as core from '../core.mjs'; // (spiralPath is internal: the package's own centre line for a spiral)
 
 const pla = f.flexureMaterial({ modulus: 2680, strength: 39, name: 'PLA', density: 1.24 });
 const flex = { length: 6, thickness: 0.84, fillet: 0 };
@@ -393,8 +394,8 @@ test('the other shapes and helpers refuse a size left out or not a number by nam
   assert.ok(Number.isFinite(f.beamModel({ ...p, taper: 1, fillet: 1 }, pla).stiffness));
   // the shapes and stops that fell through to a drawing error, a TypeError or NaN
   for (const [name, act, field] of [
-    ['spiralPath', () => f.spiralPath({ hub: 4, turns: 3, thickness: 0.84 }), 'pitch'],
-    ['spiralPath', () => f.spiralPath(null), null],
+    ['spiralPath', () => core.spiralPath({ hub: 4, turns: 3, thickness: 0.84 }), 'pitch'],
+    ['spiralPath', () => core.spiralPath(null), null],
     ['pinJoint', () => f.pinJoint({ width: 6 }), 'pin'],
     ['pinJoint', () => f.pinJoint(null), null],
     ['pinJointCheck', () => f.pinJointCheck({ clearance: 0.2 }, {}), 'width'],
