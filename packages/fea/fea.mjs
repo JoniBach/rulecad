@@ -176,7 +176,7 @@ export function cellStiffness(nu, dim = 2) {
  * so they don't move); a node with nothing round it (no stiffness) doesn't move either. A block made singular by a
  * fixed dof (a roller, a symmetry edge) has its free dofs inverted one by one. What a Gauss-Seidel sweep through the
  * blocks multiplies by; a backend with a smoother of its own (the threads backend) uses it too.
- * @param {Grid} g @param {ReturnType<typeof pattern>} pat @param {Float64Array} values assemble()'s
+ * @param {Grid} g @param {MatrixPattern} pat @param {Float64Array} values assemble()'s
  * @param {Uint8Array} fixed @param {Float64Array} [into] nodes × dim × dim, written over (else a new array)
  * @returns {Float64Array}
  */
@@ -404,10 +404,25 @@ const shared = (a) => {
   return out;
 };
 
-// The assembled matrix's shape for a grid, worked out once per grid: for each node, the nodes it shares a cell with
-// (the 3 × 3 (× 3) round it, in node order: rows, cols), which of them is itself (self), and where each of its
-// neighbourhood's offsets sits in its row (slot), so a cell's entries find their blocks without searching.
+/**
+ * @typedef {object} MatrixPattern the shape of a grid's assembled stiffness matrix, in blocks of dim × dim (a node's
+ *   rows hold a block for each node it shares a cell with)
+ * @property {Int32Array} rows where each node's row starts in cols, and the end (nodes + 1 entries)
+ * @property {Int32Array} cols the nodes in each row, in node order
+ * @property {Int32Array} slot for each node and each neighbourhood offset, its place in the node's row (-1: off the grid)
+ * @property {Int32Array} self each node's place in its own row (its diagonal block)
+ * @property {Int32Array} pairOffset for a cell's corners p and q, the offset of q's node from p's
+ * @property {number} O how many neighbourhood offsets a node has (9 in 2D, 27 in 3D)
+ */
 const patterns = new WeakMap();
+/**
+ * The assembled matrix's shape for a grid, worked out once per grid (and kept): for each node, the nodes it shares a
+ * cell with (the 3 × 3 (× 3) round it, in node order: rows, cols), which of them is itself (self), and where each of
+ * its neighbourhood's offsets sits in its row (slot), so a cell's entries find their blocks without searching. rows
+ * and cols are in memory worker threads can share. For a backend of one's own; the threads backend uses it.
+ * @param {Grid} g
+ * @returns {MatrixPattern}
+ */
 export function pattern(g) {
   if (patterns.has(g)) return patterns.get(g);
   const { dim, nodes } = g,
@@ -464,8 +479,18 @@ export function pattern(g) {
   return out;
 }
 
-// The matrix's values, assembled from the cells: each its own matrix (cellMatrices), or ke times its scale (1 with no
-// scale). Into the buffer given, if any.
+/**
+ * The matrix's values, assembled from the cells in pattern()'s blocks (each block dim × dim, row by row): each cell
+ * its own matrix (cellMatrices), or ke times its scale (1 with no scale; a cell of scale 0 is left out). For a backend
+ * of one's own; the threads backend uses it.
+ * @param {Grid} g @param {MatrixPattern} pat pattern(g)'s
+ * @param {Float64Array | null} cellMatrices each cell's own matrix (cells × m × m, m the cell's dofs), or null
+ * @param {Float64Array | null} ke one cell matrix (m × m) for every cell, where cellMatrices is null
+ * @param {Float64Array | null} scale each cell's factor on ke, or null for 1 throughout
+ * @param {Float64Array} [into] where to write (cleared first; cols.length × dim × dim), else a new array in shared
+ *   memory
+ * @returns {Float64Array}
+ */
 export function assemble(g, pat, cellMatrices, ke, scale, into) {
   const { rows, cols, slot, pairOffset, O } = pat,
     { dim, cells, cellDofs: m, edof } = g,

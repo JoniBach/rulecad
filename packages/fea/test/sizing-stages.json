@@ -1,0 +1,5265 @@
+{
+ "beam: 2 mm sag, margin 2": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 4.32,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 40",
+    "length": 1000,
+    "mass": 4.32,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 1.3950892857142851,
+     "allowed": 2,
+     "ratio": 0.6975446428571426,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 2.2045855379188706
+    },
+    "margin": 1.4336000000000007
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142851,
+    "allowed": 2,
+    "ratio": 0.6975446428571426,
+    "case": "as given"
+   },
+   {
+    "limit": "stress",
+    "where": "beam",
+    "value": 23.437499999999993,
+    "allowed": 102.5,
+    "ratio": 0.22865853658536578,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 1.3950892857142851,
+   "allowed": 2,
+   "ratio": 0.6975446428571426,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "beam: 5 mm sag, margin 2": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 4.464285714285713
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "stress",
+    "where": "beam",
+    "value": 55.5555555555556,
+    "allowed": 102.5,
+    "ratio": 0.5420054200542009,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "beam: 5 mm sag, margin 4": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 4.32,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 40",
+    "length": 1000,
+    "mass": 4.32,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "stress",
+     "where": "beam",
+     "value": 23.437499999999993,
+     "allowed": 51.25,
+     "ratio": 0.45731707317073156,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.0840108401084019
+    },
+    "margin": 2.1866666666666674
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142851,
+    "allowed": 5,
+    "ratio": 0.27901785714285704,
+    "case": "as given"
+   },
+   {
+    "limit": "stress",
+    "where": "beam",
+    "value": 23.437499999999993,
+    "allowed": 51.25,
+    "ratio": 0.45731707317073156,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "stress",
+   "where": "beam",
+   "value": 23.437499999999993,
+   "allowed": 51.25,
+   "ratio": 0.45731707317073156,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "beam: nothing meets 2 mm": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 2,
+     "ratio": 2.2045855379188706,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 11.160714285714281
+    },
+    "margin": 0.4536000000000001
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 2,
+    "ratio": 2.2045855379188706,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 2,
+   "ratio": 2.2045855379188706,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "beam: a member's sag along it": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 4.32,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 40",
+    "length": 1000,
+    "mass": 4.32,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "beam",
+     "value": 1.3950892857142851,
+     "allowed": 2,
+     "ratio": 0.6975446428571426,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 2.2045855379188706
+    },
+    "margin": 1.4336000000000007
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "beam",
+    "value": 1.3950892857142851,
+    "allowed": 2,
+    "ratio": 0.6975446428571426,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "beam",
+   "value": 1.3950892857142851,
+   "allowed": 2,
+   "ratio": 0.6975446428571426,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "table: every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 65,
+  "total": 3.483,
+  "groups": [
+   {
+    "name": "legs",
+    "members": [
+     "z1",
+     "z2",
+     "z3",
+     "z4"
+    ],
+    "choice": "bar 15",
+    "length": 2800,
+    "mass": 1.701,
+    "cost": null,
+    "lighter": "bar 12",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 2.1753079149592867,
+     "allowed": 2,
+     "ratio": 0.9194100689131324,
+     "case": "two 20 kg",
+     "lighter": "bar 12",
+     "broken": 1.3313951958942054
+    },
+    "margin": 1.0876539574796433
+   },
+   {
+    "name": "long",
+    "members": [
+     "x1",
+     "x2"
+    ],
+    "choice": "bar 20",
+    "length": 1200,
+    "mass": 1.296,
+    "cost": null,
+    "lighter": "bar 15",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 0.7601806390885074,
+     "allowed": 1.6666666666666667,
+     "ratio": 0.45610838345310445,
+     "case": "two 20 kg",
+     "lighter": "bar 15",
+     "broken": 1.0510627687528575
+    },
+    "margin": 2.1924613453258672
+   },
+   {
+    "name": "short",
+    "members": [
+     "y1",
+     "y2"
+    ],
+    "choice": "bar 15",
+    "length": 800,
+    "mass": 0.48600000000000004,
+    "cost": null,
+    "lighter": "bar 12",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 2.1753079149592867,
+     "allowed": 2,
+     "ratio": 0.9194100689131324,
+     "case": "two 20 kg",
+     "lighter": "bar 12",
+     "broken": 1.0534527860259821
+    },
+    "margin": 1.0876539574796433
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 0.7601806390885074,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.45610838345310445,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 0.7601806390885065,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.4561083834531039,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z1",
+    "value": 8.248579601184687,
+    "allowed": 102.5,
+    "ratio": 0.0804739473286311,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z2",
+    "value": 8.24857960118468,
+    "allowed": 102.5,
+    "ratio": 0.08047394732863103,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z3",
+    "value": 8.248579601184675,
+    "allowed": 102.5,
+    "ratio": 0.08047394732863097,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z4",
+    "value": 8.248579601184673,
+    "allowed": 102.5,
+    "ratio": 0.08047394732863096,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x1",
+    "value": 19.18536705737024,
+    "allowed": 102.5,
+    "ratio": 0.1871743127548316,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x2",
+    "value": 19.185367057370215,
+    "allowed": 102.5,
+    "ratio": 0.18717431275483137,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y1",
+    "value": 0.14693123085345833,
+    "allowed": 102.5,
+    "ratio": 0.0014334754229605692,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y2",
+    "value": 0.14693123085345833,
+    "allowed": 102.5,
+    "ratio": 0.0014334754229605692,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z1 (Euler)",
+    "value": 56.88996659644649,
+    "allowed": 2,
+    "ratio": 0.03515558400986872,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z2 (Euler)",
+    "value": 56.889966596446506,
+    "allowed": 2,
+    "ratio": 0.035155584009868714,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z3 (Euler)",
+    "value": 56.88996659644657,
+    "allowed": 2,
+    "ratio": 0.03515558400986867,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z4 (Euler)",
+    "value": 56.88996659644663,
+    "allowed": 2,
+    "ratio": 0.03515558400986864,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x1 (Euler)",
+    "value": 4120.451162648654,
+    "allowed": 2,
+    "ratio": 0.00048538374101596835,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x2 (Euler)",
+    "value": 4120.451162648659,
+    "allowed": 2,
+    "ratio": 0.00048538374101596775,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y1 (Euler)",
+    "value": 347700.550727685,
+    "allowed": 2,
+    "ratio": 0.000005752076020053178,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y2 (Euler)",
+    "value": 347700.55072768277,
+    "allowed": 2,
+    "ratio": 0.000005752076020053213,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 11.668726562576367,
+    "allowed": 2,
+    "ratio": 0.17139830891353194,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 2.1753079149592867,
+    "allowed": 2,
+    "ratio": 0.9194100689131324,
+    "case": "two 20 kg"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "frequency",
+   "where": "frame",
+   "value": 2.1753079149592867,
+   "allowed": 2,
+   "ratio": 0.9194100689131324,
+   "case": "two 20 kg"
+  },
+  "sections": [
+   [
+    "z1",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "z2",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "z3",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "z4",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x1a",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x1b",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x2a",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x2b",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "y1",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "y2",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "table: steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 50,
+  "total": 4.06404,
+  "groups": [
+   {
+    "name": "legs",
+    "members": [
+     "z1",
+     "z2",
+     "z3",
+     "z4"
+    ],
+    "choice": "bar 20",
+    "length": 2800,
+    "mass": 3.024,
+    "cost": null,
+    "lighter": "bar 15",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 2.428572214206642,
+     "allowed": 2,
+     "ratio": 0.8235291453556193,
+     "case": "two 20 kg",
+     "lighter": "bar 15",
+     "broken": 1.0528163989549804
+    },
+    "margin": 1.214286107103321
+   },
+   {
+    "name": "long",
+    "members": [
+     "x1",
+     "x2"
+    ],
+    "choice": "bar 15",
+    "length": 1200,
+    "mass": 0.729,
+    "cost": null,
+    "lighter": "bar 12",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 1.205118700994152,
+     "allowed": 1.6666666666666667,
+     "ratio": 0.7230712205964912,
+     "case": "two 20 kg",
+     "lighter": "bar 12",
+     "broken": 1.4059826370755186
+    },
+    "margin": 1.3829896302262712
+   },
+   {
+    "name": "short",
+    "members": [
+     "y1",
+     "y2"
+    ],
+    "choice": "bar 12",
+    "length": 800,
+    "mass": 0.31104000000000004,
+    "cost": null,
+    "lighter": "bar 10",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 2.428572214206642,
+     "allowed": 2,
+     "ratio": 0.8235291453556193,
+     "case": "two 20 kg",
+     "lighter": "bar 10",
+     "broken": 1.078533025871408
+    },
+    "margin": 1.214286107103321
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 1.205118700994152,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.7230712205964912,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 1.205118700994151,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.7230712205964906,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z1",
+    "value": 9.24876827285745,
+    "allowed": 102.5,
+    "ratio": 0.09023188558885317,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z2",
+    "value": 9.24876827285745,
+    "allowed": 102.5,
+    "ratio": 0.09023188558885317,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z3",
+    "value": 9.248768272857445,
+    "allowed": 102.5,
+    "ratio": 0.09023188558885312,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z4",
+    "value": 9.248768272857447,
+    "allowed": 102.5,
+    "ratio": 0.09023188558885314,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x1",
+    "value": 31.62462697510921,
+    "allowed": 102.5,
+    "ratio": 0.3085329460986264,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x2",
+    "value": 31.624626975109184,
+    "allowed": 102.5,
+    "ratio": 0.3085329460986262,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y1",
+    "value": 0.15382274773976712,
+    "allowed": 102.5,
+    "ratio": 0.0015007097340465085,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y2",
+    "value": 0.1538227477397663,
+    "allowed": 102.5,
+    "ratio": 0.0015007097340465007,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z1 (Euler)",
+    "value": 180.14036582734636,
+    "allowed": 2,
+    "ratio": 0.011102453305312364,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z2 (Euler)",
+    "value": 180.14036582734624,
+    "allowed": 2,
+    "ratio": 0.01110245330531237,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z3 (Euler)",
+    "value": 180.14036582734656,
+    "allowed": 2,
+    "ratio": 0.011102453305312352,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z4 (Euler)",
+    "value": 180.1403658273464,
+    "allowed": 2,
+    "ratio": 0.011102453305312362,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x1 (Euler)",
+    "value": 474.17212851902013,
+    "allowed": 2,
+    "ratio": 0.004217877601213281,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x2 (Euler)",
+    "value": 474.1721285190205,
+    "allowed": 2,
+    "ratio": 0.004217877601213278,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y1 (Euler)",
+    "value": 118234.87603326721,
+    "allowed": 2,
+    "ratio": 0.000016915482699345572,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y2 (Euler)",
+    "value": 118234.8760332677,
+    "allowed": 2,
+    "ratio": 0.000016915482699345504,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 16.634988018451416,
+    "allowed": 2,
+    "ratio": 0.12022852062061082,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 2.428572214206642,
+    "allowed": 2,
+    "ratio": 0.8235291453556193,
+    "case": "two 20 kg"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "frequency",
+   "where": "frame",
+   "value": 2.428572214206642,
+   "allowed": 2,
+   "ratio": 0.8235291453556193,
+   "case": "two 20 kg"
+  },
+  "sections": [
+   [
+    "z1",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z2",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z3",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z4",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x1a",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x1b",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x2a",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x2b",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "y1",
+    {
+     "A": 144,
+     "Iy": 1728,
+     "Iz": 1728,
+     "J": 2923.776,
+     "cy": 6,
+     "cz": 6
+    },
+    null,
+    null
+   ],
+   [
+    "y2",
+    {
+     "A": 144,
+     "Iy": 1728,
+     "Iz": 1728,
+     "J": 2923.776,
+     "cy": 6,
+     "cz": 6
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "table: every, 1 Hz": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 27,
+  "total": 2.3630400000000003,
+  "groups": [
+   {
+    "name": "legs",
+    "members": [
+     "z1",
+     "z2",
+     "z3",
+     "z4"
+    ],
+    "choice": "bar 10",
+    "length": 2800,
+    "mass": 0.756,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 5.705410227890006
+   },
+   {
+    "name": "long",
+    "members": [
+     "x1",
+     "x2"
+    ],
+    "choice": "bar 20",
+    "length": 1200,
+    "mass": 1.296,
+    "cost": null,
+    "lighter": "bar 15",
+    "governs": {
+     "limit": "deflection",
+     "where": "m2",
+     "value": 0.9215065835177162,
+     "allowed": 1.6666666666666667,
+     "ratio": 0.5529039501106296,
+     "case": "two 20 kg",
+     "lighter": "bar 15",
+     "broken": 1.5445672770849983
+    },
+    "margin": 1.808632403150514
+   },
+   {
+    "name": "short",
+    "members": [
+     "y1",
+     "y2"
+    ],
+    "choice": "bar 12",
+    "length": 800,
+    "mass": 0.31104000000000004,
+    "cost": null,
+    "lighter": "bar 10",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 1.0387715464178409,
+     "allowed": 1,
+     "ratio": 0.9626755790996173,
+     "case": "two 20 kg",
+     "lighter": "bar 10",
+     "broken": 1.0220398070214836
+    },
+    "margin": 1.0387715464178409
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 0.9215065835177175,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.5529039501106305,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 0.9215065835177162,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.5529039501106296,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z1",
+    "value": 7.8184908431986875,
+    "allowed": 102.5,
+    "ratio": 0.07627795944584086,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z2",
+    "value": 7.818490843198684,
+    "allowed": 102.5,
+    "ratio": 0.07627795944584082,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z3",
+    "value": 7.818490843198678,
+    "allowed": 102.5,
+    "ratio": 0.07627795944584076,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z4",
+    "value": 7.818490843198675,
+    "allowed": 102.5,
+    "ratio": 0.07627795944584073,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x1",
+    "value": 21.595463033419485,
+    "allowed": 102.5,
+    "ratio": 0.2106874442284828,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x2",
+    "value": 21.59546303341946,
+    "allowed": 102.5,
+    "ratio": 0.21068744422848254,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y1",
+    "value": 0.21337426281171296,
+    "allowed": 102.5,
+    "ratio": 0.0020817001249923213,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y2",
+    "value": 0.21337426281171296,
+    "allowed": 102.5,
+    "ratio": 0.0020817001249923213,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z1 (Euler)",
+    "value": 11.410820455780014,
+    "allowed": 2,
+    "ratio": 0.17527223460841715,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z2 (Euler)",
+    "value": 11.41082045578001,
+    "allowed": 2,
+    "ratio": 0.17527223460841718,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z3 (Euler)",
+    "value": 11.41082045578001,
+    "allowed": 2,
+    "ratio": 0.17527223460841718,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z4 (Euler)",
+    "value": 11.410820455780016,
+    "allowed": 2,
+    "ratio": 0.17527223460841712,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x1 (Euler)",
+    "value": 16019.020933435142,
+    "allowed": 2,
+    "ratio": 0.0001248515754059332,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x2 (Euler)",
+    "value": 16019.020933435164,
+    "allowed": 2,
+    "ratio": 0.00012485157540593304,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y1 (Euler)",
+    "value": 351166.59458191274,
+    "allowed": 2,
+    "ratio": 0.0000056953025454517775,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y2 (Euler)",
+    "value": 351166.5945819133,
+    "allowed": 2,
+    "ratio": 0.000005695302545451768,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 2.598680007067867,
+    "allowed": 2,
+    "ratio": 0.7696214980530183,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 1.0387715464178409,
+    "allowed": 1,
+    "ratio": 0.9626755790996173,
+    "case": "two 20 kg"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "frequency",
+   "where": "frame",
+   "value": 1.0387715464178409,
+   "allowed": 1,
+   "ratio": 0.9626755790996173,
+   "case": "two 20 kg"
+  },
+  "sections": [
+   [
+    "z1",
+    {
+     "A": 100,
+     "Iy": 833.3333333333334,
+     "Iz": 833.3333333333334,
+     "J": 1409.9999999999998,
+     "cy": 5,
+     "cz": 5
+    },
+    null,
+    null
+   ],
+   [
+    "z2",
+    {
+     "A": 100,
+     "Iy": 833.3333333333334,
+     "Iz": 833.3333333333334,
+     "J": 1409.9999999999998,
+     "cy": 5,
+     "cz": 5
+    },
+    null,
+    null
+   ],
+   [
+    "z3",
+    {
+     "A": 100,
+     "Iy": 833.3333333333334,
+     "Iz": 833.3333333333334,
+     "J": 1409.9999999999998,
+     "cy": 5,
+     "cz": 5
+    },
+    null,
+    null
+   ],
+   [
+    "z4",
+    {
+     "A": 100,
+     "Iy": 833.3333333333334,
+     "Iz": 833.3333333333334,
+     "J": 1409.9999999999998,
+     "cy": 5,
+     "cz": 5
+    },
+    null,
+    null
+   ],
+   [
+    "x1a",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x1b",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x2a",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x2b",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "y1",
+    {
+     "A": 144,
+     "Iy": 1728,
+     "Iz": 1728,
+     "J": 2923.776,
+     "cy": 6,
+     "cz": 6
+    },
+    null,
+    null
+   ],
+   [
+    "y2",
+    {
+     "A": 144,
+     "Iy": 1728,
+     "Iz": 1728,
+     "J": 2923.776,
+     "cy": 6,
+     "cz": 6
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "plate: steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "plate 60 x 10",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "plate 60 x 10",
+     "broken": 11.904761904761912
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "beam1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "beam2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "plate: every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "plate 60 x 10",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "plate 60 x 10",
+     "broken": 11.904761904761912
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "beam1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "beam2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "cantilever: 30 Hz": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 2,
+  "total": 1.215,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 35.433271439172636,
+     "allowed": 30,
+     "ratio": 0.8466618740383656,
+     "case": "case 1",
+     "lighter": "bar 20",
+     "broken": 1.8370512509032337
+    },
+    "margin": 1.1811090479724213
+   }
+  ],
+  "checks": [
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 35.433271439172636,
+    "allowed": 30,
+    "ratio": 0.8466618740383656,
+    "case": "case 1"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "frequency",
+   "where": "frame",
+   "value": 35.433271439172636,
+   "allowed": 30,
+   "ratio": 0.8466618740383656,
+   "case": "case 1"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "cantilever: stress, one model": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 1,
+  "total": 0.54,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 20",
+    "length": 500,
+    "mass": 0.54,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 1.366666666666667
+   }
+  ],
+  "checks": [
+   {
+    "limit": "stress",
+    "where": "arm",
+    "value": 74.99999999999999,
+    "allowed": 102.5,
+    "ratio": 0.7317073170731706,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "stress",
+   "where": "arm",
+   "value": 74.99999999999999,
+   "allowed": 102.5,
+   "ratio": 0.7317073170731706,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "cantilever: stress, two models": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 1.215,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "stress",
+     "where": "arm",
+     "value": 44.44444444444443,
+     "allowed": 102.5,
+     "ratio": 0.4336043360433603,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 1.4634146341463412
+    },
+    "margin": 2.306250000000001
+   }
+  ],
+  "checks": [
+   {
+    "limit": "stress",
+    "where": "arm",
+    "value": 44.44444444444443,
+    "allowed": 102.5,
+    "ratio": 0.4336043360433603,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "stress",
+   "where": "arm",
+   "value": 44.44444444444443,
+   "allowed": 102.5,
+   "ratio": 0.4336043360433603,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "twins: steps, tied for the worst": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 10,
+  "total": 4.86,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "one twin: a lightest group's margin": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 1,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 20",
+    "length": 1000,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 1.0752000000000004
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 11.160714285714281,
+    "allowed": 12,
+    "ratio": 0.9300595238095234,
+    "case": "as given"
+   },
+   {
+    "limit": "stress",
+    "where": "g0",
+    "value": 93.74999999999997,
+    "allowed": 205,
+    "ratio": 0.45731707317073156,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 11.160714285714281,
+   "allowed": 12,
+   "ratio": 0.9300595238095234,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "arm: nothing fits, the nearest by every limit": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 0.25,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "light",
+    "length": 500,
+    "mass": 0.25,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 0.6666743999999994
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 1.4999826002018388,
+    "allowed": 1,
+    "ratio": 1.4999826002018388,
+    "case": "as given"
+   },
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 166.2318152863949,
+    "allowed": 70,
+    "ratio": 0.4210986920849026,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 1.4999826002018388,
+   "allowed": 1,
+   "ratio": 1.4999826002018388,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 100,
+     "Iy": 39683,
+     "Iz": 39683,
+     "J": 39683
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "refused: unknown option": {
+  "refused": "fea.frame.input",
+  "message": "sizing has no option \"shape\": it takes groups, choices, only, fits, ends, limits, cases, by, pieces, search, every"
+ },
+ "refused: no groups": {
+  "refused": "fea.frame.input",
+  "message": "groups is { name: [members] }: the members that must take one section, by element id or by the member their pieces came from"
+ },
+ "refused: a member in no element": {
+  "refused": "fea.frame.input",
+  "message": "group \"arm\" names member \"leg\", and no element is it or a piece of it"
+ },
+ "refused: a member in two groups": {
+  "refused": "fea.frame.input",
+  "message": "member \"arm\" is in group \"arm\" and in group \"also\": a member takes one section"
+ },
+ "refused: no choices": {
+  "refused": "fea.frame.input",
+  "message": "choices is a list of { name, section, material, mass }: the sections a group may be given"
+ },
+ "refused: a section with Iy 0": {
+  "refused": "fea.frame.section",
+  "message": "choice \"x\"'s section has Iy = 0: it needs Iy above 0"
+ },
+ "refused: a choice listed twice": {
+  "refused": "fea.frame.input",
+  "message": "choice \"bar 20\" is listed twice"
+ },
+ "refused: no limits": {
+  "refused": "fea.frame.input",
+  "message": "limits is { deflection, stress, buckling, frequency }: at least one"
+ },
+ "refused: an unknown limit": {
+  "refused": "fea.frame.input",
+  "message": "limits has no \"sag\": it takes deflection, stress, buckling, frequency"
+ },
+ "refused: a deflection limit at no node": {
+  "refused": "fea.frame.node",
+  "message": "a deflection limit names node \"q\", which is not in nodes"
+ },
+ "refused: a deflection limit of 0": {
+  "refused": "fea.frame.input",
+  "message": "limits.deflection 1's limit (mm) is above 0 (got 0)"
+ },
+ "refused: a frequency floor below 0": {
+  "refused": "fea.frame.input",
+  "message": "limits.frequency.Hz is above 0 (got -1)"
+ },
+ "refused: by cost with no costs": {
+  "refused": "fea.frame.input",
+  "message": "sizing by cost, and choice \"bar 20\" gives no cost per metre: give every choice a cost, or size by mass"
+ },
+ "refused: only names no choice": {
+  "refused": "fea.frame.input",
+  "message": "only.arm names \"bar 99\", which is not a choice (choices: bar 20)"
+ },
+ "refused: an unknown search": {
+  "refused": "fea.frame.input",
+  "message": "search is 'every' (rank every design by mass and take the first that meets the limits) or 'steps' (got \"all\")"
+ },
+ "cantilever: by cost": {
+  "ok": true,
+  "by": "cost",
+  "search": "every",
+  "tried": 1,
+  "total": 2,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": 2,
+    "lighter": null,
+    "governs": null,
+    "margin": 92.25000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "stress",
+    "where": "arm",
+    "value": 1.1111111111111107,
+    "allowed": 102.5,
+    "ratio": 0.010840108401084007,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "stress",
+   "where": "arm",
+   "value": 1.1111111111111107,
+   "allowed": 102.5,
+   "ratio": 0.010840108401084007,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "cantilever: on edge": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "on edge",
+    "length": 500,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 0.8960000000000001
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.05580357142857142,
+    "allowed": 0.05,
+    "ratio": 1.1160714285714284,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.05580357142857142,
+   "allowed": 0.05,
+   "ratio": 1.1160714285714284,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 800,
+     "Iy": 26666.666666666668,
+     "Iz": 106666.66666666667,
+     "J": 73280,
+     "cy": 20,
+     "cz": 10
+    },
+    90,
+    null
+   ]
+  ]
+ },
+ "splice: every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 4.32,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 40",
+    "length": 500,
+    "mass": 2.16,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 30 on one side and bar 40 on the other",
+     "lighter": "bar 30",
+     "broken": null
+    },
+    "margin": 1.4336000000000007
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 40",
+    "length": 500,
+    "mass": 2.16,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 40 on one side and bar 30 on the other",
+     "lighter": "bar 30",
+     "broken": null
+    },
+    "margin": 1.4336000000000007
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142851,
+    "allowed": 2,
+    "ratio": 0.6975446428571426,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 1.3950892857142851,
+   "allowed": 2,
+   "ratio": 0.6975446428571426,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "splice: steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 4.32,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 40",
+    "length": 500,
+    "mass": 2.16,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 30 on one side and bar 40 on the other",
+     "lighter": "bar 30",
+     "broken": null
+    },
+    "margin": 1.4336000000000007
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 40",
+    "length": 500,
+    "mass": 2.16,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 40 on one side and bar 30 on the other",
+     "lighter": "bar 30",
+     "broken": null
+    },
+    "margin": 1.4336000000000007
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142851,
+    "allowed": 2,
+    "ratio": 0.6975446428571426,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 1.3950892857142851,
+   "allowed": 2,
+   "ratio": 0.6975446428571426,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "splice: steps from a start that does not fit": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 1,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 20 is too small for its plate",
+     "lighter": "bar 20",
+     "broken": null
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "fit",
+     "where": "the splice at m",
+     "why": "bar 20 is too small for its plate",
+     "lighter": "bar 20",
+     "broken": null
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "refused: nothing goes together": {
+  "refused": "fea.frame.fit",
+  "message": "no design of these choices goes together: m: nothing goes. Give the groups choices that fit each other (only), or join them another way"
+ },
+ "refused: fits returns a word": {
+  "refused": "fea.frame.input",
+  "message": "fits returns a list of what does not go together, each { where, why }, empty where the design fits (got \"yes\")"
+ },
+ "refused: fits a number": {
+  "refused": "fea.frame.input",
+  "message": "fits is a function of a design (each group's choice by name) that lists what does not go together, each { where, why } (got 1)"
+ },
+ "post: a sway held in its own case": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 1.215,
+  "groups": [
+   {
+    "name": "post",
+    "members": [
+     "post"
+    ],
+    "choice": "bar 30",
+    "length": 500,
+    "mass": 1.215,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "t",
+     "value": 0.8818342151675482,
+     "allowed": 1,
+     "ratio": 0.8818342151675482,
+     "case": "push",
+     "lighter": "bar 20",
+     "broken": 4.4642857142857135
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "t",
+    "value": 0.8818342151675482,
+    "allowed": 1,
+    "ratio": 0.8818342151675482,
+    "case": "push"
+   },
+   {
+    "limit": "stress",
+    "where": "post",
+    "value": 0.6619488749999994,
+    "allowed": 2.05,
+    "ratio": 0.3229018902439022,
+    "case": "weight"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "t",
+   "value": 0.8818342151675482,
+   "allowed": 1,
+   "ratio": 0.8818342151675482,
+   "case": "push"
+  },
+  "sections": [
+   [
+    "post",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "post: stress held in every case": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 6,
+  "total": 3.375,
+  "groups": [
+   {
+    "name": "post",
+    "members": [
+     "post"
+    ],
+    "choice": "bar 50",
+    "length": 500,
+    "mass": 3.375,
+    "cost": null,
+    "lighter": "bar 40",
+    "governs": {
+     "limit": "stress",
+     "where": "post",
+     "value": 2.3999999999999986,
+     "allowed": 2.05,
+     "ratio": 1.1707317073170724,
+     "case": "push",
+     "lighter": "bar 40",
+     "broken": 2.286585365853658
+    },
+    "margin": 0.8541666666666672
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "t",
+    "value": 0.11428571428571425,
+    "allowed": 1,
+    "ratio": 0.11428571428571425,
+    "case": "push"
+   },
+   {
+    "limit": "stress",
+    "where": "post",
+    "value": 2.3999999999999986,
+    "allowed": 2.05,
+    "ratio": 1.1707317073170724,
+    "case": "push"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "stress",
+   "where": "post",
+   "value": 2.3999999999999986,
+   "allowed": 2.05,
+   "ratio": 1.1707317073170724,
+   "case": "push"
+  },
+  "sections": [
+   [
+    "post",
+    {
+     "A": 2500,
+     "Iy": 520833.3333333333,
+     "Iz": 520833.3333333333,
+     "J": 881249.9999999999,
+     "cy": 25,
+     "cz": 25
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "refused: a case's gravity a word": {
+  "refused": "fea.frame.input",
+  "message": "case \"x\"'s gravity is [x, y, z] in m/s² (got \"down\")"
+ },
+ "refused: a case's unknown limit": {
+  "refused": "fea.frame.input",
+  "message": "case \"x\"'s limits is a list of the limits it is held to: deflection, stress, buckling, frequency (got [\"sag\"])"
+ },
+ "refused: a deflection limit in no case": {
+  "refused": "fea.frame.input",
+  "message": "limits.deflection 1 names case \"y\", and there is no such case (cases: as given)"
+ },
+ "column: Euler, push then side": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 2,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "c",
+    "members": [
+     "c"
+    ],
+    "choice": "bar 20",
+    "length": 1000,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 2.302907693587517
+   }
+  ],
+  "checks": [
+   {
+    "limit": "buckling",
+    "where": "c (Euler)",
+    "value": 4.605815387175034,
+    "allowed": 2,
+    "ratio": 0.4342336441814476,
+    "case": "push"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 1.1514915754290946,
+    "allowed": 2,
+    "ratio": 1.7368776660434664,
+    "case": "push"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "buckling",
+   "where": "frame",
+   "value": 1.1514915754290946,
+   "allowed": 2,
+   "ratio": 1.7368776660434664,
+   "case": "push"
+  },
+  "sections": [
+   [
+    "c",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "column: Euler, side then push": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 2,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "c",
+    "members": [
+     "c"
+    ],
+    "choice": "bar 20",
+    "length": 1000,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 2.302907693587517
+   }
+  ],
+  "checks": [
+   {
+    "limit": "buckling",
+    "where": "c (Euler)",
+    "value": 4.605815387175034,
+    "allowed": 2,
+    "ratio": 0.4342336441814476,
+    "case": "push"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 1.1514915754290946,
+    "allowed": 2,
+    "ratio": 1.7368776660434664,
+    "case": "push"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "buckling",
+   "where": "frame",
+   "value": 1.1514915754290946,
+   "allowed": 2,
+   "ratio": 1.7368776660434664,
+   "case": "push"
+  },
+  "sections": [
+   [
+    "c",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: twin choices, every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "thirty a",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 4.464285714285713
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: twin choices, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "thirty a",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 4.464285714285713
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: twin beams, every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 13,
+  "total": 4.86,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: twin beams, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 10,
+  "total": 4.86,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: three twin beams, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 26,
+  "total": 7.290000000000001,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g2",
+    "members": [
+     "g2"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m2",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e4",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e5",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: three twin beams, every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 57,
+  "total": 7.290000000000001,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   },
+   {
+    "name": "g2",
+    "members": [
+     "g2"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m2",
+     "value": 4.409171075837741,
+     "allowed": 5,
+     "ratio": 0.8818342151675482,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.8285714285714278
+    },
+    "margin": 1.1340000000000003
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 4.409171075837741,
+    "allowed": 5,
+    "ratio": 0.8818342151675482,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m0",
+   "value": 4.409171075837741,
+   "allowed": 5,
+   "ratio": 0.8818342151675482,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e4",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e5",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: three beams, unequal, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 48,
+  "total": 9.045000000000002,
+  "groups": [
+   {
+    "name": "g0",
+    "members": [
+     "g0"
+    ],
+    "choice": "bar 35",
+    "length": 1000,
+    "mass": 3.3075,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m0",
+     "value": 2.379960730647946,
+     "allowed": 4,
+     "ratio": 0.5949901826619866,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.1022927689594353
+    },
+    "margin": 1.6806999999999988
+   },
+   {
+    "name": "g1",
+    "members": [
+     "g1"
+    ],
+    "choice": "bar 30",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 2.6455026455026447,
+     "allowed": 4,
+     "ratio": 0.6613756613756612,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.3714285714285703
+    },
+    "margin": 1.5120000000000005
+   },
+   {
+    "name": "g2",
+    "members": [
+     "g2"
+    ],
+    "choice": "bar 35",
+    "length": 1000,
+    "mass": 3.3075,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m2",
+     "value": 2.379960730647946,
+     "allowed": 4,
+     "ratio": 0.5949901826619866,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.1022927689594353
+    },
+    "margin": 1.6806999999999988
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m0",
+    "value": 2.379960730647946,
+    "allowed": 4,
+    "ratio": 0.5949901826619866,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 2.6455026455026447,
+    "allowed": 4,
+    "ratio": 0.6613756613756612,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 2.379960730647946,
+    "allowed": 4,
+    "ratio": 0.5949901826619866,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m1",
+   "value": 2.6455026455026447,
+   "allowed": 4,
+   "ratio": 0.6613756613756612,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "e0",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ],
+   [
+    "e1",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ],
+   [
+    "e2",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e3",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "e4",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ],
+   [
+    "e5",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: unequal halves, 400 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 30,
+  "total": 5.0085,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 40",
+    "length": 400,
+    "mass": 1.728,
+    "cost": null,
+    "lighter": "bar 35",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 0.9958847736625513,
+     "allowed": 1,
+     "ratio": 0.9958847736625513,
+     "case": "as given",
+     "lighter": "bar 35",
+     "broken": 1.358947783122895
+    },
+    "margin": 1.0041322314049588
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 45",
+    "length": 600,
+    "mass": 3.2805,
+    "cost": null,
+    "lighter": "bar 40",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 0.9958847736625513,
+     "allowed": 1,
+     "ratio": 0.9958847736625513,
+     "case": "as given",
+     "lighter": "bar 40",
+     "broken": 1.2857142857142856
+    },
+    "margin": 1.0041322314049588
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 0.9958847736625513,
+    "allowed": 1,
+    "ratio": 0.9958847736625513,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 0.9958847736625513,
+   "allowed": 1,
+   "ratio": 0.9958847736625513,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 2025,
+     "Iy": 341718.75,
+     "Iz": 341718.75,
+     "J": 578188.125,
+     "cy": 22.5,
+     "cz": 22.5
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: unequal halves, 600 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 16,
+  "total": 2.9565,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 35",
+    "length": 600,
+    "mass": 1.9845,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 2.9414199110159123,
+     "allowed": 3,
+     "ratio": 0.9804733036719707,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.3544973544973546
+    },
+    "margin": 1.0199155818469507
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 30",
+    "length": 400,
+    "mass": 0.9720000000000001,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 2.9414199110159123,
+     "allowed": 3,
+     "ratio": 0.9804733036719707,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.562148647587315
+    },
+    "margin": 1.0199155818469507
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 2.9414199110159123,
+    "allowed": 3,
+    "ratio": 0.9804733036719707,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 2.9414199110159123,
+   "allowed": 3,
+   "ratio": 0.9804733036719707,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: flat and on edge, 0.06 mm, every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 4,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "on edge",
+    "length": 500,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "b",
+     "value": 0.05580357142857142,
+     "allowed": 0.06,
+     "ratio": 0.9300595238095236,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 7.440476190476192
+    },
+    "margin": 1.0752000000000002
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.05580357142857142,
+    "allowed": 0.06,
+    "ratio": 0.9300595238095236,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.05580357142857142,
+   "allowed": 0.06,
+   "ratio": 0.9300595238095236,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 800,
+     "Iy": 26666.666666666668,
+     "Iz": 106666.66666666667,
+     "J": 73280,
+     "cy": 20,
+     "cz": 10
+    },
+    90,
+    null
+   ]
+  ]
+ },
+ "tie: flat and on edge, 0.3 mm, every": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "flat",
+    "length": 500,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "b",
+     "value": 0.22321428571428567,
+     "allowed": 0.3,
+     "ratio": 0.744047619047619,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 1.4880952380952381
+    },
+    "margin": 1.344
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.22321428571428567,
+    "allowed": 0.3,
+    "ratio": 0.744047619047619,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.22321428571428567,
+   "allowed": 0.3,
+   "ratio": 0.744047619047619,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 800,
+     "Iy": 26666.666666666668,
+     "Iz": 106666.66666666667,
+     "J": 73280,
+     "cy": 20,
+     "cz": 10
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: flat and on edge, 0.06 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "on edge",
+    "length": 500,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "b",
+     "value": 0.05580357142857142,
+     "allowed": 0.06,
+     "ratio": 0.9300595238095236,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 7.440476190476192
+    },
+    "margin": 1.0752000000000002
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.05580357142857142,
+    "allowed": 0.06,
+    "ratio": 0.9300595238095236,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.05580357142857142,
+   "allowed": 0.06,
+   "ratio": 0.9300595238095236,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 800,
+     "Iy": 26666.666666666668,
+     "Iz": 106666.66666666667,
+     "J": 73280,
+     "cy": 20,
+     "cz": 10
+    },
+    90,
+    null
+   ]
+  ]
+ },
+ "tie: flat and on edge, 0.3 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 1.08,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "on edge",
+    "length": 500,
+    "mass": 1.08,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "b",
+     "value": 0.05580357142857142,
+     "allowed": 0.3,
+     "ratio": 0.18601190476190474,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 1.4880952380952381
+    },
+    "margin": 5.376
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.05580357142857142,
+    "allowed": 0.3,
+    "ratio": 0.18601190476190474,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.05580357142857142,
+   "allowed": 0.3,
+   "ratio": 0.18601190476190474,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 800,
+     "Iy": 26666.666666666668,
+     "Iz": 106666.66666666667,
+     "J": 73280,
+     "cy": 20,
+     "cz": 10
+    },
+    90,
+    null
+   ]
+  ]
+ },
+ "tie: one cost, two masses": {
+  "ok": true,
+  "by": "cost",
+  "search": "every",
+  "tried": 2,
+  "total": 5,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "bar 40",
+    "length": 1000,
+    "mass": 4.32,
+    "cost": 5,
+    "lighter": null,
+    "governs": null,
+    "margin": 1.4336000000000007
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142851,
+    "allowed": 2,
+    "ratio": 0.6975446428571426,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 1.3950892857142851,
+   "allowed": 2,
+   "ratio": 0.6975446428571426,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: equally near, every": {
+  "ok": false,
+  "by": "mass",
+  "search": "every",
+  "tried": 5,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "thirty a",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 1,
+     "ratio": 4.409171075837741,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 22.321428571428562
+    },
+    "margin": 0.22680000000000006
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 1,
+    "ratio": 4.409171075837741,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 1,
+   "ratio": 4.409171075837741,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: equally near, steps": {
+  "ok": false,
+  "by": "mass",
+  "search": "steps",
+  "tried": 3,
+  "total": 2.43,
+  "groups": [
+   {
+    "name": "beam",
+    "members": [
+     "beam"
+    ],
+    "choice": "thirty a",
+    "length": 1000,
+    "mass": 2.43,
+    "cost": null,
+    "lighter": "bar 20",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 4.409171075837741,
+     "allowed": 1,
+     "ratio": 4.409171075837741,
+     "case": "as given",
+     "lighter": "bar 20",
+     "broken": 22.321428571428562
+    },
+    "margin": 0.22680000000000006
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 4.409171075837741,
+    "allowed": 1,
+    "ratio": 4.409171075837741,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 4.409171075837741,
+   "allowed": 1,
+   "ratio": 4.409171075837741,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "ends: each design on its own spring": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 0.324,
+  "groups": [
+   {
+    "name": "g",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 20",
+    "length": 300,
+    "mass": 0.324,
+    "cost": null,
+    "lighter": "bar 10",
+    "governs": {
+     "limit": "deflection",
+     "where": "b",
+     "value": 0.13928571428571485,
+     "allowed": 0.5,
+     "ratio": 0.2785714285714297,
+     "case": "tip",
+     "lighter": "bar 10",
+     "broken": 2.537142857142859
+    },
+    "margin": 3.589743589743575
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "b",
+    "value": 0.13928571428571485,
+    "allowed": 0.5,
+    "ratio": 0.2785714285714297,
+    "case": "tip"
+   },
+   {
+    "limit": "stress",
+    "where": "arm",
+    "value": 0.4500000000000013,
+    "allowed": 100,
+    "ratio": 0.004500000000000013,
+    "case": "tip"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "b",
+   "value": 0.13928571428571485,
+   "allowed": 0.5,
+   "ratio": 0.2785714285714297,
+   "case": "tip"
+  },
+  "sections": [
+   [
+    "arm",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    {
+     "a": {
+      "rx": 1500000,
+      "ry": 1500000,
+      "rz": 1500000
+     }
+    }
+   ]
+  ]
+ },
+ "held: a stub on a rail": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 14,
+  "total": 4.336200000000001,
+  "groups": [
+   {
+    "name": "rail",
+    "members": [
+     "rail"
+    ],
+    "choice": "bar 40",
+    "length": 1000,
+    "mass": 4.32,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 1.3950892857142771,
+     "allowed": 3,
+     "ratio": 0.46502976190475903,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.469723691946042
+    },
+    "margin": 2.150400000000013
+   },
+   {
+    "name": "stub",
+    "members": [
+     "stub"
+    ],
+    "choice": "bar 10",
+    "length": 60,
+    "mass": 0.016200000000000003,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 2.150400000000013
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "stub",
+    "value": 2.220446049250313e-16,
+    "allowed": 0.01,
+    "ratio": 2.220446049250313e-14,
+    "case": "as given"
+   },
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 1.3950892857142771,
+    "allowed": 3,
+    "ratio": 0.46502976190475903,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 1.3950892857142771,
+   "allowed": 3,
+   "ratio": 0.46502976190475903,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "r1",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r2",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "stub",
+    {
+     "A": 100,
+     "Iy": 833.3333333333334,
+     "Iz": 833.3333333333334,
+     "J": 1409.9999999999998,
+     "cy": 5,
+     "cz": 5
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "unchecked: members outside every group": {
+  "ok": true,
+  "by": "mass",
+  "search": "every",
+  "tried": 3,
+  "total": 0.324,
+  "groups": [
+   {
+    "name": "arm",
+    "members": [
+     "arm"
+    ],
+    "choice": "bar 20",
+    "length": 300,
+    "mass": 0.324,
+    "cost": null,
+    "lighter": "bar 10",
+    "governs": {
+     "limit": "stress",
+     "where": "arm",
+     "value": 22.5000000000002,
+     "allowed": 102.5,
+     "ratio": 0.21951219512195316,
+     "case": "as given",
+     "lighter": "bar 10",
+     "broken": 1.7560975609756118
+    },
+    "margin": 4.555555555555515
+   }
+  ],
+  "checks": [
+   {
+    "limit": "stress",
+    "where": "arm",
+    "value": 22.5000000000002,
+    "allowed": 102.5,
+    "ratio": 0.21951219512195316,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [
+   {
+    "member": "post",
+    "why": "no strength"
+   },
+   {
+    "member": "strut",
+    "why": "no strength and no section modulus"
+   }
+  ],
+  "worst": {
+   "limit": "stress",
+   "where": "arm",
+   "value": 22.5000000000002,
+   "allowed": 102.5,
+   "ratio": 0.21951219512195316,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "post",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "arm",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "strut",
+    {
+     "A": 100,
+     "Iy": 833,
+     "Iz": 833,
+     "J": 1400
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "only: each group its own list": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 10,
+  "total": 7.209,
+  "groups": [
+   {
+    "name": "legs",
+    "members": [
+     "z1",
+     "z2",
+     "z3",
+     "z4"
+    ],
+    "choice": "bar 20",
+    "length": 2800,
+    "mass": 3.024,
+    "cost": null,
+    "lighter": null,
+    "governs": null,
+    "margin": 11.073337881234238
+   },
+   {
+    "name": "long",
+    "members": [
+     "x1",
+     "x2"
+    ],
+    "choice": "bar 15",
+    "length": 1200,
+    "mass": 0.729,
+    "cost": null,
+    "lighter": "bar 12",
+    "governs": {
+     "limit": "deflection",
+     "where": "m1",
+     "value": 1.2053115263541512,
+     "allowed": 1.6666666666666667,
+     "ratio": 0.7231869158124907,
+     "case": "two 20 kg",
+     "lighter": "bar 12",
+     "broken": 1.4060983322915181
+    },
+    "margin": 1.3827683799789348
+   },
+   {
+    "name": "short",
+    "members": [
+     "y1",
+     "y2"
+    ],
+    "choice": "bar 40",
+    "length": 800,
+    "mass": 3.456,
+    "cost": null,
+    "lighter": "bar 10",
+    "governs": {
+     "limit": "frequency",
+     "where": "frame",
+     "value": 2.7816495387502025,
+     "allowed": 2,
+     "ratio": 0.7189978364055889,
+     "case": "two 20 kg",
+     "lighter": "bar 10",
+     "broken": 1.078533025871408
+    },
+    "margin": 1.3908247693751012
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m1",
+    "value": 1.2053115263541512,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.7231869158124907,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "deflection",
+    "where": "m2",
+    "value": 1.2053115263541516,
+    "allowed": 1.6666666666666667,
+    "ratio": 0.723186915812491,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z1",
+    "value": 9.256468203115578,
+    "allowed": 102.5,
+    "ratio": 0.09030700685966417,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z2",
+    "value": 9.25646820311558,
+    "allowed": 102.5,
+    "ratio": 0.09030700685966418,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z3",
+    "value": 9.256468203115583,
+    "allowed": 102.5,
+    "ratio": 0.09030700685966422,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "z4",
+    "value": 9.256468203115581,
+    "allowed": 102.5,
+    "ratio": 0.09030700685966421,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x1",
+    "value": 31.624626975109198,
+    "allowed": 102.5,
+    "ratio": 0.3085329460986263,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "x2",
+    "value": 31.62462697510921,
+    "allowed": 102.5,
+    "ratio": 0.3085329460986264,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y1",
+    "value": 0.07679309696164704,
+    "allowed": 102.5,
+    "ratio": 0.0007492009459672882,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "stress",
+    "where": "y2",
+    "value": 0.07679309696164702,
+    "allowed": 102.5,
+    "ratio": 0.000749200945967288,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z1 (Euler)",
+    "value": 167.74274136813972,
+    "allowed": 2,
+    "ratio": 0.011923019641193671,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z2 (Euler)",
+    "value": 167.74274136813952,
+    "allowed": 2,
+    "ratio": 0.011923019641193685,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z3 (Euler)",
+    "value": 167.74274136813958,
+    "allowed": 2,
+    "ratio": 0.011923019641193681,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "z4 (Euler)",
+    "value": 167.7427413681396,
+    "allowed": 2,
+    "ratio": 0.01192301964119368,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x1 (Euler)",
+    "value": 474.1721285190205,
+    "allowed": 2,
+    "ratio": 0.004217877601213278,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "x2 (Euler)",
+    "value": 474.1721285190205,
+    "allowed": 2,
+    "ratio": 0.004217877601213278,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y1 (Euler)",
+    "value": 22442944.57951495,
+    "allowed": 2,
+    "ratio": 8.911486605129001e-8,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "y2 (Euler)",
+    "value": 22442944.579514943,
+    "allowed": 2,
+    "ratio": 8.911486605129003e-8,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "buckling",
+    "where": "frame",
+    "value": 20.60987993776682,
+    "allowed": 2,
+    "ratio": 0.09704083701793315,
+    "case": "two 20 kg"
+   },
+   {
+    "limit": "frequency",
+    "where": "frame",
+    "value": 2.7816495387502025,
+    "allowed": 2,
+    "ratio": 0.7189978364055889,
+    "case": "two 20 kg"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m2",
+   "value": 1.2053115263541516,
+   "allowed": 1.6666666666666667,
+   "ratio": 0.723186915812491,
+   "case": "two 20 kg"
+  },
+  "sections": [
+   [
+    "z1",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z2",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z3",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "z4",
+    {
+     "A": 400,
+     "Iy": 13333.333333333334,
+     "Iz": 13333.333333333334,
+     "J": 22559.999999999996,
+     "cy": 10,
+     "cz": 10
+    },
+    null,
+    null
+   ],
+   [
+    "x1a",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x1b",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x2a",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "x2b",
+    {
+     "A": 225,
+     "Iy": 4218.75,
+     "Iz": 4218.75,
+     "J": 7138.124999999999,
+     "cy": 7.5,
+     "cz": 7.5
+    },
+    null,
+    null
+   ],
+   [
+    "y1",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "y2",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ]
+  ]
+ }
+}
