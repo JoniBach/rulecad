@@ -22,6 +22,7 @@ button:hover { border-color: var(--ink-1); }
 .drop { cursor: pointer; border: 2px dashed var(--ink-3); border-radius: 16px; margin: 24px; height: auto; min-height: 60vh; line-height: 1.5; }
 .drop.over { border-color: var(--ink-1); color: var(--ink-1); }
 .drop small { color: var(--ink-3); font-size: 15px; }
+.drop .refused { color: var(--ink-1); font-size: 16px; max-width: 40em; } /* a file it can't read, said where it was dropped */
 
 /* Parts panel: the project view */
 #panel { width: 300px; border-left: 1px solid var(--line); overflow-y: auto; font-size: 14px; color: var(--ink-2); }

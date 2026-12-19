@@ -1,0 +1,9 @@
+{
+  "check": "model-link",
+  "about": "the same sheet, half as long, makes a link of about a million characters, which opens",
+  "finding": "viewer-links-5",
+  "code": "link.opened",
+  "level": "pass",
+  "text": "noise",
+  "must_not": ["link.refused"]
+}

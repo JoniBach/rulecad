@@ -17,12 +17,20 @@ const b64 = (bytes) => {
 };
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
+// 1234567 -> '1,234,567' (the same in every browser and language setting, unlike toLocaleString)
+const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+
 /**
  * A model as a link token ('1.' + compressed data), for #m= in a URL. Checked first, as decode() checks it: a model the
  * page would turn away is refused here, when the link is made, not when someone opens it.
- * @param {Model} model @returns {Promise<string>} @throws an Error saying what is wrong with the model
+ * options.target says where the token will go: 'address' (the default), in the link itself, where a token longer than
+ * a browser can open (LIMITS.address, 2,000,000 characters) is refused; or 'gist', a short link's Gist (#s=), which
+ * holds any length, so the model's own limits (LIMITS.triangles and the rest) are the only ones.
+ * @param {Model} model @param {{ target?: 'address' | 'gist' }} [options] @returns {Promise<string>} @throws an Error saying what is wrong with the model
  */
-export async function encode(model) {
+export async function encode(model, { target = 'address' } = {}) {
+  if (target !== 'address' && target !== 'gist')
+    throw new Error(`encode: target must be 'address' (a link) or 'gist' (a short link's Gist), not ${target}`);
   const found = inspect(model).findings,
     bad = found.find((f) => f.level === 'fail');
   if (bad) throw new Error(bad.text);
@@ -33,7 +41,13 @@ export async function encode(model) {
       `a link can't carry ${extra.values.path}: it is not one of a link's fields, so the page would leave it out (the fields are listed in @rulecad/model-link)`,
     );
   const bytes = await pipe(new TextEncoder().encode(JSON.stringify(model)), new CompressionStream('deflate-raw'));
-  return `${VERSION}.${b64(bytes)}`;
+  const token = `${VERSION}.${b64(bytes)}`;
+  // (a browser cuts or refuses an address this long, so the link would open nothing)
+  if (target === 'address' && token.length > LIMITS.address)
+    throw new Error(
+      `this model's link would be ${thousands(token.length)} characters, longer than a browser can open (about ${thousands(LIMITS.address)}). Share it as a short link instead, its data kept in a GitHub Gist (cad link --short), which holds up to ${thousands(LIMITS.triangles)} triangles, or make the model lighter (fewer triangles)`,
+    );
+  return token;
 }
 
 // The model link's parts from a location hash: { token, gist, get }. A short link (#s=<id>) names a GitHub Gist

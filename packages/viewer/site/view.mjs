@@ -13,9 +13,8 @@ import {
   fromGist,
   fromTriangles,
   fromSTL,
-  stl,
-  threemf,
   filename,
+  LIMITS,
   fabName,
 } from './model-link/model-link.mjs';
 import { $, status, saveBlob } from './common.mjs';
@@ -23,7 +22,6 @@ import { show } from './project.mjs';
 import { split } from './split.mjs';
 import { flatViews } from './flat-views.mjs';
 
-// A print file of the parts ticked (pick: { keep, name }), or of every printed part
 // A board's fab zip, as the link carries it: the bytes saved as they are, under a name JLCPCB's upload takes (older
 // links carry names with @ and dots, which it refuses)
 function saveFab(f) {
@@ -32,13 +30,31 @@ function saveFab(f) {
   status(`Downloaded ${fabName(f.name)}: upload it to JLCPCB as it is`);
 }
 
+// The file is made in a worker (make-file.mjs): mending a large model's parts takes seconds, and on the page's own
+// thread the page froze and 'Making STL…' never showed
+const makeFile = (model, kind, keep) =>
+  new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./make-file.mjs', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.bytes);
+    };
+    worker.onerror = (e) => {
+      e.preventDefault?.();
+      worker.terminate();
+      reject(new Error(`the page couldn't make it (${e.message || 'its worker failed to start'})`));
+    };
+    worker.postMessage({ model, kind, keep });
+  });
+
+// A print file of the parts ticked (pick: { keep, name }), or of every printed part
 async function download(model, kind, pick = {}) {
   if (pick.keep && !pick.keep.size) return status('Tick the parts to download in the parts panel');
   status(`Making ${kind.toUpperCase()}…`);
   let bytes;
   try {
-    // (a 3MF lays the parts picked out on the bed, and refuses, in words, a set that can't fit one)
-    bytes = kind === '3mf' ? await threemf(model, pick.keep) : stl(model, pick.keep);
+    bytes = await makeFile(model, kind, pick.keep);
   } catch (e) {
     return status(`No ${kind.toUpperCase()}: ${e.message}. Tick fewer parts in the parts panel`);
   }
@@ -120,38 +136,78 @@ function open(model, hash, findings) {
     actions.insertBefore(b, actions.firstChild);
   });
   $('copy').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(`${location.origin}${location.pathname}${hash}`);
-    status('Link copied'); // short stays short
+    const link = `${location.origin}${location.pathname}${hash}`;
+    await navigator.clipboard.writeText(link);
+    status(link.length > TOO_LONG ? `Link copied: it is ${tooLong(link.length)}` : 'Link copied'); // short stays short
   });
 }
 
+// Past about 8,000 characters chat apps and email cut a link short or refuse it (cad link warns at the same length)
+const TOO_LONG = 8000;
+const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+const tooLong = (n) =>
+  `${thousands(n)} characters long: chat apps and email cut links over about ${thousands(TOO_LONG)} characters short, so send the STL file itself, or a short link (cad link --short keeps the model in a GitHub Gist).`;
+
 // No link: drop an STL (or choose one) to see it, check it for printing and make a link. Nothing leaves the browser.
+// A file of any size up to DROP is read, shown and checked; a link is made of it only within a link's limits (the
+// triangles a link holds, LIMITS.triangles, and the length a browser opens, LIMITS.address). Past DROP the page itself
+// would run out of memory (each triangle is drawn and checked as well as kept).
+const DROP = 2e6;
 const PRINTER = { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5, line: 0.42 }; // a common FDM printer
 function welcome() {
   const box = document.createElement('label');
   box.className = 'problem drop';
   box.innerHTML =
     '<span>Drop an STL file here, or choose one, to see it, check it for printing and make a link to share.<br>' +
-    '<small>Nothing is uploaded: the model stays in your browser, and in the link.</small></span><input type="file" accept=".stl" hidden>';
+    '<small>Nothing is uploaded: the model stays in your browser, and in the link.</small></span>' +
+    '<span class="refused" role="alert" hidden></span><input type="file" accept=".stl" hidden>';
   document.body.replaceChildren(box);
+  // A file the page can't read (not an STL, damaged, too big) is said in the box, which still takes another file
+  // (or, once a model is shown, on the status line)
+  const refuse = (message) =>
+    box.isConnected
+      ? Object.assign(box.querySelector('.refused'), { textContent: message, hidden: false })
+      : status(message);
   const take = async (file) => {
     if (!file) return;
+    // (a binary STL of DROP triangles is 100 MB; a text one of that size holds far fewer)
+    if (file.size > 84 + 50 * DROP)
+      return refuse(
+        `${file.name} is ${Math.round(file.size / 1e6)} MB: more than this page can read (${Math.round((84 + 50 * DROP) / 1e6)} MB, a binary STL of ${thousands(DROP)} triangles). Make it lighter first (decimate or simplify it in your modelling program or slicer), or save it as a binary STL.`,
+      );
+    let tris;
     try {
-      const tris = fromSTL(await file.arrayBuffer()),
-        name = file.name.replace(/\.stl$/i, '');
+      tris = fromSTL(await file.arrayBuffer(), { limit: DROP });
+    } catch (e) {
+      return refuse(
+        /triangles: more than/.test(e.message)
+          ? `${file.name} holds ${e.message.split(' ')[0]} triangles: more than this page can show (${thousands(DROP)}). Make it lighter first (decimate or simplify it in your modelling program or slicer).`
+          : `${file.name}: ${e.message}.`,
+      );
+    }
+    try {
+      const name = file.name.replace(/\.stl$/i, '');
       const model = { title: name, src: file.name, ...fromTriangles(tris) };
-      // the link, without reloading; a model no link can hold (encode() refuses what the page couldn't open) is still
-      // shown and checked here, with no link to copy
+      // the link, without reloading, only within a link's limits; a model past them is still shown and checked here,
+      // and downloaded, with no link to copy
       let hash = '',
-        noLink = null;
+        linkNote;
       try {
         hash = `#m=${await encode(model)}`;
         history.replaceState(null, '', hash);
+        const length = location.href.length;
+        linkNote =
+          length > TOO_LONG
+            ? { level: 'warn', text: `the link to this model is ${tooLong(length)}` }
+            : { level: 'info', text: `the link to this model is ${thousands(length)} characters long` };
       } catch (e) {
-        noLink = { level: 'warn', text: `no link can be made of this file: ${e.message}` };
+        linkNote = {
+          level: 'warn',
+          text: `no link can be made of this file: ${e.message}. You can still view it, check it and download it as STL or 3MF here${/Gist/.test(e.message) ? '' : `; a short link (made with cad link --short, its data in a GitHub Gist) holds up to ${thousands(LIMITS.triangles)} triangles`}.`,
+        };
       }
       document.body.replaceChildren(...page.cloneNode(true).childNodes);
-      if (noLink) $('copy').hidden = true;
+      if (!hash) $('copy').hidden = true;
       // The page up and turning at once; the checks off the page's thread (on a large or open mesh even the quick ones
       // take seconds, #512): the quick checks (no slicing) in place of 'checking…' when they come, then the whole
       // check, sliced, in place of those
@@ -159,7 +215,7 @@ function welcome() {
           level: 'pass',
           text: `checked for a ${PRINTER.bed} mm bed, ${PRINTER.overhang}° overhangs, ${PRINTER.bridge} mm bridges, Z up`,
         },
-        tail = [said, ...(noLink ? [noLink] : [])];
+        tail = [said, linkNote];
       open(model, hash, [{ level: 'info', text: 'checking…' }, ...tail]);
       const worker = new Worker(new URL('./check.mjs', import.meta.url), { type: 'module' }),
         flat = Float32Array.from(tris.flat(2));

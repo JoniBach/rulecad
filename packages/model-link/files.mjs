@@ -40,16 +40,23 @@ const chosen = (m, keep) =>
 
 // Binary STL (mm): the parts picked, as one mesh, each part mended (mesh) as for 3MF.
 // fromSTL(bytes) -> triangles [[[x, y, z] ×3], …] from an STL file, binary or text (ASCII). Units are as the file has
-// them (millimetres, by convention). Throws on anything that isn't an STL.
-/** @param {ArrayBuffer | Uint8Array} bytes binary or text STL @returns {Triangle[]} */
-export function fromSTL(bytes) {
+// them (millimetres, by convention). Throws on anything that isn't an STL. A file of more triangles than a link can hold
+// (LIMITS.triangles) is refused, unless options.limit says how many to take: a page that only shows and checks a model
+// (the viewer's drop screen) reads a larger one, and refuses only to make a link of it. limit: Infinity takes any.
+/** @param {ArrayBuffer | Uint8Array} bytes binary or text STL @param {{ limit?: number }} [options] limit: the most triangles to read (a link's, LIMITS.triangles, unless given) @returns {Triangle[]} */
+export function fromSTL(bytes, { limit = LIMITS.triangles } = {}) {
+  const over = (n) =>
+    new Error(
+      limit === LIMITS.triangles
+        ? `${n} triangles: more than a link can hold (${LIMITS.triangles})`
+        : `${n} triangles: more than can be read here (${limit})`,
+    );
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const count = u8.byteLength >= 84 ? view.getUint32(80, true) : -1;
   if (count >= 0 && 84 + count * 50 === u8.byteLength) {
     // binary: a header, a count, then 50 bytes a triangle
-    if (count > LIMITS.triangles)
-      throw new Error(`${count} triangles: more than a link can hold (${LIMITS.triangles})`);
+    if (count > limit) throw over(count);
     const tris = [];
     for (let i = 0, o = 84; i < count; i++, o += 50)
       tris.push([0, 1, 2].map((v) => [0, 1, 2].map((k) => view.getFloat32(o + 12 + v * 12 + k * 4, true))));
@@ -65,8 +72,7 @@ export function fromSTL(bytes) {
     Number(m[3]),
   ]);
   if (v.length % 3 || v.some((p) => p.some((c) => !Number.isFinite(c)))) throw new Error('this STL file is damaged');
-  if (v.length / 3 > LIMITS.triangles)
-    throw new Error(`${v.length / 3} triangles: more than a link can hold (${LIMITS.triangles})`);
+  if (v.length / 3 > limit) throw over(v.length / 3);
   return Array.from({ length: v.length / 3 }, (_, i) => v.slice(i * 3, i * 3 + 3));
 }
 

@@ -17,8 +17,12 @@ export const LIMITS = {
   fabSize: 8e6, // a fab zip, in base64 characters // every keycap with its own legend is its own shape
   size: 1e5, // mm: no corner further than this from the origin (a link is a part or an assembly, not a map)
   text: 2000, // characters in a title, a name or a label
-  bytes: 160e6,
-}; // of a link once unpacked: its views at their largest, and the biggest model, with room to spare
+  bytes: 160e6, // of a link once unpacked: its views at their largest, and the biggest model, with room to spare
+  // characters in a link's token (#m=…) that a browser's address can hold: Chrome opens a link of 2.03 million
+  // characters and fails on 3 million (about 6.3 characters a triangle, so near 300,000 triangles). A short link's Gist
+  // holds a token of any length, so up to LIMITS.triangles.
+  address: 2e6,
+};
 
 // A filament slot: one of the printer's filament feeders, numbered from 1 (Bambu's AMS units hold 4 each, 16 at most)
 export const SLOTS = 16;

@@ -1180,3 +1180,160 @@ test(
     }
   },
 );
+
+// Large models (#522): an STL over a link's 400,000 triangles dropped on the page is shown and checked, with no link and
+// a note of what still works (it used to replace the page with a refusal); a 320,000-triangle model's STL is made off
+// the page's thread, so 'Making STL…' shows and the page goes on answering (it froze for about 10 s); and a file the
+// page can't read is said in the drop box, which still takes another.
+// A binary STL of a closed sphere of about n triangles, 40 mm across, written straight to bytes
+const sphereSTL = (n) => {
+  const seg = Math.round(Math.sqrt(n / 2)),
+    R = 20,
+    P = (i, j) => {
+      const th = (Math.PI * i) / seg,
+        ph = (2 * Math.PI * j) / seg;
+      return [R * Math.sin(th) * Math.cos(ph), R * Math.sin(th) * Math.sin(ph), R + R * Math.cos(th)];
+    },
+    tris = [];
+  for (let i = 0; i < seg; i++)
+    for (let j = 0; j < seg; j++) {
+      const [a, b, c, d] = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
+      if (i > 0) tris.push([d, b, a]);
+      if (i < seg - 1) tris.push([d, c, b]);
+    }
+  const buf = Buffer.alloc(84 + 50 * tris.length);
+  buf.writeUInt32LE(tris.length, 80);
+  tris.forEach((t, k) => t.flat().forEach((x, m) => buf.writeFloatLE(x, 84 + 50 * k + 12 + 4 * m)));
+  return [buf, tris.length];
+};
+test(
+  'large models: shown and checked past the link limit, downloads off the page thread',
+  { skip: !CHROME && 'no Chrome', timeout: 600000 },
+  async () => {
+    execFileSync(process.execPath, [BUILD], { stdio: 'ignore' }); // the page's link format, current
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-large-'));
+    const [b450, n450] = sphereSTL(450000),
+      [b320, n320] = sphereSTL(320000);
+    fs.writeFileSync(path.join(dir, 'big.stl'), b450);
+    fs.writeFileSync(path.join(dir, 'mid.stl'), b320);
+    fs.writeFileSync(path.join(dir, 'notes.stl'), 'these are my notes, not a model');
+    fs.writeFileSync(path.join(dir, 'small.stl'), sphereSTL(20000)[0]);
+    const server = http
+      .createServer((q, r) => {
+        const f = path.join(
+          SITE,
+          decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/$/, '/index.html'),
+        );
+        if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+          r.writeHead(404);
+          return r.end();
+        }
+        r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+        fs.createReadStream(f).pipe(r);
+      })
+      .listen(0);
+    const port = server.address().port,
+      errors = [];
+    let chrome;
+    try {
+      chrome = await startChrome({ profile: `${dir}/profile`, size: '1200,800', ...GL });
+      const { send, sessionId, run, close } = await devtools(chrome.wsUrl, {
+        domains: ['Runtime', 'Log', 'Page'],
+        errors,
+        ignore: /favicon|Failed to load resource/,
+        onEvent: (m) => {
+          if (m.method === 'Runtime.bindingCalled' && m.params.name === 'rulecadCsp')
+            errors.push(`content policy: ${m.params.payload}`);
+        },
+      });
+      await watchPolicy(send, sessionId);
+      await send('DOM.enable', {}, sessionId);
+      const until = async (expr, ms = 120000) => {
+        for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 250)))
+          if (await run(expr, 20000).catch(() => false)) return true;
+        return false;
+      };
+      const rulesText = `[...document.querySelectorAll('#rules li')].map((l) => l.textContent).join(' | ')`;
+      const drop = async (name, n) => {
+        await send('Page.navigate', { url: `http://localhost:${port}/?${n}` }, sessionId);
+        assert.ok(await until(`!!document.querySelector('.drop input')`), 'the drop screen shows');
+        const root = (await send('DOM.getDocument', {}, sessionId)).result.root,
+          input = (await send('DOM.querySelector', { nodeId: root.nodeId, selector: '.drop input' }, sessionId)).result;
+        await send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [path.join(dir, name)] }, sessionId);
+      };
+
+      // A file that isn't an STL: said in the box, which stays to take another
+      await drop('notes.stl', 'notes');
+      assert.ok(await until(`!document.querySelector('.drop .refused')?.hidden`, 30000), 'the box says what is wrong');
+      assert.match(
+        await run(`document.querySelector('.drop .refused').textContent`),
+        /notes\.stl: this isn't an STL file/,
+      );
+      assert.equal(await run(`!!document.querySelector('.drop input')`), true, 'and still takes a file');
+
+      // 450,000 triangles: shown and checked, with no link and what still works
+      errors.length = 0;
+      await drop('big.stl', 'big');
+      assert.ok(
+        await until(`document.getElementById('title')?.textContent === 'big'`),
+        `the ${n450}-triangle STL opens`,
+      );
+      assert.equal(await run(`document.getElementById('copy').hidden`), true, 'with no link to copy');
+      const said = await run(rulesText);
+      assert.match(said, /no link can be made of this file: model too big for a link/, said);
+      assert.match(said, /You can still view it, check it and download it as STL or 3MF/, said);
+      assert.match(said, /short link .*holds up to 400,000 triangles/, said);
+      assert.equal(await run('location.hash'), '', 'and no link in the address');
+      assert.ok(await until(`/fits the bed/.test(${rulesText})`, 300000), 'the quick checks arrive from the worker');
+      assert.deepEqual(errors, [], 'no script errors');
+
+      // 320,000 triangles: the STL made in a worker, 'Making STL…' showing, the page answering meanwhile
+      await drop('mid.stl', 'mid');
+      assert.ok(
+        await until(`document.getElementById('title')?.textContent === 'mid'`),
+        `the ${n320}-triangle STL opens`,
+      );
+      // (its link, about 2.05 million characters, is past what a browser opens: refused, with its length and the remedy)
+      const linkSaid = await run(rulesText);
+      assert.match(linkSaid, /this model's link would be [\d,]+ characters, longer than a browser can open/, linkSaid);
+      assert.equal(await run('location.hash'), '', 'no link in the address');
+      await new Promise((r) => setTimeout(r, 2000)); // (the model drawn, its first frames past)
+      const saved = run(
+        `new Promise((done) => {
+          HTMLAnchorElement.prototype.click = function () { rulecadBlob(this.href).arrayBuffer().then((b) => done({ name: this.download, size: b.byteLength, longest, saw })); };
+          let last = performance.now(); window.longest = 0; window.saw = '';
+          const tick = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 50);
+          new MutationObserver(() => { saw += document.getElementById('status').textContent + ' / '; }).observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true });
+          document.querySelector('[data-get=stl]').click();
+        })`,
+        300000,
+      );
+      const got = await saved;
+      assert.match(got.name, /^mid.*\.stl$/);
+      assert.equal(got.size, 84 + 50 * n320, 'every triangle written');
+      assert.match(got.saw, /^Making STL… \/ Downloaded mid\.stl/, `the status said: ${got.saw}`);
+      assert.ok(
+        got.longest < 2000,
+        `the page went ${Math.round(got.longest)} ms without answering while the STL was made`,
+      );
+      assert.deepEqual(errors, [], 'no script errors');
+
+      // 20,000 triangles: a link is made, its length shown, with a warning that chat and email cut it short
+      await drop('small.stl', 'small');
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'small'`), 'the small STL opens');
+      const smallSaid = await run(rulesText);
+      assert.match(
+        smallSaid,
+        /the link to this model is [\d,]+ characters long: chat apps and email cut links over about 8,000/,
+        smallSaid,
+      );
+      assert.match(await run('location.hash'), /^#m=1\./, "the address is the model's link");
+      assert.equal(await run(`document.getElementById('copy').hidden`), false, 'with a link to copy');
+      close();
+    } finally {
+      server.close();
+      await chrome?.stop();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);

@@ -49,6 +49,14 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   today holds only what the page reads.
 - **Short links:** `parseHash(location.hash)` also reads `#s=<id>`, a GitHub Gist holding the data, and
   `fromGist(id)` fetches it without signing in.
+- **How long a link can be:** browsers open an address only up to about 2 million characters (Chrome opened 2.03
+  million and failed on 3 million; a link is about 6 characters a triangle). `encode(model)` refuses a token longer than
+  `LIMITS.address` (2,000,000 characters), with a message giving its length and what to do. A token for a short link's
+  Gist can be any length: `encode(model, { target: 'gist' })` holds it only to the model's own limits (400,000
+  triangles, 200,000 corners). Links made before still open: `decode()` reads any length.
+- **Reading an STL:** `fromSTL(bytes)` refuses a file of more triangles than a link holds (`LIMITS.triangles`);
+  `fromSTL(bytes, { limit: 2e6 })` reads up to that many (`Infinity` for any), for a page that only shows and checks
+  a model.
 - **The file says who made it:** `stl(m, keep, { generator })` and `threemf(m, keep, { generator })`; the default is
   `rulecad`.
 - **Reproducible files:** a 3MF records the day it was made; `bambu3mf(objects, { date: '2026-10-14' })` fixes it, so
