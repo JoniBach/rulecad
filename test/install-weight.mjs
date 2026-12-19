@@ -35,7 +35,9 @@ export function weigh(lock, { limits = LIMITS, bytes = 0, present = () => true }
   const all = lock.packages || {},
     problems = [],
     entries = Object.entries(all).filter(([at]) => at.includes('node_modules/') && present(at));
-  const nameOf = (at) => at.slice(at.lastIndexOf('node_modules/') + 'node_modules/'.length);
+  // (a package's own name: npm records it when the folder is named otherwise, as an alias, "r": "npm:react@19", installs
+  // React in node_modules/r)
+  const nameOf = (at) => all[at]?.name || at.slice(at.lastIndexOf('node_modules/') + 'node_modules/'.length);
   for (const [at, p] of entries) {
     const name = nameOf(at);
     if (NEVER.test(name)) problems.push(`${name} is installed (${at}): tscircuit's framework, which pcb never loads`);
@@ -64,10 +66,11 @@ export function weigh(lock, { limits = LIMITS, bytes = 0, present = () => true }
   while (queue.length) {
     const at = queue.shift(),
       p = all[at] || {};
-    for (const name of Object.keys({ ...p.dependencies, ...p.optionalDependencies, ...p.peerDependencies })) {
-      const to = find(at, name);
+    for (const dep of Object.keys({ ...p.dependencies, ...p.optionalDependencies, ...p.peerDependencies })) {
+      const to = find(at, dep);
       if (!to || seen.has(to)) continue;
       seen.add(to);
+      const name = nameOf(to);
       if (REACT.test(name))
         problems.push(
           `${name} is installed by way of ${at ? nameOf(at) : 'the project'}: React, which pcb never loads`,

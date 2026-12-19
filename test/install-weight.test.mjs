@@ -120,3 +120,24 @@ test('more packages or more megabytes than the limits are refused; packages not 
   ]);
   assert.equal(weigh(project({}, many), { present: (at) => !at.endsWith('p0') }).problems.length, 0);
 });
+
+test('tscircuit, React and graphics-debug are known by their own names, not by the folder an alias puts them in', () => {
+  // ("r": "npm:react@19" installs React in node_modules/r; npm's lock records its own name beside it)
+  const lock = project(
+    { r: 'npm:react@19', t: 'npm:tscircuit@*', 'graphics-debug': 'npm:some-viewer@1' },
+    {
+      'node_modules/r': { name: 'react', ...npm('react', '19.3.1') },
+      'node_modules/t': { name: 'tscircuit', ...npm('tscircuit', '0.0.3031') },
+      'node_modules/graphics-debug': {
+        name: 'some-viewer',
+        ...npm('some-viewer', '1.0.0', { dependencies: { d: '1' } }),
+      },
+      'node_modules/d': { name: 'react-dom', ...npm('react-dom', '19.3.1') },
+    },
+  );
+  assert.deepEqual(weigh(lock).problems, [
+    "tscircuit is installed (node_modules/t): tscircuit's framework, which pcb never loads",
+    'react is installed by way of @rulecad/pcb: React, which pcb never loads',
+    'react-dom is installed by way of some-viewer: React, which pcb never loads',
+  ]);
+});
