@@ -37,34 +37,34 @@
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "dependencies": {
-    "@flatten-js/core": "1.6.14",
+    "@flatten-js/core": "1.7.1",
     "@jscad/modeling": "^2.12.0",
     "@rulecad/fixings": "^0.6.0",
     "@rulecad/rules": "^0.8.0",
     "@resvg/resvg-js": "2.6.2",
     "@rulecad/smooth": "^0.4.1",
-    "@tscircuit/alphabet": "^0.0.25",
-    "@tscircuit/checks": "0.0.264",
-    "@tscircuit/circuit-json-util": "0.0.122",
-    "@tscircuit/copper-pour-solver": "0.0.67",
-    "@tscircuit/footprinter": "0.0.431",
-    "@tscircuit/math-utils": "0.0.36",
-    "@tscircuit/solver-utils": "^0.0.16",
-    "circuit-json": "0.0.534",
-    "circuit-json-to-connectivity-map": "0.0.34",
-    "circuit-json-to-kicad": "0.0.231",
-    "circuit-json-to-pnp-csv": "0.0.20",
-    "circuit-to-svg": "0.0.450",
+    "@tscircuit/alphabet": "^0.0.27",
+    "@tscircuit/checks": "0.0.286",
+    "@tscircuit/circuit-json-util": "0.0.137",
+    "@tscircuit/copper-pour-solver": "0.0.75",
+    "@tscircuit/footprinter": "0.0.452",
+    "@tscircuit/math-utils": "0.0.39",
+    "@tscircuit/solver-utils": "^0.0.25",
+    "circuit-json": "0.0.572",
+    "circuit-json-to-connectivity-map": "0.0.38",
+    "circuit-json-to-kicad": "0.0.288",
+    "circuit-json-to-pnp-csv": "0.0.23",
+    "circuit-to-svg": "0.0.480",
     "fast-json-stable-stringify": "^2.1.0",
-    "graphics-debug": "^0.0.99",
-    "kicadts": "^0.0.53",
+    "graphics-debug": "^0.0.101",
+    "kicadts": "^0.0.67",
     "polygon-clipping": "^0.15.7",
-    "schematic-symbols": "0.0.248",
+    "schematic-symbols": "0.0.252",
     "transformation-matrix": "^3.0.0",
     "zod": "3"
   },
   "peerDependencies": {
-    "@tscircuit/capacity-autorouter": "0.0.982"
+    "@tscircuit/capacity-autorouter": "0.0.1182"
   },
   "peerDependenciesMeta": {
     "@tscircuit/capacity-autorouter": {
@@ -72,6 +72,6 @@
     }
   },
   "devDependencies": {
-    "@tscircuit/capacity-autorouter": "0.0.982"
+    "@tscircuit/capacity-autorouter": "0.0.1182"
   }
 }
