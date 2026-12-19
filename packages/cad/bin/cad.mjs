@@ -3820,6 +3820,8 @@ function printed(d) {
   console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
 }
 
+// How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
+const LET_GO = 5000;
 main().catch(async (e) => {
   if (opt('json'))
     console.log(
@@ -3835,7 +3837,13 @@ main().catch(async (e) => {
     );
   // Nothing of this command is left running in the workspace once it returns (a script may move or remove the folder
   // straight after, which Windows refuses while a process sits in it): a command that ends by itself waits in
-  // sandbox.mjs; this one exits here, so it waits here
+  // sandbox.mjs; this one may still have work in hand (a board's thread, say), so it waits here
+  process.exitCode = 1;
   await endSandbox();
-  process.exit(1);
+  // and then ends as a command that succeeds does, when Node has nothing left to do, not by process.exit: on Node 24
+  // process.exit can wait for ever on V8's helper threads, a compile running on one as it exits (nodejs/node#64274).
+  // It held a test's `cad check` that was refused a second after it started, having loaded Manifold's WASM, until
+  // the test stopped it eight minutes on (issue #798). Work still in hand after a few seconds is let go: process.exit,
+  // as before, from a timer that doesn't itself keep the command running
+  setTimeout(() => process.exit(1), LET_GO).unref();
 });
