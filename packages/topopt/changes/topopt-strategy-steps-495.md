@@ -18,7 +18,8 @@ bump: patch
 
 - The densities `onStep` is given at each step, and those `model().physical()` gives, were the model's own array,
   which the next call overwrote: a caller that kept them without copying saw every step as the last. Every array the
-  model gives is now a new one, the caller's to keep, as are the temperatures `virtualTemperature().evaluate()` gives.
+  model gives is now the caller's to keep (no later call changes it), as are the temperatures
+  `virtualTemperature().evaluate()` gives.
 
 For someone upgrading: nothing to do. A copy of the densities taken in `onStep` is no longer needed, but does no harm.
 A run can take a little more memory for a moment, as each call works on arrays of its own. As cad's key for kept

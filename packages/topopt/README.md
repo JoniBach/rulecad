@@ -491,11 +491,11 @@ that keeps its own state (its optimiser, multipliers, scales and arrays) and giv
   travel.
 
 Add it to `STRATEGIES` and choose it by its kind in `problemOf`. Every array the model gives (`physical`, `evaluate`,
-`volumeGradient`, `drawn`) is a new one, so a strategy can analyse as many copies of the design as it needs, in any
-order, and keep what it is given. The one thing carried between the model's calls is the solver's start (it starts
-from the last answer, which can move an iterative solve's last figures), so analyse the copies in the same order each
-step. `test/history.test.mjs` holds one problem of each strategy, every step, to 6 significant figures: a change that
-should not move any number must leave them all as recorded.
+`volumeGradient`, `drawn`) is the caller's to keep (no later call changes it), so a strategy can analyse as many copies
+of the design as it needs, in any order, and keep what it is given. The one thing carried between the model's calls is
+the solver's start (it starts from the last answer, which can move an iterative solve's last figures), so analyse the
+copies in the same order each step. `test/history.test.mjs` holds one problem of each strategy, every step, to 6
+significant figures: a change that should not move any number must leave them all as recorded.
 
 ## Glossary
 

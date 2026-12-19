@@ -26,8 +26,9 @@ const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's co
  * holds up costs: SUPPORT (10) times the compliance times unsupported (the share of the kept material left hanging,
  * 0 to 1); its gradient, dpenalty, holds its weight (SUPPORT times the compliance) at its value at x, as the optimiser
  * renews it each step. dcompliance is the compliance's own gradient (dc less dpenalty). Without both, penalty is 0 and
- * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }). Every array these give is
- * a new one, the caller's to keep: no call changes what an earlier one gave.
+ * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }); until then, u gives such a
+ * case's displacements as last solved. Every array these give is the caller's to keep: no call changes what an earlier
+ * one gave.
  * @param {ReturnType<typeof import('./regions.mjs').discretise>} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */

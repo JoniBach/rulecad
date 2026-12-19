@@ -1,14 +1,14 @@
 // Five small problems optimised step by step, their whole histories held to the bit, one for each of optimise's
 // strategies: the stiffest part that fills a volume (by the optimality criteria), a mechanism, a solid part whose voids
 // are kept open to the outside (issue #494), the lightest part under a stress limit and the worst of a robust
-// mechanism's three copies under a strain limit (issue #495, recorded before each strategy became a step of its own). Each history (every
-// step's figures and densities, then the result's densities, compliance and figures) is kept as a digest, so a change
-// that moves any number fails here. The numbers are held to 6 significant figures: the last bits of a result differ
-// between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a digest of the
-// bits failed on the first CI run. At the split itself the results were compared to the bit, before and after, on the
-// machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs was split
-// into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and says why
-// in its change note.
+// mechanism's three copies under a strain limit (issue #495, recorded before each strategy became a step of its own).
+// Each history (every step's figures and densities, then the result's densities, compliance and figures) is kept as a
+// digest, so a change that moves any number fails here. The numbers are held to 6 significant figures: the last bits of
+// a result differ between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a
+// digest of the bits failed on the first CI run. At the split itself the results were compared to the bit, before and
+// after, on the machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs
+// was split into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and
+// says why in its change note.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
