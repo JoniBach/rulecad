@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { findPackageJSON } from 'node:module';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { part, render, fabFiles } from '@rulecad/pcb';
 
@@ -52,8 +52,11 @@ test("everything the writer imports is one of pcb's dependencies, at the version
   for (const name of imported) assert.ok(pj.dependencies[name], `${name}, which the writer imports, is a dependency`);
   // (the letters of silkscreen text: 0.0.27 draws i and l differently)
   assert.equal(pj.dependencies['@tscircuit/alphabet'], '^0.0.25');
-  const from = new URL('../vendor/circuit-json-to-gerber/dist/index.js', import.meta.url);
-  assert.equal(JSON.parse(fs.readFileSync(findPackageJSON('@tscircuit/alphabet', from), 'utf8')).version, '0.0.25');
+  // (the alphabet's own package.json is found by walking up from where the writer's import of it resolves)
+  const entry = createRequire(path.join(vendored, 'dist', 'index.js')).resolve('@tscircuit/alphabet');
+  let dir = path.dirname(entry);
+  while (!fs.existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version, '0.0.25');
 });
 
 // A small board with every kind of thing the writer draws: pads, plated and bare holes, a track, the outline, and

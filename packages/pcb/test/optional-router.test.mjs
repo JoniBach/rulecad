@@ -4,24 +4,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import * as nodeModule from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { loadRouter, ROUTER } from '../circuit.mjs';
 
 const pj = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const node22 = Number(process.versions.node.split('.')[0]) >= 22;
+// registerHooks arrived in Node 22.15: without it the router can't be hidden this way
+const canHide = node22 && typeof nodeModule.registerHooks === 'function';
 
 // Runs a script in a Node where the router can't be found: every import of it is resolved from a folder with no
 // node_modules, which fails as it does on a machine where it was never installed. Gives what the script printed.
 const withoutRouter = (script) => {
-  const hook = `import { registerHooks } from 'node:module';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-norouter-'));
+  const nowhere = pathToFileURL(path.join(dir, 'x.mjs')).href;
+  const hookFile = path.join(dir, 'hook.mjs');
+  fs.writeFileSync(
+    hookFile,
+    `import { registerHooks } from 'node:module';
 registerHooks({ resolve(s, c, next) {
-  return s === '${ROUTER}' || s.startsWith('${ROUTER}/') ? next(s, { ...c, parentURL: 'file:///nowhere/x.mjs' }) : next(s, c);
-} });`;
-  return execFileSync(
-    process.execPath,
-    ['--import', `data:text/javascript,${encodeURIComponent(hook)}`, '--input-type=module', '-e', script],
-    { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  return s === '${ROUTER}' || s.startsWith('${ROUTER}/') ? next(s, { ...c, parentURL: '${nowhere}' }) : next(s, c);
+} });`,
   );
+  try {
+    return execFileSync(
+      process.execPath,
+      ['--import', pathToFileURL(hookFile).href, '--input-type=module', '-e', script],
+      { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 const board = (nets) =>
@@ -45,7 +61,7 @@ test('pcb names the autorouter as an optional peer, and neither it, tscircuit no
 test(
   'a board that needs routing, built without the router, says to install it, with the line',
   {
-    skip: !node22 && 'the autorouter needs Node 22',
+    skip: !canHide && 'hiding the router needs Node 22.15 or later',
   },
   () => {
     const out = withoutRouter(`import { part, render } from '@rulecad/pcb';
@@ -58,13 +74,17 @@ try { await render(${board("{ A: ['R1.1', 'R2.1'] }")}); console.log('built'); }
   },
 );
 
-test('a board the rules draw whole builds, and makes its Gerbers and drill files, without the router', () => {
-  const out = withoutRouter(`import { part, render, fabFiles } from '@rulecad/pcb';
+test(
+  'a board the rules draw whole builds, and makes its Gerbers and drill files, without the router',
+  { skip: !canHide && 'hiding the router needs Node 22.15 or later' },
+  () => {
+    const out = withoutRouter(`import { part, render, fabFiles } from '@rulecad/pcb';
 const files = await fabFiles(await render(${board('{}')}), 'b');
 console.log(Object.keys(files).sort().join(' '));`);
-  assert.match(out, /b\.GTL/);
-  assert.match(out, /b-PTH\.DRL/);
-});
+    assert.match(out, /b\.GTL/);
+    assert.match(out, /b-PTH\.DRL/);
+  },
+);
 
 test('a router installed at another version than pcb names is refused, with the line that installs the right one', async () => {
   const want = pj.peerDependencies[ROUTER],
