@@ -447,11 +447,11 @@ export const ok = (ws, a, env = {}) => cadIn(ws, { env })(...a);
 /** A document replayed in a workspace npm create rulecad makes: each file it names written, each `npx cad` command run to pass. */
 // Its fenced blocks in turn: a block named for a file is written there; a sh block's cad commands are run (previews
 // need Chrome, so they're passed over), each to pass with no failing or warning finding; a bare block after them (```
-// with nothing after it) is output shown, and each of its lines must be among those the last command printed. A file
-// the document writes must not be one the workspace came with: a reader following it would lose that design (issue
-// #428). `after(chapter)` is called at the end of each chapter (a "## " heading) that wrote a file or ran a command,
-// with the heading's words, to check the workspace there. Returns { text, files, commands }; the workspace is the
-// caller's, to check further and remove after
+// with nothing after it) is output shown: each of its lines must be among those the last command printed, and each
+// check line that printed (✓, ✗ or !) must be among those shown. A file the document writes must not be one the
+// workspace came with: a reader following it would lose that design (issue #428). `after(chapter)` is called at the
+// end of each chapter (a "## " heading) that wrote a file or ran a command, with the heading's words, to check the
+// workspace there. Returns { text, files, commands }; the workspace is the caller's, to check further and remove after
 export function replay(doc, ws, { after } = {}) {
   const text = fs.readFileSync(doc, 'utf8').replace(/\r\n/g, '\n'); // (a Windows checkout has its own line endings)
   runNode('the workspace made by npm create rulecad', [
@@ -488,12 +488,20 @@ export function replay(doc, ws, { after } = {}) {
       continue;
     }
     if (!info && last) {
-      // output shown: every line of it as printed
-      const printed = new Set(last.out.split('\n').map((l) => l.trimEnd()));
+      // output shown: every line of it as printed, and every check line printed shown (a page that showed 6 of the
+      // 11 a check prints read as if the rest were missing: issue #428)
+      const lines = (t) => t.split('\n').map((l) => l.trimEnd()),
+        printed = new Set(lines(last.out)),
+        shown = new Set(lines(body));
       for (const l of body.split('\n').filter((x) => x.trim()))
         assert.ok(
           printed.has(l.trimEnd()),
           `${path.basename(doc)} shows "${l}" after ${last.line}, which printed:\n${last.out}`,
+        );
+      for (const l of lines(last.out).filter((x) => /^\s+[✓✗!] /.test(x)))
+        assert.ok(
+          shown.has(l),
+          `${path.basename(doc)} leaves out "${l.trim()}", which ${last.line} printed:\n${last.out}`,
         );
       continue;
     }
