@@ -21,4 +21,6 @@ bump: patch
 **Upgrading:** nothing to change. Every finding (its level, code, words and figures), every frame and every mesh is as
 it was: the kit's bench mechanisms (the key, the wave, the latch and both launchers) give the same findings and
 export the same STL files, byte for byte, and every lamina the package's own tests and the seeded defects build gives
-the same result. No printed size moves.
+the same result. No printed size moves. Two small things differ: `LAMINA_TIMES=1` no longer prints a `followers` line
+(it came straight after `set up`, with nothing timed between them), and a workspace's kept lamina stages are worked out
+once more on the first build after upgrading, as after any change to this package.
