@@ -1,0 +1,311 @@
+// Each board check run alone, on the smallest board that gives its finding (#487): checks() is a loop over
+// BOARD_CHECKS, each a function of the context boardContext makes. Most run on an empty 20 mm board with the one thing
+// added that the check is about; a few on a context written out by hand. Where one check leaves something to another,
+// the hand-over is tested too: a hole through a shaped board's edge is makeable's, a hole with no size takes the
+// smallest drill's tick away, and what a clone's source has too is said by asTheSource, KiCad's with tscircuit's.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { render, boardContext, BOARD_CHECKS } from '@rulecad/pcb';
+
+const jlcpcb = Object.fromEntries(
+  Object.entries(createRequire(import.meta.url)('@rulecad/rules/jlcpcb.json').rules).map(([k, r]) => [k, r.value]),
+);
+const named = Object.fromEntries(BOARD_CHECKS.map((f) => [f.name, f]));
+const empty = await render({
+  center: { x: 0, y: 0 },
+  width: 20,
+  height: 20,
+  thickness: 1.6,
+  track: 0.25,
+  parts: [],
+  nets: {},
+});
+const noKicad = { kicadDrc: async () => null };
+// The context of the empty board with these elements added (and its pcb_board given these fields)
+const on = (extra = [], { board = {}, matrix, source } = {}) =>
+  boardContext(
+    [...structuredClone(empty).map((e) => (e.type === 'pcb_board' ? { ...e, ...board } : e)), ...extra],
+    { jlcpcb },
+    matrix,
+    source,
+    noKicad,
+  );
+// One check alone on that board
+const alone = async (name, extra, o) => named[name](await on(extra, o));
+const said = (found) => found.map((f) => `${f.level}: ${f.text}`);
+const wire = (x, y, width = 0.2, layer = 'top') => ({ x, y, width, layer, route_type: 'wire' });
+const trace = (id, route, more = {}) => ({ type: 'pcb_trace', pcb_trace_id: id, route, ...more });
+const via = (x, y, hole, outer, more = {}) => ({
+  type: 'pcb_via',
+  pcb_via_id: `pcb_via_${x}_${y}`,
+  x,
+  y,
+  hole_diameter: hole,
+  outer_diameter: outer,
+  layers: ['top', 'bottom'],
+  ...more,
+});
+
+test('the list holds the checks in the order checks() runs them', () => {
+  assert.deepEqual(
+    BOARD_CHECKS.map((f) => f.name),
+    [
+      'designRules',
+      'routed',
+      'planeCopper',
+      'keptRouting',
+      'repairCut',
+      'finish',
+      'tracksAndGaps',
+      'makeable',
+      'ringsAndVias',
+      'viaHoleToTrack',
+      'silkscreen',
+      'undrillable',
+      'unplatedHoles',
+      'smallestDrill',
+      'shapedBoard',
+      'castellatedHoles',
+      'price',
+      'wiring',
+      'kicadCheck',
+      'asTheSource',
+      'sameAsSource',
+      'tscircuitNotes',
+    ],
+  );
+});
+
+test("designRules: an error on the board fails; tscircuit's checks unable to read it fail by name", async () => {
+  assert.deepEqual(said(await alone('designRules')), [
+    "pass: tscircuit's design checks: no errors (traces, clearances, holes, board edge)",
+  ]);
+  assert.deepEqual(said(await alone('designRules', [{ type: 'pcb_trace_error', message: 'a trace error' }])), [
+    'fail: 1 design-rule errors: a trace error',
+  ]);
+  assert.deepEqual(said(named.designRules({ json: [], drc: { found: [], unread: new Error('a hole has no size') } })), [
+    "fail: tscircuit's design checks couldn't read the board (a hole has no size): see below",
+  ]);
+});
+
+test('routed: a connection with no track fails', async () => {
+  const st = { type: 'source_trace', source_trace_id: 'source_trace_0', connected_source_port_ids: ['p1', 'p2'] };
+  assert.deepEqual(said(await alone('routed', [st])), ['fail: 1 connections have no track']);
+  assert.deepEqual(said(await alone('routed')), ['pass: every connection is routed (0 tracks, 0 vias)']);
+});
+
+test('planeCopper: a plane net with no copper drawn fails', async () => {
+  assert.deepEqual(said(await alone('planeCopper', [{ type: 'source_net', source_net_id: 'n1', name: 'GND' }])), [
+    'fail: plane GND: no copper drawn',
+  ]);
+});
+
+test("keptRouting: a clone's kept track moved off where its source has it fails", async () => {
+  const kept = { tracks: [{ layer: 'top', width: 0.2, a: { x: 0, y: 0 }, b: { x: 5, y: 0 } }], vias: [] },
+    source = { arranged: { kept } };
+  const moved = trace('pcb_trace_0', [wire(0, 1), wire(5, 1)], { rulecad_kept: true }),
+    there = trace('pcb_trace_0', [wire(0, 0), wire(5, 0)], { rulecad_kept: true });
+  assert.deepEqual(said(await alone('keptRouting', [moved], { source })), [
+    "fail: 1 of the source's own tracks and vias aren't where the source has them",
+  ]);
+  assert.match(
+    said(await alone('keptRouting', [there], { source }))[0],
+    /^pass: the source's own routing as it was: 1 tracks/,
+  );
+  assert.deepEqual(await alone('keptRouting', [there]), []); // (not a clone)
+});
+
+test('repairCut: repairs the clock cut short warn', async () => {
+  assert.match(
+    said(await alone('repairCut', [], { board: { rulecad_repair: { cut: 2 } } }))[0],
+    /^warn: routing: 2 repairs were cut short/,
+  );
+  assert.deepEqual(await alone('repairCut'), []);
+});
+
+test('finish: a board with no tracks leaves no pad at an angle', async () => {
+  assert.deepEqual(said(await alone('finish')), [
+    "pass: finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle",
+  ]);
+});
+
+test("tracksAndGaps: a track under the fab's least fails; tracks of two nets too near fail", async () => {
+  assert.deepEqual(said(await alone('tracksAndGaps', [trace('pcb_trace_0', [wire(0, 0, 0.05), wire(5, 0, 0.05)])])), [
+    "fail: a track 0.05 mm wide, under JLCPCB's 0.1 mm",
+  ]);
+  const near = [
+    trace('pcb_trace_0', [wire(0, 0), wire(5, 0)], { source_trace_id: 'a' }),
+    trace('pcb_trace_1', [wire(0, 0.25), wire(5, 0.25)], { source_trace_id: 'b' }),
+  ];
+  assert.deepEqual(said(await alone('tracksAndGaps', near)), [
+    "fail: two tracks 0.05 mm apart near (2.5, 0), under JLCPCB's 0.1 mm",
+  ]);
+  assert.deepEqual(await alone('tracksAndGaps'), []); // (no tracks: nothing measured)
+});
+
+test("makeable: two parts of one name, and a hole through the board's edge, can't be made", async () => {
+  const twice = [1, 2].map((i) => ({ type: 'source_component', source_component_id: `sc${i}`, name: 'R1' }));
+  assert.deepEqual(said(await alone('makeable', twice)), [
+    "fail: the board can't be made as drawn: two parts named R1",
+  ]);
+  const hole = { type: 'pcb_hole', pcb_hole_id: 'pcb_hole_0', x: 10, y: 0, hole_shape: 'circle', hole_diameter: 2 };
+  assert.deepEqual(said(await alone('makeable', [hole])), [
+    "fail: the board can't be made as drawn: mounting hole 1 (2 mm) breaks through the board's edge by 1 mm at (10, 0)",
+  ]);
+  assert.deepEqual(await alone('makeable'), []);
+});
+
+test("ringsAndVias: a via under the fab's sizes fails; one sized as a clone's source has its vias is said", async () => {
+  assert.deepEqual(said(await alone('ringsAndVias', [via(0, 0, 0.1, 0.2)])), [
+    "fail: 1 vias under JLCPCB's 0.15 mm hole in a 0.25 mm pad (0.1 in 0.2)",
+  ]);
+  // (the hand-over: asSourceVia, from the source's via sizes)
+  const source = { circuit: { via: { hole: 0.1, pad: 0.2 } } };
+  assert.match(
+    said(await alone('ringsAndVias', [via(0, 0, 0.1, 0.2)], { source }))[0],
+    /^pass: 1 vias .*; 1 as the source has them$/,
+  );
+});
+
+test("viaHoleToTrack: a track of another net too near a via's hole fails", async () => {
+  const close = [via(0, 0, 0.3, 0.6), trace('pcb_trace_0', [wire(-3, 0.3), wire(3, 0.3)])];
+  assert.deepEqual(said(await alone('viaHoleToTrack', close)), [
+    "fail: 1 tracks closer than JLCPCB's 0.2 mm to a via's hole (0.05 mm at 0, 0.3)",
+  ]);
+  assert.deepEqual(said(await alone('viaHoleToTrack', [via(0, 0, 0.3, 0.6)])), [
+    "pass: every via's hole 0.2 mm or more from tracks of other nets",
+  ]);
+});
+
+test('silkscreen: text smaller than the fab can print fails', async () => {
+  const text = { type: 'pcb_silkscreen_text', pcb_silkscreen_text_id: 't1', text: 'R1', font_size: 0.5, layer: 'top' };
+  assert.deepEqual(said(await alone('silkscreen', [text])), [
+    "fail: silkscreen the fab can't print: 1 texts under 1 mm high (0.5)",
+  ]);
+});
+
+test("undrillable: a via with no hole size fails by name, and the smallest drill's tick goes", async () => {
+  const sizeless = via(1, 2, undefined, 0.6),
+    holed = { type: 'pcb_hole', pcb_hole_id: 'pcb_hole_0', x: 0, y: 0, hole_shape: 'circle', hole_diameter: 1 };
+  assert.deepEqual(said(await alone('undrillable', [sizeless])), [
+    "fail: 1 hole has no size to drill (or no size for the copper round it), so the fab can't make it: a via at (1, 2). Give each its hole's size, and a plated hole or via its pad's",
+  ]);
+  // (the hand-over: drilled.unsized)
+  assert.deepEqual(await alone('smallestDrill', [sizeless, holed]), []);
+  assert.deepEqual(said(await alone('smallestDrill', [holed])), ['pass: 1 holes, smallest 1 mm (JLCPCB: 0.15 mm)']);
+});
+
+test("unplatedHoles: an unplated hole under the fab's least for them fails", async () => {
+  const hole = { type: 'pcb_hole', pcb_hole_id: 'pcb_hole_0', x: 0, y: 0, hole_shape: 'circle', hole_diameter: 0.3 };
+  assert.deepEqual(said(await alone('unplatedHoles', [hole])), [
+    "fail: an unplated hole of 0.3 mm, under JLCPCB's 0.5 mm for unplated holes",
+  ]);
+});
+
+test("smallestDrill: a hole under the fab's least drill fails", async () => {
+  const hole = { type: 'pcb_hole', pcb_hole_id: 'pcb_hole_0', x: 0, y: 0, hole_shape: 'circle', hole_diameter: 0.1 };
+  assert.deepEqual(said(await alone('smallestDrill', [hole])), ["fail: a hole 0.1 mm across, under JLCPCB's 0.15 mm"]);
+});
+
+test("shapedBoard: a pad past a shaped board's outline fails; its holes through the edge are left to makeable", async () => {
+  const outline = [
+      { x: -5, y: -5 },
+      { x: 5, y: -5 },
+      { x: 5, y: 5 },
+      { x: -5, y: 5 },
+    ],
+    pad = { type: 'pcb_smtpad', pcb_smtpad_id: 'pad1', shape: 'rect', x: 6, y: 0, width: 1, height: 1, layer: 'top' };
+  const hand = (json, edgeHoles = []) =>
+    named.shapedBoard({ json, board: { outline }, halves: new Set(), reaching: new Set(), edgeHoles });
+  assert.deepEqual(said(hand([pad])), ["fail: 1 pads or holes outside the board's outline (first at 6, 0 mm)"]);
+  assert.deepEqual(said(hand([], [{}])), [
+    'info: shaped board (4 points): its pads are inside it, but not its holes (above)',
+  ]);
+  assert.deepEqual(said(hand([])), ['pass: shaped board (4 points): all 0 pads and holes inside it']);
+  assert.deepEqual(await alone('shapedBoard'), []); // (a rectangular board)
+});
+
+test("castellatedHoles: half holes under the fab's least fail", () => {
+  const half = (x) => ({ type: 'pcb_plated_hole', x, y: 0, hole_diameter: 0.4, port_hints: ['castellated'] });
+  assert.deepEqual(said(named.castellatedHoles({ castellated: [half(0), half(5)], jlcpcb })), [
+    "fail: castellated holes: 2 under JLCPCB's 0.6 mm",
+  ]);
+});
+
+test("price: a board over the fab's cheapest size is priced by quote", async () => {
+  assert.deepEqual(said(await alone('price', [], { board: { width: 150 } })), [
+    'info: 150.0 × 20.0 mm: over 100 × 100 mm, priced by quote',
+  ]);
+});
+
+test('wiring: two keys on one GPIO, or a matrix cell used twice, fail', async () => {
+  assert.deepEqual(said(await alone('wiring', [], { matrix: { direct: { A: 'GP1', B: 'GP1' } } })), [
+    'fail: direct wiring: two keys share a GPIO',
+  ]);
+  const matrix = {
+    keys: [
+      { row: 0, col: 0 },
+      { row: 0, col: 0 },
+    ],
+    rows: { 0: 'GP0' },
+    cols: { 0: 'GP1' },
+  };
+  assert.deepEqual(said(await alone('wiring', [], { matrix })), [
+    'fail: matrix: two keys share a row and column, or a GPIO is used twice',
+  ]);
+  assert.deepEqual(await alone('wiring'), []);
+});
+
+test("kicadCheck: KiCad's errors fail; KiCad not installed, or not run, is said", async () => {
+  const kicad = (result) => named.kicadCheck({ kicad: async () => result });
+  assert.deepEqual(
+    said(await kicad({ version: '9.0', errors: [{ type: 'clearance', description: 'too near' }], warnings: [] })),
+    ["fail: KiCad 9.0's design-rule check: 1 errors (1 clearance); first: too near"],
+  );
+  assert.deepEqual(said(await kicad(null)), [
+    "info: KiCad isn't installed: its design-rule check, a second opinion, skipped",
+  ]);
+  assert.deepEqual(said(await kicad({ failed: new Error('no board\nmore') })), [
+    "warn: KiCad's design-rule check didn't run: no board",
+  ]);
+  // boardContext hands its own kicadDrc the board and the rules, and runs it once
+  let runs = 0;
+  const ctx = await boardContext(structuredClone(empty), { jlcpcb }, null, null, {
+    kicadDrc: async (json, rules) => (runs++, { version: 'test', errors: [], warnings: [], rules }),
+  });
+  assert.match(said(await named.kicadCheck(ctx))[0], /^pass: KiCad test's design-rule check/);
+  await named.asTheSource(ctx);
+  assert.equal(runs, 1);
+});
+
+test("asTheSource: what a clone's source has too is said, tscircuit's then KiCad's", async () => {
+  const ctx = {
+    drc: { inherited: [{ message: 'SMT pad U1.pin1 violates copper-to-board-edge clearance (0.1mm)' }] },
+    kicad: async () => ({
+      version: '9.0',
+      errors: [],
+      warnings: [],
+      inherited: [{ message: 'KiCad: Track by the edge' }],
+    }),
+  };
+  assert.deepEqual(said(await named.asTheSource(ctx)), [
+    'info: as the source has them, so not failed: SMT pad U1.pin1 violates copper-to-board-edge clearance; KiCad: Track by the edge',
+  ]);
+  assert.deepEqual(await named.asTheSource({ drc: { inherited: [] }, kicad: async () => null }), []);
+});
+
+test("sameAsSource: a clone is checked against its source's circuit and placement", () => {
+  assert.deepEqual(said(named.sameAsSource({ json: [], source: { circuit: { parts: [], nets: {} } } })), [
+    'pass: same circuit as the source: all 0 nets join the same pins, and no others',
+    'pass: placement: all 0 small parts within reach of their anchors, as the source has them',
+  ]);
+  assert.deepEqual(named.sameAsSource({ json: [] }), []);
+});
+
+test("tscircuitNotes: tscircuit's warnings are noted by kind", () => {
+  assert.deepEqual(
+    said(named.tscircuitNotes({ json: [], drc: { found: [{ type: 'pcb_footprint_overlap_warning' }] } })),
+    ['info: tscircuit notes, none about the copper: footprint overlap'],
+  );
+});

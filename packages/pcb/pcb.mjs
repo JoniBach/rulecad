@@ -2783,8 +2783,6 @@ export const holes = (json) =>
 
 // ---------- checks ----------
 const mm = (x) => String(Number(x.toFixed(3))); // 0.30000000000000004 reads as 0.3
-// checks(json, v, matrix, source) -> findings ({ level, text }): tscircuit's own design checks, the fab's limits, the
-// matrix, and for a clone (source: { circuit, arranged }) the source's circuit and placement
 export { viaHoleGaps }; // (in circuit.mjs, which repairs by it)
 
 // A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
@@ -2845,23 +2843,121 @@ async function sourceErrors(json, source) {
   return (await runAllChecks(structuredClone(json))).filter((e) => same(e));
 }
 
+/**
+ * Is the board fit to make? tscircuit's own design checks, the fab's limits, the matrix, KiCad's check when it is
+ * installed, and for a clone (source: { circuit, arranged }) the source's circuit and placement. Runs BOARD_CHECKS in
+ * order on the board's context (boardContext).
+ * @param {object[]} json the board's circuit JSON
+ * @param {{ jlcpcb: object }} v the design's values: jlcpcb, the fab's limits
+ * @param {object} [matrix] the keys' matrix ({ keys, rows, cols }) or direct wiring ({ direct })
+ * @param {{ circuit: object, arranged?: object }} [source] a clone's source (its own checks join these)
+ * @returns {Promise<{ level: 'pass' | 'warn' | 'fail' | 'info', text: string }[]>}
+ */
 export async function checks(json, v, matrix, source) {
-  // source: a clone's { circuit, arranged } (its own checks join these)
-  const { runAllChecks } = await import('@tscircuit/checks');
-  const out = [],
-    j = v.jlcpcb;
+  const ctx = await boardContext(json, v, matrix, source),
+    out = [];
+  for (const run of BOARD_CHECKS) out.push(...(await run(ctx)));
+  return out;
+}
+
+// ---------- the context the board checks read ----------
+// Where one check leaves something to another, the context carries it by name: the half holes (halves) and the parts
+// that reach past the edge as a clone's source has them (reaching) are on the edge by design, and every check that
+// tests the edge leaves them out; the design-rule errors the source has too (drc.inherited, and KiCad's in kicad())
+// are said, not failed, by asTheSource; the holes through the edge (edgeHoles) are said by makeable, and shapedBoard
+// says it leaves them to it.
+
+/**
+ * What the board checks read: the board and its values, and what is measured from it once. A check reads it and
+ * changes nothing in it.
+ * @typedef {object} BoardContext
+ * @property {object[]} json the board's circuit JSON
+ * @property {object} jlcpcb the fab's limits (the design's values' jlcpcb)
+ * @property {object} [matrix] the keys' matrix or direct wiring
+ * @property {{ circuit: object, arranged?: object }} [source] a clone's source
+ * @property {object} board the board (its pcb_board)
+ * @property {object[]} traces its tracks (pcb_trace)
+ * @property {object[]} castellated its castellated pads' half holes
+ * @property {Set<string>} halves every plated hole of a castellated pin, by id: on the edge by design
+ * @property {Set<string>} reaching the parts that reach past a shaped board's edge as the source has them, by id
+ * @property {{ x: number, y: number }[]} edge the board's outline (a rectangular board's four corners)
+ * @property {(e: object) => string} holeName a hole's name in words
+ * @property {object[]} edgeHoles the holes (and round plated pads' copper) through the board's edge
+ * @property {(via: object) => boolean} asSourceVia whether a via or plated hole is sized as the source's vias are
+ * @property {{ unsized: object[], sized: object[] }} drilled the holes, vias and plated holes, without and with sizes
+ * @property {{ found: object[], inherited: object[], unread: Error | null }} drc tscircuit's design-rule findings:
+ *   those to judge (found), those the source has too (inherited), and why its checks could not read the board
+ * @property {() => Promise<null | { failed: any } | { version: string, errors: object[], warnings: object[], inherited: object[] }>} kicad
+ *   KiCad's design-rule check, run once when first asked: null when KiCad isn't installed, { failed } when it did not
+ *   run; its errors the source has too are taken out into inherited
+ */
+
+/**
+ * The context the board checks read (see BoardContext), for running a check alone.
+ * @param {object[]} json @param {{ jlcpcb: object }} v @param {object} [matrix]
+ * @param {{ circuit: object, arranged?: object }} [source]
+ * @param {{ kicadDrc?: (json: object[], rules: object) => Promise<any> }} [options] kicadDrc: KiCad's check in place
+ *   of kicad.mjs's (a test's, to run without KiCad)
+ * @returns {Promise<BoardContext>}
+ */
+export async function boardContext(json, v, matrix, source, { kicadDrc } = {}) {
   const board = json.find((e) => e.type === 'pcb_board');
-  // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
-  // part is checked here pad by pad against the outline instead (below)
-  // Castellated pads sit on the edge by design: half holes the fab cuts through. They're checked against its rules for them below
-  // (with the other pads of their pins: a header pad beside a half hole runs into it, as on a Pico)
-  const b = board,
-    castellated = json.filter((e) => e.type === 'pcb_plated_hole' && e.port_hints?.includes('castellated'));
+  // Castellated pads sit on the edge by design: half holes the fab cuts through. They're checked against its rules for
+  // them (castellatedHoles), with the other pads of their pins: a header pad beside a half hole runs into it, as on a Pico
+  const castellated = json.filter((e) => e.type === 'pcb_plated_hole' && e.port_hints?.includes('castellated'));
   const pinOf = (e) => `${e.pcb_component_id}:${e.port_hints?.[1]}`,
     edgePins = new Set(castellated.map(pinOf));
   const halves = new Set(
     json.filter((e) => e.type === 'pcb_plated_hole' && edgePins.has(pinOf(e))).map((e) => e.pcb_plated_hole_id),
   );
+  // A clone's pads as close to the edge as the source has them, and parts that reach past it as they do there, are the
+  // source's design (a mid-mount socket in its notch): said, not failed. Anything else near the edge fails as usual
+  const same = source?.circuit ? asSource(json, source.circuit, source.arranged?.kept) : null;
+  const drc = await designRuleErrors(json, source, board, halves, same);
+  const edge =
+    board.outline ||
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([sx, sy]) => ({ x: board.center.x + (sx * board.width) / 2, y: board.center.y + (sy * board.height) / 2 }));
+  const reaching = same && board.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
+  const holeName = holeNamer(json);
+  // A clone's vias as its source has them are the source's design: said, not failed
+  const srcVia = source?.circuit?.via,
+    asSourceVia = (e) =>
+      !!srcVia && Math.abs(e.hole_diameter - srcVia.hole) < 1e-6 && Math.abs(e.outer_diameter - srcVia.pad) < 1e-6;
+  let kicad = null;
+  return {
+    json,
+    jlcpcb: v.jlcpcb,
+    matrix,
+    source,
+    board,
+    traces: json.filter((e) => e.type === 'pcb_trace'),
+    castellated,
+    halves,
+    reaching,
+    edge,
+    holeName,
+    edgeHoles: holesThroughEdge(json, edge, halves, reaching),
+    asSourceVia,
+    drilled: drilledHoles(json),
+    drc,
+    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc)),
+  };
+}
+
+// tscircuit's design-rule errors and warnings, sorted: those the checks here judge in their place (a part's box past a
+// curved edge when its pads are inside, a castellated pin's pads, a plane's connections, which planeChecks checks pad
+// by pad) are left out; those a clone's source has too (same, keptByEdge) are inherited, said and not failed.
+// (tscircuit's checks throw on what they can't read, such as a hole with no size: unread, said as a failure, and the
+// checks after still run, so that the fault is named)
+async function designRuleErrors(json, source, board, halves, same) {
+  const { runAllChecks } = await import('@tscircuit/checks');
+  // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
+  // part is checked pad by pad against the outline instead (shapedBoard)
   const padsOf = (id) =>
     json.filter(
       (e) =>
@@ -2875,16 +2971,30 @@ export async function checks(json, v, matrix, source) {
     const t = JSON.stringify(e);
     return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t));
   };
-  // A clone's pads as close to the edge as the source has them, and parts that reach past it as they do there, are the
-  // source's design (a mid-mount socket in its notch): said, not failed. Anything else near the edge fails as usual
-  const inherited = [],
-    same = source?.circuit ? asSource(json, source.circuit, source.arranged?.kept) : null,
+  const keptByEdge = keptTrackByEdge(json, source),
     planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
-  // A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
-  // nearest track to its edge, copper to edge, measured on the source
+  let unread = null;
+  const all = await runAllChecks(json).catch((e) => {
+    unread = e;
+    return [];
+  });
+  const judged = all.filter(
+    (e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e),
+  );
+  const isInherited = (e) => !!(same?.(e) || keptByEdge(e)),
+    inherited = judged.filter(isInherited);
+  const found = judged
+    .filter((e) => !isInherited(e))
+    .filter((e) => !planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1])); // planes join these: checked by planeChecks, pad by pad
+  return { found, inherited, unread };
+}
+
+// A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
+// nearest track to its edge, copper to edge, measured on the source -> a test for a design-rule error
+function keptTrackByEdge(json, source) {
   const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null,
     keptIds = new Set(json.filter((e) => e.type === 'pcb_trace' && e.rulecad_kept).map((e) => e.pcb_trace_id));
-  const keptByEdge = (e) => {
+  return (e) => {
     const m = e.message?.match(/^Trace too close to board edge \(([\d.]+)mm/),
       id = JSON.stringify(e).match(/pcb_trace_\d+/)?.[0];
     if (!m || srcEdge == null || !keptIds.has(id)) return false;
@@ -2892,276 +3002,10 @@ export async function checks(json, v, matrix, source) {
       w = Math.max(...t.route.map((q) => q.width ?? 0));
     return Number(m[1]) - w / 2 >= srcEdge - 1e-3;
   };
-  // (tscircuit's checks throw on what they can't read, such as a hole with no size: said as a failure, and the checks
-  // below still run, so that the fault is named)
-  let unread = null;
-  const drc = (
-    await runAllChecks(json).catch((e) => {
-      unread = e;
-      return [];
-    })
-  )
-    .filter((e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e))
-    .filter((e) => !((same?.(e) || keptByEdge(e)) && inherited.push(e)))
-    .filter((e) => !planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1])); // planes join these: checked below, pad by pad
-  const problems = [...json, ...drc].filter((e) => /_error$/.test(e.type));
-  const seen = new Set(),
-    errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
-  out.push(
-    unread
-      ? { level: 'fail', text: `tscircuit's design checks couldn't read the board (${unread.message}): see below` }
-      : errors.length
-        ? {
-            level: 'fail',
-            text: `${errors.length} design-rule errors: ${errors
-              .slice(0, 3)
-              .map((e) => e.message)
-              .join('; ')}`,
-          }
-        : { level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" },
-  );
-  // Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
-  // a plane: a track to a via, or the pad's own hole
-  const traces = json.filter((e) => e.type === 'pcb_trace'),
-    toPlane = json.filter((e) => e.type === 'source_trace' && e.connected_source_net_ids?.length);
-  const planeIds = new Set(toPlane.map((t) => t.source_trace_id)),
-    tracked = new Set(traces.map((t) => t.source_trace_id));
-  const holePorts = new Set(
-    json
-      .filter((e) => e.type === 'pcb_plated_hole')
-      .map((e) => json.find((p) => p.type === 'pcb_port' && p.pcb_port_id === e.pcb_port_id)?.source_port_id),
-  );
-  const unrouted =
-    json.filter((e) => e.type === 'source_trace').length -
-    planeIds.size -
-    traces.filter((t) => !planeIds.has(t.source_trace_id)).length +
-    toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
-  out.push(
-    unrouted > 0
-      ? { level: 'fail', text: `${unrouted} connections have no track` }
-      : {
-          level: 'pass',
-          text: `every connection is routed (${traces.length} tracks, ${json.filter((e) => e.type === 'pcb_via').length} vias)`,
-        },
-  );
-  out.push(...planeChecks(json));
-  // A clone's own routing, kept: every track and via of it on the board exactly as the source has it (smoothing and
-  // repair move only the router's tracks), but for escapes cut back where a routed track turned straight back on them:
-  // each of those a piece of the source's own track, named with how much went
-  const keptCu = source?.arranged?.kept;
-  if (keptCu?.tracks?.length) {
-    const key = (x, y) => `${x.toFixed(4)},${y.toFixed(4)}`,
-      seg = (layer, width, a, b) => `${layer} ${width} ${key(a.x, a.y)} ${key(b.x, b.y)}`;
-    const tracksAt = new Set(
-        keptCu.tracks.flatMap((g) => [seg(g.layer, g.width, g.a, g.b), seg(g.layer, g.width, g.b, g.a)]),
-      ),
-      viasAt = new Set(keptCu.vias.map((q) => key(q.x, q.y)));
-    const theirs = (layer, width, a, b) => tracksAt.has(seg(layer, width, a, b));
-    const laid = traces.filter((t) => t.rulecad_kept),
-      isVia = (t) => t.route[1]?.route_type === 'via';
-    const along = (o, p) => {
-      const dx = o.b.x - o.a.x,
-        dy = o.b.y - o.a.y,
-        l = Math.hypot(dx, dy);
-      return (
-        Math.abs((p.x - o.a.x) * dy - (p.y - o.a.y) * dx) / l < 1e-4 &&
-        ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l > -1e-4 &&
-        ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l < l + 1e-4
-      );
-    };
-    let squared = 0;
-    const cutBy = [],
-      moved = laid.filter((t) => {
-        if (isVia(t)) return !viasAt.has(key(t.route[0].x, t.route[0].y));
-        const [p, q] = t.route,
-          w = p.width,
-          layer = p.layer;
-        if (t.route.length === 2 && theirs(layer, w, p, q)) return false;
-        const sq = t.rulecad_squared; // the source's segment, redrawn to leave its pad square: the same ends
-        if (sq && theirs(sq.a.layer ?? layer, sq.a.width ?? w, sq.a, sq.b)) {
-          squared++;
-          return false;
-        } // (its pad end left square, or joined to the next square, by the finish)
-        const o = t.rulecad_shortened; // a piece of the source's segment, from one of its ends
-        if (
-          o &&
-          t.route.length === 2 &&
-          theirs(layer, w, o.a, o.b) &&
-          along(o, p) &&
-          along(o, q) &&
-          [p, q].some((r) => [o.a, o.b].some((e) => key(e.x, e.y) === key(r.x, r.y)))
-        ) {
-          cutBy.push(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) - Math.hypot(q.x - p.x, q.y - p.y));
-          return false;
-        }
-        return true;
-      });
-    const gone = traces.flatMap((t) => (t.rulecad_trimmed || []).map((g) => ({ ...g, track: t })));
-    const strays = gone.filter((g) => !theirs(g.a.layer, g.a.width, g.a, g.b));
-    cutBy.push(...gone.map((g) => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y)));
-    const escapes = traces.reduce((n, t) => n + (t.rulecad_cut || 0), 0);
-    const vias = laid.filter(isVia).length,
-      short = laid.filter((t) => t.rulecad_shortened).length,
-      total = cutBy.reduce((n, d) => n + d, 0);
-    out.push(
-      moved.length || strays.length
-        ? {
-            level: 'fail',
-            text: `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them`,
-          }
-        : {
-            level: 'pass',
-            text: `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)`,
-          },
-    );
-  }
-  // A repair after routing is held to a count of the router's steps, the same on every machine; the clock only stops
-  // one that runs far past that (circuit.mjs repairLimits). Where it did, this board may come out otherwise elsewhere
-  {
-    const cut = json.find((e) => e.type === 'pcb_board')?.rulecad_repair?.cut;
-    if (cut)
-      out.push({
-        level: 'warn',
-        text: `routing: ${cut} ${cut === 1 ? 'repair was' : 'repairs were'} cut short by the clock (this machine was too slow to finish ${cut === 1 ? 'it' : 'them'} in time), so this board may come out otherwise on another machine: build it again on a less busy one`,
-      });
-  }
-  // What a fab's engineer flags in tracks: one leaving a surface-mount pad at an angle (a small part can tombstone, drawn
-  // up on one end as its solder melts) and acute corners between tracks of a net (acid traps). A board that asks for
-  // finishing (finish: true) fails on any left; others are told
-  {
-    const { unfinished } = await import('@rulecad/smooth');
-    const u = unfinished(json),
-      asked = !!json.find((e) => e.type === 'pcb_board')?.rulecad_finish,
-      at = (l) =>
-        l
-          .slice(0, 4)
-          .map((x) => `${mm(x.at.x)}, ${mm(x.at.y)}`)
-          .join('; ');
-    const ours = { exits: u.exits.filter((l) => !l.kept), acute: u.acute.filter((l) => !l.kept) },
-      theirs = { exits: u.exits.filter((l) => l.kept), acute: u.acute.filter((l) => l.kept) };
-    const say = (x) =>
-      [
-        x.exits.length && `${x.exits.length} tracks leave an SMD pad at an angle (${at(x.exits)})`,
-        x.acute.length && `${x.acute.length} acute corners between tracks (${at(x.acute)})`,
-      ]
-        .filter(Boolean)
-        .join('; ');
-    out.push(
-      !ours.exits.length && !ours.acute.length
-        ? {
-            level: 'pass',
-            text: `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ", but where the source's own routing has them" : ''}`,
-          }
-        : {
-            level: asked ? 'fail' : 'warn',
-            text: `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}`,
-          },
-    );
-    if (theirs.exits.length || theirs.acute.length)
-      out.push({
-        level: 'warn',
-        text: `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}`,
-      });
-  }
-  // Tracks and the gaps between them, measured from the board as drawn (not the design's variables): the narrowest
-  // track, and the nearest two tracks of different connections come on one layer, edge to edge
-  const segs = traces
-    .flatMap((t) =>
-      t.route.slice(1).map((q, i) => ({
-        a: t.route[i],
-        b: q,
-        id: t.source_trace_id ?? t.pcb_trace_id,
-        w: Math.max(t.route[i].width ?? 0, q.width ?? 0),
-        layer: q.layer ?? t.route[i].layer,
-      })),
-    )
-    .filter((g) => g.a.route_type !== 'via' && g.b.route_type !== 'via' && g.a.layer === g.b.layer);
-  const widths = segs.map((g) => g.w).filter((w) => w > 0),
-    narrow = widths.length ? Math.min(...widths) : null;
-  let tight = null;
-  const segGap = (g, h) => {
-    const pts = [
-      [g.a, h],
-      [g.b, h],
-      [h.a, g],
-      [h.b, g],
-    ].map(([p, o]) => {
-      const dx = o.b.x - o.a.x,
-        dy = o.b.y - o.a.y,
-        l = dx * dx + dy * dy,
-        t = l ? Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l)) : 0;
-      return Math.hypot(p.x - o.a.x - t * dx, p.y - o.a.y - t * dy);
-    });
-    return Math.min(...pts) - (g.w + h.w) / 2;
-  };
-  const crosses = (g, h) => {
-    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-    return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0;
-  };
-  // (tracks of one net may run close or meet: connections are grouped into nets by the ports and nets they share)
-  const parent = new Map(),
-    root = (x) => {
-      while (parent.get(x) !== x) x = parent.get(x);
-      return x;
-    },
-    join = (x, y) => {
-      parent.set(root(x), root(y));
-    };
-  for (const t of json.filter((e) => e.type === 'source_trace')) {
-    const ends = [t.source_trace_id, ...(t.connected_source_port_ids || []), ...(t.connected_source_net_ids || [])];
-    for (const e of ends) if (!parent.has(e)) parent.set(e, e);
-    for (const e of ends.slice(1)) join(ends[0], e);
-  }
-  const netOf = (id) => (parent.has(id) ? root(id) : id);
-  const byLayer = new Map();
-  for (const g of segs) byLayer.set(g.layer, [...(byLayer.get(g.layer) || []), g]);
-  for (const list of byLayer.values())
-    for (let x = 0; x < list.length; x++)
-      for (let y = x + 1; y < list.length; y++) {
-        const g = list[x],
-          h = list[y];
-        if (g.id === h.id || netOf(g.id) === netOf(h.id)) continue;
-        const d = crosses(g, h) ? -1 : segGap(g, h);
-        if (d <= 1e-6) continue; // touching: two pieces of one net meeting at a pad (the design checks catch real shorts)
-        if (!tight || d < tight.d) tight = { d, at: [(g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2] };
-      }
-  const thinTrack = narrow != null && narrow < j.track_min - 1e-9,
-    closeGap = tight && tight.d < j.gap_min - 1e-9;
-  if (narrow != null)
-    out.push(
-      thinTrack || closeGap
-        ? {
-            level: 'fail',
-            text: [
-              thinTrack && `a track ${mm(narrow)} mm wide, under JLCPCB's ${j.track_min} mm`,
-              closeGap &&
-                `two tracks ${mm(tight.d)} mm apart near (${mm(tight.at[0])}, ${mm(tight.at[1])}), under JLCPCB's ${j.gap_min} mm`,
-            ]
-              .filter(Boolean)
-              .join('; '),
-          }
-        : {
-            level: 'pass',
-            text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${j.track_min} / ${j.gap_min} mm`,
-          },
-    );
-  // A board that can't be made: no size, a hole through its edge, two parts of one name, a pin in two nets
-  const named = json.filter((e) => e.type === 'source_component').map((e) => e.name),
-    twice = named.filter((n, i) => named.indexOf(n) !== i);
-  // A hole through the edge: every hole, and the copper round a round plated one, tested by its whole shape against the
-  // board's outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one
-  // test: a round hole as a circle, a slot as its two end circles and the band between them, turned as it is, a square
-  // or rectangular hole by its corners (holeShape, reachPast). Half holes and parts that reach past the edge as
-  // a clone's source has them are on the edge by design (checked above and below)
-  const reaching = same && b.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
-  const edge =
-    b.outline ||
-    [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ].map(([sx, sy]) => ({ x: b.center.x + (sx * b.width) / 2, y: b.center.y + (sy * b.height) / 2 }));
+}
+
+// A hole's name in words: a part's pin's hole, a part's hole, or a mounting hole by its number
+function holeNamer(json) {
   const refOf = new Map(
     json
       .filter((e) => e.type === 'pcb_component')
@@ -3171,13 +3015,21 @@ export async function checks(json, v, matrix, source) {
       ]),
   );
   const boardHoles = json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id);
-  const holeName = (e) =>
+  return (e) =>
     e.type === 'pcb_plated_hole'
       ? `${refOf.get(e.pcb_component_id) ?? 'a part'}.${e.port_hints?.[1] ?? 'pin'}'s hole`
       : e.pcb_component_id
         ? `${refOf.get(e.pcb_component_id) ?? 'a part'}'s hole`
         : `mounting hole ${boardHoles.indexOf(e) + 1}`;
-  const edgeHoles = json
+}
+
+// A hole through the edge: every hole, and the copper round a round plated one, tested by its whole shape against the
+// board's outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one
+// test: a round hole as a circle, a slot as its two end circles and the band between them, turned as it is, a square
+// or rectangular hole by its corners (holeShape, reachPast). Half holes and parts that reach past the edge as a
+// clone's source has them are on the edge by design (halves, reaching)
+function holesThroughEdge(json, edge, halves, reaching) {
+  return json
     .filter(
       (e) =>
         (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') &&
@@ -3200,6 +3052,321 @@ export async function checks(json, v, matrix, source) {
       };
     })
     .filter((h) => h.past > 1e-6);
+}
+
+// The holes, vias and plated holes, split: those with no size for their drill (or a via's or plated hole's for its
+// pad), which can't be drilled as drawn (their missing size used to make the smallest drill NaN, which passed), and
+// the rest. Each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever
+// way it lies (taking its width along x passed a slot the fab can't drill)
+function drilledHoles(json) {
+  const drilled = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via'),
+    unsized = drilled.filter((e) => !(leastDrill(e) > 0) || (e.type !== 'pcb_hole' && !copperSized(e)));
+  return { unsized, sized: drilled.filter((e) => !unsized.includes(e)) };
+}
+
+// KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
+// clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
+// errors), and its kept tracks as near the edge as the source's are taken out of the errors into inherited
+async function kicadOpinion(json, source, inherited, kicadDrc) {
+  const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
+  const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
+  if (!kicad || kicad.failed) return kicad;
+  const asSrcEdge = kicadSourceEdge(json, source);
+  return {
+    ...kicad,
+    errors: kicad.errors.filter((x) => !asSrcEdge(x)),
+    inherited: kicad.errors.filter(asSrcEdge).map((x) => ({ message: `KiCad: ${x.description}` })),
+  };
+}
+
+// ---------- the board checks, in the order they run ----------
+
+// tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
+// place, and those the source has too: drc.found)
+function designRules({ json, drc: { found, unread } }) {
+  const problems = [...json, ...found].filter((e) => /_error$/.test(e.type));
+  const seen = new Set(),
+    errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
+  if (unread)
+    return [
+      { level: 'fail', text: `tscircuit's design checks couldn't read the board (${unread.message}): see below` },
+    ];
+  if (errors.length)
+    return [
+      {
+        level: 'fail',
+        text: `${errors.length} design-rule errors: ${errors
+          .slice(0, 3)
+          .map((e) => e.message)
+          .join('; ')}`,
+      },
+    ];
+  return [{ level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" }];
+}
+
+// Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
+// a plane: a track to a via, or the pad's own hole
+function routed({ json, traces }) {
+  const toPlane = json.filter((e) => e.type === 'source_trace' && e.connected_source_net_ids?.length);
+  const planeIds = new Set(toPlane.map((t) => t.source_trace_id)),
+    tracked = new Set(traces.map((t) => t.source_trace_id));
+  const holePorts = new Set(
+    json
+      .filter((e) => e.type === 'pcb_plated_hole')
+      .map((e) => json.find((p) => p.type === 'pcb_port' && p.pcb_port_id === e.pcb_port_id)?.source_port_id),
+  );
+  const unrouted =
+    json.filter((e) => e.type === 'source_trace').length -
+    planeIds.size -
+    traces.filter((t) => !planeIds.has(t.source_trace_id)).length +
+    toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
+  return [
+    unrouted > 0
+      ? { level: 'fail', text: `${unrouted} connections have no track` }
+      : {
+          level: 'pass',
+          text: `every connection is routed (${traces.length} tracks, ${json.filter((e) => e.type === 'pcb_via').length} vias)`,
+        },
+  ];
+}
+
+// Each plane net's vias and holes inside its plane's copper
+function planeCopper({ json }) {
+  return planeChecks(json);
+}
+
+// A clone's own routing, kept: every track and via of it on the board exactly as the source has it (smoothing and
+// repair move only the router's tracks), but for escapes cut back where a routed track turned straight back on them:
+// each of those a piece of the source's own track, named with how much went
+function keptRouting({ source, traces }) {
+  const keptCu = source?.arranged?.kept;
+  if (!keptCu?.tracks?.length) return [];
+  const key = (x, y) => `${x.toFixed(4)},${y.toFixed(4)}`,
+    seg = (layer, width, a, b) => `${layer} ${width} ${key(a.x, a.y)} ${key(b.x, b.y)}`;
+  const tracksAt = new Set(
+      keptCu.tracks.flatMap((g) => [seg(g.layer, g.width, g.a, g.b), seg(g.layer, g.width, g.b, g.a)]),
+    ),
+    viasAt = new Set(keptCu.vias.map((q) => key(q.x, q.y)));
+  const theirs = (layer, width, a, b) => tracksAt.has(seg(layer, width, a, b));
+  const laid = traces.filter((t) => t.rulecad_kept),
+    isVia = (t) => t.route[1]?.route_type === 'via';
+  const { moved, squared, cutBy } = keptTracksMoved(laid, isVia, theirs, viasAt, key);
+  const gone = traces.flatMap((t) => (t.rulecad_trimmed || []).map((g) => ({ ...g, track: t })));
+  const strays = gone.filter((g) => !theirs(g.a.layer, g.a.width, g.a, g.b));
+  cutBy.push(...gone.map((g) => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y)));
+  const escapes = traces.reduce((n, t) => n + (t.rulecad_cut || 0), 0);
+  const vias = laid.filter(isVia).length,
+    short = laid.filter((t) => t.rulecad_shortened).length,
+    total = cutBy.reduce((n, d) => n + d, 0);
+  return [
+    moved.length || strays.length
+      ? {
+          level: 'fail',
+          text: `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them`,
+        }
+      : {
+          level: 'pass',
+          text: `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)`,
+        },
+  ];
+}
+
+// The kept tracks and vias not where the source has them (moved), those redrawn by the finish to leave a pad square
+// (squared, a count), and how much of each source segment cut back from one of its ends went (cutBy)
+function keptTracksMoved(laid, isVia, theirs, viasAt, key) {
+  const along = (o, p) => {
+    const dx = o.b.x - o.a.x,
+      dy = o.b.y - o.a.y,
+      l = Math.hypot(dx, dy);
+    return (
+      Math.abs((p.x - o.a.x) * dy - (p.y - o.a.y) * dx) / l < 1e-4 &&
+      ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l > -1e-4 &&
+      ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l < l + 1e-4
+    );
+  };
+  let squared = 0;
+  const cutBy = [],
+    moved = [];
+  for (const t of laid) {
+    if (isVia(t)) {
+      if (!viasAt.has(key(t.route[0].x, t.route[0].y))) moved.push(t);
+      continue;
+    }
+    const [p, q] = t.route,
+      w = p.width,
+      layer = p.layer;
+    if (t.route.length === 2 && theirs(layer, w, p, q)) continue;
+    const sq = t.rulecad_squared; // the source's segment, redrawn to leave its pad square: the same ends
+    if (sq && theirs(sq.a.layer ?? layer, sq.a.width ?? w, sq.a, sq.b)) {
+      squared++; // (its pad end left square, or joined to the next square, by the finish)
+      continue;
+    }
+    const o = t.rulecad_shortened; // a piece of the source's segment, from one of its ends
+    if (
+      o &&
+      t.route.length === 2 &&
+      theirs(layer, w, o.a, o.b) &&
+      along(o, p) &&
+      along(o, q) &&
+      [p, q].some((end) => [o.a, o.b].some((e) => key(e.x, e.y) === key(end.x, end.y)))
+    ) {
+      cutBy.push(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) - Math.hypot(q.x - p.x, q.y - p.y));
+      continue;
+    }
+    moved.push(t);
+  }
+  return { moved, squared, cutBy };
+}
+
+// A repair after routing is held to a count of the router's steps, the same on every machine; the clock only stops
+// one that runs far past that (circuit.mjs repairLimits). Where it did, this board may come out otherwise elsewhere
+function repairCut({ board }) {
+  const cut = board?.rulecad_repair?.cut;
+  if (!cut) return [];
+  return [
+    {
+      level: 'warn',
+      text: `routing: ${cut} ${cut === 1 ? 'repair was' : 'repairs were'} cut short by the clock (this machine was too slow to finish ${cut === 1 ? 'it' : 'them'} in time), so this board may come out otherwise on another machine: build it again on a less busy one`,
+    },
+  ];
+}
+
+// What a fab's engineer flags in tracks: one leaving a surface-mount pad at an angle (a small part can tombstone, drawn
+// up on one end as its solder melts) and acute corners between tracks of a net (acid traps). A board that asks for
+// finishing (finish: true) fails on any left; others are told. Those the source's own routing has are told apart
+async function finish({ json, board }) {
+  const { unfinished } = await import('@rulecad/smooth');
+  const u = unfinished(json),
+    asked = !!board?.rulecad_finish,
+    at = (l) =>
+      l
+        .slice(0, 4)
+        .map((x) => `${mm(x.at.x)}, ${mm(x.at.y)}`)
+        .join('; ');
+  const ours = { exits: u.exits.filter((l) => !l.kept), acute: u.acute.filter((l) => !l.kept) },
+    theirs = { exits: u.exits.filter((l) => l.kept), acute: u.acute.filter((l) => l.kept) };
+  const say = (x) =>
+    [
+      x.exits.length && `${x.exits.length} tracks leave an SMD pad at an angle (${at(x.exits)})`,
+      x.acute.length && `${x.acute.length} acute corners between tracks (${at(x.acute)})`,
+    ]
+      .filter(Boolean)
+      .join('; ');
+  const out = [
+    !ours.exits.length && !ours.acute.length
+      ? {
+          level: 'pass',
+          text: `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ", but where the source's own routing has them" : ''}`,
+        }
+      : {
+          level: asked ? 'fail' : 'warn',
+          text: `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}`,
+        },
+  ];
+  if (theirs.exits.length || theirs.acute.length)
+    out.push({
+      level: 'warn',
+      text: `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}`,
+    });
+  return out;
+}
+
+// Tracks and the gaps between them, measured from the board as drawn (not the design's variables): the narrowest
+// track, and the nearest two tracks of different connections come on one layer, edge to edge
+function tracksAndGaps({ json, traces, jlcpcb: jlc }) {
+  const segs = traces
+    .flatMap((t) =>
+      t.route.slice(1).map((q, i) => ({
+        a: t.route[i],
+        b: q,
+        id: t.source_trace_id ?? t.pcb_trace_id,
+        w: Math.max(t.route[i].width ?? 0, q.width ?? 0),
+        layer: q.layer ?? t.route[i].layer,
+      })),
+    )
+    .filter((g) => g.a.route_type !== 'via' && g.b.route_type !== 'via' && g.a.layer === g.b.layer);
+  const widths = segs.map((g) => g.w).filter((w) => w > 0),
+    narrow = widths.length ? Math.min(...widths) : null;
+  if (narrow == null) return [];
+  const tight = nearestTracks(json, segs);
+  const thinTrack = narrow < jlc.track_min - 1e-9,
+    closeGap = tight && tight.d < jlc.gap_min - 1e-9;
+  return [
+    thinTrack || closeGap
+      ? {
+          level: 'fail',
+          text: [
+            thinTrack && `a track ${mm(narrow)} mm wide, under JLCPCB's ${jlc.track_min} mm`,
+            closeGap &&
+              `two tracks ${mm(tight.d)} mm apart near (${mm(tight.at[0])}, ${mm(tight.at[1])}), under JLCPCB's ${jlc.gap_min} mm`,
+          ]
+            .filter(Boolean)
+            .join('; '),
+        }
+      : {
+          level: 'pass',
+          text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${jlc.track_min} / ${jlc.gap_min} mm`,
+        },
+  ];
+}
+
+// The nearest two track segments of different nets on one layer, edge to edge: { d, at } or null. Tracks of one net
+// may run close or meet: connections are grouped into nets by the ports and nets they share
+function nearestTracks(json, segs) {
+  const segGap = (g, h) => {
+    const pts = [
+      [g.a, h],
+      [g.b, h],
+      [h.a, g],
+      [h.b, g],
+    ].map(([p, o]) => {
+      const dx = o.b.x - o.a.x,
+        dy = o.b.y - o.a.y,
+        l = dx * dx + dy * dy,
+        t = l ? Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.y - o.a.y) * dy) / l)) : 0;
+      return Math.hypot(p.x - o.a.x - t * dx, p.y - o.a.y - t * dy);
+    });
+    return Math.min(...pts) - (g.w + h.w) / 2;
+  };
+  const crosses = (g, h) => {
+    const o = (p, q, s) => Math.sign((q.x - p.x) * (s.y - p.y) - (q.y - p.y) * (s.x - p.x));
+    return o(g.a, g.b, h.a) * o(g.a, g.b, h.b) < 0 && o(h.a, h.b, g.a) * o(h.a, h.b, g.b) < 0;
+  };
+  const parent = new Map(),
+    root = (x) => {
+      while (parent.get(x) !== x) x = parent.get(x);
+      return x;
+    },
+    join = (x, y) => {
+      parent.set(root(x), root(y));
+    };
+  for (const t of json.filter((e) => e.type === 'source_trace')) {
+    const ends = [t.source_trace_id, ...(t.connected_source_port_ids || []), ...(t.connected_source_net_ids || [])];
+    for (const e of ends) if (!parent.has(e)) parent.set(e, e);
+    for (const e of ends.slice(1)) join(ends[0], e);
+  }
+  const netOf = (id) => (parent.has(id) ? root(id) : id);
+  const byLayer = new Map();
+  for (const g of segs) byLayer.set(g.layer, [...(byLayer.get(g.layer) || []), g]);
+  let tight = null;
+  for (const list of byLayer.values())
+    for (let x = 0; x < list.length; x++)
+      for (let y = x + 1; y < list.length; y++) {
+        const g = list[x],
+          h = list[y];
+        if (g.id === h.id || netOf(g.id) === netOf(h.id)) continue;
+        const d = crosses(g, h) ? -1 : segGap(g, h);
+        if (d <= 1e-6) continue; // touching: two pieces of one net meeting at a pad (the design checks catch real shorts)
+        if (!tight || d < tight.d) tight = { d, at: [(g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2] };
+      }
+  return tight;
+}
+
+// A board that can't be made: no size, a hole through its edge (edgeHoles), two parts of one name. (A pin in two nets
+// is refused as the board is built)
+function makeable({ json, board, edgeHoles, holeName }) {
+  const named = json.filter((e) => e.type === 'source_component').map((e) => e.name),
+    twice = named.filter((n, i) => named.indexOf(n) !== i);
   const holeSize = ({ s, copper }) =>
     s.kind === 'slot'
       ? `a ${mm(s.w)} × ${mm(s.h)} mm slot`
@@ -3209,21 +3376,21 @@ export async function checks(json, v, matrix, source) {
   const holeText = (h) =>
     `${holeName(h.e)} (${holeSize(h)}) ${h.outside ? "is outside the board's edge" : `breaks through the board's edge by ${mm(h.past)} mm`} at (${mm(h.x)}, ${mm(h.y)})`;
   const broken = [
-    !(b.width > 0 && b.height > 0) && `the board is ${mm(b.width)} × ${mm(b.height)} mm`,
+    !(board.width > 0 && board.height > 0) && `the board is ${mm(board.width)} × ${mm(board.height)} mm`,
     edgeHoles.length &&
       (edgeHoles.length === 1
         ? holeText(edgeHoles[0])
         : `${edgeHoles.length} holes break through the board's edge: ${edgeHoles.slice(0, 3).map(holeText).join(', ')}${edgeHoles.length > 3 ? ', …' : ''}`),
     twice.length && `two parts named ${[...new Set(twice)].join(', ')}`,
-  ].filter(Boolean); // (a pin in two nets is refused as the board is built)
-  if (broken.length) out.push({ level: 'fail', text: `the board can't be made as drawn: ${broken.join('; ')}` });
-  // Vias and plated holes against the fab's sizes, each measured from the board: the hole, the pad, and the ring
-  // between them (under the recommended ring a warning, under the least a failure). A via's ring and a plated hole's
-  // have their own figures (JLCPCB asks a via's pad only 0.1 mm wider than its hole). A clone's vias as its source
-  // has them are the source's design: said, not failed
-  const srcVia = source?.circuit?.via,
-    asSrc = (e) =>
-      srcVia && Math.abs(e.hole_diameter - srcVia.hole) < 1e-6 && Math.abs(e.outer_diameter - srcVia.pad) < 1e-6;
+  ].filter(Boolean);
+  return broken.length ? [{ level: 'fail', text: `the board can't be made as drawn: ${broken.join('; ')}` }] : [];
+}
+
+// Vias and plated holes against the fab's sizes, each measured from the board: the hole, the pad, and the ring
+// between them (under the recommended ring a warning, under the least a failure). A via's ring and a plated hole's
+// have their own figures (JLCPCB asks a via's pad only 0.1 mm wider than its hole). A clone's vias as its source
+// has them are the source's design: said, not failed (asSourceVia)
+function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
   // (a plated hole sharing its pin with a surface pad of its part is a via in that pad, such as a chip's thermal vias
   // under its exposed pad: a via's figures)
   const padPins = new Set(
@@ -3233,74 +3400,87 @@ export async function checks(json, v, matrix, source) {
     e.type === 'pcb_plated_hole' &&
     e.port_hints?.slice(1).some((h) => padPins.has(`${e.pcb_component_id}:${String(h).replace(/^pin/, '')}`));
   // every via's and plated hole's ring, by ringOf: slots and holes in rectangular or oval pads, off-centre or not, too
-  // (it used to take only a round hole in a round pad). One with no size for its hole or its pad is refused below
+  // (it used to take only a round hole in a round pad). One with no size for its hole or its pad is refused by
+  // undrillable
   const rings = json
     .filter((e) => e.type === 'pcb_via' || e.type === 'pcb_plated_hole')
     .map((e) => ({ e, ring: ringOf(e), via: e.type === 'pcb_via' || inPad(e) }))
-    .filter((r) => r.ring != null);
-  const leastOf = (r) => (r.via ? (j.via_annular_min ?? j.annular_min ?? 0.18) : (j.annular_min ?? 0.18)),
-    wantOf = (r) => (r.via ? (j.via_annular ?? j.annular) : j.annular);
+    .filter((h) => h.ring != null);
+  if (!rings.length) return [];
+  const leastOf = (h) => (h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? 0.18) : (jlc.annular_min ?? 0.18)),
+    wantOf = (h) => (h.via ? (jlc.via_annular ?? jlc.annular) : jlc.annular);
   const badVias = rings.filter(
-      (r) => r.via && !asSrc(r.e) && (r.e.hole_diameter < j.via_hole || r.e.outer_diameter < j.via_pad),
+      (h) => h.via && !asSourceVia(h.e) && (h.e.hole_diameter < jlc.via_hole || h.e.outer_diameter < jlc.via_pad),
     ),
-    thinRings = rings.filter((r) => !asSrc(r.e) && r.ring < leastOf(r) - 1e-9),
-    smallRings = rings.filter((r) => !asSrc(r.e) && r.ring >= leastOf(r) - 1e-9 && r.ring < wantOf(r) - 1e-9);
-  const inherited_ = rings.filter((r) => asSrc(r.e) && r.ring < wantOf(r)).length,
-    kind = (list) =>
-      list.every((r) => r.via) ? 'vias' : list.every((r) => !r.via) ? 'plated holes' : 'vias and plated holes';
-  const least = (list) => mm(Math.min(...list.map((r) => r.ring))),
-    // (below 0 there is no ring: a hole set off its pad's centre, or wider than its pad, breaks out of it)
-    thinText = (list) => {
-      const t = Math.min(...list.map((r) => r.ring));
-      return t < 0 ? `no ring (a hole breaks out of its pad by ${mm(-t)} mm)` : `a ${mm(t)} mm ring`;
+    thinRings = rings.filter((h) => !asSourceVia(h.e) && h.ring < leastOf(h) - 1e-9),
+    smallRings = rings.filter((h) => !asSourceVia(h.e) && h.ring >= leastOf(h) - 1e-9 && h.ring < wantOf(h) - 1e-9);
+  if (badVias.length)
+    return [
+      {
+        level: 'fail',
+        text: `${badVias.length} vias under JLCPCB's ${jlc.via_hole} mm hole in a ${jlc.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
+      },
+    ];
+  if (thinRings.length) return [thinRingsFinding(thinRings, jlc)];
+  if (smallRings.length) return [smallRingsFinding(smallRings, jlc)];
+  const inherited = rings.filter((h) => asSourceVia(h.e) && h.ring < wantOf(h)).length;
+  return [
+    {
+      level: 'pass',
+      text: `${rings.filter((h) => h.via).length} vias (rings ${rings.some((h) => h.via) ? leastRing(rings.filter((h) => h.via)) : '-'} mm or more) and ${rings.filter((h) => !h.via).length} plated holes (${rings.some((h) => !h.via) ? leastRing(rings.filter((h) => !h.via)) : '-'} mm or more): JLCPCB recommends ${jlc.via_annular ?? jlc.annular} and ${jlc.annular}${inherited ? `; ${inherited} as the source has them` : ''}`,
     },
-    figures = (list) =>
-      [...new Set(list.map((r) => (r.via ? 'vias' : 'plated holes')))]
-        .map((k) =>
-          k === 'vias' ? `${j.via_annular_min ?? j.annular_min} mm for vias` : `${j.annular_min} mm for plated holes`,
-        )
-        .join(', ');
-  if (rings.length) {
-    out.push(
-      badVias.length
-        ? {
-            level: 'fail',
-            text: `${badVias.length} vias under JLCPCB's ${j.via_hole} mm hole in a ${j.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
-          }
-        : thinRings.length
-          ? {
-              level: 'fail',
-              text: `${thinRings.length} ${kind(thinRings)} with ${thinText(thinRings)}, under JLCPCB's least (${figures(thinRings)})`,
-            }
-          : smallRings.length
-            ? {
-                level: 'warn',
-                text: `${smallRings.length} ${kind(smallRings)} with a ${least(smallRings)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(smallRings.map((r) => (r.via ? `${j.via_annular ?? j.annular} mm for vias` : `${j.annular} mm for plated holes`)))].join(', ')})`,
-              }
-            : {
-                level: 'pass',
-                text: `${rings.filter((r) => r.via).length} vias (rings ${rings.some((r) => r.via) ? least(rings.filter((r) => r.via)) : '-'} mm or more) and ${rings.filter((r) => !r.via).length} plated holes (${rings.some((r) => !r.via) ? least(rings.filter((r) => !r.via)) : '-'} mm or more): JLCPCB recommends ${j.via_annular ?? j.annular} and ${j.annular}${inherited_ ? `; ${inherited_} as the source has them` : ''}`,
-              },
-    );
-  }
-  // A via's hole to a track of another net (JLCPCB measures it from the hole's edge, not the via's pad: a small via's
-  // thin ring leaves less room than the copper clearance suggests)
-  if (j.via_hole_track && json.some((e) => e.type === 'pcb_via')) {
-    const close = viaHoleGaps(json).filter((g) => g.gap < j.via_hole_track - 1e-6);
-    const own = close.filter((g) => !(g.kept && asSrc(g.via)));
-    out.push(
-      own.length
-        ? {
-            level: 'fail',
-            text: `${own.length} tracks closer than JLCPCB's ${j.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})`,
-          }
-        : {
-            level: 'pass',
-            text: `every via's hole ${j.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}`,
-          },
-    );
-  }
-  // Silkscreen the fab can print: lines no thinner than silk_line, text no smaller than silk_text
+  ];
+}
+const ringKind = (list) =>
+  list.every((h) => h.via) ? 'vias' : list.every((h) => !h.via) ? 'plated holes' : 'vias and plated holes';
+const leastRing = (list) => mm(Math.min(...list.map((h) => h.ring)));
+// Rings under JLCPCB's least (below 0 there is no ring: a hole set off its pad's centre, or wider than its pad, breaks
+// out of it)
+function thinRingsFinding(list, jlc) {
+  const t = Math.min(...list.map((h) => h.ring)),
+    thin = t < 0 ? `no ring (a hole breaks out of its pad by ${mm(-t)} mm)` : `a ${mm(t)} mm ring`,
+    figures = [...new Set(list.map((h) => (h.via ? 'vias' : 'plated holes')))]
+      .map((k) =>
+        k === 'vias'
+          ? `${jlc.via_annular_min ?? jlc.annular_min} mm for vias`
+          : `${jlc.annular_min} mm for plated holes`,
+      )
+      .join(', ');
+  return {
+    level: 'fail',
+    text: `${list.length} ${ringKind(list)} with ${thin}, under JLCPCB's least (${figures})`,
+  };
+}
+// Rings above JLCPCB's least, under what it recommends
+function smallRingsFinding(list, jlc) {
+  return {
+    level: 'warn',
+    text: `${list.length} ${ringKind(list)} with a ${leastRing(list)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(list.map((h) => (h.via ? `${jlc.via_annular ?? jlc.annular} mm for vias` : `${jlc.annular} mm for plated holes`)))].join(', ')})`,
+  };
+}
+
+// A via's hole to a track of another net (JLCPCB measures it from the hole's edge, not the via's pad: a small via's
+// thin ring leaves less room than the copper clearance suggests). A clone's kept vias as the source has them are said
+function viaHoleToTrack({ json, jlcpcb: jlc, asSourceVia }) {
+  if (!(jlc.via_hole_track && json.some((e) => e.type === 'pcb_via'))) return [];
+  const close = viaHoleGaps(json).filter((g) => g.gap < jlc.via_hole_track - 1e-6);
+  const own = close.filter((g) => !(g.kept && asSourceVia(g.via)));
+  return [
+    own.length
+      ? {
+          level: 'fail',
+          text: `${own.length} tracks closer than JLCPCB's ${jlc.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})`,
+        }
+      : {
+          level: 'pass',
+          text: `every via's hole ${jlc.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}`,
+        },
+  ];
+}
+
+// Silkscreen the fab can print: lines no thinner than silk_line, text no smaller than silk_text
+function silkscreen({ json, jlcpcb: jlc }) {
+  if (!json.some((e) => /^pcb_silkscreen_/.test(e.type))) return [];
   const silkLines = json.filter(
     (e) =>
       (e.type === 'pcb_silkscreen_path' ||
@@ -3308,116 +3488,144 @@ export async function checks(json, v, matrix, source) {
         e.type === 'pcb_silkscreen_line' ||
         e.type === 'pcb_silkscreen_circle') &&
       e.stroke_width != null &&
-      e.stroke_width < j.silk_line,
+      e.stroke_width < jlc.silk_line,
   );
   const silkTexts = json.filter(
-    (e) => e.type === 'pcb_silkscreen_text' && e.font_size != null && e.font_size < j.silk_text,
+    (e) => e.type === 'pcb_silkscreen_text' && e.font_size != null && e.font_size < jlc.silk_text,
   );
-  if (json.some((e) => /^pcb_silkscreen_/.test(e.type)))
-    out.push(
-      silkLines.length || silkTexts.length
-        ? {
-            level: 'fail',
-            text: `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${j.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${j.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}`,
-          }
-        : {
-            level: 'pass',
-            text: `silkscreen: lines ${j.silk_line} mm or wider, text ${j.silk_text} mm or taller (JLCPCB's least)`,
-          },
-    );
-  // each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever way
-  // it lies (taking its width along x passed a slot the fab can't drill)
-  // A hole, via or plated hole with no size for its drill (or a via's or plated hole's for its pad) is refused by name:
-  // it can't be drilled as drawn, and its missing size used to make the smallest drill NaN, which passed
-  const drilled = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via'),
-    unsized = drilled.filter((e) => !(leastDrill(e) > 0) || (e.type !== 'pcb_hole' && !copperSized(e))),
-    sized = drilled.filter((e) => !unsized.includes(e));
-  if (unsized.length) {
-    const which = unsized.map((e) => (e.type === 'pcb_via' ? `a via at (${mm(e.x)}, ${mm(e.y)})` : holeName(e)));
-    out.push({
+  return [
+    silkLines.length || silkTexts.length
+      ? {
+          level: 'fail',
+          text: `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${jlc.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${jlc.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}`,
+        }
+      : {
+          level: 'pass',
+          text: `silkscreen: lines ${jlc.silk_line} mm or wider, text ${jlc.silk_text} mm or taller (JLCPCB's least)`,
+        },
+  ];
+}
+
+// A hole, via or plated hole with no size for its drill (or a via's or plated hole's for its pad) is refused by name:
+// it can't be drilled as drawn (drilled.unsized)
+function undrillable({ drilled: { unsized }, holeName }) {
+  if (!unsized.length) return [];
+  const which = unsized.map((e) => (e.type === 'pcb_via' ? `a via at (${mm(e.x)}, ${mm(e.y)})` : holeName(e)));
+  return [
+    {
       level: 'fail',
       text: `${unsized.length} ${unsized.length === 1 ? 'hole has' : 'holes have'} no size to drill (or no size for the copper round it), so the fab can't make it: ${which.slice(0, 3).join(', ')}${which.length > 3 ? ', …' : ''}. Give each its hole's size, and a plated hole or via its pad's`,
-    });
-  }
+    },
+  ];
+}
+
+// Unplated holes against the fab's least for them (each by its narrowest drill)
+function unplatedHoles({ drilled: { sized }, jlcpcb: jlc }) {
   const unplated = sized.filter((e) => e.type === 'pcb_hole').map(leastDrill),
-    npth = j.npth_min ?? 0.5;
-  if (unplated.length && Math.min(...unplated) < npth - 1e-9)
-    out.push({
+    npth = jlc.npth_min ?? 0.5;
+  if (!(unplated.length && Math.min(...unplated) < npth - 1e-9)) return [];
+  return [
+    {
       level: 'fail',
       text: `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes`,
-    });
+    },
+  ];
+}
+
+// The smallest drill on the board against the fab's least. No tick while a hole has no size (undrillable says so)
+function smallestDrill({ drilled: { sized, unsized }, jlcpcb: jlc }) {
   const drills = sized.map(leastDrill);
-  if (drills.length && Math.min(...drills) < j.drill_min)
-    out.push({ level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${j.drill_min} mm` });
-  else if (drills.length && !unsized.length)
-    out.push({
-      level: 'pass',
-      text: `${drills.length} holes, smallest ${mm(Math.min(...drills))} mm (JLCPCB: ${j.drill_min} mm)`,
-    });
-  const size = `${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`;
-  if (b.outline) {
-    // a shaped board: every pad and hole inside it, by its whole shape (its holes and round plated pads tested above)
-    const pads = json.filter(
-      (e) =>
-        ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) &&
-        !halves.has(e.pcb_plated_hole_id) &&
-        !reaching.has(e.pcb_component_id),
-    );
-    const circles = new Set(
-      json.filter(
-        (e) =>
-          e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null),
-      ),
-    ); // (said above when they cross)
-    // each pad by its whole copper (copperShape): a round pad as a circle, a rectangular one by its corners, turned as it
-    // is, its rounded corners as rounded, a pill as a slot, a polygon by its corners and sides; the copper of a plated
-    // hole in a rectangular or pill pad the same (its hole is tested above)
-    const out_ = pads.filter((e) => !circles.has(e) && reachPast(b.outline, copperShape(e)) > 1e-6);
-    out.push(
-      out_.length
-        ? {
-            level: 'fail',
-            text: `${out_.length} pads or holes outside the board's outline (first at ${mm(out_[0].x ?? out_[0].points[0].x)}, ${mm(out_[0].y ?? out_[0].points[0].y)} mm)`,
-          }
-        : edgeHoles.length
-          ? {
-              level: 'info',
-              text: `shaped board (${b.outline.length} points): its pads are inside it, but not its holes (above)`,
-            }
-          : {
-              level: 'pass',
-              text: `shaped board (${b.outline.length} points): all ${pads.length} pads and holes inside it`,
-            },
-    );
-  }
-  if (castellated.length) {
-    // JLCPCB's rules for half holes: big enough, far enough apart
-    const small = castellated.filter((e) => e.hole_diameter < (j.castellated_drill_min ?? 0.6));
-    let gap = Infinity;
-    for (const a of castellated)
-      for (const c of castellated)
-        if (a !== c) gap = Math.min(gap, Math.hypot(a.x - c.x, a.y - c.y) - (a.hole_diameter + c.hole_diameter) / 2);
-    out.push(
-      small.length || gap < (j.castellated_gap_min ?? 0.6)
-        ? {
-            level: 'fail',
-            text: `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${j.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${j.castellated_gap_min ?? 0.6} mm`}`,
-          }
-        : {
-            level: 'pass',
-            text: `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${j.castellated_drill_min ?? 0.6} / ${j.castellated_gap_min ?? 0.6} mm). Order with castellated holes`,
-          },
-    );
-  }
-  out.push(
-    Math.max(b.width, b.height) <= j.cheap_size
-      ? { level: 'pass', text: `${size}: within JLCPCB's lowest price (${j.cheap_size} × ${j.cheap_size} mm)` }
-      : { level: 'info', text: `${size}: over ${j.cheap_size} × ${j.cheap_size} mm, priced by quote` },
+  if (drills.length && Math.min(...drills) < jlc.drill_min)
+    return [{ level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${jlc.drill_min} mm` }];
+  if (drills.length && !unsized.length)
+    return [
+      {
+        level: 'pass',
+        text: `${drills.length} holes, smallest ${mm(Math.min(...drills))} mm (JLCPCB: ${jlc.drill_min} mm)`,
+      },
+    ];
+  return [];
+}
+
+// A shaped board: every pad and hole inside it, by its whole shape. Its holes and round plated pads are makeable's
+// (edgeHoles), and so are left out here; half holes and parts that reach past the edge as the source has them too
+function shapedBoard({ json, board, halves, reaching, edgeHoles }) {
+  if (!board.outline) return [];
+  const pads = json.filter(
+    (e) =>
+      ['pcb_smtpad', 'pcb_plated_hole', 'pcb_hole'].includes(e.type) &&
+      !halves.has(e.pcb_plated_hole_id) &&
+      !reaching.has(e.pcb_component_id),
   );
+  const circles = new Set(
+    json.filter(
+      (e) =>
+        e.type === 'pcb_hole' || (e.type === 'pcb_plated_hole' && e.shape === 'circle' && e.outer_diameter != null),
+    ),
+  );
+  // each pad by its whole copper (copperShape): a round pad as a circle, a rectangular one by its corners, turned as it
+  // is, its rounded corners as rounded, a pill as a slot, a polygon by its corners and sides; the copper of a plated
+  // hole in a rectangular or pill pad the same (its hole is makeable's)
+  const outside = pads.filter((e) => !circles.has(e) && reachPast(board.outline, copperShape(e)) > 1e-6);
+  if (outside.length)
+    return [
+      {
+        level: 'fail',
+        text: `${outside.length} pads or holes outside the board's outline (first at ${mm(outside[0].x ?? outside[0].points[0].x)}, ${mm(outside[0].y ?? outside[0].points[0].y)} mm)`,
+      },
+    ];
+  if (edgeHoles.length)
+    return [
+      {
+        level: 'info',
+        text: `shaped board (${board.outline.length} points): its pads are inside it, but not its holes (above)`,
+      },
+    ];
+  return [
+    {
+      level: 'pass',
+      text: `shaped board (${board.outline.length} points): all ${pads.length} pads and holes inside it`,
+    },
+  ];
+}
+
+// JLCPCB's rules for half holes: big enough, far enough apart
+function castellatedHoles({ castellated, jlcpcb: jlc }) {
+  if (!castellated.length) return [];
+  const small = castellated.filter((e) => e.hole_diameter < (jlc.castellated_drill_min ?? 0.6));
+  let gap = Infinity;
+  for (const a of castellated)
+    for (const c of castellated)
+      if (a !== c) gap = Math.min(gap, Math.hypot(a.x - c.x, a.y - c.y) - (a.hole_diameter + c.hole_diameter) / 2);
+  return [
+    small.length || gap < (jlc.castellated_gap_min ?? 0.6)
+      ? {
+          level: 'fail',
+          text: `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${jlc.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${jlc.castellated_gap_min ?? 0.6} mm`}`,
+        }
+      : {
+          level: 'pass',
+          text: `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${jlc.castellated_drill_min ?? 0.6} / ${jlc.castellated_gap_min ?? 0.6} mm). Order with castellated holes`,
+        },
+  ];
+}
+
+// The board's size against JLCPCB's lowest price
+function price({ board, jlcpcb: jlc }) {
+  const size = `${board.width.toFixed(1)} × ${board.height.toFixed(1)} mm`;
+  return [
+    Math.max(board.width, board.height) <= jlc.cheap_size
+      ? { level: 'pass', text: `${size}: within JLCPCB's lowest price (${jlc.cheap_size} × ${jlc.cheap_size} mm)` }
+      : { level: 'info', text: `${size}: over ${jlc.cheap_size} × ${jlc.cheap_size} mm, priced by quote` },
+  ];
+}
+
+// The keys' wiring: a matrix (each key its own row and column, each GPIO used once), or keys wired straight to a GPIO
+// each, no matrix (every key its own pin)
+function wiring({ matrix }) {
   if (matrix?.direct) {
-    // keys wired straight to a GPIO each, no matrix: every key its own pin
     const gpio = Object.values(matrix.direct);
-    out.push(
+    return [
       new Set(gpio).size === gpio.length
         ? {
             level: 'pass',
@@ -3426,71 +3634,115 @@ export async function checks(json, v, matrix, source) {
               .join(', ')})`,
           }
         : { level: 'fail', text: 'direct wiring: two keys share a GPIO' },
-    );
-  } else if (matrix) {
-    const cells = new Set(matrix.keys.map((k) => `${k.row},${k.col}`)),
-      gpio = [...Object.values(matrix.rows), ...Object.values(matrix.cols)];
-    out.push(
-      cells.size === matrix.keys.length && new Set(gpio).size === gpio.length
-        ? {
-            level: 'pass',
-            text: `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})`,
-          }
-        : { level: 'fail', text: 'matrix: two keys share a row and column, or a GPIO is used twice' },
-    );
+    ];
   }
-  // KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
-  // clone's pads by the edge where the source has them are allowed there, as in our checks
-  const { kicadDrc } = await import('./kicad.mjs');
-  const kicad = await kicadDrc(json, kicadRules(json, inherited)).catch((e) => ({ failed: e }));
+  if (!matrix) return [];
+  const cells = new Set(matrix.keys.map((k) => `${k.row},${k.col}`)),
+    gpio = [...Object.values(matrix.rows), ...Object.values(matrix.cols)];
+  return [
+    cells.size === matrix.keys.length && new Set(gpio).size === gpio.length
+      ? {
+          level: 'pass',
+          text: `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})`,
+        }
+      : { level: 'fail', text: 'matrix: two keys share a row and column, or a GPIO is used twice' },
+  ];
+}
+
+// KiCad's own design-rule check, a second opinion (kicad(): its errors the source has too are asTheSource's)
+async function kicadCheck(ctx) {
+  const kicad = await ctx.kicad();
   if (!kicad)
-    out.push({ level: 'info', text: "KiCad isn't installed: its design-rule check, a second opinion, skipped" });
-  else if (kicad.failed)
-    out.push({
-      level: 'warn',
-      text: `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}`,
-    });
-  else {
-    const asSrcEdge = kicadSourceEdge(json, source),
-      srcEdgeHits = kicad.errors.filter(asSrcEdge);
-    kicad.errors = kicad.errors.filter((x) => !asSrcEdge(x));
-    if (srcEdgeHits.length) inherited.push(...srcEdgeHits.map((x) => ({ message: `KiCad: ${x.description}` })));
-    const by = (list) =>
-      Object.entries(
-        list.reduce((m, x) => ((m[x.type.replace(/_/g, ' ')] = (m[x.type.replace(/_/g, ' ')] || 0) + 1), m), {}),
-      )
-        .map(([t, n]) => `${n} ${t}`)
-        .join(', ');
-    out.push(
-      kicad.errors.length
-        ? {
-            level: 'fail',
-            text: `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}`,
-          }
-        : {
-            level: 'pass',
-            text: `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}`,
-          },
-    );
-  }
-  if (inherited.length)
-    out.push({
+    return [{ level: 'info', text: "KiCad isn't installed: its design-rule check, a second opinion, skipped" }];
+  if (kicad.failed)
+    return [
+      {
+        level: 'warn',
+        text: `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}`,
+      },
+    ];
+  const by = (list) =>
+    Object.entries(
+      list.reduce((m, x) => ((m[x.type.replace(/_/g, ' ')] = (m[x.type.replace(/_/g, ' ')] || 0) + 1), m), {}),
+    )
+      .map(([t, n]) => `${n} ${t}`)
+      .join(', ');
+  return [
+    kicad.errors.length
+      ? {
+          level: 'fail',
+          text: `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}`,
+        }
+      : {
+          level: 'pass',
+          text: `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}`,
+        },
+  ];
+}
+
+// What a clone has where its source has it, said and not failed: tscircuit's (drc.inherited), then KiCad's
+async function asTheSource(ctx) {
+  const kicad = await ctx.kicad(),
+    inherited = [...ctx.drc.inherited, ...(kicad?.inherited ?? [])];
+  if (!inherited.length) return [];
+  return [
+    {
       level: 'info',
       text: `as the source has them, so not failed: ${[...new Set(inherited.map((e) => e.message.replace(/ \(.*$/, '').replace(/\. Try moving.*$/, '')))].slice(0, 4).join('; ')}${inherited.length > 4 ? ` (${inherited.length} in all)` : ''}`,
-    });
-  if (source?.circuit)
-    out.push(
-      ...sameCircuit(json, source.circuit, {}, source.arranged?.added || []),
-      ...placementChecks(source.arranged || source.circuit, source.circuit.placement || learnPlacement(source.circuit)),
-    );
+    },
+  ];
+}
+
+// A clone against its source: the same circuit, and the parts placed by the source's rules
+function sameAsSource({ json, source }) {
+  if (!source?.circuit) return [];
+  return [
+    ...sameCircuit(json, source.circuit, {}, source.arranged?.added || []),
+    ...placementChecks(source.arranged || source.circuit, source.circuit.placement || learnPlacement(source.circuit)),
+  ];
+}
+
+// tscircuit's warnings, on the board or from its checks (drc.found), by kind: none about the copper
+function tscircuitNotes({ json, drc: { found } }) {
   const notes = new Set(
-    [...json, ...drc]
+    [...json, ...found]
       .filter((e) => /_warning$/.test(e.type))
       .map((e) => e.type.replace(/^(source|pcb)_|_warning$/g, '').replace(/_/g, ' ')),
   );
-  if (notes.size) out.push({ level: 'info', text: `tscircuit notes, none about the copper: ${[...notes].join(', ')}` });
-  return out;
+  return notes.size
+    ? [{ level: 'info', text: `tscircuit notes, none about the copper: ${[...notes].join(', ')}` }]
+    : [];
 }
+
+/**
+ * The board checks, in the order checks() runs them. Each takes the board's context (boardContext) and returns its
+ * findings, or a promise of them.
+ * @type {((ctx: BoardContext) => { level: string, text: string }[] | Promise<{ level: string, text: string }[]>)[]}
+ */
+export const BOARD_CHECKS = [
+  designRules,
+  routed,
+  planeCopper,
+  keptRouting,
+  repairCut,
+  finish,
+  tracksAndGaps,
+  makeable,
+  ringsAndVias,
+  viaHoleToTrack,
+  silkscreen,
+  undrillable,
+  unplatedHoles,
+  smallestDrill,
+  shapedBoard,
+  castellatedHoles,
+  price,
+  wiring,
+  kicadCheck,
+  asTheSource,
+  sameAsSource,
+  tscircuitNotes,
+];
 
 // A clone's findings that the source has too: a pad whose centre is as far from the edge as on the source (to 0.02 mm),
 // a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
