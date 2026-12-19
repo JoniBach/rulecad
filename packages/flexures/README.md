@@ -1348,7 +1348,7 @@ A stated list of names: each flexure and its model (the model is the flexure's n
 composing, curve, beam-solver and lamina functions on this page, and the three checks for work of your own (`need`,
 `said`, `printerOf`). The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
 a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
-change without breaking a design. Since 0.13 the list is stated in `flexures.mjs` and held by a test; `beamProfile`,
+change without breaking a design. The list is stated in `flexures.mjs` and held by a test; `beamProfile`,
 `materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
 accident, are no longer exported.
 

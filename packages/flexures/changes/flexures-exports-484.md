@@ -6,8 +6,10 @@ bump: minor
 ### Changed
 
 - The package's entry used to pass on everything `core.mjs` exports, so six helpers the flexures are built from were
-  reachable from `@rulecad/flexures` without ever being meant for designs. The entry now names what it exports, and
-  a test holds it to that list, so a name added or taken away is a deliberate change. No longer exported:
+  reachable from `@rulecad/flexures`. Earlier change notes named some of them (`spiralPath` in 0.5.7, `materialOf` and
+  `strainVerdict` in 0.7.0), but no README, example, template or other package of the kit uses any of the six. The
+  entry now names what it exports, and a test holds it to that list, so a name added or taken away is a deliberate
+  change. No longer exported:
   - `beamProfile`, a beam's thickness along its length;
   - `waveSpringPath` and `spiralPath`, the centre lines of a wave spring and a spiral spring;
   - `materialOf`, the material check every model runs (a model still refuses a wrong material by name);
