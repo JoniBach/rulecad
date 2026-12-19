@@ -14,13 +14,15 @@ bump: patch
 
 ### Fixed
 
-- A kind with no entry is now refused by name everywhere, with the code `flexure.kind`: `ports` refused it already,
-  and now gives the code and lists the kinds there are; the physics used to treat an unknown kind like a notch, with
-  no centre lines, and left the mechanism unsolved without saying why.
+- A kind with no entry is now refused by name everywhere, with the code `flexure.kind` and a list of the kinds there
+  are: `ports` and `lamina` refused it already, without the code or the list; the package's own centre-line lookup
+  used to answer an unknown kind as it answers a notch (no centre lines), so a new kind left out of it was solved
+  wrongly without a word.
 - A lamina joint drawn by its own shape (`shape` with an `axis` or a `pivot`, no `kind`) stopped the lamina with
   "Cannot read properties of null (reading 'taper')" in the free check. It is now checked as a flexure meeting each
   body once.
 
 **Upgrading:** nothing to change in a design: every kind's ports, centre lines, rounds and blocks are as they were,
 and the kit's bench designs export the same meshes, byte for byte. `ports` for an unknown kind now says "no ports for
-<kind>: give a generator's name (curve, waveSpring, …)", listing them all. No printed size moves.
+<kind>: give a generator's name (curve, waveSpring, …)", listing them all, and `lamina` says "joint <name>: no flexure
+"<kind>": give one of …". No printed size moves.

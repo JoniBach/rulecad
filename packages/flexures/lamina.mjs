@@ -230,7 +230,11 @@ export async function lamina(spec) {
       leafy = false,
       kind = j.kind;
     if (kind) {
-      if (!Object.hasOwn(KINDS, kind)) throw new Error(`joint ${n}: no flexure "${kind}"`); // (only a kind in the registry: kinds.mjs)
+      if (!Object.hasOwn(KINDS, kind))
+        throw Object.assign(
+          new Error(`joint ${n}: no flexure "${kind}": give one of ${Object.keys(KINDS).join(', ')}`),
+          { code: 'flexure.kind' },
+        ); // (only a kind in the registry: kinds.mjs)
       params = { ...j.params, width: j.params?.width ?? height };
       shape = moved(place, flat(KINDS[kind].shape(params)));
       // A flexure given rounds has every inside corner rounded to that radius, wherever its parts meet (a round meeting

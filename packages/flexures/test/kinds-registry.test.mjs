@@ -162,7 +162,7 @@ test('a kind with no registry entry is refused, not given default ports, rounds,
       joints: { j: { kind: 'curvedLeaf', params: { length: 30, thickness: 1, rise: 2 }, from: 'ground', to: 'b' } },
       states: { rest: {} },
     }),
-    /no flexure "curvedLeaf"/,
+    (e) => e.code === 'flexure.kind' && /no flexure "curvedLeaf": give one of .*leaf/.test(e.message),
   );
 });
 
