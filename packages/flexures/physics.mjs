@@ -422,7 +422,6 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
   const extra = (q, g, H) => {
     pushes = 0;
     let U = 0;
-    const n = sys.dofs;
     // One point (with its dofs and how it moves with them) against body B; key: the point's own, for its anchor
     const touch = (w, dw, r, B, key, A) => {
       const L = toLocal(B, q, w),
@@ -461,7 +460,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         meter.add(A, B, w, fx, fy, 0, 0);
       } // (on A's point, pushed out of B)
       for (const [d, v] of J) g[d] += k * pen * v;
-      if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
+      if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
       if (!fric.mu || key == null) return;
       if (fric.record) {
         let m = fric.record.get(B);
@@ -480,7 +479,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         c2 = (Ft * s0 * s0) / root ** 3;
       for (const [d, v] of Jt) g[d] += c1 * v;
       if (meter.on) meter.add(A, B, w, 0, 0, -(cs * a.tx - sn * a.ty) * c1, -(sn * a.tx + cs * a.ty) * c1); // friction, along the face
-      if (H) for (const [a2, va] of Jt) for (const [b, vb] of Jt) H[a2 * n + b] += c2 * va * vb;
+      if (H) for (const [a2, va] of Jt) for (const [b, vb] of Jt) H.add(a2, b, c2 * va * vb);
     };
     for (const A of names) {
       if (bodies[A].fixed && names.every((B) => B === A || bodies[B].fixed)) continue;
@@ -546,7 +545,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           U += 0.5 * k * pen * pen;
           pushes += (k * pen) ** 2;
           for (const [di, v] of J) g[di] += k * pen * v;
-          if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
+          if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
         }
       }
     for (const { A, B, within, nodes, ends, own } of crosses) {
@@ -581,7 +580,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           U += 0.5 * k * pen * pen;
           pushes += (k * pen) ** 2;
           for (const [di, v] of J) g[di] += k * pen * v;
-          if (H) for (const [a, va] of J) for (const [b, vb] of J) H[a * n + b] += k * va * vb;
+          if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
           if (meter.on) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
         }
       }
@@ -630,13 +629,12 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       const d = sys.body[body].dof,
         w = moveOf(d, q, o),
         off = w[0] * u[0] + w[1] * u[1] - target,
-        n = sys.dofs,
         J = [u[0], u[1], w[2] * u[0] + w[3] * u[1]];
       U += 0.5 * stiff * off * off;
       pushes += (stiff * off) ** 2;
       for (let a = 0; a < 3; a++) {
         g[d + a] += stiff * off * J[a];
-        if (H) for (let b = 0; b < 3; b++) H[(d + a) * n + d + b] += stiff * J[a] * J[b];
+        if (H) for (let b = 0; b < 3; b++) H.add(d + a, d + b, stiff * J[a] * J[b]);
       }
     }
     return U;
@@ -1444,11 +1442,16 @@ function fire({
     Object.values(sys.body)
       .filter((b) => !b.fixed)
       .reduce((a, b) => a + mass[b.dof], 0) + sys.nodes.reduce((a, nd) => a + mass[nd.dof], 0);
-  const H = energyOf(sys, Float64Array.from(start), { hessian: true, extra }).hessian,
+  // (each row's entries summed in the order of their columns, as when the stiffness was a dense array)
+  const rows = Array.from({ length: n }, () => []),
     need = 2 * 1000 * (dt / 1.6) ** 2;
+  energyOf(sys, Float64Array.from(start), { hessian: true, extra }).hessian.forEach((key, v) => {
+    const i = Math.floor(key / n);
+    rows[i].push([key - i * n, v]);
+  });
   for (let i = 0; i < n; i++) {
     let row = 0;
-    for (let k = 0; k < n; k++) row += Math.abs(H[i * n + k]);
+    for (const [, v] of rows[i].sort((a, b) => a[0] - b[0])) row += Math.abs(v);
     const m0 = row * need;
     if (mass[i] < m0) {
       if (i % 3 !== 2) added += (m0 - mass[i]) / 2;

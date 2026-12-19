@@ -876,7 +876,8 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
 - `physics: false` turns it off.
 
 The slow stages are kept between builds when a store is given, `laminaCache({ get, put, salt })` (cad gives one,
-in the workspace's `.cache/stages/`): the physics (about 17 of a launcher's 22 minutes), a flooded frame's probe
+in the workspace's `.cache/stages/`): the physics (about 18 of the in-line launcher's 23 minutes, cold, most of it
+the contacts in the shot), a flooded frame's probe
 (the mechanism solved once more without the frame, for the room it needs), the kinematics (the sequence walked,
 each state, the latches, the strain and stops) and the frame's finite elements. Each is keyed by what it is made
 from (the mechanism in the plane: parts, joints, states, sequence, holds, material, height, the checks' settings;
@@ -889,7 +890,12 @@ just made. `LAMINA_TIMES=1` prints each stage's time.
 The beam solver stands on its own too: `beamSystem({ bodies, beams })`, `equilibrium(sys, { held, loads })`
 (Newton's method on the energy; a held unknown reports the force to hold it). It agrees with beam theory at small
 deflections, with the elastica to 0.1% at large ones, with a parallel guide's stiffness and drop, and buckles a
-column at the Euler load.
+column at the Euler load. Each step's solve is kept to the matrix's band: each beam's nodes are numbered in turn along
+it, so among them the stiffness is 5 wide, and the moving bodies (which hold the ends of many beams) are solved apart,
+with any node a contact ties to another far along. A shuttle on eight leaves, 939 unknowns, takes 0.4 s rather than
+1.3 s. `equilibrium` reports the `band` it solved and how many unknowns it set apart (`border`). `energyOf` keeps the
+stiffness as its entries that aren't zero: `hessian.get(i, j)`, `hessian.add(i, j, v)` and `hessian.dense()`, and
+`hessian[i * n + j]` still reads and adds to an entry as when it was a dense array.
 
 ### Modules
 
