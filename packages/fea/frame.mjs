@@ -22,6 +22,8 @@
 // reduction (Guyan's), so buckling and modes want each member cut into several elements (`subdivide`).
 
 import { material as asMaterial } from './material.mjs';
+import { refuse, isVec3, said, onlyKeys, options } from './frame-refuse.mjs';
+import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } from './sizing.mjs';
 
 /** @typedef {[number, number, number]} Vec3 */
 /**
@@ -46,8 +48,14 @@ import { material as asMaterial } from './material.mjs';
  * @property {number} [strength] MPa, what sizing's stress limit holds each member's peak stress to (a member whose
  *   material has none is not held to it; a choice a group may take needs one, its own or the member's)
  */
-/** @typedef {'rigid' | 'free' | number} Fixity how one rotation at an element's end is joined to its node: rigidly, not at all (a hinge), or through a spring of that many N·mm/rad */
-/** @typedef {'rigid' | 'pinned' | 'ball' | { rx?: Fixity, ry?: Fixity, rz?: Fixity }} EndJoin 'pinned' frees both bending rotations (ry, rz) and carries twist; 'ball' frees all three; or say each, about the element's local axes */
+/**
+ * @typedef {'rigid' | 'free' | number} Fixity how one rotation at an element's end is joined to its node: rigidly, not
+ *   at all (a hinge), or through a spring of that many N·mm/rad
+ */
+/**
+ * @typedef {'rigid' | 'pinned' | 'ball' | { rx?: Fixity, ry?: Fixity, rz?: Fixity }} EndJoin 'pinned' frees both
+ *   bending rotations (ry, rz) and carries twist; 'ball' frees all three; or say each, about the element's local axes
+ */
 /**
  * @typedef {object} FrameElement
  * @property {string | number} [id] its name in the results (its place in the list if left out)
@@ -60,12 +68,24 @@ import { material as asMaterial } from './material.mjs';
  * @property {{ a?: EndJoin, b?: EndJoin }} [ends] how each end is joined to its node ('rigid' if left out)
  * @property {string | number} [of] the member this is a piece of (set by `subdivide`, handed back in the results)
  */
-/** @typedef {boolean | number | 'fixed' | 'free'} Hold one freedom of a support: held (true), free, or a spring to ground of that many N/mm (movements) or N·mm/rad (rotations) */
-/** @typedef {'fixed' | 'pinned' | { x?: Hold, y?: Hold, z?: Hold, rx?: Hold, ry?: Hold, rz?: Hold }} FrameSupport 'fixed' holds all six freedoms, 'pinned' the three movements */
-/** @typedef {{ node: string | number, force?: Vec3, moment?: Vec3 } | { element: string | number, spread: Vec3, axes?: 'global' | 'local' }} FrameLoad a force (N) and moment (N·mm) at a node, in global axes; or a load spread evenly along an element, N per mm of its length, in global axes or its own */
+/**
+ * @typedef {boolean | number | 'fixed' | 'free'} Hold one freedom of a support: held (true), free, or a spring to
+ *   ground of that many N/mm (movements) or N·mm/rad (rotations)
+ */
+/**
+ * @typedef {'fixed' | 'pinned' | { x?: Hold, y?: Hold, z?: Hold, rx?: Hold, ry?: Hold, rz?: Hold }} FrameSupport
+ *   'fixed' holds all six freedoms, 'pinned' the three movements
+ */
+/**
+ * @typedef
+ *   {{ node: string | number, force?: Vec3, moment?: Vec3 } |
+ *   { element: string | number, spread: Vec3, axes?: 'global' | 'local' }} FrameLoad a force (N) and moment (N·mm) at a
+ *   node, in global axes; or a load spread evenly along an element, N per mm of its length, in global axes or its own
+ */
 /**
  * @typedef {object} FrameModel
- * @property {Record<string, Vec3> | Vec3[]} nodes each node's position in mm, by name (or a list, named by place: 0, 1, ...)
+ * @property {Record<string, Vec3> | Vec3[]} nodes each node's position in mm, by name
+ *   (or a list, named by place: 0, 1, ...)
  * @property {FrameElement[]} elements
  * @property {Record<string, FrameSection>} [sections] sections by name
  * @property {Record<string, FrameMaterial>} [materials] materials by name
@@ -86,84 +106,38 @@ import { material as asMaterial } from './material.mjs';
  * @property {number} length mm
  * @property {[Vec3, Vec3, Vec3]} axes its local x, y and z in global axes
  * @property {{ a: Six, b: Six }} ends the forces (N) and moments (N·mm) its nodes put on each end, in local axes
- * @property {{ x: number[], N: number[], Vy: number[], Vz: number[], T: number[], My: number[], Mz: number[], d: Vec3[] }} along
+ * @property
+ *   {{ x: number[], N: number[], Vy: number[], Vz: number[], T: number[], My: number[], Mz: number[], d: Vec3[] }}
+ *   along
  *   at each station x (mm from a): axial force (tension positive), shear along local y and z, torque, bending moments
  *   about local y and z (each as the part of the beam beyond x acts on the part before it, so at b they are the end
  *   forces), and the movement there in global axes (mm). The stations are evenly spaced, plus where each moment peaks.
- * @property {{ N: Peak, Vy: Peak, Vz: Peak, T: Peak, My: Peak, Mz: Peak }} peak each one's largest value by size, signed, and where
+ * @property {{ N: Peak, Vy: Peak, Vz: Peak, T: Peak, My: Peak, Mz: Peak }} peak each one's largest value by size,
+ *   signed, and where
  * @property {number} axial the mean axial force, N (tension positive): what buckling reads
- * @property {{ peak: number, bending: number, axial: number, x: number }} [stress] MPa, when the section has cy and cz (or
- *   Wy and Wz): the largest |N|/A + |My|/Wy + |Mz|/Wz along the element and where; the largest bending part alone;
+ * @property {{ peak: number, bending: number, axial: number, x: number }} [stress] MPa, when the section has cy and cz
+ *   (or Wy and Wz): the largest |N|/A + |My|/Wy + |Mz|/Wz along the element and where; the largest bending part alone;
  *   and N/A at the peak
  */
 /** @typedef {{ value: number, x: number }} Peak */
 /**
  * @typedef {object} StaticResult
  * @property {Record<string, Six>} displacements each node's movement (mm) and rotation (rad), in global axes
- * @property {Record<string, Six>} reactions at each supported node: the force (N) and moment (N·mm) its support gives the frame
+ * @property {Record<string, Six>} reactions at each supported node: the force (N) and moment (N·mm) its support gives
+ *   the frame
  * @property {ElementResult[]} elements in the model's order
  * @property {{ most: number, node: string }} deflection the largest movement of any node, and which
  */
-/** @typedef {{ factor: number, shape: Record<string, Six> }} BucklingMode the loads times `factor` buckle the frame into `shape` (largest movement 1) */
-/** @typedef {{ frequency: number, shape: Record<string, Six>, free?: true }} VibrationMode Hz, and the shape (largest movement 1); free: a mode of 0 Hz, the frame moving where nothing holds it (loose: 'hold') */
+/**
+ * @typedef {{ factor: number, shape: Record<string, Six> }} BucklingMode the loads times `factor` buckle the frame into
+ *   `shape` (largest movement 1)
+ */
+/**
+ * @typedef {{ frequency: number, shape: Record<string, Six>, free?: true }} VibrationMode Hz, and the shape
+ *   (largest movement 1); free: a mode of 0 Hz, the frame moving where nothing holds it (loose: 'hold')
+ */
 
 const FREEDOMS = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
-/** @returns {never} */
-const refuse = (code, text, more) => {
-  throw Object.assign(new Error(text), { code: `fea.frame.${code}`, ...more });
-};
-const isVec3 = (v) =>
-  (Array.isArray(v) || ArrayBuffer.isView(v)) &&
-  v.length === 3 &&
-  Number.isFinite(v[0]) &&
-  Number.isFinite(v[1]) &&
-  Number.isFinite(v[2]);
-const said = (v) => (typeof v === 'string' ? `"${v}"` : (JSON.stringify(v) ?? String(v)));
-// How many one-letter changes (put in, take out, or swap one for another) turn a into b: Levenshtein's distance
-const edits = (a, b) => {
-  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
-};
-// the known key a misspelt one is nearest, if it is near enough to be what was meant (a change for every three letters)
-const nearest = (key, known) => {
-  let best = null,
-    least = Infinity;
-  for (const k of known) {
-    const d = edits(key.toLowerCase(), k.toLowerCase());
-    if (d < least) {
-      least = d;
-      best = k;
-    }
-  }
-  return least <= Math.max(1, Math.round(key.length / 3)) ? best : null;
-};
-// A key a frame does not know is refused, never passed over: a frame given `load:` for `loads:` would not move, and
-// read as perfectly stiff. `what` names the object ("a frame", "statics"), and the nearest known key is suggested.
-const onlyKeys = (o, known, what) => {
-  for (const k of Object.keys(o))
-    if (!known.includes(k)) {
-      const guess = nearest(k, known);
-      refuse(
-        'input',
-        `${what} has no "${k}"${guess ? ` (did you mean "${guess}"?)` : ''}: it takes ${known.join(', ')}`,
-        { key: k, ...(guess ? { suggest: guess } : {}) },
-      );
-    }
-};
-// the options of a call: an object (none if left out) with only the keys it knows
-const options = (o, known, what) => {
-  if (o === undefined) return {};
-  if (!o || typeof o !== 'object' || Array.isArray(o))
-    refuse('input', `${what} takes its options as an object, { ${known.join(', ')} }: got ${said(o)}`);
-  onlyKeys(o, known, what);
-  return o;
-};
 const MODEL_KEYS = ['nodes', 'elements', 'sections', 'materials', 'supports', 'loads', 'gravity', 'masses', 'loose'];
 const ELEMENT_KEYS = ['id', 'a', 'b', 'section', 'material', 'roll', 'up', 'ends', 'of'];
 const NODE_LOAD_KEYS = ['node', 'force', 'moment'],
@@ -497,7 +471,8 @@ function factorise(P) {
   return { solve, loose };
 }
 
-// Eigenvalues and vectors of a small symmetric matrix by Jacobi rotations (A is used up): values[i] goes with column i of V
+// Eigenvalues and vectors of a small symmetric matrix by Jacobi rotations (A is used up): values[i] goes with
+// column i of V
 function jacobi(A, n) {
   const V = new Float64Array(n * n);
   for (let i = 0; i < n; i++) V[i * n + i] = 1;
@@ -648,7 +623,8 @@ function lowest(solveK, B, want, block = Math.max(2 * want, want + 8), tol = 1e-
     const values = by.map((c) => ritz.values[c]),
       size = Math.max(Math.abs(values[0]), Math.abs(values[r - 1])),
       wanted = values.filter((v) => v > 1e-12 * size).slice(0, want);
-    if (since === 1 && r < offered) exhausted = true; // fresh vectors added nothing new: the block already holds all B can reach
+    // fresh vectors added nothing new: the block already holds all B can reach
+    if (since === 1 && r < offered) exhausted = true;
     const settled = !!last && last.length === wanted.length && wanted.every((v, i) => Math.abs(v - last[i]) <= tol * v);
     if (r >= n || (settled && (wanted.length >= want || exhausted || q >= n)) || step + 1 >= limit)
       return { values: wanted, vectors: mix(Z, wanted.length) };
@@ -696,7 +672,8 @@ function read(model, { shear = true } = {}) {
     index.get(String(name)) ??
     refuse(
       'node',
-      `${what} names node ${said(name)}, which is not in nodes (there ${ids.length === 1 ? 'is' : 'are'} ${ids.slice(0, 12).join(', ')}${ids.length > 12 ? ', ...' : ''})`,
+      `${what} names node ${said(name)}, which is not in nodes (there ${ids.length === 1 ? 'is' : 'are'} ` +
+        `${ids.slice(0, 12).join(', ')}${ids.length > 12 ? ', ...' : ''})`,
       { node: name },
     );
   const named = (v, table, what, whose) =>
@@ -704,7 +681,10 @@ function read(model, { shear = true } = {}) {
       ? (table?.[v] ??
         refuse(
           what,
-          `${whose} names ${what} "${v}", which is not in the model's ${what}s${table ? ` (there ${Object.keys(table).length === 1 ? 'is' : 'are'} ${Object.keys(table).join(', ')})` : ''}`,
+          `${whose} names ${what} "${v}", which is not in the model's ${what}s` +
+            (table
+              ? ` (there ${Object.keys(table).length === 1 ? 'is' : 'are'} ${Object.keys(table).join(', ')})`
+              : ''),
         ))
       : v;
   const N = ids.length,
@@ -726,7 +706,8 @@ function read(model, { shear = true } = {}) {
     if (a === b || !(L > 1e-9))
       refuse(
         'length',
-        `${whose} has no length: it runs from node ${said(e.a)} to node ${said(e.b)}${a === b ? '' : ', which are at the same place'}. An element joins two nodes some way apart`,
+        `${whose} has no length: it runs from node ${said(e.a)} to node ` +
+          `${said(e.b)}${a === b ? '' : ', which are at the same place'}. An element joins two nodes some way apart`,
         { element: id },
       );
     const section = named(e.section, model.sections, 'section', whose),
@@ -737,7 +718,8 @@ function read(model, { shear = true } = {}) {
       if (!(section[key] > 0) || !Number.isFinite(section[key]))
         refuse(
           'section',
-          `${whose}'s section has ${key} = ${said(section[key])}: it needs ${key} above 0 (A in mm²; Iy, Iz and J in mm⁴)`,
+          `${whose}'s section has ${key} = ${said(section[key])}: it needs ${key} above 0 (A in mm²; Iy, Iz and ` +
+            'J in mm⁴)',
           { element: id, property: key },
         );
     for (const key of ['Asy', 'Asz', 'cy', 'cz', 'Wy', 'Wz'])
@@ -761,13 +743,15 @@ function read(model, { shear = true } = {}) {
     )
       refuse(
         'material',
-        `${whose}'s material has G = ${said(material.G)} and nu = ${said(material.nu)}: it needs a shear modulus G above 0 in MPa, or a Poisson's ratio nu between -1 and 0.5`,
+        `${whose}'s material has G = ${said(material.G)} and nu = ${said(material.nu)}: it needs a shear modulus ` +
+          `G above 0 in MPa, or a Poisson's ratio nu between -1 and 0.5`,
         { element: id, property: 'G' },
       );
     if (material.density !== undefined && !(material.density >= 0 && Number.isFinite(material.density)))
       refuse(
         'material',
-        `${whose}'s material has density = ${said(material.density)}: leave it out (weightless), or give it in g/cm³, 0 or more`,
+        `${whose}'s material has density = ${said(material.density)}: leave it out (weightless), or give it in ` +
+          'g/cm³, 0 or more',
         { element: id, property: 'density' },
       );
     // local axes
@@ -787,7 +771,8 @@ function read(model, { shear = true } = {}) {
     if (!(zl > 1e-6 * Math.hypot(...up)))
       refuse(
         'axes',
-        `${whose}'s up, ${said(Array.from(up))}, runs along the element, so it does not say which way local z points: give a direction across it`,
+        `${whose}'s up, ${said(Array.from(up))}, runs along the element, so it does not say which way local z ` +
+          'points: give a direction across it',
         { element: id },
       );
     z = z.map((c) => c / zl);
@@ -818,7 +803,8 @@ function read(model, { shear = true } = {}) {
       if (!each || typeof each !== 'object')
         refuse(
           'join',
-          `${whose}'s end ${end} is joined ${said(j)}: 'rigid', 'pinned' (both bending rotations free), 'ball' (all three free), or { rx, ry, rz } each 'rigid', 'free' or a spring in N·mm/rad`,
+          `${whose}'s end ${end} is joined ${said(j)}: 'rigid', 'pinned' (both bending rotations free), 'ball' ` +
+            `(all three free), or { rx, ry, rz } each 'rigid', 'free' or a spring in N·mm/rad`,
           { element: id },
         );
       for (const [key, f] of Object.entries(each)) {
@@ -826,14 +812,16 @@ function read(model, { shear = true } = {}) {
         if (d < 0)
           refuse(
             'join',
-            `${whose}'s end ${end} has "${key}": an end's rotations are rx (twist), ry and rz, about the element's own axes`,
+            `${whose}'s end ${end} has "${key}": an end's rotations are rx (twist), ry and rz, about the ` +
+              `element's own axes`,
             { element: id },
           );
         if (f === 'rigid' || f === Infinity || f === undefined) continue;
         if (f !== 'free' && !(f >= 0))
           refuse(
             'join',
-            `${whose}'s end ${end} has ${key} = ${said(f)}: 'rigid', 'free', or a spring's stiffness in N·mm/rad, 0 or more`,
+            `${whose}'s end ${end} has ${key} = ${said(f)}: 'rigid', 'free', or a spring's stiffness in ` +
+              'N·mm/rad, 0 or more',
             { element: id },
           );
         springs[o + d] = f === 'free' ? 0 : f;
@@ -841,7 +829,8 @@ function read(model, { shear = true } = {}) {
     }
     const R = Float64Array.of(...x, ...y, ...z),
       raw = elementMatrices(section, material, L, { shear });
-    // free to twist at both ends (a strut on two ball joints): it carries no torque, and its own spin is nobody's business
+    // free to twist at both ends (a strut on two ball joints): it carries no torque, and its own spin is nobody's
+    // business
     if (springs[3] === 0 && springs[9] === 0) {
       springs[3] = springs[9] = Infinity;
       for (const i of [3, 9]) for (const j of [3, 9]) raw.k[i * 12 + j] = raw.m[i * 12 + j] = 0;
@@ -893,7 +882,8 @@ function read(model, { shear = true } = {}) {
     if (!each || typeof each !== 'object')
       refuse(
         'support',
-        `node ${said(name)}'s support is ${said(s)}: 'fixed' (all six freedoms), 'pinned' (its three movements), or { x, y, z, rx, ry, rz } each true (held), false, or a spring to ground in N/mm or N·mm/rad`,
+        `node ${said(name)}'s support is ${said(s)}: 'fixed' (all six freedoms), 'pinned' (its three movements), ` +
+          'or { x, y, z, rx, ry, rz } each true (held), false, or a spring to ground in N/mm or N·mm/rad',
         { node: name },
       );
     let any = false;
@@ -912,7 +902,8 @@ function read(model, { shear = true } = {}) {
       } else if (!(h === false || h === 'free' || h === 0 || h === undefined))
         refuse(
           'support',
-          `node ${said(name)}'s support has ${key} = ${said(h)}: true (held), false (free), or a spring to ground of 0 or more`,
+          `node ${said(name)}'s support has ${key} = ${said(h)}: true (held), false (free), or a spring to ` +
+            'ground of 0 or more',
           { node: name },
         );
     }
@@ -1028,22 +1019,28 @@ const condensedLoad = (el, fb) => {
  * @param {FrameModel} model
  * @param {{ shear?: boolean }} [o] shear: false ignores the sections' shear areas (Euler-Bernoulli beams)
  * @returns {{
- *   statics: (o?: { loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number>, samples?: number }) => StaticResult,
- *   buckling: (o?: { count?: number, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number> }) => { factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[] },
- *   modes: (o?: { count?: number, masses?: Record<string, number> }) => { frequencies: number[], modes: VibrationMode[] },
- *   freedoms: number, nodes: string[], loose: { node: string, freedom: string }[], mechanisms: { node: string, freedom: string, shape: Record<string, Six> }[] }}
- *   statics, buckling and modes use the model's own loads, gravity and masses unless given others (another load case
- *   on the same factorisation). samples: stations along each element (11). count: how many modes (1 for buckling, 6
- *   for vibration; fewer come back if the frame has fewer). freedoms: how many unknowns were solved for. loose: the
+ *   statics: (o?: { loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number>, samples?: number }) =>
+ *   StaticResult,
+ *   buckling: (o?: { count?: number, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number> }) => {
+ *   factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[],
+ *   rests?: { node: string, freedom: string }[] },
+ *   modes: (o?: { count?: number, masses?: Record<string, number> }) => { frequencies: number[], modes: VibrationMode[]
+ *   },
+ *   freedoms: number, nodes: string[], loose: { node: string, freedom: string }[], mechanisms:
+ *   { node: string, freedom: string, shape: Record<string, Six> }[] }}
+ *   statics, buckling and modes use the model's own loads, gravity and masses unless given others (another load case on
+ *   the same factorisation). samples: stations along each element (11). count: how many modes (1 for buckling, 6 for
+ *   vibration; fewer come back if the frame has fewer). freedoms: how many unknowns were solved for. loose: the
  *   freedoms held where nothing resists them (the model's loose: 'hold'), by node; none otherwise. The statics stand
- *   with them held, as the loads do no work there. mechanisms: for each held freedom, the way the frame moves
- *   there with nothing resisting, as each node's six (its largest movement 1, or its largest turn 1 where nothing
- *   moves): a frame in one plane on pinned feet leans over out of it, a strut pinned at both ends spins. The modes count them free: each way that moves mass unresisted
- *   is a mode of 0 Hz (marked free), and the rest are the frame's own, whatever freedom was held. Buckling where the
- *   loads lean the frame that way (its squeezed members turning with it) gives a factor of 0, the frame tipping over
- *   before anything buckles, with the ways named as `tipped`; where the loads pull it back (a frame hanging from its
- *   pins), the factors are of the frame held there, so at most the true ones, and the ways are named as `rests`;
- *   where the loads leave it alone (a strut spinning on its axis), the factors are exact.
+ *   with them held, as the loads do no work there. mechanisms: for each held freedom, the way the frame moves there
+ *   with nothing resisting, as each node's six (its largest movement 1, or its largest turn 1 where nothing moves): a
+ *   frame in one plane on pinned feet leans over out of it, a strut pinned at both ends spins. The modes count them
+ *   free: each way that moves mass unresisted is a mode of 0 Hz (marked free), and the rest are the frame's own,
+ *   whatever freedom was held. Buckling where the loads lean the frame that way (its squeezed members turning with it)
+ *   gives a factor of 0, the frame tipping over before anything buckles, with the ways named as `tipped`; where the
+ *   loads pull it back (a frame hanging from its pins), the factors are of the frame held there, so at most the true
+ *   ones, and the ways are named as `rests`; where the loads leave it alone (a strut spinning on its axis), the factors
+ *   are exact.
  */
 export function frame(model, o = {}) {
   const f = read(model, options(o, FRAME_OPTIONS, 'frame()')),
@@ -1134,7 +1131,8 @@ export function frame(model, o = {}) {
   if (model.loose !== undefined && model.loose !== 'refuse' && model.loose !== 'hold')
     refuse(
       'input',
-      `loose is ${said(model.loose)}: 'refuse' (a mechanism refuses the model) or 'hold' (each freedom nothing resists is held, while the loads do not move it)`,
+      `loose is ${said(model.loose)}: 'refuse' (a mechanism refuses the model) or 'hold' (each freedom nothing ` +
+        'resists is held, while the loads do not move it)',
     );
   const loose = factor.loose.map((i) => ({ node: ids[Math.floor(back[i] / 6)], freedom: FREEDOMS[back[i] % 6] }));
   const listOf = (ls) => {
@@ -1148,7 +1146,9 @@ export function frame(model, o = {}) {
   if (loose.length && model.loose !== 'hold')
     refuse(
       'mechanism',
-      `the frame is a mechanism: it can still move with nothing resisting, at ${listOf(loose)}. Hold those freedoms with a support, or join the elements there more stiffly (a pinned end frees its bending rotations and still carries twist, so a strut pinned at both ends can spin: make one end 'ball')`,
+      `the frame is a mechanism: it can still move with nothing resisting, at ${listOf(loose)}. Hold those ` +
+        'freedoms with a support, or join the elements there more stiffly (a pinned end frees its bending ' +
+        `rotations and still carries twist, so a strut pinned at both ends can spin: make one end 'ball')`,
       { loose },
     );
   // Each loose freedom i was held by a pivot many orders stiffer than the frame, which is K + D eᵢ eᵢᵀ; then
@@ -1186,7 +1186,8 @@ export function frame(model, o = {}) {
     if (d.length)
       refuse(
         'mechanism',
-        `the loads move the frame where nothing holds it, at ${listOf(d)}: it would move with nothing resisting. Hold those freedoms with a support, or join the elements there more stiffly`,
+        `the loads move the frame where nothing holds it, at ${listOf(d)}: it would move with nothing resisting. ` +
+          'Hold those freedoms with a support, or join the elements there more stiffly',
         { loose: d.map(({ node, freedom }) => ({ node, freedom })), driven: true },
       );
   };
@@ -1227,7 +1228,9 @@ export function frame(model, o = {}) {
       if (Math.abs(m[0] * v[0] + m[1] * v[1] + m[2] * v[2]) > 1e-9 * Math.hypot(...m))
         refuse(
           'load',
-          `a moment is put on node ${said(ids[node])} about a direction no element there carries (every end at it is pinned that way): join an end to it rigidly or through a spring, or hold that rotation with a support`,
+          `a moment is put on node ${said(ids[node])} about a direction no element there carries (every end at ` +
+            'it is pinned that way): join an end to it rigidly or through a spring, or hold that rotation with a ' +
+            'support',
           { node: ids[node] },
         );
     }
@@ -1264,7 +1267,8 @@ export function frame(model, o = {}) {
     if (!x.every(Number.isFinite) || most > 1e6 * (f.span || 1))
       refuse(
         'mechanism',
-        'the frame is barely held: under this load it moves many times its own size. Add supports, or join its elements more stiffly',
+        'the frame is barely held: under this load it moves many times its own size. Add supports, or join its ' +
+          'elements more stiffly',
         { loose: [] },
       );
     const elements = els.map((el, e) => {
@@ -1409,7 +1413,8 @@ export function frame(model, o = {}) {
     if (!axial.some((a) => a < -1e-9 * Math.max(size, 1e-300)))
       refuse(
         'compression',
-        'no element is in compression under these loads, so nothing can buckle: buckling needs a load that squeezes at least one element along its length',
+        'no element is in compression under these loads, so nothing can buckle: buckling needs a load that ' +
+          'squeezes at least one element along its length',
       );
     const B = assemble(
         (el) => toGlobal(el.kg, el.R),
@@ -1496,7 +1501,8 @@ export function frame(model, o = {}) {
     if (!els.some((el) => el.perLength > 0) && !lumped.some((m) => m > 0))
       refuse(
         'mass',
-        'nothing in the frame has mass, so it has no frequencies: give the materials a density (g/cm³), or lump masses (kg) at nodes',
+        'nothing in the frame has mass, so it has no frequencies: give the materials a density (g/cm³), or lump ' +
+          'masses (kg) at nodes',
       );
     const M = assemble((el) => toGlobal(el.m, el.R));
     for (let i = 0; i < n; i++) if (back[i] % 6 < 3) M.v[diagonal(M, i)] += lumped[Math.floor(back[i] / 6)];
@@ -1529,12 +1535,14 @@ export function frame(model, o = {}) {
     return { frequencies: found.map((m) => m.frequency), modes: found };
   }
 
-  // each way the frame moves unresisted, as each node's six (its largest movement 1): what a caller reads to say how it moves
+  // each way the frame moves unresisted, as each node's six (its largest movement 1): what a caller reads to say
+  // how it moves
   const mechanisms = ways.map((w) => ({ node: w.node, freedom: w.freedom, shape: shapeOf(w.v) }));
   return { statics, buckling, modes, freedoms: n, nodes: ids, loose, mechanisms };
 }
 
-// statics, buckling and modes as one call take frame()'s options and the solve's: split here, each refused by the call's name
+// statics, buckling and modes as one call take frame()'s options and the solve's: split here, each refused by
+// the call's name
 const oneCall = (o, own, what) => {
   const { shear, ...rest } = options(o, [...FRAME_OPTIONS, ...own], what);
   return [shear === undefined ? {} : { shear }, rest];
@@ -1542,7 +1550,8 @@ const oneCall = (o, own, what) => {
 
 /**
  * How far a frame moves under its loads, and what each element carries. The same as `frame(model).statics()`.
- * @param {FrameModel} model @param {{ shear?: boolean, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number>, samples?: number }} [o]
+ * @param {FrameModel} model @param
+ *   {{ shear?: boolean, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number>, samples?: number }} [o]
  *   frame()'s option and statics'; any other key is refused (`fea.frame.input`)
  * @returns {StaticResult}
  */
@@ -1554,9 +1563,12 @@ export const statics = (model, o = {}) => {
  * The factors by which a frame's loads must grow to buckle it, lowest first, and the shapes it buckles into: linear
  * buckling, from the geometric stiffness of each element's axial force in the static solve. The first factor is
  * always quick to find; asking for more costs more where slender members are in tension.
- * @param {FrameModel} model @param {{ shear?: boolean, count?: number, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number> }} [o]
+ * @param {FrameModel} model @param
+ *   {{ shear?: boolean, count?: number, loads?: FrameLoad[], gravity?: Vec3, masses?: Record<string, number> }} [o]
  *   count: how many modes (1); any other key is refused (`fea.frame.input`)
- * @returns {{ factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[] }}
+ * @returns
+ *   {{ factors: number[], modes: BucklingMode[], statics: StaticResult, tipped?: { node: string, freedom: string }[],
+ *   rests?: { node: string, freedom: string }[] }}
  *   tipped and rests: with loose: 'hold', as `frame` says
  */
 export const buckling = (model, o = {}) => {
@@ -1564,9 +1576,10 @@ export const buckling = (model, o = {}) => {
   return frame(model, fo).buckling(bo);
 };
 /**
- * A frame's lowest natural frequencies, in Hz, and their shapes, from the elements' consistent mass and the lumped masses.
- * @param {FrameModel} model @param {{ shear?: boolean, count?: number, masses?: Record<string, number> }} [o] count: how
- *   many modes (6); any other key is refused (`fea.frame.input`)
+ * A frame's lowest natural frequencies, in Hz, and their shapes, from the elements' consistent mass and the lumped
+ * masses.
+ * @param {FrameModel} model @param {{ shear?: boolean, count?: number, masses?: Record<string, number> }} [o] count:
+ *   how many modes (6); any other key is refused (`fea.frame.input`)
  * @returns {{ frequencies: number[], modes: VibrationMode[] }}
  */
 export const modes = (model, o = {}) => {
@@ -1646,7 +1659,10 @@ export function subdivide(model, pieces = 4) {
  */
 /**
  * @typedef {object} SizingLimits What every design must meet; leave one out and it sets nothing
- * @property {({ node: string | number, limit: number, along?: Vec3 } | { member: string | number, limit: number, from?: number, to?: number, along?: Vec3, held?: number[] })[]} [deflection]
+ * @property
+ *   {({ node: string | number, limit: number, along?: Vec3 } |
+ *   { member: string | number, limit: number, from?: number, to?: number, along?: Vec3, held?: number[] })[]}
+ *   [deflection]
  *   a node, or a member between two distances from its start (mm, its whole length if left out), moves no more than
  *   limit mm along `along` (gravity's direction, else the whole movement); with held (distances from the member's start
  *   where it is held), a member's movement is measured from the line through its movement at the first and last of
@@ -1668,22 +1684,13 @@ export function subdivide(model, pieces = 4) {
  * @property {string} [case] the load case it is worst in
  */
 
-const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-const named = (v, table) => (typeof v === 'string' ? table?.[v] : v);
-const SIZE_LIMITS = ['deflection', 'stress', 'buckling', 'frequency'];
-const SIZE_KEYS = ['groups', 'choices', 'only', 'fits', 'ends', 'limits', 'cases', 'by', 'pieces', 'search', 'every'];
-const CASE_KEYS = ['label', 'loads', 'masses', 'inertia', 'gravity', 'limits'];
-// a choice's keys: the ones sizing reads, and two a caller may carry along for its own use (profileChoices gives both)
-const CHOICE_KEYS = ['name', 'section', 'material', 'mass', 'cost', 'roll', 'profile', 'title'];
-const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
-  DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases', 'held'];
-
 /**
  * The lightest section for each group of members that meets the limits: each group (members that must match, a pair
  * of rails, four posts) is given one of the choices, and the frame is solved under each load case for every design
  * tried. With few designs (every, 512) every one is ranked by mass and the first that meets the limits is the
- * lightest; with more, the lightest is found by steps (each group up to its lightest heavier choice that helps, the one that helps most for its mass, until
- * the limits are met, then each down as far as the limits allow), which is near the lightest but not proven so. Each
+ * lightest; with more, the lightest is found by steps (each group up to its lightest heavier choice that helps, the
+ * one that helps most for its mass, until the limits are met, then each down as far as the limits allow), which is
+ * near the lightest but not proven so (sizing.mjs says what each search passes over, and why). Each
  * group's result names the limit that set it: the one its next lighter choice would break, with the other groups as
  * chosen. The geometry stays as drawn: only sections, materials and rolls change, and members outside every group
  * keep theirs; with ends, each design's element end springs are its own too (a join's spring follows the size of the
@@ -1698,7 +1705,9 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  * @param {{ groups: Record<string, (string | number)[]>, choices: SizingChoice[], only?: Record<string, string[]>,
  *   fits?: (design: Record<string, string>) => { where: string, why: string }[],
  *   ends?: (design: Record<string, string>) => Record<string, { a?: EndJoin, b?: EndJoin }>,
- *   limits: SizingLimits, cases?: { label?: string, loads?: FrameLoad[], masses?: Record<string, number>, inertia?: Record<string, number>, gravity?: Vec3, limits?: string[] }[],
+ *   limits: SizingLimits, cases?:
+ *   { label?: string, loads?: FrameLoad[], masses?: Record<string, number>, inertia?: Record<string, number>, gravity?:
+ *   Vec3, limits?: string[] }[],
  *   by?: 'mass' | 'cost', pieces?: number, search?: 'every' | 'steps', every?: number }} o
  *   groups: members by group name, each an element's id or the member its pieces came from (`of`); only: the
  *   choices a group may take, by name (all of them if left out); fits: whether a design's choices go together, given
@@ -1713,754 +1722,25 @@ const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequenc
  *   limits it is held to, by name (every limit where left out; a deflection limit's own cases narrow it further);
  *   by: what is least (mass); pieces: each member cut into this many for buckling and modes (4)
  * @returns {{ ok: boolean, by: 'mass' | 'cost', search: 'every' | 'steps', tried: number, total: number,
- *   groups: { name: string, members: (string | number)[], choice: string, length: number, mass: number, cost: number | null,
- *     lighter: string | null, governs: (SizingCheck & { lighter: string, broken: number }) | { limit: 'fit', where: string, why: string, lighter: string, broken: null } | null, margin: number | null }[],
- *   checks: SizingCheck[], unchecked: { member: string, why: 'no strength' | 'no section modulus' | 'no strength and no section modulus' }[],
+ *   groups:
+ *   { name: string, members: (string | number)[], choice: string, length: number, mass: number, cost: number | null,
+ *     lighter: string | null, governs: (SizingCheck & { lighter: string, broken: number }) |
+ *     { limit: 'fit', where: string, why: string, lighter: string, broken: null } | null, margin: number | null }[],
+ *   checks: SizingCheck[], unchecked:
+ *   { member: string, why: 'no strength' | 'no section modulus' | 'no strength and no section modulus' }[],
  *   worst: SizingCheck | null, model: FrameModel }}
  *   ok: the limits are met (else the design that came nearest, and its checks say by how much); total: kg (or cost) of
  *   the grouped members; tried: designs solved; each group's length (mm), mass (kg) and cost; lighter: the next choice
- *   that weighs (or costs) less; governs: the limit that lighter choice breaks, its ratio there as `broken`; margin: how many times inside
- *   that limit the design is, as chosen; unchecked: under a stress limit, the members outside every group whose stress
- *   it could not check, each once (by the member its pieces came from) with why: its material has no strength, or its
- *   section no section modulus, so no stress is read in it (a join's rigid link, a panel); empty with no stress limit;
- *   model: the frame with the chosen sections
+ *   that weighs (or costs) less; governs: the limit that lighter choice breaks, its ratio there as `broken`; margin:
+ *   how many times inside that limit the design is, as chosen; unchecked: under a stress limit, the members outside
+ *   every group whose stress it could not check, each once (by the member its pieces came from) with why: its material
+ *   has no strength, or its section no section modulus, so no stress is read in it (a join's rigid link, a panel);
+ *   empty with no stress limit; model: the frame with the chosen sections
  */
 export function sizing(model, o = {}) {
-  const models = Array.isArray(model) ? model : [model],
-    base = models[0];
-  if (!base || typeof base !== 'object' || !Array.isArray(base.elements))
-    refuse(
-      'input',
-      'sizing takes a frame, { nodes, elements, supports, loads }, or a list of frames: the first the frame, the rest it joined other ways',
-    );
-  if (!o || typeof o !== 'object') refuse('input', 'sizing takes { groups, choices, limits }');
-  for (const k of Object.keys(o))
-    if (!SIZE_KEYS.includes(k)) refuse('input', `sizing has no option "${k}": it takes ${SIZE_KEYS.join(', ')}`);
-  const by = o.by ?? 'mass',
-    pieces = o.pieces ?? 4,
-    every = o.every ?? 512;
-  if (!['mass', 'cost'].includes(by)) refuse('input', `by is 'mass' or 'cost' (got ${said(o.by)})`);
-  if (!(Number.isInteger(pieces) && pieces >= 1))
-    refuse('input', `pieces is a whole number from 1 (got ${said(o.pieces)})`);
-  if (o.search != null && !['every', 'steps'].includes(o.search))
-    refuse(
-      'input',
-      `search is 'every' (rank every design by mass and take the first that meets the limits) or 'steps' (got ${said(o.search)})`,
-    );
-  // the choices
-  if (!Array.isArray(o.choices) || !o.choices.length)
-    refuse('input', 'choices is a list of { name, section, material, mass }: the sections a group may be given');
-  const choices = new Map();
-  for (let [i, c] of o.choices.entries()) {
-    if (!c || typeof c !== 'object' || typeof c.name !== 'string' || !c.name)
-      refuse('input', `choice ${i + 1} is ${said(c)}: a choice is { name, section, material, mass, cost, roll }`);
-    if (choices.has(c.name)) refuse('input', `choice ${said(c.name)} is listed twice`);
-    // (a misspelt key, `mas` for `mass`, would be passed over and the choice weighed from its density instead)
-    onlyKeys(c, CHOICE_KEYS, `choice ${said(c.name)}`);
-    if (!c.section || typeof c.section !== 'object')
-      refuse('section', `choice ${said(c.name)} has no section: { A, Iy, Iz, J } in mm² and mm⁴`);
-    for (const key of ['A', 'Iy', 'Iz', 'J'])
-      if (!(c.section[key] > 0))
-        refuse(
-          'section',
-          `choice ${said(c.name)}'s section has ${key} = ${said(c.section[key])}: it needs ${key} above 0`,
-        );
-    // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu }: material())
-    if (c.material != null) c = { ...c, material: asMaterial(c.material) };
-    if (c.material != null && !(c.material?.E > 0))
-      refuse('material', `choice ${said(c.name)}'s material has no E above 0 (got ${said(c.material)})`);
-    for (const key of ['mass', 'cost'])
-      if (c[key] != null && !(c[key] >= 0))
-        refuse('input', `choice ${said(c.name)}'s ${key} is per metre, 0 or more (got ${said(c[key])})`);
-    if (c.roll != null && !Number.isFinite(c.roll))
-      refuse('axes', `choice ${said(c.name)}'s roll is degrees (got ${said(c.roll)})`);
-    if (by === 'cost' && !(c.cost >= 0))
-      refuse(
-        'input',
-        `sizing by cost, and choice ${said(c.name)} gives no cost per metre: give every choice a cost, or size by mass`,
-      );
-    choices.set(c.name, c);
-  }
-  // the groups: each member's elements
-  if (!o.groups || typeof o.groups !== 'object' || Array.isArray(o.groups) || !Object.keys(o.groups).length)
-    refuse(
-      'input',
-      'groups is { name: [members] }: the members that must take one section, by element id or by the member their pieces came from',
-    );
-  const els = base.elements,
-    whose = new Map(),
-    groups = [];
-  for (const [name, list] of Object.entries(o.groups)) {
-    if (!Array.isArray(list) || !list.length)
-      refuse('input', `group ${said(name)} is a list of members (got ${said(list)})`);
-    const idx = [];
-    for (const m of list) {
-      const mine = els
-        .map((e, i) => (String(e.of ?? e.id ?? i) === String(m) || String(e.id ?? i) === String(m) ? i : -1))
-        .filter((i) => i >= 0);
-      if (!mine.length)
-        refuse('input', `group ${said(name)} names member ${said(m)}, and no element is it or a piece of it`);
-      if (whose.has(String(m)))
-        refuse(
-          'input',
-          `member ${said(m)} is in group ${said(whose.get(String(m)))} and in group ${said(name)}: a member takes one section`,
-        );
-      whose.set(String(m), name);
-      idx.push(...mine);
-    }
-    const allowed = o.only?.[name] ?? [...choices.keys()];
-    if (!Array.isArray(allowed) || !allowed.length)
-      refuse('input', `only.${name} is a list of the choices group ${said(name)} may take`);
-    for (const c of allowed)
-      if (!choices.has(c))
-        refuse(
-          'input',
-          `only.${name} names ${said(c)}, which is not a choice (choices: ${[...choices.keys()].join(', ')})`,
-        );
-    groups.push({ name, members: list, idx, allowed });
-  }
-  for (const k of Object.keys(o.only ?? {}))
-    if (!groups.some((g) => g.name === k)) refuse('input', `only names group ${said(k)}, and there is no such group`);
-  if (o.fits != null && typeof o.fits !== 'function')
-    refuse(
-      'input',
-      `fits is a function of a design (each group's choice by name) that lists what does not go together, each { where, why } (got ${said(o.fits)})`,
-    );
-  if (o.ends != null && typeof o.ends !== 'function')
-    refuse(
-      'input',
-      `ends is a function of a design (each group's choice by name) that gives the element end springs that change with it, { [element id]: { a, b } } (got ${said(o.ends)})`,
-    );
-  // the limits
-  const L = o.limits;
-  if (!L || typeof L !== 'object' || !Object.keys(L).length)
-    refuse('input', `limits is { ${SIZE_LIMITS.join(', ')} }: at least one`);
-  for (const k of Object.keys(L))
-    if (!SIZE_LIMITS.includes(k)) refuse('input', `limits has no "${k}": it takes ${SIZE_LIMITS.join(', ')}`);
-  const pos = (v, what) => {
-    if (!(v > 0) || !Number.isFinite(v)) refuse('input', `${what} is above 0 (got ${said(v)})`);
-    return v;
-  };
-  const nodePos = (n) => {
-    const p = base.nodes[n];
-    if (!isVec3(p)) refuse('node', `a deflection limit names node ${said(n)}, which is not in nodes`, { node: n });
-    return p;
-  };
-  const g0 =
-    base.gravity && Math.hypot(...base.gravity) > 0 ? base.gravity.map((v) => v / Math.hypot(...base.gravity)) : null;
-  if (L.deflection != null && !Array.isArray(L.deflection))
-    refuse(
-      'input',
-      `limits.deflection is a list of { node, limit } and { member, limit, from, to } (got ${said(L.deflection)})`,
-    );
-  const deflection = (L.deflection ?? []).map((d, i) => {
-    if (!d || typeof d !== 'object')
-      refuse('input', `limits.deflection ${i + 1} is { node, limit } or { member, limit, from, to } (got ${said(d)})`);
-    onlyKeys(d, DEFLECTION_KEYS, `limits.deflection ${i + 1}`);
-    pos(d.limit, `limits.deflection ${i + 1}'s limit (mm)`);
-    if (d.along != null && !(isVec3(d.along) && Math.hypot(...d.along) > 0))
-      refuse('input', `limits.deflection ${i + 1}'s along is a direction [x, y, z] (got ${said(d.along)})`);
-    if (d.cases != null && !(Array.isArray(d.cases) && d.cases.length && d.cases.every((c) => typeof c === 'string')))
-      refuse(
-        'input',
-        `limits.deflection ${i + 1}'s cases is a list of the load cases it holds in, by label (got ${said(d.cases)})`,
-      );
-    const along = d.along ? d.along.map((v) => v / Math.hypot(...d.along)) : g0;
-    if (d.node != null) {
-      nodePos(d.node);
-      return { ...d, along };
-    }
-    const mine = els.filter((e, k) => String(e.of ?? e.id ?? k) === String(d.member));
-    if (!mine.length)
-      refuse('input', `limits.deflection ${i + 1} names member ${said(d.member)}, and no element is a piece of it`);
-    const start = nodePos(mine[0].a),
-      end = nodePos(mine[mine.length - 1].b),
-      len = Math.hypot(...end.map((v, k) => v - start[k]));
-    if (d.held != null && !(Array.isArray(d.held) && d.held.length && d.held.every((z) => Number.isFinite(z))))
-      refuse(
-        'input',
-        `limits.deflection ${i + 1}'s held is a list of distances from the member's start where it is held, in mm (got ${said(d.held)})`,
-      );
-    return {
-      ...d,
-      along,
-      start,
-      dir: end.map((v, k) => (v - start[k]) / len),
-      from: d.from ?? 0,
-      to: d.to ?? len,
-      ...(d.held ? { held: [Math.min(...d.held), Math.max(...d.held)] } : {}),
-    };
-  });
-  for (const [k, known] of Object.entries(LIMIT_KEYS))
-    if (L[k] != null) {
-      if (typeof L[k] !== 'object') refuse('input', `limits.${k} is { ${known.join(', ')} } (got ${said(L[k])})`);
-      onlyKeys(L[k], known, `limits.${k}`);
-    }
-  if (L.stress) pos(L.stress.margin, 'limits.stress.margin');
-  if (L.buckling) {
-    pos(L.buckling.factor, 'limits.buckling.factor');
-    if (L.buckling.euler != null) pos(L.buckling.euler, 'limits.buckling.euler');
-  }
-  if (L.frequency) pos(L.frequency.Hz, 'limits.frequency.Hz');
-  if (o.cases != null && !Array.isArray(o.cases))
-    refuse(
-      'input',
-      `cases is a list of load cases, { label, loads, masses, inertia, gravity, limits } (got ${said(o.cases)})`,
-    );
-  for (const [i, c] of (o.cases ?? []).entries()) {
-    if (!c || typeof c !== 'object')
-      refuse('input', `case ${i + 1} is ${said(c)}: a load case is { label, loads, masses, inertia, gravity, limits }`);
-    onlyKeys(c, CASE_KEYS, `case ${c.label != null ? said(c.label) : i + 1}`);
-  }
-  const cases = (o.cases ?? [{}]).map((c, i) => ({
-    label: c.label ?? (o.cases ? `case ${i + 1}` : 'as given'),
-    loads: c.loads,
-    masses: c.masses,
-    inertia: c.inertia,
-    gravity: c.gravity,
-    limits: c.limits,
-  }));
-  if (!cases.length) refuse('input', 'cases is a list of load cases, at least one');
-  for (const c of cases) {
-    if (c.gravity != null && !isVec3(c.gravity))
-      refuse('input', `case ${said(c.label)}'s gravity is [x, y, z] in m/s² (got ${said(c.gravity)})`);
-    if (
-      c.limits != null &&
-      !(Array.isArray(c.limits) && c.limits.length && c.limits.every((k) => SIZE_LIMITS.includes(k)))
-    )
-      refuse(
-        'input',
-        `case ${said(c.label)}'s limits is a list of the limits it is held to: ${SIZE_LIMITS.join(', ')} (got ${said(c.limits)})`,
-      );
-  }
-  for (const [i, d] of deflection.entries())
-    for (const c of d.cases ?? [])
-      if (!cases.some((q) => q.label === c))
-        refuse(
-          'input',
-          `limits.deflection ${i + 1} names case ${said(c)}, and there is no such case (cases: ${cases.map((q) => q.label).join(', ')})`,
-        );
-  // which cases each limit is held in: a case's own list, then a deflection limit's
-  const holds = (c, limit) => !c.limits || c.limits.includes(limit),
-    stCase = (c) => ({ loads: c.loads, masses: c.masses, ...(c.gravity ? { gravity: c.gravity } : {}) });
-
-  // each group's choices, lightest first, and what one weighs and costs over the group's length
-  const lengthOf = (i) => {
-    const e = els[i],
-      a = nodePos(e.a),
-      b = nodePos(e.b);
-    return Math.hypot(...a.map((v, k) => v - b[k]));
-  };
-  const materialOf = (i) => named(els[i].material, base.materials);
-  const memberOfBase = (i) => els[i].of ?? els[i].id ?? i;
-  const perMetre = (c, i, key) =>
-    key === 'cost'
-      ? (c.cost ?? null)
-      : (c.mass ?? (c.section.A * ((c.material ?? materialOf(i))?.density ?? 0)) / 1000);
-  for (const g of groups) {
-    g.length = g.idx.reduce((t, i) => t + lengthOf(i), 0);
-    g.price = (c, key = by) => {
-      const v = g.idx.map((i) => perMetre(c, i, key));
-      return v.some((x) => x == null) ? null : g.idx.reduce((t, i, k) => t + (v[k] * lengthOf(i)) / 1000, 0);
-    };
-    g.list = g.allowed.map((n) => choices.get(n)).sort((p, q) => g.price(p) - g.price(q));
-  }
-  const measure = (pick) => groups.reduce((t, g, k) => t + g.price(g.list[pick[k]]), 0);
-  // A stress limit reads each member's peak stress against its material's strength, through its section modulus.
-  // A choice without either would be passed over, and the lightest come back as meeting the limit: so each choice a
-  // group may take is asked for both, before anything is solved
-  if (L.stress)
-    for (const g of groups)
-      for (const c of g.list) {
-        const s = c.section;
-        if (!((s.Wy > 0 || s.cz > 0) && (s.Wz > 0 || s.cy > 0)))
-          refuse(
-            'section',
-            `choice ${said(c.name)}'s section has no section modulus, so its stress cannot be held to limits.stress: give it cy and cz (mm from its centre to its furthest fibre each way) or Wy and Wz (mm³)`,
-            { choice: c.name, group: g.name },
-          );
-        for (const i of g.idx) {
-          const mat = c.material ?? materialOf(i);
-          if (mat?.strength > 0 && Number.isFinite(mat.strength)) continue;
-          const got =
-            mat?.strength === undefined ? 'no strength' : `strength ${said(mat.strength)}, not a strength above 0`;
-          refuse(
-            'material',
-            c.material
-              ? `choice ${said(c.name)}'s material has ${got}, so its stress cannot be held to limits.stress: give it strength in MPa`
-              : `choice ${said(c.name)} has no material of its own, and member ${said(memberOfBase(i))}'s material, which it takes, has ${got}, so its stress cannot be held to limits.stress: give either a strength in MPa`,
-            { choice: c.name, group: g.name },
-          );
-        }
-      }
-
-  // each design's own end springs (o.ends: a join's spring that follows the beams it joins), asked once a design
-  const endsMemo = new Map(),
-    elementIds = new Set(els.map((e, i) => String(e.id ?? i)));
-  const endsOf = (pick) => {
-    const key = pick.join(',');
-    if (endsMemo.has(key)) return endsMemo.get(key);
-    const r = o.ends(Object.fromEntries(groups.map((g, k) => [g.name, g.list[pick[k]].name])));
-    if (!r || typeof r !== 'object' || Array.isArray(r))
-      refuse(
-        'input',
-        `ends returns the end springs that change with the design, { [element id]: { a, b } }, empty where none does (got ${said(r)})`,
-      );
-    for (const [id, v] of Object.entries(r)) {
-      if (!elementIds.has(id)) refuse('input', `ends names element ${said(id)}, and the frame has no such element`);
-      if (!v || typeof v !== 'object' || Array.isArray(v))
-        refuse('input', `ends.${id} is { a, b }: how each end of the element is joined (got ${said(v)})`);
-      onlyKeys(v, ['a', 'b'], `ends.${id}`);
-    }
-    endsMemo.set(key, r);
-    return r;
-  };
-  // a design: the frame with each group's choice in place (and, in the frame itself, the design's own end springs)
-  const apply = (m, pick) => {
-    const out = m.elements.map((e) => ({ ...e }));
-    groups.forEach((g, k) => {
-      const c = g.list[pick[k]];
-      for (const i of g.idx) {
-        const e = out[i],
-          mat = { ...(c.material ?? materialOf(i)) };
-        if (c.mass != null) mat.density = (c.mass / c.section.A) * 1000; // (kg/m over mm² is g/mm³, a thousand g/cm³)
-        e.section = c.section;
-        e.material = mat;
-        if (c.roll) e.roll = (e.roll ?? 0) + c.roll;
-      }
-    });
-    if (o.ends && m === base) {
-      const own = endsOf(pick);
-      out.forEach((e, i) => {
-        const v = own[String(e.id ?? i)];
-        if (v) e.ends = { ...e.ends, ...v };
-      });
-    }
-    return { ...m, elements: out };
-  };
-  const strengthOf = (m, e) => {
-    const mat = named(e.material, m.materials);
-    return mat?.strength > 0 ? mat.strength : null;
-  };
-  const memberOf = (e, i) => String(e.of ?? e.id ?? i);
-  const memo = new Map();
-  let tried = 0;
-  // every limit's figures for a design; with quick, stop at the first stage that breaks one
-  const evaluate = (pick, quick = false) => {
-    const key = pick.join(',') + (quick ? '' : '!');
-    if (memo.has(key)) return memo.get(key);
-    if (!quick && memo.has(pick.join(',')) && memo.get(pick.join(',')).complete) return memo.get(pick.join(','));
-    tried++;
-    const m = apply(base, pick),
-      checks = [],
-      unchecked = new Map(),
-      worse = (c) => {
-        const was = checks.find((q) => q.limit === c.limit && q.where === c.where);
-        if (!was) checks.push(c);
-        else if (c.ratio > was.ratio) Object.assign(was, c);
-      };
-    const solved = frame(m),
-      stats = cases.map((c) => solved.statics(stCase(c)));
-    // deflection
-    stats.forEach((s, ci) => {
-      if (!holds(cases[ci], 'deflection')) return;
-      for (const d of deflection) {
-        if (d.cases && !d.cases.includes(cases[ci].label)) continue;
-        let v = 0;
-        const along = (u) => Math.abs(d.along ? dot(u, d.along) : Math.hypot(...u));
-        if (d.node != null) v = along(s.displacements[d.node].slice(0, 3));
-        else {
-          // each station along the member: where it is (mm from its start) and how it moves
-          const pts = [];
-          s.elements.forEach((r, i) => {
-            if (memberOf(m.elements[i], i) !== String(d.member)) return;
-            const a = m.nodes[m.elements[i].a];
-            r.along.x.forEach((x, k) => {
-              const p = a.map((c, j) => c + r.axes[0][j] * x);
-              pts.push({
-                z: dot(
-                  p.map((c, j) => c - d.start[j]),
-                  d.dir,
-                ),
-                u: r.along.d[k].slice(0, 3),
-              });
-            });
-          });
-          // held: from the line through its movement where it is held first and last (or the one place)
-          const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
-          const h0 = d.held && pts.length ? near(d.held[0]) : null,
-            h1 = h0 ? near(d.held[1]) : null;
-          const chord = (z) =>
-            !h0
-              ? [0, 0, 0]
-              : Math.abs(h1.z - h0.z) < 1e-9
-                ? h0.u
-                : h0.u.map((c, j) => c + ((h1.u[j] - c) * (z - h0.z)) / (h1.z - h0.z));
-          for (const q of pts)
-            if (q.z >= d.from - 1e-6 && q.z <= d.to + 1e-6) {
-              const b = chord(q.z);
-              v = Math.max(v, along(q.u.map((c, j) => c - b[j])));
-            }
-        }
-        worse({
-          limit: 'deflection',
-          where: d.node != null ? String(d.node) : String(d.member),
-          value: v,
-          allowed: d.limit,
-          ratio: v / d.limit,
-          case: cases[ci].label,
-        });
-      }
-    });
-    // stress, in the frame and every other way of joining it
-    if (L.stress) {
-      const sets = [
-        { m, stats },
-        ...models.slice(1).map((b) => {
-          const mb = apply(b, pick),
-            fb = frame(mb);
-          return { m: mb, stats: cases.map((c) => (holds(c, 'stress') ? fb.statics(stCase(c)) : null)) };
-        }),
-      ];
-      for (const { m: mm, stats: ss } of sets)
-        ss.forEach(
-          (s, ci) =>
-            holds(cases[ci], 'stress') &&
-            s.elements.forEach((r, i) => {
-              const e = mm.elements[i],
-                st = strengthOf(mm, e);
-              if (!r.stress || !st) {
-                // passed over, and said so: a member outside every group (a join's link, a panel) with no strength
-                // or no section modulus (so no stress is read in it)
-                const u = unchecked.get(memberOf(e, i)) ?? { strength: false, modulus: false };
-                if (!st) u.strength = true;
-                if (!r.stress) u.modulus = true;
-                unchecked.set(memberOf(e, i), u);
-                return;
-              }
-              worse({
-                limit: 'stress',
-                where: memberOf(e, i),
-                value: r.stress.peak,
-                allowed: st / L.stress.margin,
-                ratio: (r.stress.peak * L.stress.margin) / st,
-                case: cases[ci].label,
-              });
-            }),
-        );
-    }
-    // each member against Euler's load
-    if (L.buckling?.euler) {
-      const per = new Map();
-      const grouped = new Set(groups.flatMap((g) => g.idx)),
-        counted = new Set();
-      // a member's length is the sum of its elements' lengths, each counted once, whichever cases hold buckling
-      stats.forEach(
-        (s, ci) =>
-          holds(cases[ci], 'buckling') &&
-          s.elements.forEach((r, i) => {
-            if (!grouped.has(i)) return;
-            const id = memberOf(m.elements[i], i),
-              p = per.get(id) ?? { N: 0, L: 0, I: Infinity, E: 0, ci };
-            if (!counted.has(i)) {
-              counted.add(i);
-              p.L += r.length;
-            }
-            const sec = named(m.elements[i].section, m.sections),
-              mat = asMaterial(named(m.elements[i].material, m.materials));
-            p.I = Math.min(p.I, sec.Iy, sec.Iz);
-            p.E = mat.E;
-            if (-r.axial > p.N) {
-              p.N = -r.axial;
-              p.ci = ci;
-            }
-            per.set(id, p);
-          }),
-      );
-      for (const [id, p] of per)
-        if (p.N > 0) {
-          const Pcr = (Math.PI ** 2 * p.E * p.I) / (L.buckling.euler * p.L) ** 2;
-          worse({
-            limit: 'buckling',
-            where: `${id} (Euler)`,
-            value: Pcr / p.N,
-            allowed: L.buckling.factor,
-            ratio: (L.buckling.factor * p.N) / Pcr,
-            case: cases[p.ci].label,
-          });
-        }
-    }
-    const broke = () => checks.some((c) => c.ratio > 1);
-    const passed = [...unchecked].map(([member, u]) => ({
-      member,
-      why:
-        u.strength && u.modulus
-          ? 'no strength and no section modulus'
-          : u.strength
-            ? 'no strength'
-            : 'no section modulus',
-    }));
-    if (quick && broke()) {
-      const r = { checks, unchecked: passed, ok: false, complete: false };
-      memo.set(key, r);
-      return r;
-    }
-    const fine = L.buckling || L.frequency ? frame(subdivide(m, pieces)) : null;
-    if (L.buckling)
-      cases.forEach((c) => {
-        if (!holds(c, 'buckling')) return;
-        try {
-          const f = fine.buckling({ ...stCase(c), count: 1 }).factors[0];
-          worse({
-            limit: 'buckling',
-            where: 'frame',
-            value: f,
-            allowed: L.buckling.factor,
-            ratio: L.buckling.factor / f,
-            case: c.label,
-          });
-        } catch (e) {
-          if (e.code !== 'fea.frame.compression') throw e;
-        }
-      });
-    if (quick && broke()) {
-      const r = { checks, unchecked: passed, ok: false, complete: false };
-      memo.set(key, r);
-      return r;
-    }
-    if (L.frequency)
-      cases.forEach((c) => {
-        if (!holds(c, 'frequency')) return;
-        const masses = { ...(c.masses ?? base.masses ?? {}) };
-        for (const [n, kg] of Object.entries(c.inertia ?? {})) masses[n] = (masses[n] ?? 0) + kg;
-        const hz = fine.modes({ count: 1, masses }).frequencies[0];
-        worse({
-          limit: 'frequency',
-          where: 'frame',
-          value: hz,
-          allowed: L.frequency.Hz,
-          ratio: L.frequency.Hz / hz,
-          case: c.label,
-        });
-      });
-    const r = { checks, unchecked: passed, ok: !broke(), complete: true, model: m };
-    memo.set(pick.join(','), r);
-    memo.set(key, r);
-    return r;
-  };
-  const worstOf = (checks) => checks.reduce((p, q) => (!p || q.ratio > p.ratio ? q : p), null);
-  // what does not go together in a design (o.fits), asked once a design: a design that does not fit is never solved
-  const fitMemo = new Map(),
-    nameOf = (pick) => Object.fromEntries(groups.map((g, k) => [g.name, g.list[pick[k]].name]));
-  const misfits = (pick) => {
-    if (!o.fits) return [];
-    const key = pick.join(',');
-    if (!fitMemo.has(key)) {
-      const r = o.fits(nameOf(pick));
-      if (!Array.isArray(r) || !r.every((x) => x && typeof x.where === 'string' && typeof x.why === 'string'))
-        refuse(
-          'input',
-          `fits returns a list of what does not go together, each { where, why }, empty where the design fits (got ${said(r)})`,
-        );
-      fitMemo.set(key, r);
-    }
-    return fitMemo.get(key);
-  };
-  const fitting = (pick) => !misfits(pick).length;
-  const noneFits = (pick) => {
-    const m = misfits(pick)[0];
-    refuse(
-      'fit',
-      `no design of these choices goes together: ${m ? `${m.where}: ${m.why}` : 'every one is refused by fits'}. Give the groups choices that fit each other (only), or join them another way`,
-      { misfits: misfits(pick) },
-    );
-  };
-  // how far past the limits a design is in all: what still separates two designs whose worst figures tie
-  const excess = (checks) => checks.reduce((t, c) => t + Math.max(0, c.ratio - 1), 0);
-
-  // the search
-  const sizes = groups.map((g) => g.list.length),
-    combos = sizes.reduce((t, n) => t * n, 1);
-  const search = o.search ?? (combos <= every ? 'every' : 'steps');
-  let pick = null,
-    best = null;
-  if (search === 'every') {
-    const all = [];
-    const walk = (k, p) => {
-      if (k === groups.length) {
-        all.push(p);
-        return;
-      }
-      for (let i = 0; i < sizes[k]; i++) walk(k + 1, [...p, i]);
-    };
-    walk(0, []);
-    all.sort((p, q) => measure(p) - measure(q));
-    const near = [];
-    for (const p of all) {
-      if (!fitting(p)) continue;
-      const r = evaluate(p, true);
-      if (r.ok && evaluate(p).ok) {
-        pick = p;
-        break;
-      }
-      near.push({ p, low: worstOf(r.checks)?.ratio ?? 0 });
-    }
-    // nothing fits: the nearest by every limit's figure, not by the quick look that stops at the first stage that
-    // breaks one. The quick look's worst is never more than the whole's, so designs are taken in its order and
-    // stop once no later one can come nearer
-    if (!pick && !near.length) noneFits(all[0]);
-    if (!pick)
-      for (const c of near.sort((a, b) => a.low - b.low)) {
-        if (best && c.low >= best.w.ratio) break;
-        const w = worstOf(evaluate(c.p).checks);
-        if (!best || (w && w.ratio < best.w.ratio)) best = { p: c.p, w };
-      }
-  } else {
-    // the lightest design that fits, from q up: each group at its choice in q or a heavier one, group k kept as it is
-    // (-1: none kept), found lightest first over the designs from q (each group's list is in order of weight); null
-    // where none is found in a few thousand
-    const repair = (q, keep) => {
-      if (fitting(q)) return q;
-      const seen = new Set([q.join(',')]),
-        open = [{ t: q, w: measure(q) }];
-      for (let n = 0; open.length && n < 4000; n++) {
-        let i = 0;
-        for (let k = 1; k < open.length; k++) if (open[k].w < open[i].w) i = k;
-        const { t } = open.splice(i, 1)[0];
-        if (fitting(t)) return t;
-        groups.forEach((g, k) => {
-          if (k === keep || t[k] + 1 >= sizes[k]) return;
-          const u = [...t];
-          u[k]++;
-          const key = u.join(',');
-          if (!seen.has(key)) {
-            seen.add(key);
-            open.push({ t: u, w: measure(u) });
-          }
-        });
-      }
-      return null;
-    };
-    let p = groups.map(() => 0);
-    // a start that fits, from the lightest
-    if (!fitting(p)) p = repair(p, -1) ?? noneFits(p);
-    for (let n = 0; n < 100 * groups.length; n++) {
-      const r = evaluate(p),
-        w = worstOf(r.checks)?.ratio ?? 0,
-        e = excess(r.checks);
-      if (r.ok) break;
-      // each group up to the lightest heavier choice that helps (and those of the same weight, a section turned): a
-      // choice heavier but weaker this way (a 30 x 30 after a 20 x 40 on edge, a 20 x 60 lying flat) is passed over.
-      // It helps where it lowers the worst figure; where two groups tie for the worst, neither can alone, so a step
-      // that leaves the worst as it was and lowers how far past the limits the design is in all helps too (less)
-      let step = null;
-      groups.forEach((g, k) => {
-        let found = null;
-        for (let j = p[k] + 1; j < sizes[k]; j++) {
-          if (found != null && g.price(g.list[j]) > found * (1 + 1e-9)) break;
-          let q = [...p];
-          q[k] = j;
-          // (a choice that does not go with the others' takes them along: the others made to fit it)
-          if (!fitting(q)) q = repair(q, k);
-          if (!q) continue;
-          const rq = evaluate(q),
-            wq = worstOf(rq.checks)?.ratio ?? 0,
-            eq = excess(rq.checks),
-            dm = Math.max(measure(q) - measure(p), 1e-12);
-          const better =
-            wq < w * (1 - 1e-9)
-              ? (w - wq) / dm
-              : wq <= w * (1 + 1e-9) && eq < e * (1 - 1e-9)
-                ? (1e-9 * (e - eq)) / dm
-                : null;
-          if (better != null) {
-            found ??= g.price(g.list[j]);
-            if (!step || better > step.gain) step = { q, gain: better };
-          }
-        }
-      });
-      if (!step) break;
-      p = step.q;
-    }
-    if (evaluate(p).ok) {
-      // then each group down as far as the limits allow, the heaviest first, until nothing moves
-      for (let moved = true; moved;) {
-        moved = false;
-        const order = groups
-          .map((g, k) => k)
-          .sort((a, b) => groups[b].price(groups[b].list[p[b]]) - groups[a].price(groups[a].list[p[a]]));
-        for (const k of order)
-          for (let i = 0; i < p[k]; i++) {
-            let q = [...p];
-            q[k] = i;
-            if (!fitting(q)) q = repair(q, k);
-            if (q && measure(q) < measure(p) * (1 - 1e-12) && evaluate(q).ok) {
-              p = q;
-              moved = true;
-              break;
-            }
-          }
-      }
-      pick = p;
-    } else best = { p, w: worstOf(evaluate(p).checks) };
-  }
-  const ok = !!pick;
-  if (!pick) pick = best.p;
-  const final = evaluate(pick);
-  const results = groups.map((g, k) => {
-    // the next lighter choice: the heaviest that weighs less (one of the same weight, a section turned, is no lighter)
-    const c = g.list[pick[k]],
-      at = g.list.findLastIndex((x) => g.price(x) < g.price(c) * (1 - 1e-9)),
-      lighter = at >= 0 ? g.list[at] : null;
-    let governs = null,
-      margin = null;
-    if (lighter && !fitting(Object.assign([...pick], { [k]: at }))) {
-      // the lighter choice does not go with the others: that, not a limit, set this group
-      const m = misfits(Object.assign([...pick], { [k]: at }))[0];
-      governs = { limit: 'fit', where: m.where, why: m.why, lighter: lighter.name, broken: null };
-    } else if (lighter) {
-      const q = [...pick];
-      q[k] = at;
-      const w = worstOf(evaluate(q).checks.filter((x) => x.ratio > 1));
-      if (w) {
-        const now = final.checks.find((x) => x.limit === w.limit && x.where === w.where);
-        governs = { ...(now ?? w), lighter: lighter.name, broken: w.ratio };
-        margin = now ? 1 / now.ratio : null;
-      }
-    }
-    // no lighter choice: the margin is the group's own checks', its members' and the nodes its members run between
-    const mine = new Set(g.idx.flatMap((i) => [String(els[i].a), String(els[i].b)]));
-    if (margin == null) {
-      const own = final.checks.filter(
-          (x) =>
-            g.members.some((m) => x.where === String(m) || x.where === `${m} (Euler)`) ||
-            (x.limit === 'deflection' && mine.has(x.where)),
-        ),
-        w = worstOf(own.length ? own : final.checks);
-      margin = w ? 1 / w.ratio : null;
-    }
-    return {
-      name: g.name,
-      members: g.members,
-      choice: c.name,
-      length: g.length,
-      mass: g.price(c, 'mass'),
-      cost: g.price(c, 'cost'),
-      lighter: lighter?.name ?? null,
-      governs,
-      margin,
-    };
-  });
-  return {
-    ok,
-    by,
-    search,
-    tried,
-    total: measure(pick),
-    groups: results,
-    checks: final.checks,
-    unchecked: final.unchecked,
-    worst: worstOf(final.checks),
-    model: final.model ?? apply(base, pick),
-  };
+  // read the request (refusing what is wrong with it), solve designs as the search asks, and say what was chosen
+  const request = readSizing(model, o),
+    designs = sizingDesigns(request, { frame, subdivide }),
+    found = request.search === 'every' ? searchEvery(request, designs) : searchSteps(request, designs);
+  return explainSizing(request, designs, found);
 }

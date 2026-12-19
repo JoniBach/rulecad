@@ -86,7 +86,10 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   symmetric sweep on `K x = r`, in place, fixed unknowns left as they are. Multigrid smooths with it where it is there,
   and with damped Jacobi sweeps (more iterations) where it isn't; it must be symmetric, since multigrid preconditions
   conjugate gradients, and `backend-suite.mjs` checks that and the iterations. `blockInverses` gives the nodes'
-  diagonal blocks inverted, for a backend's own sweep.
+  diagonal blocks inverted, for a backend's own sweep. A backend of one's own can build on the same matrix:
+  `pattern(g)` is its shape for a grid (for each node, the nodes it shares a cell with, and where each sits in its
+  row), worked out once a grid, and `assemble(g, pattern(g), cellMatrices, ke, scale, into)` fills in its values,
+  from each cell's own matrix or from one cell matrix times each cell's scale. The threads backend is built on both.
 - **Threads:** `import { threadsBackend, backendFor } from '@rulecad/fea/threads'` (Node only) shares each product,
   and multigrid's sweep, over the machine's cores (`FEA_THREADS` to say how many), the rest as `jsBackend`. Its sweep
   is the same symmetric Gauss-Seidel in colours: the nodes in 8 sets by whether each coordinate is odd or even (4 in

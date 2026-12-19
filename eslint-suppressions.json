@@ -274,7 +274,7 @@
   },
   "packages/fea/frame.mjs": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "no-shadow": {
       "count": 11

@@ -1225,20 +1225,24 @@ test('frame: subdivide keeps the answer, the joints and the loads; the module is
     4,
     'a list of nodes grows at its end',
   );
-  // Its own path, with nothing imported but fea's material() (material.mjs, which imports nothing) and no reach for
-  // Node (test/zero-deps.test.mjs leaves a package's extra paths out, as fea's other one is Node-only: this one is held
-  // to the rule here)
+  // Its own path, with nothing imported but fea's material() (material.mjs, which imports nothing) and its own parts
+  // (sizing.mjs, the sizing stages; frame-refuse.mjs, how it refuses input), and no reach for Node
+  // (test/zero-deps.test.mjs leaves a package's extra paths out, as fea's other one is Node-only: this one is held to
+  // the rule here)
   const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8'),
     pkg = JSON.parse(read('./package.json'));
   for (const [f, allowed] of [
-    ['./frame.mjs', /^import \{ material as asMaterial \} from '\.\/material\.mjs';$/m],
-    ['./material.mjs', null],
+    ['./frame.mjs', ['./material.mjs', './frame-refuse.mjs', './sizing.mjs']],
+    ['./sizing.mjs', ['./material.mjs', './frame-refuse.mjs']],
+    ['./frame-refuse.mjs', []],
+    ['./material.mjs', []],
   ]) {
-    const src = allowed ? read(f).replace(allowed, '') : read(f);
+    const src = read(f),
+      from = [...src.matchAll(/^[ \t]*(?:import|export)\b[\w$*\s{},]*?\bfrom\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
     assert.ok(
-      !/^[ \t]*(?:import|export)\b[\w$*\s{},]*?\bfrom\s+['"]/m.test(src) &&
-        !/\bimport\s*\(/.test(src.replace(/^\s*(\*|\/\/).*$/gm, '')),
-      `${f} imports nothing${allowed ? ' but material.mjs' : ''}`,
+      from.every((m) => allowed.includes(m)) &&
+        !/\bimport\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*(\*|\/\/).*$/gm, '')),
+      `${f} imports ${from.join(', ') || 'nothing'}: only ${allowed.join(', ') || 'nothing'} is allowed`,
     );
     assert.ok(!/\brequire\(|\bprocess\.|['"`]node:/.test(src), `${f} does not reach for Node`);
   }
