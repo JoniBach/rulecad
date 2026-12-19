@@ -1,8 +1,11 @@
 {
   "name": "launcher",
-  "description": "A disc launcher: a toy pistol whose spring, guide, sear, trigger and magazine feeder are all printed flexures from @rulecad/flexures, sized from one rule set (rules/launcher.json), and whose frame is left to the optimiser.",
+  "description": "In progress: a disc launcher, a toy pistol whose spring, guide, sear, trigger and magazine feeder are all printed flexures from @rulecad/flexures, sized from one rule set (rules/launcher.json). Its current direction, the in-line action (inline), is not finished: its sear hinge and its slide's spring are shaped to 1.13% peak strain, over the 1.00% they are meant to keep under (80% of PETG's 1.25% limit), and the kit's newer checks fail it (README). flat is kept as a record of a poor print, fittest is the fit test plate, and the pinned-cartridge pistol is kept as a record of a failed print.",
   "material": "PLA",
   "objects": [
+    "inline",
+    "flat",
+    "fittest",
     "disc",
     "sled",
     "magazine",
