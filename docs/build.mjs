@@ -96,19 +96,19 @@ for (const [dir, files] of Object.entries(nested)) {
   browser[dir] = files;
 }
 // topopt, every module of it, in a folder of its own too. It runs in a worker on its page, and a worker cannot use the
-// page's import map: its modules' imports of @rulecad/fea point at the copy in the folder above instead
+// page's import map: its modules' imports of @rulecad/fea point at the copy in the folder above instead, and a copy
+// left importing any package by its name would stop the worker, so the build stops first
 const fromFea = "from '@rulecad/fea';",
+  byName = /(?:\bfrom|^import|\bimport\()\s*'(?![./])/m,
   topopt = modules('topopt');
-let feaImports = 0;
 for (const f of topopt) {
-  const text = fs.readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8');
-  feaImports += text.split(fromFea).length - 1;
-  write(path.join(ASSETS, 'lib', 'topopt', f), text.replaceAll(fromFea, "from '../fea.mjs';"));
+  const text = fs.readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8').replaceAll(fromFea, "from '../fea.mjs';");
+  if (byName.test(text))
+    throw new Error(
+      `docs: topopt's ${f} imports a package by its name, which its page's worker cannot load: point its copy at the file, as @rulecad/fea's imports are pointed at fea.mjs`,
+    );
+  write(path.join(ASSETS, 'lib', 'topopt', f), text);
 }
-if (!feaImports)
-  throw new Error(
-    'docs: no module of topopt imports @rulecad/fea as before: change how its copies are pointed at fea.mjs',
-  );
 nested.topopt = browser.topopt = topopt;
 const importMap = {
   imports: {
