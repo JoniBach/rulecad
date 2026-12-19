@@ -7,9 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The limits, with room to spare over a fresh install of 0.12 measured in December 2026: 90 packages, 109 MB on disk,
+// The limits, with room to spare over a fresh install of the version after 0.12.0, measured in December 2026: 90 packages, 109 MB on disk,
 // in 12 seconds (23 MB of it TypeScript, which several of tscircuit's libraries name as a peer). Before, with tscircuit
-// among pcb's dependencies (0.11), it was 363 packages and 843 MB. Raise a limit only on purpose, saying why.
+// among pcb's dependencies (0.12.0 and earlier), it was 363 packages and 843 MB. Raise a limit only on purpose, saying why.
 export const LIMITS = { packages: 120, megabytes: 150 };
 
 // Never installed: tscircuit, and its board-building core, which is built on React

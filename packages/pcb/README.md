@@ -13,8 +13,8 @@ installed beside it. React, which tscircuit's own board-building layer uses, is 
 never installed; rulecad's tests fail if either changes.
 
 **The install.** Installing @rulecad/pcb into an empty folder brings 90 packages and takes about 110 MB of disk
-(measured with 0.12.0 in December 2026: about 12 seconds on a fast connection; 0.11.0, which installed tscircuit, brought
-363 packages and about 850 MB). Every package comes from npm, and none runs a script as it installs. Two copies of React
+(measured in December 2026, for the version after 0.12.0: about 12 seconds on a fast connection; 0.12.0 and earlier,
+which installed tscircuit, brought 363 packages and about 850 MB). Every package comes from npm, and none runs a script as it installs. Two copies of React
 are among them, unused: tscircuit's design checks import a small library for the drawings they make when debugging,
 whose own dependencies are built on React. `npm audit` lists security advisories in what is installed (8 in December
 2026, in the `zod` checker tscircuit's libraries are built on and in that drawing library's page router); their fixes
