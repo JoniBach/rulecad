@@ -1,12 +1,14 @@
-// Three small problems optimised step by step, their whole histories held to the bit (issue #494): the stiffest part
-// that fills a volume, a mechanism, and a solid part whose voids are kept open to the outside. Each history (every
-// step's figures and densities, then the result's densities, compliance and figures) is kept as a digest, so a change
-// that moves any number fails here. The numbers are held to 6 significant figures: the last bits of a result differ
-// between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a digest of the
-// bits failed on the first CI run. At the split itself the results were compared to the bit, before and after, on the
-// machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs was split
-// into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and says why
-// in its change note.
+// Five small problems optimised step by step, their whole histories held to the bit, one for each of optimise's
+// strategies: the stiffest part that fills a volume (by the optimality criteria), a mechanism, a solid part whose voids
+// are kept open to the outside (issue #494), the lightest part under a stress limit and the worst of a robust
+// mechanism's three copies under a strain limit (issue #495, recorded before each strategy became a step of its own).
+// Each history (every step's figures and densities, then the result's densities, compliance and figures) is kept as a
+// digest, so a change that moves any number fails here. The numbers are held to 6 significant figures: the last bits of
+// a result differ between systems (the maths library's exp and pow are not the same on Linux, macOS and Windows), and a
+// digest of the bits failed on the first CI run. At the split itself the results were compared to the bit, before and
+// after, on the machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs
+// was split into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and
+// says why in its change note.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -54,6 +56,15 @@ const RECORDED = {
   compliance: '3b68de7aae5be0f46e5be3f606a52466efb9b56cbd6672535ebb7b48f211e03b',
   mechanism: 'dd6d5cbfbcd2d5cc31efd146bad2439f97e8aed20e4320b47dd779001444b62f',
   vent: '7136d8a4f65f2a3c02ab97b4c2a7bdbcfbad2e714583dd54133cd3c7bfc2d48f',
+};
+
+// The two problems of issue #495 swing from step to step (the stress limit and the strain limit switch on and off), so
+// a rounding difference between systems grows until the digests of whole histories differ. They were compared to the
+// bit before and after the change on one machine; here the step count and the first two steps' compliance are held to
+// a part in ten thousand
+const LOOSE = {
+  lightest: { steps: 40, compliance: [410.8317, 145.4204] },
+  worst: { steps: 10, compliance: [0.1523332, 0.09649987] },
 };
 
 const PROBLEMS = {
@@ -114,13 +125,55 @@ const PROBLEMS = {
     voids: 'prevented',
     steps: 30,
   },
+  // The tests' cantilever under a stress limit of 20 MPa, its first 40 steps (long before it settles)
+  lightest: {
+    space: { at: [30, 10], size: [60, 20] },
+    supports: [{ at: [0, 10], size: [0.1, 20] }],
+    loads: [{ at: [60, 10], r: 2, force: [0, -50] }],
+    keep: [{ at: [58, 10], size: [4, 4] }],
+    material: { E: 2680, nu: 0.36 },
+    thickness: 2,
+    cell: 2,
+    stress: 20,
+    filter: 4.5,
+    steps: 40,
+  },
+  // The force inverter above in PLA, robust under a strain limit of 0.15%: its first ten steps, as the mechanism's
+  worst: {
+    space: { at: [20, 10], size: [40, 20] },
+    cell: 2,
+    volume: 0.3,
+    filter: 3,
+    material: { E: 2680, nu: 0.36 },
+    thickness: 4,
+    supports: [
+      { at: [1, 1], size: [2, 2] },
+      { at: [1, 19], size: [2, 2] },
+    ],
+    loads: [{ at: [1, 10], size: [2, 4], force: [10, 0] }],
+    input_spring: 0.268,
+    output: { at: [39, 10], size: [2, 4], direction: [-1, 0], spring: 0.268 },
+    robust: true,
+    strain: 0.0015,
+    steps: 10,
+  },
 };
 
 for (const [name, problem] of Object.entries(PROBLEMS))
-  test(`${name}: every step's figures and densities, and the result, are as recorded to the bit`, () => {
-    const h = history(problem),
-      d = digest(h);
-    if (process.env.RECORD) console.log(`${name}: '${d}', (${h.steps.length} steps)`);
-    assert.ok(h.steps.length >= 10, `it ran: ${h.steps.length} steps`);
-    assert.equal(d, RECORDED[name], `${name}'s history has moved`);
-  });
+  if (LOOSE[name])
+    test(`${name}: the step count and the first steps' compliance are as recorded`, () => {
+      const h = history(problem),
+        want = LOOSE[name];
+      assert.equal(h.steps.length, want.steps);
+      want.compliance.forEach((c, i) =>
+        assert.ok(Math.abs(h.steps[i].compliance - c) <= 1e-4 * c, `${name} step ${i + 1}: ${h.steps[i].compliance}`),
+      );
+    });
+  else
+    test(`${name}: every step's figures and densities, and the result, are as recorded to the bit`, () => {
+      const h = history(problem),
+        d = digest(h);
+      if (process.env.RECORD) console.log(`${name}: '${d}', (${h.steps.length} steps)`);
+      assert.ok(h.steps.length >= 10, `it ran: ${h.steps.length} steps`);
+      assert.equal(d, RECORDED[name], `${name}'s history has moved`);
+    });

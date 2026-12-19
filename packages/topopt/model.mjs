@@ -26,7 +26,9 @@ const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's co
  * holds up costs: SUPPORT (10) times the compliance times unsupported (the share of the kept material left hanging,
  * 0 to 1); its gradient, dpenalty, holds its weight (SUPPORT times the compliance) at its value at x, as the optimiser
  * renews it each step. dcompliance is the compliance's own gradient (dc less dpenalty). Without both, penalty is 0 and
- * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }).
+ * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }); until then, u gives such a
+ * case's displacements as last solved. Every array these give is the caller's to keep: no call changes what an earlier
+ * one gave.
  * @param {ReturnType<typeof import('./regions.mjs').discretise>} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
@@ -72,16 +74,13 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // The thinnest member (a printer's two lines): opened by a ball, before the overhang or process filter; none where a
   // cell is already as wide
   const r = spec.feature != null ? featureCells(spec.feature, spec.grid.h) : 0,
-    open = r ? featureFilter(spec.grid, r) : null,
-    opened = open ? new Float64Array(cells) : null;
+    open = r ? featureFilter(spec.grid, r) : null;
   const tie =
-      spec.symmetry || spec.extrude ? tieFilter(spec.grid, { ...spec.symmetry, extrude: spec.extrude }, passive) : null,
-    tied = new Float64Array(cells);
-  const tilde = new Float64Array(cells),
-    made = new Float64Array(cells),
-    phys = new Float64Array(cells),
-    scale = new Float64Array(cells),
-    back = new Float64Array(cells);
+    spec.symmetry || spec.extrude ? tieFilter(spec.grid, { ...spec.symmetry, extrude: spec.extrude }, passive) : null;
+  // Every call below works on arrays of its own and hands back new ones: no figure depends on which call came before
+  // it, or on a call made after it to put a shared array back (issue #495). Two things are kept from call to call on
+  // purpose: the solver starts from the last answer (last, in evaluate), and the overhang, process and feature filters
+  // keep their forward pass for their adjoint (toDesign), which each call runs straight after its own forward pass
   const fixedValue = (p) => (p === 1 ? 1 : 0);
   // Heaviside projection about eta: steeper as beta grows, so densities are pushed to 0 or 1 (Wang, Lazarov, Sigmund 2011)
   const denominator = (beta, eta = ETA) => Math.tanh(beta * eta) + Math.tanh(beta * (1 - eta));
@@ -93,22 +92,28 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // Kept and avoided cells are set before the overhang filter as well as after it: a kept cell holds up what's above
   // it, an avoided cell holds up nothing, and a kept cell is printed (made) only as far as what's below holds it up,
   // which is what the kept regions' support cost (below) is measured on. The part is analysed with every kept cell solid.
-  const physical = (x, beta, eta = ETA) => {
-    filter.apply(tie ? tie.apply(x, tied) : x, tilde);
+  // layers gives the densities as made (made: filtered and printable, before the projection) and as analysed (phys),
+  // each a new array
+  const layers = (x, beta, eta = ETA) => {
+    const tilde = filter.apply(tie ? tie.apply(x, new Float64Array(cells)) : x, new Float64Array(cells));
     for (let e = 0; e < cells; e++) if (passive[e]) tilde[e] = fixedValue(passive[e]);
     if (open) {
-      open.apply(tilde, opened);
+      const opened = open.apply(tilde, new Float64Array(cells));
       for (let e = 0; e < cells; e++) tilde[e] = passive[e] ? fixedValue(passive[e]) : opened[e];
     }
-    if (print) print.apply(tilde, made);
-    else if (draw) draw.apply(tilde, made);
-    else made.set(tilde);
+    const made = print
+        ? print.apply(tilde, new Float64Array(cells))
+        : draw
+          ? draw.apply(tilde, new Float64Array(cells))
+          : tilde,
+      phys = new Float64Array(cells);
     for (let e = 0; e < cells; e++) phys[e] = passive[e] ? fixedValue(passive[e]) : project(made[e], beta, eta);
-    return phys;
+    return { made, phys };
   };
+  const physical = (x, beta, eta = ETA) => layers(x, beta, eta).phys;
   // The material's gradient alone (no solve): what a copy of the design at a threshold is worth per design density
   const volumeGradient = (x, beta, eta = ETA) => {
-    physical(x, beta, eta);
+    const { made } = layers(x, beta, eta);
     const dv = new Float64Array(cells);
     for (let e = 0; e < cells; e++) dv[e] = passive[e] ? 0 : slope(made[e], beta, eta);
     toDesign(dv);
@@ -119,11 +124,12 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // optimiser puts material in under it. The cost's gradient goes back through the overhang filter to the cells that
   // would hold it up.
   const keptCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p === 1 ? [e] : [])));
-  const unsupported = (beta) =>
+  const unsupported = (made, beta) =>
     print && keptCells.length ? keptCells.reduce((t, e) => t + 1 - project(made[e], beta), 0) / keptCells.length : 0;
   // Back through the overhang filter and the density filter to the design densities (kept and avoided cells don't
-  // change: their own densities are fixed). Right after the physical() it belongs to.
+  // change: their own densities are fixed). Right after the forward pass (layers) it belongs to, in the same call.
   const toDesign = (d) => {
+    const back = new Float64Array(cells);
     if (print) {
       print.adjoint(d, back);
       d.set(back);
@@ -146,7 +152,8 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   let last = null;
   // Each step solves only the load cases it optimises for (weight above 0); every case is solved when all is set
   const evaluate = (x, beta, { all = false, multipliers, eta = ETA, limits = false } = {}) => {
-    physical(x, beta, eta);
+    const { made, phys } = layers(x, beta, eta),
+      scale = new Float64Array(cells);
     for (let e = 0; e < cells; e++) scale[e] = size * (Emin + Math.pow(phys[e], penal) * (E - Emin));
     const active = spec.loads.map((l, c) => (all || l.weight > 0 ? c : -1)).filter((c) => c >= 0);
     const run = solve(g, {
@@ -186,7 +193,7 @@ export function model(spec, { method, backend = jsBackend } = {}) {
     });
     // Back through the projection, the overhang filter and the density filter to the design densities; kept and
     // avoided cells don't change
-    const lack = unsupported(beta);
+    const lack = unsupported(made, beta);
     for (let e = 0; e < cells; e++) {
       const s = passive[e] ? 0 : slope(made[e], beta, eta);
       dc[e] *= s;
@@ -209,6 +216,7 @@ export function model(spec, { method, backend = jsBackend } = {}) {
             u,
             active,
             run.again,
+            phys,
             multipliers || { lam: active.map(() => new Float64Array(cells * Ss.length)), mu: 1 },
           )
         : null;
@@ -296,7 +304,7 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // (a robust mechanism's limits are relaxed by density cubed, not density: the empty cells between its moving parts
   // stretch far, and as if solid their stress is huge; by density alone those limits held the output still)
   const RQ = spec.robust && spec.output ? 3 : 1;
-  const stressLimits = (u, active, again, { lam, mu }) => {
+  const stressLimits = (u, active, again, phys, { lam, mu }) => {
     const P = Ss.length,
       N = Math.max(1, limited.reduce((a, b) => a + b, 0) * active.length * P),
       st = new Float64Array(rows),
@@ -367,7 +375,7 @@ export function model(spec, { method, backend = jsBackend } = {}) {
   // (null if there are none): stress at a support or load acting on a few cells reads higher the smaller the cells.
   // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one
   const drawn = (x, beta) => {
-    physical(x, beta);
+    const phys = physical(x, beta);
     const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
       modulus = Float64Array.from(solid, (v) => (v ? E : Emin)),
       st = new Float64Array(rows),
@@ -572,7 +580,8 @@ export function virtualTemperature({ nx, ny, nz = 1 }, { ks = 1e-4, p = 8 } = {}
         const v = 1 - rho[e];
         g[e] = -lam[e] - dk[e] * -3 * (1 - ks) * v * v;
       }
-      return { value, max, T, d: g };
+      // (T is kept to start the next call's solve from: the caller is given a copy)
+      return { value, max, T: Float64Array.from(T), d: g };
     },
   };
 }

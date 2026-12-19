@@ -26,6 +26,7 @@ const MOVES = 1;
 // its part as drawn reads over the limit at its surface (the tests' cantilever at 30 MPa on 2 mm cells: 3.9% over
 // after one more run, within after two)
 const CORRECT = 2;
+const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 
 /**
  * The optimisation: from an even spread, step by step, until the densities stop changing (less than tol per step)
@@ -109,12 +110,74 @@ export function optimise(spec, options = {}) {
 }
 
 // One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
-// result is reported against, where the run holds a lower one
+// result is reported against, where the run holds a lower one. The run is one loop over a strategy's steps (STRATEGIES,
+// below): the strategy analyses the design and moves it, and the loop keeps count, tells onStep and stops
 function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}, asked = spec.stress) {
   spec = { ...spec, material: asMaterial(spec.material) }; // (as model() reads it)
   const started = Date.now(),
     m = model(spec, { method, backend }),
-    { cells, passive } = m;
+    { cells, passive } = m,
+    ctx = { ...problemOf(spec, passive), spec, m, cells, passive, move, tol },
+    strategy = STRATEGIES[ctx.kind](ctx);
+  const x = new Float64Array(cells);
+  for (let e = 0; e < cells; e++) x[e] = passive[e] ? fixedValue(passive[e]) : strategy.initial;
+  // The loop's state, which each step reads: the design, the projection's sharpness, the step, the steps since the
+  // sharpness last changed, and each step's figure (history: what the strategy watches settle)
+  const state = { x, beta: 1, step: 0, sinceBeta: 0, history: [] };
+  let converged = false;
+  while (strategy.running(state)) {
+    state.step++;
+    state.sinceBeta++;
+    const r = strategy.step(state);
+    state.history.push(r.figure);
+    if (r.converged) converged = true;
+    if (r.stop) break;
+    if (r.beta) {
+      state.beta = r.beta;
+      state.sinceBeta = 0;
+    }
+    if (!r.x) continue;
+    let change = 0;
+    for (let e = 0; e < cells; e++) change = Math.max(change, Math.abs(r.x[e] - x[e]));
+    x.set(r.x);
+    onStep?.({
+      step: state.step,
+      steps: strategy.steps(state),
+      compliance: r.compliance,
+      change,
+      beta: state.beta,
+      density: m.physical(x, state.beta),
+      ...r.report,
+    });
+    const next = strategy.next(state, change, r);
+    if (next.beta) {
+      state.beta = next.beta;
+      state.sinceBeta = 0;
+    }
+    if (next.stop) {
+      converged ||= !!next.converged;
+      break;
+    }
+  }
+  // (a strategy may keep an earlier design than the last: the lightest layout's least grey, below)
+  const best = strategy.finish?.();
+  if (best) {
+    x.set(best.x);
+    state.beta = best.beta;
+  }
+  return result(ctx, x, state.beta, {
+    asked,
+    start: strategy.firstTravel?.() ?? 0,
+    steps: state.step,
+    converged,
+    history: state.history,
+    started,
+  });
+}
+
+// The problem a run is asked: which strategy (kind), checked, with its cells counted (those in the space, kept and
+// free) and the material it is to fill (target, in cells; 0 for the lightest layout, which has none)
+function problemOf(spec, passive) {
   const inSpace = passive.reduce((s, p) => s + (p !== -2 ? 1 : 0), 0),
     kept = passive.reduce((s, p) => s + (p === 1 ? 1 : 0), 0);
   const free = passive.reduce((s, p) => s + (p === 0 ? 1 : 0), 0);
@@ -139,278 +202,156 @@ function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, m
       `the keep regions alone fill ${fmt((kept / inSpace) * 100)}% of the space, more than the volume (${fmt(spec.volume * 100)}%): raise the volume`,
     );
   if (!free) throw new Error('no free cells: the keep and avoid regions cover the whole space');
+  // (robust, a mechanism is optimised for the worst of its three copies: worstOfThree, below)
+  const kind = lightest ? 'lightest' : mechanism ? (spec.robust ? 'worst' : 'mechanism') : vent ? 'vent' : 'stiffest',
+    freeCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p ? [] : [e])));
+  return { kind, inSpace, kept, free, target, freeCells };
+}
 
-  const betaMax = spec.projection ? (lightest ? 8 : 16) : 1,
-    // The lightest layout settles at a sharpness of 8 with about a third of its cells still grey, so its peak stress is
-    // a blurred part's. Once it has settled, a sharpening phase follows: the projection at each of SHARPEN in turn, up
-    // to SHARP steps each, the multipliers held and the move limit halved, until under GREY of the design cells are
-    // grey and the limit holds. If no design does both, the least grey one that holds the limit is kept (the settled
-    // one at the least). A run stopped by its step count before it settled is left as it is
-    sharpen = lightest && spec.projection ? SHARPEN : [],
-    fixedValue = (p) => (p === 1 ? 1 : 0);
-  const x = new Float64Array(cells),
-    xnew = new Float64Array(cells);
-  for (let e = 0; e < cells; e++) x[e] = passive[e] ? fixedValue(passive[e]) : lightest ? 0.5 : (target - kept) / free;
-  const history = [];
-  // The lightest layout: the method of moving asymptotes on the material used plus the stress limits' augmented
-  // Lagrangian term, its multipliers raised every INNER steps (λ += μ h) and its penalty grown (μ × 1.1, at most 10⁴)
-  const INNER = 5,
-    freeCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p ? [] : [e]))),
-    n = freeCells.length;
-  // A mechanism: the method of moving asymptotes maximising the output's travel (minimising −travel) under the volume
-  // Robust, it maximises the least of the three copies' travels by the bound formulation (Bendsøe, Olhoff and Taylor
-  // 1983; as in Wang, Lazarov and Sigmund 2011): one more variable, z, is minimised under −travel ≤ z for each copy
-  // (travels over the first step's, so z is about 1), so the copy that moves least is always the one improved
-  const worst = mechanism && !!spec.robust,
-    Z = 100;
-  const mmaStep = lightest
-    ? mma({ n, m: 0, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
-    : worst
-      ? mma({
-          n: n + 1,
-          m: 4,
-          xmin: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 0 : -Z)),
-          xmax: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 1 : Z)),
-        })
-      : mechanism
-        ? mma({ n, m: 1, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
-        : vent
-          ? mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) })
-          : null;
-  const xz = worst ? new Float64Array(n + 1) : null;
-  // (the first step's travel, either way, and the scale a mechanism's objective is divided by: that or 1 mm)
-  let scaleT = 0,
-    start = 0;
-  // Robust (da Silva, Beck and Sigmund 2019): the limits hold on the eroded and dilated copies as well as the design as
-  // made, each with its own multipliers; the material made least is that of the design as made
-  const copies = lightest && spec.robust ? [ETA_MADE, DILATE, ERODE] : [ETA_MADE];
-  const synth = worst && spec.stress > 0,
-    synthM = synth ? [0, 1, 2].map(() => ({ lam: [new Float64Array(m.limits)], mu: 1 })) : null;
-  const multipliers = lightest
-    ? copies.map(() => ({ lam: spec.loads.filter((l) => l.weight > 0).map(() => new Float64Array(m.limits)), mu: 10 }))
-    : undefined;
-  // Voids prevented: by the method of moving asymptotes, the stiffest part (compliance over the first step's) that fills
-  // the volume and keeps its virtual temperature under VENT times the first step's, the even spread, where nothing is
-  // enclosed. (VENT is a choice, an estimate: in a 12 mm cube of cells, all empty is 5.4, a hollow box 6180 and the same
-  // box with a 2 × 2 hole 46 (test); on the 12 × 12 × 20 twist the even spread is 21, so the cap is 214. Ten times keeps
-  // an enclosed void out with room to spare for open pockets)
-  let c0 = 0,
-    heat0 = 0;
-  const xf = new Float64Array(n),
-    pick = (d) => Float64Array.from(freeCells, (e) => d[e]);
-  let step = 0,
-    change = 1,
-    converged = false,
-    beta = 1,
-    sinceBeta = 0,
-    peak = null,
-    madePeak = null,
-    targetD = target,
-    phase = false,
-    level = 0,
-    best = null;
-  const tried = new Float64Array(cells); // the last design the bisection analysed, and how much it filled
-  // (the sharpening phase runs its own steps, past the step count if need be)
-  while (phase ? !(level === sharpen.length - 1 && sinceBeta >= SHARP[level]) : step < spec.steps) {
-    step++;
-    sinceBeta++;
-    // A mechanism is optimised robustly (after Wang, Lazarov and Sigmund 2011): its travel on an eroded copy of the
-    // design (threshold ERODE), its volume on a dilated one (DILATE), the design as made between them. A hinge that
-    // survives erosion has real width, so no hinge is a point. (The design as made is stiffer than the eroded copy
-    // it's optimised on, by a hinge width's worth; robust, the worst of the three copies is optimised instead, below.)
-    const {
-      compliance,
-      dc,
-      dv,
-      stress,
-      mechanism: mech,
-      heat,
-    } = m.evaluate(x, beta, {
-      multipliers: multipliers?.[0] ?? synthM?.[0],
-      ...(mechanism ? { eta: ERODE } : {}),
-      limits: synth,
+// The result of a run: its final design (x at sharpness beta) analysed as it is, with its copies, how grey it is, the
+// part as drawn under a stress limit, and what to warn of; start is a mechanism's first travel (0 for the rest)
+function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, steps, converged, history, started }) {
+  const final = m.evaluate(x, beta, { all: true }),
+    phys = m.physical(x, beta);
+  // (the eroded and dilated copies' travels and, under a limit, peaks too, each on its own cells: what the design does
+  // if it is made a little thin or a little thick)
+  if (spec.output && final.mechanism)
+    final.mechanism.copies = {
+      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).mechanism.travel,
+      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).mechanism.travel,
+    };
+  if (final.stress && (kind === 'lightest' || (kind === 'worst' && spec.stress > 0)))
+    final.stress.copies = {
+      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).stress.peak,
+      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).stress.peak,
+    };
+  // How grey it is, and under a stress limit, the peak of the part as drawn; a grey stress-limited result is a blurred
+  // part, whose peak the part drawn from it need not keep to
+  const greyShare = grey(phys, passive),
+    drawn = final.stress ? m.drawn(x, beta) : null;
+  const warnings =
+    final.stress && greyShare > GREY
+      ? [
+          `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(asked)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
+        ]
+      : [];
+  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
+  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
+  const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
+  // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
+  const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
+  if (still)
+    warnings.push(
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+    );
+  return {
+    density: phys,
+    compliance: final.compliance,
+    cases: final.cases,
+    unsupported: final.unsupported,
+    ...(final.mechanism
+      ? {
+          mechanism: {
+            travel: final.mechanism.travel,
+            input: final.mechanism.input,
+            advantage: final.mechanism.travel / (final.mechanism.input || 1),
+            ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
+            firstTravel: start,
+            barelyMoves: still,
+          },
+        }
+      : {}),
+    ...(final.stress ? { stress: { ...stressReport(spec, final), drawn } } : {}),
+    grey: greyShare,
+    ...(warnings.length ? { warnings } : {}),
+    volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
+    steps,
+    converged,
+    history,
+    seconds: (Date.now() - started) / 1000,
+  };
+}
+
+const fixedValue = (p) => (p === 1 ? 1 : 0);
+
+// The strategies, one for each kind of problem: the lightest layout under a stress limit, a mechanism, the worst of a
+// robust mechanism's three copies, the stiffest part with its voids prevented, and the stiffest part by the optimality
+// criteria. Each is made once a run, from the run's context (the spec, the model m, the cells, the free cells and the
+// target volume), and keeps its own state (its optimiser, multipliers and scales) and its own arrays: no strategy
+// reads or changes another's. It gives:
+//   initial, the free cells' density to start from;
+//   step(state), one step: it analyses state.x (the loop's design, which it does not change) and returns the step's
+//     record: figure (the number history keeps for the step), compliance, report (more for onStep), x (the next
+//     design, a new array; none when the step does not move it) and, where the step decides, converged, stop (end the
+//     run on the design as it is) or beta (a new sharpness);
+//   running(state), whether to take another step; steps(state), the step count onStep reports;
+//   next(state, change, record), after a step has moved the design: a new beta, or stop (with converged);
+//   finish(), firstTravel(), optional: an earlier design to keep in place of the last, and a mechanism's first travel.
+// To add a strategy, write a function of the context that gives these, add it to STRATEGIES, and choose it by kind in
+// problemOf (the README's "Adding a strategy"). The model gives new arrays on each call, so a strategy can analyse as
+// many copies as it likes; only the solver's start is carried from call to call, so analyse them in the same order
+const STRATEGIES = {
+  lightest: lightestLayout,
+  worst: worstOfThree,
+  mechanism: mechanismTravel,
+  vent: ventedStiffest,
+  stiffest: optimalityCriteria,
+};
+
+// The design's free cells as a list (in the order of the run's free cells), and back: x with its free cells set
+const picker =
+  ({ freeCells }) =>
+  (d) =>
+    Float64Array.from(freeCells, (e) => d[e]);
+const placer =
+  ({ freeCells }) =>
+  (x, xf) => {
+    const next = Float64Array.from(x);
+    freeCells.forEach((e, k) => {
+      next[e] = xf[k];
     });
-    // A sharper projection magnifies each change, so the move limit shrinks with it (else the design flickers)
-    const limit = move * Math.min(1, 2 / beta) * (phase ? 0.5 : 1);
-    if (lightest) {
-      const others = copies
-          .slice(1)
-          .map((eta, k) => m.evaluate(x, beta, { multipliers: multipliers[k + 1], eta }).stress),
-        all = [stress, ...others];
-      const used = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
-        d = pick(
-          all.reduce((t, c) => {
-            for (let e = 0; e < cells; e++) t[e] += c.d[e];
-            return t;
-          }, new Float64Array(cells)),
-        ),
-        dvf = pick(dv);
-      const J = all.reduce((t, c) => t + c.J, 0);
-      history.push(used);
-      peak = Math.max(...all.map((c) => c.peak));
-      // Settled at full sharpness when the material used has stopped changing (within 0.2% over 100 steps) and the
-      // limit holds (within 2%): this design, as just analysed. Then sharpened, as above, unless no projection is asked
-      if (
-        !phase &&
-        beta >= betaMax &&
-        sinceBeta > 100 &&
-        Math.abs(history.at(-101) - used) <= 0.002 * used &&
-        peak <= spec.stress * 1.02
-      ) {
-        converged = true;
-        if (!sharpen.length) break;
-        phase = true;
-        best = { x: Float64Array.from(x), beta, grey: grey(m.physical(x, beta), passive) };
-        beta = sharpen[0];
-        sinceBeta = 0;
-        continue;
-      }
-      if (phase && peak <= spec.stress * 1.02) {
-        const gr = grey(m.physical(x, beta), passive);
-        // Sharpened: crisp, and within the limit (this design, as just analysed)
-        if (gr < GREY) {
-          best = null;
-          break;
-        }
-        if (gr < best.grey) best = { x: Float64Array.from(x), beta, grey: gr };
-      }
-      xf.set(pick(x));
-      mmaStep(
-        xf,
-        used + J,
-        dvf.map((v, k) => v / inSpace + d[k]),
-        [],
-        [],
-        limit,
-      );
-      xnew.set(x);
-      freeCells.forEach((e, k) => {
-        xnew[e] = xf[k];
-      });
-      if (step % INNER === 0 && !phase) {
-        multipliers.forEach((mu, c) => {
-          mu.lam.forEach((l, k) => {
-            for (let j = 0; j < l.length; j++) l[j] += mu.mu * all[c].h[k][j];
-          });
-          mu.mu = Math.min(1.1 * mu.mu, 1e4);
-        });
-      }
-    } else if (mechanism) {
-      history.push(mech.travel);
-      // The dilated copy's material, kept to a target that puts the design as made at the volume asked for (the
-      // target follows the ratio of the two, re-measured every DILATE_EVERY steps)
-      const usedD = m.physical(x, beta, DILATE).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0),
-        dvD = m.volumeGradient(x, beta, DILATE);
-      if (step % DILATE_EVERY === 1) {
-        const usedI = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0);
-        targetD = (target * usedD) / Math.max(usedI, 1e-9);
-      }
-      if (worst) {
-        // The eroded copy's travel (already analysed), then the design as made's and the dilated copy's
-        const evs = [
-            { mechanism: mech, stress },
-            m.evaluate(x, beta, { multipliers: synthM?.[1], limits: synth }),
-            m.evaluate(x, beta, { eta: DILATE, multipliers: synthM?.[2], limits: synth }),
-          ],
-          three = evs.map((v) => v.mechanism);
-        // Under a stress limit (da Silva, Beck and Sigmund 2019): each copy's limits on every cell, kept by an augmented
-        // Lagrangian added to z, as the lightest layout's are
-        const Jm = synth ? evs.reduce((t, v) => t + v.stress.J, 0) : 0,
-          dJ = synth
-            ? evs.reduce((t, v) => {
-                for (let e = 0; e < cells; e++) t[e] += v.stress.d[e];
-                return t;
-              }, new Float64Array(cells))
-            : new Float64Array(cells);
-        if (synth) {
-          peak = Math.max(...evs.map((v) => v.stress.peak));
-          madePeak = evs[1].stress.peak;
-        }
-        if (!scaleT) {
-          start = Math.max(...three.map((t) => Math.abs(t.travel)));
-          scaleT = start || 1;
-          xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT;
-        }
-        xz.set(pick(x));
-        const grad = (d, last) => {
-          const g = new Float64Array(n + 1);
-          g.set(pick(d));
-          g[n] = last;
-          return g;
-        };
-        const dvz = new Float64Array(n + 1);
-        dvz.set(pick(dvD).map((v) => v / targetD));
-        mmaStep(
-          xz,
-          xz[n] + Jm,
-          grad(dJ, 1),
-          [...three.map((t) => -t.travel / scaleT - xz[n]), usedD / targetD - 1],
-          [
-            ...three.map((t) =>
-              grad(
-                t.d.map((v) => -v / scaleT),
-                -1,
-              ),
-            ),
-            dvz,
-          ],
-          limit,
-        );
-        xf.set(xz.subarray(0, n));
-        history[history.length - 1] = Math.min(...three.map((t) => t.travel));
-        if (synth && step % INNER === 0)
-          synthM.forEach((mu, c) => {
-            mu.lam.forEach((l, k) => {
-              for (let j = 0; j < l.length; j++) l[j] += mu.mu * evs[c].stress.h[k][j];
-            });
-            mu.mu = Math.min(1.1 * mu.mu, 1e4);
-          });
-      } else {
-        // (minimising −travel over the first step's, as the worst of three does, so the objective is about 1 whatever
-        // the part's units, stiffness and force, as the volume constraint is)
-        if (!scaleT) {
-          start = Math.abs(mech.travel);
-          scaleT = start || 1;
-        }
-        xf.set(pick(x));
-        mmaStep(
-          xf,
-          -mech.travel / scaleT,
-          pick(mech.d).map((v) => -v / scaleT),
-          [usedD / targetD - 1],
-          [pick(dvD).map((v) => v / targetD)],
-          limit,
-        );
-      }
-      xnew.set(x);
-      freeCells.forEach((e, k) => {
-        xnew[e] = xf[k];
-      });
-    } else if (vent) {
-      history.push(compliance);
-      if (step === 1) {
-        c0 = compliance;
-        heat0 = heat.value;
-      }
-      const used = m.physical(x, beta).reduce((s, v) => s + v, 0),
-        cap = VENT * heat0;
-      xf.set(pick(x));
-      mmaStep(
-        xf,
-        compliance / c0,
-        pick(dc).map((v) => v / c0),
-        [used / target - 1, heat.value / cap - 1],
-        [pick(dv).map((v) => v / target), pick(heat.d).map((v) => v / cap)],
-        limit,
-      );
-      xnew.set(x);
-      freeCells.forEach((e, k) => {
-        xnew[e] = xf[k];
-      });
-    } else {
-      history.push(compliance);
-      // Optimality criteria: scale each cell by √(−dc/dv/λ), within the move limit, finding λ by bisection so the
-      // physical densities fill exactly the volume
+    return next;
+  };
+// A sharper projection magnifies each change, so the move limit shrinks with it (else the design flickers)
+const moveLimit = (move, beta) => move * Math.min(1, 2 / beta);
+// Steps until the step count runs out
+const counted = (spec) => ({ running: (s) => s.step < spec.steps, steps: () => spec.steps });
+
+// After a step, for every strategy but the lightest layout: sharpen (double the projection's steepness) when the design
+// settles or every 50 steps, until it's at its sharpest; then done when nothing moves, or at full sharpness the figure
+// has stopped improving (within 0.1% over 10 steps)
+function settles({ spec, tol }) {
+  const betaMax = spec.projection ? 16 : 1;
+  return (s, change, r) => {
+    if (s.beta < betaMax && (change < tol || s.sinceBeta >= 50)) return { beta: s.beta * 2 };
+    const latest = s.history.at(-1);
+    const settled =
+      spec.projection &&
+      s.history.length > 10 &&
+      s.beta >= betaMax &&
+      s.sinceBeta > 10 &&
+      Math.abs(s.history.at(-11) - latest) <= 1e-3 * Math.abs(latest);
+    // (a mechanism under a limit stops only once the design as made keeps to it: its travel can settle first, and where
+    // it stops then rests on the floating point of the machine it runs on, 9% over on one, within the limit on another)
+    if (s.beta >= betaMax && (change < tol || settled) && (r.madePeak == null || r.madePeak <= spec.stress * 1.02))
+      return { converged: true, stop: true };
+    return {};
+  };
+}
+
+// The stiffest part that fills the volume, by the optimality criteria: scale each cell by √(−dc/dv/λ), within the move
+// limit, finding λ by bisection so the physical densities fill exactly the volume
+function optimalityCriteria(ctx) {
+  const { spec, m, cells, passive, target, kept, free, move } = ctx,
+    tried = new Float64Array(cells); // the last design the bisection analysed
+  return {
+    initial: (target - kept) / free,
+    ...counted(spec),
+    next: settles(ctx),
+    step({ x, beta }) {
+      const { compliance, dc, dv } = m.evaluate(x, beta),
+        limit = moveLimit(move, beta),
+        xnew = new Float64Array(cells);
       let lo = 0,
         hi = 1e9,
         triedFilled = NaN;
@@ -438,123 +379,315 @@ function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, m
         if (triedFilled > target) lo = mid;
         else hi = mid;
       }
-    }
-    change = 0;
-    for (let e = 0; e < cells; e++) change = Math.max(change, Math.abs(xnew[e] - x[e]));
-    x.set(xnew);
-    onStep?.({
-      step,
-      steps: phase ? step + SHARP.slice(level).reduce((t, k) => t + k, 0) - sinceBeta : spec.steps,
-      compliance,
-      change,
-      beta,
-      density: m.physical(x, beta),
-      ...(lightest ? { stress: peak, volume: history.at(-1) } : {}),
-      ...(mechanism ? { travel: mech.travel } : {}),
-    });
-    if (lightest) {
-      // Sharper every 25 rounds of the multipliers; in the sharpening phase, every SHARP steps
-      if (!phase && beta < betaMax && sinceBeta >= 25 * INNER) {
-        beta *= 2;
-        sinceBeta = 0;
-      } else if (phase && sinceBeta >= SHARP[level] && level < sharpen.length - 1) {
-        beta = sharpen[++level];
-        sinceBeta = 0;
-      }
-      continue;
-    }
-    // Sharpen: double the projection's steepness when the design settles (or every 50 steps), until it's at its sharpest
-    if (beta < betaMax && (change < tol || sinceBeta >= 50)) {
-      beta *= 2;
-      sinceBeta = 0;
-      continue;
-    }
-    // Done when nothing moves, or at full sharpness the compliance has stopped improving (within 0.1% over 10 steps)
-    const latest = mechanism ? history.at(-1) : compliance;
-    const settled =
-      spec.projection &&
-      history.length > 10 &&
-      beta >= betaMax &&
-      sinceBeta > 10 &&
-      Math.abs(history.at(-11) - latest) <= 1e-3 * Math.abs(latest);
-    // (a mechanism under a limit stops only once the design as made keeps to it: its travel can settle first, and where
-    // it stops then rests on the floating point of the machine it runs on, 9% over on one, within the limit on another)
-    if (beta >= betaMax && (change < tol || settled) && (madePeak == null || madePeak <= spec.stress * 1.02)) {
-      converged = true;
-      break;
-    }
-  }
-  // Sharpened without getting both crisp and within the limit: the least grey design of the phase that kept the limit
-  // (the settled design at the least)
-  if (best) {
-    x.set(best.x);
-    beta = best.beta;
-  }
-  // The final design, analysed as it is
-  const final = m.evaluate(x, beta, { all: true }),
-    phys = Float64Array.from(m.physical(x, beta));
-  // (the eroded and dilated copies' travels and, under a limit, peaks too, each on its own cells: what the design does
-  // if it is made a little thin or a little thick)
-  if (mechanism && final.mechanism) {
-    final.mechanism.copies = {
-      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).mechanism.travel,
-      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).mechanism.travel,
-    };
-    m.physical(x, beta);
-  }
-  if (final.stress && (lightest || synth)) {
-    final.stress.copies = {
-      eroded: m.evaluate(x, beta, { all: true, eta: ERODE }).stress.peak,
-      dilated: m.evaluate(x, beta, { all: true, eta: DILATE }).stress.peak,
-    };
-    m.physical(x, beta);
-  }
-  // How grey it is, and under a stress limit, the peak of the part as drawn; a grey stress-limited result is a blurred
-  // part, whose peak the part drawn from it need not keep to
-  const greyShare = grey(phys, passive),
-    drawn = final.stress ? m.drawn(x, beta) : null;
-  const warnings =
-    final.stress && greyShare > GREY
-      ? [
-          `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(asked)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
-        ]
-      : [];
-  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
-  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
-  const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
-  // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
-  const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
-  if (still)
-    warnings.push(
-      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
-    );
-  m.physical(x, beta);
-  // (the final physical call is after evaluate's, so unsupported comes from the evaluation of this design)
+      return { figure: compliance, compliance, x: xnew };
+    },
+  };
+}
+
+// Voids prevented: by the method of moving asymptotes, the stiffest part (compliance over the first step's) that fills
+// the volume and keeps its virtual temperature under VENT times the first step's, the even spread, where nothing is
+// enclosed. (VENT is a choice, an estimate: in a 12 mm cube of cells, all empty is 5.4, a hollow box 6180 and the same
+// box with a 2 × 2 hole 46 (test); on the 12 × 12 × 20 twist the even spread is 21, so the cap is 214. Ten times keeps
+// an enclosed void out with room to spare for open pockets)
+function ventedStiffest(ctx) {
+  const { spec, m, target, kept, free, move } = ctx,
+    n = ctx.freeCells.length,
+    pick = picker(ctx),
+    place = placer(ctx),
+    mmaStep = mma({ n, m: 2, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) }),
+    xf = new Float64Array(n);
+  let c0 = 0,
+    heat0 = 0;
   return {
-    density: phys,
-    compliance: final.compliance,
-    cases: final.cases,
-    unsupported: final.unsupported,
-    ...(final.mechanism
-      ? {
-          mechanism: {
-            travel: final.mechanism.travel,
-            input: final.mechanism.input,
-            advantage: final.mechanism.travel / (final.mechanism.input || 1),
-            ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
-            firstTravel: start,
-            barelyMoves: still,
-          },
+    initial: (target - kept) / free,
+    ...counted(spec),
+    next: settles(ctx),
+    step({ x, beta, step }) {
+      const { compliance, dc, dv, heat } = m.evaluate(x, beta),
+        limit = moveLimit(move, beta);
+      if (step === 1) {
+        c0 = compliance;
+        heat0 = heat.value;
+      }
+      const used = m.physical(x, beta).reduce((s, v) => s + v, 0),
+        cap = VENT * heat0;
+      xf.set(pick(x));
+      mmaStep(
+        xf,
+        compliance / c0,
+        pick(dc).map((v) => v / c0),
+        [used / target - 1, heat.value / cap - 1],
+        [pick(dv).map((v) => v / target), pick(heat.d).map((v) => v / cap)],
+        limit,
+      );
+      return { figure: compliance, compliance, x: place(x, xf) };
+    },
+  };
+}
+
+// A mechanism's material, measured on its dilated copy and kept to a target that puts the design as made at the
+// volume asked for (the target follows the ratio of the two, re-measured every DILATE_EVERY steps). Each mechanism
+// strategy makes its own
+function dilatedVolume({ m, passive, target }) {
+  let targetD = target;
+  return (x, beta, step) => {
+    const usedD = m.physical(x, beta, DILATE).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0),
+      dvD = m.volumeGradient(x, beta, DILATE);
+    if (step % DILATE_EVERY === 1) {
+      const usedI = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0);
+      targetD = (target * usedD) / Math.max(usedI, 1e-9);
+    }
+    return { usedD, dvD, targetD };
+  };
+}
+
+// A mechanism: the method of moving asymptotes maximising the output's travel (minimising −travel) under the volume.
+// It is optimised robustly (after Wang, Lazarov and Sigmund 2011): its travel on an eroded copy of the design
+// (threshold ERODE), its volume on a dilated one (DILATE), the design as made between them. A hinge that survives
+// erosion has real width, so no hinge is a point. (The design as made is stiffer than the eroded copy it's optimised
+// on, by a hinge width's worth; robust, the worst of the three copies is optimised instead: worstOfThree, below.) Its travel
+// is over the first step's, as the worst of three's is, so the objective is about 1 whatever the part's units,
+// stiffness and force, as the volume constraint is
+function mechanismTravel(ctx) {
+  const { spec, m, target, kept, free, move } = ctx,
+    n = ctx.freeCells.length,
+    pick = picker(ctx),
+    place = placer(ctx),
+    volume = dilatedVolume(ctx),
+    mmaStep = mma({ n, m: 1, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) }),
+    xf = new Float64Array(n);
+  // (the first step's travel, either way, and the scale the objective is divided by: that or 1 mm)
+  let scaleT = 0,
+    start = 0;
+  return {
+    initial: (target - kept) / free,
+    ...counted(spec),
+    next: settles(ctx),
+    firstTravel: () => start,
+    step({ x, beta, step }) {
+      const { compliance, mechanism: mech } = m.evaluate(x, beta, { eta: ERODE }),
+        limit = moveLimit(move, beta),
+        { usedD, dvD, targetD } = volume(x, beta, step);
+      if (!scaleT) {
+        start = Math.abs(mech.travel);
+        scaleT = start || 1;
+      }
+      xf.set(pick(x));
+      mmaStep(
+        xf,
+        -mech.travel / scaleT,
+        pick(mech.d).map((v) => -v / scaleT),
+        [usedD / targetD - 1],
+        [pick(dvD).map((v) => v / targetD)],
+        limit,
+      );
+      return { figure: mech.travel, compliance, report: { travel: mech.travel }, x: place(x, xf) };
+    },
+  };
+}
+
+// A robust mechanism: the least of the three copies' travels maximised by the bound formulation (Bendsøe, Olhoff and
+// Taylor 1983; as in Wang, Lazarov and Sigmund 2011): one more variable, z, is minimised under −travel ≤ z for each
+// copy (travels over the first step's, so z is about 1), so the copy that moves least is always the one improved.
+// Under a stress limit (da Silva, Beck and Sigmund 2019): each copy's limits on every cell, kept by an augmented
+// Lagrangian added to z, as the lightest layout's are, its multipliers raised every INNER steps
+function worstOfThree(ctx) {
+  const { spec, m, cells, target, kept, free, move } = ctx,
+    n = ctx.freeCells.length,
+    pick = picker(ctx),
+    place = placer(ctx),
+    volume = dilatedVolume(ctx),
+    Z = 100,
+    mmaStep = mma({
+      n: n + 1,
+      m: 4,
+      xmin: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 0 : -Z)),
+      xmax: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 1 : Z)),
+    }),
+    xz = new Float64Array(n + 1);
+  const synth = spec.stress > 0,
+    synthM = synth ? [0, 1, 2].map(() => ({ lam: [new Float64Array(m.limits)], mu: 1 })) : null;
+  let scaleT = 0,
+    start = 0;
+  const grad = (d, last) => {
+    const g = new Float64Array(n + 1);
+    g.set(pick(d));
+    g[n] = last;
+    return g;
+  };
+  return {
+    initial: (target - kept) / free,
+    ...counted(spec),
+    next: settles(ctx),
+    firstTravel: () => start,
+    step({ x, beta, step }) {
+      // The eroded copy's travel, then the design as made's and the dilated copy's
+      const {
+          compliance,
+          mechanism: mech,
+          stress,
+        } = m.evaluate(x, beta, { multipliers: synthM?.[0], eta: ERODE, limits: synth }),
+        limit = moveLimit(move, beta),
+        { usedD, dvD, targetD } = volume(x, beta, step);
+      const evs = [
+          { mechanism: mech, stress },
+          m.evaluate(x, beta, { multipliers: synthM?.[1], limits: synth }),
+          m.evaluate(x, beta, { eta: DILATE, multipliers: synthM?.[2], limits: synth }),
+        ],
+        three = evs.map((v) => v.mechanism);
+      const Jm = synth ? evs.reduce((t, v) => t + v.stress.J, 0) : 0,
+        dJ = synth
+          ? evs.reduce((t, v) => {
+              for (let e = 0; e < cells; e++) t[e] += v.stress.d[e];
+              return t;
+            }, new Float64Array(cells))
+          : new Float64Array(cells);
+      if (!scaleT) {
+        start = Math.max(...three.map((t) => Math.abs(t.travel)));
+        scaleT = start || 1;
+        xz[n] = -Math.min(...three.map((t) => t.travel)) / scaleT;
+      }
+      xz.set(pick(x));
+      const dvz = new Float64Array(n + 1);
+      dvz.set(pick(dvD).map((v) => v / targetD));
+      mmaStep(
+        xz,
+        xz[n] + Jm,
+        grad(dJ, 1),
+        [...three.map((t) => -t.travel / scaleT - xz[n]), usedD / targetD - 1],
+        [
+          ...three.map((t) =>
+            grad(
+              t.d.map((v) => -v / scaleT),
+              -1,
+            ),
+          ),
+          dvz,
+        ],
+        limit,
+      );
+      if (synth && step % INNER === 0)
+        raise(
+          synthM,
+          evs.map((v) => v.stress),
+        );
+      return {
+        figure: Math.min(...three.map((t) => t.travel)),
+        compliance,
+        report: { travel: mech.travel },
+        x: place(x, xz.subarray(0, n)),
+        // (the design as made's peak: the run stops only once it keeps to the limit, see settles)
+        madePeak: synth ? evs[1].stress.peak : null,
+      };
+    },
+  };
+}
+
+// Raise each copy's stress multipliers (λ += μ h) and grow its penalty (μ × 1.1, at most 10⁴), from its stress limits
+// as last analysed (one for each copy, in the same order)
+function raise(multipliers, stresses) {
+  multipliers.forEach((mu, c) => {
+    mu.lam.forEach((l, k) => {
+      for (let j = 0; j < l.length; j++) l[j] += mu.mu * stresses[c].h[k][j];
+    });
+    mu.mu = Math.min(1.1 * mu.mu, 1e4);
+  });
+}
+
+// The lightest layout: the method of moving asymptotes on the material used plus the stress limits' augmented
+// Lagrangian term, its multipliers raised every INNER steps and its penalty grown. Robust (da Silva, Beck and Sigmund
+// 2019): the limits hold on the eroded and dilated copies as well as the design as made, each with its own
+// multipliers; the material made least is that of the design as made.
+// It settles at a sharpness of 8 with about a third of its cells still grey, so its peak stress is a blurred part's.
+// Once it has settled, a sharpening phase follows: the projection at each of SHARPEN in turn, up to SHARP steps each,
+// the multipliers held and the move limit halved, until under GREY of the design cells are grey and the limit holds. If
+// no design does both, the least grey one that holds the limit is kept (the settled one at the least). A run stopped by
+// its step count before it settled is left as it is. The sharpening phase runs its own steps, past the step count if
+// need be
+function lightestLayout(ctx) {
+  const { spec, m, cells, passive, inSpace, move } = ctx,
+    n = ctx.freeCells.length,
+    pick = picker(ctx),
+    place = placer(ctx),
+    betaMax = spec.projection ? 8 : 1,
+    sharpen = spec.projection ? SHARPEN : [],
+    mmaStep = mma({ n, m: 0, xmin: new Float64Array(n), xmax: new Float64Array(n).fill(1) }),
+    xf = new Float64Array(n);
+  const copies = spec.robust ? [ETA_MADE, DILATE, ERODE] : [ETA_MADE],
+    multipliers = copies.map(() => ({
+      lam: spec.loads.filter((l) => l.weight > 0).map(() => new Float64Array(m.limits)),
+      mu: 10,
+    }));
+  let phase = false,
+    level = 0,
+    best = null;
+  return {
+    initial: 0.5,
+    running: (s) => (phase ? !(level === sharpen.length - 1 && s.sinceBeta >= SHARP[level]) : s.step < spec.steps),
+    steps: (s) => (phase ? s.step + SHARP.slice(level).reduce((t, k) => t + k, 0) - s.sinceBeta : spec.steps),
+    step({ x, beta, step, sinceBeta, history }) {
+      const { compliance, dv, stress } = m.evaluate(x, beta, { multipliers: multipliers[0] }),
+        limit = moveLimit(move, beta) * (phase ? 0.5 : 1);
+      const others = copies
+          .slice(1)
+          .map((eta, k) => m.evaluate(x, beta, { multipliers: multipliers[k + 1], eta }).stress),
+        all = [stress, ...others];
+      const used = m.physical(x, beta).reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
+        d = pick(
+          all.reduce((t, c) => {
+            for (let e = 0; e < cells; e++) t[e] += c.d[e];
+            return t;
+          }, new Float64Array(cells)),
+        ),
+        dvf = pick(dv);
+      const J = all.reduce((t, c) => t + c.J, 0),
+        peak = Math.max(...all.map((c) => c.peak)),
+        record = { figure: used, compliance, report: { stress: peak, volume: used } };
+      // Settled at full sharpness when the material used has stopped changing (within 0.2% of what it was 100 steps
+      // before) and the limit holds (within 2%): this design, as just analysed. Then sharpened, as above, unless no
+      // projection is asked
+      if (
+        !phase &&
+        beta >= betaMax &&
+        sinceBeta > 100 &&
+        Math.abs(history.at(-100) - used) <= 0.002 * used &&
+        peak <= spec.stress * 1.02
+      ) {
+        if (!sharpen.length) return { ...record, converged: true, stop: true };
+        phase = true;
+        best = { x: Float64Array.from(x), beta, grey: grey(m.physical(x, beta), passive) };
+        return { ...record, converged: true, beta: sharpen[0] };
+      }
+      if (phase && peak <= spec.stress * 1.02) {
+        const gr = grey(m.physical(x, beta), passive);
+        // Sharpened: crisp, and within the limit (this design, as just analysed)
+        if (gr < GREY) {
+          best = null;
+          return { ...record, stop: true };
         }
-      : {}),
-    ...(final.stress ? { stress: { ...stressReport(spec, final), drawn } } : {}),
-    grey: greyShare,
-    ...(warnings.length ? { warnings } : {}),
-    volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
-    steps: step,
-    converged,
-    history,
-    seconds: (Date.now() - started) / 1000,
+        if (gr < best.grey) best = { x: Float64Array.from(x), beta, grey: gr };
+      }
+      xf.set(pick(x));
+      mmaStep(
+        xf,
+        used + J,
+        dvf.map((v, k) => v / inSpace + d[k]),
+        [],
+        [],
+        limit,
+      );
+      if (step % INNER === 0 && !phase) raise(multipliers, all);
+      return { ...record, x: place(x, xf) };
+    },
+    // Sharper every 25 rounds of the multipliers; in the sharpening phase, every SHARP steps
+    next(s) {
+      if (!phase && s.beta < betaMax && s.sinceBeta >= 25 * INNER) return { beta: s.beta * 2 };
+      if (phase && s.sinceBeta >= SHARP[level] && level < sharpen.length - 1) return { beta: sharpen[++level] };
+      return {};
+    },
+    // Sharpened without getting both crisp and within the limit: the least grey design of the phase that kept the
+    // limit (the settled design at the least)
+    finish: () => best,
   };
 }
 
