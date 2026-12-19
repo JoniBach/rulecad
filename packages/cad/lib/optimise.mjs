@@ -127,7 +127,10 @@ async function readOne(project, ref, link) {
   const uses = [...new Set([...(p.uses || []), p.material])];
   let values;
   try {
-    ({ values } = resolve({ uses, variables: p.variables || {} }, { set: variant ? p.variants[variant] : {} }));
+    ({ values } = resolve(
+      { uses, variables: p.variables || {} },
+      { set: variant ? p.variants[variant] : {}, project },
+    ));
   } catch (e) {
     throw located(e, file, 'var');
   }

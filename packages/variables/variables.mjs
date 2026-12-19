@@ -452,6 +452,8 @@ const couldBe = (src, sets) => {
   return !t.some((k, i) => i > 0 && operand(k) && operand(t[i - 1]));
 };
 
+/** The name a design gives the printer its project prints on, whichever that is: printer.line (resolve's printer option) */
+export const PRINTER = 'printer';
 // resolve(object, { sets, set }) -> { values, entries }
 //   values:  { stem_arm: 1.27, x1c: { line: 0.42, … }, mx: { … } } for the design's main()
 //   entries: every variable and every rule in the sets used, with its resolved value, for checks and the rules
@@ -470,26 +472,44 @@ const couldBe = (src, sets) => {
 /**
  * Every variable's value, and an entry for each variable and rule for checks and rule cards.
  * @param {DesignObject} object
- * @param {{ sets?: Record<string, RuleSet>, set?: Record<string, number | string>, display?: Record<string, number | string>, load?: (name: string) => RuleSet }} [options]
+ * printer: the name of the rule set "printer" stands for, where uses names it (the project's printer, as x1c): its rules
+ * are then read as printer.<rule>, and the design reads them as values.printer. A set handed in as sets.printer wins.
+ * @param {{ sets?: Record<string, RuleSet>, set?: Record<string, number | string>, display?: Record<string, number | string>, load?: (name: string) => RuleSet, printer?: string }} [options]
  * @returns {{ values: Record<string, any>, entries: Entry[], deps: Record<string, string[]> }} deps: each name with the names its own expression reads
  */
-export function resolve(object, { sets = {}, set = {}, display = {}, load } = {}) {
+export function resolve(object, { sets = {}, set = {}, display = {}, load, printer } = {}) {
   // Names are looked up as an object's own, never inherited: a name nobody defined (toString) is unknown, not
   // whatever every object happens to carry (and __proto__, constructor and prototype are refused as names: sameNames)
   const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
   const ruleSets = Object.fromEntries(
     (object.uses || []).map((u) => {
-      const s = own(sets, u) || (load ? load(u) : null);
+      // "printer" names the printer the caller says (a project's), read as printer.<rule>: unless a set of that name
+      // is handed in, which is read as it is
+      const alias = u === PRINTER && !own(sets, u);
+      if (alias && printer == null)
+        throw fail(
+          'rules.missing',
+          `"${PRINTER}" in uses names the project's printer, and none was named: give the printer option (the name of its rule set, as x1c), or hand a set in as sets.${PRINTER}`,
+          'uses',
+        );
+      const s = alias ? own(sets, printer) || (load ? load(printer) : null) : own(sets, u) || (load ? load(u) : null);
       if (!s)
-        throw fail('rules.missing', `no rule set "${u}" (hand it in as sets.${u}, or give a load function)`, 'uses');
+        throw fail(
+          'rules.missing',
+          alias
+            ? `no rule set "${printer}" for the printer that "${PRINTER}" names (hand it in as sets.${printer}, or give a load function)`
+            : `no rule set "${u}" (hand it in as sets.${u}, or give a load function)`,
+          'uses',
+        );
       if (typeof s.then === 'function')
         throw fail(
           'rules.async',
           `the load function gave a promise for "${u}": load must return the rule set itself (fetch it first, and hand it in as sets.${u})`,
           'uses',
         );
-      if (!s.rules || typeof s.rules !== 'object') throw fail('rules.shape', `rule set "${u}" has no "rules"`, 'uses');
-      return [s.name || u, s];
+      if (!s.rules || typeof s.rules !== 'object')
+        throw fail('rules.shape', `rule set "${alias ? printer : u}" has no "rules"`, 'uses');
+      return [alias ? PRINTER : s.name || u, s];
     }),
   );
   const vars = object.variables || {};

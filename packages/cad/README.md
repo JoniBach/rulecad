@@ -23,7 +23,7 @@ it fits, in about twenty minutes. This page is the reference. [The worked exampl
 measured into rules, an optimised arm, a board, and a mechanism printed flat, each tested as written.
 
 ```
-rules/                     shared facts, one file per set: x1c.json (printer), mx.json (Cherry MX). A set from
+rules/                     shared facts, one file per set: x1c.json (the printer), mx.json (Cherry MX). A set from
                            @rulecad/rules is copied here the first time a design uses it: yours to keep and correct
                            (cad rules update <set> takes the kit's later corrections; see The workspace)
 projects/<project>/
@@ -94,7 +94,7 @@ npx cad remove bench/rig x1 --with-refs                                      # a
 |---|---|
 | `cad new <project> [--title] [--description] [--material] [--printer]` | `project.json`, PLA unless told; refused if it is there, or the printer has no rule set |
 | `cad set <project> field=value …` | A project's title, description, material, printer or `filaments.<name>.slot`; its objects are kept by `cad new <project>/<object>` |
-| `cad new <project>/<assembly> --assembly [--title] [--frame <kind> --inside x,y,z --profile <set> --join … --fitting … --feet … --caps …] [field=value …]` | An assembly, empty or a generated frame, expanded and checked before it is written, with the project's printer in its `uses` (`"uses": ["x1c"]`), so a range can read the printer's rules (`--max x1c.fit`); its project too, where there is none. A kind other than fit is refused (a mechanism is a fit with joints, a plate is written by `cad plates`) |
+| `cad new <project>/<assembly> --assembly [--title] [--frame <kind> --inside x,y,z --profile <set> --join … --fitting … --feet … --caps …] [field=value …]` | An assembly, empty or a generated frame, expanded and checked before it is written, with the project's printer in its `uses` (`"uses": ["printer"]`), so a range can read the printer's rules (`--max printer.fit`), whichever printer the project names; its project too, where there is none. A kind other than fit is refused (a mechanism is a fit with joints, a plate is written by `cad plates`) |
 | `cad add fit\|joint\|item\|beam\|loop\|pose\|fasten\|join\|guide\|load\|wire <project>/<assembly> --option … [field=value …]` | An entry, any field as `field=value` (`motor.model=nema17` nests); every name it gives checked against the assembly's items, a generated frame's beams included, and an item's object against the project's. A pose takes its name as `--name open` or `id=open`, then its joints' values (`hinge=90`) |
 | `cad set <project>/<assembly> <address>=<value> …` | A field. An address is an entry's id and a field (`x1.at`, `hinge.max`), an entry by its place (`joins.3.kind`, `fits.0.min`), or a field of the assembly's own (`title`, `frame.join`, `task.speed`); a key with a dot in it goes in brackets and quotes (`frame.supports["z1.a"]`) |
 | `cad move <project>/<assembly> <id> --at x,y,z \| --to <address> [--rotate x,y,z]` | An item to a point or an address (a beam placed by its ends moves both ends, as one), or a guide to another face (`--to x4.top`) or along its own (`--at 40`) |
@@ -129,7 +129,7 @@ frame's own fields, or write it out with `cad frame <ref> --expand` first.
 | `frame.refused` | A generated frame the generator refuses (a portal with nothing holding its feet, an end-tap join its profile cannot take) |
 | `edit.address`, `edit.ambiguous`, `edit.generated` | An address nothing has, an id two lists share, a generated frame's part |
 | `edit.object` | An item's object, variant or assembly the project does not have (`no object "bsae" in boardbox (did you mean "base"?)`) |
-| `edit.rule` | A number cad check could not read: a name that is no item and no rule set in `uses` (`"abc"`, or `x1c.fit` where `uses` leaves out x1c), a rule its set does not have (`x1c has no rule "lift"`), or a value outside the field's bounds once worked out (a mass of `0 - x1c.layer`). Taking a set out of `uses` that an entry reads is refused the same way |
+| `edit.rule` | A number cad check could not read: a name that is no item and no rule set in `uses` (`"abc"`, or `printer.fit` where `uses` leaves out printer), a rule its set does not have (`printer has no rule "lift"`), or a value outside the field's bounds once worked out (a mass of `0 - printer.layer`). Taking a set out of `uses` that an entry reads is refused the same way |
 | `edit.build` | What the build's own first steps refuse, as cad check would: a guide's stretch past its beam's end, a join of a kind there is none of. A step that needs a number only the build knows (an item's value) is left to cad check |
 | `var.unknown`, `var.referenced` | `cad remove <project>/<object> <variable>` of a variable that is not there, or one something reads (each listed in `refs`) |
 | `edit.part`, `edit.incomplete`, `edit.duplicate` | A name that is not in the assembly, an entry missing what it needs, an id already taken. A name the build makes counts as there only where an entry makes it, by its exact pattern: a repeated item's copies (`key-0`, `key-0-3`), a mounted item's mount (`psu-mount`), a panel's clips, hinges, leaves, handle and catch, a levelling foot's pad, a join's fitting (`y1-x1-bracket`), a wire's clips, a guide's parts (`g1-carriage-1`) and joints (`g1-1`, `door-hinge`). So `rail-3` is no name where `rail` is one beam |
@@ -253,12 +253,20 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
 ## Variables
 
 ```json
-"slot_arm": { "value": "mx.slot_arm + x1c.hole_comp", "unit": "mm", "rule": "Cross slot arm: spec plus hole compensation",
+"slot_arm": { "value": "mx.slot_arm + printer.hole_comp", "unit": "mm", "rule": "Cross slot arm: spec plus hole compensation",
               "label": "Slot arm", "show": true, "interface": true }
 ```
 
 - `value`: a number, or arithmetic over numbers and names (`+ - * /`, brackets, `min`, `max`, `round`). Rule sets are
   `<namespace>.<rule>`; the object's own variables are bare names. Parsed, never evaluated as code.
+- **The printer:** `"uses": ["printer"]` reads the rule set of the printer the project prints on (`project.json`'s
+  `printer`, else `cad.config.json`'s) as `printer.<rule>` (`printer.line`, and `v.printer` in code), so one design
+  prints on any printer. A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as
+  it always has. The kit has `x1c` (Bambu Lab X1C), `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and
+  `ender3-v3` (Creality Ender-3 V3); only the X1C's holds figures measured on a print, and the others' are the makers'
+  published figures (the build volume, the nozzle) or estimates. `cad rules draft printer <name>` writes a set for
+  another printer, every figure the X1C's marked as an estimate to set; the guide
+  [Your printer](https://jonibach.github.io/rulecad/docs/your-printer/) takes it from there to measured figures.
 - **Other objects' numbers:** `"uses": ["macropad/pcb"]` reads another object as a rule set named after it:
   `pcb.board_w` in an expression, `v.pcb.board_w` in code. It gets the object's variables and, from a board, its
   outline (`board_x`, `board_y`, `board_w`, `board_d`) and, in code, where each of its parts is (`v.pcb.board_parts`),
@@ -398,7 +406,8 @@ npx cad diff keyboard/keycap 1.0.0 1.1.0
 ### Measurements: `cad measured`
 
 A figure measured on a test print goes back where the estimate was: `cad measured <project>/<assembly>
-x1c.hole_comp=0.15` writes it into the workspace's copy of the rule set as `measured`, with the date and `--source`,
+printer.hole_comp=0.15` writes it into the workspace's copy of the rule set (for `printer.`, the set of the printer
+the project prints on) as `measured`, with the date and `--source`,
 runs the assembly's checks before and after, and says what moved: each prediction with its figure before and after,
 and each other finding whose words changed (the lid's hole measures 3.5 mm, now 3.55 mm). A finding is paired with
 itself by its code and what it is about (the fasten, the fit's two parts, the join, the beam), so a fasten whose
@@ -406,7 +415,7 @@ screws come out in another order is still matched. A check's prediction is measu
 `task.accuracy=0.8`). Each figure goes into the project's ledger, `projects/<project>/ledger.jsonl`, against what was
 predicted; `cad history <project>/<assembly>` shows it.
 
-A slip of the pen is refused before anything is written: an empty figure (`x1c.fit=`), a figure of the other sign
+A slip of the pen is refused before anything is written: an empty figure (`printer.fit=`), a figure of the other sign
 from the one it replaces, and one under half or over twice it (a tenth to ten times, for an estimate, which is a
 guess the measurement is there to correct). A 0 goes in as typed for a figure a coupon in the kit measures, since
 the coupons step either side of the kit's figure and some start at 0 (the fixings coupon's nut slots). A figure that
@@ -423,7 +432,7 @@ fixings coupon (pilots, insert holes, nut pockets and slots, printed threads), t
 pins pressed and slipping, magnet pockets) and the slot coupon (tongues, carriers and printed slots for aluminium
 beams), each with its figure beside every feature, and a `MEASURE.md` that says how to read each row and the command
 that writes it back. A workspace that has the project already keeps it as it is. A coupon's figure needs no assembly:
-`cad measured x1c.pilot_m3=2.9` writes it the same way, keeps its row in the workspace's own ledger, `ledger.jsonl`
+`cad measured printer.pilot_m3=2.9` writes it the same way, into the set of the printer `cad.config.json` names,, keeps its row in the workspace's own ledger, `ledger.jsonl`
 (`cad history` alone shows it, `--strike` takes a row out), and has no checks to run either side; give an assembly
 first to see what it moves there. The source written names the coupon's `MEASURE.md` in your workspace
 (`projects/coupons/MEASURE.md`).
@@ -442,11 +451,11 @@ checks make. `--json` gives the same rows as data, and `--out MEASURE.md` keeps 
 
 ```sh
 npx cad measured home/lidded-box --table                 # what to measure
-npx cad measured home/lidded-box x1c.hole_comp=0.15 --source "fit bar, row 1"
-npx cad measured home/lidded-box x1c.fit=0.5 --force     # more than twice the 0.2 it replaces, and right
-npx cad measured home/lidded-box --strike 2026-12-01 x1c.fit
+npx cad measured home/lidded-box printer.hole_comp=0.15 --source "fit bar, row 1"
+npx cad measured home/lidded-box printer.fit=0.5 --force # more than twice the 0.2 it replaces, and right
+npx cad measured home/lidded-box --strike 2026-12-01 printer.fit
 npx cad coupons                                          # the coupons, in projects/coupons, with MEASURE.md
-npx cad measured x1c.pilot_m3=2.9                        # a coupon's figure, with no assembly
+npx cad measured printer.pilot_m3=2.9                    # a coupon's figure, with no assembly
 npx cad measured --export > measured.diff                # what you measured, to send to the kit
 ```
 
@@ -555,11 +564,11 @@ sheet to a checked box.
 other items' variables, so a keycap can sit exactly where its slot meets the switch stem:
 
 ```json
-{ "title": "Keycap on an MX switch", "kind": "fit", "uses": ["mx", "x1c"],
+{ "title": "Keycap on an MX switch", "kind": "fit", "uses": ["mx", "printer"],
   "requires": { "keycap": "^0.2.0" },
   "items": [ { "id": "switch", "object": "mx-switch" },
              { "id": "cap", "object": "keycap", "at": [0, 0, "switch.housing_top - cap.lift"] } ],
-  "fits": [ { "a": "cap.cap", "b": "switch.stem", "min": "-x1c.hole_comp", "max": "x1c.fit", "note": "Slot over the stem" } ] }
+  "fits": [ { "a": "cap.cap", "b": "switch.stem", "min": "-printer.hole_comp", "max": "printer.fit", "note": "Slot over the stem" } ] }
 ```
 
 - **fit** assemblies check how parts go together: no overlaps, and the closest gap for each `fit` within its range,
@@ -850,11 +859,11 @@ draws its hole or pocket from the printer's rules:
 
 `cad list` lists pins (printed, cut or bought) and magnets (bought) with their grams, and printed bolts among the
 printed parts; `cad order` names each on its step. A fastener given as text (`"fastener": "push pin"`) is listed as
-written, unchecked. The fits these rest on (`x1c.pin_press`, `pin_slip`, `magnet_press`, `magnet_glue`,
-`magnet_crush`, and a plastic's `strength_z`) are estimates until the holds coupon measures them (`x1c.snap_clearance`
+written, unchecked. The fits these rest on (`printer.pin_press`, `pin_slip`, `magnet_press`, `magnet_glue`,
+`magnet_crush`, and a plastic's `strength_z`) are estimates until the holds coupon measures them (the X1C's `snap_clearance`
 is measured, on the launcher's fit test plate, and the coupon measures it again for your printer):
 `cad coupons` adds it to your workspace with its `MEASURE.md` (rows 40 to 47), and `cad measured
-x1c.pin_press=<figure>` writes the result back, refusing a figure no fit of its kind can be.
+printer.pin_press=<figure>` writes the result back, refusing a figure no fit of its kind can be.
 
 ### Joints and poses
 
@@ -1964,7 +1973,7 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
 ```json
 {
   "title": "A lever",
-  "uses": ["m5", "x1c"],
+  "uses": ["m5", "printer"],
   "material": "pla",
   "thickness": 6, "cell": 1, "volume": 0.5, "filter": 2.5,
   "space": { "at": [60, 0], "size": [140, 40] },
@@ -2119,8 +2128,8 @@ A part made another way says so in place of `overhang` (one process to a problem
   `"voids": "prevented"` keeps every pocket open as the part is optimised (a virtual temperature, kept under a cap:
   an enclosed void runs hot); any a keep region walls in are still errors.
 
-Any problem can give `"feature"`, the thinnest member it makes, mm: for a printed part `"x1c.wall_min"`, the
-printer's two lines (0.84 mm). Where a cell is as wide, every member already is, and `cad optimise` says the grid
+Any problem can give `"feature"`, the thinnest member it makes, mm: for a printed part `"printer.wall_min"`, the
+printer's two lines (0.84 mm on the X1C). Where a cell is as wide, every member already is, and `cad optimise` says the grid
 holds it; up to three cells across, members narrower go as it optimises; wider is refused with the cells that would
 hold it.
 

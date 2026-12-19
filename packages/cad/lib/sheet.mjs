@@ -1480,6 +1480,47 @@ const sentence = (t) => {
 };
 export const draftParts = () => Object.keys(vocabulary().drafts || {});
 
+// The printer a draft printer set is shaped on: the kit's own X1C, which every check and coupon reads; and the rules
+// whose words are the X1C's own, said of any printer
+const PRINTER_SHAPE = 'x1c',
+  PRINTER_WORDS = {
+    nozzle: "The nozzle's diameter",
+    line: 'Line width for the nozzle, as the slicer draws it: walls are whole numbers of lines',
+  };
+/**
+ * A printer of your own: the kit's X1C set (packages/rules/x1c.json) with every figure a starting value marked
+ * estimate, its source saying to measure it, for a person to set from their printer's specification and the coupons.
+ * A rule that is an expression over the others (wall_min, "line * 2") keeps it, and what it says of itself.
+ * @param {string} name the new set's name, as the project's "printer" will name it
+ * @returns {object}
+ */
+export function draftPrinter(name) {
+  if (name === 'printer')
+    throw new Error(
+      "\"printer\" names whichever printer a project prints on, so it can't name a printer's rule set: give the printer's own name, as cad rules draft printer mk3s",
+    );
+  const kit = readSet(path.join(RULE_DIRS.at(-1), `${PRINTER_SHAPE}.json`)),
+    stamp = new Date().toISOString().slice(0, 10),
+    rules = {};
+  for (const [k, r] of Object.entries(kit.rules))
+    rules[k] =
+      typeof r.value === 'number'
+        ? {
+            value: r.value,
+            ...(r.unit != null ? { unit: r.unit } : {}),
+            rule: PRINTER_WORDS[k] ?? r.rule,
+            kind: 'estimate',
+            source: `DRAFT, the Bambu Lab X1C's figure (${r.kind}) as a start: set it from your printer's specification, or measure it with the coupons (docs/guides/your-printer.md), then give the source and the date`,
+            checked: stamp,
+          }
+        : { ...r };
+  return {
+    _doc: `A draft printer, ${name}, shaped on the kit's X1C set: every figure is the X1C's, marked estimate, until you set it for your printer. Put in its bed and nozzle from the maker's specification (kind spec, with the document and the date), then print the calibration coupons (cad new coupons, coupons/MEASURE.md) and write what you measure with cad measured printer.<rule>=<figure> (kind measured). Name it in your project: cad set <project> printer=${name}. Then cad rules check ${name}.`,
+    name,
+    rules,
+  };
+}
+
 /** Every figure a datasheet's text gives, as a rule set of estimates for a person to name and check. @returns {{ set: object, found: number }} */
 export function draftSet(name, file) {
   if (!fs.existsSync(file)) throw new Error(`no file ${file}`);

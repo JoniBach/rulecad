@@ -145,7 +145,10 @@ test('your own printer, and no extras configured', () => {
     fs.mkdirSync(path.join(ws, 'rules'));
     fs.writeFileSync(
       path.join(ws, 'rules/tiny.json'),
-      JSON.stringify({ name: 'tiny', rules: { bed: { value: 5 }, overhang: { value: 45 }, layer: { value: 0.2 } } }),
+      JSON.stringify({
+        name: 'tiny',
+        rules: { bed: { value: 5 }, overhang: { value: 45 }, layer: { value: 0.2 }, chamfer: { value: 0.4 } },
+      }), // (cad new's object reads printer.layer and printer.chamfer: #445)
     );
     cad('new', 'demo/block');
     cad.refused(/bigger than the 5 mm bed/, 'check', 'demo/block');

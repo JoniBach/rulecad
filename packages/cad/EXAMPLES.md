@@ -19,7 +19,7 @@ returns named parts; the `.json` says what each is for.
   "name": "tag",
   "title": "Name tag",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "Flat, legend up, on a brim that snaps off",
   "parts": {
@@ -30,11 +30,11 @@ returns named parts; the `.json` says what each is for.
   "variables": {
     "length": { "value": 50, "unit": "mm", "rule": "Room for a short name", "label": "Length", "show": true, "tweak": { "min": 30, "max": 90 } },
     "width": { "value": 20, "unit": "mm", "rule": "Two lines of text", "label": "Width", "show": true },
-    "thick": { "value": "x1c.layer * 8", "unit": "mm", "rule": "Eight layers: stiff enough to pin to a coat" },
-    "raise": { "value": "x1c.layer * 3", "unit": "mm", "rule": "The legend stands three layers proud, so the second filament has layers of its own" },
-    "inset": { "value": "x1c.line * 4", "unit": "mm", "rule": "The legend's border, in from the edge" },
+    "thick": { "value": "printer.layer * 8", "unit": "mm", "rule": "Eight layers: stiff enough to pin to a coat" },
+    "raise": { "value": "printer.layer * 3", "unit": "mm", "rule": "The legend stands three layers proud, so the second filament has layers of its own" },
+    "inset": { "value": "printer.line * 4", "unit": "mm", "rule": "The legend's border, in from the edge" },
     "brim": { "value": 4, "unit": "mm", "rule": "A brim this wide holds a thin tag flat while it prints" },
-    "brim_gap": { "value": "x1c.support_gap", "unit": "mm", "rule": "The gap a breakaway support leaves, so it snaps off" }
+    "brim_gap": { "value": "printer.support_gap", "unit": "mm", "rule": "The gap a breakaway support leaves, so it snaps off" }
   }
 }
 ```
@@ -52,7 +52,7 @@ export function main (v) {
   const base = cuboid({ size: [v.length, v.width, v.thick], center: [0, 0, v.thick / 2] })
   const legend = cuboid({ size: [v.length - 2 * v.inset, v.width - 2 * v.inset, v.raise], center: [0, 0, v.thick + v.raise / 2] })
   const ring = subtract(cuboid({ size: [v.length + 2 * v.brim, v.width + 2 * v.brim, v.thick], center: [0, 0, v.thick / 2] }), cuboid({ size: [v.length - 2 * v.brim, v.width - 2 * v.brim, v.thick], center: [0, 0, v.thick / 2] }))
-  const brim = subtract(ring, cuboid({ size: [v.length + 2 * v.brim, v.width + 2 * v.brim, v.thick], center: [0, 0, v.thick / 2 + v.brim_gap + v.x1c.layer] }))
+  const brim = subtract(ring, cuboid({ size: [v.length + 2 * v.brim, v.width + 2 * v.brim, v.thick], center: [0, 0, v.thick / 2 + v.brim_gap + v.printer.layer] }))
   return { base, legend, brim }
 }
 ```
@@ -80,7 +80,7 @@ built as `home/tag:long`.
   "name": "tag",
   "title": "Name tag",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "Flat, legend up, on a brim that snaps off",
   "parts": {
@@ -92,11 +92,11 @@ built as `home/tag:long`.
   "variables": {
     "length": { "value": 50, "unit": "mm", "rule": "Room for a short name", "label": "Length", "show": true, "tweak": { "min": 30, "max": 90 } },
     "width": { "value": 20, "unit": "mm", "rule": "Two lines of text", "label": "Width", "show": true },
-    "thick": { "value": "x1c.layer * 8", "unit": "mm", "rule": "Eight layers: stiff enough to pin to a coat" },
-    "raise": { "value": "x1c.layer * 3", "unit": "mm", "rule": "The legend stands three layers proud, so the second filament has layers of its own" },
-    "inset": { "value": "x1c.line * 4", "unit": "mm", "rule": "The legend's border, in from the edge" },
+    "thick": { "value": "printer.layer * 8", "unit": "mm", "rule": "Eight layers: stiff enough to pin to a coat" },
+    "raise": { "value": "printer.layer * 3", "unit": "mm", "rule": "The legend stands three layers proud, so the second filament has layers of its own" },
+    "inset": { "value": "printer.line * 4", "unit": "mm", "rule": "The legend's border, in from the edge" },
     "brim": { "value": 4, "unit": "mm", "rule": "A brim this wide holds a thin tag flat while it prints" },
-    "brim_gap": { "value": "x1c.support_gap", "unit": "mm", "rule": "The gap a breakaway support leaves, so it snaps off" }
+    "brim_gap": { "value": "printer.support_gap", "unit": "mm", "rule": "The gap a breakaway support leaves, so it snaps off" }
   }
 }
 ```
@@ -129,13 +129,13 @@ under a name that is there replaces it, and `cad` refuses an assembly named like
   "name": "hinge-base",
   "title": "Box base",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "hinge": { "at": [0, "depth / 2", "height"], "axis": [1, 0, 0] } },
   "variables": {
     "width": { "value": 40, "unit": "mm", "rule": "The box's width", "label": "Width", "show": true },
     "depth": { "value": 30, "unit": "mm", "rule": "Its depth", "label": "Depth", "show": true },
     "height": { "value": 16, "unit": "mm", "rule": "Its height", "label": "Height", "show": true },
-    "wall": { "value": "x1c.line * 3", "unit": "mm", "rule": "Three lines" }
+    "wall": { "value": "printer.line * 3", "unit": "mm", "rule": "Three lines" }
   }
 }
 ```
@@ -159,12 +159,12 @@ export function main (v) {
   "name": "hinge-lid",
   "title": "Box lid",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "hinge": { "at": [0, "depth / 2", 0], "axis": [1, 0, 0] } },
   "variables": {
     "width": { "value": 40, "unit": "mm", "rule": "The box's width", "label": "Width", "show": true },
     "depth": { "value": 30, "unit": "mm", "rule": "Its depth", "label": "Depth", "show": true },
-    "thick": { "value": "x1c.layer * 10", "unit": "mm", "rule": "Ten layers" }
+    "thick": { "value": "printer.layer * 10", "unit": "mm", "rule": "Ten layers" }
   }
 }
 ```
@@ -230,7 +230,7 @@ problem is a file in the project's `problems/`.
 ```json projects/home/problems/arm.json
 {
   "title": "Lever arm",
-  "uses": ["m4", "x1c"],
+  "uses": ["m4", "printer"],
   "material": "pla",
   "thickness": 4,
   "cell": 1.5,
@@ -253,7 +253,7 @@ stiffness and peak stress on finer cells.
   "name": "arm",
   "title": "Lever arm",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "Flat on the bed",
   "variables": {
@@ -350,16 +350,16 @@ so each is the board's standoff too.
   "name": "case",
   "title": "Four-key pad case",
   "version": "0.1.0",
-  "uses": ["x1c", "home/pad"],
+  "uses": ["printer", "home/pad"],
   "material": "PLA",
   "orientation": "Upright, its floor on the bed, open at the top: the board drops in from above",
   "variables": {
-    "floor": { "value": "x1c.layer * 10", "unit": "mm", "rule": "The floor: whole layers, stiff under a hand on the keys" },
-    "wall": { "value": "x1c.line * 5", "unit": "mm", "rule": "The walls: five lines" },
-    "gap": { "value": "x1c.fit * 2", "unit": "mm", "rule": "Round the board inside the walls, so it drops in" },
-    "stand": { "value": "x1c.layer * 25", "unit": "mm", "rule": "Under the board: room for the switches' pins and the diodes on its back, and deeper than the inserts' holes" },
+    "floor": { "value": "printer.layer * 10", "unit": "mm", "rule": "The floor: whole layers, stiff under a hand on the keys" },
+    "wall": { "value": "printer.line * 5", "unit": "mm", "rule": "The walls: five lines" },
+    "gap": { "value": "printer.fit * 2", "unit": "mm", "rule": "Round the board inside the walls, so it drops in" },
+    "stand": { "value": "printer.layer * 25", "unit": "mm", "rule": "Under the board: room for the switches' pins and the diodes on its back, and deeper than the inserts' holes" },
     "round": { "value": 1, "unit": "mm", "rule": "The inside corners, rounded: tight enough to clear the board's square corners by the gap" },
-    "chamfer": { "value": "x1c.chamfer * 2", "unit": "mm", "rule": "A 45° chamfer where the walls meet the floor, so no inside corner is square" }
+    "chamfer": { "value": "printer.chamfer * 2", "unit": "mm", "rule": "A 45° chamfer where the walls meet the floor, so no inside corner is square" }
   }
 }
 ```
@@ -442,16 +442,16 @@ the print checks: it prints free, its sequence is clear, and a hard stop catches
   "name": "flick",
   "title": "Flicker",
   "version": "0.1.0",
-  "uses": ["x1c", "pla"],
+  "uses": ["printer", "pla"],
   "material": "PLA",
   "orientation": "On its side: the plane of the drawing is the bed",
   "variables": {
     "len": { "value": 20, "unit": "mm", "rule": "The leaf's length", "label": "Leaf", "show": true },
-    "t": { "value": "x1c.line * 2", "unit": "mm", "rule": "Two lines thick: it bends within its layers" },
-    "fillet": { "value": "x1c.line * 2", "unit": "mm", "rule": "Rounded where it meets its blocks: a square corner is where a print yields" },
+    "t": { "value": "printer.line * 2", "unit": "mm", "rule": "Two lines thick: it bends within its layers" },
+    "fillet": { "value": "printer.line * 2", "unit": "mm", "rule": "Rounded where it meets its blocks: a square corner is where a print yields" },
     "h": { "value": 10, "unit": "mm", "rule": "The print's height, the leaf's width: tall, so the tip can't flex out of the plane" },
-    "gap": { "value": "x1c.print_gap", "unit": "mm", "rule": "The gap that prints apart" },
-    "post": { "value": "x1c.print_gap + x1c.line", "unit": "mm", "rule": "How far the stop's lip stands over the tip block" },
+    "gap": { "value": "printer.print_gap", "unit": "mm", "rule": "The gap that prints apart" },
+    "post": { "value": "printer.print_gap + printer.line", "unit": "mm", "rule": "How far the stop's lip stands over the tip block" },
     "bend": { "value": 0.3, "unit": "mm", "rule": "How far the state bends it" },
     "block": { "value": 4, "unit": "mm", "rule": "The tip block, the root, the frame's bars" }
   }
@@ -477,11 +477,11 @@ export function main (v) {
 ```
 
 ```sh
-npx cad check home/flick   # warns: the gap rests on x1c.print_gap, an estimate
+npx cad check home/flick   # warns: the gap rests on printer.print_gap, an estimate
 npx cad animate home/flick
 ```
 
-The check warns that the design rests on an estimate: `x1c.print_gap`, the gap that prints apart, is the printer's
+The check warns that the design rests on an estimate: `printer.print_gap`, the gap that prints apart, is the printer's
 best guess until a test print measures it. A warning never fails the check; `cad measured` settles the figure once you
 have printed the part and measured it.
 
@@ -505,16 +505,16 @@ moves the slide π × 14 × 1 = 43.98 mm.
   "name": "pinion",
   "title": "Focus knob and pinion",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "axis": { "at": [0, 0, 0], "axis": [0, 0, 1] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "Tooth size: 3.6 lines across a tooth at the pitch circle on the X1C" },
     "teeth": { "value": 14, "rule": "Few teeth for a fine travel a turn" },
     "shift": { "value": 0.2, "rule": "Profile shift: 14 teeth at 20° need at least 0.19, or they are undercut" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "Face width, thirty layers" },
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "Face width, thirty layers" },
     "bore": { "value": 3.2, "unit": "mm", "rule": "The bore, turning on the base's printed axle: the base sizes its pin from it (rail.pin)" },
     "knob": { "value": 5.5, "unit": "mm", "rule": "The knob's radius, inside the teeth's roots" },
-    "grip": { "value": "x1c.layer * 40", "unit": "mm", "rule": "The knob's height, forty layers" }
+    "grip": { "value": "printer.layer * 40", "unit": "mm", "rule": "The knob's height, forty layers" }
   }
 }
 ```
@@ -539,13 +539,13 @@ export function main (v) {
   "name": "rack",
   "title": "Slide rack",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "slide": { "at": [0, 0, 0], "axis": [1, 0, 0] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "The pinion's module: gears that mesh share it" },
     "teeth": { "value": 24, "rule": "Long enough for 60 mm of travel" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "The pinion's face width" },
-    "back": { "value": "x1c.line * 10", "unit": "mm", "rule": "Bar under the teeth: ten lines" }
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "The pinion's face width" },
+    "back": { "value": "printer.line * 10", "unit": "mm", "rule": "Bar under the teeth: ten lines" }
   }
 }
 ```
@@ -563,7 +563,7 @@ export function main (v) {
   "name": "rail",
   "title": "Slide base",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": {
     "axle": { "at": [0, "centre", "thick"], "axis": [0, 0, 1] },
@@ -576,12 +576,12 @@ export function main (v) {
     "strip": { "value": 12, "unit": "mm", "rule": "The strip under the rack, from behind its guide to under its teeth" },
     "boss": { "value": 12, "unit": "mm", "rule": "Round the axle's foot" },
     "foot": { "value": 40, "unit": "mm", "rule": "A foot across the middle, so it stands without rocking" },
-    "thick": { "value": "x1c.layer * 15", "unit": "mm", "rule": "Fifteen layers" },
-    "pin": { "value": "3.2 - 2 * x1c.fit - x1c.hole_comp", "unit": "mm", "rule": "The axle: the pinion's 3.2 mm bore, less the printer's fit each side and what a printed bore loses, so it turns" },
-    "pin_height": { "value": "x1c.layer * 60", "unit": "mm", "rule": "Up through the pinion and its knob" },
-    "guide_y": { "value": "0 - 5.45 - x1c.line / 2", "unit": "mm", "rule": "Behind the rack's back (1.25 + 4.2 mm under its pitch line), half a line clear" },
-    "guide": { "value": "x1c.line * 4", "unit": "mm", "rule": "The guide wall: four lines" },
-    "guide_height": { "value": "x1c.layer * 20", "unit": "mm", "rule": "Most of the rack's width" }
+    "thick": { "value": "printer.layer * 15", "unit": "mm", "rule": "Fifteen layers" },
+    "pin": { "value": "3.2 - 2 * printer.fit - printer.hole_comp", "unit": "mm", "rule": "The axle: the pinion's 3.2 mm bore, less the printer's fit each side and what a printed bore loses, so it turns" },
+    "pin_height": { "value": "printer.layer * 60", "unit": "mm", "rule": "Up through the pinion and its knob" },
+    "guide_y": { "value": "0 - 5.45 - printer.line / 2", "unit": "mm", "rule": "Behind the rack's back (1.25 + 4.2 mm under its pitch line), half a line clear" },
+    "guide": { "value": "printer.line * 4", "unit": "mm", "rule": "The guide wall: four lines" },
+    "guide_height": { "value": "printer.layer * 20", "unit": "mm", "rule": "Most of the rack's width" }
   }
 }
 ```
@@ -664,11 +664,11 @@ planets, the carrier with the planets' pins and the crank arm, and the crank's h
   "name": "winder-case",
   "title": "Winder case",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "variables": {
     "radius": { "value": 33, "unit": "mm", "rule": "The ring's rim: the case is a rim under it" },
-    "rim": { "value": "x1c.line * 14", "unit": "mm", "rule": "The rim under the ring's, wide enough for its push pins" },
+    "rim": { "value": "printer.line * 14", "unit": "mm", "rule": "The rim under the ring's, wide enough for its push pins" },
     "snap": { "value": 2, "unit": "mm", "rule": "Two push pins hold the ring still: their shafts" },
     "snap_lip": { "value": 0.3, "unit": "mm", "rule": "The barb's lip, clicking over the floor of the ring's counterbore" },
     "snap_back": { "value": 90, "unit": "deg", "rule": "A square back: it holds for good" },
@@ -676,9 +676,9 @@ planets, the carrier with the planets' pins and the crank arm, and the crank's h
     "snap_length": { "value": 4, "unit": "mm", "rule": "Up the ring's 6 mm rim, to the 2 mm step at its top the barb clicks over" },
     "flange": { "value": 2, "unit": "mm", "rule": "A push pin's foot flange, buried in the rim" },
     "hub": { "value": 12, "unit": "mm", "rule": "Round the sun's axle" },
-    "spoke": { "value": "x1c.line * 12", "unit": "mm", "rule": "Three spokes from the hub to the rim" },
+    "spoke": { "value": "printer.line * 12", "unit": "mm", "rule": "Three spokes from the hub to the rim" },
     "spokes": { "value": 3, "rule": "Three: it stands without rocking" },
-    "t": { "value": "x1c.layer * 15", "unit": "mm", "rule": "Base, fifteen layers" },
+    "t": { "value": "printer.layer * 15", "unit": "mm", "rule": "Base, fifteen layers" },
     "pin": { "value": 3, "unit": "mm", "rule": "The sun's axle" },
     "pin_height": { "value": 22, "unit": "mm", "rule": "Up through the sun and its shaft" }
   }
@@ -707,18 +707,18 @@ export function main (v) {
   "name": "winder-ring",
   "title": "Winder ring gear",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "variables": {
     "rim": { "value": 66, "unit": "mm", "rule": "Across the outside: a rim wide enough for the push pins' holes" },
     "snap": { "value": 2, "unit": "mm", "rule": "The case's push pins" },
-    "clear": { "value": "x1c.line / 2", "unit": "mm", "rule": "Half a line round a pin" },
+    "clear": { "value": "printer.line / 2", "unit": "mm", "rule": "Half a line round a pin" },
     "snap_at": { "value": 30.6, "unit": "mm", "rule": "As the case's pins" },
     "counterbore": { "value": 2, "unit": "mm", "rule": "Deep enough that a barb clicks below the ring's top, clear of the crank arm" },
     "barb": { "value": 1.6, "unit": "mm", "rule": "The radius of the step the barb sits in: the barb, and room round it" },
     "module": { "value": 1, "unit": "mm", "rule": "3.6 lines across a tooth on the X1C" },
     "teeth": { "value": 54, "rule": "The sun and two planets across: 18 + 2 × 18" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "Face width, thirty layers: plenty for a spool's pull" }
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "Face width, thirty layers: plenty for a spool's pull" }
   }
 }
 ```
@@ -744,13 +744,13 @@ export function main (v) {
   "name": "winder-gear",
   "title": "Winder planet",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "axis": { "at": [0, 0, 0], "axis": [0, 0, 1] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "As the ring" },
     "teeth": { "value": 18, "rule": "From planetary(): 18 for 4 : 1 with three planets" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "As the ring" },
-    "bore": { "value": "3 + 2 * x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "A 3 mm pin, the printer's fit each side, and what a printed bore loses" }
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "As the ring" },
+    "bore": { "value": "3 + 2 * printer.fit + printer.hole_comp", "unit": "mm", "rule": "A 3 mm pin, the printer's fit each side, and what a printed bore loses" }
   }
 }
 ```
@@ -769,14 +769,14 @@ The sun is a planet with the spool's shaft on top, bored through for its axle:
   "name": "winder-sun",
   "title": "Winder sun and spool shaft",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, 0], "axis": [0, 0, 1] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "As the ring" },
     "teeth": { "value": 18, "rule": "From planetary()" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "As the ring" },
-    "bore": { "value": "3 + 2 * x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "On the case's 3 mm axle: the printer's fit each side, and what a printed bore loses" },
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "As the ring" },
+    "bore": { "value": "3 + 2 * printer.fit + printer.hole_comp", "unit": "mm", "rule": "On the case's 3 mm axle: the printer's fit each side, and what a printed bore loses" },
     "shaft": { "value": 8, "unit": "mm", "rule": "The spool's shaft, inside the sun's roots" },
     "shaft_height": { "value": 12, "unit": "mm", "rule": "Up through the carrier, and a spool's width over it" }
   }
@@ -807,7 +807,7 @@ handle usually is.
   "name": "winder-carrier",
   "title": "Winder carrier and crank arm",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": {
     "axis": { "at": [0, 0, 0], "axis": [0, 0, -1] },
@@ -818,15 +818,15 @@ handle usually is.
   },
   "variables": {
     "a": { "value": 18, "unit": "mm", "rule": "Sun to planet: m (S + P) / 2" },
-    "drop": { "value": "6 + x1c.layer * 2", "unit": "mm", "rule": "A planet's width and two layers' gap above it" },
+    "drop": { "value": "6 + printer.layer * 2", "unit": "mm", "rule": "A planet's width and two layers' gap above it" },
     "radius": { "value": 25, "unit": "mm", "rule": "Inside the ring's tips (26 mm)" },
-    "t": { "value": "x1c.layer * 15", "unit": "mm", "rule": "Fifteen layers" },
+    "t": { "value": "printer.layer * 15", "unit": "mm", "rule": "Fifteen layers" },
     "hole": { "value": 9, "unit": "mm", "rule": "Round the sun's 8 mm shaft" },
     "pin": { "value": 3, "unit": "mm", "rule": "The planets' axles" },
     "arm": { "value": 45, "unit": "mm", "rule": "The crank's reach, out over the ring" },
     "bar": { "value": 10, "unit": "mm", "rule": "The crank arm's width" },
     "peg": { "value": 4, "unit": "mm", "rule": "The handle's peg" },
-    "fit": { "value": "x1c.line / 4", "unit": "mm", "rule": "A press fit for the handle's peg: a quarter line" },
+    "fit": { "value": "printer.line / 4", "unit": "mm", "rule": "A press fit for the handle's peg: a quarter line" },
     "planets": { "value": 3, "rule": "From planetary(): three planets" }
   }
 }
@@ -854,13 +854,13 @@ export function main (v) {
   "name": "winder-handle",
   "title": "Winder handle",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "peg": { "at": [0, 0, "grip_height"], "axis": [0, 0, -1] } },
   "variables": {
     "grip": { "value": 9, "unit": "mm", "rule": "A finger round it" },
     "grip_height": { "value": 22, "unit": "mm", "rule": "A finger's width and a little" },
     "peg": { "value": 4, "unit": "mm", "rule": "Into the arm's socket" },
-    "peg_height": { "value": "x1c.layer * 15", "unit": "mm", "rule": "Through the arm" }
+    "peg_height": { "value": "printer.layer * 15", "unit": "mm", "rule": "Through the arm" }
   }
 }
 ```
@@ -942,15 +942,15 @@ the rail's is an M3 clearance hole, the foot's an M3 pilot, each the printer's o
   "name": "drive-pinion",
   "title": "Motor pinion",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, "0 - gap"], "axis": [0, 0, 1] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "As the rack" },
     "teeth": { "value": 14, "rule": "As the knob's pinion" },
     "shift": { "value": 0.2, "rule": "14 teeth need at least 0.19" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "The rack's width" },
-    "gap": { "value": "x1c.layer + 0.1", "unit": "mm", "rule": "Clear of the plate" },
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "The rack's width" },
+    "gap": { "value": "printer.layer + 0.1", "unit": "mm", "rule": "Clear of the plate" },
     "tip": { "value": 5.1, "unit": "mm", "rule": "Where the shaft's tip is from the pinion's underside: 10 mm of shaft less the 4.6 mm plate and the gap" }
   }
 }
@@ -970,7 +970,7 @@ export function main (v) {
   "name": "drive-rail",
   "title": "Motor rail",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": {
     "axle": { "at": [0, "centre", "thick"], "axis": [0, 0, 1] },
@@ -982,13 +982,13 @@ export function main (v) {
     "centre": { "value": 7.2, "unit": "mm", "rule": "The pinion's axis above the rack's pitch line: m z / 2 + x m" },
     "length": { "value": 120, "unit": "mm", "rule": "The rack and its travel" },
     "start": { "value": -37.7, "unit": "mm", "rule": "The rack's middle under the pinion at rest" },
-    "thick": { "value": "x1c.layer * 23", "unit": "mm", "rule": "23 layers: the motor's boss pocket, and plate enough for its screws" },
+    "thick": { "value": "printer.layer * 23", "unit": "mm", "rule": "23 layers: the motor's boss pocket, and plate enough for its screws" },
     "y0": { "value": -14.5, "unit": "mm", "rule": "Past the motor's near ear" },
     "y1": { "value": 29, "unit": "mm", "rule": "Past its far ear, 17.5 mm off the axis" },
     "plate": { "value": 26, "unit": "mm", "rule": "Wide enough round the motor's boss and its ears" },
-    "guide_y": { "value": "0 - 5.45 - x1c.line / 2", "unit": "mm", "rule": "Behind the rack's back, half a line clear" },
-    "guide": { "value": "x1c.line * 4", "unit": "mm", "rule": "The guide wall: four lines" },
-    "guide_height": { "value": "x1c.layer * 20", "unit": "mm", "rule": "Most of the rack's width" },
+    "guide_y": { "value": "0 - 5.45 - printer.line / 2", "unit": "mm", "rule": "Behind the rack's back, half a line clear" },
+    "guide": { "value": "printer.line * 4", "unit": "mm", "rule": "The guide wall: four lines" },
+    "guide_height": { "value": "printer.layer * 20", "unit": "mm", "rule": "Most of the rack's width" },
     "foot_x": { "value": 52, "unit": "mm", "rule": "Each foot's screw, from the middle" },
     "foot_y": { "value": -11, "unit": "mm", "rule": "On the strip, behind the guide" }
   }
@@ -1019,7 +1019,7 @@ export function main (v) {
   "name": "drive-foot",
   "title": "Rail foot",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "variables": {
     "height": { "value": 21, "unit": "mm", "rule": "Under the motor: its 19 mm can and 2 mm to the table" },
     "size": { "value": 12, "unit": "mm", "rule": "As wide as the strip" },
@@ -1124,7 +1124,7 @@ one's torque as about half until it has been measured.
   "name": "winder-base",
   "title": "Winder base for an N20",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": {
     "e1": { "at": [0, "ear_at", "t"], "axis": [0, 0, 1] },
@@ -1133,7 +1133,7 @@ one's torque as about half until it has been measured.
   },
   "variables": {
     "radius": { "value": 33, "unit": "mm", "rule": "The ring's rim: as the hand winder's case" },
-    "rim": { "value": "x1c.line * 14", "unit": "mm", "rule": "The rim under the ring's, wide enough for its push pins" },
+    "rim": { "value": "printer.line * 14", "unit": "mm", "rule": "The rim under the ring's, wide enough for its push pins" },
     "snap": { "value": 2, "unit": "mm", "rule": "Two push pins hold the ring still: their shafts" },
     "snap_lip": { "value": 0.3, "unit": "mm", "rule": "The barb's lip, clicking over the floor of the ring's counterbore" },
     "snap_back": { "value": 90, "unit": "deg", "rule": "A square back: it holds for good" },
@@ -1141,9 +1141,9 @@ one's torque as about half until it has been measured.
     "snap_length": { "value": 4, "unit": "mm", "rule": "Up the ring's 6 mm rim, to the 2 mm step at its top the barb clicks over" },
     "flange": { "value": 2, "unit": "mm", "rule": "A push pin's foot flange, buried in the rim" },
     "hub": { "value": 14, "unit": "mm", "rule": "Round the N20's face: its two M1.6 holes 9 mm apart, with a wall outside them" },
-    "spoke": { "value": "x1c.line * 12", "unit": "mm", "rule": "Three spokes from the hub to the rim" },
+    "spoke": { "value": "printer.line * 12", "unit": "mm", "rule": "Three spokes from the hub to the rim" },
     "spokes": { "value": 3, "rule": "Three: it stands without rocking" },
-    "t": { "value": "x1c.layer * 15", "unit": "mm", "rule": "Base, fifteen layers" },
+    "t": { "value": "printer.layer * 15", "unit": "mm", "rule": "Base, fifteen layers" },
     "ear_at": { "value": 38, "unit": "mm", "rule": "A foot's screw, outside the ring (33 mm) by a screw head's radius and a little" },
     "ear": { "value": 10, "unit": "mm", "rule": "An ear's width, round its screw" }
   }
@@ -1179,7 +1179,7 @@ export function main (v) {
   "name": "winder-foot",
   "title": "Winder foot",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "variables": {
     "height": { "value": 32, "unit": "mm", "rule": "Under the motor: its 25 mm, its terminals, and room for the wires to bend" },
     "size": { "value": 10, "unit": "mm", "rule": "As wide as the base's ear" },
@@ -1210,13 +1210,13 @@ the base and the gap under the sun.
   "name": "winder-drive",
   "title": "Winder sun on the motor",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, 0], "axis": [0, 0, 1] } },
   "variables": {
     "module": { "value": 1, "unit": "mm", "rule": "As the ring" },
     "teeth": { "value": 18, "rule": "From planetary()" },
-    "width": { "value": "x1c.layer * 30", "unit": "mm", "rule": "As the ring" },
+    "width": { "value": "printer.layer * 30", "unit": "mm", "rule": "As the ring" },
     "shaft": { "value": 8, "unit": "mm", "rule": "The reel turns on it, inside the sun's roots" },
     "shaft_height": { "value": 12, "unit": "mm", "rule": "Up through the reel's plate and into its cone" },
     "tip": { "value": 6.6, "unit": "mm", "rule": "Where the N20's shaft ends, from the sun's underside: 10 mm of shaft less the 3 mm base and the 0.4 mm gap" }
@@ -1243,7 +1243,7 @@ export function main (v) {
   "name": "winder-reel",
   "title": "Winder reel and carrier",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": {
     "axis": { "at": [0, 0, "base"], "axis": [0, 0, -1] },
@@ -1253,17 +1253,17 @@ export function main (v) {
   },
   "variables": {
     "a": { "value": 18, "unit": "mm", "rule": "Sun to planet: m (S + P) / 2" },
-    "drop": { "value": "6 + x1c.layer * 2", "unit": "mm", "rule": "A planet's width and two layers' gap above it" },
+    "drop": { "value": "6 + printer.layer * 2", "unit": "mm", "rule": "A planet's width and two layers' gap above it" },
     "radius": { "value": 22, "unit": "mm", "rule": "The carrier's plate: past the planets' pins (18 mm out, 1.5 mm round) by four lines" },
-    "t": { "value": "x1c.layer * 15", "unit": "mm", "rule": "The plate, fifteen layers" },
+    "t": { "value": "printer.layer * 15", "unit": "mm", "rule": "The plate, fifteen layers" },
     "hole": { "value": 9, "unit": "mm", "rule": "Round the sun's 8 mm shaft, which it turns on" },
     "pin": { "value": 3, "unit": "mm", "rule": "The planets' axles" },
     "planets": { "value": 3, "rule": "From planetary(): three planets" },
     "drum": { "value": 24, "unit": "mm", "rule": "The spool's core: a strap bends round it easily" },
-    "wall": { "value": "x1c.line * 4", "unit": "mm", "rule": "The drum's wall: four lines" },
+    "wall": { "value": "printer.line * 4", "unit": "mm", "rule": "The drum's wall: four lines" },
     "length": { "value": 16, "unit": "mm", "rule": "A 15 mm strap and a millimetre" },
     "cheek": { "value": 40, "unit": "mm", "rule": "The outer cheek: a few turns of strap" },
-    "cheek_t": { "value": "x1c.layer * 6", "unit": "mm", "rule": "Six layers, on the bed" },
+    "cheek_t": { "value": "printer.layer * 6", "unit": "mm", "rule": "Six layers, on the bed" },
     "base": { "value": "cheek_t + length + radius - drum / 2", "unit": "mm", "rule": "The plate's far face: the cheek, the drum, and a 45° cone out to the plate" }
   }
 }
@@ -1387,7 +1387,7 @@ the load can't turn it backwards: the joint holds with the power off.
   "name": "joint-housing",
   "title": "Joint housing and fixed ring",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, "plate"], "axis": [0, 0, 1] } },
   "variables": {
@@ -1434,7 +1434,7 @@ export function main (v) {
   "name": "joint-sun",
   "title": "Sun gear on the motor's shaft",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, "0 - gap"], "axis": [0, 0, 1] } },
   "variables": {
@@ -1468,7 +1468,7 @@ export function main (v) {
   "name": "joint-planet",
   "title": "Stepped planet",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, "width * 2 + gap"], "axis": [0, 0, -1] } },
   "variables": {
@@ -1499,7 +1499,7 @@ export function main (v) {
   "name": "joint-output",
   "title": "Output ring and flange",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "anchors": { "axis": { "at": [0, 0, "top + width"], "axis": [0, 0, -1] }, "tip": { "at": [150, 0, "top + width"], "axis": [0, 0, -1] } },
   "variables": {
@@ -1541,7 +1541,7 @@ is held by an M3 cap screw through a clearance hole, cutting its own thread in a
   "name": "joint-clip",
   "title": "Retaining clip",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "anchors": { "post": { "at": [0, 0, "thick"], "axis": [0, 0, 1] } },
   "variables": {
     "reach": { "value": 6, "unit": "mm", "rule": "In over the flange's edge, 4 mm" },
@@ -1822,7 +1822,7 @@ layer below their faces.
   "name": "base",
   "title": "Base: plate and motor stand",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The plate on the bed, columns up",
   "description": "A square plate that bolts down through four corner holes, flat on the bench or upright on a stand, with three columns round the motor carrying the shoulder housing and a post for the home switch.",
@@ -1892,7 +1892,7 @@ have to be bridged.
   "name": "housing",
   "title": "Shoulder housing and fixed ring",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The motor plate on the bed, the ring and posts up",
   "anchors": {
@@ -1914,7 +1914,7 @@ have to be bridged.
     "pilot_depth": {"value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for the bridge's screw"},
     "column_r": {"value": 37, "unit": "mm", "rule": "Over the base's columns"},
     "lobe": {"value": 12, "unit": "mm", "rule": "The plate reaches out over each column"},
-    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},
+    "sink": {"value": "printer.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},
     "segments": {"value": 64, "rule": "Round enough"},
     "ring_segments": {"value": 96, "rule": "Smooth to the eye and to the gear"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
@@ -1965,7 +1965,7 @@ holes can be self-tapped. The elbow's are the same prints.
   "name": "sun",
   "title": "Sun gear on a motor's shaft",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "orientation": "Gear down, the hub up",
   "anchors": {
@@ -2003,7 +2003,7 @@ export function main (v) {
   "name": "planet",
   "title": "Stepped planet",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "orientation": "The wider step on the bed",
   "anchors": {
@@ -2066,7 +2066,7 @@ export function main (v) { return sphere({ radius: v.r, center: [0, 0, v.far] })
   "name": "output",
   "title": "Output ring and flange",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The flange on the bed, the teeth standing on it",
   "description": "Printed flange down and fitted upside down: the same part on the shoulder and the elbow.",
@@ -2118,7 +2118,7 @@ posts, holds the outer race in a seat drawn from the 6800's rule set and this pr
   "name": "bridge",
   "title": "Bridge: the 6800's seat",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "Upside to the sky, as it goes on: the pocket opens upward and its ledge prints flat",
   "description": "Three arms across the housing's posts, holding the bearing that takes the output's tipping load.",
@@ -2142,7 +2142,7 @@ posts, holds the outer race in a seat drawn from the 6800's rule set and this pr
     "p2": {"value": 150, "unit": "°", "rule": "Second post"},
     "p3": {"value": 270, "unit": "°", "rule": "Third post"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
-    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the arm passes over"},
+    "sink": {"value": "printer.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the arm passes over"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }
@@ -2161,7 +2161,7 @@ export function main (v) {
   const hub = cylinder({ radius: v.hub / 2, height: v.thick, center: [0, 0, v.thick / 2], segments: v.segments * 2 })
   const arms = posts.map((a) => rotateZ(a, cuboid({ size: [v.post_r, v.lobe, v.thick], center: [v.post_r / 2, 0, v.thick / 2] })))
   const lobes = posts.map((a) => cylinder({ radius: v.lobe / 2, height: v.thick, center: [...at(a), v.thick / 2], segments: v.segments }))
-  const seat = v.shapes.bearingSeat({ bore: v.bore, outer_diameter: v.outer, width: v.width }, { fit: 'press', relief: v.relief, through: true, printer: v.x1c, at: [0, 0, v.thick], into: '-z', lead: 0 })
+  const seat = v.shapes.bearingSeat({ bore: v.bore, outer_diameter: v.outer, width: v.width }, { fit: 'press', relief: v.relief, through: true, printer: v.printer, at: [0, 0, v.thick], into: '-z', lead: 0 })
   const screws = posts.map((a) => cylinder({ radius: screw / 2, height: v.thick + 1, center: [...at(a), v.thick / 2], segments: v.segments }))
   const heads = posts.map((a) => cylinder({ radius: head / 2, height: headDepth + 1, center: [...at(a), v.thick - (headDepth - 1) / 2], segments: v.segments }))
   return v.ops.subtract(v.ops.union(hub, arms, lobes), seat, screws, heads)
@@ -2174,7 +2174,7 @@ export function main (v) {
   "name": "spindle",
   "title": "Spindle: disc and shaft",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The disc on the bed, the shaft up, as it goes on",
   "description": "The output's flange turns the spindle; the spindle's shaft runs in the 6800 and carries the upper arm on a hexagon at its top.",
@@ -2190,7 +2190,7 @@ export function main (v) {
     "disc": {"value": "arm.disc", "unit": "mm", "rule": "Thick enough for the countersinks, with a wall of screw hole under each"},
     "rim": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle and its countersinks, 6.82 mm across, with a 0.6 mm edge outside them"},
     "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle"},
-    "shaft": {"value": "arm.bearing_bore - x1c.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the upper arm's screw"},
+    "shaft": {"value": "arm.bearing_bore - printer.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the upper arm's screw"},
     "width": {"value": "arm.bearing_width", "unit": "mm", "rule": "The bearing"},
     "collar_top": {"value": "arm.bridge_low + arm.bridge - width - arm.output_top", "unit": "mm", "rule": "Where the inner race rests, above the disc's underside"},
     "shoulder": {"value": 13, "unit": "mm", "rule": "Stops the inner race; clears the outer race"},
@@ -2240,7 +2240,7 @@ hexagon's socket, the elbow's fixed ring and posts. The elbow's motor bolts to t
   "name": "upper",
   "title": "Upper arm",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The arm's top face on the bed: the hub, the elbow's fixed ring and its posts all rise from the one flat face, and go on hanging down",
   "description": "From the shoulder's hexagon to the elbow's motor. Printed as one part with the elbow's fixed ring, so the elbow's gearbox costs a sun, three planets and an output ring.",
@@ -2267,7 +2267,7 @@ hexagon's socket, the elbow's fixed ring and posts. The elbow's motor bolts to t
     "hex": {"value": 8, "unit": "mm", "rule": "The spindle's hexagon"},
     "hex_depth": {"value": "thick + collar - floor", "unit": "mm", "rule": "The socket's depth"},
     "floor": {"value": 3, "unit": "mm", "rule": "What the screw pulls against: a socket's floor"},
-    "hex_fit": {"value": "x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "Across the socket's flats, over the spindle's, printed"},
+    "hex_fit": {"value": "printer.fit + printer.hole_comp", "unit": "mm", "rule": "Across the socket's flats, over the spindle's, printed"},
     "gear": {"value": "arm.gear", "unit": "mm", "rule": "The fixed ring's face"},
     "arm_gap": {"value": "arm.ring_gap", "unit": "mm", "rule": "Between the fixed ring and the output ring"},
     "rim": {"value": 62, "unit": "mm", "rule": "Round the 54-tooth ring"},
@@ -2356,7 +2356,7 @@ export function main (v) {
   "name": "clip",
   "title": "Retaining clip",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "orientation": "Flat on the bed",
   "description": "Holds the elbow's output ring from dropping off its posts.",
   "anchors": {
@@ -2392,7 +2392,7 @@ export function main (v) {
   "name": "forearm",
   "title": "Forearm",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["printer", "arm"],
   "engine": "manifold",
   "orientation": "The bar flat on the bed, the boss and flag up",
   "anchors": {
@@ -2421,7 +2421,7 @@ export function main (v) {
     "quarter": {"value": 1.57079633, "rule": "A quarter turn in radians"},
     "block": {"value": 16, "unit": "mm", "rule": "The holder's thickness, between the cheeks"},
     "cheek": {"value": 6, "unit": "mm", "rule": "Each cheek's thickness"},
-    "slot_fit": {"value": "x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "Across the slot, over the holder"},
+    "slot_fit": {"value": "printer.fit + printer.hole_comp", "unit": "mm", "rule": "Across the slot, over the holder"},
     "slot_from": {"value": 8, "unit": "mm", "rule": "The slot runs back this far before the holder's bolts"},
     "reach": {"value": 7, "unit": "mm", "rule": "Past the bolts, to the slot's end: stops before the servo's tab"},
     "pitch": {"value": 4, "unit": "mm", "rule": "Half the spacing between the holder's two bolts"},
@@ -2479,7 +2479,7 @@ come out of the build: the holder's `.js` computes them and refuses to build if 
   "name": "holder",
   "title": "Pen holder with lift",
   "version": "0.1.0",
-  "uses": ["x1c", "arm", "petg"],
+  "uses": ["printer", "arm", "petg"],
   "engine": "manifold",
   "material": "PETG",
   "orientation": "Flat on the bed: the drawing's x and y are the bed's, the pen's axis along y. The leaves bend within their layers. PETG: it creeps less than PLA held bent",
@@ -2500,10 +2500,10 @@ come out of the build: the holder's `.js` computes them and refuses to build if 
     "paper": {"value": "0 - arm.fore_mid", "unit": "mm", "rule": "The paper, in this frame: the bench is the sheet's plane, the bolts are level with the forearm's middle"},
     "pen_d": {"value": 10.4, "unit": "mm", "rule": "A 10 mm fineliner, 0.2 mm each side; set this to your pen"},
     "pen_wall": {"value": 7, "unit": "mm", "rule": "The shuttle reaches this far past the pen each way"},
-    "leaf_t": {"value": "x1c.line * 2", "unit": "mm", "rule": "Two lines: stiff enough against pen drag, soft enough for the servo"},
+    "leaf_t": {"value": "printer.line * 2", "unit": "mm", "rule": "Two lines: stiff enough against pen drag, soft enough for the servo"},
     "leaf_l": {"value": 38, "unit": "mm", "rule": "Long enough to keep the strain small at full lift", "label": "Leaf", "show": true},
     "taper": {"value": 0.3, "rule": "Thickened toward both ends: the strain spread along the leaf"},
-    "fillet": {"value": "x1c.line * 3", "unit": "mm", "rule": "A round where each leaf meets its block: no square corner to yield at"},
+    "fillet": {"value": "printer.line * 3", "unit": "mm", "rule": "A round where each leaf meets its block: no square corner to yield at"},
     "travel": {"value": 5, "unit": "mm", "rule": "1 mm below the paper at rest, to 4 mm above it lifted"},
     "gap": {"value": 20, "unit": "mm", "rule": "Between the leaves: resists the pen's drag twisting the shuttle"},
     "block_x": {"value": 8, "unit": "mm", "rule": "Half the bolt block's length along x"},
@@ -2538,7 +2538,7 @@ export function main (v) {
   const f = v.flexures, material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const leaf = { length: v.leaf_l, thickness: v.leaf_t, width: v.thick, gap: v.gap, taper: v.taper, fillet: v.fillet, shuttle: v.pen_x - v.block_x - v.leaf_l + v.pen_wall, base: v.block_x * 2 }
   const model = f.parallelGuideModel(leaf, { E: v.petg.modulus })
-  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel }, v.x1c, material, model)) if (x.level === 'fail') throw new Error(x.text)
+  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel }, v.printer, material, model)) if (x.level === 'fail') throw new Error(x.text)
   const guide = translate([v.block_x, 0, 0], f.parallelGuide(leaf))
   const block = cuboid({ size: [v.block_x * 2, v.shuttle * 2, v.thick], center: [0, 0, v.half] })
   const frameBody = cuboid({ size: [v.frame_x + v.block_x, v.frame_top - v.frame_low, v.thick], center: [(v.frame_x - v.block_x) / 2, (v.frame_top + v.frame_low) / 2, v.half] })
@@ -2807,7 +2807,7 @@ it without `--json` and read them. What it says:
 - `motor.accel` and `task.time`: what the 12 V torque leaves once the declared shoulder and elbow torques are held still
   accelerates the pen at up to 5088 mm/s², ten times the 500 the task plans, so a move across the sheet takes 5.24 s:
   the speed sets it, not the torque.
-- Each `fasten` is followed screw by screw: the holes line up, each far end is a pilot (an M3's 2.9 mm, `x1c.pilot_m3`,
+- Each `fasten` is followed screw by screw: the holes line up, each far end is a pilot (an M3's 2.9 mm, `printer.pilot_m3`,
   measured; an M2's 2.1 mm, `m2.pilot`, a community figure) or the yoke's nut, the length is the shortest sold that fits
   (M3x8 into the base's columns, M3x10 into the posts, M3x8 countersunk into the output's flange, M3x12 into the elbow's,
   M3x16 down into the spindle, M3x30 through the yoke, M2x10 for the switches, and an M3x3 set screw that clamps the
@@ -2966,7 +2966,7 @@ export function main (v) {
   "title": "Gripper: palm and two fingers on leaves",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "printer"
   ],
   "engine": "manifold",
   "material": "PETG",
@@ -3792,7 +3792,7 @@ export function main (v) {
   "name": "zframe",
   "title": "Z axis frame",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "orientation": "Flat on the bed: the rods' holes run along the bed and have teardrop roofs, the motor's mount cut through the top bar",
   "description": "Bolts into the forearm's yoke where the pen holder or gripper bolts. Two bars hold two 8 mm rods; a 28BYJ-48 on the top bar turns a T8 screw between them.",
@@ -3836,9 +3836,9 @@ const { cuboid } = jscad.primitives
 export function main (v) {
   const body = cuboid({ size: [v.long * 2, v.deep * 2, v.high], center: [0, 0, v.high / 2] })
   const bearing = { bore: v.rod_d, outer_diameter: v.lm_d, length: v.lm_l }
-  const pockets = [-1, 1].map((s) => v.shapes.lm8uuPocket(bearing, { fit: 'press', printer: v.x1c, at: [s * v.rod_gap, 0, v.high], into: '-z', through: true }))
+  const pockets = [-1, 1].map((s) => v.shapes.lm8uuPocket(bearing, { fit: 'press', printer: v.printer, at: [s * v.rod_gap, 0, v.high], into: '-z', through: true }))
   const nut = { flange_diameter: v.flange, flange_thickness: v.flange_t, body_diameter: v.nut_d, length: v.nut_l, hole_circle: v.hole_c, hole_count: v.holes, hole_diameter: v.hole_d }
-  const trap = v.shapes.nutTrap(nut, { printer: v.x1c, at: [0, 0, v.high], depth: v.high + 1 })
+  const trap = v.shapes.nutTrap(nut, { printer: v.printer, at: [0, 0, v.high], depth: v.high + 1 })
   return v.ops.subtract(body, pockets, trap)
 }
 ```
@@ -3849,7 +3849,7 @@ export function main (v) {
   "name": "zcar",
   "title": "Z axis carriage",
   "version": "0.1.0",
-  "uses": ["x1c", "t8-nut"],
+  "uses": ["printer", "t8-nut"],
   "engine": "manifold",
   "orientation": "Standing, the rods' direction vertical: both LM8UU pockets and the nut trap open from the top, nothing to bridge",
   "description": "Rides the frame's two rods on LM8UU bearings; a flanged T8 nut in the middle takes the screw's push. The tool anchor is on its front face.",
@@ -4315,7 +4315,7 @@ The commands. The checks that print what they find are written with `--json` whe
 npx cad check arm/gripper
 npx cad check arm/ghorn   # warns: the horn's reach is an estimate
 npx cad check arm/zframe
-npx cad check arm/zcar   # warns: it reads x1c.press, an estimate
+npx cad check arm/zcar   # warns: it reads printer.press, an estimate
 npx cad check arm/arm-upright --json
 npx cad check arm/gripper-check --json
 npx cad check arm/arm-z --json
@@ -4464,7 +4464,7 @@ The housing, the sun, the planets, the carrier that isn't printed, the output ri
   "name": "housing",
   "title": "Shoulder housing and fixed ring",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "The motor plate on the bed, the ring and posts up",
   "anchors": {
@@ -4486,7 +4486,7 @@ The housing, the sun, the planets, the carrier that isn't printed, the output ri
     "pilot_depth": {"value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for the bridge's screw"},
     "column_r": {"value": 37, "unit": "mm", "rule": "Over the base's columns"},
     "lobe": {"value": 12, "unit": "mm", "rule": "The plate reaches out over each column"},
-    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},
+    "sink": {"value": "printer.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},
     "segments": {"value": 64, "rule": "Round enough"},
     "ring_segments": {"value": 96, "rule": "Smooth to the eye and to the gear"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
@@ -4534,7 +4534,7 @@ export function main (v) {
   "name": "sun",
   "title": "Sun gear on a motor's shaft",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "orientation": "Gear down, the hub up",
   "anchors": {
@@ -4572,7 +4572,7 @@ export function main (v) {
   "name": "planet",
   "title": "Stepped planet",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "engine": "manifold",
   "orientation": "The wider step on the bed",
   "anchors": {
@@ -4635,7 +4635,7 @@ export function main (v) { return sphere({ radius: v.r, center: [0, 0, v.far] })
   "name": "output",
   "title": "Output ring and flange",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "The flange on the bed, the teeth standing on it",
   "description": "Printed flange down and fitted upside down: the same part on the shoulder and the elbow.",
@@ -4682,7 +4682,7 @@ export function main (v) {
   "name": "bridge",
   "title": "Bridge: the 6800's seat",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Upside to the sky, as it goes on: the pocket opens upward and its ledge prints flat",
   "description": "Three arms across the housing's posts, holding the bearing that takes the output's tipping load.",
@@ -4706,7 +4706,7 @@ export function main (v) {
     "p2": {"value": 150, "unit": "°", "rule": "Second post"},
     "p3": {"value": 270, "unit": "°", "rule": "Third post"},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
-    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the thigh passes over"},
+    "sink": {"value": "printer.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the thigh passes over"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }
@@ -4725,7 +4725,7 @@ export function main (v) {
   const hub = cylinder({ radius: v.hub / 2, height: v.thick, center: [0, 0, v.thick / 2], segments: v.segments * 2 })
   const arms = posts.map((a) => rotateZ(a, cuboid({ size: [v.post_r, v.lobe, v.thick], center: [v.post_r / 2, 0, v.thick / 2] })))
   const lobes = posts.map((a) => cylinder({ radius: v.lobe / 2, height: v.thick, center: [...at(a), v.thick / 2], segments: v.segments }))
-  const seat = v.shapes.bearingSeat({ bore: v.bore, outer_diameter: v.outer, width: v.width }, { fit: 'press', relief: v.relief, through: true, printer: v.x1c, at: [0, 0, v.thick], into: '-z', lead: 0 })
+  const seat = v.shapes.bearingSeat({ bore: v.bore, outer_diameter: v.outer, width: v.width }, { fit: 'press', relief: v.relief, through: true, printer: v.printer, at: [0, 0, v.thick], into: '-z', lead: 0 })
   const screws = posts.map((a) => cylinder({ radius: screw / 2, height: v.thick + 1, center: [...at(a), v.thick / 2], segments: v.segments }))
   const heads = posts.map((a) => cylinder({ radius: head / 2, height: headDepth + 1, center: [...at(a), v.thick - (headDepth - 1) / 2], segments: v.segments }))
   return v.ops.subtract(v.ops.union(hub, arms, lobes), seat, screws, heads)
@@ -4738,7 +4738,7 @@ export function main (v) {
   "name": "spindle",
   "title": "Spindle: disc and shaft",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "The disc on the bed, the shaft up, as it goes on",
   "description": "The output's flange turns the spindle; the spindle's shaft runs in the 6800 and carries the thigh on a hexagon at its top.",
@@ -4754,7 +4754,7 @@ export function main (v) {
     "disc": {"value": "leg.disc", "unit": "mm", "rule": "Thick enough for the countersinks, with a wall of screw hole under each"},
     "rim": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle and its countersinks, 6.82 mm across, with a 0.6 mm edge outside them"},
     "bolt": {"value": 20, "unit": "mm", "rule": "On the output's bolt circle"},
-    "shaft": {"value": "leg.bearing_bore - x1c.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the thigh's screw"},
+    "shaft": {"value": "leg.bearing_bore - printer.press", "unit": "mm", "rule": "A close slide into the bearing's bore, clamped end to end by the thigh's screw"},
     "width": {"value": "leg.bearing_width", "unit": "mm", "rule": "The bearing"},
     "collar_top": {"value": "leg.bridge_low + leg.bridge - width - leg.output_top", "unit": "mm", "rule": "Where the inner race rests, above the disc's underside"},
     "shoulder": {"value": 13, "unit": "mm", "rule": "Stops the inner race; clears the outer race"},
@@ -4799,7 +4799,7 @@ export function main (v) {
   "name": "clip",
   "title": "Retaining clip",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "orientation": "Flat on the bed",
   "description": "Holds the knee's output ring from dropping off its posts.",
   "anchors": {
@@ -4839,7 +4839,7 @@ The thigh is the arm's upper arm, 100 mm long, without its home switch or bands.
   "name": "thigh",
   "title": "Thigh",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "The thigh's outer face on the bed: the hub, the knee's fixed ring and its posts all rise from the one flat face",
   "description": "From the hip's hexagon to the knee's motor. The drawing arm's upper arm, shorter and without its home switch or bands: printed as one part with the knee's fixed ring, so the knee's gearbox costs a sun, three planets and an output ring.",
@@ -4862,7 +4862,7 @@ The thigh is the arm's upper arm, 100 mm long, without its home switch or bands.
     "hex": {"value": 8, "unit": "mm", "rule": "The spindle's hexagon"},
     "hex_depth": {"value": "thick + collar - floor", "unit": "mm", "rule": "The socket's depth"},
     "floor": {"value": 3, "unit": "mm", "rule": "What the screw pulls against: a socket's floor"},
-    "hex_fit": {"value": "x1c.fit + x1c.hole_comp", "unit": "mm", "rule": "Across the socket's flats, over the spindle's, printed"},
+    "hex_fit": {"value": "printer.fit + printer.hole_comp", "unit": "mm", "rule": "Across the socket's flats, over the spindle's, printed"},
     "gear": {"value": "leg.gear", "unit": "mm", "rule": "The fixed ring's face"},
     "arm_gap": {"value": "leg.ring_gap", "unit": "mm", "rule": "Between the fixed ring and the output ring"},
     "rim": {"value": 62, "unit": "mm", "rule": "Round the 54-tooth ring"},
@@ -4928,7 +4928,7 @@ export function main (v) {
   "name": "shin",
   "title": "Shin and foot",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "The bar and the foot flat on the bed, the boss up. The foot's V groove at 45° needs no support",
   "description": "From the knee's output flange to a round foot: a bar in one piece with the disc the grip pad snaps round.",
@@ -4996,7 +4996,7 @@ export function main (v) {
   "name": "pad",
   "title": "Grip pad",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "material": "TPU",
   "orientation": "On one flat side: a C with its tread across the layers. TPU, 95A: PLA on a kitchen scale would slip",
@@ -5049,7 +5049,7 @@ In this design the body's frame is the world: the hip is at the origin, so the g
   "name": "carriage",
   "title": "Stand carriage: the leg's mount on two rods",
   "version": "0.1.0",
-  "uses": ["x1c", "leg", "lm8uu"],
+  "uses": ["printer", "leg", "lm8uu"],
   "engine": "manifold",
   "orientation": "The hip's face on the bed, the bosses up; each bearing pocket is a teardrop across the layers",
   "description": "A plate on two LM8UU bushings. The hip housing screws to its face and the hip's motor goes through its middle. It rides up the rods as the foot pushes, so the scale reads the leg.",
@@ -5093,7 +5093,7 @@ export function main (v) {
   const bosses = [-1, 1].map((s) => cuboid({ size: [v.boss_x * 2, v.boss_long, v.boss_h], center: [s * v.rod_x, 0, v.boss_h / 2] }))
   const window = extrudeLinear({ height: v.plate + 1 }, roundedRectangle({ size: [v.cut, v.cut], roundRadius: v.corner, segments: v.segments }))
   const feet = [v.a1, v.a2, v.a3].map((a) => a * v.rad).map((a) => cylinder({ radius: pilot / 2, height: v.plate + 1, center: [v.feet_r * Math.cos(a), 0 - v.feet_r * Math.sin(a), v.plate / 2], segments: v.segments }))
-  const pockets = [-1, 1].map((s) => v.shapes.lm8uuPocket(v.lm8uu, { printer: v.x1c, at: [s * v.rod_x, 0 - v.boss_long / 2, v.rod_y], into: '+y', through: true }))
+  const pockets = [-1, 1].map((s) => v.shapes.lm8uuPocket(v.lm8uu, { printer: v.printer, at: [s * v.rod_x, 0 - v.boss_long / 2, v.rod_y], into: '+y', through: true }))
   return v.ops.subtract(v.ops.union(arms, hub, bosses), window, feet, pockets)
 }
 ```
@@ -5104,7 +5104,7 @@ export function main (v) {
   "name": "foot",
   "title": "Stand foot block",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Flat on the bed, the rod's socket opening up",
   "description": "Holds a rod upright, and bolts to the bench through two holes.",
@@ -5112,7 +5112,7 @@ export function main (v) {
     "long": {"value": 36, "unit": "mm", "rule": "Along the bench: the rod and a bolt each side"},
     "wide": {"value": 26, "unit": "mm", "rule": "Across: the socket and the bolts"},
     "thick": {"value": "leg.foot_block", "unit": "mm", "rule": "The socket's depth and a floor"},
-    "socket": {"value": "leg.rod_d + x1c.hole_comp", "unit": "mm", "rule": "The rod, a press into the printed bore"},
+    "socket": {"value": "leg.rod_d + printer.hole_comp", "unit": "mm", "rule": "The rod, a press into the printed bore"},
     "depth": {"value": "leg.foot_socket", "unit": "mm", "rule": "How far the rod goes in"},
     "bolt_x": {"value": 12, "unit": "mm", "rule": "The bolts, either side of the rod"},
     "corner": {"value": 4, "unit": "mm", "rule": "The block's corners, rounded"},
@@ -5143,7 +5143,7 @@ export function main (v) {
   "name": "tie",
   "title": "Stand top tie",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Flat on the bed, the rods up through it",
   "description": "A bar across the tops of the two rods, so they cannot lean apart.",
@@ -5151,7 +5151,7 @@ export function main (v) {
     "long": {"value": "leg.rod_x * 2 + width * 2", "unit": "mm", "rule": "From rod to rod, and a width past each"},
     "width": {"value": 20, "unit": "mm", "rule": "Across the bar"},
     "thick": {"value": 8, "unit": "mm", "rule": "Thick enough not to flex"},
-    "socket": {"value": "leg.rod_d + x1c.hole_comp", "unit": "mm", "rule": "The rod, pressed through"},
+    "socket": {"value": "leg.rod_d + printer.hole_comp", "unit": "mm", "rule": "The rod, pressed through"},
     "rod_x": {"value": "leg.rod_x", "unit": "mm", "rule": "Each rod"},
     "corner": {"value": 5, "unit": "mm", "rule": "The bar's corners"},
     "segments": {"value": 48, "rule": "Round enough"}
@@ -5178,12 +5178,12 @@ export function main (v) {
   "name": "collar",
   "title": "Rod collar: the carriage's stop",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Flat on the bed, the rod's hole upright, the clamp's slot through one side",
   "description": "Set on a rod under the carriage: the carriage drops onto it when the foot lifts, so the foot really leaves the scale.",
   "variables": {
-    "bore": {"value": "leg.rod_d + x1c.hole_comp", "unit": "mm", "rule": "The rod"},
+    "bore": {"value": "leg.rod_d + printer.hole_comp", "unit": "mm", "rule": "The rod"},
     "outer": {"value": 22, "unit": "mm", "rule": "Round the rod, wall enough to take the screw"},
     "high": {"value": 10, "unit": "mm", "rule": "Along the rod"},
     "slot": {"value": 1.5, "unit": "mm", "rule": "The slot the clamp screw closes"},
@@ -5383,7 +5383,7 @@ Four legs, on a body two plates wide: a design exercise. The two side plates are
   "name": "side",
   "title": "Body side plate",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Flat on the bed: the hips' faces down",
   "description": "Two hip hubs joined by a spar, with the windows the hip motors go through and four pilot holes for the cross beams. The two sides are the same print, turned end for end.",
@@ -5436,7 +5436,7 @@ export function main (v) {
   "name": "beam",
   "title": "Body cross beam",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["printer", "leg"],
   "engine": "manifold",
   "orientation": "Flat on one side, its screw holes along the bed: each hole a teardrop",
   "description": "A beam across the body between the side plates: it holds them square against the legs' push. Three of them, screwed in through the plates.",
@@ -6229,19 +6229,19 @@ bed (a 45° cone, which prints). Two M4 countersinks at the ends take the wall's
   "name": "plate",
   "title": "Wall plate",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "Flat, its back on the bed: the back goes against the wall, the four posts stand out from it",
   "variables": {
-    "thick": { "value": "x1c.layer * 15", "unit": "mm", "rule": "The plate: whole layers, and enough for the wall screws' M4 countersinks, 2.2 mm deep" },
-    "stand": { "value": "x1c.layer * 34", "unit": "mm", "rule": "The posts: as tall as the insert's hole is deep, in whole layers, so the insert's boss is a post" },
+    "thick": { "value": "printer.layer * 15", "unit": "mm", "rule": "The plate: whole layers, and enough for the wall screws' M4 countersinks, 2.2 mm deep" },
+    "stand": { "value": "printer.layer * 34", "unit": "mm", "rule": "The posts: as tall as the insert's hole is deep, in whole layers, so the insert's boss is a post" },
     "pitch": { "value": 32, "unit": "mm", "rule": "Between the two screws from the front, up the wall: as the bracket's" },
     "nut_pitch": { "value": 12, "unit": "mm", "rule": "Between the two screws from behind, up the wall: as the bracket's nuts" },
     "width": { "value": 20, "unit": "mm", "rule": "Across the plate: a post and a few mm each side" },
     "long": { "value": 70, "unit": "mm", "rule": "Up the plate: the bracket's foot and a wall screw beyond each end" },
     "round": { "value": 4, "unit": "mm", "rule": "The plate's corners, rounded" },
     "wall_pitch": { "value": 58, "unit": "mm", "rule": "Between the wall screws, clear of the bracket's foot and the posts" },
-    "floor": { "value": "x1c.layer * 5", "unit": "mm", "rule": "Plastic left under the pilot, so it does not break through the back" }
+    "floor": { "value": "printer.layer * 5", "unit": "mm", "rule": "Plastic left under the pilot, so it does not break through the back" }
   }
 }
 ```
@@ -6281,21 +6281,21 @@ lower end is deep enough (`heel`) that the foot and its fillet stand on it all t
   "name": "bracket",
   "title": "Shelf bracket",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "On its side: the web flat on the bed, the foot standing up from its back edge, the nuts' slots open at the top",
   "variables": {
-    "web": { "value": "x1c.layer * 15", "unit": "mm", "rule": "The web's thickness, flat on the bed: 3 mm carries the shelf 80 times over (EXAMPLES chapter 15 works it); thinner is a floppy edge" },
+    "web": { "value": "printer.layer * 15", "unit": "mm", "rule": "The web's thickness, flat on the bed: 3 mm carries the shelf 80 times over (EXAMPLES chapter 15 works it); thinner is a floppy edge" },
     "wide": { "value": 44, "unit": "mm", "rule": "Up the wall: the four screws and the foot's ends" },
     "reach": { "value": 40, "unit": "mm", "rule": "Out from the wall: the shelf's depth it carries" },
     "heel": { "value": 14, "unit": "mm", "rule": "The web's depth at its lower end: under the whole foot and its fillet, so neither hangs in the air" },
-    "foot": { "value": "x1c.layer * 32", "unit": "mm", "rule": "The foot's thickness, where the screws pass: a counterbored head, and the nut's slot with plastic each side of it" },
+    "foot": { "value": "printer.layer * 32", "unit": "mm", "rule": "The foot's thickness, where the screws pass: a counterbored head, and the nut's slot with plastic each side of it" },
     "out": { "value": 25, "unit": "mm", "rule": "The foot, out to one side of the web: room for the screws and the nuts' slots beyond them" },
     "at": { "value": 14, "unit": "mm", "rule": "The screws' line, from the web's face: clear of the web and its fillet for the head and the key" },
     "pitch": { "value": 32, "unit": "mm", "rule": "Between the two screws from the front: as far apart as the foot allows, so they share the shelf's pull" },
     "nut_pitch": { "value": 12, "unit": "mm", "rule": "Between the two nuts' slots, inside the front screws' counterbores with plastic between" },
     "fillet": { "value": 4, "unit": "mm", "rule": "The 45° fillet in the inside corner between the web and the foot, so the corner is not square" },
-    "nut_floor": { "value": "x1c.layer * 6", "unit": "mm", "rule": "Plastic between the foot's back and the nut's slot" }
+    "nut_floor": { "value": "printer.layer * 6", "unit": "mm", "rule": "Plastic between the foot's back and the nut's slot" }
   },
   "anchors": {
     "pilot": { "at": ["pitch / 2", "foot", "at"], "axis": [0, 1, 0] },
@@ -6344,11 +6344,11 @@ npx cad check fix/bracket
 ```
 
 Each prints without supports: no overhang past 45°, no ledge, nothing in mid-air, one piece, a plain first layer. Each
-seat says what it was drawn to and the rule it rests on: the pilot 2.9 mm from `x1c.pilot_m3` (measured on this
+seat says what it was drawn to and the rule it rests on: the pilot 2.9 mm from `printer.pilot_m3` (measured on the X1C, this
 printer), the insert's hole 4 mm from `m3.insert_hole` (a community figure, as drawn), each clearance hole 3.5 mm
-(`m3.clearance`, from ISO 273, plus `x1c.hole_comp`), the counterbore 6 mm by 3 mm, the countersink 6.82 mm at 90°, and
+(`m3.clearance`, from ISO 273, plus `printer.hole_comp`), the counterbore 6 mm by 3 mm, the countersink 6.82 mm at 90°, and
 the nut's slot 5.7 mm across the flats and 2.6 mm along the screw (`m3.nut_flats` and `m3.nut_height`, plus
-`x1c.hole_comp` and `x1c.slip`).
+`printer.hole_comp` and `printer.slip`).
 
 ### Screwed together
 
@@ -6405,7 +6405,7 @@ What the check says, screw by screw:
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
 - `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.11 N m, half what the seat under the head
   takes, and the pilot's thread in PLA holds that preload and the pull 2 times over, just the kit's margin. The thread
-  is worked on the pilot as it prints, 2.8 mm (2.9 mm drawn less `x1c.hole_comp`): it leaves the screw a tooth about a
+  is worked on the pilot as it prints, 2.8 mm (2.9 mm drawn less `printer.hole_comp`): it leaves the screw a tooth about a
   third as deep as the standard's, so it strips at about 406 N, an estimate until the pilot's strip torque is
   measured. The back screws hold 32.6 times the load, the screw first (the nut's thread is steel and not checked).
   Each holds its shear by friction 3.2 and 3.6 times over. The torque on the back screws is given (0.3 N m), because the check holds the
@@ -6539,7 +6539,7 @@ The pilot is the X1C's own measured figure. The insert's hole, the nut's slot, t
 the strength figures under `fasten.load` are not, and their findings say so. The fixings coupon settles them:
 pilots at five sizes, insert holes, nut pockets and slots at three fits, a counterbore and printed threads.
 `npx cad coupons` adds it to your workspace, in `projects/coupons` with its `MEASURE.md`; its results go back with
-`cad measured <rule>=<figure>` (`x1c.pilot_m4=3.3`), and every design drawn from `v.fixings` follows them the next
+`cad measured <rule>=<figure>` (`printer.pilot_m4=3.3`), and every design drawn from `v.fixings` follows them the next
 time it is built.
 
 ## 16. A frame: beams, joins and an axis
@@ -6573,11 +6573,11 @@ slot's 2 mm lip leave an M4x8 a hex nut's height of thread in a slot nut without
   "name": "plate",
   "title": "Board plate",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PLA",
   "orientation": "Flat, the face that lies on the beam down",
   "variables": {
-    "thick": { "value": "x1c.layer * 15", "unit": "mm", "rule": "The plate: whole layers, and thin enough that an M4x8 screw reaches a nut's height of thread in the slot nut", "tweak": { "min": 2, "max": 4 } },
+    "thick": { "value": "printer.layer * 15", "unit": "mm", "rule": "The plate: whole layers, and thin enough that an M4x8 screw reaches a nut's height of thread in the slot nut", "tweak": { "min": 2, "max": 4 } },
     "long": { "value": 70, "unit": "mm", "rule": "Along the beam: a small board and a screw beyond each end of it", "tweak": { "min": 40, "max": 120 } },
     "wide": { "value": 20, "unit": "mm", "rule": "Across the beam: as wide as its face", "tweak": { "min": 20, "max": 60 } },
     "pitch": { "value": 50, "unit": "mm", "rule": "Between the two screws", "tweak": { "min": 10, "max": 100 } },

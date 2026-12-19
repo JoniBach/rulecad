@@ -96,7 +96,7 @@ test('cad set and cad add: edits that keep the file as it was, and refuse to bre
       to = tw ? Math.min(tw.max, Math.max(tw.min, 7)) : 7; // (within its range: a value outside it is refused)
     assert.match(cad('set', 'bathroom/soap-tray', `${name}=${to}`), new RegExp(`set ${name}`));
     assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).variables[name].value, to);
-    cad.refused(/not changed: .*no rule "nope"/, 'set', 'bathroom/soap-tray', `${name}=x1c.nope`);
+    cad.refused(/not changed: .*no rule "nope"/, 'set', 'bathroom/soap-tray', `${name}=printer.nope`);
     assert.equal(
       JSON.parse(fs.readFileSync(f, 'utf8')).variables[name].value,
       to,
@@ -233,7 +233,7 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
           $schema: 'https://jonibach.github.io/rulecad/schemas/assembly.schema.json',
           title: 'Nothing yet',
           kind: 'fit',
-          uses: ['x1c'], // (the project's printer, so a range can read its rules: #529)
+          uses: ['printer'], // (the project's printer, so a range can read its rules: #529, #445)
           items: [],
         },
       ],

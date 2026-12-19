@@ -2,7 +2,7 @@
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
-import { RULE_DIRS, WS, readOwnText } from './workspace.mjs';
+import { RULE_DIRS, WS, readOwnText, ruleSetOf } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { checkDesign, inWorkspace, writeDesign } from './own-files.mjs';
 import { CadError } from './errors.mjs';
@@ -63,5 +63,12 @@ export function peekRuleSet(name) {
   if (!file) throw new Error(`no rule set "${name}" (rules/${name}.json)`);
   return readJson(file);
 }
-// resolve() as @rulecad/variables describes it, loading the rule sets it isn't handed
-export const resolve = (object, opts = {}) => resolveWith(object, { load: loadRuleSet, ...opts });
+// resolve() as @rulecad/variables describes it, loading the rule sets it isn't handed. "printer" in a design's uses
+// reads the printer of opts.project (project.json's, else cad.config.json's), unless opts.printer names one
+/** @param {object} object @param {{ project?: string, printer?: string, [k: string]: any }} [opts] */
+export const resolve = (object, { project, ...opts } = {}) =>
+  resolveWith(object, {
+    load: loadRuleSet,
+    ...opts,
+    printer: opts.printer ?? ((object?.uses || []).includes('printer') ? ruleSetOf('printer', project) : undefined),
+  });

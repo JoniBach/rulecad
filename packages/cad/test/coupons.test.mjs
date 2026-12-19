@@ -50,7 +50,7 @@ test("the coupons cad coupons adds are the bench's, file for file", () => {
     /benchmarks\/(fixings|slot)-test|cad measured (benchmarks|coupons)\//,
     "no command names the bench's assemblies, nor needs one",
   );
-  assert.match(sheet, /cad measured x1c\.pilot_m4=<figure>/);
+  assert.match(sheet, /cad measured printer\.pilot_m4=<figure>/);
   assert.match(sheet, /cad measured --export/);
 });
 

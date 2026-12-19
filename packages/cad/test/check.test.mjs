@@ -35,12 +35,12 @@ test('findings as data (--json), values, and why a value is what it is', () => {
     assert.equal(v.values.length, 1);
     assert.equal(v.values[0].name, 'width');
     const all = JSON.parse(cad('values', 'bathroom/soap-tray', '--json')).values,
-      w = all.find((x) => /x1c\./.test(x.expr || ''));
+      w = all.find((x) => /printer\./.test(x.expr || ''));
     const tree = JSON.parse(cad('why', `bathroom/soap-tray.${w.name}`, '--json'));
     assert.equal(tree.name, w.name);
     const rules = (n) => [n, ...(n.reads || []).flatMap(rules)];
     assert.ok(
-      rules(tree).some((n) => n.name.startsWith('x1c.') && n.kind),
+      rules(tree).some((n) => n.name.startsWith('printer.') && n.kind),
       'down to the printer rules, with their kind',
     );
     assert.match(cad('why', `bathroom/soap-tray.${w.name}`), new RegExp(`^${w.name} = `));

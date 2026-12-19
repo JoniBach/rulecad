@@ -32,7 +32,17 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, config, paths, printerOf, RULE_DIRS, readOwnText, noLinksOut, designProject } from './workspace.mjs';
+import {
+  WS,
+  config,
+  paths,
+  printerOf,
+  ruleSetOf,
+  RULE_DIRS,
+  readOwnText,
+  noLinksOut,
+  designProject,
+} from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
 import { optimised, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
@@ -1047,10 +1057,15 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const object = readObject(d);
   set = variantSet(d, object, set);
   const refs = await objectSets(d, object, { trusted }); // other objects' numbers, when it reads them
+  // "printer" in uses: the printer the project names (a release's project as it was), read as printer.<rule>
+  const setName = (u) => ruleSetOf(u, d.project, d.tree ? path.join(d.tree, 'projects', d.project) : undefined);
+  const printer = (object.uses || []).includes('printer') ? setName('printer') : undefined;
   const sets = {
     ...(d.rulesDir
       ? Object.fromEntries(
-          (object.uses || []).filter((u) => !isObjectRef(u)).map((u) => [u, loadRuleSet(u, d.rulesDir)]),
+          (object.uses || [])
+            .filter((u) => !isObjectRef(u))
+            .map((u) => [setName(u), loadRuleSet(setName(u), d.rulesDir)]),
         )
       : {}),
     ...refs.sets,
@@ -1058,7 +1073,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   const display = mirror ? object.mirror || {} : {};
   let resolved;
   try {
-    resolved = resolve(object, { set, sets, display });
+    resolved = resolve(object, { set, sets, display, printer });
   } catch (e) {
     throw located(e, d.json, 'var');
   } // mirror: lighter for the display
@@ -1079,7 +1094,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
   // What the design reads of its .json is its values, resolved, and its parts' names and roles: a rule's words, a
   // label, a note or the version change nothing it builds, so they aren't in the key
   const ruleText = [
-    ...(object.uses || []).map((u) => JSON.stringify(sets[u] || loadRuleSet(u))),
+    ...(object.uses || []).map((u) => JSON.stringify(sets[setName(u)] || sets[u] || loadRuleSet(setName(u)))),
     JSON.stringify(refs.extra),
   ];
   // (and whether it is printed: a reference's holes, or a board's, made by its fab, are drawn with no hole

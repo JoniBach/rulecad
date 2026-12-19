@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setAt } from './jsonedit.mjs';
 import { CadError } from './errors.mjs';
-import { paths, WS, RULE_DIRS, printerOf } from './workspace.mjs';
+import { paths, WS, RULE_DIRS, printerOf, ruleSetOf } from './workspace.mjs';
 import { peekRuleSet, insideWorkspace } from './rules.mjs';
 import { readOwnText } from './host.mjs';
 import { checkDesign, writeDesign, writeOutput } from './own-files.mjs';
@@ -555,6 +555,8 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     slips = [];
   // a rule's new value, checked before anything is written (a refusal leaves the rule sets as they were)
   const writeRule = (k, value, { from = null, unit: u = unit, frame = null } = {}) => {
+    // printer.<rule>: the project's printer (cad.config.json's with no assembly named), written in its own set
+    if (k.startsWith('printer.')) k = `${ruleSetOf('printer', project)}${k.slice('printer'.length)}`;
     const { set, rule: key, data, file, text, copied } = ruleFile(k);
     const old = data.rules?.[key],
       known =
@@ -827,7 +829,8 @@ function rulesUsed(s, findings, printer) {
     ])
       if (typeof v === 'string') names.add(v);
   }
-  return names;
+  // printer.<rule>, as a design that names the project's printer reads it: listed once, by the printer's own set
+  return new Set([...names].map((x) => (x.startsWith('printer.') ? `${printer}${x.slice('printer'.length)}` : x)));
 }
 // a rule set read and not written: the workspace's copy, else the kit's, else for the joins set @rulecad/frames' estimates
 const setOf = (name) => {
@@ -1003,7 +1006,9 @@ export function strikeLedger(ref, date, which) {
       `--strike takes the row's date, as ${history} shows it (2026-12-01), then its name (got "${date}")`,
     );
   const eq = String(which).indexOf('='),
-    name = eq > 0 ? which.slice(0, eq) : String(which),
+    given = eq > 0 ? which.slice(0, eq) : String(which),
+    // printer.<rule>: written to the ledger under the printer's own name, as cad measured wrote it
+    name = given.startsWith('printer.') ? `${ruleSetOf('printer', project)}${given.slice('printer'.length)}` : given,
     figure = eq > 0 ? Number(which.slice(eq + 1)) : null;
   if (eq > 0 && (!which.slice(eq + 1).trim() || !Number.isFinite(figure)))
     throw new CadError('measured.usage', `${which}: give the row's figure after the "=", as cad history shows it`);

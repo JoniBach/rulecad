@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const nodePath = path;
-import { WS } from './workspace.mjs';
+import { WS, refusePrinterAsSetName } from './workspace.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { pcbEngine } from './design.mjs';
 import { MESH_LIMITS } from './mesh.mjs';
@@ -378,6 +378,7 @@ export async function cloneBoard(ref, name, o = {}) {
     throw new Error(
       'usage: cad clone <board.kicad_pcb | GitHub link> <name> [--source <link>] [--licence <licence>] [--force]  (name: lower case, digits and _)',
     );
+  refusePrinterAsSetName(name, "a board's rule set");
   const to = path.join(WS, 'rules', `${name}.json`);
   // never written through a link, a dangling one included (own-files.mjs): the rule set and the models' folder are
   // held to the guard before anything is fetched or written

@@ -63,8 +63,12 @@ test("the template's lid, released: checked and exported as released, and an edi
     edit('rules/x1c.json', '"value": 0.42', '"value": 0.45');
     assert.match(cad('status'), /box +0\.1\.0 +changed since: needs a (patch|major) release/);
     lidIs(cad, 'changed since: needs a patch release');
-    assert.match(cad('diff', 'home/box', '0.1.0'), /rule x1c\.line 0\.42 → 0\.45/);
-    assert.match(cad('values', 'home/box@0.1.0'), /wall +1\.68 mm/, 'the release, with its own x1c.line (0.42 × 4)');
+    assert.match(cad('diff', 'home/box', '0.1.0'), /rule printer\.line 0\.42 → 0\.45/);
+    assert.match(
+      cad('values', 'home/box@0.1.0'),
+      /wall +1\.68 mm/,
+      'the release, with its own printer.line (the X1C, 0.42 × 4)',
+    );
     assert.match(cad('values', 'home/box'), /wall +1\.8 mm/, 'the design now (0.45 × 4)');
     git('checkout', '-q', '--', 'rules/x1c.json');
     lidIs(cad, 'up to date');
