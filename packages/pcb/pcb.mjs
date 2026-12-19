@@ -3716,10 +3716,11 @@ function tscircuitNotes({ json, drc: { found } }) {
 
 /**
  * The board checks, in the order checks() runs them. Each takes the board's context (boardContext) and returns its
- * findings, or a promise of them.
- * @type {((ctx: BoardContext) => { level: string, text: string }[] | Promise<{ level: string, text: string }[]>)[]}
+ * findings, or a promise of them. Frozen: checks() runs this list, so a change to it would change checks() for
+ * everything that imports pcb.
+ * @type {readonly ((ctx: BoardContext) => { level: string, text: string }[] | Promise<{ level: string, text: string }[]>)[]}
  */
-export const BOARD_CHECKS = [
+export const BOARD_CHECKS = Object.freeze([
   designRules,
   routed,
   planeCopper,
@@ -3742,7 +3743,7 @@ export const BOARD_CHECKS = [
   asTheSource,
   sameAsSource,
   tscircuitNotes,
-];
+]);
 
 // A clone's findings that the source has too: a pad whose centre is as far from the edge as on the source (to 0.02 mm),
 // a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:

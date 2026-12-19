@@ -309,3 +309,47 @@ test("tscircuitNotes: tscircuit's warnings are noted by kind", () => {
     ['info: tscircuit notes, none about the copper: footprint overlap'],
   );
 });
+
+test("KiCad's hand-over: a kept track as near the edge as the source's own is taken out of KiCad's errors and said by asTheSource", async () => {
+  // (a clone's kept track 0.4 mm from the edge, copper to edge, as its source's nearest track is: KiCad's edge
+  // clearance error on it is the source's design. KiCad places the board 100 mm in, y down)
+  const kept = trace('pcb_trace_0', [wire(-5, 9.5), wire(5, 9.5)], { rulecad_kept: true });
+  const source = {
+    circuit: {
+      outline: [
+        { x: -10, y: -10 },
+        { x: 10, y: -10 },
+        { x: 10, y: 10 },
+        { x: -10, y: 10 },
+      ],
+      parts: [],
+      routing: { tracks: [{ a: { x: -5, y: 9.5 }, b: { x: 5, y: 9.5 }, width: 0.2 }] },
+    },
+  };
+  const edgeError = (x) => ({
+    type: 'copper_edge_clearance',
+    description: 'Board edge clearance violation (board setting min 0.5 mm; actual 0.4 mm)',
+    items: [{ description: 'Track [Net-1] on F.Cu, length 10 mm', pos: { x: 100 + x, y: 90.5 } }],
+  });
+  const other = { type: 'clearance', description: 'Clearance violation elsewhere', items: [] };
+  const ctx = await boardContext([...structuredClone(empty), kept], { jlcpcb }, null, source, {
+    kicadDrc: async () => ({ version: 'test', errors: [edgeError(0), other], warnings: [] }),
+  });
+  assert.deepEqual(said(await named.kicadCheck(ctx)), [
+    "fail: KiCad test's design-rule check: 1 errors (1 clearance); first: Clearance violation elsewhere",
+  ]);
+  assert.deepEqual(said(await named.asTheSource(ctx)), [
+    'info: as the source has them, so not failed: KiCad: Board edge clearance violation',
+  ]);
+  // (a track the source doesn't have there is KiCad's to fail, and nothing is said as the source's)
+  const elsewhere = await boardContext([...structuredClone(empty), kept], { jlcpcb }, null, source, {
+    kicadDrc: async () => ({ version: 'test', errors: [edgeError(8)], warnings: [] }),
+  });
+  assert.match(said(await named.kicadCheck(elsewhere))[0], /^fail: KiCad test's design-rule check: 1 errors/);
+  assert.deepEqual(await named.asTheSource(elsewhere), []);
+});
+
+test("the list can't be changed: checks() runs it for everything that imports pcb", () => {
+  assert.ok(Object.isFrozen(BOARD_CHECKS));
+  assert.throws(() => BOARD_CHECKS.push(() => []), TypeError);
+});

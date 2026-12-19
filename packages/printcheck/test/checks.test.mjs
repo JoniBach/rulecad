@@ -217,3 +217,15 @@ test("notedTicks: a tick another finding contradicts becomes a note, and the fin
   assert.equal(found[0].level, 'pass');
   assert.deepEqual(notedTicks([found[0]]), [found[0]]);
 });
+
+test("printContext refuses a printer it can't read, as check() does, so a check run alone can't pass what it can't measure", () => {
+  // (with no overhang, the sloped-overhang check alone said "no sloped overhangs past undefined°", a tick)
+  assert.throws(() => alone('slopedOverhang', cube, { bed: 256 }), /the printer's "overhang" is needed/);
+  assert.throws(() => printContext(cube, { overhang: 45 }), /the printer's "bed" is needed/);
+  assert.throws(() => printContext(cube, { ...printer, layer: 0 }), /the printer's "layer" must be a number above 0/);
+});
+
+test("the lists can't be changed: check() runs them for everything that imports printcheck", () => {
+  assert.ok(Object.isFrozen(PRINT_CHECKS) && Object.isFrozen(PART_CHECKS));
+  assert.throws(() => PRINT_CHECKS.push(() => []), TypeError);
+});

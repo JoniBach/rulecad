@@ -225,6 +225,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   silkscreen's line widths and text heights, castellated holes, the board's size, and the matrix. A board says what
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.
+- `checks()` runs `BOARD_CHECKS` in order, each a small function of `boardContext(json, values, matrix, source)` (what
+  the checks read, worked out once), so one check can be run or tested on its own.
 - The board is also a solid, so it takes part in fit checks: switches on the board, plate over it, board in the case.
 - A Pico under the board has its connections autorouted. That takes minutes; then the build cache keeps it.
   Everything else is drawn by rule.

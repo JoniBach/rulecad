@@ -16,6 +16,6 @@ bump: minor
 - New, for anyone who wants to run or test one check on its own: `BOARD_CHECKS` (the checks, in the order `checks()`
   runs them) and `boardContext(json, values, matrix, source, options)` (the account the checks read; `options.kicadDrc`
   runs another KiCad check in place of KiCad's, so that a test can run without KiCad). These are new public names of
-  the package.
+  the package. `BOARD_CHECKS` is frozen, as `checks()` runs it for everything that imports pcb.
 
 Upgrading: nothing to change. No finding, and no printed size, moves.

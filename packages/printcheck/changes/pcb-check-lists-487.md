@@ -15,6 +15,7 @@ bump: minor
 - New, for anyone who wants to run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()`
   runs them), `PART_CHECKS` (those run on each part printed), `printContext(model, printer, options)` (the account the
   checks read) and `notedTicks(findings)` (the last step, which turns a tick another finding contradicts into a note).
-  These are new public names of the package.
+  These are new public names of the package. The two lists are frozen, as `check()` runs them for everything that
+  imports printcheck, and `printContext` refuses a printer it can't read, with the same words as `check()`.
 
 Upgrading: nothing to change. No finding, and no printed size, moves.

@@ -68,8 +68,7 @@ export function bounds(polys) {
  * @returns {Finding[]}
  */
 export function check(polys, printer, options = {}) {
-  refuseUnreadable(printer);
-  const ctx = printContext(polys, printer, options);
+  const ctx = printContext(polys, printer, options); // (a printer it can't read is refused here)
   if (!ctx.polys.length)
     return [
       {
@@ -143,12 +142,15 @@ function refuseUnreadable(printer) {
  */
 
 /**
- * The context the print checks read (see PrintContext), for running a check alone.
+ * The context the print checks read (see PrintContext), for running a check alone. A printer it can't read (no bed or
+ * overhang, or a size that isn't a number above 0) is refused with an error that says what to give, as check() refuses it.
  * @param {Face[]} polys @param {Printer} printer
  * @param {{ eps?: number, parts?: { triangles: Face[], role?: 'part' | 'support' }[], slice?: boolean }} [options]
  * @returns {PrintContext}
  */
 export function printContext(polys, printer, { eps = 1e-3, parts = null, slice = true } = {}) {
+  // (here, not only in check(): a check run alone on a printer with no overhang would pass what it can't measure)
+  refuseUnreadable(printer);
   polys = (Array.isArray(polys) ? polys : []).filter(
     (p) =>
       Array.isArray(p) &&
@@ -738,10 +740,11 @@ function closed({ polys, parts, eps }) {
 
 /**
  * The print checks, in the order check() runs them. Each takes the context (printContext) and returns its findings;
- * one whose `ends` is true stops the list when it finds anything (a solid inside out).
- * @type {((ctx: PrintContext) => Finding[])[]}
+ * one whose `ends` is true stops the list when it finds anything (a solid inside out). Frozen: check() runs this list,
+ * so a change to it would change check() for everything that imports printcheck.
+ * @type {readonly ((ctx: PrintContext) => Finding[])[]}
  */
-export const PRINT_CHECKS = [
+export const PRINT_CHECKS = Object.freeze([
   fitsBed,
   insideOut,
   sitsOnBed,
@@ -751,7 +754,7 @@ export const PRINT_CHECKS = [
   bridgesAndLedges,
   partByPart,
   closed,
-];
+]);
 
 // ---------- part by part ----------
 
@@ -904,9 +907,9 @@ function slicedIslands(ctx, part) {
 /**
  * The checks partByPart runs on each part printed, in order. Each takes the context and the part (one of
  * PrintContext's prints) and returns its findings.
- * @type {((ctx: PrintContext, part: { tris: Face[], shape: object, sliced: object }) => Finding[])[]}
+ * @type {readonly ((ctx: PrintContext, part: { tris: Face[], shape: object, sliced: object }) => Finding[])[]}
  */
-export const PART_CHECKS = [
+export const PART_CHECKS = Object.freeze([
   onePiece,
   tipsInAir,
   unsliced,
@@ -914,7 +917,7 @@ export const PART_CHECKS = [
   firstLayerApart,
   slicedOverhang,
   slicedIslands,
-];
+]);
 
 /**
  * The last step of check(), after every check has run: no tick for a measure another finding contradicts. "No
