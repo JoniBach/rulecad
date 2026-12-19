@@ -37,7 +37,7 @@ export function main (v) {
   // A carrier for a hex nut, as frames draws it with the clearance as the printer's slot fit, long enough that its
   // figure fits beside the screw's hole
   const carrier = (slot, thread, c) => {
-    const printer = { ...v.x1c, slot_fit: c }, m0 = v.frames.carrierModel(slot, { thread, printer })
+    const printer = { ...v.printer, slot_fit: c }, m0 = v.frames.carrierModel(slot, { thread, printer })
     const length = Math.ceil(Math.max(m0.length, m0.screwHole + 2 * (wordy + v.gap * 2)))
     const m = v.frames.carrierModel(slot, { thread, printer, length }), high = m.levels.bottom - m.levels.top
     return { long: m.total, across: Math.max(...m.section.map(([y]) => Math.abs(y))) * 2, solid: v.frames.carrier(m, { pose: 'print', printer }), label: say(fig(c), (m.total + m.screwHole) / 2 + v.gap + wordy / 2, 0, high), model: m }

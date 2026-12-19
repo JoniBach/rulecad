@@ -58,6 +58,11 @@ entries               // every variable and rule with its value, source and whet
   still reads the value. Reading an end a rule does not give is refused by name (`var.range`), with the rules in that set
   that do give one.
 - **Rule sets** are handed in through `sets`, or fetched by name with `load: (name) => …` (from files, a URL, anywhere).
+- **The printer, by any name:** `printer` in `uses` stands for the rule set the `printer` option names, so
+  `resolve(design, { printer: 'mk4', load })` reads `printer.line` from the `mk4` set (and a design reads it as
+  `values.printer`). One design then prints on whichever printer its project names; `cad` names the project's.
+  A design that names a printer's set itself (`x1c.line`) reads it as before, and a set handed in as `sets.printer` is
+  read as it is. `printer` in `uses` with no printer named is refused (`rules.missing`), saying so.
 - **Tweaks:** only variables with a `tweak` range can be set, and only within it. The range's ends
   are plain numbers: an end written as an expression is refused. A value set is a number, or a number written in
   figures (`"12.5"`, `"-2"`, `"1e3"`): an empty value, `true` or `"0x5"` is refused rather than read as 0, 1 or 5.

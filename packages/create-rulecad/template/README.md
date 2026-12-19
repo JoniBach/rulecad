@@ -36,9 +36,13 @@ npx cad order home/lidded-box                   # how it goes together, with the
   Assemblies, in `projects/home/assemblies/`, place objects together and check how they fit and fasten.
 - `rules/` holds the facts designs use, such as your printer's (`x1c.json`, copied in on first use). Measure your own
   printer and correct them: every design that uses them follows. `npx cad coupons` adds the kit's test prints for
-  that, in `projects/coupons`, with a `MEASURE.md` that says how to read each; `npx cad measured x1c.pilot_m3=<figure>`
-  writes a result back, and `npx cad measured --export` gives what you measured as a change to send to the kit.
-- `cad.config.json` names the printer. For another printer, copy `rules/x1c.json` under a new name and change the
-  values.
+  that, in `projects/coupons`, with a `MEASURE.md` that says how to read each; `npx cad measured printer.pilot_m3=<figure>`
+  writes a result back into your printer's set, and `npx cad measured --export` gives what you measured as a change
+  to send to the kit.
+- `cad.config.json` names the printer, the Bambu Lab X1C (`x1c`), and a project's `project.json` can name another.
+  The designs read it as `printer` (`printer.line * 4`), so they follow whichever printer is named. The kit also has
+  `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and `ender3-v3` (Creality Ender-3 V3), their figures from the
+  makers' pages or estimates to measure: `npx cad set home printer=mk4`. For any other,
+  `npx cad rules draft printer <name>` writes one to edit, and the guide "Your printer" on the docs site says how.
 - `AGENTS.md` tells an AI agent (Claude Code and others) how to design here: rules first, look at the preview,
   report fits with numbers. `CLAUDE.md` includes it.

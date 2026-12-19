@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths } from './workspace.mjs';
+import { WS, paths, ruleSetOf } from './workspace.mjs';
 import { readJson, readOwnText } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
@@ -145,7 +145,7 @@ export function files(d, object, b) {
   const own = [
     rel(d.js),
     rel(d.json),
-    ...(object.uses || []).filter((u) => !u.includes('/')).map((u) => `rules/${u}.json`),
+    ...(object.uses || []).filter((u) => !u.includes('/')).map((u) => `rules/${ruleSetOf(u, d.project)}.json`), // (printer: the project's)
     ...layoutNames(d, object).map((n) => `projects/${d.project}/layouts/${n}.json`),
   ];
   const r = b?.reads;
@@ -427,10 +427,13 @@ function taggedEngine(tag) {
 // reads: the text of each file it read besides its own (design.mjs readTexts), compared file by file by compare()
 export function snapshot(d, refs = {}, reads = null) {
   const object = readJson(d.json); // (the workspace's own files only where they really are inside it: host.mjs)
+  // "printer" in uses: the printer its project names (a release's project as it was), as build reads it
+  const named = (u) => ruleSetOf(u, d.project, d.tree ? path.join(d.tree, 'projects', d.project) : undefined);
+  const printer = (object.uses || []).includes('printer') ? named('printer') : undefined;
   const sets = {
     ...(d.rulesDir
       ? Object.fromEntries(
-          (object.uses || []).filter((u) => !u.includes('/')).map((u) => [u, loadRuleSet(u, d.rulesDir)]),
+          (object.uses || []).filter((u) => !u.includes('/')).map((u) => [named(u), loadRuleSet(named(u), d.rulesDir)]),
         )
       : {}),
     ...refs,
@@ -440,7 +443,7 @@ export function snapshot(d, refs = {}, reads = null) {
   const engine = object.engine === 'pcb' ? (d.tag ? taggedEngine(d.tag) : engineId()) : null;
   return {
     object,
-    entries: resolve(object, { sets }).entries,
+    entries: resolve(object, { sets, printer }).entries,
     js: readOwnText(d.js).replace(/\r\n/g, '\n'), // (git keeps \n; a Windows checkout may write \r\n)
     layouts,
     ...(engine != null ? { engine } : {}),

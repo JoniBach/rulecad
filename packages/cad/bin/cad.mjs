@@ -7,7 +7,7 @@ import path from 'node:path';
 import { runProgram } from '../lib/programs.mjs';
 import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
 import { estimatesFinding } from '../lib/estimates.mjs';
-import { WS, TOOL, paths, configError, printerOf, asks, trust } from '../lib/workspace.mjs';
+import { WS, TOOL, paths, configError, printerOf, asks, trust, RULE_DIRS } from '../lib/workspace.mjs';
 import { isPlainName, plainName } from '../lib/names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from '../lib/targets.mjs';
@@ -100,7 +100,16 @@ import {
 import { setAt } from '../lib/jsonedit.mjs';
 import { threemf, stlFile, slotOf } from '../lib/threemf.mjs';
 import { liveView, recorder, endOnly } from '../lib/live.mjs';
-import { checkSets, drawSet, draftSet, draftPart, draftParts, updateSet, listSets } from '../lib/sheet.mjs';
+import {
+  checkSets,
+  drawSet,
+  draftSet,
+  draftPart,
+  draftParts,
+  draftPrinter,
+  updateSet,
+  listSets,
+} from '../lib/sheet.mjs';
 import {
   filaments,
   printMaterial,
@@ -187,6 +196,8 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread gets that range).
                                     A scanned sheet has no text to read
   cad rules draft profile|slot|slot_nut <name>   every field a beam's profile, a slot family or a slot nut has, to fill from its sheet
+  cad rules draft printer <name>    a printer of your own, rules/<name>.json: the X1C's rules, every figure an estimate to
+                                    set from your printer's specification and the coupons (docs/guides/your-printer.md)
   cad values <project>/<object> [names…]   the object's variables, resolved [--json]
   cad set <project>/<object> name=value …   change variables, keeping the file's layout [--unit, --rule, --label, --new to add one] [--dry-run]
   cad set <project>/<assembly> <address>=<value> …   change an assembly's fields: an entry's by its id or place (x1.at=[0,0,20],
@@ -1301,7 +1312,7 @@ function ruleSheets(what, names) {
   const name = names[0];
   if (!name)
     throw new Error(
-      `usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>` : ''}`,
+      `usage: cad rules ${what} <set>${what === 'draft' ? ` --from <file.pdf>, or cad rules draft ${[...draftParts(), 'printer'].join('|')} <name>` : ''}`,
     );
   if (what === 'update') return updateRules(name);
   if (what === 'draw') {
@@ -1322,6 +1333,20 @@ function ruleSheets(what, names) {
     writeDesign(to, JSON.stringify(set, null, 2) + '\n'); // (whole, never through a link: own-files.mjs)
     return to;
   };
+  // cad rules draft printer <name>: the kit's X1C, every figure an estimate to set for the printer (issue #445)
+  if (name === 'printer' && !opt('from')) {
+    const as = names[1];
+    if (!as) throw new Error('usage: cad rules draft printer <name>, as cad rules draft printer mk3s');
+    plainName(as, 'rule set name');
+    if (!opt('force') && fs.existsSync(path.join(RULE_DIRS.at(-1), `${as}.json`)))
+      throw new Error(
+        `the kit has a rule set "${as}" already: name it in your project as it is (cad set <project> printer=${as}), or give --force to draft one of your own in its place in rules/${as}.json`,
+      );
+    const to = save(as, draftPrinter(as));
+    return console.log(
+      `a draft printer in ${path.relative(WS, to)}, every figure the X1C's, marked estimate: set each for your printer (docs/guides/your-printer.md), name it in a project with cad set <project> printer=${as}, then cad rules check ${as}`,
+    );
+  }
   // cad rules draft profile <name>: every field of the vocabulary for that part, to fill from a sheet
   if (draftParts().includes(name) && !opt('from')) {
     const part = name,
@@ -1334,7 +1359,7 @@ function ruleSheets(what, names) {
   }
   if (!opt('from'))
     throw new Error(
-      `usage: cad rules draft <name> --from <file.pdf>, or cad rules draft ${draftParts().join('|')} <name>`,
+      `usage: cad rules draft <name> --from <file.pdf>, or cad rules draft ${[...draftParts(), 'printer'].join('|')} <name>`,
     );
   const { set, found } = draftSet(name, opt('from'));
   if (!found)
@@ -3561,13 +3586,10 @@ function couponsCommand() {
     'made projects/coupons: the fixings, holds and slot coupons, and MEASURE.md, which says how to print and read each and the command that writes it back',
   );
   say('  npx cad export coupons/fixings-coupon (and holds-coupon, slot-coupon): each as a 3MF to print');
-  say('  npx cad measured x1c.pilot_m3=<figure>: a result written back, for every design here to follow');
+  say(
+    `  npx cad measured printer.pilot_m3=<figure>: a result written back into rules/${printerOf(null)}.json, for every design here to follow`,
+  );
   say('  npx cad measured --export: what you measured, as a change to send to the kit');
-  const drawsFor = printerOf(null);
-  if (drawsFor !== 'x1c')
-    say(
-      `  note: the coupons are drawn from the X1C's rules (x1c), and this workspace prints on ${drawsFor}: their figures are the X1C's until they are drawn from yours`,
-    );
 }
 
 // cad measured [<project>/<assembly>] <name>=<value> …: with an assembly, its checks run either side and what moved is

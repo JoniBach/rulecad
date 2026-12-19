@@ -64,21 +64,24 @@ test('cad set and cad add refuse a number the build cannot read, and a guide the
     assert.equal(e.path, 'loads.0.mass');
     assert.match(e.message, /"abc": no item or rule set "abc"/);
     // a rule its set does not have, with the name meant; and one that works out below the schema's bound
-    e = refused(cad.run('set', 'bench/box', 'loads.0.mass=x1c.lyer', '--json'), 'edit.rule');
-    assert.match(e.message, /x1c has no rule "lyer" \(did you mean "layer"\?\)/);
-    e = refused(cad.run('set', 'bench/box', 'loads.0.mass=0 - x1c.layer', '--json'), 'edit.rule');
+    e = refused(cad.run('set', 'bench/box', 'loads.0.mass=printer.lyer', '--json'), 'edit.rule');
+    assert.match(e.message, /printer has no rule "lyer" \(did you mean "layer"\?\)/);
+    e = refused(cad.run('set', 'bench/box', 'loads.0.mass=0 - printer.layer', '--json'), 'edit.rule');
     assert.match(e.message, /should be more than 0/);
-    assert.match(cad('set', 'bench/box', 'loads.0.mass=x1c.layer * 20', '--dry-run'), /would be set loads\.0\.mass/);
+    assert.match(
+      cad('set', 'bench/box', 'loads.0.mass=printer.layer * 20', '--dry-run'),
+      /would be set loads\.0\.mass/,
+    );
     // what the build's own first step refuses: a guide's stretch past its beam's end
     e = refused(cad.run('set', 'bench/box', 'guides.0.length=400', '--json'), 'edit.build');
     assert.equal(e.path, 'guides.0');
     assert.match(e.message, /the rail runs from 25 to 425 mm along x3, which is 300 mm long/);
     // and taking out the rule set the mass reads leaves it naming a set the assembly does not use
-    cad('set', 'bench/box', 'loads.0.mass=x1c.layer * 20');
+    cad('set', 'bench/box', 'loads.0.mass=printer.layer * 20');
     e = refused(cad.run('set', 'bench/box', 'uses=[]', '--json'), 'edit.rule');
     assert.equal(e.path, 'loads.0.mass');
-    assert.match(e.message, /no item or rule set "x1c"/);
-    assert.equal(JSON.parse(read()).loads[0].mass, 'x1c.layer * 20', 'nothing written by the refusals');
+    assert.match(e.message, /no item or rule set "printer"/);
+    assert.equal(JSON.parse(read()).loads[0].mass, 'printer.layer * 20', 'nothing written by the refusals');
     assert.notEqual(read(), kept, 'the edits that pass are written');
   } finally {
     done();
@@ -92,7 +95,7 @@ test('cad add item refuses an object the project does not have, naming the one m
     cad('new', 'boardbox/base');
     // the printer the project prints on is in uses, as the template's assemblies have it
     cad('new', 'boardbox/case', '--assembly');
-    assert.deepEqual(JSON.parse(fs.readFileSync(file('boardbox/assemblies/case.json'), 'utf8')).uses, ['x1c']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file('boardbox/assemblies/case.json'), 'utf8')).uses, ['printer']);
     let e = refused(
       cad.run('add', 'item', 'boardbox/case', '--id', 'b2', '--object', 'bsae', '--dry-run', '--json'),
       'edit.object',
@@ -111,15 +114,15 @@ test('cad add item refuses an object the project does not have, naming the one m
     cad('add', 'item', 'boardbox/case', '--id', 'a', '--object', 'base');
     cad('add', 'item', 'boardbox/case', '--id', 'b', '--object', 'base', '--at', '100,0,0');
     // a range from the printer's rules goes through, and a rule the printer has not is refused by name
-    const fit = ['add', 'fit', 'boardbox/case', '--a', 'a.body', '--b', 'b.body', '--max', 'x1c.fit'];
-    e = refused(cad.run(...fit, '--min', 'x1c.lift', '--json'), 'edit.rule');
+    const fit = ['add', 'fit', 'boardbox/case', '--a', 'a.body', '--b', 'b.body', '--max', 'printer.fit'];
+    e = refused(cad.run(...fit, '--min', 'printer.lift', '--json'), 'edit.rule');
     assert.equal(e.path, 'fits.0.min');
-    assert.match(e.message, /x1c has no rule "lift"/);
+    assert.match(e.message, /printer has no rule "lift"/);
     // an item's own value is the build's to read: it is not refused here
     assert.match(cad(...fit, '--min', 'a.width - 40'), /added a fit/);
     const check = cad.findings('check', 'boardbox/case', '--json');
     assert.ok(
-      !check.some((f) => f.level === 'fail' && /x1c|no item or rule set|isn't a number/.test(f.text)),
+      !check.some((f) => f.level === 'fail' && /printer|no item or rule set|isn't a number/.test(f.text)),
       JSON.stringify(check.filter((f) => f.level === 'fail')),
     );
     // a part the item has not, written by hand: cad check lists the item's parts

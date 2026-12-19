@@ -29,7 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { estimatesFinding } from './estimates.mjs';
-import { WS, paths, printerOf } from './workspace.mjs';
+import { WS, paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
@@ -222,7 +222,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   if (a.kind === 'plate' && !(a.uses || []).includes(printer)) a.uses = [...(a.uses || []), printer]; // a plate is checked as a print
   const values = Object.fromEntries(
     (a.uses || []).map((u) => {
-      const s = loadRuleSet(u);
+      const s = loadRuleSet(u === 'printer' ? printer : u); // ("printer": the project's, read as printer.<rule>)
       return [u, Object.fromEntries(Object.entries(s.rules).map(([k, r]) => [k, r.value]))];
     }),
   );
@@ -2815,7 +2815,7 @@ export function checkAssembly(s) {
       seen: s.seen,
       kindOf: (n) => {
         const [u, k] = n.split('.');
-        return loadRuleSet(u).rules[k]?.kind;
+        return loadRuleSet(ruleSetOf(u, s.project)).rules[k]?.kind;
       },
       assembly: true,
     },

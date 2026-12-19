@@ -8,7 +8,8 @@ The words used:
 - **Workspace**: the folder your designs live in.
 - **Project**: a group of designs that belong together (`home`).
 - **Object**: one design: a `.json` of its variables and a `.js` that draws its shape.
-- **Rule set**: facts shared by designs, each with its source: a printer's limits (`x1c`), a screw's sizes (`m4`).
+- **Rule set**: facts shared by designs, each with its source: a printer's limits (`x1c`), a screw's sizes (`m4`). A
+  design names the printer it prints on as `printer`, whichever that is.
 - **Assembly**: objects placed together, to check how they fit.
 
 ## 1. Start a workspace
@@ -42,16 +43,23 @@ Soap tray 0.1.0
 The first check also copies the printer's rule set into `rules/x1c.json`, as its first line says. It is yours now:
 when you measure your own printer, correct the values there and every design follows.
 
+The workspace prints on a Bambu Lab X1C: `cad.config.json` says `"printer": "x1c"`. The kit also has the Bambu Lab
+P1S (`p1s`), the Original Prusa MK4 (`mk4`) and the Creality Ender-3 V3 (`ender3-v3`): name yours there instead, or
+for one project only with `npx cad set home printer=mk4`. For any other printer, `npx cad rules draft printer <name>`
+writes a set to edit; the guide "Your printer" on the docs site
+(https://jonibach.github.io/rulecad/docs/your-printer/) takes you through it.
+
 ## 2. See where a number comes from
 
 Open `projects/home/objects/soap-tray.json`. Each variable has a value and a `rule` saying why. A value can be a
 number, or arithmetic over other names:
 
 ```json
-"wall": { "value": "x1c.line * 4", "unit": "mm", "rule": "Four print lines: stiff, and no gaps between lines" }
+"wall": { "value": "printer.line * 4", "unit": "mm", "rule": "Four print lines: stiff, and no gaps between lines" }
 ```
 
-`x1c.line` is the printer's line width, from its rule set. Ask what any value rests on:
+`printer.line` is the line width of the printer the project prints on, from its rule set (`uses: ["printer"]` at
+the top of the file says the design reads it). Ask what any value rests on:
 
 ```sh
 npx cad why home/soap-tray.wall
@@ -90,25 +98,25 @@ variables. The screw's hole comes from the shape below, which asks `v.fixings` f
   "name": "hook",
   "title": "Wall hook",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "material": "PETG",
   "orientation": "On its side, so the layers run along the arm and it can't snap off across them.",
   "variables": {
     "width": { "value": 20, "unit": "mm", "rule": "Wide enough for a coat's loop", "label": "Width", "show": true, "tweak": { "min": 10, "max": 60 } },
     "plate": { "value": 50, "unit": "mm", "rule": "The back plate: room for a screw above the arm", "label": "Plate", "show": true },
     "reach": { "value": 30, "unit": "mm", "rule": "How far the arm stands out from the wall", "label": "Reach", "show": true, "tweak": { "min": 15, "max": 60 } },
-    "thick": { "value": "x1c.line * 10", "unit": "mm", "rule": "Ten print lines: stiff enough for a coat" },
+    "thick": { "value": "printer.line * 10", "unit": "mm", "rule": "Ten print lines: stiff enough for a coat" },
     "screw_x": { "value": "plate / 4", "unit": "mm", "rule": "The screw halfway from the plate's middle to its free end, clear of the arm" }
   }
 }
 ```
 
-Then the shape. `main(v)` gets the variables as `v`, with the rule sets (`v.x1c.line`), print-aware shapes
+Then the shape. `main(v)` gets the variables as `v`, with the rule sets (`v.printer.line`), print-aware shapes
 (`v.shapes`), screws, nuts and inserts (`v.fixings`) and booleans (`v.ops`). Z is up and the bed is z = 0: draw the
 part the way it will print.
 
 `v.fixings.hole('M4', ...)` is a clearance hole for an M4 screw, sized from the `m4` rule set: 4.5 mm, the normal
-clearance ISO 273 gives, plus the printer's `x1c.hole_comp` (0.1 mm), since a printed hole comes out small. Lying on
+clearance ISO 273 gives, plus the printer's `printer.hole_comp` (0.1 mm on the X1C), since a printed hole comes out small. Lying on
 its side, it is drawn as a teardrop, so its roof needs no support. The check says what it was drawn to.
 Where the hole goes along the plate is a variable too, `screw_x`, with its rule: a quarter of the plate written as
 `v.plate / 4` in the `.js` would be a number the check refuses (section 5), and `v.plate / 2 / 2` would only hide it.
@@ -147,7 +155,7 @@ The check names mistakes rather than drawing something else. The ones everyone m
 |---|---|
 | a number in the `.js`: `v.plate / 4` | `numbers in hook.js that should be variables: line 10: 4` |
 | a variable that isn't there: `v.thik` | `v.thik: the design has no variable "thik" (did you mean "thick"?)` |
-| a rule that isn't there: `x1c.lien` | `"x1c.lien": no rule "lien" in x1c (hook.json: variables.thick.value)` |
+| a rule that isn't there: `printer.lien` | `"printer.lien": no rule "lien" in printer (did you mean "line"?) (hook.json: variables.thick.value)` |
 | a thread that isn't there: `v.fixings.hole('M44', ...)` | `fixingModel: no thread "M44" (did you mean M4?)`, with the threads there are |
 | a misspelt key in the `.json`: `"lable"` | `variables.thick.lable: not allowed here (did you mean "label"?)` |
 | nothing returned from `main` | `main() returned no shape: return a JSCAD solid, or named parts` |
@@ -196,7 +204,7 @@ the hole when the hook changes (`hook.screw_x` is where the hook's `.js` put its
 {
   "title": "Hook on its screw",
   "kind": "fit",
-  "uses": ["x1c"],
+  "uses": ["printer"],
   "items": [
     { "id": "hook", "object": "hook" },
     { "id": "screw", "object": "screw", "at": ["hook.screw_x", "hook.thick - screw.length / 2", "hook.width / 2"] }
@@ -208,7 +216,7 @@ Now say how they should fit: the gap between the screw and its hole, between the
 millimetre. An object that returns one shape has one part, `body`.
 
 ```sh
-npx cad add fit home/hook-on-screw --a hook.body --b screw.body --min x1c.fit --max 0.5 --note "The screw in its hole"
+npx cad add fit home/hook-on-screw --a hook.body --b screw.body --min printer.fit --max 0.5 --note "The screw in its hole"
 npx cad check home/hook-on-screw
 ```
 

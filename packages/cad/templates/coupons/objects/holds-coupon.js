@@ -22,7 +22,7 @@ export function main (v) {
   const width = (text) => { const [lo, hi] = measureBoundingBox(v.shapes.text({ text, height: v.label, stroke: v.stroke })); return hi[0] - lo[0] }
   const say = (text, x, y, z) => translate([x, y, z], extrudeLinear({ height: v.emboss }, v.shapes.text({ text, height: v.label, stroke: v.stroke })))
   // the printer as plain values with one figure changed: each feature in a row is drawn as if the printer's rule were its figure
-  const printer = (k, x) => ({ ...v.x1c, [k]: x })
+  const printer = (k, x) => ({ ...v.printer, [k]: x })
   // A feature's stand, its outline rising from the bed to its top, flared at 45° where it meets the base
   const stand = (outline, top) => v.ops.union(extrudeLinear({ height: top }, outline),
     hull(extrudeLinear({ height: base }, offset({ delta: v.root, corners: 'round', segments: seg }, outline)), extrudeLinear({ height: base + v.root }, outline)))
@@ -66,7 +66,7 @@ export function main (v) {
   // the plate drawn half the gap off its basic profile (the bolt takes the other half), as deep as printedBoltModel
   // takes a nut's thread to be when it works out the bolt's strength
   const nuts = (t) => {
-    const g0 = f.holeModel(t, { kind: 'thread', mate: 'printed' }).threaded.clearance, gaps = around(g0, v.fits, v.step), high = Math.ceil(f.nutModel(t).height / v.x1c.layer - v.tiny) * v.x1c.layer
+    const g0 = f.holeModel(t, { kind: 'thread', mate: 'printed' }).threaded.clearance, gaps = around(g0, v.fits, v.step), high = Math.ceil(f.nutModel(t).height / v.printer.layer - v.tiny) * v.printer.layer
     const made = gaps.map((gap) => f.holeModel(t, { kind: 'thread', mate: 'printed', gap, depth: high, through: true })), across = Math.max(...made.map((h) => h.diameter)) + 2 * wall
     return { name: `${t}N`, items: gaps.map((gap) => ({ label: fig(gap), ...round(across, high, (x, y) => f.hole(t, { kind: 'thread', mate: 'printed', gap, depth: high, through: true, at: [x, y, high] })) })), gaps, high }
   }

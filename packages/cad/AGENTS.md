@@ -54,7 +54,8 @@ variable says which rule it comes from. Follow these steps; they're what makes a
    they confirm it. `--strike <date> <name>` takes a mistaken row out of the ledger; set the rule file it names back
    too. The kit's coupons (test prints that settle the printer's holes, nuts, pins and slot fits) come into the
    workspace with `npx cad coupons`, as `projects/coupons` with a MEASURE.md that says how to read each. A coupon's
-   figure needs no assembly: `npx cad measured x1c.pilot_m3=<value>`, and `npx cad history` lists those.
+   figure needs no assembly: `npx cad measured printer.pilot_m3=<value>` (into the printer's own set), and
+   `npx cad history` lists those.
    `npx cad measured --export` prints what was measured as a diff of the kit's rule sets: offer it to the person to
    send to the kit, with the printer and plastic.
 2. Change, then check, preview and look, as for a new part. Change values with `npx cad set <project>/<object>
@@ -68,7 +69,7 @@ variable says which rule it comes from. Follow these steps; they're what makes a
    `--name open` or `id=open`; `npx cad remove <project>/<object> <variable>` takes a variable out, refused while
    anything reads it. Make a project with `npx cad new <project>` and an assembly with `npx cad new
    <project>/<assembly> --assembly` (`--frame box --inside … --profile …` for a frame), which puts the project's printer
-   in its `uses` so ranges can read its rules (`x1c.fit`), and change a project's own fields with `npx cad set <project>
+   in its `uses` as `printer`, so ranges can read its rules (`printer.fit`), and change a project's own fields with `npx cad set <project>
    material=PETG`. Write project and assembly files with
    these commands, not by hand: each checks its edit first, `--dry-run` shows it, and `--json` gives what changed and
    the checks. `cad remove` refuses to take out what other entries name and lists them; add `--with-refs` only once
@@ -81,7 +82,9 @@ variable says which rule it comes from. Follow these steps; they're what makes a
 
 ## Shapes
 - Z is up, the bed is z = 0: model the part in its print orientation, and describe it in `orientation`.
-- Walls are whole numbers of print lines (`x1c.line * 3`, or your printer's set), heights whole numbers of layers.
+- Walls are whole numbers of print lines (`printer.line * 3`, with `"uses": ["printer"]`: the project's printer,
+  whichever it is), heights whole numbers of layers. A printer the kit has no set for gets one from
+  `npx cad rules draft printer <name>`: every figure is an estimate until the person measures it; say so.
 - Holes and slots get the printer's hole compensation; parts that slide together get its fit clearance. Chamfer
   bottom edges.
 - A hole or a seat for a screw, a nut or a heat-set insert comes from `v.fixings`, named by its thread, never from a
@@ -93,7 +96,7 @@ variable says which rule it comes from. Follow these steps; they're what makes a
   (`'M3x12 cap'`), so the check on numbers passes it.
 - An overhang warning means supports: say so in `orientation`, or change the shape or orientation.
 - A part that moves by bending (a spring, a snap, a hinge with no pin) is a flexure from `v.flexures`: drawn flat, so it
-  bends within its layers; give its thickness in whole lines (`x1c.line`), and check its strain at the travel against
+  bends within its layers; give its thickness in whole lines (`printer.line`), and check its strain at the travel against
   the material's limit with `v.flexures.printable`. PLA creeps held bent and fatigues; PETG or nylon for springs.
 - Use the print-aware features in `v.shapes` before drawing your own: `teardropHole`, `crushRibs`, `wallOpening`
   print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: they

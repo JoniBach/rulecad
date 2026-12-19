@@ -39,6 +39,7 @@ beside them, and `npx cad rules find <word>` searches it (`cad rules find nema -
 | `dial-indicator` |  | A dial indicator (dial test gauge) with a plunger, for measuring small movements. | 2 |
 | `dmls` |  | Metal printing in a powder bed (direct metal laser sintering, DMLS, or laser powder bed fusion), from a printing service's design guide: a part optimised for it has the problem's overhang ('+z') and no enclosed voids, since powder left inside can't be got out (topopt voids finds them). | 6 |
 | `do35` |  | DO-35 axial diodes (the 1N4148, a keyboard's matrix diode, through-hole), lying flat on the board with their leads bent down at 0.3 in. | 7 |
+| `ender3-v3` |  | Creality Ender-3 V3 printer with the stock 0.4 mm nozzle. | 25 |
 | `engagement` |  | How much thread a screw needs in the part it screws into, in multiples of the screw's major diameter, by what the part is made of: m3.major_diameter * engagement.plastic. | 3 |
 | `hexkey` |  | Hexagon socket screw keys (L-shaped hex keys) and the tools that turn a fixing: what a key needs to reach a screw's head. | 6 |
 | `jlcpcb` |  | JLCPCB's limits for standard two-layer FR-4 boards (1 oz copper). | 17 |
@@ -46,9 +47,11 @@ beside them, and `npx cad rules find <word>` searches it (`cad rules find nema -
 | `magnets` |  | Disc and block neodymium (NdFeB) magnets for printed parts: the sizes held, each with its seller's pull straight off thick steel and its grade, the remanence of each grade (to scale a pull to another grade), the size tolerance, the density, and the formula a pull across a gap is taken from. | 28 |
 | `micro-usb` |  | USB Micro-B (micro-USB): a cable's plug and the socket it goes into, for sizing a case's port and checking it with @rulecad/shapes' plug(). | 10 |
 | `mill-3axis` |  | Milling on a 3-axis machine, from a machining service's design guide: the tool comes in along one axis, so a part optimised for it has no undercuts from that side (the problem's mill, '+z' for a tool from above). | 7 |
+| `mk4` |  | Original Prusa MK4 printer (and MK4S) with the stock 0.4 mm nozzle. | 25 |
 | `mould-injection` |  | Injection moulding (and, as far as these go, casting in a two-part mould): the mould's halves are drawn off along one axis from a parting plane, so a part optimised for it has no undercuts from either side (the problem's cast: { draw, parting }). | 5 |
 | `mx` |  | Cherry MX switches and keycaps. | 29 |
 | `oem` |  | OEM keycap profile: the sculpted profile on most prebuilt keyboards. | 12 |
+| `p1s` |  | Bambu Lab P1S printer with the stock 0.4 mm nozzle. | 25 |
 | `pa_cf` |  | Bambu Lab PAHT-CF (carbon-filled nylon), printed, annealed and dry, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 8 |
 | `packs` |  | How small fixings are bought: in packs, so a shopping list rounds a count up to whole packs and says how many are spare. | 1 |
 | `petg` |  | Bambu Lab PETG HF, printed, for analysis: stiffness and strength along the layers (x-y) and across them (z). | 9 |
@@ -349,6 +352,16 @@ a page on a shop, wiki or forum that names no maker's or standard's document fai
 
 Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any expression), or read
 the JSON from anywhere.
+
+**Printers.** Four printers ship, each with the stock 0.4 mm nozzle: `x1c` (Bambu Lab X1 Carbon), `p1s` (Bambu Lab
+P1S), `mk4` (Original Prusa MK4 and MK4S) and `ender3-v3` (Creality Ender-3 V3). Only the X1C's set holds figures
+measured on a real print. In the other three only the published figures are `spec` (the build volume, and the nozzle
+where the maker's page gives it, each with the page it was read on); every other figure is an `estimate`, most of them
+the X1C's, until you measure it on your printer. A design names whichever printer its project prints on as `printer`
+(`uses: ['printer']`, then `printer.line * 3`), and `cad` reads the project's. A set's `bed` is one number: the
+shortest side of the build volume, so a part that fits a square that size fits the bed. For another printer,
+`cad rules draft printer <name>` writes one to edit; the guide `docs/guides/your-printer.md` in the repository takes
+you through it.
 
 **Shared names.** A set that describes a part (`"part": "motor"`, or bearing, switch, encoder, driver, board, supply, leadscrew, nut, rod, linear_bearing, coupler, belt, pulley, idler, thread, profile, slot, slot_nut) uses the names in [`vocabulary.json`](vocabulary.json):
 `body_*`, `boss_*`, `shaft_*`, `mount_*`, `cable_*` and the rest, each in its unit, so one piece of code can read any of

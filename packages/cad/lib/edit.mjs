@@ -8,7 +8,7 @@ import path from 'node:path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError, near } from './errors.mjs';
-import { paths, printerOf } from './workspace.mjs';
+import { paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
@@ -106,7 +106,7 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
   const json = checked(d.json, text, 'object');
   try {
     // the variables must still resolve: an unknown name or a loop is refused (the edit changes no uses, so the sets are the file's own)
-    const { values } = resolve(json, { sets: (await objectSets(d, readObject(d))).sets });
+    const { values } = resolve(json, { sets: (await objectSets(d, readObject(d))).sets, project: d.project });
     // and each changed value must lie within the variable's own range, where it has one (a tweak's min and max)
     for (const name of Object.keys(changes)) {
       const t = json.variables?.[name]?.tweak,
@@ -216,7 +216,7 @@ export async function removeVariable(ref, name, { dryRun = false } = {}) {
   const text = removeAt(before, ['variables', name]),
     json = checked(d.json, text, 'object');
   try {
-    resolve(json, { sets: (await objectSets(d, readObject(d))).sets }); // (what is left must still resolve)
+    resolve(json, { sets: (await objectSets(d, readObject(d))).sets, project: d.project }); // (what is left must still resolve)
   } catch (e) {
     throw Object.assign(e, { file: d.json, path: `variables.${name}`, message: `not changed: ${e.message}` });
   }
@@ -358,12 +358,15 @@ const LISTS = [...new Set([...Object.values(LIST_OF), 'planetary'])];
 const idOf = (list, x, i) => x?.id ?? (list === 'guides' ? `g${i + 1}` : undefined);
 const rootOf = (n) => String(n).split(/[.@]/)[0];
 
-// Numbers in an assembly's expressions, from the rule sets it uses (read, never copied in): enough for a frame's size
-function numFor(a) {
+// Numbers in an assembly's expressions, from the rule sets it uses (read, never copied in): enough for a frame's size.
+// "printer" reads the project's printer (cad.config.json's where no project is given)
+function numFor(a, project) {
   const values = {};
   for (const u of a.uses || []) {
     try {
-      values[u] = Object.fromEntries(Object.entries(peekRuleSet(u).rules || {}).map(([k, r]) => [k, r.value]));
+      values[u] = Object.fromEntries(
+        Object.entries(peekRuleSet(ruleSetOf(u, project)).rules || {}).map(([k, r]) => [k, r.value]),
+      );
     } catch {
       // (a rule set that can't be read gives no values here: cad check names it)
     }
@@ -782,12 +785,12 @@ function exprsIn(root, node, v, at, out = new Map()) {
   return out;
 }
 // What is wrong with one expression, as the build would say it, or null
-function exprProblem({ x, node }, { uses, isItem, sets }) {
+function exprProblem({ x, node }, { uses, isItem, sets, project }) {
   let fromItem = false;
   const rulesOf = (u) => {
     if (!Object.hasOwn(sets, u)) {
       try {
-        sets[u] = peekRuleSet(u).rules || {};
+        sets[u] = peekRuleSet(ruleSetOf(u, project)).rules || {};
       } catch {
         sets[u] = null;
       }
@@ -860,7 +863,7 @@ function exprProblems(json, known, project) {
     out = [];
   const read = (at, node, v) => {
     for (const e of exprsIn(root, node, v, at).values()) {
-      const message = exprProblem(e, { uses, isItem, sets });
+      const message = exprProblem(e, { uses, isItem, sets, project });
       if (message) out.push({ at: e.at, key: `${e.x}|${message}`, message: `${e.at}: ${message}` });
     }
   };
@@ -878,7 +881,7 @@ function exprProblems(json, known, project) {
 // check. Returns the refusal, or null.
 function buildRefusal(json, project) {
   let a = structuredClone(json);
-  const num = numFor({ ...a, uses: usesOf(a, project) });
+  const num = numFor({ ...a, uses: usesOf(a, project) }, project);
   try {
     const plastic = plasticOf(project);
     if (a.frame && typeof a.frame === 'object' && !Array.isArray(a.frame))
@@ -1481,7 +1484,7 @@ function projectFindings(json, project) {
     if (!set)
       throw new CadError(
         'project.printer',
-        `project ${project}: there is no printer rule set "${json.printer}" (rules/${json.printer}.json, or the kit's, as x1c)`,
+        `project ${project}: there is no printer rule set "${json.printer}" (rules/${json.printer}.json, or the kit's: x1c, p1s, mk4, ender3-v3). For a printer of your own, cad rules draft printer ${json.printer} writes one to edit, then measure its figures (docs/guides/your-printer.md)`,
         { path: 'printer' },
       );
     out.push({ level: 'pass', text: `prints are checked against ${json.printer}`, code: 'project.printer' });
@@ -1707,13 +1710,9 @@ export function newObject(ref, { dryRun = false } = {}) {
   };
 }
 
-// The printer an assembly made in a project prints on: the one given for the project, or the project's (cad.config.json's
-// where it gives none, or is not there yet)
-const printerFor = (project, given) => given.printer ?? printerOf(project);
-
 /**
  * Make an assembly: projects/<project>/assemblies/<name>.json, empty (items: []) or a generated frame, using the rules
- * of the project's printer (uses: ["x1c"]), checked as it is made; its project is made first where there is none, with the material and printer given for it (checked as cad new
+ * of the project's printer (uses: ["printer"], read as printer.fit), checked as it is made; its project is made first where there is none, with the material and printer given for it (checked as cad new
  * <project> checks them). Refused by name: an assembly already there, a kind that is not fit, a frame the generator
  * refuses, a material or printer for a project that is already there with another (cad set <project> changes those).
  * @param {string} ref project/assembly
@@ -1749,14 +1748,13 @@ export function newAssembly(
       { file },
     );
   // the printer the project prints on, in uses, as the template's assemblies have it: a fit's range can then read its
-  // rules (x1c.fit) as cad check reads them
-  const printer = printerFor(project, projectFields);
+  // rules (printer.fit) as cad check reads them, whichever printer the project names (issue #445)
   const json = {
     $schema: 'https://jonibach.github.io/rulecad/schemas/assembly.schema.json',
     title: title ?? name,
     kind,
     ...(description ? { description } : {}),
-    uses: [printer],
+    uses: ['printer'],
     ...(frame ? { frame } : { items: [] }),
   };
   // its other fields as cad set takes them, before it is checked: a portal's supports, its loads
