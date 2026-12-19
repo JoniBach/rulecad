@@ -15,7 +15,11 @@ bump: patch
 - Now a command that fails ends as one that succeeds does, when it has nothing left to do, still with exit code 1 and
   its message; work still in hand five seconds on is let go as before. The sandbox's process, and the guard that ends
   it with the command, stop themselves outright once their work is sent: what they send is written in full first.
+- An error a design throws outside what its `main` returns (from a timer, or a promise it didn't wait for) ended its
+  sandbox by Node's own ending for an uncaught error, which can wait for ever in the same way. It is now the design's
+  error, said with its line as any other, and the sandbox stops outright.
 
 Upgrading: nothing to do. A design that calls `process.exit` itself now ends its sandbox outright, so where it sent
-no reply the message says the sandbox stopped on a signal (SIGKILL) rather than its exit code. Nothing printed or made
-moves.
+no reply the message says the sandbox stopped on a signal (SIGKILL) rather than its exit code. A design that throws
+from a timer now fails with its own message and line, not "the design's sandbox stopped (exit code 1)". Nothing printed
+or made moves.

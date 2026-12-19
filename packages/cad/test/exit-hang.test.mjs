@@ -14,7 +14,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { workspace, runCad, remove, CAD } from './helpers.mjs';
+import { workspace, runCad, remove, object, CAD } from './helpers.mjs';
+import { canSandbox } from '../lib/sandbox.mjs';
 
 // A Node script run with its input a pipe held open: { code, signal, ms, said } once it ends, or { stuck: true } if it
 // is still running after `most` ms (it is then stopped)
@@ -95,3 +96,53 @@ if (process.env.BUSY) setInterval(() => {}, 1000);
     remove(hooks);
   }
 });
+
+// An error a design throws where main doesn't return it, from a timer or a promise nobody waited for, ended its
+// sandboxed process by Node's own ending for an uncaught error, which can wait for ever as process.exit's can: the
+// command then waited the design's whole time limit, an hour (found by the attack round of issue #798). The runner
+// now replies with it as the design's error and ends by the stop shutProcess keeps. (Node's own ending says "exit
+// code 1", and no line.)
+test(
+  "an error a design throws outside main is replied as its error, not left to Node's own ending",
+  {
+    skip: canSandbox() ? false : "this Node has no permission model, so designs don't run sandboxed",
+  },
+  () => {
+    const { ws, done } = workspace();
+    try {
+      const mm = (value) => ({ value, unit: 'mm', rule: 'A test box' }),
+        vars = { variables: { w: mm(10), d: mm(10), h: mm(10) } };
+      object(
+        ws,
+        'p/late',
+        vars,
+        `export async function main () {\n  setTimeout(() => { throw new Error('thrown from a timer') }, 0)\n  await new Promise((r) => setTimeout(r, 50))\n}\n`,
+      );
+      object(
+        ws,
+        'p/stray',
+        vars,
+        `export async function main () {\n  Promise.reject(new Error('a promise nobody waited for'))\n  await new Promise((r) => setTimeout(r, 50))\n}\n`,
+      );
+      object(
+        ws,
+        'p/odd',
+        vars,
+        `export async function main () {\n  setTimeout(() => { throw new Proxy({}, { get () { throw new Error('no') } }) }, 0)\n  await new Promise((r) => setTimeout(r, 50))\n}\n`,
+      );
+      const env = { CAD_TRUST: undefined };
+      for (const [ref, said] of [
+        ['p/late', /thrown from a timer \(projects\/p\/objects\/late\.js:2\)/],
+        ['p/stray', /a promise nobody waited for \(projects\/p\/objects\/stray\.js:2\)/],
+        ['p/odd', /the design failed with something that is not an error/],
+      ]) {
+        const r = runCad(ws, ['check', ref], { env });
+        assert.equal(r.status, 1, r.out);
+        assert.match(r.stderr, said);
+        assert.doesNotMatch(r.stderr, /sandbox stopped/, 'the runner replied, rather than leave the end to Node');
+      }
+    } finally {
+      done();
+    }
+  },
+);
