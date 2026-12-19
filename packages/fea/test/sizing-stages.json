@@ -3914,6 +3914,206 @@
    ]
   ]
  },
+ "tie: unequal halves, 400 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 30,
+  "total": 5.0085,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 40",
+    "length": 400,
+    "mass": 1.728,
+    "cost": null,
+    "lighter": "bar 35",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 0.9958847736625513,
+     "allowed": 1,
+     "ratio": 0.9958847736625513,
+     "case": "as given",
+     "lighter": "bar 35",
+     "broken": 1.358947783122895
+    },
+    "margin": 1.0041322314049588
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 45",
+    "length": 600,
+    "mass": 3.2805,
+    "cost": null,
+    "lighter": "bar 40",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 0.9958847736625513,
+     "allowed": 1,
+     "ratio": 0.9958847736625513,
+     "case": "as given",
+     "lighter": "bar 40",
+     "broken": 1.2857142857142856
+    },
+    "margin": 1.0041322314049588
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 0.9958847736625513,
+    "allowed": 1,
+    "ratio": 0.9958847736625513,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 0.9958847736625513,
+   "allowed": 1,
+   "ratio": 0.9958847736625513,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1600,
+     "Iy": 213333.33333333334,
+     "Iz": 213333.33333333334,
+     "J": 360959.99999999994,
+     "cy": 20,
+     "cz": 20
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 2025,
+     "Iy": 341718.75,
+     "Iz": 341718.75,
+     "J": 578188.125,
+     "cy": 22.5,
+     "cz": 22.5
+    },
+    null,
+    null
+   ]
+  ]
+ },
+ "tie: unequal halves, 600 mm, steps": {
+  "ok": true,
+  "by": "mass",
+  "search": "steps",
+  "tried": 16,
+  "total": 2.9565,
+  "groups": [
+   {
+    "name": "left",
+    "members": [
+     "l"
+    ],
+    "choice": "bar 35",
+    "length": 600,
+    "mass": 1.9845,
+    "cost": null,
+    "lighter": "bar 30",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 2.9414199110159123,
+     "allowed": 3,
+     "ratio": 0.9804733036719707,
+     "case": "as given",
+     "lighter": "bar 30",
+     "broken": 1.3544973544973546
+    },
+    "margin": 1.0199155818469507
+   },
+   {
+    "name": "right",
+    "members": [
+     "r"
+    ],
+    "choice": "bar 30",
+    "length": 400,
+    "mass": 0.9720000000000001,
+    "cost": null,
+    "lighter": "bar 25",
+    "governs": {
+     "limit": "deflection",
+     "where": "m",
+     "value": 2.9414199110159123,
+     "allowed": 3,
+     "ratio": 0.9804733036719707,
+     "case": "as given",
+     "lighter": "bar 25",
+     "broken": 1.562148647587315
+    },
+    "margin": 1.0199155818469507
+   }
+  ],
+  "checks": [
+   {
+    "limit": "deflection",
+    "where": "m",
+    "value": 2.9414199110159123,
+    "allowed": 3,
+    "ratio": 0.9804733036719707,
+    "case": "as given"
+   }
+  ],
+  "unchecked": [],
+  "worst": {
+   "limit": "deflection",
+   "where": "m",
+   "value": 2.9414199110159123,
+   "allowed": 3,
+   "ratio": 0.9804733036719707,
+   "case": "as given"
+  },
+  "sections": [
+   [
+    "l",
+    {
+     "A": 1225,
+     "Iy": 125052.08333333333,
+     "Iz": 125052.08333333333,
+     "J": 211588.12499999997,
+     "cy": 17.5,
+     "cz": 17.5
+    },
+    null,
+    null
+   ],
+   [
+    "r",
+    {
+     "A": 900,
+     "Iy": 67500,
+     "Iz": 67500,
+     "J": 114209.99999999999,
+     "cy": 15,
+     "cz": 15
+    },
+    null,
+    null
+   ]
+  ]
+ },
  "tie: flat and on edge, 0.06 mm, every": {
   "ok": true,
   "by": "mass",

@@ -446,6 +446,26 @@ const CASES = {
       search: 'steps',
       limits: { deflection: twinSags(3, 4) },
     }),
+  // a beam cut at m into two halves of different lengths, each its own group, by steps: on the way down the heavier
+  // half is tried first, and which comes down first decides how many designs are solved (tried)
+  ...Object.fromEntries(
+    [
+      [400, 1],
+      [600, 3],
+    ].map(([x, limit]) => [
+      `tie: unequal halves, ${x} mm, steps`,
+      () =>
+        size(
+          { ...beam(null), nodes: { a: [0, 0, 0], m: [x, 0, 0], b: [1000, 0, 0] } },
+          {
+            groups: { left: ['l'], right: ['r'] },
+            choices: [20, 25, 30, 35, 40, 45, 50, 60].map(square),
+            search: 'steps',
+            limits: { deflection: [{ node: 'm', limit }] },
+          },
+        ),
+    ]),
+  ),
   // a section and the same turned a quarter, one weight: the tip sags 0.223 mm flat and 0.056 mm on edge, so at
   // 0.06 mm only on edge passes, and at 0.3 mm both do (the first listed is taken)
   ...Object.fromEntries(
