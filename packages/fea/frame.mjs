@@ -236,6 +236,21 @@ const shearModulus = (material) => material.G ?? material.E / (2 * (1 + material
  *   12 E Iz / (G Asy L²) and 12 E Iy / (G Asz L²)
  */
 export function elementMatrices(section, material, L, { shear = true } = {}) {
+  if (!section || typeof section !== 'object')
+    refuse('section', `elementMatrices needs a section, { A, Iy, Iz, J } in mm² and mm⁴ (got ${said(section)})`, {
+      field: 'section',
+      got: section,
+    });
+  if (!material || typeof material !== 'object')
+    refuse('material', `elementMatrices needs a material, { E, nu or G } in MPa (got ${said(material)})`, {
+      field: 'material',
+      got: material,
+    });
+  if (!(L > 0) || !Number.isFinite(L))
+    refuse('length', `elementMatrices needs the element's length L in mm, above 0 (got ${said(L)})`, {
+      field: 'L',
+      got: L,
+    });
   const { A, Iy, Iz, J } = section,
     { E } = material,
     G = shearModulus(material),
@@ -606,13 +621,17 @@ function lowest(solveK, B, want, block = Math.max(2 * want, want + 8), tol = 1e-
 
 function read(model, { shear = true } = {}) {
   if (!model || typeof model !== 'object')
-    refuse('input', 'a frame is { nodes, elements, supports, loads }: got ' + said(model));
+    refuse('input', 'a frame is { nodes, elements, supports, loads }: got ' + said(model), {
+      field: 'model',
+      got: model,
+    });
   onlyKeys(model, MODEL_KEYS, 'a frame');
   const { nodes, elements } = model;
   if (!nodes || typeof nodes !== 'object')
     refuse(
       'input',
       'a frame needs nodes: positions in mm by name, { a: [0, 0, 0], b: [0, 0, 300] }, or a list of positions',
+      { field: 'nodes', got: nodes },
     );
   const ids = Array.isArray(nodes) ? nodes.map((_, i) => String(i)) : Object.keys(nodes),
     at = Array.isArray(nodes) ? nodes : Object.values(nodes),
@@ -621,22 +640,28 @@ function read(model, { shear = true } = {}) {
     refuse(
       'input',
       'a frame needs nodes: positions in mm by name, { a: [0, 0, 0], b: [0, 0, 300] }, or a list of positions',
+      { field: 'nodes', got: nodes },
     );
   at.forEach((p, i) => {
     if (!isVec3(p))
       refuse('node', `node ${said(ids[i])} is at ${said(p)}: a node needs a position [x, y, z] in mm`, {
+        field: `nodes.${ids[i]}`,
+        got: p,
         node: ids[i],
       });
   });
   if (!Array.isArray(elements) || !elements.length)
-    refuse('input', 'a frame needs elements: a list of { a, b, section, material }, each between two nodes');
+    refuse('input', 'a frame needs elements: a list of { a, b, section, material }, each between two nodes', {
+      field: 'elements',
+      got: elements,
+    });
   const nodeOf = (name, what) =>
     index.get(String(name)) ??
     refuse(
       'node',
       `${what} names node ${said(name)}, which is not in nodes (there ${ids.length === 1 ? 'is' : 'are'} ` +
         `${ids.slice(0, 12).join(', ')}${ids.length > 12 ? ', ...' : ''})`,
-      { node: name },
+      { field: 'nodes', got: name, node: name },
     );
   const named = (v, table, what, whose) =>
     typeof v === 'string'
@@ -647,6 +672,7 @@ function read(model, { shear = true } = {}) {
             (table
               ? ` (there ${Object.keys(table).length === 1 ? 'is' : 'are'} ${Object.keys(table).join(', ')})`
               : ''),
+          { field: `${what}s`, got: v },
         ))
       : v;
   const N = ids.length,
@@ -655,9 +681,16 @@ function read(model, { shear = true } = {}) {
     const id = e?.id ?? i,
       whose = `element ${said(id)}`;
     if (!e || typeof e !== 'object')
-      refuse('input', `element ${i} is ${said(e)}: an element is { a, b, section, material }`);
+      refuse('input', `element ${i} is ${said(e)}: an element is { a, b, section, material }`, {
+        field: `elements[${i}]`,
+        got: e,
+      });
     onlyKeys(e, ELEMENT_KEYS, whose);
-    if (elementIds.has(String(id))) refuse('input', `two elements are called ${said(id)}: each needs its own id`);
+    if (elementIds.has(String(id)))
+      refuse('input', `two elements are called ${said(id)}: each needs its own id`, {
+        field: `elements[${i}].id`,
+        got: id,
+      });
     elementIds.set(String(id), i);
     const a = nodeOf(e.a, whose),
       b = nodeOf(e.b, whose),
@@ -670,33 +703,43 @@ function read(model, { shear = true } = {}) {
         'length',
         `${whose} has no length: it runs from node ${said(e.a)} to node ` +
           `${said(e.b)}${a === b ? '' : ', which are at the same place'}. An element joins two nodes some way apart`,
-        { element: id },
+        { field: `elements[${i}]`, got: [e.a, e.b], element: id },
       );
     const section = named(e.section, model.sections, 'section', whose),
       material = asMaterial(named(e.material, model.materials, 'material', whose));
     if (!section || typeof section !== 'object')
-      refuse('section', `${whose} needs a section: { A, Iy, Iz, J } in mm² and mm⁴`, { element: id });
+      refuse('section', `${whose} needs a section: { A, Iy, Iz, J } in mm² and mm⁴`, {
+        field: `elements[${i}].section`,
+        got: section,
+        element: id,
+      });
     for (const key of ['A', 'Iy', 'Iz', 'J'])
       if (!(section[key] > 0) || !Number.isFinite(section[key]))
         refuse(
           'section',
           `${whose}'s section has ${key} = ${said(section[key])}: it needs ${key} above 0 (A in mm²; Iy, Iz and ` +
             'J in mm⁴)',
-          { element: id, property: key },
+          { field: `elements[${i}].section.${key}`, got: section[key], element: id, property: key },
         );
     for (const key of ['Asy', 'Asz', 'cy', 'cz', 'Wy', 'Wz'])
       if (section[key] !== undefined && (!(section[key] > 0) || !Number.isFinite(section[key])))
         refuse('section', `${whose}'s section has ${key} = ${said(section[key])}: leave it out, or give it above 0`, {
+          field: `elements[${i}].section.${key}`,
+          got: section[key],
           element: id,
           property: key,
         });
     if (!material || typeof material !== 'object')
-      refuse('material', `${whose} needs a material: { E, nu or G, density }`, { element: id });
+      refuse('material', `${whose} needs a material: { E, nu or G, density }`, {
+        field: `elements[${i}].material`,
+        got: material,
+        element: id,
+      });
     if (!(material.E > 0) || !Number.isFinite(material.E))
       refuse(
         'material',
         `${whose}'s material has E = ${said(material.E)}: it needs a Young's modulus above 0, in MPa`,
-        { element: id, property: 'E' },
+        { field: `elements[${i}].material.E`, got: material.E, element: id, property: 'E' },
       );
     if (
       material.G !== undefined
@@ -707,23 +750,32 @@ function read(model, { shear = true } = {}) {
         'material',
         `${whose}'s material has G = ${said(material.G)} and nu = ${said(material.nu)}: it needs a shear modulus ` +
           `G above 0 in MPa, or a Poisson's ratio nu between -1 and 0.5`,
-        { element: id, property: 'G' },
+        {
+          field: `elements[${i}].material.${material.G !== undefined ? 'G' : 'nu'}`,
+          got: material.G ?? material.nu,
+          element: id,
+          property: 'G',
+        },
       );
     if (material.density !== undefined && !(material.density >= 0 && Number.isFinite(material.density)))
       refuse(
         'material',
         `${whose}'s material has density = ${said(material.density)}: leave it out (weightless), or give it in ` +
           'g/cm³, 0 or more',
-        { element: id, property: 'density' },
+        { field: `elements[${i}].material.density`, got: material.density, element: id, property: 'density' },
       );
     // local axes
     const x = dx.map((c) => c / L);
     if (e.up !== undefined && !isVec3(e.up))
       refuse('axes', `${whose}'s up is ${said(e.up)}: it is a direction [x, y, z] that local z leans towards`, {
+        field: `elements[${i}].up`,
+        got: e.up,
         element: id,
       });
     if (e.roll !== undefined && !Number.isFinite(e.roll))
       refuse('axes', `${whose}'s roll is ${said(e.roll)}: it is an angle in degrees about the element's own axis`, {
+        field: `elements[${i}].roll`,
+        got: e.roll,
         element: id,
       });
     const up = e.up ?? (Math.abs(x[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1]),
@@ -735,7 +787,7 @@ function read(model, { shear = true } = {}) {
         'axes',
         `${whose}'s up, ${said(Array.from(up))}, runs along the element, so it does not say which way local z ` +
           'points: give a direction across it',
-        { element: id },
+        { field: `elements[${i}].up`, got: e.up ?? up, element: id },
       );
     z = z.map((c) => c / zl);
     let y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
@@ -767,7 +819,7 @@ function read(model, { shear = true } = {}) {
           'join',
           `${whose}'s end ${end} is joined ${said(j)}: 'rigid', 'pinned' (both bending rotations free), 'ball' ` +
             `(all three free), or { rx, ry, rz } each 'rigid', 'free' or a spring in N·mm/rad`,
-          { element: id },
+          { field: `elements[${i}].ends.${end}`, got: j, element: id },
         );
       for (const [key, f] of Object.entries(each)) {
         const d = ['rx', 'ry', 'rz'].indexOf(key);
@@ -776,7 +828,7 @@ function read(model, { shear = true } = {}) {
             'join',
             `${whose}'s end ${end} has "${key}": an end's rotations are rx (twist), ry and rz, about the ` +
               `element's own axes`,
-            { element: id },
+            { field: `elements[${i}].ends.${end}.${key}`, got: f, element: id },
           );
         if (f === 'rigid' || f === Infinity || f === undefined) continue;
         if (f !== 'free' && !(f >= 0))
@@ -784,7 +836,7 @@ function read(model, { shear = true } = {}) {
             'join',
             `${whose}'s end ${end} has ${key} = ${said(f)}: 'rigid', 'free', or a spring's stiffness in ` +
               'N·mm/rad, 0 or more',
-            { element: id },
+            { field: `elements[${i}].ends.${end}.${key}`, got: f, element: id },
           );
         springs[o + d] = f === 'free' ? 0 : f;
       }
@@ -798,7 +850,12 @@ function read(model, { shear = true } = {}) {
       for (const i of [3, 9]) for (const j of [3, 9]) raw.k[i * 12 + j] = raw.m[i * 12 + j] = 0;
     }
     const c = condense(raw, springs);
-    if (!c) refuse('join', `${whose}'s end joints leave it loose: carry more of its rotations`, { element: id });
+    if (!c)
+      refuse('join', `${whose}'s end joints leave it loose: carry more of its rotations`, {
+        field: `elements[${i}].ends`,
+        got: e.ends,
+        element: id,
+      });
     const G = shearModulus(material),
       Wy = section.Wy ?? (section.cz ? section.Iy / section.cz : undefined),
       Wz = section.Wz ?? (section.cy ? section.Iz / section.cy : undefined);
@@ -832,6 +889,7 @@ function read(model, { shear = true } = {}) {
     refuse(
       'support',
       `supports is ${said(model.supports)}: give each supported node 'fixed', 'pinned' or { x, y, z, rx, ry, rz }`,
+      { field: 'supports', got: model.supports },
     );
   for (const [name, s] of Object.entries(model.supports || {})) {
     const n = nodeOf(name, 'a support'),
@@ -846,13 +904,15 @@ function read(model, { shear = true } = {}) {
         'support',
         `node ${said(name)}'s support is ${said(s)}: 'fixed' (all six freedoms), 'pinned' (its three movements), ` +
           'or { x, y, z, rx, ry, rz } each true (held), false, or a spring to ground in N/mm or N·mm/rad',
-        { node: name },
+        { field: `supports.${name}`, got: s, node: name },
       );
     let any = false;
     for (const [key, h] of Object.entries(each)) {
       const d = FREEDOMS.indexOf(key);
       if (d < 0)
         refuse('support', `node ${said(name)}'s support has "${key}": a node's freedoms are ${FREEDOMS.join(', ')}`, {
+          field: `supports.${name}.${key}`,
+          got: h,
           node: name,
         });
       if (h === true || h === 'fixed' || h === Infinity) {
@@ -866,7 +926,7 @@ function read(model, { shear = true } = {}) {
           'support',
           `node ${said(name)}'s support has ${key} = ${said(h)}: true (held), false (free), or a spring to ` +
             'ground of 0 or more',
-          { node: name },
+          { field: `supports.${name}.${key}`, got: h, node: name },
         );
     }
     if (any) supported.push(n);
@@ -875,6 +935,7 @@ function read(model, { shear = true } = {}) {
     refuse(
       'unheld',
       "nothing is held: give at least one node a support (supports: { a: 'fixed' }), or the frame just moves",
+      { field: 'supports', got: model.supports },
     );
   const span = Math.max(...[0, 1, 2].map((c) => Math.max(...at.map((p) => p[c])) - Math.min(...at.map((p) => p[c]))));
   return { ids, at, index, N, els, elementIds, held, ground, supported, nodeOf, span };
@@ -887,18 +948,29 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
     spread = new Float64Array(3 * els.length),
     lumped = new Float64Array(N);
   if (!Array.isArray(loads))
-    refuse('load', `loads is ${said(loads)}: a list of { node, force, moment } and { element, spread }`);
+    refuse('load', `loads is ${said(loads)}: a list of { node, force, moment } and { element, spread }`, {
+      field: 'loads',
+      got: loads,
+    });
   if (gravity !== undefined && !isVec3(gravity))
     refuse(
       'load',
       `gravity is ${said(gravity)}: a direction and size [x, y, z] in N/kg (m/s²), [0, 0, -9.81] for down`,
+      { field: 'gravity', got: gravity },
     );
   if (!masses || typeof masses !== 'object')
-    refuse('mass', `masses is ${said(masses)}: lumped masses in kg by node, { head: 0.4 }`);
+    refuse('mass', `masses is ${said(masses)}: lumped masses in kg by node, { head: 0.4 }`, {
+      field: 'masses',
+      got: masses,
+    });
   for (const [name, kg] of Object.entries(masses)) {
     const n = nodeOf(name, 'a lumped mass');
     if (!(kg >= 0) || !Number.isFinite(kg))
-      refuse('mass', `the lumped mass at node ${said(name)} is ${said(kg)}: a mass in kg, 0 or more`, { node: name });
+      refuse('mass', `the lumped mass at node ${said(name)} is ${said(kg)}: a mass in kg, 0 or more`, {
+        field: `masses.${name}`,
+        got: kg,
+        node: name,
+      });
     lumped[n] += kg;
     if (gravity) for (let c = 0; c < 3; c++) nodal[6 * n + c] += kg * gravity[c];
   }
@@ -924,22 +996,39 @@ function loadCase(f, { loads = [], gravity, masses = {} }) {
             refuse(
               'load',
               `load ${i + 1}'s ${key} is ${said(l[key])}: [x, y, z] in ${o ? 'N·mm' : 'N'}, in global axes`,
+              { field: `loads[${i}].${key}`, got: l[key] },
             );
           for (let c = 0; c < 3; c++) nodal[6 * n + o + c] += l[key][c];
         }
       if (l.force === undefined && l.moment === undefined)
-        refuse('load', `load ${i + 1}, at node ${said(l.node)}, has neither a force nor a moment`);
+        refuse('load', `load ${i + 1}, at node ${said(l.node)}, has neither a force nor a moment`, {
+          field: `loads[${i}]`,
+          got: l,
+        });
     } else if (l && l.element !== undefined) {
       const e =
         elementIds.get(String(l.element)) ??
-        refuse('load', `load ${i + 1} names element ${said(l.element)}, which is not in elements`);
+        refuse('load', `load ${i + 1} names element ${said(l.element)}, which is not in elements`, {
+          field: `loads[${i}].element`,
+          got: l.element,
+        });
       if (!isVec3(l.spread))
-        refuse('load', `load ${i + 1}'s spread is ${said(l.spread)}: [x, y, z] in N per mm of the element's length`);
+        refuse('load', `load ${i + 1}'s spread is ${said(l.spread)}: [x, y, z] in N per mm of the element's length`, {
+          field: `loads[${i}].spread`,
+          got: l.spread,
+        });
       if (l.axes !== undefined && l.axes !== 'global' && l.axes !== 'local')
-        refuse('load', `load ${i + 1}'s axes is ${said(l.axes)}: 'global' or 'local' (the element's own)`);
+        refuse('load', `load ${i + 1}'s axes is ${said(l.axes)}: 'global' or 'local' (the element's own)`, {
+          field: `loads[${i}].axes`,
+          got: l.axes,
+        });
       const w = l.axes === 'local' ? l.spread : toLocal3(els[e].R, l.spread);
       for (let c = 0; c < 3; c++) spread[3 * e + c] += w[c];
-    } else refuse('load', `load ${i + 1} is ${said(l)}: { node, force, moment } or { element, spread }`);
+    } else
+      refuse('load', `load ${i + 1} is ${said(l)}: { node, force, moment } or { element, spread }`, {
+        field: `loads[${i}]`,
+        got: l,
+      });
   });
   if (gravity)
     els.forEach((el, e) => {
@@ -1095,6 +1184,7 @@ export function frame(model, o = {}) {
       'input',
       `loose is ${said(model.loose)}: 'refuse' (a mechanism refuses the model) or 'hold' (each freedom nothing ` +
         'resists is held, while the loads do not move it)',
+      { field: 'loose', got: model.loose },
     );
   const loose = factor.loose.map((i) => ({ node: ids[Math.floor(back[i] / 6)], freedom: FREEDOMS[back[i] % 6] }));
   const listOf = (ls) => {
@@ -1111,7 +1201,7 @@ export function frame(model, o = {}) {
       `the frame is a mechanism: it can still move with nothing resisting, at ${listOf(loose)}. Hold those ` +
         'freedoms with a support, or join the elements there more stiffly (a pinned end frees its bending ' +
         `rotations and still carries twist, so a strut pinned at both ends can spin: make one end 'ball')`,
-      { loose },
+      { field: 'supports', got: model.supports, loose },
     );
   // Each loose freedom i was held by a pivot many orders stiffer than the frame, which is K + D eᵢ eᵢᵀ; then
   // (K + D eᵢ eᵢᵀ)⁻¹ eᵢ is the way the frame moves unresisted (K's null vector v, over D vᵢ). Scaled so it moves
@@ -1150,7 +1240,7 @@ export function frame(model, o = {}) {
         'mechanism',
         `the loads move the frame where nothing holds it, at ${listOf(d)}: it would move with nothing resisting. ` +
           'Hold those freedoms with a support, or join the elements there more stiffly',
-        { loose: d.map(({ node, freedom }) => ({ node, freedom })), driven: true },
+        { field: 'loads', got: undefined, loose: d.map(({ node, freedom }) => ({ node, freedom })), driven: true },
       );
   };
   const shapeOf = (x) => {
@@ -1182,7 +1272,10 @@ export function frame(model, o = {}) {
   function solveStatics(c) {
     const samples = c.samples ?? 11;
     if (!(Number.isInteger(samples) && samples >= 2))
-      refuse('input', `samples is ${said(samples)}: a whole number of stations along each element, 2 or more`);
+      refuse('input', `samples is ${said(samples)}: a whole number of stations along each element, 2 or more`, {
+        field: 'samples',
+        got: samples,
+      });
     const { nodal, spread } = loadCase(f, caseOf(c)),
       p = Float64Array.from(nodal);
     for (const { node, v } of idle) {
@@ -1193,7 +1286,7 @@ export function frame(model, o = {}) {
           `a moment is put on node ${said(ids[node])} about a direction no element there carries (every end at ` +
             'it is pinned that way): join an end to it rigidly or through a spring, or hold that rotation with a ' +
             'support',
-          { node: ids[node] },
+          { field: 'loads', got: undefined, node: ids[node] },
         );
     }
     const ends = els.map((el, e) => {
@@ -1231,7 +1324,7 @@ export function frame(model, o = {}) {
         'mechanism',
         'the frame is barely held: under this load it moves many times its own size. Add supports, or join its ' +
           'elements more stiffly',
-        { loose: [] },
+        { field: 'supports', got: undefined, loose: [] },
       );
     const elements = els.map((el, e) => {
       const { L, R } = el,
@@ -1368,7 +1461,10 @@ export function frame(model, o = {}) {
   function solveBuckling(c) {
     const count = c.count ?? 1;
     if (!(Number.isInteger(count) && count >= 1))
-      refuse('input', `count is ${said(count)}: how many buckling modes, a whole number from 1`);
+      refuse('input', `count is ${said(count)}: how many buckling modes, a whole number from 1`, {
+        field: 'count',
+        got: count,
+      });
     const s = solveStatics(c),
       axial = s.elements.map((e) => e.axial),
       size = Math.max(...axial.map(Math.abs));
@@ -1377,6 +1473,7 @@ export function frame(model, o = {}) {
         'compression',
         'no element is in compression under these loads, so nothing can buckle: buckling needs a load that ' +
           'squeezes at least one element along its length',
+        { field: 'loads', got: undefined },
       );
     const B = assemble(
         (el) => toGlobal(el.kg, el.R),
@@ -1458,13 +1555,14 @@ export function frame(model, o = {}) {
   function solveModes(c) {
     const count = c.count ?? 6;
     if (!(Number.isInteger(count) && count >= 1))
-      refuse('input', `count is ${said(count)}: how many modes, a whole number from 1`);
+      refuse('input', `count is ${said(count)}: how many modes, a whole number from 1`, { field: 'count', got: count });
     const { lumped } = loadCase(f, { masses: c.masses ?? model.masses });
     if (!els.some((el) => el.perLength > 0) && !lumped.some((m) => m > 0))
       refuse(
         'mass',
         'nothing in the frame has mass, so it has no frequencies: give the materials a density (g/cm³), or lump ' +
           'masses (kg) at nodes',
+        { field: 'masses', got: undefined },
       );
     const M = assemble((el) => toGlobal(el.m, el.R));
     for (let i = 0; i < n; i++) if (back[i] % 6 < 3) M.v[diagonal(M, i)] += lumped[Math.floor(back[i] / 6)];
@@ -1559,9 +1657,12 @@ export const modes = (model, o = {}) => {
  */
 export function subdivide(model, pieces = 4) {
   if (!(Number.isInteger(pieces) && pieces >= 1))
-    refuse('input', `pieces is ${said(pieces)}: a whole number of pieces for each element, 1 or more`);
+    refuse('input', `pieces is ${said(pieces)}: a whole number of pieces for each element, 1 or more`, {
+      field: 'pieces',
+      got: pieces,
+    });
   if (!model || typeof model !== 'object' || !model.nodes || !Array.isArray(model.elements))
-    refuse('input', 'a frame is { nodes, elements, supports, loads }');
+    refuse('input', 'a frame is { nodes, elements, supports, loads }', { field: 'model', got: model });
   const list = Array.isArray(model.nodes),
     nodes = list ? [...model.nodes] : { ...model.nodes },
     parts = new Map();
@@ -1574,7 +1675,11 @@ export function subdivide(model, pieces = 4) {
       [e.b, pb],
     ])
       if (!isVec3(p))
-        refuse('node', `element ${said(id)} names node ${said(end)}, which is not in nodes`, { node: end });
+        refuse('node', `element ${said(id)} names node ${said(end)}, which is not in nodes`, {
+          field: `elements[${i}]`,
+          got: end,
+          node: end,
+        });
     const mid = Array.from({ length: pieces - 1 }, (_, k) => {
       const t = (k + 1) / pieces,
         p = /** @type {Vec3} */ (pa.map((v, c) => v + t * (pb[c] - v)));

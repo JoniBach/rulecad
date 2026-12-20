@@ -10,6 +10,7 @@
 // strain(θ) take radians, as the package's other hinges do. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
+import { refuse } from '@rulecad/fea';
 import { letJointModel, need, materialOf, said } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
 import { anticlockwise } from '@rulecad/fea/geom';
@@ -18,7 +19,6 @@ const { cuboid, cylinder, polygon } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, rotateZ, transform } = jscad.transforms;
 
-const refuse = (code, text) => Object.assign(new Error(text), { code });
 const block = (x, y, z, size) => cuboid({ center: [x, y, z], size });
 const rad = (d) => (d * Math.PI) / 180,
   deg = (r) => (r * 180) / Math.PI;
@@ -33,27 +33,32 @@ const TOUCH = 1e-3; // mm³: an overlap smaller than this is rounding, not a cla
 
 function letCheck(what, p) {
   if (!p || typeof p !== 'object')
-    throw refuse(
+    refuse(
       'let.input',
       `${what}: a LET array is { width, thickness, bar, slot, bridge, series?, parallel? } in mm (got ${said(p)})`,
+      { field: 'sizes', got: p },
     );
   // its own sizes first, so they are refused as let.size; need() then checks the rest (it names slot too, without a code)
   for (const k of ['slot', 'bridge'])
     if (!(p[k] > 0))
-      throw refuse(
-        'let.size',
-        `${what}: ${k} is ${p[k] === undefined ? 'needed, ' : ''}a size above 0 (got ${said(p[k])})`,
-      );
+      refuse('let.size', `${what}: ${k} is ${p[k] === undefined ? 'needed, ' : ''}a size above 0 (got ${said(p[k])})`, {
+        field: k,
+        got: p[k],
+      });
   need(what, p, ['width', 'thickness', 'bar']);
   for (const k of ['series', 'parallel'])
     if (p[k] !== undefined && !(Number.isInteger(p[k]) && p[k] >= 1))
-      throw refuse('let.count', `${what}: ${k} is a whole number of joints, 1 or more (got ${said(p[k])})`);
+      refuse('let.count', `${what}: ${k} is a whole number of joints, 1 or more (got ${said(p[k])})`, {
+        field: k,
+        got: p[k],
+      });
   if (p.land !== undefined && !(p.land > 0))
-    throw refuse('let.size', `${what}: land is a size above 0 (got ${said(p.land)})`);
+    refuse('let.size', `${what}: land is a size above 0 (got ${said(p.land)})`, { field: 'land', got: p.land });
   if (!(p.width > 3 * p.bridge))
-    throw refuse(
+    refuse(
       'let.bridge',
       `${what}: a joint ${p.width} mm wide has no torsion bar left between three bridges of ${p.bridge} mm: give a width over ${3 * p.bridge} mm, or narrower bridges`,
+      { field: 'bridge', got: p.bridge },
     );
 }
 
@@ -252,44 +257,69 @@ const overlaps = (A, B) =>
 // The sheet worked out: each hinge's frame and pins, the bodies (panels, and an array's lands), the tree
 function layout(S, what) {
   if (!S || typeof S !== 'object')
-    throw refuse('fold.input', `${what}: a sheet is { thickness, panels, hinges } (got ${said(S)})`);
+    refuse('fold.input', `${what}: a sheet is { thickness, panels, hinges } (got ${said(S)})`, {
+      field: 'sheet',
+      got: S,
+    });
   if (!(S.thickness > 0))
-    throw refuse('fold.thickness', `${what}: the sheet needs a thickness above 0 mm (got ${said(S?.thickness)})`);
+    refuse('fold.thickness', `${what}: the sheet needs a thickness above 0 mm (got ${said(S?.thickness)})`, {
+      field: 'thickness',
+      got: S?.thickness,
+    });
   const names = Object.keys(S.panels || {});
-  if (!names.length) throw refuse('fold.panels', `${what}: a sheet needs panels: { name: [[x, y], ...] }`);
+  if (!names.length)
+    refuse('fold.panels', `${what}: a sheet needs panels: { name: [[x, y], ...] }`, { field: 'panels', got: S.panels });
   for (const n of names)
     if (!(
       Array.isArray(S.panels[n]) &&
       S.panels[n].length >= 3 &&
       S.panels[n].every((q) => q.length === 2 && q.every(Number.isFinite))
     ))
-      throw refuse('fold.panels', `${what}: panel ${n} is an outline of three or more [x, y] points`);
+      refuse('fold.panels', `${what}: panel ${n} is an outline of three or more [x, y] points`, {
+        field: `panels.${n}`,
+        got: S.panels[n],
+      });
   const root = S.root ?? names[0];
   if (!names.includes(root))
-    throw refuse('fold.root', `${what}: the root ${root} is not a panel (panels: ${names.join(', ')})`);
+    refuse('fold.root', `${what}: the root ${root} is not a panel (panels: ${names.join(', ')})`, {
+      field: 'root',
+      got: root,
+    });
   const h = S.thickness,
     hinges = [],
     seen = new Set();
   for (const g of S.hinges || []) {
     if (!g || typeof g.name !== 'string' || seen.has(g.name))
-      throw refuse('fold.hinge', `${what}: every hinge needs a name of its own (got ${said(g?.name)})`);
+      refuse('fold.hinge', `${what}: every hinge needs a name of its own (got ${said(g?.name)})`, {
+        field: 'hinges',
+        got: g?.name,
+      });
     seen.add(g.name);
     for (const k of ['from', 'to'])
       if (!names.includes(g[k]))
-        throw refuse(
+        refuse(
           'fold.hinge',
           `${what}: hinge ${g.name}'s ${k} panel ${said(g[k])} is not one of the panels (${names.join(', ')})`,
+          { field: `hinges.${g.name}.${k}`, got: g[k] },
         );
     if (!(Array.isArray(g.at) && g.at.length === 2 && g.at.every((q) => q.length === 2 && q.every(Number.isFinite))))
-      throw refuse('fold.hinge', `${what}: hinge ${g.name} needs its line, at: [[x0, y0], [x1, y1]]`);
+      refuse('fold.hinge', `${what}: hinge ${g.name} needs its line, at: [[x0, y0], [x1, y1]]`, {
+        field: `hinges.${g.name}.at`,
+        got: g.at,
+      });
     if (!!g.let === !!g.living)
-      throw refuse(
+      refuse(
         'fold.kind',
         `${what}: hinge ${g.name} is either let: { width, bar, slot, bridge, series?, parallel?, land? } or living: { flex, thickness }`,
+        { field: `hinges.${g.name}`, got: g },
       );
     const [a, b] = g.at,
       len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (!(len > 0)) throw refuse('fold.hinge', `${what}: hinge ${g.name}'s line has no length`);
+    if (!(len > 0))
+      refuse('fold.hinge', `${what}: hinge ${g.name}'s line has no length`, {
+        field: `hinges.${g.name}.at`,
+        got: g.at,
+      });
     const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, 0],
       mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     let nrm = [u[1], -u[0]]; // across the line, pointing to the `to` panel
@@ -307,16 +337,18 @@ function layout(S, what) {
       c = L.c;
       kind = 'let';
       if (along > len + 1e-9)
-        throw refuse(
+        refuse(
           'fold.width',
           `${what}: hinge ${g.name}'s joints span ${+along.toFixed(3)} mm along a line ${+len.toFixed(3)} mm long: fewer in parallel, or narrower`,
+          { field: `hinges.${g.name}.let`, got: g.let },
         );
     } else {
       need(`${what}: hinge ${g.name}`, g.living, ['flex', 'thickness']);
       if (!(g.living.thickness < h))
-        throw refuse(
+        refuse(
           'fold.web',
           `${what}: hinge ${g.name}'s web (${g.living.thickness} mm) must be thinner than the sheet (${h} mm)`,
+          { field: `hinges.${g.name}.living.thickness`, got: g.living.thickness },
         );
       pins = [0];
       across = g.living.flex;
@@ -340,9 +372,10 @@ function layout(S, what) {
     for (let k = i + 1; k < strips.length; k++)
       if (overlaps(strips[i].pts, strips[k].pts)) {
         const [a, b] = [strips[i].g, strips[k].g];
-        throw refuse(
+        refuse(
           'fold.strips',
           `${what}: hinges ${a.name} and ${b.name} have joints that overlap (their strips meet, so they would print joined): narrower joints (width), fewer in series, or the panels between them larger`,
+          { field: `hinges.${b.name}`, got: b.name },
         );
       }
   // the tree from the root: each panel reached once
@@ -356,16 +389,18 @@ function layout(S, what) {
       if (other == null) continue;
       if (g.from !== n) {
         if (!(other in parent))
-          throw refuse(
+          refuse(
             'fold.tree',
             `${what}: hinge ${g.name} runs from ${g.from} to ${g.to}, but ${g.to} is nearer the root ${root}: give each hinge its from panel on the root's side`,
+            { field: `hinges.${g.name}.from`, got: g.from },
           );
         continue;
       }
       if (other in parent)
-        throw refuse(
+        refuse(
           'fold.loop',
           `${what}: panel ${other} is reached twice (by hinge ${g.name}): a sheet here is a tree of panels from the root; a pattern with closed loops of creases (an origami vertex) folds as one, as miura() does`,
+          { field: `hinges.${g.name}`, got: other },
         );
       parent[other] = g;
       order.push(other);
@@ -374,9 +409,10 @@ function layout(S, what) {
   }
   const lost = names.filter((n) => !(n in parent));
   if (lost.length)
-    throw refuse(
+    refuse(
       'fold.tree',
       `${what}: ${S.hinges === undefined ? 'hinges is needed, the list of hinges between its panels: ' : ''}${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} joined to the root ${root} by no hinge`,
+      { field: 'hinges', got: S.hinges },
     );
   return { h, root, names, hinges, parent, order };
 }
@@ -385,14 +421,20 @@ function layout(S, what) {
 function bodiesAt(Lo, folds, what) {
   for (const k of Object.keys(folds || {}))
     if (!Lo.hinges.some((g) => g.name === k))
-      throw refuse('fold.pose', `${what}: no hinge ${k} (hinges: ${Lo.hinges.map((g) => g.name).join(', ')})`);
+      refuse('fold.pose', `${what}: no hinge ${k} (hinges: ${Lo.hinges.map((g) => g.name).join(', ')})`, {
+        field: `folds.${k}`,
+        got: k,
+      });
   const T = { [Lo.root]: IDENT },
     lands = {};
   for (const n of Lo.order.slice(1)) {
     const g = Lo.parent[n],
       a = folds?.[g.name] ?? 0;
     if (!Number.isFinite(a))
-      throw refuse('fold.pose', `${what}: hinge ${g.name}'s fold is a number of degrees (got ${said(a)})`);
+      refuse('fold.pose', `${what}: hinge ${g.name}'s fold is a number of degrees (got ${said(a)})`, {
+        field: `folds.${g.name}`,
+        got: a,
+      });
     let t = T[g.from];
     g.at.forEach((q, k) => {
       t = compose(t, about(q, g.u, (g.sign * rad(a)) / g.at.length));
@@ -618,11 +660,20 @@ export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}
   m = need('foldCheck', {}, m);
   m = materialOf('foldCheck', m, { code: 'fold.material' }); // a fold with no limit would go unchecked, and pass
   if (!poses || typeof poses !== 'object' || !Object.keys(poses).length)
-    throw refuse('fold.pose', 'foldCheck: give the poses to check, { name: { hinge: degrees } }');
+    refuse('fold.pose', 'foldCheck: give the poses to check, { name: { hinge: degrees } }', {
+      field: 'poses',
+      got: poses,
+    });
   if (!(clearance >= 0))
-    throw refuse('fold.clearance', `foldCheck: the clearance is a gap of 0 mm or more (got ${said(clearance)})`);
+    refuse('fold.clearance', `foldCheck: the clearance is a gap of 0 mm or more (got ${said(clearance)})`, {
+      field: 'clearance',
+      got: clearance,
+    });
   if (!(Number.isInteger(steps) && steps >= 1))
-    throw refuse('fold.steps', `foldCheck: steps is a whole number, 1 or more (got ${said(steps)})`);
+    refuse('fold.steps', `foldCheck: steps is a whole number, 1 or more (got ${said(steps)})`, {
+      field: 'steps',
+      got: steps,
+    });
   const model = foldSheetModel(S, m),
     W = await ready(),
     h = Lo.h,

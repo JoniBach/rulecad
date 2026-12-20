@@ -1,6 +1,7 @@
 // The lint (eslint.config.mjs, scripts/lint.mjs): the config loads with its rules, the list of old faults it lets pass
 // (eslint-suppressions.json) names only files that exist and are linted, and new code is held to the rules: an unused
-// name, a function over complexity 30, a line in @rulecad/fixings over the formatter's width.
+// name, a function over complexity 30, a line in @rulecad/fixings over the formatter's width, a refusal thrown without a
+// code in fea, flexures or topopt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -168,4 +169,41 @@ test("a copy of cad's shared helpers in cad's lib fails; helpers.mjs itself, a p
     'inside a function, add, scale and cross may name other things',
   );
   assert.deepEqual(await rules(copies[0], 'packages/frames/new.mjs'), []);
+});
+
+test('a plain throw new Error in fea, flexures or topopt fails; refuse, their tests and other packages pass', async () => {
+  const rules = async (code, file) => (await lint(code, file)).map((m) => m.ruleId);
+  const plain = [
+    "export function f(a) {\n  if (!(a > 0)) throw new Error('a is above 0');\n  return a;\n}\n",
+    'export const f = (a) => {\n  throw Error(`no ${a}`);\n};\n',
+    "export function f(a) {\n  if (typeof a !== 'number') throw new TypeError('a is a number');\n}\n",
+    "export function f(a) {\n  if (a < 0) throw new RangeError('a is 0 or more');\n}\n",
+  ];
+  for (const file of ['packages/fea/new.mjs', 'packages/flexures/new.mjs', 'packages/topopt/new.mjs'])
+    for (const code of plain) assert.deepEqual(await rules(code, file), ['no-restricted-syntax'], `${file}:\n${code}`);
+  const [message] = await lint(plain[0], 'packages/flexures/new.mjs');
+  assert.match(message.message, /refuse\(code, text, \{ field, got \}\) from '@rulecad\/fea'/);
+  const coded =
+    "import { refuse } from '@rulecad/fea';\nexport function f(a) {\n" +
+    "  if (!(a > 0)) refuse('flexure.size', 'a is above 0', { field: 'a', got: a });\n  return a;\n}\n";
+  assert.deepEqual(await rules(coded, 'packages/flexures/new.mjs'), []);
+  // a rethrow of an error already made, the helper itself, the packages' tests, and the rest of the repository pass
+  assert.deepEqual(
+    await rules(
+      'export function f(g) {\n  try {\n    g();\n  } catch (e) {\n    throw e;\n  }\n}\n',
+      'packages/fea/new.mjs',
+    ),
+    [],
+  );
+  for (const file of [
+    'packages/fea/refuse.mjs',
+    'packages/fea/test.mjs',
+    'packages/flexures/test/new.test.mjs',
+    'packages/topopt/test/new.test.mjs',
+    'packages/fea/frame-cases.mjs',
+    'packages/fea/backend-suite.mjs',
+    'packages/frames/new.mjs',
+    'packages/cad/lib/new.mjs',
+  ])
+    assert.deepEqual(await rules(plain[0], file), [], file);
 });

@@ -14,18 +14,22 @@ import jscad from '@jscad/modeling';
 import { printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { flexOf, pivotModel, draw, clearance, beamsOf, stepTo, size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 import { equilibrium } from './beams.mjs';
+import { refuse } from '@rulecad/fea';
 
 const { measureVolume } = jscad.measurements;
 
 function common(p, what) {
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give the amplifier's parameters`);
+  if (!p || typeof p !== 'object')
+    refuse('flexure.input', `${what}: give the amplifier's parameters`, { field: 'sizes', got: p });
   const W = size(what, p, 'width'),
     bw = size(what, p, 'bar', 'bar', 6),
     gap = size(what, p, 'gap', 'gap', 0.3);
   const fx = flexOf(what, p.flex, size(what, p, 'knuckle', 'knuckle', bw / 2));
   if (fx.rk < bw / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: knuckle ${fx.rk} is under half the bar (${bw / 2}): the bars would stand proud of their knuckles`,
+      { field: 'knuckle', got: fx.rk },
     );
   return { W, bw, gap, fx };
 }
@@ -58,29 +62,41 @@ function bridgeLayout(p, what, rhombus) {
     L = size(what, p, 'link'),
     al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al < 90))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: angle is the links' angle to the push in degrees, above 0 and under 90 (got ${said(p.angle)})`,
+      { field: 'angle', got: p.angle },
     );
   const a = al * rad,
     ca = Math.cos(a),
     sa = Math.sin(a),
     R = c.fx.reach;
   if (L - 2 * R < c.gap)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: a ${L} mm link leaves no bar between its two flexures (each reaches ${n2(R)} mm to its knuckle): a link over ${n2(2 * R + c.gap)}`,
+      { field: 'link', got: L },
     );
   if (rhombus && (p.span != null || p.inner != null))
-    throw new Error(`${what}: a rhombus's corners are single knuckles, so it takes no span or inner (the bridge does)`);
+    refuse(
+      'flexure.input',
+      `${what}: a rhombus's corners are single knuckles, so it takes no span or inner (the bridge does)`,
+      { field: p.span != null ? 'span' : 'inner', got: p.span ?? p.inner },
+    );
   // the pivots' half spacings: the rhombus's knuckles meet at its corners (x = 0, y = 0); the bridge's sit a bar apart
   const xo = rhombus ? R * ca : size(what, p, 'span', 'span', 2 * (R * ca + c.bw)) / 2,
     yi = rhombus ? R * sa : size(what, p, 'inner', 'inner', 2 * (R * sa + c.bw)) / 2;
   if (!rhombus && xo < R * ca + c.bw / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: span ${2 * xo} puts the output block's knuckles over each other: ${n2(2 * (R * ca + c.bw / 2))} or more`,
+      { field: 'span', got: p.span },
     );
   if (!rhombus && yi < R * sa + c.bw / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: inner ${2 * yi} puts the input block's knuckles over each other: ${n2(2 * (R * sa + c.bw / 2))} or more`,
+      { field: 'inner', got: p.inner },
     );
   const xi = xo + L * ca,
     yo = yi + L * sa,
@@ -152,7 +168,10 @@ export function bridgeAmplifierModel(p, m, o = {}) {
     k = bridgeLayout(p, what, !!o.rhombus);
   m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
-    throw new Error(`${what}: input is the actuator's stroke in mm, above 0 (got ${said(o.input)})`);
+    refuse('flexure.load', `${what}: input is the actuator's stroke in mm, above 0 (got ${said(o.input)})`, {
+      field: 'input',
+      got: o.input,
+    });
   const piv = pivotModel(k.fx, k.W, m.E),
     out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -299,11 +318,17 @@ function leverLayout(p, what) {
     base = size(what, p, 'base', 'base', 3 * c.bw),
     R = c.fx.reach;
   if (a < R)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: input ${a} is inside the pivot's flexure (it reaches ${n2(R)} mm to the lever's knuckle): an input of ${n2(R)} or more`,
+      { field: 'input', got: a },
     );
   if (b <= a)
-    throw new Error(`${what}: output ${b} is not past the input ${a}: a lever amplifies with its output further out`);
+    refuse(
+      'flexure.geometry',
+      `${what}: output ${b} is not past the input ${a}: a lever amplifies with its output further out`,
+      { field: 'output', got: b },
+    );
   const joints = [{ name: 'pivot', P: [0, 0], w: [1, 0], prev: 'ground', next: 'lever' }];
   const bodies = {
     ground: {
@@ -348,7 +373,10 @@ export function leverAmplifierModel(p, m, o = {}) {
     k = leverLayout(p, what);
   m = material(what, m);
   if (o.input != null && !(typeof o.input === 'number' && o.input > 0))
-    throw new Error(`${what}: input is the stroke at the input in mm, above 0 (got ${said(o.input)})`);
+    refuse('flexure.load', `${what}: input is the stroke at the input in mm, above 0 (got ${said(o.input)})`, {
+      field: 'input',
+      got: o.input,
+    });
   const piv = pivotModel(k.fx, k.W, m.E),
     out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });

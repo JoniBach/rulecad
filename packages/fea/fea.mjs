@@ -19,6 +19,7 @@
 
 import { material as asMaterial } from './material.mjs';
 import { solve as solveDense } from './geom.mjs';
+import { refuse, said } from './refuse.mjs';
 /**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
  * behind it and where it is.
@@ -29,6 +30,33 @@ import { solve as solveDense } from './geom.mjs';
  * @typedef {import('./finding-type.mjs').Level} Level
  */
 export { material } from './material.mjs';
+// How the kit's libraries refuse input, with a code, the field refused and the value it got (refuse.mjs)
+export { refuse, said } from './refuse.mjs';
+
+// A grid as grid() makes it, refused by name where it is not one (it was a TypeError from reading its dim)
+function gridOf(what, g) {
+  if (!g || typeof g !== 'object' || !(g.dim === 2 || g.dim === 3) || !Number.isInteger(g.cells))
+    refuse('fea.grid', `${what} works on a grid, as grid({ nx, ny, nz, h }) makes one (got ${said(g)})`, {
+      field: 'grid',
+      got: g,
+    });
+  return g;
+}
+// A list of numbers of the length asked (a typed array or a plain one). what: the function, before the message (none
+// for solve's own, whose words are kept); named: the list as the message names it (its field by default)
+const listOf = (what, field, v, n, per, named = field) => {
+  const has = v && typeof v.length === 'number';
+  if (!has || (n !== undefined && v.length !== n))
+    refuse(
+      'fea.input',
+      (what ? `${what}: ` : '') +
+        (n === undefined || !has
+          ? `${named} is a list of ${n === undefined ? 'numbers' : `${n} numbers, one for each of the ${per}`} (got ${said(v)})`
+          : `${named} has ${v.length} values for ${n} ${per}`),
+      { field, got: v },
+    );
+  return v;
+};
 
 /** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
 /** @typedef {GridSize & { dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
@@ -59,14 +87,35 @@ const CORNERS = {
  * @param {GridSize} size
  * @returns {Grid}
  */
-export function grid({ nx, ny, nz, h = 1 }) {
-  const dim = nz ? 3 : 2,
+export function grid(size) {
+  if (!size || typeof size !== 'object' || Array.isArray(size))
+    refuse(
+      'fea.grid',
+      `a grid is { nx, ny, nz?, h }: its cells along each side, and their side in mm (got ${said(size)})`,
+      {
+        field: 'size',
+        got: size,
+      },
+    );
+  const { nx, ny, nz, h = 1 } = size,
+    dim = nz ? 3 : 2,
     n = dim === 3 ? [nx, ny, nz] : [nx, ny];
-  if (!n.every((c) => c >= 1 && Number.isInteger(c)))
-    throw new Error(`a grid needs whole numbers of cells (got ${n.join(' × ')})`);
+  n.forEach((c, a) => {
+    if (!(c >= 1 && Number.isInteger(c)))
+      refuse(
+        'fea.grid',
+        `a grid needs whole numbers of cells: ${'xyz'[a]} has ${said(c)} (got ${n.map(said).join(' × ')})`,
+        {
+          field: `n${'xyz'[a]}`,
+          got: c,
+        },
+      );
+  });
+  if (nz != null && nz !== 0 && !(nz >= 1 && Number.isInteger(nz)))
+    refuse('fea.grid', `a grid needs whole numbers of cells: z has ${said(nz)}`, { field: 'nz', got: nz });
   // (a side of 0 or below would come out further in as a part "not held still", or a cell's stiffness below 0)
   if (typeof h !== 'number' || !(h > 0) || !Number.isFinite(h))
-    throw new Error(`a grid's cell side h is in mm, a number above 0 (got ${h})`);
+    refuse('fea.grid', `a grid's cell side h is in mm, a number above 0 (got ${said(h)})`, { field: 'h', got: h });
   // Strides: the longest side changes slowest (ties: x slowest, then y)
   const axes = n.map((c, a) => a).sort((a, b) => n[a] - n[b] || b - a),
     stride = new Array(dim);
@@ -152,6 +201,17 @@ function elasticity(nu, dim) {
  * @returns {Float64Array}
  */
 export function cellStiffness(nu, dim = 2) {
+  if (dim !== 2 && dim !== 3)
+    refuse('fea.input', `cellStiffness: dim is 2 (a flat part) or 3 (a solid) (got ${said(dim)})`, {
+      field: 'dim',
+      got: dim,
+    });
+  if (typeof nu !== 'number' || !(nu > -1 && (dim === 2 ? nu <= 0.5 : nu < 0.5)))
+    refuse(
+      'fea.material',
+      `cellStiffness: Poisson's ratio nu is a number between -1 and 0.5, about 0.35 for printed plastics (got ${said(nu)})`,
+      { field: 'nu', got: nu },
+    );
   const D = elasticity(nu, dim),
     m = CORNERS[dim].length * dim,
     rows = dim === 3 ? 6 : 3,
@@ -191,6 +251,11 @@ export function cellStiffness(nu, dim = 2) {
  * @returns {Float64Array}
  */
 export function blockInverses(g, pat, values, fixed, into) {
+  gridOf('blockInverses', g);
+  if (!pat || typeof pat !== 'object')
+    refuse('fea.input', `blockInverses: give the grid's pattern(g) (got ${said(pat)})`, { field: 'pat', got: pat });
+  listOf('blockInverses', 'values', values);
+  listOf('blockInverses', 'fixed', fixed, g.dofs, 'unknowns');
   const { dim } = g,
     bb = dim * dim,
     inv = into || new Float64Array(g.nodes * bb);
@@ -435,6 +500,7 @@ const patterns = new WeakMap();
  */
 export function pattern(g) {
   if (patterns.has(g)) return patterns.get(g);
+  gridOf('pattern', g);
   const { dim, nodes } = g,
     nk = dim === 3 ? g.nz : 0,
     corners = CORNERS[dim];
@@ -502,6 +568,10 @@ export function pattern(g) {
  * @returns {Float64Array}
  */
 export function assemble(g, pat, cellMatrices, ke, scale, into) {
+  gridOf('assemble', g);
+  if (!pat || typeof pat !== 'object' || !pat.cols)
+    refuse('fea.input', `assemble: give the grid's pattern(g) (got ${said(pat)})`, { field: 'pat', got: pat });
+  if (!cellMatrices) listOf('assemble', 'ke', ke, g.cellDofs * g.cellDofs, 'entries of a cell matrix');
   const { rows, cols, slot, pairOffset, O } = pat,
     { dim, cells, cellDofs: m, edof } = g,
     C = CORNERS[dim].length,
@@ -541,43 +611,76 @@ export function assemble(g, pat, cellMatrices, ke, scale, into) {
  *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves, unless
  *   it is thin enough to solve directly as quickly (see padFor); the answer is for the grid given, the padding dropped.
  */
-export function solve(
-  g,
-  { scale, ke, fixed, loads, springs, method = 'direct', backend = jsBackend, tol = 1e-9, maxIter = 20000, start },
-) {
+export function solve(g, o) {
+  gridOf('solve', g);
+  if (!o || typeof o !== 'object')
+    refuse('fea.input', `solve: give what to solve, { scale, ke, fixed, loads } (got ${said(o)})`, {
+      field: 'o',
+      got: o,
+    });
+  const {
+    scale,
+    ke,
+    fixed,
+    loads,
+    springs,
+    method = 'direct',
+    backend = jsBackend,
+    tol = 1e-9,
+    maxIter = 20000,
+    start,
+  } = o;
   // What's wrong with what was handed in is said here, by name: further in, it comes out as a part "not held still",
   // or as an answer that looks like one
-  if (!['direct', 'cg', 'mg'].includes(method)) throw new Error(`no solver "${method}": direct, cg or mg`);
+  if (!['direct', 'cg', 'mg'].includes(method))
+    refuse('fea.solver', `no solver ${said(method)}: direct, cg or mg`, { field: 'method', got: method });
   // (a tolerance that isn't a number, or 1, ends the iterative solve before its first step: every node at 0, a part
   // infinitely stiff; the direct solver doesn't use either, but a wrong value is said wherever it is given)
   if (typeof tol !== 'number' || !(tol > 0 && tol <= 0.1))
-    throw new Error(
-      `tol is how closely the iterative solvers settle, as a share of the load: a number above 0 and at most 0.1, about 1e-9 (got ${tol})`,
+    refuse(
+      'fea.solver',
+      `tol is how closely the iterative solvers settle, as a share of the load: a number above 0 and at most 0.1, about 1e-9 (got ${said(tol)})`,
+      { field: 'tol', got: tol },
     );
   if (!Number.isInteger(maxIter) || maxIter < 1)
-    throw new Error(`maxIter is the most steps the iterative solvers take: a whole number, 1 or more (got ${maxIter})`);
-  if (scale.length !== g.cells) throw new Error(`scale has ${scale.length} values for ${g.cells} cells`);
-  if (fixed.length !== g.dofs)
-    throw new Error(`fixed has ${fixed.length} values for ${g.dofs} unknowns (${g.dim} a node)`);
-  loads.forEach((l, c) => {
-    if (l.length !== g.dofs)
-      throw new Error(`load ${c + 1} has ${l.length} values for ${g.dofs} unknowns (${g.dim} a node)`);
-  });
-  if (springs && springs.length !== g.dofs)
-    throw new Error(`springs has ${springs.length} values for ${g.dofs} unknowns`);
+    refuse(
+      'fea.solver',
+      `maxIter is the most steps the iterative solvers take: a whole number, 1 or more (got ${said(maxIter)})`,
+      { field: 'maxIter', got: maxIter },
+    );
+  listOf('', 'scale', scale, g.cells, 'cells');
+  listOf('', 'fixed', fixed, g.dofs, `unknowns (${g.dim} a node)`);
+  if (!Array.isArray(loads))
+    refuse('fea.input', `solve: loads is a list of loads, each a value for every unknown (got ${said(loads)})`, {
+      field: 'loads',
+      got: loads,
+    });
+  loads.forEach((l, c) => listOf('', `loads[${c}]`, l, g.dofs, `unknowns (${g.dim} a node)`, `load ${c + 1}`));
+  if (springs) listOf('', 'springs', springs, g.dofs, 'unknowns');
+  listOf('', 'ke', ke);
   for (let e = 0; e < scale.length; e++)
     if (!(scale[e] > 0) || !Number.isFinite(scale[e]))
-      throw new Error(
-        `cell ${e}'s stiffness is ${scale[e]}: every cell needs a stiffness above 0 (a density, modulus or thickness is 0, negative or not a number)`,
+      refuse(
+        'fea.stiffness',
+        `cell ${e}'s stiffness is ${said(scale[e])}: every cell needs a stiffness above 0 (a density, modulus or thickness is 0, negative or not a number)`,
+        { field: `scale[${e}]`, got: scale[e] },
       );
   for (let i = 0; i < ke.length; i++)
     if (!Number.isFinite(ke[i]))
-      throw new Error("the cell's stiffness matrix isn't numbers: Poisson's ratio must be between -1 and 0.5");
+      refuse('fea.stiffness', "the cell's stiffness matrix isn't numbers: Poisson's ratio must be between -1 and 0.5", {
+        field: 'ke',
+        got: ke[i],
+      });
   loads.forEach((l, c) => {
     for (let i = 0; i < l.length; i++)
-      if (!Number.isFinite(l[i])) throw new Error(`load ${c + 1} has a force that isn't a number`);
+      if (!Number.isFinite(l[i]))
+        refuse('fea.load', `load ${c + 1} has a force that isn't a number`, { field: `loads[${c}]`, got: l[i], at: i });
   });
-  if (!fixed.some((f) => f)) throw new Error('nothing is held: fix at least one support, or the part just moves');
+  if (!fixed.some((f) => f))
+    refuse('fea.supports', 'nothing is held: fix at least one support, or the part just moves', {
+      field: 'fixed',
+      got: 0,
+    });
   if (method === 'mg') {
     const pad = padFor(g);
     if (pad) return solvePadded(g, pad, { scale, ke, fixed, loads, springs, backend, tol, maxIter, start });
@@ -789,7 +892,11 @@ function factor(g, { scale, ke, cellMatrices, springs }, fixed, { lenient = fals
       s -= s1 + s2 + s3;
       if (j === i) {
         if (!(s > 0)) {
-          if (!dropped) throw new Error('the part is not held still: add supports, or join loose pieces to it');
+          if (!dropped)
+            refuse('fea.unheld', 'the part is not held still: add supports, or join loose pieces to it', {
+              field: 'fixed',
+              got: undefined,
+            });
           dropped[i] = 1;
           s = 1;
           for (let k = from; k < i; k++) L[ri + k] = 0;
@@ -854,8 +961,10 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
       const pq = backend.dot(p, q),
         a = rz / pq;
       if (!(pq > 0) || !Number.isFinite(a))
-        throw new Error(
+        refuse(
+          'fea.unheld',
           'the part is not held still (it can slide or turn under this load): add supports, or join loose pieces to it',
+          { field: 'fixed', got: undefined },
         ); // (a direction with no stiffness: the search would go on for ever, or stop on nonsense)
       backend.axpy(a, p, x);
       backend.axpy(-a, q, r);
@@ -866,8 +975,10 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
       it++;
     }
     if (it >= maxIter)
-      throw new Error(
+      refuse(
+        'fea.solver',
         `the solver didn't settle in ${maxIter} steps: the part may be barely held, or a piece of it loose; or the tolerance asked for (tol ${tol}) is closer than it can reach in that many (give a larger tol, or a larger maxIter)`,
+        { field: 'maxIter', got: maxIter, tol },
       );
     total += it;
     return x;
@@ -1155,6 +1266,16 @@ function transfer(fg, cg) {
  * @returns {Float64Array}
  */
 export function centreStress(h, nu, dim) {
+  if (dim !== 2 && dim !== 3)
+    refuse('fea.input', `centreStress: dim is 2 (a flat part) or 3 (a solid) (got ${said(dim)})`, {
+      field: 'dim',
+      got: dim,
+    });
+  if (typeof h !== 'number' || !(h > 0) || !Number.isFinite(h))
+    refuse('fea.grid', `centreStress: the cell side h is in mm, a number above 0 (got ${said(h)})`, {
+      field: 'h',
+      got: h,
+    });
   const m = CORNERS[dim].length * dim,
     rows = dim === 3 ? 6 : 3,
     B = strains(new Array(dim).fill(0), h, dim),
@@ -1175,6 +1296,12 @@ export function centreStress(h, nu, dim) {
  * @returns {number}
  */
 export function vonMises(s, dim, grad) {
+  if (!s || typeof s.length !== 'number' || (dim !== 2 && dim !== 3))
+    refuse(
+      'fea.input',
+      `vonMises: give a stress, as centreStress's rows, and dim 2 or 3 (got ${said(s)} and ${said(dim)})`,
+      { field: s && typeof s.length === 'number' ? 'dim' : 's', got: s && typeof s.length === 'number' ? dim : s },
+    );
   const v =
     dim === 2
       ? Math.sqrt(Math.max(0, s[0] * s[0] - s[0] * s[1] + s[1] * s[1] + 3 * s[2] * s[2]))
@@ -1209,6 +1336,9 @@ export function vonMises(s, dim, grad) {
  * @returns {Float64Array}
  */
 export function stress(g, u, modulus, nu) {
+  gridOf('stress', g);
+  listOf('stress', 'u', u, g.dofs, 'unknowns');
+  listOf('stress', 'modulus', modulus, g.cells, 'cells');
   const dim = g.dim,
     m = g.cellDofs,
     rows = dim === 3 ? 6 : 3,
@@ -1346,6 +1476,10 @@ const BALANCED_SHARE = 1 / 3;
  *   the largest of its corners' (its surface stress), and for a cell under 0.5, its centre stress (as `stress`)
  */
 export function surfaceStress(g, u, modulus, nu, density) {
+  gridOf('surfaceStress', g);
+  listOf('surfaceStress', 'u', u, g.dofs, 'unknowns');
+  listOf('surfaceStress', 'modulus', modulus, g.cells, 'cells');
+  if (density != null) listOf('surfaceStress', 'density', density, g.cells, 'cells');
   return recover(g, u, modulus, nu, density, null);
 }
 // surfaceStress, given the centre stress where it is already worked out (analyse)
@@ -1478,6 +1612,41 @@ function coarsePeak(g, density, surface, centre, load, loads) {
   };
 }
 
+// analyse's material, thickness, densities and penalty, each refused by name: a slip in one would give cells no
+// stiffness, or NaN, deep in the solve
+function checkAnalysis(g, material, thickness, density, penal) {
+  if (!(material?.E > 0))
+    refuse('fea.material', `the material needs a modulus E above 0, in MPa (got ${said(material?.E)})`, {
+      field: 'material.E',
+      got: material?.E,
+    });
+  if (!(material.nu > -1 && material.nu < 0.5))
+    refuse(
+      'fea.material',
+      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${said(material.nu)}): about 0.35 for printed plastics`,
+      { field: 'material.nu', got: material.nu },
+    );
+  if (g.dim === 2 && !(thickness > 0))
+    refuse('fea.input', `a flat part needs a thickness above 0 mm (got ${said(thickness)})`, {
+      field: 'thickness',
+      got: thickness,
+    });
+  listOf('', 'density', density, g.cells, 'cells');
+  for (let e = 0; e < density.length; e++)
+    if (!(density[e] >= 0 && density[e] <= 1))
+      refuse('fea.density', `cell ${e}'s density is ${said(density[e])}: each is a share from 0 (empty) to 1 (solid)`, {
+        field: `density[${e}]`,
+        got: density[e],
+      });
+  // (below 1, a cell part full would be stiffer than its share: at -3 a half-full cell is 8 times a solid one)
+  if (typeof penal !== 'number' || !(penal >= 1) || !Number.isFinite(penal))
+    refuse(
+      'fea.input',
+      `penal is the power a cell's density is raised to for its stiffness: a number, 1 or more (got ${said(penal)}); 1 for a part, 3 in topology optimisation`,
+      { field: 'penal', got: penal },
+    );
+}
+
 /**
  * Analyse a part: each cell's density (0 empty to 1 solid; Young's modulus scales with density^penal, never below
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
@@ -1495,33 +1664,16 @@ function coarsePeak(g, density, surface, centre, load, loads) {
  *   all one). Throws, with code fea.unheld, when over half the part moved without limit or when a load acts on a
  *   loose piece; penal must be 1 or more.
  */
-export function analyse({
-  grid: g,
-  density,
-  material,
-  thickness = 1,
-  fixed,
-  loads,
-  penal = 1,
-  method = g.dim === 3 ? 'mg' : 'direct',
-  backend,
-}) {
-  material = asMaterial(material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
-  if (!(material?.E > 0)) throw new Error(`the material needs a modulus E above 0, in MPa (got ${material?.E})`);
-  if (!(material.nu > -1 && material.nu < 0.5))
-    throw new Error(
-      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${material.nu}): about 0.35 for printed plastics`,
-    );
-  if (g.dim === 2 && !(thickness > 0)) throw new Error(`a flat part needs a thickness above 0 mm (got ${thickness})`);
-  if (density.length !== g.cells) throw new Error(`density has ${density.length} values for ${g.cells} cells`);
-  for (let e = 0; e < density.length; e++)
-    if (!(density[e] >= 0 && density[e] <= 1))
-      throw new Error(`cell ${e}'s density is ${density[e]}: each is a share from 0 (empty) to 1 (solid)`);
-  // (below 1, a cell part full would be stiffer than its share: at -3 a half-full cell is 8 times a solid one)
-  if (typeof penal !== 'number' || !(penal >= 1) || !Number.isFinite(penal))
-    throw new Error(
-      `penal is the power a cell's density is raised to for its stiffness: a number, 1 or more (got ${penal}); 1 for a part, 3 in topology optimisation`,
-    );
+export function analyse(o) {
+  if (!o || typeof o !== 'object')
+    refuse('fea.input', `analyse: give what to analyse, { grid, density, material, fixed, loads } (got ${said(o)})`, {
+      field: 'o',
+      got: o,
+    });
+  const g = gridOf('analyse', o.grid),
+    { density, fixed, loads, thickness = 1, penal = 1, method = g.dim === 3 ? 'mg' : 'direct', backend } = o;
+  const material = asMaterial(o.material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
+  checkAnalysis(g, material, thickness, density, penal);
   const { E, nu } = material,
     Emin = E * 1e-9,
     ke = cellStiffness(nu, g.dim);
@@ -1573,11 +1725,10 @@ export function analyse({
         else if (unjoined(n)) apart++;
       }
     if (drifting > solid / 2)
-      throw Object.assign(
-        new Error(
-          'the part is not held still (it can slide or turn under this load): fix more of it, in each direction it could move',
-        ),
-        { code: 'fea.unheld' },
+      refuse(
+        'fea.unheld',
+        'the part is not held still (it can slide or turn under this load): fix more of it, in each direction it could move',
+        { field: 'fixed', got: undefined, load: c },
       );
     // (a node of the solid part only: a load spread over the nodes near a point can take in some in the empty cells
     // beside the part, which then move without limit and carry nothing, as a gear tooth's load on its flank does)
@@ -1588,11 +1739,10 @@ export function analyse({
       for (let d = 0; d < g.dim; d++) if (f[g.dim * n + d] && !fixed[g.dim * n + d]) loaded = true;
       if (loaded && (loose(x, n) || unjoined(n))) {
         const at = position[n].map((v) => Math.round(v * 1000) / 1000);
-        throw Object.assign(
-          new Error(
-            `load ${c + 1} acts at (${at.join(', ')}) mm on a piece that is not joined to anything held, so nothing stops it moving: join that piece to the part, or hold it too`,
-          ),
-          { code: 'fea.unheld', load: c, at },
+        refuse(
+          'fea.unheld',
+          `load ${c + 1} acts at (${at.join(', ')}) mm on a piece that is not joined to anything held, so nothing stops it moving: join that piece to the part, or hold it too`,
+          { field: `loads[${c}]`, got: undefined, load: c, at },
         );
       }
     }
@@ -1635,6 +1785,8 @@ export function analyse({
  * @returns {{ share: number, cells: number }}
  */
 export function thinShare(g, density, k = 2) {
+  gridOf('thinShare', g);
+  listOf('thinShare', 'density', density, g.cells, 'cells');
   const nx = g.nx,
     ny = g.ny,
     nz = g.dim === 3 ? g.nz : 1,
@@ -1687,6 +1839,8 @@ const BESIDE = 3;
  * @returns {Uint8Array} each cell: 0 beside neither, 1 beside a support, 2 beside a load
  */
 export function besideHolds(g, fixed, force, within = BESIDE) {
+  gridOf('besideHolds', g);
+  listOf('besideHolds', 'fixed', fixed, g.dofs, 'unknowns');
   const m = g.cellDofs,
     nz = g.dim === 3 ? g.nz : 1;
   let mark = new Uint8Array(g.cells);
@@ -1734,6 +1888,7 @@ export function besideHolds(g, fixed, force, within = BESIDE) {
  * @returns {number[][]}
  */
 export function positions(g) {
+  gridOf('positions', g);
   const out = new Array(g.nodes),
     nk = g.dim === 3 ? g.nz : 0;
   for (let k = 0; k <= nk; k++)

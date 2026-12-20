@@ -233,7 +233,7 @@ test('every model that reads a material refuses one left out, by name', async ()
   }
 });
 
-test('NaN is shown as NaN, not null, in the refusals', async () => {
+test('NaN is shown as NaN, not null, in the refusals, and said to be not a number', async () => {
   for (const [name, c] of Object.entries(MODELS)) {
     const k = Object.keys(c.p).find((x) => typeof c.p[x] === 'number' && !c.optional?.includes(x));
     if (!k) continue;
@@ -241,7 +241,8 @@ test('NaN is shown as NaN, not null, in the refusals', async () => {
     assert.match(e.message, /NaN/, `${name}: says NaN: ${e.message}`);
     assert.doesNotMatch(e.message, /got null/, `${name}: NaN is not null: ${e.message}`);
   }
-  assert.equal(f.said(NaN), 'NaN');
+  // (since #481 said is @rulecad/fea's, which says a NaN on its own is not a number)
+  assert.equal(f.said(NaN), 'NaN, not a number');
   assert.equal(f.said([1, NaN, -Infinity]), '[1,NaN,-Infinity]');
   assert.equal(f.said({ a: Infinity }), '{"a":Infinity}');
   assert.equal(f.said(undefined), 'nothing');

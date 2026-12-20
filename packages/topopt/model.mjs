@@ -10,10 +10,11 @@ import {
   surfaceStress,
   besideHolds,
   material as asMaterial,
+  refuse,
 } from '@rulecad/fea';
 import { densityFilter, featureCells, featureFilter, overhangFilter, processFilter, tieFilter } from './filters.mjs';
 import { checkMaterial, clash } from './regions.mjs';
-import { got } from './words.mjs';
+import { anObject, got } from './words.mjs';
 
 const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's compliances, over the kept cells
 
@@ -32,18 +33,29 @@ const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's co
  * @param {ReturnType<typeof import('./regions.mjs').discretise>} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
-export function model(spec, { method, backend = jsBackend } = {}) {
+export function model(spec, options = {}) {
+  anObject('model', spec, 'spec', "a spec, as discretise gives one: an object of the problem's grid, cells and loads");
+  const { method, backend = jsBackend } = anObject(
+    'model',
+    options,
+    'options',
+    'the options as an object, or leave them out',
+  );
   clash(spec);
   spec = { ...spec, material: asMaterial(spec.material) }; // (a spec built by hand may give a rule set's spelling)
   // (a spec built by hand is checked as discretise checks a problem: these three would give cells no stiffness)
   if (!(spec.filter > 0 && Number.isFinite(spec.filter)))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `filter: the filter's radius is a distance above 0 mm, about the thinnest member (got ${got(spec.filter)})`,
+      { field: 'filter', got: spec.filter },
     );
   checkMaterial(spec.material);
   if (!spec.grid?.nz && !(spec.thickness > 0 && Number.isFinite(spec.thickness)))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `thickness: a flat (2D) spec needs the plate's thickness, in mm above 0 (got ${got(spec.thickness)})`,
+      { field: 'thickness', got: spec.thickness },
     );
   const g = makeGrid(spec.grid),
     dim = g.dim,

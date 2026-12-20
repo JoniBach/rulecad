@@ -13,9 +13,10 @@
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
-import { beamSystem, equilibrium } from './beams.mjs';
+import { beamSystem, equilibrium, systemOf } from './beams.mjs';
 import { size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 import { beamOutline, pad, rect, outlineOf } from './outline.mjs';
+import { refuse } from '@rulecad/fea';
 
 // A beam's outline (written once, in outline.mjs; exported here as before)
 export { beamOutline };
@@ -45,6 +46,17 @@ export const spansOf = (a, b, half, L, n = 16) => ({
  *   middle: number | null, second: number | null, bistable: boolean, strain: number, converged: boolean }}
  */
 export function snapCurve(sys, body, to, steps = 60, start, loads = new Map(), held = new Map()) {
+  systemOf('snapCurve', sys);
+  if (!sys.body?.[body] || sys.body[body].fixed)
+    refuse('flexure.input', `snapCurve: body is the name of a moving body of the system (got ${said(body)})`, {
+      field: 'body',
+      got: body,
+    });
+  if (!(typeof to === 'number' && Number.isFinite(to)))
+    refuse('flexure.input', `snapCurve: to is how far the body is pushed along y, mm (got ${said(to)})`, {
+      field: 'to',
+      got: to,
+    });
   const d = sys.body[body].dof + 1,
     y0 = start ? start[d] : 0,
     curve = [];
@@ -133,7 +145,10 @@ function rootBlock(lf, yLow) {
 
 function tiltedLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the bistable's parameters (length, angle, thickness, width)`);
+    refuse('flexure.input', `${what}: give the bistable's parameters (length, angle, thickness, width)`, {
+      field: 'sizes',
+      got: p,
+    });
   const L = size(what, p, 'length'),
     t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
@@ -144,11 +159,17 @@ function tiltedLayout(p, what) {
     r = p.fillet ?? 1;
   const al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al <= 30))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${said(p.angle)}): steeper leaves bend more than they squeeze, and won't stay over`,
+      { field: 'angle', got: p.angle },
     );
   if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
-    throw new Error(`${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`);
+    refuse(
+      'flexure.size',
+      `${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`,
+      { field: 'fillet', got: p.fillet },
+    );
   const a = al * rad,
     h = L * Math.sin(a),
     run = L * Math.cos(a),
@@ -189,7 +210,10 @@ function tiltedLayout(p, what) {
 export function tiltedBistable(p, { part = 'all' } = {}) {
   const k = tiltedLayout(p, 'tiltedBistable');
   if (!['all', 'frame', 'shuttle'].includes(part))
-    throw new Error(`tiltedBistable: part is all, frame or shuttle (got ${said(part)})`);
+    refuse('flexure.option', `tiltedBistable: part is all, frame or shuttle (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const shuttle = [rect(-k.s / 2, k.s / 2, k.h - k.sh / 2, k.h + k.sh / 2)],
     frame = [],
     leaves = [];
@@ -231,7 +255,10 @@ export function tiltedBistableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra });
   const A = k.W * k.t,
@@ -389,7 +416,10 @@ const riseOf = (L, t, s) => (2 / Math.PI) * Math.sqrt(Math.max(0, L * s - (Math.
 
 function switchLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the switch's parameters (length, thickness, width, squeeze)`);
+    refuse('flexure.input', `${what}: give the switch's parameters (length, thickness, width, squeeze)`, {
+      field: 'sizes',
+      got: p,
+    });
   const L = size(what, p, 'length'),
     t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
@@ -402,21 +432,38 @@ function switchLayout(p, what) {
     hb = size(what, p, 'base', 'base', 10),
     gap = size(what, p, 'gap', 'gap', 0.3);
   if (!(Array.isArray(tab) && tab.length === 2 && tab.every((x) => typeof x === 'number' && x > 0)))
-    throw new Error(`${what}: tab is [along x, across y] in mm, both above 0 (got ${said(p.tab)})`);
+    refuse('flexure.size', `${what}: tab is [along x, across y] in mm, both above 0 (got ${said(p.tab)})`, {
+      field: 'tab',
+      got: p.tab,
+    });
   if (!(typeof fit === 'number' && fit >= 0))
-    throw new Error(`${what}: fit is the tab's play in its pocket per side, 0 or more (got ${said(p.fit)})`);
+    refuse('flexure.size', `${what}: fit is the tab's play in its pocket per side, 0 or more (got ${said(p.fit)})`, {
+      field: 'fit',
+      got: p.fit,
+    });
   if (!(typeof r === 'number' && r >= 0))
-    throw new Error(`${what}: fillet is the strip's rounds, 0 or more (got ${said(p.fillet)})`);
+    refuse('flexure.size', `${what}: fillet is the strip's rounds, 0 or more (got ${said(p.fillet)})`, {
+      field: 'fillet',
+      got: p.fillet,
+    });
   if (pl < STEM + 2)
-    throw new Error(`${what}: pad ${pl} is narrower than the knob's stem and its shoulders: ${STEM + 2} mm or more`);
+    refuse(
+      'flexure.geometry',
+      `${what}: pad ${pl} is narrower than the knob's stem and its shoulders: ${STEM + 2} mm or more`,
+      { field: 'pad', got: pl },
+    );
   const lb = (L - pl) / 2; // each half beam, tab to pad
   if (lb <= 2 * r + t)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: length ${L} leaves the half beams ${n2(lb)} mm between tab and pad: over ${n2(2 * r + t + pl)} for a ${pl} mm pad`,
+      { field: 'length', got: L },
     );
   if (sq >= 0.1 * L)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: squeeze ${sq} is a tenth of the length or more: the strip would bow far past what a flat strip bends to without yielding (under ${n2(0.1 * L)})`,
+      { field: 'squeeze', got: sq },
     );
   const half = beamProfile({ length: lb, thickness: t, fillet: r }, 'guided'),
     ph = Math.max(t + 2 * r + 2, 4),
@@ -424,8 +471,10 @@ function switchLayout(p, what) {
   // the knob clears the frame's top by a gap with the pad over at its far side (a quarter past the rise, for room)
   const knob = size(what, p, 'knob', 'knob', 1.25 * riseOf(L - sq, t, sq) + knobR + 1);
   if (knob < 1.25 * riseOf(L - sq, t, sq) + knobR + gap)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: knob ${knob} lets the knob land on the frame's top before the pad is over: ${n2(1.25 * riseOf(L - sq, t, sq) + knobR + gap)} or more`,
+      { field: 'knob', got: knob },
     );
   return { L, t, W, sq, pl, r, tab, fit, wall, hb, gap, knob, knobR, lb, half, ph };
 }
@@ -441,7 +490,10 @@ function switchLayout(p, what) {
 export function buckledSwitch(p, { part = 'all' } = {}) {
   const k = switchLayout(p, 'buckledSwitch');
   if (!['all', 'strip', 'frame'].includes(part))
-    throw new Error(`buckledSwitch: part is all, strip or frame (got ${said(part)})`);
+    refuse('flexure.option', `buckledSwitch: part is all, strip or frame (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const g = geometry(k);
   const strip = extrudeLinear({ height: k.W }, g.strip),
     frame = extrudeLinear({ height: k.W }, g.frame);
@@ -535,7 +587,10 @@ export function buckledSwitchModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit;
@@ -559,8 +614,10 @@ export function buckledSwitchModel(p, m, o = {}) {
     "the frame's give from beam sums on the C, at the strip's load",
   ];
   if (sq <= 0)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the frame gives ${n2(give, 3)} mm under the strip's ${n2(euler, 1)} N, all of the ${k.sq} mm squeeze: a deeper base or a thicker wall`,
+      { field: 'squeeze', got: k.sq },
     );
   // the solver: the left tab is the ground, the right tab a body held where its pocket puts it, the pad a body
   const x0 = -k.L / 2,
@@ -621,8 +678,10 @@ export function buckledSwitchModel(p, m, o = {}) {
   give = -r.reaction.get(tx) * soft;
   sq = k.sq - give;
   if (sq <= 0)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the frame gives ${n2(give, 3)} mm under the strip's push, all of the ${k.sq} mm squeeze: a deeper base or a thicker wall`,
+      { field: 'squeeze', got: k.sq },
     );
   squeeze(sq);
   const rise = r.q[py],
@@ -733,13 +792,19 @@ const RING = 1.5; // mm: the pad's ring round the disc
 
 function cellLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the cell's parameters (length, thickness, width, squeeze)`);
+    refuse('flexure.input', `${what}: give the cell's parameters (length, thickness, width, squeeze)`, {
+      field: 'sizes',
+      got: p,
+    });
   const rd = size(what, p, 'disc', 'disc', 2.5),
     gap = p.gap ?? 0.3,
     ro = rd + gap + RING;
   const k = switchLayout({ ...p, pad: p.pad ?? Math.ceil(2 * ro + 0.5) }, what);
   if (k.pl < 2 * ro)
-    throw new Error(`${what}: pad ${k.pl} is narrower than the ring round the disc: ${n2(2 * ro)} or more`);
+    refuse('flexure.geometry', `${what}: pad ${k.pl} is narrower than the ring round the disc: ${n2(2 * ro)} or more`, {
+      field: 'pad',
+      got: k.pl,
+    });
   return { ...k, rd, ro };
 }
 
@@ -750,14 +815,26 @@ function springOf(k, sp, kpos, reach, m, what) {
   const c = Math.cbrt((2 * m.E * k.W) / kpos),
     t = sp.thickness ?? Math.max(2, Math.ceil((6 * reach) / (c * c * m.strainLimit) / LINE - 1e-9)) * LINE;
   if (!(typeof t === 'number' && t > 0))
-    throw new Error(`${what}: spring.thickness is the leaves' thickness, above 0 mm (got ${said(sp.thickness)})`);
+    refuse(
+      'flexure.size',
+      `${what}: spring.thickness is the leaves' thickness, above 0 mm (got ${said(sp.thickness)})`,
+      { field: 'spring.thickness', got: sp.thickness },
+    );
   const gap = size(what, sp, 'gap', 'spring.gap', 6),
     post = size(what, sp, 'post', 'spring.post', 6),
     l = sp.length ?? t * c;
   if (!(typeof l === 'number' && l > 6 * t))
-    throw new Error(`${what}: spring.length is each leaf's, over six times its thickness (got ${said(sp.length)})`);
+    refuse(
+      'flexure.size',
+      `${what}: spring.length is each leaf's, over six times its thickness (got ${said(sp.length)})`,
+      { field: 'spring.length', got: sp.length },
+    );
   if (gap < t + 2)
-    throw new Error(`${what}: spring.gap ${gap} leaves the two leaves less than 2 mm of air: ${n2(t + 2)} or more`);
+    refuse(
+      'flexure.geometry',
+      `${what}: spring.gap ${gap} leaves the two leaves less than 2 mm of air: ${n2(t + 2)} or more`,
+      { field: 'spring.gap', got: gap },
+    );
   const r = Math.min(1, l / 6);
   return { t, l, gap, post, r, half: beamProfile({ length: l, thickness: t, fillet: r }, 'guided') };
 }
@@ -993,13 +1070,18 @@ function cellSpring(p, m, what) {
     hi = holdAt(S, sq, h, b0.q),
     negative = (hi.force - lo.force) / (2 * h);
   if (!(negative < 0))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the strip squeezed ${n2(sq, 3)} mm is not negative at its middle (${n2(negative, 3)} N/mm), so there is nothing to balance: more squeeze`,
+      { field: 'squeeze', got: sq },
     );
   const sp = p.spring ?? {},
     kpos = sp.stiffness ?? -1.1 * negative;
   if (!(typeof kpos === 'number' && kpos > 0))
-    throw new Error(`${what}: spring.stiffness is the spring's, above 0 N/mm (got ${said(sp.stiffness)})`);
+    refuse('flexure.size', `${what}: spring.stiffness is the spring's, above 0 N/mm (got ${said(sp.stiffness)})`, {
+      field: 'spring.stiffness',
+      got: sp.stiffness,
+    });
   let s = springOf(k, sp, kpos, sw.rise, m, what),
     leaves = null;
   for (let it = 0; it < 6; it++) {
@@ -1029,7 +1111,7 @@ function cellSpring(p, m, what) {
 export function balancedStrip(p, m, { part = 'all' } = {}) {
   const what = 'balancedStrip';
   if (!['all', 'strip', 'frame'].includes(part))
-    throw new Error(`${what}: part is all, strip or frame (got ${said(part)})`);
+    refuse('flexure.option', `${what}: part is all, strip or frame (got ${said(part)})`, { field: 'part', got: part });
   const b = cellSpring(p, m, what),
     g = cellGeometry(b.k, b.spring);
   const strip = extrudeLinear({ height: b.k.W }, g.strip),
@@ -1061,10 +1143,17 @@ export function balancedStripModel(p, m, o = {}) {
     g = cellGeometry(k, s),
     within = p.within ?? 0.1;
   if (!(typeof within === 'number' && within > 0 && within < 1))
-    throw new Error(`${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(p.within)})`);
+    refuse(
+      'flexure.size',
+      `${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(p.within)})`,
+      { field: 'within', got: p.within },
+    );
   const steps = o.steps ?? 40;
   if (!(Number.isInteger(steps) && steps >= 10 && steps % 2 === 0))
-    throw new Error(`${what}: steps is an even whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is an even whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const sq = b.sq,
     S = cellSystem(k, m, s, g),
     base = squeezeMiddle(S, sq),
@@ -1190,10 +1279,16 @@ export function balancedStripModel(p, m, o = {}) {
  */
 function tristableLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the tristable's parameters (outer, inner, thickness, width)`);
+    refuse('flexure.input', `${what}: give the tristable's parameters (outer, inner, thickness, width)`, {
+      field: 'sizes',
+      got: p,
+    });
   for (const k of ['outer', 'inner'])
     if (!p[k] || typeof p[k] !== 'object')
-      throw new Error(`${what}: ${k} is an object { length, angle, thickness? }: one pair of tilted leaves`);
+      refuse('flexure.input', `${what}: ${k} is an object { length, angle, thickness? }: one pair of tilted leaves`, {
+        field: k,
+        got: p[k],
+      });
   const t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
     s = size(what, p, 'shuttle', 'shuttle', 8),
@@ -1207,10 +1302,16 @@ function tristableLayout(p, what) {
       tk = size(what, p[k], 'thickness', `${k}.thickness`, t),
       al = p[k].angle;
     if (typeof al !== 'number' || !(al > 0 && al <= 30))
-      throw new Error(`${what}: ${k}.angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${said(al)})`);
+      refuse(
+        'flexure.size',
+        `${what}: ${k}.angle is the leaves' tilt in degrees, above 0 and at most 30 (got ${said(al)})`,
+        { field: `${k}.angle`, got: al },
+      );
     if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
-      throw new Error(
+      refuse(
+        'flexure.size',
         `${what}: fillet is the leaves' rounds, 0 or more and under half the ${k} leaves (got ${said(p.fillet)})`,
+        { field: 'fillet', got: p.fillet },
       );
     const a = al * rad;
     return {
@@ -1252,7 +1353,10 @@ const shift = (pt, dy) => [pt[0], pt[1] + dy];
 export function tiltedTristable(p, { part = 'all' } = {}) {
   const k = tristableLayout(p, 'tiltedTristable');
   if (!['all', 'frame', 'stage', 'shuttle'].includes(part))
-    throw new Error(`tiltedTristable: part is all, frame, stage or shuttle (got ${said(part)})`);
+    refuse('flexure.option', `tiltedTristable: part is all, frame, stage or shuttle (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const { A, B } = k,
     up = k.lift;
   const shuttle = [rect(-k.s / 2, k.s / 2, up + B.h - B.sh / 2, up + B.h + B.sh / 2)],
@@ -1322,7 +1426,10 @@ export function tiltedTristableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 120;
   if (!(Number.isInteger(steps) && steps >= 20))
-    throw new Error(`${what}: steps is a whole number, 20 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is a whole number, 20 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,

@@ -14,7 +14,7 @@
 // The stages are exported for a future editor that shows each step; they are internal to the package, not part of
 // what a design may rely on (lamina() is). Units: mm, N, degrees.
 
-import { material as asMaterial } from '@rulecad/fea';
+import { material as asMaterial, refuse } from '@rulecad/fea';
 import * as flexures from './core.mjs';
 import { timer } from './cache.mjs';
 
@@ -63,7 +63,10 @@ export function readSpec(spec) {
   const findings = [],
     f = (level, text, code, extra = {}) => findings.push({ level, text, code, ...where(extra) });
   if (!(height > 0) || !(gap > 0) || !material?.E || !material?.strainLimit)
-    throw new Error('a lamina needs height, gap and material ({ E, strainLimit })');
+    refuse('lamina.input', 'a lamina needs height, gap and material ({ E, strainLimit })', {
+      field: !(height > 0) ? 'height' : !(gap > 0) ? 'gap' : 'material',
+      got: !(height > 0) ? height : !(gap > 0) ? gap : material,
+    });
   flexures.materialOf('lamina', material); // a limit given as a percent, or a modulus in GPa, refused by name
   // the printer's figures, numbers worked out: one still written as a rule ('line * 2') is refused by name
   const wall = printer

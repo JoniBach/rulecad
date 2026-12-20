@@ -15,6 +15,7 @@ import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { frame, subdivide } from '@rulecad/fea/frame';
 import { signedArea, anticlockwise } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 import { materialOf, printerOf, said } from './core.mjs';
 import { size } from './pivots.mjs';
 
@@ -23,15 +24,15 @@ const { translate } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 
 /** @returns {never} */
-const refuse = (code, text) => {
-  throw Object.assign(new Error(`${code}: ${text}`), { code });
-};
 const positive = (what, p, keys) => {
   for (const k of keys) size(what, p, k);
 };
 const whole = (what, p, k, least) => {
   if (!(Number.isInteger(p[k]) && p[k] >= least))
-    refuse('lattice.count', `${what}: ${k} is a whole number of cells, ${least} or more (got ${said(p[k])})`);
+    refuse('lattice.count', `${what}: ${k} is a whole number of cells, ${least} or more (got ${said(p[k])})`, {
+      field: k,
+      got: p[k],
+    });
 };
 const DEG = Math.PI / 180;
 // Gibson and Ashby's sums hold for thin walls: past a wall's thickness over the slanted wall's length (t / l) of about
@@ -70,13 +71,17 @@ function slenderOf(what, l, t) {
 // The cell, checked: its sizes, its angle and that its walls stay apart, each refused by name before any sums
 function cellOf(what, p) {
   if (!p || typeof p !== 'object')
-    refuse('lattice.input', `${what}: a cell is { slant, upright, angle, thickness, depth } (got ${said(p)})`);
+    refuse('lattice.input', `${what}: a cell is { slant, upright, angle, thickness, depth } (got ${said(p)})`, {
+      field: 'sizes',
+      got: p,
+    });
   positive(what, p, ['slant', 'upright', 'thickness', 'depth']);
   const { slant: l, upright: h, angle, thickness: t, depth: b } = p;
   if (!(typeof angle === 'number' && Math.abs(angle) >= 5 && Math.abs(angle) <= 85))
     refuse(
       'lattice.angle',
       `${what}: angle is the slanted walls' angle to x, from 5 to 85 degrees (a honeycomb) or -5 to -85 (re-entrant); got ${said(angle)}. Nearer 0 the walls stretch instead of bending, past 85 the cell has no width`,
+      { field: 'angle', got: angle },
     );
   const s = Math.sin(angle * DEG),
     c = Math.cos(angle * DEG),
@@ -86,6 +91,7 @@ function cellOf(what, p) {
     refuse(
       'lattice.cross',
       `${what}: a re-entrant cell's upright walls must be over 2 l |sin θ| = ${(2 * l * Math.abs(s)).toFixed(3)} mm long, or its top and bottom points cross (got ${h})`,
+      { field: 'upright', got: h },
     );
   // The opening's narrowest width. An ordinary cell is a convex hexagon, narrowest straight across between a pair of
   // parallel walls: the uprights, 2 l cos θ apart, or two opposite slanted walls, cos θ (h + 2 l sin θ) apart (their
@@ -98,6 +104,7 @@ function cellOf(what, p) {
     refuse(
       'lattice.thick',
       `${what}: walls ${t} mm thick fill the cell (its opening would be ${across.toFixed(3)} mm across and ${tall.toFixed(3)} mm tall): thinner walls, or a larger cell`,
+      { field: 'thickness', got: t },
     );
   return { l, h, t, b, s, c, dx, rise, gap, across, tall, reentrant: s < 0 };
 }
@@ -125,7 +132,10 @@ export function latticeCell(p, m) {
   // (a rule set's { modulus }, or the rule set itself, read as { E } first: @rulecad/fea's material())
   const E0 = m && typeof m === 'object' ? (m.E ?? m.modulus ?? m.rules?.modulus?.value) : undefined;
   if (!(E0 > 0))
-    refuse('lattice.material', `latticeCell: the material needs a modulus E above 0 MPa (got ${said(E0)})`);
+    refuse('lattice.material', `latticeCell: the material needs a modulus E above 0 MPa (got ${said(E0)})`, {
+      field: 'material.E',
+      got: E0,
+    });
   m = materialOf('latticeCell', m, { optional: true, code: 'lattice.material' });
   const { E } = m,
     beta = h / l,
@@ -167,7 +177,10 @@ function blockOf(what, p) {
     plate = size(what, p, 'plate', { says: "each plate's thickness" }, 3),
     fillet = p.fillet ?? t / 2;
   if (!(typeof fillet === 'number' && fillet >= 0))
-    refuse('lattice.fillet', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`);
+    refuse('lattice.fillet', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`, {
+      field: 'fillet',
+      got: fillet,
+    });
   const R = p.rows,
     nx = p.across,
     step = h + l * s,
@@ -370,20 +383,32 @@ export function latticeBlock(p) {
  * beam along its centreline, rigidly joined where walls meet, the bottom plate held and the top plate pressed
  * straight down without turning or sliding (the plates far stiffer than the walls), the sides free. Gibson and
  * Ashby's E2 over the block's face gives `estimate`, which a large block approaches.
- * @param {LatticeBlock} p
+ * @param {LatticeBlock & { travel?: number }} p travel: how far the block is pressed, mm, for its findings
  * @param {LatticeMaterial} m
+ * @param {{ printer?: { line: number, layer: number, wall_min?: number } }} [o] printer: the printer's values, so the
+ *   findings check the walls in whole lines, the openings and the depth in whole layers too
  * @returns {{ cell: ReturnType<typeof latticeCell>, stiffness: number, estimate: number, strain: (travel: number) => number,
  *   travel: (strain: number) => number, stress: (travel: number) => number, buckling: { force: number, travel: number },
- *   poisson: number, size: [number, number, number], area: number, volume: number, grams?: number, walls: number }}
+ *   poisson: number, size: [number, number, number], area: number, volume: number, grams?: number, walls: number,
+ *   findings: import('./finding-type.mjs').Finding[] }}
  *   stiffness N/mm along y; strain at a travel (mm) is the most any wall sees, bending and stretch together; buckling:
  *   the force (N) and travel (mm) at which the walls first buckle (in the bed's plane), past which the block softens
  *   sharply; poisson: the sides' strain at mid-height over the press's, negative when they draw in; size: the block's
- *   x, y and z; area: the outline's area less its openings, mm²; volume mm³; grams with the material's density
+ *   x, y and z; area: the outline's area less its openings, mm²; volume mm³; grams with the material's density;
+ *   findings: as latticeFindings gives them (the print checks only with o.printer; the strain and buckling at p.travel)
  */
-export function latticeBlockModel(p, m) {
+export function latticeBlockModel(p, m, o = {}) {
+  if (!o || typeof o !== 'object')
+    refuse('lattice.input', `latticeBlockModel: the options are an object { printer? } (got ${said(o)})`, {
+      field: 'o',
+      got: o,
+    });
   const B = blockOf('latticeBlockModel', p);
   if (!(m && m.E > 0))
-    refuse('lattice.material', `latticeBlockModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('lattice.material', `latticeBlockModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   m = materialOf('latticeBlockModel', m, { optional: true, code: 'lattice.material' });
   const cell = latticeCell(p, m),
     { t, b } = B.cell,
@@ -415,6 +440,7 @@ export function latticeBlockModel(p, m) {
     refuse(
       'lattice.ends',
       `latticeBlockModel: ends is how the plates hold the walls: 'bonded' (glued or printed on: no sliding) or 'sliding' (pressed between smooth plates); got ${said(ends)}`,
+      { field: 'ends', got: ends },
     );
   const flat = { z: true, rx: true, ry: true },
     supports = {},
@@ -464,9 +490,9 @@ export function latticeBlockModel(p, m) {
     W = B.x1 - B.x0;
   const poisson = L && Rt ? (d[Rt][0] - d[L][0]) / W / (press / H) : NaN;
   const [X0, Y0, X1, Y1] = B.box,
-    open = B.holes.reduce((sum, o) => sum + Math.abs(signedArea(clipX(o, X0, X1))), 0),
+    open = B.holes.reduce((sum, hole) => sum + Math.abs(signedArea(clipX(hole, X0, X1))), 0),
     A = (X1 - X0) * (Y1 - Y0) - open;
-  return {
+  const block = {
     cell,
     stiffness,
     estimate: (cell.E2 * (W + t) * b) / H,
@@ -481,6 +507,7 @@ export function latticeBlockModel(p, m) {
     ...(m.density ? { grams: (A * b * m.density) / 1000 } : {}),
     walls: B.walls.length,
   };
+  return { ...block, findings: blockFindings('latticeBlockModel', p, o.printer, m, block, o.printer != null) };
 }
 
 /**
@@ -495,14 +522,50 @@ export function latticeBlockModel(p, m) {
  * @param {LatticeMaterial} [material] with strainLimit, to check the travel
  * @param {ReturnType<typeof latticeBlockModel>} [model]
  * @returns {import('./finding-type.mjs').Finding[]}
+ * @deprecated latticeBlockModel(p, m, { printer }).findings gives the same; this stays for one release (issue #481)
  */
 export function latticeFindings(p, printer, material, model) {
+  return blockFindings('latticeFindings', p, printer, material, model, true);
+}
+// The block's findings: with printed, the printer is checked and the print checks made (latticeFindings asks it); without,
+// only those that need no printer (a model given none)
+function blockFindings(what, p, printer, material, model, printed) {
   if (material != null)
-    material = materialOf('latticeFindings', material, { optional: true, modulus: false, code: 'lattice.material' });
-  const { l, t, b, gap } = cellOf('latticeFindings', p),
+    material = materialOf(what, material, { optional: true, modulus: false, code: 'lattice.material' });
+  const { l, t, b, gap } = cellOf(what, p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  const { wall } = printerOf('latticeFindings', printer, { code: 'lattice.printer' });
+  if (printed) printFindings(what, f, { t, b, gap }, printer);
+  out.push(slenderOf(what, l, t));
+  f(
+    'pass',
+    "the cells lie in the bed's plane: every wall bends within its layers, and the block prints on its face with no overhangs",
+    'lattice.direction',
+  );
+  if (p.travel != null && model) {
+    const e = model.strain(p.travel),
+      limit = material?.strainLimit;
+    if (limit != null)
+      f(
+        e <= limit ? 'pass' : 'fail',
+        `pressed ${+p.travel.toFixed(2)} mm, the walls see ${(e * 100).toFixed(2)}% strain${e <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${e > limit ? `: at most ${model.travel(limit).toFixed(2)} mm` : ` (${(limit / e).toFixed(2)} times)`}`,
+        'lattice.strain',
+        { travel: p.travel, strain: e, limit },
+      );
+    const bk = model.buckling.travel;
+    f(
+      p.travel < bk ? 'pass' : 'warn',
+      `the walls buckle at ${bk.toFixed(2)} mm (${model.buckling.force.toFixed(1)} N)${p.travel < bk ? `, past the travel of ${+p.travel.toFixed(2)} mm` : `: pressed ${+p.travel.toFixed(2)} mm the block softens sharply and its force is no longer ${model.stiffness.toFixed(2)} N/mm times the travel`}`,
+      'lattice.buckle',
+      { travel: p.travel, buckles: bk, force: model.buckling.force },
+    );
+  }
+  return out;
+}
+
+// The block's print checks: its walls in whole lines, its openings two lines or more, its depth in whole layers
+function printFindings(what, f, { t, b, gap }, printer) {
+  const { wall } = printerOf(what, printer, { code: 'lattice.printer' });
   const lines = t / printer.line,
     least = wall / printer.line;
   if (lines < least - 0.05)
@@ -539,29 +602,4 @@ export function latticeFindings(p, printer, material, model) {
       'lattice.layers',
       { depth: b, layers },
     );
-  out.push(slenderOf('latticeFindings', l, t));
-  f(
-    'pass',
-    "the cells lie in the bed's plane: every wall bends within its layers, and the block prints on its face with no overhangs",
-    'lattice.direction',
-  );
-  if (p.travel != null && model) {
-    const e = model.strain(p.travel),
-      limit = material?.strainLimit;
-    if (limit != null)
-      f(
-        e <= limit ? 'pass' : 'fail',
-        `pressed ${+p.travel.toFixed(2)} mm, the walls see ${(e * 100).toFixed(2)}% strain${e <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${e > limit ? `: at most ${model.travel(limit).toFixed(2)} mm` : ` (${(limit / e).toFixed(2)} times)`}`,
-        'lattice.strain',
-        { travel: p.travel, strain: e, limit },
-      );
-    const bk = model.buckling.travel;
-    f(
-      p.travel < bk ? 'pass' : 'warn',
-      `the walls buckle at ${bk.toFixed(2)} mm (${model.buckling.force.toFixed(1)} N)${p.travel < bk ? `, past the travel of ${+p.travel.toFixed(2)} mm` : `: pressed ${+p.travel.toFixed(2)} mm the block softens sharply and its force is no longer ${model.stiffness.toFixed(2)} N/mm times the travel`}`,
-      'lattice.buckle',
-      { travel: p.travel, buckles: bk, force: model.buckling.force },
-    );
-  }
-  return out;
 }

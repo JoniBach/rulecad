@@ -7,12 +7,15 @@
 import os from 'node:os';
 import v8 from 'node:v8';
 import { Worker, isMainThread, parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
-import { jsBackend, pattern, assemble, blockInverses } from './fea.mjs';
+import { jsBackend, pattern, assemble, blockInverses, refuse, said as shown } from './fea.mjs';
 
 // FEA_THREADS: a whole number of worker threads, 1 to 8; anything else is refused by name (2.5 was taken as 2.5)
 const asked = process.env.FEA_THREADS;
 if (asked != null && asked !== '' && !/^[1-8]$/.test(asked.trim()))
-  throw new Error(`FEA_THREADS is "${asked}": give a whole number of threads from 1 to 8, or leave it unset`);
+  refuse('fea.threads', `FEA_THREADS is "${asked}": give a whole number of threads from 1 to 8, or leave it unset`, {
+    field: 'FEA_THREADS',
+    got: asked,
+  });
 const THREADS = asked ? Number(asked) : Math.max(1, Math.min(8, os.cpus().length - 1));
 // What the workers keep: each operator they are handed (an optimisation step's: one or two, its grid and the coarser
 // grids of multigrid with over LOCAL nodes) has large arrays (the bin's: 160 MB), so the workers let go of all but the
@@ -406,7 +409,13 @@ export const threadsBackend = !SHARED_OK
  * @param {{ nx: number, ny: number, nz?: number }} size a grid, or its cells along each side (no nz: 2D)
  * @returns {typeof jsBackend}
  */
-export function backendFor({ nx, ny, nz }) {
+export function backendFor(size) {
+  if (!size || typeof size !== 'object')
+    refuse('fea.grid', `backendFor takes a grid, or its cells along each side, { nx, ny, nz } (got ${shown(size)})`, {
+      field: 'size',
+      got: size,
+    });
+  const { nx, ny, nz } = size;
   return nx * ny * (nz || 1) >= THREADS_FROM[nz ? 3 : 2] ? threadsBackend : jsBackend;
 }
 
@@ -470,6 +479,7 @@ if (!isMainThread && workerData?.ctl) {
       else if (!op) Atomics.store(ctl, MISSING, 1);
       else {
         if (fault === 'exit') process.exit(3);
+        // eslint-disable-next-line no-restricted-syntax -- a worker's own fault, made for a test: no input is refused
         if (fault === 'throw') throw new Error('a fault made for a test');
         if (fault === 'silent') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); // (for ever)
         share(op, Atomics.load(ctl, JOB), index, count, beat);

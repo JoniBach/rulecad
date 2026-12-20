@@ -68,9 +68,10 @@ const browser = {
   printcheck: ['printcheck.mjs'],
   'keyboard-layout': ['keyboard-layout.mjs'],
   versions: ['versions.mjs'],
-  fea: ['fea.mjs', 'material.mjs', 'geom.mjs'],
+  fea: ['fea.mjs', 'material.mjs', 'geom.mjs', 'refuse.mjs'],
 }; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs; geom.mjs is the
-// geometry and small solves the kit's libraries share, @rulecad/fea/geom, which fea.mjs uses too)
+// geometry and small solves the kit's libraries share, @rulecad/fea/geom, which fea.mjs uses too; refuse.mjs is how the
+// kit's libraries refuse input, which fea.mjs offers and material.mjs uses)
 for (const [dir, files] of Object.entries(browser))
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', f));
 // A package whose modules share names with another's (fixings has a seats.mjs, as shapes has) goes in a folder of its own.

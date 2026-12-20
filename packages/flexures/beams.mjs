@@ -8,6 +8,7 @@
 // The unknowns: for each moving body its shift and turn (x, y, φ) about its reference point; for each node inside a
 // flexure its shift and turn (u, v, θ). The ground doesn't move. A beam's end on a body moves with the body.
 import { solve } from '@rulecad/fea/geom';
+import { refuse, said } from '@rulecad/fea';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -71,6 +72,30 @@ const FD_AT = new Float64Array(6),
   FD_KC = new Float64Array(36);
 
 /**
+ * A system as beamSystem() makes it, refused by name where it is not one (it was a TypeError from reading its dofs).
+ * @param {string} what the function asked, for the message @param {any} sys
+ * @returns {ReturnType<typeof beamSystem>}
+ */
+export function systemOf(what, sys) {
+  if (!sys || typeof sys !== 'object' || !Number.isInteger(sys.dofs) || !Array.isArray(sys.elements))
+    refuse('flexure.input', `${what}: give the system beamSystem({ bodies, beams }) makes (got ${said(sys)})`, {
+      field: 'sys',
+      got: sys,
+    });
+  return sys;
+}
+// A system and a state of it: one number for each of its unknowns
+function stateOf(what, sys, q) {
+  systemOf(what, sys);
+  if (!q || typeof q.length !== 'number' || q.length < sys.dofs)
+    refuse(
+      'flexure.input',
+      `${what}: q is the system's state, a number for each of its ${sys.dofs} unknowns (got ${said(q)})`,
+      { field: 'q', got: q },
+    );
+}
+
+/**
  * A system of rigid bodies and flexures, at rest.
  * @param {{ bodies: Record<string, { at: number[], fixed?: boolean, mass?: number, inertia?: number }>,
  *   beams: { name: string, path: number[][], thickness: number | number[], width: number, E: number, from?: string, to?: string }[],
@@ -79,7 +104,23 @@ const FD_AT = new Float64Array(6),
  *   span between points), width and modulus; `from` and `to` the bodies its ends are fixed to (none: that end free).
  *   Each span is cut into elements no longer than its thickness times `segments` allows (default: 16 a beam)
  */
-export function beamSystem({ bodies, beams, pins = [], segments = 16 }) {
+export function beamSystem(spec) {
+  if (!spec || typeof spec !== 'object')
+    refuse('flexure.input', `beamSystem: a system is { bodies, beams } (got ${said(spec)})`, {
+      field: 'spec',
+      got: spec,
+    });
+  const { bodies, beams, pins = [], segments = 16 } = spec;
+  if (!bodies || typeof bodies !== 'object' || Array.isArray(bodies))
+    refuse('flexure.input', `beamSystem: bodies is { name: { at: [x, y], fixed? } } (got ${said(bodies)})`, {
+      field: 'bodies',
+      got: bodies,
+    });
+  if (!Array.isArray(beams))
+    refuse('flexure.input', `beamSystem: beams is a list of { name, path, thickness, width, E } (got ${said(beams)})`, {
+      field: 'beams',
+      got: beams,
+    });
   const body = {},
     nodes = [],
     elements = [];
@@ -96,8 +137,10 @@ export function beamSystem({ bodies, beams, pins = [], segments = 16 }) {
   for (const bm of beams) {
     // its modulus: one left out gave every element no stiffness, and the solve gave up with no word why
     if (!(typeof bm.E === 'number' && Number.isFinite(bm.E) && bm.E > 0))
-      throw new Error(
+      refuse(
+        'flexure.material',
         `beam ${bm.name}: E is its material's modulus, a number above 0 in MPa (got ${bm.E === undefined ? 'nothing' : String(bm.E)})`,
+        { field: `beams.${bm.name}.E`, got: bm.E },
       );
     // The path, cut into elements: at least `segments` along the whole, each span in proportion to its length
     const spans = bm.path.length - 1,
@@ -119,7 +162,11 @@ export function beamSystem({ bodies, beams, pins = [], segments = 16 }) {
       const name = which === 0 ? bm.from : bm.to;
       if (!name) return null;
       const b = body[name];
-      if (!b) throw new Error(`beam ${bm.name}: no body "${name}"`);
+      if (!b)
+        refuse('flexure.input', `beam ${bm.name}: no body "${name}"`, {
+          field: `beams.${bm.name}.${which === 0 ? 'from' : 'to'}`,
+          got: name,
+        });
       return { body: b, o: [p[0] - b.at[0], p[1] - b.at[1]] };
     };
     const ids = pts.map((p, i) => {
@@ -153,7 +200,7 @@ export function beamSystem({ bodies, beams, pins = [], segments = 16 }) {
   const ties = pins.map((p) => {
     const at = (name) => {
       const b = body[name];
-      if (!b) throw new Error(`pin ${p.name}: no body "${name}"`);
+      if (!b) refuse('flexure.input', `pin ${p.name}: no body "${name}"`, { field: `pins.${p.name}`, got: name });
       return { body: b, o: [p.at[0] - b.at[0], p.at[1] - b.at[1]] };
     };
     return { name: p.name, a: at(p.from), b: at(p.to), k: p.k ?? p.E * p.width };
@@ -295,6 +342,7 @@ function stiffness(n, guess = 64) {
  * @param {ReturnType<typeof beamSystem>} sys @param {Float64Array} q @param {{ hessian?: boolean, extra?: (q: Float64Array, g: Float64Array, H: any) => number }} [o]
  */
 export function energyOf(sys, q, { hessian = true, extra } = {}) {
+  stateOf('energyOf', sys, q);
   const n = sys.dofs,
     g = new Float64Array(n),
     { S: H, indexed } = hessian
@@ -644,6 +692,7 @@ export function equilibrium(
   sys,
   { held = new Map(), loads = new Map(), start, tol = 1e-7, iterations = 60, extra, work } = {},
 ) {
+  systemOf('equilibrium', sys);
   const n = sys.dofs,
     q = start ? Float64Array.from(start) : new Float64Array(n);
   for (const [d, v] of held) q[d] = v;
@@ -732,6 +781,7 @@ export function equilibrium(
  * @param {ReturnType<typeof beamSystem>} sys @param {Float64Array} q
  */
 export function shapeOf(sys, q) {
+  stateOf('shapeOf', sys, q);
   const bodies = Object.fromEntries(
     Object.values(sys.body).map((b) => [b.name, b.fixed ? [0, 0, 0] : [q[b.dof], q[b.dof + 1], q[b.dof + 2]]]),
   );
@@ -756,6 +806,7 @@ export function shapeOf(sys, q) {
  * @returns {{ body: string, at: number[], force: number[], moment: number }[]}
  */
 export function fixedLoads(sys, q) {
+  stateOf('fixedLoads', sys, q);
   const out = [];
   for (const e of sys.elements) {
     const A = endOf(e.a, q),

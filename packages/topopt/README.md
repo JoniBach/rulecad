@@ -165,6 +165,10 @@ every case weighted 0), a `cases` entry naming no load case, a `bridge` without 
 would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printable`, `despike`,
 `voids`, `refine`) refuse a grid that is not whole numbers of cells, densities that are not one number a cell, and a
 build direction that is not a sign and an axis (`'+z'`); `mma` refuses a value or gradient that is not a number.
+Each refusal is thrown by `@rulecad/fea`'s `refuse`, as an `Error` that carries `code` (`topopt.size` for a filter of
+0, `topopt.material`, `topopt.load`, `topopt.grid`, ...), `field` (`filter`, `material.E`, `cases.lod`, `grid.nx`) and
+`got` (what was given there): tell refusals apart by those rather than by the words. `optimise`, `model` and
+`discretise` given null, or no object, refuse it the same way (`topopt.input`).
 
 `outlines` traces a 2D result's edges at density 0.5 (marching squares), smooths them (Taubin, which keeps the size),
 and drops holes and islands smaller than `minArea`.

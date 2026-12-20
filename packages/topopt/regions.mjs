@@ -1,10 +1,10 @@
 // Problems in shapes: the regions a problem is given in (a box, a disc or ball, a cylinder, a polygon, a closed mesh),
 // its figures checked by name, and discretise, which puts it on a grid of cells as the spec optimise takes; with the
 // helpers for regions that the kit uses elsewhere too (inside, bounds, growRegion, dimension, resultant).
-import { material as asMaterial, grid as makeGrid, positions } from '@rulecad/fea';
+import { material as asMaterial, grid as makeGrid, positions, refuse } from '@rulecad/fea';
 import { pointInPolygon } from '@rulecad/fea/geom';
 import { featureCells, processFilter } from './filters.mjs';
-import { down2, fmt, got } from './words.mjs';
+import { anObject, down2, fmt, got } from './words.mjs';
 
 /**
  * @typedef {{ at: number[], r: number } | { at: number[], size: number[] } | { at: number[], r: number, length: number, axis?: 'x' | 'y' | 'z', teardrop?: string } | { points: [number, number][] } | { triangles: number[][][], flat?: boolean }} Region
@@ -140,39 +140,59 @@ const MOST_CELLS = 10e6;
 function checkNumbers(p, dim) {
   const above = (v) => typeof v === 'number' && v > 0 && Number.isFinite(v);
   if (p.filter != null && !above(p.filter))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `filter: the filter's radius is a distance above 0 mm, about the thinnest member (got ${got(p.filter)}): ` +
         'leave it out for a cell and a half',
+      { field: 'filter', got: p.filter },
     );
   if (dim === 2 && !above(p.thickness))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `thickness: a flat (2D) problem needs the plate's thickness, in mm above 0 (got ${got(p.thickness)})`,
+      { field: 'thickness', got: p.thickness },
     );
   checkMaterial(asMaterial(p.material));
   if (p.stress != null && !above(p.stress))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `stress: the limit is a von Mises stress in MPa, above 0 (got ${got(p.stress)}); for the stiffest layout ` +
         'of a share of the space, give volume instead',
+      { field: 'stress', got: p.stress },
     );
   if (p.steps != null && !(Number.isInteger(p.steps) && p.steps >= 1))
-    throw new Error(`steps: the most steps to take, a whole number, 1 or more (got ${got(p.steps)})`);
+    refuse('topopt.count', `steps: the most steps to take, a whole number, 1 or more (got ${got(p.steps)})`, {
+      field: 'steps',
+      got: p.steps,
+    });
   if (p.bridge != null) {
     if (!p.overhang)
-      throw new Error(
+      refuse(
+        'topopt.option',
         'bridge is the widest gap the printer spans, for a part printed one way up: give overhang too ' +
           "('+z', …), or leave bridge out",
+        { field: 'bridge', got: p.bridge },
       );
     if (!(typeof p.bridge === 'number' && p.bridge >= 0 && Number.isFinite(p.bridge)))
-      throw new Error(`bridge: the widest gap the printer spans, in mm, 0 or more (got ${got(p.bridge)})`);
+      refuse('topopt.size', `bridge: the widest gap the printer spans, in mm, 0 or more (got ${got(p.bridge)})`, {
+        field: 'bridge',
+        got: p.bridge,
+      });
   }
 }
 
 // A material's E and nu, by name (a rule set's modulus and poisson are read as these)
 export function checkMaterial(mat) {
   if (!(typeof mat?.E === 'number' && mat.E > 0 && Number.isFinite(mat.E)))
-    throw new Error(`material: E, the Young's modulus, is in MPa above 0 (got ${got(mat?.E)})`);
+    refuse('topopt.material', `material: E, the Young's modulus, is in MPa above 0 (got ${got(mat?.E)})`, {
+      field: 'material.E',
+      got: mat?.E,
+    });
   if (!(typeof mat.nu === 'number' && Number.isFinite(mat.nu)))
-    throw new Error(`material: nu, the Poisson's ratio, is a number such as 0.35 (got ${got(mat.nu)})`);
+    refuse('topopt.material', `material: nu, the Poisson's ratio, is a number such as 0.35 (got ${got(mat.nu)})`, {
+      field: 'material.nu',
+      got: mat.nu,
+    });
 }
 
 // The load cases' weights: each a case's name, 0 or more, and at least one above 0 (a case weighted 0 is only solved
@@ -181,14 +201,22 @@ function checkCases(cases, names) {
   const list = names.map((n) => `"${n}"`).join(', ');
   for (const [name, w] of Object.entries(cases || {})) {
     if (!names.includes(name))
-      throw new Error(
+      refuse(
+        'topopt.load',
         `cases: "${name}" is not a load case's name; the load cases are ${list} (a load's case, default "load")`,
+        { field: `cases.${name}`, got: w },
       );
     if (!(typeof w === 'number' && w >= 0 && Number.isFinite(w)))
-      throw new Error(`cases: the weight of "${name}" is a number, 0 or more (got ${got(w)})`);
+      refuse('topopt.load', `cases: the weight of "${name}" is a number, 0 or more (got ${got(w)})`, {
+        field: `cases.${name}`,
+        got: w,
+      });
   }
   if (!names.some((n) => (cases?.[n] ?? 1) > 0))
-    throw new Error(`cases: every load case is weighted 0 (${list}): give at least one a weight above 0`);
+    refuse('topopt.load', `cases: every load case is weighted 0 (${list}): give at least one a weight above 0`, {
+      field: 'cases',
+      got: cases,
+    });
 }
 
 /**
@@ -199,27 +227,46 @@ function checkCases(cases, names) {
  * @returns {object} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
  */
 export function discretise(p) {
+  anObject('discretise', p, 'problem', 'a problem: an object of its space, supports, loads, material and cell size');
+  if (![p.space].flat().every((r) => r && typeof r === 'object'))
+    refuse(
+      'topopt.region',
+      `space: give the space as a region, or a list of regions, such as { at: [60, 0], size: [140, 40] } (got ${got(p.space)})`,
+      {
+        field: 'space',
+        got: p.space,
+      },
+    );
   const space = [p.space].flat(),
     keep = p.keep || [],
     avoid = p.avoid || [],
     dim = dimension(space[0]);
   if (!(p.cell > 0 && Number.isFinite(p.cell)))
-    throw new Error(`cell: the grid's cell size is a distance above 0 mm (got ${got(p.cell)})`);
+    refuse('topopt.size', `cell: the grid's cell size is a distance above 0 mm (got ${got(p.cell)})`, {
+      field: 'cell',
+      got: p.cell,
+    });
   checkNumbers(p, dim);
   // One process at a time: printed (overhang), milled or cast
   if (p.voids != null && !['allowed', 'prevented'].includes(p.voids))
-    throw new Error(
+    refuse(
+      'topopt.option',
       `voids: allowed, or prevented (each kept open to the outside as it is optimised); got "${p.voids}"`,
+      { field: 'voids', got: p.voids },
     );
   const made = ['overhang', 'mill', 'cast'].filter((k) => p[k]);
   if (made.length > 1)
-    throw new Error(
+    refuse(
+      'topopt.process',
       `a part is printed (overhang), milled (mill) or cast (cast), one of them: this problem gives ${made.join(' and ')}`,
+      { field: made[1], got: p[made[1]] },
     );
   for (const r of [...space, ...keep, ...avoid])
     if (dimension(r) !== dim)
-      throw new Error(
+      refuse(
+        'topopt.region',
         `a ${dimension(r)}D region in a ${dim}D problem: give every region ${dim === 3 ? 'x, y and z' : 'x and y'}`,
+        { field: 'regions', got: r },
       );
   const all = [...space, ...keep].map(bounds),
     lo = [],
@@ -248,9 +295,11 @@ export function discretise(p) {
   }
   const count = n.reduce((t, c) => t * c, 1);
   if (count > MOST_CELLS)
-    throw new Error(
+    refuse(
+      'topopt.size',
       `cell: ${p.cell} mm cells give a grid of ${n.join(' × ')}, ${fmt(count / 1e6)} million cells, more than ` +
         `the ${MOST_CELLS / 1e6} million this can solve: give a larger cell (the README gives the time and memory a grid takes)`,
+      { field: 'cell', got: p.cell },
     );
   const size = dim === 3 ? { nx: n[0], ny: n[1], nz: n[2], h: p.cell } : { nx: n[0], ny: n[1], h: p.cell };
   const g = makeGrid(size),
@@ -283,7 +332,11 @@ export function discretise(p) {
   // The nodes a support or load acts on: within r (and three quarters of a cell) of a point, or in a region grown by as much
   const select = (r, what) => {
     const off = offGrid(r, dim);
-    if (off) throw new Error(`${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} is ${off}`);
+    if (off)
+      refuse('topopt.region', `${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} is ${off}`, {
+        field: what === 'a support' ? 'supports' : what === 'the output' ? 'output' : 'loads',
+        got: r,
+      });
     const grown = growRegion(r, h * 0.75),
       within =
         r.size || r.points || r.triangles || r.length != null
@@ -292,8 +345,10 @@ export function discretise(p) {
     const found = [];
     for (let m = 0; m < g.nodes; m++) if (onMaterial[m] && within(at[m])) found.push(m);
     if (!found.length)
-      throw new Error(
+      refuse(
+        'topopt.region',
         `${what}${r.at ? ` at ${r.at.map(fmt).join(', ')}` : ''} isn't on any material: move it onto the space or a keep region, or make it bigger`,
+        { field: what === 'a support' ? 'supports' : what === 'the output' ? 'output' : 'loads', got: r },
       );
     return found;
   };
@@ -305,32 +360,46 @@ export function discretise(p) {
   const mat = asMaterial(p.material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
   if (p.strain != null) {
     if (p.stress != null)
-      throw new Error(
+      refuse(
+        'topopt.option',
         "give a stress limit or a strain limit, not both (a strain limit is the stress limit over the material's modulus)",
+        { field: 'strain', got: p.strain },
       );
     if (!(p.strain > 0 && p.strain < 0.2))
-      throw new Error(
+      refuse(
+        'topopt.size',
         `the strain limit is a share of the length, more than 0 and below 0.2: 2% is 0.02 (got ${p.strain})`,
+        { field: 'strain', got: p.strain },
       );
-    if (!(mat?.E > 0)) throw new Error("a strain limit needs the material's modulus, E in MPa");
+    if (!(mat?.E > 0))
+      refuse('topopt.material', "a strain limit needs the material's modulus, E in MPa", {
+        field: 'material.E',
+        got: mat?.E,
+      });
   }
   const stress = p.stress ?? (p.strain != null ? p.strain * mat.E : undefined);
   const names = [...new Set((p.loads || []).map((l) => l.case || 'load'))];
-  if (!names.length) throw new Error('a problem needs at least one load');
+  if (!names.length) refuse('topopt.load', 'a problem needs at least one load', { field: 'loads', got: p.loads });
   const loads = names.map((name) => {
     const f = new Float64Array(g.dofs),
       mine = p.loads.filter((x) => (x.case || 'load') === name),
       total = new Array(dim).fill(0);
     for (const l of mine) {
       if (l.force.length !== dim)
-        throw new Error(`the load "${name}" needs a force with ${dim} parts (${axes.split('').join(', ')})`);
+        refuse('topopt.load', `the load "${name}" needs a force with ${dim} parts (${axes.split('').join(', ')})`, {
+          field: 'loads',
+          got: l.force,
+        });
       const ns = select(l, `the load "${name}"`);
       for (const m of ns) for (let a = 0; a < dim; a++) f[dim * m + a] += l.force[a] / ns.length;
       for (let a = 0; a < dim; a++) total[a] += l.force[a];
     }
     const { size, moment } = resultant(mine);
     if (!f.some((v) => v !== 0))
-      throw new Error(`the load "${name}" has a force of 0: give it a force in N (${axes}), or leave it out`);
+      refuse('topopt.load', `the load "${name}" has a force of 0: give it a force in N (${axes}), or leave it out`, {
+        field: 'loads',
+        got: name,
+      });
     return { name, force: f, weight: p.cases?.[name] ?? 1, size, ...(moment ? { moment } : {}) };
   });
   checkCases(p.cases, names);
@@ -342,8 +411,10 @@ export function discretise(p) {
     const o = p.output,
       dir = o.direction || [];
     if (dir.length !== dim || dir.filter((c) => c).length !== 1)
-      throw new Error(
+      refuse(
+        'topopt.load',
         `the output's direction is along one axis: ${dim === 3 ? '[1, 0, 0], [0, -1, 0], …' : '[1, 0], [0, -1], …'}`,
+        { field: 'output.direction', got: o.direction },
       );
     const ax = dir.findIndex((c) => c),
       sign = Math.sign(dir[ax]),
@@ -363,10 +434,15 @@ export function discretise(p) {
   // A robust mechanism: the filter counts the grid's edges as empty, so the cells where it is held, pushed and moved are
   // kept solid, as in da Silva, Beck and Sigmund (2019); else an edge would thin away from its supports
   if (p.robust != null && p.robust !== true && p.robust !== false)
-    throw new Error(`robust is true or false (got ${JSON.stringify(p.robust)})`);
+    refuse('topopt.option', `robust is true or false (got ${JSON.stringify(p.robust)})`, {
+      field: 'robust',
+      got: p.robust,
+    });
   if (p.robust && !p.output && !(stress > 0))
-    throw new Error(
+    refuse(
+      'topopt.option',
       'robust is for a mechanism (with output: the worst of its eroded, as-made and dilated copies) or a stress limit (the lightest layout that keeps it on all three); a volume alone has neither',
+      { field: 'robust', got: p.robust },
     );
   if (p.robust && p.output) {
     const acted = new Uint8Array(g.nodes);
@@ -417,10 +493,15 @@ export function discretise(p) {
 // A milled or cast problem's process, checked by name on its grid before any maths (the filter itself is made by model)
 function howMade(spec) {
   if (spec.tool != null && !(spec.tool > 0))
-    throw new Error(`a tool's radius is a distance above 0 mm (got ${spec.tool})`);
+    refuse('topopt.process', `a tool's radius is a distance above 0 mm (got ${spec.tool})`, {
+      field: 'tool',
+      got: spec.tool,
+    });
   if (spec.tool && spec.mill && spec.tool < spec.grid.h)
-    throw new Error(
+    refuse(
+      'topopt.process',
       `a tool's radius of ${fmt(spec.tool)} mm is under a cell (${fmt(spec.grid.h)} mm) and changes nothing on the grid: give cells of ${fmt(down2(spec.tool))} mm or less, or leave the tool out`,
+      { field: 'tool', got: spec.tool },
     );
   processFilter(spec.grid, {
     mill: spec.mill,
@@ -466,16 +547,24 @@ export function clash(spec) {
     across = [...'xyz'].filter((a) => a !== about && names.includes(a)).includes(axis);
   const fix = two ? `, or part it at the grid's middle (layer ${n[ax] / 2} of ${n[ax]})` : '';
   if ((sym.mirror || '').includes(axis) && !middle)
-    throw new Error(
+    refuse(
+      'topopt.symmetry',
       `symmetry: ${what}, a part can't be the same mirrored across ${axis} (${role}): mirror across the other axes${fix}`,
+      { field: 'symmetry', got: sym },
     );
   const instead = dim === 2 ? `mirror across ${names.replace(axis, '')} instead` : `turn about ${axis}`;
   if (sym.turns === 2 && across && !middle)
-    throw new Error(
+    refuse(
+      'topopt.symmetry',
       `symmetry: ${what}, a half turn about ${about} turns ${role} round to face the other way: ${instead}${fix}`,
+      { field: 'symmetry', got: sym },
     );
   if (sym.turns === 4 && across)
-    throw new Error(`symmetry: ${what}, a quarter turn about ${about} moves ${role} onto another axis: ${instead}`);
+    refuse(
+      'topopt.symmetry',
+      `symmetry: ${what}, a quarter turn about ${about} moves ${role} onto another axis: ${instead}`,
+      { field: 'symmetry', got: sym },
+    );
   return spec;
 }
 
@@ -486,12 +575,17 @@ function castOn(c, lo, n, h, space) {
     b = space.map(bounds),
     dim = n.length;
   if (ax < 0 || ax >= dim || c.draw.length !== 1)
-    throw new Error(`cast: the draw axis is ${'xyz'.slice(0, dim).split('').join(', ')} (got ${c.draw})`);
+    refuse('topopt.process', `cast: the draw axis is ${'xyz'.slice(0, dim).split('').join(', ')} (got ${c.draw})`, {
+      field: 'cast.draw',
+      got: c.draw,
+    });
   const at = c.parting ?? (Math.min(...b.map((x) => x[ax])) + Math.max(...b.map((x) => x[dim + ax]))) / 2,
     layer = Math.round((at - lo[ax]) / h);
   if (!(layer >= 0 && layer <= n[ax]))
-    throw new Error(
+    refuse(
+      'topopt.process',
       `cast: the parting plane at ${fmt(at)} mm is off the grid along ${c.draw} (${fmt(lo[ax])} to ${fmt(lo[ax] + n[ax] * h)} mm)`,
+      { field: 'cast.parting', got: at },
     );
   return { draw: c.draw, parting: layer, at: lo[ax] + layer * h };
 }

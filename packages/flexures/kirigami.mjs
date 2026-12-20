@@ -18,7 +18,7 @@
 // within its layers. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
-import { grid, analyse } from '@rulecad/fea';
+import { grid, analyse, refuse } from '@rulecad/fea';
 import { materialOf, printerOf, said } from './core.mjs';
 import { size } from './pivots.mjs';
 
@@ -27,9 +27,6 @@ const { translate } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 
 /** @returns {never} */
-const refuse = (code, text) => {
-  throw Object.assign(new Error(`${code}: ${text}`), { code });
-};
 const DEG = Math.PI / 180;
 
 // The one-sided neck, solved by the kit's plane-stress elements: rho = r / w; k = the stiffness over E b w² (the turn
@@ -77,11 +74,13 @@ export function neckFE(rho, h = 0.04) {
     refuse(
       'kirigami.radius',
       `neckFE: rho is the round end's radius over the neck, from ${RHO[0]} to ${RHO[1]} (got ${said(rho)})`,
+      { field: 'rho', got: rho },
     );
   if (!(typeof h === 'number' && h > 0 && h <= 0.1))
     refuse(
       'kirigami.size',
       `neckFE: h is the grid's cell as a share of the neck, above 0 and at most 0.1 (got ${said(h)})`,
+      { field: 'h', got: h },
     );
   const r = rho,
     w = 1,
@@ -155,18 +154,25 @@ export function neckFE(rho, h = 0.04) {
  */
 export function neckHingeModel(p, m) {
   if (!p || typeof p !== 'object')
-    refuse('kirigami.input', `neckHingeModel: a neck is { neck, radius, depth } (got ${said(p)})`);
+    refuse('kirigami.input', `neckHingeModel: a neck is { neck, radius, depth } (got ${said(p)})`, {
+      field: 'sizes',
+      got: p,
+    });
   const w = size('neckHingeModel', p, 'neck', { says: 'the narrowest width' }),
     r = size('neckHingeModel', p, 'radius', { says: "the slot end's radius" }),
     b = size('neckHingeModel', p, 'depth', { says: "the sheet's thickness" });
   if (!(m && m.E > 0))
-    refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   m = materialOf('neckHingeModel', m, { optional: true, code: 'kirigami.material' });
   const rho = r / w;
   if (!(rho >= RHO[0] - 1e-9 && rho <= RHO[1] + 1e-9))
     refuse(
       'kirigami.radius',
       `neckHingeModel: the slot end's radius over the neck is ${rho.toFixed(3)}; from ${RHO[0]} to ${RHO[1]} is modelled (a radius from ${(RHO[0] * w).toFixed(2)} to ${(RHO[1] * w).toFixed(2)} mm for this neck)`,
+      { field: 'radius', got: r },
     );
   const k = m.E * b * w * w * lookup(rho, 1),
     e = lookup(rho, 2);
@@ -187,20 +193,27 @@ export function neckHingeModel(p, m) {
  */
 function sheetOf(what, p) {
   if (!p || typeof p !== 'object')
-    refuse('kirigami.input', `${what}: a sheet is { pitch, neck, slot, depth, across, rows } (got ${said(p)})`);
+    refuse('kirigami.input', `${what}: a sheet is { pitch, neck, slot, depth, across, rows } (got ${said(p)})`, {
+      field: 'sizes',
+      got: p,
+    });
   const a = size(what, p, 'pitch', { says: "the squares' size" }),
     w = size(what, p, 'neck', { says: "each neck's width" }),
     g = size(what, p, 'slot', { says: "every slot's width" }),
     b = size(what, p, 'depth', { says: "the sheet's thickness" });
   for (const k of ['across', 'rows'])
     if (!(Number.isInteger(p[k]) && p[k] >= 2))
-      refuse('kirigami.count', `${what}: ${k} is a whole number of squares, 2 or more (got ${said(p[k])})`);
+      refuse('kirigami.count', `${what}: ${k} is a whole number of squares, 2 or more (got ${said(p[k])})`, {
+        field: k,
+        got: p[k],
+      });
   const r = g / 2,
     reach = a - r - w; // a slot's tip from its vertex
   if (!(reach >= r + 1e-9))
     refuse(
       'kirigami.pitch',
       `${what}: a pitch of ${a} mm leaves no room for a slot ${g} mm wide and a neck of ${w} mm: over ${(2 * r + w).toFixed(2)} mm`,
+      { field: 'pitch', got: a },
     );
   const d = r + w / 2,
     s = Math.hypot(a - d, d),
@@ -256,23 +269,34 @@ export function rotatingSquares(p) {
  * and pulled along x by its two sides, its stiffness, force and strain at a stretch. The sheet's energy is every
  * neck's, ½ K (2 Δα)², and its width n s (cos α + sin α) between the necks of its end squares, so the pull is
  * dU/dα over dX/dα: large turns counted, the necks' stiffness taken as straight.
- * @param {RotatingSquares} p
+ * @param {RotatingSquares & { stretch?: number }} p stretch: how far the sheet is pulled along x, mm, for its findings
  * @param {{ E: number, strainLimit?: number, density?: number, name?: string }} m
+ * @param {{ printer?: { line: number, layer: number, wall_min?: number } }} [o] printer: the printer's values, so the
+ *   findings check the necks and slots in printed lines and the thickness in layers too
  * @returns {{ neck: ReturnType<typeof neckHingeModel>, side: number, rest: number, necks: number, E: number, poisson: number,
  *   stiffness: number, at: (stretch: number) => { turn: number, force: number, strain: number, sheet: number }, stretchFor: (force: number) => number,
  *   limit?: { stretch: number, turn: number, force: number, sheet: number }, size: [number, number, number], area: number,
- *   volume: number, solid: number, grams?: number }}
+ *   volume: number, solid: number, grams?: number, findings: import('./finding-type.mjs').Finding[] }}
  *   side: s, the square through each square's necks; rest: α0, the squares' turn as drawn (degrees); necks: how many;
  *   E: the in-plane modulus at rest (MPa); stiffness: the sheet's pull along x at rest, N/mm; at(stretch mm): the necks'
  *   turn (degrees), the force (N), the necks' peak strain and the sheet's strain; stretchFor(force N): the stretch a
  *   pull gives, mm; limit: the stretch at the necks'
  *   strain limit; solid: the share of the plate that is left after the slots
  */
-export function rotatingSquaresModel(p, m) {
+export function rotatingSquaresModel(p, m, o = {}) {
+  if (!o || typeof o !== 'object')
+    refuse('kirigami.input', `rotatingSquaresModel: the options are an object { printer? } (got ${said(o)})`, {
+      field: 'o',
+      got: o,
+    });
   const S = sheetOf('rotatingSquaresModel', p),
     { a, w, b, r, reach, s, alpha0: a0, n, m: rows } = S;
   if (!(m && m.E > 0))
-    refuse('kirigami.material', `rotatingSquaresModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse(
+      'kirigami.material',
+      `rotatingSquaresModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`,
+      { field: 'material.E', got: m?.E },
+    );
   m = materialOf('rotatingSquaresModel', m, { optional: true, code: 'kirigami.material' });
   const neck = neckHingeModel({ neck: w, radius: r, depth: b }, m),
     K = neck.stiffness,
@@ -291,12 +315,16 @@ export function rotatingSquaresModel(p, m) {
     return (lo + hi) / 2;
   };
   if (X(Math.PI / 4) - X0 <= 0)
-    refuse('kirigami.pitch', 'rotatingSquaresModel: the squares are already fully open at rest');
+    refuse('kirigami.pitch', 'rotatingSquaresModel: the squares are already fully open at rest', {
+      field: 'pitch',
+      got: p.pitch,
+    });
   const at = (x) => {
     if (!(typeof x === 'number' && x >= 0 && x < X(Math.PI / 4) - X0))
       refuse(
         'kirigami.stretch',
         `rotatingSquaresModel: a stretch is from 0 to under ${(X(Math.PI / 4) - X0).toFixed(3)} mm, where the squares are fully open (got ${said(x)})`,
+        { field: 'stretch', got: x },
       );
     const al = alphaAt(x),
       turn = 2 * (al - a0);
@@ -320,7 +348,10 @@ export function rotatingSquaresModel(p, m) {
   // the stretch a pull gives: the force rises with the turn up to fully open, so a bisection on the turn finds it
   const stretchFor = (F) => {
     if (!(typeof F === 'number' && F >= 0))
-      refuse('kirigami.force', `rotatingSquaresModel: a pull is a force of 0 N or more (got ${said(F)})`);
+      refuse('kirigami.force', `rotatingSquaresModel: a pull is a force of 0 N or more (got ${said(F)})`, {
+        field: 'force',
+        got: F,
+      });
     let lo = a0,
       hi = Math.PI / 4 - 1e-9;
     for (let k = 0; k < 60; k++) {
@@ -330,7 +361,7 @@ export function rotatingSquaresModel(p, m) {
     }
     return X((lo + hi) / 2) - X0;
   };
-  return {
+  const model = {
     neck,
     side: s,
     rest: a0 / DEG,
@@ -347,6 +378,7 @@ export function rotatingSquaresModel(p, m) {
     solid: area / (n * a * rows * a),
     ...(m.density ? { grams: (area * b * m.density) / 1000 } : {}),
   };
+  return { ...model, findings: sheetFindings('rotatingSquaresModel', p, o.printer, m, model, o.printer != null) };
 }
 
 /**
@@ -359,14 +391,41 @@ export function rotatingSquaresModel(p, m) {
  * @param {{ strainLimit?: number, name?: string }} [material]
  * @param {ReturnType<typeof rotatingSquaresModel>} [model]
  * @returns {import('./finding-type.mjs').Finding[]}
+ * @deprecated rotatingSquaresModel(p, m, { printer }).findings gives the same; this stays for one release (issue #481)
  */
 export function kirigamiFindings(p, printer, material, model) {
+  return sheetFindings('kirigamiFindings', p, printer, material, model, true);
+}
+// The sheet's findings: with printed, the printer is checked and the print checks made (kirigamiFindings asks it);
+// without, only those that need no printer (a model given none)
+function sheetFindings(what, p, printer, material, model, printed) {
   if (material != null)
-    material = materialOf('kirigamiFindings', material, { optional: true, modulus: false, code: 'kirigami.material' });
-  const { w, g, b } = sheetOf('kirigamiFindings', p),
+    material = materialOf(what, material, { optional: true, modulus: false, code: 'kirigami.material' });
+  const { w, g, b } = sheetOf(what, p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  const { wall } = printerOf('kirigamiFindings', printer, { code: 'kirigami.printer' });
+  if (printed) printFindings(what, f, { w, g, b }, printer);
+  f(
+    'pass',
+    "the squares lie in the bed's plane: every neck bends within its layers, and the sheet prints flat with no overhangs",
+    'kirigami.direction',
+  );
+  if (p.stretch != null && model) {
+    const x = model.at(p.stretch),
+      limit = material?.strainLimit;
+    if (limit != null)
+      f(
+        x.strain <= limit ? 'pass' : 'fail',
+        `pulled ${+p.stretch.toFixed(2)} mm (${(x.sheet * 100).toFixed(2)}%), each neck turns ${x.turn.toFixed(2)}° and sees ${(x.strain * 100).toFixed(2)}% strain${x.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${x.strain > limit && model.limit ? `: at most ${model.limit.stretch.toFixed(2)} mm` : ` (${(limit / x.strain).toFixed(2)} times)`}`,
+        'kirigami.strain',
+        { stretch: p.stretch, strain: x.strain, limit, force: x.force },
+      );
+  }
+  return out;
+}
+// The sheet's print checks: the necks in whole lines, the slots two lines or more, the thickness in whole layers
+function printFindings(what, f, { w, g, b }, printer) {
+  const { wall } = printerOf(what, printer, { code: 'kirigami.printer' });
   const lines = w / printer.line,
     least = wall / printer.line;
   if (lines < least - 0.05)
@@ -401,21 +460,4 @@ export function kirigamiFindings(p, printer, material, model) {
       'kirigami.layers',
       { depth: b, layers },
     );
-  f(
-    'pass',
-    "the squares lie in the bed's plane: every neck bends within its layers, and the sheet prints flat with no overhangs",
-    'kirigami.direction',
-  );
-  if (p.stretch != null && model) {
-    const x = model.at(p.stretch),
-      limit = material?.strainLimit;
-    if (limit != null)
-      f(
-        x.strain <= limit ? 'pass' : 'fail',
-        `pulled ${+p.stretch.toFixed(2)} mm (${(x.sheet * 100).toFixed(2)}%), each neck turns ${x.turn.toFixed(2)}° and sees ${(x.strain * 100).toFixed(2)}% strain${x.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${x.strain > limit && model.limit ? `: at most ${model.limit.stretch.toFixed(2)} mm` : ` (${(limit / x.strain).toFixed(2)} times)`}`,
-        'kirigami.strain',
-        { stretch: p.stretch, strain: x.strain, limit, force: x.force },
-      );
-  }
-  return out;
 }

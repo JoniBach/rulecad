@@ -4,6 +4,7 @@
 // share live here too. Split from lamina.mjs, which keeps the mechanism itself; bent.mjs draws flexures bent and
 // finds their peak strain; flooded.mjs floods a frame.
 import jscad from '@jscad/modeling';
+import { refuse } from '@rulecad/fea';
 
 export const AREA = 1e-4; // mm²: less than this of an overlap is a rounding error, not a touch
 export const TOUCH = 0.01; // mm: as near as a flexure's root is to its body, or a point to an edge
@@ -68,11 +69,10 @@ export async function ready() {
     .then(
       (mod) => mod.default(manifoldOptions()),
       (e) => {
-        throw Object.assign(
-          new Error(
-            'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
-          ),
-          { cause: e },
+        refuse(
+          'lamina.manifold',
+          'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
+          { field: 'manifold-3d', got: undefined, cause: e },
         );
       },
     )
@@ -178,7 +178,10 @@ export function flat(g) {
       .map((p) => p.vertices.map((v) => [v[0], v[1]]));
     return union([tops]);
   }
-  throw new Error('a lamina takes 2D shapes, prisms standing on the bed, or loops of [x, y]');
+  refuse('lamina.shape', 'a lamina takes 2D shapes, prisms standing on the bed, or loops of [x, y]', {
+    field: 'shape',
+    got: undefined,
+  });
 }
 export const isLoops = (g) =>
   Array.isArray(g) && g.length > 0 && Array.isArray(g[0]) && Array.isArray(g[0][0]) && typeof g[0][0][0] === 'number';

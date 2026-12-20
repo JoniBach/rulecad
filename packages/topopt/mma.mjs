@@ -2,6 +2,7 @@
 // mechanism, voids prevented), and one for other problems with limits.
 import { got } from './words.mjs';
 import { solve } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 
 /**
  * The method of moving asymptotes (Svanberg 1987): a step of an optimiser for the least of f0(x) under limits
@@ -65,16 +66,32 @@ export function mma({ n, m, xmin, xmax, move = 0.5 }) {
 function checkStep({ n, m }, x, f0, df0, f, df) {
   const each = (what, v, length) => {
     if (!v || v.length !== length)
-      throw new Error(`mma: ${what} has ${length} values, one a variable (got ${v ? v.length : 'none'})`);
+      refuse('topopt.mma', `mma: ${what} has ${length} values, one a variable (got ${v ? v.length : 'none'})`, {
+        field: what,
+        got: v ? v.length : v,
+      });
     for (let j = 0; j < length; j++)
-      if (!Number.isFinite(v[j])) throw new Error(`mma: ${what} at variable ${j} is not a number (${got(v[j])})`);
+      if (!Number.isFinite(v[j]))
+        refuse('topopt.mma', `mma: ${what} at variable ${j} is not a number (${got(v[j])})`, {
+          field: `${what}[${j}]`,
+          got: v[j],
+        });
   };
   each('x', x, n);
-  if (!Number.isFinite(f0)) throw new Error(`mma: the objective is not a number (${got(f0)})`);
+  if (!Number.isFinite(f0))
+    refuse('topopt.mma', `mma: the objective is not a number (${got(f0)})`, { field: 'f0', got: f0 });
   each("the objective's gradient", df0, n);
-  if (!f || f.length !== m) throw new Error(`mma: there are ${m} limits, a value each (got ${f ? f.length : 'none'})`);
+  if (!f || f.length !== m)
+    refuse('topopt.mma', `mma: there are ${m} limits, a value each (got ${f ? f.length : 'none'})`, {
+      field: 'f',
+      got: f ? f.length : f,
+    });
   for (let i = 0; i < m; i++) {
-    if (!Number.isFinite(f[i])) throw new Error(`mma: limit ${i + 1}'s value is not a number (${got(f[i])})`);
+    if (!Number.isFinite(f[i]))
+      refuse('topopt.mma', `mma: limit ${i + 1}'s value is not a number (${got(f[i])})`, {
+        field: `f[${i}]`,
+        got: f[i],
+      });
     each(`limit ${i + 1}'s gradient`, df?.[i], n);
   }
 }

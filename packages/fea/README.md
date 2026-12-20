@@ -64,7 +64,16 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   acts on a piece not joined to anything held (it named no fault before, and the piece moved billions of millimetres).
   A piece counts as joined through cells stiffer than a millionth of solid, so a light load on a loose piece of a
   stiff part is caught as well as a heavy one. A loose piece carrying no load, such as a disc lying in a mechanism, is
-  left to the caller; `adrift` gives the share of the part on such pieces, or that moved without limit.
+  left to the caller; `adrift` gives the share of the part on such pieces, or that moved without limit. A solve
+  that finds the part not held still throws with the same code, and one with nothing held at all with
+  `fea.supports`.
+- **How a refusal is thrown:** `refuse(code, text, { field, got })`, from the main entry, throws an `Error` with the
+  text as its message and `code` (such as `fea.grid`), `field` (the input at fault: `nx`, `material.E`, `loads[0]`)
+  and `got` (what was given there) on it; more keys may follow. Every refusal of this package, and of
+  `@rulecad/flexures` and `@rulecad/topopt`, goes through it, so tell refusals apart by `e.code` and `e.field`, not by
+  their words. `said(value)` writes a value as the messages do: NaN as `NaN, not a number`, a missing one as
+  `nothing`, anything longer than 200 characters cut short. Null or an empty object given to a public function is
+  refused this way, not met as JavaScript's own `TypeError`.
 - **Stress at the surface:** `stress` is read at each cell's centre, half a cell inside the part. In bending the
   stress peaks at the surface, so in a member n cells through the centre stress reads low by about one cell's share:
   27 to 30% low at 4 cells, 10% at 10. `surface` (and `surfaceStress(g, u, modulus, nu, density)`, which also gives

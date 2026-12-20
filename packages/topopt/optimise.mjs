@@ -1,9 +1,9 @@
 // The optimisation: from an even spread, step by step, to a result: the stiffest part that fills a volume, the lightest
 // under a stress limit, or a mechanism, by the optimality criteria or, under limits, by the method of moving asymptotes.
-import { jsBackend, material as asMaterial } from '@rulecad/fea';
+import { jsBackend, material as asMaterial, refuse } from '@rulecad/fea';
 import { mma } from './mma.mjs';
 import { model } from './model.mjs';
-import { fmt, fmtTravel } from './words.mjs';
+import { anObject, fmt, fmtTravel } from './words.mjs';
 
 // A stress-limited run's sharpening phase: the projection's sharpness at each level, the most steps at each, and the
 // grey share it stops under (the share of design cells between a tenth and nine tenths: see grey). 16 and 32 alone
@@ -52,6 +52,13 @@ const INNER = 5; // the stress limits' multipliers are raised every INNER steps
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
  */
 export function optimise(spec, options = {}) {
+  anObject(
+    'optimise',
+    spec,
+    'spec',
+    "a spec, as discretise gives one: an object of the problem's grid, cells and loads",
+  );
+  anObject('optimise', options, 'options', 'the options as an object, or leave them out');
   const started = Date.now(),
     limit = spec.stress,
     lightest = limit > 0 && !spec.output,
@@ -187,21 +194,34 @@ function problemOf(spec, passive) {
     lightest = spec.stress > 0 && !mechanism,
     vent = spec.voids === 'prevented';
   if (vent && (mechanism || lightest))
-    throw new Error(
+    refuse(
+      'topopt.option',
       `voids are prevented for the stiffest part that fills a volume, not ${mechanism ? 'a mechanism' : 'under a stress limit'}: leave voids out, or refuse them to have them found`,
+      { field: 'voids', got: spec.voids },
     );
   if (lightest && spec.volume != null)
-    throw new Error(
+    refuse(
+      'topopt.option',
       'give a volume (the stiffest layout that fills it) or a stress limit (the lightest that keeps to it), not both',
+      { field: 'volume', got: spec.volume },
     );
   if (!lightest && !(spec.volume > 0 && spec.volume <= 1))
-    throw new Error(`the volume is a share of the space, from 0 to 1 (got ${spec.volume})`);
+    refuse('topopt.size', `the volume is a share of the space, from 0 to 1 (got ${spec.volume})`, {
+      field: 'volume',
+      got: spec.volume,
+    });
   const target = lightest ? 0 : spec.volume * inSpace;
   if (!lightest && kept > target)
-    throw new Error(
+    refuse(
+      'topopt.region',
       `the keep regions alone fill ${fmt((kept / inSpace) * 100)}% of the space, more than the volume (${fmt(spec.volume * 100)}%): raise the volume`,
+      { field: 'volume', got: spec.volume },
     );
-  if (!free) throw new Error('no free cells: the keep and avoid regions cover the whole space');
+  if (!free)
+    refuse('topopt.region', 'no free cells: the keep and avoid regions cover the whole space', {
+      field: 'keep',
+      got: free,
+    });
   // (robust, a mechanism is optimised for the worst of its three copies: worstOfThree, below)
   const kind = lightest ? 'lightest' : mechanism ? (spec.robust ? 'worst' : 'mechanism') : vent ? 'vent' : 'stiffest',
     freeCells = Int32Array.from(Array.from(passive).flatMap((p, e) => (p ? [] : [e])));

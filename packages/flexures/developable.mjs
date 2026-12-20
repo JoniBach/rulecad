@@ -10,6 +10,7 @@
 // spring EI / l at its web's middle. Units: mm, N, MPa; angles in degrees where a caller gives or reads them.
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
+import { refuse } from '@rulecad/fea';
 import { livingHingeModel, materialOf, printerOf, said } from './core.mjs';
 import { size } from './pivots.mjs';
 
@@ -18,9 +19,6 @@ const { extrudeLinear } = jscad.extrusions;
 const { rotateZ, translate } = jscad.transforms;
 
 /** @returns {never} */
-const refuse = (code, text) => {
-  throw Object.assign(new Error(`${code}: ${text}`), { code });
-};
 const DEG = Math.PI / 180;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -33,20 +31,35 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
  */
 function layoutOf(what, p) {
   if (!p || typeof p !== 'object')
-    refuse('developable.input', `${what}: a tube four-bar is { radius, wall, height, joints, hinge } (got ${said(p)})`);
+    refuse(
+      'developable.input',
+      `${what}: a tube four-bar is { radius, wall, height, joints, hinge } (got ${said(p)})`,
+      { field: 'sizes', got: p },
+    );
   const R = size(what, p, 'radius', { says: "the wall's middle radius" }),
     w = size(what, p, 'wall', { says: "the wall's thickness" }),
     H = size(what, p, 'height', { says: "the tube's length" });
-  if (!(w < R)) refuse('developable.wall', `${what}: a wall ${w} mm thick is over the ${R} mm radius`);
+  if (!(w < R))
+    refuse('developable.wall', `${what}: a wall ${w} mm thick is over the ${R} mm radius`, { field: 'wall', got: w });
   const j = p.joints;
   if (!(Array.isArray(j) && j.length === 4 && j.every((x) => typeof x === 'number' && Number.isFinite(x))))
-    refuse('developable.joints', `${what}: joints is four angles in degrees round the tube (got ${said(j)})`);
+    refuse('developable.joints', `${what}: joints is four angles in degrees round the tube (got ${said(j)})`, {
+      field: 'joints',
+      got: j,
+    });
   const hg = p.hinge;
   if (!hg || typeof hg !== 'object')
-    refuse('developable.hinge', `${what}: hinge is { flex, thickness }, each joint's web (got ${said(hg)})`);
+    refuse('developable.hinge', `${what}: hinge is { flex, thickness }, each joint's web (got ${said(hg)})`, {
+      field: 'hinge',
+      got: hg,
+    });
   const l = size(`${what}: hinge`, hg, 'flex', { says: "the web's length round the wall" }),
     t = size(`${what}: hinge`, hg, 'thickness', { says: "the web's thickness" });
-  if (!(t < w)) refuse('developable.hinge', `${what}: a web ${t} mm thick is not thinner than the ${w} mm wall`);
+  if (!(t < w))
+    refuse('developable.hinge', `${what}: a web ${t} mm thick is not thinner than the ${w} mm wall`, {
+      field: 'hinge.thickness',
+      got: t,
+    });
   // the joints going round one way: each moving link's arc from one to the next, the ground the rest
   const a = j.map((x) => x * DEG),
     dir = Math.sign(wrap(a[1] - a[0])) || 1,
@@ -59,18 +72,21 @@ function layoutOf(what, p) {
     refuse(
       'developable.joints',
       `${what}: the three moving links' arcs (${spans.map((s) => (s / DEG).toFixed(1)).join(', ')} degrees) go more than once round: give the joints in order round the tube`,
+      { field: 'joints', got: j },
     );
   for (const [i, s] of [...spans, ground].entries())
     if (!(R * s >= 2 * l))
       refuse(
         'developable.joints',
         `${what}: the ${['input', 'coupler', 'output', 'ground'][i]}'s arc, ${(R * s).toFixed(2)} mm, is under two hinges' length (${(2 * l).toFixed(2)} mm)`,
+        { field: 'joints', got: j },
       );
   // the web is straight on a curved wall: its ends stand l² / 8R off the wall's middle, kept under a quarter of the cut
   if ((l * l) / (8 * R) > (w - t) / 4)
     refuse(
       'developable.hinge',
       `${what}: a web ${l} mm long on a ${R} mm radius leaves the wall's curve by ${((l * l) / (8 * R)).toFixed(2)} mm, over a quarter of the ${(w - t).toFixed(2)} mm the pockets cut: under ${Math.sqrt(2 * R * (w - t)).toFixed(2)} mm long`,
+      { field: 'hinge.flex', got: l },
     );
   const P = a.map((x) => [R * Math.cos(x), R * Math.sin(x)]);
   return { R, w, H, l, t, a, dir, spans, ground, P, segments: p.segments ?? 96 };
@@ -105,22 +121,38 @@ function poseOf(k, th) {
  * A four-bar in a tube's wall, its model: at an input's turn, each joint's turn, each hinge's strain, how far each
  * moving link stands out of the tube and in, and the least gap between links that are not joined; the input's torque
  * from the hinges' energy; the turn each way at the hinges' strain limit.
- * @param {TubeFourBar} p
+ * @param {TubeFourBar & { turn?: number }} p turn: the input's turn its findings are at, degrees
  * @param {{ E: number, strainLimit?: number, density?: number }} m
+ * @param {{ printer?: { line: number, layer: number, wall_min?: number }, clearance?: number }} [o] printer: the
+ *   printer's values, so the findings check the webs in printed lines and the length in layers too; clearance: the least gap between
+ *   links (default 0.3)
  * @returns {{ hinge: { stiffness: number, length: number }, links: { input: number, coupler: number, output: number, ground: number },
  *   at: (input: number) => null | { turns: number[], strain: number, torque: number, out: Record<string, number>, in: Record<string, number>, gap: number },
- *   travel?: [number, number], grams?: number, volume: number }}
+ *   travel?: [number, number], grams?: number, volume: number, findings: import('./finding-type.mjs').Finding[] }}
+ *   findings: as tubeFourBarFindings gives them (the print checks only with o.printer)
  *   hinge: each one's stiffness (N·mm a radian) and the length it bends as (mm: the thin web plus what its round corners
  *   add); links: each one's chord between its joints (mm); at(input degrees): null where the loop no longer closes; turns:
  *   the four joints' turns (degrees); strain: the most any hinge sees; torque: N·mm to hold the input there; out, in:
  *   how far each moving link's wall middle stands outside the circle and inside it (mm); gap: the least between the
  *   middles of links not joined, less a wall; travel: the input's turn each way at the strain limit (degrees)
  */
-export function tubeFourBarModel(p, m) {
+export function tubeFourBarModel(p, m, o = {}) {
+  if (!o || typeof o !== 'object')
+    refuse(
+      'developable.input',
+      `tubeFourBarModel: the options are an object { printer?, clearance? } (got ${said(o)})`,
+      {
+        field: 'o',
+        got: o,
+      },
+    );
   const what = 'tubeFourBarModel',
     k = layoutOf(what, p);
   if (!(m && m.E > 0))
-    refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   m = materialOf(what, m, { optional: true, code: 'developable.material' });
   // the web as drawn: thin for l - 2 rr, then thickening through the pockets' round corners, so it bends as a web of the
   // length that holds the same energy, l_eff = ∫ (t / t(x))³ dx (the peak strain, at the thin part, follows the same l_eff)
@@ -152,7 +184,10 @@ export function tubeFourBarModel(p, m) {
   };
   const at = (deg) => {
     if (!(typeof deg === 'number' && Number.isFinite(deg)))
-      refuse('developable.input', `${what}: at() takes the input's turn in degrees (got ${said(deg)})`);
+      refuse('developable.input', `${what}: at() takes the input's turn in degrees (got ${said(deg)})`, {
+        field: 'turn',
+        got: deg,
+      });
     const th = deg * DEG,
       s = poseOf(k, th);
     if (!s) return null;
@@ -206,7 +241,7 @@ export function tubeFourBarModel(p, m) {
     travel = [-reach(-1), reach(1)];
   }
   const volume = measureArea(k) * k.H;
-  return {
+  const model = {
     hinge: { stiffness: K, length: lEff },
     links: { input: chord(0, 1), coupler: chord(1, 2), output: chord(2, 3), ground: chord(3, 0) },
     at,
@@ -214,6 +249,7 @@ export function tubeFourBarModel(p, m) {
     volume,
     ...(m.density ? { grams: (volume * m.density) / 1000 } : {}),
   };
+  return { ...model, findings: tubeFindings(what, p, o.printer, m, model, o, o.printer != null) };
 }
 
 // The cross-section's area: the ring less each hinge's two pockets (each a rectangle with its two corners at the web
@@ -286,18 +322,35 @@ export function tubeFourBar(p) {
  * @param {ReturnType<typeof tubeFourBarModel>} [model]
  * @param {{ clearance?: number }} [o] the least gap between links (default 0.3)
  * @returns {import('./finding-type.mjs').Finding[]}
+ * @deprecated tubeFourBarModel(p, m, { printer }).findings gives the same; this stays for one release (issue #481)
  */
 export function tubeFourBarFindings(p, printer, material, model, o = {}) {
+  return tubeFindings('tubeFourBarFindings', p, printer, material, model, o, true);
+}
+// The tube's findings: with printed, the printer is checked and the print checks made (tubeFourBarFindings asks it);
+// without, only those that need no printer (a model given none)
+function tubeFindings(what, p, printer, material, model, o, printed) {
   if (material != null)
-    material = materialOf('tubeFourBarFindings', material, {
+    material = materialOf(what, material, {
       optional: true,
       modulus: false,
       code: 'developable.material',
     });
-  const k = layoutOf('tubeFourBarFindings', p),
+  const k = layoutOf(what, p),
     out = [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  const { wall } = printerOf('tubeFourBarFindings', printer, { code: 'developable.printer' });
+  if (printed) tubePrint(what, f, k, printer);
+  f(
+    'pass',
+    "printed standing, every hinge's axis is up z: each bends within its layers, and the first layer is the whole ring",
+    'developable.direction',
+  );
+  if (p.turn != null && model) turnFindings(f, p, model, material, o, 'tube');
+  return out;
+}
+// The webs in whole printed lines, and the tube's length in whole layers
+function tubePrint(what, f, k, printer) {
+  const { wall } = printerOf(what, printer, { code: 'developable.printer' });
   const lines = k.t / printer.line,
     least = wall / printer.line;
   if (lines < least - 0.05)
@@ -327,51 +380,48 @@ export function tubeFourBarFindings(p, printer, material, model, o = {}) {
       'developable.layers',
       { height: k.H, layers },
     );
-  f(
-    'pass',
-    "printed standing, every hinge's axis is up z: each bends within its layers, and the first layer is the whole ring",
-    'developable.direction',
-  );
-  if (p.turn != null && model) {
-    const r = model.at(p.turn),
-      limit = material?.strainLimit,
-      gap = o.clearance ?? 0.3;
-    if (!r) {
-      f(
-        'fail',
-        `the linkage does not reach an input turn of ${p.turn}°: its loop no longer closes`,
-        'developable.reach',
-        { turn: p.turn },
-      );
-      return out;
-    }
-    if (limit != null)
-      f(
-        r.strain <= limit ? 'pass' : 'fail',
-        `turned ${p.turn}° at the input, the hinges see at most ${(r.strain * 100).toFixed(2)}% strain${r.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${r.strain <= limit ? ` (${(limit / r.strain).toFixed(2)} times)` : model.travel ? `: from ${model.travel[0].toFixed(1)}° to ${model.travel[1].toFixed(1)}°` : ''}`,
-        'developable.strain',
-        { turn: p.turn, strain: r.strain, limit },
-      );
+}
+// The hinges' strain, the gap between links and how far they stand out, at the input's turn (shape: 'tube' or 'cone')
+function turnFindings(f, p, model, material, o, shape) {
+  const r = model.at(p.turn),
+    limit = material?.strainLimit,
+    gap = o.clearance ?? 0.3;
+  if (!r) {
     f(
-      r.gap >= gap ? 'pass' : 'fail',
-      `links that are not joined stay ${r.gap.toFixed(2)} mm apart${r.gap >= gap ? '' : `, under ${gap} mm`}`,
-      'developable.gap',
-      { gap: r.gap, least: gap },
+      'fail',
+      `the linkage does not reach an input turn of ${p.turn}°: its loop no longer closes`,
+      'developable.reach',
+      {
+        turn: p.turn,
+      },
     );
-    const outs = Object.entries(r.out)
-        .filter(([, v]) => v > 1e-6)
-        .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm out`),
-      ins = Object.entries(r.in)
-        .filter(([, v]) => v > 1e-6)
-        .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm in`);
-    f(
-      'info',
-      `turned ${p.turn}°, ${[...outs, ...ins].join(', ') || 'nothing leaves the tube'}, taking ${r.torque.toFixed(1)} N·mm at the input`,
-      'developable.surface',
-      { out: r.out, in: r.in, torque: r.torque },
-    );
+    return;
   }
-  return out;
+  if (limit != null)
+    f(
+      r.strain <= limit ? 'pass' : 'fail',
+      `turned ${p.turn}° at the input, the hinges see at most ${(r.strain * 100).toFixed(2)}% strain${r.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${r.strain <= limit ? ` (${(limit / r.strain).toFixed(2)} times)` : model.travel ? `: from ${model.travel[0].toFixed(1)}° to ${model.travel[1].toFixed(1)}°` : ''}`,
+      'developable.strain',
+      { turn: p.turn, strain: r.strain, limit },
+    );
+  f(
+    r.gap >= gap ? 'pass' : 'fail',
+    `links that are not joined stay ${r.gap.toFixed(2)} mm apart${r.gap >= gap ? '' : `, under ${gap} mm`}`,
+    'developable.gap',
+    { gap: r.gap, least: gap },
+  );
+  const outs = Object.entries(r.out)
+      .filter(([, v]) => v > 1e-6)
+      .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm out`),
+    ins = Object.entries(r.in)
+      .filter(([, v]) => v > 1e-6)
+      .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm in`);
+  f(
+    'info',
+    `turned ${p.turn}°, ${[...outs, ...ins].join(', ') || `nothing leaves the ${shape}`}, taking ${r.torque.toFixed(1)} N·mm at the input`,
+    'developable.surface',
+    { out: r.out, in: r.in, torque: r.torque },
+  );
 }
 
 // ------------------------------------------------------------------------------------------------------- on a cone
@@ -394,12 +444,14 @@ function coneLayout(what, p) {
     refuse(
       'developable.input',
       `${what}: a cone four-bar is { radius, angle, wall, height, joints, hinge } (got ${said(p)})`,
+      { field: 'sizes', got: p },
     );
   const kap = p.angle;
   if (!(typeof kap === 'number' && kap > 0 && kap <= 60))
     refuse(
       'developable.angle',
       `${what}: angle is the cone's half-angle, above 0 and at most 60 degrees (got ${said(kap)}); at 0 it is a tube: tubeFourBar`,
+      { field: 'angle', got: kap },
     );
   const R = size(what, p, 'radius', { says: "the wall's middle radius at the bottom" }),
     H = size(what, p, 'height', { says: "the part's height" });
@@ -408,6 +460,7 @@ function coneLayout(what, p) {
     refuse(
       'developable.height',
       `${what}: ${H} mm up a ${kap}° cone takes its ${R} mm radius to ${top.toFixed(2)} mm, under a third: up to ${((2 * R) / 3 / Math.tan(kap * DEG)).toFixed(2)} mm tall`,
+      { field: 'height', got: H },
     );
   // the tube's checks, on the narrowest circle (the top), where the arcs are shortest and the web leaves the curve most
   const t = layoutOf(what, { ...p, radius: top, height: H });
@@ -470,20 +523,36 @@ const coneSign = (k) => {
  * how far each moving link stands out of the cone and in, and the least gap between links that are not joined; the
  * input's torque from the hinges' energy; the turn each way at the hinges' strain limit; and the grams. Each hinge is a web along a ruling, as long as the wall's slant
  * (H / cos κ) and bending as the tube's do (EI / l over its drawn length).
- * @param {ConeFourBar} p
+ * @param {ConeFourBar & { turn?: number }} p turn: the input's turn its findings are at, degrees
  * @param {{ E: number, strainLimit?: number, density?: number }} m
+ * @param {{ printer?: { line: number, layer: number, wall_min?: number, overhang?: number }, clearance?: number }} [o] printer: the
+ *   printer's values, so the findings check the webs in printed lines and the inside's lean against its overhang too; clearance: the least gap between
+ *   links (default 0.3)
  * @returns {{ hinge: { stiffness: number, length: number, width: number }, links: { input: number, coupler: number, output: number, ground: number },
  *   at: (input: number) => null | { turns: number[], strain: number, torque: number, out: Record<string, number>, in: Record<string, number>, gap: number },
- *   travel?: [number, number], grams?: number, volume: number }}
+ *   travel?: [number, number], grams?: number, volume: number, findings: import('./finding-type.mjs').Finding[] }}
+ *   findings: as coneFourBarFindings gives them (the print checks only with o.printer)
  *   links: each one's angle between its joints' axes, degrees (the spherical four-bar's link lengths); gap: the least
  *   distance between the wall middles of links not joined (input and output, coupler and ground), less a wall, mm; the
  *   rest as the tube's (tubeFourBarModel)
  */
-export function coneFourBarModel(p, m) {
+export function coneFourBarModel(p, m, o = {}) {
+  if (!o || typeof o !== 'object')
+    refuse(
+      'developable.input',
+      `coneFourBarModel: the options are an object { printer?, clearance? } (got ${said(o)})`,
+      {
+        field: 'o',
+        got: o,
+      },
+    );
   const what = 'coneFourBarModel',
     k = coneLayout(what, p);
   if (!(m && m.E > 0))
-    refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('developable.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   m = materialOf(what, m, { optional: true, code: 'developable.material' });
   const lEff = webLength(k),
     hinge = livingHingeModel({ flex: lEff, thickness: k.t, width: k.slant }, m),
@@ -542,7 +611,10 @@ export function coneFourBarModel(p, m) {
   }; // out of the cone's middle surface, square to it
   const at = (deg) => {
     if (!(typeof deg === 'number' && Number.isFinite(deg)))
-      refuse('developable.input', `${what}: at() takes the input's turn in degrees (got ${said(deg)})`);
+      refuse('developable.input', `${what}: at() takes the input's turn in degrees (got ${said(deg)})`, {
+        field: 'turn',
+        got: deg,
+      });
     const th = deg * DEG,
       s = conePose(k, th, sgn);
     if (!s) return null;
@@ -608,7 +680,7 @@ export function coneFourBarModel(p, m) {
     travel = [-reach(-1), reach(1)];
   }
   const volume = jscad.measurements.measureVolume(coneFourBar(p));
-  return {
+  const model = {
     hinge: { stiffness: K, length: lEff, width: k.slant },
     links: { input: link(0, 1), coupler: link(1, 2), output: link(2, 3), ground: link(3, 0) },
     at,
@@ -616,6 +688,7 @@ export function coneFourBarModel(p, m) {
     volume,
     ...(m.density ? { grams: (volume * m.density) / 1000 } : {}),
   };
+  return { ...model, findings: coneFindings(what, p, o.printer, m, model, o, o.printer != null) };
 }
 
 /**
@@ -682,71 +755,49 @@ export function coneFourBar(p) {
  * @param {ReturnType<typeof coneFourBarModel>} [model]
  * @param {{ clearance?: number }} [o] the least gap between links (default 0.3)
  * @returns {import('./finding-type.mjs').Finding[]}
+ * @deprecated coneFourBarModel(p, m, { printer }).findings gives the same; this stays for one release (issue #481)
  */
 export function coneFourBarFindings(p, printer, material, model, o = {}) {
-  const k = coneLayout('coneFourBarFindings', p);
-  printerOf('coneFourBarFindings', printer, { code: 'developable.printer', also: ['overhang'] });
+  return coneFindings('coneFourBarFindings', p, printer, material, model, o, true);
+}
+// The cone's findings: with printed, the printer is checked and the print checks made (coneFourBarFindings asks it);
+// without, only those that need no printer (a model given none)
+function coneFindings(what, p, printer, material, model, o, printed) {
+  const k = coneLayout(what, p);
+  if (printed) printerOf(what, printer, { code: 'developable.printer', also: ['overhang'] });
   if (material != null)
-    material = materialOf('coneFourBarFindings', material, {
+    material = materialOf(what, material, {
       optional: true,
       modulus: false,
       code: 'developable.material',
     });
-  const out = tubeFourBarFindings({ ...p, radius: k.R1, turn: undefined }, printer).filter(
-      (x) => x.code !== 'developable.direction',
-    ),
+  const out = printed
+      ? tubeFindings(
+          'tubeFourBarFindings',
+          { ...p, radius: k.R1, turn: undefined },
+          printer,
+          undefined,
+          undefined,
+          {},
+          true,
+        ).filter((x) => x.code !== 'developable.direction')
+      : [],
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
   f(
     'pass',
     "printed standing on its wide end, every hinge's axis runs up the wall: each bends within its layers, and the first layer is the whole ring",
     'developable.direction',
   );
-  const over = printer.overhang ?? 45,
-    kap = k.kap / DEG;
-  f(
-    kap <= over ? 'pass' : 'fail',
-    `the wall leans in ${kap}° as it rises, so its inside overhangs ${kap}° from vertical${kap <= over ? `, within the ${over}° it prints without supports` : `, past the ${over}° it prints without supports`}`,
-    'developable.overhang',
-    { lean: kap, limit: over },
-  );
-  if (p.turn != null && model) {
-    const r = model.at(p.turn),
-      limit = material?.strainLimit;
-    if (!r) {
-      f(
-        'fail',
-        `the linkage does not reach an input turn of ${p.turn}°: its loop no longer closes`,
-        'developable.reach',
-        { turn: p.turn },
-      );
-      return out;
-    }
-    if (limit != null)
-      f(
-        r.strain <= limit ? 'pass' : 'fail',
-        `turned ${p.turn}° at the input, the hinges see at most ${(r.strain * 100).toFixed(2)}% strain${r.strain <= limit ? ', within' : ', over'} ${material.name ?? 'its'} limit of ${(limit * 100).toFixed(2)}%${r.strain <= limit ? ` (${(limit / r.strain).toFixed(2)} times)` : model.travel ? `: from ${model.travel[0].toFixed(1)}° to ${model.travel[1].toFixed(1)}°` : ''}`,
-        'developable.strain',
-        { turn: p.turn, strain: r.strain, limit },
-      );
-    const gap = o.clearance ?? 0.3;
+  if (printed) {
+    const over = printer.overhang ?? 45,
+      kap = k.kap / DEG;
     f(
-      r.gap >= gap ? 'pass' : 'fail',
-      `links that are not joined stay ${r.gap.toFixed(2)} mm apart${r.gap >= gap ? '' : `, under ${gap} mm`}`,
-      'developable.gap',
-      { gap: r.gap, least: gap },
-    );
-    const outs = Object.entries(r.out)
-        .filter(([, v]) => v > 1e-6)
-        .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm out`),
-      ins = Object.entries(r.in)
-        .filter(([, v]) => v > 1e-6)
-        .map(([n, v]) => `the ${n} ${v.toFixed(2)} mm in`);
-    f(
-      'info',
-      `turned ${p.turn}°, ${[...outs, ...ins].join(', ') || 'nothing leaves the cone'}, taking ${r.torque.toFixed(1)} N·mm at the input`,
-      'developable.surface',
-      { out: r.out, in: r.in, torque: r.torque },
+      kap <= over ? 'pass' : 'fail',
+      `the wall leans in ${kap}° as it rises, so its inside overhangs ${kap}° from vertical${kap <= over ? `, within the ${over}° it prints without supports` : `, past the ${over}° it prints without supports`}`,
+      'developable.overhang',
+      { lean: kap, limit: over },
     );
   }
+  if (p.turn != null && model) turnFindings(f, p, model, material, o, 'cone');
   return out;
 }

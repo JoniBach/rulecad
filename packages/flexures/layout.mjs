@@ -25,6 +25,7 @@ import {
   flat,
   all,
 } from './plane.mjs';
+import { refuse } from '@rulecad/fea';
 
 // A joint's flexure placed: its shape, how its `to` end moves, and the model it carries (a generator's kind), or your
 // own shape and motion
@@ -33,7 +34,10 @@ function placed(n, j, place, height, material) {
   const kind = j.kind;
   if (!kind) {
     if (!j.shape || (!j.axis && !j.pivot))
-      throw new Error(`joint ${n}: give a flexure kind, or a shape and an axis or pivot`);
+      refuse('lamina.joint', `joint ${n}: give a flexure kind, or a shape and an axis or pivot`, {
+        field: `joints.${n}`,
+        got: j,
+      });
     const len = j.axis ? Math.hypot(...j.axis) : 1;
     return {
       shape: all(j.shape),
@@ -44,8 +48,9 @@ function placed(n, j, place, height, material) {
     };
   }
   if (!Object.hasOwn(KINDS, kind))
-    throw Object.assign(new Error(`joint ${n}: no flexure "${kind}": give one of ${Object.keys(KINDS).join(', ')}`), {
-      code: 'flexure.kind',
+    refuse('flexure.kind', `joint ${n}: no flexure "${kind}": give one of ${Object.keys(KINDS).join(', ')}`, {
+      field: `joints.${n}.kind`,
+      got: kind,
     }); // (only a kind in the registry: kinds.mjs)
   const params = { ...j.params, width: j.params?.width ?? height };
   let shape = moved(place, flat(KINDS[kind].shape(params)));
@@ -67,7 +72,11 @@ function placed(n, j, place, height, material) {
   // Pinned: a pin printed in place carries the load and the body turns about it; the flexure only springs it (a
   // pawl's), bent as the physics bends it, so the model of it alone (its travel, its stiffness) no longer holds
   if (j.pin) {
-    if (!(j.pin.d > 0) || !j.pin.at) throw new Error(`joint ${n}: a pin needs its diameter (d) and where it is (at)`);
+    if (!(j.pin.d > 0) || !j.pin.at)
+      refuse('lamina.joint', `joint ${n}: a pin needs its diameter (d) and where it is (at)`, {
+        field: `joints.${n}.pin`,
+        got: j.pin,
+      });
     motion = { pivot: j.pin.at };
     model = null;
     leafy = false;
@@ -194,11 +203,18 @@ function seatsOf(mech) {
 function jointsOf({ spec, parts, height, material }) {
   const joints = {};
   for (const [n, j] of Object.entries(spec.joints || {})) {
-    if (parts[n]) throw new Error(`joint "${n}" has a body's name`);
+    if (parts[n]) refuse('lamina.joint', `joint "${n}" has a body's name`, { field: `joints.${n}`, got: n });
     for (const end of ['from', 'to'])
       if (!parts[j[end]] || parts[j[end]].kind === 'flexure')
-        throw new Error(`joint ${n}: ${end} "${j[end]}" is not the ground or a body`);
-    if (j.to === 'ground') throw new Error(`joint ${n}: the ground doesn't move; join from it`);
+        refuse('lamina.joint', `joint ${n}: ${end} "${j[end]}" is not the ground or a body`, {
+          field: `joints.${n}.${end}`,
+          got: j[end],
+        });
+    if (j.to === 'ground')
+      refuse('lamina.joint', `joint ${n}: the ground doesn't move; join from it`, {
+        field: `joints.${n}.to`,
+        got: j.to,
+      });
     const place = mul(shift(j.at || [0, 0]), turn(rad(j.angle || 0)));
     const { shape, motion, model, params, leafy } = placed(n, j, place, height, material);
     joints[n] = {
@@ -223,20 +239,28 @@ function treeOf({ spec, parts, joints }) {
   const parent = {};
   for (const [n, j] of Object.entries(joints)) {
     if (parent[j.to])
-      throw new Error(`${j.to} hangs from two joints (${parent[j.to]} and ${n}): give it one, a guide is one joint`);
+      refuse(
+        'lamina.joint',
+        `${j.to} hangs from two joints (${parent[j.to]} and ${n}): give it one, a guide is one joint`,
+        { field: `joints.${n}.to`, got: j.to },
+      );
     parent[j.to] = n;
   }
   for (const [n, p] of Object.entries(parts))
     if (p.kind === 'body' && !parent[n])
-      throw new Error(`body ${n} isn't joined to anything: join it, or print it loose`);
+      refuse('lamina.joint', `body ${n} isn't joined to anything: join it, or print it loose`, {
+        field: `bodies.${n}`,
+        got: n,
+      });
   const follows = spec.follows || {};
   for (const [n, fo] of Object.entries(follows)) {
-    if (!joints[n]) throw new Error(`follows: no joint "${n}"`);
-    for (const b of fo.by || []) if (!parts[b]) throw new Error(`follows ${n}: no part "${b}"`);
+    if (!joints[n]) refuse('lamina.follows', `follows: no joint "${n}"`, { field: `follows.${n}`, got: n });
+    for (const b of fo.by || [])
+      if (!parts[b]) refuse('lamina.follows', `follows ${n}: no part "${b}"`, { field: `follows.${n}.by`, got: b });
   }
   for (const [s, v] of Object.entries(spec.states || {}))
     for (const k of Object.keys(v)) {
-      if (!joints[k]) throw new Error(`state ${s}: no joint "${k}"`);
+      if (!joints[k]) refuse('lamina.state', `state ${s}: no joint "${k}"`, { field: `states.${s}.${k}`, got: k });
     }
   return { parent, follows };
 }
@@ -258,7 +282,7 @@ export function layOut(mech) {
     ground: { kind: 'ground', shape: spec.groundRounded ? all(spec.ground) : rounded(all(spec.ground)) },
   }; // (a flooded frame isn't rounded again: its pockets are the moving parts' room, rounded already by the clearance)
   for (const [n, s] of Object.entries(spec.bodies || {})) {
-    if (parts[n]) throw new Error(`"${n}" is used twice`);
+    if (parts[n]) refuse('lamina.body', `"${n}" is used twice`, { field: `bodies.${n}`, got: n });
     parts[n] = { kind: 'body', shape: rounded(all(s)) };
   }
   mech.parts = parts;

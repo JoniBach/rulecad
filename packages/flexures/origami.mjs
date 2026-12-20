@@ -13,13 +13,13 @@
 // stops when the panels either side meet (its pinch). Units: mm, N, MPa; angles in degrees, as a pose's.
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
+import { refuse } from '@rulecad/fea';
 import { need, materialOf, strainVerdict, said } from './core.mjs';
 
 const { polygon, polyhedron } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
 
-const refuse = (code, text) => Object.assign(new Error(text), { code });
 const rad = (d) => (d * Math.PI) / 180,
   deg = (r) => (r * 180) / Math.PI;
 const sub = (a, b) => a.map((x, i) => x - b[i]),
@@ -39,19 +39,23 @@ const unit = (a) => {
 function check(what, p) {
   need(what, p, ['a', 'b']);
   if (!(typeof p.angle === 'number' && p.angle > 0 && p.angle < 90))
-    throw refuse(
-      'miura.angle',
-      `${what}: the facets' angle is between 0 and 90 degrees, not either (got ${said(p.angle)})`,
-    );
+    refuse('miura.angle', `${what}: the facets' angle is between 0 and 90 degrees, not either (got ${said(p.angle)})`, {
+      field: 'angle',
+      got: p.angle,
+    });
   for (const k of ['rows', 'columns'])
     if (!(Number.isInteger(p[k]) && p[k] >= 1))
-      throw refuse('miura.count', `${what}: ${k} is a whole number of facets, 1 or more (got ${said(p[k])})`);
+      refuse('miura.count', `${what}: ${k} is a whole number of facets, 1 or more (got ${said(p[k])})`, {
+        field: k,
+        got: p[k],
+      });
   if (p.hinge !== undefined) {
     need(`${what}: hinge`, p.hinge, ['flex', 'thickness']);
     if (!(p.thickness > p.hinge.thickness))
-      throw refuse(
+      refuse(
         'miura.web',
         `${what}: the web (${p.hinge.thickness} mm) is thinner than the panels (thickness ${said(p.thickness)} mm)`,
+        { field: 'hinge.thickness', got: p.hinge.thickness },
       );
   }
 }
@@ -113,9 +117,10 @@ export function miuraModel(p, m) {
   };
   const at = (fold) => {
     if (!(fold >= 0 && fold < 90))
-      throw refuse(
+      refuse(
         'miura.fold',
         `miuraModel: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (folded flat) (got ${said(fold)})`,
+        { field: 'fold', got: fold },
       );
     const v = vertsAt(p, rad(fold)),
       c = cell(p, rad(fold)),
@@ -228,12 +233,15 @@ const frustum = (lo, hi) =>
 export function miura(p, fold = 0) {
   check('miura', p);
   if (!p.hinge)
-    throw refuse('miura.web', 'miura: give its creases a hinge: { flex, thickness } (the web under each crease)');
+    refuse('miura.web', 'miura: give its creases a hinge: { flex, thickness } (the web under each crease)', {
+      field: 'hinge',
+      got: p.hinge,
+    });
   if (!(fold >= 0 && fold < 90))
-    throw refuse(
-      'miura.fold',
-      `miura: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (got ${said(fold)})`,
-    );
+    refuse('miura.fold', `miura: the fold is the facets' tilt, from 0 (flat) to under 90 degrees (got ${said(fold)})`, {
+      field: 'fold',
+      got: fold,
+    });
   const v = vertsAt(p, rad(fold)),
     h = p.thickness,
     { flex: l, thickness: t } = p.hinge,
@@ -309,17 +317,24 @@ function foldsK(n, R, h, phi) {
 // A Kresling cell's sides, radius, height and twist, refused in the name of what was asked for (the cell, or a tube)
 function checkCell(what, p) {
   if (!p || typeof p !== 'object')
-    throw refuse('kresling.input', `${what}: a Kresling cell is { sides, radius, height, twist } (got ${said(p)})`);
+    refuse('kresling.input', `${what}: a Kresling cell is { sides, radius, height, twist } (got ${said(p)})`, {
+      field: 'sizes',
+      got: p,
+    });
   const n = p.sides;
   if (!(Number.isInteger(n) && n >= 3 && n <= 12))
-    throw refuse('kresling.sides', `${what}: sides is a whole number from 3 to 12 (got ${said(n)})`);
+    refuse('kresling.sides', `${what}: sides is a whole number from 3 to 12 (got ${said(n)})`, {
+      field: 'sides',
+      got: n,
+    });
   need(what, p, ['radius', 'height']);
   const al = (2 * Math.PI) / n,
     phi0 = rad(p.twist);
   if (!(typeof p.twist === 'number' && phi0 > al / 2 && phi0 < Math.PI / 2 + al / 2))
-    throw refuse(
+    refuse(
       'kresling.twist',
       `${what}: twist is the top's turn, between ${(deg(al) / 2).toFixed(1)} and ${(90 + deg(al) / 2).toFixed(1)} degrees for ${n} sides (half a side's turn to a quarter turn past it; got ${said(p.twist)})`,
+      { field: 'twist', got: p.twist },
     );
 }
 /**
@@ -413,7 +428,10 @@ export function kreslingModel(p, m) {
     };
     out.at = (h) => {
       if (!(typeof h === 'number' && h > 0))
-        throw refuse('kresling.height', `kreslingModel: a height is above 0 mm (got ${said(h)})`);
+        refuse('kresling.height', `kreslingModel: a height is above 0 mm (got ${said(h)})`, {
+          field: 'height',
+          got: h,
+        });
       const phi = best(h),
         e = 1e-5 * h0,
         energy = U(h, phi),
@@ -458,29 +476,38 @@ export function kreslingModel(p, m) {
 
 function checkW(what, p) {
   if (!p || typeof p !== 'object')
-    throw refuse(
+    refuse(
       'waterbomb.input',
       `${what}: a waterbomb is { sides, radius, thickness, hinge: { flex, thickness } } (got ${said(p)})`,
+      { field: 'sizes', got: p },
     );
   if (!(Number.isInteger(p.sides) && p.sides >= 3 && p.sides <= 8))
-    throw refuse('waterbomb.sides', `${what}: sides is a whole number from 3 to 8 (got ${said(p.sides)})`);
+    refuse('waterbomb.sides', `${what}: sides is a whole number from 3 to 8 (got ${said(p.sides)})`, {
+      field: 'sides',
+      got: p.sides,
+    });
   need(what, p, ['radius', 'thickness']);
   if (!p.hinge || typeof p.hinge !== 'object')
-    throw refuse('waterbomb.web', `${what}: give its creases a hinge: { flex, thickness } (the web under each crease)`);
+    refuse('waterbomb.web', `${what}: give its creases a hinge: { flex, thickness } (the web under each crease)`, {
+      field: 'hinge',
+      got: p.hinge,
+    });
   need(`${what}: hinge`, p.hinge, ['flex', 'thickness']);
   if (!(p.thickness > p.hinge.thickness))
-    throw refuse(
+    refuse(
       'waterbomb.web',
       `${what}: the web (${p.hinge.thickness} mm) is not thinner than the panels (thickness ${p.thickness} mm)`,
+      { field: 'hinge.thickness', got: p.hinge.thickness },
     );
   // each panel, set back half a web from its two creases and sloped back at 45°, must keep some of its face
   const n = p.sides,
     inr = (p.radius * Math.cos(Math.PI / n) * Math.sin(Math.PI / n)) / (1 + Math.sin(Math.PI / n)),
     back = p.hinge.flex / 2 + (p.thickness - p.hinge.thickness);
   if (!(back < 0.8 * inr))
-    throw refuse(
+    refuse(
       'waterbomb.panel',
       `${what}: the panels, set back ${back.toFixed(2)} mm from their creases (half the web and the panels' slope), leave next to nothing of each ${(2 * inr).toFixed(2)} mm sector: a bigger radius, a narrower web or thinner panels`,
+      { field: 'radius', got: p.radius },
     );
 }
 
@@ -538,9 +565,10 @@ export function waterbombModel(p, m, o = {}) {
   const pinch = deg(Math.PI - 2 * Math.max(Math.atan(t / l), Math.atan((h - t / 2) / (l / 2 + h - t))));
   const at = (fold) => {
     if (!(typeof fold === 'number' && fold >= 0 && fold <= end + 1e-9))
-      throw refuse(
+      refuse(
         'waterbomb.fold',
         `waterbombModel: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (the side creases hanging straight down) (got ${said(fold)})`,
+        { field: 'fold', got: fold },
       );
     const { em, c, m: s } = waterbombAt(n, rad(Math.min(fold, end))),
       nrm = (a, b) => unit(cross(a, b)),
@@ -651,9 +679,10 @@ export function waterbomb(p, fold = 0) {
     rise = h - t,
     end = deg(waterbombEnd(n));
   if (!(typeof fold === 'number' && fold >= 0 && fold <= end + 1e-9))
-    throw refuse(
+    refuse(
       'waterbomb.fold',
       `waterbomb: the fold is the corner creases' droop, from 0 (flat) to ${end.toFixed(2)} degrees (got ${said(fold)})`,
+      { field: 'fold', got: fold },
     );
   const { c, m: s } = waterbombAt(n, rad(Math.min(fold, end))),
     parts = [];
@@ -713,23 +742,26 @@ export function waterbomb(p, fold = 0) {
 
 function checkKT(what, p) {
   if (!p || typeof p !== 'object')
-    throw refuse(
+    refuse(
       'kresling.input',
       `${what}: a Kresling tube is { sides, radius, height, twist, wall, panel: { thickness }, hinge: { flex } } (got ${said(p)})`,
+      { field: 'sizes', got: p },
     );
   checkCell(what, p);
   need(what, p, ['radius', 'height', 'wall']);
   if (!p.panel || !p.hinge)
-    throw refuse(
+    refuse(
       'kresling.web',
       `${what}: give the panels' thickness (panel: { thickness }) and each crease's web (hinge: { flex })`,
+      { field: p.panel ? 'hinge' : 'panel', got: p.panel ? p.hinge : p.panel },
     );
   need(`${what}: panel`, p.panel, ['thickness']);
   need(`${what}: hinge`, p.hinge, ['flex']);
   if (!(p.panel.thickness > p.wall))
-    throw refuse(
+    refuse(
       'kresling.web',
       `${what}: the panels (${p.panel.thickness} mm) are not thicker than the wall, the creases' web (${p.wall} mm)`,
+      { field: 'panel.thickness', got: p.panel.thickness },
     );
   const cap = p.cap ?? 1.2,
     rim = p.rim ?? 2;
@@ -823,9 +855,10 @@ export function kreslingTube(p) {
         dot(cross(sub(hi[1], hi[0]), sub(hi[2], hi[0])), nm) > 1 &&
         [0, 1, 2].every((j) => dot(sub(hi[(j + 1) % 3], hi[j]), sub(q[(j + 1) % 3], q[j])) > 0)
       ))
-        throw refuse(
+        refuse(
           'kresling.panel',
           `kreslingTube: the panels, set back from their creases by the web and sloped back 3:1 over ${n2f(rise)} mm, leave next to nothing of their triangles: a bigger tube, narrower webs or thinner panels`,
+          { field: 'panel.thickness', got: p.panel?.thickness },
         );
       parts.push(
         prism3(

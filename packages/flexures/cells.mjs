@@ -9,13 +9,11 @@
 // free. Units: mm, N, MPa.
 import { beamSystem, equilibrium } from './beams.mjs';
 import { snapCurve } from './bistables.mjs';
+import { refuse } from '@rulecad/fea';
 import { materialOf, strainVerdict, said } from './core.mjs';
 import { size } from './pivots.mjs';
 
 /** @returns {never} */
-const refuse = (code, text) => {
-  throw Object.assign(new Error(`${code}: ${text}`), { code });
-};
 
 /**
  * @typedef {{ length: number, rise: number, thickness: number, width: number, gap?: number }} CurvedBeams
@@ -25,7 +23,10 @@ const refuse = (code, text) => {
  */
 function archOf(what, p) {
   if (!p || typeof p !== 'object')
-    refuse('cell.input', `${what}: give the arch as { length, rise, thickness, width } (got ${said(p)})`);
+    refuse('cell.input', `${what}: give the arch as { length, rise, thickness, width } (got ${said(p)})`, {
+      field: 'sizes',
+      got: p,
+    });
   const L = size(what, p, 'length', { says: 'the span between the clamped ends' }),
     h = size(what, p, 'rise', { says: "the arch's height at the middle" }),
     t = size(what, p, 'thickness', { says: "each beam's thickness" }),
@@ -35,6 +36,7 @@ function archOf(what, p) {
     refuse(
       'cell.rise',
       `${what}: a rise of ${h} mm is over a fifth of the ${L} mm span: a shallow arch is modelled, up to ${(0.2 * L).toFixed(2)} mm`,
+      { field: 'rise', got: h },
     );
   return { L, h, t, w, g, sw: Math.max(2 * t, 2) };
 }
@@ -55,12 +57,18 @@ export function curvedCellModel(p, m, o = {}) {
   const what = 'curvedCellModel',
     { L, h, t, w, g, sw } = archOf(what, p);
   if (!(m && m.E > 0))
-    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   m = materialOf(what, m, { optional: true, code: 'cell.material' });
   const steps = o.steps ?? 60,
     to = o.to ?? 2.2 * h;
   if (!(Number.isInteger(steps) && steps >= 10))
-    refuse('cell.steps', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('cell.steps', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const e = g / 2 + t / 2,
     y = (x) => (h / 2) * (1 - Math.cos((2 * Math.PI * x) / L)),
     Lh = L / 2 - sw / 2,
@@ -170,21 +178,29 @@ export function balancedCellModel(p, m, o = {}) {
   const what = 'balancedCellModel';
   archOf(what, p); // its sizes and material refused in its own name before the cell is worked out
   if (!(m && m.E > 0))
-    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
+    refuse('cell.material', `${what}: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`, {
+      field: 'material.E',
+      got: m?.E,
+    });
   const cell = curvedCellModel(p, m, { steps: o.steps ?? 80 });
   if (!cell.negative)
     refuse(
       'cell.negative',
       `${what}: these beams have no negative stiffness to balance (rise over thickness ${cell.Q.toFixed(2)}): a higher rise, or thinner beams`,
+      { field: 'rise', got: p.rise },
     );
   const k = o.spring ?? -cell.negative.least,
     within = o.within ?? 0.1;
   if (!(typeof k === 'number' && k > 0))
-    refuse('cell.spring', `${what}: spring is the positive spring's stiffness, above 0 N/mm (got ${said(o.spring)})`);
+    refuse('cell.spring', `${what}: spring is the positive spring's stiffness, above 0 N/mm (got ${said(o.spring)})`, {
+      field: 'spring',
+      got: o.spring,
+    });
   if (!(typeof within === 'number' && within > 0 && within < 1))
     refuse(
       'cell.within',
       `${what}: within is a share of the spring's stiffness, between 0 and 1 (got ${said(o.within)})`,
+      { field: 'within', got: o.within },
     );
   const curve = cell.curve.map((c) => ({ push: c.push, force: c.force + k * c.push, slope: c.slope + k }));
   // the run of steps round the most negative slope whose slope stays within the band
