@@ -347,6 +347,15 @@ test('placementChecks (sameAsSource): pcb.placement, with the distance, and pcb.
   assert.equal(far.values.distance, 4);
   assert.deepEqual(coded(shaped(placementChecks({ parts: [u1, { ...c1, x: 1 }] }, [rule]))), ['pass pcb.placement']);
   assert.deepEqual(coded(record(shaped(placementChecks({ parts: [u1] }, [rule])))), ['fail pcb.placement.missing']);
+  // (an anchor with no such pin leaves no distance to give: null, not Infinity, which JSON can't hold)
+  const [none] = shaped(placementChecks({ parts: [u1, c1] }, [{ ...rule, pin: '9' }]));
+  assert.deepEqual([none.code, none.values.distance], ['pcb.placement', null]);
+});
+
+test('makeable: a board with no size gives null for it, not NaN', async () => {
+  const [f] = await alone('makeable', [], { board: { width: NaN } });
+  await is([f], ['fail pcb.makeable']);
+  assert.deepEqual([f.values.width, f.values.height], [null, 20]);
 });
 
 test("pcb's README lists every code beside its check, and no code the checks don't give", () => {

@@ -4,5 +4,5 @@
   "code": "pcb.outline",
   "level": "pass",
   "text": "all 3 pads and holes inside it",
-  "must_not": ["pcb.makeable", "pcb.outline", "pcb.drc"]
+  "must_not": ["pcb.makeable", "pcb.outline", "pcb.drc", "pcb.drill", "pcb.drill.unsized", "pcb.ring", "pcb.routed", "pcb.kicad"]
 }

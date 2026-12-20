@@ -2184,7 +2184,15 @@ export function placementChecks(circuit, rules = circuit.placement || learnPlace
           'fail',
           'pcb.placement',
           `placement: ${r.part} is ${mm(d)} mm from ${r.anchor} pin ${r.pin} (${r.net}): at most ${mm(r.max)} (${mm(r.source)} on the source)`,
-          { part: r.part, anchor: r.anchor, pin: r.pin, net: r.net, distance: r4(d), max: r.max, source: r.source },
+          {
+            part: r.part,
+            anchor: r.anchor,
+            pin: r.pin,
+            net: r.net,
+            distance: measured(d),
+            max: r.max,
+            source: r.source,
+          },
         ),
       );
   }
@@ -2821,6 +2829,9 @@ const mm = (x) => String(Number(x.toFixed(3))); // 0.30000000000000004 reads as 
 // same whatever the words say; the README lists them beside each check) and the numbers behind it (values: lengths in
 // mm, to the micron)
 const finding = (level, code, text, values = {}) => ({ level, text, code, values });
+// A length for values: to the micron, or null where there is none to give (no pad to measure to, a board with no size),
+// as JSON can't hold Infinity or NaN
+const measured = (x) => (Number.isFinite(x) ? r4(x) : null);
 export { viaHoleGaps }; // (in circuit.mjs, which repairs by it)
 
 // A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
@@ -3471,8 +3482,8 @@ function makeable({ json, board, edgeHoles, holeName }) {
   return broken.length
     ? [
         finding('fail', 'pcb.makeable', `the board can't be made as drawn: ${broken.join('; ')}`, {
-          width: board.width ?? null,
-          height: board.height ?? null,
+          width: measured(board.width),
+          height: measured(board.height),
           edge_holes: edgeHoles.length,
           named_twice: [...new Set(twice)],
         }),
