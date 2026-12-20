@@ -11,14 +11,19 @@
 //          sum: 2.4 + x1c.hole_comp), whose rule says it is a pilot, a clearance, an insert's or a nut's hole, a
 //          counterbore or a countersink, or speaks of a hole or bore and a screw or bolt together (a typed 2.9
 //          "self-tapping pilot", "the hole the lid's screw cuts its thread in")
-// and in code (a workspace project's .js and .mjs, and every package's but rules' and fixings', where screw sizes live):
-//   code   a size from 1.4 to 13 mm across typed as a radius or a diameter (cylinder({ radius: 1.25 })), comments and
-//          text left out
+// and in code (a workspace project's .js and .mjs, every package's but rules' and fixings', where screw sizes live, and
+// the documents' own demos in docs/src; a minified library, three.min.js, left out):
+//   code   a size from 1.4 to 13 mm across, comments and text left out, typed as a radius or a diameter
+//          (cylinder({ radius: 1.25 })), as r or d in a call that makes a round or a hole (cylinder({ r: 1.25 }),
+//          hole({ d: 2.9 })), as a default parameter (radius = 1.25), in a name or a key that says it is a hole
+//          (const pilot_d = 2.5, a table's clearance: 3.4), or held in any other name and read as a radius or a
+//          diameter (const SMALL = 2.5, then radius: SMALL / 2; (r = 1.25) => cylinder({ r }))
 //   table  a thread set imported by a package other than rules and fixings: a private screw table
 // A variable an object's design passes into a v.fixings call (v.fixings.hole('M3', { depth: v.pilot_depth })) is
-// counted as moved, judged one by one: a mention of v.fixings elsewhere in the design, a comment included, moves no
-// other variable. A document's JSON block for an object whose design, in the same section, reads v.fixings is passed
-// over whole (a document's design is an illustration, read in its section).
+// counted as moved, judged one by one, whether passed directly, through names the design gives it (as many deep as
+// it likes) or taken apart from v (const { thick } = v; const { fixings: f } = v calls it too): a mention of v.fixings elsewhere in the design, a comment
+// included, moves no other variable. A document's JSON block for an object whose design, in the same section, reads
+// v.fixings is passed over whole (a document's design is an illustration, read in its section).
 //
 //   node scripts/fixings-inventory.mjs            the count by place, then the total
 //   node scripts/fixings-inventory.mjs --list     every variable counted, by place
@@ -207,56 +212,170 @@ function bracketed(code, i) {
 }
 
 /**
- * The variables a design passes into a v.fixings call: each v.<name> written in its arguments, directly or through a
- * name the design gave it (const t = v.thick, then v.fixings.hole('M3', { depth: t })). A name bound to v.fixings
- * (const f = v.fixings) calls it too. Comments and strings are left out.
+ * The variables a design passes into a v.fixings call: each v.<name> written in its arguments, directly or through
+ * names the design gave it, as many deep as it likes (const t = v.thick, u = t + 1, then v.fixings.hole('M3',
+ * { depth: u })), or taken apart from v (const { thick, pilot: p } = v). A name bound to v.fixings
+ * (const f = v.fixings, const { fixings: f } = v) calls it too. Comments and strings are left out.
  * @param {string} js an object's design (.js) @returns {Set<string>} the variables' names
  */
 export function fixingsInputs(js) {
   const code = codeOnly(js),
     callers = ['v\\.fixings'],
-    locals = new Map(),
+    locals = new Map(), // each name the design gives: the variables (v.<name>) and the other names its value reads
     out = new Set();
-  for (const m of code.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*v\.fixings\b(?!\s*\.)/g)) callers.push(m[1]);
+  const give = (name, vars, names = []) => {
+    const was = locals.get(name) || { vars: [], names: [] };
+    locals.set(name, { vars: [...was.vars, ...vars], names: [...was.names, ...names] });
+  };
+  for (const m of code.matchAll(/(?:\b(?:const|let|var)\s+|,\s*)(\w+)\s*=\s*v\.fixings\b(?!\s*\.)/g))
+    callers.push(m[1]);
+  // (a name given a value: const t = v.thick, u = t + 1; each name in the value is followed later)
   for (const m of code.matchAll(/(?:\b(?:const|let|var)\s+|,\s*)(\w+)\s*=(?![=>])([^,;\n]*)/g))
-    locals.set(
+    give(
       m[1],
-      [...m[2].matchAll(/\bv\.(\w+)/g)].map((x) => x[1]),
+      [...m[2].matchAll(/(?<![\w.$])v\.(\w+)/g)].map((x) => x[1]),
+      [...m[2].matchAll(/(?<![\w.$])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((x) => x[1]).filter((x) => x !== m[1]),
     );
+  // (names taken apart from v: const { thick, pilot_d: p, height = 3 } = v)
+  for (const m of code.matchAll(/\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*v\b(?!\s*\.)/g))
+    for (const part of m[1].split(',')) {
+      const p = part.match(/^\s*([\w$]+)\s*(?::\s*([\w$]+))?/);
+      // (const { fixings: f } = v names a caller, as const f = v.fixings does)
+      if (p && p[1] === 'fixings') callers.push(p[2] || p[1]);
+      else if (p) give(p[2] || p[1], [p[1]]);
+    }
+  // every variable a name reads, through as many names as lead to it
+  const reads = (name, seen = new Set()) => {
+    if (seen.has(name) || !locals.has(name)) return [];
+    seen.add(name);
+    const l = locals.get(name);
+    return [...l.vars, ...l.names.flatMap((n) => reads(n, seen))];
+  };
   const call = new RegExp(`(?<![\\w.])(?:${callers.join('|')})(?:\\s*\\.\\s*\\w+)+\\s*\\(`, 'g');
   for (const m of code.matchAll(call)) {
     const args = bracketed(code, m.index + m[0].length - 1);
     for (const x of args.matchAll(/(?<![\w.])v\.(\w+)/g)) if (x[1] !== 'fixings') out.add(x[1]);
     // (a name read in the arguments, not an object's key: { d: 3 } passes no local named d)
     for (const x of args.matchAll(/(?<![\w.$])([A-Za-z_$][\w$]*)(?![\w$])(?!\s*:)/g))
-      for (const name of locals.get(x[1]) || []) out.add(name);
+      for (const name of reads(x[1])) out.add(name);
   }
   return out;
 }
 
-// A hole from 1.4 to 13 mm across typed as a radius or a diameter, in code: radius: 1.25 (2.5 across), diameter: 3 + gap,
-// or a diameter halved, radius: 2.9 / 2 (a figure times or over anything else is worked out, not typed)
-const CODE_SIZE =
-  /(?<![\w.$])(radius|diameter)\s*:\s*(\d+(?:\.\d+)?|\.\d+)(?![\w.])(\s*\/\s*2(?![\w.]))?(?=\s*(?:[,})\]\n+-]|$))/g;
+// A figure typed in code, and what may follow it: nothing, or a halving (2.9 / 2) before the end of the value or a sum
+// (a figure times or over anything else is worked out, not typed)
+const FIGURE = String.raw`(\d+(?:\.\d+)?|\.\d+)(?![\w.])(\s*\/\s*2(?![\w.]))?(?=\s*(?:[,;})\]\n+-]|$))`;
+// A name for a hole's size: a radius or a diameter written out, or a hole word alone or with a size after it (pilot,
+// clearance, pilot_d, holeRadius, tap_dia). A depth or a length (pilot_depth) is no size across; tap alone is the work
+// of tapping (a time), not a size.
+const SIZE_NAME =
+  /^(?:dia|radius|diameter|(?:[a-z]+_?)?(?:(?:pilot|clearance|insert|hole|counterbore|countersink)(?:_?(?:d|r|dia|diameter|radius|size))?|tap(?:ped)?_?(?:d|r|dia|diameter|radius|size)))$/i;
+// The short names, r and d: a size only as a key in a call that makes a round shape or a hole (cylinder({ r: 1.25 }),
+// hole({ d: 2.9 })), or when a figure held in one is read as a radius or a diameter. Elsewhere they are a figure's
+// decimal places (toFixed(d)), a side (r: right) or a loop's count.
+const SHORT_NAME = /^[rd]$/;
+// A call makes a round or a hole when a word of its name says so (cylinder, cylinderElliptic, drillHole, pilot_hole):
+// whole words, so spin, string or discard are not read as pin, ring or disc
+const ROUND_WORD =
+  /^(?:cylinders?|circles?|holes?|bores?|discs?|disks?|rings?|pins?|pegs?|boss(?:es)?|pilots?|clearances?|counterbores?|countersinks?|counter|sinks?|taps?)$/i;
+const roundName = (call) => call.split(/[_$]|(?<=[a-z0-9])(?=[A-Z])/).some((w) => ROUND_WORD.test(w));
+// Of the names, the ones that give a radius, half the hole across: r, radius, pilot_r, holeRadius, pilotR
+const isRadius = (name) => /(?:^r|_r|radius)$/i.test(name) || /[a-z0-9]R$/.test(name);
+// A name given a value in code (const r = 1.25, let a = 2, b = 3), a default parameter ((radius = 1.25) =>) or a
+// default in a name taken apart ({ pin = 1.75 } = p): its name, = and the figure, the name not a member's (o.r = 1)
+const BINDING = new RegExp(String.raw`(?<![\w.$])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*` + FIGURE, 'g');
+// An object's key typed with a figure (radius: 1.25, d: 2.9, clearance: 3.4)
+const KEY = new RegExp(String.raw`(?<![\w.$])([A-Za-z_$][\w$]*)\s*:\s*` + FIGURE, 'g');
+// An object's key reading a name, alone or halved (radius: PILOT / 2)
+const KEY_NAME =
+  /(?<![\w.$])([A-Za-z_$][\w$]*)\s*:\s*([A-Za-z_$][\w$]*)(?![\w$.(])(\s*\/\s*2(?![\w.]))?(?=\s*(?:[,;})\]\n+-]|$))/g;
+
+// The innermost bracket open round the place i in code ('{' for the r in cylinder({ r })), or ''
+function openerOf(code, i) {
+  let depth = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    const c = code[j];
+    if (c === ')' || c === '}' || c === ']') depth++;
+    else if (c === '(' || c === '{' || c === '[') {
+      if (depth === 0) return c;
+      depth--;
+    }
+  }
+  return '';
+}
+
+// The name of the call whose brackets hold the place i in code, as written ('cylinder' for the r in
+// cylinder({ r: 1 }), 'v.fixings.hole' for the d in v.fixings.hole('M3', { d: 3 })), or ''
+function callAround(code, i) {
+  let depth = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    const c = code[j];
+    if (c === ')' || c === '}' || c === ']') depth++;
+    // (an object or a list the place is in, at depth 0: go on out to the call round it)
+    else if (c === '{' || c === '[') depth = Math.max(0, depth - 1);
+    else if (c === '(') {
+      if (depth === 0) return code.slice(0, j).match(/((?:[\w$]+\s*\.\s*)*[\w$]+)\s*$/)?.[1] || '';
+      depth--;
+    }
+  }
+  return '';
+}
 
 /**
- * The screw-sized figures a piece of code types as a radius or a diameter, comments and text left out.
- * @param {string} js @returns {{ name: string, value: number, line: number }[]} name: as written (radius: 1.25)
+ * The screw-sized figures a piece of code types as a hole's size, comments and text left out: an object's key or a
+ * name that says it is a radius, a diameter or a hole (radius: 1.25, clearance: 3.4, a default parameter radius = 1.25,
+ * const pilot_d = 2.5), a short key in a call that makes a round shape (cylinder({ r: 1.25 }), hole({ d: 2.9 })), or a
+ * figure held in a name of any other kind and read as a radius or a diameter (const PILOT = 2.5, then
+ * radius: PILOT / 2). A figure held in a name is counted once, on the line that types it, however often it is read.
+ * @param {string} js @returns {{ name: string, value: number, line: number }[]} name: as written (radius: 1.25,
+ *   radius = 1.25, radius: PILOT / 2); value: the figure typed
  */
 export function codeSizes(js) {
   const code = codeOnly(js),
-    out = [];
-  for (const m of code.matchAll(CODE_SIZE)) {
-    const value = Number(m[2]),
-      across = m[1] === 'radius' && !m[3] ? 2 * value : value; // (the hole's size across: radius: 1.25 is a 2.5 mm hole)
-    if (inRange(across))
-      out.push({
-        name: `${m[1]}: ${m[2]}${m[3] ? ' / 2' : ''}`,
-        value,
-        line: code.slice(0, m.index).split('\n').length,
-      });
+    out = [],
+    held = new Map(); // each name that says nothing of holes, its figures on their own: const PILOT = 2.5
+  const lineOf = (i) => code.slice(0, i).split('\n').length;
+  // the hole's size across, which is what the range is for: radius: 1.25 is a 2.5 mm hole
+  const across = (name, value, halved) => (isRadius(name) && !halved ? 2 * value : value);
+  const add = (name, value, halved, at, written) => {
+    if (inRange(across(name, value, halved))) out.push({ name: written, value, line: lineOf(at) });
+  };
+  const written = (m, sep) => `${m[1]}${sep}${m[2]}${m[3] ? ' / 2' : ''}`;
+  for (const m of code.matchAll(BINDING)) {
+    if (SIZE_NAME.test(m[1])) add(m[1], Number(m[2]), m[3], m.index, written(m, ' = '));
+    // (held only when the figure stands alone: const w = 1.9 + 2 * 2.2 is worked out)
+    else if (!m[3] && /^\s*(?:[,;})\]\n]|$)/.test(code.slice(m.index + m[0].length)))
+      held.set(m[1], [...(held.get(m[1]) || []), { value: Number(m[2]), at: m.index }]);
   }
-  return out;
+  // (a short key in a v.fixings call is none of its options: the thread sizes the hole)
+  const roundCall = (at) => {
+    const call = callAround(code, at);
+    return roundName(call.split('.').pop()) && !/\bfixings\s*\./.test(call);
+  };
+  const sizeKey = (name, at) => SIZE_NAME.test(name) || (SHORT_NAME.test(name) && roundCall(at));
+  for (const m of code.matchAll(KEY))
+    if (sizeKey(m[1], m.index)) add(m[1], Number(m[2]), m[3], m.index, written(m, ': '));
+  const read = new Set();
+  for (const m of code.matchAll(KEY_NAME)) {
+    const all = held.get(m[2]);
+    if (!all || !sizeKey(m[1], m.index)) continue;
+    // (the figure read is the one given last before it, or the first given after it in a function further down)
+    const h = all.findLast((b) => b.at < m.index) || all[0];
+    if (read.has(h) || !inRange(across(m[1], h.value, m[3]))) continue;
+    read.add(h);
+    out.push({ name: written(m, ': '), value: h.value, line: lineOf(h.at) });
+  }
+  // (a key written short, reading a name of the same spelling: const r = 1.25 or (r = 1.25) =>, then cylinder({ r }))
+  for (const m of code.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)(?=\s*[,}])/g)) {
+    const at = m.index + m[0].length - m[1].length,
+      all = held.get(m[1]);
+    if (!all || openerOf(code, at) !== '{' || !sizeKey(m[1], at)) continue;
+    const h = all.findLast((b) => b.at < at) || all[0];
+    if (read.has(h) || !inRange(across(m[1], h.value, false))) continue;
+    read.add(h);
+    out.push({ name: `{ ${m[1]} }`, value: h.value, line: lineOf(h.at) });
+  }
+  return out.sort((a, b) => a.line - b.line);
 }
 
 const ARM = 'examples/bench/projects/arm/objects/',
@@ -437,6 +556,47 @@ export const DELIBERATE = [
     "A picture of a bought levelling foot's threaded stem, drawn for the frame's view: never a hole a printed part gets",
     'packages/frames/bought.mjs',
   ),
+  // Found when the inventory began reading short keys, default parameters, figures held in a name and the documents'
+  // demos (Hardening 10.110, #873): rounds, knobs, bosses and pins of filament, no screw's hole. Kept as they are so
+  // that no printed size moves.
+  ...keep(
+    'radius: knobR',
+    "The round knob on the bistable's strip that the frame's catch rides over: a shape, whose size the catch's hole follows with a fit, not a screw's hole",
+    'packages/flexures/bistables.mjs',
+  ),
+  ...keep(
+    'radius: r',
+    "A round where the post's inner side meets the frame's top, so no inside corner is square: a fillet, not a hole",
+    'packages/flexures/bistables.mjs',
+  ),
+  ...keep(
+    'radius: fr',
+    'A round at the foot of each anchor block of the click mechanism, so no inside corner is square: a fillet, not a hole',
+    'packages/flexures/clicks.mjs',
+  ),
+  ...keep(
+    'radius: boss',
+    "The boss round the crank joint of constantForce, a default an option can change: the plastic round a pin's hole, not the hole",
+    'packages/flexures/core.mjs',
+  ),
+  {
+    ...keep(
+      'radius: pin / 2',
+      'The hole for a pin of 1.75 mm filament through constantForce and ratchetWheel, a default an option can change: no screw goes in it, so no thread set has a figure for it',
+      'packages/flexures/core.mjs',
+    )[0],
+    count: 2,
+  },
+  ...keep(
+    'radius: peg / 2',
+    'The live page of @rulecad/fit shows a 5 mm peg in a hole to measure the gap between them: a plain peg, no screw',
+    'docs/src/demos/fit.mjs',
+  ),
+  ...keep(
+    'radius: 2.5',
+    'The live page of @rulecad/model-link cuts a row of 5 mm holes in a tag to have a model to pack into a link: a picture, no screw goes in them',
+    'docs/src/demos/model-link.mjs',
+  ),
 ];
 
 // Files that import thread sets by name and are no screw table: a generated catalogue of every rule set a package
@@ -587,10 +747,13 @@ export function placeOf(f) {
   if (!f.startsWith('packages/rules/') && (m = f.match(/^((?:.*\/)?rules)\/[^/]+\.json$/)))
     return { read: 'rules', place: m[1] };
   if (/\.md$/.test(f)) return { read: 'document', place: f };
-  if (!/\.m?js$/.test(f) || isTest(f) || isSizeTable(f)) return null;
+  // (a minified copy of another library, three.min.js, is no design's code)
+  if (!/\.m?js$/.test(f) || /\.min\.js$/.test(f) || isTest(f) || isSizeTable(f)) return null;
   if ((m = f.match(/^packages\/([^/]+)\//)))
     return { read: /\.mjs$/.test(f) ? 'package' : 'code', place: `packages/${m[1]}` };
   if ((m = f.match(/^((?:.*\/)?projects\/[^/]+)\//))) return { read: 'code', place: m[1] };
+  // (the documents' own pages and demos, read as a package is: what a reader copies from them is a design)
+  if (f.startsWith('docs/src/')) return { read: 'package', place: 'docs/src' };
   return null;
 }
 
