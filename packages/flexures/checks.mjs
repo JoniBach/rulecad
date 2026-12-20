@@ -131,6 +131,77 @@ function frameSolver({ g, fill, material, height, fixed }) {
 }
 const FRAME_BATCH = 16; // the frame's moments solved at a time
 
+/**
+ * Where the frame's plate is held, and whether that is only a spot: the cells both frame and grip, the box round them,
+ * how far across it is (its diagonal, mm) and its middle. A plate held at a spot, small beside the frame (under a tenth
+ * of its longest side), turns about it under load, so the solve gives a bend of that spot, not of the frame. In the
+ * plane, a hold over a length (a strip along the back wall) holds the plate from turning as well as one over an area,
+ * so a long, thin hold is not a spot.
+ * @param {ArrayLike<number>} held each cell's share of the grip
+ * @param {ArrayLike<number>} fill each cell's share of the frame
+ * @param {{ cells: number }} g the plate's grid
+ * @param {number} nx cells across
+ * @param {number} x0 the grid's left edge (mm)
+ * @param {number} y0 the grid's bottom edge (mm)
+ * @param {number} side a cell's side (mm)
+ * @param {number} size the frame's longest side (mm)
+ * @returns {{ cells: number, across: number, at: number[], spot: boolean }}
+ */
+export function holdOf(held, fill, g, nx, x0, y0, side, size) {
+  let cells = 0,
+    lo = [Infinity, Infinity],
+    hi = [-Infinity, -Infinity];
+  for (let e = 0; e < g.cells; e++)
+    if (fill[e] >= 0.5 && held[e] > 0.5) {
+      const i = e % nx,
+        j = (e - i) / nx;
+      cells++;
+      lo = [Math.min(lo[0], x0 + i * side), Math.min(lo[1], y0 + j * side)];
+      hi = [Math.max(hi[0], x0 + (i + 1) * side), Math.max(hi[1], y0 + (j + 1) * side)];
+    }
+  if (!cells) return { cells, across: 0, at: [NaN, NaN], spot: false };
+  const across = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]);
+  return { cells, across, at: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2], spot: across < HOLD_SPOT * size };
+}
+const HOLD_SPOT = 0.1; // a hold under this share of the frame's longest side is a spot
+
+/**
+ * The most energy any blow in the shot can carry onto the frame (mJ, which is N mm): what the shot stores when it is
+ * let go (the springs drawn), and what was pressed in at the start. Nothing else does work in the shot (a hold keeps a
+ * part still, which does none), so no part strikes the frame with more. 0 without a shot.
+ * @param {{ stored?: number, pressed?: number } | null | undefined} fire the physics' shot (its energies in J)
+ * @returns {number}
+ */
+export function shotEnergyOf(fire) {
+  const e = ((fire?.stored ?? 0) + (fire?.pressed ?? 0)) * 1000;
+  return Number.isFinite(e) && e > 0 ? e : 0;
+}
+
+/**
+ * The frame bent at a moment of the shot that has blows in it, from the plate solved twice: under the moment's steady
+ * loads (the springs' pull) and under its blows. The plate is solved as if each push were held, but a blow lasts a few
+ * hundredths of a millisecond: a frame soft enough, or held far enough from it, would take more energy from a held push
+ * than the whole shot has. A struck frame bends until the energy it stores is what the blow brought (its strain energy,
+ * half each push times how far it moves its point, the work of a push let on slowly), and no blow brings more than the
+ * shot stores, so the blows' bending is scaled down, in the shape the plate takes under them, until it stores that, when
+ * it would store more; the steady loads bend it as before. (A frame's own mass, which slows how far a short blow bends
+ * it, is still not counted: the figure stays on the safe side.)
+ * @param {(Float64Array | null)[]} nodal the steady loads' forces on the plate's nodes, then the blows' (N)
+ * @param {(Float64Array | null)[]} u how far each moves the nodes (mm), in the same order
+ * @param {number} energy the most a blow can bring (mJ, shotEnergyOf)
+ * @returns {{ u: Float64Array, kept: { energy: number, work: number } | null }} the nodes' moves, and when the blows'
+ *   bending was kept to the energy, the energy and what the blows held as steady pushes would have put into the frame
+ */
+export function blowBent([, blowF], [steadyU, blowU], energy) {
+  const n = (steadyU || blowU).length;
+  let work = 0;
+  if (blowF && blowU) for (let i = 0; i < n; i++) work += 0.5 * blowF[i] * blowU[i];
+  const s = work > energy ? Math.sqrt(energy / work) : 1,
+    u = new Float64Array(n);
+  for (let i = 0; i < n; i++) u[i] = (steadyU ? steadyU[i] : 0) + (blowU ? s * blowU[i] : 0);
+  return { u, kept: s < 1 ? { energy: +energy.toFixed(3), work: +work.toFixed(3) } : null };
+}
+
 // What bears on the frame, by what bears and how hard (N), for the finding: each spring's pull and each contact's push
 // added up, the hardest first; in the shot, each blow on its own (a disc squeezed between two walls is two blows, which
 // added together would all but cancel), with its impulse (N ms), how long it lasted (ms) and its peak (N)
@@ -331,7 +402,7 @@ export async function checksStage({
             'frame',
             {
               loads:
-                'worst step and end, and of the shot with each blow on the frame at its fair push; springs and contacts on the frame tied to the grip; each face a contact bears on apart; pushes on fixtures left out; a flexure push less its touching beam',
+                'worst step and end, and of the shot with each blow on the frame at its fair push; springs and contacts on the frame tied to the grip; each face a contact bears on apart; pushes on fixtures left out; a flexure push less its touching beam; the blows in the shot bending it with no more energy than it stores',
               spec: kinematicSpec,
               physics: physicsInputs,
               bridges: bridges.filter((x) => x.owner === 'ground').map((x) => x.shape),
@@ -375,6 +446,10 @@ export async function checksStage({
                   for (const n of [g.node(i, j), g.node(i + 1, j), g.node(i + 1, j + 1), g.node(i, j + 1)])
                     fixed[2 * n] = fixed[2 * n + 1] = 1;
                 }
+              // How much of the frame the hold takes: a frame held at a spot (a grip that only clips a corner of it) turns
+              // about it under load, and how far it bends then is a figure of that spot, not of the frame (holdOf)
+              const size = Math.max(hi[0] - lo[0], hi[1] - lo[1]),
+                hold = holdOf(held, fill, g, nx, x0, y0, side, size);
               const cellAt = ([x, y]) => {
                 const i = Math.max(0, Math.min(nx - 1, Math.floor((x - x0) / side))),
                   j = Math.max(0, Math.min(ny - 1, Math.floor((y - y0) / side)));
@@ -753,16 +828,37 @@ export async function checksStage({
               }
               // Every moment solved, in turn, a few at a time; one the frame, as it's held, can slide or turn under (nothing
               // to measure its bending against) is said, once
-              const solve = frameSolver({ g, fill, material, height, fixed });
+              // A moment of the shot with blows in it is solved in two: its blows, and the rest (the springs' pull), so
+              // that the blows' bending can be kept to the energy the shot has (blowBent)
+              const solve = frameSolver({ g, fill, material, height, fixed }),
+                shotEnergy = shotEnergyOf(sim.fire);
               for (let k = 0; k < cases.length; k += FRAME_BATCH) {
                 const batch = cases
                     .slice(k, k + FRAME_BATCH)
-                    .map((c) => ({ c, nodal: nodalOf(c) }))
-                    .filter((x) => x.nodal),
-                  us = solve(batch.map((x) => x.nodal));
-                batch.forEach(({ c }, i) =>
-                  us[i] ? bendAt({ ...c, fr: typeof c.fr === 'function' ? c.fr() : c.fr }, us[i]) : (unheld ||= c.tr),
-                );
+                    .map((c) => {
+                      const blows = c.when.shot && shotEnergy > 0 ? c.loads.filter((L) => L.blow) : [];
+                      const pieces = blows.length ? [c.loads.filter((L) => !L.blow), blows] : [c.loads];
+                      return { c, nodal: pieces.map((loads) => nodalOf({ loads })) };
+                    })
+                    .filter((x) => x.nodal.some(Boolean)),
+                  us = solve(batch.flatMap((x) => x.nodal.filter(Boolean)));
+                let next = 0;
+                for (const { c, nodal } of batch) {
+                  const got = nodal.map((n) => (n ? us[next++] : null));
+                  if (got.some((u, i) => nodal[i] && !u)) {
+                    unheld ||= c.tr;
+                    continue;
+                  }
+                  const { u, kept } = nodal.length === 1 ? { u: got[0], kept: null } : blowBent(nodal, got, shotEnergy);
+                  bendAt(
+                    {
+                      ...c,
+                      when: kept ? { ...c.when, kept } : c.when,
+                      fr: typeof c.fr === 'function' ? c.fr() : c.fr,
+                    },
+                    u,
+                  );
+                }
               }
               // The springs left out, rooted on a piece of frame the plate doesn't join to where it's held
               // and the pushes on fixtures, which the print leaves out
@@ -785,6 +881,14 @@ export async function checksStage({
                   ? ` (put on the nearest frame, as ${shifted.length > 1 ? 'they land' : 'it lands'} where there is none: ${shifted.map((m) => `${what(m.by)}'s ${m.kind === 'spring' ? 'root' : 'push'} ${m.distance.toFixed(2)} mm`).join(', ')})`
                   : '',
                 movedValues = shifted.length ? { moved: shifted } : {};
+              // A frame held only at a spot, small beside the frame, turns about it: what it bends is not the frame's
+              if (hold.spot && !unheld)
+                f(
+                  'warn',
+                  `the frame is held only over ${hold.across.toFixed(2)} mm, near (${hold.at.map((x) => x.toFixed(1)).join(', ')}), on a frame ${size.toFixed(1)} mm long: held at a spot, it turns about it under load, and how far it bends is not to be trusted. Say where it is held with grip, over more of the frame (by default, its back quarter)`,
+                  'lamina.frame',
+                  { held: hold.across, at: hold.at, size },
+                );
               if (unheld)
                 f(
                   'warn',
@@ -829,6 +933,10 @@ export async function checksStage({
                   .join(
                     ', ',
                   )}${w.loads.length > 3 ? ' and more' : ''}${w.hand ? ` (the hand's ${w.hand.toFixed(2)} N comes back to the frame where it is held)` : ''}`;
+              // When the most it bends is under blows kept to the shot's energy, by how much they were kept back
+              const keptNote = shown?.kept
+                ? ` (where it bends most, the blows on it held as steady pushes would put ${shown.kept.work.toFixed(0)} mJ into the frame, more than the ${shown.kept.energy.toFixed(1)} mJ the shot stores, so they bend it as far as that energy does)`
+                : '';
               if (most > 0) {
                 const w = worst,
                   where =
@@ -839,11 +947,20 @@ export async function checksStage({
                 f(
                   level,
                   w
-                    ? `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it; ${momentOf(w)}, with ${withWhat(w)}, it closes ${w.closed.toFixed(2)} mm towards ${what(w.part)}${where}, leaving ${w.after.toFixed(2)} mm${leftOut}${movedNote}${level === 'fail' ? ': it pinches it. Stiffen the frame there, or tie it across' : ''}`
-                    : `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it (most ${momentOf(shown)}, with ${withWhat(shown)}), closing no gap to what moves${leftOut}${movedNote}`,
+                    ? `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it${keptNote}; ${momentOf(w)}, with ${withWhat(w)}, it closes ${w.closed.toFixed(2)} mm towards ${what(w.part)}${where}, leaving ${w.after.toFixed(2)} mm${leftOut}${movedNote}${level === 'fail' ? ': it pinches it. Stiffen the frame there, or tie it across' : ''}`
+                    : `the frame bends up to ${most.toFixed(2)} mm under the flexures' pull and what pushes on it (most ${momentOf(shown)}, with ${withWhat(shown)})${keptNote}, closing no gap to what moves${leftOut}${movedNote}`,
                   'lamina.frame',
-                  { most, ...(w || {}), shown, ...untiedValues, ...movedValues },
+                  { most, size, ...(w || {}), shown, ...untiedValues, ...movedValues },
                 );
+                // A figure past the frame's own size is no bend of a printed frame: the plate is held too little, or too
+                // far from what loads it, for the figure to mean anything (the finding above still says what it closes)
+                if (most > size)
+                  f(
+                    'warn',
+                    `the frame bends ${most.toFixed(0)} mm under what loads it (most ${momentOf(shown)}), more than its own ${size.toFixed(1)} mm: no frame bends that far, so it is held too little, or too far from what loads it, for the figure to mean anything. Hold it nearer where it is loaded (grip), or stiffen it between the two`,
+                    'lamina.frame',
+                    { most, size, unbelievable: true },
+                  );
               } else if ((apart.length || onFixed.length) && !unheld)
                 f('pass', `the frame isn't bent by what loads it${leftOut}`, 'lamina.frame', {
                   most: 0,

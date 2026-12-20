@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "a frame held only at a spot at its back corner: it turns about the spot",
+  "code": "lamina.frame",
+  "level": "warn",
+  "text": "the frame is held only over"
+}

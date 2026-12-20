@@ -1,0 +1,7 @@
+{
+  "check": "lamina",
+  "about": "the same frame held by its back quarter: no warning about how it is held",
+  "code": "lamina.frame",
+  "level": "pass",
+  "must_not": ["lamina.frame"]
+}
