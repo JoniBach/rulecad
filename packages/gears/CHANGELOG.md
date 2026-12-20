@@ -4,6 +4,24 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a gear's tip diameter, a tooth's thickness). Each release says whether any printed size moved, and why.
 Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.7.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A tooth's stress takes its point in a polygon and its distances from @rulecad/fea/geom
+
+### Changed
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+- The package's main module gives the type by name, as `Finding` and `Level`, so a typed program can write
+  `import('@rulecad/gears').Finding` (or `import type { Finding } from '@rulecad/gears'`) rather than spell the shape out.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- `toothStress` fills its cells with the kit's shared even-odd test and measures to the rim's cut edges with the
+  shared point-to-segment distance, where it had copies of its own. The same answers as before.
+
+Upgrading: needs the release of @rulecad/fea that has `@rulecad/fea/geom`. No printed size moves.
+
 ## 0.7.0: contact() and diagram() refuse a driven gear of a kind they do not know; gear solids are drawn to a print tolerance, so gearboxes stay light
 
 ### Fixed
