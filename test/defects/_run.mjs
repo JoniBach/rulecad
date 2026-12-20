@@ -133,7 +133,7 @@ export function runCases({ slow }) {
           const bad = found.filter(
             (x) =>
               x.code === not.code &&
-              (not.level ? list(not.level).includes(x.level) : x.level !== 'pass') &&
+              (not.level ? list(not.level).includes(x.level) : x.level === 'warn' || x.level === 'fail') &&
               has(x, not.text),
           );
           assert.equal(

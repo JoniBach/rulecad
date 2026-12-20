@@ -141,7 +141,7 @@ function currentOf(c) {
  * @param {{ name: string, watts?: number, current?: number, resistance?: number, voltage?: number, duty?: number }[]} parts
  *   current and resistance: a stepper's coil; current and voltage: anything else
  * @param {{ voltage: number, current?: number, margin?: number, duty?: number }} supply current: the supply's rating, to check against
- * @returns {{ watts: number, average: number, amps: number, needed: number, parts: object[], findings: object[] }}
+ * @returns {{ watts: number, average: number, amps: number, needed: number, parts: object[], findings: import('./finding-type.mjs').Finding[] }}
  *   watts: everything at once; average: by each part's duty
  */
 export function powerBudget(parts, { voltage, current, margin = 1.25, duty = 1 } = {}) {

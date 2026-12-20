@@ -61,8 +61,13 @@ npm install @rulecad/printcheck
 import { check } from '@rulecad/printcheck';
 
 const printer = { bed: 256, overhang: 45, layer: 0.2, bridge: 5 };   // mm and degrees
-for (const f of check(triangles, printer)) console.log(f.level, f.text);  // pass / warn / fail, in plain words
+for (const f of check(triangles, printer)) console.log(f.level, f.text);  // pass / info / warn / fail, in plain words
 ```
+
+Every check in the kit gives findings in this one shape: a `level`, `text` in plain words, and a `code` for programs,
+with `values` and `refs` where they apply. The level is one of four: `pass`, `info` (a note, neither a pass nor a
+fault: a weight, a figure used because none was given), `warn` or `fail`. A program that looks for faults reads `warn`
+and `fail`. Each package that gives findings carries the type as `finding-type.mjs`, for editors and typed programs.
 
 Or with no install at all, straight from a CDN in a web page:
 

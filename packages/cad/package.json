@@ -27,6 +27,7 @@
   "files": [
     "bin",
     "lib",
+    "finding-type.mjs",
     "schemas",
     "templates",
     "README.md",

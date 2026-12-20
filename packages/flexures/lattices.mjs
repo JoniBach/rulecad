@@ -113,7 +113,7 @@ function cellOf(what, p) {
  * @param {LatticeMaterial} m
  * @returns {{ density: number, E1: number, E2: number, nu12: number, nu21: number, G12: number, wall1: number, wall2: number,
  *   buckle2: number, pitch: [number, number], gap: number, reentrant: boolean,
- *   findings: { level: 'pass' | 'warn', text: string, code: string, values: object }[] }}
+ *   findings: import('./finding-type.mjs').Finding[] }}
  *   density: the share of the cell that is wall; E1, E2, G12 in MPa; nu12: the strain along y over that along x when
  *   pulled along x; wall1, wall2: a wall's peak strain for a strain of 1 along x, along y; buckle2: the stress along y
  *   (MPa, over the block's whole face) at which the uprights buckle, with the end-fixity factor of a regular cell
@@ -494,7 +494,7 @@ export function latticeBlockModel(p, m) {
  * @param {{ line: number, layer: number, wall_min?: number }} printer
  * @param {LatticeMaterial} [material] with strainLimit, to check the travel
  * @param {ReturnType<typeof latticeBlockModel>} [model]
- * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string, values?: object }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function latticeFindings(p, printer, material, model) {
   if (material != null)

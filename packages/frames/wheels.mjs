@@ -717,7 +717,7 @@ export function vWheel(m, o = {}) {
  * origin on the face, shared out among its wheels (WHEEL_DEFAULTS.share), each wheel's radial load over its radial rating
  * plus its axial load over its axial rating (WHEEL_DEFAULTS.combine). The force along the beam is the drive's.
  * @param {object} m wheelsModel's @param {{ force: number[], moment: number[] }} load N and N m, in the carriage's frame
- * @returns {{ wheels: { name: string, radial: number, axial: number, ratio: number }[], worst: string, margin: number, level: 'pass' | 'warn' | 'fail' }}
+ * @returns {{ wheels: { name: string, radial: number, axial: number, ratio: number }[], worst: string, margin: number, level: import('./finding-type.mjs').Level }}
  */
 export function wheelMargin(m, load) {
   const what = 'wheelMargin';

@@ -46,7 +46,7 @@ function archOf(what, p) {
  * @param {{ steps?: number, to?: number }} [o] steps along the push (default 60); to: how far it is pushed, mm (default 2.2 rises)
  * @returns {{ curve: { push: number, force: number, strain: number, slope: number }[], stiffness: number, snap: { push: number, force: number },
  *   negative: { from: number, to: number, least: number, at: number } | null, bistable: boolean, second: number | null, strain: number,
- *   Q: number, converged: boolean, findings: { level: string, text: string, code: string, values?: object }[] }}
+ *   Q: number, converged: boolean, findings: import('./finding-type.mjs').Finding[] }}
  *   curve: the force to hold the shuttle at each push (N) and its slope there (N/mm); stiffness: at rest; snap: the
  *   most force before it gives; negative: the travel over which the slope is below 0, its least slope and where;
  *   second: where it rests again if bistable; strain: the most the beams see over the push; Q: rise over thickness

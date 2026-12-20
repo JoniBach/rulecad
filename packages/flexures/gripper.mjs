@@ -319,8 +319,8 @@ export function gripperJaws(p, { part = 'all' } = {}) {
  *   stroke: number, rest: number, open: number, stop: { open: number, close: number }, drop: number,
  *   push: (angle: number) => number, stiffness: number, bar: number,
  *   spring: number, stiffest: number, grip: (width: number) => number, widest: number, rated: number | null,
- *   need: number, limit: number, tongue: number, grams: number | null, findings: { level: string, text: string,
- *   code: string, values?: object }[], rests: string[] }}
+ *   need: number, limit: number, tongue: number, grams: number | null, findings:
+ *   import('./finding-type.mjs').Finding[], rests: string[] }}
  *   at: where things are on the upper side, for a design to place by (the lower is its mirror): the root blocks' back
  *   face and front (x), the fork's back and front (x), the stop pin's middle, the guide's middle (y), the jaw's middle
  *   and face, the bar's inner and outer faces (y); stop: each jaw's travel to its stops; drop: how far the fork comes

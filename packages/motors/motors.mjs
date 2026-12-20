@@ -902,7 +902,10 @@ export function bore(m, p) {
   return steppedBore(b.diameter, b.flats, b.across, -over, b.flatFrom, b.depth + over);
 }
 
-/** A motor is bought, so a part list can't print one. @param {Motor} m @returns {{ level: 'fail', text: string, code: string }[]} */
+/**
+ * A motor is bought, so a part list can't print one.
+ * @param {Motor} m @returns {import('./finding-type.mjs').Finding[]}
+ */
 export function printable(m) {
   isModel('printable', m);
   return [

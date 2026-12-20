@@ -1,4 +1,5 @@
-// Printability, from the faces and the printer's rules. Each finding is { level: 'fail' | 'warn' | 'pass', text }.
+// Printability, from the faces and the printer's rules. Each finding is { level, text, code, ... }, its level 'pass',
+// 'info' (a note: neither a pass nor a fault), 'warn' or 'fail'.
 //   fits the bed · sits flat on it · a closed solid (slicers need one) · one piece · overhangs past the printer's limit
 //   · tips hanging down that start in mid-air
 //   flat undersides above the bed: on a built-in breakaway support (one support gap above a surface), or bridges no
@@ -33,9 +34,14 @@ const LEDGE_SLACK = (15 * Math.PI) / 180; // a point's supports all within a hal
 /** @typedef {Point[]} Face a polygon: three or more corners, counter-clockwise seen from outside */
 /** @typedef {{ bed: number | [number, number, number], overhang: number, layer?: number, support_gap?: number, bridge?: number, line?: number, print_gap?: number, foot?: number }} Printer mm and degrees; bed: the build volume, one number for a cube or [x, y, z]; layer and line drive the sliced-layer island check; print_gap and foot (how far the first layer spreads each side) the first-layer check */
 /**
- * A finding: its level and words, and for programs a code (print.bridge, fit.gap, …), the numbers behind it, and where
- * it is when that's known: at, a point (the middle of it), and box, the box round the faces it's about, in mm.
- * @typedef {{ level: 'pass' | 'warn' | 'fail' | 'info', text: string, code?: string, values?: Record<string, any>, at?: number[], box?: { lo: number[], hi: number[] }, refs?: Record<string, any> }} Finding
+ * A finding, in the kit's one shape (finding-type.mjs): its level (pass, info, warn or fail) and words, and for
+ * programs a code (print.bridge, fit.gap, …), the numbers behind it, and where it is when that's known: at, a point
+ * (the middle of it), and box, the box round the faces it's about, in mm.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info, warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
  */
 
 export function bounds(polys) {
@@ -61,7 +67,7 @@ export function bounds(polys) {
 // undersides.resting, judged. No check changes the context or another check's findings; the one step that reads
 // findings already made, notedTicks, comes last and is named in check().
 /**
- * Is it printable? Findings in plain words, each pass, warn or fail.
+ * Is it printable? Findings in plain words, each pass, info (a note), warn or fail.
  * @param {Face[]} polys the model as faces (triangles are fine), Z up, the bed at z = 0
  * @param {Printer} printer the printer's limits
  * @param {{ eps?: number, parts?: { triangles: Face[], role?: 'part' | 'support' }[], slice?: boolean }} [options]

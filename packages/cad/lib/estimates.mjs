@@ -11,8 +11,8 @@
  * @param {{ ref: string, seen?: Iterable<string>, kindOf?: (name: string) => string | undefined, assembly?: boolean }} o
  *   ref: the object or assembly, project/name; seen: rule names (set.rule) the assembly itself read, with kindOf to
  *   give each one's kind; assembly: whether ref is an assembly, which cad measured takes
- * @returns {{ level: 'warn', text: string, short: string, code: 'rules.estimate', refs: { rules: string[],
- *   seats?: { helper: string, rule: string, fit: any }[] } } | null}
+ * @returns {(import('../finding-type.mjs').Finding & { level: 'warn', short: string, code: 'rules.estimate', refs: { rules: string[],
+ *   seats?: { helper: string, rule: string, fit: any }[] } }) | null}
  */
 export function estimatesFinding(builds, { ref, seen = [], kindOf = () => undefined, assembly = false }) {
   const est = new Set();

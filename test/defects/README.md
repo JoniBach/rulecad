@@ -31,7 +31,7 @@ an input with no expectation, and a field it does not know.
 | `code` | the finding code the check must give; a list means any one of them |
 | `level` | the level that finding must have; a list means any one of them |
 | `text` | optional: words the finding's text must hold (not minding capitals) |
-| `must_not` | optional: findings the check must not give. A code alone means that code at any level but `pass`; `{ "code", "level", "text" }` matches on each field given |
+| `must_not` | optional: findings the check must not give. A code alone means that code at `warn` or `fail` (a pass, or an `info` note, is no fault); `{ "code", "level", "text" }` matches on each field given |
 | `within_ms` | optional: the most time the check may take, in milliseconds |
 | `todo` | the ticket that fixes the fault, `"#123 its title"`, while it is open (never on a twin) |
 

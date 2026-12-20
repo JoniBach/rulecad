@@ -800,7 +800,7 @@ function rangeFindings(name, r, range, units, f) {
 /**
  * @param {RuleSet & { part?: string, interface?: Record<string, string> }} set
  * @param {{ units: string[], prefixes: string[], fields: Record<string, { unit?: string, choice?: string[], list?: boolean, points?: number }>, parts: Record<string, string[]>, checks?: Record<string, { when?: Record<string, unknown>, ascending?: string[], near?: string, to?: string, within?: string, says: string }[]>, ranges?: Record<string, { unit: string | null, low: number, high: number, says: string }> }} vocabulary
- * @returns {{ level: 'fail', code: string, text: string, rule?: string, values?: Record<string, number> }[]} what's wrong with it: nothing, if it passes
+ * @returns {import('./finding-type.mjs').Finding[]} what's wrong with it: nothing, if it passes
  */
 export function checkRuleSet(set, vocabulary) {
   const out = [],

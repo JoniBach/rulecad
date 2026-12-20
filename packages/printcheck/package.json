@@ -10,6 +10,8 @@
   "files": [
     "printcheck.mjs",
     "printcheck.d.mts",
+    "finding-type.mjs",
+    "finding-type.d.mts",
     "README.md",
     "LICENSE"
   ],

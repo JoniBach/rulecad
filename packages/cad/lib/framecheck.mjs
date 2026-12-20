@@ -2011,7 +2011,7 @@ function pushReactions(fm, rk, tip) {
  * feet under that and under frame.rack's push, without the other checks. For a quick look over many sizes (the
  * create-rulecad sizes test). Null where there is no frame to solve; throws where it is not solved.
  * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
- * @returns {{ findings: { level: string, text: string, code: string, values?: object, refs?: object }[], tip: object, rack: object | null } | null}
+ * @returns {{ findings: import('../finding-type.mjs').Finding[], tip: object, rack: object | null } | null}
  */
 export function frameTip(s, helpers) {
   const fm = frameModelOf(s, helpers);

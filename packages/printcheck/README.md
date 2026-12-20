@@ -12,6 +12,11 @@ const findings = check(triangles, printer);
 //  { level: 'warn', text: 'an underside at z 10 starts in mid-air: needs support …' }, …]
 ```
 
+Each finding is in the kit's one shape: a `level`, its `text`, and for programs a `code` (`print.bridge`, …), the
+`values` behind it and, where it is known, `at` and `box`. The level is `pass`, `info` (a note, neither a pass nor a
+fault), `warn` or `fail`; a program looking for faults reads `warn` and `fail`. The type is `Finding`, in
+`finding-type.mjs`.
+
 `triangles` is `[[[x, y, z], [x, y, z], [x, y, z]], …]` in millimetres, **Z up, the bed at z = 0**: the model is
 checked as it will print, so its orientation is part of the design. Any CAD library's output works once
 triangulated.

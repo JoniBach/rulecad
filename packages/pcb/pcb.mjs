@@ -2851,7 +2851,7 @@ async function sourceErrors(json, source) {
  * @param {{ jlcpcb: object }} v the design's values: jlcpcb, the fab's limits
  * @param {object} [matrix] the keys' matrix ({ keys, rows, cols }) or direct wiring ({ direct })
  * @param {{ circuit: object, arranged?: object }} [source] a clone's source (its own checks join these)
- * @returns {Promise<{ level: 'pass' | 'warn' | 'fail' | 'info', text: string }[]>}
+ * @returns {Promise<import('./finding-type.mjs').Finding[]>}
  */
 export async function checks(json, v, matrix, source) {
   const ctx = await boardContext(json, v, matrix, source),
@@ -3718,7 +3718,7 @@ function tscircuitNotes({ json, drc: { found } }) {
  * The board checks, in the order checks() runs them. Each takes the board's context (boardContext) and returns its
  * findings, or a promise of them. Frozen: checks() runs this list, so a change to it would change checks() for
  * everything that imports pcb.
- * @type {readonly ((ctx: BoardContext) => { level: string, text: string }[] | Promise<{ level: string, text: string }[]>)[]}
+ * @type {readonly ((ctx: BoardContext) => import('./finding-type.mjs').Finding[] | Promise<import('./finding-type.mjs').Finding[]>)[]}
  */
 export const BOARD_CHECKS = Object.freeze([
   designRules,

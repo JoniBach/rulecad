@@ -10,6 +10,8 @@
   "files": [
     "variables.mjs",
     "variables.d.mts",
+    "finding-type.mjs",
+    "finding-type.d.mts",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"

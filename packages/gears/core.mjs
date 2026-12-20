@@ -821,7 +821,7 @@ function working(a, sum, zs) {
  * @property {number} clearance the least gap under a tip, mm
  * @property {number} backlash mm at the pitch circle
  * @property {string} text the ratio in words
- * @property {{ level: string, text: string, code: string, values?: object }[]} findings
+ * @property {import('./finding-type.mjs').Finding[]} findings
  */
 /**
  * How two gears mesh: the centre distance they need (with their profile shifts), the ratio (turns of b for one of a,

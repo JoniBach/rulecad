@@ -177,7 +177,7 @@ export function schemaFindings(json, kind, file) {
  * schema leaves out is passed over by the code that builds, or read by it where the schema lags (a fitting's own
  * settings): cad check still fails it, beside the other findings, as it always has; a wrong type, a value out of range
  * or a missing key would end in a wrong build or a JavaScript error, so it stops the build (issue #523).
- * @param {{ level: string, text: string }} x
+ * @param {import('../finding-type.mjs').Finding} x
  */
 export const stopsBuild = (x) => x.level === 'fail' && !/: not allowed here\b/.test(x.text);
 
@@ -187,7 +187,7 @@ export const stopsBuild = (x) => x.level === 'fail' && !/: not allowed here\b/.t
  * mistake in it is never met later as a JavaScript error with no file or field (issue #523). Returns the json when
  * none does.
  * @param {any} json @param {'object' | 'assembly' | 'problem'} kind @param {string} file as said, relative to the workspace
- * @param {{ level: string, text: string }[]} [more] @returns {any}
+ * @param {import('../finding-type.mjs').Finding[]} [more] @returns {any}
  */
 export function refuseMalformed(json, kind, file, more = []) {
   const bad = [...schemaFindings(json, kind, file), ...more].filter(stopsBuild);
@@ -280,7 +280,7 @@ const fmtMm = (x) => String(Math.round(x * 1000) / 1000);
 /**
  * An object's or a problem's variables' units: a length in another unit than mm fails, saying the value in mm (the
  * value would be drawn as that many mm); a unit one letter off a known one warns, saying which it may mean.
- * @param {any} json @param {string} file @returns {{ level: string, text: string, code: string, refs: object }[]}
+ * @param {any} json @param {string} file @returns {import('../finding-type.mjs').Finding[]}
  */
 export function unitFindings(json, file) {
   const vars = json && typeof json.variables === 'object' && !Array.isArray(json.variables) ? json.variables : {},

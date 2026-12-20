@@ -358,7 +358,7 @@ export function rotatingSquaresModel(p, m) {
  * @param {{ line: number, layer: number, wall_min?: number }} printer
  * @param {{ strainLimit?: number, name?: string }} [material]
  * @param {ReturnType<typeof rotatingSquaresModel>} [model]
- * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string, values?: object }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function kirigamiFindings(p, printer, material, model) {
   if (material != null)

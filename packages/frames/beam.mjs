@@ -441,7 +441,7 @@ export function beamAnchor(b, address) {
  * a slot in a side face lying down, lips that hang out over the cavity, a length past the bed. A beam of a profile not
  * printed is bought and cut from stock, and so is a profile: both fail.
  * @param {Beam | Profile | object} x a beam's or a profile's model, or a solid beam() or printedBeam() made
- * @returns {{ level: 'pass' | 'fail', code: string, text: string }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function printable(x) {
   const m = x?.model?.kind === 'beam' ? x.model : x;

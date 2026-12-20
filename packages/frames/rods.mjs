@@ -1538,7 +1538,7 @@ function bearingOf(what, m, given) {
  * @param {{ force: number[], moment: number[] }} load N and N m, in the carriage's frame
  * @param {{ duty?: number, factor?: number, given?: object }} [o] duty: the travel it must last, km; factor: the load
  *   factor fw, 1 or more (1.5); given: sets of your own, where the model's bearing is one ({ sets: { name: set } })
- * @returns {{ bearings: { name: string, radial: number, ratio: number }[], worst: string, margin: number, level: 'pass' | 'warn' | 'fail', rating: number, life_km: number | null, findings: object[] }}
+ * @returns {{ bearings: { name: string, radial: number, ratio: number }[], worst: string, margin: number, level: import('./finding-type.mjs').Level, rating: number, life_km: number | null, findings: import('./finding-type.mjs').Finding[] }}
  */
 export function rodMargin(m, load, o = {}) {
   const what = 'rodMargin';
