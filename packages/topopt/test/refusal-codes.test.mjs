@@ -59,6 +59,9 @@ test('null as a problem, spec or options is refused with a code, never a TypeErr
     ['discretise([])', () => discretise([]), 'problem'],
   ])
     coded(what, run, 'topopt.input', field, /give/);
+  // a list is shown as it was given, not as an empty "(got )"
+  coded('discretise([])', () => discretise([]), 'topopt.input', 'problem', /\(got \[\]\)$/);
+  coded('optimise(7)', () => optimise(/** @type {any} */ (7)), 'topopt.input', 'spec', /\(got 7\)$/);
   const e = coded('discretise({})', () => discretise({}), 'topopt.region', 'space', /^space: give the space/);
   assert.equal(e.got, undefined);
 });
@@ -79,6 +82,15 @@ test('each slip in a problem carries the field it is in and what it got', () => 
     const e = coded(what, () => model(discretise({ ...base, ...change })), code, field);
     if (got !== undefined) assert.deepEqual(e.got, got, what);
   }
+  // keep regions that fill more than the volume: the volume is what to raise, so it is the field refused
+  const kept = coded(
+    'keep over the volume',
+    () => optimise(discretise({ ...base, keep: [{ at: [7.5, 5], size: [15, 10] }] })),
+    'topopt.region',
+    'volume',
+    /raise the volume/,
+  );
+  assert.equal(kept.got, base.volume);
 });
 
 test('the helpers that draw a result say which part of the grid or densities is at fault', () => {

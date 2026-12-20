@@ -215,7 +215,7 @@ function problemOf(spec, passive) {
     refuse(
       'topopt.region',
       `the keep regions alone fill ${fmt((kept / inSpace) * 100)}% of the space, more than the volume (${fmt(spec.volume * 100)}%): raise the volume`,
-      { field: 'keep', got: spec.volume },
+      { field: 'volume', got: spec.volume },
     );
   if (!free)
     refuse('topopt.region', 'no free cells: the keep and avoid regions cover the whole space', {
