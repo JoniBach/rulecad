@@ -25,7 +25,7 @@ import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
 import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { entryName } from './origin.mjs';
-import { mm, mm2, dot, add, cross, unit, top, isNamed } from './helpers.mjs';
+import { mm, mm2, dot, sub, add, scale, cross, unit, top, isNamed } from './helpers.mjs';
 
 const { mat4, vec3 } = jscad.maths;
 const r3 = (x) => +x.toFixed(3);
@@ -2989,9 +2989,8 @@ export function fastenOf(s, worlds, opts = {}) {
 
 // ---------- fasten.load: what a joint carries, shared between its screws ----------
 const G = 9.80665; // m/s²
-const sub3 = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]],
-  scale3 = (p, k) => p.map((c) => c * k),
-  rowsAt = (W, p) => [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]);
+const rowsAt = (W, p) =>
+  [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]);
 // The items a joint holds up: those left with no way to the ground (the first item) once the joint's own links are cut.
 // Links are the motion's joints, fits that fasten and the other fasten relations; null where both sides keep a way.
 function beyondOf(s, rel, list, ids) {
@@ -3062,7 +3061,7 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     Mw = [0, 0, 0],
     kg = 0;
   const hang = (mass, X) => {
-    const f = scale3(down, mass * G);
+    const f = scale(down, mass * G);
     Fw = add(Fw, f);
     Mw = add(Mw, cross(X, f));
     kg += mass;
@@ -3082,17 +3081,17 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     e1 = unit(cross(seed, n)),
     e2 = cross(n, e1);
   const places = ok.map((sc) => {
-      const q = sub3(sc.at, c);
+      const q = sub(sc.at, c);
       return [dot(q, e1), dot(q, e2)];
     }),
     local = (v) => [dot(v, e1), dot(v, e2), dot(v, n)];
-  const Mc = sub3(Mw, cross(c, Fw)),
+  const Mc = sub(Mw, cross(c, Fw)),
     pivot = Math.min(...ok.map((sc) => sc.bear)); // N mm about the centroid
   const torques = drives.map((d) => {
     const W = worlds[d.item],
       T = mountTorque(d),
       axis = [W[2], W[6], W[10]];
-    return { id: d.id, torque: T, about: T * dot(axis, n), M: scale3(axis, T * 1000) };
+    return { id: d.id, torque: T, about: T * dot(axis, n), M: scale(axis, T * 1000) };
   });
   const Mt = torques.reduce((t, q) => add(t, q.M), [0, 0, 0]);
   // the worst of the motor turning either way; each screw against its strength at its share

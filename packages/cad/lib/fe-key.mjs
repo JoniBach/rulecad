@@ -35,8 +35,8 @@ export const FE_CAD = Object.freeze({
   clip: { './loads.mjs': ['clipStress', 'extent'], './optimise.mjs': ['solidFill'] },
   link: { './loads.mjs': ['linkFE', 'extent'], './helpers.mjs': ['sub', 'norm'], './optimise.mjs': ['solidFill'] },
   mount: {
-    './motors.mjs': ['mountFE', 'sub3', 'add3', 'len3', 'box3', 'solveSmall'],
-    './helpers.mjs': ['cross'],
+    './motors.mjs': ['mountFE', 'box3', 'solveSmall'],
+    './helpers.mjs': ['sub', 'add', 'norm', 'cross'],
     './optimise.mjs': ['solidFill'],
   },
 });

@@ -150,7 +150,7 @@ export function slotsOf(a, c) {
       [String(w.to), String(w.from)],
     ]) {
       const m = c.wired.exec(to),
-        id = from.split('.')[0];
+        id = top(from);
       if (m && from.includes('.')) out[driverOf[id] ?? id] = m[1];
     }
   }
