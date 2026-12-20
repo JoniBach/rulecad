@@ -28,6 +28,7 @@ export const FOLDERS = ['examples', 'packages'];
  * @returns {{ status: string, file: string }[]} status: git's two letters ("??" new, " M" changed, " D" deleted)
  */
 export function strayFiles(root, folders = FOLDERS) {
+  // (file modes are ignored: on Windows npm marks the bin scripts, which git then sees as changed)
   const r = spawnSync(
     'git',
     ['-c', 'core.fileMode=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...folders],
