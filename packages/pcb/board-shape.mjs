@@ -1,0 +1,205 @@
+// Board outlines (shape: rounded, bevelled, circle, any polygon), and the shapes of pads and holes as the edge checks
+// measure them against the outline.
+import { leastDrill } from './board-basics.mjs';
+import { insidePoints, segmentsGap, toSegment } from './geometry.mjs';
+
+// Outlines for board.outline: closed polygons, counter-clockwise, centred on at (default the origin). Curves are cut
+// into segments (default 8 per quarter circle: fine for a router and a fab, which mills them as arcs anyway).
+const arc = (cx, cy, r, a0, n) =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = a0 + (Math.PI / 2) * (i / n);
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
+export const shape = {
+  rect: (w, h, { at = [0, 0] } = {}) =>
+    shape.polygon(
+      [
+        [-w / 2, -h / 2],
+        [w / 2, -h / 2],
+        [w / 2, h / 2],
+        [-w / 2, h / 2],
+      ],
+      { at },
+    ),
+  // corners rounded to radius r
+  rounded: (w, h, r, { at = [0, 0], segments = 8 } = {}) => {
+    if (r > Math.min(w, h) / 2)
+      throw new Error(
+        `shape.rounded: a corner radius of ${r} mm is more than half the shorter side (${Math.min(w, h) / 2} mm of ${w} x ${h}), so the outline would cross itself: make it ${Math.min(w, h) / 2} or less`,
+      );
+    if (r <= 0) return shape.rect(w, h, { at });
+    const x = w / 2 - r,
+      y = h / 2 - r;
+    return [
+      ...arc(x, -y, r, -Math.PI / 2, segments),
+      ...arc(x, y, r, 0, segments),
+      ...arc(-x, y, r, Math.PI / 2, segments),
+      ...arc(-x, -y, r, Math.PI, segments),
+    ].map((p) => ({ x: p.x + at[0], y: p.y + at[1] }));
+  },
+  // corners cut at 45 degrees, b along each side
+  bevelled: (w, h, b, { at = [0, 0] } = {}) =>
+    shape.polygon(
+      [
+        [-w / 2 + b, -h / 2],
+        [w / 2 - b, -h / 2],
+        [w / 2, -h / 2 + b],
+        [w / 2, h / 2 - b],
+        [w / 2 - b, h / 2],
+        [-w / 2 + b, h / 2],
+        [-w / 2, h / 2 - b],
+        [-w / 2, -h / 2 + b],
+      ],
+      { at },
+    ),
+  // a ring from radius r0 to r1, open by gap at angle (radians) so it is one outline: for a contact ring's copper
+  ring: (r0, r1, { gap = 0.3, angle = 0, segments = 48, at = [0, 0] } = {}) => {
+    const a0 = angle + gap / r1 / 2,
+      a1 = angle + Math.PI * 2 - gap / r1 / 2,
+      b0 = angle + gap / r0 / 2,
+      b1 = angle + Math.PI * 2 - gap / r0 / 2;
+    const arcAt = (r, s, e) =>
+      Array.from({ length: segments + 1 }, (_, i) => {
+        const a = s + ((e - s) * i) / segments;
+        return [at[0] + r * Math.cos(a), at[1] + r * Math.sin(a)];
+      });
+    return [...arcAt(r1, a0, a1), ...arcAt(r0, b1, b0)];
+  },
+  circle: (d, { at = [0, 0], segments = 32 } = {}) =>
+    Array.from({ length: segments }, (_, i) => ({
+      x: at[0] + (d / 2) * Math.cos((Math.PI * 2 * i) / segments),
+      y: at[1] + (d / 2) * Math.sin((Math.PI * 2 * i) / segments),
+    })),
+  polygon: (points, { at = [0, 0] } = {}) => points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] })),
+};
+/**
+ * Whether the point (x, y) is inside the polygon, by the even-odd rule (@rulecad/fea/geom's pointInPolygon). A point on
+ * an edge may read either way.
+ * @param {{ x: number, y: number }[]} points @param {number} x @param {number} y @returns {boolean}
+ */
+export const inside = (points, x, y) => insidePoints(points, { x, y });
+// How far the point is from the nearest side of the outline (a closed list of points), in mm
+export function toEdge(points, x, y) {
+  let d = Infinity;
+  for (let i = 0; i < points.length; i++)
+    d = Math.min(d, toSegment({ x, y }, points[i], points[(i + 1) % points.length]));
+  return d;
+}
+// Do two line segments (a-b and c-d) cross, each passing through the other (not where they only touch)?
+function segmentsCross(a, b, c, d) {
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+// A pad's or a hole's whole shape, as the edge test takes it: a core (one point, the two ends of a slot's middle line,
+// or a rectangle's or polygon's corners), in the board's frame, and how far the shape reaches round it (r: a circle's
+// or a slot's radius, a rounded rectangle's corner radius). deg turns it counter-clockwise about its centre (cx, cy)
+function coreShape(cx, cy, corners, r, deg = 0) {
+  const a = (Number(deg || 0) * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  return { pts: corners.map(([x, y]) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c })), r };
+}
+// a slot, a pill or an oval (taken as a slot: the oval's ellipse lies inside it): two circles at its ends and the band
+const slotShape = (cx, cy, w, h, deg) => {
+  const r = Math.min(w, h) / 2,
+    l = Math.abs(w - h) / 2;
+  return coreShape(cx, cy, w >= h ? [[-l, 0], [l, 0]] : [[0, -l], [0, l]], r, deg); // prettier-ignore
+};
+// a rectangle, its corners rounded to br (none: square corners)
+const rectShape = (cx, cy, w, h, br, deg) => {
+  const r = Math.max(0, Math.min(br ?? 0, w / 2, h / 2)),
+    x = w / 2 - r,
+    y = h / 2 - r;
+  return coreShape(cx, cy, [[-x, -y], [x, -y], [x, y], [-x, y]], r, deg); // prettier-ignore
+};
+// A hole as the fab drills it (a plated hole's drill, off its pad's centre where it's set off): a circle, a slot or a
+// rectangle. kind says which, w and h its size before any turn
+export function holeShape(e) {
+  const x = e.x + (e.hole_offset_x ?? 0),
+    y = e.y + (e.hole_offset_y ?? 0),
+    deg = e.hole_ccw_rotation ?? e.ccw_rotation ?? 0;
+  if (e.hole_width != null && e.hole_height != null && e.hole_shape !== 'circle') {
+    const [w, h] = [e.hole_width, e.hole_height];
+    return e.hole_shape === 'rect'
+      ? { ...rectShape(x, y, w, h, 0, deg), kind: 'rect', w, h }
+      : { ...slotShape(x, y, w, h, deg), kind: 'slot', w, h };
+  }
+  const d = e.hole_diameter ?? e.hole_width ?? 0;
+  return e.hole_shape === 'square'
+    ? { ...rectShape(x, y, d, d, 0, 0), kind: 'rect', w: d, h: d }
+    : { ...coreShape(x, y, [[0, 0]], d / 2), kind: 'circle', w: d, h: d };
+}
+// A pad's copper (a surface pad, or the copper round a plated hole; an unplated hole, its hole), its whole shape
+export function copperShape(e) {
+  if (e.type === 'pcb_hole') return holeShape(e);
+  if (e.type === 'pcb_smtpad') {
+    if (e.shape === 'circle') return coreShape(e.x, e.y, [[0, 0]], e.radius);
+    if (e.shape === 'polygon') return { pts: e.points.map((q) => ({ x: q.x, y: q.y })), r: 0 };
+    if (e.shape === 'pill' || e.shape === 'rotated_pill') return slotShape(e.x, e.y, e.width, e.height, e.ccw_rotation);
+    return rectShape(e.x, e.y, e.width, e.height, e.corner_radius ?? e.rect_border_radius, e.ccw_rotation);
+  }
+  if (e.shape === 'circle') return coreShape(e.x, e.y, [[0, 0]], e.outer_diameter / 2);
+  if (e.shape === 'oval' || e.shape === 'pill')
+    return slotShape(e.x, e.y, e.outer_width, e.outer_height, e.ccw_rotation);
+  if (e.shape === 'hole_with_polygon_pad')
+    return coreShape(
+      e.x,
+      e.y,
+      e.pad_outline.map((q) => [q.x, q.y]),
+      0,
+      e.ccw_rotation,
+    );
+  if (e.rect_pad_width != null)
+    return rectShape(e.x, e.y, e.rect_pad_width, e.rect_pad_height, e.rect_border_radius, e.rect_ccw_rotation);
+  return coreShape(e.x, e.y, [[0, 0]], 0); // (a shape this doesn't know: its centre, as before)
+}
+// Has a via or a plated hole a size for its copper (the pad round its hole)? Each shape by the fields copperShape reads
+export const copperSized = (e) =>
+  e.type === 'pcb_via' || e.shape === 'circle'
+    ? e.outer_diameter > 0
+    : e.shape === 'oval' || e.shape === 'pill'
+      ? e.outer_width > 0 && e.outer_height > 0
+      : e.shape === 'hole_with_polygon_pad'
+        ? e.pad_outline?.length >= 3
+        : e.rect_pad_width > 0 && e.rect_pad_height > 0;
+// The narrowest copper ring round a via's or a plated hole's hole, in mm (below 0, the hole breaks out of its pad), or
+// null where the hole or its copper has no size. A round hole in a round pad: the pad's diameter less the hole's,
+// halved. Any other (a slot, a hole in a rectangular or oval pad, a hole off its pad's centre): for each point of the
+// hole's core (its centre, a slot's two ends, a square hole's corners), how far it lies inside the copper, less the
+// hole's radius; the shapes being convex, the narrowest ring is at one of those points (a slot is measured on its
+// narrow side, an off-centre hole on its thin side)
+export function ringOf(e) {
+  if (!(leastDrill(e) > 0) || !copperSized(e)) return null;
+  if (e.type === 'pcb_via' || (e.shape === 'circle' && e.hole_diameter != null && !e.hole_offset_x && !e.hole_offset_y))
+    return (e.outer_diameter - e.hole_diameter) / 2;
+  const bore = holeShape(e),
+    copper = copperShape(e),
+    n = copper.pts.length;
+  // how far a point lies inside the copper: its rounding less the point's distance from the copper's core (a point,
+  // a slot's middle line or a polygon; inside a polygon, the distance to its nearest side counts the other way)
+  const depth = (q) => copper.r - (n >= 3 && inside(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
+  return Math.min(...bore.pts.map(depth)) - bore.r;
+}
+// How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
+// crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
+export function reachPast(outline, s) {
+  const from = s.pts.map((q) => (inside(outline, q.x, q.y) ? 1 : -1) * toEdge(outline, q.x, q.y)); // inward
+  if (from.some((f) => f < 0)) return s.r - Math.min(...from); // a corner outside: the farthest out, and its rounding
+  let near = Infinity, // every corner inside: how near the outline's sides come to the core's (0 where they cross)
+    crossed = false;
+  const n = s.pts.length,
+    sides = n < 3 ? [[0, n - 1]] : s.pts.map((_, i) => [i, (i + 1) % n]);
+  for (const [i, k] of sides)
+    for (let j = 0; j < outline.length; j++) {
+      const c = outline[j],
+        d = outline[(j + 1) % outline.length];
+      crossed ||= segmentsCross(s.pts[i], s.pts[k], c, d);
+      near = Math.min(near, segmentsGap(s.pts[i], s.pts[k], c, d));
+    }
+  // The outline cuts into the core (a notch in the board poking into a pad between its corners): the shape crosses the
+  // edge even with square corners (r 0), by as deep as the outline's corners reach into it
+  const deep =
+    n < 3 ? 0 : Math.max(0, ...outline.filter((q) => inside(s.pts, q.x, q.y)).map((q) => toEdge(s.pts, q.x, q.y)));
+  if (crossed || deep > 1e-9) return s.r + Math.max(deep, 1e-3);
+  return s.r - near;
+}

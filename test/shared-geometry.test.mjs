@@ -1,10 +1,10 @@
 // The geometry and small solves the kit's libraries share are written once, in @rulecad/fea/geom (issue #468): an
 // edge-case fix (a point on an edge, a hole, a singular matrix) is then made in one place, and tested there
 // (packages/fea/test/geom.test.mjs). This holds the packages that take them from it to that: no shipped module of fea
-// (but geom.mjs), topopt, gears, frames, flexures or smooth writes its own even-odd point in a polygon test, sums a
-// loop's area by hand to turn it anticlockwise, or eliminates a small dense system with a pivot search of its own.
-// (cad's and pcb's own copies are being moved by their own issues; model-link and robots keep theirs until the viewer
-// can copy geom.mjs beside them.) Each pattern below is how every copy the review found was written.
+// (but geom.mjs), topopt, gears, frames, flexures, smooth or pcb writes its own even-odd point in a polygon test, sums
+// a loop's area by hand to turn it anticlockwise, or eliminates a small dense system with a pivot search of its own.
+// (cad's own copies are being moved by its own issues, pcb's were by #488; model-link and robots keep theirs until the
+// viewer can copy geom.mjs beside them.) Each pattern below is how every copy the review found was written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { shippedModules } from '../scripts/shipped.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MIGRATED = ['fea', 'topopt', 'gears', 'frames', 'flexures', 'smooth'];
+const MIGRATED = ['fea', 'topopt', 'gears', 'frames', 'flexures', 'smooth', 'pcb'];
 const COPIES = {
   // a ray's crossing of an edge: one end above the point's height and the other not (p[1] > y !== q[1] > y, as
   // yi > y !== yj > y, or as a.y > p.y !== b.y > p.y)

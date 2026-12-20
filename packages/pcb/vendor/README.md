@@ -2,7 +2,7 @@
 
 ## circuit-json-to-gerber
 
-The Gerber and drill (Excellon) writer that `fabFiles` in `pcb.mjs` uses, by tscircuit
+The Gerber and drill (Excellon) writer that `fabFiles` in `files.mjs` uses, by tscircuit
 (https://github.com/tscircuit/circuit-json-to-gerber), under the MIT licence in
 [circuit-json-to-gerber/LICENSE](circuit-json-to-gerber/LICENSE).
 

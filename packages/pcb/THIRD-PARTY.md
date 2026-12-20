@@ -2,9 +2,9 @@
 
 Most of `@rulecad/pcb` is rulecad's own work, under the MIT licence in [LICENSE](LICENSE). Two parts are not.
 
-## `fixedTraces` in circuit.mjs
+## `fixedTraces` in route-input.mjs
 
-`fixedTraces`, in `circuit.mjs`, turns the tracks already drawn on a board into obstacles the autorouter keeps clear
+`fixedTraces`, in `route-input.mjs`, turns the tracks already drawn on a board into obstacles the autorouter keeps clear
 of: each piece of track a box a track wide, each via a square. It follows the function `withFixedTraces` in tscircuit's
 core (https://github.com/tscircuit/core), so that a board is routed around its drawn tracks in the same way there. That
 code is under the MIT licence, whose notice follows. It asks only that the notice goes with any copy.
