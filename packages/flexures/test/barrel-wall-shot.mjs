@@ -38,9 +38,13 @@ export function barrelWallShot({ bump = true } = {}) {
     check: { fe: false, across: false },
     ground: [
       rect(-8, -6, 0.5, 6), // the guide's root block, held in the hand (the frame's back quarter)
-      rect(-8, -6, -5, top + 3), // the back column
-      rect(-8, top, 44, top + 3), // the top bar
-      rect(L + 1, half + g, L + 3.3 - g, top + 0.1), // the barrel's left wall
+      // a stout frame closed round it (#859: an open frame of 3 mm bars, struck by the pusher, bends its walls onto the
+      // disc within the energy the shot stores, straight walls or not)
+      rect(-8, -14, -5, top + 10), // the back column
+      rect(-8, top, L + 18, top + 10), // the top bar
+      rect(-8, -14, L + 18, -11.5), // the bottom bar, under the pusher drawn back
+      rect(L + 12, -14, L + 18, top + 10), // the front column
+      rect(L + 1, half + g, L + 3.3 - g, top + 0.1), // the barrel's left wall, the pusher's stop
       rect(L + 7, 9, L + 8.2, top + 0.1), // its right wall, a thin arm hanging from the top bar
       ...(bump
         ? [

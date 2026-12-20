@@ -781,7 +781,12 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   at the middle of its run. A blow loads the frame with its fair push: its impulse (how much it changes the striking
   part's momentum) over how long it lasted, which is about two thirds of its peak for a short blow and the steady push for a long one. Not
   the contact's peak: the contact is a stiff spring and the frame is solved as if the push were held, so the peak
-  would load it with a force it is not under for long enough to bend to. The frame's own mass, which a blow far
+  would load it with a force it is not under for long enough to bend to. Nor does a blow bend the frame with more
+  energy than the shot stores (the springs drawn, and anything pressed in at the start), as no part can strike it with
+  more: where the blows of a moment, held as steady pushes, would put more than that into the frame (a frame held far
+  from where it is struck, or soft between), their bending is scaled down, in the shape the plate takes under them,
+  until it stores that energy, and the finding says by how much (`kept`: the energy, and what the pushes held would
+  have put in, in mJ); the springs' pull at that moment bends it as before. The frame's own mass, which a blow far
   shorter than its swing has to move first, is not counted, so the check stays on the safe side. Each part's hardest
   blow at each place, each way it pushes (to a quarter turn), is a moment of its own; the others bear with whatever moment they are in progress at. A frame
   that closes onto what moves, prongs either side of a channel pulled together or a catch's arm pushed onto what
@@ -798,7 +803,11 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   spring rooted in its flexure's own base block (a guide's), where that block sits on the frame, bears on the frame
   through the block and is not counted as moved; nor is a flexure's push, which the physics measures at the middle of
   its beam, by more than half the touching beam's thickness (a tapered flexure's beam is thinner there than at its
-  ends). The
+  ends). A frame held only at a spot, under a tenth of its longest side across (a `grip` that only clips a corner of
+  it), turns about it under load, so how far it bends is not to be trusted: it warns (`held`, how far across the hold
+  is). A long, thin hold (a strip down the back wall) holds the plate from turning in its plane as well as an area
+  does. A bend larger than the frame itself (`size`, its longest side) is no bend of a printed frame, and warns too
+  (`unbelievable`): it is held too little, or too far from what loads it. The
   `lamina.frame` finding says when (the step, and how far through it, or how long into the shot) and what loaded the
   frame then, and how hard: for a blow, its impulse, how long it lasted and its peak. `check.frame: false` turns it
   off.
