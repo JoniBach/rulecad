@@ -354,7 +354,7 @@ function shotLedger(spec, fr, ex, added) {
     disc = ex.energy + (ex.spin ?? 0),
     unaccounted =
       fr.stored - disc - bodies - (ex.spring ?? 0) - (ex.contacts ?? 0) - (ex.nodes ?? 0) - (ex.damped ?? 0),
-    spin = ex.spin && pc(ex.spin) > 0 ? ` (${pc(ex.spin)}% of it in its spin)` : '',
+    spin = ex.spin && pc(ex.spin) > 0 ? ` (${pc(ex.energy)}% in its flight, ${pc(ex.spin)}% in its spin)` : '',
     rest =
       pc(unaccounted) < 0
         ? `the simulation's steps gained ${-pc(unaccounted)}% more than was stored, which no design does: read its figures with care`

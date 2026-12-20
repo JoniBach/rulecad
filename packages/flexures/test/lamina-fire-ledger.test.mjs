@@ -58,10 +58,10 @@ const shot = () =>
 // The shares the report prints, read back from its text
 const shares = (text) => {
   const m = text.match(
-    /Of what was stored, as it leaves: (\d+)% in disc(?: \((\d+)% of it in its spin\))?, (\d+)% in the other parts moving, (\d+)% still in the springs, (\d+)% held where parts are pressed into what they hit, (\d+)% in the flexures' own motion, (\d+)% taken by the simulation's damping, and (?:(\d+)% lost in its steps and contacts|the simulation's steps gained (\d+)%)/,
+    /Of what was stored, as it leaves: (\d+)% in disc(?: \((\d+)% in its flight, (\d+)% in its spin\))?, (\d+)% in the other parts moving, (\d+)% still in the springs, (\d+)% held where parts are pressed into what they hit, (\d+)% in the flexures' own motion, (\d+)% taken by the simulation's damping, and (?:(\d+)% lost in its steps and contacts|the simulation's steps gained (\d+)%)/,
   );
   assert.ok(m, text);
-  const [, disc, , parts, springs, pressed, nodes, damped, lost, gained] = m.map((x) => (x == null ? x : +x));
+  const [, disc, , , parts, springs, pressed, nodes, damped, lost, gained] = m.map((x) => (x == null ? x : +x));
   return { disc, parts, springs, pressed, nodes, damped, rest: lost ?? -gained };
 };
 
@@ -117,7 +117,7 @@ const exit = {
 
 test("a disc's spin is counted in the disc's share", () => {
   const f = report(exit);
-  assert.match(f.text, /: 50% in disc \(10% of it in its spin\), 10% in the other parts moving/);
+  assert.match(f.text, /: 50% in disc \(40% in its flight, 10% in its spin\), 10% in the other parts moving/);
   assert.match(f.text, /and 0% lost in its steps and contacts/);
   assert.ok(Math.abs(f.unaccounted) < 1e-15, `${f.unaccounted}`);
 });

@@ -70,7 +70,7 @@ test('a shot says where all its stored energy went, and how much mass the simula
   assert.ok(f.unaccounted > -0.02 * f.stored && f.unaccounted < ex.energy, `unaccounted ${f.unaccounted}`);
   assert.ok(f.added >= 0 && f.added < 0.1, `added ${f.added}`);
   assert.match(f.text, /Of what was stored, as it leaves: \d+% in disc, \d+% in the other parts moving/);
-  assert.match(f.text, /\d+% taken by the simulation's damping, and -?\d+% lost in its steps and contacts/);
+  assert.match(f.text, /\d+% taken by the simulation's damping, and \d+% lost in its steps and contacts/);
   assert.match(f.text, /it added \d+\.\d% to the moving mass/);
   assert.ok(!m.findings.some((x) => x.code === 'lamina.fire' && x.level === 'warn'), 'no warning under a tenth');
 });
